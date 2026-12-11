@@ -1157,6 +1157,7 @@ resources:
 | `keyStore.address`, `keyStore.mount`, `keyStore.path` | none, `secret`, none | The server, the KV version 2 mount, and the secret's path under it. |
 | `keyStore.auth.role`, `keyStore.auth.mount` | none, `kubernetes` | The Vault role bound to the pod's service account, and where the Kubernetes auth method is mounted. |
 | `keyStore.auth.serviceAccountToken` | the pod's own token | The service account token's file, as `@path`. |
+| `caCertificate.configMap`, `caCertificate.key` | none | A ConfigMap you manage holding a CA's certificate, and the key it is under. Set both, and the chart mounts it and names the file in `NODE_EXTRA_CA_CERTS` ([The key in Vault](#the-key-in-vault)). |
 | `serviceAccount.create` | `false` | `true` creates a service account and runs the pods as it. |
 | `serviceAccount.name` | none | The account's name. With `create` left `false`, an existing account the pods run as; with neither set, the namespace's default account. |
 | `keyVolume.existingClaim` | none | A claim you manage for the key file, used in place of the chart's. |
@@ -1169,6 +1170,7 @@ resources:
 | `dataVolume.size` | `1Gi` | The data claim's size. |
 | `podSecurityContext` | as in the manifests | The pod's security context. On OpenShift, set `podSecurityContext.fsGroup` to `null`. |
 | `resources` | none | Requests and limits; set `limits.memory` for the size of your exchange. |
+| `extraEnv` | none | Environment variables for the container that runs the CLI, each a `name` and a string `value`. |
 | `extraVolumes`, `extraVolumeMounts` | none | More volumes: a shared folder at the path `connection.path` names, or a Secret holding an `@`-file credential. |
 | `fullnameOverride` | the release name, followed by `-alcove` unless it already contains `alcove` | The prefix of every object's name, cut to 40 characters. |
 
@@ -1214,7 +1216,13 @@ serviceAccount:
 - **No Vault token or other secret is a value.** The run signs in with the pod's service account token, which Kubernetes mounts into every pod.
 - **Provisioning** is the same steps as above: the provisioning Job's `alcove exchange --invitation` writes the secret's first version, which needs the `create` capability in the Vault policy while it runs.
 - **Allow egress to Vault's address**, as for the manifests.
-- **A Vault certificate from a private CA** is not yet supported through the chart: it sets no environment variable, so it cannot name the CA's file in `NODE_EXTRA_CA_CERTS`.
+- **A Vault certificate from a private CA** is trusted by putting that CA's certificate in a `ConfigMap` and naming it in `caCertificate`: the chart mounts the certificate read-only and names the file in the container's `NODE_EXTRA_CA_CERTS` environment variable. Without it, the run stops before it connects with `fetch failed (UNABLE_TO_VERIFY_LEAF_SIGNATURE)`. Create the `ConfigMap` with `kubectl create configmap vault-ca --from-file=ca.crt=./vault-ca.pem`, and set:
+
+  ```yaml
+  caCertificate:
+    configMap: vault-ca
+    key: ca.crt
+  ```
 
 ### Admitting only the released image
 

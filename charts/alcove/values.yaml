@@ -72,6 +72,16 @@ keyStore:
     # mounts into every pod.
     serviceAccountToken: ""
 
+# A certificate authority the run trusts besides the ones Node trusts by
+# default, such as the private CA a Vault server's certificate is issued by.
+# Set both, and the chart mounts the certificate read-only and names its file in
+# NODE_EXTRA_CA_CERTS.
+caCertificate:
+  # An existing ConfigMap holding the CA's certificate, in PEM.
+  configMap: ""
+  # The key in that ConfigMap the certificate is under, such as ca.crt.
+  key: ""
+
 # The service account the pods run as, which a Vault role's
 # bound_service_account_names names.
 serviceAccount:
@@ -112,6 +122,10 @@ podSecurityContext:
 # Requests and limits for the container. The CLI reads the memory limit and
 # refuses a run that needs more before it connects.
 resources: {}
+
+# Environment variables for the container that runs the CLI, as
+# [{name: NAME, value: "text"}]. Each value is a string.
+extraEnv: []
 
 # More volumes and their mounts: a shared folder for a filedrop exchange, at
 # the path connection.path names, or a Secret holding an @-file credential.

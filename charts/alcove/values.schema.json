@@ -82,6 +82,29 @@
         }
       }
     },
+    "caCertificate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configMap": { "type": "string" },
+        "key": { "type": "string" }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "configMap": { "const": "" },
+            "key": { "const": "" }
+          }
+        },
+        {
+          "required": ["configMap", "key"],
+          "properties": {
+            "configMap": { "minLength": 1 },
+            "key": { "minLength": 1 }
+          }
+        }
+      ]
+    },
     "serviceAccount": {
       "type": "object",
       "additionalProperties": false,
@@ -94,6 +117,18 @@
     "dataVolume": { "$ref": "#/definitions/volume" },
     "podSecurityContext": { "type": "object" },
     "resources": { "type": "object" },
+    "extraEnv": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "value"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "value": { "type": "string" }
+        }
+      }
+    },
     "extraVolumes": { "type": "array", "items": { "type": "object" } },
     "extraVolumeMounts": { "type": "array", "items": { "type": "object" } },
     "fullnameOverride": { "type": "string" }
