@@ -645,7 +645,7 @@ Dockerfile fetches, and `sha256sum -c` over the tarballs downloaded on the host
 passed for both. The signature on `SHASUMS256.txt` was not verified for this
 release, so this pair has the manifest's integrity check and not the
 provenance check the earlier pairs below have. Both architectures' image builds
-passed the committed `sha256sum -c` on 2026-12-10.
+passed the committed `sha256sum -c` on 2026-12-10 and again on 2026-12-11.
 
 The pair before it, v26.14.0, was checked on 2026-12-07, released 2026-11-30.
 Its `SHASUMS256.txt.sig` is an EdDSA signature made 2026-11-30 by

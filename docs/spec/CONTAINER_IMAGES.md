@@ -217,10 +217,10 @@ it pins beyond that, and the second OS-package inventory that comes with it.
 
 | Pin | Value | How it is held |
 | --- | --- | --- |
-| Release snapshot | `--releasever=2023.12.20261209` on every `dnf` transaction | Shape-checked as a dated snapshot in `scripts/dockerfile-freeze.test.mjs`; compared against the base rootfs's own `system-release` version, asserted in the build |
+| Release snapshot | `--releasever=2023.12.20261210` on every `dnf` transaction | Shape-checked as a dated snapshot in `scripts/dockerfile-freeze.test.mjs`; compared against the base rootfs's own `system-release` version, asserted in the build |
 | Provider package and version | `openssl-fips-provider-certified` at `3.2.2-1.amzn2023` | `rpm -qf` on the installed `fips.so`, asserted in the build |
 | Module version string | `3.2.2-799901ad7ab41d45` | `openssl list -providers` read back, asserted in the build |
-| Base image | `public.ecr.aws/amazonlinux/amazonlinux@sha256:2a72550bb0fa21f562db34ad3ed2813f388a20a82cb38fafa9f040078f1cda76`, the multi-arch index digest | Named in the `FROM` instead of the tag; the literal held in `scripts/dockerfile-freeze.test.mjs` |
+| Base image | `public.ecr.aws/amazonlinux/amazonlinux@sha256:1c4790c50f55b2e7b1640de5c0f064f76065d52f81182763b54f968853fc34a3`, the multi-arch index digest | Named in the `FROM` instead of the tag; the literal held in `scripts/dockerfile-freeze.test.mjs` |
 | Node runtime tarball, `x64` | `8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6` | `sha256sum -c` against the literal committed in the fetching `RUN`; the literal held in `scripts/dockerfile-freeze.test.mjs` |
 | Node runtime tarball, `arm64` | `9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af` | as above |
 
@@ -284,7 +284,7 @@ determines nothing:
     3.5.5-1.amzn2023.0.5 -> 3.5.5-f06cf76f53649b34
     3.5.8-1.amzn2023.0.3 -> module version unmeasured as of 2026-10-19   <- stock in the Amazon Linux 20261016, 20261026, 20261028 and 20261029 rootfs
     3.5.8-1.amzn2023.0.4 -> module version unmeasured as of 2026-11-29   <- stock in the Amazon Linux 20261109 and 20261127 rootfs
-    3.5.8-1.amzn2023.0.5 -> module version unmeasured as of 2026-12-07   <- stock in the Amazon Linux 20261204 and 20261209 rootfs
+    3.5.8-1.amzn2023.0.5 -> module version unmeasured as of 2026-12-07   <- stock in the Amazon Linux 20261204, 20261209 and 20261210 rootfs
 
 The `-certified` name this image uses is a different package, which is what
 leaves `openssl-libs` free to float beside the pin, and the snapshot above
@@ -324,13 +324,13 @@ coupled: a base far newer than the pinned snapshot can put that snapshot's
 packages in conflict with what the base already holds. The digest in the table
 above closes that. It is the multi-arch index digest, which is what a
 multi-platform build can resolve -- a platform-specific manifest digest names one
-architecture and fails on the other -- and it was resolved on 2026-12-10 (UTC)
+architecture and fails on the other -- and it was resolved on 2026-12-11 (UTC)
 with `docker buildx imagetools inspect public.ecr.aws/amazonlinux/amazonlinux:2023`,
-the digest ECR Public's `2023.12.20261209.0` tag also names. `2023.12.20261209`
+the digest ECR Public's `2023.12.20261210.0` tag also names. `2023.12.20261210`
 is the release `AL2023_RELEASEVER` names, so the base and the packages are the
 same snapshot rather than two compatible ones. The built image's
-`system-release` package reads `2023.12.20261209` on `amd64` and `arm64` alike,
-read on 2026-12-10 in builds of each architecture on Docker Desktop on an Apple
+`system-release` package reads `2023.12.20261210` on `amd64` and `arm64` alike,
+read on 2026-12-11 in builds of each architecture on Docker Desktop on an Apple
 Silicon Mac, the `arm64` build native and the `amd64` build emulated.
 
 The digest names Amazon's own registry, ECR Public, rather than Docker Hub's
@@ -391,7 +391,7 @@ Ed25519, and that Node's key generation for them throws
 are 3.5.8, two components that are both right for what each names. The
 `x86_64` build was not measured. That build ran Node v26.7.0. The v26.15.0
 the image pins reports linked OpenSSL 3.5.10 (`process.versions.openssl`) beside
-an `openssl` library of 3.5.8, read on 2026-12-10 in `linux/amd64` and
+an `openssl` library of 3.5.8, read on 2026-12-11 in `linux/amd64` and
 `linux/arm64` builds at the pins above. The X25519 and Ed25519 reading has not
 been re-taken on that build.
 
@@ -748,7 +748,7 @@ difference in either direction.
 | `Dockerfile` | empty -- no setuid or setgid file |
 | `Dockerfile.fips` | empty -- no setuid or setgid file |
 
-For the FIPS variant the inventory was also measured on 2026-12-10, on
+For the FIPS variant the inventory was also measured on 2026-12-11, on
 `linux/amd64` and `linux/arm64` builds without a layer cache (the `amd64` build
 emulated on an Apple Silicon Mac), with
 `find / -xdev -type f \( -perm -2000 -o -perm -4000 \)` run as root: both
@@ -856,7 +856,7 @@ closure their helper scripts were written against.
 > audit had no Docker and could not reach the image registries, so none of it was
 > re-run; a figure here may be out of date. The FIPS variant's attribution
 > list, package count, GPL-3.0/LGPL-3.0 count, comparison between architectures
-> and setuid and setgid inventory were measured on 2026-12-10 (UTC) at the base
+> and setuid and setgid inventory were measured on 2026-12-11 (UTC) at the base
 > pinned above, on `linux/amd64` and `linux/arm64` builds without a layer cache
 > on Docker Desktop on an Apple Silicon Mac, the `arm64` build native and the
 > `amd64` build emulated, and its image size on each of those builds.
@@ -906,7 +906,7 @@ tag.
 - SFTP relay image: the same `apk list --installed` query. Its Dockerfile pins
   the default image's base digest and installs no package.
 - FIPS variant: `rpm -qa --qf "%{NAME}\t...\t%{LICENSE}\n"`, RPM 4.16.1.3 with
-  dbpath `/var/lib/rpm`, on Amazon Linux 2023.12.20261209. The variant's
+  dbpath `/var/lib/rpm`, on Amazon Linux 2023.12.20261210. The variant's
   fips-only OpenSSL configuration does not reach rpm, which reads its database
   in C; what it breaks is dnf's own Python, which hashes with blake2s.
 - No Dockerfile of the three names its final stage, so a `--target` query
@@ -919,7 +919,7 @@ tag.
   architectures of an image disagree on.
 
 **What was measured.** The default and FIPS images built without a layer cache at both
-architectures, the FIPS variant on 2026-12-10 and the default image on 2026-12-07. A first attempt with a warm cache reported an architecture
+architectures, the FIPS variant on 2026-12-11 and the default image on 2026-12-07. A first attempt with a warm cache reported an architecture
 difference that was a stale layer rather than a property of the image, so a
 re-measurement builds with `--no-cache` or it measures the cache.
 
@@ -973,7 +973,7 @@ re-measurement builds with `--no-cache` or it measures the cache.
   resolves against whatever the Alpine mirror holds at build time, so its list
   can go stale with nothing in this repository changing, and the remedy is to
   regenerate it. The FIPS variant has no such exposure: its dnf transactions pin
-  `--releasever=2023.12.20261209`.
+  `--releasever=2023.12.20261210`.
 - The drift check fails on a package added or removed and on a license string
   that moved; a version that moved it reports without failing. That install
   resolves its dependency versions against the live index, which moves patch
@@ -1079,12 +1079,12 @@ installs. At this pin the 37 is counted from the rows of that list whose license
 holds a GPL-3.0 or LGPL-3.0 term. Five of the 170 -- `libselinux-utils`,
 `policycoreutils`, `rpm-plugin-selinux`, `selinux-policy` and
 `selinux-policy-targeted` -- are dependencies the build's `samba-client` and
-`openssl` install resolves at snapshot `2023.12.20261209`; none holds a v3 term,
+`openssl` install resolves at snapshot `2023.12.20261210`; none holds a v3 term,
 and none adds a setuid or setgid file.
 
-The image weighs 821,758,219 bytes (822 MB) on `aarch64` and 668,013,676 bytes
+The image weighs 821,933,487 bytes (822 MB) on `aarch64` and 668,161,393 bytes
 (668 MB) on `x86_64`, as `docker image inspect --format '{{.Size}}'` reports it,
-measured on 2026-12-10 at the pins above on builds without a layer cache on
+measured on 2026-12-11 at the pins above on builds without a layer cache on
 Docker Desktop on an Apple Silicon Mac, the `aarch64` build native and the
 `x86_64` build emulated.
 A runner using Docker's containerd image store reads a different `{{.Size}}`
