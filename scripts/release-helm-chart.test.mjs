@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -103,6 +104,54 @@ function runStep(step, { env = {}, stubs = {} } = {}) {
   };
 }
 
+/** The keys of a step's `env:` whose value is a `secrets.` expression. */
+const secretKeys = (step) =>
+  Object.entries(step.env ?? {})
+    .filter(([, value]) => String(value).includes("secrets."))
+    .map(([key]) => key);
+
+/**
+ * Runs a registry login step's `run` under bash with a real `helm` executable
+ * first on PATH, because the step starts helm through `env -u`, which a shell
+ * function stub cannot answer. The executable records its arguments, what it
+ * read on standard input, and whether REGISTRY_TOKEN was in its environment.
+ */
+function runLogin(step, env) {
+  scratch = mkdtempSync(join(tmpdir(), "release-helm-login-"));
+  const bin = join(scratch, "bin");
+  const recordFile = join(scratch, "record");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "helm"),
+    [
+      "#!/bin/bash",
+      'echo "args $*" >>"$STUB_RECORD"',
+      'echo "stdin $(cat)" >>"$STUB_RECORD"',
+      'if [ "${REGISTRY_TOKEN+set}" = set ]; then',
+      '  echo "environment with the token" >>"$STUB_RECORD"',
+      "else",
+      '  echo "environment without the token" >>"$STUB_RECORD"',
+      "fi",
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  const result = spawnSync("bash", ["-c", step.run], {
+    cwd: scratch,
+    env: {
+      PATH: `${bin}:${process.env.PATH}`,
+      STUB_RECORD: recordFile,
+      ...env,
+    },
+    encoding: "utf8",
+  });
+  return {
+    status: result.status,
+    stderr: result.stderr,
+    record: readFileSync(recordFile, "utf8").split("\n").filter(Boolean),
+  };
+}
+
 const pushPrints = (digest) =>
   `printf 'Pushed: registry/alcove-chart:1.2.3\\nDigest: %s\\n' '${digest}'`;
 
@@ -174,20 +223,34 @@ describe("the release workflow's chart job", () => {
     expect(result.output).toEqual({});
   });
 
+  it("logs in to ghcr.io in a step of its own, handing helm the token on standard input alone", () => {
+    const step = named(chartSteps, "Log in to ghcr.io for helm");
+    expect(step.env.REGISTRY_USERNAME).toBe("${{ github.actor }}");
+    expect(step.env.REGISTRY_TOKEN).toBe("${{ secrets.GITHUB_TOKEN }}");
+    expect(indexNamed(chartSteps, "Log in to ghcr.io for helm")).toBeLessThan(
+      indexNamed(chartSteps, "Push the chart"),
+    );
+    const login = runLogin(step, {
+      REGISTRY_USERNAME: "actor",
+      REGISTRY_TOKEN: "token",
+    });
+    expect(login.status, login.stderr).toBe(0);
+    expect(login.record).toEqual([
+      "args registry login ghcr.io --username actor --password-stdin",
+      "stdin token",
+      "environment without the token",
+    ]);
+  });
+
   it("pushes to ghcr.io and reports the digest helm push prints", () => {
     const step = named(chartSteps, "Push the chart");
-    expect(step.env.REGISTRY_TOKEN).toBe("${{ secrets.GITHUB_TOKEN }}");
+    expect(secretKeys(step)).toEqual([]);
     const result = runStep(step, {
-      env: {
-        CHART_FILE: "alcove-chart-1.2.3.tgz",
-        REGISTRY_USERNAME: "actor",
-        REGISTRY_TOKEN: "token",
-      },
+      env: { CHART_FILE: "alcove-chart-1.2.3.tgz" },
       stubs: { helm: `if [ "$1" = push ]; then ${pushPrints(DIGEST)}; fi` },
     });
     expect(result.status, result.stderr).toBe(0);
     expect(result.calls).toEqual([
-      "helm registry login ghcr.io --username actor --password-stdin",
       "helm push chart-package/alcove-chart-1.2.3.tgz oci://ghcr.io/georgetown-mdi",
     ]);
     expect(result.output).toEqual({ digest: DIGEST });
@@ -292,20 +355,43 @@ describe("the dockerhub job's chart steps", () => {
     expect(check).toBeLessThan(firstLogin);
   });
 
-  it("pushes to Docker Hub with the publish token and refuses a digest other than ghcr.io's", () => {
-    const step = named(
-      dockerhubSteps,
-      "Push the chart and compare its digest with ghcr.io's",
+  it("logs in to Docker Hub in a step of its own, handing helm the token on standard input alone", () => {
+    const name = "Log in to Docker Hub for the chart";
+    const step = named(dockerhubSteps, name);
+    expect(step.env.REGISTRY_USERNAME).toBe(
+      "${{ secrets.DOCKERHUB_PUBLISH_USERNAME }}",
     );
     expect(step.env.REGISTRY_TOKEN).toBe(
       "${{ secrets.DOCKERHUB_PUBLISH_TOKEN }}",
     );
+    expect(indexNamed(dockerhubSteps, name)).toBeLessThan(
+      indexNamed(
+        dockerhubSteps,
+        "Push the chart and compare its digest with ghcr.io's",
+      ),
+    );
+    const login = runLogin(step, {
+      REGISTRY_USERNAME: "publisher",
+      REGISTRY_TOKEN: "token",
+    });
+    expect(login.status, login.stderr).toBe(0);
+    expect(login.record).toEqual([
+      "args registry login registry-1.docker.io --username publisher --password-stdin",
+      "stdin token",
+      "environment without the token",
+    ]);
+  });
+
+  it("pushes to Docker Hub and refuses a digest other than ghcr.io's", () => {
+    const step = named(
+      dockerhubSteps,
+      "Push the chart and compare its digest with ghcr.io's",
+    );
+    expect(secretKeys(step)).toEqual([]);
     const env = {
       CHART_FILE: "alcove-chart-1.2.3.tgz",
       CHART_DIGEST: DIGEST,
       CHART_MTIME: "1700000000",
-      REGISTRY_USERNAME: "publisher",
-      REGISTRY_TOKEN: "token",
     };
     const withPackage = (pushed, overrides = {}) =>
       runStep(
@@ -320,7 +406,6 @@ describe("the dockerhub job's chart steps", () => {
     const same = withPackage(DIGEST);
     expect(same.status, same.stderr).toBe(0);
     expect(same.calls).toEqual([
-      "helm registry login registry-1.docker.io --username publisher --password-stdin",
       `helm push ${scratch}/chart-package/alcove-chart-1.2.3.tgz oci://registry-1.docker.io/gumdi`,
     ]);
     expect(
@@ -343,8 +428,6 @@ describe("the dockerhub job's chart steps", () => {
           CHART_FILE: "alcove-chart-1.2.3.tgz",
           CHART_DIGEST: DIGEST,
           CHART_MTIME: mtime,
-          REGISTRY_USERNAME: "publisher",
-          REGISTRY_TOKEN: "token",
         },
         stubs: { helm: `if [ "$1" = push ]; then ${pushPrints(DIGEST)}; fi` },
       });

@@ -996,6 +996,18 @@ jobs:
           push-to-registry: true
           create-storage-record: false
 
+      # The token reaches helm only on standard input: the login is the one
+      # process the step starts with it, and env -u keeps it out of that
+      # process's environment.
+      - name: Log in to Docker Hub for the chart
+        env:
+          REGISTRY_USERNAME: ${{ secrets.DOCKERHUB_PUBLISH_USERNAME }}
+          REGISTRY_TOKEN: ${{ secrets.DOCKERHUB_PUBLISH_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${REGISTRY_TOKEN}" |
+            env -u REGISTRY_TOKEN helm registry login registry-1.docker.io --username "${REGISTRY_USERNAME}" --password-stdin
+
       # The manifest helm push writes depends on the package's bytes and its
       # modification time, so both jobs set the time to the release commit's
       # before pushing, and Docker Hub must receive the chart under the digest
@@ -1006,8 +1018,6 @@ jobs:
           CHART_FILE: ${{ needs.chart.outputs.file }}
           CHART_DIGEST: ${{ needs.chart.outputs.digest }}
           CHART_MTIME: ${{ needs.chart.outputs.mtime }}
-          REGISTRY_USERNAME: ${{ secrets.DOCKERHUB_PUBLISH_USERNAME }}
-          REGISTRY_TOKEN: ${{ secrets.DOCKERHUB_PUBLISH_TOKEN }}
         run: |
           set -euo pipefail
           case "${CHART_MTIME}" in
@@ -1017,8 +1027,6 @@ jobs:
               ;;
           esac
           touch -d "@${CHART_MTIME}" "${RUNNER_TEMP}/chart-package/${CHART_FILE}"
-          printf '%s' "${REGISTRY_TOKEN}" |
-            helm registry login registry-1.docker.io --username "${REGISTRY_USERNAME}" --password-stdin
           helm push "${RUNNER_TEMP}/chart-package/${CHART_FILE}" oci://registry-1.docker.io/gumdi | tee "${RUNNER_TEMP}/chart-push.log"
           digest="$(sed -n 's/^Digest: //p' "${RUNNER_TEMP}/chart-push.log")"
           if [ "${digest}" != "${CHART_DIGEST}" ]; then
@@ -1201,6 +1209,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # As the dockerhub job's chart login: the token reaches helm only on
+      # standard input.
+      - name: Log in to ghcr.io for helm
+        env:
+          REGISTRY_USERNAME: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${REGISTRY_TOKEN}" |
+            env -u REGISTRY_TOKEN helm registry login ghcr.io --username "${REGISTRY_USERNAME}" --password-stdin
+
       # helm push prints the digest of the manifest it pushed on a line of its
       # own, `Digest: sha256:...`, which scripts/helm-chart.test.mjs holds for
       # the Helm version .github/actions/setup-helm pins.
@@ -1208,12 +1227,8 @@ jobs:
         id: push
         env:
           CHART_FILE: ${{ steps.package.outputs.file }}
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          printf '%s' "${REGISTRY_TOKEN}" |
-            helm registry login ghcr.io --username "${REGISTRY_USERNAME}" --password-stdin
           helm push "chart-package/${CHART_FILE}" oci://ghcr.io/georgetown-mdi | tee chart-push.log
           digest="$(sed -n 's/^Digest: //p' chart-push.log)"
           if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
