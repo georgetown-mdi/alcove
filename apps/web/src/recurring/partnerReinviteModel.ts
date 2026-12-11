@@ -10,6 +10,7 @@ import {
   ManagedReinviteWithheldError,
 } from "@psi/managed/managedExchangeStore";
 import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
+import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { PARTNER_REINVITE_SECTION_TITLE } from "@psi/managed/managedFailureCopy";
 import { dateTimeLabel } from "@psi/formatting";
 
@@ -19,6 +20,7 @@ import type {
   PartnerReinviteNewExchangeReason,
   PartnerSigningChange,
 } from "@psi/managed/managedReinviteAccept";
+import type { ManagedExchangeLockOptions } from "@psi/managed/managedExchangeLock";
 import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
 
 /** The section's heading, which the acceptor's recovery copy names. */
@@ -189,4 +191,139 @@ export function partnerReinviteFailedMessage(error: unknown): string {
   if (error instanceof ManagedReinviteTermsChangedError)
     return PARTNER_REINVITE_TERMS_CHANGED;
   return PARTNER_REINVITE_FAILED;
+}
+
+/** An invitation naming another signing fingerprint, held for the take once
+ * the operator confirms the change. */
+export type PendingSigningChange = PartnerSigningChange & { encoded: string };
+
+/** What the last use of an invitation, other than a signing change awaiting
+ * confirmation, came to. */
+export type PartnerReinviteNotice =
+  | Exclude<PartnerReinviteResult, { kind: "taken" | "signing-change" }>
+  | { kind: "taken"; message: string }
+  | { kind: "failed"; message: string };
+
+/** What the section shows: the signing change awaiting confirmation, which
+ * stays until it is taken, another invitation gives another result, or the
+ * operator cancels, and the notice of the last take beside it. */
+export interface PartnerReinviteView {
+  pending: PendingSigningChange | undefined;
+  notice: PartnerReinviteNotice | undefined;
+}
+
+export const NO_PARTNER_REINVITE_VIEW: PartnerReinviteView = {
+  pending: undefined,
+  notice: undefined,
+};
+
+/** The view once a take starts: the last notice goes, the pending signing
+ * change stays. */
+export function partnerReinviteViewAtTakeStart(
+  view: PartnerReinviteView,
+): PartnerReinviteView {
+  return { pending: view.pending, notice: undefined };
+}
+
+/** The view once the operator cancels. */
+export function partnerReinviteViewAfterCancel(): PartnerReinviteView {
+  return NO_PARTNER_REINVITE_VIEW;
+}
+
+/** What one take came to, for the section to show and act on. */
+export interface PartnerReinviteTakeEnd {
+  view: PartnerReinviteView;
+  /** The pasted text is spent: taken, a new exchange, or a signing change. */
+  clearInput: boolean;
+  /** The stored exchange changed. */
+  changed: boolean;
+  /** The run lock was refused, so the section's lock reading is stale. */
+  lockRefused: boolean;
+}
+
+/**
+ * Takes an invitation and states what became of the view. `confirmed` is the
+ * pending signing change the operator confirms, whose invitation is taken in
+ * place of `input`. A take that throws leaves a pending signing change in
+ * place with the failure beside it, so the operator can confirm again; any
+ * other take for another invitation replaces it.
+ */
+export async function takePartnerReinviteInView({
+  take,
+  view,
+  input,
+  afterStop,
+  confirmed,
+}: {
+  take: (
+    input: string,
+    options: {
+      lock: ManagedExchangeLockOptions;
+      confirmedSigningChange?: PartnerSigningChange;
+    },
+  ) => Promise<PartnerReinviteResult>;
+  view: PartnerReinviteView;
+  input: string;
+  /** The lock is requested queued, so a stopped run's next scheduled attempt,
+   * which asks ifAvailable, cannot take it first. */
+  afterStop: boolean;
+  confirmed?: PendingSigningChange;
+}): Promise<PartnerReinviteTakeEnd> {
+  try {
+    const result = await take(confirmed?.encoded ?? input, {
+      lock: afterStop ? {} : { ifAvailable: true },
+      ...(confirmed !== undefined && {
+        confirmedSigningChange: {
+          held: confirmed.held,
+          stated: confirmed.stated,
+        },
+      }),
+    });
+    if (result.kind === "taken")
+      return {
+        view: {
+          pending: undefined,
+          notice: {
+            kind: "taken",
+            message: partnerReinviteTakenMessage(result),
+          },
+        },
+        clearInput: true,
+        changed: true,
+        lockRefused: false,
+      };
+    if (result.kind === "signing-change")
+      return {
+        view: {
+          pending: {
+            encoded: result.encoded,
+            held: result.held,
+            stated: result.stated,
+          },
+          notice: undefined,
+        },
+        clearInput: true,
+        changed: false,
+        lockRefused: false,
+      };
+    return {
+      view: { pending: undefined, notice: result },
+      clearInput: result.kind === "new-exchange",
+      changed: false,
+      lockRefused: false,
+    };
+  } catch (error) {
+    return {
+      view: {
+        pending: view.pending,
+        notice: {
+          kind: "failed",
+          message: partnerReinviteFailedMessage(error),
+        },
+      },
+      clearInput: false,
+      changed: false,
+      lockRefused: error instanceof ManagedExchangeLockUnavailableError,
+    };
+  }
 }

@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Alert, Button, Group, Stack, Textarea } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
-import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { takePartnerReinvite } from "@psi/managed/managedReinviteAcceptDriver";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
@@ -11,6 +10,7 @@ import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import styles from "@styles/app.module.css";
 
 import {
+  NO_PARTNER_REINVITE_VIEW,
   PARTNER_REINVITE_COMPROMISE_REASON,
   PARTNER_REINVITE_EXPIRED,
   PARTNER_REINVITE_IN_USE,
@@ -22,10 +22,11 @@ import {
   PARTNER_REINVITE_TITLE,
   PARTNER_REINVITE_UNREADABLE,
   PARTNER_REINVITE_USED_BEFORE,
-  partnerReinviteFailedMessage,
   partnerReinviteNewExchangeMessage,
   partnerReinviteSigningChangeRows,
-  partnerReinviteTakenMessage,
+  partnerReinviteViewAfterCancel,
+  partnerReinviteViewAtTakeStart,
+  takePartnerReinviteInView,
 } from "./partnerReinviteModel";
 import {
   PARTNER_REINVITE_HELD_BY_RUN_TEXT,
@@ -33,30 +34,24 @@ import {
 } from "./managedRunHolder";
 import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
 
+import type {
+  PartnerReinviteNotice,
+  PendingSigningChange,
+} from "./partnerReinviteModel";
 import type { ManagedRunHolder } from "./managedRunHolder";
-import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
-import type { PartnerSigningChange } from "@psi/managed/managedReinviteAccept";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-
-/** What the last use of an invitation on this page came to. */
-type Outcome =
-  | Exclude<PartnerReinviteResult, { kind: "taken" }>
-  | {
-      kind: "taken";
-      message: string;
-    }
-  | { kind: "failed"; message: string };
 
 /**
  * Where an acceptor-side exchange that runs over SFTP takes its partner's
  * fresh invitation in place ({@link takePartnerReinvite}). The pasted text
  * is component state until it is taken, found to be a new exchange, or found
  * to name another signing fingerprint for the partner, then cleared; after
- * either of the last two the extracted invitation stays in the outcome
- * state, for its accept link or for the take once the operator confirms the
- * fingerprint change, until the next take, a cancel, or unmount. Only its
- * secret, and a confirmed fingerprint, reach the store, through the driver's
- * write. The write
+ * a new exchange the extracted invitation stays in the view for its accept
+ * link, and after a signing change it stays as the pending signing change
+ * until the operator confirms it, cancels, or another invitation gives
+ * another result, so a take that fails, or a stop of the run that holds the
+ * lock, leaves it to confirm again. Only its secret, and a confirmed
+ * fingerprint, reach the store, through the driver's write. The write
  * takes the exchange's run lock, so the control waits out a run, and a run of
  * this window still waiting for its partner can be stopped to use the
  * invitation at once. A compromise response withholds it. `onChanged` is told
@@ -82,53 +77,25 @@ export function PartnerReinvite({
   const navigate = useNavigate();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<Outcome>();
+  const [view, setView] = useState(NO_PARTNER_REINVITE_VIEW);
   useAppShellUpdateHold(input !== "", "edits");
 
-  const take = async (
-    afterStop: boolean,
-    confirmed?: PartnerSigningChange & { encoded: string },
-  ) => {
-    setOutcome(undefined);
+  const take = async (afterStop: boolean, confirmed?: PendingSigningChange) => {
+    setView(partnerReinviteViewAtTakeStart(view));
     setBusy(true);
-    try {
-      // After a stop the lock is requested queued, so the stopped run's next
-      // scheduled attempt, which asks ifAvailable, cannot take it first.
-      const result = await takePartnerReinvite(
-        record.id,
-        confirmed?.encoded ?? input,
-        {
-          lock: afterStop ? {} : { ifAvailable: true },
-          ...(confirmed !== undefined && {
-            confirmedSigningChange: {
-              held: confirmed.held,
-              stated: confirmed.stated,
-            },
-          }),
-        },
-      );
-      if (result.kind === "taken") {
-        setInput("");
-        setOutcome({
-          kind: "taken",
-          message: partnerReinviteTakenMessage(result),
-        });
-        onChanged();
-        return;
-      }
-      if (result.kind === "new-exchange" || result.kind === "signing-change")
-        setInput("");
-      setOutcome(result);
-    } catch (error) {
-      if (error instanceof ManagedExchangeLockUnavailableError)
-        onRunLockRefused();
-      setOutcome({
-        kind: "failed",
-        message: partnerReinviteFailedMessage(error),
-      });
-    } finally {
-      setBusy(false);
-    }
+    const end = await takePartnerReinviteInView({
+      take: (encoded, options) =>
+        takePartnerReinvite(record.id, encoded, options),
+      view,
+      input,
+      afterStop,
+      confirmed,
+    });
+    if (end.clearInput) setInput("");
+    setView(end.view);
+    if (end.lockRefused) onRunLockRefused();
+    if (end.changed) onChanged();
+    setBusy(false);
   };
 
   const stopRunAndTake = () => {
@@ -136,7 +103,7 @@ export function PartnerReinvite({
       onRecheckRunLock();
       return;
     }
-    void take(true);
+    void take(true, view.pending);
   };
 
   return (
@@ -152,15 +119,18 @@ export function PartnerReinvite({
           onChange={(event) => setInput(event.currentTarget.value)}
           disabled={busy || compromiseResponse}
         />
-        <OutcomeAlert
-          outcome={outcome}
+        <SigningChangeAlert
+          pending={view.pending}
           busy={busy}
           confirmBlocked={compromiseResponse || runInFlight}
+          onConfirm={(change) => void take(false, change)}
+          onCancel={() => setView(partnerReinviteViewAfterCancel())}
+        />
+        <NoticeAlert
+          notice={view.notice}
           onAcceptAsNew={(encoded) =>
             void navigate({ to: "/accept", hash: encoded })
           }
-          onConfirmSigningChange={(change) => void take(false, change)}
-          onCancel={() => setOutcome(undefined)}
         />
         <div>
           <Button
@@ -188,71 +158,75 @@ export function PartnerReinvite({
   );
 }
 
-/** The alert for the last use of an invitation, or nothing before one. */
-function OutcomeAlert({
-  outcome,
+/** The confirmation of a signing change the invitation names, or nothing. */
+function SigningChangeAlert({
+  pending,
   busy,
   confirmBlocked,
-  onAcceptAsNew,
-  onConfirmSigningChange,
+  onConfirm,
   onCancel,
 }: {
-  outcome: Outcome | undefined;
+  pending: PendingSigningChange | undefined;
   busy: boolean;
   confirmBlocked: boolean;
-  onAcceptAsNew: (encoded: string) => void;
-  onConfirmSigningChange: (
-    change: PartnerSigningChange & { encoded: string },
-  ) => void;
+  onConfirm: (change: PendingSigningChange) => void;
   onCancel: () => void;
 }) {
-  if (outcome === undefined) return null;
-  switch (outcome.kind) {
-    case "signing-change":
-      return (
-        <Alert color="warn" title={PARTNER_REINVITE_SIGNING_CHANGE_TITLE}>
-          <p>{PARTNER_REINVITE_SIGNING_CHANGE_TEXT}</p>
-          <dl className={styles.small}>
-            {partnerReinviteSigningChangeRows(outcome).map(
-              ({ label, value }) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>
-                    <code>{value}</code>
-                  </dd>
-                </div>
-              ),
-            )}
-          </dl>
-          <Group mt="xs" gap="xs">
-            <Button
-              variant="default"
-              loading={busy}
-              disabled={confirmBlocked}
-              onClick={() => onConfirmSigningChange(outcome)}
-            >
-              {PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM}
-            </Button>
-            <Button variant="subtle" disabled={busy} onClick={onCancel}>
-              Cancel
-            </Button>
-          </Group>
-        </Alert>
-      );
+  if (pending === undefined) return null;
+  return (
+    <Alert color="warn" title={PARTNER_REINVITE_SIGNING_CHANGE_TITLE}>
+      <p>{PARTNER_REINVITE_SIGNING_CHANGE_TEXT}</p>
+      <dl className={styles.small}>
+        {partnerReinviteSigningChangeRows(pending).map(({ label, value }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <code>{value}</code>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <Group mt="xs" gap="xs">
+        <Button
+          variant="default"
+          loading={busy}
+          disabled={confirmBlocked}
+          onClick={() => onConfirm(pending)}
+        >
+          {PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM}
+        </Button>
+        <Button variant="subtle" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </Group>
+    </Alert>
+  );
+}
+
+/** The alert for the last take, or nothing before one. */
+function NoticeAlert({
+  notice,
+  onAcceptAsNew,
+}: {
+  notice: PartnerReinviteNotice | undefined;
+  onAcceptAsNew: (encoded: string) => void;
+}) {
+  if (notice === undefined) return null;
+  switch (notice.kind) {
     case "taken":
       return (
         <Alert role="status" color="success" title="Invitation used">
-          {outcome.message}
+          {notice.message}
         </Alert>
       );
     case "new-exchange":
       return (
         <Alert color="warn" title="This is a new exchange">
-          <p>{partnerReinviteNewExchangeMessage(outcome.reason)}</p>
+          <p>{partnerReinviteNewExchangeMessage(notice.reason)}</p>
           <Button
             mt="xs"
             variant="default"
-            onClick={() => onAcceptAsNew(outcome.encoded)}
+            onClick={() => onAcceptAsNew(notice.encoded)}
           >
             Accept it as a new exchange
           </Button>
@@ -294,13 +268,13 @@ function OutcomeAlert({
       return (
         <Alert role="alert" color="error" title="The invitation was not read">
           <p>{PARTNER_REINVITE_UNREADABLE}</p>
-          <p className={styles.small}>{outcome.detail}</p>
+          <p className={styles.small}>{notice.detail}</p>
         </Alert>
       );
     case "failed":
       return (
         <Alert role="alert" color="error" title="The invitation was not used">
-          {outcome.message}
+          {notice.message}
         </Alert>
       );
   }
