@@ -20,3 +20,5 @@
 - - -> The browser reads the answer under six JSON bytes a byte of that bound, plus 1 KiB.
 - - -> **Nothing is held.**
 - - -> The read takes no hold on the working folder's files and runs while an exchange or another request does.
+- The web paste field uses `tokenFromInput` (`apps/web/src/psi/invitation.ts`), which takes the text after the first `#` of any input that has one. -> The web paste field uses `tokenFromInput` (`apps/web/src/psi/invitationToken.ts`), which takes the text after the first `#` of any input that has one.
+- - -> The page's paste field has no bound of its own, so a file over this one is refused unread where a paste of the same text is reviewed.
