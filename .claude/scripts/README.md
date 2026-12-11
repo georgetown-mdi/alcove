@@ -157,6 +157,30 @@ push:
   `analyze.mjs --call-index` reads a per-store table whose shape its header
   gives.
 
+  Two steps leave a scout only what a script cannot judge. `owner-turns.mjs`
+  extracts every owner turn from both stores with `aggregate.mjs`'s
+  owner-turn rules, labels each by script (`ownerClasses.mjs`), and writes
+  the tallies: turns per active day and per PR with intervals, the class
+  table like for like with the baseline's `classed.json`, merge relays,
+  docket spans and their turn share, rulings that take the recommendation
+  by phrase, and the regex clusters. Its
+  `owner-judge.txt` lists the turns for judgment: correction cue hits, a
+  seeded 150-turn sample of the rest, and the docket rulings the script
+  could not sort. `landings.mjs` lists each item a retro filed with its board
+  status, its delivering PR (its `Delivered by:` line, else a merged PR's
+  Implements or Part of line, through `lib/implementsLine.mjs`, each PR
+  marked `pr-body` or `part-of` by its line's verb) and its
+  acceptance criteria for grading:
+
+  ```sh
+  node .claude/scripts/retro/owner-turns.mjs --cut <iso> --end <iso> \
+    --kit <dir> --out-dir <dir> --project host=<a's project dir> \
+    --root container=<b's projects dir> --exclude <session> \
+    --baseline <baseline dir>
+  node .claude/scripts/retro/landings.mjs --items <previous retro's filed.txt> \
+    --prs <bodies.json> --out <dir>/landings.json
+  ```
+
   Every retro figure follows the same accounting rules. Equivalent tokens
   are a call's cost in its model's input tokens: its cost at the rates in
   `pricing.json` over the model's input rate. `cost.mjs` reports them per
