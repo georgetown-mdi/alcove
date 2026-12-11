@@ -62,7 +62,7 @@ Each release produces:
 | SFTP relay image | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove-sftp-relay`) and Docker Hub (`docker.io/gumdi/alcove-sftp-relay`) | `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z`, `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y`, `ghcr.io/georgetown-mdi/alcove-sftp-relay:latest` (newest release line only, or a prerelease before the first final release), and the same tags at `docker.io/gumdi/alcove-sftp-relay` ([SFTP relay image](#sftp-relay-image)) |
 | GitHub Release | GitHub Releases                | Tag `vX.Y.Z`                                                             |
 | Launchers      | GitHub Release assets          | `start-alcove.sh`, `Start-Alcove.ps1`, `Setup-AlcoveFileDrop.ps1`     |
-| Build provenance | GitHub attestation store     | Subject `ghcr.io/georgetown-mdi/alcove` for the two Alcove images and `ghcr.io/georgetown-mdi/alcove-sftp-relay` for the SFTP relay image, one attestation per released manifest digest |
+| Build provenance | GitHub attestation store, and each registry beside the image's signature | Subject `ghcr.io/georgetown-mdi/alcove` for the two Alcove images and `ghcr.io/georgetown-mdi/alcove-sftp-relay` for the SFTP relay image, one attestation per released manifest digest; the Docker Hub copies have their own, under their `docker.io` names ([Build provenance](#build-provenance)) |
 | Hosted web application | Cloudflare Pages, with the demo site | The production deployment of tag `vX.Y.Z` on the newest release line, its footer showing `Version X.Y.Z`, until the next push to `main` replaces it |
 | Hosted web application manifest | GitHub Release assets, and its build provenance in the GitHub attestation store | `alcove-hosted-web-X.Y.Z.manifest.json` and its Sigstore bundle, `alcove-hosted-web-X.Y.Z.manifest.json.sigstore.json` ([Hosted web application](#hosted-web-application)) |
 
@@ -305,7 +305,7 @@ A [prerelease](#prereleases) is tagged the same way, signed, from `main`'s tip: 
 
 ### 8. Build and publish the container image `[CI]`
 
-The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which builds the two multi-platform Alcove images and pushes them to the GitHub Container Registry, signs each with Cosign, attests each one's build provenance (see [Build provenance](#build-provenance)), and then stamps and attaches the launchers (see [Stamped launchers](#stamped-launchers)) and copies the images to Docker Hub and signs them there (see [The Docker Hub copy](#the-docker-hub-copy) below). The FIPS variant's three tags are the default image's three with `-fips` appended, derived from the pushed tag in the workflow itself. A prerelease tag runs the same workflow, but each image gets its exact version tag and no `X.Y` tag, and `latest` or `latest-fips` only before the first final release ([Prereleases](#prereleases)). The ghcr.io push authenticates with the workflow's own `GITHUB_TOKEN` under `packages: write`, so no ghcr.io secret is configured; the package's settings on ghcr.io must grant this repository the Write role under "Manage Actions access", which the maintainer sets once. The Dockerfile's `org.opencontainers.image.source` label does not grant that access: for an organization package it is metadata only.
+The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which builds the two multi-platform Alcove images and pushes them to the GitHub Container Registry, signs each with Cosign, attests each one's build provenance (see [Build provenance](#build-provenance)), and then stamps and attaches the launchers (see [Stamped launchers](#stamped-launchers)) and copies the images to Docker Hub and signs and attests them there (see [The Docker Hub copy](#the-docker-hub-copy) below). The FIPS variant's three tags are the default image's three with `-fips` appended, derived from the pushed tag in the workflow itself. A prerelease tag runs the same workflow, but each image gets its exact version tag and no `X.Y` tag, and `latest` or `latest-fips` only before the first final release ([Prereleases](#prereleases)). The ghcr.io push authenticates with the workflow's own `GITHUB_TOKEN` under `packages: write`, so no ghcr.io secret is configured; the package's settings on ghcr.io must grant this repository the Write role under "Manage Actions access", which the maintainer sets once. The Dockerfile's `org.opencontainers.image.source` label does not grant that access: for an organization package it is metadata only.
 
 **The SFTP relay image.** The same publish job builds the SFTP relay's image (`packages/sftp-relay/Dockerfile`) for both platforms after the two Alcove images:
 
@@ -322,7 +322,7 @@ The default image's base and the builder and QEMU images come from Docker Hub, w
 - **The vulnerability scans.** Each image is built single-arch, loaded, and scanned; none is pushed if any scan fails (see [Image vulnerability scan](#image-vulnerability-scan)).
 - **The FIPS engagement probe.** The loaded variant candidate runs the engagement probe it ships -- the same one its entrypoint runs at every container start, described under [Which image has which posture](#which-image-has-which-posture) -- against the candidate this release publishes. It reads the amd64 candidate; both published architectures resolve the same base pin, the same certified provider package, and the same committed lockfile.
 
-The publish sequence signs each image immediately after its own push, verifies that signature with the same command and the same two `--certificate-` arguments this document publishes under [Verifying a Release](#verifying-a-release), and attests its build provenance, all before the next image is built. A signature the published command cannot verify stops the release there. A failure between two pushes leaves the tags of the images already pushed moved while the later images' tags sit at the previous release, or are absent on the first; everything published is scanned, signed, and attested, but the floating tags diverge until the run is repaired. The multi-arch builds of the variant and of the SFTP relay image run only at release time and in a dry run. The publish job's builds, the scan builds included, read and write no GitHub Actions layer cache, which other runs in the repository can write, so each image is built from the tag's checkout and its pinned bases alone. Recover by re-running the failed publish job once the cause is fixed; it rebuilds every image from the same commit and re-pushes the same tags.
+The publish sequence signs each image immediately after its own push, verifies that signature with the same command and the same two `--certificate-` arguments this document publishes under [Verifying a Release](#verifying-a-release), and attests its build provenance, pushing the attestation to ghcr.io beside the signature. It then runs the published `cosign verify-attestation` and `cosign verify` commands on that digest again, all before the next image is built. A signature or attestation the published command cannot verify stops the release there. A failure between two pushes leaves the tags of the images already pushed moved while the later images' tags sit at the previous release, or are absent on the first; everything published is scanned, signed, and attested, but the floating tags diverge until the run is repaired. The multi-arch builds of the variant and of the SFTP relay image run only at release time and in a dry run. The publish job's builds, the scan builds included, read and write no GitHub Actions layer cache, which other runs in the repository can write, so each image is built from the tag's checkout and its pinned bases alone. Recover by re-running the failed publish job once the cause is fixed; it rebuilds every image from the same commit and re-pushes the same tags.
 
 **The hosted web application's production deployment.** The same workflow builds the hosted web application and the demo site from the tag and runs the web suites a `staging` deploy runs. Once the publish job has finished, it uploads both as the production deployment of their Pages projects ([infra/hosted/README.md](../infra/hosted/README.md#deploying-to-cloudflare-pages)), for a release on the newest release line or a prerelease. A tag the publish job refuses deploys nothing. A push to `main` also deploys production, from `pages_deploy.yaml`, so the next push replaces the tag's deployment.
 
@@ -335,27 +335,28 @@ Right before the upload, a step of the upload job asks GitHub how `main` compare
 
 Each site is built once, from a clean install of the lockfile rather than a restored cache, and the manifest is made from the same build artifacts the upload takes. The build reports each artifact's id and a SHA-256 over its files; the `hosted-manifest` job and the upload download each artifact by that id and stop on a tree whose digest differs. The `hosted-manifest` job lists every file of both builds with its SHA-256. The `hosted-manifest-sign` job then signs that list with Cosign, verifies the signature with the command under [Hosted web application](#hosted-web-application), and attests its build provenance. The upload waits for that job, so production never serves a release build without a signed manifest. The `hosted-manifest-publish` job attaches the manifest and its bundle to the draft release once the launchers are attached.
 
-**Dry run.** Dispatching the workflow from a branch (`gh workflow run release.yaml --ref <branch>`, or "Run workflow" on the Actions page) runs the test job, the hosted application's build and suites, its `hosted-manifest` job, and a separate dry-run job. It skips the publish, launchers, Docker Hub, manifest signing and attaching, and deploy jobs. The `hosted-manifest` job writes the manifest from the dry run's builds, naming the version `apps/cli/package.json` holds, checks both sites against it, and keeps it unsigned as the run artifact `hosted-manifest-unsigned`. The dry-run job holds read access to the repository and nothing else: it verifies the vendored tarball, then builds the three images for both platforms under fixed local tags without pushing them. Apart from the Docker Hub pull login above, it runs no scan, FIPS probe, launcher stamp, login, signature, or release step. Use it to prove a runner-image or action change to the build before a tag depends on it; `scripts/release-dry-run.test.mjs` checks that the publish, launchers, manifest signing and attaching, and deploy jobs run on a tag push only, that the hosted application's deploy needs the publish job and the manifest's signature and runs in the Production environment, that the Docker Hub copy runs in the `Release` environment, and that the dry-run job and the jobs a dispatch shares with a release hold no write permission or publishing step. It also checks that the `dockerhub` job signs each image on Docker Hub after copying it and verifies it there with the published command after that, that the job holds `packages: read` and `id-token: write` alone, and that every Cosign installer step pins the same release, so a release whose Docker Hub copy would go unsigned fails the test rather than the partner's check.
+**Dry run.** Dispatching the workflow from a branch (`gh workflow run release.yaml --ref <branch>`, or "Run workflow" on the Actions page) runs the test job, the hosted application's build and suites, its `hosted-manifest` job, and a separate dry-run job. It skips the publish, launchers, Docker Hub, manifest signing and attaching, and deploy jobs. The `hosted-manifest` job writes the manifest from the dry run's builds, naming the version `apps/cli/package.json` holds, checks both sites against it, and keeps it unsigned as the run artifact `hosted-manifest-unsigned`. The dry-run job holds read access to the repository and nothing else: it verifies the vendored tarball, then builds the three images for both platforms under fixed local tags without pushing them. Apart from the Docker Hub pull login above, it runs no scan, FIPS probe, launcher stamp, login, signature, or release step. Use it to prove a runner-image or action change to the build before a tag depends on it; `scripts/release-dry-run.test.mjs` checks that the publish, launchers, manifest signing and attaching, and deploy jobs run on a tag push only, that the hosted application's deploy needs the publish job and the manifest's signature and runs in the Production environment, that the Docker Hub copy runs in the `Release` environment, and that the dry-run job and the jobs a dispatch shares with a release hold no write permission or publishing step. It also checks that the `dockerhub` job signs each image on Docker Hub after copying it and verifies it there with the published command after that, that the job holds `packages: read`, `id-token: write`, and `attestations: write` alone, and that every Cosign installer step pins the same release, so a release whose Docker Hub copy would go unsigned fails the test rather than the partner's check. It checks that all six image attestations, three per registry, are pushed to the registry by the pinned attest action and read back there with the published commands.
 
 The same test checks the SFTP relay image's part of the publish job:
 
 - it is built from `packages/sftp-relay/Dockerfile`, whose every base is pinned by digest, for both platforms, and scanned before the login;
 - it is tagged in `ghcr.io/georgetown-mdi/alcove-sftp-relay` under the default image's tag rules;
-- it is signed by its digest, verified there with the published command, and then attested, before any later build;
-- its digest is a publish job output, which the `dockerhub` job copies to `docker.io/gumdi/alcove-sftp-relay` under the default image's tag rules, then signs and verifies there;
+- it is signed by its digest, verified there with the published command, and then attested on ghcr.io and read back, before any later build;
+- its digest is a publish job output, which the `dockerhub` job copies to `docker.io/gumdi/alcove-sftp-relay` under the default image's tag rules, then signs, attests, and verifies there;
 - this document's verification commands name its package on both registries.
 
 If you must build and push by hand -- for a workflow outage or a local test -- follow the multi-platform buildx instructions in `apps/cli/README.md` (creating `multiarch-builder` and running `docker buildx build --push` from the repository root; the variant adds `-f Dockerfile.fips` and the `-fips` tags). A hand-built push bypasses the [image vulnerability scan](#image-vulnerability-scan) and Cosign: scan the image yourself before pushing it, at the threshold the workflow sets, and expect a hand-pushed tag to fail the verification commands below.
 
 #### The Docker Hub copy
 
-Once the publish job has finished, the `dockerhub` job copies the two Alcove images to `docker.io/gumdi/alcove` and the SFTP relay image to `docker.io/gumdi/alcove-sftp-relay`, and signs each copy there:
+Once the publish job has finished, the `dockerhub` job copies the two Alcove images to `docker.io/gumdi/alcove` and the SFTP relay image to `docker.io/gumdi/alcove-sftp-relay`, and signs and attests each copy there:
 
 1. **The images.** `docker buildx imagetools create` copies each image from the digest the publish job pushed to ghcr.io, signed, and attested, under the same tags it has on ghcr.io. The job checks all three digests before the first copy, then reads back each image's version tag on ghcr.io and each of its tags on Docker Hub, and fails the release if any of them names a digest other than the signed one. The run's summary page lists each reference with the digest read back.
 2. **The signatures.** `cosign sign` signs each Docker Hub `@sha256:...` reference in place, keylessly, under the same release identity as the publish job: the job holds `id-token: write` for this, and any job of `release.yaml` on a version tag is the identity the published command pins, so that command is unchanged. The signature is made on Docker Hub rather than copied from ghcr.io; the measurements behind that are in [cosign-keyless-signing.md](notes/cosign-keyless-signing.md#the-docker-hub-copy).
 3. **The check.** The job runs the `cosign verify` command published under [Verifying a Release](#verifying-a-release) against each Docker Hub `@sha256:...` reference, with the same two `--certificate-` arguments, and fails the release if any does not verify.
+4. **The attestations.** The same attest action as the publish job attests each Docker Hub `@sha256:...` reference in place, under its `docker.io` name, and pushes the attestation to Docker Hub. The action also stores a copy in this repository's attestation store, which it cannot skip: the job holds `attestations: write` for this. The job then runs the `cosign verify-attestation` command published under [Build provenance](#build-provenance), and `cosign verify` again, against each reference, and fails the release if either does not verify.
 
-Between items 1 and 2, a Docker Hub tag names a manifest whose signature is not there yet. Verification fails closed in that window: the published command reports no signature rather than a wrong one.
+Between items 1 and 2, a Docker Hub tag names a manifest whose signature is not there yet, and until item 4 one with no attestation there. Verification fails closed in that window: the published command reports no signature or attestation rather than a wrong one.
 
 The job logs in to Docker Hub with secrets of its own, `DOCKERHUB_PUBLISH_USERNAME` and `DOCKERHUB_PUBLISH_TOKEN`, in the `Release` environment's secrets, which only a `v*.*.*` tag can reach:
 
@@ -365,7 +366,7 @@ The job logs in to Docker Hub with secrets of its own, `DOCKERHUB_PUBLISH_USERNA
 - The read-only `DOCKERHUB_TOKEN` pull token above is not used for the copy, and is not given write access.
 - **Repository setup:** the maintainer creates each Docker Hub repository the job copies to, `gumdi/alcove` and `gumdi/alcove-sftp-relay`, by hand in the `gumdi` organization, before the first release that copies to it.
 
-The copy runs in its own job, so a failure there leaves the images published, signed, and attested on ghcr.io and the launchers attached. Once the cause is fixed, re-run the failed job (`gh run rerun <run-id> --failed`): it copies the same digests again without rebuilding and signs them. If the signing step in item 2 fails, the Docker Hub tags name unsigned manifests until a re-run signs them: do not publish the release until a re-run passes the job. If the check in item 3 fails, the Docker Hub copy is not verifiable where it is pulled: do not publish the release until a re-run passes it. If the job reports a Docker Hub tag naming a different digest, that tag is not the signed image: do not publish the release in step 10 until a copy by digest from ghcr.io reads back the signed digest on every Docker Hub tag. If it reports the ghcr.io version tag naming a different digest, something pushed to that tag after the publish job signed it, and re-running the copy does not change that: find what pushed it, and do not publish the release until the tag names the signed digest again.
+The copy runs in its own job, so a failure there leaves the images published, signed, and attested on ghcr.io and the launchers attached. Once the cause is fixed, re-run the failed job (`gh run rerun <run-id> --failed`): it copies the same digests again without rebuilding and signs and attests them. If the signing step in item 2 fails, the Docker Hub tags name unsigned manifests until a re-run signs them: do not publish the release until a re-run passes the job. If the check in item 3 fails, the Docker Hub copy is not verifiable where it is pulled: do not publish the release until a re-run passes it. If an attest step or the check in item 4 fails, an admission policy requiring the attestation refuses the Docker Hub copy: do not publish the release until a re-run passes the job. If the job reports a Docker Hub tag naming a different digest, that tag is not the signed image: do not publish the release in step 10 until a copy by digest from ghcr.io reads back the signed digest on every Docker Hub tag. If it reports the ghcr.io version tag naming a different digest, something pushed to that tag after the publish job signed it, and re-running the copy does not change that: find what pushed it, and do not publish the release until the tag names the signed digest again.
 
 ### 9. Generate and attach the SBOM
 
@@ -449,7 +450,7 @@ docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/georgetown-mdi/alcove
 
 Compare the digest against the value in the release notes. The FIPS variant is verified the same way, at `X.Y.Z-fips` on either registry. Every command in this section takes any of the four references, and each reads what it checks from the registry it names.
 
-The build-provenance attestation is the one exception. GitHub holds it against the digest rather than in either registry, so it is not copied. That `gh attestation verify` finds it on a Docker Hub reference is confirmed by the first release (see [On a Docker Hub reference](#build-provenance)).
+Each registry also holds the image's build provenance attestation beside its signature, and GitHub keeps a copy ([Build provenance](#build-provenance)). Releases up to and including v0.9.0-beta.1 have only GitHub's copy.
 
 Each release image is also signed with Cosign, keylessly through Sigstore. The signature includes a short-lived certificate Fulcio issued against the release workflow's OIDC identity, and it is recorded in Rekor's public transparency log. There is no project-held signing key and no public key to fetch: what a verifier pins is the workflow that produced the signature ([cosign-keyless-signing.md](notes/cosign-keyless-signing.md)).
 
@@ -480,9 +481,35 @@ Install Cosign before running this command (see the Cosign documentation for you
 
 ### Build provenance
 
-The Cosign signature and the SLSA build provenance attestation are complementary; verify both. The signature establishes that the release workflow published this exact manifest, and travels with the image in the registry. The attestation establishes what the build consumed -- which source repository and commit it ran from, and which workflow produced it -- and is held by GitHub rather than by the registry.
+The Cosign signature and the SLSA build provenance attestation are complementary; verify both. The signature establishes that the release workflow published this exact manifest. The attestation establishes what the build consumed -- which source repository and commit it ran from, and which workflow produced it.
 
-The release workflow attests each manifest-list digest, the same digests Cosign signs and, for the default image, the one the launchers name, and stores both attestations against this repository. Verify by digest:
+The release workflow attests each manifest-list digest, the same digests Cosign signs and, for the default image, the one the launchers name. Each attestation is stored twice: in the registry beside the image's signature, and in GitHub's attestation store against this repository. Either check below verifies it.
+
+**In the registry.** Run either command; they differ only in the registry they name:
+
+```sh
+cosign verify-attestation \
+  --type https://slsa.dev/provenance/v1 \
+  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  docker.io/gumdi/alcove:X.Y.Z
+
+cosign verify-attestation \
+  --type https://slsa.dev/provenance/v1 \
+  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/georgetown-mdi/alcove:X.Y.Z
+```
+
+- The two `--certificate-` arguments are the signature command's, and pin the signer the same way: the attestation is made by the same release workflow at the same tag.
+- `--type` selects the SLSA build provenance attestation. The signature is stored beside it, so without `--type` the command can report the signature instead.
+- This is the check an admission policy makes from the registry ([Admitting only the released image](DEPLOYMENT.md#admitting-only-the-released-image)).
+- The Docker Hub copy has an attestation of its own, made in place under the same identity, rather than a copy of the one on ghcr.io.
+- **Earlier releases.** Releases up to and including v0.9.0-beta.1 have only GitHub's copy, so this command reports no attestation for them. Check those in GitHub's store, below.
+
+The release runs this command on itself, on ghcr.io after each attestation and on Docker Hub once the copy is attested there, with the signature checked again after it. No release has run it yet: the first release after v0.9.0-beta.1 is the first to push the attestation to the registries.
+
+**In GitHub's attestation store.** Verify by digest:
 
 ```sh
 docker pull ghcr.io/georgetown-mdi/alcove:X.Y.Z
@@ -498,7 +525,7 @@ Both subjects are recorded as `ghcr.io/georgetown-mdi/alcove`, the same referenc
 
 Notes on the command:
 
-- It needs the [GitHub CLI](https://cli.github.com/) (`gh`), not Cosign. `cosign verify-attestation` reads attestations Cosign attached to the image in the registry; this one is held by GitHub, and `gh` fetches it from there.
+- It needs the [GitHub CLI](https://cli.github.com/) (`gh`), not Cosign: it fetches GitHub's copy of the attestation, where `cosign verify-attestation` above reads the registry's.
 - `--signer-workflow` is what makes the check specific: `--repo` alone is satisfied by any attestation this repository produced, from any workflow in it. Its value is the release workflow's own path; `npm run check:release-signing` holds the path published here to that workflow on every pull request.
 - The attested subject is the multi-platform manifest list, which is what the release publishes and what the digest above resolves to. A per-architecture digest read out of that index is not itself an attested subject.
 
@@ -536,7 +563,23 @@ cosign verify \
   ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z
 ```
 
-Verify its build provenance by that digest:
+Verify its build provenance in the registry with either command, as for the Alcove images ([Build provenance](#build-provenance)):
+
+```sh
+cosign verify-attestation \
+  --type https://slsa.dev/provenance/v1 \
+  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  docker.io/gumdi/alcove-sftp-relay:X.Y.Z
+
+cosign verify-attestation \
+  --type https://slsa.dev/provenance/v1 \
+  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z
+```
+
+or in GitHub's attestation store, by that digest:
 
 ```sh
 gh attestation verify oci://ghcr.io/georgetown-mdi/alcove-sftp-relay@sha256:... \
@@ -544,7 +587,7 @@ gh attestation verify oci://ghcr.io/georgetown-mdi/alcove-sftp-relay@sha256:... 
   --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
 ```
 
-Its attestation's subject is `ghcr.io/georgetown-mdi/alcove-sftp-relay`. Whether `gh attestation verify` finds it on the Docker Hub reference is unconfirmed, as for the Alcove images ([On a Docker Hub reference](#build-provenance)): run it on the ghcr.io reference with the same digest. The release runs the `cosign verify` command on the digest it just signed, and again on Docker Hub once the copy is signed there, as for the other images.
+Its attestation's subject is `ghcr.io/georgetown-mdi/alcove-sftp-relay`. Whether `gh attestation verify` finds it on the Docker Hub reference is unconfirmed, as for the Alcove images ([On a Docker Hub reference](#build-provenance)): run it on the ghcr.io reference with the same digest. The release runs the `cosign verify` and `cosign verify-attestation` commands on the digest it just signed and attested, and again on Docker Hub once the copy is signed and attested there, as for the other images.
 
 ### Hosted web application
 

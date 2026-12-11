@@ -113,6 +113,23 @@ const attestStep = (id) =>
     `          subject-digest: \${{ steps.${id}.outputs.digest }}`,
   ].join("\n");
 
+const registryAttestStep = (id) =>
+  `${attestStep(id)}\n          push-to-registry: true`;
+
+const verifyAttestationStep = (
+  id,
+  { identity = IDENTITY, issuer = ACTIONS_OIDC_ISSUER } = {},
+) =>
+  [
+    `      - name: Verify the attestation of ${id}`,
+    "        run: |",
+    "          cosign verify-attestation \\",
+    "            --type https://slsa.dev/provenance/v1 \\",
+    `            --certificate-identity-regexp '${identity}' \\`,
+    `            --certificate-oidc-issuer ${issuer} \\`,
+    `            ghcr.io/georgetown-mdi/alcove@\${{ steps.${id}.outputs.digest }}`,
+  ].join("\n");
+
 const workflow = ({ tags = TAG_FILTERS, steps }) =>
   [
     "name: Release",
@@ -768,6 +785,53 @@ describe("the publish sequence", () => {
     expect(violation).toContain("before");
   });
 
+  it("passes an attestation pushed to the registry and read back before the next build", () => {
+    expect(
+      sequence([
+        buildStep("build", true),
+        signStep("build"),
+        verifyStep("build"),
+        registryAttestStep("build"),
+        verifyAttestationStep("build"),
+        buildStep("build_fips", true),
+        signStep("build_fips"),
+        verifyStep("build_fips"),
+        attestStep("build_fips"),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("fails an attestation pushed to the registry that is not read back before the next build", () => {
+    for (const steps of [
+      [
+        buildStep("build", true),
+        signStep("build"),
+        verifyStep("build"),
+        registryAttestStep("build"),
+      ],
+      [
+        buildStep("build", true),
+        signStep("build"),
+        verifyStep("build"),
+        verifyAttestationStep("build"),
+        registryAttestStep("build"),
+      ],
+      [
+        buildStep("build", true),
+        signStep("build"),
+        verifyStep("build"),
+        registryAttestStep("build"),
+        buildStep("build_fips", false),
+        verifyAttestationStep("build"),
+      ],
+    ]) {
+      const violations = sequence(steps);
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain('"Attest build" in job');
+      expect(violations[0]).toContain("cosign verify-attestation");
+    }
+  });
+
   it("fails a pushing build having no id", () => {
     const [violation] = sequence([
       buildStep("build", true).replace("        id: build\n", ""),
@@ -920,6 +984,32 @@ describe("the arguments each verify step runs", () => {
     expect(sequence(stripped, {})).toHaveLength(2);
   });
 
+  it("holds an attestation read-back step to the published pair", () => {
+    const readBack = (step) =>
+      sequence([
+        buildStep("build", true),
+        signStep("build"),
+        verifyStep("build"),
+        registryAttestStep("build"),
+        step,
+      ]);
+    const foreign = readBack(
+      verifyAttestationStep("build", {
+        identity: IDENTITY.replace("alcove", "other-repo"),
+      }),
+    );
+    expect(foreign).toHaveLength(1);
+    expect(foreign[0]).toContain('"Verify the attestation of build" in job');
+    expect(
+      readBack(
+        verifyAttestationStep("build")
+          .split("\n")
+          .filter((line) => !line.includes("--certificate-"))
+          .join("\n"),
+      ),
+    ).toHaveLength(2);
+  });
+
   it("says nothing of the arguments of a verify step covering no pushed image", () => {
     const violations = sequence([
       ...orderedSteps,
@@ -1001,6 +1091,64 @@ describe("the arguments each verify step runs", () => {
         expect(violations[0]).toContain('"Sign the copy" in job `dockerhub`');
         expect(violations[0]).toContain("no verify step follows it");
       }
+    });
+
+    const copyAttestStep = [
+      "      - name: Attest the copy",
+      "        uses: actions/attest-build-provenance@v4",
+      "        with:",
+      "          subject-name: docker.io/gumdi/alcove",
+      "          subject-digest: ${{ needs.publish.outputs.digest }}",
+      "          push-to-registry: true",
+    ].join("\n");
+    const copyVerifyAttestationStep = ({ identity = IDENTITY } = {}) =>
+      [
+        "      - name: Verify the copy's attestation",
+        "        run: |",
+        "          cosign verify-attestation \\",
+        "            --type https://slsa.dev/provenance/v1 \\",
+        `            --certificate-identity-regexp '${identity}' \\`,
+        `            --certificate-oidc-issuer ${ACTIONS_OIDC_ISSUER} \\`,
+        '            "docker.io/gumdi/alcove@${DIGEST}"',
+      ].join("\n");
+
+    it("passes a registry attestation a verify-attestation step follows", () => {
+      expect(
+        withCopyJob(`${copyAttestStep}\n${copyVerifyAttestationStep()}`),
+      ).toEqual([]);
+    });
+
+    it("fails a registry attestation no verify-attestation step follows", () => {
+      for (const steps of [
+        copyAttestStep,
+        `${copyVerifyAttestationStep()}\n${copyAttestStep}`,
+        `${copyAttestStep}\n${copyVerifyStep()}`,
+      ]) {
+        const violations = withCopyJob(steps);
+        expect(violations).toHaveLength(1);
+        expect(violations[0]).toContain('"Attest the copy" in job `dockerhub`');
+        expect(violations[0]).toContain("cosign verify-attestation");
+      }
+    });
+
+    it("fails a verify-attestation step pinned to an identity the document does not publish", () => {
+      const violations = withCopyJob(
+        `${copyAttestStep}\n${copyVerifyAttestationStep({
+          identity: IDENTITY.replace("alcove", "other-repo"),
+        })}`,
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("a copied image");
+    });
+
+    it("still fails a store-only attestation of a copied image", () => {
+      const storeOnly = copyAttestStep.replace(
+        "\n          push-to-registry: true",
+        "",
+      );
+      const violations = withCopyJob(storeOnly);
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("no step digest at all");
     });
 
     // The hosted app manifest's shape: a file signed with sign-blob and

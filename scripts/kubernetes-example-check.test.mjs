@@ -382,4 +382,29 @@ describe("the admission policy in docs/DEPLOYMENT.md", () => {
       { issuer: published.issuer, subjectRegExp: published.identity },
     ]);
   });
+
+  // The predicate type the release's attest action writes, which the release
+  // reads back with `cosign verify-attestation --type`.
+  it("requires the signature and the build provenance attestation, each from the attestor", () => {
+    const [attestor] = policy.spec.attestors;
+    expect(policy.spec.attestations).toEqual([
+      {
+        name: "provenance",
+        intoto: { type: "https://slsa.dev/provenance/v1" },
+      },
+    ]);
+    expect(policy.spec.validations.map(({ expression }) => expression)).toEqual(
+      [
+        `images.containers.map(image, verifyImageSignatures(image, [attestors.${attestor.name}])).all(e, e > 0)`,
+        `images.containers.map(image, verifyAttestationSignatures(image, attestations.provenance, [attestors.${attestor.name}])).all(e, e > 0)`,
+      ],
+    );
+    const readBack = (
+      workflowDocument(REPOSITORY_ROOT, ".github/workflows/release.yaml").jobs
+        .publish?.steps ?? []
+    ).find((step) => /\bcosign\s+verify-attestation\b/.test(step.run ?? ""));
+    expect(readBack?.run).toContain(
+      `--type ${policy.spec.attestations[0].intoto.type}`,
+    );
+  });
 });

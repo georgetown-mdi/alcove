@@ -349,10 +349,11 @@ describe("the Docker Hub copy's signature", () => {
     expect(cosignInstall).toBeLessThan(imageCopy);
   });
 
-  it("holds read access to the ghcr.io package and the OIDC token it signs with, nothing else", () => {
+  it("holds read access to the ghcr.io package, the OIDC token it signs with, and the attestation store write, nothing else", () => {
     expect(dockerhub?.permissions).toEqual({
       packages: "read",
       "id-token": "write",
+      attestations: "write",
     });
   });
 
@@ -521,5 +522,192 @@ describe("the SFTP relay image's release", () => {
     expect(doc).toContain(
       "gh attestation verify oci://ghcr.io/georgetown-mdi/alcove-sftp-relay@sha256:...",
     );
+  });
+});
+
+// Each image's build provenance attestation is pushed to both registries beside
+// its signature: by the publish job to ghcr.io, and in place by the dockerhub
+// job to Docker Hub, each read back with the command docs/RELEASES.md
+// publishes. check-release-signing.mjs holds that a registry attestation is
+// read back; this holds that all six are made, by which action and with which
+// subject. Whether the registry accepts the push, and whether cosign finds the
+// attestation there, only a release shows: the read-back steps are what fail it.
+describe("the provenance attestations in the registries", () => {
+  const ATTEST_ACTION =
+    "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8";
+  const PREDICATE_TYPE = "https://slsa.dev/provenance/v1";
+  const publishSteps = document.jobs.publish?.steps ?? [];
+  const dockerhubSteps = document.jobs.dockerhub?.steps ?? [];
+  const isAttest = (step) =>
+    (step.uses ?? "").startsWith("actions/attest-build-provenance@");
+  const isReadBack = (step) =>
+    /\bcosign\s+verify-attestation\b/.test(step.run ?? "");
+  const published = publishedCertificatePair(
+    readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
+  );
+
+  /** Every `--type` value a run text passes. */
+  const predicateTypes = (run) =>
+    [...(run ?? "").matchAll(/--type\s+(\S+)/g)].map((match) => match[1]);
+
+  it("pushes every image attestation to the registry with the pinned action, and creates no storage record", () => {
+    const attests = [...publishSteps, ...dockerhubSteps].filter(isAttest);
+    expect(attests).toHaveLength(6);
+    for (const step of attests) {
+      expect(step.uses).toBe(ATTEST_ACTION);
+      expect(step.with?.["push-to-registry"]).toBe(true);
+      expect(step.with?.["create-storage-record"]).toBe(false);
+      expect(step.with?.["predicate-type"]).toBeUndefined();
+    }
+  });
+
+  it("attests each ghcr.io image by its pushed digest under its ghcr.io name", () => {
+    const attests = publishSteps.filter(isAttest);
+    expect(
+      attests.map((step) => [
+        step.with?.["subject-name"],
+        step.with?.["subject-digest"],
+      ]),
+    ).toEqual([
+      ["ghcr.io/georgetown-mdi/alcove", "${{ steps.build.outputs.digest }}"],
+      [
+        "ghcr.io/georgetown-mdi/alcove",
+        "${{ steps.build_fips.outputs.digest }}",
+      ],
+      [SFTP_RELAY_REPOSITORY, "${{ steps.build_sftp_relay.outputs.digest }}"],
+    ]);
+  });
+
+  it("reads each ghcr.io attestation back, and the signature again, with the published commands before the next build", () => {
+    for (const id of ["build", "build_fips", "build_sftp_relay"]) {
+      const digest = `\${{ steps.${id}.outputs.digest }}`;
+      const attest = publishSteps.findIndex(
+        (step) => isAttest(step) && step.with?.["subject-digest"] === digest,
+      );
+      const readBack = publishSteps.findIndex(
+        (step) => isReadBack(step) && (step.run ?? "").includes(digest),
+      );
+      expect(attest).toBeGreaterThan(0);
+      expect(readBack).toBeGreaterThan(attest);
+      const nextBuild = publishSteps.findIndex(
+        (step, index) =>
+          index > attest &&
+          (step.uses ?? "").startsWith("docker/build-push-action@"),
+      );
+      if (nextBuild !== -1) expect(nextBuild).toBeGreaterThan(readBack);
+      const { run } = publishSteps[readBack];
+      expect(run).toContain("set -euo pipefail");
+      expect(run).toMatch(/\bcosign\s+verify(?![-\w])/);
+      expect(predicateTypes(run)).toEqual([PREDICATE_TYPE]);
+      const flags = certificateFlags(run);
+      expect(flags.identities).toEqual([
+        published.identity,
+        published.identity,
+      ]);
+      expect(flags.issuers).toEqual([published.issuer, published.issuer]);
+    }
+  });
+
+  it("attests each Docker Hub copy in place, after its signature is verified there", () => {
+    const signatureVerify = dockerhubSteps.findIndex((step) =>
+      /\bcosign\s+verify(?![-\w])/.test(step.run ?? ""),
+    );
+    const attests = dockerhubSteps
+      .map((step, index) => ({ step, index }))
+      .filter(({ step }) => isAttest(step));
+    expect(attests).toHaveLength(3);
+    for (const { index } of attests) {
+      expect(index).toBeGreaterThan(signatureVerify);
+    }
+    expect(
+      attests.map(({ step }) => [
+        step.with?.["subject-name"],
+        step.with?.["subject-digest"],
+      ]),
+    ).toEqual([
+      [
+        "${{ env.DOCKERHUB_REPOSITORY }}",
+        "${{ needs.publish.outputs.digest }}",
+      ],
+      [
+        "${{ env.DOCKERHUB_REPOSITORY }}",
+        "${{ needs.publish.outputs.fips_digest }}",
+      ],
+      [
+        "${{ env.SFTP_RELAY_DOCKERHUB_REPOSITORY }}",
+        "${{ needs.publish.outputs.sftp_relay_digest }}",
+      ],
+    ]);
+    expect(document.jobs.dockerhub?.env).toMatchObject({
+      DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove",
+      SFTP_RELAY_DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove-sftp-relay",
+    });
+  });
+
+  it("reads each Docker Hub attestation back, and each signature again, after the last attestation", () => {
+    const readBack = dockerhubSteps.findIndex(isReadBack);
+    const lastAttest = dockerhubSteps.findLastIndex(isAttest);
+    expect(readBack).toBeGreaterThan(lastAttest);
+    const step = dockerhubSteps[readBack];
+    expect(step.env).toEqual({
+      DEFAULT_DIGEST: "${{ needs.publish.outputs.digest }}",
+      FIPS_DIGEST: "${{ needs.publish.outputs.fips_digest }}",
+      SFTP_RELAY_DIGEST: "${{ needs.publish.outputs.sftp_relay_digest }}",
+    });
+    expect(predicateTypes(step.run)).toEqual([PREDICATE_TYPE]);
+    const flags = certificateFlags(step.run);
+    expect(new Set(flags.identities)).toEqual(new Set([published.identity]));
+    expect(new Set(flags.issuers)).toEqual(new Set([published.issuer]));
+
+    // The run under bash with cosign stubbed to log its subcommand and its
+    // last argument, the reference.
+    const scratch = mkdtempSync(join(tmpdir(), "release-dockerhub-attest-"));
+    const log = join(scratch, "cosign");
+    writeFileSync(log, "");
+    const stub = 'cosign() { echo "$1 ${@: -1}" >>"$ALCOVE_COSIGN_LOG"; }\n';
+    const digests = {
+      DEFAULT_DIGEST: `sha256:${"a".repeat(64)}`,
+      FIPS_DIGEST: `sha256:${"b".repeat(64)}`,
+      SFTP_RELAY_DIGEST: `sha256:${"c".repeat(64)}`,
+    };
+    const result = spawnSync("bash", ["-c", stub + step.run], {
+      env: {
+        PATH: process.env.PATH,
+        ALCOVE_COSIGN_LOG: log,
+        DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove",
+        SFTP_RELAY_DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove-sftp-relay",
+        ...digests,
+      },
+      encoding: "utf8",
+    });
+    const calls = readFileSync(log, "utf8").split("\n").filter(Boolean);
+    rmSync(scratch, { recursive: true, force: true });
+    expect(result.status).toBe(0);
+    expect(calls).toEqual(
+      [
+        `docker.io/gumdi/alcove@${digests.DEFAULT_DIGEST}`,
+        `docker.io/gumdi/alcove@${digests.FIPS_DIGEST}`,
+        `docker.io/gumdi/alcove-sftp-relay@${digests.SFTP_RELAY_DIGEST}`,
+      ].flatMap((reference) => [
+        `verify-attestation ${reference}`,
+        `verify ${reference}`,
+      ]),
+    );
+  });
+
+  it("publishes the attestation check for each image on both registries in docs/RELEASES.md", () => {
+    const doc = readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8");
+    for (const repository of [
+      "docker\\.io\\/gumdi\\/alcove",
+      "ghcr\\.io\\/georgetown-mdi\\/alcove",
+      "docker\\.io\\/gumdi\\/alcove-sftp-relay",
+      "ghcr\\.io\\/georgetown-mdi\\/alcove-sftp-relay",
+    ]) {
+      expect(doc).toMatch(
+        new RegExp(
+          `cosign verify-attestation \\\\\\n\\s+--type https:\\/\\/slsa\\.dev\\/provenance\\/v1 \\\\\\n(?:\\s+--certificate-[^\\n]+\\\\\\n){2}\\s+${repository}:X\\.Y\\.Z\\n`,
+        ),
+      );
+    }
   });
 });

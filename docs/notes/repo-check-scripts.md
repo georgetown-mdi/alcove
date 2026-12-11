@@ -461,8 +461,9 @@ This check is the pull-request half.
 The build-provenance attestation is coupled the same way:
 `gh attestation verify --signer-workflow` names the workflow file whose run produced the attestation,
 so a rename leaves that command reporting no matching attestation for an image every release attests.
-Nothing measures that at release time, since GitHub keeps the attestation and no step reads it back,
+Nothing measures that at release time, since no step reads GitHub's copy back,
 so this check is the only half there is.
+The copy in each registry is read back by the release with `cosign verify-attestation` and the published certificate pair, so the identity half of that copy has the same release-time measurement as the signature.
 The decision to sign keylessly, and the probe runs behind the issuer and identity, are in [cosign-keyless-signing.md](cosign-keyless-signing.md).
 
 ### Why each rule
@@ -477,6 +478,8 @@ The decision to sign keylessly, and the probe runs behind the issuer and identit
   so one step's copy of the certificate arguments would satisfy the comparison for every other step.
   A verify step stripped of the pair, or pointed at another identity, would pass both while running a command no partner runs.
   A verify step in a job that pushes no image, the Docker Hub copy's, is held to the same pair without the step-order rule, which has no push of that job's to order it against.
+- An attest step with `push-to-registry: true` is followed by a `cosign verify-attestation` step before the next image build, or in a job that pushes no image anywhere after it, and that step is held to the same pair, because an attestation the registry did not keep, or one that displaced the signature beside it, is otherwise first seen by a partner's check or an admission policy.
+  An attest step that leaves the attestation in GitHub's store alone needs no read-back step, and whether every image attestation is pushed to its registry is `scripts/release-dry-run.test.mjs`'s to hold, not this check's.
 - The document publishes at least one `--signer-workflow`, since without it the attestation command's `--repo` is satisfied by an attestation any workflow in this repository produced.
 - The manifest of a `main` deploy has its own signer, `pages_deploy.yaml` at `refs/heads/main`, published as one exact `--certificate-identity` rather than a pattern, since one workflow at one ref signs it.
   The check holds that value to the workflow's path and to the ref its signing job is gated on, and holds every `cosign verify-blob` step of that workflow to the published value, so the workflow's self-verify runs the command a partner runs.
