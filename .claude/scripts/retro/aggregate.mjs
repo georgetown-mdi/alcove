@@ -340,16 +340,20 @@ function compactDay(rec, ts) {
   );
 }
 
-const commandNameOf = (txt) => {
+/** The slash command a `<command-name>` tag names, with its slash, or null. */
+export const commandNameOf = (txt) => {
   const m = txt.match(/<command-name>([^<]+)<\/command-name>/);
   if (!m) return null;
   const name = m[1].trim();
   return name.startsWith("/") ? name : "/" + name;
 };
 
-// One entry of a pair is the command, the other typed text that starts with
-// the command's name as a whole word.
-function isCommandTwin(prev, cur) {
+/**
+ * Whether owner turns `prev` and `cur` (`{ kind, ms, txt, name }`) are one
+ * slash command logged twice: one entry the command, the other typed text
+ * starting with the command's name as a whole word, within 3 s.
+ */
+export function isCommandTwin(prev, cur) {
   if (cur.ms - prev.ms >= TWIN_MS) return false;
   const [cmd, typed] =
     prev.kind === "command" && cur.kind === "typed"
