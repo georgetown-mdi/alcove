@@ -27,6 +27,7 @@ vi.mock("@utils/clientConfig", async (importOriginal) =>
 
 function record(defaultRelayOn?: true) {
   return {
+    id: "default-relay-record",
     side: "acceptor" as const,
     sharedSecret: generateSharedSecret(),
     label: "Riverbend quarterly",

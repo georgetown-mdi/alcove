@@ -63,6 +63,10 @@
  *   dials the invitation's WebSocket relay under the derived id. A
  *   registrar with no own TURN url to write, and a registration a re-invite
  *   left pending, which no run can confirm, are refused.
+ * - It WRITES the provider TURN key the record's own relay names as the first
+ *   `connection.turn` entry, its `api_token` an `@`-file in the folder the
+ *   command runs in ({@link turnProviderTokenFileName}): the token this
+ *   browser holds is never exported.
  * - It WRITES the record's own allowed relays, which a run here applies, as
  *   `connection.allowed_relays`, with the rest of the stored connection; the
  *   import reads the field back onto the record.
@@ -325,17 +329,38 @@ function exportedConnection(
         "line needs. " +
         IMPORT_AGAIN_THEN_EXPORT,
     );
-  const exported: WebRTCConnectionConfig = {
-    ...connection,
-    role: record.side,
-    ...(record.relayRegistrar !== undefined
+  const registration =
+    record.relayRegistrar !== undefined
       ? relayRegistrationConnectionFields(
           record.relayRegistrar,
           record.ownRelay,
         )
-      : {}),
+      : {};
+  const provider = record.ownRelay?.provider;
+  const turn = [
+    ...(provider !== undefined
+      ? [{ ...provider, apiToken: `@./${turnProviderTokenFileName(provider)}` }]
+      : []),
+    ...(registration.turn ?? []),
+  ];
+  const exported: WebRTCConnectionConfig = {
+    ...connection,
+    role: record.side,
+    ...registration,
+    ...(turn.length > 0 && { turn }),
   };
   return exported;
+}
+
+/**
+ * The file an export's provider `turn` entry names as its `api_token`, in
+ * the folder the command runs in: the browser's token is never exported, so
+ * the operator saves the token there.
+ */
+export function turnProviderTokenFileName(
+  provider: NonNullable<OwnRelay["provider"]>,
+): string {
+  return `${provider.provider}-api-token.txt`;
 }
 
 /**

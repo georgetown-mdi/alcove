@@ -72,6 +72,9 @@ export interface RunRelayPlanDependencies extends DefaultRelayDependencies {
    * id derived from the shared secret when unset.
    */
   ownRelayExchangeId?: string;
+  /** The sentence the allowed-relays notice adds where they leave out the
+   * host of the exchange's provider TURN key; none when unset. */
+  providerTurnLeftOut?: string;
 }
 
 /**
@@ -109,6 +112,7 @@ export async function relayPlanForRun(
     ownRelayExchangeId,
     build,
     switchedOn,
+    providerTurnLeftOut,
     ...defaultRelay
   } = dependencies;
   const own = readOwn();
@@ -134,8 +138,14 @@ export async function relayPlanForRun(
       (url) => !webSocketRelayUrlIsAllowed(url, allowedRelays),
     ),
   ];
-  if (allowedRelays !== undefined && kept.length + relaysLeftOut.length > 0)
-    defaultRelay.onRunNotice?.(allowedRelaysRunNotice(kept, relaysLeftOut));
+  if (
+    allowedRelays !== undefined &&
+    (kept.length + relaysLeftOut.length > 0 ||
+      providerTurnLeftOut !== undefined)
+  )
+    defaultRelay.onRunNotice?.(
+      allowedRelaysRunNotice(kept, relaysLeftOut, providerTurnLeftOut),
+    );
   const { relay, defaultWebSocketRelay, defaultWebSocketRelayUnderPrevious } =
     await relayWithDefaultForRun(
       sharedSecret,

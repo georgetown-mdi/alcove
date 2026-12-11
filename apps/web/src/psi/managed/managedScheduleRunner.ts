@@ -58,6 +58,7 @@ import {
 } from "@alcove/core";
 
 import { PartnerSecretNotSavedError } from "../partnerSecretNotSaved";
+import { ProviderTurnMintError } from "../transport/providerTurn";
 
 import {
   DEFAULT_PEER_WAIT_TIMEOUT_MS,
@@ -778,7 +779,8 @@ function attemptProvesContact(
  * Only the no-show and a failure with no determinate local cause (a dropped
  * connection, a broker fault) are retried inside the window. Every other
  * failure -- a lapsed bound, a stored copy the run cannot use, a
- * refused saved signaling address, a signing identity this browser does not
+ * refused saved signaling address, a provider TURN key with no token saved
+ * or whose token or id the provider refused, a signing identity this browser does not
  * hold, a signing certificate either party refused, an unusable input, a
  * terms shortfall, a
  * refused disclosure, a relay key registration the registrar refused, a
@@ -838,6 +840,7 @@ function managedScheduleWindowVerdict(
     error instanceof ManagedExchangeExpiredError ||
     error instanceof ManagedExchangeNotRunnableError ||
     error instanceof ManagedSignalingEndpointRefusedError ||
+    (error instanceof ProviderTurnMintError && !error.retryable) ||
     error instanceof ManagedSigningIdentityMissingError ||
     error instanceof ManagedInputError ||
     error instanceof LinkageTermsUnsatisfiableError ||

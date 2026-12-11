@@ -44,7 +44,7 @@ export const ALLOWLIST = [
     url: "https://rtc.live.cloudflare.com/v1/turn/keys",
     match: "prefix",
     reason:
-      "Cloudflare's TURN credential API, which the CLI calls only where a connection.turn entry names Cloudflare as its provider; named in PRIVACY.md's container connection list and supporting-services table",
+      "Cloudflare's TURN credential API, which the CLI calls only where a connection.turn entry names Cloudflare as its provider, and the web app only where a saved exchange names a Cloudflare TURN key; named in PRIVACY.md's container connection list, hosted web application section and supporting-services table",
   },
   {
     url: "https://psi.data-bridge.org",

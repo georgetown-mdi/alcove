@@ -35,6 +35,12 @@ import {
   dialAsAcceptor,
   listenAsInviter,
 } from "../transport/rendezvous";
+import {
+  assertProviderTurnTokenSaved,
+  mintOwnRelayProviderTurn,
+  providerTurnLeftOutNotice,
+  providerTurnNotice,
+} from "../transport/providerTurn";
 import { relayPlanForRun, runRelayHosts } from "../transport/runRelayPlan";
 import { PartnerNoShowError } from "../transport/waitForConnection";
 import { refusedSignalingEndpointField } from "../transport/signalingAddress";
@@ -45,13 +51,18 @@ import {
   offeredManagedPreviousSecret,
 } from "./managedExchangeRecord";
 import { CHANGE_SAVED_SERVER_REMEDY } from "./managedFailureCopy";
+import { getManagedTurnProviderToken } from "./managedTurnProviderToken";
 
 import type { DefaultRelayDependencies } from "../transport/defaultRelay";
 import type { ExchangeRelayCheckSubject } from "../transport/exchangeRelayCheck";
 import type { RunRelayPlan } from "../transport/runRelayPlan";
 import type { WebRtcPathFailure } from "../transport/relayFallback";
 
-import type { ExchangeSpec, WebRTCEndpoint } from "@alcove/core";
+import type {
+  ExchangeSpec,
+  TurnProviderTransport,
+  WebRTCEndpoint,
+} from "@alcove/core";
 import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
@@ -73,6 +84,7 @@ const defaultFlows: ManagedRendezvousFlows = {
 /** The fields of a stored record the rendezvous reads. */
 export type ManagedRendezvousRecord = Pick<
   RunnableManagedExchangeRecord,
+  | "id"
   | "side"
   | "sharedSecret"
   | "exchangeFile"
@@ -244,18 +256,106 @@ type ManagedRendezvousAcquisition =
  * default relay's enrollment and each WebSocket relay dialed under the derived
  * id are made under that secret too. Refuses, before any contact, a record
  * whose rendezvous cannot begin ({@link assertManagedRendezvousPossible}).
+ *
+ * Where the record's own relay names a relay provider's TURN key, and the
+ * allowed relays keep the provider's TURN host, the plan's relay also lists
+ * the servers minted from that key with the token this browser holds for the
+ * record ({@link mintOwnRelayProviderTurn}), minted before the plan enrolls
+ * at any relay, and the mint's expiry is shown through `onRunNotice`. Where
+ * the allowed relays leave that host out, the allowed-relays notice says the
+ * key is not used. `withoutProviderTurn` mints none.
+ *
+ * @throws {ProviderTurnMintError} where the record holds no token or the
+ *   mint does not yield servers.
  */
 export async function managedRunRelayPlan(
   record: ManagedRendezvousRecord,
-  options: {
-    signal?: AbortSignal;
-    defaultRelay?: DefaultRelayDependencies;
-    onRunNotice?: (message: string) => void;
-    onDefaultRelayEnrollment?: DefaultRelayDependencies["onDefaultRelayEnrollment"];
-    previousSharedSecret?: string;
-  } = {},
+  options: ManagedRunRelayPlanOptions = {},
 ): Promise<RunRelayPlan> {
   assertManagedRendezvousPossible(record);
+  const provider =
+    options.withoutProviderTurn === true
+      ? undefined
+      : record.ownRelay?.provider;
+  const minted =
+    provider === undefined
+      ? undefined
+      : await mintOwnRelayProviderTurn(
+          provider,
+          await readProviderTurnToken(record, options.providerTurn),
+          managedAllowedRelays(record.exchangeFile),
+          options.providerTurn?.transport,
+        );
+  if (minted !== undefined) options.onRunNotice?.(providerTurnNotice(minted));
+  const plan = await managedRelayPlanWithoutProviderTurn(
+    record,
+    options,
+    provider !== undefined && minted === undefined
+      ? providerTurnLeftOutNotice(provider)
+      : undefined,
+  );
+  if (minted === undefined) return plan;
+  return {
+    ...plan,
+    relay: {
+      ...(plan.relay ?? { turn: [], stun: [] }),
+      minted: minted.servers,
+    },
+  };
+}
+
+/** What {@link managedRunRelayPlan} takes beside the record. */
+export interface ManagedRunRelayPlanOptions {
+  signal?: AbortSignal;
+  defaultRelay?: DefaultRelayDependencies;
+  onRunNotice?: (message: string) => void;
+  onDefaultRelayEnrollment?: DefaultRelayDependencies["onDefaultRelayEnrollment"];
+  previousSharedSecret?: string;
+  withoutProviderTurn?: boolean;
+  providerTurn?: ManagedProviderTurnDependencies;
+}
+
+/** How a managed run reads its provider TURN token and mints: injectable for
+ * tests. */
+export interface ManagedProviderTurnDependencies {
+  /** The token stored for the record `id`; the store's when unset. */
+  readToken?: (id: string) => Promise<string | undefined>;
+  /** How the mint is sent; core's default when unset. */
+  transport?: TurnProviderTransport;
+}
+
+function readProviderTurnToken(
+  record: Pick<ManagedRendezvousRecord, "id">,
+  dependencies: ManagedProviderTurnDependencies | undefined,
+): Promise<string | undefined> {
+  return (dependencies?.readToken ?? getManagedTurnProviderToken)(record.id);
+}
+
+/**
+ * Refuse, with no network contact, a run of `record` that would mint from
+ * its own relay's provider TURN key while this browser holds no API token
+ * for it ({@link assertProviderTurnTokenSaved}).
+ *
+ * @throws {ProviderTurnMintError} with failure `"no-token"`.
+ */
+export async function assertManagedProviderTurnTokenSaved(
+  record: Pick<ManagedRendezvousRecord, "id" | "ownRelay" | "exchangeFile">,
+  dependencies?: ManagedProviderTurnDependencies,
+): Promise<void> {
+  const provider = record.ownRelay?.provider;
+  if (provider === undefined) return;
+  assertProviderTurnTokenSaved(
+    provider,
+    await readProviderTurnToken(record, dependencies),
+    managedAllowedRelays(record.exchangeFile),
+  );
+}
+
+function managedRelayPlanWithoutProviderTurn(
+  record: ManagedRendezvousRecord,
+  options: ManagedRunRelayPlanOptions,
+  providerTurnLeftOut: string | undefined,
+): Promise<RunRelayPlan> {
   const { sharedSecret, exchangeFile } = record;
   const connection = exchangeFile.connection;
   return relayPlanForRun(
@@ -279,6 +379,7 @@ export async function managedRunRelayPlan(
       ...(options.onDefaultRelayEnrollment !== undefined
         ? { onDefaultRelayEnrollment: options.onDefaultRelayEnrollment }
         : {}),
+      ...(providerTurnLeftOut !== undefined && { providerTurnLeftOut }),
     },
   );
 }
@@ -286,7 +387,8 @@ export async function managedRunRelayPlan(
 /**
  * The check of the relays a managed run of `record` lists: the hosts
  * {@link managedRunRelayPlan} may contact, read with no contact, and that
- * plan, enrolling as a run does, made only when the check starts.
+ * plan, enrolling as a run does, made only when the check starts. It mints
+ * no provider TURN credential, so the provider's relay is not checked.
  */
 export function managedRelayCheckSubject(
   record: ManagedRendezvousRecord,
@@ -303,7 +405,10 @@ export function managedRelayCheckSubject(
       },
     ),
     plan: (onDefaultRelayEnrollment) =>
-      managedRunRelayPlan(record, { onDefaultRelayEnrollment }),
+      managedRunRelayPlan(record, {
+        onDefaultRelayEnrollment,
+        withoutProviderTurn: true,
+      }),
   };
 }
 

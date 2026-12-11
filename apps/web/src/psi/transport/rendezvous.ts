@@ -32,10 +32,11 @@ import {
 } from "./iceGathering";
 import { boundPeerSignaling } from "./signalingBounds";
 import { guardInboundConnections } from "./inboundConnections";
+import { mintedTurnIceServers } from "./providerTurn";
 import { turnIceServer } from "./turnIceServer";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core";
+import type { MintedTurnServer, WebRTCEndpoint } from "@alcove/core";
 import type { WebRtcPathFailure } from "./relayFallback";
 
 const log = getLogger("rendezvous");
@@ -123,6 +124,9 @@ export interface RelayLocator {
   turn: ReadonlyArray<string>;
   /** `stun:` / `stuns:` urls. */
   stun: ReadonlyArray<string>;
+  /** TURN servers minted for this run from a relay provider's TURN key, each
+   * with the credential the provider issued; absent where none was. */
+  minted?: ReadonlyArray<MintedTurnServer>;
 }
 
 /** The STUN server a run lists where its relay names no STUN url. */
@@ -137,8 +141,9 @@ const DEFAULT_STUN_URLS = ["stun:stun.l.google.com:19302"];
  * relay's STUN urls, the exchange's own and the invitation's, each once, in
  * place of the default STUN server, as on the CLI; with none it is the
  * default alone. A party that cannot reach the STUN servers listed gathers
- * no server-reflexive candidate the default would have given. Nothing minted
- * or derived outlives the returned list.
+ * no server-reflexive candidate the default would have given. The servers a
+ * relay provider minted for the run follow the STUN entry, with the
+ * credential it issued. Nothing minted or derived outlives the returned list.
  *
  * @internal
  */
@@ -151,7 +156,10 @@ export async function buildIceServers(
     relay !== undefined && relay.stun.length > 0
       ? [...new Set(relay.stun)]
       : DEFAULT_STUN_URLS;
-  const iceServers: Array<RTCIceServer> = [{ urls: [...stun] }];
+  const iceServers: Array<RTCIceServer> = [
+    { urls: [...stun] },
+    ...mintedTurnIceServers(relay?.minted ?? []),
+  ];
   if (relay !== undefined && relay.turn.length > 0)
     iceServers.push(await turnIceServer(relay.turn, sharedSecret, now));
   return iceServers;

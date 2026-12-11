@@ -392,6 +392,39 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     );
   });
 
+  test("a scheduled run that could not mint from its Cloudflare TURN key names the token and the setting, under the alert's title", () => {
+    const notice = betweenVisitNotice({
+      record: record({
+        lastRun: failed("turn-provider-credential"),
+        ownRelay: {
+          turn: [],
+          stun: [],
+          provider: {
+            provider: "cloudflare",
+            keyId: "0123456789abcdef0123456789abcdef",
+          },
+        },
+      }),
+      local: undefined,
+      caughtUpMisses: 0,
+      disposition: "failed",
+      now: NOW,
+    });
+
+    expect(notice).toEqual({
+      kind: "turn-provider-credential",
+      title: alertTitle("turn-provider-credential"),
+      body:
+        "Riverbend quarterly stopped before connecting: it could not get a " +
+        "TURN credential from Cloudflare, because this browser has no API " +
+        "token saved for the exchange's TURN key or Cloudflare refused the " +
+        "token or key id. Later windows stop the same way. Open this app and " +
+        "set or check the key id and API token under Connection settings on " +
+        "the exchange's page.",
+      tag: "riverbend|turn-provider-credential",
+    });
+  });
+
   test("a standing state's tag repeats, so the next window says nothing more", () => {
     const tagFor = (at: string) =>
       betweenVisitNotice({

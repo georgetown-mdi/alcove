@@ -1795,6 +1795,7 @@ describe("the launch error a classified state shows", () => {
     "refused-partner-certificate": "withheld",
     "partner-stopped-signing": "withheld",
     "signing-identity-missing": "withheld",
+    "turn-provider-credential": "withheld",
     "partner-storage": "withheld",
     "terms-change": "withheld",
     "already-running": "withheld",

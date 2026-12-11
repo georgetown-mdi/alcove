@@ -106,6 +106,10 @@ const TIER_EVIDENCE: Record<
     record({ lastRun: failed("signing-identity-missing") }),
     undefined,
   ],
+  "turn-provider-credential": [
+    record({ lastRun: failed("turn-provider-credential") }),
+    undefined,
+  ],
   "partner-protocol-refusal": [
     record({ lastRun: failed("partner-protocol-refusal") }),
     undefined,

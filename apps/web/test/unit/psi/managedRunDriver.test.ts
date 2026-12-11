@@ -67,6 +67,7 @@ import {
   persistManagedRunPayloadReceiveFill,
 } from "../../../src/psi/managed/managedExchangeStore.js";
 import { ManagedSigningIdentityMissingError } from "../../../src/psi/managed/managedSigningIdentity.js";
+import { ProviderTurnMintError } from "../../../src/psi/transport/providerTurn.js";
 import { appendDisclosureRecordToStore } from "../../../src/psi/disclosureAccountingStore.js";
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 import { buildRunOutputs } from "../../../src/psi/runOutputs.js";
@@ -200,17 +201,24 @@ vi.mock("../../../src/psi/managed/managedRun.js", async (importOriginal) => ({
 }));
 vi.mock(
   "../../../src/psi/managed/managedRendezvous.js",
-  async (importOriginal) => ({
-    managedRendezvousPreviousSecret: (
-      await importOriginal<Record<string, unknown>>()
-    ).managedRendezvousPreviousSecret,
-    assertManagedRendezvousPossible: vi.fn(),
-    beginManagedRendezvous: vi.fn(),
-    managedRunRelayPlan: vi.fn(() =>
-      Promise.resolve({ relaysLeftOut: [], websocketRelays: [] }),
-    ),
-  }),
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+      managedRendezvousPreviousSecret: actual.managedRendezvousPreviousSecret,
+      assertManagedProviderTurnTokenSaved:
+        actual.assertManagedProviderTurnTokenSaved,
+      assertManagedRendezvousPossible: vi.fn(),
+      beginManagedRendezvous: vi.fn(),
+      managedRunRelayPlan: vi.fn(() =>
+        Promise.resolve({ relaysLeftOut: [], websocketRelays: [] }),
+      ),
+    };
+  },
 );
+// No provider TURN token is saved for any record.
+vi.mock("../../../src/psi/managed/managedTurnProviderToken.js", () => ({
+  getManagedTurnProviderToken: vi.fn(() => Promise.resolve(undefined)),
+}));
 // Real, and watched, so a case can show what a run registers and when.
 vi.mock(
   "../../../src/psi/managed/managedRelayRegistration.js",
@@ -2537,6 +2545,46 @@ describe("a saved signaling address the rendezvous refuses", () => {
     expect(retryPendingManagedRelayRegistration).not.toHaveBeenCalled();
     expect(mockedRendezvous).not.toHaveBeenCalled();
     expect(loadPsiBackend).not.toHaveBeenCalled();
+  });
+});
+
+describe("a run of an exchange naming a provider TURN key with no token saved", () => {
+  test("stops before its pending relay key registration is retried, and before the relay plan", async () => {
+    const NO_TOKEN = {
+      ...RECORD,
+      exchangeFile: {
+        connection: {
+          channel: "webrtc",
+          server: { host: "signaling.example.org" },
+        },
+      },
+      relayRegistrar: {
+        url: "https://own.example.org:8443",
+        exchangeId: "riverbend-q3",
+      },
+      relayRegistrationPendingSince: "2026-09-29T12:00:00.000Z",
+      ownRelay: {
+        turn: ["turns:own.example.org:443?transport=tcp"],
+        stun: [],
+        provider: {
+          provider: "cloudflare",
+          keyId: "0123456789abcdef0123456789abcdef",
+        },
+      },
+    } as unknown as RunnableManagedExchangeRecord;
+    acquireResources();
+
+    const rejection = await runDriver(
+      new AbortController().signal,
+      undefined,
+      NO_TOKEN,
+    ).catch((error: unknown) => error);
+
+    expect(rejection).toBeInstanceOf(ProviderTurnMintError);
+    expect((rejection as ProviderTurnMintError).failure).toBe("no-token");
+    expect(retryPendingManagedRelayRegistration).not.toHaveBeenCalled();
+    expect(managedRunRelayPlan).not.toHaveBeenCalled();
+    expect(mockedRendezvous).not.toHaveBeenCalled();
   });
 });
 

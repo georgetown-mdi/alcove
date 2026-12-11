@@ -18,6 +18,7 @@ import {
   managedCronExportPanelState,
   sftpPlaceholderExportNote,
   stunExportLine,
+  turnProviderTokenExportNote,
 } from "./managedCronExportModel";
 import { RunCommandLines } from "./RunCommandLines";
 import { ScheduledRunLinesView } from "./ScheduledRunLinesView";
@@ -57,6 +58,7 @@ export function ManagedCronExportPanel({
       ? invitationRegistrarExportLine(state.composed.connection)
       : undefined;
   const sftpNote = sftpPlaceholderExportNote(record);
+  const turnTokenNote = turnProviderTokenExportNote(record);
 
   function downloadFiles() {
     if (busy) return;
@@ -135,6 +137,9 @@ export function ManagedCronExportPanel({
                 </p>
                 {sftpNote !== undefined && (
                   <p className={styles.small}>{sftpNote}</p>
+                )}
+                {turnTokenNote !== undefined && (
+                  <p className={styles.small}>{turnTokenNote}</p>
                 )}
                 {state.composed.signingIdentityFile !== undefined && (
                   <p className={styles.small}>

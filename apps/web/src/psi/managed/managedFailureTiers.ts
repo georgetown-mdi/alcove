@@ -57,6 +57,10 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  * - `"signing-identity-missing"` -- this browser holds no usable identity
  *   under the fingerprint the exchange signs with, so the run stopped before
  *   connecting (load the identity from its file).
+ * - `"turn-provider-credential"` -- this browser holds no API token for the
+ *   own relay's provider TURN key, or the provider refused the token or key
+ *   id, so the run stopped before connecting (fix them under Connection
+ *   settings).
  * - `"partner-protocol-refusal"` -- this party refused what the partner sent
  *   as not following the exchange protocol (the two parties compare their
  *   versions of Alcove).
@@ -99,6 +103,7 @@ export type ManagedFailureTier =
   | "refused-partner-certificate"
   | "partner-stopped-signing"
   | "signing-identity-missing"
+  | "turn-provider-credential"
   | "partner-protocol-refusal"
   | "partner-stop-at-matching-start"
   | "custody-unreadable"
@@ -335,6 +340,8 @@ function recordedFailureTier(
     return "partner-stopped-signing";
   if (lastRun.failureKind === "signing-identity-missing")
     return "signing-identity-missing";
+  if (lastRun.failureKind === "turn-provider-credential")
+    return "turn-provider-credential";
   if (lastRun.failureKind === "partner-protocol-refusal")
     return "partner-protocol-refusal";
   if (lastRun.failureKind === "partner-stop-at-matching-start")

@@ -113,6 +113,7 @@ vi.mock(
     managedRendezvousPreviousSecret: (
       await importOriginal<Record<string, unknown>>()
     ).managedRendezvousPreviousSecret,
+    assertManagedProviderTurnTokenSaved: vi.fn(() => Promise.resolve()),
     assertManagedRendezvousPossible: vi.fn(),
     beginManagedRendezvous: vi.fn(),
     managedRunRelayPlan: vi.fn(() =>

@@ -810,6 +810,64 @@ identity verifies on the Verify page with the certificate file it saves);
 `apps/web/test/browser/consoleAcceptor.test.ts` (no browser identity control on
 the console's invite and accept screens).
 
+## Browser TURN provider token
+
+A saved exchange whose own relay names a relay provider's TURN key
+([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#persisted-across-runs))
+mints each run's TURN credential with that key's API token
+([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#provider-minted-credentials)),
+which the web application keeps in browser storage beside the record. The
+code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
+`managedTurnProviderToken.ts` beside it.
+
+- **Entry.** The operator types the token under Connection settings on the
+  exchange's page, in a password field with `autocomplete="off"`, beside the
+  key id. A key id that differs from the saved one needs its token; a blank
+  token keeps the saved one for the same key. A token is 1 to 1024 visible
+  ASCII characters after trimming (`turnProviderTokenProblem` in
+  `apps/web/src/psi/transport/providerTurn.ts`). The page shows whether a
+  token is saved, never the token.
+- **Storage.** The token is a plain string in the `turnProviderTokens` object
+  store of the managed-exchange IndexedDB database (`IDB_VERSION` 4), under
+  the record's `id`, written in the same transaction as the record's
+  Connection settings (`updateManagedExchangeLocalFields`). The store holds an
+  entry only beside a record whose `ownRelay` names a provider's key: a write
+  that leaves the record naming none deletes it, and so does one that changes
+  the provider or key id without a token (`keepTurnProviderTokenBeside`). The
+  token is not part of the record and never enters the export artifact, the
+  command-line export or an invitation.
+- **Import.** A backup restore, a pair import and the completion of a
+  configuration-only record write no token, and a replace of a stored copy
+  keeps the stored token only where the replacing record names the same
+  provider and key id. A run of an exchange holding no token fails before
+  any request to the provider, naming the setting to fill in. The command-line export names an
+  `@`-file for the token, which it does not write
+  ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)).
+- **Removal.** `deleteManagedExchange` deletes the token in the same
+  transaction as the record, and `clearManagedExchanges` clears every token.
+- **What it exposes.** The token is readable at rest: script running in the
+  application's origin, and anyone who opens the browser profile or reads its
+  files, can read it, unlike the SFTP client key, which the browser holds
+  non-extractable ([Browser SFTP client key](#browser-sftp-client-key)). With
+  a Cloudflare TURN key's API token as the bearer, minting for that key
+  answered 201, minting for another key id 404, revoking a credential minted
+  for that key 204, and token verification, the account and zone lists, and
+  listing, reading, editing and deleting the account's TURN keys 401 or 403
+  (driven on 2026-12-09 against Cloudflare's API with a key made for the run;
+  other calls not measured). So a reader of the token can mint relay
+  credentials under the operator's account, and use the relay billed to it,
+  until the key is deleted. The user guide suggests a TURN key made for the
+  browser alone, so deleting it leaves the command line's key working
+  ([MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#a-cloudflare-turn-key)).
+
+**Held by**: `apps/web/test/unit/psi/managedTurnProvider.test.ts` (the token
+written and deleted in the record's transactions, kept or dropped by a
+replace, cleared with every store, absent from the record, the export
+artifact, the command-line export and an invitation's relay, none written by a
+restore or a pair import, and a run with no token stopping before any
+request); `apps/web/test/unit/recurring/managedConnectionSettingsModel.test.ts`
+(when the form requires a token and when a blank one keeps the saved one).
+
 ## Browser SFTP run password
 
 A one-off browser SFTP run signs in with a password typed at the run, and the

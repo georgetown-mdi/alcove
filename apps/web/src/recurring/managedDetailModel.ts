@@ -345,6 +345,8 @@ const FAILURE_KIND_LABELS: Record<
     "your partner's run did not sign, and this exchange signs receipts",
   "signing-identity-missing":
     "this browser could not sign with the exchange's signing identity",
+  "turn-provider-credential":
+    "the TURN key's API token was not saved in this browser or was refused",
   "partner-protocol-refusal":
     "your partner's data did not follow the exchange protocol",
   "partner-stop-at-matching-start": "your partner's run stopped",
@@ -409,7 +411,8 @@ const OUTCOME_UNCERTAIN = `The run did not complete. ${DELIVERY_NOT_RECORDED}; c
  * linkage round and the payload frame), `"refused-partner-certificate"` and
  * `"partner-stopped-signing"` (this
  * browser's refusal of the partner's certificate at the terms exchange, at
- * the same point), `"signing-identity-missing"` (before connecting), and
+ * the same point), `"signing-identity-missing"` and
+ * `"turn-provider-credential"` (both before connecting), and
  * `"partner-set-too-large"` without
  * `refusedInRound` (a refusal at the terms exchange, which stored records
  * hold). The remaining kinds -- `"transport"` (the catch-all a mid-exchange
@@ -442,7 +445,8 @@ function disclosurePrecedesExchange(lastRun: ManagedExchangeLastRun): boolean {
     failureKind === "partner-refused-terms" ||
     failureKind === "refused-partner-certificate" ||
     failureKind === "partner-stopped-signing" ||
-    failureKind === "signing-identity-missing"
+    failureKind === "signing-identity-missing" ||
+    failureKind === "turn-provider-credential"
   );
 }
 

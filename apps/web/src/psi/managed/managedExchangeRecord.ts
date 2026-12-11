@@ -163,7 +163,8 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * answer and offer a fresh invitation over it. The whole file is refused on
  * the literal instead. It moves to v4 for the local block's signing identity,
  * which a restore needs to name a lost identity before the run. It moves to
- * v5 for the local block's SFTP relay, which production served v4 without.
+ * v5 for the local block's SFTP relay, which production served v4 without;
+ * v5 also holds the own relay's provider TURN key id.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
   "alcove-managed-exchange-backup/v5";
@@ -453,6 +454,10 @@ export type ManagedExchangeRunOutcome =
  * usable identity under the fingerprint the exchange signs with) is met
  * before connecting, with nothing sent, and refuses identically until the
  * identity is loaded or the exchange's signing changes. A
+ * `"turn-provider-credential"` stop (this browser holds no API token for the
+ * own relay's provider TURN key, or the provider refused the token or key id)
+ * is met before connecting and refuses identically until the key id or token
+ * changes under Connection settings. A
  * `"partner-stop-at-matching-start"` stop (the partner's first message of
  * matching was its local-fault abort) is met at the start of matching, after
  * sets of this party's may have moved; its remedy is the two parties running
@@ -479,6 +484,7 @@ export type ManagedExchangeFailureKind =
   | "refused-partner-certificate"
   | "partner-stopped-signing"
   | "signing-identity-missing"
+  | "turn-provider-credential"
   | "partner-stop-at-matching-start"
   | "partner-stopped-responding"
   | "shard-stalled"
@@ -877,6 +883,7 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
       "refused-partner-certificate",
       "partner-stopped-signing",
       "signing-identity-missing",
+      "turn-provider-credential",
       "partner-stop-at-matching-start",
       "partner-stopped-responding",
       "shard-stalled",
@@ -2509,14 +2516,20 @@ export function applyManagedExchangeCommandLinePair(
  * `alcove.yaml` with its `.alcove.key`. */
 export type ManagedImportSource = "backup" | "command-line";
 
-/** The own relays a pair import leaves: a pair names only TURN urls, so
- * the stored STUN and WebSocket relay urls stay beside them. */
+/** The own relays a pair import leaves: a pair names only TURN urls and a
+ * provider's TURN key, so the stored STUN and WebSocket relay urls stay
+ * beside them. */
 function ownRelayAfterPairImport(
   stored: OwnRelay | undefined,
   imported: OwnRelay | undefined,
 ): OwnRelay | undefined {
   if (imported === undefined) return stored;
-  return { ...(stored ?? { stun: [] }), turn: imported.turn };
+  const { provider: _storedProvider, ...kept } = stored ?? { stun: [] };
+  return {
+    ...kept,
+    turn: imported.turn,
+    ...(imported.provider !== undefined && { provider: imported.provider }),
+  };
 }
 
 /**
@@ -2533,7 +2546,7 @@ function ownRelayAfterPairImport(
  *   pair has no field for.
  * - Merged: `lastRun` is the newer of the two, and the run list holds both
  *   copies' entries, newest first. A pair import's own relays are the TURN
- *   urls the pair names beside `stored`'s STUN and WebSocket relay urls, or
+ *   urls and provider TURN key the pair names beside `stored`'s STUN and WebSocket relay urls, or
  *   `stored`'s where the pair names none ({@link ownRelayAfterPairImport}).
  * - Across a channel change: a pair on another channel than `stored`'s keeps
  *   none of `stored`'s own relays, use of this site's relay server, or

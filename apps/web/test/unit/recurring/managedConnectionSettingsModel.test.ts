@@ -6,6 +6,8 @@ import {
   connectionSettingsTextFrom,
   exchangeConnectionRead,
   signalingServerText,
+  turnProviderRead,
+  withTurnProvider,
 } from "@recurring/managedConnectionSettingsModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
 
@@ -212,5 +214,60 @@ describe("exchangeConnectionRead", () => {
     if (read.ok) return;
     expect(read.errors.server).toContain("wss://");
     expect(read.errors.stun).toMatch(/^Line 1: /);
+  });
+});
+
+describe("a saved exchange's Cloudflare TURN key", () => {
+  const saved = { provider: "cloudflare" as const, keyId: "saved-key" };
+
+  test("a new key needs its token, and a blank token keeps the saved one for the same key", () => {
+    expect(turnProviderRead({ keyId: "new-key", token: "" }, saved)).toEqual({
+      ok: false,
+      errors: { token: "Enter the API token of this TURN key." },
+    });
+    expect(turnProviderRead({ keyId: "saved-key", token: "" }, saved)).toEqual({
+      ok: true,
+      provider: saved,
+    });
+    expect(
+      turnProviderRead({ keyId: " new-key ", token: " a-token " }, saved),
+    ).toEqual({
+      ok: true,
+      provider: { provider: "cloudflare", keyId: "new-key" },
+      token: "a-token",
+    });
+  });
+
+  test("refuses a key id or token the request cannot carry", () => {
+    const read = turnProviderRead(
+      { keyId: "has a space", token: "two words" },
+      undefined,
+    );
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.errors.keyId).toMatch(/^A TURN key id is 1 to 128 /);
+    expect(read.errors.token).toMatch(/^An API token has no spaces/);
+  });
+
+  test("a blank key id names none, and a token typed without one is refused", () => {
+    expect(turnProviderRead({ keyId: "", token: "" }, saved)).toEqual({
+      ok: true,
+    });
+    expect(turnProviderRead({ keyId: "", token: "a-token" }, saved)).toEqual({
+      ok: false,
+      errors: { keyId: "Enter the id of the TURN key." },
+    });
+  });
+
+  test("names the key beside the relay urls, or alone where none is set", () => {
+    expect(withTurnProvider({ ownRelay: null }, saved)).toEqual({
+      ownRelay: { turn: [], stun: [], provider: saved },
+    });
+    expect(
+      withTurnProvider({ ownRelay: { turn: [OWN_TURN], stun: [] } }, saved),
+    ).toEqual({ ownRelay: { turn: [OWN_TURN], stun: [], provider: saved } });
+    expect(withTurnProvider({ ownRelay: null }, undefined)).toEqual({
+      ownRelay: null,
+    });
   });
 });

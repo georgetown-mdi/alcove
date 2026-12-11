@@ -61,6 +61,29 @@ run in this browser starts with the Connection settings that run used
 them, checks the relays its runs list with the settings as last saved
 ([WEB_APP.md](WEB_APP.md#checking-the-relays)).
 
+#### A Cloudflare TURN key
+
+The Connection settings can also name a **Cloudflare TURN key**: its key id
+and its API token, from your Cloudflare account. Each run then gets a TURN
+server and a credential for that run from Cloudflare before it connects,
+as the command line does for a `provider: cloudflare` entry under
+[`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn). The run's notice
+states when that credential expires. A run waiting more than an hour for
+your partner holds an expired credential, and Check the relays does not
+check Cloudflare's relay.
+
+This browser keeps the API token for this exchange alone, apart from the
+exchange's other settings, and the page never shows it again. Anyone who can
+open this browser profile can read it, and with it get relay credentials
+billed to your account, so make a TURN key for this browser alone: deleting
+that key in Cloudflare stops a lost token from working and leaves your
+other keys alone. A backup, a command-line export and an invitation never
+hold the token. An exchange restored from a backup or imported from the
+command line keeps the key id but not the token, so its first run stops and
+asks you to enter the token under Connection settings. The command-line
+export reads the token from `cloudflare-api-token.txt` in the folder it runs
+in, which you create.
+
 ### The relays a saved exchange may use
 
 A saved exchange keeps its own **Allowed relays**, under Local settings on its
@@ -503,6 +526,10 @@ sooner. One fires for each of these:
   identity, your partner did not sign, your partner's certificate was refused,
   or your partner holds a different fingerprint for you (see [An exchange that
   signs receipts](#an-exchange-that-signs-receipts)).
+- **A run could not get a TURN credential from Cloudflare**, because this
+  browser has no API token saved for the exchange's TURN key or Cloudflare
+  refused the token or key id (see [A Cloudflare TURN
+  key](#a-cloudflare-turn-key)).
 - **Your partner could not save the new secret** that this device saved. While
   this device keeps the earlier secret your partner still holds, the next run
   can still reach them; a fresh invitation is the step if runs keep missing
@@ -518,7 +545,7 @@ sooner. One fires for each of these:
   confirmation (see [Telling a desync from an
   attack](#telling-a-desync-from-an-attack)).
 
-The nine conditions from your partner's terms change to the protocol failure recur
+The ten conditions from your partner's terms change to the protocol failure recur
 at every window until you act, or, for your partner's failed save, leave every
 window unable to reach your partner, so none is offered as retryable. Nor is
 your partner's run stopping as matching started: you both make sure you run the
