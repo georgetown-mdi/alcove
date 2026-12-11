@@ -6,8 +6,14 @@
 // block-sleep-poll.mjs requires, and has no timeout of its own; the line to run
 // is in USAGE.
 //
-// Each poll reads every PR through `gh pr view --json`. A PR whose read fails
-// is skipped for that poll with a note on stderr, and the watch goes on.
+// Each poll reads every PR through `gh pr view --json`, and a head whose checks
+// all passed also through `gh api` for its workflow runs: for a few seconds
+// after `gh run rerun` the rollup lists none of the rerun workflow's checks,
+// while the run itself is unfinished. A PR whose read fails is skipped for
+// that poll with a note on stderr, and the watch goes on; a failed workflow-runs
+// read holds only that poll's ci-green, with a note, and the PR's other events
+// are still reported. A green PR whose ci-green is already recorded is not read
+// for its workflow runs again.
 //
 // Reported events are recorded in the state file, one key per line:
 // `<owner/repo>#<n> <event> <sha>`, the sha the head's (or, for `merged`, the
@@ -51,7 +57,8 @@ export const USAGE = `Usage: node .claude/scripts/watch-prs.mjs <pr> [<pr> ...] 
 Polls the pull requests and exits 0 at the first poll that finds an event not
 already reported, printing one line per new event:
 
-  ci-green <pr> <head sha>                     every check on the head completed, none failed
+  ci-green <pr> <head sha>                     every check and workflow run on the head
+                                               completed, no check failed
   ci-red <pr> <head sha> <failed check names>  every check on the head completed, some failed
   conflict <pr>                                the PR cannot merge because of a conflict
   merged <pr> <merge commit sha>
@@ -176,10 +183,20 @@ function repoOf(pr, view) {
 
 /**
  * What one PR's `gh pr view` shows: its candidate events, each with the line
- * to print and its state-file key, and whether it was seen mergeable.
+ * to print and its state-file key, and whether it was seen mergeable. A green
+ * rollup counts only once `unfinishedRuns` finds no unfinished workflow run on
+ * the head, and is not read at all when `recorded(key)` says its ci-green key
+ * is already recorded. When that read throws, `warn` is told and only the
+ * ci-green is held.
  */
-export function prEvents(pr, view) {
-  const prKey = `${repoOf(pr, view)}#${pr.number}`;
+export function prEvents(
+  pr,
+  view,
+  unfinishedRuns = ghUnfinishedRuns,
+  { recorded = () => false, warn = () => {} } = {},
+) {
+  const repo = repoOf(pr, view);
+  const prKey = `${repo}#${pr.number}`;
   const head = view.headRefOid;
   if (view.state === "MERGED") {
     const merge = view.mergeCommit?.oid ?? "";
@@ -211,10 +228,10 @@ export function prEvents(pr, view) {
   }
   const ci = ciResult(view.statusCheckRollup);
   if (ci.result === "green") {
-    events.push({
-      line: `ci-green ${pr.label} ${head}`,
-      key: `${prKey} ci-green ${head} ${ci.fingerprint}`,
-    });
+    const key = `${prKey} ci-green ${head} ${ci.fingerprint}`;
+    if (recorded(key) || runsFinished(pr, unfinishedRuns, repo, head, warn)) {
+      events.push({ line: `ci-green ${pr.label} ${head}`, key });
+    }
   } else if (ci.result === "red") {
     events.push({
       line: `ci-red ${pr.label} ${head} ${ci.failed.join(", ")}`,
@@ -222,6 +239,18 @@ export function prEvents(pr, view) {
     });
   }
   return { prKey, mergeable: view.mergeable === "MERGEABLE", events };
+}
+
+function runsFinished(pr, unfinishedRuns, repo, head, warn) {
+  try {
+    return unfinishedRuns({ repo: repo || undefined, sha: head }) === 0;
+  } catch (error) {
+    const reason = String(error?.message ?? error).split("\n")[0];
+    warn(
+      `watch-prs: could not read the workflow runs of ${pr.label} (${reason}); holding its ci-green until the next poll.\n`,
+    );
+    return false;
+  }
 }
 
 /** The recorded keys in the state file; an absent file records none. */
@@ -243,16 +272,9 @@ function writeState(path, keys) {
   renameSync(temporary, path);
 }
 
-/**
- * Read one PR through `gh pr view`; `repo` is undefined for this repository.
- * Throws when gh fails or prints something that is not JSON.
- */
-export function ghView({ repo, number }) {
-  const args = ["pr", "view", String(number), "--json", VIEW_FIELDS];
-  if (repo !== undefined) args.push("--repo", repo);
-  let output;
+function runGh(args) {
   try {
-    output = execFileSync("gh", args, {
+    return execFileSync("gh", args, {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
       timeout: GH_TIMEOUT_MS,
@@ -263,14 +285,48 @@ export function ghView({ repo, number }) {
       .split("\n")[0];
     throw new Error(detail || error.message);
   }
-  return JSON.parse(output);
+}
+
+/**
+ * Read one PR through `gh pr view`; `repo` is undefined for this repository.
+ * Throws when gh fails or prints something that is not JSON.
+ */
+export function ghView({ repo, number }) {
+  const args = ["pr", "view", String(number), "--json", VIEW_FIELDS];
+  if (repo !== undefined) args.push("--repo", repo);
+  return JSON.parse(runGh(args));
+}
+
+/**
+ * The number of workflow runs on the commit `sha` whose status is not
+ * `completed`, read through `gh api`; `repo` is undefined for this
+ * repository. Throws when gh fails.
+ */
+export function ghUnfinishedRuns({ repo, sha }) {
+  const path = `repos/${repo ?? "{owner}/{repo}"}/actions/runs?head_sha=${sha}&per_page=100`;
+  const output = runGh([
+    "api",
+    "--paginate",
+    "--jq",
+    ".workflow_runs[].status",
+    path,
+  ]);
+  return output
+    .split("\n")
+    .filter((status) => status !== "" && status !== "completed").length;
 }
 
 /**
  * One poll over every PR: the new events' lines, after recording their keys
  * and deleting the conflict keys of a PR seen mergeable.
  */
-export function poll({ prs, statePath, view = ghView, warn }) {
+export function poll({
+  prs,
+  statePath,
+  view = ghView,
+  unfinishedRuns = ghUnfinishedRuns,
+  warn,
+}) {
   let keys = readState(statePath);
   const added = new Set();
   const removed = new Set();
@@ -282,7 +338,10 @@ export function poll({ prs, statePath, view = ghView, warn }) {
   for (const pr of prs) {
     let shown;
     try {
-      shown = prEvents(pr, view(pr));
+      shown = prEvents(pr, view(pr), unfinishedRuns, {
+        recorded: (key) => keys.includes(key),
+        warn,
+      });
     } catch (error) {
       const reason = String(error?.message ?? error).split("\n")[0];
       warn(
@@ -321,13 +380,14 @@ export async function watch({
   statePath,
   intervalSeconds = DEFAULT_INTERVAL_SECONDS,
   view = ghView,
+  unfinishedRuns = ghUnfinishedRuns,
   warn = (text) => process.stderr.write(text),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   polls = Infinity,
 }) {
   for (let count = 0; count < polls; count += 1) {
     if (count > 0) await sleep(intervalSeconds * 1000);
-    const lines = poll({ prs, statePath, view, warn });
+    const lines = poll({ prs, statePath, view, unfinishedRuns, warn });
     if (lines.length > 0) return lines;
   }
   return null;

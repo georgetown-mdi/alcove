@@ -11,7 +11,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { USAGE, ciResult, parseArgs, poll, watch } from "./watch-prs.mjs";
+import {
+  USAGE,
+  VIEW_FIELDS,
+  ciResult,
+  parseArgs,
+  poll,
+  watch,
+} from "./watch-prs.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./watch-prs.mjs", import.meta.url));
 const SLEEP_POLL_HOOK = fileURLToPath(
@@ -54,7 +61,7 @@ function view(overrides = {}) {
 }
 
 // Polls once with each PR label shown as the fixture names it.
-function pollWith(path, fixtures) {
+function pollWith(path, fixtures, unfinishedRuns = () => 0) {
   const warnings = [];
   const lines = poll({
     prs: Object.keys(fixtures).map(pr),
@@ -64,10 +71,115 @@ function pollWith(path, fixtures) {
       if (fixture instanceof Error) throw fixture;
       return fixture;
     },
+    unfinishedRuns,
     warn: (text) => warnings.push(text),
   });
   return { lines, warnings };
 }
+
+// Captured by `gh pr view` during a real `gh run rerun --failed`; trimmed.
+const RERUN_PENDING_ROLLUP = [
+  {
+    __typename: "CheckRun",
+    workflowName: "PR Checklist",
+    name: "PR Checklist",
+    status: "COMPLETED",
+    conclusion: "SKIPPED",
+    startedAt: "2026-12-11T10:39:48Z",
+    completedAt: "2026-12-11T10:39:47Z",
+  },
+  {
+    __typename: "CheckRun",
+    workflowName: "CodeQL",
+    name: "Analyze (JavaScript/TypeScript)",
+    status: "COMPLETED",
+    conclusion: "SUCCESS",
+    startedAt: "2026-12-11T10:39:49Z",
+    completedAt: "2026-12-11T10:41:05Z",
+  },
+  {
+    __typename: "CheckRun",
+    workflowName: "Image Smoke",
+    name: "Build and smoke the default image",
+    status: "COMPLETED",
+    conclusion: "SUCCESS",
+    startedAt: "2026-12-11T10:39:49Z",
+    completedAt: "2026-12-11T10:43:30Z",
+  },
+  {
+    __typename: "CheckRun",
+    workflowName: "Static Checks",
+    name: "Typecheck, Lint, Format",
+    status: "COMPLETED",
+    conclusion: "SUCCESS",
+    startedAt: "2026-12-11T10:39:49Z",
+    completedAt: "2026-12-11T10:42:03Z",
+  },
+  {
+    __typename: "CheckRun",
+    workflowName: "Image Smoke",
+    name: "Build and smoke the fips image",
+    status: "IN_PROGRESS",
+    conclusion: "",
+    startedAt: "2026-12-11T11:01:02Z",
+    completedAt: "0001-01-01T00:00:00Z",
+  },
+  {
+    __typename: "CheckRun",
+    workflowName: "Image Smoke",
+    name: "Build and smoke the SFTP relay image",
+    status: "COMPLETED",
+    conclusion: "SUCCESS",
+    startedAt: "2026-12-11T10:39:49Z",
+    completedAt: "2026-12-11T10:41:19Z",
+  },
+  {
+    __typename: "CheckRun",
+    workflowName: "Static Checks",
+    name: "Guards, Scripts, Audit",
+    status: "COMPLETED",
+    conclusion: "SUCCESS",
+    startedAt: "2026-12-11T10:39:49Z",
+    completedAt: "2026-12-11T10:44:50Z",
+  },
+  {
+    __typename: "CheckRun",
+    workflowName: "Image Smoke",
+    name: "Assert and scan the published image",
+    status: "COMPLETED",
+    conclusion: "SKIPPED",
+    startedAt: "2026-12-11T11:01:00Z",
+    completedAt: "2026-12-11T10:39:47Z",
+  },
+  {
+    __typename: "CheckRun",
+    workflowName: "Image Smoke",
+    name: "Scan the published SFTP relay image",
+    status: "COMPLETED",
+    conclusion: "SKIPPED",
+    startedAt: "2026-12-11T11:01:00Z",
+    completedAt: "2026-12-11T10:39:47Z",
+  },
+  {
+    __typename: "CheckRun",
+    workflowName: "",
+    name: "CodeQL",
+    status: "COMPLETED",
+    conclusion: "SUCCESS",
+    startedAt: "2026-12-11T10:40:57Z",
+    completedAt: "2026-12-11T10:40:59Z",
+  },
+  {
+    __typename: "CheckRun",
+    workflowName: "",
+    name: "Trivy",
+    status: "COMPLETED",
+    conclusion: "SUCCESS",
+    startedAt: "2026-12-11T10:42:55Z",
+    completedAt: "2026-12-11T10:42:58Z",
+  },
+];
+const RERUN_PENDING_HEAD = "3ee9145adbbd09852257d923867de64dc20f043b";
 
 describe("events", () => {
   it("reports ci-green when every check on the head completed and none failed", () => {
@@ -187,6 +299,106 @@ describe("events", () => {
   it("reports nothing while no check is registered", () => {
     expect(ciResult([])).toEqual({ result: "pending" });
     expect(ciResult(null)).toEqual({ result: "pending" });
+  });
+
+  it("holds ci-green while a rerun job is in progress", () => {
+    expect(ciResult(RERUN_PENDING_ROLLUP)).toEqual({ result: "pending" });
+    const { lines } = pollWith(statePath(), {
+      12: view({
+        headRefOid: RERUN_PENDING_HEAD,
+        statusCheckRollup: RERUN_PENDING_ROLLUP,
+      }),
+    });
+    expect(lines).toEqual([]);
+  });
+
+  it("holds ci-green while a workflow run on the head is unfinished", () => {
+    // Just after `gh run rerun`, the rollup lists none of the rerun
+    // workflow's checks while its run is queued.
+    const rerunRequested = RERUN_PENDING_ROLLUP.filter(
+      (check) => check.workflowName !== "Image Smoke",
+    );
+    expect(ciResult(rerunRequested).result).toBe("green");
+    const path = statePath();
+    const fixture = {
+      12: view({
+        headRefOid: RERUN_PENDING_HEAD,
+        statusCheckRollup: rerunRequested,
+      }),
+    };
+    const asked = [];
+    expect(
+      pollWith(path, fixture, (target) => {
+        asked.push(target);
+        return 1;
+      }).lines,
+    ).toEqual([]);
+    expect(asked).toEqual([
+      { repo: "georgetown-mdi/alcove", sha: RERUN_PENDING_HEAD },
+    ]);
+    expect(pollWith(path, fixture).lines).toEqual([
+      `ci-green 12 ${RERUN_PENDING_HEAD}`,
+    ]);
+  });
+
+  it("does not read the workflow runs unless the checks are green", () => {
+    const unfinishedRuns = () => {
+      throw new Error("read the workflow runs");
+    };
+    const { lines, warnings } = pollWith(
+      statePath(),
+      {
+        12: view({
+          statusCheckRollup: [checkRun("unit", "COMPLETED", "FAILURE")],
+        }),
+        13: view(),
+      },
+      unfinishedRuns,
+    );
+    expect(lines).toEqual([`ci-red 12 ${HEAD} unit`]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("holds only ci-green for the poll when its workflow runs cannot be read", () => {
+    const path = statePath();
+    const fixture = {
+      12: view({
+        mergeable: "CONFLICTING",
+        statusCheckRollup: [checkRun("unit", "COMPLETED", "SUCCESS")],
+      }),
+    };
+    const failing = () => {
+      throw new Error("HTTP 502");
+    };
+    const first = pollWith(path, fixture, failing);
+    expect(first.lines).toEqual(["conflict 12"]);
+    expect(first.warnings).toEqual([
+      "watch-prs: could not read the workflow runs of 12 (HTTP 502); holding its ci-green until the next poll.\n",
+    ]);
+    expect(readFileSync(path, "utf8")).toBe(
+      `georgetown-mdi/alcove#12 conflict ${HEAD}\n`,
+    );
+    expect(pollWith(path, fixture).lines).toEqual([`ci-green 12 ${HEAD}`]);
+  });
+
+  it("does not read the workflow runs once its ci-green is recorded", () => {
+    const path = statePath();
+    const fixture = {
+      12: view({
+        statusCheckRollup: [checkRun("unit", "COMPLETED", "SUCCESS")],
+      }),
+    };
+    let reads = 0;
+    const counting = () => {
+      reads += 1;
+      return 0;
+    };
+    expect(pollWith(path, fixture, counting).lines).toEqual([
+      `ci-green 12 ${HEAD}`,
+    ]);
+    expect(reads).toBe(1);
+    expect(pollWith(path, fixture, counting).lines).toEqual([]);
+    expect(reads).toBe(1);
   });
 });
 
@@ -336,6 +548,7 @@ describe("watch", () => {
       statePath: statePath(),
       intervalSeconds: 5,
       view: () => view({ statusCheckRollup: rollups[polls++] }),
+      unfinishedRuns: () => 0,
       sleep: async (ms) => sleeps.push(ms),
     });
     expect(lines).toEqual([`ci-green 12 ${HEAD}`]);
@@ -437,6 +650,55 @@ describe("watch-prs.mjs", () => {
     } finally {
       chmodSync(stateDirectory, 0o755);
     }
+  });
+
+  it("prints ci-green only at the poll whose workflow runs all completed", () => {
+    const directory = mkdtempSync(join(tmpdir(), "watch-prs-cli-"));
+    directories.push(directory);
+    const bin = join(directory, "bin");
+    const calls = join(directory, "calls");
+    const answered = join(directory, "answered");
+    mkdirSync(bin);
+    const green = view({
+      statusCheckRollup: [checkRun("unit", "COMPLETED", "SUCCESS")],
+    });
+    writeFileSync(
+      join(bin, "gh"),
+      [
+        "#!/bin/sh",
+        `echo "$*" >> '${calls}'`,
+        `if [ "$1" = pr ]; then echo '${JSON.stringify(green)}'; exit 0; fi`,
+        `if [ -e '${answered}' ]; then echo completed; exit 0; fi`,
+        `touch '${answered}'; echo completed; echo queued`,
+        "",
+      ].join("\n"),
+    );
+    chmodSync(join(bin, "gh"), 0o755);
+    const { status, stdout, stderr } = spawnSync(
+      "node",
+      [
+        SCRIPT,
+        "12",
+        "--interval",
+        "0.01",
+        "--state",
+        join(directory, "watch-prs.reported"),
+      ],
+      {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      },
+    );
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(stdout).toBe(`ci-green 12 ${HEAD}\n`);
+    const runsRead = `api --paginate --jq .workflow_runs[].status repos/georgetown-mdi/alcove/actions/runs?head_sha=${HEAD}&per_page=100`;
+    expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual([
+      `pr view 12 --json ${VIEW_FIELDS}`,
+      runsRead,
+      `pr view 12 --json ${VIEW_FIELDS}`,
+      runsRead,
+    ]);
   });
 
   it("prints its usage and exits 2 with no arguments", () => {
