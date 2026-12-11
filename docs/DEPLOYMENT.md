@@ -1223,7 +1223,7 @@ A cluster can refuse to run an Alcove image that this project's release workflow
 The example is two [Kyverno](https://kyverno.io/) `ImageValidatingPolicy` objects, one for each check. What has been run on a cluster, and what has not:
 
 - **The signature policy** has been run, and it denies. In a kind cluster running Kyverno 1.19.2 and again 1.20.0, a policy holding the signature check alone admitted release v0.9.0-beta.1's image from Docker Hub and from ghcr.io, and refused both once its identity named a branch instead of a release tag ([the evidence](notes/cosign-keyless-signing.md#admission)).
-- **The attestation policy** has not been run on a cluster, so it audits: it reports an image whose attestation it cannot verify and admits the pod. Whether Kyverno reads the registry attestation with the policy as written is unconfirmed, and so is whether the signature policy's rule is met by the attestation's bundle alone, with no Cosign signature on the image. The attestation policy moves to `validationActions: [Deny]` once a run after a release confirms that Kyverno reads the registry attestation.
+- **The attestation policy** has not been run on a cluster, so it audits: it reports an image whose attestation it cannot verify and admits the pod. Whether Kyverno reads the registry attestation with the policy as written is unconfirmed, and so is whether the signature policy's rule is met by the attestation's bundle alone, with no Cosign signature on the image. This guide's example changes to `validationActions: [Deny]` once a run after a release confirms that Kyverno reads the registry attestation.
 - On Kyverno 1.19, the older `ClusterPolicy` admits the release image only with `type: SigstoreBundle` on its `verifyImages` rule; Kyverno 1.20 no longer accepts a `ClusterPolicy`.
 
 The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried.
@@ -1268,7 +1268,7 @@ spec:
       message: the image has no verified release signature
 ```
 
-The attestation policy, which audits until a run after a release confirms that Kyverno reads the registry attestation:
+The attestation policy:
 
 ```yaml
 apiVersion: policies.kyverno.io/v1beta1
