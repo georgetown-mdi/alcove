@@ -103,7 +103,7 @@ const LINE_LIMIT = 240;
 const COMMIT_LIMIT = 10;
 const ITEM_LINE_CAP = 8;
 
-/** The most characters the default output prints, unless owner-quoted lines alone need more. */
+/** The most characters the default output prints, `notes` aside. */
 export const OUTPUT_LIMIT = 29000;
 const SECTION_RESERVE = 100;
 
@@ -447,7 +447,7 @@ export function citedRulings(hits, items) {
  * A board item as a printable entry: its header line and its ruling lines.
  * `suffix` is appended to the header. An owner-quoted line is filled into the
  * default view first only when its group (a marker line and the lines it
- * brings in) holds every one of `words`: an item matches on its whole body, and
+ * brings in) holds every one of `words`, or always when `words` is null, as for a cited item, worded without the search words: an item matches on its whole body, and
  * an owner quotation about another subject is not the ruling asked for.
  */
 export function itemEntry(item, words, suffix = "") {
@@ -458,7 +458,7 @@ export function itemEntry(item, words, suffix = "") {
   }
   const relevantGroups = new Set(
     [...groupText]
-      .filter(([, text]) => holdsAllWords(text, words))
+      .filter(([, text]) => words === null || holdsAllWords(text, words))
       .map(([group]) => group),
   );
   return {
@@ -592,7 +592,12 @@ export function renderDefault(
     lines: candidates[i].reduce((sum, rest) => sum + rest.linesCut, 0),
   }));
   const ownerCount = ownerLineCount(sections);
-  const summaryReserve = summaryLine(sections, maxCuts, ownerCount, 0).length;
+  const summaryReserve = summaryLine(
+    sections,
+    maxCuts,
+    ownerCount,
+    ownerCount + 1,
+  ).length;
   const owner = ownerBlockOf(
     sections,
     limit - summaryReserve - notesText.length,
@@ -776,7 +781,7 @@ async function main() {
       name: "cited",
       title: "Rulings those items' ruling lines cite",
       entries: cited.map((item) =>
-        itemEntry(item, words, ` (cited by ${item.citedBy.join(", ")})`),
+        itemEntry(item, null, ` (cited by ${item.citedBy.join(", ")})`),
       ),
     },
     {

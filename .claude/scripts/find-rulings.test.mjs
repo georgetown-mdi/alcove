@@ -277,6 +277,23 @@ describe("owner-quoted lines", () => {
   });
 });
 
+describe("itemEntry on a cited item", () => {
+  it("protects every owner line when words is null", () => {
+    const entry = itemEntry(
+      {
+        board: 9,
+        id: 100000002,
+        status: "Done",
+        title: "T",
+        ruling: rulingEntries('Owner, 2026-01-05: "Option A."'),
+      },
+      null,
+      " (cited by 9/100000001)",
+    );
+    expect(entry.lines.map((line) => line.owner)).toEqual([true]);
+  });
+});
+
 describe("parseArgs", () => {
   it("separates the section name from the words", () => {
     expect(parseArgs(["poll", "--section", "docs", "interval"])).toEqual({
