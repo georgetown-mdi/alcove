@@ -4,7 +4,14 @@
  * text of the file (docs/spec/SERVER_JOB_API.md, Reading an invitation file).
  */
 
-import { InvitationDecodeError, decodeInvitation } from "@alcove/core";
+import { ZodError } from "zod";
+
+import {
+  InvitationDecodeError,
+  KeyFoldCollisionError,
+  UsageError,
+  decodeInvitation,
+} from "@alcove/core";
 
 import { isDemoSiteInvitationLink } from "@psi/demoSiteLink";
 import { tokenFromInput } from "@psi/invitationToken";
@@ -22,6 +29,10 @@ export interface InvitationInFile {
  * passes the checksum and is JSON, a token the schema refuses included, and
  * whether the paste path takes the text for a demo-site invitation link
  * ({@link isDemoSiteInvitationLink}).
+ *
+ * Only the refusals `decodeInvitation` raises after the checksum count as a
+ * readable token. Any other error is rethrown, so the route answers with an
+ * error and the file's text stays on the server.
  */
 export async function invitationInFileText(
   contents: string,
@@ -32,6 +43,12 @@ export async function invitationInFileText(
     await decodeInvitation(token);
   } catch (error) {
     if (error instanceof InvitationDecodeError) return undefined;
+    if (!(
+      error instanceof ZodError ||
+      error instanceof UsageError ||
+      error instanceof KeyFoldCollisionError
+    ))
+      throw error;
   }
   return { token, demoSiteLink: isDemoSiteInvitationLink(contents) };
 }
