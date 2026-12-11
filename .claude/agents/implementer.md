@@ -37,9 +37,10 @@ caller, and treat a later message from the caller as new input.
 - Never set work aside with `git stash` in a worktree: every worktree of the
   clone shares one stash, so a pop can restore another session's work. Use a
   WIP commit.
-- Kill every background or load process you start before you report, by the
-  PID you started: it outlives you, and nothing reaps it. Never wait on a
-  process by a `pgrep -f` pattern your own wait command also matches.
+- Never stop a process yourself (`CLAUDE.md`, Spawns and reports). Run what
+  you start in the foreground where you can; one you must background runs
+  under `timeout <N>`, and you wait for its exit before you report. Never
+  wait on a process by a `pgrep -f` pattern your own wait command also matches.
 - Worktree isolation refuses a Bash command it cannot read as written.
   Write and change files with the Write and Edit tools, never a heredoc,
   `tee` or `cat >`, and run no inline `python3 -` or `node -e` program: Write
