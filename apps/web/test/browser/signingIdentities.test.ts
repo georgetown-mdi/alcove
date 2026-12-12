@@ -627,6 +627,10 @@ describe("the list", () => {
         page.getByText(`Loaded "${a.identityFile.certificate.identity}".`),
       )
       .toBeInTheDocument();
-    expect(page.getByText(UNUSABLE_STORED_IDENTITY_MESSAGE).query()).toBeNull();
+    // The section reports the load before its list read back from the store
+    // settles, so the unusable entry's row stays until that read lands.
+    await expect
+      .element(page.getByText(UNUSABLE_STORED_IDENTITY_MESSAGE))
+      .not.toBeInTheDocument();
   });
 });
