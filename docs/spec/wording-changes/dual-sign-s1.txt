@@ -7,4 +7,4 @@
 - The console's `MAX_IDENTITY_SHAPE_READ_BYTES` (`apps/web/src/jobs/consoleOwnedFiles.ts`), below a dual identity file with a succession and a long `identity`. -> The console's `MAX_IDENTITY_SHAPE_READ_BYTES` (`apps/web/src/jobs/consoleOwnedFiles.ts`).
 - It refuses a file over `MAX_SIGNING_IDENTITY_FILE_BYTES`, one of another format version, a damaged one, one whose private key is not its certificate's, and one whose name the linkage terms cannot state. -> It refuses a file over `MAX_SIGNING_IDENTITY_FILE_BYTES`, one of another format version, a dual v2 file, whose ML-DSA-87 key the page cannot hold yet, a damaged one, one whose private key is not its certificate's, and one whose name the linkage terms cannot state.
 - - -> It reads a v1 file and an ECDSA-only v2 file.
-- - -> The dual refusal comes before any key in the file is imported.
+- - -> The dual refusal comes before either private key in the file is imported.

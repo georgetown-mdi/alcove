@@ -706,8 +706,8 @@ the ECDSA P-256 private key that signs for it. The code is
   file over `MAX_SIGNING_IDENTITY_FILE_BYTES`, one of another format version,
   a dual v2 file, whose ML-DSA-87 key the page cannot hold yet, a damaged one,
   one whose private key is not its certificate's, and one whose name the
-  linkage terms cannot state. The dual refusal comes before any key in the
-  file is imported. The key is imported not extractable. Loading an identity
+  linkage terms cannot state. The dual refusal comes before either private
+  key in the file is imported. The key is imported not extractable. Loading an identity
   already held replaces its stored entry.
 - **Every read is checked.** A read from storage refuses an entry whose
   private key is not a private `CryptoKey`, is extractable, or does not sign

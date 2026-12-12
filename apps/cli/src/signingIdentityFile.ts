@@ -2,6 +2,7 @@ import fs from "node:fs";
 
 import {
   certificateFromIdentityDocument,
+  FormatMigrationError,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   MlDsa87SigningUnavailableError,
@@ -12,7 +13,11 @@ import {
   SIGNING_IDENTITY_V2_VERSION,
   UsageError,
 } from "@alcove/core";
-import type { SigningCertificate, SigningIdentity } from "@alcove/core";
+import type {
+  MessageWithOperatorText,
+  SigningCertificate,
+  SigningIdentity,
+} from "@alcove/core";
 
 import { warnIfFileOverPermissive, writeFileOwnerOnly } from "./fileUtils";
 import { parseSensitiveJson } from "./sensitiveFile";
@@ -163,16 +168,33 @@ function identityFormatVersionError(
         )} was written by a newer version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. Run the newer version of Alcove that wrote it.`
       : messageWithOperatorText`signing identity at ${operatorSuppliedText(
           identityPath,
-        )} was written by an older version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. Run 'alcove fingerprint --identity-file "${operatorSuppliedText(
-          identityPath,
-        )}" --force --identity NAME' to replace it, with NAME the identity your agreed terms name (linkage_terms.identity); give --config-file for a configuration that holds it in place of --identity. The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they pin the new one, by a new invitation, or by setting signing.partner_fingerprint in their alcove.yaml.`;
+        )} was written by an older version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. ${replaceIdentityStep(identityPath)}`;
   return keepOperatorSuppliedText(
     new IdentityFormatVersionError(message.text, foundVersion, age),
     message,
   );
 }
 
+function replaceIdentityStep(identityPath: string): MessageWithOperatorText {
+  return messageWithOperatorText`Run 'alcove fingerprint --identity-file "${operatorSuppliedText(
+    identityPath,
+  )}" --force --identity NAME' to replace it, with NAME the identity your agreed terms name (linkage_terms.identity); give --config-file for a configuration that holds it in place of --identity. The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they pin the new one, by a new invitation, or by setting signing.partner_fingerprint in their alcove.yaml.`;
+}
+
+function unmovableIdentity(
+  identityPath: string,
+  err: FormatMigrationError,
+): UsageError {
+  // The reason holds no value from the file (FormatMigrationStep.migrate).
+  const message = messageWithOperatorText`signing identity at ${operatorSuppliedText(
+    identityPath,
+  )} is format version ${operatorSuppliedText(String(err.fromVersion))}, and this version of Alcove could not move it to version ${String(err.toVersion)}: ${err.reason}. The file was not changed. ${replaceIdentityStep(identityPath)}`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
 function malformedIdentity(identityPath: string, err: unknown): UsageError {
+  if (err instanceof FormatMigrationError)
+    return unmovableIdentity(identityPath, err);
   // A schema or signing error names paths and types, never the key value, so it
   // is kept.
   const message = messageWithOperatorText`signing identity at ${operatorSuppliedText(

@@ -133,9 +133,7 @@ export const SIGNING_IDENTITY_MIGRATIONS: FormatMigrations<string> =
         },
       },
     ]),
-    failureRemedy:
-      "Make a new identity with 'alcove fingerprint --force', which every " +
-      "partner must pin again.",
+    failureRemedy: "Make a new identity, which every partner must pin again.",
   });
 
 // Domain-separation labels folded into the bytes that are signed and hashed.

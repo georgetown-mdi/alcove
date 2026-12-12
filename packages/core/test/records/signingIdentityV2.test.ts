@@ -467,6 +467,17 @@ describe("a v1 identity file through the migration step", () => {
     await expect(certificateFromIdentityDocument(document)).rejects.toThrow(
       /its certificate is not an alcove-signing-cert\/v1 certificate/,
     );
+    const refusal = await parseSigningIdentity(document).catch(
+      (caught: unknown) => caught,
+    );
+    expect(refusal).toBeInstanceOf(FormatMigrationError);
+    expect((refusal as FormatMigrationError).reason).toBe(
+      "its certificate is not an alcove-signing-cert/v1 certificate",
+    );
+    expect((refusal as Error).message).toMatch(
+      /The file was not changed\. Make a new identity, which every partner must pin again\.$/,
+    );
+    expect((refusal as Error).message).not.toContain("alcove fingerprint");
   });
 
   test("a certificate-only load reads v1 and v2 documents and no other version", async () => {
