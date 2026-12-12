@@ -2,7 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { parseSensitiveJson } from "@alcove/core";
+import {
+  MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
+  parseSensitiveJson,
+} from "@alcove/core";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -200,9 +203,10 @@ export function credentialReferencePath(
   return path.resolve(referenceBase, expanded);
 }
 
-/** Far above any signing identity document the CLI writes; a larger file is
- * not one and is not read. */
-const MAX_IDENTITY_SHAPE_READ_BYTES = 16 * 1024;
+/** Above any signing identity document the CLI writes, a dual identity with a
+ * succession and a long name included; a larger file is not one and is not
+ * read. */
+const MAX_IDENTITY_SHAPE_READ_BYTES = MAX_SIGNING_IDENTITY_DOCUMENT_BYTES;
 
 /** Whether `value` is an object with every key in `keys`. */
 function hasKeys(value: unknown, keys: ReadonlyArray<string>): boolean {

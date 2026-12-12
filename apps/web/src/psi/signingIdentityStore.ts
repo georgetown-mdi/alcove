@@ -1,6 +1,6 @@
 /**
- * This browser's signing identities: each a v1 signing certificate and the
- * ECDSA P-256 private key that signs for it, kept in
+ * This browser's signing identities: each a v1 or an ECDSA-only v2 signing
+ * certificate and the ECDSA P-256 private key that signs for it, kept in
  * {@link SIGNING_IDENTITY_STORE_NAME} under the certificate's fingerprint.
  * The private key is held not extractable, and IndexedDB keeps a `CryptoKey`
  * by structured clone with that flag, so it signs from this browser profile
@@ -13,12 +13,14 @@
 import { ZodError } from "zod";
 
 import {
-  MAX_TEXT_LENGTH,
+  MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
+  READABLE_SIGNING_IDENTITY_VERSIONS,
   SIGNING_IDENTITY_VERSION,
   assertSigningKeyHandle,
   certificateFromIdentityDocument,
   computeCertificateFingerprint,
   generateSigningIdentity,
+  isDualCertificate,
   parseCertificate,
   parseSensitiveJson,
   parseSigningIdentity,
@@ -116,11 +118,12 @@ export function signingIdentityFileName(name: string): string {
 }
 
 /**
- * The largest identity file read: the name at the terms' cap with every code
- * unit written as a six-byte `\uXXXX` escape, and 2 KiB for the rest of the
- * document (field names, three coordinates, a scalar, and a signature).
+ * The largest identity file read: core's cap, above the largest file any
+ * version writes, so a dual identity file reaches its own refusal rather than
+ * the size one.
  */
-export const MAX_SIGNING_IDENTITY_FILE_BYTES = 6 * MAX_TEXT_LENGTH + 2048;
+export const MAX_SIGNING_IDENTITY_FILE_BYTES =
+  MAX_SIGNING_IDENTITY_DOCUMENT_BYTES;
 
 const IDENTITY_FILE_LABEL = "signing identity file";
 
@@ -151,6 +154,10 @@ const REFUSALS = {
   malformed:
     "This signing identity file is damaged or was edited, so it cannot be " +
     "used. Choose the file as Alcove wrote it, or make a new identity.",
+  dual:
+    "This signing identity file has an ML-DSA-87 key, which this page " +
+    "cannot hold yet. Sign with it from the command line or the console, " +
+    "or make a new identity here.",
   unusableKey:
     "This file's private key is damaged or does not match its " +
     "certificate. Choose the identity file the key was made with, or make " +
@@ -251,8 +258,10 @@ export async function createSigningIdentity(
   const trimmed = name.trim();
   const refusal = nameRefusal(trimmed);
   if (refusal !== undefined) throw new SigningIdentityRefusedError(refusal);
-  let document: SigningIdentity | undefined =
-    await generateSigningIdentity(trimmed);
+  let document: SigningIdentity | undefined = await generateSigningIdentity(
+    trimmed,
+    { format: "v1" },
+  );
   const handle = await signingKeyHandleFromIdentity(document);
   const identity = await checkedIdentity(
     document.certificate,
@@ -293,19 +302,24 @@ async function readIdentityFile(source: string): Promise<SigningIdentity> {
     document !== null && typeof document === "object"
       ? (document as Record<string, unknown>)["version"]
       : undefined;
+  const readable =
+    typeof version === "string" &&
+    READABLE_SIGNING_IDENTITY_VERSIONS.includes(version);
   if (
     typeof version === "string" &&
-    version !== SIGNING_IDENTITY_VERSION &&
+    !readable &&
     version.startsWith(IDENTITY_VERSION_FAMILY)
   )
     throw new SigningIdentityRefusedError(REFUSALS.otherVersion);
-  if (version !== SIGNING_IDENTITY_VERSION)
-    throw new SigningIdentityRefusedError(REFUSALS.notJson);
+  if (!readable) throw new SigningIdentityRefusedError(REFUSALS.notJson);
+  let certificate: SigningCertificate;
   try {
-    await certificateFromIdentityDocument(document);
+    certificate = await certificateFromIdentityDocument(document);
   } catch {
     throw new SigningIdentityRefusedError(REFUSALS.malformed);
   }
+  if (isDualCertificate(certificate))
+    throw new SigningIdentityRefusedError(REFUSALS.dual);
   try {
     return await parseSigningIdentity(document);
   } catch (error) {
@@ -416,7 +430,7 @@ export async function loadPartySigningIdentityFile(
 export interface SigningCertificateFile {
   /** The file name the download suggests. */
   fileName: string;
-  /** The file's text, `alcove-signing-cert/v1` as the command line's
+  /** The file's text, the certificate as the command line's
    * `--export-certificate` writes it. */
   contents: string;
 }

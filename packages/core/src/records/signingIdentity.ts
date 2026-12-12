@@ -27,9 +27,32 @@ import {
   signWithP256,
   verifyWithP256,
 } from "./signingKeys.js";
+import {
+  RUNTIME_ML_DSA_87_SUPPORT,
+  assertMlDsa87PublicKeyEncoding,
+  assertMlDsa87SigningKey,
+  decodeMlDsa87Signature,
+  exportMlDsa87PublicKey,
+  generateMlDsa87PrivateJwk,
+  importMlDsa87KeyPair,
+  importMlDsa87PrivateKey,
+  importMlDsa87PublicKey,
+  signWithMlDsa87,
+  verifyWithMlDsa87,
+} from "./mlDsa87.js";
 import { boundedBase64UrlSchema } from "./boundedBase64Url.js";
+import {
+  migrateOnRead,
+  readableFormatVersions,
+} from "../config/formatMigration.js";
 
 import type { CanonicalValue } from "../utils/canonical.js";
+import type { FormatMigrations } from "../config/formatMigration.js";
+import type {
+  MlDsa87PrivateJwk,
+  MlDsa87PublicJwk,
+  MlDsa87Support,
+} from "./mlDsa87.js";
 import type { P256PrivateJwk, P256PublicJwk } from "./signingKeys.js";
 
 // The long-lived signing identity that backs certificate-mode exchange
@@ -52,19 +75,68 @@ import type { P256PrivateJwk, P256PublicJwk } from "./signingKeys.js";
 
 export { SigningError } from "./signingKeys.js";
 export type { P256PrivateJwk } from "./signingKeys.js";
+export type { MlDsa87PrivateJwk, MlDsa87PublicJwk } from "./mlDsa87.js";
 
 // --- Versions and domains ----------------------------------------------------
 
-/** Single recognized certificate format version; a reader rejects any other
- * value rather than migrating it. Doubles as the format discriminant over the
- * signature scheme and the public-key representation together: a document
- * written under a different version is refused, not reinterpreted under this
- * one. */
+/** The v1 certificate format version: ECDSA over P-256 alone. A certificate
+ * has no migration step, since its fingerprint covers its version, so a reader
+ * reads each version it knows as written and refuses any other. */
 export const SIGNING_CERTIFICATE_VERSION = "alcove-signing-cert/v1";
 
-/** Single recognized version for the on-disk signing identity file (private key
- * + certificate). */
+/** The v2 certificate format version: the v1 members, and in a dual
+ * certificate an ML-DSA-87 key and self-signature beside them. */
+export const SIGNING_CERTIFICATE_V2_VERSION = "alcove-signing-cert/v2";
+
+/** The v1 version of the on-disk signing identity file (private key +
+ * certificate), the version this build writes. */
 export const SIGNING_IDENTITY_VERSION = "alcove-signing-identity/v1";
+
+/** The v2 version of the on-disk signing identity file, the version a loaded
+ * identity is at. */
+export const SIGNING_IDENTITY_V2_VERSION = "alcove-signing-identity/v2";
+
+/**
+ * The signing identity file's migrations, run in memory at every load; the
+ * file is never rewritten. The v1 step moves the version alone and keeps the
+ * members v1 reads, and the identity keeps its v1 certificate, whose
+ * fingerprint covers its own version.
+ */
+export const SIGNING_IDENTITY_MIGRATIONS: FormatMigrations<string> =
+  Object.freeze({
+    fileName: "The signing identity file",
+    versionField: "version",
+    current: SIGNING_IDENTITY_V2_VERSION,
+    steps: Object.freeze([
+      {
+        from: SIGNING_IDENTITY_VERSION,
+        to: SIGNING_IDENTITY_V2_VERSION,
+        migrate: (document: Record<string, unknown>) => {
+          const certificate = document["certificate"];
+          const certificateVersion =
+            certificate !== null && typeof certificate === "object"
+              ? (certificate as Record<string, unknown>)["version"]
+              : undefined;
+          // A certificate stating no version is left to the schema, which names
+          // what is missing.
+          if (
+            certificateVersion !== undefined &&
+            certificateVersion !== SIGNING_CERTIFICATE_VERSION
+          )
+            throw new Error(
+              `its certificate is not an ${SIGNING_CERTIFICATE_VERSION} certificate`,
+            );
+          return {
+            privateKey: document["privateKey"],
+            certificate,
+          };
+        },
+      },
+    ]),
+    failureRemedy:
+      "Make a new identity with 'alcove fingerprint --force', which every " +
+      "partner must pin again.",
+  });
 
 // Domain-separation labels folded into the bytes that are signed and hashed.
 // They keep a certificate self-signature cryptographically distinct from a
@@ -88,13 +160,13 @@ const SIGNING_ALGORITHM: SigningAlgorithm = "ecdsa-p256-sha256";
 // --- Types -------------------------------------------------------------------
 
 /**
- * The signed content of a certificate -- the "to-be-signed" body. The
+ * The signed content of a v1 certificate -- the "to-be-signed" body. The
  * self-signature is computed over this (domain-separated), and the fingerprint
  * is a hash of this (domain-separated), so both the signature and the pinned
  * fingerprint bind the public key to the asserted identity together. Field
  * order is irrelevant: the canonical encoding sorts keys.
  */
-export interface CertificateBody {
+export interface CertificateBodyV1 {
   version: typeof SIGNING_CERTIFICATE_VERSION;
   algorithm: SigningAlgorithm;
   /** The party's self-asserted identity (its `linkage_terms.identity`). A
@@ -103,31 +175,115 @@ export interface CertificateBody {
   publicKey: P256PublicJwk;
 }
 
-/** A self-signed certificate: the {@link CertificateBody} plus a signature over
- * it made with the body's own public key. */
-export interface SigningCertificate extends CertificateBody {
+/** The body of a v2 certificate: every member but its two signatures, so the
+ * ML-DSA-87 key of a dual certificate is inside both self-signatures and the
+ * fingerprint. */
+export interface CertificateBodyV2 {
+  version: typeof SIGNING_CERTIFICATE_V2_VERSION;
+  algorithm: SigningAlgorithm;
+  /** As {@link CertificateBodyV1.identity}. */
+  identity: string;
+  publicKey: P256PublicJwk;
+  /** The ML-DSA-87 public key, in a dual certificate only. */
+  mlDsaPublicKey?: MlDsa87PublicJwk;
+}
+
+/** The signed content of a certificate of either version. */
+export type CertificateBody = CertificateBodyV1 | CertificateBodyV2;
+
+/** A self-signed v1 certificate: the body plus a signature over it made with
+ * the body's own public key. */
+export interface SigningCertificateV1 extends CertificateBodyV1 {
   /** ECDSA P-256 signature (unpadded base64url raw `r || s`) over the
    * domain-separated canonical bytes of the body, by the body's public key. */
   signature: string;
 }
 
+/** A self-signed v2 certificate: dual, with both ML-DSA-87 members, or
+ * ECDSA-only, with neither. A parse refuses one with exactly one of them. */
+export interface SigningCertificateV2 extends CertificateBodyV2 {
+  /** As {@link SigningCertificateV1.signature}. */
+  signature: string;
+  /** The ML-DSA-87 self-signature over the same bytes, by
+   * {@link CertificateBodyV2.mlDsaPublicKey}, in a dual certificate only. */
+  mlDsaSignature?: string;
+}
+
+/** A v2 certificate with an ML-DSA-87 key and self-signature. */
+export interface DualSigningCertificate extends SigningCertificateV2 {
+  mlDsaPublicKey: MlDsa87PublicJwk;
+  mlDsaSignature: string;
+}
+
+/** A self-signed certificate of either version. */
+export type SigningCertificate = SigningCertificateV1 | SigningCertificateV2;
+
+/** Whether `certificate` is a dual v2 certificate. */
+export function isDualCertificate(
+  certificate: SigningCertificate,
+): certificate is DualSigningCertificate {
+  return (
+    certificate.version === SIGNING_CERTIFICATE_V2_VERSION &&
+    certificate.mlDsaPublicKey !== undefined &&
+    certificate.mlDsaSignature !== undefined
+  );
+}
+
 /**
- * The on-disk signing identity: the private key and the self-signed certificate
+ * A v1 signing identity file: the private key and the self-signed certificate
  * it issued. Holding this allows signing as the identity, so it is persisted
  * owner-read-only and never shared. The certificate alone (its public half) is
  * shareable; its fingerprint is what a partner pins.
  */
-export interface SigningIdentity {
+export interface SigningIdentityV1 {
   version: typeof SIGNING_IDENTITY_VERSION;
   privateKey: P256PrivateJwk;
+  certificate: SigningCertificateV1;
+}
+
+/**
+ * A v2 signing identity: a v2 certificate, dual or ECDSA-only, or the v1
+ * certificate of an identity migrated from v1, with the private keys it
+ * calls for. Persisted and shared as {@link SigningIdentityV1} is.
+ */
+export interface SigningIdentityV2 {
+  version: typeof SIGNING_IDENTITY_V2_VERSION;
+  privateKey: P256PrivateJwk;
+  /** Present exactly when the certificate is dual. */
+  mlDsaPrivateKey?: MlDsa87PrivateJwk;
   certificate: SigningCertificate;
 }
 
-/** This party's signer: its certificate, and the platform key that signs for it. */
+/** A signing identity of either version. A load always yields
+ * {@link SigningIdentityV2}. */
+export type SigningIdentity = SigningIdentityV1 | SigningIdentityV2;
+
+/** This party's signer: its certificate, and the platform keys that sign for
+ * it. */
 export interface SigningKeyHandle {
   certificate: SigningCertificate;
   /** ECDSA P-256 private key with the "sign" usage, extractable or not. */
   privateKey: CryptoKey;
+  /** ML-DSA-87 private key with the "sign" usage, present exactly when the
+   * certificate is dual. */
+  mlDsaPrivateKey?: CryptoKey;
+}
+
+/**
+ * The refusal of a dual identity for signing where this runtime cannot sign
+ * with ML-DSA-87: a dual certificate's signatures are incomplete without the
+ * ML-DSA-87 half. A {@link SigningError}, so the CLI exits 64.
+ */
+export class MlDsa87SigningUnavailableError extends SigningError {
+  constructor() {
+    super(
+      "this signing identity has an ML-DSA-87 key, and this runtime cannot " +
+        "sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is " +
+        "available, or make a new identity here, which has no ML-DSA-87 key " +
+        "and which every partner must pin again.",
+    );
+    this.name = "MlDsa87SigningUnavailableError";
+  }
 }
 
 // --- Schemas -----------------------------------------------------------------
@@ -158,30 +314,88 @@ const P256PrivateJwkSchema: z.ZodType<P256PrivateJwk> = z.object({
 const SigningAlgorithmSchema: z.ZodType<SigningAlgorithm> =
   z.literal(SIGNING_ALGORITHM);
 
-const CertificateBodyShape = {
+const SigningCertificateV1Schema = z.object({
   version: z.literal(SIGNING_CERTIFICATE_VERSION),
   algorithm: SigningAlgorithmSchema,
   identity: z.string().min(1),
   publicKey: P256PublicJwkSchema,
-};
+  signature: base64UrlSchema,
+});
+
+const MlDsa87PublicJwkSchema: z.ZodType<MlDsa87PublicJwk> = z.strictObject({
+  kty: z.literal("AKP"),
+  alg: z.literal("ML-DSA-87"),
+  pub: base64UrlSchema,
+});
+
+const MlDsa87PrivateJwkSchema: z.ZodType<MlDsa87PrivateJwk> = z.strictObject({
+  kty: z.literal("AKP"),
+  alg: z.literal("ML-DSA-87"),
+  pub: base64UrlSchema,
+  priv: base64UrlSchema,
+});
+
+const DUAL_MEMBERS_MESSAGE =
+  "a v2 certificate states both mlDsaPublicKey and mlDsaSignature, or neither";
+
+/** The ML-DSA-87 member a v2 certificate lacks while stating the other, or
+ * undefined where it states both or neither. */
+function halfMissingMlDsaMember(
+  certificate: Partial<SigningCertificateV2>,
+): "mlDsaPublicKey" | "mlDsaSignature" | undefined {
+  const hasKey = certificate.mlDsaPublicKey !== undefined;
+  const hasSignature = certificate.mlDsaSignature !== undefined;
+  if (hasKey === hasSignature) return undefined;
+  return hasKey ? "mlDsaSignature" : "mlDsaPublicKey";
+}
+
+// A v2 certificate admits no member outside its list, at its top level or in
+// either key, since its fingerprint covers every member but the signatures.
+const SigningCertificateV2Schema = z
+  .strictObject({
+    version: z.literal(SIGNING_CERTIFICATE_V2_VERSION),
+    algorithm: SigningAlgorithmSchema,
+    identity: z.string().min(1),
+    publicKey: z.strictObject({
+      kty: z.literal("EC"),
+      crv: z.literal("P-256"),
+      x: base64UrlSchema,
+      y: base64UrlSchema,
+    }),
+    mlDsaPublicKey: MlDsa87PublicJwkSchema.optional(),
+    signature: base64UrlSchema,
+    mlDsaSignature: base64UrlSchema.optional(),
+  })
+  .superRefine((certificate, context) => {
+    const missing = halfMissingMlDsaMember(certificate);
+    if (missing !== undefined)
+      context.addIssue({
+        code: "custom",
+        path: [missing],
+        message: DUAL_MEMBERS_MESSAGE,
+      });
+  });
 
 /**
  * Field-shape schema for an on-disk {@link SigningCertificate}, the
  * operator-trusted identity's: the signed body plus the base64url
- * self-signature, with no length bound on any field. A partner wire frame
- * parses its certificate with {@link boundedWireCertificateSchema} instead.
- * Shape only -- it does NOT self-verify; a caller that trusts the certificate runs
+ * self-signatures, with no length bound on any field, the version choosing
+ * the member set. A partner wire frame parses its certificate with
+ * {@link boundedWireCertificateSchema} instead. Shape only -- it does NOT
+ * self-verify; a caller that trusts the certificate runs
  * {@link assertPartnerCertificateTrusted} / {@link verifyPresentedCertificate},
  * which check the self-signature and the fingerprint pin.
  */
-const SigningCertificateSchema: z.ZodType<SigningCertificate> = z.object({
-  ...CertificateBodyShape,
-  signature: base64UrlSchema,
-});
+const SigningCertificateSchema: z.ZodType<SigningCertificate> =
+  z.discriminatedUnion("version", [
+    SigningCertificateV1Schema,
+    SigningCertificateV2Schema,
+  ]);
 
-const SigningIdentitySchema: z.ZodType<SigningIdentity> = z.object({
-  version: z.literal(SIGNING_IDENTITY_VERSION),
+const SigningIdentityV2Schema: z.ZodType<SigningIdentityV2> = z.strictObject({
+  version: z.literal(SIGNING_IDENTITY_V2_VERSION),
   privateKey: P256PrivateJwkSchema,
+  mlDsaPrivateKey: MlDsa87PrivateJwkSchema.optional(),
   certificate: SigningCertificateSchema,
 });
 
@@ -202,7 +416,7 @@ const SigningIdentitySchema: z.ZodType<SigningIdentity> = z.object({
  *
  * @internal exported for the two wire frames that embed a certificate.
  */
-export const boundedWireCertificateSchema: z.ZodType<SigningCertificate> =
+export const boundedWireCertificateSchema: z.ZodType<SigningCertificateV1> =
   z.object({
     version: z.literal(SIGNING_CERTIFICATE_VERSION),
     algorithm: SigningAlgorithmSchema,
@@ -226,9 +440,10 @@ export const boundedWireCertificateSchema: z.ZodType<SigningCertificate> =
 
 /** Extract just the signed/fingerprinted body from a certificate, in a fixed
  * shape, so the signature- and fingerprint-input bytes never depend on extra
- * fields or property order a caller's object might hold. */
+ * fields or property order a caller's object might hold. A v2 body is every
+ * member a v2 certificate admits but its two signatures. */
 function certificateBody(cert: CertificateBody): CanonicalValue {
-  return {
+  const body: Record<string, CanonicalValue> = {
     version: cert.version,
     algorithm: cert.algorithm,
     identity: cert.identity,
@@ -239,6 +454,16 @@ function certificateBody(cert: CertificateBody): CanonicalValue {
       y: cert.publicKey.y,
     },
   };
+  if (
+    cert.version === SIGNING_CERTIFICATE_V2_VERSION &&
+    cert.mlDsaPublicKey !== undefined
+  )
+    body["mlDsaPublicKey"] = {
+      kty: cert.mlDsaPublicKey.kty,
+      alg: cert.mlDsaPublicKey.alg,
+      pub: cert.mlDsaPublicKey.pub,
+    };
+  return body;
 }
 
 function signatureInput(cert: CertificateBody): Uint8Array<ArrayBuffer> {
@@ -277,23 +502,42 @@ export async function computeCertificateFingerprint(
 
 /** Options for {@link generateSigningIdentity}. */
 interface GenerateSigningIdentityOptions {
+  /** The identity file format to make: `v1`, or `v2`, which is dual where
+   * this runtime signs with ML-DSA-87 and ECDSA-only where it does not. */
+  format?: "v1" | "v2";
   /** A fixed P-256 private key to bind instead of generating a fresh one.
    * Production callers omit this -- `crypto.subtle.generateKey` takes no seed,
    * so a fixed key is the only way to make generation reproducible; tests and
    * the checked-in cross-implementation vectors supply one. */
   privateKey?: P256PrivateJwk;
+  /** A fixed ML-DSA-87 private key for a dual `v2` identity, for the same
+   * reason as {@link privateKey}. */
+  mlDsaPrivateKey?: MlDsa87PrivateJwk;
+  /** What this runtime does with ML-DSA-87; the process's probes by default. */
+  mlDsa87?: MlDsa87Support;
 }
 
 /**
  * Generate a new long-lived signing identity bound to `identity`: a P-256
  * keypair, a self-signed certificate holding `identity` and the public key,
- * and the private key. The certificate's fingerprint is fully determined by
- * the key and the identity; the self-signature is not, because ECDSA
- * signing is randomized.
+ * and the private key. A `v2` identity where this runtime signs with
+ * ML-DSA-87 also has an ML-DSA-87 key, in its certificate and beside the
+ * P-256 key. The certificate's fingerprint is fully determined by the keys
+ * and the identity; the self-signatures are not, because both schemes sign
+ * randomized.
  *
- * @throws {SigningError} if `identity` is empty or `options.privateKey` is
- *   not a valid P-256 private key.
+ * @throws {SigningError} if `identity` is empty, a supplied key is not a
+ *   valid key, or an ML-DSA-87 key is supplied where the identity made is not
+ *   dual.
  */
+export async function generateSigningIdentity(
+  identity: string,
+  options?: GenerateSigningIdentityOptions & { format?: "v1" },
+): Promise<SigningIdentityV1>;
+export async function generateSigningIdentity(
+  identity: string,
+  options: GenerateSigningIdentityOptions & { format: "v2" },
+): Promise<SigningIdentityV2>;
 export async function generateSigningIdentity(
   identity: string,
   options: GenerateSigningIdentityOptions = {},
@@ -304,18 +548,54 @@ export async function generateSigningIdentity(
     );
 
   const jwk = options.privateKey ?? (await generateP256PrivateJwk());
+  const privateKey: P256PrivateJwk = {
+    kty: "EC",
+    crv: "P-256",
+    x: jwk.x,
+    y: jwk.y,
+    d: jwk.d,
+  };
   // Import even a freshly generated key rather than trusting the exported JWK:
   // the call that makes the key usable for signing is also the one that pins its
   // coordinates to the canonical encoding the fingerprint binds.
-  const certificate = await createSigningCertificate(
-    identity,
-    await importP256SigningKeyPair(jwk),
-  );
+  const keyPair = await importP256SigningKeyPair(jwk);
 
+  const dual =
+    options.format === "v2" &&
+    (await (options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT).signs());
+  if (options.mlDsaPrivateKey !== undefined && !dual)
+    throw new SigningError(
+      "an ML-DSA-87 key was supplied for an identity that is not dual",
+    );
+  if (options.format !== "v2")
+    return {
+      version: SIGNING_IDENTITY_VERSION,
+      privateKey,
+      certificate: await createSigningCertificate(identity, keyPair),
+    };
+
+  if (!dual)
+    return {
+      version: SIGNING_IDENTITY_V2_VERSION,
+      privateKey,
+      certificate: await createSigningCertificateV2(identity, keyPair),
+    };
+  const mlDsaJwk =
+    options.mlDsaPrivateKey ?? (await generateMlDsa87PrivateJwk());
   return {
-    version: SIGNING_IDENTITY_VERSION,
-    privateKey: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, d: jwk.d },
-    certificate,
+    version: SIGNING_IDENTITY_V2_VERSION,
+    privateKey,
+    mlDsaPrivateKey: {
+      kty: "AKP",
+      alg: "ML-DSA-87",
+      pub: mlDsaJwk.pub,
+      priv: mlDsaJwk.priv,
+    },
+    certificate: await createSigningCertificateV2(
+      identity,
+      keyPair,
+      await importMlDsa87KeyPair(mlDsaJwk),
+    ),
   };
 }
 
@@ -331,12 +611,12 @@ export async function generateSigningIdentity(
 export async function createSigningCertificate(
   identity: string,
   keyPair: CryptoKeyPair,
-): Promise<SigningCertificate> {
+): Promise<SigningCertificateV1> {
   if (identity.length === 0)
     throw new SigningError(
       "cannot create a signing certificate for an empty identity string",
     );
-  const body: CertificateBody = {
+  const body: CertificateBodyV1 = {
     version: SIGNING_CERTIFICATE_VERSION,
     algorithm: SIGNING_ALGORITHM,
     identity,
@@ -349,34 +629,156 @@ export async function createSigningCertificate(
   return { ...body, signature };
 }
 
-// --- Signing key handle ------------------------------------------------------
-
 /**
- * Import a signing identity file's private key, non-extractable, as the
- * handle core signs with. The caller has already loaded the document through
- * {@link parseSigningIdentity}, which checks the key against its certificate.
+ * Build and self-sign a v2 certificate bound to `identity`: dual where
+ * `mlDsaKeyPair` is given, both self-signatures over the same bytes, and
+ * ECDSA-only where it is not. Reads only the public halves, so either
+ * private key may be non-extractable.
  *
- * @throws {SigningError} if the private key is not a valid P-256 key.
+ * @throws {SigningError} if `identity` is empty or a public key is not
+ *   canonically encoded.
  */
-export async function signingKeyHandleFromIdentity(
-  identity: SigningIdentity,
-): Promise<SigningKeyHandle> {
+export async function createSigningCertificateV2(
+  identity: string,
+  keyPair: CryptoKeyPair,
+  mlDsaKeyPair?: CryptoKeyPair,
+): Promise<SigningCertificateV2> {
+  if (identity.length === 0)
+    throw new SigningError(
+      "cannot create a signing certificate for an empty identity string",
+    );
+  const body: CertificateBodyV2 = {
+    version: SIGNING_CERTIFICATE_V2_VERSION,
+    algorithm: SIGNING_ALGORITHM,
+    identity,
+    publicKey: await exportPublicSigningKey(keyPair.publicKey),
+  };
+  if (mlDsaKeyPair === undefined)
+    return {
+      ...body,
+      signature: await signWithP256(keyPair.privateKey, signatureInput(body)),
+    };
+  const dualBody: CertificateBodyV2 = {
+    ...body,
+    mlDsaPublicKey: await exportMlDsa87PublicKey(mlDsaKeyPair.publicKey),
+  };
+  const signed = signatureInput(dualBody);
   return {
-    certificate: identity.certificate,
-    privateKey: await importPrivateSigningKey(identity.privateKey),
+    ...dualBody,
+    signature: await signWithP256(keyPair.privateKey, signed),
+    mlDsaSignature: await signWithMlDsa87(mlDsaKeyPair.privateKey, signed),
   };
 }
 
+// --- Signing key handle ------------------------------------------------------
+
 /**
- * Assert that a handle's key is an ECDSA P-256 key with the `sign` usage and
- * belongs to its certificate: a signature it makes verifies under the
- * certificate's public key. Reads nothing of the key but its signatures, so it
- * holds for a non-extractable key.
+ * Refuse an identity with an ML-DSA-87 private key beside a certificate that
+ * is not dual, or a dual certificate with none beside it.
+ *
+ * @throws {SigningError}
+ */
+function assertMlDsaKeyPresence(
+  certificate: SigningCertificate,
+  mlDsaPrivateKey: unknown,
+): void {
+  const dual = isDualCertificate(certificate);
+  if (dual === (mlDsaPrivateKey !== undefined)) return;
+  throw new SigningError(
+    dual
+      ? "signing identity is inconsistent: its certificate has an ML-DSA-87 " +
+          "key, and it has no ML-DSA-87 private key"
+      : "signing identity is inconsistent: it has an ML-DSA-87 private key, " +
+          "and its certificate has no ML-DSA-87 key",
+  );
+}
+
+/**
+ * Refuse a dual certificate for signing where `mlDsa87` cannot sign with
+ * ML-DSA-87, before any ML-DSA-87 key is imported.
+ *
+ * @throws {MlDsa87SigningUnavailableError}
+ */
+async function assertCanSignFor(
+  certificate: SigningCertificate,
+  mlDsa87: MlDsa87Support,
+): Promise<void> {
+  if (isDualCertificate(certificate) && !(await mlDsa87.signs()))
+    throw new MlDsa87SigningUnavailableError();
+}
+
+/**
+ * Import a signing identity's private keys, non-extractable, as the handle
+ * core signs with. The caller has already loaded the document through
+ * {@link parseSigningIdentity}, which checks each key against its
+ * certificate.
+ *
+ * @throws {MlDsa87SigningUnavailableError} for a dual identity where this
+ *   runtime cannot sign with ML-DSA-87.
+ * @throws {SigningError} if a private key is not a valid key.
+ */
+export async function signingKeyHandleFromIdentity(
+  identity: SigningIdentity,
+  options: { mlDsa87?: MlDsa87Support } = {},
+): Promise<SigningKeyHandle> {
+  await assertCanSignFor(
+    identity.certificate,
+    options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT,
+  );
+  const privateKey = await importPrivateSigningKey(identity.privateKey);
+  const mlDsaJwk =
+    identity.version === SIGNING_IDENTITY_V2_VERSION
+      ? identity.mlDsaPrivateKey
+      : undefined;
+  assertMlDsaKeyPresence(identity.certificate, mlDsaJwk);
+  if (mlDsaJwk === undefined)
+    return { certificate: identity.certificate, privateKey };
+  return {
+    certificate: identity.certificate,
+    privateKey,
+    mlDsaPrivateKey: await importMlDsa87PrivateKey(mlDsaJwk),
+  };
+}
+
+// A fixed, domain-separated probe message for the ML-DSA-87 half of the
+// keypair-agreement check, as signingKeys.ts keeps one for the P-256 half.
+const ML_DSA_KEYPAIR_PROBE = new TextEncoder().encode(
+  "alcove-signing-keypair-probe/ml-dsa-87/v1",
+);
+
+/**
+ * Assert that a signature `privateKey` makes verifies under the ML-DSA-87
+ * public key of `certificate`.
+ *
+ * @throws {SigningError}
+ */
+async function assertMlDsaKeyMatchesCertificate(
+  privateKey: CryptoKey,
+  certificate: DualSigningCertificate,
+  message: string,
+): Promise<void> {
+  const publicKey = await importMlDsa87PublicKey(certificate.mlDsaPublicKey);
+  const signature = decodeMlDsa87Signature(
+    await signWithMlDsa87(privateKey, ML_DSA_KEYPAIR_PROBE),
+    "ML-DSA-87 probe signature",
+  );
+  if (!(await verifyWithMlDsa87(publicKey, signature, ML_DSA_KEYPAIR_PROBE)))
+    throw new SigningError(message);
+}
+
+/**
+ * Assert that a handle's keys sign for its certificate: an ECDSA P-256 key
+ * with the `sign` usage whose signature verifies under the certificate's
+ * public key, and, for a dual certificate, an ML-DSA-87 key likewise under
+ * its ML-DSA-87 key, with no ML-DSA-87 key beside any other certificate.
+ * Reads nothing of the keys but their signatures, so it holds for
+ * non-extractable keys.
  *
  * @throws {SigningError}
  */
 export async function assertSigningKeyHandle(
   handle: SigningKeyHandle,
+  options: { mlDsa87?: MlDsa87Support } = {},
 ): Promise<void> {
   assertP256SigningKey(handle.privateKey);
   await assertSigningKeyMatchesPublic(
@@ -384,50 +786,114 @@ export async function assertSigningKeyHandle(
     handle.certificate.publicKey,
     "the signing key does not match its certificate's public key",
   );
+  if (!isDualCertificate(handle.certificate)) {
+    if (handle.mlDsaPrivateKey !== undefined)
+      throw new SigningError(
+        "the handle has an ML-DSA-87 key, and its certificate has none",
+      );
+    return;
+  }
+  if (handle.mlDsaPrivateKey === undefined)
+    throw new SigningError(
+      "the certificate has an ML-DSA-87 key, and the handle has none to " +
+        "sign with",
+    );
+  await assertCanSignFor(
+    handle.certificate,
+    options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT,
+  );
+  assertMlDsa87SigningKey(handle.mlDsaPrivateKey);
+  await assertMlDsaKeyMatchesCertificate(
+    handle.mlDsaPrivateKey,
+    handle.certificate,
+    "the ML-DSA-87 signing key does not match its certificate's ML-DSA-87 " +
+      "public key",
+  );
 }
 
 // --- Self-signature verification ---------------------------------------------
 
 /**
- * Assert a certificate's self-signature, throwing a {@link SigningError} that
+ * What a self-signature check found of a certificate's ML-DSA-87
+ * self-signature: none called for, one that verified, or one this runtime
+ * cannot verify and so did not check.
+ */
+type MlDsa87SelfSignatureCheck = "absent" | "verified" | "notChecked";
+
+/**
+ * Assert a certificate's self-signatures, throwing a {@link SigningError} that
  * names the specific failure: a malformed or off-curve public key, a malformed
- * or wrong-length signature, or a signature that does not verify. This is the
+ * or wrong-length signature, a dual certificate stating one ML-DSA-87 member
+ * without the other, or a signature that does not verify. This is the
  * throwing form used on every load and trust path so a bad key is reported as
  * such rather than masquerading as a failed signature. Pure check; does not
  * consult any pin or identity.
+ *
+ * A dual certificate's ML-DSA-87 encodings are checked in every runtime, and
+ * its ML-DSA-87 self-signature only where `mlDsa87` verifies ML-DSA-87; the
+ * result says which.
  *
  * @throws {SigningError}
  */
 async function assertCertificateSelfSignature(
   cert: SigningCertificate,
-): Promise<void> {
+  mlDsa87: MlDsa87Support = RUNTIME_ML_DSA_87_SUPPORT,
+): Promise<MlDsa87SelfSignatureCheck> {
+  if (cert.version === SIGNING_CERTIFICATE_V2_VERSION) {
+    const missing = halfMissingMlDsaMember(cert);
+    if (missing !== undefined)
+      throw new SigningError(
+        `${DUAL_MEMBERS_MESSAGE}; this one has no ${missing}`,
+      );
+  }
   // Each of these throws a precise SigningError naming what is wrong.
   const key = await importPublicSigningKey(cert.publicKey);
   const signature = decodeEcdsaSignature(
     cert.signature,
     "certificate signature",
   );
-  if (!(await verifyWithP256(key, signature, signatureInput(cert))))
+  const dual = isDualCertificate(cert);
+  if (dual) assertMlDsa87PublicKeyEncoding(cert.mlDsaPublicKey);
+  const mlDsaSignature = dual
+    ? decodeMlDsa87Signature(
+        cert.mlDsaSignature,
+        "certificate ML-DSA-87 signature",
+      )
+    : undefined;
+  const signed = signatureInput(cert);
+  if (!(await verifyWithP256(key, signature, signed)))
     throw new SigningError(
       "certificate self-signature does not verify; the certificate is " +
         "malformed or has been tampered with",
     );
+  if (!dual || mlDsaSignature === undefined) return "absent";
+  if (!(await mlDsa87.verifies())) return "notChecked";
+  const mlDsaKey = await importMlDsa87PublicKey(cert.mlDsaPublicKey);
+  if (!(await verifyWithMlDsa87(mlDsaKey, mlDsaSignature, signed)))
+    throw new SigningError(
+      "certificate ML-DSA-87 self-signature does not verify; the " +
+        "certificate is malformed or has been tampered with",
+    );
+  return "verified";
 }
 
 /**
- * Whether a certificate's self-signature is valid: that `certificate.signature`
- * is a valid ECDSA P-256 signature over the certificate body under the body's
- * own public key. The boolean counterpart to
- * {@link assertCertificateSelfSignature} for callers that only need a yes/no
- * (the precise reason is available from the asserting form). Resolves `false`
- * for a malformed signature, an invalid public key, or a signature that does not
- * verify.
+ * Whether a certificate's self-signatures are valid: that
+ * `certificate.signature` is a valid ECDSA P-256 signature over the
+ * certificate body under the body's own public key, and for a dual
+ * certificate that `mlDsaSignature` verifies under `mlDsaPublicKey` too. The
+ * boolean counterpart to {@link assertCertificateSelfSignature} for callers
+ * that only need a yes/no (the precise reason is available from the asserting
+ * form). Resolves `false` for a malformed signature, an invalid public key, or
+ * a signature that does not verify; a dual certificate's ML-DSA-87
+ * self-signature this runtime cannot verify does not make it `false`.
  */
 export async function verifyCertificateSelfSignature(
   cert: SigningCertificate,
+  mlDsa87: MlDsa87Support = RUNTIME_ML_DSA_87_SUPPORT,
 ): Promise<boolean> {
   try {
-    await assertCertificateSelfSignature(cert);
+    await assertCertificateSelfSignature(cert, mlDsa87);
     return true;
   } catch {
     return false;
@@ -442,68 +908,101 @@ export async function verifyCertificateSelfSignature(
  * validation this rejects a public key that is not a canonically encoded point
  * on P-256 and a certificate whose self-signature does not verify, so a parsed
  * certificate is always internally consistent (it does not establish trust --
- * that is the pin's job). A certificate with any other `version` is rejected
- * by the schema, not reinterpreted under this one.
+ * that is the pin's job). Its `version` chooses the member set: a v1
+ * certificate drops a member outside its own, a v2 certificate is refused for
+ * one, and any other `version` is rejected by the schema, not reinterpreted.
+ * A dual certificate's ML-DSA-87 self-signature is checked where `mlDsa87`
+ * verifies ML-DSA-87, and left unchecked elsewhere.
  *
  * @throws {ZodError} if the shape is invalid.
- * @throws {SigningError} if the key is malformed or the self-signature does not
+ * @throws {SigningError} if a key is malformed or a self-signature does not
  *   verify.
  */
 export async function parseCertificate(
   raw: unknown,
+  options: { mlDsa87?: MlDsa87Support } = {},
 ): Promise<SigningCertificate> {
   const cert = SigningCertificateSchema.parse(camelizeKeys(raw));
-  await assertCertificateSelfSignature(cert);
+  await assertCertificateSelfSignature(cert, options.mlDsa87);
   return cert;
 }
+
+/** The signing identity file versions this build reads: the current one, then
+ * each version a migration leads from. */
+export const READABLE_SIGNING_IDENTITY_VERSIONS: ReadonlyArray<string> =
+  readableFormatVersions(SIGNING_IDENTITY_MIGRATIONS);
 
 /**
  * The certificate in a parsed signing identity document, read as
  * {@link parseCertificate} reads one, without importing the private key
  * beside it. The document's own version is checked first, so a document of
- * an unrecognized format is not mined for a certificate. Each app keeps its
- * own file read and decides what a refusal means.
+ * an unrecognized format is not mined for a certificate, and a v1 document is
+ * moved through its migration step, which holds it to a v1 certificate. Each
+ * app keeps its own file read and decides what a refusal means.
  *
- * @throws {Error} if the document's version is not
- *   {@link SIGNING_IDENTITY_VERSION}.
+ * @throws {Error} if the document's version is not one this build reads.
+ * @throws {FormatMigrationError} if a v1 document's certificate is not v1.
  * @throws {ZodError} if the certificate's shape is invalid.
- * @throws {SigningError} if its key is malformed or its self-signature does
+ * @throws {SigningError} if its key is malformed or a self-signature does
  *   not verify.
  */
 export async function certificateFromIdentityDocument(
   document: unknown,
+  options: { mlDsa87?: MlDsa87Support } = {},
 ): Promise<SigningCertificate> {
   const version =
     document !== null && typeof document === "object"
       ? (document as Record<string, unknown>)["version"]
       : undefined;
-  if (version !== SIGNING_IDENTITY_VERSION)
+  if (
+    typeof version !== "string" ||
+    !READABLE_SIGNING_IDENTITY_VERSIONS.includes(version)
+  )
     throw new Error(
-      `expected version ${SIGNING_IDENTITY_VERSION}; this is not a signing ` +
-        "identity file of a recognized format",
+      `expected version ${READABLE_SIGNING_IDENTITY_VERSIONS.join(" or ")}; this ` +
+        "is not a signing identity file of a recognized format",
     );
-  return parseCertificate((document as Record<string, unknown>)["certificate"]);
+  const migrated = migrateOnRead(document, SIGNING_IDENTITY_MIGRATIONS);
+  return parseCertificate(
+    (migrated as Record<string, unknown>)["certificate"],
+    options,
+  );
 }
 
 /**
- * Parse, validate, and self-verify a signing identity (private key +
- * certificate) from a raw value. In addition to {@link parseCertificate}'s
- * checks, this verifies that the private key is a valid P-256 key belonging with
- * the public coordinates stored beside it and that those coordinates are the
- * certificate's, so a tampered or mismatched identity file is rejected on load
- * rather than producing receipts that fail to verify.
+ * Parse, validate, and self-verify a signing identity (private keys +
+ * certificate) from a raw value, a v1 document moved to v2 in memory. In
+ * addition to {@link parseCertificate}'s checks, this verifies that the
+ * private key is a valid P-256 key belonging with the public coordinates
+ * stored beside it and that those coordinates are the certificate's, so a
+ * tampered or mismatched identity file is rejected on load rather than
+ * producing receipts that fail to verify. A dual identity's ML-DSA-87 key is
+ * held to the same: its `pub` is the certificate's, and a probe signature it
+ * makes verifies under the certificate's ML-DSA-87 key.
  *
+ * A dual identity is refused where `mlDsa87` cannot sign with ML-DSA-87,
+ * before any of its ML-DSA-87 keys is used.
+ *
+ * @throws {FormatMigrationError} if a v1 document's certificate is not v1.
  * @throws {ZodError} if the shape is invalid.
- * @throws {SigningError} if a key is malformed, the self-signature does not
- *   verify, or the private and certificate public keys disagree.
+ * @throws {MlDsa87SigningUnavailableError} for a dual identity where this
+ *   runtime cannot sign with ML-DSA-87.
+ * @throws {SigningError} if a key is malformed, a self-signature does not
+ *   verify, or a private key and its certificate's public key disagree.
  */
 export async function parseSigningIdentity(
   raw: unknown,
-): Promise<SigningIdentity> {
-  const id = SigningIdentitySchema.parse(camelizeKeys(raw));
-  // Validates the certificate (key + self-signature) the same way a standalone
-  // certificate would be checked.
-  await parseCertificate(id.certificate);
+  options: { mlDsa87?: MlDsa87Support } = {},
+): Promise<SigningIdentityV2> {
+  const mlDsa87 = options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT;
+  const id = SigningIdentityV2Schema.parse(
+    migrateOnRead(camelizeKeys(raw), SIGNING_IDENTITY_MIGRATIONS),
+  );
+  assertMlDsaKeyPresence(id.certificate, id.mlDsaPrivateKey);
+  await assertCanSignFor(id.certificate, mlDsa87);
+  // Validates the certificate (keys + self-signatures) the same way a
+  // standalone certificate would be checked.
+  await parseCertificate(id.certificate, { mlDsa87 });
   const privateKey = await importPrivateSigningKey(id.privateKey);
   await assertPrivateKeyMatchesPublic(
     privateKey,
@@ -512,8 +1011,42 @@ export async function parseSigningIdentity(
     "signing identity is inconsistent: the private key does not match its " +
       "certificate's public key",
   );
+  if (isDualCertificate(id.certificate) && id.mlDsaPrivateKey !== undefined) {
+    const mismatch =
+      "signing identity is inconsistent: the ML-DSA-87 private key does " +
+      "not match its certificate's ML-DSA-87 public key";
+    if (id.mlDsaPrivateKey.pub !== id.certificate.mlDsaPublicKey.pub)
+      throw new SigningError(mismatch);
+    await assertMlDsaKeyMatchesCertificate(
+      await importMlDsa87PrivateKey(id.mlDsaPrivateKey),
+      id.certificate,
+      mismatch,
+    );
+  }
   return id;
 }
+
+/** Bytes of the largest identity file the build writes, less its two
+ * `identity` members: a dual v2 identity with a succession, measured by
+ * signingIdentity.test.ts. */
+const LARGEST_IDENTITY_FILE_REST_BYTES = 14_592;
+
+/** Room above that file for the whitespace a copy re-indented up to eight
+ * spaces a level, with CRLF line ends, adds: 685 bytes, measured by the same
+ * test. */
+const IDENTITY_FILE_WHITESPACE_ALLOWANCE_BYTES = 1024;
+
+/**
+ * The largest signing identity file a reader with a size cap reads: the
+ * largest file the build writes, whose two `identity` members at the terms'
+ * cap with every code unit a six-byte `\uXXXX` escape add 12,288 bytes to
+ * the rest, and a re-indented or CRLF copy of it. Spec:
+ * docs/spec/SIGNED_RECEIPT.md, "The largest identity file".
+ */
+export const MAX_SIGNING_IDENTITY_DOCUMENT_BYTES =
+  2 * 6 * MAX_TEXT_LENGTH +
+  LARGEST_IDENTITY_FILE_REST_BYTES +
+  IDENTITY_FILE_WHITESPACE_ALLOWANCE_BYTES;
 
 // Pretty JSON with a trailing newline, matching the exchange-record on-disk
 // form. This is the human-readable persisted form, NOT the canonical encoding

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   DISPLAY_TRUNCATION_MARKER,
   MAX_TEXT_LENGTH,
+  SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
   UsageError,
   computeCertificateFingerprint,
@@ -166,7 +167,10 @@ test("--force regenerates a new key with a new fingerprint", async () => {
   ).not.toBe(await computeCertificateFingerprint(first.identity.certificate));
   // the new identity is the one now persisted
   const onDisk = await loadSigningIdentity(idPath);
-  expect(onDisk).toEqual(regenerated.identity);
+  expect(onDisk).toEqual({
+    ...regenerated.identity,
+    version: SIGNING_IDENTITY_V2_VERSION,
+  });
 });
 
 test("--force with --identity rebinds to a new identity string", async () => {
@@ -231,7 +235,10 @@ test("--force regenerates over a corrupt identity file", async () => {
     /could not be read \(.*\); --force regenerates it\.$/,
   );
   // the file is now a valid, loadable identity
-  await expect(loadSigningIdentity(idPath)).resolves.toEqual(identity);
+  await expect(loadSigningIdentity(idPath)).resolves.toEqual({
+    ...identity,
+    version: SIGNING_IDENTITY_V2_VERSION,
+  });
 });
 
 test("on a lost create race, adopts the winner's identity instead of failing", async () => {
@@ -1026,7 +1033,10 @@ test("handler warns on a divergent load and still prints the bare value", async 
   expect(stderr).toContain("Party From Config");
   expect(stderr).toContain("Party A");
   // The identity file is untouched by a load that warns.
-  await expect(loadSigningIdentity(idPath)).resolves.toEqual(stored);
+  await expect(loadSigningIdentity(idPath)).resolves.toEqual({
+    ...stored,
+    version: SIGNING_IDENTITY_V2_VERSION,
+  });
 });
 
 // --- handler: no identity path named -----------------------------------------
@@ -1166,15 +1176,25 @@ async function writeIdentityOfVersion(
   });
 }
 
-const IDENTITY_FAMILY = SIGNING_IDENTITY_VERSION.slice(
+const IDENTITY_FAMILY = SIGNING_IDENTITY_V2_VERSION.slice(
   0,
-  SIGNING_IDENTITY_VERSION.lastIndexOf("/") + 1,
+  SIGNING_IDENTITY_V2_VERSION.lastIndexOf("/") + 1,
 );
-const READ_NUMBER = Number(
+const OLDEST_READ_NUMBER = Number(
   SIGNING_IDENTITY_VERSION.slice(IDENTITY_FAMILY.length + 1),
 );
-const OLDER_IDENTITY_VERSION = `${IDENTITY_FAMILY}v${READ_NUMBER - 1}`;
+const READ_NUMBER = Number(
+  SIGNING_IDENTITY_V2_VERSION.slice(IDENTITY_FAMILY.length + 1),
+);
+const OLDER_IDENTITY_VERSION = `${IDENTITY_FAMILY}v${OLDEST_READ_NUMBER - 1}`;
 const NEWER_IDENTITY_VERSION = `${IDENTITY_FAMILY}v${READ_NUMBER + 1}`;
+const READ_VERSIONS_TEXT = `${SIGNING_IDENTITY_VERSION} and ${SIGNING_IDENTITY_V2_VERSION}`;
+
+/** The format version an identity file states on disk. */
+function writtenVersion(idPath: string): unknown {
+  return (JSON.parse(fs.readFileSync(idPath, "utf8")) as { version: unknown })
+    .version;
+}
 
 test.each([
   {
@@ -1209,7 +1229,7 @@ test.each([
       `signing identity at ${idPath} was written by ` +
         `${age === "newer" ? "a" : "an"} ${age} version of Alcove: its ` +
         `format is ${foundVersion}, and this version reads ` +
-        `${SIGNING_IDENTITY_VERSION}. ${remedy.replace("{path}", idPath)}\n`,
+        `${READ_VERSIONS_TEXT}. ${remedy.replace("{path}", idPath)}\n`,
     );
     expect(stderr).not.toContain("invalid_value");
     expect(fs.readFileSync(idPath, "utf8")).toBe(before);
@@ -1240,7 +1260,7 @@ test("the remedy an older-version refusal prints regenerates the identity as pri
   expect(thrown).toBeUndefined();
   const stored = await loadSigningIdentity(idPath);
   if (stored === undefined) throw new Error("the identity was not persisted");
-  expect(stored.version).toBe(SIGNING_IDENTITY_VERSION);
+  expect(writtenVersion(idPath)).toBe(SIGNING_IDENTITY_VERSION);
   expect(stored.certificate.identity).toBe("PartyA");
   expect(stdout).toBe(
     `${await computeCertificateFingerprint(stored.certificate)}\n`,
@@ -1264,12 +1284,12 @@ test.each([
     expect(stderr).toContain(
       `the existing signing identity at ${idPath} was written by ${article} ` +
         `${age} version of Alcove (its format is ${foundVersion}, and this ` +
-        `version reads ${SIGNING_IDENTITY_VERSION}); --force replaces it.`,
+        `version reads ${READ_VERSIONS_TEXT}); --force replaces it.`,
     );
     expect(stderr).not.toContain("Run ");
     const stored = await loadSigningIdentity(idPath);
     if (stored === undefined) throw new Error("the identity was not persisted");
-    expect(stored.version).toBe(SIGNING_IDENTITY_VERSION);
+    expect(writtenVersion(idPath)).toBe(SIGNING_IDENTITY_VERSION);
     expect(stdout).toBe(
       `${await computeCertificateFingerprint(stored.certificate)}\n`,
     );

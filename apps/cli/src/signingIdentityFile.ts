@@ -4,10 +4,12 @@ import {
   certificateFromIdentityDocument,
   keepOperatorSuppliedText,
   messageWithOperatorText,
+  MlDsa87SigningUnavailableError,
   operatorSuppliedText,
   parseSigningIdentity,
+  READABLE_SIGNING_IDENTITY_VERSIONS,
   serializeSigningIdentity,
-  SIGNING_IDENTITY_VERSION,
+  SIGNING_IDENTITY_V2_VERSION,
   UsageError,
 } from "@alcove/core";
 import type { SigningCertificate, SigningIdentity } from "@alcove/core";
@@ -67,9 +69,9 @@ function readIdentityDocument(
 
 // The identity format's version family, taken from the literal this build
 // reads so the two cannot drift apart.
-const IDENTITY_VERSION_FAMILY = SIGNING_IDENTITY_VERSION.slice(
+const IDENTITY_VERSION_FAMILY = SIGNING_IDENTITY_V2_VERSION.slice(
   0,
-  SIGNING_IDENTITY_VERSION.lastIndexOf("/") + 1,
+  SIGNING_IDENTITY_V2_VERSION.lastIndexOf("/") + 1,
 );
 
 // The label after the family that a release writes: `v` and a decimal number
@@ -97,9 +99,23 @@ export function identityFormatNumber(version: unknown): number | undefined {
 /** Whether an identity file's format is newer or older than this build's. */
 export type IdentityFormatAge = "newer" | "older";
 
+const READ_FORMAT_NUMBERS = READABLE_SIGNING_IDENTITY_VERSIONS.map(
+  identityFormatNumber,
+).filter((formatNumber) => formatNumber !== undefined);
+
 /**
- * How an identity file's stated format version compares with the one this
- * build reads, or `undefined` for this build's own version and for any value
+ * The identity format versions this build reads, oldest first, as a refusal
+ * names them.
+ * @internal exported for the fingerprint command's notice
+ */
+export const READ_IDENTITY_VERSIONS_TEXT = [...READ_FORMAT_NUMBERS]
+  .sort((a, b) => a - b)
+  .map((formatNumber) => `${IDENTITY_VERSION_FAMILY}v${formatNumber}`)
+  .join(" and ");
+
+/**
+ * How an identity file's stated format version compares with the ones this
+ * build reads, or `undefined` for a version this build reads and for any value
  * outside the family, which takes the shape refusal instead. The one
  * comparison behind every refusal and warning naming another format version.
  * @internal exported for testing
@@ -108,10 +124,13 @@ export function identityFormatAge(
   version: unknown,
 ): IdentityFormatAge | undefined {
   const found = identityFormatNumber(version);
-  const read = identityFormatNumber(SIGNING_IDENTITY_VERSION);
-  if (found === undefined || read === undefined || found === read)
+  if (
+    found === undefined ||
+    READ_FORMAT_NUMBERS.length === 0 ||
+    READ_FORMAT_NUMBERS.includes(found)
+  )
     return undefined;
-  return found > read ? "newer" : "older";
+  return found > Math.max(...READ_FORMAT_NUMBERS) ? "newer" : "older";
 }
 
 /**
@@ -141,10 +160,10 @@ function identityFormatVersionError(
     age === "newer"
       ? messageWithOperatorText`signing identity at ${operatorSuppliedText(
           identityPath,
-        )} was written by a newer version of Alcove: its format is ${foundVersion}, and this version reads ${SIGNING_IDENTITY_VERSION}. Run the newer version of Alcove that wrote it.`
+        )} was written by a newer version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. Run the newer version of Alcove that wrote it.`
       : messageWithOperatorText`signing identity at ${operatorSuppliedText(
           identityPath,
-        )} was written by an older version of Alcove: its format is ${foundVersion}, and this version reads ${SIGNING_IDENTITY_VERSION}. Run 'alcove fingerprint --identity-file "${operatorSuppliedText(
+        )} was written by an older version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. Run 'alcove fingerprint --identity-file "${operatorSuppliedText(
           identityPath,
         )}" --force --identity NAME' to replace it, with NAME the identity your agreed terms name (linkage_terms.identity); give --config-file for a configuration that holds it in place of --identity. The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they pin the new one, by a new invitation, or by setting signing.partner_fingerprint in their alcove.yaml.`;
   return keepOperatorSuppliedText(
@@ -162,15 +181,27 @@ function malformedIdentity(identityPath: string, err: unknown): UsageError {
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
+function unsignableDualIdentity(identityPath: string): UsageError {
+  const message = messageWithOperatorText`signing identity at ${operatorSuppliedText(
+    identityPath,
+  )} has an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is available, or replace it with 'alcove fingerprint --identity-file "${operatorSuppliedText(
+    identityPath,
+  )}" --force --identity NAME', with NAME the identity your agreed terms name (linkage_terms.identity). The replacement has a new key without ML-DSA-87 and a new fingerprint, which every partner who pinned the old one must pin again.`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
 /**
  * Load and validate the signing identity at `identityPath`. Resolves
  * `undefined` if the file does not exist (so a caller can lazily create it).
  * Rejects with a {@link UsageError} on a malformed, unreadable, or inconsistent
  * file -- the same exit-64 classification a malformed key file gets -- and
  * with its {@link IdentityFormatVersionError} subclass on a file a newer or an
- * older version of Alcove wrote in a different format. Warns
- * (advisory) if the file is readable by other users. Validation reaches
- * `crypto.subtle`, so the load is asynchronous; the file read itself is not.
+ * older version of Alcove wrote in a different format it does not read. A v1
+ * file is read through its migration step, in memory: the file is never
+ * rewritten. A dual identity is refused where this runtime cannot sign with
+ * ML-DSA-87. Warns (advisory) if the file is readable by other users.
+ * Validation reaches `crypto.subtle`, so the load is asynchronous; the file
+ * read itself is not.
  *
  * For a caller that will SIGN with the identity. One that only needs to know
  * whose certificate the file holds takes {@link loadSigningCertificate}, which
@@ -185,6 +216,8 @@ export async function loadSigningIdentity(
   try {
     identity = await parseSigningIdentity(read.document);
   } catch (err: unknown) {
+    if (err instanceof MlDsa87SigningUnavailableError)
+      throw unsignableDualIdentity(identityPath);
     throw malformedIdentity(identityPath, err);
   }
   return identity;

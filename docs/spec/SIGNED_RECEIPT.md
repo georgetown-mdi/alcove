@@ -130,7 +130,7 @@ A self-signed certificate's third-party assurance is weaker than a CA-backed one
 
 ## Signing formats v2: ML-DSA-87 beside ECDSA over P-256
 
-> **Specified, not implemented:** every build writes and reads the v1 formats specified above, and nothing writes or reads the v2 formats below. Where this section and the sections above disagree, the sections above describe the builds that exist, and this section describes the build that follows it.
+> **Partly implemented:** a build reads the v2 certificate and the v2 identity file below, and reads a v1 identity file through its migration step, but every build still writes only the v1 formats specified above. Nothing writes or reads a v2 receipt or a succession statement yet, and an identity file with a `succession` member is refused as malformed. The certificate the terms exchange and the receipt frame admit is still v1 only, so a partner refuses a v2 certificate at the terms exchange, and a build signs a receipt only under a v1 certificate. The web app refuses to load a dual identity file. Where this section and the sections above disagree, the sections above describe the builds that exist, and this section describes the build that follows it.
 
 The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87 key and signature (FIPS 204) beside the ECDSA P-256 ones wherever the runtime signs with ML-DSA-87, so that a receipt signed in v2 can still be told from a forgery after a break of P-256, classical or quantum. A party whose runtime cannot sign with ML-DSA-87 signs with ECDSA alone, in the same v2 formats.
 
@@ -202,10 +202,10 @@ The signer's key handle for a dual identity has the ML-DSA-87 private key beside
 
 **The largest identity file.** A dual v2 identity with a succession, pretty-printed as the identity file is written, measured 14,592 bytes with an empty `identity`, most of it the two copies of the 3,456-character public key and the 6,170-character self-signature. The `identity` is stated twice, in the certificate and in the predecessor certificate. At the terms' 1,024-code-unit cap, each code unit written as a six-byte `\uXXXX` escape, the two add 12,288 bytes, for 26,880 bytes. That figure is the file as the build writes it. A reader's cap on an identity file's size takes it and also the whitespace a re-indented or CRLF copy of the file adds, which the build measures.
 
-Two readers cap an identity file below that figure, and the dual-signing build raises both:
+Two readers cap an identity file's size, both at core's `MAX_SIGNING_IDENTITY_DOCUMENT_BYTES` (`packages/core/src/records/signingIdentity.ts`), 27,904 bytes: the 26,880 above and 1,024 bytes of whitespace, more than the 685 bytes a copy indented eight spaces with CRLF line ends adds.
 
-- The web app's `MAX_SIGNING_IDENTITY_FILE_BYTES` (`apps/web/src/psi/signingIdentityStore.ts`), below every dual identity file.
-- The console's `MAX_IDENTITY_SHAPE_READ_BYTES` (`apps/web/src/jobs/consoleOwnedFiles.ts`), below a dual identity file with a succession and a long `identity`.
+- The web app's `MAX_SIGNING_IDENTITY_FILE_BYTES` (`apps/web/src/psi/signingIdentityStore.ts`).
+- The console's `MAX_IDENTITY_SHAPE_READ_BYTES` (`apps/web/src/jobs/consoleOwnedFiles.ts`).
 
 ### Earlier certificate and identity versions
 

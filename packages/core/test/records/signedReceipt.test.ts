@@ -486,6 +486,49 @@ async function expectResponderReject(
 }
 
 describe("exchangeSignedReceipt (two-party over the pipe)", () => {
+  test.each(["dual", "ECDSA-only"] as const)(
+    "a %s v2 signer is refused before it signs or sends a frame",
+    async (kind) => {
+      const v2 = await generateSigningIdentity("Party A", {
+        format: "v2",
+        privateKey: keyA,
+        ...(kind === "dual"
+          ? {}
+          : {
+              mlDsa87: {
+                verifies: async () => true,
+                signs: async () => false,
+              },
+            }),
+      });
+      const [connInit, connResp] = createMessagePipe();
+      const sent: Array<unknown> = [];
+      const send = connInit.send.bind(connInit);
+      connInit.send = async (message) => {
+        sent.push(message);
+        await send(message);
+      };
+      await expect(
+        exchangeSignedReceipt(
+          connInit,
+          "initiator",
+          inputsFor(
+            await signingKeyHandleFromIdentity(v2),
+            fingerprintB,
+            partnerIdentityForA,
+            content(),
+          ),
+        ),
+      ).rejects.toThrow(
+        "this version of Alcove signs a receipt only under an " +
+          "alcove-signing-cert/v1 certificate",
+      );
+      expect(sent).toEqual([]);
+      await connInit.close();
+      await connResp.close();
+    },
+  );
+
   test("a successful swap yields one dual-signed record on both sides", async () => {
     const shared = content();
     const [recInit, recResp] = await runReceiptExchange(

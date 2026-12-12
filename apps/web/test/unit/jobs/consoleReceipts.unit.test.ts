@@ -963,6 +963,24 @@ describe("the fingerprint driver", () => {
     );
   });
 
+  test("reads a dual identity file at the largest size one takes, re-indented with CRLF line ends", async () => {
+    // The name at the terms' cap, every code unit a six-byte escape, then the
+    // document indented eight spaces with CRLF line ends: the largest file an
+    // operator's editor plausibly leaves of one Alcove wrote.
+    const dir = scratchDir("receipts");
+    const identityPath = path.join(dir, SIGNING_IDENTITY_FILE_NAME);
+    const name = "\u0001".repeat(MAX_TEXT_LENGTH);
+    const dual = await generateSigningIdentity(name, { format: "v2" });
+    const written = (JSON.stringify(dual, null, 8) + "\n").replace(
+      /\n/g,
+      "\r\n",
+    );
+    fs.writeFileSync(identityPath, written);
+    await expect(readBoundIdentity(identityPath)).resolves.toBe(name);
+    fs.writeFileSync(identityPath, serializeSigningIdentity(dual));
+    await expect(readBoundIdentity(identityPath)).resolves.toBe(name);
+  });
+
   test("a file that holds no readable identity names nobody", async () => {
     // Each of these is "nothing to compare" rather than a name: a missing file, a
     // document that is not an identity of a recognized format, and one whose

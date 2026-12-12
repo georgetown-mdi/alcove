@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
+  SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
   UsageError,
   computeCertificateFingerprint,
@@ -20,13 +21,17 @@ import {
   saveSigningIdentity,
 } from "../../src/signingIdentityFile";
 
-const IDENTITY_FAMILY = SIGNING_IDENTITY_VERSION.slice(
+const IDENTITY_FAMILY = SIGNING_IDENTITY_V2_VERSION.slice(
   0,
-  SIGNING_IDENTITY_VERSION.lastIndexOf("/") + 1,
+  SIGNING_IDENTITY_V2_VERSION.lastIndexOf("/") + 1,
 );
-const READ_NUMBER = Number(
+const OLDEST_READ_NUMBER = Number(
   SIGNING_IDENTITY_VERSION.slice(IDENTITY_FAMILY.length + 1),
 );
+const READ_NUMBER = Number(
+  SIGNING_IDENTITY_V2_VERSION.slice(IDENTITY_FAMILY.length + 1),
+);
+const READ_VERSIONS_TEXT = `${SIGNING_IDENTITY_VERSION} and ${SIGNING_IDENTITY_V2_VERSION}`;
 
 function identityVersion(formatNumber: number): string {
   return `${IDENTITY_FAMILY}v${formatNumber}`;
@@ -55,8 +60,58 @@ test("save then load round-trips and preserves the fingerprint", async () => {
   const before = await computeCertificateFingerprint(id.certificate);
 
   const loaded = await loadSigningIdentity(idPath);
-  expect(loaded).toEqual(id);
+  expect(loaded).toEqual({ ...id, version: SIGNING_IDENTITY_V2_VERSION });
   expect(await computeCertificateFingerprint(loaded!.certificate)).toBe(before);
+});
+
+test("a v1 file loads through its migration step and is not rewritten", async () => {
+  const idPath = path.join(dir, "signing-identity.json");
+  const id = await generateSigningIdentity("Party A", { format: "v1" });
+  saveSigningIdentity(idPath, id);
+  const written = fs.readFileSync(idPath, "utf8");
+
+  expect(await loadSigningIdentity(idPath)).toEqual({
+    ...id,
+    version: SIGNING_IDENTITY_V2_VERSION,
+  });
+  expect(await loadSigningCertificate(idPath)).toEqual(id.certificate);
+  expect(fs.readFileSync(idPath, "utf8")).toBe(written);
+});
+
+test.each([
+  ["dual", undefined],
+  ["ECDSA-only", { verifies: async () => true, signs: async () => false }],
+] as const)(
+  "a %s v2 identity loads and saves back as written",
+  async (_case, mlDsa87) => {
+    const idPath = path.join(dir, "signing-identity.json");
+    const id = await generateSigningIdentity(
+      "Party A",
+      mlDsa87 === undefined ? { format: "v2" } : { format: "v2", mlDsa87 },
+    );
+    saveSigningIdentity(idPath, id);
+    expect(await loadSigningIdentity(idPath)).toEqual(id);
+    expect(await loadSigningCertificate(idPath)).toEqual(id.certificate);
+  },
+);
+
+test("a v1 file holding a v2 certificate is refused by both loaders", async () => {
+  const idPath = path.join(dir, "mixed.json");
+  const id = await generateSigningIdentity("Party A", { format: "v2" });
+  fs.writeFileSync(
+    idPath,
+    JSON.stringify({ ...id, version: SIGNING_IDENTITY_VERSION }),
+    { mode: 0o600 },
+  );
+  for (const load of [loadSigningCertificate, loadSigningIdentity]) {
+    const err = await load(idPath).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    expect(err).toBeInstanceOf(UsageError);
+    expect(err).not.toBeInstanceOf(IdentityFormatVersionError);
+    expect((err as Error).message).toContain("is malformed or unsupported");
+  }
 });
 
 test.skipIf(process.platform === "win32")(
@@ -135,18 +190,23 @@ test("loadSigningCertificate does not import the private key beside it", async (
   expect(await loadSigningCertificate(idPath)).toEqual(id.certificate);
 });
 
-test("this build's identity format version has a format number", () => {
+test("this build's identity format versions have format numbers", () => {
   // Without one, every other-version file would take the shape refusal.
-  expect(identityFormatNumber(SIGNING_IDENTITY_VERSION)).toBe(READ_NUMBER);
+  expect(identityFormatNumber(SIGNING_IDENTITY_V2_VERSION)).toBe(READ_NUMBER);
+  expect(identityFormatNumber(SIGNING_IDENTITY_VERSION)).toBe(
+    OLDEST_READ_NUMBER,
+  );
   expect(Number.isInteger(READ_NUMBER)).toBe(true);
+  expect(Number.isInteger(OLDEST_READ_NUMBER)).toBe(true);
 });
 
 test.each([
-  [identityVersion(READ_NUMBER - 1), "older"],
+  [identityVersion(OLDEST_READ_NUMBER - 1), "older"],
   [identityVersion(READ_NUMBER + 1), "newer"],
   // Compared as numbers: as strings, v12 would sort before v3.
   [identityVersion(READ_NUMBER + 10), "newer"],
   [SIGNING_IDENTITY_VERSION, undefined],
+  [SIGNING_IDENTITY_V2_VERSION, undefined],
   [`${SIGNING_IDENTITY_VERSION}-unrecognized`, undefined],
   [`${IDENTITY_FAMILY}v0${READ_NUMBER}`, undefined],
   [`${IDENTITY_FAMILY}v0-synthetic`, undefined],
@@ -159,7 +219,7 @@ test.each([
 test.each([
   {
     age: "older",
-    foundVersion: identityVersion(READ_NUMBER - 1),
+    foundVersion: identityVersion(OLDEST_READ_NUMBER - 1),
     remedy:
       `Run 'alcove fingerprint --identity-file "{path}" --force --identity ` +
       "NAME' to replace it, with NAME the identity your agreed terms name " +
@@ -188,7 +248,7 @@ test.each([
     const expected =
       `signing identity at ${idPath} was written by ${age === "newer" ? "a" : "an"} ` +
       `${age} version of Alcove: its format is ${foundVersion}, and this ` +
-      `version reads ${SIGNING_IDENTITY_VERSION}. ` +
+      `version reads ${READ_VERSIONS_TEXT}. ` +
       remedy.replace("{path}", idPath);
     for (const load of [loadSigningCertificate, loadSigningIdentity]) {
       const err = await load(idPath).then(
@@ -237,7 +297,7 @@ test.each([
     expect(err).not.toBeInstanceOf(IdentityFormatVersionError);
     expect((err as Error).message).toBe(
       `signing identity at ${idPath} is malformed or unsupported: ` +
-        `version: Invalid input: expected "${SIGNING_IDENTITY_VERSION}"`,
+        `version: Invalid input: expected "${SIGNING_IDENTITY_V2_VERSION}"`,
     );
   },
 );

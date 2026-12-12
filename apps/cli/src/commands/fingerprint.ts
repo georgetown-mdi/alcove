@@ -19,7 +19,6 @@ import {
   sanitizeErrorForDisplay,
   sanitizeForDisplay,
   serializeCertificate,
-  SIGNING_IDENTITY_VERSION,
   TEXT_CONTROL_CHAR_MESSAGE,
   TEXT_CONTROL_CHAR_PATTERN,
   TEXT_DIRECTION_MESSAGE,
@@ -38,6 +37,7 @@ import { declarePositionals } from "../util/positionals";
 import { warnOnIdentityDivergence } from "../signingIdentityDivergence";
 import {
   IdentityFormatVersionError,
+  READ_IDENTITY_VERSIONS_TEXT,
   loadSigningIdentity,
   saveSigningIdentity,
 } from "../signingIdentityFile";
@@ -297,7 +297,7 @@ export async function resolveSigningIdentity(
           ? `was written by ${err.age === "newer" ? "a newer" : "an older"} ` +
             "version of Alcove (its format is " +
             `${sanitizeForDisplay(err.foundVersion)}, and this version ` +
-            `reads ${SIGNING_IDENTITY_VERSION}); --force replaces it.`
+            `reads ${READ_IDENTITY_VERSIONS_TEXT}); --force replaces it.`
           : `could not be read (${sanitizeErrorForDisplay(err)}); --force ` +
             "regenerates it."),
     );
@@ -344,7 +344,9 @@ export async function resolveSigningIdentity(
         "linkage_terms.identity in the config",
     );
   assertBindableIdentity(identityString);
-  const identity = await generateSigningIdentity(identityString);
+  const identity = await generateSigningIdentity(identityString, {
+    format: "v1",
+  });
 
   // A genuine first creation (no file on disk at all) is exclusive, so two
   // concurrent invocations cannot both generate and silently overwrite each

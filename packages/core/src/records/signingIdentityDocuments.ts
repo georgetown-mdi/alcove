@@ -11,6 +11,7 @@
 import {
   SIGNING_IDENTITY_VERSION,
   generateSigningIdentity,
+  isDualCertificate,
   serializeSigningIdentity,
 } from "./signingIdentity.js";
 
@@ -26,7 +27,13 @@ export type CertificateOnlyLoadCaseId =
   | "notJson"
   | "unrecognizedVersion"
   | "certificateMissing"
-  | "certificateTampered";
+  | "certificateTampered"
+  | "dual"
+  | "ecdsaOnly"
+  | "dualKeyStripped"
+  | "dualSignatureTampered"
+  | "v2CertificateUnknownMember"
+  | "v1HoldingV2Certificate";
 
 /**
  * @internal
@@ -84,8 +91,68 @@ export async function certificateOnlyLoadCases(): Promise<
 > {
   const identity = await generateSigningIdentity(
     CERTIFICATE_ONLY_LOAD_IDENTITY,
+    { format: "v1" },
   );
+  const dual = await generateSigningIdentity(CERTIFICATE_ONLY_LOAD_IDENTITY, {
+    format: "v2",
+  });
+  const ecdsaOnly = await generateSigningIdentity(
+    CERTIFICATE_ONLY_LOAD_IDENTITY,
+    {
+      format: "v2",
+      mlDsa87: { verifies: async () => true, signs: async () => false },
+    },
+  );
+  if (!isDualCertificate(dual.certificate))
+    throw new Error("this runtime made no dual certificate to test with");
+  const { mlDsaSignature, ...dualKeyStripped } = dual.certificate;
+  const signatureCharacter = mlDsaSignature.startsWith("A") ? "B" : "A";
   return {
+    dual: {
+      document: serializeSigningIdentity(dual),
+      bound: CERTIFICATE_ONLY_LOAD_IDENTITY,
+      because: "the document is a v2 identity file with a dual certificate",
+    },
+    ecdsaOnly: {
+      document: serializeSigningIdentity(ecdsaOnly),
+      bound: CERTIFICATE_ONLY_LOAD_IDENTITY,
+      because:
+        "the document is a v2 identity file with an ECDSA-only certificate",
+    },
+    dualKeyStripped: {
+      document: JSON.stringify({ ...dual, certificate: dualKeyStripped }),
+      bound: null,
+      because:
+        "a v2 certificate with an ML-DSA-87 key and no ML-DSA-87 signature " +
+        "is neither dual nor ECDSA-only",
+    },
+    dualSignatureTampered: {
+      document: JSON.stringify({
+        ...dual,
+        certificate: {
+          ...dual.certificate,
+          mlDsaSignature: signatureCharacter + mlDsaSignature.slice(1),
+        },
+      }),
+      bound: null,
+      because: "the certificate's ML-DSA-87 self-signature does not verify",
+    },
+    v2CertificateUnknownMember: {
+      document: JSON.stringify({
+        ...ecdsaOnly,
+        certificate: { ...ecdsaOnly.certificate, comment: "added" },
+      }),
+      bound: null,
+      because: "a v2 certificate admits no member outside its list",
+    },
+    v1HoldingV2Certificate: {
+      document: JSON.stringify({
+        ...ecdsaOnly,
+        version: SIGNING_IDENTITY_VERSION,
+      }),
+      bound: null,
+      because: "a v1 identity file holds a v1 certificate",
+    },
     wellFormed: {
       document: serializeSigningIdentity(identity),
       bound: CERTIFICATE_ONLY_LOAD_IDENTITY,
