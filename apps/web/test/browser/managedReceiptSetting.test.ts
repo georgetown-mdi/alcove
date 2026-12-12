@@ -347,9 +347,16 @@ describe("a saved exchange's receipt setting", () => {
       page.getByText("The signing identity is missing");
     await expect.element(missingAlert()).toBeInTheDocument();
     await userEvent.click(cardHeader());
+    const loadButton = page.getByRole("button", {
+      name: "Load an identity from a file",
+    });
+    await expect.element(loadButton).toBeInTheDocument();
+    // The page holds other file inputs, so take the one beside this button.
     await userEvent.upload(
       page.elementLocator(
-        document.querySelector('input[type="file"]') as HTMLElement,
+        loadButton
+          .element()
+          .parentElement?.querySelector('input[type="file"]') as HTMLElement,
       ),
       new File([contents], made.file.fileName),
     );
