@@ -94,9 +94,9 @@ jobs:
             if [ -n "${FAILED}" ]; then
               printf 'Each failed check and its reference:\n\n```\n%s\n```\n\n' "${FAILED}"
             else
-              printf 'The run names no failed reference, so it stopped before the checks ran. Its log says where.\n\n'
+              printf 'The run names no failed reference. Its log says where it stopped.\n\n'
             fi
-            printf 'A partner verifying a failed reference with the commands docs/RELEASES.md publishes fails the same way. What to do: docs/RELEASES.md, The post-release checks.\n'
+            printf 'What to do: docs/RELEASES.md, The post-release checks.\n'
           } >"${body}"
           existing="$(gh issue list --state open --search "\"${title}\" in:title" --json number --jq '.[0].number // empty')"
           if [ -n "${existing}" ]; then

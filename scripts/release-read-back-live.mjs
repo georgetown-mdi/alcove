@@ -219,7 +219,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   if (failures > 0) {
     console.error(
-      `\n${failures} of ${cases.length} cases did not hold. A change to scripts/release-read-back.mjs that makes one of them pass or fail otherwise has changed what the post-release verification catches.`,
+      `\n${failures} of ${cases.length} cases did not hold. Read the failed cases above: a registry or Rekor outage fails a case with no change to the script, and a script change that alters a case's outcome changes what the post-release verification catches.`,
     );
     process.exit(1);
   }
