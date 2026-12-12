@@ -11,7 +11,7 @@
 - - -> **How a record is found.**
 - - -> The invitation states no record id, so the match is on terms alone.
 - - -> Where several records match, the operator chooses one; the operator may also accept the invitation as a new exchange.
-- - -> The take reads the chosen record again under the run+rotate lock, taken with `ifAvailable`, and the in-use and used-before refusals are made there, whatever the offer read.
+- - -> The take reads the chosen record again under the run+rotate lock, taken with `ifAvailable`, or queued once the offer's stop control has stopped this window's waiting run, and the in-use and used-before refusals are made there, whatever the offer read.
 - - -> **The connection.**
 - - -> The rotation states the invitation's endpoint as `webrtcEndpoint`.
 - - -> `applyManagedExchangeAcceptedReinvite` requires one on a webrtc record and refuses one on an sftp record.
