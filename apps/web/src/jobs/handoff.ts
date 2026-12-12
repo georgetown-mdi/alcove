@@ -159,8 +159,9 @@ type TemplatedExchangeIntent = Exclude<
 
 /**
  * The hand-off of a run over the working folder's `alcove.yaml` and
- * `.alcove.key` -- every webrtc run's, and an inviter's run over its minted
- * pair -- the `alcove exchange` command alone, run on the two files as they
+ * `.alcove.key` -- every webrtc run's, a run's of an opened sftp file, an
+ * acceptance's, and an inviter's run over its minted pair -- the
+ * `alcove exchange` command alone, run on the two files as they
  * stand. The CLI rotates the key and records the partner's pin in them, so no
  * recomposed template states what the next run needs. Each path the file
  * names on this console -- an sftp credential, the shared folders, the

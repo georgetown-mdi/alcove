@@ -29,6 +29,7 @@ import {
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_NO_ALLOWED_RELAYS,
+  OPENED_SFTP_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_NOTE,
   OPEN_CONFIGURATION_LABEL,
   RELAY_ENROLLMENT_NOTICE,
@@ -1257,6 +1258,7 @@ describe("the open configuration over the files it is derived across", () => {
   async function reviewOpenedRun(
     channel: "sftp" | "filedrop",
     createRefusal?: string,
+    saveRefusal?: { error: string; reason?: string },
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1281,6 +1283,7 @@ describe("the open configuration over the files it is derived across", () => {
         },
         rendezvous: { configured: true, locator: "rendezvous-folder" },
         ...(createRefusal !== undefined ? { createRefusal } : {}),
+        ...(saveRefusal !== undefined ? { saveRefusal } : {}),
       },
     );
     app.render(createElement(InviterScreen));
@@ -1294,7 +1297,15 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: "Continue to review & create" })
       .click();
     await expect
-      .element(page.getByText(OPENED_EXCHANGE_CONTINUES).first())
+      .element(
+        page
+          .getByText(
+            channel === "sftp"
+              ? OPENED_EXCHANGE_RUNS_IN_PLACE
+              : OPENED_EXCHANGE_CONTINUES,
+          )
+          .first(),
+      )
       .toBeInTheDocument();
   }
 
@@ -1345,6 +1356,45 @@ describe("the open configuration over the files it is derived across", () => {
         .toBeEnabled();
     },
   );
+
+  test("an sftp configuration shows the server its file names, and is saved and then run in place", async () => {
+    await reviewOpenedRun("sftp");
+    await expect
+      .element(page.getByText(/Connects to sftp\.partner\.example as county/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(OPENED_SFTP_SERVER_NOTE))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(writes).toEqual(["save", "create"]);
+    expect(createdBodies[0]).toMatchObject({
+      channel: "sftp",
+      mountedConfigurationOpened: true,
+    });
+  });
+
+  test("an sftp configuration whose save is refused at the start starts no run", async () => {
+    const refusal =
+      "The alcove.yaml in your working folder changed since you opened it.";
+    await reviewOpenedRun("sftp", undefined, {
+      error: refusal,
+      reason: "configuration-changed",
+    });
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await expect
+      .element(page.getByText("Your changes were not saved to alcove.yaml"))
+      .toBeInTheDocument();
+    await expect.element(page.getByText(refusal).first()).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL }))
+      .toBeInTheDocument();
+    expect(createdBodies).toEqual([]);
+  });
 
   test("a run started while it is open withholds both controls and sends no invitation", async () => {
     await startOpenedSftpRun();

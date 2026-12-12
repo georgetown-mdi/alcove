@@ -14,7 +14,6 @@ import {
 import {
   ConfigurationLoadRefusedError,
   carriedThroughFields,
-  credentialFieldsNotAdopted,
   disclosedDocument,
   loadMountedConfiguration,
   mountedConfigurationUnchanged,
@@ -205,7 +204,21 @@ describe("what the load discloses", () => {
     });
   });
 
-  test("the signing paths the file states are named, never sent", () => {
+  test("the signing paths a filedrop file states are named, never sent", () => {
+    const response = loadDocument({
+      connection: { channel: "filedrop", path: "/srv/partner-drop" },
+      linkage_terms: snakeizeKeys(terms()),
+      signing: {
+        mode: "certificate",
+        identity_file: "/home/operator/.alcove/identity.json",
+      },
+    });
+    expect(response.signingPathSettings).toEqual(["signing.identity_file"]);
+    expect(response.folderPathSettings).toEqual(["connection.path"]);
+    expect(JSON.stringify(response)).not.toContain("/home/operator");
+  });
+
+  test("an sftp file, run in place, names no signing path to convert", () => {
     const response = loadDocument(
       savedSftpDocument({
         signing: {
@@ -214,8 +227,7 @@ describe("what the load discloses", () => {
         },
       }),
     );
-    expect(response.signingPathSettings).toEqual(["signing.identity_file"]);
-    expect(response.folderPathSettings).toEqual([]);
+    expect(response.signingPathSettings).toEqual([]);
     expect(JSON.stringify(response)).not.toContain("/home/operator");
   });
 
@@ -572,7 +584,7 @@ describe("a webrtc configuration", () => {
   test("is run in place, a relay setting included", () => {
     const connection = webrtcDocument().connection as Record<string, unknown>;
     const relayed = mountHolding(webrtcDocument());
-    expect(mountedInPlaceConfiguration(relayed)).toEqual({
+    expect(mountedInPlaceConfiguration(relayed, "webrtc")).toEqual({
       source: fs.readFileSync(path.join(relayed, "alcove.yaml"), "utf8"),
       namesKeyStore: false,
     });
@@ -585,14 +597,27 @@ describe("a webrtc configuration", () => {
         },
       }),
     );
-    expect(mountedInPlaceConfiguration(direct)).toStrictEqual({
+    expect(mountedInPlaceConfiguration(direct, "webrtc")).toStrictEqual({
       source: fs.readFileSync(path.join(direct, "alcove.yaml"), "utf8"),
       namesKeyStore: false,
     });
     expect(
-      mountedInPlaceConfiguration(mountHolding(savedSftpDocument())),
+      mountedInPlaceConfiguration(mountHolding(savedSftpDocument()), "webrtc"),
     ).toBeUndefined();
-    expect(mountedInPlaceConfiguration(scratchDir("empty"))).toBeUndefined();
+    expect(
+      mountedInPlaceConfiguration(scratchDir("empty"), "webrtc"),
+    ).toBeUndefined();
+  });
+
+  test("an sftp file is run in place over sftp alone", () => {
+    const mount = mountHolding(savedSftpDocument());
+    expect(mountedInPlaceConfiguration(mount, "sftp")).toEqual({
+      source: fs.readFileSync(path.join(mount, "alcove.yaml"), "utf8"),
+      namesKeyStore: false,
+    });
+    expect(
+      mountedInPlaceConfiguration(mountHolding(webrtcDocument()), "sftp"),
+    ).toBeUndefined();
   });
 
   test("run in place, names the identity file it signs with only in certificate mode", () => {
@@ -609,6 +634,7 @@ describe("a webrtc configuration", () => {
             signing: { mode, identity_file: "/home/operator/identity.json" },
           }),
         ),
+        "webrtc",
       )?.certificateIdentityFile;
     expect(signedWith("certificate")).toBe("/home/operator/identity.json");
     expect(signedWith("none")).toBeUndefined();
@@ -792,7 +818,7 @@ describe("the console's own relay through alcove.yaml", () => {
       path.join(dir, ".alcove.key"),
       composeKeyFileDocument(validWebrtcIntent()),
     );
-    expect(mountedInPlaceConfiguration(dir)).toBeDefined();
+    expect(mountedInPlaceConfiguration(dir, "webrtc")).toBeDefined();
 
     const response = loadMountedConfiguration(dir);
     const answer = await fetchMountedConfiguration(() =>
@@ -987,36 +1013,29 @@ describe("what the load refuses", () => {
     return document;
   }
 
-  const provisionRefusal =
-    "This configuration states a setting the console has no control for " +
-    "and cannot write back, because a run here writes the block holding " +
-    "it: connection.server.provision. Run this configuration with Alcove " +
-    "on the command line instead.";
-
-  test.each([
-    ["alone", {}],
-    ["beside a bad port", { port: 70_000 }],
-  ])(
-    "an sftp create-mode server with no host, %s, is refused for its provision block",
-    (_, server) => {
-      const message = refusal(createModeDocument("sftp", server));
-      expect(message).toBe(provisionRefusal);
-      expect(
-        refusal(
-          createModeDocument("sftp", { host: "sftp-from-file.example.org" }),
-        ),
-      ).toBe(message);
+  test.each(["sftp", "webrtc"] as const)(
+    "a %s create-mode server with no host, with the invite step and no file value",
+    (channel) => {
+      const message = refusal(createModeDocument(channel, { port: 2222 }));
+      expect(message).toBe(
+        "The alcove.yaml in your working folder creates its server when you " +
+          "run alcove invite, which writes the server address into the file. " +
+          "Run alcove invite with this configuration first, then open it again.",
+      );
+      expect(message).not.toMatch(/from-file|2222/);
     },
   );
 
-  test("a webrtc create-mode server with no host, with the invite step and no file value", () => {
-    const message = refusal(createModeDocument("webrtc", { port: 2222 }));
-    expect(message).toBe(
-      "The alcove.yaml in your working folder creates its server when you " +
-        "run alcove invite, which writes the server address into the file. " +
-        "Run alcove invite with this configuration first, then open it again.",
-    );
-    expect(message).not.toMatch(/from-file|2222/);
+  test("an sftp server with a provision block and its host opens, the block kept in the file", () => {
+    const document = createModeDocument("sftp", {
+      host: "sftp-from-file.example.org",
+      host_key_fingerprint: FINGERPRINT,
+      password: "@/run/secrets/sftp-password",
+    });
+    const response = loadDocument(document);
+    expect(response.present).toBe(true);
+    expect(response.carriedThrough).toEqual([]);
+    expect(JSON.stringify(response)).not.toContain("provisioner-from-file");
   });
 
   test("a key no schema block reads, spelled as the file wrote it", () => {
@@ -1119,56 +1138,109 @@ describe("what the load refuses", () => {
 });
 
 describe("what the load reads and does not adopt", () => {
-  test("an sftp credential reference, by field name only", () => {
-    expect(loadDocument(savedSftpDocument()).warnings).toEqual([
-      "connection.server.password",
-    ]);
+  const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
+
+  afterEach(() => {
+    removeScratchDirs();
   });
 
-  test("a @path credential warns and the load proceeds", () => {
-    const response = loadDocument(savedSftpDocument());
+  /** A working folder holding `document` as its alcove.yaml. */
+  function mountedFolder(document: Record<string, unknown>): string {
+    const dir = scratchDir("configload-credential");
+    fs.writeFileSync(path.join(dir, "alcove.yaml"), stringifyYaml(document));
+    return dir;
+  }
+
+  /** `document` with its sftp server's credential fields replaced. */
+  function withCredentials(
+    document: Record<string, unknown>,
+    credentials: Record<string, string>,
+  ): Record<string, unknown> {
+    const connection = document.connection as Record<string, unknown>;
+    const server = { ...(connection.server as Record<string, unknown>) };
+    for (const field of ["password", "private_key", "private_key_passphrase"])
+      delete server[field];
+    return {
+      ...document,
+      connection: { ...connection, server: { ...server, ...credentials } },
+    };
+  }
+
+  test("a credential file outside the working folder draws no warning", () => {
+    const dir = mountedFolder(savedSftpDocument());
+    const response = loadMountedConfiguration(dir);
     expect(response.present).toBe(true);
     expect(response.document?.server?.credentialMethod).toBe("password");
-    expect(response.warnings).toContain("connection.server.password");
+    expect(response.warnings).toEqual([]);
   });
 
-  test("a private key and its passphrase, both named", () => {
-    const response = loadDocument(privateKeySftpDocument());
+  test("a credential file inside the working folder is named, never its path", () => {
+    const dir = scratchDir("configload-credential");
+    const document = withCredentials(savedSftpDocument(), {
+      password: `@${path.join(dir, "secrets", "sftp-password")}`,
+    });
+    fs.writeFileSync(path.join(dir, "alcove.yaml"), stringifyYaml(document));
+    const response = loadMountedConfiguration(dir);
+    expect(response.present).toBe(true);
+    expect(response.warnings).toEqual(["connection.server.password"]);
+    expect(JSON.stringify(response)).not.toContain(dir);
+  });
+
+  test("a private key and its passphrase inside the working folder, both named", () => {
+    const dir = scratchDir("configload-credential");
+    const document = withCredentials(privateKeySftpDocument(), {
+      private_key: `@${path.join(dir, "id_ed25519")}`,
+      private_key_passphrase: `@${path.join(dir, "passphrase")}`,
+    });
+    fs.writeFileSync(path.join(dir, "alcove.yaml"), stringifyYaml(document));
+    const response = loadMountedConfiguration(dir);
     expect(response.warnings).toEqual([
       "connection.server.private_key",
       "connection.server.private_key_passphrase",
     ]);
-    // Named once, as a credential the hand-off writes a placeholder for --
-    // never as a setting the export writes back unchanged.
     expect(response.carriedThrough).toEqual([]);
   });
 
-  test("no credential the load warns about is also reported as held", () => {
-    // The two claims are mutually exclusive: a field the console cannot
-    // pre-fill is one the operator authors again and the composition writes,
-    // so telling the operator in one answer that the file's value is kept
-    // would invite them to believe a credential reference survives a
-    // re-author that overwrites it.
-    for (const document of [savedSftpDocument(), privateKeySftpDocument()]) {
-      const response = loadDocument(document);
-      expect(response.warnings.length).toBeGreaterThan(0);
-      for (const field of response.warnings)
-        expect(response.carriedThrough).not.toContain(field);
-    }
+  test("a credential reached through a link into the working folder is named", () => {
+    const dir = scratchDir("configload-credential");
+    const elsewhere = scratchDir("configload-credential-link");
+    const link = path.join(elsewhere, "into-working-folder");
+    fs.symlinkSync(dir, link);
+    fs.writeFileSync(path.join(dir, "sftp-password"), "not a real password");
+    const document = withCredentials(savedSftpDocument(), {
+      password: `@${path.join(link, "sftp-password")}`,
+    });
+    fs.writeFileSync(path.join(dir, "alcove.yaml"), stringifyYaml(document));
+    expect(loadMountedConfiguration(dir).warnings).toEqual([
+      "connection.server.password",
+    ]);
   });
 
-  test("a split remote directory is composed, not held without an editor", () => {
-    // Both directory forms are the connection form's own fields, so neither is
-    // a setting this surface keeps unchanged.
+  test("a relative credential reference is not read for the warning", () => {
+    const document = withCredentials(savedSftpDocument(), {
+      password: "@secrets/sftp-password",
+    });
+    expect(loadMountedConfiguration(mountedFolder(document)).warnings).toEqual(
+      [],
+    );
+  });
+
+  test("the bytes alone read no working folder, so warn about nothing", () => {
+    expect(loadDocument(savedSftpDocument()).warnings).toEqual([]);
+  });
+
+  test("a split remote directory is the file's own, not held without an editor", () => {
     expect(loadDocument(privateKeySftpDocument()).carriedThrough).toEqual([]);
   });
 
   test("a filedrop connection draws no credential warning of its own", () => {
-    const spec = {
+    const document = {
       connection: { channel: "filedrop", path: "/mnt/partner-drop" },
-      linkageTerms: terms(),
-    } as unknown as ExchangeSpec;
-    expect(credentialFieldsNotAdopted(spec)).toEqual([]);
+      linkage_terms: snakeizeKeys(terms()),
+    };
+    expect(loadMountedConfiguration(mountedFolder(document)).warnings).toEqual(
+      [],
+    );
   });
 
   test("the rendezvous directory a filedrop file names is not held", () => {
@@ -1267,9 +1339,8 @@ describe("the settings the console holds without an editor", () => {
 describe("a setting inside a block the composition writes", () => {
   // The export writes a composed block over the opened document's whole
   // (apps/web/src/jobs/handoff.ts), so a setting inside one cannot be kept.
-  // The portable-configuration rule lets a consumer hold a setting or refuse
-  // naming it, and this is the refusal: reporting it as kept and then writing
-  // over it is what the rule does not allow.
+  // An sftp file runs in place, so its connection block is the file's own and
+  // no composition writes it.
   const CONNECTION_SETTINGS: ReadonlyArray<[string, Record<string, unknown>]> =
     [
       [
@@ -1279,33 +1350,24 @@ describe("a setting inside a block the composition writes", () => {
       ["connection.provider_options", { provider_options: {} }],
     ];
 
-  test.each(CONNECTION_SETTINGS)("%s refuses by name", (field, stated) => {
-    const document = savedSftpDocument();
-    const connection = document.connection as Record<string, unknown>;
-    const inServer = field.startsWith("connection.server.");
-    document.connection = inServer
-      ? {
-          ...connection,
-          server: { ...(connection.server as object), ...stated },
-        }
-      : { ...connection, ...stated };
-    const message = refusal(document);
-    expect(message).toContain(field);
-    expect(message).toContain("Alcove on the command line");
-  });
-
-  test("the refusal names the setting only, never its value", () => {
-    const document = savedSftpDocument();
-    const connection = document.connection as Record<string, unknown>;
-    document.connection = {
-      ...connection,
-      server: {
-        ...(connection.server as object),
-        provision: { host: "wake.partner.example", port: 8080 },
-      },
-    };
-    expect(refusal(document)).not.toContain("wake.partner.example");
-  });
+  test.each(CONNECTION_SETTINGS)(
+    "%s on an sftp file opens, kept in the file the run uses",
+    (field, stated) => {
+      const document = savedSftpDocument();
+      const connection = document.connection as Record<string, unknown>;
+      const inServer = field.startsWith("connection.server.");
+      document.connection = inServer
+        ? {
+            ...connection,
+            server: { ...(connection.server as object), ...stated },
+          }
+        : { ...connection, ...stated };
+      const response = loadDocument(document);
+      expect(response.present).toBe(true);
+      expect(response.carriedThrough).toEqual([]);
+      expect(JSON.stringify(response)).not.toContain("wake.partner.example");
+    },
+  );
 
   test("a setting a composition writes key by key is adopted, not refused", () => {
     // The counter-case the refusal above is measured against: a run composes

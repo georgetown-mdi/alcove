@@ -15,7 +15,7 @@ Each job gets a workdir at `<dataRoot>/<jobId>/`, created mode `0o700` (owner-on
 
 | Name | Contents |
 | ---- | -------- |
-| `alcove.yaml` | The composed CLI config document (exchange mode only, and not for a webrtc run, an acceptance, or a run of an invitation the console created, which use the one in the data root; see [Composed CLI configuration](SERVER_JOB_API.md#composed-cli-configuration)). |
+| `alcove.yaml` | The composed CLI config document (exchange mode only, and not for a webrtc run, a run of an opened sftp configuration, an acceptance, or a run of an invitation the console created, which use the one in the data root; see [Composed CLI configuration](SERVER_JOB_API.md#composed-cli-configuration)). |
 | `.alcove.key` | The key file holding the shared secret (exchange mode only, and not for a run of the opened configuration, which uses the one beside it, or for a webrtc run, an acceptance, or a run of an invitation the console created, which use the one in the data root), owner-only on the same discipline as the CLI's own key-file write (see [CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#posix-write-discipline)). |
 | `input.csv` | The client's input CSV content, written only for an inline `inputCsv` intent; a mounted `inputFile` is read in place. |
 | `alcove-results-<time>.csv` | The CLI's matched-result output (written by the CLI on success). The result download is offered under the same name. |

@@ -78,14 +78,14 @@ function writeConfiguration(dataRoot: string, document: unknown): void {
   );
 }
 
-function savedSftpDocument(): unknown {
+function savedSftpDocument(password = "@/run/secrets/sftp-password"): unknown {
   return snakeizeKeys({
     connection: {
       channel: "sftp",
       server: {
         host: "sftp.partner.example",
         username: "county",
-        password: "@/run/secrets/sftp-password",
+        password,
         hostKeyFingerprint:
           "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
       },
@@ -124,7 +124,20 @@ describe("GET /api/jobs/config", () => {
     };
     expect(body.present).toBe(true);
     expect(body.document.server.host).toBe("sftp.partner.example");
-    expect(body.warnings).toEqual(["connection.server.password"]);
+    expect(body.warnings).toEqual([]);
+  });
+
+  test("a credential file inside the working folder is named in the warnings", async () => {
+    const dataRoot = enable();
+    writeConfiguration(
+      dataRoot,
+      savedSftpDocument(`@${path.join(dataRoot, "sftp-password.txt")}`),
+    );
+    const response = await load();
+    expect(response.status).toBe(200);
+    expect(
+      ((await response.json()) as { warnings: Array<string> }).warnings,
+    ).toEqual(["connection.server.password"]);
   });
 
   test("no credential reference appears in the response body", async () => {

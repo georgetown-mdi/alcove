@@ -122,6 +122,7 @@ import {
   mountedConfigurationUnchanged,
   mountedInPlaceConfiguration,
   openMountedConfiguration,
+  runsInPlaceHere,
   signingPathSettings,
 } from "./configLoad";
 import {
@@ -271,7 +272,7 @@ export class SignalingServerChangedError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.createJob} when a webrtc run of the opened
+ * Thrown by {@link JobManager.createJob} when a webrtc or sftp run of the opened
  * configuration finds the working folder's `alcove.yaml` is not one it runs in
  * place: gone, one the console cannot open, or another channel. The route
  * maps it to a 400 naming the refusal.
@@ -1350,12 +1351,19 @@ export class JobManager {
     let inPlace: OpenedMountedConfiguration | undefined;
     let inPlaceIdentityFile: string | undefined;
     let inPlaceNamesKeyStore = false;
-    // A run of the opened configuration runs the working folder's own files in
-    // place, dialing the coordination server the file names, so it reads
-    // neither the console's server nor a pair of the console's: it is refused
-    // unless that file is still one the console runs.
-    if (intent.channel === "webrtc" && intent.mountedConfigurationOpened) {
-      const mounted = mountedInPlaceConfiguration(this.dataRoot);
+    // A run of an opened webrtc or sftp configuration runs the working
+    // folder's own files in place, over the server the file names, so it
+    // reads neither the console's server or connection nor a pair of the
+    // console's: it is refused unless that file is still one it runs.
+    if (
+      intent.mode !== "zeroSetup" &&
+      (intent.channel === "webrtc" || intent.channel === "sftp") &&
+      intent.mountedConfigurationOpened === true
+    ) {
+      const mounted = mountedInPlaceConfiguration(
+        this.dataRoot,
+        intent.channel,
+      );
       if (mounted === undefined)
         throw new OpenedConfigurationNotRunnableError();
       inPlace = { source: mounted.source, document: undefined };
@@ -1391,13 +1399,16 @@ export class JobManager {
     const runWorkdir = resolveWorkdir(this.dataRoot, id);
     if (runWorkdir === null)
       throw new Error("job id did not resolve to a path under the data root");
-    // A run over a minted pair runs the connection its alcove.yaml names,
-    // whatever the console holds now; every other sftp run composes the
-    // authored one.
+    // A run over a minted pair or of the opened configuration runs the
+    // connection its alcove.yaml names, whatever the console holds now; every
+    // other sftp run composes the authored one.
     let serverEntry: JobSftpServerEntry | undefined;
     let runCredentials: Partial<Record<CredentialFileField, string>> = {};
     let credentialPasted = false;
-    if (intent.channel === "sftp" && pairToRunOver !== undefined) {
+    if (
+      intent.channel === "sftp" &&
+      (pairToRunOver !== undefined || inPlace !== undefined)
+    ) {
       runCredentials = workingFolderServerCredentials(this.dataRoot);
       credentialPasted = this.namesPastedCredential(runCredentials, runWorkdir);
     } else if (intent.channel === "sftp") {
@@ -1485,9 +1496,10 @@ export class JobManager {
     )
       throw new JobSigningIdentityExposedError();
     // A run over a minted pair is not checked: the mint checked the credential
-    // it wrote into that pair's alcove.yaml.
+    // it wrote into that pair's alcove.yaml. A run in place reads its file's.
     if (
-      serverEntry !== undefined &&
+      (serverEntry !== undefined ||
+        (intent.channel === "sftp" && inPlace !== undefined)) &&
       consoleOwnedCredentialField(
         runCredentials,
         runWorkdir,
@@ -1502,6 +1514,7 @@ export class JobManager {
       channel: intent.channel,
       runsInWorkingFolder:
         intent.channel === "webrtc" ||
+        inPlace !== undefined ||
         pairToRunOver !== undefined ||
         isAcceptanceIntent(intent),
     };
@@ -2848,11 +2861,16 @@ export class JobManager {
     // beside it unless the run uses the one beside the opened configuration;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
     // shared secret, so the workdir holds only input (when inline) and the run's
-    // own artifacts. A webrtc run, an acceptance, and an inviter's run over
-    // its minted pair write neither there: each runs on the working folder's
-    // pair, the console's or the one the operator opened.
+    // own artifacts. A webrtc run, a run of an opened sftp file, an
+    // acceptance, and an inviter's run over its minted pair write neither
+    // there: each runs on the working folder's pair, the console's or the one
+    // the operator opened.
     const runsInWorkingFolder =
-      intent.channel === "webrtc" || workingFolderPair !== undefined;
+      intent.channel === "webrtc" ||
+      workingFolderPair !== undefined ||
+      (intent.mode !== "zeroSetup" &&
+        intent.channel === "sftp" &&
+        intent.mountedConfigurationOpened === true);
     let exchangeDocuments: ExchangeFilePaths | undefined;
     if (runsInWorkingFolder)
       exchangeDocuments = workingFolderExchangeFilePaths(this.dataRoot);
@@ -3236,14 +3254,25 @@ export class JobManager {
    * or last saved, and where it is not an sftp or filedrop configuration.
    * After a write, the configuration is opened again from the new bytes, so a
    * later run composes from what the file now states; an open that refuses
-   * them still answers `saved`, with the refusal.
+   * them still answers `saved`, with the refusal. A save leaving an sftp file
+   * signing in `certificate` mode with no identity file, which a run in place
+   * signs with, also writes the path `identityLocation` resolves to, as
+   * {@link handBackOpenedConfiguration} does.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   * @throws {SigningIdentityLocationError} when that location does not resolve
+   *   in the secrets mount.
    */
   async saveOpenedConfigurationSettings(
     save: JobConfigurationSettingsSave,
   ): Promise<ConfigurationSettingsSaveResult> {
-    const { linkageTerms, metadata, standardization, ...settings } = save;
+    const {
+      linkageTerms,
+      metadata,
+      standardization,
+      identityLocation,
+      ...settings
+    } = save;
     const terms =
       linkageTerms === undefined
         ? undefined
@@ -3252,11 +3281,30 @@ export class JobManager {
             metadata: metadata ?? null,
             standardization: standardization ?? null,
           };
-    return this.saveOpenedConfiguration((document) =>
-      isJobChannel(document.connection.channel)
-        ? { kind: "run", settings, ...(terms !== undefined ? { terms } : {}) }
-        : { kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE },
-    );
+    return this.saveOpenedConfiguration((document) => {
+      if (!isJobChannel(document.connection.channel))
+        return { kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE };
+      const signingMode =
+        settings.signingMode === undefined
+          ? document.signing?.mode
+          : settings.signingMode;
+      return {
+        kind: "run",
+        settings,
+        ...(terms !== undefined ? { terms } : {}),
+        ...(runsInPlaceHere(document) &&
+        signingMode === "certificate" &&
+        inPlaceSigningIdentityFile(document) === undefined
+          ? {
+              identityFile: resolveSigningIdentityPath({
+                dataRoot: this.dataRoot,
+                secretsDir: this.jobSecretsDir,
+                location: identityLocation,
+              }),
+            }
+          : {}),
+      };
+    });
   }
 
   /**

@@ -200,15 +200,24 @@ export function configurationTerms({
 
 /**
  * The body of a save of an opened sftp or filedrop configuration: the own
- * settings {@link changedOwnSettings} sends, and `terms` where the steps
- * changed them.
+ * settings {@link changedOwnSettings} sends, `terms` where the steps changed
+ * them, and the receipts card's identity location where it signs with a
+ * certificate, which a save of a file naming no identity file writes into it.
  */
 export function ownSettingsSave(
   baseline: OwnSettings,
   current: OwnSettings,
   terms: ConfigurationTerms | undefined,
+  receipts?: Pick<ReceiptsDraft, "mode" | "identityLocation">,
 ): JobConfigurationSettingsSave {
-  return { ...changedOwnSettings(baseline, current), ...terms };
+  return {
+    ...changedOwnSettings(baseline, current),
+    ...terms,
+    ...(receipts?.mode === "certificate" &&
+    receipts.identityLocation !== undefined
+      ? { identityLocation: receipts.identityLocation }
+      : {}),
+  };
 }
 
 /** A hand-back as the steps build it, holding the terms they state. */

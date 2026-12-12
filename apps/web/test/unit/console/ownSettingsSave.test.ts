@@ -14,6 +14,7 @@ import {
   ownChoiceFields,
   ownSettings,
   ownSettingsHeld,
+  ownSettingsSave,
 } from "@console/configurationHandBack";
 import {
   jobConfigurationSettingsSaveSchema,
@@ -302,6 +303,33 @@ describe("the settings a save sends", () => {
     expect(changedOwnSettings(baseline, current)).toEqual({
       includeOwnColumns: null,
     });
+  });
+
+  test("a certificate receipt sends where its identity is kept, and no other mode does", () => {
+    const identityLocation = {
+      mount: "secrets" as const,
+      subPath: ["signing", "identity.json"],
+    };
+    const signed = ownSettingsSave(baseline, baseline, undefined, {
+      mode: "certificate",
+      identityLocation,
+    });
+    expect(signed).toEqual({ identityLocation });
+    expect(jobConfigurationSettingsSaveSchema.safeParse(signed).success).toBe(
+      true,
+    );
+    expect(
+      ownSettingsSave(baseline, baseline, undefined, {
+        mode: "session-derived",
+        identityLocation,
+      }),
+    ).toEqual({});
+    expect(
+      ownSettingsSave(baseline, baseline, undefined, {
+        mode: "certificate",
+        identityLocation: undefined,
+      }),
+    ).toEqual({});
   });
 
   test("no settings for another channel", () => {

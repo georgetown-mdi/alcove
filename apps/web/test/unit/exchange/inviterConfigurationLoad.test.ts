@@ -412,6 +412,8 @@ describe("every step the document covers is filled in", () => {
       channel: "sftp",
       carriedThrough: ["added_setting"],
       warnings: ["connection.server.private_key"],
+      runsInPlace: true,
+      sftpServer: sftpDocument().server,
       partnerFingerprint: PARTNER_FINGERPRINT,
     });
   });
@@ -473,17 +475,22 @@ describe("the receipts card's partner line follows the opened configuration", ()
   });
 
   test("a new invitation from its settings states none", () => {
-    const invitation = inviterScreenReducer(opened, {
+    const filedrop = loadedInto(INVITER_SCREEN_INITIAL, {
+      ...noPin("filedrop"),
+      signing: { mode: "certificate", partnerFingerprint: PARTNER_FINGERPRINT },
+    });
+    expect(partnerLine(filedrop)).toBe(FROM_FILE);
+    const invitation = inviterScreenReducer(filedrop, {
       type: "mounted-configuration-new-invitation",
     });
     expect(partnerLine(invitation)).toBe(NONE_YET);
     expect(closedSummary(invitation)).toBe(SAVED_SUMMARY);
   });
 
-  test("a run of an opened sftp file holding none says it is not saved", () => {
+  test("a run of an opened sftp file holding none says the first exchange sets it", () => {
     const file = loadedInto(INVITER_SCREEN_INITIAL, noPin("sftp"));
-    expect(partnerLine(file)).toBe(NOT_SAVED);
-    expect(closedSummary(file)).toBe(NOT_SAVED_SUMMARY);
+    expect(partnerLine(file)).toBe(NONE_YET);
+    expect(closedSummary(file)).toBe(SAVED_SUMMARY);
   });
 
   test("a run of an opened shared-folder file holding none says it is not saved", () => {
@@ -528,7 +535,7 @@ describe("the receipts card's partner line follows the opened configuration", ()
       partnerLine(
         loadedInto(opened, { ...fileB, signing: { mode: "certificate" } }),
       ),
-    ).toBe(NOT_SAVED);
+    ).toBe(NONE_YET);
   });
 
   test("a fingerprint the file keeps while signing is off is not shown", () => {
@@ -2671,9 +2678,15 @@ describe("keys from an opened configuration", () => {
     {
       state: "opened then taken as a new invitation",
       build: () =>
-        inviterScreenReducer(opened(), {
-          type: "mounted-configuration-new-invitation",
-        }),
+        inviterScreenReducer(
+          withFileRead(
+            loadedInto(
+              INVITER_SCREEN_INITIAL,
+              sftpDocument({ channel: "filedrop", server: undefined }),
+            ),
+          ),
+          { type: "mounted-configuration-new-invitation" },
+        ),
       expected: {
         keysFromOpenedConfiguration: false,
         guidedControls: false,
