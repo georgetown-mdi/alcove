@@ -1174,9 +1174,10 @@ export function inPlaceSigningIdentityFile(
  * it is now: the bytes of the document, and the `signing.identity_file` it
  * names where it signs in `certificate` mode, as the file spells it,
  * whether it names a `key_store`, and the credential fields its sftp server
- * states, from the bytes the CLI child reads, a link followed. Undefined for
- * any other mount -- no file, one the console cannot open, or another
- * channel.
+ * states, from the bytes the CLI child reads, a link followed, with the
+ * server's identity ({@link sftpServerIdentity}) where it is an sftp file.
+ * Undefined for any other mount -- no file, one the console cannot open, or
+ * another channel.
  */
 export function mountedInPlaceConfiguration(
   dataRoot: string,
@@ -1187,6 +1188,7 @@ export function mountedInPlaceConfiguration(
       certificateIdentityFile?: string;
       namesKeyStore: boolean;
       serverCredentials: Partial<Record<CredentialFileField, string>>;
+      serverIdentity?: string;
     }
   | undefined {
   let source: string | null;
@@ -1203,14 +1205,25 @@ export function mountedInPlaceConfiguration(
   const { signing } = document;
   const namesKeyStore = document.keyStore !== undefined;
   const serverCredentials = documentServerCredentials(document);
-  return signing?.mode === "certificate" && signing.identityFile !== undefined
-    ? {
-        source,
-        certificateIdentityFile: signing.identityFile,
-        namesKeyStore,
-        serverCredentials,
-      }
-    : { source, namesKeyStore, serverCredentials };
+  const serverIdentity = sftpServerIdentity(document);
+  return {
+    source,
+    ...(signing?.mode === "certificate" && signing.identityFile !== undefined
+      ? { certificateIdentityFile: signing.identityFile }
+      : {}),
+    namesKeyStore,
+    serverCredentials,
+    ...(serverIdentity !== undefined ? { serverIdentity } : {}),
+  };
+}
+
+/** The server an sftp document connects to, as one comparable string of its
+ * host, port, and username; undefined for any other channel. */
+function sftpServerIdentity(document: ExchangeSpec): string | undefined {
+  const { connection } = document;
+  if (connection.channel !== "sftp") return undefined;
+  const { host, port, username } = connection.server;
+  return JSON.stringify([host, port ?? null, username ?? null]);
 }
 
 /** The credential fields an sftp document's server block states; empty for

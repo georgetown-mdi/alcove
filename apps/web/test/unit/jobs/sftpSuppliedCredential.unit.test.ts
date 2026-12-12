@@ -326,6 +326,122 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(await runCredentialTokens(restarted, argvFile)).toEqual([]);
   });
 
+  test.each([
+    ["a typed path", (file: string) => file],
+    [
+      "a path with '..' segments",
+      (file: string) =>
+        path.join(path.dirname(file), "sub", "..", path.basename(file)),
+    ],
+    ["a path with a trailing slash", (file: string) => `${file}/`],
+  ])(
+    "refuses %s into the pasted-credential folder and holds nothing",
+    (_label, spell) => {
+      const { manager, credentialScratchDir } = opened({
+        password: "@/no/such/sftp-password",
+      });
+      const held = path.join(credentialScratchDir, "earlier-paste");
+      fs.writeFileSync(held, "an earlier paste\n");
+      let message = "";
+      try {
+        manager.supplyServerCredential({
+          setting: PASSWORD,
+          credential: { kind: "ref", ref: `@${spell(held)}` },
+        });
+      } catch (error) {
+        expect(error).toBeInstanceOf(JobApiConfigError);
+        message = (error as Error).message;
+      }
+      expect(message).toContain("belongs to the console");
+      expect(message).not.toContain(credentialScratchDir);
+      expect(
+        manager.openMountedConfiguration().suppliedCredentials,
+      ).toBeUndefined();
+    },
+  );
+
+  test("refuses a symlink into the pasted-credential folder", () => {
+    const { manager, credentialScratchDir } = opened({
+      password: "@/no/such/sftp-password",
+    });
+    const held = path.join(credentialScratchDir, "earlier-paste");
+    fs.writeFileSync(held, "an earlier paste\n");
+    const link = path.join(scratchDir("sftp-link"), "password");
+    fs.symlinkSync(held, link);
+    expect(() =>
+      manager.supplyServerCredential({
+        setting: PASSWORD,
+        credential: { kind: "ref", ref: `@${link}` },
+      }),
+    ).toThrow("belongs to the console");
+    expect(
+      manager.openMountedConfiguration().suppliedCredentials,
+    ).toBeUndefined();
+  });
+
+  test("refuses a paste that is empty after trimming, and writes nothing", () => {
+    const { manager, credentialScratchDir } = opened({
+      password: "@/no/such/sftp-password",
+    });
+    expect(() =>
+      manager.supplyServerCredential({
+        setting: PASSWORD,
+        credential: { kind: "raw", value: " \n\t \r\n" },
+      }),
+    ).toThrow("The pasted credential is empty.");
+    expect(fs.readdirSync(credentialScratchDir)).toEqual([]);
+    expect(
+      manager.openMountedConfiguration().suppliedCredentials,
+    ).toBeUndefined();
+  });
+
+  test("is passed while the file names the server it was supplied for, and dropped with its paste once the file names another", async () => {
+    const { manager, dataRoot, argvFile, credentialScratchDir } = opened({
+      password: "@/no/such/sftp-password",
+    });
+    manager.supplyServerCredential({
+      setting: PASSWORD,
+      credential: { kind: "raw", value: PASTED_VALUE },
+    });
+    const [written] = fs.readdirSync(credentialScratchDir);
+    expect(await runCredentialTokens(manager, argvFile)).toEqual([
+      `--server-password=@${path.join(credentialScratchDir, written)}`,
+    ]);
+
+    fs.writeFileSync(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+      configuration({
+        password: "@/no/such/sftp-password",
+        host: "sftp.elsewhere.example",
+      }),
+    );
+    expect(await runCredentialTokens(manager, argvFile)).toEqual([]);
+    expect(fs.readdirSync(credentialScratchDir)).toEqual([]);
+    expect(
+      manager.openMountedConfiguration().suppliedCredentials,
+    ).toBeUndefined();
+  });
+
+  test("is dropped once the file names another port or username", async () => {
+    for (const change of [{ port: 2222 }, { username: "other" }]) {
+      const { manager, dataRoot, argvFile } = opened({
+        password: "@/no/such/sftp-password",
+      });
+      manager.supplyServerCredential({
+        setting: PASSWORD,
+        credential: { kind: "ref", ref: `@${secretFile()}` },
+      });
+      fs.writeFileSync(
+        path.join(dataRoot, JOB_FILE_NAMES.config),
+        configuration({ password: "@/no/such/sftp-password", ...change }),
+      );
+      expect(await runCredentialTokens(manager, argvFile)).toEqual([]);
+      expect(
+        manager.openMountedConfiguration().suppliedCredentials,
+      ).toBeUndefined();
+    }
+  });
+
   test("is not passed once the file's own reference can be read", async () => {
     const missing = path.join(scratchDir("sftp-later"), "password");
     const { manager, argvFile } = opened({ password: `@${missing}` });

@@ -1266,13 +1266,15 @@ export class JobManager {
   /**
    * The credentials the operator supplied for a run in place of an opened sftp
    * configuration, each in place of a credential field whose file the run
-   * cannot read. Held in memory only and never written to `alcove.yaml`; set
-   * by {@link supplyServerCredential} and dropped by
-   * {@link clearSuppliedServerCredentials}.
+   * cannot read, with the server the file named when it was supplied. Held in
+   * memory only and never written to `alcove.yaml`; set by
+   * {@link supplyServerCredential} and dropped by
+   * {@link clearSuppliedServerCredentials}, or by a run of a file naming
+   * another server ({@link suppliedCredentialArgv}).
    */
   private readonly suppliedServerCredentials = new Map<
     CredentialFileField,
-    SuppliedServerCredential
+    SuppliedServerCredential & { serverIdentity: string | undefined }
   >();
   /**
    * The coordination server a webrtc job dials, held in memory. Set by
@@ -1380,6 +1382,7 @@ export class JobManager {
     let inPlaceNamesKeyStore = false;
     let inPlaceServerCredentials: Partial<Record<CredentialFileField, string>> =
       {};
+    let inPlaceServerIdentity: string | undefined;
     // A run of an opened webrtc or sftp configuration runs the working
     // folder's own files in place, over the server the file names, so it
     // reads neither the console's server or connection nor a pair of the
@@ -1399,6 +1402,7 @@ export class JobManager {
       inPlaceIdentityFile = mounted.certificateIdentityFile;
       inPlaceNamesKeyStore = mounted.namesKeyStore;
       inPlaceServerCredentials = mounted.serverCredentials;
+      inPlaceServerIdentity = mounted.serverIdentity;
     } else if (isAcceptanceIntent(intent)) {
       // `alcove accept` writes the acceptance's pair, whose webrtc server is
       // held against the console's once it is written; a retry runs over the
@@ -1453,7 +1457,10 @@ export class JobManager {
         referenceBase,
       );
       if (inPlace !== undefined)
-        credentialArgs = this.suppliedCredentialArgv(runCredentials);
+        credentialArgs = this.suppliedCredentialArgv(
+          runCredentials,
+          inPlaceServerIdentity,
+        );
     } else if (intent.channel === "sftp") {
       if (this.authoredSftpServer === undefined)
         throw new SftpUnavailableError();
@@ -2609,7 +2616,10 @@ export class JobManager {
       identityPaths: [signingIdentityPath(this.dataRoot)],
     });
     this.dropSuppliedServerCredential(field);
-    this.suppliedServerCredentials.set(field, supplied);
+    this.suppliedServerCredentials.set(field, {
+      ...supplied,
+      serverIdentity: mounted.serverIdentity,
+    });
     return {
       supplied: this.suppliedCredentialSettings(),
       warnings: supplied.warnings,
@@ -2644,11 +2654,21 @@ export class JobManager {
    * `credentials` passes: one for each field whose file the run cannot read
    * now and for which a credential is held. A field the run can read, or one
    * the file does not set, takes none, so the run's sign-in method is always
-   * the file's.
+   * the file's. A credential belongs to the server the file named when it was
+   * supplied: where the file names another now, every held credential is
+   * dropped and the run takes none, as for an unreadable file with none held.
    */
   private suppliedCredentialArgv(
     credentials: Partial<Record<CredentialFileField, string>>,
+    serverIdentity: string | undefined,
   ): Array<string> {
+    const suppliedForAnotherServer = [
+      ...this.suppliedServerCredentials.values(),
+    ].some((held) => held.serverIdentity !== serverIdentity);
+    if (suppliedForAnotherServer) {
+      this.clearSuppliedServerCredentials();
+      return [];
+    }
     return unreadableCredentialFields(credentials, this.dataRoot).flatMap(
       (field) => {
         const held = this.suppliedServerCredentials.get(field);

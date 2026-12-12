@@ -618,6 +618,7 @@ describe("a webrtc configuration", () => {
       source: fs.readFileSync(path.join(mount, "alcove.yaml"), "utf8"),
       namesKeyStore: false,
       serverCredentials: { password: "@/run/secrets/sftp-password" },
+      serverIdentity: JSON.stringify(["sftp.partner.example", 2222, "county"]),
     });
     expect(
       mountedInPlaceConfiguration(mountHolding(webrtcDocument()), "sftp"),

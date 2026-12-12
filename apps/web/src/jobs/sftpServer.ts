@@ -574,6 +574,8 @@ export function validateSuppliedCredential(
       fieldPath,
     )}`;
   else {
+    if (credential.value.trim() === "")
+      throw new JobApiConfigError("The pasted credential is empty.");
     materializedPath = materializePastedValue(
       credential.value,
       scratchDir,
@@ -591,7 +593,11 @@ export function validateSuppliedCredential(
     const owned = consoleOwnedCredentialField(
       { [field]: reference },
       dataRoot,
-      { folder: dataRoot, secrets: secretsDir },
+      {
+        folder: dataRoot,
+        secrets: secretsDir,
+        ...(materializedPath === undefined ? { scratch: scratchDir } : {}),
+      },
       places.identityPaths,
     );
     if (owned !== undefined)
