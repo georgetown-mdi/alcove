@@ -1095,14 +1095,17 @@ export type { AuthResult, HandshakeSecretKind, RotationState } from "./auth";
 // The versions a build offers in its key-exchange hello (with suite 4 where
 // the runtime has ML-KEM-1024, by detection), the most bytes a
 // key-exchange message holds, the message of a silent peer's handshake
-// timeout, and the refusal both parties report when the two offers share none in
-// some layer.
+// timeout, the refusal both parties report when the two offers share none in
+// some layer, and the line naming the suite a run negotiated.
 export {
   KEX_HANDSHAKE_TIMEOUT_MESSAGE,
   KEX_MESSAGE_MAX_BYTES,
+  describeKexSuite,
   detectSupportedVersions,
+  isImplementedKexSuite,
   supportedVersions,
 } from "./kex";
+export type { ImplementedKexSuite } from "./kex";
 export { noCommonVersionMessage } from "./versionHello";
 export type {
   NegotiatedVersions,

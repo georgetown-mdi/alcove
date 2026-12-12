@@ -98,6 +98,7 @@ import type {
   ExchangeRecord,
   ExchangeResult,
   HandshakeRole,
+  ImplementedKexSuite,
   LinkageTerms,
   MessageConnection,
   NextSecretInputs,
@@ -170,6 +171,9 @@ interface ManagedRerunCarried {
   /** Which of its secrets each side's key exchange used, which the rotation
    * write reads. */
   secretUsed: ManagedRunSecretUsed;
+  /** The key-exchange suite the handshake completed on, which the outputs
+   * name. */
+  kexSuite: ImplementedKexSuite;
   /** What the run signs its receipt with, and the session key the signature
    * swap binds to, where the exchange signs. */
   signing?: { signer: SigningKeyHandle; sessionKey: Uint8Array<ArrayBuffer> };
@@ -461,6 +465,7 @@ export function runManagedExchangeInBrowser(
             linkageTerms: current.exchangeFile.linkageTerms,
             nextSecretInputs: auth.nextSecretInputs,
             secretUsed: auth.secretUsed,
+            kexSuite: auth.kexSuite,
             ...(signer !== undefined && {
               signing: { signer, sessionKey: auth.sessionKey },
             }),
@@ -649,13 +654,16 @@ export function runManagedExchangeInBrowser(
                   result.signedReceipt,
                   carried.exchangeRole,
                 );
-          const outputs = buildRunOutputs(
-            result,
-            carried.prepared,
-            urls,
-            carried.csvDelimiter,
-            receipt,
-          );
+          const outputs: RunOutputs = {
+            ...buildRunOutputs(
+              result,
+              carried.prepared,
+              urls,
+              carried.csvDelimiter,
+              receipt,
+            ),
+            keyExchangeSuite: carried.kexSuite,
+          };
           builtOutputs = true;
           return outputs;
         } catch (error) {

@@ -234,6 +234,7 @@ function authenticatedOver(
     applyEncryption: true,
     secretUsed: { local: "current", partner: "current" },
     negotiated: { kex: 3, protocol: 1, envelope: 1 },
+    kexSuite: 3,
     connection,
   };
 }
@@ -316,14 +317,41 @@ describe("runExchangeLifecycle", () => {
     });
 
     expect(s.generateOutput).toHaveBeenCalledTimes(1);
-    expect(s.onResult).toHaveBeenCalledWith(OUTPUTS, {
-      rotatedSecret: "rotated",
-    });
+    expect(s.onResult).toHaveBeenCalledWith(
+      { ...OUTPUTS, keyExchangeSuite: 3 },
+      { rotatedSecret: "rotated" },
+    );
     expect(s.onError).not.toHaveBeenCalled();
     // Teardown ran: the flushing close (teardown-exclusive) once, and the peer
     // was disconnected.
     expect(close).toHaveBeenCalledTimes(1);
     expect(peer.disconnect).toHaveBeenCalled();
+  });
+
+  test("the outputs name the key-exchange suite the handshake completed on", async () => {
+    mockedAuthenticate.mockImplementation((connection) =>
+      Promise.resolve({
+        ...authenticatedOver(connection),
+        negotiated: { kex: 4, protocol: 1, envelope: 1 },
+        kexSuite: 4,
+      }),
+    );
+    const { mc } = makeFakeMc();
+    mockedOpen.mockResolvedValue(mc);
+    const { acquire } = makeResources();
+    const s = seams();
+
+    await runExchangeLifecycle({
+      acquire,
+      exchangeRole: "initiator",
+      signal: new AbortController().signal,
+      ...s,
+    });
+
+    expect(s.onResult).toHaveBeenCalledWith(
+      { ...OUTPUTS, keyExchangeSuite: 4 },
+      { rotatedSecret: "rotated" },
+    );
   });
 
   test("runs in the role the connection's rendezvous assigned, breaks a role tie on identity as the CLI does on SFTP, and advertises its observed host key", async () => {
@@ -1288,9 +1316,10 @@ describe("runExchangeLifecycle", () => {
 
     // The exchange and output both succeeded; only teardown threw, so the
     // success state survives and neither alert is shown (F2).
-    expect(s.onResult).toHaveBeenCalledWith(OUTPUTS, {
-      rotatedSecret: "rotated",
-    });
+    expect(s.onResult).toHaveBeenCalledWith(
+      { ...OUTPUTS, keyExchangeSuite: 3 },
+      { rotatedSecret: "rotated" },
+    );
     expect(s.onError).not.toHaveBeenCalled();
     // The swallowed teardown failure is still logged (capturing it proves the
     // diagnostic fired and keeps it off the test output).

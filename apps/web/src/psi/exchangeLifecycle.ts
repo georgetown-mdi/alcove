@@ -31,6 +31,7 @@ import type {
   EntityClusterSummary,
   ExchangeResult,
   HandshakeRole,
+  ImplementedKexSuite,
   MessageConnection,
   PreparedExchange,
   ProcessState,
@@ -260,6 +261,11 @@ interface ExchangeOutputsBase {
   record?: RecordDownloads;
   /** The signed receipt, on a run that signed one. */
   receipt?: ReceiptDownloads;
+  /** The key-exchange suite the run's handshake completed on: the
+   * authentication result's on an in-browser run, the CLI's `result` event's
+   * on a console run (docs/spec/CLI_EVENTS.md). Absent where a console run's
+   * event names none this build implements. */
+  keyExchangeSuite?: ImplementedKexSuite;
 }
 
 /** The name a result download is saved under where its outputs state none: an
@@ -732,7 +738,10 @@ export async function runExchangeLifecycle<
         result.signedReceipt === undefined
           ? undefined
           : await signedRunReceipt(result.signedReceipt, role);
-      outputs = generateOutput(result, prepared, receipt);
+      outputs = {
+        ...generateOutput(result, prepared, receipt),
+        keyExchangeSuite: authenticated.kexSuite,
+      };
     } catch (error) {
       emitError({
         category: "output",

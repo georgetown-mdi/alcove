@@ -97,7 +97,7 @@ const SUITE_4_PROTOCOL_NAME = "alcove-kex-v4:NNpsk0_P256+MLKEM1024_SHA256";
 const SUITE_3 = 3;
 const SUITE_4 = 4;
 
-/** The id of a suite this build implements. @internal */
+/** The id of a key-exchange suite this build implements. */
 export type ImplementedKexSuite = typeof SUITE_3 | typeof SUITE_4;
 
 const PROTOCOL_NAMES: Readonly<Record<ImplementedKexSuite, string>> = {
@@ -105,10 +105,33 @@ const PROTOCOL_NAMES: Readonly<Record<ImplementedKexSuite, string>> = {
   [SUITE_4]: SUITE_4_PROTOCOL_NAME,
 };
 
+// What each suite is, in an operator's words; the suite number stays as the
+// reference into docs/spec/KEY_EXCHANGE.md.
+const SUITE_DESCRIPTIONS: Readonly<Record<ImplementedKexSuite, string>> = {
+  [SUITE_3]: "P-256 ECDH (not post-quantum)",
+  [SUITE_4]: "P-256 ECDH with ML-KEM-1024 (post-quantum)",
+};
+
+/** Whether `value` is the id of a suite this build implements. */
+export function isImplementedKexSuite(
+  value: unknown,
+): value is ImplementedKexSuite {
+  return value === SUITE_3 || value === SUITE_4;
+}
+
+/**
+ * The line a run states once its key exchange completes, naming the suite it
+ * negotiated, for example `Key exchange: P-256 ECDH (not post-quantum)`. The
+ * command-line application and the web app state the same words.
+ */
+export function describeKexSuite(suite: ImplementedKexSuite): string {
+  return `Key exchange: ${SUITE_DESCRIPTIONS[suite]}`;
+}
+
 // A negotiated suite is one this side offered, and runKex offers only
 // implemented suites, so any other id is a fault in this module.
 function implementedSuite(id: number): ImplementedKexSuite {
-  if (id === SUITE_3 || id === SUITE_4) return id;
+  if (isImplementedKexSuite(id)) return id;
   throw new InternalConsistencyError(
     `runKex: negotiated key-exchange suite ${id} is not implemented`,
   );
@@ -1091,6 +1114,8 @@ interface KexResult {
   partnerUsedPrevious: boolean;
   /** The version both hellos selected in each layer, the same on both ends. */
   negotiated: NegotiatedVersions;
+  /** The suite the handshake completed on: `negotiated.kex`. */
+  suite: ImplementedKexSuite;
 }
 
 /**
@@ -1660,6 +1685,7 @@ export async function runKex(
       localUsedPrevious: usedPrevious,
       partnerUsedPrevious: chosen.peer === 1,
       negotiated,
+      suite,
     };
   } else {
     // Message 1: receive initiator's hello and one share per offered suite.
@@ -1839,6 +1865,7 @@ export async function runKex(
       localUsedPrevious: completedOwn === 1,
       partnerUsedPrevious: usedPrevious,
       negotiated,
+      suite,
     };
   }
 }

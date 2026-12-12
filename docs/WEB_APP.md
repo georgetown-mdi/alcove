@@ -85,7 +85,7 @@ A partner whose IT staff run the command line app accepts a web invitation with 
 
 ## The completion screen
 
-When the exchange finishes, the screen shows **Exchange complete** and the number of matched records, and a **Downloads** section:
+When the exchange finishes, the screen shows **Exchange complete** and the number of matched records, a line naming the key exchange the run used (for example `Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum)`, or `Key exchange: P-256 ECDH (not post-quantum)` where either party's browser or command line app cannot offer ML-KEM-1024), and a **Downloads** section:
 
 - **Download result** - `results.csv`, the matched records the terms let you receive. Its columns are described in [Output](spec/PROTOCOL.md#output). If the terms give you no result, there is nothing to download, and the screen says so.
 - **Download record (safe to share)** - `alcove-record-<date>.json`, the exchange record.

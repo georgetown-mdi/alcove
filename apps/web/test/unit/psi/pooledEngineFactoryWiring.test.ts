@@ -71,6 +71,7 @@ vi.mock("../../../src/psi/authenticateExchange.js", () => ({
       },
       applyEncryption: true,
       negotiated: { kex: 3, protocol: 1, envelope: 1 },
+      kexSuite: 3,
       secretUsed: { local: "current", partner: "current" },
       connection,
     }),

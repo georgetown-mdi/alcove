@@ -3390,6 +3390,128 @@ test("both key files hold the same rotated token after a successful exchange", a
   expect(loadedB?.expires).toBeUndefined();
 }, 20_000);
 
+test.each([
+  [
+    "a run on suite 4 states it, once per party, and names it on the result event",
+    4,
+    "Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum)",
+  ],
+  [
+    "a run on suite 3 states it, once per party, and names it on the result event",
+    3,
+    "Key exchange: P-256 ECDH (not post-quantum)",
+  ],
+] as const)(
+  "%s",
+  async (_name, suite, line) => {
+    const actual =
+      await vi.importActual<typeof import("@alcove/core")>("@alcove/core");
+    // This process passes the ML-KEM-1024 detection, so both parties offer
+    // suite 4 unless one is held to the suite-3 offer.
+    if (suite === 3)
+      vi.mocked(authenticateConnection).mockImplementation(
+        (conn, authentication, role, requestEncryption, rotationState) =>
+          actual.authenticateConnection(
+            conn,
+            authentication,
+            role,
+            requestEncryption,
+            rotationState,
+            actual.supportedVersions(),
+          ),
+      );
+    const keyFileA = path.join(tmpDir, "a.key");
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+
+    mockFd3Open();
+    try {
+      await Promise.all([
+        runProtocol({
+          connection: {
+            channel: "filedrop",
+            path: dropDir,
+            options: TWO_PARTY_OPTIONS,
+          },
+          auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
+          prepared: minimalPrepared,
+          output: undefined,
+          verbosity: -1,
+          loggerName: "test-a",
+          fileSyncRuntime: { eventStream: true },
+        }),
+        runProtocol({
+          connection: {
+            channel: "filedrop",
+            path: dropDir,
+            options: TWO_PARTY_OPTIONS,
+          },
+          auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
+          prepared: minimalPrepared,
+          output: undefined,
+          verbosity: -1,
+          loggerName: "test-b",
+        }),
+      ]);
+    } finally {
+      vi.mocked(fs.fstatSync).mockRestore();
+    }
+
+    expect(
+      mockState.infos.filter((entry) => entry.startsWith("Key exchange:")),
+    ).toEqual([line, line]);
+    const lines = takeFd3Lines();
+    const terminal = lines[lines.length - 1];
+    expect(terminal.type).toBe("result");
+    expect(terminal.keyExchangeSuite).toBe(suite);
+  },
+  20_000,
+);
+
+test("a run with no key exchange states no suite and leaves it off the result event", async () => {
+  mockFd3Open();
+  try {
+    await Promise.all([
+      runProtocol({
+        connection: {
+          channel: "filedrop",
+          path: dropDir,
+          options: TWO_PARTY_OPTIONS,
+        },
+        auth: null,
+        prepared: minimalPrepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName: "test-a",
+        fileSyncRuntime: { eventStream: true },
+      }),
+      runProtocol({
+        connection: {
+          channel: "filedrop",
+          path: dropDir,
+          options: TWO_PARTY_OPTIONS,
+        },
+        auth: null,
+        prepared: minimalPrepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName: "test-b",
+      }),
+    ]);
+  } finally {
+    vi.mocked(fs.fstatSync).mockRestore();
+  }
+
+  expect(
+    mockState.infos.filter((entry) => entry.startsWith("Key exchange:")),
+  ).toEqual([]);
+  const lines = takeFd3Lines();
+  const terminal = lines[lines.length - 1];
+  expect(terminal.type).toBe("result");
+  expect("keyExchangeSuite" in terminal).toBe(false);
+}, 20_000);
+
 test("a completed run ends with one outcome line naming the count, the paths and the rotation", async () => {
   const keyFileA = path.join(tmpDir, "a.key");
   const keyFileB = path.join(tmpDir, "b.key");
@@ -9730,13 +9852,14 @@ test("an emitter passed instead of the flag receives every event, and no second 
   // A one-to-one matched run passes neither a count nor a cluster summary, so
   // the terminal call has what the deduplicate pair resolved to, both optional
   // arguments absent (the builder omits their fields entirely for it), and the
-  // written table.
+  // written table. A run with no key exchange names no suite.
   expect(emitted.map((e) => e.event)).toEqual(["stages", "metrics", "result"]);
   expect(emitted[2].args).toEqual([
     STUB_MATCHING,
     undefined,
     undefined,
     { matchedRows: 0 },
+    undefined,
   ]);
   // Nothing re-ran the preflight and nothing reached the descriptor: the
   // already-preflighted emitter was reused rather than re-opened.

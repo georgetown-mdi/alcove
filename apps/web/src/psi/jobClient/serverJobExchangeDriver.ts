@@ -3,6 +3,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   failureCauseFromUntrusted,
   getLogger,
+  isImplementedKexSuite,
   joinErrorCauseChain,
   markStatesItsOwnNextStep,
   parseBoundedJson,
@@ -1282,9 +1283,13 @@ function entityClusterSummaryOf(
  * the count only on a literal `true`; anything else -- omitted, or a
  * non-boolean -- is treated as this party's own count, per the contract. The
  * result's save name is the file name the event's `resultPath` ends on, where
- * it ends on a result name. */
+ * it ends on a result name. The key-exchange suite is the CLI's own, kept on
+ * every arm where it names one this build implements. */
 function baseResultOutputs(event: RelayEvent, jobId: string): RunOutputs {
   const resultStamp = stampOfResultPath(event.resultPath);
+  const keyExchange = isImplementedKexSuite(event.keyExchangeSuite)
+    ? { keyExchangeSuite: event.keyExchangeSuite }
+    : {};
   if (event.resultWritten !== false) {
     const matchedRecordCount = relayCount(event.matchedRows);
     return {
@@ -1295,6 +1300,7 @@ function baseResultOutputs(event: RelayEvent, jobId: string): RunOutputs {
         : {}),
       ...(matchedRecordCount !== undefined ? { matchedRecordCount } : {}),
       entityClusters: entityClusterSummaryOf(event),
+      ...keyExchange,
     };
   }
   const intersectionCount = countOnlyResultCount(event);
@@ -1303,8 +1309,9 @@ function baseResultOutputs(event: RelayEvent, jobId: string): RunOutputs {
         kind: "counted",
         intersectionCount,
         countReportedByPartner: event.countReportedByPartner === true,
+        ...keyExchange,
       }
-    : { kind: "withheld" };
+    : { kind: "withheld", ...keyExchange };
 }
 
 /** Attach the record-pair downloads to the base outputs, pointed at the

@@ -17,6 +17,7 @@ import {
   describeResolvedMatching,
   describeResolvedRunShape,
   authenticateConnection,
+  describeKexSuite,
   detectSupportedVersions,
   deriveAbortToken,
   OperatorConfigError,
@@ -57,6 +58,7 @@ import type {
   SigningKeyHandle,
   ReleasableTermsRotation,
   HandshakeSecretKind,
+  ImplementedKexSuite,
   RotationHistoryEntry,
   TermsChange,
 } from "@alcove/core";
@@ -1415,8 +1417,15 @@ async function authenticateRun(params: {
       await clearRotationInFlightMarker(keyStore, auth.sharedSecret, log);
     throw err;
   });
-  const { nextSecretInputs, sessionKey, applyEncryption, secretUsed } =
-    authResult;
+  const {
+    nextSecretInputs,
+    sessionKey,
+    applyEncryption,
+    secretUsed,
+    kexSuite,
+  } = authResult;
+  run.keyExchangeSuite = kexSuite;
+  log.info(describeKexSuite(kexSuite));
   const heal = rotationHealWarning(secretUsed);
   if (heal !== undefined) {
     log.warn(heal);
@@ -1605,6 +1614,11 @@ interface RunLifecycle {
    * signed-receipt step derives its replay binder from.
    */
   sessionKeyForReceipt: Uint8Array<ArrayBuffer> | undefined;
+  /**
+   * The suite the key exchange completed on, for the terminal `result` event.
+   * Undefined on the unauthenticated path.
+   */
+  keyExchangeSuite: ImplementedKexSuite | undefined;
   /** Set immediately before the key exchange is awaited. */
   authStarted: boolean;
   /** This side's role in the key exchange, set with {@link authStarted}. */
@@ -2222,6 +2236,7 @@ export async function runProtocol(
     started: false,
     secure: undefined,
     sessionKeyForReceipt: undefined,
+    keyExchangeSuite: undefined,
     authStarted: false,
     termsAgreed: false,
     handshakeRole: undefined,
@@ -2540,8 +2555,8 @@ export async function runProtocol(
     // vs. self-reported) the human line does. What the agreed deduplicate
     // pair resolved to rides it for the same reason: the line stating it
     // is an info line, unread on fd 3 alone or at a quieter log level. The
-    // entity-cluster summary the output stage logged above rides it on that
-    // same footing.
+    // entity-cluster summary the output stage logged above, and the key-exchange
+    // suite the authentication stage logged, are on it on that same footing.
     // The metrics summary precedes it so the terminal event stays last.
     //
     // Both are emitted before cleanup: every local artifact the run owes was
@@ -2567,6 +2582,7 @@ export async function runProtocol(
               ...(result.kind === "file" && { resultPath: result.path }),
             }
           : undefined,
+        run.keyExchangeSuite,
       ),
     );
     // A close that throws past its own per-layer catch is logged at debug, as

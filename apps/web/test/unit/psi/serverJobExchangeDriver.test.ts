@@ -483,6 +483,44 @@ describe("createServerJobExchangeDriver event mapping", () => {
     );
   });
 
+  test.each([3, 4])(
+    "the console seat takes key-exchange suite %i from the CLI's result event on every outcome",
+    async (keyExchangeSuite) => {
+      // The CLI logs the suite on an info line no relay event holds, so the
+      // terminal event is this seat's one route to it.
+      for (const terminal of [
+        result(true),
+        result(false),
+        countOnlyResult(12),
+      ]) {
+        const { client } = scriptedClient([{ ...terminal, keyExchangeSuite }]);
+        const events = driverEvents(new AbortController().signal);
+
+        await createServerJobExchangeDriver(driverConfig(), client).run(events);
+
+        const outputs = events.onResult.mock.calls[0][0] as RunOutputs;
+        expect(outputs.keyExchangeSuite).toBe(keyExchangeSuite);
+      }
+    },
+  );
+
+  test("a key-exchange suite this build does not implement, or none, leaves the outputs naming none", async () => {
+    for (const keyExchangeSuite of [undefined, 5, "4", 3.5, null]) {
+      const { client } = scriptedClient([
+        {
+          ...result(true),
+          ...(keyExchangeSuite !== undefined && { keyExchangeSuite }),
+        },
+      ]);
+      const events = driverEvents(new AbortController().signal);
+
+      await createServerJobExchangeDriver(driverConfig(), client).run(events);
+
+      const outputs = events.onResult.mock.calls[0][0] as RunOutputs;
+      expect("keyExchangeSuite" in outputs).toBe(false);
+    }
+  });
+
   test("a cluster summary the relay frame malforms leaves the panel stating none", async () => {
     // The relay forwards the CLI's fields verbatim, so every figure is checked
     // rather than assumed: a negative or fractional count, a missing shape
