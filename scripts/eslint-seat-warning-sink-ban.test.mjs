@@ -11,7 +11,7 @@ import {
 } from "./eslint-strip-type-aware-layer.mjs";
 
 // Coverage of the seat warning-sink ban in apps/web/eslint.config.js: a console
-// run surface that offers the exchange driver an `onWarning` slot must fold the
+// run surface that offers the exchange driver an `onWarning` or `onNotice` slot must fold the
 // message through `appendSanitizedRunWarning`, the one display boundary the
 // surfaces share. The manager's rendezvous preflight composes its warnings RAW on
 // the assumption that the boundary escapes them exactly once -- so a seat that
@@ -54,7 +54,7 @@ async function banHits(filePath, source) {
   return result.messages.filter(
     (message) =>
       message.ruleId === "no-restricted-syntax" &&
-      message.message.startsWith("Fold an onWarning message"),
+      message.message.startsWith("Fold an onWarning or onNotice message"),
   );
 }
 
@@ -143,6 +143,34 @@ const BANNED = [
     "a seat whose key is computed from a string literal",
     'run({ ["onWarning"]: handleWarning });',
   ],
+  [
+    "an onNotice seat that stores the message unescaped",
+    "run({ onNotice: (message) => setWarnings((current) => [...current, message]) });",
+  ],
+  [
+    "an onNotice seat written as a function expression",
+    "run({ onNotice: function (message) { setWarnings((current) => [...current, message]); } });",
+  ],
+  [
+    "an onNotice seat written as an object method",
+    "run({ onNotice(message) { setWarnings((current) => [...current, message]); } });",
+  ],
+  [
+    "an onNotice seat that hands over a handler defined elsewhere",
+    "run({ onNotice: handleWarning });",
+  ],
+  [
+    "an onNotice seat that hands over a handler read off another object",
+    "run({ onNotice: handlers.onNotice });",
+  ],
+  [
+    "an onNotice seat whose key is a string literal",
+    'run({ "onNotice": (message) => setWarnings((current) => [...current, message]) });',
+  ],
+  [
+    "an onNotice seat whose key is computed from a string literal",
+    'run({ ["onNotice"]: handleWarning });',
+  ],
 ];
 
 const ALLOWED = [
@@ -170,10 +198,29 @@ const ALLOWED = [
     "a renamed destructure of the slot the driver owns",
     "const { onWarning: slot } = handlers; void slot;",
   ],
+  [
+    "the shared boundary folded into state under onNotice",
+    "run({ onNotice: (message) => setWarnings((current) => appendSanitizedRunWarning(current, message)) });",
+  ],
+  [
+    "the shared boundary under an onNotice string-literal key",
+    'run({ "onNotice": (message) => setWarnings((current) => appendSanitizedRunWarning(current, message)) });',
+  ],
+  [
+    "the shared boundary in an onNotice object method",
+    "run({ onNotice(message) { setWarnings((current) => appendSanitizedRunWarning(current, message)); } });",
+  ],
+  [
+    "a renamed destructure of the onNotice slot the driver owns",
+    "const { onNotice: slot } = handlers; void slot;",
+  ],
 ];
 
 const PREAMBLE = `
-declare function run(handlers: { onWarning?: (message: string) => void }): void;
+declare function run(handlers: {
+  onWarning?: (message: string) => void;
+  onNotice?: (message: string) => void;
+}): void;
 declare function setWarnings(
   update: (current: Array<string>) => Array<string>,
 ): void;
@@ -184,7 +231,10 @@ declare function appendSanitizedRunWarning(
 declare function sanitizeForDisplay(value: string): string;
 declare const onWarning: (message: string) => void;
 declare const handleWarning: (message: string) => void;
-declare const handlers: { onWarning: (message: string) => void };
+declare const handlers: {
+  onWarning: (message: string) => void;
+  onNotice: (message: string) => void;
+};
 export function fixture(): void {
 `;
 
@@ -220,7 +270,9 @@ describe("the seat warning-sink ban", () => {
       expect(
         restricted.map((option) => option.message),
         `${path}: the seat ban is not among the no-restricted-syntax options here, so linting it reports zero whatever the source says`,
-      ).toContainEqual(expect.stringMatching(/^Fold an onWarning message/));
+      ).toContainEqual(
+        expect.stringMatching(/^Fold an onWarning or onNotice message/),
+      );
     }
   });
 
@@ -249,6 +301,12 @@ describe("the seat warning-sink ban", () => {
       expect(await banHits(SEAT_FILE, fixture(body))).toHaveLength(0);
     });
   }
+
+  it("leaves an onNotice shorthand property alone", async () => {
+    expect(
+      await banHits(SEAT_FILE, fixture("run({ onNotice });")),
+    ).toHaveLength(0);
+  });
 
   it("leaves a shorthand property and a type declaration alone", async () => {
     // The declaration is the driver's own interface. The shorthand is the bypass
@@ -292,7 +350,9 @@ describe("the seat warning-sink ban", () => {
           .filter(
             (message) =>
               message.ruleId === "no-restricted-syntax" &&
-              message.message.startsWith("Fold an onWarning message"),
+              message.message.startsWith(
+                "Fold an onWarning or onNotice message",
+              ),
           )
           .map((message) => `${result.filePath}:${message.line}`),
       );

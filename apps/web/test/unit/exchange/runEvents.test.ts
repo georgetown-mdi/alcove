@@ -318,7 +318,6 @@ describe("buildRunEvents", () => {
 
     expect(state.notices).toEqual([
       "line from termsExchange",
-      "line from partnerCertificatePinned",
       "line from resolvedCardinality",
       "line from pairTableAdvisory",
       "line from undeclaredColumns",
@@ -331,6 +330,7 @@ describe("buildRunEvents", () => {
       ).map((source) => `line from ${source}`),
       "line with no source",
     ]);
+    expect(state.warnings).toContain("line from partnerCertificatePinned");
     expect(state.warnings).toContain("line from hostKeyDivergence");
     expect(state.warnings).toContain("line from persistenceLoss");
   });
