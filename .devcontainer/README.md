@@ -233,11 +233,14 @@ key is recorded on first contact; a rebuilt guest is refused until
 Granting, once per container:
 
 1. On the host, `ssh-add -l` lists no key that a lab host trusts (below).
-2. `.env` names each host under `.internal` with its address:
+2. On macOS, Docker Desktop is allowed under System Settings > Privacy &
+   Security > Local Network. Without it, Docker refuses every connection to a
+   lab address, and the proxy answers `500 Unable to connect`.
+3. `.env` names each host under `.internal` with its address:
    `ALCOVE_EGRESS_EXTRA_HOSTS=<name>.internal=<address>,...`. The container
    pins each name to its address, since the lab's names do not resolve through
    DNS, and the settings above apply only to `*.internal`.
-3. Copy the container's key line from its creation log, or with
+4. Copy the container's key line from its creation log, or with
    `docker exec <container> cat /home/node/.ssh/alcove-lab_ed25519.pub`, onto
    the lab's list, which lives with the lab's configuration outside this
    repository, and run that list's push command.
@@ -248,14 +251,15 @@ SFTP demo host, or any AWS- or Cloudflare-hosted machine.
 Using it: `cat /etc/alcove-egress-proxy/filter` lists the names.
 
 ```sh
-ssh root@<proxmox>.internal status
+ssh root@<proxmox>.internal status bench   # or: status win
 ssh root@<proxmox>.internal start bench    # or: start win
 ssh <name>.internal                         # as alcove-agent
 ssh root@<proxmox>.internal stop bench
 ```
 
 The Windows `stop win` waits up to 30 minutes per VM and never forces; run it
-in the background with a `timeout`.
+in the background with a `timeout`. The Windows VMs' login shell is
+PowerShell: join commands with `;`.
 
 Revoking: delete the container's line from the list (every line, to revoke all
 containers) and run the push command. A retry then fails with
@@ -274,7 +278,8 @@ What it does not protect against:
   accounts, with one exception the owner controls: VS Code forwards the host's
   `ssh-agent` into a container it attaches to (`SSH_AUTH_SOCK` names a socket
   under `/tmp`), so any key in that agent that a lab host trusts is usable from
-  the container. Keep such keys out of the agent.
+  the container, and so is a GitHub key, since GitHub's SSH servers are
+  reachable from the container. Keep such keys out of the agent.
 - Each listed host is reachable on ports 22 and 443. The Proxmox host's `sshd`
   is a login target for any other credential; it accepts keys only.
 - In either profile, anything running as `node` can re-run the proxy script
@@ -282,7 +287,7 @@ What it does not protect against:
   and pinning it in `/etc/hosts`. The list is operator convenience, not a
   boundary.
 - A Windows VM that is off when a line is removed drops the key when it next
-  starts, shortly after boot.
+  starts, within about 25 seconds of starting.
 
 ## Prerequisites
 
