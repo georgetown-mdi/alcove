@@ -54,7 +54,6 @@ import {
 } from "../config";
 import {
   acceptedPinNotice,
-  deriveAcceptedInvitationTerms,
   diffKeptLinkageTerms,
   type AcceptedInvitationTerms,
 } from "../acceptedTermsRecords";
@@ -71,6 +70,7 @@ import {
   resolveKeptConfigurationIdentity,
   suppliedTemplateLead,
 } from "../partyIdentity";
+import { checkDecodedInvitation } from "../invitationChecks";
 import { decodeAndValidateInvitation } from "../invitationDecode";
 import { reviewInvitationOnly } from "../invitationReview";
 import {
@@ -113,11 +113,7 @@ import {
   connectionFromURL,
   type RunnableConnectionConfig,
 } from "../connectionFromUrl";
-import { brokerLocationFromConnection } from "../connection/webrtc/weriftPeer";
-import {
-  dialedBrokerHostAndPort,
-  type DialedBrokerHostAndPort,
-} from "../connection/webrtc/brokerClient";
+import type { DialedBrokerHostAndPort } from "../connection/webrtc/brokerClient";
 import { withWebRTCPeerRole } from "../webrtcPeerRole";
 import { diffConnectionAgainstTarget } from "../reconcile";
 import {
@@ -1071,11 +1067,16 @@ export async function validateAccept(params: {
   // output as a mirror, so a verbatim copy only happens to agree in the symmetric
   // both-receive case and would abort any one-sided exchange. The shared core
   // helper also backs the web acceptor (see deriveAcceptedLinkageTerms).
-  const accepted = deriveAcceptedInvitationTerms(
-    token,
-    myIdentity,
-    ownDeduplicate ?? false,
-  );
+  // `accept --review-only` runs the same checks, so the two refuse the same
+  // invitations. A kept configuration exempts the broker check, since its own
+  // connection block governs the exchange; reconcileAcceptConfig below either
+  // keeps it or refuses.
+  const { accepted, brokerAuthority } = checkDecodedInvitation(token, {
+    identity: myIdentity,
+    ownDeduplicate: ownDeduplicate ?? false,
+    checksEndpointBroker:
+      resolved.mode !== "online" && keptConfig === undefined,
+  });
   const myTerms: LinkageTerms = accepted.linkageTerms;
   if (
     keptConfig !== undefined &&
@@ -1411,22 +1412,6 @@ export async function validateAccept(params: {
     mode: runsExchange ? "online" : "offline",
     log,
   });
-
-  // Resolve the partner-supplied locator into the broker location the dial
-  // would use, here rather than inside the exchange and for the configuration-
-  // only acceptance as much as the run: any shape `webRtcDialFrom` refuses --
-  // an undialable port, or a delimiter that ends up in the host or path -- is a
-  // usage error before the terms are displayed, costing no confirmation or
-  // written file. This is the same resolver the dial itself calls, so nothing
-  // here decides what is dialable. The warn callback is a no-op because a run
-  // dials in this same process and emits the plaintext advisory itself. A kept
-  // configuration is exempt: its own connection block governs the exchange.
-  const brokerAuthority =
-    endpointRoleConnection.channel === "webrtc" && !reuseExistingConfig
-      ? dialedBrokerHostAndPort(
-          brokerLocationFromConnection(endpointRoleConnection.server, () => {}),
-        )
-      : undefined;
 
   if (
     runnableConnection !== undefined &&

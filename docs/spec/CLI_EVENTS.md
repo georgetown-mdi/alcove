@@ -486,7 +486,7 @@ The file is created owner-only, as the key file is ([CREDENTIAL_STORAGE.md](CRED
 
 This section is about stdout, not the event stream. It fixes the line `alcove accept --review-only` prints ([CLI.md](../CLI.md#reviewing-an-invitation-without-accepting-it)), which a supervisor reads in place of decoding the invitation itself. The line is declared in `@alcove/cli-contract` (`InvitationReviewOutput`, `INVITATION_REVIEW_OUTPUT_VERSION`, and `INVITATION_REFUSAL_REASONS` in `packages/cli-contract/src/invitationReview.ts`).
 
-The mode runs the checks `accept` runs on the invitation before its prompt, apart from those on what this party supplies: the read of the file, the decode, the schema, the expiry, and the refusal of terms whose exchange cannot run. It asks nothing, writes no file but a `--log-file` the command names, opens no connection, and writes nothing to fd 3.
+The mode runs the checks `accept` runs on the invitation before its prompt, apart from those on what this party supplies: the read of the file, the decode, the schema, the expiry, the refusal of terms whose exchange cannot run, and, on a WebRTC endpoint, the refusal of a coordination server address the dial refuses. `accept` skips that last check where it keeps a configuration already at the path, and the mode always runs it. It asks nothing, writes no file but a `--log-file` the command names, opens no connection, and writes nothing to fd 3.
 
 Stdout holds exactly one JSON object followed by `\n`, on exit 0 and on a refusal alike:
 
@@ -524,4 +524,5 @@ Every string is printable ASCII. Each string the token holds, a transform param'
 | `notJson` | The checksum matches, and what it covers is not JSON. |
 | `schema` | The invitation decodes, and the schema refuses it, a newer Alcove's invitation included. |
 | `expired` | The invitation has expired. |
-| `terms` | The terms describe an exchange that cannot run: a deduplicating match its strategy does not implement, or a transform step that cannot be built. |
+| `terms` | The terms describe an exchange that cannot run: a deduplicating match its strategy does not implement, a transform step that cannot be built, or terms that are not valid linkage terms once mirrored for this party, with the output direction and payload columns swapped. |
+| `brokerLocation` | The WebRTC endpoint names a coordination server the dial refuses: a host or path that could move the address dialed (a path not starting with `/`, or either holding `@`, `?`, `#`, `\`, whitespace, or, in the host, `/`), or a host that is not a bare host name, such as one holding a port. |

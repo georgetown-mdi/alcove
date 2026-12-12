@@ -2188,6 +2188,35 @@ describe("accepting and running a webrtc exchange in one command", () => {
     }
   });
 
+  test("validateAccept: a kept configuration exempts the endpoint from the broker check", async () => {
+    // The kept configuration's own connection block governs its exchange, so
+    // an endpoint the dial would refuse is not checked on this path.
+    const options = testOptions();
+    writeExistingConfig(options.configFile);
+    const stdio = captureStdio();
+    try {
+      for (const endpoint of [
+        { ...WEBRTC_ENDPOINT, host: "peer.example.org/evil" },
+        { ...WEBRTC_ENDPOINT, host: "peer.example.org:9000" },
+        { ...WEBRTC_ENDPOINT, path: "/psi?to=elsewhere" },
+      ]) {
+        const ready = await validateAccept({
+          resolved: {
+            mode: "offline",
+            invitation: await encodeInvitation(sampleToken(FUTURE(), endpoint)),
+          },
+          options,
+          log: silentLog,
+        });
+        expect(ready.reuseExistingConfig).toBe(true);
+        expect(ready.mode).toBe("offline");
+      }
+    } finally {
+      stdio.restore();
+      fs.rmSync(options.configFile, { force: true });
+    }
+  });
+
   test("validateAccept: a configuration-only acceptance accepts a bracketed IPv6 host with a separate port", async () => {
     const encoded = await encodeInvitation(
       sampleToken(FUTURE(), {

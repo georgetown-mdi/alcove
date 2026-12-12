@@ -5,7 +5,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import { encodeInvitation, UsageError } from "@alcove/core";
-import type { ConnectionEndpoint, InvitationToken } from "@alcove/core";
+import type {
+  ConnectionEndpoint,
+  InvitationToken,
+  WebRTCEndpoint,
+} from "@alcove/core";
 
 import {
   INVITATION_REVIEW_OUTPUT_VERSION,
@@ -432,6 +436,221 @@ describe("accept --review-only: a refused invitation", () => {
       status: "refused",
       reason: "unreadable",
     });
+  });
+});
+
+/** WebRTC endpoints whose coordination server the dial refuses. */
+const BROKER_REFUSED_ENDPOINTS: WebRTCEndpoint[] = [
+  { channel: "webrtc", host: "peer.example.org/evil", path: "/psi" },
+  { channel: "webrtc", host: "peer example", path: "/psi" },
+  { channel: "webrtc", host: "user:SEKRITX@peer.example.org", path: "/psi" },
+  { channel: "webrtc", host: "peer.example.org", path: "no-slash?x#y" },
+  { channel: "webrtc", host: "peer.example.org", path: "/psi?key=SEKRITX" },
+];
+
+describe("accept --review-only: a coordination server the dial refuses", () => {
+  test.each(BROKER_REFUSED_ENDPOINTS)(
+    "host $host, path $path prints the brokerLocation reason alone and exits 64",
+    async (endpoint) => {
+      const run = await review(
+        await encodeInvitation(sampleToken(FUTURE(), endpoint)),
+      );
+
+      expect(run.exitCodes).toEqual([64]);
+      expect(outputOf(run)).toEqual({
+        version: INVITATION_REVIEW_OUTPUT_VERSION,
+        status: "refused",
+        reason: "brokerLocation",
+      });
+      expect(run.stdout).not.toContain("SEKRITX");
+      expectNothingWrittenOrDialed(run);
+    },
+  );
+});
+
+describe("accept --review-only refuses what accept refuses before its prompt", () => {
+  const key = sampleToken(FUTURE()).linkageTerms.linkageKeys[0];
+  // The five above, and two hosts that pass the delimiter refusal and fail the
+  // address parse.
+  const refusedBrokerEndpoints: WebRTCEndpoint[] = [
+    ...BROKER_REFUSED_ENDPOINTS,
+    { channel: "webrtc", host: "peer.example.org:9000" },
+    { channel: "webrtc", host: "[::1" },
+  ];
+  const cases: Array<{
+    label: string;
+    refused: boolean;
+    /** The INVITATION positional, given the contents' file path. */
+    invitation: (file: string) => string;
+    contents: () => Promise<string>;
+  }> = [
+    ...[
+      ["a webrtc invitation", "peer.example.org", "/psi"],
+      ["a webrtc invitation naming an IPv6 host", "[2001:db8::1]", "/"],
+    ].map(([label, host, endpointPath]) => ({
+      label,
+      refused: false,
+      invitation: (file: string) => `@${file}`,
+      contents: () =>
+        encodeInvitation(
+          sampleToken(FUTURE(), {
+            channel: "webrtc",
+            host,
+            path: endpointPath,
+          }),
+        ),
+    })),
+    {
+      label: "an SFTP invitation",
+      refused: false,
+      invitation: (file) => `@${file}`,
+      contents: () =>
+        encodeInvitation(
+          sampleToken(FUTURE(), {
+            channel: "sftp",
+            host: "sftp.example.org",
+            path: "/exchange",
+          }),
+        ),
+    },
+    ...refusedBrokerEndpoints.map((endpoint) => ({
+      label: `webrtc host ${endpoint.host}, path ${endpoint.path ?? "(none)"}`,
+      refused: true,
+      invitation: (file: string) => `@${file}`,
+      contents: () => encodeInvitation(sampleToken(FUTURE(), endpoint)),
+    })),
+    {
+      label: "an unreadable file",
+      refused: true,
+      invitation: (file) => `@${file}.absent`,
+      contents: () => Promise.resolve(""),
+    },
+    {
+      label: "text holding no invitation",
+      refused: true,
+      invitation: (file) => `@${file}`,
+      contents: () => Promise.resolve("Dear partner,\n"),
+    },
+    {
+      label: "a bad checksum",
+      refused: true,
+      invitation: (file) => `@${file}`,
+      contents: async () => {
+        const encoded = await encodeInvitation(sampleToken(FUTURE()));
+        return encoded.slice(0, -1) + (encoded.at(-1) === "A" ? "B" : "A");
+      },
+    },
+    {
+      label: "a token the schema refuses",
+      refused: true,
+      invitation: (file) => `@${file}`,
+      contents: () => {
+        const token = sampleToken(FUTURE());
+        return encodeRawInvitation({
+          ...token,
+          linkageTerms: {
+            ...token.linkageTerms,
+            algorithm: "not-an-algorithm",
+          },
+        });
+      },
+    },
+    {
+      label: "an expired invitation",
+      refused: true,
+      invitation: (file) => `@${file}`,
+      contents: () =>
+        encodeRawInvitation(sampleToken("2000-01-01T00:00:00.000Z")),
+    },
+    {
+      label: "a transform step that cannot be built",
+      refused: true,
+      invitation: (file) => `@${file}`,
+      contents: () => {
+        const base = sampleToken(FUTURE());
+        return encodeInvitation({
+          ...base,
+          linkageTerms: {
+            ...base.linkageTerms,
+            linkageKeys: [
+              {
+                ...key,
+                elements: [
+                  { ...key.elements[0], transform: [{ function: "pad_left" }] },
+                ],
+              },
+            ],
+          },
+        });
+      },
+    },
+    {
+      label: "terms whose mirrored form fails the schema",
+      refused: true,
+      invitation: (file) => `@${file}`,
+      contents: () => {
+        const base = sampleToken(FUTURE());
+        return encodeInvitation({
+          ...base,
+          linkageTerms: {
+            ...base.linkageTerms,
+            output: { expectsOutput: true, shareWithPartner: false },
+            payload: { send: [{ name: "col" }] },
+          },
+        });
+      },
+    },
+  ];
+
+  /** Accept the invitation at a terminal, declining at the question, and
+   * report whether the question was reached and what the run exited with. */
+  async function acceptAtTerminal(
+    invitation: string,
+  ): Promise<{ prompted: boolean; exitCodes: unknown[] }> {
+    Object.defineProperty(process.stdin, "isTTY", {
+      value: true,
+      configurable: true,
+    });
+    vi.mocked(promptConfirmOrClosed).mockReset().mockResolvedValue("no");
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      await runToExit(() =>
+        acceptHandler({
+          _: [],
+          $0: "alcove",
+          args: [invitation],
+          identity: "Agency B",
+          "config-file": path.join(dir, "alcove.yaml"),
+          "key-file": path.join(dir, ".alcove.key"),
+          "log-level": "error",
+          record: false,
+        } as unknown as Arguments),
+      );
+      return {
+        prompted: vi.mocked(promptConfirmOrClosed).mock.calls.length > 0,
+        exitCodes: exit.mock.calls.map((call) => call[0]),
+      };
+    } finally {
+      stdio.restore();
+      exit.mockRestore();
+      Object.defineProperty(process.stdin, "isTTY", {
+        value: false,
+        configurable: true,
+      });
+      vi.mocked(promptConfirmOrClosed).mockReset();
+    }
+  }
+
+  test.each(cases)("$label", async ({ refused, invitation, contents }) => {
+    const file = writeInvitationFile(await contents());
+    const accepted = await acceptAtTerminal(invitation(file));
+    expect(fs.existsSync(path.join(dir, "alcove.yaml"))).toBe(false);
+    const reviewed = await review("", { args: [invitation(file)] });
+
+    expect(accepted.prompted).toBe(!refused);
+    expect(outputOf(reviewed).status).toBe(refused ? "refused" : "review");
+    expect(reviewed.exitCodes).toEqual(accepted.exitCodes);
   });
 });
 

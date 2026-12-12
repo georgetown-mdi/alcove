@@ -13,8 +13,9 @@ export const INVITATION_REVIEW_OUTPUT_VERSION = 1;
 /**
  * Why `alcove accept --review-only` refused an invitation, in the order the
  * checks run: the file could not be read, the decode refused it (the five
- * after `unreadable`), the schema refused what decoded, it has expired, or
- * its terms describe an exchange that cannot run.
+ * after `unreadable`), the schema refused what decoded, it has expired, its
+ * terms describe an exchange that cannot run, or its WebRTC endpoint names a
+ * coordination server the dial refuses.
  */
 export const INVITATION_REFUSAL_REASONS = [
   "unreadable",
@@ -26,6 +27,7 @@ export const INVITATION_REFUSAL_REASONS = [
   "schema",
   "expired",
   "terms",
+  "brokerLocation",
 ] as const;
 
 /** One of {@link INVITATION_REFUSAL_REASONS}. */

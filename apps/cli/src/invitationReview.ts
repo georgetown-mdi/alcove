@@ -2,9 +2,7 @@
 // prints on stdout (docs/spec/CLI_EVENTS.md#the-invitation-review-line).
 
 import {
-  deriveAcceptedLinkageTerms,
   redactAndSanitizeForDisplay,
-  UsageError,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/core";
 import type {
@@ -33,6 +31,7 @@ import type {
   ReviewedTransformStep,
 } from "@alcove/cli-contract";
 
+import { checkDecodedInvitation } from "./invitationChecks";
 import {
   decodeAndValidateInvitation,
   InvitationRefusedError,
@@ -62,22 +61,23 @@ export async function reviewInvitationOnly(
   rawArg: string,
   write: (line: string) => void,
 ): Promise<void> {
+  const refused = (reason: InvitationRefusalReason): void =>
+    write(invitationReviewLine(refusedOutput(reason)));
   let token: InvitationToken;
   try {
     token = await decodeAndValidateInvitation(rawArg);
   } catch (error) {
-    if (error instanceof InvitationRefusedError)
-      write(invitationReviewLine(refusedOutput(error.reason)));
+    if (error instanceof InvitationRefusedError) refused(error.reason);
     throw error;
   }
-  try {
+  checkDecodedInvitation(token, {
     // A placeholder identity: only the invitation's own terms are checked here.
-    deriveAcceptedLinkageTerms(token.linkageTerms, "you");
-  } catch (error) {
-    if (error instanceof UsageError)
-      write(invitationReviewLine(refusedOutput("terms")));
-    throw error;
-  }
+    identity: "you",
+    // No configuration is kept, so the endpoint governs, as it does for an
+    // acceptance writing a new one.
+    checksEndpointBroker: true,
+    onRefusal: refused,
+  });
   write(
     invitationReviewLine({
       version: INVITATION_REVIEW_OUTPUT_VERSION,
