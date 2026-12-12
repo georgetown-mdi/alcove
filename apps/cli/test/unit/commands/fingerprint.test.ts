@@ -28,7 +28,7 @@ import {
 import { captureProcessExit } from "../../exitCapture";
 
 let dir: string;
-const noopLog = { warn: () => {} };
+const noopLog = { warn: () => {}, info: () => {} };
 
 snapshotDiagnosticSinkAndLevel();
 
@@ -83,11 +83,12 @@ test("ignores --identity when an identity already exists, and warns", async () =
     log: noopLog,
   });
   const warn = vi.fn();
+  const info = vi.fn();
   const { identity, action } = await resolveSigningIdentity({
     identityPath: idPath,
     identityArg: "Someone Else",
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   expect(action).toBe("Loaded");
   expect(identity.certificate.identity).toBe("Party A");
@@ -104,11 +105,12 @@ test("the ignored --identity warning names an unstatable label by class", async 
     await generateSigningIdentity(`Records Unit ${FAKE_KEY_IN_A_LABEL}`),
   );
   const warn = vi.fn();
+  const info = vi.fn();
   await resolveSigningIdentity({
     identityPath: idPath,
     identityArg: "Someone Else",
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   expect(warn).toHaveBeenCalledOnce();
   const message = warn.mock.calls[0]?.[0] as string;
@@ -129,11 +131,12 @@ test("the ignored --identity warning escapes a statable label it names", async (
     await generateSigningIdentity("Santé Publique"),
   );
   const warn = vi.fn();
+  const info = vi.fn();
   await resolveSigningIdentity({
     identityPath: idPath,
     identityArg: "Someone Else",
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   const message = warn.mock.calls[0]?.[0] as string;
   expect(message).toContain('"Sant\\xe9 Publique"');
@@ -213,15 +216,20 @@ test("--force regenerates over a corrupt identity file", async () => {
   const idPath = path.join(dir, "id.json");
   fs.writeFileSync(idPath, "{ not valid json");
   const warn = vi.fn();
+  const info = vi.fn();
   const { identity, action } = await resolveSigningIdentity({
     identityPath: idPath,
     identityArg: "Recovered",
     force: true,
-    log: { warn },
+    log: { warn, info },
   });
   expect(action).toBe("Regenerated");
   expect(identity.certificate.identity).toBe("Recovered");
-  expect(warn).toHaveBeenCalledOnce(); // warned that the old file was unreadable
+  expect(warn).not.toHaveBeenCalled();
+  expect(info).toHaveBeenCalledOnce();
+  expect(info.mock.calls[0]?.[0]).toMatch(
+    /could not be read \(.*\); --force regenerates it\.$/,
+  );
   // the file is now a valid, loadable identity
   await expect(loadSigningIdentity(idPath)).resolves.toEqual(identity);
 });
@@ -246,15 +254,21 @@ test("on a lost create race, adopts the winner's identity instead of failing", a
     });
   try {
     const warn = vi.fn();
+    const info = vi.fn();
     const { identity, action } = await resolveSigningIdentity({
       identityPath: idPath,
       identityArg: "Loser Party",
       force: false,
-      log: { warn },
+      log: { warn, info },
     });
     expect(action).toBe("Loaded");
     expect(identity.certificate.identity).toBe("Winner Party");
-    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledOnce();
+    expect(info.mock.calls[0]?.[0]).toBe(
+      "another process created the signing identity concurrently; using the " +
+        "existing file rather than overwriting it.",
+    );
     // proves the race path ran: existence check + recovery re-load
     expect(calls).toBeGreaterThanOrEqual(2);
   } finally {
@@ -281,17 +295,19 @@ test("on a lost create race, no divergence warning fires for the discarded local
     });
   try {
     const warn = vi.fn();
+    const info = vi.fn();
     const { identity, action } = await resolveSigningIdentity({
       identityPath: idPath,
       identityArg: "Loser Party",
       configIdentity: "Config Party",
       force: false,
-      log: { warn },
+      log: { warn, info },
     });
     expect(action).toBe("Loaded");
     expect(identity.certificate.identity).toBe("Config Party");
-    expect(warn).toHaveBeenCalledOnce();
-    expect(warn.mock.calls[0][0]).not.toContain("linkage_terms.identity");
+    expect(warn).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledOnce();
+    expect(info.mock.calls[0][0]).not.toContain("linkage_terms.identity");
   } finally {
     spy.mockRestore();
   }
@@ -362,11 +378,12 @@ test("fails with a usage error (not a stale exists error) when a create race fla
 test("falls back to the config identity when --identity is absent", async () => {
   const idPath = path.join(dir, "id.json");
   const warn = vi.fn();
+  const info = vi.fn();
   const { identity, action } = await resolveSigningIdentity({
     identityPath: idPath,
     configIdentity: "Configured Party",
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   expect(action).toBe("Created");
   expect(identity.certificate.identity).toBe("Configured Party");
@@ -663,12 +680,13 @@ test("a --force re-key passing a bad label forward is refused", async () => {
 test("warns when the bound identity diverges from the config identity", async () => {
   const idPath = path.join(dir, "id.json");
   const warn = vi.fn();
+  const info = vi.fn();
   const { identity, action } = await resolveSigningIdentity({
     identityPath: idPath,
     identityArg: "Party A",
     configIdentity: "Party A, Agency A, a@agency-a.gov",
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   // warned, but still created and bound to the requested identity
   expect(action).toBe("Created");
@@ -695,12 +713,13 @@ test("a non-ASCII label is escaped where the warning is logged", async () => {
   // this branch is where the bound value still reaches the sink.
   const idPath = path.join(dir, "id.json");
   const warn = vi.fn();
+  const info = vi.fn();
   await resolveSigningIdentity({
     identityPath: idPath,
     identityArg: "Sant\u00e9 Publique",
     configIdentity: `Agency\nA`,
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   const message = warn.mock.calls[0]?.[0] as string;
   expect(message).toContain("Sant\\xe9 Publique");
@@ -726,12 +745,13 @@ test("a bound label the terms cannot state warns with the re-key exit", async ()
   ].entries()) {
     const idPath = path.join(dir, `id-${index}.json`);
     const warn = vi.fn();
+    const info = vi.fn();
     idFile.saveSigningIdentity(idPath, await generateSigningIdentity(label));
     await resolveSigningIdentity({
       identityPath: idPath,
       configIdentity: "Agency A",
       force: false,
-      log: { warn },
+      log: { warn, info },
     });
     expect(warn).toHaveBeenCalledOnce();
     const message = warn.mock.calls[0]?.[0] as string;
@@ -756,12 +776,13 @@ test("a bound label the terms cannot state warns with the re-key exit", async ()
 test("is silent when the bound identity matches the config identity", async () => {
   const idPath = path.join(dir, "id.json");
   const warn = vi.fn();
+  const info = vi.fn();
   const { identity } = await resolveSigningIdentity({
     identityPath: idPath,
     identityArg: "Party A",
     configIdentity: "Party A",
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   expect(identity.certificate.identity).toBe("Party A");
   expect(warn).not.toHaveBeenCalled();
@@ -770,11 +791,12 @@ test("is silent when the bound identity matches the config identity", async () =
 test("is silent when the config has no linkage_terms.identity", async () => {
   const idPath = path.join(dir, "id.json");
   const warn = vi.fn();
+  const info = vi.fn();
   await resolveSigningIdentity({
     identityPath: idPath,
     identityArg: "Party A",
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   expect(warn).not.toHaveBeenCalled();
 });
@@ -782,12 +804,13 @@ test("is silent when the config has no linkage_terms.identity", async () => {
 test("an empty config identity is treated as absent, not as a divergence", async () => {
   const idPath = path.join(dir, "id.json");
   const warn = vi.fn();
+  const info = vi.fn();
   await resolveSigningIdentity({
     identityPath: idPath,
     identityArg: "Party A",
     configIdentity: "",
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   expect(warn).not.toHaveBeenCalled();
 });
@@ -803,11 +826,12 @@ test("a --force re-key that keeps a divergent bound identity warns", async () =>
   // No --identity, so the re-key passes the existing binding forward; it is
   // still the identity the new certificate is bound to.
   const warn = vi.fn();
+  const info = vi.fn();
   const { action } = await resolveSigningIdentity({
     identityPath: idPath,
     configIdentity: "Party A, Agency A",
     force: true,
-    log: { warn },
+    log: { warn, info },
   });
   expect(action).toBe("Regenerated");
   expect(warn).toHaveBeenCalledOnce();
@@ -826,11 +850,12 @@ test("loading an existing divergent identity warns on every run", async () => {
   // and nothing else re-reports it: the load path is the only place a routine
   // run sees it.
   const warn = vi.fn();
+  const info = vi.fn();
   const { action } = await resolveSigningIdentity({
     identityPath: idPath,
     configIdentity: "Party A, Agency A",
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   expect(action).toBe("Loaded");
   expect(warn).toHaveBeenCalledOnce();
@@ -847,7 +872,7 @@ test("loading an existing divergent identity warns on every run", async () => {
     identityPath: idPath,
     configIdentity: "Party A, Agency A",
     force: false,
-    log: { warn: warnAgain },
+    log: { warn: warnAgain, info: vi.fn() },
   });
   expect(warnAgain).toHaveBeenCalledOnce();
 });
@@ -861,11 +886,12 @@ test("loading a matching identity stays silent", async () => {
     log: noopLog,
   });
   const warn = vi.fn();
+  const info = vi.fn();
   const { action } = await resolveSigningIdentity({
     identityPath: idPath,
     configIdentity: "Party A",
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   expect(action).toBe("Loaded");
   expect(warn).not.toHaveBeenCalled();
@@ -880,10 +906,11 @@ test("loading with no config identity stays silent", async () => {
     log: noopLog,
   });
   const warn = vi.fn();
+  const info = vi.fn();
   const { action } = await resolveSigningIdentity({
     identityPath: idPath,
     force: false,
-    log: { warn },
+    log: { warn, info },
   });
   expect(action).toBe("Loaded");
   expect(warn).not.toHaveBeenCalled();
@@ -908,20 +935,23 @@ test("an adopted concurrent identity that diverges warns", async () => {
     });
   try {
     const warn = vi.fn();
+    const info = vi.fn();
     const { identity, action } = await resolveSigningIdentity({
       identityPath: idPath,
       identityArg: "Config Party",
       configIdentity: "Config Party",
       force: false,
-      log: { warn },
+      log: { warn, info },
     });
     expect(action).toBe("Loaded");
     expect(identity.certificate.identity).toBe("Winner Party");
+    expect(info.mock.calls.map((c) => c[0] as string)).toEqual([
+      expect.stringContaining("another process created"),
+    ]);
     const messages = warn.mock.calls.map((c) => c[0] as string);
-    expect(messages).toHaveLength(2);
-    expect(messages[0]).toContain("another process created");
-    expect(messages[1]).toContain("linkage_terms.identity");
-    expect(messages[1]).toContain('"Winner Party"');
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("linkage_terms.identity");
+    expect(messages[0]).toContain('"Winner Party"');
   } finally {
     spy.mockRestore();
   }

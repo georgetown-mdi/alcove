@@ -258,12 +258,16 @@ test("fingerprint (regenerated): stdout is the new bare fingerprint value, the -
     expect(stdout).toBe(fingerprint + "\n");
     expect(stdout).not.toMatch(DIAGNOSTIC_PREFIX);
     expect(stdout).not.toContain(" ");
-    expect(stdout).not.toContain("NEW identity");
+    expect(stdout).not.toContain("new identity");
 
     // The regeneration warning -- which must stay visible, not be swallowed -- and
     // the "Regenerated" banner land on stderr.
     expect(stderr).toContain("Regenerated signing identity");
-    expect(stderr).toContain("NEW identity with a NEW fingerprint");
+    expect(stderr).toContain(
+      "This is a new identity with a new fingerprint. A partner who pinned " +
+        "the previous one refuses it until they pin this one: re-invite them, " +
+        "or ask them to re-invite you.",
+    );
     expect(stderr).toMatch(/\[WARN\]/);
   } finally {
     process.chdir(cwd);

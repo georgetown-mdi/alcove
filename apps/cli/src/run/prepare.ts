@@ -345,7 +345,7 @@ export function warnUndeclaredColumns(params: {
   if (alreadyWarned) return alreadyWarned;
   const undeclaredNotice = undeclaredColumnsNotice(prepared, remedy);
   if (undeclaredNotice === undefined) return alreadyWarned;
-  log.warn(
+  log.info(
     redactAndSanitizeForDisplay(undeclaredNotice, {
       maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
     }),

@@ -430,7 +430,7 @@ describe("--keep-url-folder", () => {
     );
     expect(exit).toBe("");
     expect(stderr).toMatch(
-      /\[WARN\][^\n]*--keep-url-folder has no effect on this acceptance/,
+      /\[INFO\][^\n]*--keep-url-folder has no effect on this acceptance/,
     );
   });
 });

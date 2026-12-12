@@ -19,10 +19,10 @@ import {
   warnUnsupportedFileSyncFlags,
 } from "../../src/optionDefinitions";
 
-/** Collect the warnings a helper emits, for assertion. */
-function warnCollector(): { warn: (m: string) => void; messages: string[] } {
+/** Collect the info lines a helper emits, for assertion. */
+function infoCollector(): { info: (m: string) => void; messages: string[] } {
   const messages: string[] = [];
-  return { warn: (m: string) => messages.push(m), messages };
+  return { info: (m: string) => messages.push(m), messages };
 }
 
 function argv(extra: Record<string, unknown>): Arguments {
@@ -227,7 +227,7 @@ test("connectionOverridesFrom: fans connectionPerPoll into the options override 
 test("warnUnsupportedFileSyncFlags: --connection-per-poll warns on filedrop (SFTP-only)", () => {
   // Unlike the file-sync flags, connection-per-poll warns on filedrop too: the
   // ephemeral-session mode needs a real SFTP socket, which filedrop lacks.
-  const log = warnCollector();
+  const log = infoCollector();
   warnUnsupportedFileSyncFlags("filedrop", { connectionPerPoll: true }, log);
   expect(log.messages).toHaveLength(1);
   expect(log.messages[0]).toContain("--connection-per-poll");
@@ -236,7 +236,7 @@ test("warnUnsupportedFileSyncFlags: --connection-per-poll warns on filedrop (SFT
 });
 
 test("warnUnsupportedFileSyncFlags: --connection-per-poll warns on webrtc", () => {
-  const log = warnCollector();
+  const log = infoCollector();
   warnUnsupportedFileSyncFlags("webrtc", { connectionPerPoll: true }, log);
   expect(log.messages.some((m) => m.includes("--connection-per-poll"))).toBe(
     true,
@@ -244,7 +244,7 @@ test("warnUnsupportedFileSyncFlags: --connection-per-poll warns on webrtc", () =
 });
 
 test("warnUnsupportedFileSyncFlags: --connection-per-poll is silent on sftp", () => {
-  const log = warnCollector();
+  const log = infoCollector();
   warnUnsupportedFileSyncFlags("sftp", { connectionPerPoll: true }, log);
   expect(log.messages).toHaveLength(0);
 });
@@ -252,7 +252,7 @@ test("warnUnsupportedFileSyncFlags: --connection-per-poll is silent on sftp", ()
 // --- warnConnectionPerPollShortInterval --------------------------------------
 
 test("warnConnectionPerPollShortInterval: warns below the threshold on sftp", () => {
-  const log = warnCollector();
+  const log = infoCollector();
   warnConnectionPerPollShortInterval(
     "sftp",
     true,
@@ -267,13 +267,16 @@ test("warnConnectionPerPollShortInterval: warns below the threshold on sftp", ()
 test("warnConnectionPerPollShortInterval: warns at the default interval when none is set", () => {
   // Unset poll interval resolves to the 5s default, which is short, so the mode's
   // most common misconfiguration (turned on, interval left at the default) warns.
-  const log = warnCollector();
+  const log = infoCollector();
   warnConnectionPerPollShortInterval("sftp", true, undefined, log);
-  expect(log.messages).toHaveLength(1);
+  expect(log.messages).toEqual([
+    "--connection-per-poll with a 5000ms poll interval opens a new SFTP " +
+      "session every cycle. Pair it with a --polling-frequency of minutes.",
+  ]);
 });
 
 test("warnConnectionPerPollShortInterval: silent at or above the threshold", () => {
-  const log = warnCollector();
+  const log = infoCollector();
   warnConnectionPerPollShortInterval(
     "sftp",
     true,
@@ -284,7 +287,7 @@ test("warnConnectionPerPollShortInterval: silent at or above the threshold", () 
 });
 
 test("warnConnectionPerPollShortInterval: silent when the mode is off", () => {
-  const log = warnCollector();
+  const log = infoCollector();
   warnConnectionPerPollShortInterval("sftp", undefined, 1000, log);
   expect(log.messages).toHaveLength(0);
 });
@@ -292,7 +295,7 @@ test("warnConnectionPerPollShortInterval: silent when the mode is off", () => {
 test("warnConnectionPerPollShortInterval: silent off the sftp channel", () => {
   // The mode is SFTP-only; on filedrop the ignored-flag warning covers it instead,
   // so this advisory must not also fire (a poll never runs the mode there).
-  const log = warnCollector();
+  const log = infoCollector();
   warnConnectionPerPollShortInterval("filedrop", true, 1000, log);
   expect(log.messages).toHaveLength(0);
 });
@@ -300,7 +303,7 @@ test("warnConnectionPerPollShortInterval: silent off the sftp channel", () => {
 // --- warnOptionsOverridesIgnoredOffline: --connection-per-poll ----------------
 
 test("warnOptionsOverridesIgnoredOffline: names --connection-per-poll when set", () => {
-  const log = warnCollector();
+  const log = infoCollector();
   warnOptionsOverridesIgnoredOffline({ connectionPerPoll: true }, log);
   expect(log.messages).toHaveLength(1);
   expect(log.messages[0]).toContain("--connection-per-poll");
@@ -315,18 +318,18 @@ test("connectionOverridesFrom: fans writeWithoutRenaming into the options overri
 
 test("warnUnsupportedFileSyncFlags: --write-without-renaming warns on webrtc only", () => {
   for (const channel of ["sftp", "filedrop"] as const) {
-    const log = warnCollector();
+    const log = infoCollector();
     warnUnsupportedFileSyncFlags(channel, { writeWithoutRenaming: true }, log);
     expect(log.messages).toHaveLength(0);
   }
-  const log = warnCollector();
+  const log = infoCollector();
   warnUnsupportedFileSyncFlags("webrtc", { writeWithoutRenaming: true }, log);
   expect(log.messages).toHaveLength(1);
   expect(log.messages[0]).toContain("--write-without-renaming");
 });
 
 test("warnOptionsOverridesIgnoredOffline: names --write-without-renaming when set", () => {
-  const log = warnCollector();
+  const log = infoCollector();
   warnOptionsOverridesIgnoredOffline({ writeWithoutRenaming: true }, log);
   expect(log.messages).toHaveLength(1);
   expect(log.messages[0]).toContain("--write-without-renaming");

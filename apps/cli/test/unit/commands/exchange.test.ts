@@ -862,9 +862,9 @@ test("filedrop config injects sharedSecret from key file", () => {
 // reads both. The signature `will be ignored ... only supported on sftp`
 // distinguishes this from the same-flag wasteful-short-interval advisory.
 
-/** Whether any collected warning is the connection_per_poll ignored-warning. */
+/** Whether any collected notice is the connection_per_poll ignored-warning. */
 function warnedConnectionPerPollIgnored(): boolean {
-  return mockState.warnings.some(
+  return mockState.infos.some(
     (m) =>
       m.includes("--connection-per-poll") &&
       m.includes("will be ignored") &&
@@ -872,7 +872,7 @@ function warnedConnectionPerPollIgnored(): boolean {
   );
 }
 
-test("a persisted connection_per_poll: true in a filedrop config warns it is ignored", () => {
+test("a persisted connection_per_poll: true in a filedrop config reports it ignored", () => {
   const filedropWithConnPerPoll = {
     connection: {
       channel: "filedrop",
@@ -887,7 +887,7 @@ test("a persisted connection_per_poll: true in a filedrop config warns it is ign
   expect(warnedConnectionPerPollIgnored()).toBe(true);
 });
 
-test("a CLI --connection-per-poll against a filedrop config warns it is ignored", () => {
+test("a CLI --connection-per-poll against a filedrop config reports it ignored", () => {
   // applyConnectionOverrides drops the flag off sftp, so the merged config never
   // has it here; only the raw CLI intent does, and it must still warn.
   fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
@@ -910,9 +910,9 @@ test("a persisted connection_per_poll: true in an sftp config does not warn it i
   loadConfig(baseOptions());
   // A long poll interval keeps the short-interval advisory silent too, so no
   // connection_per_poll warning of any kind should appear on its own channel.
-  expect(
-    mockState.warnings.some((m) => m.includes("--connection-per-poll")),
-  ).toBe(false);
+  expect(mockState.infos.some((m) => m.includes("--connection-per-poll"))).toBe(
+    false,
+  );
 });
 
 // --- config warnings ---------------------------------------------------------
@@ -1914,9 +1914,7 @@ test("handler: --csv-delimiter replaces the configuration's value for that run",
   expect(await delimiterReachingTheRun(";", "|")).toBe("|");
   // The configuration runs every later exchange and is not rewritten here, so
   // the value it still holds is reported beside the one this run took.
-  const reported = mockState.warnings.filter((m) =>
-    m.includes("--csv-delimiter"),
-  );
+  const reported = mockState.infos.filter((m) => m.includes("--csv-delimiter"));
   expect(reported).toHaveLength(1);
   expect(reported[0]).toContain('--csv-delimiter "|" applies to this run');
   expect(reported[0]).toContain('csv_delimiter (";")');
@@ -1929,9 +1927,7 @@ test("handler: the report over a detect configuration states detection, not a wr
   // character. The recorded value comes first, before what it does, so the
   // sentence reads in one pass.
   expect(await delimiterReachingTheRun("detect", "|")).toBe("|");
-  const reported = mockState.warnings.filter((m) =>
-    m.includes("--csv-delimiter"),
-  );
+  const reported = mockState.infos.filter((m) => m.includes("--csv-delimiter"));
   expect(reported).toHaveLength(1);
   expect(reported[0]).toContain(
     "follows the csv_delimiter (detect) that file records: it takes the " +
@@ -1942,18 +1938,18 @@ test("handler: the report over a detect configuration states detection, not a wr
 
 test("handler: a flag the configuration agrees with is not reported", async () => {
   expect(await delimiterReachingTheRun("|", "|")).toBe("|");
-  expect(
-    mockState.warnings.filter((m) => m.includes("--csv-delimiter")),
-  ).toEqual([]);
+  expect(mockState.infos.filter((m) => m.includes("--csv-delimiter"))).toEqual(
+    [],
+  );
 });
 
 test("handler: the flag alone governs a configuration that sets none", async () => {
   expect(await delimiterReachingTheRun(undefined, "|")).toBe("|");
   // Nothing to disagree with: a configuration recording no delimiter leaves
   // every later run reading and writing commas.
-  expect(
-    mockState.warnings.filter((m) => m.includes("--csv-delimiter")),
-  ).toEqual([]);
+  expect(mockState.infos.filter((m) => m.includes("--csv-delimiter"))).toEqual(
+    [],
+  );
 });
 
 test("handler: neither one leaves the run with no chosen delimiter, which reads commas", async () => {
@@ -3987,6 +3983,7 @@ test("prepareDataset: a header the strip emptied names the removal, not the trai
   const input = writeInput("id,\u202e\u2069,city\n1,x,Springfield\n");
   for (const spec of [{}, { linkageTerms: nameDobTerms }]) {
     mockState.warnings.length = 0;
+    mockState.infos.length = 0;
     const err = await prepareDataset(
       spec,
       "Test Party",
@@ -4000,7 +3997,7 @@ test("prepareDataset: a header the strip emptied names the removal, not the trai
     expect(message).toContain("nothing but invisible control characters");
     expect(message).not.toContain("trailing comma");
     expect(
-      mockState.warnings.find((line) =>
+      mockState.infos.find((line) =>
         line.includes("invisible control characters"),
       ),
     ).toContain("column 2");

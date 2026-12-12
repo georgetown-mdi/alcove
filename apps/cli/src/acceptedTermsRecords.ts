@@ -95,19 +95,19 @@ export function deriveAcceptedInvitationTerms(
 /**
  * Compare the linkage terms of a configuration already kept against the
  * terms an acceptance adopts, returning the disagreements that must refuse
- * keeping it. The soft mismatches are logged as warnings.
+ * keeping it. The soft mismatches are logged at info.
  */
 export function diffKeptLinkageTerms(params: {
   existing: ExchangeSpec;
   accepted: LinkageTerms;
-  log: { warn: (message: string) => void };
+  log: { info: (message: string) => void };
 }): ReconcileDiff[] {
   const { existing, accepted, log } = params;
   const { conflicts, warnings } = diffLinkageTerms(
     existing.linkageTerms,
     accepted,
   );
-  for (const w of warnings) log.warn(w);
+  for (const w of warnings) log.info(w);
   return conflicts;
 }
 

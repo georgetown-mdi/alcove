@@ -802,15 +802,15 @@ export function csvDelimiterForRun(params: {
   configured: string | undefined;
   supplied: string | undefined;
   configPath: string;
-  warn: (message: string) => void;
+  report: (message: string) => void;
 }): string | undefined {
-  const { configured, supplied, configPath, warn } = params;
+  const { configured, supplied, configPath, report } = params;
   if (supplied === undefined) return configured;
   if (configured !== undefined && configured !== supplied) {
     const named = redactAndRenderOperatorSuppliedText(
       operatorSuppliedText(configPath),
     );
-    warn(
+    report(
       `--csv-delimiter ${csvDelimiterLabel(supplied)} applies to this run; ` +
         `every later exchange over ${named} ` +
         `${recordedCsvDelimiterEffect(configured)}. ` +

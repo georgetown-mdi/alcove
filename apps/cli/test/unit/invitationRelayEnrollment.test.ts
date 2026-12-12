@@ -193,7 +193,7 @@ describe("reportInvitationRelayEnrollment", () => {
     expect(warnings).toEqual([]);
   });
 
-  test("a failure is warned about on the log and the event stream", () => {
+  test("a failure is logged at info and raised as a warning event", () => {
     const { lines, warnings, sinks: s } = sinks();
     reportInvitationRelayEnrollment(
       REGISTRAR,
@@ -210,7 +210,8 @@ describe("reportInvitationRelayEnrollment", () => {
         "continues with its other relays, and that relay takes it only if " +
         "your partner enrolled the exchange there.",
     );
-    expect(lines.warn).toEqual([warning]);
+    expect(lines.warn).toEqual([]);
+    expect(lines.info).toEqual([warning]);
     expect(warnings).toEqual([
       { source: "invitationRelayEnrollment", message: warning },
     ]);
@@ -245,17 +246,19 @@ describe("reportInvitationRelayEnrollment", () => {
     const enrolled =
       `the relay registrar at ${REGISTRAR} that your partner's invitation ` +
       `names enrolled this exchange, until ${LAPSES_AT}`;
-    expect(lines.info).toEqual([
-      `for the current shared secret, ${enrolled}`,
-      `for the shared secret from before a run that stopped partway, ${enrolled}`,
-    ]);
     const refused = invitationRelayNotEnrolledWarning(
       REGISTRAR,
       "HTTP 409: held",
     );
     const current = `for the current shared secret, ${refused}`;
     const previous = `for the shared secret from before a run that stopped partway, ${refused}`;
-    expect(lines.warn).toEqual([current, previous]);
+    expect(lines.info).toEqual([
+      `for the current shared secret, ${enrolled}`,
+      `for the shared secret from before a run that stopped partway, ${enrolled}`,
+      current,
+      previous,
+    ]);
+    expect(lines.warn).toEqual([]);
     expect(warnings).toEqual([
       {
         source: "invitationRelayEnrollment",
@@ -277,8 +280,8 @@ describe("reportInvitationRelayEnrollment", () => {
       { kind: "failed", detail: "HTTP 409: held\u001b[31m" },
       s,
     );
-    expect(lines.warn[0]).toContain("held\\x1b[31m");
-    expect(lines.warn[0]).not.toContain("\u001b");
+    expect(lines.info[0]).toContain("held\\x1b[31m");
+    expect(lines.info[0]).not.toContain("\u001b");
   });
 
   test("a registrar repeating the exchange id and relay key gets neither onto the log or the event stream", async () => {
@@ -295,7 +298,7 @@ describe("reportInvitationRelayEnrollment", () => {
       }),
       s,
     );
-    const reported = [...lines.warn, ...warnings.map((w) => w.message)];
+    const reported = [...lines.info, ...warnings.map((w) => w.message)];
     expect(reported).toHaveLength(2);
     for (const message of reported) {
       expect(message).toContain(

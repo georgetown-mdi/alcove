@@ -841,7 +841,7 @@ describe("connection_per_poll ignored on a non-sftp online URL", () => {
     );
     const log = getLogger("accept-cpp-filedrop-test");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       await validateAccept({
         resolved: {
@@ -858,7 +858,7 @@ describe("connection_per_poll ignored on a non-sftp online URL", () => {
         log,
       });
       expect(
-        warnSpy.mock.calls.some(
+        infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" &&
             c[0].includes("--connection-per-poll") &&
@@ -867,7 +867,7 @@ describe("connection_per_poll ignored on a non-sftp online URL", () => {
         ),
       ).toBe(true);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -881,7 +881,7 @@ describe("connection_per_poll ignored on a non-sftp online URL", () => {
     );
     const log = getLogger("accept-cpp-sftp-test");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       await validateAccept({
         resolved: {
@@ -901,13 +901,13 @@ describe("connection_per_poll ignored on a non-sftp online URL", () => {
         log,
       });
       expect(
-        warnSpy.mock.calls.some(
+        infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" && c[0].includes("--connection-per-poll"),
         ),
       ).toBe(false);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -1379,7 +1379,7 @@ describe("the count-only shape, at the accept boundary", () => {
     const input = writeInputCSV(["first_name", "last_name", "dob", "ssn"]);
     const log = getLogger("accept-offline-override-warn");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       const encoded = await encodeInvitation(sampleToken(FUTURE()));
       const ready = await validateAccept({
@@ -1389,7 +1389,7 @@ describe("the count-only shape, at the accept boundary", () => {
       });
       expect(ready.mode).toBe("offline");
       expect(
-        warnSpy.mock.calls.some(
+        infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" &&
             c[0].includes("--server-username") &&
@@ -1397,7 +1397,7 @@ describe("the count-only shape, at the accept boundary", () => {
         ),
       ).toBe(true);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
       fs.rmSync(input, { force: true });
     }
   });
@@ -1413,7 +1413,7 @@ describe("the count-only shape, at the accept boundary", () => {
     );
     const log = getLogger("accept-offline-override-warn-before-abort");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       const encoded = await encodeInvitation(sampleToken(FUTURE()));
       await expect(
@@ -1428,7 +1428,7 @@ describe("the count-only shape, at the accept boundary", () => {
         }),
       ).rejects.toThrow(/does not exist/);
       expect(
-        warnSpy.mock.calls.some(
+        infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" &&
             c[0].includes("--server-username") &&
@@ -1436,7 +1436,7 @@ describe("the count-only shape, at the accept boundary", () => {
         ),
       ).toBe(true);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
     }
   });
 
@@ -1454,7 +1454,7 @@ describe("the count-only shape, at the accept boundary", () => {
     );
     const log = getLogger("accept-online-override-nowarn");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       const encoded = await encodeInvitation(sampleToken(FUTURE()));
       const ready = await validateAccept({
@@ -1476,14 +1476,14 @@ describe("the count-only shape, at the accept boundary", () => {
       if (ready.connection.channel !== "sftp") throw new Error("expected sftp");
       expect(ready.connection.server.username).toBe("alice");
       expect(
-        warnSpy.mock.calls.some(
+        infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" &&
             c[0].includes("no effect on an offline invite/accept"),
         ),
       ).toBe(false);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -1496,7 +1496,7 @@ describe("the count-only shape, at the accept boundary", () => {
     const input = writeInputCSV(["first_name", "last_name", "dob", "ssn"]);
     const log = getLogger("accept-offline-opt-override-warn");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       const encoded = await encodeInvitation(sampleToken(FUTURE()));
       const ready = await validateAccept({
@@ -1506,7 +1506,7 @@ describe("the count-only shape, at the accept boundary", () => {
       });
       expect(ready.mode).toBe("offline");
       expect(
-        warnSpy.mock.calls.some(
+        infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" &&
             c[0].includes("--retain-files") &&
@@ -1514,7 +1514,7 @@ describe("the count-only shape, at the accept boundary", () => {
         ),
       ).toBe(true);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
       fs.rmSync(input, { force: true });
     }
   });
@@ -1525,7 +1525,7 @@ describe("the count-only shape, at the accept boundary", () => {
     const input = writeInputCSV(["first_name", "last_name", "dob", "ssn"]);
     const log = getLogger("accept-offline-no-opt-warn");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       const encoded = await encodeInvitation(sampleToken(FUTURE()));
       const ready = await validateAccept({
@@ -1535,13 +1535,13 @@ describe("the count-only shape, at the accept boundary", () => {
       });
       expect(ready.mode).toBe("offline");
       expect(
-        warnSpy.mock.calls.some(
+        infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" && c[0].includes("connection.options"),
         ),
       ).toBe(false);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
       fs.rmSync(input, { force: true });
     }
   });
@@ -1560,7 +1560,7 @@ describe("the count-only shape, at the accept boundary", () => {
     );
     const log = getLogger("accept-online-opt-override-nowarn");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       const encoded = await encodeInvitation(sampleToken(FUTURE()));
       const ready = await validateAccept({
@@ -1581,13 +1581,13 @@ describe("the count-only shape, at the accept boundary", () => {
       if (ready.mode !== "online") return;
       expect(ready.connection.options?.maxReconnectAttempts).toBe(5);
       expect(
-        warnSpy.mock.calls.some(
+        infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" && c[0].includes("connection.options"),
         ),
       ).toBe(false);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -2849,7 +2849,6 @@ describe("reconciling a pre-existing config", () => {
     });
     const log = getLogger("accept-port-warn-test");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
     const infoSpy = vi.spyOn(log, "info");
     // The kept file's label differs from this run's flag, so the no-effect notice
     // reaches the prompt's own sink; capture it here rather than in the suite's
@@ -2869,11 +2868,11 @@ describe("reconciling a pre-existing config", () => {
       });
       expect(ready.reuseExistingConfig).toBe(true);
       expect(
-        warnSpy.mock.calls.some(
+        infoSpy.mock.calls.some(
           (c) => typeof c[0] === "string" && c[0].includes("2222"),
         ),
       ).toBe(true);
-      // With connection warnings emitted, the summary must not claim the config
+      // With connection notices emitted, the summary must not claim the config
       // "matches" -- that would contradict the just-emitted divergence.
       expect(
         infoSpy.mock.calls.some(
@@ -2882,7 +2881,6 @@ describe("reconciling a pre-existing config", () => {
       ).toBe(false);
     } finally {
       stdio.restore();
-      warnSpy.mockRestore();
       infoSpy.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -2969,7 +2967,7 @@ describe("reconciling a pre-existing config", () => {
     const { dir, configFile, keyFile, input } = keptDelimiterConfig(";");
     const log = getLogger("accept-kept-delimiter-test");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       const ready = await validateAccept({
         resolved: {
@@ -2985,7 +2983,7 @@ describe("reconciling a pre-existing config", () => {
       // the kept file alone would have taken, refuses on the satisfiability
       // check above.
       expect(ready.dataSpec.csvDelimiter).toBe("|");
-      const reported = warnSpy.mock.calls
+      const reported = infoSpy.mock.calls
         .map((call) => String(call[0]))
         .filter((message) => message.includes("--csv-delimiter"));
       expect(reported).toHaveLength(1);
@@ -2993,7 +2991,7 @@ describe("reconciling a pre-existing config", () => {
       expect(reported[0]).toContain('csv_delimiter (";")');
       expect(reported[0]).toContain(configFile);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -3002,7 +3000,7 @@ describe("reconciling a pre-existing config", () => {
     const { dir, configFile, keyFile, input } = keptDelimiterConfig("|");
     const log = getLogger("accept-kept-delimiter-match-test");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       const ready = await validateAccept({
         resolved: {
@@ -3016,12 +3014,12 @@ describe("reconciling a pre-existing config", () => {
       });
       expect(ready.dataSpec.csvDelimiter).toBe("|");
       expect(
-        warnSpy.mock.calls
+        infoSpy.mock.calls
           .map((call) => String(call[0]))
           .filter((message) => message.includes("--csv-delimiter")),
       ).toEqual([]);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -6888,7 +6886,7 @@ describe("online accept runs its own pre-flight checks", () => {
     fs.writeFileSync(input, CPP_CSV);
     const log = getLogger("accept-low-polling-frequency-test");
     log.setLevel("silent");
-    const warnSpy = vi.spyOn(log, "warn");
+    const infoSpy = vi.spyOn(log, "info");
     try {
       await validateAccept({
         resolved: {
@@ -6905,14 +6903,14 @@ describe("online accept runs its own pre-flight checks", () => {
         log,
       });
       expect(
-        warnSpy.mock.calls.some(
+        infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" &&
             c[0].startsWith("--polling-frequency 100ms is below"),
         ),
       ).toBe(true);
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

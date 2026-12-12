@@ -115,7 +115,7 @@ export function reportInvitationRelayEnrollment(
   }
   const warning =
     prefix + invitationRelayNotEnrolledWarning(registrarUrl, enrollment.detail);
-  sinks.log.warn(
+  sinks.log.info(
     redactAndSanitizeForDisplay(warning, {
       maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
     }),

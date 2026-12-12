@@ -44,9 +44,20 @@ function sampleToken(
   };
 }
 
-function recordingLog(): { warn: (message: string) => void; lines: string[] } {
+function recordingLog(): {
+  warn: (message: string) => void;
+  info: (message: string) => void;
+  lines: string[];
+  infoLines: string[];
+} {
   const lines: string[] = [];
-  return { warn: (message) => lines.push(message), lines };
+  const infoLines: string[] = [];
+  return {
+    warn: (message) => lines.push(message),
+    info: (message) => infoLines.push(message),
+    lines,
+    infoLines,
+  };
 }
 
 let dir: string;
@@ -162,7 +173,7 @@ test("diffKeptLinkageTerms returns a conflict for a disagreeing agreement field"
   expect(conflicts.length).toBeGreaterThan(0);
 });
 
-test("diffKeptLinkageTerms warns on a soft mismatch without a conflict", () => {
+test("diffKeptLinkageTerms reports a soft mismatch at info without a conflict", () => {
   const log = recordingLog();
   const conflicts = diffKeptLinkageTerms({
     existing: keptSpec({ ...sampleTerms("Acceptor Org"), date: "2020-01-01" }),
@@ -170,7 +181,10 @@ test("diffKeptLinkageTerms warns on a soft mismatch without a conflict", () => {
     log,
   });
   expect(conflicts).toEqual([]);
-  expect(log.lines.length).toBeGreaterThan(0);
+  expect(log.lines).toEqual([]);
+  expect(log.infoLines).toEqual([
+    expect.stringContaining("differs from the invitation's"),
+  ]);
 });
 
 function withPayloadNote(name: string, description: string): LinkageTerms {

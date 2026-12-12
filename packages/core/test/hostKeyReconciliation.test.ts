@@ -65,7 +65,7 @@ test("a missing observed key on either side is not a divergence", () => {
 
 test("a same-type fingerprint difference warns and names both values", () => {
   const msg = reconcileHostKeyFingerprints(KEY_ED25519, KEY_ED25519_OTHER);
-  expect(msg).toBeDefined();
+  expect(msg).toMatch(/^The two parties observed different SFTP host keys\. /);
   expect(msg).toContain(KEY_ED25519.fingerprint);
   expect(msg).toContain(KEY_ED25519_OTHER.fingerprint);
   // Same type: narrowed to rekey-or-interception, with no benign-type clause.

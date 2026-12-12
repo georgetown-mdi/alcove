@@ -535,7 +535,7 @@ async function runExchangeStage(params: {
                 fingerprint,
                 signing.configPath,
               );
-              log.warn(
+              log.info(
                 redactAndSanitizeForDisplay(message, {
                   maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
                 }),
@@ -613,7 +613,7 @@ async function runExchangeStage(params: {
         // fd-3 event applies rather than the per-value default: both
         // sinks show the same text, and stderr must not show less of it
         // than the machine channel relays.
-        log.warn(
+        log.info(
           "terms exchange:",
           redactAndSanitizeForDisplay(msg, {
             maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -724,13 +724,11 @@ async function runExchangeStage(params: {
         // party's DECLARED deduplicate, and the cardinality the pair
         // resolves to -- which decides whose duplicates match and how
         // many rows the result holds -- is decided only now. Both
-        // notices take the warning channel rather than the info line
-        // beside the role, since the machine-interface warning event is
-        // the only sink a supervisor that discards stderr (or a console
-        // seat watching the run) reads at all. Composed by core so the
-        // CLI and browser seats cannot drift; both strings are
-        // first-party prose over integers core formats itself, so
-        // neither includes partner-authored text in the sinks.
+        // notices also take the machine-interface warning event, the only
+        // sink a supervisor that discards stderr (or a console watching
+        // the run) reads at all. Composed by core so the CLI and browser
+        // cannot drift; both strings are first-party prose over integers
+        // core formats itself, so neither includes partner-authored text.
         const { cardinalityNotice, pairTableAdvisory } =
           describeResolvedRunShape(runShape);
         for (const [source, notice] of [
@@ -738,7 +736,7 @@ async function runExchangeStage(params: {
           ["pairTableAdvisory", pairTableAdvisory],
         ] as const) {
           if (notice === undefined) continue;
-          log.warn(notice);
+          log.info(notice);
           emit((e) => e.warning(source, notice));
         }
       },
@@ -1064,7 +1062,7 @@ async function clearRotationInFlightMarker(
     const location = redactAndRenderOperatorSuppliedText(
       operatorSuppliedText(keyStore.location),
     );
-    log.warn(
+    log.info(
       `${keyStoreWords(keyStore.kind).lead}${location} still records this ` +
         "key exchange as in flight, because removing " +
         `that record failed: ${sanitizeErrorForDisplay(err)}`,
@@ -1735,12 +1733,10 @@ async function closeRunLayers(params: {
     // the normal path this is a near no-op after the bridge already closed
     // it.
     await build.fileSync?.close().catch((err: unknown) => {
-      // When the connection was open, a close failure is user-visible: the
-      // transport may not have terminated cleanly (e.g. SSH session timeout).
       // close() is idempotent and does not throw on an unopened instance, so
       // the else branch is only a defensive fallback for an unexpected error.
       if (run.opened) {
-        log.warn(
+        log.debug(
           "failed to close connection during cleanup:",
           sanitizeErrorForDisplay(err),
         );
@@ -2429,9 +2425,9 @@ export async function runProtocol(
             // A prebuild for this platform loaded far enough to fail -- an ABI or
             // libc mismatch (e.g. ERR_DLOPEN_FAILED from a glibc-linked addon on
             // musl, or a host glibc older than the prebuild requires). The native
-            // accelerator is silently off when we expected it on, so warn; the
+            // accelerator is off when we expected it on, so say so at info; the
             // ordinary "no prebuild ships for this platform" case stays at debug.
-            log.warn(
+            log.info(
               "native PSI addon failed to load, using WASM:",
               sanitizeErrorForDisplay(error),
             );
@@ -2574,7 +2570,7 @@ export async function runProtocol(
       );
     }
     const noMatch = zeroMatchWarning(delivered.result);
-    if (noMatch !== undefined) log.warn(noMatch);
+    if (noMatch !== undefined) log.info(noMatch);
     writeOutcomeLine(
       describeExchangeOutcome({
         result: delivered.result,
@@ -2644,7 +2640,7 @@ export async function runProtocol(
       receiptRefused: isReceiptVerificationFailure(err),
       localConfigRefused: isLocalConfigRefusal(err),
     });
-    if (receiptWarning !== undefined) log.warn(receiptWarning);
+    if (receiptWarning !== undefined) log.info(receiptWarning);
 
     // The disclosure a terminated run already made outlives the failure that
     // stopped it: a run past its own payload send has handed this party's payload

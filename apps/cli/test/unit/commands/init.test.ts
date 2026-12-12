@@ -525,7 +525,7 @@ test("buildTemplateData: the header this read changed is named by position", asy
     setDiagnosticSink((_method, _prefix, args) => {
       logged.push(args.map((arg) => String(arg)).join(" "));
     });
-    inputLog.setLevel("warn");
+    inputLog.setLevel("info");
     const data = await buildTemplateData(file, "Org");
     names = data.metadata?.map((column) => column.name);
   } finally {
@@ -546,7 +546,7 @@ test("buildTemplateData: the header this read changed is named by position", asy
 test("buildTemplateData: a header the strip emptied names the removal", async () => {
   // A column whose whole name is direction characters comes back unnamed. The
   // read resolves rather than refusing under the parse, so the operator gets the
-  // strip warning first and then a refusal naming the removal -- not the
+  // strip notice first and then a refusal naming the removal -- not the
   // trailing-comma cause, which is not what happened to their header.
   const dir = scratchDir();
   const file = path.join(dir, "in.csv");
@@ -562,7 +562,7 @@ test("buildTemplateData: a header the strip emptied names the removal", async ()
     setDiagnosticSink((_method, _prefix, args) => {
       logged.push(args.map((arg) => String(arg)).join(" "));
     });
-    inputLog.setLevel("warn");
+    inputLog.setLevel("info");
     refusal = await buildTemplateData(file, "Org").then(
       () => undefined,
       (error: unknown) => error,

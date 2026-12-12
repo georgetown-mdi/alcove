@@ -936,7 +936,7 @@ export async function validateAccept(params: {
   if (keepUrlFolder && options.outboundPath !== undefined)
     throw new UsageError(KEEP_URL_FOLDER_WITH_OUTBOUND_PATH);
   if (keepUrlFolder && resolved.mode !== "online")
-    log.warn(KEEP_URL_FOLDER_NO_EFFECT);
+    log.info(KEEP_URL_FOLDER_NO_EFFECT);
 
   // Validate (checksum, schema, expiry) first, so the user is never prompted for
   // an invalid invitation. A pre-existing key file remains a hard conflict on
@@ -1025,7 +1025,7 @@ export async function validateAccept(params: {
     configured: keptConfig?.csvDelimiter,
     supplied: csvDelimiterArg,
     configPath: options.configFile,
-    warn: (message) => log.warn(message),
+    report: (message) => log.info(message),
   });
   // Adopt the invitation's agreed linkage fields/keys/algorithm, but record this
   // party's own identity (the invitation's identity is the inviter's) and MIRROR
@@ -1070,7 +1070,7 @@ export async function validateAccept(params: {
       endpointDirectories,
     } = online;
     const connection = withWebRTCPeerRole(seededConnection, "acceptor");
-    if (folderPath !== undefined) log.warn(FOLDER_PATH_NO_EFFECT);
+    if (folderPath !== undefined) log.info(FOLDER_PATH_NO_EFFECT);
     // Only on this online path -- the offline path reports --polling-frequency
     // ignored (see below). connectionFromURL has already rejected a webrtc URL,
     // so `connection` is a file-sync channel here and the channel gate always
@@ -1173,7 +1173,7 @@ export async function validateAccept(params: {
     // A stop writes the connection the URL and flags built, as the run's
     // handshake would have, and contacts nothing.
     if (stop !== undefined) {
-      if (output !== undefined) log.warn(OUTPUT_FOLDER_UNUSED);
+      if (output !== undefined) log.info(OUTPUT_FOLDER_UNUSED);
       return {
         mode: "offline",
         token,
@@ -1255,7 +1255,7 @@ export async function validateAccept(params: {
     log,
   );
   if (folderPath !== undefined && !takesFolders)
-    log.warn(FOLDER_PATH_NO_EFFECT);
+    log.info(FOLDER_PATH_NO_EFFECT);
   const endpointConnection = takesSignIn
     ? withSignInFlags(seededConnection, options)
     : takesFolders && seededConnection.channel === "filedrop"
@@ -1310,7 +1310,7 @@ export async function validateAccept(params: {
     endpointRoleConnection.channel === "webrtc" &&
     !reuseExistingConfig &&
     rows !== undefined;
-  if (!run && !endpointCanRunExchange) log.warn(NO_RUN_NO_EFFECT);
+  if (!run && !endpointCanRunExchange) log.info(NO_RUN_NO_EFFECT);
   const runnableConnection =
     endpointCanRunExchange && stop === undefined
       ? withRunTimeouts(
@@ -1357,7 +1357,7 @@ export async function validateAccept(params: {
   // configuration and key file has none to send there, so report the positional
   // rather than drop it silently.
   if (resolved.output !== undefined && !runsExchange)
-    log.warn(OUTPUT_FOLDER_UNUSED);
+    log.info(OUTPUT_FOLDER_UNUSED);
   // The offline half of the count-only metadata refusal above. A no-op when this
   // acceptance was given no input file, which leaves this party's transmitted set
   // unresolved rather than empty.
@@ -1676,7 +1676,7 @@ function reconcileAcceptConfig(params: {
   // user's stored connection block. Report the divergence so the user can
   // update the config themselves if they meant it to persist.
   if (conn.warnings.length > 0)
-    log.warn(
+    log.info(
       `the connection details you specified differ from the saved ` +
         `configuration at ${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(configPath),

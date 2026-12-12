@@ -302,18 +302,18 @@ export function sftpRelayFlag(argv: Arguments): string | undefined {
 
 /**
  * The invitation endpoint with `sftpRelay` named on it where both are sftp
- * and set; otherwise `endpoint` unchanged, with a warning when the flag was
+ * and set; otherwise `endpoint` unchanged, with a notice when the flag was
  * given and the invitation names no sftp server.
  */
 function withSftpRelay<T extends ConnectionEndpoint | undefined>(
   endpoint: T,
   sftpRelay: string | undefined,
-  log: { warn: (message: string) => void },
+  log: { info: (message: string) => void },
 ): T {
   if (sftpRelay === undefined) return endpoint;
   if (endpoint?.channel === "sftp")
     return { ...endpoint, relayUrl: sftpRelay } as T;
-  log.warn(
+  log.info(
     "--sftp-relay applies only to an invitation that names an SFTP server: " +
       "one over an sftp:// or ssh:// URL, or an offline invitation from a " +
       "configuration whose sftp connection names its host, so it was ignored.",
@@ -496,32 +496,32 @@ function filedropInvitationEndpoint(
 }
 
 /**
- * Warn for each folder-name flag this invitation did not use: both when it
+ * Report each folder-name flag this invitation did not use: both when it
  * names no filedrop endpoint, `--outbound-folder-name` when the endpoint names
  * one shared folder.
  */
 function warnFolderNamesIgnored(
   names: InvitationFolderNames,
   endpoint: ConnectionEndpoint | undefined,
-  log: { warn: (message: string) => void },
+  log: { info: (message: string) => void },
 ): void {
   const filedrop = endpoint?.channel === "filedrop";
   if (names.folderName !== undefined && !filedrop)
-    log.warn(
+    log.info(
       "--folder-name applies only to an invitation over a file:// URL, or " +
         "to an offline invitation from a configuration whose connection is a " +
         "filled-in filedrop block, so it was ignored.",
     );
   if (names.outboundFolderName === undefined) return;
   if (!filedrop)
-    log.warn(
+    log.info(
       "--outbound-folder-name applies only to an invitation over a file:// " +
         "URL with --outbound-path, or to an offline invitation from a " +
         "configuration whose connection is a filled-in filedrop block with " +
         "inbound_path and outbound_path, so it was ignored.",
     );
   else if (endpoint.inboundPath === undefined)
-    log.warn(
+    log.info(
       "--outbound-folder-name applies only to a filedrop invitation with an " +
         "inbound and an outbound folder, and this one names a single folder, " +
         "so it was ignored. Use --folder-name to name that folder.",
@@ -934,13 +934,13 @@ export async function validateInvite(
   // Offline: the server-block overrides (--server-* and --outbound-path) and the
   // connection-options overrides (timeouts, --max-reconnect-attempts, the
   // file-sync toggles) cannot take effect (the connection block is written as a
-  // placeholder to edit, not built from a URL), so warn rather than silently
+  // placeholder to edit, not built from a URL), so say so rather than silently
   // drop a flag the operator chose to pass. Two diagnostics: the server block
   // and the connection.options block have distinct remedies.
   warnServerOverridesIgnoredOffline(options, log);
   warnOptionsOverridesIgnoredOffline(options, log);
   for (const name of relayFlagsGiven(ownRelay))
-    log.warn(
+    log.info(
       `--${name} applies only to an online invitation over a webrtc URL ` +
         "(http://, https://, ws://, or wss://), so it was ignored. An " +
         "offline invitation names the " +
@@ -1121,7 +1121,7 @@ async function validateOnlineInvite(
   // connection has none to name or save.
   if (connection.channel !== "webrtc")
     for (const name of relayFlagsGiven(ownRelay))
-      log.warn(
+      log.info(
         `--${name} applies only to a webrtc URL (http://, https://, ` +
           "ws://, or wss://); this " +
           `${connection.channel} invitation names no relay and saves ` +
@@ -1173,7 +1173,7 @@ async function validateOnlineInvite(
   // the rendezvous past the point the token can be honored. Compare against
   // the resolved lifetime so an --expires-in override is respected here too.
   if (acceptTimeout > lifetimeSeconds)
-    log.warn(
+    log.info(
       `--accept-timeout (${acceptTimeout}s) exceeds the invitation ` +
         `lifetime (${lifetimeSeconds}s); the token will expire ` +
         "first and a later acceptance will be rejected.",
@@ -1288,7 +1288,7 @@ async function validateInviteFromConfig(
     configured: configSource.csvDelimiter,
     supplied: csvDelimiter,
     configPath: options.configFile,
-    warn: (message) => log.warn(message),
+    report: (message) => log.info(message),
   });
   // Config-as-source: the config supplies the linkage terms and persists
   // unchanged. The config read above is the mode discriminator, so it must run
