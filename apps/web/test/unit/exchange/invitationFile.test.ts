@@ -14,10 +14,13 @@ import {
   INVITATION_FILE_EMPTY,
   INVITATION_FILE_NAME,
   INVITATION_FILE_NOT_READ_TEXT,
+  INVITATION_PASTE_NOT_READ_TEXT,
   INVITATION_REQUIRED,
   downloadInvitationFile,
   invitationFileContent,
   invitationFileReview,
+  invitationPasteReview,
+  invitationRefusedByCliText,
   invitationReview,
   readInvitationFile,
 } from "@exchange/invitationFile";
@@ -234,6 +237,57 @@ describe("taking an invitation from a file", () => {
         message: INVITATION_FILE_NOT_READ_TEXT[kind],
       });
     expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(7);
+  });
+
+  test("an invitation the console's CLI refused shows the CLI's message, escaped", () => {
+    const refused = {
+      kind: "refused",
+      reason: "expired",
+      cliMessage: "invitation expired\u001b[31m; ask your partner",
+    } as const;
+    for (const review of [invitationFileReview, invitationPasteReview]) {
+      const shown = review(refused, false);
+      expect(shown).toEqual({
+        kind: "refused",
+        message: invitationRefusedByCliText(refused.cliMessage),
+      });
+      expect(JSON.stringify(shown)).not.toContain("\u001b");
+    }
+    expect(invitationRefusedByCliText(null)).toBe(
+      "The CLI refused this invitation. It gave no reason.",
+    );
+  });
+});
+
+describe("a paste the console's CLI reviewed", () => {
+  test("its token is reviewed, and a demo-site link refused where the build refuses one", () => {
+    const read = { kind: "token", token: "abc", demoSiteLink: true } as const;
+    expect(invitationPasteReview(read, false)).toEqual({
+      kind: "review",
+      token: "abc",
+    });
+    expect(invitationPasteReview(read, true)).toEqual({
+      kind: "refused",
+      message: DEMO_SITE_LINK_REFUSAL,
+    });
+  });
+
+  test("every answer that found no invitation has the paste's own message", () => {
+    for (const kind of [
+      "not-invitation",
+      "cut-off-link",
+      "different-links",
+      "error",
+    ] as const)
+      expect(invitationPasteReview({ kind }, false)).toEqual({
+        kind: "refused",
+        message: INVITATION_PASTE_NOT_READ_TEXT[kind],
+      });
+    expect(new Set(Object.values(INVITATION_PASTE_NOT_READ_TEXT)).size).toBe(4);
+    expect(invitationPasteReview({ kind: "file-unavailable" }, false)).toEqual({
+      kind: "refused",
+      message: INVITATION_PASTE_NOT_READ_TEXT.error,
+    });
   });
 
   test("a cut-off link names text after it on the same line or the next, and no invitation names the code", () => {

@@ -21,9 +21,12 @@ import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 import { defaultRelayBuild, isConsoleBuild } from "@utils/clientConfig";
 import { isInstalledRuntime } from "@utils/installedRuntime";
 
+import {
+  readConsoleInvitationFile,
+  reviewConsoleInvitationPaste,
+} from "@psi/jobClient/invitationFileClient";
 import { INVITATION_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { addSampleInputs } from "@psi/jobClient/workInputClient";
-import { readConsoleInvitationFile } from "@psi/jobClient/invitationFileClient";
 
 import { AppPage } from "@components/AppPage";
 import { HOSTED_WEB_APP_ADDRESS } from "@console/signalingServerModel";
@@ -37,6 +40,7 @@ import { HOME_HEADLINE, HOME_TAGLINE } from "./homeCopy";
 import { INSTRUCTIONS_URL, userGuideUrl } from "./userGuide";
 import {
   invitationFileReview,
+  invitationPasteReview,
   invitationReview,
   readInvitationFile,
 } from "./invitationFile";
@@ -111,9 +115,25 @@ export function Lobby() {
   // site is the build whose relay is on (docs/DEPLOYMENT.md).
   const refuseDemoSiteLinks = defaultRelayBuild().kind === "opt-in";
   const [fileError, setFileError] = useState<string>();
-  function reviewInvitation() {
+  // The console's CLI reviews a paste, as it does a file.
+  const [reviewingPaste, setReviewingPaste] = useState(false);
+  async function reviewInvitation() {
+    if (reviewingPaste) return;
     setFileError(undefined);
-    const review = invitationReview(invitation, refuseDemoSiteLinks);
+    let review: InvitationReview;
+    if (!isConsoleBuild() || invitation.trim() === "")
+      review = invitationReview(invitation, refuseDemoSiteLinks);
+    else {
+      setReviewingPaste(true);
+      try {
+        review = invitationPasteReview(
+          await reviewConsoleInvitationPaste(invitation),
+          refuseDemoSiteLinks,
+        );
+      } finally {
+        setReviewingPaste(false);
+      }
+    }
     if (review.kind === "refused") {
       setInvitationError(review.message);
       return;
@@ -219,7 +239,11 @@ export function Lobby() {
                 child would be laid over the third. */}
             <div className={styles.actionCardRow}>
               <p>
-                <Button variant="outline" onClick={reviewInvitation}>
+                <Button
+                  variant="outline"
+                  loading={reviewingPaste}
+                  onClick={() => void reviewInvitation()}
+                >
                   Review invitation
                 </Button>
               </p>

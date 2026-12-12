@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { readConsoleInvitationFile } from "@psi/jobClient/invitationFileClient";
+import {
+  readConsoleInvitationFile,
+  reviewConsoleInvitationPaste,
+} from "@psi/jobClient/invitationFileClient";
 
 // The console's answer is re-validated on the way in, and anything malformed
 // is the client's `error`, never a throw or text the start page would take.
@@ -65,6 +68,26 @@ describe("readConsoleInvitationFile", () => {
       { kind: "not-invitation" },
     ],
     [
+      "an invitation the CLI refused, with its reason and message",
+      answering({ status: "refused", reason: "expired", cliMessage: "late" }),
+      { kind: "refused", reason: "expired", cliMessage: "late" },
+    ],
+    [
+      "a refusal the CLI gave no message for",
+      answering({ status: "refused", reason: "schema", cliMessage: null }),
+      { kind: "refused", reason: "schema", cliMessage: null },
+    ],
+    [
+      "a refusal with a reason this client does not know",
+      answering({ status: "refused", reason: "other", cliMessage: null }),
+      { kind: "error" },
+    ],
+    [
+      "a refusal with no message",
+      answering({ status: "refused", reason: "schema" }),
+      { kind: "error" },
+    ],
+    [
       "a read with no contents",
       answering({ status: "read" }),
       { kind: "error" },
@@ -82,5 +105,38 @@ describe("readConsoleInvitationFile", () => {
     expect(
       await readConsoleInvitationFile("from-partner.txt", fetchImpl),
     ).toEqual(expected);
+  });
+});
+
+describe("reviewConsoleInvitationPaste", () => {
+  test("posts the paste, as pasted, to the paste route and reads the answer as a file's", async () => {
+    let seen: { url: string; init: RequestInit | undefined } | undefined;
+    const read = await reviewConsoleInvitationPaste(
+      "\n  abc \n",
+      (input, init) => {
+        seen = { url: String(input), init };
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: "read",
+              token: "abc",
+              demoSiteLink: false,
+            }),
+          ),
+        );
+      },
+    );
+    expect(seen?.url).toBe("/api/jobs/invitation/paste");
+    expect(seen?.init?.method).toBe("POST");
+    expect(JSON.parse(String(seen?.init?.body))).toEqual({
+      invitation: "\n  abc \n",
+    });
+    expect(read).toEqual({ kind: "token", token: "abc", demoSiteLink: false });
+  });
+
+  test("a request that did not complete is an error", async () => {
+    expect(await reviewConsoleInvitationPaste("abc", failing)).toEqual({
+      kind: "error",
+    });
   });
 });

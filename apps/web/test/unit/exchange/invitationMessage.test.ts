@@ -4,9 +4,9 @@ import {
   encodeInvitation,
   generateSharedSecret,
   getDefaultLinkageTerms,
+  readInvitationText,
 } from "@alcove/core";
 
-import { invitationInFileText } from "@jobs/invitationFileText";
 import { invitationMessage } from "@exchange/invitationMessage";
 import { invitationReview } from "@exchange/invitationFile";
 
@@ -54,10 +54,10 @@ test("the whole message reads as the link it holds, pasted on the start page or 
     practiceOrigin: "https://app.example.org",
   });
   expect(invitationReview(message, true)).toEqual({ kind: "review", token });
-  expect(await invitationInFileText(message)).toEqual({
-    status: "read",
-    token,
-    demoSiteLink: false,
+  expect(readInvitationText(message)).toEqual({
+    kind: "invitation",
+    invitation: token,
+    linkOrigin: "https://app.example.org",
   });
 });
 
