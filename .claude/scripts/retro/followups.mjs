@@ -10,11 +10,12 @@
 //
 // The series is REF's first-parent commits whose subject ends `(#N)`, N in
 // --pr-range; each is one squash-merged PR F, dated by its committer time.
-// --prs is a JSON array of { number, body }, as
+// --prs is a JSON array of { number, body, headRefName }, as
 //   gh pr list --state merged --base staging --limit 1000
-//     --search "merged:>=DATE" --json number,body
+//     --search "merged:>=DATE" --json number,body,headRefName
 // writes it, DATE 7 days before the window's cut so each source's body is
-// there. --jobs (default 8) bounds the concurrent blames.
+// there. This step reads only the bodies; escapes.mjs reads the same file for
+// the head branches. --jobs (default 8) bounds the concurrent blames.
 //
 // The rule:
 //   - F's deleted lines are `git diff -M -U0 F^ F`, lockfiles and CHANGELOG.md

@@ -10,8 +10,9 @@
 //     [--seed N]
 //
 // Each DIR is one window's kit output: rollups.json, sessions-enriched.json
-// and agents.json from cost.mjs, pr-cost.json from map.mjs, and followups.json
-// when followups.mjs has run over it. --out defaults to trend.json in the
+// and agents.json from cost.mjs, pr-cost.json from map.mjs, followups.json
+// when followups.mjs has run over it, and escapes.json when escapes.mjs has
+// joined the labeler's labels over it. --out defaults to trend.json in the
 // current DIR. --review-day is review-day.mjs's output: its rows print as not
 // measured when it read no day's record, and a lens with no landed unit
 // (`null`) prints as not measured. --ledgers is the review-round ledger
@@ -43,8 +44,15 @@
 //   - Cost per merged PR is method D (`costD`), each window's band means
 //     weighted by the baseline's band shares. The bands both windows hold are
 //     fixed once from the full windows and used by every draw.
+//   - Escaped defects are escapes.json's follow-ups labelled defect, on the
+//     follow-up's day. The share a round raised counts raised over raised
+//     plus not raised; a defect with no ledger is left out and counted in the
+//     row's note.
 //   - A row whose input a window lacks, and every row no kit output measures,
-//     prints as not measured with its reason, never as zero.
+//     prints as not measured with its reason, never as zero. An escaped-defect
+//     row whose baseline alone lacks escapes.json prints the current window's
+//     value with its interval over the current days, the baseline as not
+//     measured.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -75,6 +83,9 @@ const CHECKOUT = fileURLToPath(new URL("../../..", import.meta.url));
 
 const ORCHESTRATION_MISSING =
   "the kit output predates the main-session call, wake and re-orientation counts; re-run aggregate.mjs and cost.mjs";
+
+const ESCAPES_MISSING =
+  "escapes.json is missing; run escapes.mjs prepare, the labeler and escapes.mjs join";
 
 const NOT_IN_KIT = [
   [
@@ -192,6 +203,10 @@ function newDay() {
     planned: 0,
     unplanned: 0,
     seriesPRs: 0,
+    defects: 0,
+    defectsRaised: 0,
+    defectsNotRaised: 0,
+    defectsNoLedger: 0,
     bands: SIZE_CUTS.concat(0).map(() => ({ n: 0, usd: 0 })),
   };
 }
@@ -234,10 +249,10 @@ export function readLedgers(dir) {
 
 /**
  * One window's kit output as per-day records, with the inputs it lacks.
- * `kit` has `rollups`, `sessions`, `agents`, `prCost`, `followups` (or null)
- * and `ledgers` (readLedgers's result, or null). Returns `{ days, missing,
- * over500k, window }`: `missing` maps an input name to why it is absent, and
- * `window` is rollups.json's `{ cut, end }` or null.
+ * `kit` has `rollups`, `sessions`, `agents`, `prCost`, `followups` and
+ * `escapes` (each or null) and `ledgers` (readLedgers's result, or null).
+ * Returns `{ days, missing, over500k, window }`: `missing` maps an input name
+ * to why it is absent, and `window` is rollups.json's `{ cut, end }` or null.
  */
 export function windowDays(kit) {
   const byDay = new Map();
@@ -336,6 +351,16 @@ export function windowDays(kit) {
       else r.unplanned++;
     }
   } else missing.followups = "followups.json is missing; run followups.mjs";
+  if (kit.escapes) {
+    for (const f of kit.escapes.followups) {
+      if (f.label !== "defect") continue;
+      const r = day(f.day);
+      r.defects++;
+      if (f.raised === "raised") r.defectsRaised++;
+      else if (f.raised === "not raised") r.defectsNotRaised++;
+      else r.defectsNoLedger++;
+    }
+  } else missing.escapes = ESCAPES_MISSING;
   return { days: [...byDay.values()], missing, over500k, window };
 }
 
@@ -615,7 +640,74 @@ function rowSpecs() {
         ),
       ),
     ],
+    [
+      "escaped defects per 100 merged PRs",
+      ["followups", "escapes"],
+      both(escapedPer100),
+      (days) => [escapedPer100(days)],
+    ],
+    [
+      "share of escaped defects a review round raised",
+      ["escapes"],
+      (b, c) => [
+        raisedShare(b),
+        raisedShare(c),
+        `left out, no ledger: baseline ${noLedgerOf(b)}, current ${noLedgerOf(c)}`,
+      ],
+      (days) => [raisedShare(days), `left out, no ledger: ${noLedgerOf(days)}`],
+    ],
   ];
+}
+
+const escapedPer100 = ratioOfSums(
+  (d) => d.defects,
+  (d) => d.seriesPRs,
+  100,
+);
+
+const raisedShare = ratioOfSums(
+  (d) => d.defectsRaised,
+  (d) => d.defectsRaised + d.defectsNotRaised,
+);
+
+const noLedgerOf = (days) =>
+  `${total(days, (d) => d.defectsNoLedger)} of ${total(days, (d) => d.defects)} defects`;
+
+/**
+ * One window's value under `stat`, which maps days to `[value]` or `[value,
+ * note]`, with the 2.5% and 97.5% quantiles over `draws` resamples of its
+ * days. Returns `{ current, lo, hi, halfWidth, note? }`, or `{ notMeasured }`
+ * when the value is not finite.
+ */
+export function bootstrapValue(days, stat, { draws = 2000, random }) {
+  const [value, statNote] = stat(days);
+  if (!Number.isFinite(value)) {
+    return {
+      notMeasured: statNote ?? "the window has no data for this measure",
+    };
+  }
+  const values = [];
+  for (let i = 0; i < draws; i++) {
+    const [v] = stat(days.map(() => days[Math.floor(random() * days.length)]));
+    if (Number.isFinite(v)) values.push(v);
+  }
+  values.sort((x, y) => x - y);
+  const lo = values.length ? quantile(values, 0.025) : null;
+  const hi = values.length ? quantile(values, 0.975) : null;
+  const dropped = draws - values.length;
+  const note = [
+    statNote,
+    dropped && `${dropped} of ${draws} draws dropped, no finite value`,
+  ]
+    .filter(Boolean)
+    .join("; ");
+  return {
+    current: value,
+    lo,
+    hi,
+    halfWidth: lo === null ? null : (hi - lo) / 2,
+    ...(note ? { note } : {}),
+  };
 }
 
 /**
@@ -682,7 +774,24 @@ export function instructionSizes(repo, ref, windows) {
 export function trend(baseline, current, reviewDay, { draws, seed, sizes }) {
   const random = seededRandom(seed);
   const rows = [];
-  for (const [row, needs, pair] of rowSpecs()) {
+  for (const [row, needs, pair, alone] of rowSpecs()) {
+    const baseGap = needs.filter((k) => baseline.missing[k]);
+    const curGap = needs.filter((k) => current.missing[k]);
+    if (alone && baseGap.length && !curGap.length) {
+      const baselineNotMeasured = baseGap
+        .map((k) => baseline.missing[k])
+        .join("; ");
+      const value = bootstrapValue(current.days, alone, { draws, random });
+      rows.push(
+        value.notMeasured
+          ? {
+              row,
+              notMeasured: `baseline: ${baselineNotMeasured}; current: ${value.notMeasured}`,
+            }
+          : { row, baselineNotMeasured, ...value },
+      );
+      continue;
+    }
     const gap = needs
       .flatMap((k) => [
         baseline.missing[k] && `baseline: ${baseline.missing[k]}`,
@@ -749,6 +858,10 @@ export function formatTable(rows) {
   return rows
     .map((r) => {
       if (r.notMeasured) return `${r.row}: not measured (${r.notMeasured})`;
+      if (r.baselineNotMeasured) {
+        const note = r.note ? ` (${r.note})` : "";
+        return `${r.row}: baseline not measured (${r.baselineNotMeasured}), current ${fmt(r.current)} [${fmt(r.lo)}, ${fmt(r.hi)}]${note}`;
+      }
       if ("value" in r) return `${r.row}: ${fmt(r.value)}`;
       if (r.sizes) {
         return `${r.row}: ${Object.entries(r.sizes)
@@ -792,13 +905,14 @@ export function defaultLedgerDir(checkout) {
 
 function readKit(dir, ledgers) {
   const read = (f) => readJson(path.join(dir, f));
-  const followupsFile = path.join(dir, "followups.json");
+  const optional = (f) => (fs.existsSync(path.join(dir, f)) ? read(f) : null);
   return {
     rollups: read("rollups.json"),
     sessions: read("sessions-enriched.json"),
     agents: read("agents.json"),
     prCost: read("pr-cost.json"),
-    followups: fs.existsSync(followupsFile) ? readJson(followupsFile) : null,
+    followups: optional("followups.json"),
+    escapes: optional("escapes.json"),
     ledgers,
   };
 }
