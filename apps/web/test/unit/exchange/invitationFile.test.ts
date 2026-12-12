@@ -244,9 +244,10 @@ describe("taking an invitation from a file", () => {
 
   test("a file's transcription, unreadable and too-long answers have their own words", () => {
     expect(INVITATION_FILE_NOT_READ_TEXT["damaged-code"]).toBe(
-      "The invitation in this file looks incomplete or changed in transit. " +
-        "Ask your partner to send it again, or paste the invitation from " +
-        "their message.",
+      "This file does not hold a whole invitation. If it is the one your " +
+        "partner sent, it may have been cut off or changed in transit: ask " +
+        "your partner to send it again, or paste the invitation from their " +
+        "message.",
     );
     expect(INVITATION_FILE_NOT_READ_TEXT["unreadable-code"]).toBe(
       "The invitation in this file could not be read. Ask your partner to " +
@@ -305,9 +306,10 @@ describe("a paste the console's CLI reviewed", () => {
         message: INVITATION_PASTE_NOT_READ_TEXT[kind],
       });
     expect(INVITATION_PASTE_NOT_READ_TEXT["damaged-code"]).toBe(
-      "This invitation looks incomplete or changed in transit. Copy the " +
-        "whole invitation from your partner's message again and paste it, or " +
-        "ask your partner to send it again.",
+      "This is not a whole invitation. If it is the one your partner sent, " +
+        "it may have been cut off or changed in transit: copy the whole " +
+        "invitation from their message again and paste it, or ask your " +
+        "partner to send it again.",
     );
     expect(INVITATION_PASTE_NOT_READ_TEXT["unreadable-code"]).toBe(
       "This invitation could not be read. Ask your partner to send a new one.",

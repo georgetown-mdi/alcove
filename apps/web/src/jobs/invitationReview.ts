@@ -236,7 +236,7 @@ export function invitationReviewAnswer(
   result: InvitationReviewChildResult,
 ): InvitationReviewAnswer {
   if (result.kind !== "review" && result.kind !== "refused") return result;
-  const reading = readInvitationText(text);
+  const reading = readInvitationText(text.trim());
   if (result.kind === "review")
     return reading.kind === "invitation"
       ? {

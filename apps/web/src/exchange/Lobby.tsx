@@ -227,6 +227,7 @@ export function Lobby() {
               placeholder="Paste the invitation link or text"
               rows={2}
               value={invitation}
+              readOnly={reviewingPaste}
               error={invitationError}
               errorProps={{ role: "alert" }}
               onChange={(event) => {

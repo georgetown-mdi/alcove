@@ -429,6 +429,33 @@ describe("POST /api/jobs/invitation/file", () => {
     }
   });
 
+  test("an invitation padded with whitespace past the bound is read as the CLI reads it", async () => {
+    const root = seedFolder();
+    const padding = MAX_INVITATION_FILE_BYTES - token.length;
+    expect(
+      await readFile(root, "trailing.txt", `${token}${" ".repeat(padding)}`),
+    ).toEqual({ status: "read", token, demoSiteLink: false });
+    expect(
+      await readFile(root, "leading.txt", `${"\n".repeat(padding)}${token}`),
+    ).toEqual({ status: "read", token, demoSiteLink: false });
+  });
+
+  test("a PEM private key file answers a damaged code", async () => {
+    const root = seedFolder();
+    cliRefuses("notBase64Url");
+    const answer = await readFile(
+      root,
+      "id_ed25519.txt",
+      "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n" +
+        "-----END OPENSSH PRIVATE KEY-----\n",
+    );
+    expect(answer).toEqual({ status: "damaged-code" });
+    expect(invitationFileReview(clientRead(answer), false)).toEqual({
+      kind: "refused",
+      message: INVITATION_FILE_NOT_READ_TEXT["damaged-code"],
+    });
+  });
+
   test("a review the reader finds no invitation in is a 500", async () => {
     const root = seedFolder();
     fs.writeFileSync(path.join(root, "notes.txt"), "Dear partner, hello.\n");
@@ -557,6 +584,23 @@ describe("POST /api/jobs/invitation/paste", () => {
       kind: "review",
       token,
     });
+  });
+
+  test("a paste padded with whitespace past the bound is read as the CLI reads it", async () => {
+    seedFolder();
+    const padding = " ".repeat(MAX_RAW_INVITATION_LENGTH);
+    expect(await readPaste(`${token}${padding}`)).toEqual({
+      status: "read",
+      token,
+      demoSiteLink: false,
+    });
+    expect(await readPaste(`${padding.replaceAll(" ", "\n")}${token}`)).toEqual(
+      {
+        status: "read",
+        token,
+        demoSiteLink: false,
+      },
+    );
   });
 
   test("a refused paste answers as a file's text does", async () => {

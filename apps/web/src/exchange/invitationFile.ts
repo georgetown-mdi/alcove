@@ -135,8 +135,9 @@ export const INVITATION_FILE_NOT_READ_TEXT = {
     "This file has two different invitation links. Paste the link from " +
     "your partner's newest message.",
   "damaged-code":
-    "The invitation in this file looks incomplete or changed in transit. " +
-    "Ask your partner to send it again, or paste the invitation from their " +
+    "This file does not hold a whole invitation. If it is the one your " +
+    "partner sent, it may have been cut off or changed in transit: ask " +
+    "your partner to send it again, or paste the invitation from their " +
     "message.",
   "unreadable-code":
     "The invitation in this file could not be read. Ask your partner to " +
@@ -155,8 +156,9 @@ export const INVITATION_PASTE_NOT_READ_TEXT = {
   "cut-off-link": INVITATION_TEXT_REFUSAL_TEXT.cutOffLink,
   "different-links": INVITATION_TEXT_REFUSAL_TEXT.differentLinks,
   "damaged-code":
-    "This invitation looks incomplete or changed in transit. Copy the whole " +
-    "invitation from your partner's message again and paste it, or ask your " +
+    "This is not a whole invitation. If it is the one your partner sent, " +
+    "it may have been cut off or changed in transit: copy the whole " +
+    "invitation from their message again and paste it, or ask your " +
     "partner to send it again.",
   "unreadable-code":
     "This invitation could not be read. Ask your partner to send a new one.",
