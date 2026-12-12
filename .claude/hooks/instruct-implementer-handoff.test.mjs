@@ -123,6 +123,9 @@ describe("instruct-implementer-handoff hook", () => {
     expect(output.additionalContext).toContain("WIP commit");
     expect(output.additionalContext).toContain(`Write a handoff to ${handoff}`);
     expect(output.additionalContext).toContain("`Handoff: <path>`");
+    expect(output.additionalContext).toContain(
+      "its prompt naming the handoff's path",
+    );
 
     env.setContext(300_000);
     for (let i = 0; i < 3; i++) {
@@ -145,6 +148,7 @@ describe("instruct-implementer-handoff hook", () => {
       expect(lines[0], arm).toMatchObject({
         agent_id: agentId,
         arm,
+        continues: null,
         session_id: SESSION,
         cwd: env.checkout,
         model: "claude-opus-5-5",

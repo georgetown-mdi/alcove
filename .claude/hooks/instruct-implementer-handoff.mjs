@@ -23,9 +23,10 @@
 // .claude/commands/start-issue.md, Orchestrating.
 //
 // COST. It runs on every tool call of every agent, so it leaves at once for the
-// main session and every non-implementer, asks git one question for an
-// implementer, and reads only the transcript's tail, only in the handoff arm,
-// and only until the instruction has been given.
+// main session and every non-implementer, asks git one question and reads the
+// agent's marker for an implementer, reads the transcript's head only before
+// the arm is recorded, and reads only the transcript's tail, only in the
+// handoff arm, and only until the instruction has been given.
 //
 // It never blocks: every path exits 0, an unreadable event or transcript, an
 // event naming no `cwd`, and an unexpected error with no output.
@@ -33,13 +34,12 @@
 import { readEvent, eventCwd, NOT_AN_EVENT } from "./lib/event.mjs";
 import {
   agentTranscriptPath,
-  armFor,
+  assignArm,
   claimHandoff,
   handoffGiven,
   handoffPath,
   HANDOFF_TOKENS,
   lastContextTokens,
-  recordAssignment,
   trialAgentId,
   trialDirectory,
 } from "./lib/compactionTrial.mjs";
@@ -53,7 +53,7 @@ function instruction(context, path) {
     "Stop the task here and hand it off:",
     "1. Finish or revert the edit in hand, then commit your work in progress on your branch as one WIP commit. Do not run the pre-report checks first.",
     `2. Write a handoff to ${path}: what is done, and what remains, each with the files and the regions in them, plus any decision or finding the next implementer needs. If writing that path is refused, write it in a \`mktemp -d\` directory and use that path instead.`,
-    `3. End your final report with the line \`Handoff: <path>\` and the WIP commit's sha. The session continues the work in a fresh implementer from the handoff and the committed diff.`,
+    `3. End your final report with the line \`Handoff: <path>\` and the WIP commit's sha. The session continues the work in a fresh implementer from the handoff and the committed diff, its prompt naming the handoff's path.`,
   ].join("\n");
 }
 
@@ -65,9 +65,8 @@ function main() {
   const cwd = eventCwd(event);
   if (cwd === null) process.exit(0);
 
-  const arm = armFor(agentId);
   const trialDir = trialDirectory(cwd);
-  recordAssignment(trialDir, event, arm);
+  const arm = assignArm(trialDir, event);
   if (arm !== "handoff") process.exit(0);
   if (handoffGiven(trialDir, agentId)) process.exit(0);
 

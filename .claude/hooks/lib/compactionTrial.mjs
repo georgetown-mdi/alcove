@@ -7,26 +7,31 @@
 // any of them stays. Deleting the trial deletes both hooks, their tests, their
 // registrations, and this file with its test.
 //
-// ARMS. Each implementer agent gets one arm from a hash of its `agent_id`, so
-// every hook call for that agent agrees without shared state: `as-now`
-// (compaction as configured), `blocked` (no automatic compaction until about
-// 850k tokens of context), or `handoff` (told once, past about 250k, to commit
-// and hand off). The main session (no `agent_id`) and every other agent type
-// are outside the trial.
+// ARMS. Each implementer agent is in one arm: `as-now` (compaction as
+// configured), `blocked` (no automatic compaction until about 850k tokens of
+// context), or `handoff` (told once, past about 250k, to commit and hand off).
+// The arm is a hash of the agent's `agent_id`, except for a continuation: an
+// agent whose prompt names a handoff at compaction-trial/handoffs/<id>.md takes
+// agent <id>'s arm, so a run and its continuation count as one. The first hook
+// call for an agent records its arm, and every later call reads it back. The
+// main session (no `agent_id`) and every other agent type are outside the
+// trial.
 //
-// THE LOG. One JSON line per agent -- agent_id, arm, session_id, time, cwd,
-// model, context_window_size -- appended to scratch/compaction-trial/arms.jsonl
-// in the PRIMARY checkout (gitignored), whichever worktree the agent runs in,
-// so the retro reads one file. A per-agent marker created exclusively beside it
-// keeps the line to one per agent across concurrent hook calls, and holds the
-// same line for the PreCompact hook to read the agent's window from.
+// THE LOG. One JSON line per agent -- agent_id, arm, continues (the
+// predecessor's id, or null), session_id, time, cwd, model,
+// context_window_size -- appended to scratch/compaction-trial/arms.jsonl in the
+// PRIMARY checkout (gitignored), whichever worktree the agent runs in, so the
+// retro reads one file. A per-agent marker created exclusively beside it keeps
+// the line to one per agent across concurrent hook calls, and holds the same
+// line for later hook calls to read the arm and window from.
 //
 // CONTEXT. The agent's transcript is the session's `transcript_path` minus
 // `.jsonl` plus `/subagents/agent-<agent_id>.jsonl` (measured on Claude Code
-// 2.1.345). Its context is the last assistant entry's usage: input, cache-read
-// and cache-creation tokens. That read lags one call, since it excludes the
-// latest tool result. Only the file's tail is read: the PostToolUse hook runs on
-// every tool call of every agent.
+// 2.1.345); its first line is the prompt. Its context is the last assistant
+// entry's usage: input, cache-read, cache-creation and output tokens. That read
+// lags one turn, since it excludes every tool result since that entry. Only the
+// file's tail is read: the PostToolUse hook runs on every tool call of every
+// agent.
 
 import { createHash } from "node:crypto";
 import {
@@ -74,6 +79,9 @@ const HANDOFFS_DIR = "handoffs";
 const KEY_LENGTH_LIMIT = 128;
 const SAFE_AGENT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
+const HEAD_LIMIT_BYTES = 256 * 1024;
+const HANDOFF_REFERENCE =
+  /compaction-trial\/handoffs\/([A-Za-z0-9_-]{1,128})\.md/;
 const TAIL_FIRST_BYTES = 64 * 1024;
 const TAIL_LIMIT_BYTES = 4 * 1024 * 1024;
 const NEWLINE = 0x0a;
@@ -130,11 +138,12 @@ function createOnce(path, text) {
  * later ones write nothing. Failures are swallowed, since no hook in the trial
  * may block on its own bookkeeping.
  */
-export function recordAssignment(trialDir, event, arm) {
+function recordAssignment(trialDir, event, arm, continues) {
   const window = event.context_window?.context_window_size;
   const line = `${JSON.stringify({
     agent_id: event.agent_id,
     arm,
+    continues,
     session_id: typeof event.session_id === "string" ? event.session_id : null,
     time: new Date().toISOString(),
     cwd: typeof event.cwd === "string" ? event.cwd : null,
@@ -149,20 +158,87 @@ export function recordAssignment(trialDir, event, arm) {
   }
 }
 
+function recordedLine(trialDir, agentId) {
+  try {
+    return JSON.parse(readFileSync(markPath(trialDir, agentId, "arm"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function recordedArm(trialDir, agentId) {
+  const arm = recordedLine(trialDir, agentId)?.arm;
+  return ARMS.includes(arm) ? arm : null;
+}
+
 /**
  * The context window the agent's assignment recorded, or null when no line was
  * recorded or it names none.
  */
 export function recordedWindow(trialDir, agentId) {
+  const window = recordedLine(trialDir, agentId)?.context_window_size;
+  return Number.isFinite(window) ? window : null;
+}
+
+function promptText(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((block) => (typeof block?.text === "string" ? block.text : ""))
+    .join("\n");
+}
+
+/**
+ * The agent id whose handoff the first user message in the transcript at
+ * `path` names, reading at most its first 256 KiB; null when it names none, or
+ * the file is unreadable or holds no complete user message in that head.
+ */
+export function continuedAgentId(path) {
+  if (path === null) return null;
+  let fd;
   try {
-    const line = JSON.parse(
-      readFileSync(markPath(trialDir, agentId, "arm"), "utf8"),
-    );
-    const window = line?.context_window_size;
-    return Number.isFinite(window) ? window : null;
+    fd = openSync(path, "r");
   } catch {
     return null;
   }
+  try {
+    const buffer = Buffer.alloc(HEAD_LIMIT_BYTES);
+    const length = readSync(fd, buffer, 0, HEAD_LIMIT_BYTES, 0);
+    for (const line of buffer.toString("utf8", 0, length).split("\n")) {
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (entry?.type !== "user") continue;
+      const match = HANDOFF_REFERENCE.exec(promptText(entry.message?.content));
+      return match === null ? null : match[1];
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * The agent's arm: the one its assignment recorded, else -- logging the
+ * assignment -- its predecessor's when its prompt names a handoff, else the
+ * hash of its id.
+ */
+export function assignArm(trialDir, event) {
+  const agentId = event.agent_id;
+  const recorded = recordedArm(trialDir, agentId);
+  if (recorded !== null) return recorded;
+  const continues = continuedAgentId(agentTranscriptPath(event));
+  const arm =
+    continues === null
+      ? armFor(agentId)
+      : (recordedArm(trialDir, continues) ?? armFor(continues));
+  recordAssignment(trialDir, event, arm, continues);
+  return recordedArm(trialDir, agentId) ?? arm;
 }
 
 /**
@@ -208,7 +284,8 @@ function usageTokens(line) {
   const total =
     count(usage.input_tokens) +
     count(usage.cache_read_input_tokens) +
-    count(usage.cache_creation_input_tokens);
+    count(usage.cache_creation_input_tokens) +
+    count(usage.output_tokens);
   // A synthetic assistant entry, such as an API error, reports all zeros.
   return total > 0 ? total : null;
 }

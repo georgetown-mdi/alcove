@@ -1,4 +1,11 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,6 +14,8 @@ import {
   agentTranscriptPath,
   armFor,
   ARMS,
+  assignArm,
+  continuedAgentId,
   lastContextTokens,
   trialAgentId,
 } from "./compactionTrial.mjs";
@@ -23,7 +32,7 @@ function makeDir() {
   return dir;
 }
 
-const assistant = (input, cacheRead, cacheCreation) =>
+const assistant = (input, cacheRead, cacheCreation, output = 0) =>
   JSON.stringify({
     type: "assistant",
     message: {
@@ -33,7 +42,7 @@ const assistant = (input, cacheRead, cacheCreation) =>
         input_tokens: input,
         cache_read_input_tokens: cacheRead,
         cache_creation_input_tokens: cacheCreation,
-        output_tokens: 900,
+        output_tokens: output,
       },
     },
   });
@@ -125,6 +134,11 @@ describe("lastContextTokens", () => {
     expect(lastContextTokens(path)).toBe(205_003);
   });
 
+  it("counts the last entry's output tokens, which the next call sends", () => {
+    const path = writeTranscript([assistant(3, 200_000, 5_000, 12_000)]);
+    expect(lastContextTokens(path)).toBe(217_003);
+  });
+
   it("reads back past a tool result longer than the first tail window", () => {
     const path = writeTranscript([
       assistant(2, 300_000, 0),
@@ -155,5 +169,143 @@ describe("lastContextTokens", () => {
         writeTranscript([assistant(1, 1, 1), toolResult(5 * 1024 * 1024)]),
       ),
     ).toBeNull();
+  });
+});
+
+const SESSION = "8f2b1c66-0000-4000-8000-0123456789ab";
+
+function agentIdInArm(arm, skip = 0) {
+  for (let i = 0, found = 0; ; i++) {
+    const id = `a${i.toString(16).padStart(16, "0")}`;
+    if (armFor(id) === arm && found++ === skip) return id;
+  }
+}
+
+const userPrompt = (content) =>
+  JSON.stringify({
+    parentUuid: null,
+    isSidechain: true,
+    type: "user",
+    message: { role: "user", content },
+  });
+
+// A trial directory and a session transcript with its agents' transcripts
+// beside it, laid out as the harness does.
+function trialSetup() {
+  const projects = makeDir();
+  const transcript = join(projects, `${SESSION}.jsonl`);
+  writeFileSync(transcript, "");
+  const subagents = join(projects, SESSION, "subagents");
+  mkdirSync(subagents, { recursive: true });
+  const trialDir = join(makeDir(), "scratch", "compaction-trial");
+  return {
+    trialDir,
+    event: (agentId) => ({
+      session_id: SESSION,
+      transcript_path: transcript,
+      agent_id: agentId,
+      agent_type: "implementer",
+      context_window: { context_window_size: 1_000_000 },
+    }),
+    writePrompt: (agentId, lines) =>
+      writeFileSync(
+        join(subagents, `agent-${agentId}.jsonl`),
+        `${lines.join("\n")}\n`,
+      ),
+    log: () =>
+      readFileSync(join(trialDir, "arms.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line)),
+  };
+}
+
+const handoffPrompt = (agentId) =>
+  `Continue the branch from the handoff at /workspace/scratch/compaction-trial/handoffs/${agentId}.md and the committed diff.`;
+
+describe("continuedAgentId", () => {
+  it("names the agent whose handoff the prompt names, in text or blocks", () => {
+    const id = "a0e67501e246f8e96";
+    expect(
+      continuedAgentId(writeTranscript([userPrompt(handoffPrompt(id))])),
+    ).toBe(id);
+    expect(
+      continuedAgentId(
+        writeTranscript([
+          userPrompt([{ type: "text", text: handoffPrompt(id) }]),
+        ]),
+      ),
+    ).toBe(id);
+  });
+
+  it("reads only the first user message", () => {
+    const path = writeTranscript([
+      userPrompt("Fix the review findings."),
+      assistant(3, 20_000, 0),
+      userPrompt(handoffPrompt("a0e67501e246f8e96")),
+    ]);
+    expect(continuedAgentId(path)).toBeNull();
+  });
+
+  it("names nothing for a missing file or a prompt past the head", () => {
+    expect(continuedAgentId(null)).toBeNull();
+    expect(continuedAgentId(join(makeDir(), "none.jsonl"))).toBeNull();
+    const long = `${"x".repeat(300 * 1024)} ${handoffPrompt("a1")}`;
+    expect(continuedAgentId(writeTranscript([userPrompt(long)]))).toBeNull();
+  });
+});
+
+describe("assignArm", () => {
+  it("gives a continuation its predecessor's recorded arm and logs the link", () => {
+    const env = trialSetup();
+    const predecessor = agentIdInArm("handoff");
+    env.writePrompt(predecessor, [userPrompt("Implement the item.")]);
+    expect(assignArm(env.trialDir, env.event(predecessor))).toBe("handoff");
+
+    const continuation = agentIdInArm("as-now");
+    env.writePrompt(continuation, [userPrompt(handoffPrompt(predecessor))]);
+    for (let i = 0; i < 3; i++) {
+      expect(assignArm(env.trialDir, env.event(continuation))).toBe("handoff");
+    }
+
+    const lines = env.log();
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({
+      agent_id: predecessor,
+      arm: "handoff",
+      continues: null,
+    });
+    expect(lines[1]).toMatchObject({
+      agent_id: continuation,
+      arm: "handoff",
+      continues: predecessor,
+      context_window_size: 1_000_000,
+    });
+  });
+
+  it("gives a continuation of an unrecorded predecessor that id's hashed arm", () => {
+    const env = trialSetup();
+    const predecessor = agentIdInArm("blocked");
+    const continuation = agentIdInArm("as-now");
+    env.writePrompt(continuation, [userPrompt(handoffPrompt(predecessor))]);
+    expect(assignArm(env.trialDir, env.event(continuation))).toBe("blocked");
+    expect(env.log()[0]).toMatchObject({ continues: predecessor });
+  });
+
+  it("keeps the hashed arm for a prompt naming no handoff", () => {
+    const env = trialSetup();
+    const agentId = agentIdInArm("blocked", 1);
+    env.writePrompt(agentId, [userPrompt("Implement the item.")]);
+    expect(assignArm(env.trialDir, env.event(agentId))).toBe("blocked");
+    expect(env.log()).toEqual([
+      expect.objectContaining({ agent_id: agentId, continues: null }),
+    ]);
+  });
+
+  it("falls back to the hashed arm when the transcript cannot be read", () => {
+    const env = trialSetup();
+    const agentId = agentIdInArm("handoff", 1);
+    expect(assignArm(env.trialDir, env.event(agentId))).toBe("handoff");
+    expect(env.log()[0]).toMatchObject({ agent_id: agentId, continues: null });
   });
 });

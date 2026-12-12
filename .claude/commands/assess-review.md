@@ -268,6 +268,8 @@ there is the one the brief describes.
   `CONTRIBUTING.md`, Commit Messages (no markdown, no top-level lists, no
   self-attribution). The integration tiers are left to CI, which reruns when
   the session pushes the fix. Report what the spawn ran and what it reported.
+- A fix implementer's report that names a handoff is continued the same way:
+  `.claude/commands/start-issue.md`, Orchestrating.
 
 Then record what you decided. The round's row in
 `PRIMARY/scratch/review-rounds/<key>.jsonl` contains a `dispositions` entry per

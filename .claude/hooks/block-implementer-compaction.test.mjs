@@ -176,6 +176,7 @@ describe("block-implementer-compaction hook", () => {
       expect(lines[0]).toMatchObject({
         agent_id: agentId,
         arm,
+        continues: null,
         session_id: SESSION,
         cwd: env.checkout,
       });

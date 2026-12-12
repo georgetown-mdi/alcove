@@ -18,11 +18,13 @@
 // fires for a subagent's compaction with `agent_id` and `agent_type` in its
 // input, exit 2 blocks it, and its stderr never reaches the agent.
 //
-// WHY THE RELEASE POINT IS SAFE. The arm relies on a 1M-token window above the
-// project's `autoCompactWindow`, and a held compaction past the model's own
-// limit fails the agent. The usage read lags one tool result, and one result
-// adds tens of thousands of tokens, so 850k leaves room below 1M. An agent
-// whose recorded window is under 1M, or not recorded, is not held.
+// THE RELEASE POINT. The arm relies on a 1M-token window above the project's
+// `autoCompactWindow`, and a held compaction past the model's own limit fails
+// the agent. 850k is the trial item's figure, not a measured margin. The usage
+// read lags one turn, not one tool result: every result of a turn's parallel
+// tool calls is uncounted until the next assistant usage. The compaction call
+// itself also needs room below the model's limit. An agent whose recorded
+// window is under 1M, or not recorded, is not held.
 //
 // FAILS OPEN. The main session (no `agent_id`), any other agent type, a
 // manual compaction, an event naming no `cwd`, an unreadable event or
@@ -31,11 +33,10 @@
 import { readEvent, eventCwd, NOT_AN_EVENT } from "./lib/event.mjs";
 import {
   agentTranscriptPath,
-  armFor,
+  assignArm,
   BLOCK_MIN_WINDOW_TOKENS,
   BLOCK_RELEASE_TOKENS,
   lastContextTokens,
-  recordAssignment,
   recordedWindow,
   trialAgentId,
   trialDirectory,
@@ -53,9 +54,8 @@ function main() {
   const cwd = eventCwd(event);
   if (cwd === null) process.exit(0);
 
-  const arm = armFor(agentId);
   const trialDir = trialDirectory(cwd);
-  recordAssignment(trialDir, event, arm);
+  const arm = assignArm(trialDir, event);
   if (arm !== "blocked") process.exit(0);
 
   const window = recordedWindow(trialDir, agentId);
