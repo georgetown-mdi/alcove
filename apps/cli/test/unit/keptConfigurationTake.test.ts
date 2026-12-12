@@ -1,0 +1,295 @@
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { deriveHistoryVerifier, UsageError } from "@alcove/core";
+import type { ConnectionConfig } from "@alcove/core";
+
+import { fileKeyStore } from "../../src/keyStore";
+import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
+import {
+  invitationRelayChange,
+  keptSettingDifferences,
+  takenKeyContents,
+  takenSecretExpires,
+  writeKeptConfigurationTake,
+  type KeptConfigurationTake,
+} from "../../src/keptConfigurationTake";
+import { generateSharedSecret } from "../../src/onlineBootstrap";
+
+const DAY = 86_400_000;
+const NOW = Date.parse("2027-01-01T00:00:00.000Z");
+
+describe("takenSecretExpires", () => {
+  test("is the earlier of the invitation's expiry and the token_max_age_days bound", () => {
+    const soon = new Date(NOW + 3_600_000).toISOString();
+    const late = new Date(NOW + 30 * DAY).toISOString();
+    expect(takenSecretExpires(soon, 7, NOW)).toBe(soon);
+    expect(takenSecretExpires(late, 7, NOW)).toBe(
+      new Date(NOW + 7 * DAY).toISOString(),
+    );
+  });
+
+  test("is whichever one is set, and none where neither is", () => {
+    const soon = new Date(NOW + 3_600_000).toISOString();
+    expect(takenSecretExpires(soon, undefined, NOW)).toBe(soon);
+    expect(takenSecretExpires(undefined, 2, NOW)).toBe(
+      new Date(NOW + 2 * DAY).toISOString(),
+    );
+    expect(takenSecretExpires(undefined, undefined, NOW)).toBeUndefined();
+  });
+
+  test("refuses a bound outside the representable range as a usage error", () => {
+    expect(() => takenSecretExpires(undefined, 1e12, NOW)).toThrow(UsageError);
+  });
+});
+
+describe("takenKeyContents", () => {
+  test("keeps the new secret and expiry, adds the retired secret's verifier first, and drops the rest", async () => {
+    const retired = generateSharedSecret();
+    const older = await deriveHistoryVerifier(generateSharedSecret());
+    const taken = generateSharedSecret();
+    const expires = new Date(NOW + DAY).toISOString();
+    const retiredExpires = new Date(NOW + 2 * DAY).toISOString();
+    const next = await takenKeyContents({
+      current: {
+        sharedSecret: retired,
+        expires: retiredExpires,
+        previousSharedSecret: generateSharedSecret(),
+        rotationInFlightSince: new Date(NOW).toISOString(),
+        relayRegistrationPendingSince: new Date(NOW).toISOString(),
+        rotationHistory: [{ verifier: older }],
+      },
+      sharedSecret: taken,
+      expires,
+      now: NOW,
+    });
+    expect(next).toEqual({
+      sharedSecret: taken,
+      expires,
+      rotationHistory: [
+        {
+          verifier: await deriveHistoryVerifier(retired),
+          expires: retiredExpires,
+        },
+        { verifier: older },
+      ],
+    });
+  });
+
+  test("prunes a retired secret whose expiry has passed", async () => {
+    const next = await takenKeyContents({
+      current: {
+        sharedSecret: generateSharedSecret(),
+        expires: new Date(NOW - DAY).toISOString(),
+      },
+      sharedSecret: generateSharedSecret(),
+      expires: undefined,
+      now: NOW,
+    });
+    expect(next.rotationHistory).toBeUndefined();
+    expect(next.expires).toBeUndefined();
+  });
+});
+
+describe("keptSettingDifferences", () => {
+  const sftp: ConnectionConfig = {
+    channel: "sftp",
+    server: { host: "SFTP.example.org", path: "/drop" },
+    sftpRelay: "wss://relay.example.org/sftp",
+  };
+
+  test("names nothing where the invitation names the same server, port, folder and relay", () => {
+    expect(
+      keptSettingDifferences(sftp, {
+        channel: "sftp",
+        host: "sftp.example.org",
+        port: 22,
+        path: "/drop",
+        relayUrl: "wss://relay.example.org/sftp",
+      }),
+    ).toEqual([]);
+    expect(keptSettingDifferences(sftp, undefined)).toEqual([]);
+  });
+
+  test("names a different port, folder pair and relay, keeping the configuration's own text", () => {
+    expect(
+      keptSettingDifferences(sftp, {
+        channel: "sftp",
+        host: "sftp.example.org",
+        port: 2222,
+        inboundPath: "/in",
+        outboundPath: "/out",
+        relayUrl: "wss://other.example.org/sftp",
+      }).map(({ setting, kept }) => [setting, kept]),
+    ).toEqual([
+      ["sftpServer", "SFTP.example.org"],
+      ["folder", "/drop"],
+      ["sftpRelay", "wss://relay.example.org/sftp"],
+    ]);
+  });
+
+  test("names a different coordination server on a webrtc connection", () => {
+    const webrtc: ConnectionConfig = {
+      channel: "webrtc",
+      server: { host: "peer.example.org", path: "/psi" },
+    };
+    expect(
+      keptSettingDifferences(webrtc, {
+        channel: "webrtc",
+        host: "peer.example.org",
+        path: "/psi",
+      }),
+    ).toEqual([]);
+    expect(
+      keptSettingDifferences(webrtc, {
+        channel: "webrtc",
+        host: "other.example.org",
+        path: "/psi",
+      }),
+    ).toEqual([
+      {
+        setting: "coordinationServer",
+        invitation: "other.example.org/psi",
+        kept: "peer.example.org/psi",
+      },
+    ]);
+  });
+
+  test("compares no folder of a shared-folder connection", () => {
+    expect(
+      keptSettingDifferences(
+        { channel: "filedrop", path: "/mnt/share" },
+        { channel: "filedrop", path: "exchange" },
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("invitationRelayChange", () => {
+  const relay = { turn: ["turn:relay.example.org:3478"] };
+
+  test("is set or removed only on a webrtc connection whose relay changes", () => {
+    const webrtc: ConnectionConfig = {
+      channel: "webrtc",
+      server: { host: "peer.example.org" },
+    };
+    expect(invitationRelayChange(webrtc, relay)).toBe("set");
+    expect(invitationRelayChange(webrtc, undefined)).toBeUndefined();
+    expect(
+      invitationRelayChange({ ...webrtc, invitationRelay: relay }, relay),
+    ).toBeUndefined();
+    expect(
+      invitationRelayChange({ ...webrtc, invitationRelay: relay }, undefined),
+    ).toBe("removed");
+    expect(
+      invitationRelayChange(
+        { channel: "sftp", server: { host: "sftp.example.org" } },
+        relay,
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("writeKeptConfigurationTake", () => {
+  let dir: string;
+  let configPath: string;
+  let keyPath: string;
+  const CONFIG = "linkage_terms: {}\n";
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-kept-take-"));
+    configPath = path.join(dir, "alcove.yaml");
+    keyPath = path.join(dir, ".alcove.key");
+    fs.writeFileSync(configPath, CONFIG);
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  function takeOver(current: string): KeptConfigurationTake {
+    const store = fileKeyStore(keyPath);
+    return {
+      kept: { store, current: { sharedSecret: current } },
+      next: { sharedSecret: generateSharedSecret() },
+      keptSettings: [],
+    };
+  }
+
+  test("writes the records, then the key", async () => {
+    const current = generateSharedSecret();
+    saveKeyFile(keyPath, { sharedSecret: current });
+    const take = takeOver(current);
+    await writeKeptConfigurationTake({
+      configPath,
+      take,
+      writeRecords: () => fs.writeFileSync(configPath, "changed\n"),
+      saveKey: (store, next) => store.save(next),
+      onRestoreFailure: () => {},
+    });
+    expect(fs.readFileSync(configPath, "utf8")).toBe("changed\n");
+    expect(loadKeyFile(keyPath)?.sharedSecret).toBe(take.next.sharedSecret);
+  });
+
+  test("refuses a key whose secret changed since it was read, writing nothing", async () => {
+    const take = takeOver(generateSharedSecret());
+    const since = generateSharedSecret();
+    saveKeyFile(keyPath, { sharedSecret: since });
+    const writeRecords = vi.fn();
+    const saveKey = vi.fn();
+    await expect(
+      writeKeptConfigurationTake({
+        configPath,
+        take,
+        writeRecords,
+        saveKey,
+        onRestoreFailure: () => {},
+      }),
+    ).rejects.toThrow("changed after this acceptance read it");
+    expect(writeRecords).not.toHaveBeenCalled();
+    expect(saveKey).not.toHaveBeenCalled();
+    expect(fs.readFileSync(configPath, "utf8")).toBe(CONFIG);
+    expect(loadKeyFile(keyPath)?.sharedSecret).toBe(since);
+  });
+
+  test("writes the configuration back as it was where the key write fails", async () => {
+    const current = generateSharedSecret();
+    saveKeyFile(keyPath, { sharedSecret: current });
+    const failure = new Error("key write failed");
+    await expect(
+      writeKeptConfigurationTake({
+        configPath,
+        take: takeOver(current),
+        writeRecords: () => fs.writeFileSync(configPath, "changed\n"),
+        saveKey: () => Promise.reject(failure),
+        onRestoreFailure: () => {},
+      }),
+    ).rejects.toBe(failure);
+    expect(fs.readFileSync(configPath, "utf8")).toBe(CONFIG);
+    expect(loadKeyFile(keyPath)?.sharedSecret).toBe(current);
+  });
+
+  test("reports a write back that fails, then raises the first error", async () => {
+    const current = generateSharedSecret();
+    saveKeyFile(keyPath, { sharedSecret: current });
+    const failure = new Error("key write failed");
+    const onRestoreFailure = vi.fn();
+    await expect(
+      writeKeptConfigurationTake({
+        configPath,
+        take: takeOver(current),
+        // The records leave a directory where the file was, which the write
+        // back cannot replace.
+        writeRecords: () => {
+          fs.rmSync(configPath);
+          fs.mkdirSync(configPath);
+        },
+        saveKey: () => Promise.reject(failure),
+        onRestoreFailure,
+      }),
+    ).rejects.toBe(failure);
+    expect(onRestoreFailure).toHaveBeenCalledTimes(1);
+  });
+});

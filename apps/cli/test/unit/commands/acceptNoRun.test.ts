@@ -663,7 +663,7 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
     expect(vault.requests).toEqual([]);
   });
 
-  test("stops for --no-run without contacting the store, keeping the key file check", async () => {
+  test("--no-run reads the store without writing to it, keeping the key file check", async () => {
     const input = writeInput();
     const options = await keptConfiguration(true, input);
     const vault = fakeVault();
@@ -676,7 +676,10 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
         options,
       }),
     ).rejects.toThrow(/refusing to overwrite/);
-    expect(vault.requests).toEqual([]);
+    expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /v1/auth/kubernetes/login",
+      "GET /v1/secret/data/alcove/agency-b",
+    ]);
   });
 
   test("runs by opening the store, whatever key file sits at the path", async () => {

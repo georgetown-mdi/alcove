@@ -680,6 +680,17 @@ A limit: the used-before check reads the history as stored, and a write prunes a
 A taken invitation's entry holds the bound the record held for its secret, the earlier of the invitation's `expires` and the `tokenMaxAgeDays` stamp.
 So an invitation whose own lifetime outlasts the exchange's `tokenMaxAgeDays` is recognized as used only until that entry's bound, and taking it again after that replaces the working secret with one the partner no longer holds; the next run fails, and the recovery is another re-invite.
 
+**The command line's take.** `alcove accept` takes an invitation into a kept configuration and the key stored beside it, the key file or the secret its `key_store` names, by the rules of the partner's take above (`apps/cli/src/keptConfigurationTake.ts`, [Taking a new invitation into a kept configuration](../CLI.md#taking-a-new-invitation-into-a-kept-configuration)).
+It refuses, writing nothing, the secret the key holds, a secret whose `deriveHistoryVerifier` value the key's `rotationHistory` holds, an invitation whose `inviterRetainsFiles` is true, and an endpoint on a channel other than the configuration's.
+It also refuses linkage terms that the configuration's reconcile or `compareTerms`, with the configuration's `expectedPartnerDeduplicate`, finds different.
+It writes the invitation's `sharedSecret`, an `expires` that is the earlier of the invitation's and the configuration's `token_max_age_days` stamp, and a `rotationHistory` with the retired secret's verifier added; the previous secret, the rotation-in-flight marker, and the pending relay registration are not kept.
+A server, folder, SFTP relay, or coordination server the invitation names differently is named on the confirmation, and the configuration keeps its own.
+It differs from the web take in these ways:
+
+- The partner signing pin follows the command line's acceptance rule: an invitation stating a fingerprint writes it as `signing.partner_fingerprint`, and the confirmation names both where it replaces a different one; an invitation stating none leaves the pin as it is.
+- The confirmation also names the configuration records every command-line acceptance of a kept configuration refreshes, `expected_partner_deduplicate` and `connection.invitation_relay`, and the take writes them.
+- The configuration and the key are two files. The records are written first and the key last, once a read of the key finds the secret the acceptance read; where the key write fails, the configuration is written back as it was read. A key file's read is not a lock, so a run that replaces the key between that read and the write is overwritten; a Vault secret's write is a check-and-set against the version the acceptance read.
+
 #### Role: a local `side` field, not the document
 
 The record's local `side` field (`"inviter"` \| `"acceptor"`) dispatches a

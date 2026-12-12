@@ -2629,12 +2629,9 @@ describe("reconciling a pre-existing config", () => {
     expect(notice).not.toContain(ZWJ);
   });
 
-  test("validateAccept: a matching config is reconciled but a pre-existing key file still hard-aborts", async () => {
-    // The reconcile path makes a pre-existing CONFIG reusable, but a
-    // pre-existing KEY file must still abort -- a stale authentication token must
-    // never be silently reused. The config here matches the invitation (so on its
-    // own it would be reused), proving the key gate fires independently of, and
-    // ahead of, config reconciliation.
+  test("validateAccept: a matching config with an unreadable key file beside it is refused, naming the key file", async () => {
+    // A kept configuration's key is taken into only where it can be read: a
+    // key file that does not parse is refused before the terms are compared.
     const options = testOptions();
     writeExistingConfig(options.configFile);
     fs.writeFileSync(options.keyFile, "stale-key-file");
@@ -2647,10 +2644,8 @@ describe("reconciling a pre-existing config", () => {
           log: silentLog,
         });
       await expect(run()).rejects.toBeInstanceOf(UsageError);
-      // The abort is the key-file overwrite refusal naming the key path, not a
-      // terms diff (which would name a linkage field and the config path).
-      await expect(run()).rejects.toThrow(/refusing to overwrite/);
-      await expect(run()).rejects.toThrow(options.keyFile);
+      await expect(run()).rejects.toThrow(`key file at ${options.keyFile}`);
+      expect(fs.readFileSync(options.keyFile, "utf8")).toBe("stale-key-file");
     } finally {
       fs.rmSync(options.configFile, { force: true });
       fs.rmSync(options.keyFile, { force: true });
@@ -7237,9 +7232,9 @@ describe("an online acceptance over a kept configuration naming a key_store", ()
     ]);
   });
 
-  test("validateAccept: an offline acceptance does not open the store", async () => {
+  test("validateAccept: an offline acceptance reads the store to find a key to take into, and writes nothing to it", async () => {
     const vault = fakeVault();
-    await acceptOverKeptConfig({
+    const { ready } = await acceptOverKeptConfig({
       terms: sampleTerms("Acceptor Org"),
       identity: undefined,
       loggerName: "accept-kept-key-store-offline",
@@ -7248,6 +7243,15 @@ describe("an online acceptance over a kept configuration naming a key_store", ()
         fs.rmSync(files.keyFile);
       },
     });
-    expect(vault.requests).toEqual([]);
+    expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /v1/auth/kubernetes/login",
+      "GET /v1/secret/data/alcove/agency-b",
+    ]);
+    expect(vault.stored()).toBeUndefined();
+    // An empty store holds nothing to take into, so the acceptance writes
+    // the key file in its place.
+    expect(ready.mode === "offline" && ready.keptConfigurationTake).toBe(
+      undefined,
+    );
   });
 });
