@@ -58,7 +58,7 @@ The CLI and the console report an invitation read from a link that the decode re
 **Limits**:
 - Nothing searches for the invitation's end: text after a link on the same line, or on the next line with no blank line between them, is read as part of the invitation, and the checksum then refuses it.
 - A link with anything between `/accept` and `#`, such as a query, is not found.
-- Whitespace inside the link's origin (a line break, a tab or a space), or a second `http://` or `https://` before `/accept#`, defeats the demo-site check, so such a link to the demo site is not refused as one.
+- A demo-site link whose origin does not parse as a URL with the demo site's host is not refused: for example whitespace inside the origin (a line break, a tab or a space), a second `http://` or `https://` before `/accept#`, no scheme, or a non-web scheme with text directly before it.
 
 **Held by**: `packages/core/test/config/invitationText.test.ts`; `apps/web/test/unit/exchange/invitationMessage.test.ts` ("the link stands alone on its line with a blank line after it, so a reader finds where it ends", "the whole message reads as the link it holds, pasted on the start page or in a console file"); `apps/cli/test/unit/invitationText.test.ts` ("the web app's whole message reads, as an argument and as an @-file").
 

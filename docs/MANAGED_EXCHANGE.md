@@ -1413,6 +1413,8 @@ server, folder, or relay. An invitation with different terms or another
 channel is a new exchange, and the page offers to accept it as one.
 An invitation whose inviter keeps the exchange files is refused with no link
 to accept it, since this browser does not run such an exchange.
+On the production and staging sites, an invitation pasted as a link made on
+the demo site is refused, as the start page refuses one; its code alone is taken.
 An invitation the exchange already uses changes nothing. One it used before,
 including the invitation the exchange was saved from, is refused: ask the
 partner for a fresh one. Where the exchange's maximum secret age is shorter

@@ -68,7 +68,8 @@ interface PartnerReinviteDriverDeps {
  * build that refuses one. */
 export const PARTNER_REINVITE_DEMO_SITE_LINK =
   "This link opens an invitation on the demo site, so this exchange did " +
-  "not take it. Open the link itself in your browser to accept it there.";
+  "not take it. To take it here, paste only its code, the part of the " +
+  "link after #.";
 
 const defaultDeps: PartnerReinviteDriverDeps = {
   withLock: withManagedExchangeLock,

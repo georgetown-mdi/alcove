@@ -15,7 +15,7 @@ const DEMO_SITE_URL = new URL(DEMO_SITE_ORIGIN);
  * Whether `linkOrigin`, the text before an invitation link's `/accept#` as
  * core's `readInvitationText` reads it, is a url with the host of
  * {@link DEMO_SITE_ORIGIN} under any scheme (`https:`, `http:`, or a non-web
- * one such as `alcove:`) and any port, the host compared case-insensitively
+ * one) and any port, the host compared case-insensitively
  * with one trailing dot removed. Undefined, for a bare code, is not.
  */
 export function isDemoSiteLinkOrigin(linkOrigin: string | undefined): boolean {
