@@ -98,7 +98,7 @@ Choose **Create the invitation**.
 Screen: Your invitation is ready - Share this invitation
 
 Under **Invitation as text**, choose **Show full invitation**, then **Copy**. Send it to your partner over a channel you trust, such as secure email.
-Send the text. A link on this screen that starts `http://127.0.0.1` opens only on your computer.
+Send the text, or choose **Download invitation.txt** and send that file. A link on this screen that starts `http://127.0.0.1` opens only on your computer.
 
 | Your partner uses | Send them |
 | --- | --- |

@@ -4,6 +4,7 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/core";
 
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
 import { ManagedTermsUpdateNotAppliedError } from "@psi/managed/managedTermsUpdate";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
@@ -60,6 +61,32 @@ export const TERMS_UPDATE_COPY_HINT =
   "Send all of it to your partner, unchanged. If a run between you goes " +
   "ahead before they apply it, make a new one.";
 
+/** The label of the row that gives a made update as a file. */
+export const TERMS_UPDATE_FILE_LABEL = "Terms update as a file";
+
+/** The action that saves a made update as a file. */
+export const DOWNLOAD_TERMS_UPDATE_FILE_LABEL = "Download terms update file";
+
+/** The line beside {@link DOWNLOAD_TERMS_UPDATE_FILE_LABEL}. */
+export const TERMS_UPDATE_FILE_NOTE =
+  "The same update in a file, which your partner opens here or gives to " +
+  "alcove apply.";
+
+/**
+ * The name of a terms update file made at `at`, the name `alcove update`
+ * saves its file under: `terms-update-` and the UTC time, to the second.
+ */
+export function termsUpdateFileName(at: Date): string {
+  const compactUtc = at.toISOString().slice(0, 19).replace(/[-:]/g, "");
+  return `terms-update-${compactUtc}Z.txt`;
+}
+
+/** The text of a terms update file holding `update`: the update and a line
+ * break, as `alcove update` writes it. */
+export function termsUpdateFileContent(update: string): string {
+  return `${update}\n`;
+}
+
 export const TERMS_UPDATE_NOT_MADE_TEXT =
   "The terms update could not be made. Reload the page and try again.";
 
@@ -77,8 +104,48 @@ export const TERMS_UPDATE_WITHHELD_TEXT = {
 export const APPLY_TERMS_UPDATE_LABEL = "Apply a terms update";
 
 export const APPLY_TERMS_UPDATE_TEXT =
-  "Paste a terms update from your partner. You see the change before " +
-  "anything is saved.";
+  "Paste a terms update from your partner, or open the file they sent. You " +
+  "see the change before anything is saved.";
+
+/** The action that opens a terms update file the partner sent. */
+export const OPEN_TERMS_UPDATE_FILE_LABEL = "Open a terms update file";
+
+/** What a read of a terms update file found other than its text. */
+export type TermsUpdateFileRead =
+  | { kind: "text"; contents: string }
+  | { kind: "file-too-large" | "file-unreadable" };
+
+/** Why a chosen file was not taken as a terms update, by the reason
+ * {@link readTermsUpdateFile} gives. */
+export const TERMS_UPDATE_FILE_REFUSAL_TEXT = {
+  "file-too-large":
+    "This file is too large to be a terms update. Nothing was changed. " +
+    "Choose the file your partner sent, or paste the update.",
+  "file-unreadable":
+    "Could not read that file. Nothing was changed. Choose it again, or " +
+    "paste the update.",
+} as const satisfies Record<
+  Exclude<TermsUpdateFileRead["kind"], "text">,
+  string
+>;
+
+/**
+ * Read `file`, a terms update file the user chose, under
+ * {@link MAX_TERMS_UPDATE_TEXT_LENGTH} bytes, the bound a pasted update is
+ * taken under: `file-too-large` past it, and `file-unreadable` where the
+ * browser cannot read it. The text is checked as a paste of it is.
+ */
+export async function readTermsUpdateFile(
+  file: Blob,
+): Promise<TermsUpdateFileRead> {
+  if (file.size > MAX_TERMS_UPDATE_TEXT_LENGTH)
+    return { kind: "file-too-large" };
+  try {
+    return { kind: "text", contents: await file.text() };
+  } catch {
+    return { kind: "file-unreadable" };
+  }
+}
 
 export const TERMS_UPDATE_INPUT_LABEL = "Terms update from your partner";
 

@@ -478,11 +478,9 @@ export function InviterExchangeSection({
                 value={minted.encoded}
               />
             )}
-            {!isConsoleBuild() && (
-              <InvitationFileDownload
-                invitation={shareLink ? minted.deepLink : minted.encoded}
-              />
-            )}
+            <InvitationFileDownload
+              invitation={shareLink ? minted.deepLink : minted.encoded}
+            />
             {webAppPartner && (
               <p className={styles.small}>
                 {shareLink

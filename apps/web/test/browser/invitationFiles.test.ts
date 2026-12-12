@@ -15,11 +15,13 @@ import {
   INVITATION_FILE_DOWNLOAD_LABEL,
   INVITATION_FILE_NAME,
   INVITATION_FILE_NOT_READ_TEXT,
+  INVITATION_FILE_SECRET_NOTE,
 } from "@exchange/invitationFile";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
 import { Lobby } from "@exchange/Lobby";
+import { ReinvitePanel } from "@recurring/ManagedRunRecovery";
 import { deepLinkFor } from "@psi/invitation";
 import { initialRun } from "@exchange/exchangeRun";
 
@@ -29,6 +31,8 @@ import { captureDownloads } from "./captureDownloads";
 import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { InvitationToken } from "@alcove/core";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 
 // An invitation given and taken as a file: the share screen saves it as
 // invitation.txt, and the start page opens one -- chosen in the browser on a
@@ -317,11 +321,25 @@ describe("the share screen's invitation file", () => {
   test.each([
     [
       "the link, where the screen offers one",
+      false,
       true,
       "https://psi.data-bridge.org/accept#TOKEN\n",
     ],
-    ["the text, where it offers no link", false, "TOKEN\n"],
-  ])("saves %s on one line", async (_case, shareLink, expected) => {
+    ["the text, where it offers no link", false, false, "TOKEN\n"],
+    [
+      "the link on the console, where the screen offers one",
+      true,
+      true,
+      "https://psi.data-bridge.org/accept#TOKEN\n",
+    ],
+    [
+      "the text on the console, where it offers no link",
+      true,
+      false,
+      "TOKEN\n",
+    ],
+  ])("saves %s on one line", async (_case, onConsole, shareLink, expected) => {
+    build.console = onConsole;
     renderShareScreen(shareLink);
     const downloads = captureDownloads();
     try {
@@ -332,6 +350,48 @@ describe("the share screen's invitation file", () => {
       await downloads.settled();
       expect(downloads.captured).toEqual([
         { fileName: INVITATION_FILE_NAME, text: expected },
+      ]);
+    } finally {
+      downloads.restore();
+    }
+  });
+});
+
+describe("the re-invite panel's invitation file", () => {
+  test("saves the fresh invitation's link on one line", async () => {
+    const record = {
+      label: "Riverbend quarterly",
+      exchangeFile: { connection: { channel: "webrtc" } },
+    } as unknown as ManagedExchangeRecord;
+    const reinvite = {
+      encoded: "TOKEN",
+      deepLink: "https://psi.data-bridge.org/accept#TOKEN",
+      tokenExpires: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    } as unknown as ManagedReinvite;
+    app.render(
+      createElement(ReinvitePanel, {
+        record,
+        reinvite,
+        panelRef: () => {},
+      }),
+    );
+    const downloads = captureDownloads();
+    try {
+      await expect
+        .element(
+          page.getByRole("button", { name: INVITATION_FILE_DOWNLOAD_LABEL }),
+        )
+        .toHaveAccessibleDescription(INVITATION_FILE_SECRET_NOTE);
+      await page
+        .getByRole("button", { name: INVITATION_FILE_DOWNLOAD_LABEL })
+        .click();
+      await vi.waitFor(() => expect(downloads.captured).toHaveLength(1));
+      await downloads.settled();
+      expect(downloads.captured).toEqual([
+        {
+          fileName: INVITATION_FILE_NAME,
+          text: "https://psi.data-bridge.org/accept#TOKEN\n",
+        },
       ]);
     } finally {
       downloads.restore();

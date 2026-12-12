@@ -17,6 +17,7 @@ import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { dateTimeLabel } from "@psi/formatting";
 
 import { CopyRow } from "@exchange/RunSurface";
+import { InvitationFileDownload } from "@exchange/InvitationFileDownload";
 import styles from "@styles/app.module.css";
 
 import {
@@ -526,6 +527,7 @@ export function ReinvitePanel({
         noun="invitation"
         value={reinvite.encoded}
       />
+      <InvitationFileDownload invitation={reinvite.deepLink} />
       <p className={styles.small}>
         <strong>
           This invitation expires{" "}
