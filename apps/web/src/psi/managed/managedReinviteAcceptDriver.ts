@@ -12,9 +12,14 @@ import {
   decodeInvitation,
   deriveHistoryVerifier,
   describeDecodeError,
+  readInvitationText,
+  sanitizeForDisplay,
 } from "@alcove/core";
 
-import { tokenFromInput } from "../invitationToken";
+import { defaultRelayBuild } from "@utils/clientConfig";
+
+import { INVITATION_TEXT_REFUSAL_TEXT } from "../invitationToken";
+import { isDemoSiteLinkOrigin } from "../demoSiteLink";
 
 import {
   getManagedExchange,
@@ -53,7 +58,18 @@ interface PartnerReinviteDriverDeps {
   decode: typeof decodeInvitation;
   persist: typeof persistManagedExchangeAcceptedReinvite;
   now: () => number;
+  /** Whether this build refuses a link made on the demo site: where it
+   * offers its default relay switched off, as the start page's paste box
+   * decides it. */
+  refuseDemoSiteLinks: () => boolean;
 }
+
+/** What the alert for a re-invite pasted as a demo-site link states, on a
+ * build that refuses one. */
+export const PARTNER_REINVITE_DEMO_SITE_LINK =
+  "This link opens an invitation on the demo site, so this exchange did " +
+  "not take it. To take it here, paste only its code, the part of the " +
+  "link after #.";
 
 const defaultDeps: PartnerReinviteDriverDeps = {
   withLock: withManagedExchangeLock,
@@ -61,13 +77,16 @@ const defaultDeps: PartnerReinviteDriverDeps = {
   decode: decodeInvitation,
   persist: persistManagedExchangeAcceptedReinvite,
   now: () => Date.now(),
+  refuseDemoSiteLinks: () => defaultRelayBuild().kind === "opt-in",
 };
 
 /** What taking a pasted invitation came to. `taken` holds the stored record
  * after the write, whose `expires` is the bound its new secret is held to.
  * `new-exchange` holds the invitation as extracted, for the accept page to
  * open, and `signing-change` holds it for the take once the operator
- * confirms the change; neither wrote anything. */
+ * confirms the change; neither wrote anything. `unreadable` holds the
+ * reader's refusal, a full sentence with its own instruction, where
+ * `readerRefusal` is set, and the decoder's description otherwise. */
 export type PartnerReinviteResult =
   | {
       kind: "taken";
@@ -87,7 +106,7 @@ export type PartnerReinviteResult =
   | { kind: "expired" }
   | { kind: "retained-files" }
   | { kind: PartnerReinviteUsedSecret }
-  | { kind: "unreadable"; detail: Displayable };
+  | { kind: "unreadable"; detail: Displayable; readerRefusal: boolean };
 
 /** An invitation whose secret the record already used: `in-use` where it is
  * the record's current secret, `used-before` where the record retired it. */
@@ -113,7 +132,8 @@ async function usedSecret(
 
 /**
  * Take the invitation pasted as `input`, a link or a bare code, into the
- * stored acceptor-side SFTP record `id`. The invitation is decoded before
+ * stored acceptor-side SFTP record `id`. A link made on the demo site is
+ * refused where the build refuses those. The invitation is decoded before
  * the lock is asked for; the record is read under the lock, so the reading
  * and the write are over the secret the store holds while no run can replace
  * it. An invitation whose secret that record holds or retired
@@ -144,12 +164,33 @@ export async function takePartnerReinvite(
   } = {},
   deps: PartnerReinviteDriverDeps = defaultDeps,
 ): Promise<PartnerReinviteResult> {
-  const encoded = tokenFromInput(input);
+  const read = readInvitationText(input);
+  if (read.kind === "refused")
+    return {
+      kind: "unreadable",
+      detail: sanitizeForDisplay(
+        INVITATION_TEXT_REFUSAL_TEXT[
+          read.refusal === "empty" ? "noLink" : read.refusal
+        ],
+      ),
+      readerRefusal: true,
+    };
+  if (deps.refuseDemoSiteLinks() && isDemoSiteLinkOrigin(read.linkOrigin))
+    return {
+      kind: "unreadable",
+      detail: sanitizeForDisplay(PARTNER_REINVITE_DEMO_SITE_LINK),
+      readerRefusal: true,
+    };
+  const encoded = read.invitation;
   let token;
   try {
     token = await deps.decode(encoded);
   } catch (error) {
-    return { kind: "unreadable", detail: describeDecodeError(error) };
+    return {
+      kind: "unreadable",
+      detail: describeDecodeError(error),
+      readerRefusal: false,
+    };
   }
   return deps.withLock(
     id,

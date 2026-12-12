@@ -217,17 +217,40 @@ describe("POST /api/jobs/invitation/file", () => {
     );
   });
 
-  test("a file with an email's text after the link answers no text", async () => {
+  test("a file with an email's text after the link, past a blank line, answers only the token", async () => {
+    const root = seedFolder();
+    const answer = await readAsPaste(
+      root,
+      "email.txt",
+      "Subject: Our exchange\r\n\r\nHi Sam, here is the invitation " +
+        `(sftp password: hunter2):\r\n\r\nhttps://example.org/accept#${wrapped}` +
+        "\r\nThanks,\r\nRobin\r\n",
+    );
+    expect(answer).toEqual(readToken(token));
+    expect(JSON.stringify(answer)).not.toMatch(/hunter2|example\.org|Robin/);
+  });
+
+  test("a file whose text runs on from the link's last line answers a cut-off link, and no text", async () => {
     const root = seedFolder();
     expect(
       await readAsPaste(
         root,
         "email.txt",
-        "Subject: Our exchange\r\n\r\nHi Sam, here is the invitation " +
-          `(sftp password: hunter2):\r\n\r\nhttps://example.org/accept#${wrapped}` +
-          "Thanks,\r\nRobin\r\n",
+        `Here it is:\r\nhttps://example.org/accept#${wrapped}Thanks,\r\nRobin\r\n`,
       ),
-    ).toEqual(NOT_INVITATION);
+    ).toEqual({ status: "cut-off-link" });
+  });
+
+  test("a file with two different links answers that, and no text", async () => {
+    const root = seedFolder();
+    expect(
+      await readAsPaste(
+        root,
+        "two.txt",
+        `https://example.org/accept#${token}\n\n` +
+          `https://example.org/accept#${token.slice(1)}\n`,
+      ),
+    ).toEqual({ status: "different-links" });
   });
 
   test("a bare token after other text answers no text", async () => {
@@ -262,9 +285,9 @@ describe("POST /api/jobs/invitation/file", () => {
     }
   });
 
-  test("a file of a long unbroken run, a space, then '#' and an invitation at the bound answers as a paste of it", async () => {
+  test("a file of a long unbroken run, a space, then a link at the bound answers as a paste of it", async () => {
     const root = seedFolder();
-    const suffix = ` x#${token}`;
+    const suffix = ` x/accept#${token}`;
     const contents =
       "A".repeat(MAX_INVITATION_FILE_BYTES - suffix.length) + suffix;
     expect(contents).toHaveLength(MAX_INVITATION_FILE_BYTES);

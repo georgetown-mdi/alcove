@@ -23,6 +23,7 @@ import {
 } from "@exchange/invitationFile";
 import { DEMO_SITE_ORIGIN } from "@psi/demoSiteLink";
 import { INVITATION_FILE_ARGUMENT } from "@exchange/acceptKit";
+import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
 import { deepLinkFor } from "@psi/invitation";
 import { triggerBlobDownload } from "@components/blobDownload";
@@ -165,13 +166,22 @@ describe("taking an invitation from a file", () => {
   });
 
   test("a file with no invitation in it says so", async () => {
-    for (const contents of ["", " \n\t\r\n", "https://psi.example.org/accept#"])
+    for (const contents of ["", " \n\t\r\n"])
       expect(
         invitationFileReview(
           await readInvitationFile(new Blob([contents])),
           false,
         ),
       ).toEqual({ kind: "refused", message: INVITATION_FILE_EMPTY });
+    expect(
+      invitationFileReview(
+        await readInvitationFile(new Blob(["https://psi.example.org/accept#"])),
+        false,
+      ),
+    ).toEqual({
+      kind: "refused",
+      message: INVITATION_TEXT_REFUSAL_TEXT.cutOffLink,
+    });
   });
 
   test("a demo-site link in a file is refused where a pasted one is", async () => {
@@ -215,13 +225,25 @@ describe("taking an invitation from a file", () => {
       "file-unreadable",
       "file-too-large",
       "not-invitation",
+      "cut-off-link",
+      "different-links",
       "error",
     ] as const)
       expect(invitationFileReview({ kind }, false)).toEqual({
         kind: "refused",
         message: INVITATION_FILE_NOT_READ_TEXT[kind],
       });
-    expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(5);
+    expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(7);
+  });
+
+  test("a cut-off link names text after it on the same line or the next, and no invitation names the code", () => {
+    expect(INVITATION_FILE_NOT_READ_TEXT["cut-off-link"]).toContain(
+      "runs into text after it on the same line or the next",
+    );
+    expect(INVITATION_FILE_NOT_READ_TEXT["not-invitation"]).toContain(
+      "link or code",
+    );
+    expect(INVITATION_TEXT_REFUSAL_TEXT.noLink).toContain("link or code");
   });
 });
 
@@ -235,5 +257,27 @@ describe("a pasted invitation", () => {
       kind: "review",
       token: "abcdef",
     });
+  });
+
+  test("a link is found among other text, and each text the reader refuses says what to do", () => {
+    expect(
+      invitationReview(
+        "Hi,\n\nhttps://psi.example.org/accept#abc\ndef\n\nThanks",
+        false,
+      ),
+    ).toEqual({ kind: "review", token: "abcdef" });
+    for (const [input, refusal] of [
+      ["Here it is: abcdef", "noLink"],
+      ["https://psi.example.org/accept#", "cutOffLink"],
+      [
+        "https://psi.example.org/accept#abc\n\nhttps://psi.example.org/accept#abd",
+        "differentLinks",
+      ],
+      ["a".repeat(MAX_RAW_INVITATION_LENGTH + 1), "tooLong"],
+    ] as const)
+      expect(invitationReview(input, false), refusal).toEqual({
+        kind: "refused",
+        message: INVITATION_TEXT_REFUSAL_TEXT[refusal],
+      });
   });
 });

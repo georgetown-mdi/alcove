@@ -18,13 +18,13 @@ import {
   PARTNER_REINVITE_SIGNING_CHANGE_TITLE,
   PARTNER_REINVITE_TEXT,
   PARTNER_REINVITE_TITLE,
-  PARTNER_REINVITE_UNREADABLE,
   PARTNER_REINVITE_USED_BEFORE,
   partnerReinviteNewExchangeMessage,
   partnerReinviteSigningChangeConfirmLabel,
   partnerReinviteSigningChangeRows,
   partnerReinviteSigningChangeText,
   partnerReinviteStopLabel,
+  partnerReinviteUnreadableParagraphs,
   partnerReinviteViewAfterCancel,
   partnerReinviteViewAfterEdit,
   partnerReinviteViewAtTakeStart,
@@ -269,8 +269,16 @@ function NoticeAlert({
     case "unreadable":
       return (
         <Alert role="alert" color="error" title="The invitation was not read">
-          <p>{PARTNER_REINVITE_UNREADABLE}</p>
-          <p className={styles.small}>{notice.detail}</p>
+          {partnerReinviteUnreadableParagraphs(notice).map(
+            (paragraph, index) => (
+              <p
+                key={paragraph}
+                className={index > 0 ? styles.small : undefined}
+              >
+                {paragraph}
+              </p>
+            ),
+          )}
         </Alert>
       );
     case "failed":

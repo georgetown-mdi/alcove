@@ -130,10 +130,10 @@ const COPY_STATUS_CLEAR_MS = 2000;
 /**
  * The short preview of a copy-only artifact: the secret's first and last
  * {@link PREVIEW_EDGE_CHARS} characters around an ellipsis, with a deep
- * link's origin-and-route head (through the first `#`, mirroring
- * `tokenFromInput`'s split) rendered in full. Sliced rather than
- * CSS-truncated, since truncation would still hand the whole secret to
- * screen readers and select-all. A value too short to elide renders whole.
+ * link's origin-and-route head (through the first `#`) rendered in full.
+ * Sliced rather than CSS-truncated, since truncation would still hand the
+ * whole secret to screen readers and select-all. A value too short to elide
+ * renders whole.
  */
 function previewFor(value: string): string {
   const hash = value.indexOf("#");

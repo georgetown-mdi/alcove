@@ -4,7 +4,11 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
-import { encodeInvitation, UsageError } from "@alcove/core";
+import {
+  encodeInvitation,
+  MAX_RAW_INVITATION_LENGTH,
+  UsageError,
+} from "@alcove/core";
 import type {
   ConnectionEndpoint,
   InvitationToken,
@@ -13,6 +17,7 @@ import type {
 
 import {
   INVITATION_REVIEW_OUTPUT_VERSION,
+  type InvitationRefusalReason,
   type InvitationReviewOutput,
 } from "@alcove/cli-contract";
 
@@ -64,6 +69,7 @@ import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocket
 import { openEventStream } from "../../../src/eventStream";
 import { enrollAtInvitationRelay } from "../../../src/invitationRelayEnrollment";
 import { reviewedInvitation } from "../../../src/invitationReview";
+import { INVITATION_TEXT_REFUSAL_TEXT } from "../../../src/invitationText";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
@@ -454,7 +460,7 @@ describe("accept --review-only: a refused invitation", () => {
     expect(outputOf(run)).toEqual({
       version: INVITATION_REVIEW_OUTPUT_VERSION,
       status: "refused",
-      reason: "notBase64Url",
+      reason: "noLink",
     });
     for (const text of ["partner", "quarterly", "Tuesday", "Regards"]) {
       expect(run.stdout).not.toContain(text);
@@ -471,6 +477,77 @@ describe("accept --review-only: a refused invitation", () => {
       reason: "unreadable",
     });
   });
+});
+
+/** A text core's readInvitationText refuses, by the reader's refusal and the
+ * reason the review line gives it. */
+const READER_REFUSED_TEXTS: Array<{
+  refusal: keyof typeof INVITATION_TEXT_REFUSAL_TEXT;
+  reason: InvitationRefusalReason;
+  /** The INVITATION positional, given the contents' file path. */
+  invitation: (file: string) => string;
+  contents: () => Promise<string>;
+}> = [
+  {
+    refusal: "empty",
+    reason: "empty",
+    // An @-file holding only whitespace is refused as unreadable before the
+    // reader runs, so the blank text is the argument itself.
+    invitation: () => " \n\t\n",
+    contents: () => Promise.resolve(""),
+  },
+  {
+    refusal: "tooLong",
+    reason: "tooLong",
+    invitation: (file) => `@${file}`,
+    contents: () => Promise.resolve("a".repeat(MAX_RAW_INVITATION_LENGTH + 1)),
+  },
+  {
+    refusal: "noLink",
+    reason: "noLink",
+    invitation: (file) => `@${file}`,
+    contents: () => Promise.resolve("Dear partner,\nSee you Tuesday.\n"),
+  },
+  {
+    refusal: "cutOffLink",
+    reason: "tooShort",
+    invitation: (file) => `@${file}`,
+    contents: () => Promise.resolve("https://app.example.org/accept#\n"),
+  },
+  {
+    refusal: "differentLinks",
+    reason: "differentLinks",
+    invitation: (file) => `@${file}`,
+    contents: async () => {
+      const first = await encodeInvitation(sampleToken(FUTURE()));
+      const second = await encodeInvitation(sampleToken(FUTURE()));
+      return (
+        `https://app.example.org/accept#${first}\n\n` +
+        `https://app.example.org/accept#${second}\n`
+      );
+    },
+  },
+];
+
+describe("accept --review-only: a text the reader refuses", () => {
+  test.each(READER_REFUSED_TEXTS)(
+    "$refusal prints the $reason reason alone and exits 64",
+    async ({ refusal, reason, invitation, contents }) => {
+      const file = writeInvitationFile(await contents());
+      const run = await review("", { args: [invitation(file)] });
+
+      expect(run.exitCodes).toEqual([64]);
+      expect(outputOf(run)).toEqual({
+        version: INVITATION_REVIEW_OUTPUT_VERSION,
+        status: "refused",
+        reason,
+      });
+      expect(run.stderr).toContain(
+        `invalid invitation: ${INVITATION_TEXT_REFUSAL_TEXT[refusal]}`,
+      );
+      expectNothingWrittenOrDialed(run);
+    },
+  );
 });
 
 /** WebRTC endpoints whose coordination server the dial refuses. */
@@ -559,12 +636,12 @@ describe("accept --review-only refuses what accept refuses before its prompt", (
       invitation: (file) => `@${file}.absent`,
       contents: () => Promise.resolve(""),
     },
-    {
-      label: "text holding no invitation",
+    ...READER_REFUSED_TEXTS.map(({ refusal, invitation, contents }) => ({
+      label: `a text the reader refuses as ${refusal}`,
       refused: true,
-      invitation: (file) => `@${file}`,
-      contents: () => Promise.resolve("Dear partner,\n"),
-    },
+      invitation,
+      contents,
+    })),
     {
       label: "a bad checksum",
       refused: true,

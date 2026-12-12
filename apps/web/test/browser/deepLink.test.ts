@@ -11,11 +11,14 @@ import { createElement } from "react";
 // bound and blankets the top bar, intercepting unrelated clicks.
 import "@mantine/core/styles.css";
 
-import { encodeInvitation, generateSharedSecret } from "@alcove/core";
+import {
+  encodeInvitation,
+  generateSharedSecret,
+  readInvitationText,
+} from "@alcove/core";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { deepLinkFor } from "@psi/invitation";
-import { tokenFromInput } from "@psi/invitationToken";
 
 import { createAppMount } from "./renderApp";
 
@@ -75,7 +78,7 @@ afterEach(() => {
 // The acceptor lives on the primary /accept route,
 // the path the inviter's deep link points at (ACCEPT_ROUTE_PATH). This pins the
 // end-to-end landing: a real minted deep link's fragment, extracted the way a
-// pasted link is (tokenFromInput), decodes on the AcceptorScreen the /accept route
+// pasted link is (readInvitationText), decodes on the AcceptorScreen the /accept route
 // mounts. The fragment is the only carrier of the token, so this also proves the
 // fragment survives from the minted link to the acceptor's decode.
 describe("deep-link landing on the acceptor screen", () => {
@@ -86,12 +89,15 @@ describe("deep-link landing on the acceptor screen", () => {
     // route and the redirect both preserve.
     const deepLink = deepLinkFor("https://example.test", encoded);
     expect(deepLink).toBe(`https://example.test/accept#${encoded}`);
-    const token = tokenFromInput(deepLink);
-    expect(token).toBe(encoded);
+    expect(readInvitationText(deepLink)).toEqual({
+      kind: "invitation",
+      invitation: encoded,
+      linkOrigin: "https://example.test",
+    });
 
     // The /accept route runs client-side and mounts AcceptorScreen, which reads the
     // token from the fragment. Set the fragment and mount the same component.
-    window.location.hash = token;
+    window.location.hash = encoded;
     app.render(createElement(AcceptorScreen));
 
     // The decoded terms render: the inviter identity heading proves the token rode

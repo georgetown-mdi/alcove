@@ -825,6 +825,7 @@ describe("the secret refusals are made inside the transaction, in their order", 
       decode: decodeInvitation,
       persist: persistManagedExchangeAcceptedReinvite,
       now: () => Date.now(),
+      refuseDemoSiteLinks: () => false,
     });
 
   describe("a pasted invitation whose secret the record already used", () => {

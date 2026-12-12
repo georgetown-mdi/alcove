@@ -12,26 +12,23 @@ export const DEMO_SITE_ORIGIN = "https://demo.data-bridge.org";
 const DEMO_SITE_URL = new URL(DEMO_SITE_ORIGIN);
 
 /**
- * Whether `input`, pasted on the start page, is a full invitation link made
- * on the demo site: a url with the scheme, host and port of
- * {@link DEMO_SITE_ORIGIN}, its host compared with one trailing dot removed,
- * and the invitation in its fragment. A bare code is not.
+ * Whether `linkOrigin`, the text before an invitation link's `/accept#` as
+ * core's `readInvitationText` reads it, is a url with the host of
+ * {@link DEMO_SITE_ORIGIN} under any scheme (`https:`, `http:`, or a non-web
+ * one) and any port, the host compared case-insensitively
+ * with one trailing dot removed. Undefined, for a bare code, is not.
  */
-export function isDemoSiteInvitationLink(input: string): boolean {
-  const trimmed = input.trim();
-  const hash = trimmed.indexOf("#");
-  if (hash === -1) return false;
+export function isDemoSiteLinkOrigin(linkOrigin: string | undefined): boolean {
+  if (linkOrigin === undefined) return false;
   let url: URL;
   try {
-    url = new URL(trimmed.slice(0, hash));
+    url = new URL(linkOrigin);
   } catch {
     return false;
   }
-  // URL drops a scheme's default port, so with the schemes equal, equal
-  // `port` strings are equal effective ports.
+  // URL lowercases only a web scheme's host, so a non-web one is lowercased
+  // here.
   return (
-    url.protocol === DEMO_SITE_URL.protocol &&
-    url.port === DEMO_SITE_URL.port &&
-    url.hostname.replace(/\.$/, "") === DEMO_SITE_URL.hostname
+    url.hostname.toLowerCase().replace(/\.$/, "") === DEMO_SITE_URL.hostname
   );
 }

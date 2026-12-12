@@ -10,6 +10,10 @@ import {
 } from "@alcove/core";
 
 import {
+  PARTNER_REINVITE_DEMO_SITE_LINK,
+  takePartnerReinvite,
+} from "@psi/managed/managedReinviteAcceptDriver";
+import {
   applyManagedExchangeAcceptedReinvite,
   applyManagedExchangeReinviteRotation,
   composeManagedExchangeFile,
@@ -21,17 +25,20 @@ import {
   composeManagedReinvite,
 } from "@psi/managed/managedReinvite";
 import { readPartnerReinvite } from "@psi/managed/managedReinviteAccept";
-import { takePartnerReinvite } from "@psi/managed/managedReinviteAcceptDriver";
 
 import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
+import { DEMO_SITE_ORIGIN } from "@psi/demoSiteLink";
+import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 
 import {
   PARTNER_REINVITE_RETAINED_FILES,
   PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
   PARTNER_REINVITE_TITLE,
+  PARTNER_REINVITE_UNREADABLE,
   partnerReinviteNewExchangeMessage,
   partnerReinviteSigningChangeRows,
   partnerReinviteTakenMessage,
+  partnerReinviteUnreadableParagraphs,
 } from "../../../src/recurring/partnerReinviteModel";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 import { managedReinviteRecoveryCopy } from "../../../src/recurring/managedRunLaunchModel";
@@ -786,6 +793,7 @@ describe("the driver taking a pasted invitation", () => {
       decode: decodeInvitation,
       persist: vi.fn(() => Promise.resolve(stored)),
       now: () => NOW,
+      refuseDemoSiteLinks: () => false,
     };
   }
 
@@ -818,6 +826,61 @@ describe("the driver taking a pasted invitation", () => {
       expect.objectContaining({ sharedSecret: token.sharedSecret }),
     );
     expect(result.kind).toBe("taken");
+  });
+
+  test("a demo-site link is refused before the lock where the build refuses them, and read where it does not", async () => {
+    const stored = sftpRecord("acceptor");
+    const { encoded } = await inviterReinvite();
+
+    for (const origin of [
+      DEMO_SITE_ORIGIN,
+      "http://demo.data-bridge.org",
+      "alcove://DEMO.data-bridge.org.",
+    ]) {
+      const refusing = {
+        ...deps(stored),
+        withLock: vi.fn(),
+        refuseDemoSiteLinks: () => true,
+      };
+      const refused = await takePartnerReinvite(
+        stored.id,
+        `${origin}/accept#${encoded}`,
+        undefined,
+        refusing,
+      );
+      if (refused.kind !== "unreadable") throw new Error(refused.kind);
+      expect(refused.readerRefusal).toBe(true);
+      expect(partnerReinviteUnreadableParagraphs(refused)).toEqual([
+        PARTNER_REINVITE_DEMO_SITE_LINK,
+      ]);
+      expect(refusing.withLock).not.toHaveBeenCalled();
+      expect(refusing.persist).not.toHaveBeenCalled();
+
+      const reading = deps(stored);
+      const read = await takePartnerReinvite(
+        stored.id,
+        `${origin}/accept#${encoded}`,
+        undefined,
+        reading,
+      );
+      expect(read.kind).toBe("taken");
+      expect(reading.persist).toHaveBeenCalledTimes(1);
+    }
+
+    const other = { ...deps(stored), refuseDemoSiteLinks: () => true };
+    expect(
+      (
+        await takePartnerReinvite(
+          stored.id,
+          `https://app.example.org/accept#${encoded}`,
+          undefined,
+          other,
+        )
+      ).kind,
+    ).toBe("taken");
+    expect(
+      (await takePartnerReinvite(stored.id, encoded, undefined, other)).kind,
+    ).toBe("taken");
   });
 
   test("an invitation that is a new exchange returns it for the accept page and writes nothing", async () => {
@@ -935,6 +998,42 @@ describe("the driver taking a pasted invitation", () => {
     );
     expect(result.kind).toBe("unreadable");
     expect(driver.withLock).not.toHaveBeenCalled();
+  });
+
+  test("the alert for a reader's refusal states that refusal's instruction only, and for a decode failure the general one", async () => {
+    const stored = sftpRecord("acceptor");
+    const driver = deps(stored);
+    for (const [input, refusal] of [
+      ["Here it is: not an invitation", "noLink"],
+      [
+        "https://x.example/accept#abc\n\nhttps://x.example/accept#abd",
+        "differentLinks",
+      ],
+    ] as const) {
+      const result = await takePartnerReinvite(
+        stored.id,
+        input,
+        undefined,
+        driver,
+      );
+      if (result.kind !== "unreadable") throw new Error(result.kind);
+      expect(result.readerRefusal).toBe(true);
+      expect(partnerReinviteUnreadableParagraphs(result)).toEqual([
+        INVITATION_TEXT_REFUSAL_TEXT[refusal],
+      ]);
+    }
+
+    const decodeFailure = await takePartnerReinvite(
+      stored.id,
+      "https://x.example/accept#abc",
+      undefined,
+      { ...driver, decode: vi.fn().mockRejectedValue(new Error("not json")) },
+    );
+    if (decodeFailure.kind !== "unreadable") throw new Error("not unreadable");
+    expect(decodeFailure.readerRefusal).toBe(false);
+    expect(partnerReinviteUnreadableParagraphs(decodeFailure)[0]).toBe(
+      PARTNER_REINVITE_UNREADABLE,
+    );
   });
 
   test("an inviter-side record is refused, writing nothing", async () => {

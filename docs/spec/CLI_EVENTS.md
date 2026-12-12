@@ -486,7 +486,7 @@ The file is created owner-only, as the key file is ([CREDENTIAL_STORAGE.md](CRED
 
 This section is about stdout, not the event stream. It fixes the line `alcove accept --review-only` prints ([CLI.md](../CLI.md#reviewing-an-invitation-without-accepting-it)), which a supervisor reads in place of decoding the invitation itself. The line is declared in `@alcove/cli-contract` (`InvitationReviewOutput`, `INVITATION_REVIEW_OUTPUT_VERSION`, and `INVITATION_REFUSAL_REASONS` in `packages/cli-contract/src/invitationReview.ts`).
 
-The mode runs the checks `accept` runs on the invitation before its prompt, apart from those on what this party supplies: the read of the file, the decode, the schema, the expiry, the refusal of terms whose exchange cannot run, and, on a WebRTC endpoint, the refusal of a coordination server address the dial refuses. `accept` skips that last check where it keeps a configuration already at the path, and the mode always runs it. It asks nothing, writes no file but a `--log-file` the command names, opens no connection, and writes nothing to fd 3.
+The mode runs the checks `accept` runs on the invitation before its prompt, apart from those on what this party supplies: the read of the file, the [reading of the invitation from its text](INVITATION_TOKEN.md#reading-an-invitation-from-text), the decode, the schema, the expiry, the refusal of terms whose exchange cannot run, and, on a WebRTC endpoint, the refusal of a coordination server address the dial refuses. `accept` skips that last check where it keeps a configuration already at the path, and the mode always runs it. It asks nothing, writes no file but a `--log-file` the command names, opens no connection, and writes nothing to fd 3.
 
 Stdout holds exactly one JSON object followed by `\n`, on exit 0 and on a refusal alike:
 
@@ -517,9 +517,12 @@ Every string is printable ASCII. Each string the token holds, a transform param'
 | Reason | The refusal |
 | ------ | ----------- |
 | `unreadable` | The `@path` file could not be read. |
-| `tooLong` | The invitation is longer than an invitation can be. |
-| `tooShort` | The invitation is too short to hold its checksum. |
-| `notBase64Url` | The text holds a character no invitation holds, the usual refusal of a file with no invitation in it. |
+| `empty` | The text holds no link, and nothing remains of it once every whitespace character is removed. |
+| `noLink` | The text holds no link, and other text remains beside the invitation characters, the usual refusal of a file with no invitation in it. |
+| `differentLinks` | The text holds two different accept links. |
+| `tooLong` | The text is longer than `MAX_RAW_INVITATION_LENGTH`, or the invitation is longer than an invitation can be. |
+| `tooShort` | The invitation is too short to hold its checksum, an accept link with no invitation after its marker included. |
+| `notBase64Url` | The invitation is not base64url, such as one cut to a length no base64url text has. |
 | `checksumMismatch` | The checksum does not match: the invitation is damaged or cut short. |
 | `notJson` | The checksum matches, and what it covers is not JSON. |
 | `schema` | The invitation decodes, and the schema refuses it, a newer Alcove's invitation included. |

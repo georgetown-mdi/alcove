@@ -282,7 +282,7 @@ An invitation MAY include a connection endpoint: a public locator that tells the
 
 Because an invitation holds the shared authentication token -- and, in the web flow, the rendezvous derived from it -- treat it as confidential and forward it only over a trusted, out-of-band channel (see [SECURITY_DESIGN.md](SECURITY_DESIGN.md)).
 
-Wherever a command reads an invitation, it also takes a web app accept link, `https://app.example.org/accept#<invitation>` (or `http://`): the invitation is the part after `#`, and nothing else of the link is used. A link with nothing after `#` is refused as a malformed invitation.
+Wherever a command reads an invitation, as an argument or an `@`-file, it also takes a web app accept link, `https://app.example.org/accept#<invitation>`, alone or among other text, such as a saved email or the message the web app offers to send. Put the link on its own line, with a blank line after any text that follows it. A bare invitation code is given with nothing else around it. What is read and what is refused: [INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#reading-an-invitation-from-text).
 
 Invitations beginning with `-` may be misinterpreted as option flags by argument parsers. On `invite`, `accept`, and `init`, a single-`-`-leading token is kept as a positional and validated against the invitation (or file) schema, while a `--`-prefixed token -- which a positional never is -- is rejected as an unrecognized option (exit 64), so a `-`-leading invitation is identified unambiguously and a mistyped flag is still caught.
 
@@ -506,7 +506,7 @@ alcove accept --review-only INVITATION
 
 `--review-only` checks the invitation as `accept` does before its prompt and prints its terms as one JSON line on stdout, then stops. It asks nothing, writes no file but a `--log-file` you name, and connects to nothing, so it runs with no terminal. It is for a program that shows the terms itself, such as a supervisor of the CLI.
 
-- **What it checks.** The invitation's checksum, its schema, its expiry, whether its terms describe an exchange that can run, and, for a WebRTC invitation, whether its coordination server's address can be dialed. Checks on what you supply -- your input file, your identity, existing files -- are not run. `accept` skips the address check when it keeps a configuration already at the path; `--review-only` always runs it.
+- **What it checks.** That the text holds one invitation link or code, the invitation's checksum, its schema, its expiry, whether its terms describe an exchange that can run, and, for a WebRTC invitation, whether its coordination server's address can be dialed. Checks on what you supply -- your input file, your identity, existing files -- are not run. `accept` skips the address check when it keeps a configuration already at the path; `--review-only` always runs it.
 - **What it prints.** For an invitation it accepts, the inviting party's terms, its connection endpoint, and its expiry, with every string escaped. The shared secret is never printed.
 - **A refusal.** It exits 64, prints a line naming the reason on stdout, and reports the refusal on stderr as `accept` does. Neither holds any other text of the file, so a file chosen by mistake is not printed.
 - **What it refuses.** Any argument besides `INVITATION`, a URL in its place, and `--consent-to-terms` are usage errors (exit 64).
