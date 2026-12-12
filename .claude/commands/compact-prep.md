@@ -44,6 +44,6 @@ before proceeding -- its Session lifecycle section defines this state.
      nothing left to keep, print the bare `/compact`.
    - The resume message: `/orchestrate`, followed by what the owner said he
      will do in between and where its result will be. It names no brief and
-     no state: `/orchestrate` reads the newest brief and enters the state it
-     records.
+     no state: `/orchestrate` reads the brief the compaction reminder names
+     and enters the state it records.
 4. Carry on in the recorded state until the owner compacts.

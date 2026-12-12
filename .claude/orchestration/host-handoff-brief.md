@@ -40,7 +40,7 @@ A candidate the shortlist tags `action: host-session` (`.claude/skills/shortlist
 - Scope. The board items by id, with the `fetch-issues.mjs` line for each; the deliverable and its final state (for a fork pull request: reviewed, CI green, marked ready for the owner); and that the session takes no other item and then winds down.
 - Why the host. The shortlist's condition, with the repository file or the container measurement behind it.
 - Context. The plan, any implementer brief to reuse and what changes for the host, the review tier, and the owner's notes in force on the scope, verbatim. Paths are relative to the checkout, as Filling it, Paths, says.
-- Launch. The owner runs `/orchestrate` in his checkout on the host with a day's note naming the seed as the session's own and stating its scope. The container session gives him that line in the turn's final message as soon as the seed is written, records the seed's path on the item, and keeps one line for it in its own brief.
+- Launch. The owner runs `/orchestrate` in his checkout on the host with a day's note naming the seed as the session's own and stating its scope. The container session gives him that line in the turn's final message as soon as the seed is written, records the seed's path on the item, and then writes one line for it in its own brief, so its own brief, not the seed, is the last it wrote when a compaction comes.
 
 ## Recipes
 
