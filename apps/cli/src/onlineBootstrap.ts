@@ -712,17 +712,10 @@ export async function endpointFoldersRefusal(
     .join(" and ");
   const allAbsent = problems.every(({ code }) => code === "ENOENT");
   const steps = runs
-    ? "Run again with your own folders in place of the URL: " +
-      OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE +
+    ? `Run again with your own folders: ${OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE}` +
       (allAbsent
-        ? `. ${
-            problems.length === 1
-              ? "If the shared folder should be at that same path on this " +
-                "computer, mount it there and run again."
-              : "If the shared folders should be at those same paths on this " +
-                "computer, mount them there and run again."
-          }`
-        : "")
+        ? `, or mount the shared ${problems.length === 1 ? "folder at that path" : "folders at those paths"} and run again.`
+        : ".")
     : "Before running 'alcove exchange', " +
       (allAbsent
         ? `mount the shared ${problems.length === 1 ? "folder at that path" : "folders at those paths"}, or edit`
@@ -862,7 +855,7 @@ export async function loadInputRows(
 export function warnSanitizedColumns(positions: ReadonlyArray<number>): void {
   if (positions.length === 0) return;
   const plural = positions.length > 1;
-  getLogger("input").warn(
+  getLogger("input").info(
     `column${plural ? "s" : ""} ${positions.join(", ")} of your CSV input ` +
       `had ${plural ? "names that held" : "a name that held"} invisible ` +
       `control characters, a class that includes the text-direction ones. ` +

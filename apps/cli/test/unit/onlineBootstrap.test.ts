@@ -575,7 +575,7 @@ for (const { flag, option } of OFFLINE_IGNORED_OVERRIDES)
   test(`warnServerOverridesIgnoredOffline: warns naming ${flag} when set`, () => {
     const warnings: string[] = [];
     warnServerOverridesIgnoredOffline(option, {
-      warn: (m) => warnings.push(m),
+      info: (m) => warnings.push(m),
     });
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(flag);
@@ -587,21 +587,20 @@ describe("warnServerOverridesIgnoredOffline", () => {
     const warnings: string[] = [];
     warnServerOverridesIgnoredOffline(
       { serverUsername: "alice", serverPort: 2222, outboundPath: "/drop/out" },
-      { warn: (m) => warnings.push(m) },
+      { info: (m) => warnings.push(m) },
     );
     // A single warning rather than one per flag, so the operator sees the whole
     // ignored set at once.
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("--server-username");
-    expect(warnings[0]).toContain("--server-port");
-    expect(warnings[0]).toContain("--outbound-path");
-    // An unset flag is not named.
-    expect(warnings[0]).not.toContain("--server-password");
+    expect(warnings).toEqual([
+      "--server-username, --server-port, --outbound-path have no effect on " +
+        "an offline invite/accept. Set them in the written configuration's " +
+        "connection block before 'alcove exchange'.",
+    ]);
   });
 
   test("stays silent when no override is set", () => {
     const warnings: string[] = [];
-    warnServerOverridesIgnoredOffline({}, { warn: (m) => warnings.push(m) });
+    warnServerOverridesIgnoredOffline({}, { info: (m) => warnings.push(m) });
     expect(warnings).toEqual([]);
   });
 
@@ -613,7 +612,7 @@ describe("warnServerOverridesIgnoredOffline", () => {
     const warnings: string[] = [];
     warnServerOverridesIgnoredOffline(
       { serverKeyboardInteractive: false },
-      { warn: (m) => warnings.push(m) },
+      { info: (m) => warnings.push(m) },
     );
     expect(warnings).toEqual([]);
   });
@@ -643,7 +642,7 @@ for (const { flag, option } of OFFLINE_IGNORED_OPTIONS_OVERRIDES)
   test(`warnOptionsOverridesIgnoredOffline: warns naming ${flag} when set`, () => {
     const warnings: string[] = [];
     warnOptionsOverridesIgnoredOffline(option, {
-      warn: (m) => warnings.push(m),
+      info: (m) => warnings.push(m),
     });
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(flag);
@@ -658,21 +657,20 @@ describe("warnOptionsOverridesIgnoredOffline", () => {
     const warnings: string[] = [];
     warnOptionsOverridesIgnoredOffline(
       { connectionTimeout: 30, retainFiles: true, peerId: "party-a" },
-      { warn: (m) => warnings.push(m) },
+      { info: (m) => warnings.push(m) },
     );
     // A single warning rather than one per flag, so the operator sees the whole
     // ignored set at once.
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("--connection-timeout");
-    expect(warnings[0]).toContain("--retain-files");
-    expect(warnings[0]).toContain("--peer-id");
-    // An unset flag is not named.
-    expect(warnings[0]).not.toContain("--peer-timeout");
+    expect(warnings).toEqual([
+      "--connection-timeout, --peer-id, --retain-files have no effect on an " +
+        "offline invite/accept. Set them under connection.options in the " +
+        "written configuration before 'alcove exchange'.",
+    ]);
   });
 
   test("stays silent when no override is set", () => {
     const warnings: string[] = [];
-    warnOptionsOverridesIgnoredOffline({}, { warn: (m) => warnings.push(m) });
+    warnOptionsOverridesIgnoredOffline({}, { info: (m) => warnings.push(m) });
     expect(warnings).toEqual([]);
   });
 
@@ -688,7 +686,7 @@ describe("warnOptionsOverridesIgnoredOffline", () => {
         retainFiles: false,
         timestampInFilename: false,
       },
-      { warn: (m) => warnings.push(m) },
+      { info: (m) => warnings.push(m) },
     );
     expect(warnings).toEqual([]);
   });
@@ -722,7 +720,7 @@ describe("connectionOverridesFrom", () => {
 describe("warnLowPollingFrequency", () => {
   test("warns below the 1s threshold on sftp", () => {
     const warnings: string[] = [];
-    warnLowPollingFrequency("sftp", 100, { warn: (m) => warnings.push(m) });
+    warnLowPollingFrequency("sftp", 100, { info: (m) => warnings.push(m) });
     expect(warnings).toHaveLength(1);
     // Names the flag, echoes the operator's own value, and states the anti-flood risk.
     expect(warnings[0]).toContain("--polling-frequency");
@@ -732,7 +730,7 @@ describe("warnLowPollingFrequency", () => {
 
   test("silent on filedrop, which has no server and a sub-second default", () => {
     const warnings: string[] = [];
-    warnLowPollingFrequency("filedrop", 100, { warn: (m) => warnings.push(m) });
+    warnLowPollingFrequency("filedrop", 100, { info: (m) => warnings.push(m) });
     expect(warnings).toEqual([]);
     expect(DEFAULT_FILEDROP_POLLING_FREQUENCY_MS).toBeLessThan(
       LOW_POLLING_FREQUENCY_WARN_MS,
@@ -743,15 +741,15 @@ describe("warnLowPollingFrequency", () => {
     // The threshold is inclusive of "safe": exactly 1000ms does not warn, so a
     // conservative value emits nothing.
     const warnings: string[] = [];
-    warnLowPollingFrequency("sftp", 1000, { warn: (m) => warnings.push(m) });
+    warnLowPollingFrequency("sftp", 1000, { info: (m) => warnings.push(m) });
     expect(warnings).toEqual([]);
   });
 
   test("silent above the threshold and when the flag is absent", () => {
     const warnings: string[] = [];
-    warnLowPollingFrequency("sftp", 5000, { warn: (m) => warnings.push(m) });
+    warnLowPollingFrequency("sftp", 5000, { info: (m) => warnings.push(m) });
     warnLowPollingFrequency("sftp", undefined, {
-      warn: (m) => warnings.push(m),
+      info: (m) => warnings.push(m),
     });
     expect(warnings).toEqual([]);
   });
@@ -761,8 +759,8 @@ describe("warnLowPollingFrequency", () => {
     // advisory would be misleading; warnUnsupportedFileSyncFlags reports it ignored
     // there instead. An undefined channel (unresolved URL scheme) no-ops the same way.
     const warnings: string[] = [];
-    warnLowPollingFrequency("webrtc", 100, { warn: (m) => warnings.push(m) });
-    warnLowPollingFrequency(undefined, 100, { warn: (m) => warnings.push(m) });
+    warnLowPollingFrequency("webrtc", 100, { info: (m) => warnings.push(m) });
+    warnLowPollingFrequency(undefined, 100, { info: (m) => warnings.push(m) });
     expect(warnings).toEqual([]);
   });
 });
@@ -1200,17 +1198,12 @@ describe("parseCommonBootstrapArgs", () => {
 
 // --- warnUnsupportedFileSyncFlags --------------------------------------------
 
-function collectWarnings(): { warn: (m: string) => void; messages: string[] } {
-  const messages: string[] = [];
-  return { warn: (m: string) => messages.push(m), messages };
-}
-
 describe("warnUnsupportedFileSyncFlags", () => {
   test("file-sync channels never warn", () => {
     // sftp and filedrop support every flag, so none warns even when all are set --
     // the predicate is the channel.
     for (const channel of ["sftp", "filedrop"] as const) {
-      const log = collectWarnings();
+      const log = collectInfo();
       warnUnsupportedFileSyncFlags(
         channel,
         {
@@ -1225,7 +1218,7 @@ describe("warnUnsupportedFileSyncFlags", () => {
   });
 
   test("a non-file-sync channel warns only for the flags set", () => {
-    const onlyLockless = collectWarnings();
+    const onlyLockless = collectInfo();
     warnUnsupportedFileSyncFlags(
       "webrtc",
       { locklessRendezvous: true },
@@ -1236,7 +1229,7 @@ describe("warnUnsupportedFileSyncFlags", () => {
         "ignored; it is only supported on sftp and filedrop",
     ]);
 
-    const onlyRetain = collectWarnings();
+    const onlyRetain = collectInfo();
     warnUnsupportedFileSyncFlags("webrtc", { retainFiles: true }, onlyRetain);
     expect(onlyRetain.messages).toEqual([
       "--retain-files has no effect on the webrtc channel and will be ignored; " +
@@ -1245,7 +1238,7 @@ describe("warnUnsupportedFileSyncFlags", () => {
 
     // --polling-frequency is a number override (gated on presence, not `=== true`),
     // reported ignored on a non-file-sync channel like its sibling toggles.
-    const onlyPolling = collectWarnings();
+    const onlyPolling = collectInfo();
     warnUnsupportedFileSyncFlags(
       "webrtc",
       { pollingFrequencyMs: 100 },
@@ -1256,7 +1249,7 @@ describe("warnUnsupportedFileSyncFlags", () => {
         "ignored; it is only supported on sftp and filedrop",
     ]);
 
-    const all = collectWarnings();
+    const all = collectInfo();
     warnUnsupportedFileSyncFlags(
       "webrtc",
       { locklessRendezvous: true, retainFiles: true, pollingFrequencyMs: 100 },
@@ -1264,7 +1257,7 @@ describe("warnUnsupportedFileSyncFlags", () => {
     );
     expect(all.messages).toHaveLength(3);
 
-    const neither = collectWarnings();
+    const neither = collectInfo();
     warnUnsupportedFileSyncFlags("webrtc", {}, neither);
     expect(neither.messages).toHaveLength(0);
   });
@@ -1273,7 +1266,7 @@ describe("warnUnsupportedFileSyncFlags", () => {
     // peer_id and timestamp_in_filename are FileSyncOptions fields, applied on
     // sftp and filedrop alone, so both are dropped on a webrtc connection exactly
     // as the three above are.
-    const both = collectWarnings();
+    const both = collectInfo();
     warnUnsupportedFileSyncFlags(
       "webrtc",
       { peerId: "party-a", timestampInFilename: true },
@@ -1287,7 +1280,7 @@ describe("warnUnsupportedFileSyncFlags", () => {
     expect(both.messages.join("")).not.toContain("party-a");
 
     // The negated boolean form asks for the default, not for a dropped setting.
-    const negated = collectWarnings();
+    const negated = collectInfo();
     warnUnsupportedFileSyncFlags(
       "webrtc",
       { timestampInFilename: false },
@@ -1296,7 +1289,7 @@ describe("warnUnsupportedFileSyncFlags", () => {
     expect(negated.messages).toHaveLength(0);
 
     for (const channel of ["sftp", "filedrop"] as const) {
-      const log = collectWarnings();
+      const log = collectInfo();
       warnUnsupportedFileSyncFlags(
         channel,
         { peerId: "party-a", timestampInFilename: true },
@@ -2170,9 +2163,7 @@ describe("endpointFoldersRefusal", () => {
   const OWN_FOLDERS_ARGUMENTS =
     "--outbound-path=<YOUR PATH TO THE FOLDER YOU WRITE TO> --retain-files " +
     "file://<YOUR PATH TO THE FOLDER YOU READ FROM>";
-  const OWN_FOLDERS_STEP =
-    "Run again with your own folders in place of the URL: " +
-    OWN_FOLDERS_ARGUMENTS;
+  const OWN_FOLDERS_STEP = `Run again with your own folders: ${OWN_FOLDERS_ARGUMENTS}`;
   const DEADLINE_MS = 30_000;
 
   function folderPair(): {
@@ -2223,9 +2214,8 @@ describe("endpointFoldersRefusal", () => {
         expect(refusal?.message).toBe(
           `this invitation names "${inboundPath}" as the folder you read ` +
             `from and "${outboundPath}" as the folder you write to, and on ` +
-            `this computer "${absent}" does not exist. ${OWN_FOLDERS_STEP}. ` +
-            "If the shared folder should be at that same path on this " +
-            "computer, mount it there and run again.",
+            `this computer "${absent}" does not exist. ${OWN_FOLDERS_STEP}, ` +
+            "or mount the shared folder at that path and run again.",
         );
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
@@ -2239,9 +2229,8 @@ describe("endpointFoldersRefusal", () => {
       const refusal = await refusalOf({ inboundPath, outboundPath });
       expect(refusal?.message).toContain(
         `on this computer "${inboundPath}" does not exist and ` +
-          `"${outboundPath}" does not exist. ${OWN_FOLDERS_STEP}. If the ` +
-          "shared folders should be at those same paths on this computer, " +
-          "mount them there and run again.",
+          `"${outboundPath}" does not exist. ${OWN_FOLDERS_STEP}, or mount ` +
+          "the shared folders at those paths and run again.",
       );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -2258,8 +2247,9 @@ describe("endpointFoldersRefusal", () => {
       expect(exitCodeForError(refusal)).toBe(64);
       expect(refusal?.message).toContain(
         `on this computer "${outboundPath}" does not name a folder. ` +
-          OWN_FOLDERS_STEP,
+          `${OWN_FOLDERS_STEP}.`,
       );
+      expect(refusal?.message.endsWith(`${OWN_FOLDERS_STEP}.`)).toBe(true);
       expect(refusal?.message).not.toContain("mount");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -5283,7 +5273,7 @@ describe("loadInputRows", () => {
       setDiagnosticSink((_method, _prefix, args) => {
         logged.push(args.map((arg) => String(arg)).join(" "));
       });
-      log.setLevel("warn");
+      log.setLevel("info");
       rows = await loadInputRows(tabbed, { allowStdin: true });
       onlyControls = await loadInputRows(controlsOnly, { allowStdin: true });
     } finally {
@@ -5311,6 +5301,7 @@ describe("loadInputRows", () => {
     // characters back into the diagnostic. A clean header logs nothing.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-loadrows-bidi-"));
     const logged: Array<string> = [];
+    const levels: Array<string> = [];
     const previousSink = getDiagnosticSink();
     const log = getLogger("input");
     const previousLevel = log.getLevel();
@@ -5322,10 +5313,11 @@ describe("loadInputRows", () => {
       fs.writeFileSync(stripped, "id,d\u202eob,city\n1,1990-01-02,Rome\n");
       const plainHeader = path.join(dir, "plain.csv");
       fs.writeFileSync(plainHeader, "id,dob,city\n1,1990-01-02,Rome\n");
-      setDiagnosticSink((_method, _prefix, args) => {
+      setDiagnosticSink((method, _prefix, args) => {
+        levels.push(method);
         logged.push(args.map((arg) => String(arg)).join(" "));
       });
-      log.setLevel("warn");
+      log.setLevel("info");
       const rows = await loadInputRows(stripped, { allowStdin: true });
       expect(rows.columns).toEqual(["id", "dob", "city"]);
       const before = logged.length;
@@ -5341,6 +5333,7 @@ describe("loadInputRows", () => {
       entry.includes("invisible control characters"),
     );
     expect(line).toBeDefined();
+    expect(levels[logged.indexOf(line as string)]).toBe("info");
     expect(line).toContain("column 2");
     expect(line).not.toContain("dob");
     expect(line).not.toContain("\u202e");
@@ -5368,7 +5361,7 @@ describe("loadInputRows", () => {
       setDiagnosticSink((_method, _prefix, args) => {
         logged.push(args.map((arg) => String(arg)).join(" "));
       });
-      log.setLevel("warn");
+      log.setLevel("info");
       const rows = await loadInputRows(clash, { allowStdin: true });
       columns = rows.columns;
       positions = rows.sanitizedColumnPositions;
@@ -5403,7 +5396,7 @@ test("the strip warning bounds the removal to the names this read derives", () =
     setDiagnosticSink((_method, _prefix, args) => {
       logged.push(args.map((arg) => String(arg)).join(" "));
     });
-    log.setLevel("warn");
+    log.setLevel("info");
     warnSanitizedColumns([2]);
   } finally {
     setDiagnosticSink(previousSink);
@@ -5440,7 +5433,7 @@ test("the strip warning names the class, not what the header held", () => {
     setDiagnosticSink((_method, _prefix, args) => {
       logged.push(args.map((arg) => String(arg)).join(" "));
     });
-    log.setLevel("warn");
+    log.setLevel("info");
     warnSanitizedColumns([2]);
   } finally {
     setDiagnosticSink(previousSink);
@@ -5473,7 +5466,7 @@ test("the strip warning names no configuration to rewrite", () => {
     setDiagnosticSink((_method, _prefix, args) => {
       logged.push(args.map((arg) => String(arg)).join(" "));
     });
-    log.setLevel("warn");
+    log.setLevel("info");
     warnSanitizedColumns([1, 3]);
   } finally {
     setDiagnosticSink(previousSink);
@@ -5509,7 +5502,7 @@ test("the empty-name refusal blames the removal when the strip emptied the name"
     setDiagnosticSink((_method, _prefix, args) => {
       logged.push(args.map((arg) => String(arg)).join(" "));
     });
-    log.setLevel("warn");
+    log.setLevel("info");
     const rows = await loadInputRows(onlyControls, { allowStdin: true });
     expect(rows.sanitizedColumnPositions).toEqual([2]);
     try {

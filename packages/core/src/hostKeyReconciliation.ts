@@ -80,7 +80,7 @@ export function reconcileHostKeyFingerprints(
       `while the other reaches the real server.`;
 
   return (
-    `WARNING: the two parties observed different SFTP host keys. ${observed} ` +
+    `The two parties observed different SFTP host keys. ${observed} ` +
     `${causes} Confirm the server's current host key out-of-band with both ` +
     `parties before trusting this result; if the key was legitimately rotated, ` +
     `re-pin it on both sides.`

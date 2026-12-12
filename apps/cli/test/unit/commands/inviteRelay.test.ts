@@ -114,7 +114,11 @@ function writeWebRTCConfig(
 function quietLog(name: string) {
   const log = getLogger(name);
   log.setLevel("silent");
-  return { log, warn: vi.spyOn(log, "warn") };
+  return {
+    log,
+    warn: vi.spyOn(log, "warn"),
+    info: vi.spyOn(log, "info"),
+  };
 }
 
 function warned(
@@ -261,7 +265,7 @@ describe("online invite", () => {
     const dir = scratch();
     const shareDir = path.join(dir, "share");
     fs.mkdirSync(shareDir);
-    const { log, warn } = quietLog("invite-relay-online-filedrop");
+    const { log, info } = quietLog("invite-relay-online-filedrop");
     const ready = await validateInvite({
       resolved: {
         mode: "online",
@@ -274,7 +278,7 @@ describe("online invite", () => {
       log,
     });
     if (ready.mode !== "online") throw new Error("expected online mode");
-    expect(warned(warn, "--turn applies only to a webrtc URL")).toBe(true);
+    expect(warned(info, "--turn applies only to a webrtc URL")).toBe(true);
     expect(ready.connection).not.toHaveProperty("turn");
     const token = await decodeInvitation(ready.invitation);
     expect(token.connectionEndpoint).not.toHaveProperty("relay");
@@ -527,7 +531,7 @@ describe("offline invite from a webrtc configuration", () => {
   test("uses the configuration's relay, reporting --turn and --stun ignored", async () => {
     const dir = scratch();
     const configPath = writeWebRTCConfig(dir, { stun: [OWN_STUN] });
-    const { log, warn } = quietLog("invite-relay-offline-flags");
+    const { log, info } = quietLog("invite-relay-offline-flags");
     const ready = await validateInvite({
       resolved: { mode: "offline" },
       options: optionsIn(dir, { configFile: configPath }),
@@ -535,10 +539,10 @@ describe("offline invite from a webrtc configuration", () => {
       ownRelay: { turn: [OWN_TURN], stun: ["stun:elsewhere.example.org"] },
       log,
     });
-    expect(warned(warn, "--turn applies only to an online")).toBe(true);
-    expect(warned(warn, "--stun applies only to an online")).toBe(true);
+    expect(warned(info, "--turn applies only to an online")).toBe(true);
+    expect(warned(info, "--stun applies only to an online")).toBe(true);
     expect(
-      warn.mock.calls.some((call) => String(call[0]).includes(" and --")),
+      info.mock.calls.some((call) => String(call[0]).includes(" and --")),
     ).toBe(false);
     const token = await decodeInvitation(ready.invitation);
     expect(token.connectionEndpoint).toEqual({

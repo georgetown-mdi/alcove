@@ -502,9 +502,8 @@ function summarizeLogFileLoss(
   loss.reported = loss.lost;
   const notice =
     `${lostLines} diagnostic ${lostLines === 1 ? "line" : "lines"} could not ` +
-    `be written to log file ${loss.path}, and the file is missing them; the ` +
-    "exit code does not reflect this. Check the disk or mount holding the " +
-    "file before the next run.";
+    `be written to log file ${loss.path}, and the file is missing them. ` +
+    "Check the disk or mount holding the file before the next run.";
   writeStderrLine(`${notice}\n`);
   return { notice, lostLines };
 }

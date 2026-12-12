@@ -29,6 +29,7 @@ const mockState = vi.hoisted(() => ({
   infos: [] as string[],
   warnings: [] as string[],
   errors: [] as string[],
+  debugs: [] as string[],
   // Two-party barrier counter for the abort-marker echo tests: each party
   // increments on entering the (mocked) runExchange, and the mock waits for both
   // before injecting its fault, so the first party to fail cannot tear down files
@@ -344,7 +345,9 @@ vi.mock("@alcove/core", async (importActual) => {
       error: (msg: string, ...args: unknown[]) => {
         mockState.errors.push([msg, ...args.map(String)].join(" "));
       },
-      debug: () => {},
+      debug: (msg: string, ...args: unknown[]) => {
+        mockState.debugs.push([msg, ...args.map(String)].join(" "));
+      },
       trace: () => {},
     }),
     runExchange: runExchangeMock,
@@ -640,6 +643,7 @@ beforeEach(() => {
   mockState.infos.length = 0;
   mockState.warnings.length = 0;
   mockState.errors.length = 0;
+  mockState.debugs.length = 0;
   mockState.runExchangeEntries = 0;
   mockState.lastSftpAdapterOptions = undefined;
   mockState.unwritableKeyFilePath = undefined;
@@ -1212,8 +1216,10 @@ test("names a deduplicating cardinality and warns on an over-bound projection", 
 
   // Composed by core and rendered here unchanged, so the CLI and the browser
   // seats cannot drift into two wordings of the one fact.
-  expect(mockState.warnings).toContain(cardinalityNotice);
-  expect(mockState.warnings).toContain(pairTableAdvisory);
+  expect(mockState.infos).toContain(cardinalityNotice);
+  expect(mockState.infos).toContain(pairTableAdvisory);
+  expect(mockState.warnings).not.toContain(cardinalityNotice);
+  expect(mockState.warnings).not.toContain(pairTableAdvisory);
   expect(pairTableAdvisory).toContain("10,004,569");
 
   // Both ride the warning event, ahead of the terminal one, and in the order
@@ -1284,7 +1290,10 @@ test("leaves the pre-round boundary silent on a one-to-one run", async () => {
 
   // The stubbed result table is empty, so each party's zero-match warning is
   // the one warning expected here.
-  expect(mockState.warnings).toStrictEqual(ZERO_MATCH_WARNINGS);
+  expect(mockState.warnings).toStrictEqual([]);
+  expect(
+    mockState.infos.filter((line) => ZERO_MATCH_WARNINGS.includes(line)),
+  ).toStrictEqual(ZERO_MATCH_WARNINGS);
 }, 20_000);
 
 test("an unnamed partner on a record-filing run takes its own warning class", async () => {
@@ -1571,7 +1580,10 @@ test("states the partner's deduplicate value and the resolved cardinality on eve
     cardinality: "one-to-one",
   });
   expect(mockState.infos).toContain(expected);
-  expect(mockState.warnings).toStrictEqual(ZERO_MATCH_WARNINGS);
+  expect(mockState.warnings).toStrictEqual([]);
+  expect(
+    mockState.infos.filter((line) => ZERO_MATCH_WARNINGS.includes(line)),
+  ).toStrictEqual(ZERO_MATCH_WARNINGS);
 }, 20_000);
 
 test("tells a non-receiving party what the run's completion tells it too", async () => {
@@ -1605,8 +1617,8 @@ test("tells a non-receiving party what the run's completion tells it too", async
 
   await runBothHalves(output);
 
-  const notice = mockState.warnings.find((line) =>
-    line.includes("one-to-many"),
+  const notice = mockState.infos.find((line) =>
+    line.startsWith("This exchange resolved to one-to-many"),
   );
   expect(notice).toContain("you receive no result from this run");
   expect(notice).not.toContain("Your result file");
@@ -3566,7 +3578,10 @@ test("an unauthenticated run with nothing matched warns and states that no secre
     "exchange complete: 0 records matched, result written to standard " +
       "output; no exchange record (--no-record); no shared secret was rotated",
   ]);
-  expect(mockState.warnings).toStrictEqual(ZERO_MATCH_WARNINGS);
+  expect(mockState.warnings).toStrictEqual([]);
+  expect(
+    mockState.infos.filter((line) => ZERO_MATCH_WARNINGS.includes(line)),
+  ).toStrictEqual(ZERO_MATCH_WARNINGS);
 }, 20_000);
 
 /** Run B first and start A once B's hello is in place, so B is the responder
@@ -5008,7 +5023,7 @@ test("a first-contact pin is recorded and stated on both sinks, unattended", asy
   // parties run concurrently, so it is found by the file it names rather than
   // by its position in the log.
   const displayedConfigA = pathAsDisplayed(configA);
-  const stated = mockState.warnings.find((m) => m.includes(displayedConfigA));
+  const stated = mockState.infos.find((m) => m.includes(displayedConfigA));
   expect(stated).toBeDefined();
   // The path is the operator's own argument and reaches them through one
   // escape pass, so a separator the escape doubles must not arrive quadrupled.
@@ -5311,7 +5326,7 @@ test(
     expect(mockState.runExchangeEntries).toBe(2);
 
     expect(
-      mockState.warnings.some(
+      mockState.infos.some(
         (m) =>
           m.includes(MISSING_RECEIPT_WARNING) &&
           m.includes("--inactivity-timeout") &&
@@ -5717,7 +5732,8 @@ test("undeclared input columns are named on the log and the event stream before 
     vi.mocked(fs.fstatSync).mockRestore();
   }
 
-  expect(mockState.warnings).toContain(notice);
+  expect(mockState.infos).toContain(notice);
+  expect(mockState.warnings).not.toContain(notice);
   const lines = takeFd3Lines();
   expect(lines.map((l) => l.type)).toEqual(["warning", "metrics", "error"]);
   expect(lines[0].source).toBe("undeclaredColumns");
@@ -5747,8 +5763,8 @@ test("a key marker in an undeclared column name costs only that name on both sin
   } finally {
     vi.mocked(fs.fstatSync).mockRestore();
   }
-  const logged = mockState.warnings.find((warning) =>
-    String(warning).includes("not sent to your partner"),
+  const logged = mockState.infos.find((line) =>
+    String(line).includes("not sent to your partner"),
   );
   expect(String(logged)).toMatch(remedy);
   const [warning] = takeFd3Lines();
@@ -5787,7 +5803,7 @@ test("a wide undeclared header is counted past the listed names and keeps the re
   } finally {
     vi.mocked(fs.fstatSync).mockRestore();
   }
-  expect(mockState.warnings).toContain(notice);
+  expect(mockState.infos).toContain(notice);
   const [warning] = takeFd3Lines();
   expect(warning.source).toBe("undeclaredColumns");
   expect(warning.message).toBe(notice);
@@ -5994,7 +6010,7 @@ test("preflightRun on a signed --no-record run emits the warning ahead of its ow
   }
 
   expect(mockState.warnings).toContain(SIGNING_WITHOUT_RECORD_WARNING);
-  expect(mockState.warnings).toContain(notice);
+  expect(mockState.infos).toContain(notice);
   const lines = takeFd3Lines();
   expect(lines.map((l) => l.type)).toEqual([
     "warning",
@@ -6285,7 +6301,7 @@ test(
 
     // One per party -- not two, which a repeat from runProtocol's own pass
     // over the same run would produce.
-    expect(mockState.warnings.filter((m) => m === notice)).toHaveLength(2);
+    expect(mockState.infos.filter((m) => m === notice)).toHaveLength(2);
   },
 );
 
@@ -7301,12 +7317,11 @@ test("SIGINT mid-synchronize exits with 130 and cleans up the hello file (starte
   }
 }, 20_000);
 
-test("warns on a close failure when the open completes after cleanup began", async () => {
+test("logs a close failure at debug when the open completes after cleanup began", async () => {
   // SIGINT arrives while conn.open() is still awaited, so cleanup starts with
   // the run not yet marked opened and the open resolves while cleanup is
-  // between layer closes. The connection did open, so a close failure is the
-  // operator's to see rather than a debug line: the transport may not have
-  // terminated cleanly and files may be left behind on the remote.
+  // between layer closes. The connection did open, so the close failure takes
+  // the opened run's line, at debug: the operator has nothing to do about it.
   const exitSpy = recordProcessExit();
   let openReached = false;
   let releaseOpen!: () => void;
@@ -7353,13 +7368,16 @@ test("warns on a close failure when the open completes after cleanup began", asy
     await vi.waitFor(
       () =>
         expect(
-          mockState.warnings.some((m) =>
+          mockState.debugs.some((m) =>
             m.includes("failed to close connection during cleanup"),
           ),
         ).toBe(true),
       { timeout: 5_000 },
     );
     await awaitSignalExits(exitSpy, 130, 1);
+    expect(mockState.warnings.some((m) => m.includes("during cleanup"))).toBe(
+      false,
+    );
   } finally {
     openSpy.mockRestore();
     closeSpy.mockRestore();
@@ -9742,6 +9760,9 @@ test("a --log-file that stopped taking lines mid-run is counted on the stream on
     : partyB[1].args;
   expect(lostLines).toBe(3);
   expect(message).toContain("3 diagnostic lines could not be written");
+  expect(message).toMatch(
+    /, and the file is missing them\. Check the disk or mount holding the file before the next run\.$/,
+  );
   expect(stderrWrites.filter((w) => w.includes("write error"))).toHaveLength(1);
   expect(
     stderrWrites.filter((w) => w.includes("could not be written to log file")),
@@ -10111,9 +10132,7 @@ test("a hostile stage label and terms warning reach the human log neutralized", 
   expect(stageLine).not.toContain("\u202e");
   expect(stageLine).toContain("\\u202e");
 
-  const warnLine = mockState.warnings.find((m) =>
-    m.includes("terms exchange:"),
-  );
+  const warnLine = mockState.infos.find((m) => m.includes("terms exchange:"));
   expect(warnLine).toBeDefined();
   expect(warnLine).not.toContain("\x1b");
   expect(warnLine).toContain("\\x1b");
@@ -10497,7 +10516,7 @@ test("a terms-exchange warning under --event-stream reaches the fd-3 warning eve
   expect(warning!.message).toBe(widthNotice);
   // Present on the human log too, under the terms-exchange prefix.
   expect(
-    mockState.warnings.some(
+    mockState.infos.some(
       (line) => line.includes("terms exchange:") && line.includes(widthNotice),
     ),
   ).toBe(true);
@@ -10572,7 +10591,7 @@ test("a terms-exchange warning past the per-value cap reaches stderr as whole as
 
   // The same text on the human log, prefix aside: equality rather than
   // containment, so a cap that shortened either sink fails here.
-  const stderrLine = mockState.warnings.find((line) =>
+  const stderrLine = mockState.infos.find((line) =>
     line.startsWith("terms exchange:"),
   );
   expect(stderrLine).toBe(`terms exchange: ${warning!.message as string}`);

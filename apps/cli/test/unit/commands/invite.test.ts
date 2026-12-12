@@ -440,7 +440,7 @@ test("validateInvite: online file:// URL with --connection-per-poll warns it is 
   const dir = path.dirname(input);
   const log = getLogger("invite-cpp-filedrop-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   await validateInvite({
     resolved: { mode: "online", url: new URL(`file://${dir}`), input },
     options: { ...options, connectionPerPoll: true },
@@ -448,7 +448,7 @@ test("validateInvite: online file:// URL with --connection-per-poll warns it is 
     log,
   });
   expect(
-    warnSpy.mock.calls.some(
+    infoSpy.mock.calls.some(
       (c) =>
         typeof c[0] === "string" &&
         c[0].includes("--connection-per-poll") &&
@@ -456,14 +456,14 @@ test("validateInvite: online file:// URL with --connection-per-poll warns it is 
         c[0].includes("only supported on sftp"),
     ),
   ).toBe(true);
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 test("validateInvite: online sftp URL with --connection-per-poll does not warn it is ignored", async () => {
   const { input, options } = onlineFixture();
   const log = getLogger("invite-cpp-sftp-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   await validateInvite({
     resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
     // A long poll interval keeps the wasteful-short-interval advisory silent too,
@@ -477,11 +477,11 @@ test("validateInvite: online sftp URL with --connection-per-poll does not warn i
     log,
   });
   expect(
-    warnSpy.mock.calls.some(
+    infoSpy.mock.calls.some(
       (c) => typeof c[0] === "string" && c[0].includes("--connection-per-poll"),
     ),
   ).toBe(false);
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 // --- online invite emits a connection endpoint -------------------------------
@@ -638,7 +638,7 @@ test("validateInvite: a webrtc invite declares no retain mode and reports the fl
   const { input, options } = onlineFixture();
   const log = getLogger("invite-ws-retain-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   const ready = await validateInvite({
     resolved: {
       mode: "online",
@@ -652,11 +652,11 @@ test("validateInvite: a webrtc invite declares no retain mode and reports the fl
   const token = await decodeInvitation(ready.invitation);
   expect(token.inviterRetainsFiles).toBeUndefined();
   expect(
-    warnSpy.mock.calls.some(
+    infoSpy.mock.calls.some(
       (c) => typeof c[0] === "string" && c[0].includes("--retain-files"),
     ),
   ).toBe(true);
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 test("validateInvite: a bare-host webrtc URL still emits a mount point on the endpoint", async () => {
@@ -796,7 +796,7 @@ test("validateInvite: a webrtc invite reports the dropped filename toggles", asy
   const { input, options } = onlineFixture();
   const log = getLogger("invite-ws-filename-flags-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   const ready = await validateInvite({
     resolved: {
       mode: "online",
@@ -807,12 +807,12 @@ test("validateInvite: a webrtc invite reports the dropped filename toggles", asy
     acceptTimeout: 900,
     log,
   });
-  const warnings = warnSpy.mock.calls.map((c) => String(c[0]));
-  expect(warnings.some((m) => m.startsWith("--peer-id "))).toBe(true);
-  expect(warnings.some((m) => m.startsWith("--timestamp-in-filename "))).toBe(
+  const lines = infoSpy.mock.calls.map((c) => String(c[0]));
+  expect(lines.some((m) => m.startsWith("--peer-id "))).toBe(true);
+  expect(lines.some((m) => m.startsWith("--timestamp-in-filename "))).toBe(
     true,
   );
-  expect(warnings.join("")).not.toContain("party-a");
+  expect(lines.join("")).not.toContain("party-a");
   if (ready.mode !== "online") throw new Error("expected online mode");
   // Both toggles dropped and no accept-only budget merged in, so this webrtc
   // connection reaches the saved config with no options block at all.
@@ -923,19 +923,19 @@ test("validateInvite: offline --peer-timeout keeps its own ignored-offline warni
   const { input, options } = onlineFixture();
   const log = getLogger("invite-peer-timeout-offline-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   await validateInvite({
     resolved: { mode: "offline", input },
     options: { ...options, peerTimeout: 60 },
     acceptTimeout: 900,
     log,
   });
-  const warnings = warnSpy.mock.calls.map((c) => String(c[0]));
-  expect(
-    warnings.some((m) => m.startsWith("--peer-timeout has no effect")),
-  ).toBe(true);
-  expect(warnings.some((m) => m.includes("online invitation"))).toBe(false);
-  warnSpy.mockRestore();
+  const lines = infoSpy.mock.calls.map((c) => String(c[0]));
+  expect(lines.some((m) => m.startsWith("--peer-timeout has no effect"))).toBe(
+    true,
+  );
+  expect(lines.some((m) => m.includes("online invitation"))).toBe(false);
+  infoSpy.mockRestore();
 });
 
 /** A millisecond constant as the whole-seconds figure a notice prints it as,
@@ -1703,18 +1703,18 @@ test("validateInvite: a placeholder sftp or filedrop block names no endpoint", a
       outbound_path: "/mnt/out",
     },
   ]) {
-    const { token, warnings } = await inviteFromConnection(connection, {
+    const { token, infos } = await inviteFromConnection(connection, {
       folderName: "drop",
     });
     expect(token.connectionEndpoint).toBeUndefined();
     expect(
-      warnings.some((line) => line.startsWith("--folder-name applies only")),
+      infos.some((line) => line.startsWith("--folder-name applies only")),
     ).toBe(true);
   }
 });
 
 test("validateInvite: --outbound-folder-name on a single-path filedrop config is reported ignored", async () => {
-  const { token, warnings } = await inviteFromConnection(
+  const { token, infos } = await inviteFromConnection(
     { channel: "filedrop", path: "/mnt/share" },
     { outboundFolderName: "out" },
   );
@@ -1723,7 +1723,7 @@ test("validateInvite: --outbound-folder-name on a single-path filedrop config is
     path: "share",
   });
   expect(
-    warnings.some((line) =>
+    infos.some((line) =>
       line.startsWith("--outbound-folder-name applies only to a filedrop"),
     ),
   ).toBe(true);
@@ -1736,7 +1736,7 @@ test("validateInvite: a folder name on a webrtc config or an invite from the inp
   );
   expect(webrtc.token.connectionEndpoint?.channel).toBe("webrtc");
   expect(
-    webrtc.warnings.filter((line) => line.includes("folder-name")),
+    webrtc.infos.filter((line) => line.includes("folder-name")),
   ).toHaveLength(2);
 
   const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-input-"));
@@ -1748,7 +1748,7 @@ test("validateInvite: a folder name on a webrtc config or an invite from the inp
   );
   const log = getLogger("invite-folder-name-input-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   await validateInvite({
     resolved: { mode: "offline", input },
     options: testOptions({
@@ -1760,7 +1760,7 @@ test("validateInvite: a folder name on a webrtc config or an invite from the inp
     log,
   });
   expect(
-    warnSpy.mock.calls.some((call) =>
+    infoSpy.mock.calls.some((call) =>
       String(call[0]).startsWith("--folder-name applies only"),
     ),
   ).toBe(true);
@@ -2023,7 +2023,7 @@ test("validateInvite: a folder name on an online sftp or single-folder invite is
     path: "/drop",
   });
   expect(
-    sftp.warnings.filter((line) => line.includes("folder-name applies only")),
+    sftp.infos.filter((line) => line.includes("folder-name applies only")),
   ).toHaveLength(2);
 
   const single = await onlineInvite(platformFileUrl("/mnt/share"), {
@@ -2034,7 +2034,7 @@ test("validateInvite: a folder name on an online sftp or single-folder invite is
     path: "share",
   });
   expect(
-    single.warnings.some((line) =>
+    single.infos.some((line) =>
       line.startsWith("--outbound-folder-name applies only to a filedrop"),
     ),
   ).toBe(true);
@@ -2338,7 +2338,7 @@ test("validateInvite: --csv-delimiter reads this mint's input over the config's 
   const { dir, configPath, keyPath, input } = withDelimiterConfig(";");
   const log = getLogger("invite-delimiter-flag-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   try {
     const ready = await validateInvite({
       resolved: { mode: "offline", input },
@@ -2348,7 +2348,7 @@ test("validateInvite: --csv-delimiter reads this mint's input over the config's 
       log,
     });
     expect(ready.mode).toBe("offlineFromConfig");
-    const reported = warnSpy.mock.calls
+    const reported = infoSpy.mock.calls
       .map((call) => String(call[0]))
       .filter((message) => message.includes("--csv-delimiter"));
     expect(reported).toHaveLength(1);
@@ -2356,7 +2356,7 @@ test("validateInvite: --csv-delimiter reads this mint's input over the config's 
     expect(reported[0]).toContain('csv_delimiter (";")');
     expect(reported[0]).toContain(configPath);
   } finally {
-    warnSpy.mockRestore();
+    infoSpy.mockRestore();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -2365,7 +2365,7 @@ test("validateInvite: a --csv-delimiter the config already records is not report
   const { dir, configPath, keyPath, input } = withDelimiterConfig("|");
   const log = getLogger("invite-delimiter-match-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   try {
     await validateInvite({
       resolved: { mode: "offline", input },
@@ -2375,12 +2375,12 @@ test("validateInvite: a --csv-delimiter the config already records is not report
       log,
     });
     expect(
-      warnSpy.mock.calls
+      infoSpy.mock.calls
         .map((call) => String(call[0]))
         .filter((message) => message.includes("--csv-delimiter")),
     ).toEqual([]);
   } finally {
-    warnSpy.mockRestore();
+    infoSpy.mockRestore();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -3386,7 +3386,7 @@ test("validateInvite: offline warns that a --server-* override is ignored", asyn
   const input = writeCsv(dir, "first_name,last_name,dob,ssn");
   const log = getLogger("invite-offline-override-warn");
   log.setLevel("warn");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   await validateInvite({
     resolved: { mode: "offline", input },
     options: testOptions({
@@ -3398,14 +3398,14 @@ test("validateInvite: offline warns that a --server-* override is ignored", asyn
     log,
   });
   expect(
-    warnSpy.mock.calls.some(
+    infoSpy.mock.calls.some(
       (c) =>
         typeof c[0] === "string" &&
         c[0].includes("--server-username") &&
         c[0].includes("no effect on an offline invite/accept"),
     ),
   ).toBe(true);
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 test("validateInvite: online does not warn about a --server-* override (it is applied)", async () => {
@@ -3415,7 +3415,7 @@ test("validateInvite: online does not warn about a --server-* override (it is ap
   const { input, options } = onlineFixture();
   const log = getLogger("invite-online-override-nowarn");
   log.setLevel("warn");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   const ready = await validateInvite({
     resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
     options: { ...options, serverUsername: "alice" },
@@ -3427,13 +3427,13 @@ test("validateInvite: online does not warn about a --server-* override (it is ap
   if (ready.connection.channel !== "sftp") throw new Error("expected sftp");
   expect(ready.connection.server.username).toBe("alice");
   expect(
-    warnSpy.mock.calls.some(
+    infoSpy.mock.calls.some(
       (c) =>
         typeof c[0] === "string" &&
         c[0].includes("no effect on an offline invite/accept"),
     ),
   ).toBe(false);
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 test("validateInvite: offline warns that a connection-options override is ignored", async () => {
@@ -3448,7 +3448,7 @@ test("validateInvite: offline warns that a connection-options override is ignore
   const input = writeCsv(dir, "first_name,last_name,dob,ssn");
   const log = getLogger("invite-offline-opt-override-warn");
   log.setLevel("warn");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   await validateInvite({
     resolved: { mode: "offline", input },
     options: testOptions({
@@ -3460,14 +3460,14 @@ test("validateInvite: offline warns that a connection-options override is ignore
     log,
   });
   expect(
-    warnSpy.mock.calls.some(
+    infoSpy.mock.calls.some(
       (c) =>
         typeof c[0] === "string" &&
         c[0].includes("--peer-timeout") &&
         c[0].includes("connection.options"),
     ),
   ).toBe(true);
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 test("validateInvite: offline does not warn about connection.options when no options flag is set", async () => {
@@ -3481,7 +3481,7 @@ test("validateInvite: offline does not warn about connection.options when no opt
   const input = writeCsv(dir, "first_name,last_name,dob,ssn");
   const log = getLogger("invite-offline-no-opt-warn");
   log.setLevel("warn");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   await validateInvite({
     resolved: { mode: "offline", input },
     options: testOptions({
@@ -3492,11 +3492,11 @@ test("validateInvite: offline does not warn about connection.options when no opt
     log,
   });
   expect(
-    warnSpy.mock.calls.some(
+    infoSpy.mock.calls.some(
       (c) => typeof c[0] === "string" && c[0].includes("connection.options"),
     ),
   ).toBe(false);
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 test("validateInvite: online does not warn about a connection-options override (it is applied)", async () => {
@@ -3506,7 +3506,7 @@ test("validateInvite: online does not warn about a connection-options override (
   const { input, options } = onlineFixture();
   const log = getLogger("invite-online-opt-override-nowarn");
   log.setLevel("warn");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   const ready = await validateInvite({
     resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
     options: { ...options, maxReconnectAttempts: 5 },
@@ -3517,11 +3517,11 @@ test("validateInvite: online does not warn about a connection-options override (
   if (ready.mode !== "online") return;
   expect(ready.connection.options?.maxReconnectAttempts).toBe(5);
   expect(
-    warnSpy.mock.calls.some(
+    infoSpy.mock.calls.some(
       (c) => typeof c[0] === "string" && c[0].includes("connection.options"),
     ),
   ).toBe(false);
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 // --- validateInvite: --expires-in override -----------------------------------
@@ -3673,7 +3673,7 @@ test("validateInvite: online warns when --expires-in is shorter than --accept-ti
   const { input, options } = onlineFixture();
   const log = getLogger("invite-lifetime-warn-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   // 5m lifetime under a 15m accept-timeout: the inviter would wait past the
   // point the token can be honored, so the warning fires and names the resolved
   // override lifetime (300s), not the default hour.
@@ -3685,14 +3685,14 @@ test("validateInvite: online warns when --expires-in is shorter than --accept-ti
     log,
   });
   expect(
-    warnSpy.mock.calls.some(
+    infoSpy.mock.calls.some(
       (c) =>
         typeof c[0] === "string" &&
         c[0].includes("exceeds the invitation") &&
         c[0].includes("(300s)"),
     ),
   ).toBe(true);
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 // --- handler: repeated single-value flag -------------------------------------
@@ -4996,7 +4996,7 @@ test("validateInvite: offline warns that --server-provision is ignored", async (
   const input = writeCsv(dir, "first_name,last_name,dob,ssn");
   const log = getLogger("invite-offline-provision-warn");
   log.setLevel("warn");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   try {
     await validateInvite({
       resolved: { mode: "offline", input },
@@ -5008,13 +5008,13 @@ test("validateInvite: offline warns that --server-provision is ignored", async (
       acceptTimeout: 900,
       log,
     });
-    const warned = warnSpy.mock.calls.map((c) => String(c[0])).join("\n");
-    expect(warned).toContain(
+    const reported = infoSpy.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(reported).toContain(
       "--server-provision has no effect on an offline invite/accept",
     );
-    expect(warned).not.toContain("wake.token");
+    expect(reported).not.toContain("wake.token");
   } finally {
-    warnSpy.mockRestore();
+    infoSpy.mockRestore();
   }
 });
 

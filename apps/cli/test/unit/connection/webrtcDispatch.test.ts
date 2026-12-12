@@ -1712,7 +1712,7 @@ test("a run listing the invitation's WebSocket relay url, allocating on the invi
   expect(requests).toHaveLength(1);
 });
 
-test("a refused enrollment is warned about and the run goes on to dial", async () => {
+test("a refused enrollment is reported and the run goes on to dial", async () => {
   const { requests } = await runPairEnrollingAt([
     jsonResponse(409, { error: "the exchange holds another key" }),
   ]);
@@ -1721,7 +1721,7 @@ test("a refused enrollment is warned about and the run goes on to dial", async (
     "acceptor",
     "inviter",
   ]);
-  expect(mockState.warnLines).toContain(
+  expect(mockState.logLines).toContain(
     `the relay registrar at ${INVITATION_REGISTRAR} that your partner's ` +
       "invitation names did not enroll this exchange (HTTP 409: the exchange " +
       "holds another key). The run continues with its other relays, and " +
@@ -1807,7 +1807,7 @@ test("each enrollment line of an acceptor holding a previous secret names the se
       `${INVITATION_REGISTRAR} that your partner's invitation names enrolled ` +
       "this exchange, until 2026-01-01T01:10:00Z",
   );
-  expect(mockState.warnLines).toContain(
+  expect(mockState.logLines).toContain(
     "for the shared secret from before a run that stopped partway, the " +
       `relay registrar at ${INVITATION_REGISTRAR} that your partner's ` +
       "invitation names did not enroll this exchange (HTTP 409: held). The " +
@@ -1864,7 +1864,7 @@ test("a registrar repeating one enrollment's exchange id and relay key in the ot
   } finally {
     vi.unstubAllGlobals();
   }
-  const logged = mockState.warnLines.filter((line) =>
+  const logged = mockState.logLines.filter((line) =>
     line.includes("did not enroll this exchange"),
   );
   expect(logged).toHaveLength(2);

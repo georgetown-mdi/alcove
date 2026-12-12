@@ -745,7 +745,7 @@ export async function handler(argv: Arguments): Promise<void> {
         configured: exchangeDataSpec.csvDelimiter,
         supplied: csvDelimiterArg,
         configPath: options.configFile,
-        warn: (message) => log.warn(message),
+        report: (message) => log.info(message),
       });
 
       // A certificate-mode run naming no signing identity is unrunnable from the

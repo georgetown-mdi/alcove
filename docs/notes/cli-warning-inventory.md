@@ -4,9 +4,10 @@ title: "CLI Warning Inventory"
 
 # CLI warning inventory: every site where the CLI warns
 
-_Status: open.
+_Status: applied, except the console's display of the relayed rows that became information.
 The rows listed under [Applied](#applied) are in effect.
-Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed, and the rows not yet applied follow in a later change.
+Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
+L110 to L114 are sites added after the first sweep.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
 See [docs/notes/README.md](README.md)._
@@ -19,22 +20,23 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 | Disposition | Rows |
 | --- | --- |
-| keep | 46 |
+| keep | 49 |
 | shorten or reword, stays a warning | 10 |
-| information | 41 |
+| information | 42 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
-| Total | 110 |
+| no line (L114) | 1 |
+| Total | 115 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 110 for 109 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 115 for 114 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
-- 56 still raise a warning after the dispositions: the 46 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
+- 59 still raise a warning after the dispositions: the 49 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
 - **Rows the console relays.** A console run raises 17 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L13, L14, L15, L16, L17, L20, L21 and L22.
   Of these, 10 stay warnings (L2, L4, L9, L13, L15, L16, L17, L20, L21 and L22) and 7 become information (L1, L3, L5, L6, L8, L10 and L14).
   Two more, L7 and L11, are fd-3 warnings the relay would pass through, but no console run sets the flag that raises them.
   L109 shows in the console's relay check, not in the run view.
-- **Rows the console shows from a child's stderr.** L76, L77 and L78 show in the console's verify view, and L60 and L65 in its terms update notice, from `alcove verify-receipt` and `alcove update` ([How the sites were found](#how-the-sites-were-found)).
+- **Rows the console shows from a child's stderr.** L76, L77 and L78 show in the console's verify view, and L60, L65, L112 and L113 in its terms update notice, from `alcove verify-receipt` and `alcove update` ([How the sites were found](#how-the-sites-were-found)).
   Every other row shows on the terminal only.
 - The four default flows measured for the web note ([The default flows, measured](warning-inventory.md#the-default-flows-measured)) relayed no CLI warning event: the two warnings the console flows showed, E22 and E5c, are the console's own.
   No CLI flow was measured for this note.
@@ -59,7 +61,20 @@ The 18 rows the owner ruled are in effect as their cells state:
 - Shortened or reworded, now information: L10, L41, L44, L52 and L84.
   L10 is a relayed row: the CLI logs it at info and still emits its fd-3 `warning` event, and the console's change for its `source` is a later one ([What information means for a relayed row](#what-information-means-for-a-relayed-row)).
 
-No other row has changed: the rows the console relays other than L7 and L10, and the other rows with a site under the command, configuration and protocol modules, are as they were.
+The rows left over from the earlier changes, applied as proposed:
+
+- Information: L1, L3, L5, L6, L8, L14, L26, L27, L29, L30, L40, L43, L45, L48, L49, L50, L53, L55, L56, L57, L68 and L70.
+  L1, L3, L5, L6, L8 and L14 are relayed rows: the CLI logs each at info and still emits its fd-3 `warning` event, as for L10.
+- Shortened, now information: L37, L38, L46 and L47.
+  L47's server variant ends "Set it/them in the written configuration's connection block before 'alcove exchange'."; its options variant ends "Set it/them under connection.options in the written configuration before 'alcove exchange'.", keeping the options block's name where the inventory's one text named the connection block.
+- Shortened, still warnings: L2, which drops the leading "WARNING:", L21, which drops "the exit code does not reflect this", and L71, which reads as its cell states.
+  L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
+- Debug: L31.
+- Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62 and L109.
+- L110 to L114, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
+- The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
+
+No other row has changed.
 
 ## How the sites were found
 
@@ -305,6 +320,18 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 | L108 | `doctor/probe.ts:584` | "N MB free on this share." (low) | Low free space | Ask for quota, if inputs are large | A large exchange may exhaust it | terminal | ruled: keep as WARN, as L103 |
 | L109 | `doctor/relay.ts:335` | The registrar did not record this exchange's relay key | Relay enrollment failed | Run it again, or ask the partner about the registrar | The relay refuses the run's credential | both, in the console's relay check (`console/relayCheckModel.ts` labels it "Warning") | keep: the relay refuses the run |
 
+### Sites added after the first sweep
+
+Found by diffing `apps/cli/src` against the sweep's date; the table's columns are as above.
+
+| # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L110 | `commands/accept.ts:939` | `KEEP_URL_FOLDER_NO_EFFECT`: "--keep-url-folder has no effect on this acceptance: it applies only to the online form, where your URL names the folder." | `--keep-url-folder` on an offline acceptance | Drop it | Nothing; the flag does nothing | terminal | information, as L55; applied |
+| L111 | `commands/accept.ts:826`, `:1240` | `retainModeOverrideLine`: "--no-retain-files has no effect on this acceptance: the invitation keeps its exchange files, so retain_files, lockless_rendezvous, and timestamp_in_filename are on." | A `--no-` retain flag against an invitation that keeps its exchange files | Ask the partner to re-invite without retain mode, or accept it | The shared folder keeps the files the operator meant not to keep | terminal | keep (close call): the ignored flag would have changed what is kept on the shared folder; information is the alternative, since the invitation states the retain mode |
+| L112 | `commands/update.ts:86` | "The terms update was not saved to a file: .... Send your partner the update text instead." | The update file could not be written | Send the printed update text | The partner gets nothing from a file that does not exist | terminal; also the console's terms update notice | keep: the step is the one way the update reaches the partner |
+| L113 | `commands/update.ts:188` | "linkage_terms.payload.send in ... was not set, so it was written with the columns your metadata discloses." | `alcove update` against a configuration with no `payload.send` | Check the written list | The columns sent follow the metadata | terminal; also the console's terms update notice | keep (close call): the console's terms update notice shows `alcove update` lines at warning level, so lowering it would drop it from that view (as L77); information is the alternative, since the text names no step |
+| L114 | `connection/webrtc/weriftPeer.ts`, where the ICE list is read | No line: a webrtc connection whose ICE list holds only `turn` urls uses werift's built-in STUN default without saying so ([WEBRTC_STACK.md](../spec/WEBRTC_STACK.md), the iceServers bullet) | A `turn`-only ICE list | Add a `stun` url to choose the server | The built-in default is used | none | no line: none is added |
+
 ## The console's relayed-warning frame (row E5a)
 
 ### What the console shows around a relayed line
@@ -334,7 +361,7 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 Neither is row E5a, and neither is a row of [warning-inventory.md](warning-inventory.md):
 
 - **The terms update notice** (`console/TermsUpdateOffer.tsx:90`): a `warn` Alert, `role="presentation"`, reading "The command line warned while making the update." and then every line `alcove update` wrote on stderr at `--log-level=warn`.
-  The rows it can show, L60 and L65, are both kept, so the frame passes for them; it would fail for any line a later stage demotes, since it paints all of them `warn`.
+  The rows it can show, L60, L65, L112 and L113, are all kept, so the frame passes for them; it would fail for any line a later stage demotes, since it paints all of them `warn`.
 - **The verify view** (`console/consoleVerifyModel.ts:170`): "The report from alcove verify-receipt follows. It also noted:" and then `alcove verify-receipt`'s stderr, inside the verdict's own Alert: success, error, or the warning of an incomplete verdict (the web's C14).
   It shows L76, L77 and L78, all kept, at the verdict's status, so it adds no warning of its own.
 

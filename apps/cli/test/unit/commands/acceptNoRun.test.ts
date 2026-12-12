@@ -193,11 +193,17 @@ function requestingToken(
   };
 }
 
-function recordingLog(warnings: string[]): ReturnType<typeof getLogger> {
+function recordingLog(
+  warnings: string[],
+  notices: string[],
+): ReturnType<typeof getLogger> {
   const log = getLogger(`accept-no-run-${counter++}`);
   log.setLevel("silent");
   vi.spyOn(log, "warn").mockImplementation((...args: unknown[]) => {
     warnings.push(args.map(String).join(" "));
+  });
+  vi.spyOn(log, "info").mockImplementation((...args: unknown[]) => {
+    notices.push(args.map(String).join(" "));
   });
   return log;
 }
@@ -213,6 +219,7 @@ async function accept(params: {
   form?: Form;
   run?: boolean;
   warnings?: string[];
+  notices?: string[];
   options?: CommonBootstrapOptions;
 }): Promise<Awaited<ReturnType<typeof validateAccept>>> {
   const invitation = await encodeInvitation(params.token);
@@ -223,7 +230,7 @@ async function accept(params: {
         ? { ...form, invitation }
         : { mode: "offline", invitation, input: params.input },
     options: params.options ?? testOptions(),
-    log: recordingLog(params.warnings ?? []),
+    log: recordingLog(params.warnings ?? [], params.notices ?? []),
     run: params.run,
   });
 }
@@ -452,12 +459,12 @@ describe("validateAccept: whether the acceptance runs", () => {
   });
 
   test("--no-run stops the webrtc form, writing the endpoint's connection", async () => {
-    const warnings: string[] = [];
+    const notices: string[] = [];
     const ready = await accept({
       token: requestingToken([]),
       input: writeInput(),
       run: false,
-      warnings,
+      notices,
     });
     expect(ready.mode).toBe("offline");
     if (ready.mode !== "offline") return;
@@ -468,10 +475,11 @@ describe("validateAccept: whether the acceptance runs", () => {
       role: "acceptor",
       server: { host: "peer.example.org", path: "/psi" },
     });
-    expect(warnings).not.toContain(NO_RUN_NO_EFFECT);
+    expect(notices).not.toContain(NO_RUN_NO_EFFECT);
   });
 
   test("--no-run stops the URL form, writing the URL's connection", async () => {
+    const notices: string[] = [];
     const warnings: string[] = [];
     const ready = await accept({
       token: requestingToken([], undefined),
@@ -482,6 +490,7 @@ describe("validateAccept: whether the acceptance runs", () => {
         output: "results",
       },
       run: false,
+      notices,
       warnings,
     });
     expect(ready.mode).toBe("offline");
@@ -493,8 +502,8 @@ describe("validateAccept: whether the acceptance runs", () => {
       channel: "sftp",
       server: { host: "host", path: "/drop" },
     });
-    expect(warnings).not.toContain(NO_RUN_NO_EFFECT);
-    expect(warnings.some((m) => m.includes("OUTPUT_FOLDER"))).toBe(true);
+    expect(notices).not.toContain(NO_RUN_NO_EFFECT);
+    expect(notices.some((m) => m.includes("OUTPUT_FOLDER"))).toBe(true);
     // The invitation accepts no payload column, and the written configuration
     // sends none, so nothing is refused.
     expect(
@@ -510,9 +519,9 @@ describe("validateAccept: whether the acceptance runs", () => {
     const reported = async (
       params: Parameters<typeof accept>[0],
     ): Promise<boolean> => {
-      const warnings: string[] = [];
-      await accept({ ...params, warnings });
-      return warnings.includes(NO_RUN_NO_EFFECT);
+      const notices: string[] = [];
+      await accept({ ...params, notices });
+      return notices.includes(NO_RUN_NO_EFFECT);
     };
     // No input file, an endpoint on another channel, and no endpoint.
     expect(await reported({ token: requestingToken([]), run: false })).toBe(

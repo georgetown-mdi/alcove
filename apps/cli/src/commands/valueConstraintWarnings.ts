@@ -18,7 +18,7 @@ import type { PreparedExchange } from "@alcove/core";
  * is sanitized because on the accept path it is adopted verbatim from the partner's
  * invitation (`deriveAcceptedLinkageTerms`), so it is partner-controlled free text.
  *
- * Warn only -- the exchange still proceeds -- matching the LinkageField constraint
+ * Reported at info -- the exchange still proceeds -- matching the LinkageField constraint
  * contract ("the application warns if violated but does not enforce them"). Both the
  * `exchange` and zero-setup prepare paths call this during data preparation.
  */
@@ -31,10 +31,9 @@ export function warnOnValueConstraints(
     prepared.dataset,
     prepared.rowCount,
   ))
-    log.warn(
-      `value constraint warning: ${summary.count} cleaned ` +
-        `value${summary.count === 1 ? "" : "s"} of linkage field ` +
-        `"${redactAndSanitizeForDisplay(summary.field)}" flagged "${summary.label}" ` +
-        "(a warning only; the exchange still proceeds).",
+    log.info(
+      `${summary.count} cleaned value${summary.count === 1 ? "" : "s"} of ` +
+        `linkage field "${redactAndSanitizeForDisplay(summary.field)}" ` +
+        `flagged "${summary.label}".`,
     );
 }

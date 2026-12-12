@@ -1011,30 +1011,30 @@ export function warnUnsupportedFileSyncFlags(
     writeWithoutRenaming?: boolean;
     ignoreFilesOlderThan?: number | typeof IGNORE_FILES_OLDER_THAN_INFINITE;
   },
-  log: { warn: (message: string) => void },
+  log: { info: (message: string) => void },
 ): void {
   // SFTP-only, so it warns on filedrop too (unlike the three below) -- checked
   // before the file-sync early return.
   if (channel !== "sftp" && flags.connectionPerPoll === true)
-    log.warn(
+    log.info(
       `--connection-per-poll has no effect on the ${channel} channel and will ` +
         "be ignored; it is only supported on sftp",
     );
   if (channel === "sftp" || channel === "filedrop") return;
   if (flags.locklessRendezvous === true)
-    log.warn(
+    log.info(
       `--lockless-rendezvous has no effect on the ${channel} channel and will ` +
         "be ignored; it is only supported on sftp and filedrop",
     );
   if (flags.retainFiles === true)
-    log.warn(
+    log.info(
       `--retain-files has no effect on the ${channel} channel and will be ` +
         "ignored; it is only supported on sftp and filedrop",
     );
   // A number gate (not `=== true`): pollingFrequencyMs is set or unset, with no
   // negated CLI form to fold to a default the way the boolean toggles have.
   if (flags.pollingFrequencyMs !== undefined)
-    log.warn(
+    log.info(
       `--polling-frequency has no effect on the ${channel} channel and will be ` +
         "ignored; it is only supported on sftp and filedrop",
     );
@@ -1042,22 +1042,22 @@ export function warnUnsupportedFileSyncFlags(
   // no negated form. The value is operator-supplied free text reaching the
   // terminal and any --log-file, so the message names the flag alone.
   if (flags.peerId !== undefined)
-    log.warn(
+    log.info(
       `--peer-id has no effect on the ${channel} channel and will be ignored; ` +
         "it is only supported on sftp and filedrop",
     );
   if (flags.timestampInFilename === true)
-    log.warn(
+    log.info(
       `--timestamp-in-filename has no effect on the ${channel} channel and ` +
         "will be ignored; it is only supported on sftp and filedrop",
     );
   if (flags.writeWithoutRenaming === true)
-    log.warn(
+    log.info(
       `--write-without-renaming has no effect on the ${channel} channel and ` +
         "will be ignored; it is only supported on sftp and filedrop",
     );
   if (flags.ignoreFilesOlderThan !== undefined)
-    log.warn(
+    log.info(
       `--ignore-files-older-than has no effect on the ${channel} channel and ` +
         "will be ignored; it is only supported on sftp and filedrop",
     );
@@ -1199,7 +1199,7 @@ export { LOW_POLLING_FREQUENCY_WARN_MS };
 export function warnLowPollingFrequency(
   channel: ConnectionConfig["channel"] | undefined,
   pollingFrequencyMs: number | undefined,
-  log: { warn: (message: string) => void },
+  log: { info: (message: string) => void },
 ): void {
   if (channel !== "sftp") return;
   if (
@@ -1207,7 +1207,7 @@ export function warnLowPollingFrequency(
     pollingFrequencyMs >= LOW_POLLING_FREQUENCY_WARN_MS
   )
     return;
-  log.warn(
+  log.info(
     `--polling-frequency ${pollingFrequencyMs}ms is below ` +
       `${LOW_POLLING_FREQUENCY_WARN_MS}ms; polling this aggressively may trip ` +
       "an SFTP server's anti-flood/DoS protection and drop the connection. Use " +
@@ -1239,19 +1239,16 @@ export function warnConnectionPerPollShortInterval(
   channel: ConnectionConfig["channel"] | undefined,
   connectionPerPoll: boolean | undefined,
   pollIntervalMs: number | undefined,
-  log: { warn: (message: string) => void },
+  log: { info: (message: string) => void },
 ): void {
   if (channel !== "sftp" || connectionPerPoll !== true) return;
   const effectiveIntervalMs =
     pollIntervalMs ?? DEFAULT_SFTP_POLLING_FREQUENCY_MS;
   if (effectiveIntervalMs >= CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS) return;
-  log.warn(
+  log.info(
     `--connection-per-poll with a ${effectiveIntervalMs}ms poll interval opens ` +
-      "a fresh SFTP session every cycle, paying a full SSH handshake each time; " +
-      `that is wasteful below ${CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS}ms. ` +
-      "The mode exists to survive a server's session-lifetime cap across long " +
-      "idle gaps, so pair it with a long --polling-frequency (minutes-scale); a " +
-      "short interval is better served by the default held session.",
+      "a new SFTP session every cycle. Pair it with a --polling-frequency of " +
+      "minutes.",
   );
 }
 
@@ -1312,7 +1309,7 @@ export type OfflineIgnoredServerOverrides = Pick<
  */
 export function warnServerOverridesIgnoredOffline(
   options: OfflineIgnoredServerOverrides,
-  log: { warn: (message: string) => void },
+  log: { info: (message: string) => void },
 ): void {
   // Security invariant: push only the flag NAME, never the override value. A
   // --server-password / --server-private-key / --server-private-key-passphrase
@@ -1337,14 +1334,11 @@ export function warnServerOverridesIgnoredOffline(
   if (options.serverPort !== undefined) ignored.push("--server-port");
   if (options.outboundPath !== undefined) ignored.push("--outbound-path");
   if (ignored.length === 0) return;
-  log.warn(
+  log.info(
     `${ignored.join(", ")} ${ignored.length === 1 ? "has" : "have"} no effect ` +
-      "on an offline invite/accept: the connection block is written for you to " +
-      "edit (a placeholder, or seeded from the invitation endpoint), not built " +
-      "from a URL. Set the connection details (the server host, port, and " +
-      "credentials, or the inbound_path/outbound_path split) in that block " +
-      "before running 'alcove exchange', or pass these flags on an online " +
-      "invite/accept, a quick exchange, or 'alcove exchange'.",
+      "on an offline invite/accept. Set " +
+      `${ignored.length === 1 ? "it" : "them"} in the written configuration's ` +
+      "connection block before 'alcove exchange'.",
   );
 }
 
@@ -1414,7 +1408,7 @@ export type OfflineIgnoredOptionsOverrides = Pick<
  */
 export function warnOptionsOverridesIgnoredOffline(
   options: OfflineIgnoredOptionsOverrides,
-  log: { warn: (message: string) => void },
+  log: { info: (message: string) => void },
 ): void {
   // Security invariant: push only the flag NAME, never the override value. This
   // warning reaches the terminal and any --log-file, so interpolating a value
@@ -1450,13 +1444,10 @@ export function warnOptionsOverridesIgnoredOffline(
   if (options.writeWithoutRenaming === true)
     ignored.push("--write-without-renaming");
   if (ignored.length === 0) return;
-  log.warn(
+  log.info(
     `${ignored.join(", ")} ${ignored.length === 1 ? "has" : "have"} no effect ` +
-      "on an offline invite/accept: the connection block is written for you to " +
-      "edit (a placeholder, or seeded from the invitation endpoint), and these " +
-      "tuning options are not applied to it. Set them under connection.options " +
-      "in the written config before running 'alcove exchange', or pass these " +
-      "flags on an online invite/accept, a quick exchange, or 'alcove " +
-      "exchange'.",
+      "on an offline invite/accept. Set " +
+      `${ignored.length === 1 ? "it" : "them"} under connection.options in ` +
+      "the written configuration before 'alcove exchange'.",
   );
 }

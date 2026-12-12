@@ -239,19 +239,26 @@ test("renders a hostile close error through sanitizeErrorForDisplay in the clean
     ).rejects.toThrow();
 
     const escaped = "ENOENT: open '/srv/\\x1b[31mEVIL\\x0d\\x0a\\u202eFAKE'";
-    // The warn path (failed close while opened) renders the sanitized string...
-    const warnLine = mockState.warnings.find((m) =>
-      m.includes("during cleanup"),
+    // The failed close while opened renders the sanitized string at debug...
+    const closeLine = mockState.debugs.find((m) =>
+      m.includes("failed to close connection during cleanup"),
     );
-    expect(warnLine).toBeDefined();
-    expect(warnLine).toContain(escaped);
-    // ...and so does a debug path (the mc.close() catch).
-    expect(mockState.debugs.some((m) => m.includes(escaped))).toBe(true);
+    expect(closeLine).toBeDefined();
+    expect(closeLine).toContain(escaped);
+    expect(mockState.warnings.some((m) => m.includes("during cleanup"))).toBe(
+      false,
+    );
+    // ...and so does the mc.close() catch.
+    expect(
+      mockState.debugs.some(
+        (m) => m.includes(escaped) && !m.includes("failed to close connection"),
+      ),
+    ).toBe(true);
     // No raw dangerous bytes survive: no ESC, no CR, no LF, no bidi RLO.
-    expect(warnLine).not.toContain("\x1b");
-    expect(warnLine).not.toContain("\r");
-    expect(warnLine).not.toContain("\n");
-    expect(warnLine).not.toContain("\u202e");
+    expect(closeLine).not.toContain("\x1b");
+    expect(closeLine).not.toContain("\r");
+    expect(closeLine).not.toContain("\n");
+    expect(closeLine).not.toContain("\u202e");
   } finally {
     syncSpy.mockRestore();
     closeSpy.mockRestore();
@@ -279,7 +286,7 @@ test("leaves an ordinary close error message intact (only control bytes are esca
     ).rejects.toThrow();
 
     expect(
-      mockState.warnings.some((m) => m.includes("connection reset by peer")),
+      mockState.debugs.some((m) => m.includes("connection reset by peer")),
     ).toBe(true);
   } finally {
     syncSpy.mockRestore();

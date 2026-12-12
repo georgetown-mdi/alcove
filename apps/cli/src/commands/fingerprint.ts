@@ -242,7 +242,7 @@ export interface ResolveSigningIdentityInput {
   configIdentity?: string;
   /** `--force`: regenerate even if an identity already exists. */
   force: boolean;
-  log: { warn: (message: string) => void };
+  log: { warn: (message: string) => void; info: (message: string) => void };
   /** The identity file as the caller already loaded it, read instead. */
   onDisk?: { identity: SigningIdentity | undefined };
 }
@@ -290,7 +290,7 @@ export async function resolveSigningIdentity(
     if (!input.force) throw err;
     // The operator asked for this --force run, so the refusal's remedy is not
     // repeated.
-    input.log.warn(
+    input.log.info(
       `the existing signing identity at ${redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(input.identityPath),
       )} ` +
@@ -371,7 +371,7 @@ export async function resolveSigningIdentity(
         if (!(err instanceof FileExistsError)) throw err;
         const winner = await loadSigningIdentity(input.identityPath);
         if (winner !== undefined) {
-          input.log.warn(
+          input.log.info(
             "another process created the signing identity concurrently; " +
               "using the existing file rather than overwriting it.",
           );
@@ -415,23 +415,14 @@ function report(
     )}`,
   );
   log.info(`  Identity: ${cert.identity}`);
-  // The regeneration warning is a diagnostic, so it goes to stderr via log.warn
-  // (not an ungated write): it obeys --log-level like every other warning, so a
-  // re-key at --log-level error/silent shows only the new value with no warning.
-  // This is by design -- --force is itself the explicit destructive gesture, and
-  // the resolveSigningIdentity re-key/adopt warnings are likewise log.warn;
-  // singling this one out as un-silenceable would be inconsistent, and an ungated
-  // stderr write would also escape --log-file capture. The stdout-purity contract
-  // requires only that the warning leave stdout (so a captured value stays clean),
-  // which routing it through the logger satisfies at every level.
+  // The regeneration warning goes through the logger, not an ungated stderr
+  // write: it obeys --log-level and --log-file like every other warning, and
+  // leaves stdout holding only the value a caller captures.
   if (action === "Regenerated")
     log.warn(
-      "this is a NEW identity with a NEW fingerprint. Any partner who pinned " +
-        "the previous fingerprint refuses it until they pin this one: " +
-        "re-invite your partner, or, if they invited you, ask them " +
-        "to re-invite you. A partner who invited you from the command line " +
-        "instead sets signing.partner_fingerprint to the fingerprint this " +
-        "command prints.",
+      "This is a new identity with a new fingerprint. A partner who pinned " +
+        "the previous one refuses it until they pin this one: re-invite them, " +
+        "or ask them to re-invite you.",
     );
   log.info(
     "An invitation you create states this fingerprint, and a partner who " +

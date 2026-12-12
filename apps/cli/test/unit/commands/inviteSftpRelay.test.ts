@@ -62,7 +62,11 @@ let loggerCount = 0;
 function spiedLog() {
   const log = getLogger(`invite-sftp-relay-test-${loggerCount++}`);
   log.setLevel("silent");
-  return { log, warn: vi.spyOn(log, "warn") };
+  return {
+    log,
+    warn: vi.spyOn(log, "warn"),
+    info: vi.spyOn(log, "info"),
+  };
 }
 
 function argvWith(value: unknown): Arguments {
@@ -122,7 +126,7 @@ test("validateInvite: an online sftp invitation names the relay, at version 2", 
 
 test("validateInvite: an invitation that names no sftp server reports the flag ignored", async () => {
   const dir = scratch();
-  const { log, warn } = spiedLog();
+  const { log, info } = spiedLog();
   const ready = await validateInvite({
     resolved: { mode: "offline", input: writeInput(dir) },
     options: optionsIn(dir),
@@ -133,7 +137,7 @@ test("validateInvite: an invitation that names no sftp server reports the flag i
   const token = await decodeInvitation(ready.invitation);
   expect(token.connectionEndpoint).toBeUndefined();
   expect(token.version).toBe("1");
-  expect(warn.mock.calls.map((call) => String(call[0]))).toContainEqual(
+  expect(info.mock.calls.map((call) => String(call[0]))).toContainEqual(
     expect.stringMatching(/^--sftp-relay applies only to an invitation/),
   );
 });

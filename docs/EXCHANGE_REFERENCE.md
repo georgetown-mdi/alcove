@@ -265,7 +265,7 @@ expected_partner_deduplicate: true
 
 The linkage fields define the standardized form of each PII element that participates in linkage. Each field has a name, a semantic type, and optional constraints. The name is a unique identifier used by linkage key elements and data standardizing transformations.
 
-Constraints are not enforced by the application: they are standards both parties commit to meeting when preparing their data. The application warns when a value violates a constraint it can test at the value level (`exclude`, `allowed_characters`, and `valid_only`), but never transforms the data to satisfy it. `affixes_allowed` has no value-level test, so it is never checked and never warns.
+Constraints are not enforced by the application: they are standards both parties commit to meeting when preparing their data. The application reports when a value violates a constraint it can test at the value level (`exclude`, `allowed_characters`, and `valid_only`), but never transforms the data to satisfy it. `affixes_allowed` has no value-level test, so it is never checked and never reported.
 
 Social Security Numbers must be formatted as `XXXXXXXXX` (nine-character numeric string, no dashes). Dates of birth must be formatted as `YYYYMMDD`. Converting raw input to these formats is the responsibility of each party's data standardization.
 
@@ -1144,7 +1144,7 @@ How each file is read safely without the rename: [FILE_SYNC.md](spec/FILE_SYNC.m
 
 #### SFTP-only options
 
-These options apply to the `sftp` channel only. Setting one on `filedrop` (which holds no session) or any other channel is accepted but has no effect, and the CLI warns that it is ignored.
+These options apply to the `sftp` channel only. Setting one on `filedrop` (which holds no session) or any other channel is accepted but has no effect, and the CLI notes that it is ignored.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -1619,7 +1619,7 @@ Optional field-level descriptions of the input dataset. If omitted, semantic typ
 What a party sends is exactly what its metadata declares:
 
 - A column the metadata does not name is undeclared. Where the block is inferred for a configuration or an invitation, that is every column inference does not recognize (see the table below); a [quick exchange](CLI.md#quick-exchange) declares every column. An undeclared column is never sent and never indexes a record, and is matched on only where a standardization transform names it as its `input`.
-- Before it connects, a run names its undeclared columns: `alcove` logs a warning and, with `--event-stream`, emits a `warning` event with source `undeclaredColumns` ([CLI_EVENTS.md](spec/CLI_EVENTS.md#warning-sources)); the console and the web app show the same notice. To send one, declare it with `is_payload: true`; to silence the notice, declare it `role: ignored`. When no column has `role: identifier`, the CLI's and the console's notice also name `role: identifier`.
+- Before it connects, a run names its undeclared columns: `alcove` logs a notice and, with `--event-stream`, emits a `warning` event with source `undeclaredColumns` ([CLI_EVENTS.md](spec/CLI_EVENTS.md#warning-sources)); the console and the web app show the same notice. To send one, declare it with `is_payload: true`; to silence the notice, declare it `role: ignored`. When no column has `role: identifier`, the CLI's and the console's notice also name `role: identifier`.
 - A column declared as sent (`is_payload: true` with a role other than `ignored`) that the input file does not hold is refused before the run connects, naming the column (`alcove exchange` exits 64). Add the column to the file, or set `is_payload: false`.
 
 **Column names read from the file:**
