@@ -669,6 +669,9 @@ Measured that way, 2026-11-06:
   Measured 2026-11-29 on 2.1.332, the PreCompact, SessionStart (`compact`) and PostCompact payloads of an Agent-tool subagent and of a Workflow agent carry a non-empty `agent_id` and an `agent_type`; the session's own carry neither.
   The SessionStart hook exits with no output and leaves the record for such a payload.
   On 2.1.319 neither payload carries `agent_id`, so the SessionStart line still tells a spawned agent to ignore it, and the removed record costs the session one more read.
+- Read from the container's own 2.1.341 transcripts on 2026-12-12: a session's compactions append `compact_boundary` entries to the one `<session id>.jsonl`, so the calls before each stay in the file.
+  The session's own calls are `assistant` entries holding `tool_use` blocks, with a brief as the `file_path` of a Read, Write or Edit or inside a Bash `command`; a spawned agent's go to `<session id>/subagents/`, and hook text and request copies are `attachment` and `api-request-blob` entries.
+  Replayed at the 18 boundaries of two orchestrating sessions, the hook named each session's own brief, in 32-123 ms; a 35 MB transcript naming no brief took 105 ms.
 - Measured 2026-11-29, a top-level `autoCompactWindow` of 333000 beat a user-scope per-model 400000 and fired at 300k, on 2.1.332 and on the container image's 2.1.319, with and without a user-scope entry and under another model ID.
   The earlier per-model `claude-opus-5-5` entry fired at 300k only for that model: on 2.1.332 a session on `claude-opus-6`, and a Sonnet subagent, compacted at 970k.
   The top-level window applies to a spawned agent on any model, and an agent definition's `autoCompactWindow` lowers it but did not raise it.
@@ -683,7 +686,7 @@ so the room before the next compaction shrinks with each day of one brief.
 So the brief is rewritten in place to live state, history goes to an append-only session log no resume reads,
 and what waits for the follow-ups pass goes to a pending file, which bounds the brief by the work in flight rather than by the session's length
 (`.claude/commands/orchestrate.md`, First, step 2).
-The log's name does not begin `continuation-`, since the newest such file by modification time is taken as the brief.
+The log's name does not begin `continuation-`, since a file so named is taken as a brief.
 
 The SessionStart line states the brief's byte size, and over 57,500 bytes asks for the rewrite before other work.
 That bound is one Read page: the Read tool returns at most 25,000 tokens a call, with a banner on the cut page,
@@ -699,7 +702,7 @@ Idle compaction fires below the 300k target, but only when the cache is about to
 
 - The 290-310k trigger was measured against reported usage, not a real 300k context, and the real-session figure is still to be read from a compact boundary.
 - The stand-in API did not bring on an idle compaction: 62 minutes idle at 205k produced none, so the idle case rests on the one real session, whose background agent had stopped with its own command still running.
-- A newest continuation brief is found by modification time in the primary checkout's `scratch/`, the rule `/orchestrate` states; a brief kept elsewhere is not found.
+- The brief named is found in the primary checkout's `scratch/`, and a brief kept elsewhere is not found. It is the one the session's last Read, Write or Edit of a brief, or last Bash command naming exactly one, named in its transcript, so a session whose last such call read another session's brief resumes into that one. Only when the transcript names none, or cannot be read, is it the newest by modification time, the rule `/orchestrate` states.
 - The Read page size and the 2.3 bytes a token are harness behavior and brief content measured on Claude Code 2.1.337; a harness bump can move the 57,500-byte bound.
 - The record lives in the temp directory, so after a reboot a compacted session counts as not orchestrating and gets no line, though the ruleset-read gate still refuses its first spawn.
 

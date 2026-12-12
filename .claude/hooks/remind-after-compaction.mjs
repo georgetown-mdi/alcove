@@ -26,10 +26,23 @@
 //
 // PATHS, NEVER CONTENT. The line names both files by absolute path and quotes
 // neither: the session reads them, and text added here is billed on every call
-// for the rest of the context. The brief is the newest `continuation-*.md` by
-// modification time in the primary checkout's `scratch/`, the rule
-// .claude/commands/orchestrate.md, First, states; a newest brief whose first
-// line begins `Closed out` is history, so the line then names no brief.
+// for the rest of the context.
+//
+// WHICH BRIEF. A host session and a container session each keep a
+// `continuation-*.md` in the primary checkout's `scratch/`, so the newest one
+// can be the other session's. The brief is the one this session's last tool
+// call naming one read or wrote, found in the transcript at the payload's
+// `transcript_path`, which a compaction keeps appending to: a Read, Write or
+// Edit whose `file_path` is a brief, or a Bash command naming exactly one
+// brief. A command naming two says nothing about which is the session's, and
+// a name in prose or in a hook's added text is no call. A named brief counts
+// by its file name in `scratch/`, and only while that file exists there. When
+// the transcript names none, or cannot be read, the brief is the newest by
+// modification time, the rule .claude/commands/orchestrate.md, First, states.
+// A brief whose first line begins `Closed out` is history, so the line then
+// asks for a new brief, naming the closed one only when it is the session's.
+// A session that last read another session's brief, for context, resumes into
+// that one.
 //
 // SIZE. The line states the brief's byte size, and over one Read page tells
 // the session to rewrite it to live state before other work, since a resume
@@ -41,8 +54,15 @@
 // What was driven, and how: docs/notes/agent-hooks-and-scripts.md, Compaction
 // hooks.
 
-import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
-import { join } from "node:path";
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  statSync,
+} from "node:fs";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { eventCwd, readEvent, NOT_AN_EVENT } from "./lib/event.mjs";
@@ -80,10 +100,24 @@ function startsClosed(path) {
   return buffer.toString("utf8") === CLOSED_PREFIX;
 }
 
-// The newest continuation brief in `scratchDir` by modification time, as its
-// path and byte size, or null when the directory has none or the newest is
-// closed.
-function newestOpenBrief(scratchDir) {
+// The brief `name` in `scratchDir` as its path, byte size and modification
+// time, or null when no such file is there.
+function briefFile(scratchDir, name) {
+  const path = join(scratchDir, name);
+  let stats;
+  try {
+    stats = statSync(path);
+  } catch {
+    return null;
+  }
+  return stats.isFile()
+    ? { path, size: stats.size, mtimeMs: stats.mtimeMs }
+    : null;
+}
+
+// The newest continuation brief in `scratchDir` by modification time, or null
+// when the directory has none.
+function newestBrief(scratchDir) {
   let entries;
   try {
     entries = readdirSync(scratchDir);
@@ -93,26 +127,91 @@ function newestOpenBrief(scratchDir) {
   let newest = null;
   for (const name of entries) {
     if (!BRIEF_NAME.test(name)) continue;
-    const path = join(scratchDir, name);
-    let stats;
-    try {
-      stats = statSync(path);
-    } catch {
-      continue;
-    }
-    if (!stats.isFile()) continue;
-    if (newest === null || stats.mtimeMs > newest.mtimeMs) {
-      newest = { path, mtimeMs: stats.mtimeMs, size: stats.size };
+    const brief = briefFile(scratchDir, name);
+    if (brief !== null && (newest === null || brief.mtimeMs > newest.mtimeMs)) {
+      newest = brief;
     }
   }
-  if (newest === null) return null;
+  return newest;
+}
+
+// A brief's file name where it stands alone in a command line: not the tail
+// of a longer name, and no glob or pattern.
+const NAMED_BRIEF = /(?<![\w.-])continuation-[\w.-]*\.md(?![\w.-])/g;
+const NEWLINE = 0x0a;
+const TRANSCRIPT_NEEDLES = ["continuation-", '"type":"assistant"'];
+
+// The brief file names one tool call names, as a set.
+function briefsNamedByCall(block) {
+  if (block?.type !== "tool_use") return new Set();
+  const input = block.input ?? {};
+  if (["Read", "Write", "Edit"].includes(block.name)) {
+    const path = input.file_path;
+    if (typeof path !== "string") return new Set();
+    const name = basename(path);
+    return BRIEF_NAME.test(name) ? new Set([name]) : new Set();
+  }
+  if (block.name === "Bash" && typeof input.command === "string") {
+    return new Set(input.command.match(NAMED_BRIEF) ?? []);
+  }
+  return new Set();
+}
+
+// The brief names the session's own tool calls in one transcript line name,
+// latest call first, skipping a call that names more than one.
+function* briefsNamedByLine(text) {
+  let entry;
   try {
-    return startsClosed(newest.path)
-      ? null
-      : { path: newest.path, size: newest.size };
+    entry = JSON.parse(text);
+  } catch {
+    return;
+  }
+  if (entry?.type !== "assistant" || entry.isSidechain === true) return;
+  const content = entry.message?.content;
+  if (!Array.isArray(content)) return;
+  for (let i = content.length - 1; i >= 0; i--) {
+    const names = briefsNamedByCall(content[i]);
+    if (names.size === 1) yield [...names][0];
+  }
+}
+
+// The brief in `scratchDir` that the last tool call naming one in the
+// transcript at `transcriptPath` named, or null when the transcript cannot be
+// read or names none that is there.
+function lastNamedBrief(transcriptPath, scratchDir) {
+  if (typeof transcriptPath !== "string" || transcriptPath === "") return null;
+  let buffer;
+  try {
+    buffer = readFileSync(transcriptPath);
   } catch {
     return null;
   }
+  for (let end = buffer.length; end > 0;) {
+    const newline = buffer.lastIndexOf(NEWLINE, end - 1);
+    const line = buffer.subarray(newline + 1, end);
+    end = newline;
+    if (!TRANSCRIPT_NEEDLES.every((needle) => line.includes(needle))) continue;
+    for (const name of briefsNamedByLine(line.toString("utf8"))) {
+      const brief = briefFile(scratchDir, name);
+      if (brief !== null) return brief;
+    }
+  }
+  return null;
+}
+
+// The brief to resume into, with whether the session's own transcript named
+// it, and whether it is closed; null when there is none.
+function resumeBrief(transcriptPath, scratchDir) {
+  const own = lastNamedBrief(transcriptPath, scratchDir);
+  const brief = own ?? newestBrief(scratchDir);
+  if (brief === null) return null;
+  let closed;
+  try {
+    closed = startsClosed(brief.path);
+  } catch {
+    return null;
+  }
+  return { path: brief.path, size: brief.size, own: own !== null, closed };
 }
 
 function briefSentence(brief) {
@@ -132,11 +231,18 @@ function reminder(brief, scratchDir) {
     "This context was just compacted. For the orchestrating session: read " +
     `${RULESET_FILE} again before the next Agent or Workflow call, which is ` +
     "refused until you do.";
-  const briefLine =
-    brief === null
-      ? ` No open continuation brief is in ${scratchDir}: start one as ` +
-        ".claude/commands/orchestrate.md, First, sets out, in the Working state."
-      : briefSentence(brief);
+  const how =
+    "as .claude/commands/orchestrate.md, First, sets out, in the Working state.";
+  let briefLine;
+  if (brief === null || (brief.closed && !brief.own)) {
+    briefLine = ` No open continuation brief is in ${scratchDir}: start one ${how}`;
+  } else if (brief.closed) {
+    briefLine =
+      ` This session's continuation brief ${brief.path} is closed out: ` +
+      `start a new one ${how}`;
+  } else {
+    briefLine = briefSentence(brief);
+  }
   const spawned =
     " A spawned agent ignores this line and carries on with its own task.";
   return rules + briefLine + spawned;
@@ -164,7 +270,10 @@ function main() {
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: "SessionStart",
-        additionalContext: reminder(newestOpenBrief(scratchDir), scratchDir),
+        additionalContext: reminder(
+          resumeBrief(event.transcript_path, scratchDir),
+          scratchDir,
+        ),
       },
     }),
   );
