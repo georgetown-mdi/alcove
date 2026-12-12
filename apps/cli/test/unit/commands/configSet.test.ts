@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { generateSharedSecret } from "@alcove/core";
+import { generateSharedSecret, parseExchangeSpec } from "@alcove/core";
+import YAML from "yaml";
 import type { FileSyncOptions } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
@@ -556,6 +557,72 @@ describe("the channel gate", () => {
     expect(exit).toBe("exit:64");
     expect(stderr).toContain("applies only to sftp");
     expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+});
+
+/** Write the template `alcove init` writes for `channel` to {@link configFile}. */
+async function runInit(channel: "sftp" | "filedrop"): Promise<void> {
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  try {
+    await buildCli([
+      "init",
+      "--channel",
+      channel,
+      "--config-file",
+      configFile,
+      "--identity",
+      "Test Party",
+    ]).parseAsync();
+  } finally {
+    stdio.restore();
+    exitSpy.mockRestore();
+  }
+}
+
+describe("on the configuration alcove init writes", () => {
+  test.each(["sftp", "filedrop"] as const)(
+    "--retain-files on a %s template sets the two options it needs, and the result loads",
+    async (channel) => {
+      await runInit(channel);
+      expect(fs.readFileSync(configFile, "utf8")).toMatch(
+        /^ {4}lockless_rendezvous: false$/m,
+      );
+      const { exit, stderr } = await runSet(["--retain-files"]);
+      expect(exit).toBe("");
+      expect(stderr).toContain("Changed config file");
+      const written = fs.readFileSync(configFile, "utf8");
+      for (const setting of [
+        "retain_files",
+        "lockless_rendezvous",
+        "timestamp_in_filename",
+      ])
+        expect(written).toMatch(new RegExp(`^ {4}${setting}: true$`, "m"));
+      expect(() =>
+        parseExchangeSpec(YAML.parse(written) as unknown),
+      ).not.toThrow();
+    },
+  );
+
+  test("--retain-files beside --no-lockless-rendezvous is still refused, and the file is unchanged", async () => {
+    await runInit("filedrop");
+    const before = fs.readFileSync(configFile, "utf8");
+    const { exit, stderr } = await runSet([
+      "--retain-files",
+      "--no-lockless-rendezvous",
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("retain_files requires lockless_rendezvous");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+  });
+
+  test("--retain-files leaves an option the file states true, and names only what it changed", async () => {
+    await runInit("filedrop");
+    expect((await runSet(["--timestamp-in-filename"])).exit).toBe("");
+    const { exit, stderr } = await runSet(["--retain-files"]);
+    expect(exit).toBe("");
+    expect(stderr).toContain("lockless_rendezvous");
+    expect(stderr).not.toContain("timestamp_in_filename");
   });
 });
 

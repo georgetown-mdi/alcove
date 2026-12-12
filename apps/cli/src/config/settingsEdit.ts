@@ -217,8 +217,9 @@ const RETAIN_MODE_IMPLIED = [
  * setting the file's channel does not take. The edited document is loaded
  * again before anything is written; a document that would not load is
  * refused and the file is left unchanged. Setting
- * `connection.options.retain_files` to true also writes the two options it
- * needs where neither the file nor the edits state them. An edit whose key
+ * `connection.options.retain_files` to true also sets the two options it
+ * needs to true where the file leaves them absent or false (as `alcove init`
+ * writes them) and the edits do not name them. An edit whose key
  * path meets a YAML anchor, alias, or merge key is refused
  * ({@link refuseAnchoredWrite}): `setIn` changes an anchored scalar in place,
  * so every alias of it would follow. Each of `blocks` replaces the file's
@@ -283,7 +284,8 @@ export function persistOwnSettings(
       if (setsRetain)
         for (const keyPath of RETAIN_MODE_IMPLIED) {
           normalizeKeyPathSpelling(configPath, doc, keyPath);
-          if (resolvedValueAt(doc, keyPath) !== undefined) continue;
+          const stated = resolvedValueAt(doc, keyPath);
+          if (stated !== undefined && stated !== false) continue;
           if (edits.some((edit) => samePath(edit.keyPath, keyPath))) continue;
           const change = applyEdit(configPath, doc, source, {
             keyPath,

@@ -7,7 +7,7 @@ title: "CLI Warning Inventory"
 _Status: applied.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
-L110 to L114 are sites added after the first sweep.
+L110 to L115 are sites added after the first sweep.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
 See [docs/notes/README.md](README.md)._
@@ -22,13 +22,13 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 | --- | --- |
 | keep | 49 |
 | shorten or reword, stays a warning | 10 |
-| information | 42 |
+| information | 43 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | no line (L114) | 1 |
-| Total | 115 |
+| Total | 116 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 115 for 114 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 116 for 115 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
 - 59 still raise a warning after the dispositions: the 49 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
@@ -71,7 +71,7 @@ The rows left over from the earlier changes, applied as proposed:
   L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
 - Debug: L31.
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62 and L109.
-- L110 to L114, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
+- L110 to L115, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 - The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10 and L14 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
 
@@ -332,6 +332,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 | L112 | `commands/update.ts:86` | "The terms update was not saved to a file: .... Send your partner the update text instead." | The update file could not be written | Send the printed update text | The partner gets nothing from a file that does not exist | terminal; also the console's terms update notice | keep: the step is the one way the update reaches the partner |
 | L113 | `commands/update.ts:188` | "linkage_terms.payload.send in ... was not set, so it was written with the columns your metadata discloses." | `alcove update` against a configuration with no `payload.send` | Check the written list | The columns sent follow the metadata | terminal; also the console's terms update notice | keep (close call): the console's terms update notice shows `alcove update` lines at warning level, so lowering it would drop it from that view (as L77); information is the alternative, since the text names no step |
 | L114 | `connection/webrtc/weriftPeer.ts`, where the ICE list is read | No line: a webrtc connection whose ICE list holds only `turn` urls uses werift's built-in STUN default without saying so ([WEBRTC_STACK.md](../spec/WEBRTC_STACK.md), the iceServers bullet) | A `turn`-only ICE list | Add a `stun` url to choose the server | The built-in default is used | none | no line: none is added |
+| L115 | `commands/accept.ts:765`, `:1481` | `offlineRetainFilesLine`: "--retain-files has no effect on this acceptance: ..." with the reason for the case: a webrtc exchange has no exchange files to keep; a kept configuration's `connection.options.retain_files` governs (change it with `alcove config set --retain-files`); the invitation keeps its exchange files; or it does not, and the configuration is written without them | `--retain-files` on an offline acceptance | Ask the partner for an invitation that keeps its files, or set the kept configuration's `retain_files` | Nothing; the flag does nothing | terminal | information, as L55 and L110; applied |
 
 ## The console's relayed-warning frame (row E5a)
 

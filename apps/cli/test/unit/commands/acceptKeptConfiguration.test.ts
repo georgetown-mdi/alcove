@@ -101,21 +101,25 @@ interface KeptFiles {
 }
 
 /**
- * A kept SFTP configuration whose terms match {@link sampleToken}'s, with
- * `extra` merged into it, and its key file holding `current`; `keyFile:
- * false` writes no key file.
+ * A kept SFTP configuration, or a webrtc one where `webrtc` is set, whose
+ * terms match {@link sampleToken}'s, with `extra` merged into it, and its key
+ * file holding `current`; `keyFile: false` writes no key file.
  */
 function keptFiles(
   params: {
     extra?: Partial<ExchangeSpec>;
     current?: KeyFile;
     keyFile?: boolean;
+    webrtc?: boolean;
   } = {},
 ): KeptFiles {
   const configFile = path.join(dir, "alcove.yaml");
   const keyFile = path.join(dir, ".alcove.key");
   saveConfig(configFile, {
-    connection: { channel: "sftp", server: { ...KEPT_SERVER } },
+    connection:
+      params.webrtc === true
+        ? { channel: "webrtc", server: { ...KEPT_SERVER } }
+        : { channel: "sftp", server: { ...KEPT_SERVER } },
     linkageTerms: sampleTerms("Agency B"),
     ...params.extra,
   });
@@ -145,6 +149,7 @@ async function accept(
   token: InvitationToken,
   answer: "yes" | "no" = "yes",
   online?: { url: string; input: string },
+  flags: Record<string, unknown> = {},
 ): Promise<{ exitCalls: unknown[][]; stderr: string }> {
   promptConfirmMock.mockResolvedValue(answer);
   const encoded = await encodeInvitation(token);
@@ -157,6 +162,7 @@ async function accept(
     "key-file": files.keyFile,
     "log-level": "info",
     record: false,
+    ...flags,
   } as unknown as Arguments;
   const exit = captureProcessExit();
   const stdio = captureStdio();
@@ -223,6 +229,47 @@ describe("alcove accept over a kept configuration and its key file", () => {
         `replaced the shared secret in ${files.keyFile} with the ` +
         `invitation's, which expires ${token.expires}`,
     );
+  });
+
+  test("--retain-files is reported as governed by a reused configuration, which stays as it is", async () => {
+    const files = keptFiles({ keyFile: false });
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({ inviterRetainsFiles: true }),
+      "yes",
+      undefined,
+      { "retain-files": true },
+    );
+    expect(exitCalls).toEqual([]);
+    expect(stderr).toContain(
+      "--retain-files has no effect on this acceptance: it keeps your " +
+        "existing configuration, so that file's connection.options.retain_files " +
+        "governs. To change it, run 'alcove config set --retain-files' or " +
+        "edit the file.",
+    );
+    expect(stderr).not.toContain("Set it under connection.options");
+    expect(keptConfig(files)["connection"]).toEqual(
+      (YAML.parse(files.config) as Record<string, unknown>)["connection"],
+    );
+  });
+
+  test("--retain-files over a kept webrtc configuration is reported as having no files to keep, not sent to config set", async () => {
+    const files = keptFiles({ keyFile: false, webrtc: true });
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({
+        connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+      }),
+      "yes",
+      undefined,
+      { "retain-files": true },
+    );
+    expect(exitCalls).toEqual([]);
+    expect(stderr).toContain(
+      "--retain-files has no effect on this acceptance: a webrtc exchange " +
+        "has no exchange files to keep.",
+    );
+    expect(stderr).not.toContain("'alcove config set --retain-files'");
   });
 
   test("a secret bound by token_max_age_days earlier than the invitation's expiry takes that bound", async () => {
