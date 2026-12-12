@@ -19,6 +19,7 @@ import {
   MAX_RECENT_RUNS,
   managedOwnRelayRead,
   runnableManagedExchange,
+  takesPartnerInvitationInPlace,
   takesPartnerReinvite,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -487,6 +488,12 @@ function ConfigurationView({
         <p className={styles.small}>
           Only your partner can re-invite, and only on the same terms. Paste
           their invitation under {PARTNER_REINVITE_TITLE} below.
+        </p>
+      ) : takesPartnerInvitationInPlace(record) ? (
+        <p className={styles.small}>
+          Only your partner can re-invite, and only on the same terms. Open
+          their invitation in this browser, and the page offers to use it for
+          this exchange.
         </p>
       ) : (
         <p className={styles.small}>

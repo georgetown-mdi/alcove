@@ -1,17 +1,22 @@
 /**
  * The platform wiring for taking a fresh invitation from the partner into an
- * acceptor-side SFTP record: it decodes the pasted invitation with core's
+ * acceptor-side record: it decodes the invitation, pasted on an SFTP
+ * exchange's page or opened on the accept page for a webrtc one, with core's
  * decoder and, under the record's run+rotate lock, refuses a secret the
  * record already used, reads the invitation against the record
- * ({@link readPartnerReinvite}), and persists the invitation's secret onto
- * the record ({@link persistManagedExchangeAcceptedReinvite}). Split from the
- * pure reading so the .tsx stays thin and the reading is testable in Node.
+ * ({@link readPartnerReinvite}), persists the invitation's secret onto the
+ * record ({@link persistManagedExchangeAcceptedReinvite}), and registers the
+ * fresh secret's relay key where the record is enrolled at a registrar. It
+ * also finds the saved exchanges an invitation opened on the accept page is
+ * offered to ({@link savedExchangesForInvitation}). Split from the pure
+ * reading so the .tsx stays thin and the reading is testable in Node.
  */
 
 import {
   decodeInvitation,
   deriveHistoryVerifier,
   describeDecodeError,
+  getLogger,
   readInvitationText,
   sanitizeForDisplay,
 } from "@alcove/core";
@@ -23,15 +28,22 @@ import { isDemoSiteLinkOrigin } from "../demoSiteLink";
 
 import {
   getManagedExchange,
+  listReadableManagedExchanges,
   persistManagedExchangeAcceptedReinvite,
 } from "./managedExchangeStore";
 import {
+  holdsPartnerSigningPin,
+  partnerReinviteMatchesRecord,
+  readPartnerReinvite,
+} from "./managedReinviteAccept";
+import {
   runnableManagedExchangeOrRefuse,
-  takesPartnerReinvite,
+  takesPartnerInvitationInPlace,
 } from "./managedExchangeRecord";
-import { readPartnerReinvite } from "./managedReinviteAccept";
+import { registerReinvitedManagedRelayKey } from "./managedRelayRegistration";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
+import type { Displayable, InvitationToken } from "@alcove/core";
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
@@ -40,11 +52,13 @@ import type {
   PartnerPinOutcome,
   PartnerReinviteKeptSetting,
   PartnerReinviteNewExchangeReason,
+  PartnerReinviteTakenSetting,
   PartnerSigningChange,
   PartnerSigningChangeToConfirm,
 } from "./managedReinviteAccept";
-import type { Displayable } from "@alcove/core";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
+
+const log = getLogger("managedReinviteAcceptDriver");
 
 /** The dependencies the driver injects, defaulted to the real platform
  * wiring but overridable in a test. */
@@ -57,6 +71,13 @@ interface PartnerReinviteDriverDeps {
   readRecord: (id: string) => Promise<ManagedExchangeRecord | undefined>;
   decode: typeof decodeInvitation;
   persist: typeof persistManagedExchangeAcceptedReinvite;
+  /** Register the fresh secret's relay key at the registrar the record is
+   * enrolled at, signed with the replaced secret's, returning the record as
+   * stored after. */
+  registerRelayKey: (
+    replaced: RunnableManagedExchangeRecord,
+    written: RunnableManagedExchangeRecord,
+  ) => Promise<RunnableManagedExchangeRecord>;
   now: () => number;
   /** Whether this build refuses a link made on the demo site: where it
    * offers its default relay switched off, as the start page's paste box
@@ -76,11 +97,13 @@ const defaultDeps: PartnerReinviteDriverDeps = {
   readRecord: getManagedExchange,
   decode: decodeInvitation,
   persist: persistManagedExchangeAcceptedReinvite,
+  registerRelayKey: (replaced, written) =>
+    registerReinvitedManagedRelayKey(replaced, written),
   now: () => Date.now(),
   refuseDemoSiteLinks: () => defaultRelayBuild().kind === "opt-in",
 };
 
-/** What taking a pasted invitation came to. `taken` holds the stored record
+/** What taking an invitation came to. `taken` holds the stored record
  * after the write, whose `expires` is the bound its new secret is held to.
  * `new-exchange` holds the invitation as extracted, for the accept page to
  * open, and `signing-change` holds it for the take once the operator
@@ -92,6 +115,7 @@ export type PartnerReinviteResult =
       kind: "taken";
       record: RunnableManagedExchangeRecord;
       keptSettings: ReadonlyArray<PartnerReinviteKeptSetting>;
+      takenSettings: ReadonlyArray<PartnerReinviteTakenSetting>;
       partnerPin?: PartnerPinOutcome;
     }
   | {
@@ -131,8 +155,8 @@ async function usedSecret(
 }
 
 /**
- * Take the invitation pasted as `input`, a link or a bare code, into the
- * stored acceptor-side SFTP record `id`. A link made on the demo site is
+ * Take the invitation given as `input`, a link or a bare code, into the
+ * stored acceptor-side record `id`. A link made on the demo site is
  * refused where the build refuses those. The invitation is decoded before
  * the lock is asked for; the record is read under the lock, so the reading
  * and the write are over the secret the store holds while no run can replace
@@ -141,6 +165,9 @@ async function usedSecret(
  * An invitation stating another partner signing fingerprint than the record
  * holds writes nothing until it is taken again with that change as
  * `confirmedSigningChange`; the secret and the new pin are then one write.
+ * On a record enrolled at a relay registrar, the fresh secret's relay key is
+ * registered under the same lock; the take stands whatever the registrar
+ * answers.
  *
  * @throws {ManagedExchangeLockUnavailableError} if a run of the record holds
  *   the lock.
@@ -199,10 +226,10 @@ export async function takePartnerReinvite(
       if (stored === undefined)
         throw new Error(`no managed exchange with id ${id}`);
       const record = runnableManagedExchangeOrRefuse(stored);
-      if (!takesPartnerReinvite(record))
+      if (!takesPartnerInvitationInPlace(record))
         throw new Error(
-          "only an acceptor-side exchange that runs over SFTP here takes its " +
-            "partner's fresh invitation in place",
+          "only an acceptor-side exchange that runs here takes its partner's " +
+            "fresh invitation in place",
         );
       const used = await usedSecret(record, token.sharedSecret);
       if (used !== undefined) return { kind: used };
@@ -224,16 +251,21 @@ export async function takePartnerReinvite(
           storesPin: reading.storesPin,
           encoded,
         };
-      const written = await deps.persist(
+      const persisted = await deps.persist(
         record.id,
         record.sharedSecret,
         reading.checkedTerms,
         reading.rotation,
       );
+      const written =
+        record.relayRegistrar !== undefined
+          ? await deps.registerRelayKey(record, persisted)
+          : persisted;
       return {
         kind: "taken",
         record: written,
         keptSettings: reading.keptSettings,
+        takenSettings: reading.takenSettings,
         ...(reading.partnerPin !== undefined
           ? { partnerPin: reading.partnerPin }
           : {}),
@@ -241,4 +273,87 @@ export async function takePartnerReinvite(
     },
     lock,
   );
+}
+
+/**
+ * The signing fingerprint the invitation in `input`, a link or a bare code,
+ * names for its inviter, for the page to say what taking it does to the pin
+ * before the take: `{ stated }`, with `stated` undefined where it names none,
+ * or `undefined` where `input` holds no invitation this page can decode.
+ * Nothing is read from or written to the store.
+ */
+export async function pastedInvitationSigning(
+  input: string,
+  deps: Pick<PartnerReinviteDriverDeps, "decode"> = defaultDeps,
+): Promise<{ stated: string | undefined } | undefined> {
+  const read = readInvitationText(input);
+  if (read.kind === "refused") return undefined;
+  try {
+    const token = await deps.decode(read.invitation);
+    return { stated: token.inviterSigningFingerprint };
+  } catch {
+    return undefined;
+  }
+}
+
+/** A saved exchange an opened invitation is offered to: its id, and the
+ * label and last run the page names it by, and whether it holds a partner
+ * signing pin. */
+export interface SavedExchangeForInvitation {
+  id: string;
+  label: string;
+  lastRunAt?: string;
+  holdsPartnerPin: boolean;
+}
+
+/** The dependencies {@link savedExchangesForInvitation} injects. */
+interface SavedExchangesForInvitationDeps {
+  list: () => Promise<ReadonlyArray<ManagedExchangeRecord>>;
+}
+
+const defaultScanDeps: SavedExchangesForInvitationDeps = {
+  list: async () => (await listReadableManagedExchanges()).records,
+};
+
+/**
+ * The saved exchanges in this browser that `token` can be taken into: each
+ * acceptor-side record that runs here ({@link takesPartnerInvitationInPlace})
+ * whose channel and terms the invitation matches
+ * ({@link partnerReinviteMatchesRecord}) and whose current or retired
+ * secrets do not include the invitation's, since taking it there writes
+ * nothing. An entry this build cannot read is skipped, and a store that
+ * cannot be read yields none, so the accept flow goes on as for any other
+ * invitation. Nothing is written; the take reads each record again under its
+ * lock.
+ */
+export async function savedExchangesForInvitation(
+  token: Pick<
+    InvitationToken,
+    "connectionEndpoint" | "linkageTerms" | "sharedSecret"
+  >,
+  deps: SavedExchangesForInvitationDeps = defaultScanDeps,
+): Promise<Array<SavedExchangeForInvitation>> {
+  let records: ReadonlyArray<ManagedExchangeRecord>;
+  try {
+    records = await deps.list();
+  } catch (error) {
+    log.warn("the saved exchanges could not be read:", error);
+    return [];
+  }
+  const found: Array<SavedExchangeForInvitation> = [];
+  for (const record of records) {
+    if (
+      !takesPartnerInvitationInPlace(record) ||
+      !partnerReinviteMatchesRecord(record, token) ||
+      (await usedSecret(record, token.sharedSecret)) !== undefined
+    )
+      continue;
+    found.push({
+      id: record.id,
+      label: record.label,
+      holdsPartnerPin: holdsPartnerSigningPin(record),
+      ...(record.lastRun !== undefined ? { lastRunAt: record.lastRun.at } : {}),
+    });
+  }
+  return found;
 }

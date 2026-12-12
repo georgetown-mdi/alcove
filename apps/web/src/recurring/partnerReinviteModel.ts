@@ -1,8 +1,11 @@
 /**
  * The copy of the section where an acceptor-side exchange that runs over SFTP
- * takes its partner's fresh invitation ({@link ./PartnerReinvite.tsx}): what
- * each outcome of the take states. No rendering and no I/O.
+ * takes its partner's fresh invitation ({@link ./PartnerReinvite.tsx}), which
+ * the accept page's offer to take a webrtc invitation into a saved exchange
+ * also states: what each outcome of the take states. No rendering and no I/O.
  */
+
+import { turnUrlIsAllowed, webSocketRelayUrlIsAllowed } from "@alcove/core";
 
 import {
   ManagedExchangeSecretChangedError,
@@ -24,11 +27,13 @@ import type {
   PartnerPinOutcome,
   PartnerReinviteKeptSetting,
   PartnerReinviteNewExchangeReason,
+  PartnerReinviteTakenSetting,
   PartnerSigningChange,
   PartnerSigningChangeToConfirm,
 } from "@psi/managed/managedReinviteAccept";
 import type { ManagedExchangeLockOptions } from "@psi/managed/managedExchangeLock";
 import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** The section's heading, which the acceptor's recovery copy names. */
 export const PARTNER_REINVITE_TITLE = PARTNER_REINVITE_SECTION_TITLE;
@@ -109,6 +114,28 @@ export function partnerReinviteSigningChangeRows({
   ];
 }
 
+/** What the page states, before the take, of an invitation that names no
+ * signing fingerprint for a saved exchange holding a partner pin. */
+export const PARTNER_REINVITE_KEEPS_PIN_NOTE =
+  "This invitation does not name your partner's signing fingerprint. This " +
+  "exchange keeps the one it has on file, so a run stops before any records " +
+  "are sent if your partner signs with a different identity.";
+
+/**
+ * The note to show before taking an invitation that names `stated` as the
+ * partner's signing fingerprint into a saved exchange that does or does not
+ * hold a partner pin: {@link PARTNER_REINVITE_KEEPS_PIN_NOTE} where the
+ * invitation names none and the exchange holds a pin, otherwise `undefined`.
+ */
+export function partnerReinviteKeepsPinNote(
+  stated: string | undefined,
+  holdsPartnerPin: boolean,
+): string | undefined {
+  return stated === undefined && holdsPartnerPin
+    ? PARTNER_REINVITE_KEEPS_PIN_NOTE
+    : undefined;
+}
+
 /** The control that confirms the change and uses the invitation. */
 export const PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM =
   "Replace the fingerprint and use this invitation";
@@ -132,10 +159,9 @@ export function partnerReinviteSigningChangeConfirmLabel(
 const PARTNER_PIN_SENTENCE: Readonly<Record<PartnerPinOutcome, string>> = {
   replaced:
     " This exchange now accepts only your partner's new signing fingerprint.",
-  dropped:
-    " The invitation names no signing fingerprint for your partner, so the " +
-    "next run takes the certificate they present, and says so if it differs " +
-    "from the one this exchange had on file.",
+  kept:
+    " The invitation names no signing fingerprint for your partner, so this " +
+    "exchange keeps the one it has on file.",
   compared:
     " Signing is off for this exchange, so your partner's new signing " +
     "fingerprint is kept on file only to check their next invitation " +
@@ -151,21 +177,37 @@ const KEPT_SETTING_NOUN: Readonly<Record<PartnerReinviteKeptSetting, string>> =
     relay: "SFTP relay",
   };
 
+/** The label of each webrtc setting the exchange takes from the invitation
+ * where it names another. */
+const TAKEN_SETTING_NOUN: Readonly<
+  Record<PartnerReinviteTakenSetting, string>
+> = {
+  server: "coordination server",
+  relay: "relay",
+};
+
 /**
  * What a taken invitation states: the exchange took the new secret, by when
  * to run it, which is the stored record's `expires` after the take (the
  * earlier of the invitation's and the max-age bound), where the invitation
- * named settings other than this exchange's, that this exchange kept its
- * own, and what the take did to a partner signing pin it held.
+ * named SFTP settings other than this exchange's, that this exchange kept its
+ * own, where it named another coordination server or relay, that this
+ * exchange uses the invitation's, except a relay the exchange's allowed relays
+ * leave out, which it says the runs skip, and what the take did to a partner
+ * signing pin it held.
  */
 export function partnerReinviteTakenMessage({
   record,
   keptSettings,
+  takenSettings = [],
   partnerPin,
 }: Pick<
   Extract<PartnerReinviteResult, { kind: "taken" }>,
   "record" | "keptSettings" | "partnerPin"
->): string {
+> &
+  Partial<
+    Pick<Extract<PartnerReinviteResult, { kind: "taken" }>, "takenSettings">
+  >): string {
   const runBy =
     record.expires === undefined
       ? "Run it with your partner once by hand."
@@ -181,8 +223,45 @@ export function partnerReinviteTakenMessage({
     nouns.length === 0
       ? ""
       : ` The invitation names a different ${listed}; this exchange keeps its own.`;
+  const relayLeftOut =
+    takenSettings.includes("relay") && takenRelayLeftOut(record);
+  const usedSettings = takenSettings.filter(
+    (setting) => !(setting === "relay" && relayLeftOut),
+  );
+  const takenNouns = usedSettings.map((setting) => TAKEN_SETTING_NOUN[setting]);
+  const taken =
+    takenNouns.length === 0
+      ? ""
+      : ` The invitation names a different ${takenNouns.join(" and ")}; ` +
+        `this exchange now uses ${takenNouns.length === 1 ? "it" : "them"}.`;
+  const left = relayLeftOut ? TAKEN_RELAY_LEFT_OUT : "";
   const pin = partnerPin === undefined ? "" : PARTNER_PIN_SENTENCE[partnerPin];
-  return `This exchange now uses the secret from your partner's invitation. ${runBy}${kept}${pin}`;
+  return `This exchange now uses the secret from your partner's invitation. ${runBy}${kept}${taken}${left}${pin}`;
+}
+
+/** What a taken invitation states of a relay the exchange's allowed relays
+ * leave out, which its runs skip. */
+const TAKEN_RELAY_LEFT_OUT =
+  " The invitation names a relay this exchange's allowed relays leave out, " +
+  "so its runs do not use it until you add it to Allowed relays under Local " +
+  "settings on the exchange's page.";
+
+/** Whether the relay the take stored names urls, none of which the
+ * exchange's allowed relays keep. */
+function takenRelayLeftOut(record: RunnableManagedExchangeRecord): boolean {
+  const { connection } = record.exchangeFile;
+  if (connection.channel !== "webrtc") return false;
+  const { invitationRelay, allowedRelays } = connection;
+  if (invitationRelay === undefined || allowedRelays === undefined)
+    return false;
+  const turn = invitationRelay.turn ?? [];
+  const websocket = invitationRelay.websocket;
+  return (
+    turn.length + (websocket === undefined ? 0 : 1) > 0 &&
+    turn.every((url) => !turnUrlIsAllowed(url, allowedRelays)) &&
+    (websocket === undefined ||
+      !webSocketRelayUrlIsAllowed(websocket, allowedRelays))
+  );
 }
 
 /** What an expired invitation states. */

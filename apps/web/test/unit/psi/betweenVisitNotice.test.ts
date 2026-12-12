@@ -392,6 +392,28 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     );
   });
 
+  test("a refused partner certificate tells a webrtc acceptor to open the invitation link, and an inviter to re-invite", () => {
+    const noticeFor = (side: "inviter" | "acceptor") =>
+      betweenVisitNotice({
+        record: record({
+          side,
+          lastRun: failed("refused-partner-certificate"),
+        }),
+        local: undefined,
+        caughtUpMisses: 0,
+        disposition: "failed",
+        now: NOW,
+      });
+
+    expect(noticeFor("acceptor")?.body).toContain(
+      "ask your partner to re-invite you and open their invitation link in " +
+        "this browser, which offers to take it into this exchange.",
+    );
+    expect(noticeFor("inviter")?.body).toContain(
+      "re-invite your partner: the first run on the new invitation",
+    );
+  });
+
   test("a scheduled run that could not mint from its Cloudflare TURN key names the token and the setting, under the alert's title", () => {
     const notice = betweenVisitNotice({
       record: record({

@@ -21,6 +21,7 @@ import {
 import {
   composeManagedExchangeFile,
   lastRunSchema,
+  partnerReinviteIntake,
 } from "@psi/managed/managedExchangeRecord";
 import {
   lastRunMayHaveSentPayload,
@@ -28,6 +29,7 @@ import {
 } from "@recurring/managedDetailModel";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
+import { refusedPartnerCertificateRemedy } from "@psi/managed/managedFailureCopy";
 
 import {
   SIGNING_IDENTITY_MISSING_LINE,
@@ -77,6 +79,15 @@ function ownRefusal(kind: PartnerCertificateRefusalKind): Error {
     PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind],
   );
 }
+
+/** The step an acceptor over webrtc is told, after the shared opening. */
+const WEBRTC_ACCEPTOR_REMEDY =
+  "ask your partner to re-invite you and open their invitation link in " +
+  "this browser, which offers to take it into this exchange. Where it names " +
+  "their new signing fingerprint, confirm the change there. Where it names " +
+  "none, this exchange keeps the fingerprint on file and the next run stops " +
+  "again: ask your partner to invite you from an exchange that signs, or " +
+  "accept their invitation as a new exchange.";
 
 const refused: ManagedExchangeLastRun = {
   at: new Date(RUN_AT).toISOString(),
@@ -134,11 +145,15 @@ describe("this browser's refusal of the partner's certificate on a recurring run
   });
 
   test.each([
-    ["inviter", "re-invite your partner"],
-    ["acceptor", "ask your partner to re-invite you"],
+    [
+      "inviter",
+      "re-invite your partner: the first run on the new invitation takes " +
+        "the certificate they present then.",
+    ],
+    ["acceptor", WEBRTC_ACCEPTOR_REMEDY],
   ] as const)(
     "the live alert names the refusal for the %s, offers a re-invite and no retry",
-    (side, step) => {
+    (side, remedy) => {
       const error = ownRefusal("divergent");
       const atLaunch = signingRecord({ side });
       const failure = classifyManagedRunFailure(
@@ -158,10 +173,7 @@ describe("this browser's refusal of the partner's certificate on a recurring run
       expect(failure.title).toBe(
         "Your partner's signing certificate was refused",
       );
-      expect(failure.message).toBe(
-        `${REFUSED_MESSAGE}${step}: the first run on the new invitation ` +
-          "takes the certificate they present then.",
-      );
+      expect(failure.message).toBe(`${REFUSED_MESSAGE}${remedy}`);
       expect(failure.recovery).toBe("reinvite");
       expect(managedRunRetryable(failure)).toBe(false);
       expect(failure.reportedCause).toBeUndefined();
@@ -211,16 +223,21 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     const remedy =
       "ask your partner to re-invite you and paste their invitation under " +
       "'Fresh invitation from your partner' on this exchange's page. Where " +
-      "it names their new signing fingerprint, confirm the change there; " +
-      "where it names none, the first run on it takes the certificate they " +
-      "present then.";
+      "it names their new signing fingerprint, confirm the change there. " +
+      "Where it names none, this exchange keeps the fingerprint on file and " +
+      "the next run stops again: ask your partner to invite you from an " +
+      "exchange that signs, or accept their invitation as a new exchange.";
 
     expect(
       managedRunFailureFromRecord(sftpAcceptor, undefined, NOW)?.message,
     ).toBe(`${REFUSED_MESSAGE}${remedy}`);
     expect(
       managedRunFailureFromRecord(
-        signingRecord({ side: "acceptor", lastRun: refused }),
+        signingRecord({
+          side: "acceptor",
+          sharedSecret: undefined,
+          lastRun: refused,
+        }),
         undefined,
         NOW,
       )?.message,
@@ -228,6 +245,35 @@ describe("this browser's refusal of the partner's certificate on a recurring run
       `${REFUSED_MESSAGE}ask your partner to re-invite you: the first run ` +
         "on the new invitation takes the certificate they present then.",
     );
+  });
+
+  test("an acceptor over webrtc is told to open the invitation link in this browser, which offers to take it into the exchange", () => {
+    const webrtcAcceptor = signingRecord({
+      side: "acceptor",
+      lastRun: refused,
+    });
+    expect(partnerReinviteIntake(webrtcAcceptor)).toBe("opened");
+    expect(
+      managedRunFailureFromRecord(webrtcAcceptor, undefined, NOW)?.message,
+    ).toBe(`${REFUSED_MESSAGE}${WEBRTC_ACCEPTOR_REMEDY}`);
+  });
+
+  test("the remedy is the paste, open or generic one by how the exchange takes an invitation, and the inviter's is the same for all", () => {
+    expect(refusedPartnerCertificateRemedy("acceptor", "opened")).toBe(
+      "Ask your partner whether they changed how they sign. If they now sign " +
+        "with another identity, " +
+        WEBRTC_ACCEPTOR_REMEDY,
+    );
+    expect(refusedPartnerCertificateRemedy("acceptor", "pasted")).toContain(
+      "paste their invitation under 'Fresh invitation from your partner'",
+    );
+    expect(refusedPartnerCertificateRemedy("acceptor", "none")).toContain(
+      "ask your partner to re-invite you: the first run on the new invitation",
+    );
+    for (const intake of ["pasted", "opened", "none"] as const)
+      expect(refusedPartnerCertificateRemedy("inviter", intake)).toBe(
+        refusedPartnerCertificateRemedy("inviter"),
+      );
   });
 });
 

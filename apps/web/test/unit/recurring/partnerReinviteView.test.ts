@@ -3,10 +3,12 @@ import { describe, expect, test, vi } from "vitest";
 import {
   NO_PARTNER_REINVITE_VIEW,
   PARTNER_REINVITE_FAILED,
+  PARTNER_REINVITE_KEEPS_PIN_NOTE,
   PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM,
   PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
   PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_CONFIRM,
   PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_TEXT,
+  partnerReinviteKeepsPinNote,
   partnerReinviteSigningChangeConfirmLabel,
   partnerReinviteSigningChangeText,
   partnerReinviteStopLabel,
@@ -21,12 +23,30 @@ import {
   STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL,
 } from "@recurring/managedRunHolder";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
+import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { holdsPartnerSigningPin } from "@psi/managed/managedReinviteAccept";
+import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
   PartnerReinviteView,
   PendingSigningChange,
 } from "@recurring/partnerReinviteModel";
 import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
+
+const HELD_PIN = `${"H".repeat(42)}A`;
+
+function recordSigning(signing: {
+  mode: "none" | "certificate";
+  partnerFingerprint: string;
+}) {
+  return managedRecordFixture({
+    exchangeFile: composeManagedExchangeFile({
+      connection: { channel: "webrtc", host: "signaling.example.org" },
+      linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+      signing,
+    }),
+  });
+}
 
 const CHANGE: PendingSigningChange = {
   encoded: "the-invitation",
@@ -267,5 +287,48 @@ describe("a pending signing change", () => {
       afterStop: false,
     });
     expect(end.view.pending).toEqual({ ...CHANGE, storesPin: false });
+  });
+});
+
+describe("the note before taking an invitation that names no signing fingerprint", () => {
+  test("is shown where the exchange holds a pin, and states the pin is kept", () => {
+    expect(partnerReinviteKeepsPinNote(undefined, true)).toBe(
+      "This invitation does not name your partner's signing fingerprint. " +
+        "This exchange keeps the one it has on file, so a run stops before " +
+        "any records are sent if your partner signs with a different " +
+        "identity.",
+    );
+    expect(PARTNER_REINVITE_KEEPS_PIN_NOTE).toBe(
+      partnerReinviteKeepsPinNote(undefined, true),
+    );
+  });
+
+  test("is not shown where the invitation names a fingerprint, or the exchange holds no pin", () => {
+    expect(
+      partnerReinviteKeepsPinNote("held-fingerprint", true),
+    ).toBeUndefined();
+    expect(partnerReinviteKeepsPinNote("other", false)).toBeUndefined();
+    expect(partnerReinviteKeepsPinNote(undefined, false)).toBeUndefined();
+  });
+
+  test("is not shown where the exchange signs in no mode that checks the pin it holds", () => {
+    const none = recordSigning({
+      mode: "none",
+      partnerFingerprint: HELD_PIN,
+    });
+    const certificate = recordSigning({
+      mode: "certificate",
+      partnerFingerprint: HELD_PIN,
+    });
+
+    expect(
+      partnerReinviteKeepsPinNote(undefined, holdsPartnerSigningPin(none)),
+    ).toBeUndefined();
+    expect(
+      partnerReinviteKeepsPinNote(
+        undefined,
+        holdsPartnerSigningPin(certificate),
+      ),
+    ).toBe(PARTNER_REINVITE_KEEPS_PIN_NOTE);
   });
 });

@@ -1,0 +1,180 @@
+/**
+ * The copy and state of the accept page's offer to take an opened webrtc
+ * invitation into a saved exchange whose terms it matches
+ * ({@link ./SavedExchangeOffer.tsx}): which exchange is chosen, what the
+ * last take came to, and what each state states. The take itself is the
+ * saved-exchange page's ({@link takePartnerReinviteInView}). No rendering
+ * and no I/O.
+ */
+
+import {
+  NO_PARTNER_REINVITE_VIEW,
+  partnerReinviteKeepsPinNote,
+  partnerReinviteViewAfterCancel,
+  partnerReinviteViewAtTakeStart,
+} from "@recurring/partnerReinviteModel";
+import { dateTimeLabel } from "@psi/formatting";
+
+import type {
+  PartnerReinviteTakeEnd,
+  PartnerReinviteView,
+} from "@recurring/partnerReinviteModel";
+import type { InvitationToken } from "@alcove/core";
+import type { SavedExchangeForInvitation } from "@psi/managed/managedReinviteAcceptDriver";
+
+/** The offer's heading. */
+export const SAVED_EXCHANGE_OFFER_TITLE =
+  "This invitation matches a saved exchange";
+
+/** What the take does to the chosen exchange, as the offer states it. */
+const TAKE_EFFECT =
+  "the exchange takes the invitation's new secret, coordination server, and " +
+  "relay, and keeps its label, schedule, and other settings. Otherwise, " +
+  "accept it as a new exchange.";
+
+/** The name an exchange is listed by: its label, or a stand-in for none. */
+export function savedExchangeName(match: SavedExchangeForInvitation): string {
+  return match.label === "" ? "(unnamed exchange)" : match.label;
+}
+
+/** The line beside an exchange's name that tells two apart: its last run. */
+export function savedExchangeDescription(
+  match: SavedExchangeForInvitation,
+): string {
+  return match.lastRunAt === undefined
+    ? "Not run yet"
+    : `Last run ${dateTimeLabel(new Date(match.lastRunAt))}`;
+}
+
+/** What the offer states for the exchanges the invitation matches. */
+export function savedExchangeOfferText(
+  matches: ReadonlyArray<SavedExchangeForInvitation>,
+): string {
+  const [only] = matches;
+  if (matches.length === 1)
+    return (
+      `Its terms match those of "${savedExchangeName(only)}", an exchange ` +
+      "saved in this browser. If your partner sent it to set that exchange " +
+      `up again, use it for that exchange: ${TAKE_EFFECT}`
+    );
+  return (
+    `Its terms match those of ${matches.length} exchanges saved in this ` +
+    "browser. If your partner sent it to set one of them up again, choose " +
+    `that one and use it for that exchange: ${TAKE_EFFECT}`
+  );
+}
+
+/**
+ * The note before the take of `token` into the chosen exchange: that the
+ * exchange keeps its partner pin where the invitation names no signing
+ * fingerprint and the exchange holds one, and nothing otherwise.
+ */
+export function savedExchangeOfferKeepsPinNote(
+  state: SavedExchangeOfferState,
+  token: Pick<InvitationToken, "inviterSigningFingerprint">,
+): string | undefined {
+  if (state.kind !== "offered") return undefined;
+  const chosen = state.matches.find((match) => match.id === state.chosenId);
+  return chosen === undefined
+    ? undefined
+    : partnerReinviteKeepsPinNote(
+        token.inviterSigningFingerprint,
+        chosen.holdsPartnerPin,
+      );
+}
+
+/** The control that takes the invitation into the chosen exchange. */
+export const USE_FOR_SAVED_EXCHANGE_LABEL = "Use it for this exchange";
+
+/** The control that leaves the offer for the accept flow. */
+export const ACCEPT_AS_NEW_EXCHANGE_LABEL = "Accept it as a new exchange";
+
+/** The control that opens the exchange the invitation was taken into. */
+export const OPEN_SAVED_EXCHANGE_LABEL = "Open the exchange";
+
+/** The title over a taken invitation. */
+export function savedExchangeTakenTitle(
+  match: SavedExchangeForInvitation,
+): string {
+  return `Invitation used for "${savedExchangeName(match)}"`;
+}
+
+/** The offer's state: still reading the saved exchanges, none to offer
+ * (no match, or the operator chose to accept a new exchange), offered with
+ * the chosen exchange and the last take's view, or taken. */
+export type SavedExchangeOfferState =
+  | { kind: "reading" }
+  | { kind: "none" }
+  | {
+      kind: "offered";
+      matches: ReadonlyArray<SavedExchangeForInvitation>;
+      chosenId: string;
+      view: PartnerReinviteView;
+      busy: boolean;
+    }
+  | { kind: "taken"; match: SavedExchangeForInvitation; message: string };
+
+/** The state once the saved exchanges are read: offered, the first one
+ * chosen, or none. */
+export function savedExchangeOfferRead(
+  matches: ReadonlyArray<SavedExchangeForInvitation>,
+): SavedExchangeOfferState {
+  const [first] = matches;
+  return matches.length === 0
+    ? { kind: "none" }
+    : {
+        kind: "offered",
+        matches,
+        chosenId: first.id,
+        view: NO_PARTNER_REINVITE_VIEW,
+        busy: false,
+      };
+}
+
+/** The state once another exchange is chosen: a signing change awaiting
+ * confirmation, and the last notice, were the other exchange's, so both go. */
+export function savedExchangeOfferChosen(
+  state: SavedExchangeOfferState,
+  chosenId: string,
+): SavedExchangeOfferState {
+  if (state.kind !== "offered" || state.busy) return state;
+  if (!state.matches.some((match) => match.id === chosenId)) return state;
+  return { ...state, chosenId, view: NO_PARTNER_REINVITE_VIEW };
+}
+
+/** The state once the operator cancels a signing change awaiting
+ * confirmation. */
+export function savedExchangeOfferChangeCancelled(
+  state: SavedExchangeOfferState,
+): SavedExchangeOfferState {
+  if (state.kind !== "offered" || state.busy) return state;
+  return { ...state, view: partnerReinviteViewAfterCancel() };
+}
+
+/** The state once a take starts. */
+export function savedExchangeOfferTakeStarted(
+  state: SavedExchangeOfferState,
+): SavedExchangeOfferState {
+  if (state.kind !== "offered") return state;
+  return {
+    ...state,
+    view: partnerReinviteViewAtTakeStart(state.view),
+    busy: true,
+  };
+}
+
+/**
+ * The state once a take into the chosen exchange ended as `end`: taken, or
+ * offered again with what the take came to.
+ */
+export function savedExchangeOfferTakeEnded(
+  state: SavedExchangeOfferState,
+  end: PartnerReinviteTakeEnd,
+): SavedExchangeOfferState {
+  if (state.kind !== "offered") return state;
+  const match = state.matches.find((each) => each.id === state.chosenId);
+  const notice = end.view.notice;
+  if (end.changed && match !== undefined && notice?.kind === "taken")
+    return { kind: "taken", match, message: notice.message };
+  return { ...state, view: end.view, busy: false };
+}

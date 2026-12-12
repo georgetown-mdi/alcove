@@ -39,6 +39,7 @@ import type { OlderVersionSide, TermsDifferenceRefusedBy } from "@alcove/core";
 
 import type {
   ManagedExchangeSchedule,
+  PartnerReinviteIntake,
   TooLargeReading,
 } from "./managedExchangeRecord";
 
@@ -311,24 +312,36 @@ export const PARTNER_REINVITE_SECTION_TITLE =
 /** The remedy for such a run, live or recorded, for this party's side. An
  * inviter's re-invite drops the partner's pin, so the first run on the new
  * invitation takes the certificate the partner presents then. An acceptor
- * whose exchange takes the partner's invitation in place (`takesInPlace`)
- * takes the fingerprint the invitation names once the operator confirms the
- * change, and drops the pin where it names none. */
+ * whose exchange takes the partner's invitation in place, pasted on its page
+ * or opened from the accept page (`intake`), takes the fingerprint the
+ * invitation names once the operator confirms the change, and keeps the pin
+ * where it names none. */
 export function refusedPartnerCertificateRemedy(
   side: "inviter" | "acceptor",
-  takesInPlace = false,
+  intake: PartnerReinviteIntake = "none",
 ): string {
   const opening =
     "Ask your partner whether they changed how they sign. If they now sign " +
     "with another identity, ";
-  if (side === "acceptor" && takesInPlace)
+  const confirmation =
+    " Where it names their new signing fingerprint, confirm the change " +
+    "there. Where it names none, this exchange keeps the fingerprint on " +
+    "file and the next run stops again: ask your partner to invite you " +
+    "from an exchange that signs, or accept their invitation as a new " +
+    "exchange.";
+  if (side === "acceptor" && intake === "pasted")
     return (
       opening +
       "ask your partner to re-invite you and paste their invitation under " +
-      `'${PARTNER_REINVITE_SECTION_TITLE}' on this exchange's page. Where it ` +
-      "names their new signing fingerprint, confirm the change there; where " +
-      "it names none, the first run on it takes the certificate they present " +
-      "then."
+      `'${PARTNER_REINVITE_SECTION_TITLE}' on this exchange's page.` +
+      confirmation
+    );
+  if (side === "acceptor" && intake === "opened")
+    return (
+      opening +
+      "ask your partner to re-invite you and open their invitation link in " +
+      "this browser, which offers to take it into this exchange." +
+      confirmation
     );
   return (
     opening +

@@ -208,6 +208,7 @@ import { samplePartnerFile } from "./sampleData";
 import { Ledger } from "./Ledger";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
 import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
+import { SavedExchangeOffer } from "./SavedExchangeOffer";
 import { TopBar } from "./TopBar";
 import { acceptorTimelineSteps } from "./exchangeRun";
 import { restorablePosition } from "./stepRestore";
@@ -375,6 +376,9 @@ function AcceptorInvitationScreen({
   const [delimiterChoice, setDelimiterChoice] = useState<CsvDelimiterChoice>(
     INITIAL_CSV_DELIMITER_CHOICE,
   );
+  // Whether the invitation was taken into a saved exchange on the review
+  // step, which then offers nothing more for it.
+  const [takenIntoSaved, setTakenIntoSaved] = useState(false);
   const delimiterResolution = resolveCsvDelimiter(delimiterChoice);
   const csvDelimiter = delimiterResolution.ok
     ? delimiterResolution.delimiter
@@ -1577,6 +1581,15 @@ function AcceptorInvitationScreen({
             )}
             {!consoleBuild &&
               decode.invitation.endpoint.channel === "webrtc" && (
+                <SavedExchangeOffer
+                  encoded={decode.invitation.encoded}
+                  token={decode.invitation.token}
+                  onTaken={() => setTakenIntoSaved(true)}
+                />
+              )}
+            {!consoleBuild &&
+              !takenIntoSaved &&
+              decode.invitation.endpoint.channel === "webrtc" && (
                 <>
                   <ExchangeConnectionSettings
                     text={acceptorConnection}
@@ -1613,50 +1626,51 @@ function AcceptorInvitationScreen({
                   )}
                 </>
               )}
-            {acceptOffersAllowedRelays(
-              decode.invitation.endpoint,
-              consoleBuild,
-              allowedRelaysFieldText !== "" || allowedRelaysEdited,
-              (invitationRelay) =>
-                runListsRelay(invitationRelay, {
-                  readOwn: () => ownRelayRead(draftOwnRelay),
-                  switchedOn: () => draftSwitchedOn,
-                }),
-            ) && (
-              <>
-                <AllowedRelaysField
-                  value={allowedRelaysFieldText}
-                  error={allowedRelaysError}
-                  fixed={allowedRelaysFixed}
-                  liveError
-                  onChange={(value) =>
-                    dispatch({ type: "allowed-relays-changed", value })
-                  }
-                  guideUrl={
-                    consoleBuild
-                      ? CONSOLE_ALLOWED_RELAYS_GUIDE_URL
-                      : ALLOWED_RELAYS_GUIDE_URL
-                  }
-                  mt="md"
-                />
-                {allowedRelaysChangedAtStart && (
-                  <Alert
-                    color="warn"
-                    icon={<IconAlertCircle aria-hidden />}
-                    ref={allowedRelaysChangedRef}
-                    tabIndex={-1}
+            {!takenIntoSaved &&
+              acceptOffersAllowedRelays(
+                decode.invitation.endpoint,
+                consoleBuild,
+                allowedRelaysFieldText !== "" || allowedRelaysEdited,
+                (invitationRelay) =>
+                  runListsRelay(invitationRelay, {
+                    readOwn: () => ownRelayRead(draftOwnRelay),
+                    switchedOn: () => draftSwitchedOn,
+                  }),
+              ) && (
+                <>
+                  <AllowedRelaysField
+                    value={allowedRelaysFieldText}
+                    error={allowedRelaysError}
+                    fixed={allowedRelaysFixed}
+                    liveError
+                    onChange={(value) =>
+                      dispatch({ type: "allowed-relays-changed", value })
+                    }
+                    guideUrl={
+                      consoleBuild
+                        ? CONSOLE_ALLOWED_RELAYS_GUIDE_URL
+                        : ALLOWED_RELAYS_GUIDE_URL
+                    }
                     mt="md"
-                  >
-                    {ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE}
-                  </Alert>
-                )}
-              </>
-            )}
+                  />
+                  {allowedRelaysChangedAtStart && (
+                    <Alert
+                      color="warn"
+                      icon={<IconAlertCircle aria-hidden />}
+                      ref={allowedRelaysChangedRef}
+                      tabIndex={-1}
+                      mt="md"
+                    >
+                      {ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE}
+                    </Alert>
+                  )}
+                </>
+              )}
             {/* This console cannot run this endpoint's shape, or no acceptance
                 can run these terms: stop here, before consent or intake, with a
                 state naming what the operator can do rather than a doomed
                 run. */}
-            {reviewBlock !== undefined ? (
+            {takenIntoSaved ? null : reviewBlock !== undefined ? (
               <Alert
                 color={reviewBlock.color}
                 role={alertRoleFor(reviewBlock.color)}

@@ -83,8 +83,8 @@ import {
 import {
   managedSigningFingerprint,
   parseStoredInstant,
+  partnerReinviteIntake,
   standingCompromiseResponse,
-  takesPartnerReinvite,
 } from "./managedExchangeRecord";
 
 import type {
@@ -478,7 +478,7 @@ function failureNotice(
         "every later window stops the same way. " +
         refusedPartnerCertificateRemedy(
           record.side ?? "inviter",
-          takesPartnerReinvite(record),
+          partnerReinviteIntake(record),
         ),
       tag: noticeTag(record.id, "refused-partner-certificate"),
     };

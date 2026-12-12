@@ -1327,7 +1327,7 @@ function holdsCheckedTerms(
 
 /**
  * Persist the setup secret of a fresh invitation the partner sent, taken into
- * the acceptor-side SFTP record it was checked against, through
+ * the acceptor-side record it was checked against, through
  * {@link applyManagedExchangeAcceptedReinvite} in the cross-store transaction
  * that also clears the backup and import markers, as
  * {@link persistManagedExchangeReinvite} persists a re-invite. The same
@@ -1336,7 +1336,10 @@ function holdsCheckedTerms(
  * `expectedSharedSecret`, the one the caller checked the invitation against
  * under the record's run+rotate lock. Then terms other than `checkedTerms`,
  * the ones the invitation was checked against, are refused, since a terms
- * write takes no lock.
+ * write takes no lock. On a record whose relay registrar holds the key of the
+ * secret this replaces, the write stores the registration as pending for the
+ * reason `"reinvite"`, as a re-invite's write does; the caller registers the
+ * fresh secret's key.
  *
  * @throws {Error} if no record with `id` exists, it holds a configuration
  *   only, it does not take a partner's re-invite, or it holds a partner
@@ -1365,7 +1368,17 @@ export async function persistManagedExchangeAcceptedReinvite(
       refuseChangedSecret(existing, expectedSharedSecret);
       if (!holdsCheckedTerms(existing.exchangeFile, checkedTerms))
         throw new ManagedReinviteTermsChangedError(id);
-      return applyManagedExchangeAcceptedReinvite(existing, rotation, retired);
+      return applyManagedExchangeAcceptedReinvite(
+        existing,
+        reinviteLosesRegistrarKey(existing)
+          ? {
+              ...rotation,
+              relayRegistrationPendingSince: new Date().toISOString(),
+              relayRegistrationPendingReason: "reinvite",
+            }
+          : rotation,
+        retired,
+      );
     },
     { runnable: true, rotation: true },
   );

@@ -1,0 +1,234 @@
+import { useEffect, useState } from "react";
+
+import { Alert, Button, Group, Radio, Stack } from "@mantine/core";
+import { useNavigate } from "@tanstack/react-router";
+
+import {
+  NoticeAlert,
+  PartnerPinKeptNote,
+  SigningChangeAlert,
+} from "@recurring/PartnerReinvite";
+import {
+  partnerReinviteStopLabel,
+  takePartnerReinviteInView,
+} from "@recurring/partnerReinviteModel";
+import {
+  savedExchangesForInvitation,
+  takePartnerReinvite,
+} from "@psi/managed/managedReinviteAcceptDriver";
+import { ManagedRunHolderNote } from "@recurring/ManagedRunHolderNote";
+import { PARTNER_REINVITE_HELD_BY_RUN_TEXT } from "@recurring/managedRunHolder";
+import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
+import { useManagedRunInFlight } from "@recurring/useManagedRunInFlight";
+
+import styles from "@styles/app.module.css";
+
+import {
+  ACCEPT_AS_NEW_EXCHANGE_LABEL,
+  OPEN_SAVED_EXCHANGE_LABEL,
+  SAVED_EXCHANGE_OFFER_TITLE,
+  USE_FOR_SAVED_EXCHANGE_LABEL,
+  savedExchangeDescription,
+  savedExchangeName,
+  savedExchangeOfferChangeCancelled,
+  savedExchangeOfferChosen,
+  savedExchangeOfferKeepsPinNote,
+  savedExchangeOfferRead,
+  savedExchangeOfferTakeEnded,
+  savedExchangeOfferTakeStarted,
+  savedExchangeOfferText,
+  savedExchangeTakenTitle,
+} from "./savedExchangeOfferModel";
+import { forgetAcceptedInvitation } from "./acceptedInvitation";
+
+import type { InvitationToken } from "@alcove/core";
+import type { PendingSigningChange } from "@recurring/partnerReinviteModel";
+import type { SavedExchangeOfferState } from "./savedExchangeOfferModel";
+
+/**
+ * The accept page's offer to take an opened webrtc invitation into a saved
+ * exchange whose terms it matches ({@link savedExchangesForInvitation}), in
+ * place of accepting it as a new exchange. Renders nothing while the saved
+ * exchanges are read, where none matches, or once the operator chooses to
+ * accept a new exchange. The take is the saved-exchange page's
+ * ({@link takePartnerReinvite}), with its confirmation of a changed signing
+ * fingerprint. Once taken, the page forgets the invitation and `onTaken`
+ * tells the accept screen to stop offering the accept flow for it.
+ */
+export function SavedExchangeOffer({
+  encoded,
+  token,
+  onTaken,
+}: {
+  encoded: string;
+  token: InvitationToken;
+  onTaken: () => void;
+}) {
+  const navigate = useNavigate();
+  const [state, setState] = useState<SavedExchangeOfferState>({
+    kind: "reading",
+  });
+
+  useEffect(() => {
+    let live = true;
+    void savedExchangesForInvitation(token).then((matches) => {
+      if (live) setState(savedExchangeOfferRead(matches));
+    });
+    return () => {
+      live = false;
+    };
+  }, [token]);
+
+  if (state.kind === "reading" || state.kind === "none") return null;
+
+  if (state.kind === "taken")
+    return (
+      <Alert
+        role="status"
+        color="success"
+        title={savedExchangeTakenTitle(state.match)}
+        mb="md"
+      >
+        <p>{state.message}</p>
+        <Button
+          mt="xs"
+          variant="default"
+          onClick={() =>
+            void navigate({
+              to: "/saved/$id",
+              params: { id: state.match.id },
+            })
+          }
+        >
+          {OPEN_SAVED_EXCHANGE_LABEL}
+        </Button>
+      </Alert>
+    );
+
+  return (
+    <OfferedSavedExchanges
+      offered={state}
+      encoded={encoded}
+      token={token}
+      setState={setState}
+      onTaken={onTaken}
+    />
+  );
+}
+
+/** The offer while it is offered, which reads the run lock of the chosen
+ * exchange: a run of it can hold the lock the take needs, in this window or
+ * another. */
+function OfferedSavedExchanges({
+  offered,
+  encoded,
+  token,
+  setState,
+  onTaken,
+}: {
+  offered: Extract<SavedExchangeOfferState, { kind: "offered" }>;
+  encoded: string;
+  token: InvitationToken;
+  setState: (state: SavedExchangeOfferState) => void;
+  onTaken: () => void;
+}) {
+  const {
+    inFlight,
+    holder,
+    recheckLock,
+    lockRefused: reportLockRefused,
+  } = useManagedRunInFlight(offered.chosenId, false);
+
+  const take = async (afterStop: boolean, confirmed?: PendingSigningChange) => {
+    setState(savedExchangeOfferTakeStarted(offered));
+    const end = await takePartnerReinviteInView({
+      take: (invitation, options) =>
+        takePartnerReinvite(offered.chosenId, invitation, options),
+      view: offered.view,
+      input: encoded,
+      afterStop,
+      confirmed,
+    });
+    const next = savedExchangeOfferTakeEnded(
+      savedExchangeOfferTakeStarted(offered),
+      end,
+    );
+    if (end.lockRefused) reportLockRefused();
+    if (next.kind === "taken") {
+      forgetAcceptedInvitation();
+      onTaken();
+    }
+    setState(next);
+  };
+  const stopRunAndTake = () => {
+    if (stopWaitingManagedWindowRun(offered.chosenId) !== "stopped") {
+      void recheckLock();
+      return;
+    }
+    void take(true, offered.view.pending);
+  };
+  const acceptAsNew = () => setState({ kind: "none" });
+
+  return (
+    <div className={styles.callout}>
+      <h2 className={styles.eyebrow}>{SAVED_EXCHANGE_OFFER_TITLE}</h2>
+      <p className={styles.small}>{savedExchangeOfferText(offered.matches)}</p>
+      <Stack gap="xs">
+        {offered.matches.length > 1 && (
+          <Radio.Group
+            label="Saved exchange"
+            value={offered.chosenId}
+            onChange={(chosenId) =>
+              setState(savedExchangeOfferChosen(offered, chosenId))
+            }
+          >
+            {offered.matches.map((match) => (
+              <Radio
+                key={match.id}
+                value={match.id}
+                label={savedExchangeName(match)}
+                description={savedExchangeDescription(match)}
+                disabled={offered.busy}
+                mt="xs"
+              />
+            ))}
+          </Radio.Group>
+        )}
+        <SigningChangeAlert
+          pending={offered.view.pending}
+          busy={offered.busy}
+          confirmBlocked={inFlight}
+          onConfirm={(change) => void take(false, change)}
+          onCancel={() => setState(savedExchangeOfferChangeCancelled(offered))}
+        />
+        <NoticeAlert notice={offered.view.notice} onAcceptAsNew={acceptAsNew} />
+        <PartnerPinKeptNote
+          note={savedExchangeOfferKeepsPinNote(offered, token)}
+        />
+        <Group gap="xs">
+          <Button
+            onClick={() => void take(false)}
+            loading={offered.busy}
+            disabled={offered.view.pending !== undefined || inFlight}
+          >
+            {USE_FOR_SAVED_EXCHANGE_LABEL}
+          </Button>
+          <Button
+            variant="default"
+            onClick={acceptAsNew}
+            disabled={offered.busy}
+          >
+            {ACCEPT_AS_NEW_EXCHANGE_LABEL}
+          </Button>
+        </Group>
+        <ManagedRunHolderNote
+          holder={holder}
+          text={PARTNER_REINVITE_HELD_BY_RUN_TEXT}
+          stopLabel={partnerReinviteStopLabel(offered.view)}
+          busy={offered.busy}
+          onStop={stopRunAndTake}
+        />
+      </Stack>
+    </div>
+  );
+}
