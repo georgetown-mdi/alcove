@@ -60,6 +60,7 @@ import {
   CONTROLS_ONLY_HEADER_PROFILE,
 } from "../utils/unnamedColumnProfiles";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { mintedInvitationResponse } from "./consoleMint";
@@ -1728,6 +1729,7 @@ describe("console inviter mint and run", () => {
     expectConsole(
       "warn",
       "server job warning: the two parties pinned different host keys for this server",
+      "server job warning: This exchange resolved to many-to-one matching.",
     );
     const api = stubJobApi({
       sftp: {
@@ -1851,6 +1853,32 @@ describe("console inviter mint and run", () => {
         .element()
         .closest('[role="alert"], [role="status"]'),
     ).toBeNull();
+
+    // A relayed line the CLI logs at information level shows as information,
+    // and the warning count the region announces stays at one.
+    api.emitEvent({
+      v: 1,
+      type: "warning",
+      source: "resolvedCardinality",
+      message: "This exchange resolved to many-to-one matching.",
+    });
+    const notice = page.getByText(
+      "This exchange resolved to many-to-one matching.",
+    );
+    await expect.element(notice).toBeVisible();
+    expect(alertStatus(notice.element())).toBe("info");
+    expect(
+      alertStatus(
+        page
+          .getByText(
+            "the two parties pinned different host keys for this server",
+          )
+          .element(),
+      ),
+    ).toBe("warn");
+    await expect
+      .element(warningsRegion)
+      .toMatchTextContent("The exchange reported a warning");
 
     // The result completes the run on the console's endpoint.
     api.emitEvent({ v: 1, type: "result", resultWritten: true });

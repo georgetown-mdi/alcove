@@ -440,8 +440,8 @@ export function NewIdentityFileOffer({
 }) {
   return (
     <Alert
-      color={written ? "success" : "warn"}
-      role={alertRoleFor(written ? "success" : "warn")}
+      color={written ? "success" : "info"}
+      role={alertRoleFor(written ? "success" : "info")}
       title={`Made "${name}"`}
       mb="sm"
     >

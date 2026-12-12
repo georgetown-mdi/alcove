@@ -8,7 +8,11 @@ import {
   Modal,
   VisuallyHidden,
 } from "@mantine/core";
-import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconInfoCircle,
+} from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
 import {
@@ -1148,11 +1152,18 @@ function runWarningsAnnouncement(count: number): string {
  * `role="presentation"` to displace the Alert's live-region default, which
  * would announce each message a second time. Nothing visible renders while no
  * warning has arrived.
+ *
+ * `notices` are the relayed CLI lines it logs at information level
+ * (`isRelayedInformationSource`): they show in an information Alert of their
+ * own, with no title and the Alert's polite region, so they add nothing to the
+ * warning count.
  */
 export function RunWarningsAlert({
   warnings,
+  notices = [],
 }: {
   warnings: ReadonlyArray<string>;
+  notices?: ReadonlyArray<string>;
 }) {
   const announcement = useDeferredAnnouncement(
     runWarningsAnnouncement(warnings.length),
@@ -1183,6 +1194,21 @@ export function RunWarningsAlert({
           {warnings.map((message, index) => (
             // Index keys are stable here: the list is append-only per run and
             // resets only with the whole run.
+            <p key={index} style={{ whiteSpace: "pre-line", margin: 0 }}>
+              {message}
+            </p>
+          ))}
+        </Alert>
+      )}
+      {notices.length > 0 && (
+        <Alert
+          color="info"
+          icon={<IconInfoCircle aria-hidden />}
+          classNames={{ body: styles.wrapLongText }}
+          mb="md"
+          data-testid="run-notices"
+        >
+          {notices.map((message, index) => (
             <p key={index} style={{ whiteSpace: "pre-line", margin: 0 }}>
               {message}
             </p>

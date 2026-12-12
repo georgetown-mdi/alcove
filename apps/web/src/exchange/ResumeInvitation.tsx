@@ -378,6 +378,7 @@ export function ResumedInvitationRun({
     failure,
     runRecord,
     warnings,
+    notices,
     listeningUntil,
     tryAgain,
   } = useInviterExchange({
@@ -426,6 +427,7 @@ export function ResumedInvitationRun({
         failure={failure}
         runRecord={runRecord}
         warnings={warnings}
+        notices={notices}
         partnerAcceptsByCli={false}
         serverJob={false}
         jobId={undefined}

@@ -4,7 +4,7 @@ title: "CLI Warning Inventory"
 
 # CLI warning inventory: every site where the CLI warns
 
-_Status: applied, except the console's display of the relayed rows that became information.
+_Status: applied.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
 L110 to L114 are sites added after the first sweep.
@@ -59,7 +59,7 @@ The 18 rows the owner ruled are in effect as their cells state:
 - Shortened or reworded, still warnings: L7, L36, L89, L99 and L101, and L64's `shared_secret` variant.
 - Information: L12, and L64's `expires` variant.
 - Shortened or reworded, now information: L10, L41, L44, L52 and L84.
-  L10 is a relayed row: the CLI logs it at info and still emits its fd-3 `warning` event, and the console's change for its `source` is a later one ([What information means for a relayed row](#what-information-means-for-a-relayed-row)).
+  L10 is a relayed row: the CLI logs it at info and still emits its fd-3 `warning` event, and the console shows its `source` as information ([What information means for a relayed row](#what-information-means-for-a-relayed-row)).
 
 The rows left over from the earlier changes, applied as proposed:
 
@@ -73,6 +73,7 @@ The rows left over from the earlier changes, applied as proposed:
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62 and L109.
 - L110 to L114, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
+- The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10 and L14 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
 
 No other row has changed.
 
@@ -125,7 +126,7 @@ A row is one warning and the sites that raise it:
 ### What information means for a relayed row
 
 The fd-3 stream has no information event: `warning` is its only notice type (`EVENT_TYPES` in `packages/cli-contract/src/events.ts`).
-For a relayed row, information therefore proposes two changes, made separately:
+For a relayed row, information therefore makes two changes, separately:
 
 - The CLI logs the line at info on the terminal.
 - The console shows that `source` as information rather than in the warning frame, a change keyed on the closed `source` set, which the contract states a consumer may switch on.
@@ -346,9 +347,9 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 
 ### Against the test
 
-- **The colour fails for information rows.** The frame paints every line `warn`, whatever its source.
-  Under the proposals, 7 of the 17 relayed rows become information (L1, L3, L5, L6, L8, L10 and L14), and the frame would still show each as a warning.
-  The frame passes the test only while every line in it is a kept row.
+- **The colour failed for information rows, and is fixed.** The frame painted every line `warn`, whatever its source.
+  7 of the 17 relayed rows became information (L1, L3, L5, L6, L8, L10 and L14), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
+  The warning frame passes the test while every line in it is a kept row.
 - **The title passes as a heading for kept rows only.** It names no condition or step, which the lines state; it adds nothing for an information line.
   It also says "the exchange" reported a notice the console composed before the exchange started (`relayRendezvousPreflight`) or a degradation of the relay itself.
 - **Persistence and the count announcement pass**: a kept row such as a persistence loss (L15 to L17), whose step is not to re-run, has to stay visible after completion, and the count changes with each arrival, so every arrival is announced once.
@@ -358,16 +359,16 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 
 ### Two other console frames around CLI text
 
-Neither is row E5a, and neither is a row of [warning-inventory.md](warning-inventory.md):
+Neither is row E5a:
 
-- **The terms update notice** (`console/TermsUpdateOffer.tsx:90`): a `warn` Alert, `role="presentation"`, reading "The command line warned while making the update." and then every line `alcove update` wrote on stderr at `--log-level=warn`.
+- **The terms update notice** (`console/TermsUpdateOffer.tsx:90`, row C16 of [warning-inventory.md](warning-inventory.md)): a `warn` Alert, `role="presentation"`, reading "The command line warned while making the update." and then every line `alcove update` wrote on stderr at `--log-level=warn`.
   The rows it can show, L60, L65, L112 and L113, are all kept, so the frame passes for them; it would fail for any line a later stage demotes, since it paints all of them `warn`.
 - **The verify view** (`console/consoleVerifyModel.ts:170`): "The report from alcove verify-receipt follows. It also noted:" and then `alcove verify-receipt`'s stderr, inside the verdict's own Alert: success, error, or the warning of an incomplete verdict (the web's C14).
   It shows L76, L77 and L78, all kept, at the verdict's status, so it adds no warning of its own.
 
-### Proposed, for a later stage
+### The split, as applied
 
-- Split the frame by `source`, as C4a to C4f's alert was split: the relayed sources whose rows stay warnings keep the `warn` frame, and the sources whose rows become information go to an `info` notice of their own.
+- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the seven sources whose rows became information (`termsExchange`, `partnerCertificatePinned`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming` and `invitationRelayEnrollment`, rows L1, L3, L5, L6, L8, L10 and L14) show in an `info` notice of their own beside it (`RunWarningsAlert`, `jobContract/relayedNoticeSources.ts`).
   The `source` set is closed and none of it is partner-derived, so the split needs no parsing of `message`.
-- No copy is added: the information notice takes a title of the same length or shorter, and the warning frame keeps its title.
+- No copy is added: the information notice has no title, so it is shorter than the warning frame's, which keeps its title, and its lines do not count toward the warnings the polite region announces.
 - The relay's degradations and the console's own notices are web rows (E5b and E5c) and keep the dispositions ruled there.

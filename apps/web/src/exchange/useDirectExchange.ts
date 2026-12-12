@@ -88,6 +88,9 @@ export function useDirectExchange({
   outputs: RunOutputs | undefined;
   failure: RunFailure | undefined;
   warnings: ReadonlyArray<string>;
+  /** The relayed CLI lines it logs at information level, escaped as the
+   * warnings are. */
+  notices: ReadonlyArray<string>;
   started: boolean;
   /** The console job id of the current run, once created; undefined before the
    * job exists. Drives the completed-run recurring hand-off panel. */
@@ -111,6 +114,7 @@ export function useDirectExchange({
   const [outputs, setOutputs] = useState<RunOutputs>();
   const [failure, setFailure] = useState<RunFailure>();
   const [warnings, setWarnings] = useState<Array<string>>([]);
+  const [notices, setNotices] = useState<Array<string>>([]);
   const [started, setStarted] = useState(false);
   // The status of an exchange this run re-attached to on a busy (409) create, else
   // undefined. Drives the run surface's recovery-style copy; reset when a run
@@ -168,6 +172,7 @@ export function useDirectExchange({
     setOutputs(undefined);
     setFailure(undefined);
     setWarnings([]);
+    setNotices([]);
     setCurrentJobId(undefined);
     setReattached(undefined);
     setReattaching(false);
@@ -219,6 +224,7 @@ export function useDirectExchange({
       setRun,
       setOutputs,
       setWarnings,
+      setNotices,
       setReattached,
       setReattaching,
       setJobId: (id) => {
@@ -272,6 +278,7 @@ export function useDirectExchange({
     setOutputs(undefined);
     setRun(initialRun());
     setWarnings([]);
+    setNotices([]);
     setCurrentJobId(undefined);
     setReattached(undefined);
     setReattaching(false);
@@ -294,6 +301,7 @@ export function useDirectExchange({
     outputs,
     failure,
     warnings,
+    notices,
     started,
     jobId: currentJobId,
     reattached,

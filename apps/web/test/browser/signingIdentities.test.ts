@@ -39,6 +39,7 @@ import certVectorsRaw from "../../../../packages/core/test/vectors/signing-cert-
 import receiptVectorsRaw from "../../../../packages/core/test/vectors/signed-receipt-vectors.json?raw";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 
 import type { BrowserSigningChoice } from "@psi/browserSigning";
@@ -227,6 +228,9 @@ describe("the list", () => {
       .toBeInTheDocument();
 
     await makeIdentity("County Health Dept");
+    expect(
+      alertStatus(page.getByText('Made "County Health Dept"').element()),
+    ).toBe("info");
 
     const [entry] = await listSigningIdentities();
     expect(entry.kind).toBe("usable");
@@ -249,6 +253,9 @@ describe("the list", () => {
       "alcove-signing-identity-County-Health-Dept.json",
     );
     expect(written.fingerprint).toBe(fingerprint);
+    expect(
+      alertStatus(page.getByText('Made "County Health Dept"').element()),
+    ).toBe("success");
     await expect
       .element(
         page.getByText("Find the file in your browser", { exact: false }),

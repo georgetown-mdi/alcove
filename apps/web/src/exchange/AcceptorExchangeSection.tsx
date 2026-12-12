@@ -76,6 +76,7 @@ export function AcceptorExchangeSection({
   failure,
   runRecord,
   runWarnings,
+  runNotices = [],
   serverJob,
   peerTimeoutMs,
   jobId,
@@ -99,6 +100,8 @@ export function AcceptorExchangeSection({
    * survive a failure: a preflight warning the failure may have followed from must
    * not vanish with the run. */
   runWarnings: ReadonlyArray<string>;
+  /** The run's relayed information lines, shown beside the warnings. */
+  runNotices?: ReadonlyArray<string>;
   /** Whether this accept executes on the console (a server-job run)
    * rather than in this browser. On the console the CLI child conducts the
    * exchange while the tab stays open, so the keep-open callout names the running
@@ -339,6 +342,7 @@ export function AcceptorExchangeSection({
         outputs={outputs}
         failure={failure}
         warnings={runWarnings}
+        notices={runNotices}
         done={phase === "done"}
         serverJob={serverJob}
         jobId={jobId}

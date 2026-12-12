@@ -80,6 +80,7 @@ export function RunSectionTail({
   outputs,
   failure,
   warnings,
+  notices,
   done,
   serverJob,
   jobId,
@@ -93,6 +94,8 @@ export function RunSectionTail({
   outputs: RunOutputs | undefined;
   failure: RunFailure | undefined;
   warnings: ReadonlyArray<string>;
+  /** The run's relayed information lines, shown beside the warnings. */
+  notices: ReadonlyArray<string>;
   done: boolean;
   /** Whether the console conducts this run rather than this browser. */
   serverJob: boolean;
@@ -112,7 +115,7 @@ export function RunSectionTail({
   return (
     <>
       {done && <DonePanel outputs={outputs} finishedAt={run.finishedAt} />}
-      <RunWarningsAlert warnings={warnings} />
+      <RunWarningsAlert warnings={warnings} notices={notices} />
       <StatusPanel run={run} done={done} halted={failure !== undefined} />
       {done && outputs !== undefined && (
         <RunDownloads

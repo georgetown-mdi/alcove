@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ProcessState } from "@alcove/core";
+import { WARNING_SOURCES } from "@alcove/cli-contract";
 
+import {
+  JobApiRequestError,
+  createServerJobReattachDriver,
+} from "@psi/jobClient/serverJobExchangeDriver";
 import {
   initialRun,
   partnerProgressLabel,
   psiProgressLabel,
 } from "@exchange/exchangeRun";
-import { JobApiRequestError } from "@psi/jobClient/serverJobExchangeDriver";
 import { buildRunEvents } from "@exchange/runEvents";
 
 import type {
@@ -92,6 +96,7 @@ function seat(probe: JobStatusProbe = { kind: "gone" }) {
     outputs: undefined as RunOutputs | undefined,
     rotatedSecret: undefined as string | undefined,
     warnings: [] as Array<string>,
+    notices: [] as Array<string>,
     reattached: undefined as JobRunStatus | undefined,
     reattaching: false,
     jobId: undefined as string | undefined,
@@ -116,6 +121,9 @@ function seat(probe: JobStatusProbe = { kind: "gone" }) {
     },
     setWarnings: (update) => {
       state.warnings = applied(state.warnings, update);
+    },
+    setNotices: (update) => {
+      state.notices = applied(state.notices, update);
     },
     setReattached: (update) => {
       state.reattached = applied(state.reattached, update);
@@ -258,6 +266,73 @@ describe("buildRunEvents", () => {
     expect(state.warnings).toEqual([
       "a partner file called back\\\\slash\\x1b[31m",
     ]);
+  });
+
+  test("a notice is escaped once at the same boundary and is not a warning", () => {
+    const { state, events } = seat();
+
+    events.onNotice?.("a partner file called back\\slash\u001b[31m");
+
+    expect(state.notices).toEqual([
+      "a partner file called back\\\\slash\\x1b[31m",
+    ]);
+    expect(state.warnings).toEqual([]);
+  });
+
+  test("a seat that holds no notices leaves the driver to raise them as warnings", () => {
+    const events = buildRunEvents({
+      signal: new AbortController().signal,
+      seat: "inviter",
+      channel: "sftp",
+      client: reattachClient({ kind: "gone" }).client,
+      raiseFailure: vi.fn(),
+      setRun: vi.fn(),
+      setOutputs: vi.fn(),
+      setWarnings: vi.fn(),
+      setReattached: vi.fn(),
+      setReattaching: vi.fn(),
+      setJobId: vi.fn(),
+    });
+
+    expect(events.onNotice).toBeUndefined();
+  });
+
+  test("a relayed line the CLI logs at information level reaches the notices, and every other line the warnings", async () => {
+    const { state, events } = seat();
+    const lines = WARNING_SOURCES.map((source) => ({
+      v: 1,
+      type: "warning" as const,
+      source,
+      message: `line from ${source}`,
+    }));
+    const client: JobApiClient = {
+      ...reattachClient({ kind: "gone" }).client,
+      openEventStream: () =>
+        scriptedStream([
+          ...lines,
+          { v: 1, type: "warning", message: "line with no source" },
+        ]),
+    };
+
+    await createServerJobReattachDriver("job-1", client).run(events);
+
+    expect(state.notices).toEqual([
+      "line from termsExchange",
+      "line from partnerCertificatePinned",
+      "line from resolvedCardinality",
+      "line from pairTableAdvisory",
+      "line from undeclaredColumns",
+      "line from writeWithoutRenaming",
+      "line from invitationRelayEnrollment",
+    ]);
+    expect(state.warnings).toEqual([
+      ...WARNING_SOURCES.filter(
+        (source) => !state.notices.includes(`line from ${source}`),
+      ).map((source) => `line from ${source}`),
+      "line with no source",
+    ]);
+    expect(state.warnings).toContain("line from hostKeyDivergence");
+    expect(state.warnings).toContain("line from persistenceLoss");
   });
 
   test("a non-busy failure raises the seat's alert", () => {

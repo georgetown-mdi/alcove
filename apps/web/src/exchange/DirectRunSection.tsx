@@ -38,6 +38,7 @@ export function DirectRunSection({
   outputs,
   failure,
   warnings,
+  notices = [],
   peerWindowBody,
   jobId,
   reattached,
@@ -50,6 +51,7 @@ export function DirectRunSection({
   outputs: RunOutputs | undefined;
   failure: RunFailure | undefined;
   warnings: ReadonlyArray<string>;
+  notices?: ReadonlyArray<string>;
   /** The callout shown while the run still waits for the partner
    * (`serverJobPeerWindowBody` for the run's channel and peer timeout). */
   peerWindowBody: string;
@@ -169,6 +171,7 @@ export function DirectRunSection({
         outputs={outputs}
         failure={failure}
         warnings={warnings}
+        notices={notices}
         done={done}
         serverJob
         jobId={jobId}

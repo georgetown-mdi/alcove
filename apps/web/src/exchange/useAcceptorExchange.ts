@@ -361,6 +361,9 @@ export function useAcceptorExchange({
    * seat is the one most likely to launch into a mount the partner has been syncing
    * into, so they must reach it as they reach the inviter. */
   warnings: ReadonlyArray<string>;
+  /** The relayed CLI lines it logs at information level, escaped as the
+   * warnings are. */
+  notices: ReadonlyArray<string>;
   /** The console job id of the current server-job accept, once created; undefined
    * on a browser accept and before the job exists. Drives the completed-run
    * recurring hand-off panel. */
@@ -384,6 +387,7 @@ export function useAcceptorExchange({
   const [failure, setFailure] = useState<RunFailure>();
   const { runRecord, offerRunRecord, clearRunRecord } = useFailedRunRecord();
   const [warnings, setWarnings] = useState<Array<string>>([]);
+  const [notices, setNotices] = useState<Array<string>>([]);
   // The status of an exchange this accept re-attached to on a busy (409) create,
   // else undefined. Drives the run surface's recovery-style copy; reset when a run
   // restarts or the launch is discarded.
@@ -453,6 +457,7 @@ export function useAcceptorExchange({
     setFailure(undefined);
     clearRunRecord();
     setWarnings([]);
+    setNotices([]);
     setCurrentJobId(undefined);
     setReattached(undefined);
     setReattaching(false);
@@ -769,6 +774,7 @@ export function useAcceptorExchange({
       },
       setRotatedSecret,
       setWarnings,
+      setNotices,
       setReattached,
       setReattaching,
       offerRunRecord,
@@ -811,6 +817,7 @@ export function useAcceptorExchange({
       setFailure(undefined);
       clearRunRecord();
       setWarnings([]);
+      setNotices([]);
       setCurrentJobId(undefined);
       setReattached(undefined);
       setReattaching(false);
@@ -881,6 +888,7 @@ export function useAcceptorExchange({
     failure,
     runRecord,
     warnings,
+    notices,
     jobId: currentJobId,
     reattached,
     reattaching,

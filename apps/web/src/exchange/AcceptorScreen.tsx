@@ -1057,6 +1057,7 @@ function AcceptorInvitationScreen({
     failure,
     runRecord,
     warnings: runWarnings,
+    notices: runNotices,
     jobId,
     reattached,
     reattaching,
@@ -2181,6 +2182,7 @@ function AcceptorInvitationScreen({
               failure={failure}
               runRecord={runRecord}
               runWarnings={runWarnings}
+              runNotices={runNotices}
               serverJob={acceptServerJob}
               peerTimeoutMs={launch?.options?.peerTimeoutMs}
               jobId={jobId}

@@ -109,7 +109,8 @@ const rawRowsAccessBan = {
     "Read `.rawRows` only in the enumerated consumers (see rawRowsConsumers in apps/web/eslint.config.js). The console acquired CSV has no rows (a throwing getter); author from the profiled rowCount / dateInputFormats / column samples instead. If this is a legitimate new rawRows consumer, add its file to rawRowsConsumers.",
 };
 
-// Every seat that hands the exchange driver an `onWarning` slot must fold the
+// Every seat that hands the exchange driver an `onWarning` or `onNotice` slot (the
+// latter carries the same relayed, partner-reachable text) must fold the
 // message through `appendSanitizedRunWarning` (src/psi/runWarnings.ts), the one
 // display boundary the console's run surfaces share. The manager's own preflight
 // warnings are composed RAW precisely because that boundary escapes them exactly
@@ -119,7 +120,7 @@ const rawRowsAccessBan = {
 // unit test of the boundary itself -- both are a seat routing AROUND it -- so this is
 // the executable form of that routing, which was prose until it was a rule.
 //
-// The bound is the call shape: an `onWarning` property of an object LITERAL --
+// The bound is the call shape: an `onWarning` or `onNotice` property of an object LITERAL --
 // keyed plainly, quoted, or computed -- whose value is a function literal or a
 // named reference. A function literal has to name the boundary somewhere in its
 // body, so a seat that reaches the boundary through an intermediate helper reads as
@@ -136,12 +137,12 @@ const rawRowsAccessBan = {
 const seatWarningSinkBan = {
   selector:
     "ObjectExpression > Property" +
-    ":matches([key.name='onWarning'],[key.value='onWarning'])" +
+    ":matches([key.name='onWarning'],[key.value='onWarning'],[key.name='onNotice'],[key.value='onNotice'])" +
     ":not([shorthand=true])" +
     "[value.type=/^(ArrowFunctionExpression|FunctionExpression|Identifier|MemberExpression)$/]" +
     ":not(:has(CallExpression[callee.name='appendSanitizedRunWarning']))",
   message:
-    "Fold an onWarning message through appendSanitizedRunWarning (src/psi/runWarnings.ts): it is the one display boundary the run surfaces share, and the manager composes its warnings raw because that boundary escapes them exactly once.",
+    "Fold an onWarning or onNotice message through appendSanitizedRunWarning (src/psi/runWarnings.ts): it is the one display boundary the run surfaces share, and the manager composes its warnings raw because that boundary escapes them exactly once.",
 };
 
 // The dependency direction between the app's layers. Five directories sit BELOW

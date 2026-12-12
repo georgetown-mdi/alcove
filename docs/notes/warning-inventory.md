@@ -17,6 +17,7 @@ E15: a dead key closes the acceptor's launch (`acceptorLaunchBlockedReason`, `ex
 E16: the browser build reads the file on "Accept and continue", which moves on to the columns step, so E19 shows on the intake step only when a refusal holds it there (`file-accepted` and `unnameable-columns-refused`, `exchange/acceptorScreenModel.ts`); merged, the notice would leave the browser's normal path, so E16 stays information, as ruled on 2026-12-09.
 K3, the last components row to change, and the 2026-12-09 rulings on E4 and E15 shipped in #3035; K4, K7 and K10 stay warnings, as ruled.
 The recurring rows shipped in #3036, R14 earlier in #2958, except R9's pair-import variant, held for an owner call.
+The CLI's own warnings, and the console's display of the lines it relays, are in [cli-warning-inventory.md](cli-warning-inventory.md).
 See [docs/notes/README.md](README.md)._
 
 This note lists every site in `apps/web/src`, tests excluded, that renders the `warn` status, and proposes what each becomes under the warning test.
@@ -58,18 +59,18 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 
 | Disposition | console | exchange | components | recurring | Total |
 | --- | --- | --- | --- | --- | --- |
-| keep | 12 | 7 | 3 | 20 | 42 |
+| keep | 13 | 7 | 3 | 20 | 43 |
 | shorten, stays a warning | 0 | 2 | 0 | 1 | 3 |
-| information | 3 | 15 | 5 | 7 | 30 |
+| information | 3 | 15 | 6 | 7 | 31 |
 | shorten, becomes information | 6 | 1 | 3 | 0 | 10 |
 | merge | 0 | 2 | 0 | 0 | 2 |
 | cut | 1 | 0 | 0 | 0 | 1 |
 | removed, ruled 2026-12-03 | 0 | 0 | 0 | 1 | 1 |
-| Total | 22 | 27 | 11 | 29 | 89 |
+| Total | 23 | 27 | 12 | 29 | 91 |
 
 - Five rows are held as warnings by the acceptance criteria and counted under keep: C7 (checking the SFTP host-key fingerprint against an independent source, on a quick exchange, which has no shared secret), and C3, C9, C13b and C13c (a credential file inside a folder the partner syncs).
-- After the rulings, 45 rows render a warning: the 42 kept and the 3 shortened that stay warnings; E22's browser-partner variant stays a warning too.
-- The 2026-12-04 ruling split E12 and R16 into two rows each, so the total rose from 85 to 87; the 2026-12-07 ruling added C14 and C15, for 89.
+- After the rulings, 46 rows render a warning: the 43 kept and the 3 shortened that stay warnings; E22's browser-partner variant stays a warning too.
+- The 2026-12-04 ruling split E12 and R16 into two rows each, so the total rose from 85 to 87; the 2026-12-07 ruling added C14 and C15, for 89; C16 and K12, found unlisted on 2026-12-12, make 91.
 - The 2026-12-09 ruling moved E15 from shorten, becomes information, to shorten, stays a warning, and E16 from merge to information.
 - On the measured default flows, E22 becomes information and E5c stays a warning; the statement E5c made on the measured accept flow was false ([What each flow rendered](#what-each-flow-rendered)), so its trigger is fixed, not its wording.
 - The console alone shows the `console` rows, E1 to E5c, and E18; the hosted build alone shows the `recurring` rows and E5d; both show the rest.
@@ -134,6 +135,7 @@ Ruled on 2026-12-04 as proposed, except 3 (C10 becomes a dimmed information line
 | C13c | `console/ReceiptsCard.tsx:555` | `IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT` | Picked identity location, old key left | Move or remove the old key | Shared-folder run refused | console; no | status | keep (held: credential in a synced folder) |
 | C14 | `console/consoleVerifyModel.ts:114` | "Some checks could not run" | `alcove verify-receipt` gives an incomplete verdict | Supply the files the report names, verify again | Record stays partly unchecked | console; no | status | ruled 2026-12-07: keep |
 | C15 | `console/consoleVerifyModel.ts:155` | "Another check is running" | Verify while another check runs | Wait, then verify again | Nothing is checked yet | console; no | status | ruled 2026-12-07: information; shipped in #3011 |
+| C16 | `console/TermsUpdateOffer.tsx:90` | "The command line warned while making the update." and then the lines `alcove update` wrote on stderr | A made terms update, where `alcove update` wrote a line at the warn level | Act on what the line names: check the columns it rewrote, restrict the key file, or send the printed update when the file was not saved | The columns sent differ from the list the operator wrote, the key file stays readable by other users, or the partner gets no file | console; no | presentation | keep: every line it can show (L60, L65, L112 and L113 of [cli-warning-inventory.md](cli-warning-inventory.md)) is a kept warning, and the command runs at the warn level, so a line the CLI logs at information never reaches it |
 
 ### exchange
 
@@ -143,7 +145,7 @@ Ruled on 2026-12-04 as proposed, except 3 (C10 becomes a dimmed information line
 | E2 | `exchange/DirectConfirmSection.tsx:289` | "If your partner sets this too, the exchange stops" | Quick exchange deduplicate ticked | Untick or agree with partner | Run stops if both set it | console; no | alert | information (close call): a choice just made, failing only if the partner sets it too; shipped in #2969 |
 | E3 | `exchange/DirectConfirmSection.tsx:314` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | console; no | status | ruled 2026-12-07: information, its own notice on the confirm step with `role="note"` and E4's icon, without the sentence about names the linkage terms or a metadata block declare, which this path has none of; shipped in #3011 |
 | E4 | `exchange/DirectExchangeScreen.tsx:372` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | console; no | note | information; shipped in #2969. Ruled on 2026-12-09: `directFileSanitizedNotice` passes `declaredNames: false`, leaving out the sentence about names the linkage terms or a metadata block declare, which this path has none of, as E3; shipped in #3035 |
-| E5a | `exchange/RunSurface.tsx:1090` | CLI `[WARN]` lines, relayed (`jobs/cliDriver.ts`); wording is a CLI change | CLI reports a warning | Varies by line | Varies by line | console; depends on the run | own region | keep: weighed with the CLI's own warnings, after the web side |
+| E5a | `exchange/RunSurface.tsx:1090` | CLI `[WARN]` lines, relayed (`jobs/cliDriver.ts`); wording is a CLI change | CLI reports a warning | Varies by line | Varies by line | console; depends on the run | own region | keep for the lines the CLI logs as warnings; the lines it logs at information level (the sources `termsExchange`, `partnerCertificatePinned`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming` and `invitationRelayEnrollment`) show in an information box beside the frame, as [cli-warning-inventory.md](cli-warning-inventory.md) states |
 | E5b | `exchange/RunSurface.tsx:1090` | Job-start shared-folder exposure (`jobs/jobRendezvous.ts`) | Shared folder holds the working folder or the input folder | Mount it separately, restart | Partner's sync gets input, key, results | console; no | own region | keep: it also fires where the shared folder holds only the input folder, where C3 does not show, so a merge into C3 would lose that disclosure warning |
 | E5c | `exchange/RunSurface.tsx:1090` | Other console notices (`jobs/jobRendezvous.ts`, `serverJobExchangeDriver.ts`) | Folder missing, unwritable, leftovers; skipped event | Fix the folder; reload | Run cannot start, or event lost | console; yes (accept) | own region | keep: the run cannot start, or an event is lost; the default-flow instance is a false statement, fixed in its trigger; trigger fixed, shipped in #2969: the one partner hello the entry guard starts on is no longer listed as a leftover |
 | E5d | `exchange/RunSurface.tsx:1090` | In-browser run warnings | Browser exchange reports a warning | Varies | Varies | hosted; depends on the run | own region | keep: each line reports a problem with the run under way |
@@ -182,6 +184,7 @@ Ruled on 2026-12-04 as proposed, except 3 (C10 becomes a dimmed information line
 | K9 | `components/TermsImportExport.tsx:222` | "Some cleaning steps were not loaded" | Pasted terms hold unloadable steps | Review the loaded terms | Terms run without those steps | both; no | note | information: a choice just made; shipped in #3011 |
 | K10 | `components/StandardizationPreview.tsx:59` | Badge "empty value" | A value cleans to empty | Change the cleaning steps | Empty values can match each other | both; no | none | keep (close call): empty values match each other, which changes what is disclosed |
 | K11 | `components/StandardizationPreview.tsx:86` | Constraint badges ("invalid SSN") | A value fails its type's constraint | Change the cleaning steps | Nothing; constraints do not change matching | both; no | none | information; shipped in #3011, its label "Constraint note" |
+| K12 | `components/SigningIdentities.tsx:443` | `Made "<name>"`, with the offer to save the identity to a file | The operator makes a new identity | Save it to a file, or choose Done without saving | The identity stays in this browser and no file exists to use it in the command line app or another browser | both; no | status | information: a choice just made, and not saving discloses nothing and fails no run; the saved variant is a success |
 
 ### recurring
 

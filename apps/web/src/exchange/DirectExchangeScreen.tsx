@@ -199,6 +199,7 @@ export function DirectExchangeScreen() {
     outputs,
     failure,
     warnings,
+    notices,
     started,
     jobId,
     reattached,
@@ -435,6 +436,7 @@ export function DirectExchangeScreen() {
             outputs={outputs}
             failure={failure}
             warnings={warnings}
+            notices={notices}
             peerWindowBody={serverJobPeerWindowBody(
               transport,
               connectionTuningOptions(
