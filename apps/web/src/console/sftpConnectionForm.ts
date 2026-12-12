@@ -44,7 +44,7 @@ export type SftpCredentialMethod = "password" | "private_key";
  *   to a file on the console. It is held in component state only, never
  *   persisted to browser storage or the query cache.
  */
-type SftpCredentialSource =
+export type SftpCredentialSource =
   | { kind: "mount"; mount: CredentialMount; subPath: Array<string> }
   | { kind: "path"; ref: string }
   | { kind: "raw"; value: string };
@@ -729,37 +729,9 @@ export function sftpFormError(
   if (fingerprintError !== undefined)
     return { field: "hostKeyFingerprint", message: fingerprintError };
 
-  const source = values.source;
-  if (source === undefined)
-    return {
-      field: "credential",
-      message:
-        "Choose the credential file, type a file reference, or paste " +
-        "the value.",
-    };
-  if (source.kind === "mount" && source.subPath.length === 0)
-    return {
-      field: "credential",
-      message:
-        "Choose the credential file, type a file reference, or paste " +
-        "the value.",
-    };
-  if (source.kind === "path" && !isAtPath(source.ref.trim()))
-    return {
-      field: "credential",
-      message:
-        "Enter the credential as an @-file reference to an absolute path " +
-        "inside the console, e.g. @/secrets/sftp-password.txt.",
-    };
-  // A pasted value must be non-empty; whitespace is significant in a secret, so
-  // it is not trimmed. An opened paste with an empty value is a raw source with an
-  // empty string (not an absent source), so this dedicated message is reachable
-  // and renders at the paste field.
-  if (source.kind === "raw" && source.value === "")
-    return {
-      field: "credential",
-      message: "Enter the pasted credential value, or choose a file instead.",
-    };
+  const sourceError = credentialSourceError(values.source);
+  if (sourceError !== undefined)
+    return { field: "credential", message: sourceError };
 
   // The combination first, then the shape: a passphrase set against a password
   // sign-in is answered by the rule that explains it, not by a reference-format
@@ -777,6 +749,32 @@ export function sftpFormError(
         "Enter the passphrase as an @-file reference to an absolute path " +
         "inside the console, e.g. @/secrets/key-passphrase.txt.",
     };
+  return undefined;
+}
+
+/** Why a credential source cannot be sent yet, or undefined where it can. */
+export function credentialSourceError(
+  source: SftpCredentialSource | undefined,
+): string | undefined {
+  if (
+    source === undefined ||
+    (source.kind === "mount" && source.subPath.length === 0)
+  )
+    return (
+      "Choose the credential file, type a file reference, or paste " +
+      "the value."
+    );
+  if (source.kind === "path" && !isAtPath(source.ref.trim()))
+    return (
+      "Enter the credential as an @-file reference to an absolute path " +
+      "inside the console, e.g. @/secrets/sftp-password.txt."
+    );
+  // A pasted value must be non-empty; whitespace is significant in a secret, so
+  // it is not trimmed. An opened paste with an empty value is a raw source with an
+  // empty string (not an absent source), so this dedicated message is reachable
+  // and renders at the paste field.
+  if (source.kind === "raw" && source.value === "")
+    return "Enter the pasted credential value, or choose a file instead.";
   return undefined;
 }
 

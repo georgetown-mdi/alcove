@@ -56,13 +56,23 @@ export function isConsoleOwnedSecretsName(name: string): boolean {
   return CONSOLE_WRITTEN_NAMES.has(name) || name === JOB_FILE_NAMES.key;
 }
 
+/** The owned name of anything in the pasted-credential scratch directory, which
+ * is the console's throughout. */
+const PASTED_CREDENTIALS_OWNED_NAME = "pasted credentials";
+
 /** Which top-level names of a mount belong to the console. */
 const CONSOLE_OWNED_NAME_TESTS: Readonly<
-  Record<"folder" | "secrets", (name: string) => boolean>
-> = { folder: isConsoleOwnedFolderName, secrets: isConsoleOwnedSecretsName };
+  Record<"folder" | "secrets" | "scratch", (name: string) => boolean>
+> = {
+  folder: isConsoleOwnedFolderName,
+  secrets: isConsoleOwnedSecretsName,
+  scratch: () => true,
+};
 
 /** How a refusal names the console-owned top-level entry `name`. */
 function consoleOwnedDescription(name: string): string {
+  if (name === PASTED_CREDENTIALS_OWNED_NAME)
+    return "a file the console wrote for an earlier paste, which it keeps in its own folder";
   if (name === JOB_FILE_NAMES.key)
     return "the exchange's key file, .alcove.key";
   if (isValidJobId(name)) return "a file in one of the console's run folders";
@@ -85,11 +95,12 @@ export function consoleOwnedCredentialMessage(
 /** The console-owned top-level entry of the `mount` at `root` that
  * `candidate` is or is under, else undefined. Both are absolute. */
 function consoleOwnedEntryUnder(
-  mount: "folder" | "secrets",
+  mount: "folder" | "secrets" | "scratch",
   root: string,
   candidate: string,
 ): string | undefined {
   if (!isPathWithin(root, candidate, "strictly-under")) return undefined;
+  if (mount === "scratch") return PASTED_CREDENTIALS_OWNED_NAME;
   const first = path.relative(root, candidate).split(path.sep)[0];
   return CONSOLE_OWNED_NAME_TESTS[mount](first) ? first : undefined;
 }
@@ -113,7 +124,7 @@ function rootForms(dir: string): Array<string> {
  */
 function consoleOwnedCredentialEntry(
   filePath: string,
-  roots: { folder: string; secrets?: string },
+  roots: { folder: string; secrets?: string; scratch?: string },
 ): string | undefined {
   const candidates = [path.resolve(filePath)];
   try {
@@ -125,6 +136,9 @@ function consoleOwnedCredentialEntry(
     ...rootForms(roots.folder).map((root) => ["folder", root] as const),
     ...(roots.secrets !== undefined
       ? rootForms(roots.secrets).map((root) => ["secrets", root] as const)
+      : []),
+    ...(roots.scratch !== undefined
+      ? rootForms(roots.scratch).map((root) => ["scratch", root] as const)
       : []),
   ];
   for (const [mount, root] of rootList)
@@ -226,7 +240,8 @@ function fileHoldsSigningIdentity(filePath: string): boolean {
  * The first credential field whose `@path` reference names one of the
  * console's own files, with the console-owned name it resolved to, else
  * undefined. A file is the console's when it is a console-owned entry of
- * either mount ({@link consoleOwnedCredentialEntry}) or one of
+ * either mount ({@link consoleOwnedCredentialEntry}), anywhere under
+ * `roots.scratch`, the pasted-credential directory, or one of
  * `identityPaths`, the signing identity files this console reads, compared
  * through their links, or any file whose content is a signing identity
  * document ({@link fileHoldsSigningIdentity}). A value without the `@` prefix
@@ -237,7 +252,7 @@ function fileHoldsSigningIdentity(filePath: string): boolean {
 export function consoleOwnedCredentialField(
   credentials: Readonly<Partial<Record<CredentialFileField, string>>>,
   referenceBase: string,
-  roots: { folder: string; secrets?: string },
+  roots: { folder: string; secrets?: string; scratch?: string },
   identityPaths: ReadonlyArray<string> = [],
 ): { field: CredentialFileField; ownedName: string } | undefined {
   const identityTargets = identityPaths.map(realpathOrResolved);

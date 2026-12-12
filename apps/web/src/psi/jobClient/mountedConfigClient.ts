@@ -45,6 +45,10 @@ export type MountedConfigurationAnswer =
       /** The credential fields naming one of the console's own files, which
        * the run sends as written. */
       consoleOwnedCredentials?: Array<string>;
+      /** The credential fields naming a file the run cannot read. */
+      unreadableCredentials?: Array<string>;
+      /** The fields among those the console holds a credential for. */
+      suppliedCredentials?: Array<string>;
       signingPathSettings?: Array<string>;
       folderPathSettings?: Array<string>;
       relayRegistrarNamed?: true;
@@ -181,6 +185,14 @@ export async function fetchMountedConfiguration(
       body.consoleOwnedCredentials === undefined
         ? undefined
         : namesOf(body.consoleOwnedCredentials);
+    const unreadableCredentials =
+      body.unreadableCredentials === undefined
+        ? undefined
+        : namesOf(body.unreadableCredentials);
+    const suppliedCredentials =
+      body.suppliedCredentials === undefined
+        ? undefined
+        : namesOf(body.suppliedCredentials);
     const signingPathSettings = namesOf(body.signingPathSettings);
     const folderPathSettings = namesOf(body.folderPathSettings);
     const { relayRegistrarNamed, keyFileFault } = body;
@@ -195,6 +207,8 @@ export async function fetchMountedConfiguration(
       warnings === null ||
       inlineCredentials === null ||
       consoleOwnedCredentials === null ||
+      unreadableCredentials === null ||
+      suppliedCredentials === null ||
       signingPathSettings === null ||
       folderPathSettings === null ||
       (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
@@ -213,6 +227,8 @@ export async function fetchMountedConfiguration(
       ...(consoleOwnedCredentials !== undefined
         ? { consoleOwnedCredentials }
         : {}),
+      ...(unreadableCredentials !== undefined ? { unreadableCredentials } : {}),
+      ...(suppliedCredentials !== undefined ? { suppliedCredentials } : {}),
       signingPathSettings,
       folderPathSettings,
       ...(relayRegistrarNamed === true
@@ -225,6 +241,73 @@ export async function fetchMountedConfiguration(
     };
   } catch {
     return { kind: "unavailable" };
+  }
+}
+
+/** A credential supplied for a field of the opened configuration: a typed
+ * `@path`, a file chosen in a mount, or a pasted value. */
+export type SuppliedCredentialRequest =
+  | { kind: "ref"; ref: string }
+  | { kind: "mountRef"; mount: "secrets" | "folder"; subPath: Array<string> }
+  | { kind: "raw"; value: string };
+
+/** What supplying a credential answers. */
+export type SuppliedCredentialAnswer =
+  /** The fields the console holds a credential for, and the warnings about
+   * where the new one is kept. */
+  | { kind: "supplied"; supplied: Array<string>; warnings: Array<string> }
+  /** The console refused it, in its own words. */
+  | { kind: "refused"; error: string }
+  /** The request did not answer. */
+  | { kind: "unavailable" };
+
+/**
+ * Hold a credential for the next run of the opened sftp configuration, for
+ * the field `setting` names, in place of the file's own, which the run cannot
+ * read (`PUT /api/jobs/config/sftp-credential`). Nothing is written to
+ * `alcove.yaml`.
+ */
+export async function supplyOpenedCredential(
+  setting: string,
+  credential: SuppliedCredentialRequest,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SuppliedCredentialAnswer> {
+  try {
+    const response = await fetchImpl("/api/jobs/config/sftp-credential", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ setting, credential }),
+    });
+    const body: unknown = await readJsonOrNull(
+      response,
+      MAX_JOB_STATUS_RESPONSE_BYTES,
+    );
+    if (response.status === 400) {
+      const error = isRecord(body) ? body.error : undefined;
+      return typeof error === "string" && error.length > 0
+        ? { kind: "refused", error }
+        : { kind: "unavailable" };
+    }
+    if (!response.ok || !isRecord(body)) return { kind: "unavailable" };
+    const supplied = namesOf(body.supplied);
+    const warnings = namesOf(body.warnings);
+    if (supplied === null || warnings === null) return { kind: "unavailable" };
+    return { kind: "supplied", supplied, warnings };
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
+
+/** Drop every credential held for the opened configuration's runs (`DELETE
+ * /api/jobs/config/sftp-credential`). Best-effort: the next open reads what
+ * the console holds. */
+export async function dropSuppliedCredentials(
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  try {
+    await fetchImpl("/api/jobs/config/sftp-credential", { method: "DELETE" });
+  } catch {
+    // The next read of the configuration reports what the console holds.
   }
 }
 

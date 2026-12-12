@@ -37,7 +37,10 @@ import {
 } from "../optionDefinitions";
 import { literalTurnProviderTokenWarning } from "../literalCredentials";
 import type { AuthPersist, ProtocolConnectionConfig } from "../protocol";
-import { resolveExchangeSpecRefs } from "../util/atSignRefs";
+import {
+  resolveExchangeSpecRefs,
+  type SFTPCredentialField,
+} from "../util/atSignRefs";
 
 import {
   describeConfigSchemaError,
@@ -325,6 +328,18 @@ export async function openExchangeKeyStore(
   return keyStore;
 }
 
+/** The SFTP credential fields a `--server-*` flag replaces for this run. */
+function replacedServerCredentials(
+  options: ExchangeConfigOptions,
+): ReadonlySet<SFTPCredentialField> {
+  const replaced = new Set<SFTPCredentialField>();
+  if (options.serverPassword !== undefined) replaced.add("password");
+  if (options.serverPrivateKey !== undefined) replaced.add("privateKey");
+  if (options.serverPrivateKeyPassphrase !== undefined)
+    replaced.add("privateKeyPassphrase");
+  return replaced;
+}
+
 function readExchangeConfig(
   options: ExchangeConfigOptions,
   invitedKeyFile: KeyFile | undefined,
@@ -371,7 +386,10 @@ function readExchangeConfig(
     parsedSpec.connection,
   );
   if (typedTokenWarning !== undefined) log.warn(typedTokenWarning);
-  const resolvedSpec = resolveExchangeSpecRefs(parsedSpec);
+  const resolvedSpec = resolveExchangeSpecRefs(
+    parsedSpec,
+    replacedServerCredentials(options),
+  );
   const {
     connection: baseConn,
     authentication: specAuth,

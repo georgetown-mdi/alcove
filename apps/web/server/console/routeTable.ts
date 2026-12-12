@@ -24,6 +24,7 @@ import { route as RendezvousRoute } from "./routes/rendezvous";
 import { route as ResultRoute } from "./routes/$jobId/result";
 import { route as SamplesRoute } from "./routes/inputs/samples";
 import { route as SecretsEntriesRoute } from "./routes/mounts/secrets/entries";
+import { route as SftpCredentialRoute } from "./routes/config/sftp-credential";
 import { route as SftpProbeRoute } from "./routes/sftp/probe";
 import { route as SftpRoute } from "./routes/sftp/index";
 import { route as SigningFingerprintRoute } from "./routes/signing/fingerprint";
@@ -46,6 +47,7 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   TermsUpdateRoute,
   ConfigApplyTermsRoute,
   ConfigPreviewTermsRoute,
+  SftpCredentialRoute,
   RendezvousRoute,
   ImageRoute,
   SlotRoute,

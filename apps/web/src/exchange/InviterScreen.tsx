@@ -180,12 +180,14 @@ import {
   openedRelayTurnUrls,
   openedSftpServer,
   openedSignalingServer,
+  openedUnreadableCredentials,
   openedWebrtcEndpoint,
   opensInPlace,
   runWithheldReason,
   runsOpenedConfiguration,
   savesFirstContactFingerprint,
   unconvertedSigningWithheldReason,
+  unsuppliedCredentialWithheldReason,
 } from "@console/mountedConfiguration";
 import {
   canonicalPartnerBoundTerms,
@@ -202,11 +204,13 @@ import {
   ownSettingsSave,
 } from "@console/configurationHandBack";
 import {
+  dropSuppliedCredentials,
   fetchMountedConfiguration,
   saveOpenedConfiguration,
   saveOpenedConfigurationSettings,
 } from "@psi/jobClient/mountedConfigClient";
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
+import { OpenedCredentialCard } from "@console/OpenedCredentialCard";
 
 import {
   CONSOLE_TERMS_APPLY_IDLE,
@@ -685,6 +689,12 @@ export function InviterScreen() {
   // minted while this fetch is in flight leaves every field the document states
   // where the sealed terms had it.
   async function openMountedConfiguration(): Promise<void> {
+    if (isConsoleBuild()) await dropSuppliedCredentials();
+    await rereadMountedConfiguration();
+  }
+  // Read the configuration again after the console wrote it, keeping any
+  // credential held for the run that follows.
+  async function rereadMountedConfiguration(): Promise<void> {
     nextConfigurationGeneration();
     await readMountedConfiguration();
   }
@@ -801,6 +811,7 @@ export function InviterScreen() {
   // everything else the load filled, a pasted or chosen terms update included.
   function closeMountedConfiguration() {
     nextConfigurationGeneration();
+    if (isConsoleBuild()) void dropSuppliedCredentials();
     setPastedTermsUpdate("");
     setChosenTermsUpdateFile(undefined);
     dispatch({
@@ -1240,6 +1251,10 @@ export function InviterScreen() {
         ) ??
         inPlaceSigningIdentityWithheldReason(mountedConfiguration, receipts))
       : undefined;
+  // The credentials an opened sftp file names that its run cannot read,
+  // which the review step asks for under the server the file names.
+  const unreadableCredentials =
+    openedUnreadableCredentials(mountedConfiguration);
   const inPlaceSigningIdentity =
     chosenRunMode === "server-job"
       ? inPlaceSigningIdentityShown(mountedConfiguration, receipts)
@@ -1440,7 +1455,7 @@ export function InviterScreen() {
     // A run of the opened configuration in place may have changed its file,
     // recording a partner's pin, so the steps are read from the file again
     // and the next save is over the bytes the run left.
-    if (openedRunsInPlace) void openMountedConfiguration();
+    if (openedRunsInPlace) void rereadMountedConfiguration();
   }
 
   // After the partner's changed terms were applied to the mounted
@@ -1449,7 +1464,7 @@ export function InviterScreen() {
   // from them rather than from the terms this run was refused under.
   function reviewAppliedTerms() {
     leaveRun();
-    void openMountedConfiguration();
+    void rereadMountedConfiguration();
   }
 
   function leaveRun() {
@@ -2076,7 +2091,7 @@ export function InviterScreen() {
         dispatch({ type: "mint-finished" });
         return;
       }
-      if (saved.unchanged !== true) await openMountedConfiguration();
+      if (saved.unchanged !== true) await rereadMountedConfiguration();
     } else if (
       transport === "sftp" &&
       continuesOpenedExchange &&
@@ -2113,7 +2128,7 @@ export function InviterScreen() {
         dispatch({ type: "mint-finished" });
         return;
       }
-      if (written.save.unchanged !== true) await openMountedConfiguration();
+      if (written.save.unchanged !== true) await rereadMountedConfiguration();
     } else if (transport === "webrtc") {
       // The endpoint names the coordination server the console run dials and
       // the relay it uses. The link opens in the web app the server was found
@@ -2787,8 +2802,26 @@ export function InviterScreen() {
                 loadedSftpForm={loadedSftpForm}
                 sftpSaveFilePreferred={sftpSaveFilePreferred}
                 runWithheld={
-                  runWithheldReason(mountedConfiguration) ?? signingWithheld
+                  runWithheldReason(mountedConfiguration) ??
+                  signingWithheld ??
+                  unsuppliedCredentialWithheldReason(mountedConfiguration)
                 }
+                {...(unreadableCredentials !== undefined
+                  ? {
+                      openedCredentials: (
+                        <OpenedCredentialCard
+                          settings={unreadableCredentials.settings}
+                          supplied={unreadableCredentials.supplied}
+                          onSupplied={(supplied) =>
+                            dispatch({
+                              type: "opened-credentials-supplied",
+                              supplied,
+                            })
+                          }
+                        />
+                      ),
+                    }
+                  : {})}
                 continuesOpenedExchange={continuesOpenedExchange}
                 editedTermsWarning={editedTermsWarning(mountedConfiguration, {
                   termsEdited: openedTermsEdited,

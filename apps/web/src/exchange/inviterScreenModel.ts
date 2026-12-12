@@ -19,6 +19,7 @@ import {
   runsOpenedConfiguration,
   withConversion,
   withNewInvitation,
+  withSuppliedCredentials,
   withTermsNotApplied,
   withUnavailableTransport,
 } from "@console/mountedConfiguration";
@@ -491,6 +492,9 @@ export type InviterScreenAction =
   | { type: "mounted-configuration-read"; answer: MountedConfigurationAnswer }
   /** A settings save wrote these own settings into the open configuration. */
   | { type: "opened-settings-saved"; settings: OwnSettings }
+  /** The console holds a credential for these fields of the open
+   * configuration, for its next run. */
+  | { type: "opened-credentials-supplied"; supplied: Array<string> }
   /** A save wrote the terms the steps held into the open configuration, and
    * the console opened it again: `terms` as the file now states them, and
    * `baseline` and `keys` in the canonical forms
@@ -1036,6 +1040,14 @@ function applyAction(
           "Loaded the configuration's matching terms. Review them before creating.",
       };
     }
+    case "opened-credentials-supplied":
+      return {
+        ...state,
+        mountedConfiguration: withSuppliedCredentials(
+          state.mountedConfiguration,
+          action.supplied,
+        ),
+      };
     case "mounted-configuration-converted":
       // A sealed draft is an invitation already minted, whose run's hand-off
       // was composed at its start: a conversion now would reach nothing.

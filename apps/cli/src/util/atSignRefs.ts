@@ -111,21 +111,33 @@ export function resolveAtSignRefs(obj: unknown): unknown {
  * caller runs this outside the schema-parse try/catch so the error propagates
  * naming the reference rather than being re-wrapped as an invalid-spec error. The
  * input is not mutated.
+ *
+ * An SFTP credential field in `replaced` is left unread: a `--server-*` flag
+ * replaces it for this run, so a reference the run cannot read does not stop
+ * it.
  */
-export function resolveExchangeSpecRefs(spec: ExchangeSpec): ExchangeSpec {
-  return { ...spec, connection: resolveConnectionAtSignRefs(spec.connection) };
+export function resolveExchangeSpecRefs(
+  spec: ExchangeSpec,
+  replaced: ReadonlySet<SFTPCredentialField> = new Set(),
+): ExchangeSpec {
+  return {
+    ...spec,
+    connection: resolveConnectionAtSignRefs(spec.connection, replaced),
+  };
 }
 
 function resolveConnectionAtSignRefs(
   connection: ConnectionConfig,
+  replaced: ReadonlySet<SFTPCredentialField>,
 ): ConnectionConfig {
   const resolved = structuredClone(connection);
   switch (resolved.channel) {
     case "sftp":
       for (const field of SFTP_CREDENTIAL_FIELDS)
-        resolved.server[field] = resolveOptionalAtSignRef(
-          resolved.server[field],
-        );
+        if (!replaced.has(field))
+          resolved.server[field] = resolveOptionalAtSignRef(
+            resolved.server[field],
+          );
       // The fingerprint is non-secret but supports @-file for operators who
       // manage it alongside other server config in a read-only secrets mount.
       // Only the LOAD resolver handles it: nothing sets the fingerprint via a
@@ -286,7 +298,7 @@ const SFTP_CREDENTIAL_FIELDS = [
   "privateKeyPassphrase",
 ] as const;
 
-type SFTPCredentialField = (typeof SFTP_CREDENTIAL_FIELDS)[number];
+export type SFTPCredentialField = (typeof SFTP_CREDENTIAL_FIELDS)[number];
 
 /** Each credential field as an internal-error message names it. */
 const SFTP_CREDENTIAL_LABELS: Record<SFTPCredentialField, string> = {

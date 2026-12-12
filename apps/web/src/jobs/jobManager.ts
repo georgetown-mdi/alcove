@@ -37,10 +37,13 @@ import {
   withOpenedPartnerPin,
 } from "@jobContract/intentSchemas";
 import {
+  CREDENTIAL_FILE_FIELDS,
+  CREDENTIAL_FILE_FIELD_SPELLINGS,
+} from "@jobContract/connectionPathFields";
+import {
   runArtifactNames,
   stampOfResultPath,
 } from "@jobContract/runArtifactNames";
-import { CREDENTIAL_FILE_FIELDS } from "@jobContract/connectionPathFields";
 import { ownRelayInvitationLocator } from "@jobContract/signalingServer";
 import { zeroSetupSftpCheck } from "@jobContract/jobCreateRefusal";
 
@@ -150,6 +153,11 @@ import {
 import { relayCheckOffer, runRelayCheck } from "./relayCheck";
 import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
+import {
+  validateAuthoredSftpServer,
+  validateSuppliedCredential,
+} from "./sftpServer";
+import { JobApiConfigError } from "./gate";
 import { buildJobHandoff } from "./handoff";
 import { formatFirstIssue } from "./schemaIssueMessage";
 import { isPathWithin } from "./pathContainment";
@@ -157,7 +165,7 @@ import { mountedRunKeyFilePath } from "./mountedKeyFile";
 import { probeSftpHostKey } from "./sftpProbe";
 import { referencedCredentialPaths } from "./referencedCredentialFiles";
 import { removeSftpCredentialFile } from "./sftpScratch";
-import { validateAuthoredSftpServer } from "./sftpServer";
+import { unreadableCredentialFields } from "./credentialReadability";
 import { withConsolePayloadReceiveTakenNotice } from "./payloadReceiveTakenNotice";
 
 import type {
@@ -232,6 +240,7 @@ import type { RunArtifactPaths } from "./runArtifacts";
 import type { SftpProbeResult } from "./sftpProbe";
 import type { SignalingServerProjection } from "@jobContract/signalingServer";
 import type { SigningFingerprintResult } from "./signingIdentity";
+import type { SuppliedServerCredential } from "./sftpServer";
 import type { VerifyChildResult } from "./verifyChild";
 import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
@@ -605,6 +614,12 @@ const ACCEPTANCE_SETTINGS_REFUSED_MESSAGE =
 
 const ALLOWED_RELAYS_REFUSED_MESSAGE =
   "alcove config set did not write the allowed relays";
+
+/** The refusal of a supplied credential where the working folder holds no
+ * sftp configuration the console runs in place. */
+const SUPPLIED_CREDENTIAL_NOT_OPEN_MESSAGE =
+  "Your working folder holds no SFTP alcove.yaml for this credential. Open " +
+  "the configuration again.";
 
 /**
  * Thrown by {@link JobManager.createJob} when an acceptance failed past
@@ -1249,6 +1264,19 @@ export class JobManager {
    * progress names. */
   private pendingPairCredentialPath: string | undefined;
   /**
+   * The credentials the operator supplied for a run in place of an opened sftp
+   * configuration, each in place of a credential field whose file the run
+   * cannot read, with the server the file named when it was supplied. Held in
+   * memory only and never written to `alcove.yaml`; set by
+   * {@link supplyServerCredential} and dropped by
+   * {@link clearSuppliedServerCredentials}, or by a run of a file naming
+   * another server ({@link suppliedCredentialArgv}).
+   */
+  private readonly suppliedServerCredentials = new Map<
+    CredentialFileField,
+    SuppliedServerCredential & { serverIdentity: string | undefined }
+  >();
+  /**
    * The coordination server a webrtc job dials, held in memory. Set by
    * {@link authorSignalingServer} and cleared by
    * {@link clearAuthoredSignalingServer}; deleting an exchange keeps it, since
@@ -1354,6 +1382,7 @@ export class JobManager {
     let inPlaceNamesKeyStore = false;
     let inPlaceServerCredentials: Partial<Record<CredentialFileField, string>> =
       {};
+    let inPlaceServerIdentity: string | undefined;
     // A run of an opened webrtc or sftp configuration runs the working
     // folder's own files in place, over the server the file names, so it
     // reads neither the console's server or connection nor a pair of the
@@ -1373,6 +1402,7 @@ export class JobManager {
       inPlaceIdentityFile = mounted.certificateIdentityFile;
       inPlaceNamesKeyStore = mounted.namesKeyStore;
       inPlaceServerCredentials = mounted.serverCredentials;
+      inPlaceServerIdentity = mounted.serverIdentity;
     } else if (isAcceptanceIntent(intent)) {
       // `alcove accept` writes the acceptance's pair, whose webrtc server is
       // held against the console's once it is written; a retry runs over the
@@ -1410,6 +1440,7 @@ export class JobManager {
     let serverEntry: JobSftpServerEntry | undefined;
     let runCredentials: Partial<Record<CredentialFileField, string>> = {};
     let credentialPasted = false;
+    let credentialArgs: Array<string> = [];
     if (
       intent.channel === "sftp" &&
       (pairToRunOver !== undefined || inPlace !== undefined)
@@ -1425,6 +1456,11 @@ export class JobManager {
         runCredentials,
         referenceBase,
       );
+      if (inPlace !== undefined)
+        credentialArgs = this.suppliedCredentialArgv(
+          runCredentials,
+          inPlaceServerIdentity,
+        );
     } else if (intent.channel === "sftp") {
       if (this.authoredSftpServer === undefined)
         throw new SftpUnavailableError();
@@ -1573,7 +1609,11 @@ export class JobManager {
         id,
         created.workdir,
         serverEntry,
-        { pasted: credentialPasted, fields: runCredentials },
+        {
+          pasted: credentialPasted,
+          fields: runCredentials,
+          args: credentialArgs,
+        },
         mountedInputPath,
         identityPath,
         mountedKeyPath,
@@ -2520,6 +2560,127 @@ export class JobManager {
     this.authoredCredentialWarnings = [];
   }
 
+  /**
+   * Hold a credential for the next run in place of the opened sftp
+   * configuration, for the credential field `setting` names as the file
+   * spells it, replacing any held for it. Refused unless `alcove.yaml` runs
+   * in place over sftp and names that field with a file the run cannot read.
+   * Returns the fields held, as the file spells them, and the new
+   * credential's containment warnings; never a path or a value.
+   *
+   * @throws {JobApiConfigError} naming the setting, never a value or a path.
+   */
+  supplyServerCredential(rawBody: unknown): {
+    supplied: Array<string>;
+    warnings: Array<string>;
+  } {
+    const body =
+      rawBody !== null && typeof rawBody === "object" && !Array.isArray(rawBody)
+        ? (rawBody as Record<string, unknown>)
+        : {};
+    const field = CREDENTIAL_FILE_FIELDS.find(
+      (candidate) =>
+        CREDENTIAL_FILE_FIELD_SPELLINGS[candidate].yamlPath === body.setting,
+    );
+    if (field === undefined)
+      throw new JobApiConfigError(
+        "setting must name a credential field of connection.server",
+      );
+    const setting = CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath;
+    const mounted = mountedInPlaceConfiguration(this.dataRoot, "sftp");
+    if (mounted === undefined)
+      throw new JobApiConfigError(SUPPLIED_CREDENTIAL_NOT_OPEN_MESSAGE);
+    if (mounted.serverCredentials[field] === undefined)
+      throw new JobApiConfigError(
+        `alcove.yaml does not set ${setting}, so the run does not use it.`,
+      );
+    if (
+      !unreadableCredentialFields(
+        mounted.serverCredentials,
+        this.dataRoot,
+      ).includes(field)
+    )
+      throw new JobApiConfigError(
+        `The run can read the file ${setting} names, so the console does ` +
+          "not ask for it. Open the configuration again.",
+      );
+    const supplied = validateSuppliedCredential(field, body.credential, {
+      dataRoot: this.dataRoot,
+      rendezvousDirs: this.rendezvousLegs().map(([dir]) => dir),
+      ...(this.jobSecretsDir !== undefined
+        ? { secretsDir: this.jobSecretsDir }
+        : {}),
+      ...(this.credentialScratchDir !== undefined
+        ? { scratchDir: this.credentialScratchDir }
+        : {}),
+      identityPaths: [signingIdentityPath(this.dataRoot)],
+    });
+    this.dropSuppliedServerCredential(field);
+    this.suppliedServerCredentials.set(field, {
+      ...supplied,
+      serverIdentity: mounted.serverIdentity,
+    });
+    return {
+      supplied: this.suppliedCredentialSettings(),
+      warnings: supplied.warnings,
+    };
+  }
+
+  /** Drop every credential held for a run in place, deleting each one a
+   * paste was written to. Idempotent. */
+  clearSuppliedServerCredentials(): void {
+    for (const field of CREDENTIAL_FILE_FIELDS)
+      this.dropSuppliedServerCredential(field);
+  }
+
+  /** Drop the credential held for `field`, deleting the file a paste was
+   * written to. */
+  private dropSuppliedServerCredential(field: CredentialFileField): void {
+    const held = this.suppliedServerCredentials.get(field);
+    this.suppliedServerCredentials.delete(field);
+    if (held?.materializedPath !== undefined)
+      removeSftpCredentialFile(held.materializedPath);
+  }
+
+  /** The fields a credential is held for, as the file spells them. */
+  private suppliedCredentialSettings(): Array<string> {
+    return CREDENTIAL_FILE_FIELDS.filter((field) =>
+      this.suppliedServerCredentials.has(field),
+    ).map((field) => CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath);
+  }
+
+  /**
+   * The `--server-*=@<path>` tokens a run in place of a file stating
+   * `credentials` passes: one for each field whose file the run cannot read
+   * now and for which a credential is held. A field the run can read, or one
+   * the file does not set, takes none, so the run's sign-in method is always
+   * the file's. A credential belongs to the server the file named when it was
+   * supplied: where the file names another now, every held credential is
+   * dropped and the run takes none, as for an unreadable file with none held.
+   */
+  private suppliedCredentialArgv(
+    credentials: Partial<Record<CredentialFileField, string>>,
+    serverIdentity: string | undefined,
+  ): Array<string> {
+    const suppliedForAnotherServer = [
+      ...this.suppliedServerCredentials.values(),
+    ].some((held) => held.serverIdentity !== serverIdentity);
+    if (suppliedForAnotherServer) {
+      this.clearSuppliedServerCredentials();
+      return [];
+    }
+    return unreadableCredentialFields(credentials, this.dataRoot).flatMap(
+      (field) => {
+        const held = this.suppliedServerCredentials.get(field);
+        return held === undefined
+          ? []
+          : [
+              `${CREDENTIAL_FILE_FIELD_SPELLINGS[field].flag}=${held.reference}`,
+            ];
+      },
+    );
+  }
+
   /** Drop the authored connection's materialized pasted credential, if it holds
    * one, deleting it unless a held pair or a mint or an acceptance in progress
    * names it ({@link releasePastedCredential}). A no-op for a file-reference
@@ -2863,6 +3024,9 @@ export class JobManager {
     credential: {
       pasted: boolean;
       fields: Partial<Record<CredentialFileField, string>>;
+      /** The `--server-*` tokens carrying supplied credentials
+       * ({@link suppliedCredentialArgv}). */
+      args: Array<string>;
     },
     mountedInputPath: string | undefined,
     identityPath: string,
@@ -3041,6 +3205,7 @@ export class JobManager {
       // exchange` run there does, so a relative path it names resolves there;
       // the run's files still go to the job's folder, its output folder.
       ...(runsFileInPlace ? { cwd: this.dataRoot } : {}),
+      credentialArgs: credential.args,
       eventStream: intent.eventStream ?? true,
       runControls: {
         sweepExchangeFiles,
@@ -3112,6 +3277,7 @@ export class JobManager {
       inputPath: string;
       workdir: string;
       cwd?: string;
+      credentialArgs: Array<string>;
       eventStream: boolean;
       runControls: CliRunControls;
       handlers: CliDriverHandlers;
@@ -3150,6 +3316,7 @@ export class JobManager {
       inputPath: args.inputPath,
       workdir: args.workdir,
       ...(args.cwd !== undefined ? { cwd: args.cwd } : {}),
+      credentialArgs: args.credentialArgs,
       eventStream: args.eventStream,
       runControls: args.runControls,
       ...(extraEnv !== undefined ? { extraEnv } : {}),
@@ -3202,7 +3369,9 @@ export class JobManager {
 
   /**
    * Open the configuration mounted in the working folder for `GET
-   * /api/jobs/config`, keeping it as opened for the run that follows.
+   * /api/jobs/config`, keeping it as opened for the run that follows. The
+   * answer names the credentials held for its unreadable fields
+   * ({@link supplyServerCredential}).
    *
    * @throws {ConfigurationLoadRefusedError} when the file is not a
    *   configuration the console can open; nothing is then kept as opened.
@@ -3214,7 +3383,22 @@ export class JobManager {
       this.jobSecretsDir,
     );
     this.openedConfiguration = opened;
-    return response;
+    const serverIdentity = mountedInPlaceConfiguration(
+      this.dataRoot,
+      "sftp",
+    )?.serverIdentity;
+    if (
+      [...this.suppliedServerCredentials.values()].some(
+        (held) => held.serverIdentity !== serverIdentity,
+      )
+    )
+      this.clearSuppliedServerCredentials();
+    const supplied = this.suppliedCredentialSettings().filter((setting) =>
+      response.unreadableCredentials?.includes(setting),
+    );
+    return supplied.length > 0
+      ? { ...response, suppliedCredentials: supplied }
+      : response;
   }
 
   /**

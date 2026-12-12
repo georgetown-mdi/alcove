@@ -1,0 +1,206 @@
+import { useEffect, useRef, useState } from "react";
+
+import {
+  Button,
+  Collapse,
+  Divider,
+  Group,
+  PasswordInput,
+  Stack,
+  Text,
+  TextInput,
+} from "@mantine/core";
+
+import { sanitizeForDisplay } from "@alcove/core";
+
+import styles from "@styles/app.module.css";
+
+import { SecretsFilePicker } from "./SecretsFilePicker";
+
+import type { SftpCredentialSource } from "./sftpConnectionForm";
+
+/**
+ * Where an SFTP credential comes from: the picked file (or the secrets
+ * picker), the typed `@path` alternative, and the de-emphasized paste
+ * fallback. The SFTP authoring form and the credential an opened
+ * configuration's run asks for both take a credential through it.
+ */
+export function CredentialSourceField({
+  source,
+  error,
+  pickerOpen,
+  onPickerOpen,
+  onPickerClose,
+  onChange,
+}: {
+  source: SftpCredentialSource | undefined;
+  error: string | undefined;
+  pickerOpen: boolean;
+  onPickerOpen: () => void;
+  onPickerClose: () => void;
+  onChange: (source: SftpCredentialSource | undefined) => void;
+}) {
+  const typedRef = source?.kind === "path" ? source.ref : "";
+  const picked = source?.kind === "mount" ? source.subPath : undefined;
+  const pickedFrom = source?.kind === "mount" ? source.mount : undefined;
+  const pastedValue = source?.kind === "raw" ? source.value : "";
+  // Paste is the active credential source once it holds a raw value (including an
+  // opened-but-empty one): the blocking credential error then renders on the paste
+  // field, and the file-reference field owns the error only when it is active.
+  const pasteActive = source?.kind === "raw";
+
+  // The paste fallback stays collapsed unless the operator is already using it, so
+  // the file-reference path is visually primary. Password auth discloses the
+  // password in full to a redirected host, so references stay encouraged.
+  const [pasteOpen, setPasteOpen] = useState(source?.kind === "raw");
+
+  // Opening the paste fallback with nothing else chosen makes it the active source
+  // (an empty raw value), so an empty Save shows the paste-specific message on
+  // the paste field. Collapsing an empty paste clears it, so a hidden control never
+  // holds an armed value or a stranded error.
+  const togglePaste = (): void => {
+    const opening = !pasteOpen;
+    setPasteOpen(opening);
+    if (opening) {
+      if (source === undefined) onChange({ kind: "raw", value: "" });
+    } else if (source?.kind === "raw" && source.value === "") {
+      onChange(undefined);
+    }
+  };
+
+  // Opening the picker leaves focus on the trigger, which then unmounts; move it
+  // into the revealed picker. SecretsFilePicker skips focus on its own mount by
+  // design, so the open action is what moves focus here.
+  const pickerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pickerOpen) pickerRef.current?.focus();
+  }, [pickerOpen]);
+
+  return (
+    <Stack gap="xs">
+      <Text size="sm" fw={500}>
+        Credential file{" "}
+        <Text span size="sm" c="dimmed" fw={400}>
+          (a file reference - only its location is used, the file itself is
+          never uploaded)
+        </Text>
+      </Text>
+
+      {picked !== undefined && (
+        <Group gap="xs" align="center">
+          <Text size="sm">Selected:</Text>
+          <span className={`${styles.mono} ${styles.wrapLongText}`}>
+            {pickedFrom === "folder" ? "your folder" : "secrets"} /{" "}
+            {picked.map((segment) => sanitizeForDisplay(segment)).join(" / ")}
+          </span>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            color="error"
+            onClick={() => onChange(undefined)}
+          >
+            Clear
+          </Button>
+        </Group>
+      )}
+
+      {pickerOpen ? (
+        <div ref={pickerRef} tabIndex={-1} style={{ outline: "none" }}>
+          <Stack gap="xs">
+            <SecretsFilePicker
+              folderFallback
+              onSelect={(subPath, mount) => {
+                onChange({ kind: "mount", mount, subPath });
+                onPickerClose();
+              }}
+            />
+            <Button
+              size="xs"
+              variant="default"
+              style={{ alignSelf: "flex-start" }}
+              onClick={onPickerClose}
+            >
+              Cancel browsing
+            </Button>
+          </Stack>
+        </div>
+      ) : (
+        <Button
+          size="xs"
+          variant="light"
+          style={{ alignSelf: "flex-start" }}
+          onClick={onPickerOpen}
+        >
+          {picked !== undefined
+            ? "Choose a different file"
+            : "Choose the credential file"}
+        </Button>
+      )}
+
+      <Divider label="or" labelPosition="center" />
+
+      <TextInput
+        label="File reference"
+        description="For a file you cannot choose above. Type an @ and the file's absolute path inside the console's container, such as @/secrets/sftp-password.txt for a secrets folder mounted at /secrets. A path on your computer is not found."
+        classNames={{ input: styles.mono }}
+        value={typedRef}
+        error={picked === undefined && !pasteActive ? error : undefined}
+        errorProps={{ role: "alert" }}
+        onChange={(event) => {
+          const ref = event.currentTarget.value;
+          onChange(ref === "" ? undefined : { kind: "path", ref });
+        }}
+      />
+
+      <div>
+        <Group gap="xs" align="center">
+          <Button
+            variant="subtle"
+            size="compact-sm"
+            className={styles.wrapLabel}
+            onClick={togglePaste}
+            aria-expanded={pasteOpen}
+          >
+            {pasteOpen
+              ? "Hide paste-the-value fallback"
+              : pastedValue !== ""
+                ? "Edit the pasted value"
+                : "Or paste the value instead"}
+          </Button>
+          {!pasteOpen && pastedValue !== "" && (
+            <>
+              <Text size="sm" c="dimmed">
+                A pasted value is set.
+              </Text>
+              <Button
+                size="compact-xs"
+                variant="subtle"
+                color="error"
+                onClick={() => onChange(undefined)}
+              >
+                Clear
+              </Button>
+            </>
+          )}
+        </Group>
+        <Collapse expanded={pasteOpen}>
+          <PasswordInput
+            label="Paste value"
+            description="Discouraged. A pasted secret is written to a file on this console to run the exchange. Prefer a file reference above."
+            classNames={{ input: styles.mono }}
+            // Not current-password: the value is the remote server's password
+            // or a private key, never one the browser saved for this console.
+            autoComplete="new-password"
+            value={pastedValue}
+            error={pasteActive ? error : undefined}
+            errorProps={{ role: "alert" }}
+            onChange={(event) =>
+              onChange({ kind: "raw", value: event.currentTarget.value })
+            }
+            mt="xs"
+          />
+        </Collapse>
+      </div>
+    </Stack>
+  );
+}

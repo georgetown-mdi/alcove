@@ -516,6 +516,64 @@ test("loadConfig runs a placeholder username that --server-username replaces", (
   expect(result.connection.channel).toBe("sftp");
 });
 
+test.each([
+  ["password", "serverPassword", "@missing-password.txt"],
+  ["private_key", "serverPrivateKey", "@/no/such/id_ed25519"],
+] as const)(
+  "loadConfig runs a %s reference it cannot read when a flag replaces it",
+  (key, option, reference) => {
+    fs.writeFileSync(
+      configFile,
+      YAML.stringify({
+        ...minimalSFTPConfig,
+        connection: {
+          channel: "sftp",
+          server: { host: "sftp.example.org", [key]: reference },
+        },
+      }),
+    );
+    saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+    expect(() => loadConfig(baseOptions())).toThrow(
+      `cannot read the @-file reference ${reference}`,
+    );
+    const result = loadConfig({ ...baseOptions(), [option]: "replaced" });
+    if (result.connection.channel !== "sftp") throw new Error("not sftp");
+    expect(
+      option === "serverPassword"
+        ? result.connection.server.password
+        : result.connection.server.privateKey,
+    ).toBe("replaced");
+  },
+);
+
+test("loadConfig still reads the passphrase reference a private-key flag leaves in place", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalSFTPConfig,
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          private_key: "@/no/such/id_ed25519",
+          private_key_passphrase: "@/no/such/passphrase",
+        },
+      },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  expect(() =>
+    loadConfig({ ...baseOptions(), serverPrivateKey: "replaced" }),
+  ).toThrow("cannot read the @-file reference @/no/such/passphrase");
+  const result = loadConfig({
+    ...baseOptions(),
+    serverPrivateKey: "replaced",
+    serverPrivateKeyPassphrase: "unlock",
+  });
+  if (result.connection.channel !== "sftp") throw new Error("not sftp");
+  expect(result.connection.server.privateKeyPassphrase).toBe("unlock");
+});
+
 test("loadConfig refuses the placeholders an init template holds", () => {
   fs.writeFileSync(
     configFile,
