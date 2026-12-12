@@ -377,6 +377,10 @@ describe(`the chart's values${HELM_NOTE}`, () => {
       const extraEnv = [
         { name: "ALCOVE_EXAMPLE", value: "true" },
         { name: "OTHER_EXAMPLE", value: "0123" },
+        {
+          name: "SECRET_EXAMPLE",
+          valueFrom: { secretKeyRef: { name: "example-secret", key: "token" } },
+        },
       ];
       for (const values of [docValues, provisioningValues]) {
         const kind = values.provisioning ? "Job" : "CronJob";
@@ -399,6 +403,7 @@ describe(`the chart's values${HELM_NOTE}`, () => {
           "NODE_EXTRA_CA_CERTS",
           "ALCOVE_EXAMPLE",
           "OTHER_EXAMPLE",
+          "SECRET_EXAMPLE",
         ]);
       }
       const byDefault = podOf(find(render(docValues), "CronJob"));
@@ -406,6 +411,28 @@ describe(`the chart's values${HELM_NOTE}`, () => {
       expect(byDefault.volumes.map(({ name }) => name)).not.toContain(
         "ca-certificate",
       );
+    },
+  );
+
+  withHelm(
+    "lists the chart's NODE_EXTRA_CA_CERTS first and an extraEnv entry of that name after it",
+    () => {
+      const override = {
+        name: "NODE_EXTRA_CA_CERTS",
+        value: "/etc/own-ca.pem",
+      };
+      for (const values of [docValues, provisioningValues]) {
+        const pod = podOf(
+          find(
+            render({ ...values, caCertificate, extraEnv: [override] }),
+            values.provisioning ? "Job" : "CronJob",
+          ),
+        );
+        expect(pod.containers[0].env).toEqual([
+          { name: "NODE_EXTRA_CA_CERTS", value: "/run/ca-certificate/ca.crt" },
+          override,
+        ]);
+      }
     },
   );
 
@@ -418,6 +445,11 @@ describe(`the chart's values${HELM_NOTE}`, () => {
         [{ extraEnv: [{ name: "AN-EXAMPLE", value: "text" }] }, /extraEnv/],
         [{ extraEnv: [{ name: "EXAMPLE", value: 1 }] }, /extraEnv/],
         [{ extraEnv: [{ name: "EXAMPLE" }] }, /extraEnv/],
+        [{ extraEnv: [{ name: "EXAMPLE", valueFrom: "text" }] }, /extraEnv/],
+        [
+          { extraEnv: [{ name: "EXAMPLE", value: "text", other: 1 }] },
+          /extraEnv/,
+        ],
         [
           {
             extraEnv: [

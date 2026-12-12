@@ -1170,7 +1170,7 @@ resources:
 | `dataVolume.size` | `1Gi` | The data claim's size. |
 | `podSecurityContext` | as in the manifests | The pod's security context. On OpenShift, set `podSecurityContext.fsGroup` to `null`. |
 | `resources` | none | Requests and limits; set `limits.memory` for the size of your exchange. |
-| `extraEnv` | none | Environment variables for the container that runs the CLI, each a `name` and a string `value`. |
+| `extraEnv` | none | Environment variables for the container that runs the CLI, each a Kubernetes env entry: a `name` and either a string `value` or a `valueFrom`. An entry takes its value from a Secret with `valueFrom.secretKeyRef`, so a secret need not sit in the values file. |
 | `extraVolumes`, `extraVolumeMounts` | none | More volumes: a shared folder at the path `connection.path` names, or a Secret holding an `@`-file credential. |
 | `fullnameOverride` | the release name, followed by `-alcove` unless it already contains `alcove` | The prefix of every object's name, cut to 40 characters. |
 
@@ -1223,6 +1223,8 @@ serviceAccount:
     configMap: vault-ca
     key: ca.crt
   ```
+
+  An `extraEnv` entry named `NODE_EXTRA_CA_CERTS` renders after the one `caCertificate` sets, and Kubernetes uses the later one, so the entry you write wins and nothing is refused.
 
 ### Admitting only the released image
 

@@ -75,7 +75,8 @@ keyStore:
 # A certificate authority the run trusts besides the ones Node trusts by
 # default, such as the private CA a Vault server's certificate is issued by.
 # Set both, and the chart mounts the certificate read-only and names its file in
-# NODE_EXTRA_CA_CERTS.
+# NODE_EXTRA_CA_CERTS. An extraEnv entry named NODE_EXTRA_CA_CERTS renders after
+# that one and Kubernetes uses the later one, so the entry you write wins.
 caCertificate:
   # An existing ConfigMap holding the CA's certificate, in PEM.
   configMap: ""
@@ -123,8 +124,10 @@ podSecurityContext:
 # refuses a run that needs more before it connects.
 resources: {}
 
-# Environment variables for the container that runs the CLI, as
-# [{name: NAME, value: "text"}]. Each value is a string.
+# Environment variables for the container that runs the CLI, as Kubernetes env
+# entries: a name and either a string value or a valueFrom. A secret need not
+# sit in this file: take it from a Secret with
+# {name: NAME, valueFrom: {secretKeyRef: {name: my-secret, key: my-key}}}.
 extraEnv: []
 
 # More volumes and their mounts: a shared folder for a filedrop exchange, at
