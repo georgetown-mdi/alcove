@@ -11,6 +11,7 @@ import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
 import { isDemoSiteLinkOrigin } from "@psi/demoSiteLink";
 
+import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { triggerBlobDownload } from "@components/blobDownload";
 
 import type { InvitationFileRead } from "@psi/jobClient/invitationFileClient";
@@ -107,12 +108,15 @@ function tokenReview(
     : { kind: "review", token };
 }
 
+const FILE_TOO_LARGE_TEXT =
+  "This file is too large to be an invitation. Choose the file your " +
+  "partner sent, or paste the invitation.";
+
 /** What the start page says for each read of an invitation file that found
  * no invitation. */
 export const INVITATION_FILE_NOT_READ_TEXT = {
-  "file-too-large":
-    "This file is too large to be an invitation. Choose the file your " +
-    "partner sent, or paste the invitation.",
+  "file-too-large": FILE_TOO_LARGE_TEXT,
+  "too-long": FILE_TOO_LARGE_TEXT,
   "file-unreadable":
     "Could not read that file. Check its permissions, or paste the " +
     "invitation.",
@@ -130,15 +134,57 @@ export const INVITATION_FILE_NOT_READ_TEXT = {
   "different-links":
     "This file has two different invitation links. Paste the link from " +
     "your partner's newest message.",
+  "damaged-code":
+    "This file does not hold a whole invitation. If it is the one your " +
+    "partner sent, it may have been cut off or changed in transit: ask " +
+    "your partner to send it again, or paste the invitation from their " +
+    "message.",
+  "unreadable-code":
+    "The invitation in this file could not be read. Ask your partner to " +
+    "send a new one.",
   error:
     "The console did not read that file. Try again, or paste the invitation.",
 } as const satisfies Record<
-  Exclude<InvitationFileRead["kind"], "text" | "token">,
+  Exclude<InvitationFileRead["kind"], "text" | "token" | "refused">,
   string
 >;
 
+/** What the console's start page says for each review of a paste that
+ * found no invitation; a paste is never answered a file's status. */
+export const INVITATION_PASTE_NOT_READ_TEXT = {
+  "not-invitation": INVITATION_TEXT_REFUSAL_TEXT.noLink,
+  "cut-off-link": INVITATION_TEXT_REFUSAL_TEXT.cutOffLink,
+  "different-links": INVITATION_TEXT_REFUSAL_TEXT.differentLinks,
+  "damaged-code":
+    "This is not a whole invitation. If it is the one your partner sent, " +
+    "it may have been cut off or changed in transit: copy the whole " +
+    "invitation from their message again and paste it, or ask your " +
+    "partner to send it again.",
+  "unreadable-code":
+    "This invitation could not be read. Ask your partner to send a new one.",
+  "too-long": INVITATION_TEXT_REFUSAL_TEXT.tooLong,
+  error: "The console did not check the invitation. Try again.",
+} as const satisfies Record<
+  Exclude<
+    InvitationFileRead["kind"],
+    | "text"
+    | "token"
+    | "refused"
+    | "file-unavailable"
+    | "file-unreadable"
+    | "file-too-large"
+  >,
+  string
+>;
+
+/** The start page's error for an invitation the console's CLI read and
+ * refused, with the CLI's message, escaped here, its one sink. */
+export function invitationRefusedByCliText(cliMessage: string | null): string {
+  return `The CLI refused this invitation. ${cliMessageSentence(cliMessage)}`;
+}
+
 /** What the start page does with a read of an invitation file: its text, or
- * the token and demo-site check the console read from it, is taken as
+ * the token and demo-site check the console's CLI review gave, is taken as
  * {@link invitationReview} takes a paste. */
 export function invitationFileReview(
   read: InvitationFileRead,
@@ -157,10 +203,50 @@ export function invitationFileReview(
       refuseDemoSiteLinks,
       INVITATION_FILE_EMPTY,
     );
+  if (read.kind === "refused")
+    return {
+      kind: "refused",
+      message: invitationRefusedByCliText(read.cliMessage),
+    };
   return {
     kind: "refused",
     message: INVITATION_FILE_NOT_READ_TEXT[read.kind],
   };
+}
+
+/** What the console's start page does with its CLI's review of a pasted
+ * invitation: the token and demo-site check, as {@link invitationReview}
+ * takes a paste, or the refusal. */
+export function invitationPasteReview(
+  read: InvitationFileRead,
+  refuseDemoSiteLinks: boolean,
+): InvitationReview {
+  switch (read.kind) {
+    case "token":
+      return tokenReview(
+        read.token,
+        read.demoSiteLink,
+        refuseDemoSiteLinks,
+        INVITATION_REQUIRED,
+      );
+    case "refused":
+      return {
+        kind: "refused",
+        message: invitationRefusedByCliText(read.cliMessage),
+      };
+    case "not-invitation":
+    case "cut-off-link":
+    case "different-links":
+    case "damaged-code":
+    case "unreadable-code":
+    case "too-long":
+      return {
+        kind: "refused",
+        message: INVITATION_PASTE_NOT_READ_TEXT[read.kind],
+      };
+    default:
+      return { kind: "refused", message: INVITATION_PASTE_NOT_READ_TEXT.error };
+  }
 }
 
 /**

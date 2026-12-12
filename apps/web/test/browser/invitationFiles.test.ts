@@ -256,6 +256,43 @@ describe("the console start page's invitation file", () => {
   });
 });
 
+describe("the console start page's pasted invitation", () => {
+  test("the paste field is read-only while the console reviews it, and editable once answered", async () => {
+    build.console = true;
+    const token = await mintInvitation();
+    let answer: (response: Response) => void = () => {};
+    const realFetch = window.fetch.bind(window);
+    vi.stubGlobal(
+      "fetch",
+      (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+        String(input) === "/api/jobs/invitation/paste"
+          ? new Promise((resolve) => {
+              answer = resolve;
+            })
+          : realFetch(input, init),
+    );
+    app.render(createElement(Lobby));
+
+    const field = page.getByRole("textbox", {
+      name: "Have an invitation? Paste it here",
+    });
+    await field.fill(token);
+    await page.getByRole("button", { name: "Review invitation" }).click();
+    await expect.element(field).toHaveAttribute("readonly");
+
+    answer(
+      new Response(
+        JSON.stringify({ status: "read", token, demoSiteLink: false }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(navigations).toEqual([{ to: "/accept", hash: token }]),
+    );
+    await expect.element(field).not.toHaveAttribute("readonly");
+  });
+});
+
 describe("the hosted start page's invitation file", () => {
   test("opening an invitation link saved as a file reaches the review", async () => {
     const token = await mintInvitation();

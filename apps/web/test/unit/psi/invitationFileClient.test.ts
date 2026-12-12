@@ -1,6 +1,13 @@
 import { describe, expect, test } from "vitest";
 
-import { readConsoleInvitationFile } from "@psi/jobClient/invitationFileClient";
+import {
+  INVITATION_PASTE_NOT_READ_TEXT,
+  invitationPasteReview,
+} from "@exchange/invitationFile";
+import {
+  readConsoleInvitationFile,
+  reviewConsoleInvitationPaste,
+} from "@psi/jobClient/invitationFileClient";
 
 // The console's answer is re-validated on the way in, and anything malformed
 // is the client's `error`, never a throw or text the start page would take.
@@ -65,6 +72,51 @@ describe("readConsoleInvitationFile", () => {
       { kind: "not-invitation" },
     ],
     [
+      "a bare code cut or changed in transit",
+      answering({ status: "damaged-code" }),
+      { kind: "damaged-code" },
+    ],
+    [
+      "a bare code that decodes to no invitation",
+      answering({ status: "unreadable-code" }),
+      { kind: "unreadable-code" },
+    ],
+    [
+      "a text over the length bound",
+      answering({ status: "too-long" }),
+      { kind: "too-long" },
+    ],
+    [
+      "an invitation status with a different spelling",
+      answering({ status: "too_long" }),
+      { kind: "error" },
+    ],
+    [
+      "a 413, which is no review of a file",
+      answering(undefined, 413),
+      { kind: "error" },
+    ],
+    [
+      "an invitation the CLI refused, with its reason and message",
+      answering({ status: "refused", reason: "expired", cliMessage: "late" }),
+      { kind: "refused", reason: "expired", cliMessage: "late" },
+    ],
+    [
+      "a refusal the CLI gave no message for",
+      answering({ status: "refused", reason: "schema", cliMessage: null }),
+      { kind: "refused", reason: "schema", cliMessage: null },
+    ],
+    [
+      "a refusal with a reason this client does not know",
+      answering({ status: "refused", reason: "other", cliMessage: null }),
+      { kind: "error" },
+    ],
+    [
+      "a refusal with no message",
+      answering({ status: "refused", reason: "schema" }),
+      { kind: "error" },
+    ],
+    [
       "a read with no contents",
       answering({ status: "read" }),
       { kind: "error" },
@@ -82,5 +134,58 @@ describe("readConsoleInvitationFile", () => {
     expect(
       await readConsoleInvitationFile("from-partner.txt", fetchImpl),
     ).toEqual(expected);
+  });
+});
+
+describe("reviewConsoleInvitationPaste", () => {
+  test("posts the paste, as pasted, to the paste route and reads the answer as a file's", async () => {
+    let seen: { url: string; init: RequestInit | undefined } | undefined;
+    const read = await reviewConsoleInvitationPaste(
+      "\n  abc \n",
+      (input, init) => {
+        seen = { url: String(input), init };
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: "read",
+              token: "abc",
+              demoSiteLink: false,
+            }),
+          ),
+        );
+      },
+    );
+    expect(seen?.url).toBe("/api/jobs/invitation/paste");
+    expect(seen?.init?.method).toBe("POST");
+    expect(JSON.parse(String(seen?.init?.body))).toEqual({
+      invitation: "\n  abc \n",
+    });
+    expect(read).toEqual({ kind: "token", token: "abc", demoSiteLink: false });
+  });
+
+  test("a 413 is too long, and any other refusal of the request is an error", async () => {
+    expect(
+      await reviewConsoleInvitationPaste("abc", answering(undefined, 413)),
+    ).toEqual({ kind: "too-long" });
+    expect(
+      invitationPasteReview(
+        await reviewConsoleInvitationPaste("abc", answering(undefined, 413)),
+        false,
+      ),
+    ).toEqual({
+      kind: "refused",
+      message: INVITATION_PASTE_NOT_READ_TEXT["too-long"],
+    });
+    for (const status of [400, 404, 500, 503])
+      expect(
+        await reviewConsoleInvitationPaste("abc", answering(undefined, status)),
+        String(status),
+      ).toEqual({ kind: "error" });
+  });
+
+  test("a request that did not complete is an error", async () => {
+    expect(await reviewConsoleInvitationPaste("abc", failing)).toEqual({
+      kind: "error",
+    });
   });
 });

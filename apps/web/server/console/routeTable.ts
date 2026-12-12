@@ -11,6 +11,7 @@ import { route as HandoffRoute } from "./routes/$jobId/handoff";
 import { route as ImageRoute } from "./routes/image";
 import { route as InputsRoute } from "./routes/inputs/index";
 import { route as InvitationFileRoute } from "./routes/invitation/file";
+import { route as InvitationPasteRoute } from "./routes/invitation/paste";
 import { route as InvitationRoute } from "./routes/invitation";
 import { route as JobRoute } from "./routes/$jobId/index";
 import { route as JobsRoute } from "./routes/index";
@@ -63,6 +64,7 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   RelayCheckRoute,
   InvitationRoute,
   InvitationFileRoute,
+  InvitationPasteRoute,
   SigningFingerprintRoute,
   VerifyRoute,
   JobRoute,

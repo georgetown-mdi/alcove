@@ -44,6 +44,7 @@ import {
   runArtifactNames,
   stampOfResultPath,
 } from "@jobContract/runArtifactNames";
+import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
 import { ownRelayInvitationLocator } from "@jobContract/signalingServer";
 import { zeroSetupSftpCheck } from "@jobContract/jobCreateRefusal";
 
@@ -89,10 +90,15 @@ import {
   composeSftpConfigSpec,
   composeWebrtcConfigDocument,
 } from "./intentConfig";
+import {
+  invitationReviewAnswer,
+  runInvitationReview,
+} from "./invitationReview";
 import { latestRunStampIn, runArtifactPaths } from "./runArtifacts";
 import { runPastedTermsApply, runPastedTermsPreview } from "./pastedTermsApply";
 import { readJobFolderContents } from "./jobFolder";
 import { readTermsUpdateFile } from "./termsUpdateFile";
+import { readWorkingFolderFileChoice } from "./workingFolderFileChoice";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
 import { runInviteChild } from "./inviteChild";
 import { runTermsUpdateChild } from "./termsUpdateChild";
@@ -199,8 +205,11 @@ import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
 } from "./pastedTermsApply";
+import type { InvitationReviewAnswer } from "./invitationReview";
+import type { InvitationReviewSource } from "@jobContract/invitationFile";
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
+import type { WorkingFolderFileStatus } from "@jobContract/mountBrowsePurpose";
 
 import type { AcceptChildResult, AcceptanceConfigSet } from "./acceptChild";
 import type {
@@ -3753,6 +3762,49 @@ export class JobManager {
     )
       return { kind: "configuration-changed" };
     return result.kind === "preview" ? { ...result, update } : result;
+  }
+
+  /**
+   * What `alcove accept --review-only` finds in an invitation the operator
+   * pasted or chose at the top of the working folder
+   * ({@link runInvitationReview}, {@link invitationReviewAnswer}). A chosen
+   * file is read once, under {@link MAX_INVITATION_FILE_BYTES}, and its text
+   * reviewed as a paste is. It takes no claim on the working folder's files
+   * and writes none, so it runs beside a run or any other request. Aborting
+   * `requestSignal` stops the child as a shutdown does.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
+  async reviewInvitation(
+    source: InvitationReviewSource,
+    requestSignal?: AbortSignal,
+  ): Promise<InvitationReviewAnswer | { kind: WorkingFolderFileStatus }> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    const read =
+      source.kind === "pasted"
+        ? { kind: "text" as const, contents: source.invitation }
+        : readWorkingFolderFileChoice(
+            this.dataRoot,
+            source.name,
+            MAX_INVITATION_FILE_BYTES,
+          );
+    if (read.kind !== "text") return read;
+    const text = read.contents;
+    const result = await this.runStoppableChild((shutdownStop) =>
+      runInvitationReview({
+        binaryPath: this.binaryPath,
+        invitationText: text,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop:
+          requestSignal === undefined
+            ? shutdownStop
+            : {
+                signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
+                sigkillGraceMs: shutdownStop.sigkillGraceMs,
+              },
+      }),
+    );
+    return invitationReviewAnswer(text, result);
   }
 
   /** Whether a run is starting, or the slot's run has a child that has not

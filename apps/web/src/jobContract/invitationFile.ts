@@ -1,12 +1,15 @@
 /**
- * The wire shape of `POST /api/jobs/invitation/file`, shared by the route and
- * the browser's client. Contract: docs/spec/SERVER_JOB_API.md, "Reading an
- * invitation file".
+ * The wire shapes of `POST /api/jobs/invitation/file` and
+ * `POST /api/jobs/invitation/paste`, shared by the routes and the browser's
+ * client. Contract: docs/spec/SERVER_JOB_API.md, "Reading an invitation file"
+ * and "Reviewing a pasted invitation".
  */
 
 import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core";
 
 import { isAdmissibleInputName } from "./workInputName";
+
+import type { InvitationRefusalReason } from "@alcove/cli-contract";
 
 import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
 
@@ -14,8 +17,9 @@ import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
  * invitation under before it strips the whitespace a hard wrap leaves. */
 export const MAX_INVITATION_FILE_BYTES = MAX_RAW_INVITATION_LENGTH;
 
-/** The cap on a `POST /api/jobs/invitation/file` answer: a token as long as
- * the file at six JSON bytes a byte, and the object around it. */
+/** The cap on either route's answer: a token as long as the file at six
+ * JSON bytes a byte, and the object around it. A refusal's `cliMessage` is
+ * the CLI's bounded stderr tail, far shorter. */
 export const MAX_INVITATION_FILE_RESPONSE_BYTES =
   6 * MAX_INVITATION_FILE_BYTES + 1024;
 
@@ -30,33 +34,79 @@ export interface JobInvitationFileRequest {
 export function invitationFileRequestOf(
   body: unknown,
 ): JobInvitationFileRequest | undefined {
-  if (typeof body !== "object" || body === null || Array.isArray(body))
-    return undefined;
-  const keys = Object.keys(body);
-  if (keys.length !== 1 || keys[0] !== "file") return undefined;
-  const { file } = body as Record<string, unknown>;
-  return typeof file === "string" && isAdmissibleInputName(file)
+  const file = onlyStringMember(body, "file");
+  return file !== undefined && isAdmissibleInputName(file)
     ? { file }
     : undefined;
 }
 
-/** What reading an invitation file found other than an invitation: a
- * {@link WorkingFolderFileStatus}; `cut-off-link` for an invitation link with
- * nothing after its `#` or whose invitation is cut off or changed;
- * `different-links` for two different invitation links; or `not-invitation`
- * for any other text that is no invitation. */
-export type InvitationFileStatus =
-  | WorkingFolderFileStatus
+/** The body of `POST /api/jobs/invitation/paste`: the text the operator
+ * pasted, as pasted. */
+export interface JobInvitationPasteRequest {
+  invitation: string;
+}
+
+/** `body` as a {@link JobInvitationPasteRequest}, or undefined where it is
+ * not an object holding exactly one string `invitation`. */
+export function invitationPasteRequestOf(
+  body: unknown,
+): JobInvitationPasteRequest | undefined {
+  const invitation = onlyStringMember(body, "invitation");
+  return invitation !== undefined ? { invitation } : undefined;
+}
+
+/** An invitation the start page asks the console to review: the text the
+ * operator pasted, or the name of the file they chose. */
+export type InvitationReviewSource =
+  { kind: "pasted"; invitation: string } | { kind: "file"; name: string };
+
+function onlyStringMember(body: unknown, name: string): string | undefined {
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return undefined;
+  const keys = Object.keys(body);
+  if (keys.length !== 1 || keys[0] !== name) return undefined;
+  const value = (body as Record<string, unknown>)[name];
+  return typeof value === "string" ? value : undefined;
+}
+
+/** Why `alcove accept --review-only` found no invitation in a text, as the
+ * start page words it: `cut-off-link` for an invitation link with nothing
+ * after its `#` or whose invitation is cut off or changed;
+ * `different-links` for two different invitation links; `damaged-code` for a
+ * bare code cut or changed in transit; `unreadable-code` for a bare code that
+ * decodes to no invitation; `too-long` for text over core's length bound; or
+ * `not-invitation` for any other text that is no invitation. */
+export type InvitationTextStatus =
   | "not-invitation"
   | "cut-off-link"
-  | "different-links";
+  | "different-links"
+  | "damaged-code"
+  | "unreadable-code"
+  | "too-long";
+
+/** What reading an invitation file found other than an invitation: a
+ * {@link WorkingFolderFileStatus} or an {@link InvitationTextStatus}. */
+export type InvitationFileStatus =
+  WorkingFolderFileStatus | InvitationTextStatus;
 
 /**
- * The `200` answer of `POST /api/jobs/invitation/file`: `read`, with the
- * `token` read from the file as from a paste of its text and whether that
- * text is a demo-site invitation link, never a link or any other text of the
- * file, or an {@link InvitationFileStatus} with neither.
+ * What `alcove accept --review-only` found in a text, as either route
+ * answers it: `read`, with the `token` the CLI checked and whether the text
+ * is a demo-site invitation link, never a link or any other text; an
+ * {@link InvitationTextStatus}; or `refused`, for an invitation the CLI read
+ * and refused, with the CLI's `reason` and its message (`cliMessage`).
  */
-export type JobInvitationFileResponse =
+export type JobInvitationReviewResponse =
   | { status: "read"; token: string; demoSiteLink: boolean }
-  | { status: InvitationFileStatus };
+  | { status: InvitationTextStatus }
+  | {
+      status: "refused";
+      reason: InvitationRefusalReason;
+      cliMessage: string | null;
+    };
+
+/** The `200` answer of `POST /api/jobs/invitation/file`: a
+ * {@link JobInvitationReviewResponse}, or a {@link WorkingFolderFileStatus}
+ * where the file was not read. */
+export type JobInvitationFileResponse =
+  JobInvitationReviewResponse | { status: WorkingFolderFileStatus };

@@ -15,7 +15,8 @@ import type { PartnerOriginText } from "@alcove/core";
  * ({@link ./pastedTermsApply}), the relay check ({@link ./relayCheck}), the
  * invitation mint ({@link ./inviteChild}), the acceptance
  * ({@link ./acceptChild}), the settings save ({@link ./settingsChild}), the
- * terms update ({@link ./termsUpdateChild}), and the verification
+ * terms update ({@link ./termsUpdateChild}), the invitation review
+ * ({@link ./invitationReview}), and the verification
  * ({@link ./verifyChild}). Each
  * is a request-scoped child that prints a bounded output and exits (most a
  * single line, the verification a multi-line report), so all need the same

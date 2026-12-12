@@ -1,4 +1,5 @@
 import {
+  MAX_RAW_INVITATION_LENGTH,
   getLogger,
   readBoundedJsonBody,
   redactAndSanitizeForDisplay,
@@ -297,6 +298,15 @@ export const MAX_RELAY_CHECK_BODY_BYTES = 1024;
  * An arbitrary working value.
  */
 export const MAX_INVITATION_FILE_BODY_BYTES = 4 * 1024;
+
+/**
+ * The byte cap on a `POST /api/jobs/invitation/paste` body: a paste of
+ * `MAX_RAW_INVITATION_LENGTH` code units, the longest text core reads an
+ * invitation from, at six JSON bytes a code unit, and 1 KiB for the object
+ * around it.
+ */
+export const MAX_INVITATION_PASTE_BODY_BYTES =
+  6 * MAX_RAW_INVITATION_LENGTH + 1024;
 
 /**
  * The byte cap on a `POST /api/jobs/verify` body: a few file paths, two

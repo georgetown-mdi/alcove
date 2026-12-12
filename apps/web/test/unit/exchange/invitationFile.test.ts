@@ -14,10 +14,13 @@ import {
   INVITATION_FILE_EMPTY,
   INVITATION_FILE_NAME,
   INVITATION_FILE_NOT_READ_TEXT,
+  INVITATION_PASTE_NOT_READ_TEXT,
   INVITATION_REQUIRED,
   downloadInvitationFile,
   invitationFileContent,
   invitationFileReview,
+  invitationPasteReview,
+  invitationRefusedByCliText,
   invitationReview,
   readInvitationFile,
 } from "@exchange/invitationFile";
@@ -227,13 +230,98 @@ describe("taking an invitation from a file", () => {
       "not-invitation",
       "cut-off-link",
       "different-links",
+      "damaged-code",
+      "unreadable-code",
+      "too-long",
       "error",
     ] as const)
       expect(invitationFileReview({ kind }, false)).toEqual({
         kind: "refused",
         message: INVITATION_FILE_NOT_READ_TEXT[kind],
       });
-    expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(7);
+    expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(9);
+  });
+
+  test("a file's transcription, unreadable and too-long answers have their own words", () => {
+    expect(INVITATION_FILE_NOT_READ_TEXT["damaged-code"]).toBe(
+      "This file does not hold a whole invitation. If it is the one your " +
+        "partner sent, it may have been cut off or changed in transit: ask " +
+        "your partner to send it again, or paste the invitation from their " +
+        "message.",
+    );
+    expect(INVITATION_FILE_NOT_READ_TEXT["unreadable-code"]).toBe(
+      "The invitation in this file could not be read. Ask your partner to " +
+        "send a new one.",
+    );
+    expect(INVITATION_FILE_NOT_READ_TEXT["too-long"]).toBe(
+      INVITATION_FILE_NOT_READ_TEXT["file-too-large"],
+    );
+  });
+
+  test("an invitation the console's CLI refused shows the CLI's message, escaped", () => {
+    const refused = {
+      kind: "refused",
+      reason: "expired",
+      cliMessage: "invitation expired\u001b[31m; ask your partner",
+    } as const;
+    for (const review of [invitationFileReview, invitationPasteReview]) {
+      const shown = review(refused, false);
+      expect(shown).toEqual({
+        kind: "refused",
+        message: invitationRefusedByCliText(refused.cliMessage),
+      });
+      expect(JSON.stringify(shown)).not.toContain("\u001b");
+    }
+    expect(invitationRefusedByCliText(null)).toBe(
+      "The CLI refused this invitation. It gave no reason.",
+    );
+  });
+});
+
+describe("a paste the console's CLI reviewed", () => {
+  test("its token is reviewed, and a demo-site link refused where the build refuses one", () => {
+    const read = { kind: "token", token: "abc", demoSiteLink: true } as const;
+    expect(invitationPasteReview(read, false)).toEqual({
+      kind: "review",
+      token: "abc",
+    });
+    expect(invitationPasteReview(read, true)).toEqual({
+      kind: "refused",
+      message: DEMO_SITE_LINK_REFUSAL,
+    });
+  });
+
+  test("every answer that found no invitation has the paste's own message", () => {
+    for (const kind of [
+      "not-invitation",
+      "cut-off-link",
+      "different-links",
+      "damaged-code",
+      "unreadable-code",
+      "too-long",
+      "error",
+    ] as const)
+      expect(invitationPasteReview({ kind }, false)).toEqual({
+        kind: "refused",
+        message: INVITATION_PASTE_NOT_READ_TEXT[kind],
+      });
+    expect(INVITATION_PASTE_NOT_READ_TEXT["damaged-code"]).toBe(
+      "This is not a whole invitation. If it is the one your partner sent, " +
+        "it may have been cut off or changed in transit: copy the whole " +
+        "invitation from their message again and paste it, or ask your " +
+        "partner to send it again.",
+    );
+    expect(INVITATION_PASTE_NOT_READ_TEXT["unreadable-code"]).toBe(
+      "This invitation could not be read. Ask your partner to send a new one.",
+    );
+    expect(INVITATION_PASTE_NOT_READ_TEXT["too-long"]).toBe(
+      INVITATION_TEXT_REFUSAL_TEXT.tooLong,
+    );
+    expect(new Set(Object.values(INVITATION_PASTE_NOT_READ_TEXT)).size).toBe(7);
+    expect(invitationPasteReview({ kind: "file-unavailable" }, false)).toEqual({
+      kind: "refused",
+      message: INVITATION_PASTE_NOT_READ_TEXT.error,
+    });
   });
 
   test("a cut-off link names text after it on the same line or the next, and no invitation names the code", () => {
