@@ -72,6 +72,7 @@ import {
   suppliedTemplateLead,
 } from "../partyIdentity";
 import { decodeAndValidateInvitation } from "../invitationDecode";
+import { reviewInvitationOnly } from "../invitationReview";
 import {
   consentSurfaceSink,
   displayInvitation,
@@ -232,7 +233,8 @@ export function builder(cmd: Argv): Argv {
       .usage(
         "Usage:\n" +
           "  $0 accept [options] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]    (offline)\n" +
-          "  $0 accept [options] URL INVITATION INPUT_FILE [OUTPUT_FOLDER]  (online)\n\n" +
+          "  $0 accept [options] URL INVITATION INPUT_FILE [OUTPUT_FOLDER]  (online)\n" +
+          "  $0 accept --review-only INVITATION                             (review)\n\n" +
           "INVITATION is the invitation your partner sent, or an @path\n" +
           "reference to a file containing it. accept shows its terms, asks you\n" +
           "to confirm, and writes config and key files. It then runs the\n" +
@@ -293,6 +295,16 @@ export function builder(cmd: Argv): Argv {
         "the invitation. Without it, a pair the invitation names on your " +
         "URL's server, or inside your URL's folder, replaces that folder, " +
         "and any other pair is refused. Not with --outbound-path",
+    })
+    .option("review-only", {
+      type: "boolean",
+      default: false,
+      describe:
+        "check the invitation as accept does and print its terms as one JSON " +
+        "line on stdout, or the reason it is refused, then stop. It asks " +
+        "nothing, writes no file but a --log-file, and connects to nothing. " +
+        "Takes the " +
+        "INVITATION alone, and not with --consent-to-terms.",
     })
     .option("run", {
       type: "boolean",
@@ -372,6 +384,34 @@ export function resolveAcceptPositionals(positionals: Array<unknown>):
     input: positionals[1] !== undefined ? String(positionals[1]) : undefined,
     output: positionals[2] !== undefined ? String(positionals[2]) : undefined,
   };
+}
+
+const REVIEW_ONLY_USAGE = "--review-only INVITATION";
+
+/**
+ * The one positional `--review-only` takes, the invitation, refusing any
+ * other positional, a URL in its place, and `--consent-to-terms`, which
+ * consents to terms the mode only shows.
+ *
+ * @internal exported for testing
+ */
+export function reviewOnlyInvitation(
+  positionals: Array<unknown>,
+  consentToTerms: boolean,
+): string {
+  if (consentToTerms)
+    throw new UsageError(
+      "--review-only shows the invitation's terms and accepts nothing, so " +
+        "it does not take --consent-to-terms. Drop one of the two.",
+    );
+  const invitation =
+    positionals[0] !== undefined ? String(positionals[0]) : undefined;
+  if (invitation === undefined || looksLikeUrl(invitation))
+    throw new UsageError(
+      `--review-only takes the invitation alone; usage: alcove accept ${REVIEW_ONLY_USAGE}`,
+    );
+  refuseSurplusPositionals(positionals.length, 1, "accept", REVIEW_ONLY_USAGE);
+  return invitation;
 }
 
 // --- Validation (the no-commit phase) ----------------------------------------
@@ -1822,6 +1862,13 @@ export async function handler(argv: Arguments): Promise<void> {
       // positionals rather than the top-level strictOptions; reject it here,
       // before the invitation decode, any connection, or any file write.
       assertNoUnknownOptions(positionalsBeforeDoubleDash(argv, positionals));
+      if (argv["review-only"] === true) {
+        await reviewInvitationOnly(
+          reviewOnlyInvitation(positionals, argv["consent-to-terms"] === true),
+          (line) => process.stdout.write(`${line}\n`),
+        );
+        return;
+      }
       const resolved = resolveAcceptPositionals(positionals);
       // No event stream opens here: whether this acceptance runs an exchange
       // is known only once the invitation decodes, the input is read, and the

@@ -496,6 +496,27 @@ In these, `--peer-timeout`, `--inactivity-timeout`, and the other connection-opt
 - **Where it has no effect.** On an acceptance that runs no exchange anyway -- no `INPUT_FILE`, an `sftp` or `filedrop` endpoint on this form, or a reused configuration on this form -- the flag is reported as having no effect.
 - **Your partner's side.** Both of you then run `alcove exchange` at the agreed time, before the invitation's `expires`. An [offline invitation](#offline-invitation) leaves your partner a configuration and key file to run from. An [online invitation](#online-invitation) waits for you until its `--accept-timeout`, so run `alcove exchange` within that wait; your partner's configuration is saved when you meet it.
 
+### Reviewing an invitation without accepting it
+
+```sh
+alcove accept --review-only INVITATION
+```
+
+`--review-only` checks the invitation as `accept` does before its prompt and prints its terms as one JSON line on stdout, then stops. It asks nothing, writes no file but a `--log-file` you name, and connects to nothing, so it runs with no terminal. It is for a program that shows the terms itself, such as a supervisor of the CLI.
+
+- **What it checks.** The invitation's checksum, its schema, its expiry, and whether its terms describe an exchange that can run. Checks on what you supply -- your input file, your identity, existing files -- are not run.
+- **What it prints.** For an invitation it accepts, the inviting party's terms, its connection endpoint, and its expiry, with every string escaped. The shared secret is never printed.
+- **A refusal.** It exits 64, prints a line naming the reason on stdout, and reports the refusal on stderr as `accept` does. Neither holds any other text of the file, so a file chosen by mistake is not printed.
+- **What it refuses.** Any argument besides `INVITATION`, a URL in its place, and `--consent-to-terms` are usage errors (exit 64).
+
+For example:
+
+```json
+{"version":1,"status":"refused","reason":"checksumMismatch"}
+```
+
+The line's fields, its version, and the refusal reasons: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-invitation-review-line).
+
 ## Online invitation
 
 ```sh
