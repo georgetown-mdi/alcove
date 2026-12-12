@@ -1078,20 +1078,21 @@ export function inlineCredentialNotice(
 /** The step that fixes an opened alcove.yaml whose SFTP credential names one
  * of the console's own files, which the load and the run's refusal share. */
 export const OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP =
-  "In alcove.yaml, change that credential line to name the file that holds " +
-  "your SFTP password or private key, then start the run again.";
+  "In alcove.yaml, name the file that holds your own SFTP credential " +
+  "instead.";
 
 /** What the run's refusal says of an opened alcove.yaml whose SFTP credential
- * names one of the console's own files. */
+ * names a file the console wrote. */
 export const OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
-  "Your alcove.yaml names one of the console's own files as its SFTP " +
-  "credential - your signing identity, the exchange's key file, or its " +
-  "configuration - and none of them is a server credential. " +
-  OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP;
+  "Your alcove.yaml names a file the console wrote, such as your signing " +
+  "identity or the exchange's key file, as an SFTP credential. No file the " +
+  "console writes is a server credential. " +
+  OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP +
+  " Then start the run again.";
 
 /**
  * What the operator is told about the credential fields of an opened
- * alcove.yaml naming one of the console's own files, or undefined when there
+ * alcove.yaml naming a file the console wrote, or undefined when there
  * are none: the run refuses the file, with the remedy the refusal gives.
  */
 export function consoleOwnedCredentialNotice(
@@ -1099,10 +1100,10 @@ export function consoleOwnedCredentialNotice(
 ): string | undefined {
   if (fields.length === 0) return undefined;
   return (
-    `This configuration names one of the console's own files in ` +
-    `${nameList(fields)} - your signing identity, the exchange's key file, ` +
-    "or its configuration - and none of them is a server credential, so " +
-    "the run will not start. " +
+    `In ${nameList(fields)}, this configuration names a file the console ` +
+    "wrote, such as your signing identity or the exchange's key file. No " +
+    "file the console writes is a server credential, so the run will not " +
+    "start. " +
     OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP
   );
 }
@@ -1171,7 +1172,7 @@ export function mountedConfigurationOfferable(
 /** What an opened configuration puts beside the control, in two groups. */
 export interface MountedConfigurationNotices {
   /** What the operator acts on: a channel this console has nothing to run
-   * over, a credential naming one of the console's own files, one kept in the
+   * over, a credential naming a file the console wrote, one kept in the
    * working folder or written in alcove.yaml, and the relay enrollment step. */
   warnings: Array<string>;
   /** What the steps below keep or hold back from the file: settings with no

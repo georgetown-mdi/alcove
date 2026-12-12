@@ -677,7 +677,9 @@ describe("the notices name the settings and say what happens to them", () => {
     const notice = consoleOwnedCredentialNotice(["connection.server.password"]);
     expect(notice).toContain("connection.server.password");
     expect(notice).toContain("the run will not start");
-    expect(notice).toContain("change that credential line");
+    expect(notice).toContain(
+      "name the file that holds your own SFTP credential",
+    );
     expect(notice).not.toContain("still uses");
   });
 
