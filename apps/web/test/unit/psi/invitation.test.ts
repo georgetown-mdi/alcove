@@ -2154,6 +2154,13 @@ describe("isDemoSiteLinkOrigin", () => {
     "  https://DEMO.data-bridge.org:443/accept#CODE\n",
     "https://demo.data-bridge.org./accept#CODE",
     "Hello,\n\nOpen https://demo.data-bridge.org/accept#CODE\n\nThanks",
+    "http://demo.data-bridge.org/accept#CODE",
+    "http://DEMO.data-bridge.org./accept#CODE",
+    "https://demo.data-bridge.org:8443/accept#CODE",
+    "alcove://demo.data-bridge.org/accept#CODE",
+    "alcove://DEMO.Data-Bridge.org/accept#CODE",
+    "alcove://demo.data-bridge.org./accept#CODE",
+    "alcove://demo.data-bridge.org:9000/accept#CODE",
   ])("%j is a demo-site link", (input) => {
     expect(isDemoSiteLinkOrigin(linkOriginOf(input))).toBe(true);
   });
@@ -2161,9 +2168,11 @@ describe("isDemoSiteLinkOrigin", () => {
   test.each([
     "CODE",
     "https://demo.data-bridge.org/accept",
-    "http://demo.data-bridge.org/accept#CODE",
-    "https://demo.data-bridge.org:8443/accept#CODE",
     "https://demo.data-bridge.org../accept#CODE",
+    "http://example.org/accept#CODE",
+    "alcove://example.org/accept#CODE",
+    "alcove://demo.data-bridge.org../accept#CODE",
+    "alcove://demo.data-bridge.org.example.org/accept#CODE",
     "https://demo.data-bridge.org.example.org/accept#CODE",
     "https://xdemo.data-bridge.org/accept#CODE",
     "not a url/accept#CODE",

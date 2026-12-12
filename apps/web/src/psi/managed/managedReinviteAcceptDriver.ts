@@ -16,7 +16,10 @@ import {
   sanitizeForDisplay,
 } from "@alcove/core";
 
+import { defaultRelayBuild } from "@utils/clientConfig";
+
 import { INVITATION_TEXT_REFUSAL_TEXT } from "../invitationToken";
+import { isDemoSiteLinkOrigin } from "../demoSiteLink";
 
 import {
   getManagedExchange,
@@ -55,7 +58,17 @@ interface PartnerReinviteDriverDeps {
   decode: typeof decodeInvitation;
   persist: typeof persistManagedExchangeAcceptedReinvite;
   now: () => number;
+  /** Whether this build refuses a link made on the demo site: where it
+   * offers its default relay switched off, as the start page's paste box
+   * decides it. */
+  refuseDemoSiteLinks: () => boolean;
 }
+
+/** What the alert for a re-invite pasted as a demo-site link states, on a
+ * build that refuses one. */
+export const PARTNER_REINVITE_DEMO_SITE_LINK =
+  "This link opens an invitation on the demo site, so this exchange did " +
+  "not take it. Open the link itself in your browser to accept it there.";
 
 const defaultDeps: PartnerReinviteDriverDeps = {
   withLock: withManagedExchangeLock,
@@ -63,6 +76,7 @@ const defaultDeps: PartnerReinviteDriverDeps = {
   decode: decodeInvitation,
   persist: persistManagedExchangeAcceptedReinvite,
   now: () => Date.now(),
+  refuseDemoSiteLinks: () => defaultRelayBuild().kind === "opt-in",
 };
 
 /** What taking a pasted invitation came to. `taken` holds the stored record
@@ -117,7 +131,8 @@ async function usedSecret(
 
 /**
  * Take the invitation pasted as `input`, a link or a bare code, into the
- * stored acceptor-side SFTP record `id`. The invitation is decoded before
+ * stored acceptor-side SFTP record `id`. A link made on the demo site is
+ * refused where the build refuses those. The invitation is decoded before
  * the lock is asked for; the record is read under the lock, so the reading
  * and the write are over the secret the store holds while no run can replace
  * it. An invitation whose secret that record holds or retired
@@ -157,6 +172,12 @@ export async function takePartnerReinvite(
           read.refusal === "empty" ? "noLink" : read.refusal
         ],
       ),
+      readerRefusal: true,
+    };
+  if (deps.refuseDemoSiteLinks() && isDemoSiteLinkOrigin(read.linkOrigin))
+    return {
+      kind: "unreadable",
+      detail: sanitizeForDisplay(PARTNER_REINVITE_DEMO_SITE_LINK),
       readerRefusal: true,
     };
   const encoded = read.invitation;
