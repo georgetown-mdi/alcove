@@ -1846,9 +1846,21 @@ export async function handler(argv: Arguments): Promise<void> {
       // before the invitation decode, any connection, or any file write.
       assertNoUnknownOptions(positionalsBeforeDoubleDash(argv, positionals));
       if (argv["review-only"] === true) {
-        await reviewInvitationOnly(
-          reviewOnlyInvitation(positionals, argv["consent-to-terms"] === true),
-          (line) => process.stdout.write(`${line}\n`),
+        const invitation = reviewOnlyInvitation(
+          positionals,
+          argv["consent-to-terms"] === true,
+        );
+        warnIfCommandLineHoldsLiteralCredential(
+          commandLineLiteralCredentials(
+            argv,
+            undefined,
+            BOOTSTRAP_CREDENTIAL_FLAGS,
+            { value: invitation },
+          ),
+          log,
+        );
+        await reviewInvitationOnly(invitation, (line) =>
+          process.stdout.write(`${line}\n`),
         );
         return;
       }

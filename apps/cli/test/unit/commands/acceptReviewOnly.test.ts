@@ -322,6 +322,40 @@ describe("accept --review-only: a valid invitation", () => {
   });
 });
 
+describe("accept --review-only: the command-line credential warning", () => {
+  const notice =
+    "the command line holds a credential as typed in the INVITATION " +
+    "argument, which other users of this machine can see while the " +
+    "command runs and your shell may keep in its history. Put each value " +
+    "in a file of its own and pass its path with a leading @, e.g. " +
+    '"@invitation.txt".';
+
+  test("a literal invitation warns on stderr and stdout stays the one review line", async () => {
+    const token = sampleToken(FUTURE(), RELAY_ENDPOINT);
+    const encoded = await encodeInvitation(token);
+    const run = await review("", { args: [encoded] });
+
+    expect(run.exitCodes).toEqual([]);
+    expect(run.stderr.split(notice)).toHaveLength(2);
+    expect(outputOf(run)).toEqual({
+      version: INVITATION_REVIEW_OUTPUT_VERSION,
+      status: "review",
+      invitation: reviewedInvitation(token),
+    });
+    expect(run.stdout.split("\n")).toHaveLength(2);
+  });
+
+  test("an @file invitation prints no such warning", async () => {
+    const run = await review(
+      await encodeInvitation(sampleToken(FUTURE(), RELAY_ENDPOINT)),
+    );
+
+    expect(run.exitCodes).toEqual([]);
+    expect(run.stderr).not.toContain("the command line holds");
+    expect(outputOf(run).status).toBe("review");
+  });
+});
+
 describe("accept --review-only: a refused invitation", () => {
   async function refusedRun(contents: string): Promise<ReviewRun> {
     const run = await review(contents);
