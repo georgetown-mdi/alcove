@@ -670,8 +670,10 @@ export {
   endpointRequiresRetainedFiles,
   hasExpiryInstantPassed,
   isInvitationExpired,
+  isInvitationTranscriptionFault,
   isNewerInvitationVersionError,
   relayLocatorFromOwnRelay,
+  readInvitationText,
   stripInvitationWhitespace,
   WebRTCEndpointSchema,
 } from "./config/invitation";
@@ -697,6 +699,8 @@ export {
 export type {
   ConnectionEndpoint,
   FileDropEndpoint,
+  InvitationTextReading,
+  InvitationTextRefusal,
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,

@@ -12,9 +12,11 @@ import {
   decodeInvitation,
   deriveHistoryVerifier,
   describeDecodeError,
+  readInvitationText,
+  sanitizeForDisplay,
 } from "@alcove/core";
 
-import { tokenFromInput } from "../invitationToken";
+import { INVITATION_TEXT_REFUSAL_TEXT } from "../invitationToken";
 
 import {
   getManagedExchange,
@@ -144,7 +146,17 @@ export async function takePartnerReinvite(
   } = {},
   deps: PartnerReinviteDriverDeps = defaultDeps,
 ): Promise<PartnerReinviteResult> {
-  const encoded = tokenFromInput(input);
+  const read = readInvitationText(input);
+  if (read.kind === "refused")
+    return {
+      kind: "unreadable",
+      detail: sanitizeForDisplay(
+        INVITATION_TEXT_REFUSAL_TEXT[
+          read.refusal === "empty" ? "noLink" : read.refusal
+        ],
+      ),
+    };
+  const encoded = read.invitation;
   let token;
   try {
     token = await deps.decode(encoded);

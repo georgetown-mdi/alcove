@@ -298,7 +298,8 @@ describe("decode + validate (the gate before the prompt)", () => {
     const encoded = await encodeInvitation(token);
     for (const link of [
       `https://app.example.org/accept#${encoded}`,
-      `http://127.0.0.1:8080/accept?q=1#${encoded}`,
+      `http://127.0.0.1:8080/app/accept#${encoded}`,
+      `ftp://app.example.org/accept#${encoded}`,
     ]) {
       const decoded = await decodeAndValidateInvitation(link);
       expect(decoded.sharedSecret).toBe(token.sharedSecret);
@@ -308,6 +309,7 @@ describe("decode + validate (the gate before the prompt)", () => {
 
   test("an accept link with nothing after '#' is refused as malformed, naming nothing of the link", async () => {
     for (const link of [
+      "https://app.example.org/accept#",
       "https://app.example.org/accept?marker=LINKQUERY#",
       "https://app.example.org/LINKPATH",
     ]) {
@@ -319,16 +321,6 @@ describe("decode + validate (the gate before the prompt)", () => {
       expect(message).toMatch(/^invalid invitation: /);
       expect(message).not.toMatch(/app\.example\.org|LINKQUERY|LINKPATH/);
     }
-  });
-
-  test("a URL of another scheme is read as an invitation string, as before", async () => {
-    const token = sampleToken(new Date(Date.now() + 3_600_000).toISOString());
-    const encoded = await encodeInvitation(token);
-    const err = await decodeAndValidateInvitation(
-      `ftp://app.example.org/accept#${encoded}`,
-    ).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(UsageError);
-    expect((err as Error).message).toMatch(/^invalid invitation: /);
   });
 
   test("encode/decode round-trips an invitation at the command level", async () => {
@@ -382,7 +374,9 @@ describe("decode + validate (the gate before the prompt)", () => {
       (e: unknown) => e,
     );
     expect(err).toBeInstanceOf(UsageError);
-    expect((err as UsageError).message).toContain("exceeds the maximum length");
+    expect((err as UsageError).message).toContain(
+      "too long to be an invitation",
+    );
   });
 
   test("a checksum mismatch is rejected (before any prompt) with a usage error", async () => {

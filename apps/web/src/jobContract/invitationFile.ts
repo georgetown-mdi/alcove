@@ -41,9 +41,15 @@ export function invitationFileRequestOf(
 }
 
 /** What reading an invitation file found other than an invitation: a
- * {@link WorkingFolderFileStatus}, or `not-invitation` for a file whose text
- * is no invitation. */
-export type InvitationFileStatus = WorkingFolderFileStatus | "not-invitation";
+ * {@link WorkingFolderFileStatus}; `cut-off-link` for an invitation link with
+ * nothing after its `#` or whose invitation is cut off or changed;
+ * `different-links` for two different invitation links; or `not-invitation`
+ * for any other text that is no invitation. */
+export type InvitationFileStatus =
+  | WorkingFolderFileStatus
+  | "not-invitation"
+  | "cut-off-link"
+  | "different-links";
 
 /**
  * The `200` answer of `POST /api/jobs/invitation/file`: `read`, with the

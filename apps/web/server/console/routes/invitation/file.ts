@@ -26,7 +26,7 @@ import type { JobInvitationFileResponse } from "@jobContract/invitationFile";
  * of its text (docs/spec/SERVER_JOB_API.md, Reading an invitation file). Only
  * the token, and whether the text is a demo-site invitation link, are
  * answered ({@link invitationInFileText}), never a link or any other text of
- * the file, and `not-invitation`, with no text, where the file holds none, so
+ * the file, and a status with no text where the file holds none, so
  * a file chosen by mistake, or the rest of a file holding an invitation, does
  * not reach the browser.
  *
@@ -60,16 +60,7 @@ export const route = defineJobRoute({
         return jobJsonResponse({
           status: read.kind,
         } satisfies JobInvitationFileResponse);
-      const invitation = await invitationInFileText(read.contents);
-      return jobJsonResponse(
-        (invitation === undefined
-          ? { status: "not-invitation" }
-          : {
-              status: "read",
-              token: invitation.token,
-              demoSiteLink: invitation.demoSiteLink,
-            }) satisfies JobInvitationFileResponse,
-      );
+      return jobJsonResponse(await invitationInFileText(read.contents));
     },
   },
 });

@@ -15,6 +15,7 @@ import {
   encodeInvitation,
   getDefaultLinkageTerms,
   inferMetadata,
+  readInvitationText,
   runEnrollsAtInvitationRegistrar,
   summarizeInvitation,
 } from "@alcove/core";
@@ -36,9 +37,8 @@ import {
   mintedInvitation,
   webrtcEndpointFromAddress,
 } from "../../../src/psi/invitation.js";
-import { isDemoSiteInvitationLink } from "../../../src/psi/demoSiteLink.js";
+import { isDemoSiteLinkOrigin } from "../../../src/psi/demoSiteLink.js";
 import { prepareAcceptedInvitation } from "../../../src/psi/acceptInvitation.js";
-import { tokenFromInput } from "../../../src/psi/invitationToken.js";
 import { webrtcEndpointForSignalingServer } from "../../../src/console/signalingServerModel.js";
 
 import type { LinkageTerms, Metadata } from "@alcove/core";
@@ -2137,13 +2137,25 @@ describe("deepLinkFor", () => {
   });
 });
 
-describe("isDemoSiteInvitationLink", () => {
+/** The invitation core's reader finds in a paste, or "" where it refuses it. */
+function tokenFromInput(input: string): string {
+  const read = readInvitationText(input);
+  return read.kind === "invitation" ? read.invitation : "";
+}
+
+describe("isDemoSiteLinkOrigin", () => {
+  const linkOriginOf = (input: string): string | undefined => {
+    const read = readInvitationText(input);
+    return read.kind === "invitation" ? read.linkOrigin : undefined;
+  };
+
   test.each([
     "https://demo.data-bridge.org/accept#CODE",
     "  https://DEMO.data-bridge.org:443/accept#CODE\n",
     "https://demo.data-bridge.org./accept#CODE",
+    "Hello,\n\nOpen https://demo.data-bridge.org/accept#CODE\n\nThanks",
   ])("%j is a demo-site link", (input) => {
-    expect(isDemoSiteInvitationLink(input)).toBe(true);
+    expect(isDemoSiteLinkOrigin(linkOriginOf(input))).toBe(true);
   });
 
   test.each([
@@ -2154,13 +2166,13 @@ describe("isDemoSiteInvitationLink", () => {
     "https://demo.data-bridge.org../accept#CODE",
     "https://demo.data-bridge.org.example.org/accept#CODE",
     "https://xdemo.data-bridge.org/accept#CODE",
-    "not a url#CODE",
+    "not a url/accept#CODE",
   ])("%j is not", (input) => {
-    expect(isDemoSiteInvitationLink(input)).toBe(false);
+    expect(isDemoSiteLinkOrigin(linkOriginOf(input))).toBe(false);
   });
 });
 
-describe("tokenFromInput", () => {
+describe("the paste reader", () => {
   test("joins a bare code a mail client hard-wrapped", () => {
     expect(tokenFromInput("  TOKEN\n123  4\r\n56  ")).toBe("TOKEN123456");
   });
@@ -2175,10 +2187,12 @@ describe("tokenFromInput", () => {
     expect(tokenFromInput("  \n\t ")).toBe("");
   });
 
-  test("an over-bound paste does not throw and still returns a string", () => {
+  test("an over-bound paste is refused without throwing", () => {
     const oversized = "a".repeat(MAX_RAW_INVITATION_LENGTH + 1);
-    expect(() => tokenFromInput(oversized)).not.toThrow();
-    expect(typeof tokenFromInput(oversized)).toBe("string");
+    expect(readInvitationText(oversized)).toEqual({
+      kind: "refused",
+      refusal: "tooLong",
+    });
   });
 
   test("a wrapped paste of a real invitation still decodes", async () => {

@@ -6,6 +6,7 @@ import {
   NestingDepthExceededError,
   NodeCountExceededError,
   describeDecodeError,
+  isInvitationTranscriptionFault,
   isNewerInvitationVersionError,
   rawDecodeErrorDescription,
   redactAndSanitizeForDisplay,
@@ -51,10 +52,6 @@ export const NEWER_INVITATION_BODY =
   "again. If it still fails, ask your partner which version of Alcove made " +
   "the invitation.";
 
-const DAMAGED_FAILURES: ReadonlySet<InvitationDecodeError["failure"]> = new Set(
-  ["tooShort", "notBase64Url", "checksumMismatch"],
-);
-
 /** The decoder's description of a newer-version refusal without core's update
  * sentence, which the acceptor screen replaces with {@link NEWER_INVITATION_BODY}. */
 function newerInvitationDetail(error: unknown): Displayable {
@@ -71,7 +68,7 @@ export function invitationDecodeRefusal(
   error: unknown,
 ): InvitationDecodeRefusal {
   if (error instanceof InvitationDecodeError)
-    return DAMAGED_FAILURES.has(error.failure)
+    return isInvitationTranscriptionFault(error)
       ? { kind: "damaged", detail: describeDecodeError(error) }
       : { kind: "unreadable", detail: describeDecodeError(error) };
   if (isNewerInvitationVersionError(error))

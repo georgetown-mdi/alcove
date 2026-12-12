@@ -1,0 +1,60 @@
+import {
+  decodeInvitation,
+  InvitationDecodeError,
+  isInvitationTranscriptionFault,
+  MAX_RAW_INVITATION_LENGTH,
+  readInvitationText,
+  UsageError,
+} from "@alcove/core";
+import type { InvitationTextRefusal, InvitationToken } from "@alcove/core";
+
+/** What the CLI says for each text core's `readInvitationText` refuses. */
+export const INVITATION_TEXT_REFUSAL_TEXT = {
+  empty: "the invitation is empty; give the invitation link your partner sent",
+  tooLong:
+    `the text is over ${MAX_RAW_INVITATION_LENGTH} characters, too long to ` +
+    "be an invitation; use just the invitation link from your partner's " +
+    "message",
+  noLink:
+    "no invitation link was found; if the invitation came with other text " +
+    "around it, use just the link",
+  cutOffLink:
+    "the invitation link is cut off; copy the whole link from your " +
+    "partner's message again, or ask your partner to send it again",
+  differentLinks:
+    "the text has two different invitation links; use the link from your " +
+    "partner's newest message",
+} as const satisfies Record<InvitationTextRefusal, string>;
+
+/** What the CLI says for an invitation link the checksum refuses: cut off,
+ * changed, or run into the text on the line after it. */
+export const LINK_TRANSCRIPTION_FAULT_TEXT =
+  "the invitation link is cut off, changed, or runs into the text on the " +
+  "line after it; use just the whole link from your partner's message, or " +
+  "ask your partner to send it again";
+
+/**
+ * Decode the invitation core's `readInvitationText` finds in `text`, an
+ * invitation argument or the text of an `@`-file.
+ *
+ * @throws {UsageError} for a text the reader refuses, stating the refusal.
+ * @throws whatever `decodeInvitation` throws, a transcription fault in an
+ *   invitation read from a link restated as {@link LINK_TRANSCRIPTION_FAULT_TEXT}.
+ */
+export async function decodeInvitationText(
+  text: string,
+): Promise<InvitationToken> {
+  const read = readInvitationText(text);
+  if (read.kind === "refused")
+    throw new UsageError(INVITATION_TEXT_REFUSAL_TEXT[read.refusal]);
+  try {
+    return await decodeInvitation(read.invitation);
+  } catch (err) {
+    if (read.linkOrigin !== undefined && isInvitationTranscriptionFault(err))
+      throw new InvitationDecodeError(
+        err.failure,
+        LINK_TRANSCRIPTION_FAULT_TEXT,
+      );
+    throw err;
+  }
+}

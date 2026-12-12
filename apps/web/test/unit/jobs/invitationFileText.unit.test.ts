@@ -34,14 +34,56 @@ beforeEach(() => {
   decode.next.mockReset();
 });
 
+const READ = { status: "read", token: TOKEN, demoSiteLink: false };
+const NOT_INVITATION = { status: "not-invitation" };
+const CUT_OFF_LINK = { status: "cut-off-link" };
+
 describe("invitationInFileText", () => {
   test("answers the token of a file the decode accepts", async () => {
     decode.next.mockResolvedValue({});
-    expect(await invitationInFileText(CONTENTS)).toEqual({
-      token: TOKEN,
-      demoSiteLink: false,
-    });
+    expect(await invitationInFileText(CONTENTS)).toEqual(READ);
     expect(decode.next).toHaveBeenCalledWith(TOKEN);
+  });
+
+  test("answers the token of a link among other text", async () => {
+    decode.next.mockResolvedValue({});
+    expect(
+      await invitationInFileText(
+        `Hello,\n\nhttps://demo.data-bridge.org/accept#${TOKEN}\n\nAnn\n`,
+      ),
+    ).toEqual({ ...READ, demoSiteLink: true });
+  });
+
+  test("a link whose invitation fails the checksum is cut off, a bare one is not an invitation", async () => {
+    decode.next.mockRejectedValue(
+      new InvitationDecodeError("checksumMismatch", "checksum mismatch"),
+    );
+    expect(
+      await invitationInFileText(`https://example.org/accept#${TOKEN}`),
+    ).toEqual(CUT_OFF_LINK);
+    expect(await invitationInFileText(CONTENTS)).toEqual(NOT_INVITATION);
+  });
+
+  test("a link a newer Alcove would read is not an invitation rather than cut off", async () => {
+    decode.next.mockRejectedValue(
+      new InvitationDecodeError("notJson", "not json"),
+    );
+    expect(
+      await invitationInFileText(`https://example.org/accept#${TOKEN}`),
+    ).toEqual(NOT_INVITATION);
+  });
+
+  test.each([
+    ["an empty link", "https://example.org/accept#\n", CUT_OFF_LINK],
+    [
+      "two different links",
+      `https://example.org/accept#${TOKEN}\n\nhttps://example.org/accept#X${TOKEN}`,
+      { status: "different-links" },
+    ],
+    ["text with no link", `Here it is: ${TOKEN}`, NOT_INVITATION],
+  ])("answers %s without decoding", async (_name, contents, answer) => {
+    expect(await invitationInFileText(contents)).toEqual(answer);
+    expect(decode.next).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -57,21 +99,11 @@ describe("invitationInFileText", () => {
     ],
   ])("answers the token where the decode throws a %s", async (_name, make) => {
     decode.next.mockRejectedValue(make());
-    expect(await invitationInFileText(CONTENTS)).toEqual({
-      token: TOKEN,
-      demoSiteLink: false,
-    });
+    expect(await invitationInFileText(CONTENTS)).toEqual(READ);
   });
 
-  test("answers nothing where the decode throws an InvitationDecodeError", async () => {
-    decode.next.mockRejectedValue(
-      new InvitationDecodeError("checksumMismatch", "checksum mismatch"),
-    );
-    expect(await invitationInFileText(CONTENTS)).toBeUndefined();
-  });
-
-  test("answers nothing for a file with no token, without decoding", async () => {
-    expect(await invitationInFileText(" \n\t ")).toBeUndefined();
+  test("answers no invitation for a blank file, without decoding", async () => {
+    expect(await invitationInFileText(" \n\t ")).toEqual(NOT_INVITATION);
     expect(decode.next).not.toHaveBeenCalled();
   });
 

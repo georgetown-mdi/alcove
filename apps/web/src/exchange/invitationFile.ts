@@ -5,9 +5,11 @@
  * invitation is ({@link invitationReview}).
  */
 
+import { readInvitationText } from "@alcove/core";
+
+import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
-import { isDemoSiteInvitationLink } from "@psi/demoSiteLink";
-import { tokenFromInput } from "@psi/invitationToken";
+import { isDemoSiteLinkOrigin } from "@psi/demoSiteLink";
 
 import { triggerBlobDownload } from "@components/blobDownload";
 
@@ -63,19 +65,28 @@ export type InvitationReview =
 
 /**
  * What the start page does with `input`, a pasted invitation or a file's
- * text: the token out of a link or bare invitation, the whitespace a hard
- * wrap leaves removed ({@link tokenFromInput}), for the accept screen to
- * decode. A demo-site link is refused where `refuseDemoSiteLinks` is set,
- * and an input with no token in it is refused with `emptyMessage`.
+ * text: the invitation core's `readInvitationText` finds in it, for the
+ * accept screen to decode, or the reader's refusal, a blank input refused
+ * with `emptyMessage`. A demo-site link is refused where
+ * `refuseDemoSiteLinks` is set.
  */
 export function invitationReview(
   input: string,
   refuseDemoSiteLinks: boolean,
   emptyMessage: string = INVITATION_REQUIRED,
 ): InvitationReview {
+  const read = readInvitationText(input);
+  if (read.kind === "refused")
+    return {
+      kind: "refused",
+      message:
+        read.refusal === "empty"
+          ? emptyMessage
+          : INVITATION_TEXT_REFUSAL_TEXT[read.refusal],
+    };
   return tokenReview(
-    tokenFromInput(input),
-    isDemoSiteInvitationLink(input),
+    read.invitation,
+    isDemoSiteLinkOrigin(read.linkOrigin),
     refuseDemoSiteLinks,
     emptyMessage,
   );
@@ -109,8 +120,15 @@ export const INVITATION_FILE_NOT_READ_TEXT = {
     "That file is no longer in your working folder. Refresh the list and " +
     "choose it again.",
   "not-invitation":
-    "This file is not an invitation. Choose the invitation file your " +
-    "partner sent, or paste the invitation.",
+    "No invitation was found in this file. If it has other text around the " +
+    "invitation link, copy just the link and paste it, or choose the file " +
+    "your partner sent.",
+  "cut-off-link":
+    "The invitation link in this file is cut off or runs into other text. " +
+    "Copy just the whole link from your partner's message and paste it.",
+  "different-links":
+    "This file has two different invitation links. Paste the link from " +
+    "your partner's newest message.",
   error:
     "The console did not read that file. Try again, or paste the invitation.",
 } as const satisfies Record<

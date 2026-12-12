@@ -56,6 +56,7 @@ import {
   PARTNER_SECRET_NOT_SAVED_TITLE,
   PARTNER_SET_TOO_LARGE_TITLE,
 } from "@psi/managed/managedFailureCopy";
+import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { Lobby } from "@exchange/Lobby";
 import { NonEmptyRateController } from "@psi/workers/nonEmptyAggregateController";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
@@ -396,17 +397,19 @@ describe("lobby: review invitation", () => {
     await userEvent.fill(page.getByLabelText("Invitation"), "   ");
     expect(required.query()).toBeNull();
 
-    // Whitespace alone is not a usable token (tokenFromInput trims).
+    // Whitespace alone is not a usable token.
     await userEvent.click(review);
     await expect.element(required).toBeInTheDocument();
 
-    // A URL whose fragment is empty also extracts to no token.
+    // A URL whose fragment is empty is a cut-off link.
     await userEvent.fill(
       page.getByLabelText("Invitation"),
       "https://example.test/accept#",
     );
     await userEvent.click(review);
-    await expect.element(required).toBeInTheDocument();
+    await expect
+      .element(page.getByText(INVITATION_TEXT_REFUSAL_TEXT.cutOffLink))
+      .toBeInTheDocument();
 
     // No navigation happened while the field held no usable token.
     expect(navigation.calls).toEqual([]);

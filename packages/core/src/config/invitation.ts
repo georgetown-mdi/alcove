@@ -740,6 +740,111 @@ export function stripInvitationWhitespace(input: string): string {
 }
 
 /**
+ * Why {@link readInvitationText} found no invitation in a text: it is blank
+ * (`empty`), longer than {@link MAX_RAW_INVITATION_LENGTH} (`tooLong`), holds
+ * no accept link and is not a bare invitation standing alone (`noLink`),
+ * holds an accept link with nothing after its `#` (`cutOffLink`), or holds two
+ * different accept links (`differentLinks`).
+ */
+export type InvitationTextRefusal =
+  "empty" | "tooLong" | "noLink" | "cutOffLink" | "differentLinks";
+
+/**
+ * What {@link readInvitationText} found: the `invitation`, with
+ * `linkOrigin`, the text of the link before its `/accept#`, where it was read
+ * from an accept link; or the `refusal`.
+ */
+export type InvitationTextReading =
+  | { kind: "invitation"; invitation: string; linkOrigin?: string }
+  | { kind: "refused"; refusal: InvitationTextRefusal };
+
+// `/accept#`, with the whitespace a hard wrap can leave between its characters.
+const ACCEPT_LINK_MARKER = new RegExp(
+  [...`${INVITATION_ACCEPT_ROUTE_PATH}#`].join("\\s*"),
+  "g",
+);
+const BARE_INVITATION = /^[A-Za-z0-9_-]+$/;
+const INVITATION_RUN_OR_WHITESPACE = /([A-Za-z0-9_-]+)|(\s+)/y;
+const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/g;
+const LINK_SCHEME = /https?:\/\//gi;
+const NOT_WHITESPACE = /\S/;
+
+// The invitation after an accept link's marker at `start`: its characters up
+// to the first blank line or character an invitation cannot hold, with the
+// whitespace between them removed. `end` is where the reading stopped.
+function invitationAfterMarker(
+  text: string,
+  start: number,
+): { invitation: string; end: number } {
+  const parts: Array<string> = [];
+  INVITATION_RUN_OR_WHITESPACE.lastIndex = start;
+  let end = start;
+  for (
+    let match = INVITATION_RUN_OR_WHITESPACE.exec(text);
+    match !== null;
+    match = INVITATION_RUN_OR_WHITESPACE.exec(text)
+  ) {
+    const [whole, run, whitespace] = match;
+    if ((whitespace?.match(LINE_BREAK)?.length ?? 0) >= 2) break;
+    if (run !== undefined) parts.push(run);
+    end += whole.length;
+  }
+  return { invitation: parts.join(""), end };
+}
+
+// The text of the link before the marker at `marker`: the characters back to
+// the nearest whitespace or `floor`, from their last `http://` or `https://`.
+function linkOriginBefore(text: string, marker: number, floor: number): string {
+  let start = marker;
+  while (start > floor && NOT_WHITESPACE.test(text[start - 1] ?? "")) start--;
+  const run = text.slice(start, marker);
+  const schemes = [...run.matchAll(LINK_SCHEME)];
+  return run.slice(schemes.at(-1)?.index ?? 0);
+}
+
+/**
+ * Read the invitation in `text`, a paste or a file's contents. An accept link
+ * is found by its `/accept#` anywhere in the text, and its invitation is the
+ * invitation characters after that, up to the first blank line or the first
+ * character an invitation cannot hold; the whitespace a hard wrap leaves in
+ * the marker or the invitation is ignored. The same link appearing more than
+ * once is read once. A text with no link is read as a bare invitation only
+ * when nothing but the invitation and whitespace is in it. Nothing is
+ * decoded. Never throws.
+ */
+export function readInvitationText(text: string): InvitationTextReading {
+  if (text.length > MAX_RAW_INVITATION_LENGTH)
+    return { kind: "refused", refusal: "tooLong" };
+  const links = new Map<string, { invitation: string; linkOrigin: string }>();
+  let floor = 0;
+  ACCEPT_LINK_MARKER.lastIndex = 0;
+  for (
+    let marker = ACCEPT_LINK_MARKER.exec(text);
+    marker !== null;
+    marker = ACCEPT_LINK_MARKER.exec(text)
+  ) {
+    const linkOrigin = linkOriginBefore(text, marker.index, floor);
+    const { invitation, end } = invitationAfterMarker(
+      text,
+      marker.index + marker[0].length,
+    );
+    links.set(`${linkOrigin}#${invitation}`, { invitation, linkOrigin });
+    floor = ACCEPT_LINK_MARKER.lastIndex = end;
+  }
+  if (links.size > 1) return { kind: "refused", refusal: "differentLinks" };
+  const [link] = links.values();
+  if (link !== undefined)
+    return link.invitation === ""
+      ? { kind: "refused", refusal: "cutOffLink" }
+      : { kind: "invitation", ...link };
+  const bare = text.replace(/\s+/g, "");
+  if (bare === "") return { kind: "refused", refusal: "empty" };
+  return BARE_INVITATION.test(bare)
+    ? { kind: "invitation", invitation: bare }
+    : { kind: "refused", refusal: "noLink" };
+}
+
+/**
  * Why {@link decodeInvitation} could not read a string before schema
  * validation: a transcription fault (`tooShort`, `notBase64Url`,
  * `checksumMismatch`), or an intact string this build does not read (`tooLong`,
@@ -759,6 +864,26 @@ export class InvitationDecodeError extends Error {
     this.name = "InvitationDecodeError";
     this.failure = failure;
   }
+}
+
+const TRANSCRIPTION_FAILURES: ReadonlySet<InvitationDecodeFailure> = new Set([
+  "tooShort",
+  "notBase64Url",
+  "checksumMismatch",
+]);
+
+/**
+ * Whether `error` is {@link decodeInvitation}'s refusal of a string cut or
+ * changed in transit (`tooShort`, `notBase64Url`, `checksumMismatch`), which
+ * a fresh copy of the same invitation may decode.
+ */
+export function isInvitationTranscriptionFault(
+  error: unknown,
+): error is InvitationDecodeError {
+  return (
+    error instanceof InvitationDecodeError &&
+    TRANSCRIPTION_FAILURES.has(error.failure)
+  );
 }
 
 /**

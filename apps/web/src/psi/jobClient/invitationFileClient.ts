@@ -26,6 +26,8 @@ const FILE_STATUSES: ReadonlyArray<unknown> = [
   "file-unreadable",
   "file-too-large",
   "not-invitation",
+  "cut-off-link",
+  "different-links",
 ] satisfies ReadonlyArray<InvitationFileStatus>;
 
 function isInvitationFileStatus(value: unknown): value is InvitationFileStatus {

@@ -130,7 +130,7 @@ export function InviterExchangeSection({
    * transports' server-job runs), whose accept takes the bare code -- the
    * share screen then offers the code beside the link. A browser partner
    * needs only the link: the accept form swallows a pasted deep link whole
-   * (tokenFromInput), so the bare code adds nothing but a second secret to
+   * (readInvitationText), so the bare code adds nothing but a second secret to
    * leave on screen. */
   partnerAcceptsByCli: boolean;
   /** Whether the invitation's link is one to share. False for a console

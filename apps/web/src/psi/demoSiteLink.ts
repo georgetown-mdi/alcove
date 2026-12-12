@@ -12,18 +12,16 @@ export const DEMO_SITE_ORIGIN = "https://demo.data-bridge.org";
 const DEMO_SITE_URL = new URL(DEMO_SITE_ORIGIN);
 
 /**
- * Whether `input`, pasted on the start page, is a full invitation link made
- * on the demo site: a url with the scheme, host and port of
- * {@link DEMO_SITE_ORIGIN}, its host compared with one trailing dot removed,
- * and the invitation in its fragment. A bare code is not.
+ * Whether `linkOrigin`, the text before an invitation link's `/accept#` as
+ * core's `readInvitationText` reads it, is a url with the scheme, host and
+ * port of {@link DEMO_SITE_ORIGIN}, its host compared with one trailing dot
+ * removed. Undefined, for a bare code, is not.
  */
-export function isDemoSiteInvitationLink(input: string): boolean {
-  const trimmed = input.trim();
-  const hash = trimmed.indexOf("#");
-  if (hash === -1) return false;
+export function isDemoSiteLinkOrigin(linkOrigin: string | undefined): boolean {
+  if (linkOrigin === undefined) return false;
   let url: URL;
   try {
-    url = new URL(trimmed.slice(0, hash));
+    url = new URL(linkOrigin);
   } catch {
     return false;
   }

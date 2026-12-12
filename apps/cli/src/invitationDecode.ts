@@ -1,15 +1,14 @@
 import {
-  decodeInvitation,
   InvitationDecodeError,
   isInvitationExpired,
   rawDecodeErrorDescription,
-  stripInvitationWhitespace,
   UsageError,
 } from "@alcove/core";
 import type { InvitationToken } from "@alcove/core";
 
 import type { InvitationRefusalReason } from "@alcove/cli-contract";
 
+import { decodeInvitationText } from "./invitationText";
 import { resolveAtSignRefs } from "./util/atSignRefs";
 
 /**
@@ -31,9 +30,9 @@ export class InvitationRefusedError extends UsageError {
 }
 
 /**
- * Resolve an `@path` reference, strip whitespace a hard-wrapped paste or a
- * wrapped `@`-file leaves inside the token, take the fragment of a web app
- * accept link (see {@link invitationFromAcceptLink}), decode the invitation
+ * Resolve an `@path` reference, read the invitation in the argument's or
+ * file's text, a web app accept link among other text or a bare invitation
+ * alone (see {@link decodeInvitationText}), decode the invitation
  * (verifying the 4-byte checksum and the Zod schema), and reject an expired
  * token by name. All failures raise {@link InvitationRefusedError} (CLI exit
  * 64).
@@ -64,9 +63,7 @@ export async function decodeAndValidateInvitation(
 
   let token: InvitationToken;
   try {
-    token = await decodeInvitation(
-      invitationFromAcceptLink(stripInvitationWhitespace(encoded)),
-    );
+    token = await decodeInvitationText(encoded);
   } catch (err) {
     throw new InvitationRefusedError(
       err instanceof InvitationDecodeError ? err.failure : "schema",
@@ -82,23 +79,4 @@ export async function decodeAndValidateInvitation(
     );
 
   return token;
-}
-
-/**
- * The invitation in a web app accept link, `<origin>/accept#<invitation>`: an
- * http(s) URL yields its fragment, which may be empty and is then refused by
- * the decode like any malformed invitation. Nothing else of the URL is used.
- * Any other value is returned unchanged.
- *
- * @internal exported for testing
- */
-export function invitationFromAcceptLink(value: string): string {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return value;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return value;
-  return url.hash.slice(1);
 }

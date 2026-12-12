@@ -37,12 +37,32 @@ Anyone can recompute it over any payload, so it gives no integrity or authentici
 
 The encoded string is passed as a bare code or inside a web application accept link, `<origin>/accept#<encoded>`, where `/accept` is `INVITATION_ACCEPT_ROUTE_PATH`.
 The token sits in the URL fragment, so a browser does not send it to the server.
-The CLI accepts either form: `invitationFromAcceptLink` (`apps/cli/src/invitationDecode.ts`) takes the fragment of an `http:` or `https:` URL and passes any other value through unchanged.
-The web paste field uses `tokenFromInput` (`apps/web/src/psi/invitationToken.ts`), which takes the text after the first `#` of any input that has one.
 
-A pasted token may arrive wrapped by an email or chat client.
-`stripInvitationWhitespace` removes every ECMAScript `\s` character from it, interior ones included, before the decode.
-An input longer than `MAX_RAW_INVITATION_LENGTH` (**131,072** characters, twice the encoded bound) is returned unchanged, without being scanned, for the decode to refuse by length.
+### Reading an invitation from text
+
+A pasted or saved invitation may arrive wrapped by an email or chat client, or inside a message.
+Every reader of one -- the web paste field, the console's [invitation file route](SERVER_JOB_API.md#reading-an-invitation-file), and the CLI's invitation argument or `@`-file (`apps/cli/src/invitationText.ts`) -- reads it with `readInvitationText` (`packages/core/src/config/invitation.ts`), which decodes nothing:
+
+1. **Bound** (`tooLong`): a text longer than `MAX_RAW_INVITATION_LENGTH` (**131,072** characters, twice the encoded bound) is refused without being scanned.
+2. **Links**: an accept link is found by its `/accept#` anywhere in the text, with any whitespace between the marker's characters ignored.
+   Its invitation is the characters from `A-Z`, `a-z`, `0-9`, `-` and `_` after the marker, with the whitespace between them removed, up to the first blank line (two line breaks with only whitespace between them) or the first other character.
+   The link's origin is the text before the marker back to the nearest whitespace, from the last `http://` or `https://` in it; it is used only for the web application's demo-site refusal.
+3. **One link**: the same link, origin and invitation, appearing more than once, as in a quoted reply, is read once.
+   Two different links are refused (`differentLinks`), and a link with no invitation after its marker is refused (`cutOffLink`).
+4. **A bare invitation**: a text with no link is read whole, every ECMAScript `\s` character removed, where nothing but invitation characters remains.
+   Otherwise it is refused, as `empty` where nothing remains and as `noLink` where other text does.
+
+Each reader words the refusal for itself, and says to paste just the link for `noLink`.
+The CLI and the console report an invitation read from a link that the decode refuses as cut or changed in transit (`isInvitationTranscriptionFault`, see [Decoding](#decoding)) as a cut-off link, telling it apart from text with no link; the web accept route's message for such a decode already says to copy the whole link again.
+
+**Limits**:
+- Nothing searches for the invitation's end: text on the line right after a link, with no blank line between them, is read as part of the invitation, and the checksum then refuses it.
+- A link with anything between `/accept` and `#`, such as a query, is not found.
+- A line break inside the link's origin cuts the origin short, so such a link to the demo site is not refused as one.
+
+**Held by**: `packages/core/test/config/invitationText.test.ts`; `apps/web/test/unit/exchange/invitationMessage.test.ts` ("the link stands alone on its line with a blank line after it, so a reader finds where it ends", "the whole message reads as the link it holds, pasted on the start page or in a console file"); `apps/cli/test/unit/invitationText.test.ts` ("the web app's whole message reads, as an argument and as an @-file").
+
+**Why**: the marker delimits the invitation as a PEM header delimits a key, and the end is fixed by the token's alphabet and by the blank line Alcove's own message leaves after the link (`invitationMessage`, `apps/web/src/exchange/invitationMessage.ts`), not by trying ends against the checksum.
 
 ## Fields
 
@@ -223,7 +243,7 @@ The checksum is no barrier to a crafted payload, so the per-field bounds below i
 | Bound | Value | Applied by |
 | --- | --- | --- |
 | `MAX_ENCODED_INVITATION_LENGTH` | **65,536** characters | `decodeInvitation`, before any other work; `encodeInvitation`, on its own output |
-| `MAX_RAW_INVITATION_LENGTH` | **131,072** characters | `stripInvitationWhitespace`, which leaves a longer input unscanned |
+| `MAX_RAW_INVITATION_LENGTH` | **131,072** characters | `readInvitationText`, which refuses a longer text unscanned; `stripInvitationWhitespace`, which leaves one unchanged |
 | `MAX_ENDPOINT_HOST_LENGTH` | **256** UTF-16 code units | the `host` of a `webrtc` or `sftp` endpoint |
 | `MAX_ENDPOINT_PATH_LENGTH` | **4096** UTF-16 code units | each endpoint path |
 | `MAX_RELAY_LOCATOR_URLS`, `MAX_RELAY_LOCATOR_URL_LENGTH` | **8** urls per list, **1024** code units per url | the webrtc `relay` ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#the-invitations-relay-locator)) |

@@ -11,24 +11,21 @@ import {
   KeyFoldCollisionError,
   UsageError,
   decodeInvitation,
+  isInvitationTranscriptionFault,
+  readInvitationText,
 } from "@alcove/core";
 
-import { isDemoSiteInvitationLink } from "@psi/demoSiteLink";
-import { tokenFromInput } from "@psi/invitationToken";
+import { isDemoSiteLinkOrigin } from "@psi/demoSiteLink";
 
-/** The invitation a file holds: its token, and whether the file's text is a
- * demo-site invitation link. */
-export interface InvitationInFile {
-  token: string;
-  demoSiteLink: boolean;
-}
+import type { JobInvitationFileResponse } from "@jobContract/invitationFile";
 
 /**
- * The invitation in `contents`, or undefined where it holds none: the token
- * the paste path reads from the same text ({@link tokenFromInput}), where it
- * passes the checksum and is JSON, a token the schema refuses included, and
- * whether the paste path takes the text for a demo-site invitation link
- * ({@link isDemoSiteInvitationLink}).
+ * The console's answer for `contents`: the invitation core's
+ * `readInvitationText` finds in it, where it passes the checksum and is
+ * JSON, a token the schema refuses included, and whether it was read from a
+ * demo-site link ({@link isDemoSiteLinkOrigin}). `cut-off-link` for a link
+ * whose invitation the reader or the checksum refuses, `different-links` for
+ * two links, and `not-invitation` for anything else.
  *
  * Only the refusals `decodeInvitation` raises after the checksum count as a
  * readable token. Any other error is rethrown, so the route answers with an
@@ -36,13 +33,27 @@ export interface InvitationInFile {
  */
 export async function invitationInFileText(
   contents: string,
-): Promise<InvitationInFile | undefined> {
-  const token = tokenFromInput(contents);
-  if (token === "") return undefined;
+): Promise<JobInvitationFileResponse> {
+  const read = readInvitationText(contents);
+  if (read.kind === "refused")
+    return {
+      status:
+        read.refusal === "cutOffLink"
+          ? "cut-off-link"
+          : read.refusal === "differentLinks"
+            ? "different-links"
+            : "not-invitation",
+    };
   try {
-    await decodeInvitation(token);
+    await decodeInvitation(read.invitation);
   } catch (error) {
-    if (error instanceof InvitationDecodeError) return undefined;
+    if (error instanceof InvitationDecodeError)
+      return {
+        status:
+          read.linkOrigin !== undefined && isInvitationTranscriptionFault(error)
+            ? "cut-off-link"
+            : "not-invitation",
+      };
     if (!(
       error instanceof ZodError ||
       error instanceof UsageError ||
@@ -50,5 +61,9 @@ export async function invitationInFileText(
     ))
       throw error;
   }
-  return { token, demoSiteLink: isDemoSiteInvitationLink(contents) };
+  return {
+    status: "read",
+    token: read.invitation,
+    demoSiteLink: isDemoSiteLinkOrigin(read.linkOrigin),
+  };
 }

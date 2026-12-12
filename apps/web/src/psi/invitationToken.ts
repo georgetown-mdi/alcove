@@ -1,19 +1,23 @@
 /**
- * The token out of a pasted invitation, read by the start page and by the
- * console's server; it imports core alone, so the server bundle takes it
- * without the browser's invitation module.
+ * What the start page and a partner's re-invite say about a pasted invitation
+ * core's `readInvitationText` found no invitation in.
  */
 
-import { stripInvitationWhitespace } from "@alcove/core";
+import type { InvitationTextRefusal } from "@alcove/core";
 
-/**
- * Extract the token from a pasted deep link or bare code, the inverse of
- * `deepLinkFor`. `stripInvitationWhitespace` leaves input past its length
- * bound unchanged, for `decodeInvitation` to refuse at `/accept`.
- */
-export function tokenFromInput(input: string): string {
-  const trimmed = input.trim();
-  const hash = trimmed.indexOf("#");
-  const token = hash === -1 ? trimmed : trimmed.slice(hash + 1);
-  return stripInvitationWhitespace(token);
-}
+/** The error for each text core's `readInvitationText` refuses, a blank one
+ * aside, which each reader words for itself. */
+export const INVITATION_TEXT_REFUSAL_TEXT = {
+  tooLong:
+    "This is too long to be an invitation. Copy just the invitation link " +
+    "from your partner's message and paste it.",
+  noLink:
+    "No invitation link was found. If the invitation came with other text " +
+    "around it, copy just the link and paste it.",
+  cutOffLink:
+    "The invitation link is cut off. Copy the whole link from your " +
+    "partner's message again, or ask your partner to send it again.",
+  differentLinks:
+    "This has two different invitation links. Paste the link from your " +
+    "partner's newest message.",
+} as const satisfies Record<Exclude<InvitationTextRefusal, "empty">, string>;
