@@ -271,6 +271,8 @@ export function stubConsoleJobApi(
         },
         options.configStatus ?? 200,
       );
+    if (url === "/api/jobs/config" && method === "POST")
+      return jsonResponse({ written: true, unchanged: true });
     if (url.startsWith("/api/jobs/mounts/"))
       return jsonResponse({ configured: true, readable: true, entries: [] });
     if (url === "/api/jobs" && method === "POST")

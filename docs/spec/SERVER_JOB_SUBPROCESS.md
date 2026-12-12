@@ -15,7 +15,7 @@ Each job gets a workdir at `<dataRoot>/<jobId>/`, created mode `0o700` (owner-on
 
 | Name | Contents |
 | ---- | -------- |
-| `alcove.yaml` | The composed CLI config document (exchange mode only, and not for a webrtc run, an acceptance, or a run of an invitation the console created, which use the one in the data root; see [Composed CLI configuration](SERVER_JOB_API.md#composed-cli-configuration)). |
+| `alcove.yaml` | The composed CLI config document (exchange mode only, and not for a webrtc run, a run of an opened sftp configuration, an acceptance, or a run of an invitation the console created, which use the one in the data root; see [Composed CLI configuration](SERVER_JOB_API.md#composed-cli-configuration)). |
 | `.alcove.key` | The key file holding the shared secret (exchange mode only, and not for a run of the opened configuration, which uses the one beside it, or for a webrtc run, an acceptance, or a run of an invitation the console created, which use the one in the data root), owner-only on the same discipline as the CLI's own key-file write (see [CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#posix-write-discipline)). |
 | `input.csv` | The client's input CSV content, written only for an inline `inputCsv` intent; a mounted `inputFile` is read in place. |
 | `alcove-results-<time>.csv` | The CLI's matched-result output (written by the CLI on success). The result download is offered under the same name. |
@@ -47,7 +47,7 @@ An exchange job drives the `exchange` subcommand against its composed config and
 <node> <binaryPath> exchange --config-file <configPath> --key-file <keyPath> [--sweep-exchange-files] [--log-level=debug --verbose --log-file=<logPath>] [--event-stream] <inputPath> <workdir>/
 ```
 
-The output positional is the job's workdir, spelled with a trailing separator, and the CLI writes every file of the run there: `alcove-results-<time>.csv`, and beside it the record, its keys, the agreed-terms file and the receipt under the same stamp at the CLI's own names ([EXCHANGE_RECORD.md, Where a run's files go](EXCHANGE_RECORD.md#where-a-runs-files-go)). The child also runs with the workdir as its working directory. The server finds them as [Locating a run's artifacts](#workdir-layout) states. Records are on by default, so no `--no-record` is passed.
+The output positional is the job's workdir, spelled with a trailing separator, and the CLI writes every file of the run there: `alcove-results-<time>.csv`, and beside it the record, its keys, the agreed-terms file and the receipt under the same stamp at the CLI's own names ([EXCHANGE_RECORD.md, Where a run's files go](EXCHANGE_RECORD.md#where-a-runs-files-go)). The child also runs with the workdir as its working directory, except a run of the opened configuration in place, which runs in the data root as `alcove exchange` run in that folder does, so a relative path its file names resolves there ([Running an opened configuration in place](SERVER_JOB_API.md#running-an-opened-configuration-in-place)). The server finds them as [Locating a run's artifacts](#workdir-layout) states. Records are on by default, so no `--no-record` is passed.
 
 ### The per-run controls
 
@@ -124,7 +124,7 @@ Limit: the accept form's pre-fill does not detect a directory written with a let
 
 ### Shared spawn discipline
 
-`spawn` is used rather than `execFile` by design: `execFile` caps stdio at three pipes and cannot pass fd 3, which the event stream requires. The child's `stdio` is `["ignore", "pipe", "pipe", "pipe"]` (fd 3 wired for the event stream), `cwd` is the workdir, and the environment is minimal -- only `PATH`, `HOME`, `LANG`, `LC_ALL`, and `TZ` are forwarded from the server process, so the child inherits no ambient secret. The job's inputs reach the child through the workdir files (or, for a mounted `inputFile`, the operator's own mount), never the environment.
+`spawn` is used rather than `execFile` by design: `execFile` caps stdio at three pipes and cannot pass fd 3, which the event stream requires. The child's `stdio` is `["ignore", "pipe", "pipe", "pipe"]` (fd 3 wired for the event stream), `cwd` is the workdir (the data root for a run of the opened configuration in place), and the environment is minimal -- only `PATH`, `HOME`, `LANG`, `LC_ALL`, and `TZ` are forwarded from the server process, so the child inherits no ambient secret. The job's inputs reach the child through the workdir files (or, for a mounted `inputFile`, the operator's own mount), never the environment.
 
 A bounded tail of the child's stderr (up to 8192 UTF-16 code units, kept as a rolling tail) is retained for diagnostics. It reaches the client only inside a synthesized terminal event (see [Exit-code reconciliation](#exit-code-reconciliation)), never as a stream of its own, and it is bounded again to a display budget and escaped where it is shown.
 

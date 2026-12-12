@@ -289,19 +289,18 @@ const RUN_KINDS: Array<RunKind> = [
   },
   {
     kind: "a run of an opened SFTP alcove.yaml",
-    saved: false,
+    saved: true,
     async run() {
       const dataRoot = mountedFolder({
         channel: "sftp",
         server: {
-          host: "authored.sftp.test",
+          host: "opened.sftp.test",
           username: "linkage",
           path: "/exchange",
           hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
         },
       });
       const manager = managerOver(dataRoot, {});
-      authorSftp(manager);
       manager.openMountedConfiguration();
       const record = await finished(manager, openedIntent(validSftpIntent()));
       return { dataRoot, record };

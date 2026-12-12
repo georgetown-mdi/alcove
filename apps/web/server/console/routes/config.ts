@@ -50,10 +50,12 @@ const CONFIG_SET_FAILED_MESSAGE =
  * `document` is an explicit projection, never the parsed file: no credential,
  * no passphrase, no `@path` reference value, no shared secret, and no container
  * path. `carriedThrough` names the settings the console holds without an editor
- * and `warnings` the credential fields it cannot pre-fill -- names only in both,
- * since a setting's value is what can be the credential. The one path the body
- * states is `inPlaceSigningIdentity`, for a webrtc file run in place: the
- * identity file that run signs with, as the file spells it.
+ * and `warnings` the credential fields naming a file inside the working
+ * folder; `inlineCredentials` and `consoleOwnedCredentials` name those stated
+ * inline and those naming one of the console's own files -- names only in
+ * each, since a setting's value is what can be the credential. The one path
+ * the body states is `inPlaceSigningIdentity`, for a webrtc or sftp file run
+ * in place: the identity file that run signs with, as the file spells it.
  *
  * The configuration as this read found it is what a run of the opened
  * configuration composes its recurring-run hand-off from, so a file changed
@@ -77,7 +79,7 @@ const CONFIG_SET_FAILED_MESSAGE =
  * the document crosses back. A save already running is a `409`. A refusal
  * before the command runs is a `400 { error, reason? }`, with `reason:
  * "configuration-changed"` over a file that changed since it was opened or
- * last saved here; a PUT whose identity location names nothing in the
+ * last saved here; a save whose identity location names nothing in the
  * secrets mount is one too. A refusal by the command adds `cliMessage`, its
  * labelled stderr tail, or null where it wrote none.
  */
@@ -116,11 +118,6 @@ export const route = defineJobRoute({
       try {
         result = await gate.manager.handBackOpenedConfiguration(parsed.data);
       } catch (error) {
-        if (error instanceof SigningIdentityLocationError)
-          return jobJsonResponse(
-            { error: SIGNING_IDENTITY_LOCATION_UNRESOLVED_MESSAGE },
-            400,
-          );
         return saveErrorResponse(error);
       }
       return saveResponse(result);
@@ -160,6 +157,11 @@ function saveErrorResponse(error: unknown): Response {
   if (error instanceof ConsoleShuttingDownError) return jobEmptyResponse(503);
   if (error instanceof ConfigurationLoadRefusedError)
     return jobJsonResponse({ error: error.message }, 400);
+  if (error instanceof SigningIdentityLocationError)
+    return jobJsonResponse(
+      { error: SIGNING_IDENTITY_LOCATION_UNRESOLVED_MESSAGE },
+      400,
+    );
   throw error;
 }
 

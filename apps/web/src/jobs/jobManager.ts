@@ -33,6 +33,7 @@ import {
   JOB_FILE_NAMES,
   isAcceptanceIntent,
   isJobChannel,
+  runsInPlace,
   withOpenedPartnerPin,
 } from "@jobContract/intentSchemas";
 import {
@@ -122,6 +123,7 @@ import {
   mountedConfigurationUnchanged,
   mountedInPlaceConfiguration,
   openMountedConfiguration,
+  runsInPlaceHere,
   signingPathSettings,
 } from "./configLoad";
 import {
@@ -271,7 +273,7 @@ export class SignalingServerChangedError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.createJob} when a webrtc run of the opened
+ * Thrown by {@link JobManager.createJob} when a webrtc or sftp run of the opened
  * configuration finds the working folder's `alcove.yaml` is not one it runs in
  * place: gone, one the console cannot open, or another channel. The route
  * maps it to a 400 naming the refusal.
@@ -1350,17 +1352,27 @@ export class JobManager {
     let inPlace: OpenedMountedConfiguration | undefined;
     let inPlaceIdentityFile: string | undefined;
     let inPlaceNamesKeyStore = false;
-    // A run of the opened configuration runs the working folder's own files in
-    // place, dialing the coordination server the file names, so it reads
-    // neither the console's server nor a pair of the console's: it is refused
-    // unless that file is still one the console runs.
-    if (intent.channel === "webrtc" && intent.mountedConfigurationOpened) {
-      const mounted = mountedInPlaceConfiguration(this.dataRoot);
+    let inPlaceServerCredentials: Partial<Record<CredentialFileField, string>> =
+      {};
+    // A run of an opened webrtc or sftp configuration runs the working
+    // folder's own files in place, over the server the file names, so it
+    // reads neither the console's server or connection nor a pair of the
+    // console's: it is refused unless that file is still one it runs.
+    if (
+      intent.mode !== "zeroSetup" &&
+      (intent.channel === "webrtc" || intent.channel === "sftp") &&
+      intent.mountedConfigurationOpened === true
+    ) {
+      const mounted = mountedInPlaceConfiguration(
+        this.dataRoot,
+        intent.channel,
+      );
       if (mounted === undefined)
         throw new OpenedConfigurationNotRunnableError();
       inPlace = { source: mounted.source, document: undefined };
       inPlaceIdentityFile = mounted.certificateIdentityFile;
       inPlaceNamesKeyStore = mounted.namesKeyStore;
+      inPlaceServerCredentials = mounted.serverCredentials;
     } else if (isAcceptanceIntent(intent)) {
       // `alcove accept` writes the acceptance's pair, whose webrtc server is
       // held against the console's once it is written; a retry runs over the
@@ -1386,20 +1398,33 @@ export class JobManager {
     ) {
       pairToRunOver = this.mintedPairToRunOver(intent);
     }
-    // The child runs in its workdir, so a relative credential reference is
-    // judged from there.
     const runWorkdir = resolveWorkdir(this.dataRoot, id);
     if (runWorkdir === null)
       throw new Error("job id did not resolve to a path under the data root");
-    // A run over a minted pair runs the connection its alcove.yaml names,
-    // whatever the console holds now; every other sftp run composes the
-    // authored one.
+    // A relative credential reference is judged from the directory the child
+    // runs in: the working folder for a run in place, else the job's folder.
+    const referenceBase = inPlace !== undefined ? this.dataRoot : runWorkdir;
+    // A run over a minted pair or of the opened configuration runs the
+    // connection its alcove.yaml names, whatever the console holds now; every
+    // other sftp run composes the authored one.
     let serverEntry: JobSftpServerEntry | undefined;
     let runCredentials: Partial<Record<CredentialFileField, string>> = {};
     let credentialPasted = false;
-    if (intent.channel === "sftp" && pairToRunOver !== undefined) {
-      runCredentials = workingFolderServerCredentials(this.dataRoot);
-      credentialPasted = this.namesPastedCredential(runCredentials, runWorkdir);
+    if (
+      intent.channel === "sftp" &&
+      (pairToRunOver !== undefined || inPlace !== undefined)
+    ) {
+      // A run in place checks the credentials of the bytes it was admitted
+      // on, read through a link as the CLI child reads them; a minted pair's
+      // are read without one, as its match was.
+      runCredentials =
+        inPlace !== undefined
+          ? inPlaceServerCredentials
+          : workingFolderServerCredentials(this.dataRoot);
+      credentialPasted = this.namesPastedCredential(
+        runCredentials,
+        referenceBase,
+      );
     } else if (intent.channel === "sftp") {
       if (this.authoredSftpServer === undefined)
         throw new SftpUnavailableError();
@@ -1485,7 +1510,8 @@ export class JobManager {
     )
       throw new JobSigningIdentityExposedError();
     // A run over a minted pair is not checked: the mint checked the credential
-    // it wrote into that pair's alcove.yaml.
+    // it wrote into that pair's alcove.yaml. A run in place is not checked:
+    // its credential line is the operator's, which the load warns about.
     if (
       serverEntry !== undefined &&
       consoleOwnedCredentialField(
@@ -1502,6 +1528,7 @@ export class JobManager {
       channel: intent.channel,
       runsInWorkingFolder:
         intent.channel === "webrtc" ||
+        inPlace !== undefined ||
         pairToRunOver !== undefined ||
         isAcceptanceIntent(intent),
     };
@@ -2848,11 +2875,18 @@ export class JobManager {
     // beside it unless the run uses the one beside the opened configuration;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
     // shared secret, so the workdir holds only input (when inline) and the run's
-    // own artifacts. A webrtc run, an acceptance, and an inviter's run over
-    // its minted pair write neither there: each runs on the working folder's
-    // pair, the console's or the one the operator opened.
+    // own artifacts. A webrtc run, a run of an opened sftp file, an
+    // acceptance, and an inviter's run over its minted pair write neither
+    // there: each runs on the working folder's pair, the console's or the one
+    // the operator opened.
+    const runsFileInPlace =
+      intent.mode !== "zeroSetup" &&
+      intent.mountedConfigurationOpened === true &&
+      runsInPlace(intent.channel);
     const runsInWorkingFolder =
-      intent.channel === "webrtc" || workingFolderPair !== undefined;
+      intent.channel === "webrtc" ||
+      workingFolderPair !== undefined ||
+      runsFileInPlace;
     let exchangeDocuments: ExchangeFilePaths | undefined;
     if (runsInWorkingFolder)
       exchangeDocuments = workingFolderExchangeFilePaths(this.dataRoot);
@@ -3003,6 +3037,10 @@ export class JobManager {
       serverEntry,
       inputPath,
       workdir,
+      // The operator's own file runs from the working folder, as `alcove
+      // exchange` run there does, so a relative path it names resolves there;
+      // the run's files still go to the job's folder, its output folder.
+      ...(runsFileInPlace ? { cwd: this.dataRoot } : {}),
       eventStream: intent.eventStream ?? true,
       runControls: {
         sweepExchangeFiles,
@@ -3073,6 +3111,7 @@ export class JobManager {
       serverEntry: JobSftpServerEntry | undefined;
       inputPath: string;
       workdir: string;
+      cwd?: string;
       eventStream: boolean;
       runControls: CliRunControls;
       handlers: CliDriverHandlers;
@@ -3110,6 +3149,7 @@ export class JobManager {
       keyPath: args.exchangeDocuments.keyPath,
       inputPath: args.inputPath,
       workdir: args.workdir,
+      ...(args.cwd !== undefined ? { cwd: args.cwd } : {}),
       eventStream: args.eventStream,
       runControls: args.runControls,
       ...(extraEnv !== undefined ? { extraEnv } : {}),
@@ -3236,14 +3276,25 @@ export class JobManager {
    * or last saved, and where it is not an sftp or filedrop configuration.
    * After a write, the configuration is opened again from the new bytes, so a
    * later run composes from what the file now states; an open that refuses
-   * them still answers `saved`, with the refusal.
+   * them still answers `saved`, with the refusal. A save leaving an sftp file
+   * signing in `certificate` mode with no identity file, which a run in place
+   * signs with, also writes the path `identityLocation` resolves to, as
+   * {@link handBackOpenedConfiguration} does.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   * @throws {SigningIdentityLocationError} when that location does not resolve
+   *   in the secrets mount.
    */
   async saveOpenedConfigurationSettings(
     save: JobConfigurationSettingsSave,
   ): Promise<ConfigurationSettingsSaveResult> {
-    const { linkageTerms, metadata, standardization, ...settings } = save;
+    const {
+      linkageTerms,
+      metadata,
+      standardization,
+      identityLocation,
+      ...settings
+    } = save;
     const terms =
       linkageTerms === undefined
         ? undefined
@@ -3252,11 +3303,30 @@ export class JobManager {
             metadata: metadata ?? null,
             standardization: standardization ?? null,
           };
-    return this.saveOpenedConfiguration((document) =>
-      isJobChannel(document.connection.channel)
-        ? { kind: "run", settings, ...(terms !== undefined ? { terms } : {}) }
-        : { kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE },
-    );
+    return this.saveOpenedConfiguration((document) => {
+      if (!isJobChannel(document.connection.channel))
+        return { kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE };
+      const signingMode =
+        settings.signingMode === undefined
+          ? document.signing?.mode
+          : settings.signingMode;
+      return {
+        kind: "run",
+        settings,
+        ...(terms !== undefined ? { terms } : {}),
+        ...(runsInPlaceHere(document) &&
+        signingMode === "certificate" &&
+        inPlaceSigningIdentityFile(document) === undefined
+          ? {
+              identityFile: resolveSigningIdentityPath({
+                dataRoot: this.dataRoot,
+                secretsDir: this.jobSecretsDir,
+                location: identityLocation,
+              }),
+            }
+          : {}),
+      };
+    });
   }
 
   /**

@@ -163,6 +163,7 @@ import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 import {
   CONFIGURATION_SAVE_BUSY,
   CONFIGURATION_SAVE_UNAVAILABLE,
+  OPENED_SFTP_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
   configurationRewritten,
@@ -177,6 +178,7 @@ import {
   openedChannel,
   openedPartnerFingerprint,
   openedRelayTurnUrls,
+  openedSftpServer,
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
@@ -703,15 +705,17 @@ export function InviterScreen() {
     setConfigurationSave({ status: "idle" });
   }, [mountedConfiguration.status]);
 
-  // The hand-back the steps hold now, where the opened configuration is one
-  // the console saves back rather than runs, or saves before it runs it in
-  // place: what a save sends, and what a written save is compared against to
-  // say whether it still holds.
+  // The hand-back the steps hold now, where the opened configuration is a
+  // webrtc one, which the console saves before it runs it in place, or saves
+  // back where its run is withheld: what a save sends, and what a written
+  // save is compared against to say whether it still holds. An sftp one is
+  // saved through its own settings instead.
   const saveBackOffered = runWithheldReason(mountedConfiguration) !== undefined;
   const openedRunsInPlace = opensInPlace(mountedConfiguration);
+  const handsBackInPlace =
+    openedRunsInPlace && openedChannel(mountedConfiguration) === "webrtc";
   const currentHandBack = useMemo(() => {
-    if ((!saveBackOffered && !openedRunsInPlace) || editor === undefined)
-      return undefined;
+    if (!handsBackInPlace || editor === undefined) return undefined;
     const validation = reviewValidation(editor);
     if (!validation.canGenerate || validation.terms === undefined)
       return undefined;
@@ -721,7 +725,7 @@ export function InviterScreen() {
       csvDelimiter,
       receipts,
     });
-  }, [saveBackOffered, openedRunsInPlace, editor, csvDelimiter, receipts]);
+  }, [handsBackInPlace, editor, csvDelimiter, receipts]);
 
   // Write the settings these steps edit into the opened configuration's file,
   // for a channel the console does not conduct: the console keeps the file's
@@ -1136,11 +1140,13 @@ export function InviterScreen() {
     });
     await readMountedConfiguration();
   }
-  // An opened sftp or filedrop configuration runs from a copy in the job's
-  // folder, so its own Save writes the steps' own settings into the file;
-  // starting a run does not. Changed terms are written only by the
-  // edited-terms warning's action. A save waits for terms the review step can
-  // build, which the two choices narrowed to the terms are read against.
+  // An opened sftp or filedrop configuration's own Save writes the steps' own
+  // settings into the file. Starting a run of an sftp one, which runs the
+  // file in place, saves them first, terms included where they changed; a
+  // filedrop one runs from a copy in the job's folder, so starting it saves
+  // nothing, and its changed terms are written only by the edited-terms
+  // warning's action. A save waits for terms the review step can build, which
+  // the two choices narrowed to the terms are read against.
   const settingsTerms =
     editor === undefined ? undefined : reviewValidation(editor).terms;
   const stepsOwnChoices =
@@ -1213,7 +1219,7 @@ export function InviterScreen() {
       terms === undefined ? undefined : openedTermsSaved(editor, terms);
     const generation = configurationGeneration.current;
     const answer = await saveOpenedConfigurationSettings(
-      ownSettingsSave(openedOwnSettings, sent, terms),
+      ownSettingsSave(openedOwnSettings, sent, terms, receipts),
     );
     if (answer.kind === "written")
       dispatch({ type: "opened-settings-saved", settings: sent });
@@ -2071,6 +2077,43 @@ export function InviterScreen() {
         return;
       }
       if (saved.unchanged !== true) await openMountedConfiguration();
+    } else if (
+      transport === "sftp" &&
+      continuesOpenedExchange &&
+      openedRunsInPlace
+    ) {
+      // An sftp one runs its file in place too, over the server the file
+      // names, so its own settings are saved into it first the same way.
+      dispatch({ type: "mint-started" });
+      const written = await writeOwnSettings({ savesTerms: true });
+      if (written === undefined || written.save.status !== "saved") {
+        if (written === undefined)
+          dispatch({
+            type: "mint-failed",
+            alert: {
+              ...OPENED_SFTP_SETTINGS_UNREADY,
+              reopensConfiguration: true,
+            },
+          });
+        else if (written.save.status === "failed")
+          dispatch({
+            type: "mint-failed",
+            alert: {
+              title: "Your changes were not saved to alcove.yaml",
+              message:
+                sanitizeForDisplay(written.save.message) +
+                (written.save.cliMessage !== undefined
+                  ? ` ${cliMessageSentence(written.save.cliMessage)}`
+                  : ""),
+              ...(written.save.reopens === true
+                ? { reopensConfiguration: true as const }
+                : {}),
+            },
+          });
+        dispatch({ type: "mint-finished" });
+        return;
+      }
+      if (written.save.unchanged !== true) await openMountedConfiguration();
     } else if (transport === "webrtc") {
       // The endpoint names the coordination server the console run dials and
       // the relay it uses. The link opens in the web app the server was found
@@ -2735,6 +2778,7 @@ export function InviterScreen() {
                 signalingServer={signalingServer}
                 onSignalingServer={setSignalingServer}
                 openedChannel={configurationChannel}
+                openedSftpServer={openedSftpServer(mountedConfiguration)}
                 openedSignalingServer={openedSignalingServer(
                   mountedConfiguration,
                 )}
@@ -3135,7 +3179,7 @@ export function InviterScreen() {
               runsInWorkingFolder={
                 continuesOpenedExchange &&
                 openedRunsInPlace &&
-                transport === "webrtc"
+                (transport === "webrtc" || transport === "sftp")
               }
               relayCheckOffered={
                 chosenRunMode === "server-job" && transport === "webrtc"

@@ -42,6 +42,7 @@ import {
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_NO_ALLOWED_RELAYS,
+  OPENED_SFTP_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
@@ -60,6 +61,10 @@ import {
   connectionTuningCapabilitiesFor,
   connectionTuningProblems,
 } from "@console/connectionTuningModel";
+import {
+  sftpConnectionLabel,
+  splitDirectoryRetainProblem,
+} from "@console/sftpConnectionChoice";
 import { ConnectionTuningCard } from "@console/ConnectionTuningCard";
 import { EditedTermsNotice } from "@console/MountedConfigurationCard";
 import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
@@ -69,7 +74,6 @@ import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
 import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice";
 import { SignalingServerCard } from "@console/SignalingServerCard";
-import { splitDirectoryRetainProblem } from "@console/sftpConnectionChoice";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 import styles from "@styles/app.module.css";
 
@@ -101,13 +105,16 @@ import type {
   InPlaceSigningIdentityShown,
 } from "@console/mountedConfiguration";
 import type {
+  DisclosedSftpServer,
+  OpenedChannel,
+} from "@jobContract/disclosedConfiguration";
+import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
-import type { OpenedChannel } from "@jobContract/disclosedConfiguration";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
@@ -146,6 +153,7 @@ export function ReviewCreateSection({
   signalingServer,
   onSignalingServer,
   openedChannel,
+  openedSftpServer,
   openedSignalingServer,
   openedRelayTurnUrls = [],
   openedAllowedRelays,
@@ -207,9 +215,13 @@ export function ReviewCreateSection({
   /** The operator set or cleared the coordination server. */
   onSignalingServer?: (server: SignalingServerProjection | null) => void;
   /** The channel of a configuration open from the mounted folder, the only
-   * transport offered while it is open; a webrtc one runs in place. Undefined
-   * where none is open. */
+   * transport offered while it is open; a webrtc or sftp one runs in place.
+   * Undefined where none is open. */
   openedChannel?: OpenedChannel;
+  /** The SFTP server an opened sftp configuration names, shown in place of
+   * the connection card, since its run connects there whatever the console
+   * holds. */
+  openedSftpServer?: DisclosedSftpServer;
   /** The coordination server address that configuration names, shown in
    * place of the console's own server, which its run does not use. */
   openedSignalingServer?: string;
@@ -382,7 +394,8 @@ export function ReviewCreateSection({
     sftpSaveFilePreferred,
     openedChannel,
   );
-  const openedRunsInPlace = openedChannel === "webrtc";
+  const openedRunsInPlace =
+    openedChannel === "webrtc" || openedChannel === "sftp";
   const transport = editor.transport ?? available.defaultTransport;
   const disabledFor = (candidate: Transport): boolean =>
     available.options.find((option) => option.transport === candidate)
@@ -430,6 +443,12 @@ export function ReviewCreateSection({
   // whatever the console holds.
   const showsOpenedServer =
     openedRunsInPlace && transport === "webrtc" && !webrtcDisabled;
+  // A run of an opened sftp configuration connects to the server its file
+  // names, so that server is shown in place of the connection card.
+  const shownSftpServer =
+    openedChannel === "sftp" && transport === "sftp" && !sftpDisabled
+      ? openedSftpServer
+      : undefined;
   const coordinationServerHeld =
     transport !== "webrtc" || webrtcDisabled
       ? undefined
@@ -499,7 +518,10 @@ export function ReviewCreateSection({
   const splitDirectoryProblem = !fileSyncRun
     ? undefined
     : transport === "sftp"
-      ? splitDirectoryRetainProblem(sftpConnection, exchangeFiles.retainFiles)
+      ? splitDirectoryRetainProblem(
+          shownSftpServer ?? sftpConnection,
+          exchangeFiles.retainFiles,
+        )
       : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
   // A create that begins a live run cannot succeed with no network: this browser
   // listens for the partner from the mint onward, and a console server-job run
@@ -641,19 +663,49 @@ export function ReviewCreateSection({
             label={sftpLabel}
             description={sftpDescription}
           />
-          {transport === "sftp" && consoleBuild && !sftpDisabled && (
-            <SftpConnectionCard
-              connection={sftpConnection ?? null}
-              loadedForm={loadedSftpForm}
-              saveFilePreferred={sftpSaveFilePreferred}
-              retainFiles={exchangeFiles.retainFiles}
-              probeCeremony="exchange"
-              onAuthored={onAuthorConnection}
-              onCleared={onClearConnection}
-              onUseCli={onUseCliForSftp}
-              onRunHere={onRunHereForSftp}
-            />
+          {shownSftpServer !== undefined && (
+            <Stack gap="xs" mt="xs">
+              <Text size="sm">
+                Connects to{" "}
+                <span className={styles.mono}>
+                  {sanitizeForDisplay(sftpConnectionLabel(shownSftpServer))}
+                </span>
+                {shownSftpServer.username !== undefined && (
+                  <>
+                    {" "}
+                    as{" "}
+                    <span className={styles.mono}>
+                      {sanitizeForDisplay(shownSftpServer.username)}
+                    </span>
+                  </>
+                )}
+                {shownSftpServer.credentialMethod !== undefined &&
+                  (shownSftpServer.credentialMethod === "password"
+                    ? ", signing in with a password"
+                    : ", signing in with a private key")}
+                .
+              </Text>
+              <Text size="sm" c="dimmed">
+                {OPENED_SFTP_SERVER_NOTE}
+              </Text>
+            </Stack>
           )}
+          {transport === "sftp" &&
+            consoleBuild &&
+            !sftpDisabled &&
+            shownSftpServer === undefined && (
+              <SftpConnectionCard
+                connection={sftpConnection ?? null}
+                loadedForm={loadedSftpForm}
+                saveFilePreferred={sftpSaveFilePreferred}
+                retainFiles={exchangeFiles.retainFiles}
+                probeCeremony="exchange"
+                onAuthored={onAuthorConnection}
+                onCleared={onClearConnection}
+                onUseCli={onUseCliForSftp}
+                onRunHere={onRunHereForSftp}
+              />
+            )}
           {transport === "sftp" &&
             !consoleBuild &&
             makesInvitation &&
@@ -959,7 +1011,7 @@ export function ReviewCreateSection({
       {termsUpdateOffer}
       {continuesOpenedExchange && (
         <p className={styles.small}>
-          {openedRunsInPlace && transport === "webrtc"
+          {openedRunsInPlace && transport === openedChannel
             ? OPENED_EXCHANGE_RUNS_IN_PLACE
             : OPENED_EXCHANGE_CONTINUES}
         </p>

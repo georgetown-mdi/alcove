@@ -17,6 +17,7 @@ import type {
   MountedConfigurationAnswer,
 } from "@psi/jobClient/mountedConfigClient";
 import type {
+  DisclosedSftpServer,
   InPlaceSigningIdentity,
   OpenedChannel,
 } from "@jobContract/disclosedConfiguration";
@@ -47,9 +48,9 @@ import type { WebRTCEndpoint } from "@alcove/core";
  * exactly as the file did (docs/spec/EXCHANGE_FILE.md, "The record that must
  * survive"). Having no control, each one is named in the carry-through notice.
  *
- * A webrtc configuration runs in place: the run saves the steps into its file
- * and runs that file with the key file beside it, as `alcove exchange` does in
- * the working folder, relay settings included.
+ * A webrtc or sftp configuration runs in place: the run saves the steps into
+ * its file and runs that file with the key file beside it, as `alcove
+ * exchange` does in the working folder, with the connection the file names.
  */
 
 /** A conducted channel this console can be left with nothing to run over: a
@@ -74,9 +75,10 @@ export type MountedConfigurationState =
    * review step had it; `notApplied` names the settings the operator's own input file could
    * not supply and `notCovered` the settings whose own column set does not
    * reach every column that file has, both settled once the held terms reach
-   * it. `runsInPlace` is a webrtc file the console runs in place
-   * ({@link OPENED_EXCHANGE_RUNS_IN_PLACE}), `signalingServer` the
-   * coordination server address it names, `relayTurnUrls` the TURN urls
+   * it. `runsInPlace` is a webrtc or sftp file the console runs in place
+   * ({@link OPENED_EXCHANGE_RUNS_IN_PLACE}), `sftpServer` the SFTP server an
+   * sftp one names, `signalingServer` the
+   * coordination server address a webrtc one names, `relayTurnUrls` the TURN urls
    * its run relays through and `allowedRelays` its
    * `connection.allowed_relays`, which the review step shows and does not
    * edit, `relayCredentialMinted` that the run mints a credential for its own
@@ -93,12 +95,18 @@ export type MountedConfigurationState =
    * run ({@link keyFileNotice}), and `newInvitation` the operator's choice to
    * create a new invitation from the file's settings instead
    * ({@link withNewInvitation}). `partnerFingerprint` is the file's
-   * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}). */
+   * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}).
+   * `warnings`, `inlineCredentials` and `consoleOwnedCredentials` are the
+   * credential fields {@link credentialWarningNotice},
+   * {@link inlineCredentialNotice} and {@link consoleOwnedCredentialNotice}
+   * name. */
   | {
       status: "opened";
       channel: OpenedChannel;
       carriedThrough: Array<string>;
       warnings: Array<string>;
+      inlineCredentials?: Array<string>;
+      consoleOwnedCredentials?: Array<string>;
       signingPaths?: Array<string>;
       folderPaths?: Array<string>;
       converted?: true;
@@ -106,6 +114,7 @@ export type MountedConfigurationState =
       keyFileFault?: "absent" | "invalid" | "newer";
       newInvitation?: true;
       runsInPlace?: true;
+      sftpServer?: DisclosedSftpServer;
       signalingServer?: string;
       relayTurnUrls?: Array<string>;
       allowedRelays?: Array<string>;
@@ -159,8 +168,8 @@ export const OPENED_EXCHANGE_CONTINUES =
   ".alcove.key beside it. No new invitation is made: your partner runs " +
   "their side as they usually do.";
 
-/** What the review step says for a run of an opened webrtc configuration,
- * which runs the file itself. */
+/** What the review step says for a run of an opened configuration it runs in
+ * place. */
 export const OPENED_EXCHANGE_RUNS_IN_PLACE =
   "Starting the exchange first saves any change on these steps to " +
   "alcove.yaml in your working folder, with alcove config set, which keeps " +
@@ -176,6 +185,13 @@ export const OPENED_SIGNALING_SERVER_NOTE =
   "connection.allowed_relays, and connection.invitation_relay where the " +
   "file has one, else connection.turn, in alcove.yaml, then open the " +
   "configuration again.";
+
+/** What the review step says under the SFTP server of an opened sftp
+ * configuration it runs in place. */
+export const OPENED_SFTP_SERVER_NOTE =
+  "From your alcove.yaml: the run connects to this SFTP server and signs in " +
+  "with the credential the file names. To change them, edit " +
+  "connection.server in alcove.yaml, then open the configuration again.";
 
 /** What the review step says of an opened configuration run in place whose
  * `connection.allowed_relays` lists no relay. */
@@ -207,6 +223,16 @@ export function openedSignalingServer(
 ): string | undefined {
   return state.status === "opened" && state.runsInPlace === true
     ? state.signalingServer
+    : undefined;
+}
+
+/** The SFTP server an opened sftp configuration run in place names, or
+ * undefined for any other state. */
+export function openedSftpServer(
+  state: MountedConfigurationState,
+): DisclosedSftpServer | undefined {
+  return state.status === "opened" && state.runsInPlace === true
+    ? state.sftpServer
     : undefined;
 }
 
@@ -270,6 +296,16 @@ export const OPENED_SIGNALING_SERVER_UNREADABLE = {
     "The console cannot read the coordination server address in your " +
     "alcove.yaml (connection.server). Correct it in the file, then open the " +
     "configuration again.",
+};
+
+/** What Start says when a run of an opened sftp file finds no settings it can
+ * save into the file first, which the run waits for. */
+export const OPENED_SFTP_SETTINGS_UNREADY = {
+  title: "The console did not run your alcove.yaml",
+  message:
+    "The console could not save these steps' settings into your " +
+    "alcove.yaml, which it does before each run. Open the configuration " +
+    "again, then start the run.",
 };
 
 /** The label of the control that turns an opened configuration whose key
@@ -376,15 +412,15 @@ export function openedPartnerFingerprint(
 
 /** Whether a run of this exchange saves a partner fingerprint it accepts at
  * first contact in the working folder's `alcove.yaml`. It does not for a run of
- * an opened sftp or filedrop file, which the console composes into the run's
- * own folder; every other run is of the working folder's own file. */
+ * an opened filedrop file, which the console composes into the run's own
+ * folder; every other run is of the working folder's own file. */
 export function savesFirstContactFingerprint(
   state: MountedConfigurationState,
 ): boolean {
   return !(
     runsOpenedConfiguration(state) &&
     state.status === "opened" &&
-    state.channel !== "webrtc"
+    state.runsInPlace !== true
   );
 }
 
@@ -744,7 +780,7 @@ export function connectionSettingsHeldNotice(
   state: MountedConfigurationState,
 ): string | undefined {
   if (state.status !== "opened") return undefined;
-  if (state.runsInPlace === true)
+  if (state.runsInPlace === true && state.channel === "webrtc")
     return (
       "This configuration's WebRTC connection, its tuning included, is kept " +
       "exactly as your file states it, and the run uses it as it is. Edit " +
@@ -996,22 +1032,72 @@ export function carriedThroughNotice(
 }
 
 /**
- * What the operator is told about the credential fields the load could not
- * pre-fill, or undefined when there are none. The credential's value never
- * leaves the server, so the connection step asks for it again -- the exchange
- * still runs, and this is the one thing the operator has to supply.
+ * What the operator is told about the credential fields whose file sits in
+ * the working folder, or undefined when there are none. The run still uses
+ * them; the folder also holds each run's files, so the notice guides the
+ * operator toward a folder of their own.
  */
 export function credentialWarningNotice(
   fields: ReadonlyArray<string>,
 ): string | undefined {
   if (fields.length === 0) return undefined;
-  return fields.length === 1
-    ? "The console cannot fill in the credential this configuration " +
-        `states: ${nameList(fields)}. Supply it again in the connection ` +
-        "step, from your folder."
-    : "The console cannot fill in the credentials this configuration " +
-        `states: ${nameList(fields)}. Supply each again in the connection ` +
-        "step, from your folder.";
+  return (
+    (fields.length === 1
+      ? `The credential file this configuration names in ${nameList(fields)} ` +
+        "is in your working folder"
+      : `The credential files this configuration names in ${nameList(fields)} ` +
+        "are in your working folder") +
+    ", which also holds each exchange's files. The run still uses " +
+    (fields.length === 1 ? "it" : "them") +
+    ". To keep a credential apart from them, move it to a folder of its own, " +
+    "mount that folder read-only as the console's secrets folder, and name " +
+    "the file there in alcove.yaml."
+  );
+}
+
+/**
+ * What the operator is told about the credentials an opened alcove.yaml
+ * states inline, or undefined when there are none: the file is in the working
+ * folder, as {@link credentialWarningNotice} says of a credential file there.
+ */
+export function inlineCredentialNotice(
+  fields: ReadonlyArray<string>,
+): string | undefined {
+  if (fields.length === 0) return undefined;
+  return (
+    `This configuration writes ${fields.length === 1 ? "a credential" : "credentials"} ` +
+    `in ${nameList(fields)}, and alcove.yaml is in your working folder, ` +
+    "which also holds each exchange's files. The run still uses " +
+    (fields.length === 1 ? "it" : "them") +
+    ". To keep a credential apart from them, put it in a file in a folder of " +
+    "its own, mount that folder read-only as the console's secrets folder, " +
+    "and name the file there in alcove.yaml."
+  );
+}
+
+/** The step that fixes an opened alcove.yaml whose SFTP credential names one
+ * of the console's own files, which ends the load's warning. */
+export const OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP =
+  "In alcove.yaml, name the file that holds your own SFTP credential " +
+  "instead.";
+
+/**
+ * What the operator is told about the credential fields of an opened
+ * alcove.yaml naming a file the console wrote, or undefined when there
+ * are none. The run still uses the file, as
+ * {@link credentialWarningNotice} says of a credential file in the working
+ * folder, so the notice warns and names the step that fixes the file.
+ */
+export function consoleOwnedCredentialNotice(
+  fields: ReadonlyArray<string>,
+): string | undefined {
+  if (fields.length === 0) return undefined;
+  return (
+    `In ${nameList(fields)}, this configuration names a file the console ` +
+    "wrote, such as your signing identity or the exchange's key file. The " +
+    "run sends that file's contents to the SFTP server as your credential. " +
+    OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP
+  );
 }
 
 /**
@@ -1077,9 +1163,9 @@ export function mountedConfigurationOfferable(
 
 /** What an opened configuration puts beside the control, in two groups. */
 export interface MountedConfigurationNotices {
-  /** What stops the run until the operator acts: a channel this console has
-   * nothing to run over, a credential to supply, and the relay enrollment
-   * step. */
+  /** What the operator acts on: a channel this console has nothing to run
+   * over, a credential naming a file the console wrote, one kept in the
+   * working folder or written in alcove.yaml, and the relay enrollment step. */
   warnings: Array<string>;
   /** What the steps below keep or hold back from the file: settings with no
    * control, settings the input cannot supply, and columns the file omits. */
@@ -1101,7 +1187,9 @@ export function mountedConfigurationNotices(
       state.transportUnavailable === undefined
         ? undefined
         : TRANSPORT_UNAVAILABLE_NOTICE[state.transportUnavailable],
+      consoleOwnedCredentialNotice(state.consoleOwnedCredentials ?? []),
       credentialWarningNotice(state.warnings),
+      inlineCredentialNotice(state.inlineCredentials ?? []),
       state.relayEnrollment === true
         ? RELAY_ENROLLMENT_NOTICE
         : state.relayCredentialMinted === true
@@ -1178,6 +1266,14 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             ]),
           ].sort(),
           warnings: answer.warnings,
+          ...(answer.inlineCredentials !== undefined &&
+          answer.inlineCredentials.length > 0
+            ? { inlineCredentials: answer.inlineCredentials }
+            : {}),
+          ...(answer.consoleOwnedCredentials !== undefined &&
+          answer.consoleOwnedCredentials.length > 0
+            ? { consoleOwnedCredentials: answer.consoleOwnedCredentials }
+            : {}),
           ...(answer.signingPathSettings !== undefined &&
           answer.signingPathSettings.length > 0
             ? { signingPaths: answer.signingPathSettings }
@@ -1193,6 +1289,9 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             ? { keyFileFault: answer.keyFileFault }
             : {}),
           ...(inPlace ? { runsInPlace: true as const } : {}),
+          ...(inPlace && answer.document.server !== undefined
+            ? { sftpServer: answer.document.server }
+            : {}),
           ...(inPlace && answer.document.signalingServer !== undefined
             ? { signalingServer: answer.document.signalingServer }
             : {}),

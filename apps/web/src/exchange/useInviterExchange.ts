@@ -634,16 +634,16 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "working folder. Start over, create a fresh invitation, and send your " +
       "partner the new one.",
   }),
-  // A WebRTC run of the opened configuration whose file is no longer one the
-  // console runs in place: the file has to be fixed and opened again.
+  // A WebRTC or SFTP run of the opened configuration whose file is no longer
+  // one the console runs in place: the file has to be fixed and opened again.
   [OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL]: () => ({
     category: "config",
     title: "The console did not run your alcove.yaml",
     message:
-      "The alcove.yaml in your working folder is no longer a WebRTC " +
-      "configuration the console can run: it is gone, cannot be read, or " +
-      "runs over another channel. Start over: the console opens the " +
-      "configuration again and shows what it holds.",
+      "The alcove.yaml in your working folder is no longer one the console " +
+      "can run in place: it is gone, cannot be read, or runs over another " +
+      "channel. Start over: the console opens the configuration again and " +
+      "shows what it holds.",
   }),
   // A run of the opened configuration over another channel than the file's:
   // the channel chosen on the review step is what has to change.

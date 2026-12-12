@@ -1928,23 +1928,23 @@ The cells:
 | `linkage_terms.payload.send` (`description`) | carried | carried with a notice | carried with a notice |
 | `linkage_terms.payload.receive` | authored (recorded on accept, on save, or on the first run) | carried with a notice (left out once you choose not to receive the results) | carried with a notice |
 | **[Connection](#connection)** | | | |
-| `connection.channel` | authored | authored (`sftp`, `filedrop`); `webrtc` runs the file in place | carried (`webrtc`, and `sftp` imported with its key file); `filedrop`, and `sftp` imported alone, open but are refused at run |
+| `connection.channel` | authored | authored (`filedrop`); `sftp` and `webrtc` run the file in place | carried (`webrtc`, and `sftp` imported with its key file); `filedrop`, and `sftp` imported alone, open but are refused at run |
 | `connection.path` (filedrop) | authored | carried with a notice (the run uses the mounted folder; converting replaces it) | not applicable |
 | `connection.inbound_path`, `connection.outbound_path` (filedrop) | authored | carried with a notice (the run uses the mounted folders; converting replaces them) | not applicable |
-| `connection.server.host` (sftp) | authored | authored | carried |
-| `connection.server.port` (sftp) | authored | authored | carried |
-| `connection.server.path` (sftp) | authored | authored | carried |
-| `connection.server.inbound_path` (sftp) | authored | authored | carried (refused with the key file) |
-| `connection.server.outbound_path` (sftp) | authored | authored | carried (refused with the key file) |
-| `connection.server.username` (sftp) | authored | authored | carried |
-| `connection.server.password` | authored | authored (entered again; a warning names it; the recurring-run hand-off states a file reference as read until you convert the configuration) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
-| `connection.server.private_key` | authored | authored (entered again; a warning names it; the recurring-run hand-off states a file reference as read until you convert the configuration) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
-| `connection.server.private_key_passphrase` | authored | authored (entered again; a warning names it; the recurring-run hand-off states a file reference as read until you convert the configuration) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
-| `connection.server.keyboard_interactive` | authored | authored | carried |
-| `connection.server.host_key_fingerprint` | authored | authored (a rotation list is entered separated by commas; a quick exchange takes one value) | carried |
+| `connection.server.host` (sftp) | authored | carried (shown on the review step) | carried |
+| `connection.server.port` (sftp) | authored | carried (shown on the review step) | carried |
+| `connection.server.path` (sftp) | authored | carried (shown on the review step) | carried |
+| `connection.server.inbound_path` (sftp) | authored | carried (shown on the review step) | carried (refused with the key file) |
+| `connection.server.outbound_path` (sftp) | authored | carried (shown on the review step) | carried (refused with the key file) |
+| `connection.server.username` (sftp) | authored | carried (shown on the review step) | carried |
+| `connection.server.password` | authored | carried (the run signs in with it; a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
+| `connection.server.private_key` | authored | carried (the run signs in with it; a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
+| `connection.server.private_key_passphrase` | authored | carried (the run signs in with it; a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
+| `connection.server.keyboard_interactive` | authored | carried | carried |
+| `connection.server.host_key_fingerprint` | authored | carried | carried |
 | `connection.server.certificate` | refused | refused | refused |
 | `connection.server.known_hosts` | refused | refused | refused |
-| `connection.server.provision` (sftp) | carried | refused | carried |
+| `connection.server.provision` (sftp) | carried | carried (refused while the server has no `host` yet) | carried |
 | `connection.server.provision` (webrtc) | carried | carried (refused while the server has no `host` yet) | refused |
 | `connection.server.host`, `port`, `path` (webrtc) | authored | carried (shown on the review step) | carried |
 | `connection.server.secure` (webrtc) | authored | carried (shown on the review step as the address's scheme) | refused |
@@ -1969,7 +1969,7 @@ The cells:
 | `connection.options.unexpected_files` | authored (`alcove config set`) | authored | not applicable |
 | `connection.options.connection_per_poll` | authored | authored | not applicable |
 | `connection.options.write_without_renaming` | authored | authored | not applicable |
-| `connection.provider_options` (sftp) | carried | refused | not applicable |
+| `connection.provider_options` (sftp) | carried | carried | not applicable |
 | `connection.provider_options` (webrtc) | not applicable | not applicable | refused |
 | **[Authentication](#authentication)** | | | |
 | `authentication.shared_secret` | not applicable | refused | refused |
@@ -1977,7 +1977,7 @@ The cells:
 | `authentication.token_max_age_days` | authored (`alcove config set`) | authored | authored |
 | **[Signing](#signing)** | | | |
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
-| `signing.identity_file` | authored (`alcove config set`, only where the file names none) | carried with a notice (a signed run waits for converting, which replaces it with a location you pick in the console) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
+| `signing.identity_file` | authored (`alcove config set`, only where the file names none) | carried with a notice (a shared-folder file's signed run waits for converting, which replaces it with a location you pick in the console; an `sftp` or `webrtc` file's signed run starts only where it names the console's own identity) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
 | `signing.partner_fingerprint` | authored (pinned on first contact) | authored (recorded on accept, or pinned on first contact by any run but one of an opened SFTP or shared-folder file; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) |
 | **Other top-level settings** | | | |
 | `key_store` | carried | carried with a notice | refused |
@@ -1996,7 +1996,7 @@ The cells:
 A refused cell has one of these reasons:
 
 - **The web application stores no credential and connects with this browser's own settings**, so a connection setting outside the locator the invitation named is refused on import; which settings and why: [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#the-connection-block-credential-free-by-composition).
-- **The console writes the sftp connection block whole from its own controls**, so a setting inside that block with no control cannot be written back and the file is refused rather than the setting dropped; which settings: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#what-it-refuses).
+- **The console runs an opened `sftp` or `webrtc` file in place**, so its connection block runs as the file states it. It writes a shared-folder run's blocks from its own controls, so a setting inside such a block with no control cannot be written back and the file is refused rather than the setting dropped; which settings: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#what-it-refuses).
 - **It belongs in the key file.** `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration.
 
 ---

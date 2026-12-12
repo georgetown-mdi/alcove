@@ -135,15 +135,20 @@ const CONSOLE_TRANSPORT_ORDER: ReadonlyArray<Transport> = [
  * SFTP through the operator's own command-line tool instead.
  * `openedChannel` is the channel of a configuration open from the working
  * folder: job create refuses a run of it over any other channel, so every
- * other card is disabled and the default is that channel's card.
+ * other card is disabled and the default is that channel's card. An opened
+ * sftp configuration runs over the server its file names, so its card needs
+ * no connection authored here, and on a console it runs here whatever
+ * `sftpSaveFilePreferred` holds: that choice is about an authored connection.
  */
 export function availableTransports(
   consoleBuild: boolean,
   sftpConfigured: boolean,
   rendezvousConfigured: boolean,
-  sftpSaveFilePreferred = false,
+  sftpSaveFilePreferredChoice = false,
   openedChannel?: OpenedChannel,
 ): AvailableTransports {
+  const sftpSaveFilePreferred =
+    sftpSaveFilePreferredChoice && !(consoleBuild && openedChannel === "sftp");
   const profile: DeploymentProfile = consoleBuild ? "console" : "hosted";
   const order = consoleBuild ? CONSOLE_TRANSPORT_ORDER : HOSTED_TRANSPORT_ORDER;
   const options = order.map((transport): TransportOption => {
@@ -162,7 +167,8 @@ export function availableTransports(
       transport === "sftp" &&
       consoleBuild &&
       !sftpConfigured &&
-      !sftpSaveFilePreferred;
+      !sftpSaveFilePreferred &&
+      openedChannel !== "sftp";
     return { transport, disabled, runMode, authoringRequired };
   });
   const defaultTransport: Transport = !consoleBuild
@@ -391,14 +397,16 @@ export function transportChooserCopy(
         ? "Over SFTP, in this browser"
         : "Over SFTP, run by the Alcove command-line tool",
     sftpDescription:
-      openedChannelDisables("sftp") ??
-      (sftpRunsInBrowser
-        ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. Your partner accepts with the command-line tool. Keep this tab open until the exchange finishes."
-        : sftpRunsHere
-          ? sftpAuthoringRequired
-            ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
-            : "Runs the exchange here through the SFTP connection set up on this machine. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
-          : "Saves an exchange file that runs the command-line tool over your SFTP server. Your partner accepts with the same invitation."),
+      consoleBuild && openedChannel === "sftp" && sftpRunsHere
+        ? "Runs the alcove.yaml you opened here, connecting to the SFTP server it names, shown below. Your file is read on this console, not uploaded from your browser."
+        : (openedChannelDisables("sftp") ??
+          (sftpRunsInBrowser
+            ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. Your partner accepts with the command-line tool. Keep this tab open until the exchange finishes."
+            : sftpRunsHere
+              ? sftpAuthoringRequired
+                ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
+                : "Runs the exchange here through the SFTP connection set up on this machine. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
+              : "Saves an exchange file that runs the command-line tool over your SFTP server. Your partner accepts with the same invitation.")),
     webrtcLabel: "Over WebRTC, run here",
     webrtcDescription:
       openedChannel === "webrtc"

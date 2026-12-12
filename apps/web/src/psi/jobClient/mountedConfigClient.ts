@@ -40,6 +40,11 @@ export type MountedConfigurationAnswer =
       document: DisclosedExchangeDocument;
       carriedThrough: Array<string>;
       warnings: Array<string>;
+      /** The credential fields the file states inline. */
+      inlineCredentials?: Array<string>;
+      /** The credential fields naming one of the console's own files, which
+       * the run sends as written. */
+      consoleOwnedCredentials?: Array<string>;
       signingPathSettings?: Array<string>;
       folderPathSettings?: Array<string>;
       relayRegistrarNamed?: true;
@@ -168,6 +173,14 @@ export async function fetchMountedConfiguration(
     const document = documentOf(body.document);
     const carriedThrough = namesOf(body.carriedThrough);
     const warnings = namesOf(body.warnings);
+    const inlineCredentials =
+      body.inlineCredentials === undefined
+        ? undefined
+        : namesOf(body.inlineCredentials);
+    const consoleOwnedCredentials =
+      body.consoleOwnedCredentials === undefined
+        ? undefined
+        : namesOf(body.consoleOwnedCredentials);
     const signingPathSettings = namesOf(body.signingPathSettings);
     const folderPathSettings = namesOf(body.folderPathSettings);
     const { relayRegistrarNamed, keyFileFault } = body;
@@ -180,6 +193,8 @@ export async function fetchMountedConfiguration(
       document === null ||
       carriedThrough === null ||
       warnings === null ||
+      inlineCredentials === null ||
+      consoleOwnedCredentials === null ||
       signingPathSettings === null ||
       folderPathSettings === null ||
       (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
@@ -194,6 +209,10 @@ export async function fetchMountedConfiguration(
       document,
       carriedThrough,
       warnings,
+      ...(inlineCredentials !== undefined ? { inlineCredentials } : {}),
+      ...(consoleOwnedCredentials !== undefined
+        ? { consoleOwnedCredentials }
+        : {}),
       signingPathSettings,
       folderPathSettings,
       ...(relayRegistrarNamed === true

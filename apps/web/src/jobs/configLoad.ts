@@ -24,18 +24,18 @@
  * - a setting inside a block the composition writes, which the export could not
  *   write back unchanged ({@link assertHeldSettingsSurvive}).
  *
- * A webrtc configuration is not composed into a job folder: the browser edits
- * its settings, `alcove config set` writes the edits into the file
- * ({@link ./settingsChild}), and a run here runs that file in place. Its
- * `connection` is not measured, since no run here composes or replaces it,
- * and only its coordination server's address, the TURN urls its run
+ * A webrtc or sftp configuration is not composed into a job folder: the
+ * browser edits its settings, `alcove config set` writes the edits into the
+ * file ({@link ./settingsChild}), and a run here runs that file in place. Its
+ * `connection` is not measured, since no run here composes or replaces it. Of
+ * a webrtc one, only its coordination server's address, the TURN urls its run
  * relays through ({@link relayTurnUrls}) and its allowed relays are
- * disclosed.
+ * disclosed; of an sftp one, the server fields {@link disclosedServer} names.
  *
- * A `@path` credential reference is a WARNING and not a refusal: the operator
- * owns this mount and the reference is their own choice, so the load proceeds
- * and the response names the field whose credential the console cannot pre-fill
- * ({@link credentialFieldsNotAdopted}).
+ * A credential file inside the working folder, or a credential written inline,
+ * is a WARNING and not a refusal: the operator owns this mount and the choice
+ * is their own, so the load proceeds and the response names the field
+ * ({@link credentialFieldFindings}).
  *
  * Nothing the console cannot edit is dropped. {@link carriedThroughFields}
  * measures which of the document's settings a run composed here does not write,
@@ -44,6 +44,9 @@
  * surface holds without an editor -- the settings the export writes back from
  * the document it opened, the last refusal above holding the list to those.
  */
+
+import fs from "node:fs";
+import path from "node:path";
 
 import {
   SensitiveYamlParseError,
@@ -65,9 +68,11 @@ import {
 import {
   CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
+  credentialFileReference,
 } from "@jobContract/connectionPathFields";
 import {
   JOB_FILE_NAMES,
+  composesOpenedConfiguration,
   isJobChannel,
   runsInPlace,
 } from "@jobContract/intentSchemas";
@@ -76,7 +81,15 @@ import { mountedKeyFileFault } from "./mountedKeyFile";
 import { readBoundedMountedFile } from "./boundedMountedFile";
 
 import { composeConfigDocument, composeSftpConfigSpec } from "./intentConfig";
-import { consoleSigningIdentityLocation } from "./signingIdentity";
+import {
+  consoleOwnedCredentialField,
+  credentialReferencePath,
+} from "./consoleOwnedFiles";
+import {
+  consoleSigningIdentityLocation,
+  signingIdentityPath,
+} from "./signingIdentity";
+import { isPathWithin } from "./pathContainment";
 import { resolveWorkdirFile } from "./workdir";
 
 import type {
@@ -93,6 +106,7 @@ import type {
   OpenedChannel,
 } from "@jobContract/disclosedConfiguration";
 import type { ExchangeSpec, FileSyncOptions } from "@alcove/core";
+import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 import type { MountedKeyFileFault } from "./mountedKeyFile";
 
@@ -133,9 +147,7 @@ const OVER_LARGE_CONFIGURATION_MESSAGE =
   "under, then open it again.";
 
 /** The channels the console opens a configuration on: an allowlist, so a channel
- * a later schema version adds is refused until it is named here. Only the job
- * channels ({@link isJobChannel}) are conducted; a configuration on another is
- * opened for editing with its run withheld. */
+ * a later schema version adds is refused until it is named here. */
 const OPENED_CHANNELS: ReadonlySet<string> = new Set<OpenedChannel>([
   "sftp",
   "filedrop",
@@ -150,7 +162,15 @@ export interface LoadedConfigurationResponse {
   present: boolean;
   document?: DisclosedExchangeDocument;
   carriedThrough: Array<string>;
+  /** The credential fields naming a file inside the working folder
+   * ({@link CredentialFieldFindings}). */
   warnings: Array<string>;
+  /** The credential fields whose value the file states inline. Absent where
+   * there are none. */
+  inlineCredentials?: Array<string>;
+  /** The credential fields naming one of the console's own files, which the
+   * run sends as written. Absent where there are none. */
+  consoleOwnedCredentials?: Array<string>;
   /** The signing paths the file states, as it spells them
    * ({@link signingPathSettings}). Absent where no file was opened. */
   signingPathSettings?: Array<string>;
@@ -159,7 +179,7 @@ export interface LoadedConfigurationResponse {
   folderPathSettings?: Array<string>;
   /** The block's own settings are not sent ({@link namesRelayRegistrar}). */
   relayRegistrarNamed?: true;
-  /** The identity file a webrtc configuration run in place signs with, as the
+  /** The identity file a configuration run in place signs with, as the
    * file spells it ({@link inPlaceSigningIdentityFile}). Absent where the file
    * names none, and for any other configuration. */
   inPlaceSigningIdentity?: InPlaceSigningIdentity;
@@ -255,10 +275,8 @@ function sftpProbeSpec(server: Partial<JobSftpServerEntry>): ExchangeSpec {
  * authored entry can hold: a password or a private key with its passphrase,
  * and a single remote directory or the inbound/outbound pair.
  * `keyboard_interactive` rides the password shape, the only one core's schema
- * admits it beside. A credential the operator authors again is composed rather
- * than held, so measuring one shape alone would report the other's fields as
- * settings this surface keeps unchanged while
- * {@link credentialFieldsNotAdopted} warns it cannot pre-fill them.
+ * admits it beside. An invitation's mint composes either shape, so both are
+ * settings a composition here writes.
  */
 function sftpProbeSpecs(): Array<ExchangeSpec> {
   return [
@@ -389,25 +407,25 @@ export const COMPOSED_BLOCKS: ReadonlySet<string> = new Set(
 );
 
 /**
- * The document's settings no composition here writes, credential fields
- * excepted: the hand-off replaces each of those with a placeholder, and the
- * response names them in its warnings ({@link credentialFieldsNotAdopted})
- * rather than as settings it keeps. A `connection` on a channel the console
- * does not conduct is left out whole: no run here composes one over it. On
- * that channel {@link RUN_COMPOSED_HAND_BACK_HELD_BLOCK} is held rather than
- * composed, since only a run composes it.
+ * The document's settings no composition here writes. A `connection` the
+ * console does not compose a run over is left out whole: a file run in place
+ * keeps its own, as does one on a channel the console does not conduct. On a
+ * channel whose own settings the save does not write ({@link isJobChannel}),
+ * {@link RUN_COMPOSED_HAND_BACK_HELD_BLOCK} is held rather than composed, since
+ * only a run composes it.
  */
 function unadoptedFields(document: ExchangeSpec): Array<string> {
-  const credentials = new Set(credentialFieldsNotAdopted(document));
-  const conducted = isJobChannel(document.connection.channel);
+  const { channel } = document.connection;
+  const composedConnection = composesOpenedConfiguration(channel);
+  const ownSettingsSaved = isJobChannel(channel);
   return documentKeyPaths(document)
     .filter((field) => {
       const block = field.split(".")[0];
-      if (!conducted && block === "connection") return false;
+      if (!composedConnection && block === "connection") return false;
       const composed =
         COMPOSED_FIELD_PATHS.has(field) &&
-        (conducted || block !== RUN_COMPOSED_HAND_BACK_HELD_BLOCK);
-      return !composed && !credentials.has(field);
+        (ownSettingsSaved || block !== RUN_COMPOSED_HAND_BACK_HELD_BLOCK);
+      return !composed;
     })
     .sort();
 }
@@ -444,14 +462,7 @@ export function carriedThroughFields(document: ExchangeSpec): Array<string> {
 function assertHeldSettingsSurvive(document: ExchangeSpec): void {
   const lost = unadoptedFields(document).filter(insideComposedBlock);
   if (lost.length === 0) return;
-  throw heldSettingsLostRefusal(lost);
-}
-
-/** The refusal of {@link assertHeldSettingsSurvive}, naming the settings. */
-function heldSettingsLostRefusal(
-  lost: ReadonlyArray<string>,
-): ConfigurationLoadRefusedError {
-  return new ConfigurationLoadRefusedError(
+  throw new ConfigurationLoadRefusedError(
     "This configuration states " +
       (lost.length === 1 ? "a setting" : "settings") +
       " the console has no control for and cannot write back, because a run " +
@@ -518,28 +529,6 @@ function parsedYaml(source: string): unknown {
   }
 }
 
-/** A server's `provision` block, as the file spells it. */
-const SERVER_PROVISION_FIELD = "connection.server.provision";
-
-/**
- * Whether the document is on a channel whose load refuses a stated
- * {@link SERVER_PROVISION_FIELD} ({@link assertHeldSettingsSurvive}). A
- * create-mode server with no host states one, so it gets that refusal rather
- * than an `alcove invite` step that ends at the same refusal.
- */
-function heldProvisionIsLost(raw: unknown): boolean {
-  if (typeof raw !== "object" || raw === null) return false;
-  const connection: unknown = (raw as { connection?: unknown }).connection;
-  if (typeof connection !== "object" || connection === null) return false;
-  const channel: unknown = (connection as { channel?: unknown }).channel;
-  return (
-    typeof channel === "string" &&
-    isJobChannel(channel) &&
-    insideComposedBlock(SERVER_PROVISION_FIELD) &&
-    !COMPOSED_FIELD_PATHS.has(SERVER_PROVISION_FIELD)
-  );
-}
-
 /** The document the shared exchange-file schema reads out of the mounted file,
  * refused in the console's own words: the operator edits this file by hand, so
  * a setting it rejects is a line they can fix. The non-throwing parse is what
@@ -551,8 +540,6 @@ function parsedDocument(raw: unknown): ExchangeSpec {
   if (parsed.success) return parsed.data;
   const fields = refusedDocumentFields(parsed.error, raw);
   const awaitingServerAddress = refusesUnallocatedServerHost(parsed.error);
-  if (awaitingServerAddress && heldProvisionIsLost(raw))
-    throw heldSettingsLostRefusal([SERVER_PROVISION_FIELD]);
   const unallocatedServerHostRemedy =
     "The alcove.yaml in your working folder creates its server when you run " +
     "alcove invite, which writes the server address into the file. Run " +
@@ -612,29 +599,88 @@ function assertNoStatedSecret(document: ExchangeSpec): void {
 }
 
 /**
- * The credential fields the load reads and cannot pre-fill, named as the file
- * spells them and sorted. Names only -- a credential's value is the whole reason
- * this list exists.
- *
- * A warning rather than a refusal: the operator owns this mount and the
- * reference is their own choice, so the load proceeds and the connection form
- * opens with the credential empty for them to pick or type again. A `@path`
- * reference and a literal value draw the same warning, since neither leaves the
- * server.
+ * What the load says of an sftp document's credential fields, each list named
+ * as the file spells the fields and sorted. Names only, never a path or value.
  */
-export function credentialFieldsNotAdopted(
-  document: ExchangeSpec,
-): Array<string> {
-  const { connection } = document;
-  if (connection.channel !== "sftp") return [];
-  const server = connection.server;
-  return CREDENTIAL_FILE_FIELDS.filter((field) => server[field] !== undefined)
-    .map((field) => CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath)
-    .sort();
+export interface CredentialFieldFindings {
+  /** A `@path` naming a file inside the working folder, where the console
+   * writes each run's files. */
+  inWorkingFolder: Array<string>;
+  /** A value written in the file itself, which is in that same folder. */
+  inline: Array<string>;
+  /** A `@path` naming one of the console's own files
+   * ({@link consoleOwnedCredentialField}), whose contents the run sends as
+   * the credential. */
+  consoleOwned: Array<string>;
 }
 
 /**
- * The signing path a document on a conducted channel states, as the file
+ * The credential fields of an sftp document the load warns of
+ * ({@link CredentialFieldFindings}). A `@path` is read as a run in place reads
+ * it, from the working folder `dataRoot`, so a relative one names a file
+ * there; it is compared lexically and through its links where it resolves.
+ *
+ * Each is a warning rather than a refusal: the credential line is the
+ * operator's own, and the run uses it as written. One of the console's own
+ * files is named apart so the browser can say what the run sends.
+ */
+export function credentialFieldFindings(
+  document: ExchangeSpec,
+  dataRoot: string,
+  secretsDir?: string,
+): CredentialFieldFindings {
+  const findings: CredentialFieldFindings = {
+    inWorkingFolder: [],
+    inline: [],
+    consoleOwned: [],
+  };
+  const { connection } = document;
+  if (connection.channel !== "sftp") return findings;
+  const server = connection.server;
+  const root = path.resolve(dataRoot);
+  const inside = (candidate: string): boolean => {
+    if (isPathWithin(root, candidate, "at-or-under")) return true;
+    try {
+      return isPathWithin(
+        fs.realpathSync(root),
+        fs.realpathSync(candidate),
+        "at-or-under",
+      );
+    } catch {
+      return false;
+    }
+  };
+  for (const field of CREDENTIAL_FILE_FIELDS) {
+    const value = server[field];
+    if (value === undefined) continue;
+    const name = CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath;
+    if (credentialFileReference(value) === undefined) {
+      findings.inline.push(name);
+      continue;
+    }
+    if (
+      consoleOwnedCredentialField(
+        { [field]: value },
+        root,
+        { folder: root, secrets: secretsDir },
+        [signingIdentityPath(root)],
+      ) !== undefined
+    ) {
+      findings.consoleOwned.push(name);
+      continue;
+    }
+    const filePath = credentialReferencePath(value, root);
+    if (filePath !== undefined && inside(filePath))
+      findings.inWorkingFolder.push(name);
+  }
+  findings.inWorkingFolder.sort();
+  findings.inline.sort();
+  findings.consoleOwned.sort();
+  return findings;
+}
+
+/**
+ * The signing path a document composed into a job folder states, as the file
  * spells it: the setting a conversion replaces with the console's own
  * identity file. A run of the document unconverted is withheld while it signs,
  * since the console signs only with its own identity; the hand-off states it
@@ -642,7 +688,10 @@ export function credentialFieldsNotAdopted(
  */
 export function signingPathSettings(document: ExchangeSpec): Array<string> {
   const { signing } = document;
-  if (signing === undefined || !isJobChannel(document.connection.channel))
+  if (
+    signing === undefined ||
+    !composesOpenedConfiguration(document.connection.channel)
+  )
     return [];
   return signing.identityFile !== undefined ? ["signing.identity_file"] : [];
 }
@@ -884,9 +933,9 @@ function openedConfiguration(source: string): ExchangeSpec {
 }
 
 /**
- * The same read as a response body: the settings the authoring forms edit, the
- * ones the console holds without an editor, and the credential fields it cannot
- * pre-fill.
+ * The same read as a response body: the settings the authoring forms edit and
+ * the ones the console holds without an editor. No credential warning: that
+ * reads the working folder ({@link openMountedConfiguration}).
  *
  * @throws {ConfigurationLoadRefusedError} when the file is not a configuration
  *   the console can open.
@@ -904,7 +953,7 @@ function responseFor(document: ExchangeSpec): LoadedConfigurationResponse {
     present: true,
     document: disclosedDocument(document),
     carriedThrough: carriedThroughFields(document),
-    warnings: credentialFieldsNotAdopted(document),
+    warnings: [],
     signingPathSettings: signingPathSettings(document),
     folderPathSettings: folderPathSettings(document),
     ...(namesRelayRegistrar(document)
@@ -935,9 +984,10 @@ export interface OpenedMountedConfiguration {
  * something in the folder to fix rather than being pointed at authoring a
  * configuration that already exists.
  *
- * A webrtc configuration run in place states the identity file it signs with,
+ * A configuration run in place states the identity file it signs with,
  * placed among the console's own identity locations under `dataRoot` and
- * `secretsDir` ({@link consoleSigningIdentityLocation}).
+ * `secretsDir` ({@link consoleSigningIdentityLocation}), and its credential
+ * fields are named as {@link credentialFieldFindings} finds them.
  *
  * @throws {ConfigurationLoadRefusedError} when the file is not a configuration
  *   the console can open.
@@ -973,9 +1023,17 @@ export function openMountedConfiguration(
     identityFile === undefined
       ? undefined
       : consoleSigningIdentityLocation(identityFile, { dataRoot, secretsDir });
+  const credentials = credentialFieldFindings(document, dataRoot, secretsDir);
   return {
     response: {
       ...responseFor(document),
+      warnings: credentials.inWorkingFolder,
+      ...(credentials.inline.length > 0
+        ? { inlineCredentials: credentials.inline }
+        : {}),
+      ...(credentials.consoleOwned.length > 0
+        ? { consoleOwnedCredentials: credentials.consoleOwned }
+        : {}),
       ...(keyFileFault !== undefined ? { keyFileFault } : {}),
       ...(identityFile !== undefined
         ? {
@@ -1074,9 +1132,9 @@ type MountedWebrtcConnection = Extract<
   { channel: "webrtc" }
 >;
 
-/** Whether the console runs `document` in place: a webrtc document. */
+/** Whether the console runs `document` in place ({@link runsInPlace}). */
 export function runsInPlaceHere(document: ExchangeSpec): boolean {
-  return document.connection.channel === "webrtc";
+  return runsInPlace(document.connection.channel);
 }
 
 /**
@@ -1094,17 +1152,23 @@ export function inPlaceSigningIdentityFile(
 }
 
 /**
- * The mounted configuration a run here runs in place, read as it is now: the
- * bytes of a webrtc document, and the `signing.identity_file` it names where
- * it signs in `certificate` mode, as the file spells it, and whether it names
- * a `key_store`. Undefined for any other mount -- no file, one the console
- * cannot open, or another channel.
+ * The mounted configuration a run here runs in place over `channel`, read as
+ * it is now: the bytes of the document, and the `signing.identity_file` it
+ * names where it signs in `certificate` mode, as the file spells it,
+ * whether it names a `key_store`, and the credential fields its sftp server
+ * states, from the bytes the CLI child reads, a link followed. Undefined for
+ * any other mount -- no file, one the console cannot open, or another
+ * channel.
  */
-export function mountedInPlaceConfiguration(dataRoot: string):
+export function mountedInPlaceConfiguration(
+  dataRoot: string,
+  channel: "webrtc" | "sftp",
+):
   | {
       source: string;
       certificateIdentityFile?: string;
       namesKeyStore: boolean;
+      serverCredentials: Partial<Record<CredentialFileField, string>>;
     }
   | undefined {
   let source: string | null;
@@ -1117,12 +1181,33 @@ export function mountedInPlaceConfiguration(dataRoot: string):
     if (error instanceof ConfigurationLoadRefusedError) return undefined;
     throw error;
   }
-  if (!runsInPlaceHere(document)) return undefined;
+  if (document.connection.channel !== channel) return undefined;
   const { signing } = document;
   const namesKeyStore = document.keyStore !== undefined;
+  const serverCredentials = documentServerCredentials(document);
   return signing?.mode === "certificate" && signing.identityFile !== undefined
-    ? { source, certificateIdentityFile: signing.identityFile, namesKeyStore }
-    : { source, namesKeyStore };
+    ? {
+        source,
+        certificateIdentityFile: signing.identityFile,
+        namesKeyStore,
+        serverCredentials,
+      }
+    : { source, namesKeyStore, serverCredentials };
+}
+
+/** The credential fields an sftp document's server block states; empty for
+ * any other channel. */
+function documentServerCredentials(
+  document: ExchangeSpec,
+): Partial<Record<CredentialFileField, string>> {
+  const { connection } = document;
+  const credentials: Partial<Record<CredentialFileField, string>> = {};
+  if (connection.channel !== "sftp") return credentials;
+  for (const field of CREDENTIAL_FILE_FIELDS) {
+    const value = connection.server[field];
+    if (value !== undefined) credentials[field] = value;
+  }
+  return credentials;
 }
 
 /**

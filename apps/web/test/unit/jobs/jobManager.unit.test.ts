@@ -3176,6 +3176,8 @@ describe("the key file beside the opened configuration", () => {
     },
   );
 
+  // An sftp run of an opened file runs that file in place, which only an sftp
+  // configuration permits.
   test("an sftp run of an opened filedrop configuration is refused before anything is written", async () => {
     const root = mountWith(
       JSON.stringify({ sharedSecret: MOUNTED_SHARED_SECRET }),
@@ -3186,7 +3188,7 @@ describe("the key file beside the opened configuration", () => {
     const { sharedSecret: _omitted, ...intent } = validSftpIntent();
     await expect(
       manager.createJob({ ...intent, mountedConfigurationOpened: true }),
-    ).rejects.toThrow(OpenedConfigurationChannelError);
+    ).rejects.toThrow(OpenedConfigurationNotRunnableError);
     expect(spawned).toHaveLength(0);
     expect(manager.occupiedSlotId()).toBeNull();
     expect(fs.readdirSync(root).sort()).toEqual([".alcove.key", "alcove.yaml"]);

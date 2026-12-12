@@ -27,6 +27,7 @@ import {
   configurationSaveState,
   configurationSavedLine,
   connectionSettingsHeldNotice,
+  consoleOwnedCredentialNotice,
   conversionOffered,
   conversionStatement,
   convertedStatement,
@@ -34,17 +35,20 @@ import {
   editedTermsWarning,
   inPlaceSigningIdentityShown,
   inPlaceSigningIdentityWithheldReason,
+  inlineCredentialNotice,
   keyFileNotice,
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
   mountedConfigurationRead,
   openedChannel,
   openedRelayTurnUrls,
+  openedSftpServer,
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
   runWithheldReason,
   runsOpenedConfiguration,
+  savesFirstContactFingerprint,
   termsNotAppliedNotice,
   unconvertedSigningWithheldReason,
   withConversion,
@@ -144,6 +148,11 @@ describe("each answer lands the control in one state", () => {
       channel: "sftp",
       carriedThrough: [UNCOMPOSED_SETTING],
       warnings: ["connection.server.password"],
+      runsInPlace: true,
+      sftpServer: {
+        host: "sftp.partner.example",
+        hostKeyFingerprint: FINGERPRINT,
+      },
     });
     expect(openedChannel(read.state)).toBe("sftp");
     expect(openedChannel({ status: "absent" })).toBeUndefined();
@@ -631,25 +640,64 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(carriedThroughNotice([])).toBeUndefined();
   });
 
-  test("one credential field is named, with where to supply it", () => {
+  test("one credential file in the working folder is named, with where to keep it instead", () => {
     const notice = credentialWarningNotice(["connection.server.password"]);
-    expect(notice).toContain("connection.server.password");
-    expect(notice).toMatch(/connection step/);
-    expect(notice).toMatch(/from your folder/);
+    expect(notice).toContain("connection.server.password is in your working");
+    expect(notice).toMatch(/The run still uses it\./);
+    expect(notice).toMatch(/read-only as the console's secrets folder/);
   });
 
-  test("several credential fields are all named", () => {
+  test("several credential files are all named", () => {
     const notice = credentialWarningNotice([
       "connection.server.private_key",
       "connection.server.private_key_passphrase",
     ]);
     expect(notice).toContain("connection.server.private_key,");
-    expect(notice).toContain("connection.server.private_key_passphrase");
-    expect(notice).toContain("Supply each again");
+    expect(notice).toContain(
+      "connection.server.private_key_passphrase are in your working folder",
+    );
+    expect(notice).toMatch(/The run still uses them\./);
   });
 
   test("no credential field draws no notice", () => {
     expect(credentialWarningNotice([])).toBeUndefined();
+    expect(inlineCredentialNotice([])).toBeUndefined();
+    expect(consoleOwnedCredentialNotice([])).toBeUndefined();
+  });
+
+  test("a credential written in alcove.yaml is named, with where to keep it instead", () => {
+    const notice = inlineCredentialNotice(["connection.server.password"]);
+    expect(notice).toContain("in connection.server.password");
+    expect(notice).toContain("alcove.yaml is in your working folder");
+    expect(notice).toMatch(/The run still uses it\./);
+    expect(notice).toMatch(/read-only as the console's secrets folder/);
+  });
+
+  test("a credential naming one of the console's own files warns what the run sends, and how to fix the line", () => {
+    const notice = consoleOwnedCredentialNotice(["connection.server.password"]);
+    expect(notice).toBe(
+      "In connection.server.password, this configuration names a file the " +
+        "console wrote, such as your signing identity or the exchange's key " +
+        "file. The run sends that file's contents to the SFTP server as your " +
+        "credential. In alcove.yaml, name the file that holds your own SFTP " +
+        "credential instead.",
+    );
+  });
+
+  test("the credential notices are warnings, the console-owned one first", () => {
+    const { warnings } = mountedConfigurationNotices({
+      status: "opened",
+      channel: "sftp",
+      carriedThrough: [],
+      warnings: ["connection.server.private_key_passphrase"],
+      inlineCredentials: ["connection.server.private_key"],
+      consoleOwnedCredentials: ["connection.server.password"],
+    });
+    expect(warnings).toEqual([
+      consoleOwnedCredentialNotice(["connection.server.password"]),
+      credentialWarningNotice(["connection.server.private_key_passphrase"]),
+      inlineCredentialNotice(["connection.server.private_key"]),
+    ]);
   });
 
   test("the credential to supply is a warning, the held settings information", () => {
@@ -833,11 +881,27 @@ describe("a webrtc configuration stating no relay settings", () => {
     expect(openedRelayTurnUrls(state)).toEqual([]);
   });
 
-  test("an sftp configuration does not run in place", () => {
-    expect(opensInPlace(mountedConfigurationRead(opened()).state)).toBe(false);
-    expect(
-      openedSignalingServer(mountedConfigurationRead(opened()).state),
-    ).toBeUndefined();
+  test("an sftp configuration runs in place over the server it names, with its own connection cards", () => {
+    const sftp = mountedConfigurationRead(opened()).state;
+    expect(opensInPlace(sftp)).toBe(true);
+    expect(openedSignalingServer(sftp)).toBeUndefined();
+    expect(openedSftpServer(sftp)).toEqual({
+      host: "sftp.partner.example",
+      hostKeyFingerprint: FINGERPRINT,
+    });
+    expect(openedSftpServer(state)).toBeUndefined();
+    expect(connectionSettingsHeldNotice(sftp)).toBeUndefined();
+    expect(savesFirstContactFingerprint(sftp)).toBe(true);
+  });
+
+  test("a filedrop configuration does not run in place, and keeps no first-contact pin in the file", () => {
+    const filedrop = mountedConfigurationRead(
+      opened({ channel: "filedrop", server: undefined }),
+    ).state;
+    expect(opensInPlace(filedrop)).toBe(false);
+    expect(openedSftpServer(filedrop)).toBeUndefined();
+    expect(savesFirstContactFingerprint(filedrop)).toBe(false);
+    expect(savesFirstContactFingerprint(state)).toBe(true);
   });
 
   test("one stating a relay shows its coordination server and its relay", () => {
@@ -1035,7 +1099,9 @@ describe("the identity a signed run in place signs with", () => {
 });
 
 describe("the terms of an opened configuration changed here", () => {
-  const conducted = mountedConfigurationRead(opened()).state;
+  const conducted = mountedConfigurationRead(
+    opened({ channel: "filedrop", server: undefined }),
+  ).state;
 
   test("a run of the opened configuration names the edit and the review step's update", () => {
     const warning = editedTermsWarning(conducted, {
@@ -1049,6 +1115,17 @@ describe("the terms of an opened configuration changed here", () => {
     );
     expect(warning?.savesAndMakesUpdate).toBe(true);
     expect(warning?.message).not.toMatch(/alcove update/);
+  });
+
+  test("a run of an opened sftp configuration says the start saves the edited terms", () => {
+    const warning = editedTermsWarning(
+      mountedConfigurationRead(opened()).state,
+      { termsEdited: true, continuesOpenedExchange: true },
+    );
+    expect(warning?.message).toMatch(
+      /Starting the exchange saves these terms to alcove\.yaml/,
+    );
+    expect(warning?.message).not.toMatch(/This run is refused/);
   });
 
   test("a key file the update cannot use offers no save and update", () => {
@@ -1092,7 +1169,7 @@ describe("the terms of an opened configuration changed here", () => {
 describe("an opened configuration whose key file would refuse its run", () => {
   function openedWithoutKeyFile(
     fault: "absent" | "invalid" | "newer" = "absent",
-    channel: DisclosedExchangeDocument["channel"] = "sftp",
+    channel: DisclosedExchangeDocument["channel"] = "filedrop",
   ) {
     return mountedConfigurationRead({
       ...opened({ channel }),
@@ -1110,26 +1187,29 @@ describe("an opened configuration whose key file would refuse its run", () => {
     }
   });
 
-  test("a webrtc one run in place withholds the run and offers no new invitation", () => {
-    for (const fault of ["absent", "invalid"] as const) {
-      const state = openedWithoutKeyFile(fault, "webrtc");
-      const notice = keyFileNotice(state);
-      expect(notice?.message).toContain("open the configuration again");
-      expect(notice?.message).toContain(
-        "if the key file is somewhere else, run the configuration with " +
-          "Alcove on the command line there",
-      );
-      expect(notice?.message).toContain("start again with alcove invite");
-      expect(notice?.message).not.toContain(
-        CREATE_INVITATION_FROM_SETTINGS_LABEL,
-      );
-      expect(runWithheldReason(state)).toContain(".alcove.key");
-      expect(withNewInvitation(state)).toBe(state);
-    }
-  });
+  test.each(["webrtc", "sftp"] as const)(
+    "a %s one run in place withholds the run and offers no new invitation",
+    (channel) => {
+      for (const fault of ["absent", "invalid"] as const) {
+        const state = openedWithoutKeyFile(fault, channel);
+        const notice = keyFileNotice(state);
+        expect(notice?.message).toContain("open the configuration again");
+        expect(notice?.message).toContain(
+          "if the key file is somewhere else, run the configuration with " +
+            "Alcove on the command line there",
+        );
+        expect(notice?.message).toContain("start again with alcove invite");
+        expect(notice?.message).not.toContain(
+          CREATE_INVITATION_FROM_SETTINGS_LABEL,
+        );
+        expect(runWithheldReason(state)).toContain(".alcove.key");
+        expect(withNewInvitation(state)).toBe(state);
+      }
+    },
+  );
 
   test("one a newer Alcove wrote is told only to update Alcove", () => {
-    for (const channel of ["sftp", "webrtc"] as const) {
+    for (const channel of ["filedrop", "webrtc"] as const) {
       const state = openedWithoutKeyFile("newer", channel);
       expect(keyFileNotice(state)).toEqual({
         title:
