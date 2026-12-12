@@ -3,9 +3,11 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/core";
 
 import {
+  dropSuppliedCredentials,
   fetchMountedConfiguration,
   saveOpenedConfiguration,
   saveOpenedConfigurationSettings,
+  supplyOpenedCredential,
 } from "@psi/jobClient/mountedConfigClient";
 
 // The browser's read of the mounted configuration. It fails toward
@@ -421,5 +423,94 @@ describe("saving an opened configuration's settings", () => {
       error: "alcove config set did not save your changes.",
       cliMessage: "invalid duration",
     });
+  });
+});
+
+describe("a credential the run of the opened file cannot read", () => {
+  test("the read carries the unreadable and supplied lists", async () => {
+    const { fetchImpl } = answering(200, {
+      configured: true,
+      present: true,
+      document: DOCUMENT,
+      carriedThrough: [],
+      warnings: [],
+      unreadableCredentials: ["connection.server.password"],
+      suppliedCredentials: [],
+      signingPathSettings: [],
+      folderPathSettings: [],
+    });
+    const answer = await fetchMountedConfiguration(fetchImpl);
+    if (answer.kind !== "opened") throw new Error("expected an opened answer");
+    expect(answer.unreadableCredentials).toEqual([
+      "connection.server.password",
+    ]);
+    expect(answer.suppliedCredentials).toEqual([]);
+  });
+
+  test("a malformed unreadable list reads as unavailable", async () => {
+    const { fetchImpl } = answering(200, {
+      configured: true,
+      present: true,
+      document: DOCUMENT,
+      carriedThrough: [],
+      warnings: [],
+      unreadableCredentials: "connection.server.password",
+      signingPathSettings: [],
+      folderPathSettings: [],
+    });
+    expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
+      kind: "unavailable",
+    });
+  });
+
+  test("supplying answers the held fields and warnings", async () => {
+    const { fetchImpl, urls } = answering(200, {
+      supplied: ["connection.server.password"],
+      warnings: [],
+    });
+    expect(
+      await supplyOpenedCredential(
+        "connection.server.password",
+        { kind: "ref", ref: "@secrets/pw" },
+        fetchImpl,
+      ),
+    ).toEqual({
+      kind: "supplied",
+      supplied: ["connection.server.password"],
+      warnings: [],
+    });
+    expect(urls).toEqual(["/api/jobs/config/sftp-credential"]);
+  });
+
+  test("a refusal reaches the caller in the console's words", async () => {
+    const { fetchImpl } = answering(400, { error: "Choose another file." });
+    expect(
+      await supplyOpenedCredential(
+        "connection.server.password",
+        { kind: "raw", value: "pw" },
+        fetchImpl,
+      ),
+    ).toEqual({ kind: "refused", error: "Choose another file." });
+  });
+
+  test("a failed request reads as unavailable", async () => {
+    const { fetchImpl } = answering(500, undefined);
+    expect(
+      await supplyOpenedCredential(
+        "connection.server.password",
+        { kind: "raw", value: "pw" },
+        fetchImpl,
+      ),
+    ).toEqual({ kind: "unavailable" });
+  });
+
+  test("dropping sends a DELETE and never throws", async () => {
+    const methods: Array<string | undefined> = [];
+    const fetchImpl = ((_url: string, init?: RequestInit) => {
+      methods.push(init?.method);
+      return Promise.reject(new Error("offline"));
+    }) as unknown as typeof fetch;
+    await expect(dropSuppliedCredentials(fetchImpl)).resolves.toBeUndefined();
+    expect(methods).toEqual(["DELETE"]);
   });
 });

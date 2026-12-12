@@ -99,7 +99,9 @@ export type MountedConfigurationState =
    * `warnings`, `inlineCredentials` and `consoleOwnedCredentials` are the
    * credential fields {@link credentialWarningNotice},
    * {@link inlineCredentialNotice} and {@link consoleOwnedCredentialNotice}
-   * name. */
+   * name. `unreadableCredentials` are the credential fields naming a file the
+   * run cannot read, and `suppliedCredentials` those the console holds a
+   * credential for ({@link credentialsToSupply}). */
   | {
       status: "opened";
       channel: OpenedChannel;
@@ -107,6 +109,8 @@ export type MountedConfigurationState =
       warnings: Array<string>;
       inlineCredentials?: Array<string>;
       consoleOwnedCredentials?: Array<string>;
+      unreadableCredentials?: Array<string>;
+      suppliedCredentials?: Array<string>;
       signingPaths?: Array<string>;
       folderPaths?: Array<string>;
       converted?: true;
@@ -476,6 +480,82 @@ export function runWithheldReason(
       "configuration again, or save your changes to alcove.yaml."
     );
   return undefined;
+}
+
+/** The credential fields a run in place of the opened configuration cannot
+ * read and the console holds no credential for, as the file spells them:
+ * the ones the review step asks for. Empty for any other state. */
+export function credentialsToSupply(
+  state: MountedConfigurationState,
+): Array<string> {
+  if (state.status !== "opened" || state.runsInPlace !== true) return [];
+  const supplied = state.suppliedCredentials ?? [];
+  return (state.unreadableCredentials ?? []).filter(
+    (setting) => !supplied.includes(setting),
+  );
+}
+
+/** The credential fields of the opened configuration run in place whose file
+ * the run cannot read, and those among them the console holds a credential
+ * for, or undefined where there are none. */
+export function openedUnreadableCredentials(
+  state: MountedConfigurationState,
+): { settings: Array<string>; supplied: Array<string> } | undefined {
+  if (
+    state.status !== "opened" ||
+    state.runsInPlace !== true ||
+    state.unreadableCredentials === undefined
+  )
+    return undefined;
+  return {
+    settings: state.unreadableCredentials,
+    supplied: state.suppliedCredentials ?? [],
+  };
+}
+
+/** The opened state with `supplied` as the fields the console holds a
+ * credential for. Any other state is returned unchanged. */
+export function withSuppliedCredentials(
+  state: MountedConfigurationState,
+  supplied: ReadonlyArray<string>,
+): MountedConfigurationState {
+  if (state.status !== "opened") return state;
+  const { suppliedCredentials: _held, ...rest } = state;
+  return supplied.length === 0
+    ? rest
+    : { ...rest, suppliedCredentials: [...supplied] };
+}
+
+/** What the review step says beside a credential field whose file the run
+ * cannot read. */
+export function unreadableCredentialPrompt(setting: string): string {
+  return (
+    `The console cannot read the file alcove.yaml names for ${setting}, so ` +
+    "the run would stop. Choose the credential for this run here. It is " +
+    "used for this run only and is not written to alcove.yaml. To stop " +
+    "being asked, correct the path in alcove.yaml, then open the " +
+    "configuration again."
+  );
+}
+
+/** What the review step says once a credential is held for a field. */
+export const CREDENTIAL_SUPPLIED_FOR_RUN =
+  "Chosen for this run. Opening or closing the configuration drops it.";
+
+/** The label of the control that holds a credential for the run. */
+export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";
+
+/** Why a run of the opened configuration is withheld while a credential it
+ * cannot read is not chosen, or undefined where none is missing. */
+export function unsuppliedCredentialWithheldReason(
+  state: MountedConfigurationState,
+): string | undefined {
+  const missing = credentialsToSupply(state);
+  if (missing.length === 0) return undefined;
+  return (
+    `Choose the credential for ${nameList(missing)} under the SFTP server ` +
+    "first: the console cannot read the file alcove.yaml names."
+  );
 }
 
 /** The title of the warning an edit of an opened configuration's terms draws
@@ -1273,6 +1353,16 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
           ...(answer.consoleOwnedCredentials !== undefined &&
           answer.consoleOwnedCredentials.length > 0
             ? { consoleOwnedCredentials: answer.consoleOwnedCredentials }
+            : {}),
+          ...(inPlace &&
+          answer.unreadableCredentials !== undefined &&
+          answer.unreadableCredentials.length > 0
+            ? { unreadableCredentials: answer.unreadableCredentials }
+            : {}),
+          ...(inPlace &&
+          answer.suppliedCredentials !== undefined &&
+          answer.suppliedCredentials.length > 0
+            ? { suppliedCredentials: answer.suppliedCredentials }
             : {}),
           ...(answer.signingPathSettings !== undefined &&
           answer.signingPathSettings.length > 0

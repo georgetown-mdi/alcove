@@ -288,6 +288,10 @@ export function spawnExchangeJob(args: {
    * folder for a run of the operator's own file in place, which reads a
    * relative `@path` from there as `alcove exchange` run in that folder does. */
   cwd?: string;
+  /** `--server-*=@<path>` tokens, each one argv element naming a credential
+   * file the console checked, that replace the configuration's own credential
+   * for this run. */
+  credentialArgs?: Array<string>;
   eventStream: boolean;
   /** This run's diagnostic and recovery choices (see {@link CliRunControls}). */
   runControls: CliRunControls;
@@ -305,7 +309,9 @@ export function spawnExchangeJob(args: {
 
   // Fixed argv template. Every element is a server constant or a server-anchored
   // absolute path; the one path with a client-derived segment (inputPath's final
-  // name) is passed positionally, never as an interpretable token or flag.
+  // name) is passed positionally, never as an interpretable token or flag. A
+  // credential token joins its flag and its `@path`, which the operator may
+  // have typed, in one element, so the path is never read as a flag.
   const argv: Array<string> = [
     binaryPath,
     "exchange",
@@ -313,6 +319,7 @@ export function spawnExchangeJob(args: {
     configPath,
     "--key-file",
     keyPath,
+    ...(args.credentialArgs ?? []),
     ...runControlArgv(args.runControls),
     ...(eventStream ? ["--event-stream"] : []),
     inputPath,

@@ -28,6 +28,7 @@ import { JobApiConfigError } from "./gate";
 import { formatIssues } from "./schemaIssueMessage";
 import { isPathWithin } from "./pathContainment";
 import { resolveMountFile } from "./mountBrowse";
+import { unreadableCredentialFields } from "./credentialReadability";
 
 import type {
   AuthoredCredentialRef,
@@ -402,19 +403,11 @@ function materializeRawCredential(
   credential: z.infer<typeof rawCredentialSchema>,
   scratchDir: string | undefined,
 ): ResolvedAuthoredCredential {
-  if (scratchDir === undefined)
-    throw new JobApiConfigError(
-      "connection.credential is a pasted value, which this console is not " +
-        "configured to accept",
-    );
-  let filePath: string;
-  try {
-    filePath = materializeSftpCredential(scratchDir, credential.value);
-  } catch {
-    throw new JobApiConfigError(
-      "connection.credential could not be saved on this console",
-    );
-  }
+  const filePath = materializePastedValue(
+    credential.value,
+    scratchDir,
+    "connection.credential",
+  );
   return {
     credential: {
       kind: "ref",
@@ -423,6 +416,27 @@ function materializeRawCredential(
     },
     materializedPath: filePath,
   };
+}
+
+/** {@link materializeRawCredential}'s write of `value`, its refusals naming
+ * `fieldPath`. */
+function materializePastedValue(
+  value: string,
+  scratchDir: string | undefined,
+  fieldPath: string,
+): string {
+  if (scratchDir === undefined)
+    throw new JobApiConfigError(
+      `${fieldPath} is a pasted value, which this console is not ` +
+        "configured to accept",
+    );
+  try {
+    return materializeSftpCredential(scratchDir, value);
+  } catch {
+    throw new JobApiConfigError(
+      `${fieldPath} could not be saved on this console`,
+    );
+  }
 }
 
 /** The directories a credential locator's mount id resolves against: the
@@ -454,38 +468,152 @@ function resolveMountRefCredential(
   credential: AuthoredMountRefCredential,
   mounts: CredentialMounts,
 ): AuthoredCredentialRef {
-  const mountRoot = mounts[credential.mount];
+  const absolutePath = resolveMountRefPath(
+    credential,
+    mounts,
+    credential.credType === "password" ? "password" : "privateKey",
+    "connection.credential",
+  );
+  return {
+    kind: "ref",
+    ref: `@${absolutePath}`,
+    credType: credential.credType,
+  };
+}
+
+/** {@link resolveMountRefCredential}'s resolution of a locator to the
+ * absolute path of the `field` credential file it names, its refusals naming
+ * `fieldPath`. */
+function resolveMountRefPath(
+  locator: {
+    mount: AuthoredMountRefCredential["mount"];
+    subPath: Array<string>;
+  },
+  mounts: CredentialMounts,
+  field: CredentialFileField,
+  fieldPath: string,
+): string {
+  const mountRoot = mounts[locator.mount];
   if (mountRoot === undefined)
     throw new JobApiConfigError(
-      `connection.credential names ${CREDENTIAL_MOUNT_LABELS[credential.mount]}, ` +
+      `${fieldPath} names ${CREDENTIAL_MOUNT_LABELS[locator.mount]}, ` +
         "which is not mounted on this console. Choose the file again.",
     );
-  const resolved = resolveMountFile(mountRoot, credential.subPath);
+  const resolved = resolveMountFile(mountRoot, locator.subPath);
   if (resolved === null)
     throw new JobApiConfigError(
       "The credential file you chose is no longer a readable file in " +
-        `${CREDENTIAL_MOUNT_LABELS[credential.mount]}. Choose it again.`,
+        `${CREDENTIAL_MOUNT_LABELS[locator.mount]}. Choose it again.`,
     );
   const owned = consoleOwnedMountPath(
-    credential.mount,
+    locator.mount,
     mountRoot,
-    credential.subPath,
+    locator.subPath,
     resolved.absolutePath,
   );
   if (owned !== undefined)
     throw new JobApiConfigError(
-      consoleOwnedCredentialMessage(
-        owned,
-        CREDENTIAL_FIELD_LABELS[
-          credential.credType === "password" ? "password" : "privateKey"
-        ],
-      ),
+      consoleOwnedCredentialMessage(owned, CREDENTIAL_FIELD_LABELS[field]),
     );
-  return {
-    kind: "ref",
-    ref: `@${resolved.absolutePath}`,
-    credType: credential.credType,
-  };
+  return resolved.absolutePath;
+}
+
+/** A credential supplied for one run of an opened configuration in place of
+ * the file's own: the `@path` the run passes, the non-blocking containment
+ * warnings, and the scratch file a pasted value was written to. */
+export interface SuppliedServerCredential {
+  reference: string;
+  warnings: Array<string>;
+  materializedPath?: string;
+}
+
+/** The credential forms a supplied credential arrives in: the authoring
+ * body's three, without the sign-in method, which the file states. */
+const suppliedCredentialSchema = z.discriminatedUnion("kind", [
+  refCredentialSchema.omit({ credType: true }),
+  mountRefCredentialSchema.omit({ credType: true }),
+  rawCredentialSchema.omit({ credType: true }),
+]);
+
+/**
+ * Validate a credential supplied for the `field` of an opened configuration
+ * into an `@path` the run can read: a typed absolute `@path`, a locator in
+ * the secrets mount or the working folder, or a pasted value materialized
+ * under `scratchDir`, each through the checks the authored connection's
+ * credential takes. A file naming one of the console's own files
+ * ({@link consoleOwnedCredentialField}) or one the run cannot read is refused,
+ * and a refusal after a paste was written deletes it. Every failure names the
+ * field only, never a submitted value, a path, or a secret.
+ */
+export function validateSuppliedCredential(
+  field: CredentialFileField,
+  rawCredential: unknown,
+  places: {
+    dataRoot: string;
+    rendezvousDirs: ReadonlyArray<string>;
+    secretsDir?: string;
+    scratchDir?: string;
+    identityPaths: ReadonlyArray<string>;
+  },
+): SuppliedServerCredential {
+  const parsed = suppliedCredentialSchema.safeParse(rawCredential);
+  if (!parsed.success)
+    throw new JobApiConfigError(
+      formatIssues(parsed.error.issues, "credential"),
+    );
+  const credential = parsed.data;
+  const { dataRoot, secretsDir, scratchDir } = places;
+  let materializedPath: string | undefined;
+  let reference: string;
+  if (credential.kind === "ref") reference = credential.ref;
+  else if (credential.kind === "mountRef")
+    reference = `@${resolveMountRefPath(
+      credential,
+      { secrets: secretsDir, folder: dataRoot },
+      field,
+      "credential",
+    )}`;
+  else {
+    materializedPath = materializePastedValue(
+      credential.value,
+      scratchDir,
+      "credential",
+    );
+    reference = `@${materializedPath}`;
+  }
+  try {
+    const warnings = collectCredentialRefWarnings(
+      field,
+      reference,
+      credentialRefExclusions(dataRoot, places.rendezvousDirs),
+    );
+    const owned = consoleOwnedCredentialField(
+      { [field]: reference },
+      dataRoot,
+      { folder: dataRoot, secrets: secretsDir },
+      places.identityPaths,
+    );
+    if (owned !== undefined)
+      throw new JobApiConfigError(
+        consoleOwnedCredentialMessage(
+          owned.ownedName,
+          CREDENTIAL_FIELD_LABELS[field],
+        ),
+      );
+    if (unreadableCredentialFields({ [field]: reference }, dataRoot).length > 0)
+      throw new JobApiConfigError(
+        `The console cannot read the ${CREDENTIAL_FIELD_LABELS[field]} file ` +
+          "you chose, or it is empty. Check that it is a file with read " +
+          "permission, or choose another.",
+      );
+    return materializedPath !== undefined
+      ? { reference, warnings, materializedPath }
+      : { reference, warnings };
+  } catch (error) {
+    if (materializedPath !== undefined)
+      removeSftpCredentialFile(materializedPath);
+    throw error;
+  }
 }
 
 /** The mounts whose console-owned top-level entries a credential reference

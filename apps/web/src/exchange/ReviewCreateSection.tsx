@@ -164,6 +164,7 @@ export function ReviewCreateSection({
   editedTermsWarning,
   termsSaveAndMake,
   termsUpdateOffer,
+  openedCredentials,
   connectionSettingsHeld,
   rendezvous,
   exchangeFiles,
@@ -250,6 +251,9 @@ export function ReviewCreateSection({
   /** The offer to make a terms update from the opened configuration, shown
    * beneath that warning; absent where it is not offered. */
   termsUpdateOffer?: ReactNode;
+  /** The prompts for the credentials an opened sftp configuration names that
+   * the run cannot read, shown under the server it names. */
+  openedCredentials?: ReactNode;
   /** The edited-terms warning's action that saves the steps' terms and then
    * makes a terms update, shown where the warning offers it. */
   termsSaveAndMake?: TermsSaveAndMakeAction;
@@ -688,6 +692,7 @@ export function ReviewCreateSection({
               <Text size="sm" c="dimmed">
                 {OPENED_SFTP_SERVER_NOTE}
               </Text>
+              {openedCredentials}
             </Stack>
           )}
           {transport === "sftp" &&

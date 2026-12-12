@@ -91,6 +91,7 @@ import {
 } from "./signingIdentity";
 import { isPathWithin } from "./pathContainment";
 import { resolveWorkdirFile } from "./workdir";
+import { unreadableCredentialFields } from "./credentialReadability";
 
 import type {
   ComposedJobSigningChoice,
@@ -171,6 +172,12 @@ export interface LoadedConfigurationResponse {
   /** The credential fields naming one of the console's own files, which the
    * run sends as written. Absent where there are none. */
   consoleOwnedCredentials?: Array<string>;
+  /** The credential fields naming a file the run cannot read, which the
+   * console asks for before the run. Absent where there are none. */
+  unreadableCredentials?: Array<string>;
+  /** The credential fields the operator supplied for the next run in place of
+   * the file's unreadable ones. Absent where there are none. */
+  suppliedCredentials?: Array<string>;
   /** The signing paths the file states, as it spells them
    * ({@link signingPathSettings}). Absent where no file was opened. */
   signingPathSettings?: Array<string>;
@@ -612,6 +619,9 @@ export interface CredentialFieldFindings {
    * ({@link consoleOwnedCredentialField}), whose contents the run sends as
    * the credential. */
   consoleOwned: Array<string>;
+  /** A `@path` naming a file the run cannot read
+   * ({@link unreadableCredentialFields}). */
+  unreadable: Array<string>;
 }
 
 /**
@@ -633,11 +643,16 @@ export function credentialFieldFindings(
     inWorkingFolder: [],
     inline: [],
     consoleOwned: [],
+    unreadable: [],
   };
   const { connection } = document;
   if (connection.channel !== "sftp") return findings;
   const server = connection.server;
   const root = path.resolve(dataRoot);
+  findings.unreadable = unreadableCredentialFields(
+    documentServerCredentials(document),
+    root,
+  ).map((field) => CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath);
   const inside = (candidate: string): boolean => {
     if (isPathWithin(root, candidate, "at-or-under")) return true;
     try {
@@ -1033,6 +1048,9 @@ export function openMountedConfiguration(
         : {}),
       ...(credentials.consoleOwned.length > 0
         ? { consoleOwnedCredentials: credentials.consoleOwned }
+        : {}),
+      ...(credentials.unreadable.length > 0
+        ? { unreadableCredentials: credentials.unreadable }
         : {}),
       ...(keyFileFault !== undefined ? { keyFileFault } : {}),
       ...(identityFile !== undefined
