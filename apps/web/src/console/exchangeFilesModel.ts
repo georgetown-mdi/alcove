@@ -111,7 +111,7 @@ export const RETAIN_MODE_BILATERAL_NOTICE =
  */
 export const SPLIT_PAIR_RETAIN_LOCKED_REASON =
   "Always on for this connection: it has separate inbound and outbound " +
-  "folders, and Alcove writes to a separate outbound folder only when it " +
+  "paths, and Alcove writes to a separate outbound path only when it " +
   "keeps every exchange file.";
 
 /** The draft a run takes: the operator's own, with retain mode on where the
