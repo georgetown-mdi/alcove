@@ -1,0 +1,69 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import {
+  UsageError,
+  generateSigningIdentity,
+  sanitizeErrorForDisplay,
+} from "@alcove/core";
+import {
+  loadSigningCertificate,
+  loadSigningIdentity,
+  saveSigningIdentity,
+} from "../../src/signingIdentityFile";
+
+// This runtime does ML-DSA-87; the loader is put on one that verifies it and
+// cannot sign with it, as a runtime without ML-DSA-87 signing would be.
+vi.mock("@alcove/core", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/core")>();
+  return {
+    ...actual,
+    parseSigningIdentity: (raw: unknown) =>
+      actual.parseSigningIdentity(raw, {
+        mlDsa87: { verifies: async () => true, signs: async () => false },
+      }),
+  };
+});
+
+let dir: string;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-sign-mldsa-test-"));
+});
+
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a dual identity is refused for signing where ML-DSA-87 signing is unavailable, naming the remedy", async () => {
+  const idPath = path.join(dir, "signing-identity.json");
+  const id = await generateSigningIdentity("Party A", { format: "v2" });
+  saveSigningIdentity(idPath, id);
+
+  const err = await loadSigningIdentity(idPath).then(
+    () => undefined,
+    (caught: unknown) => caught,
+  );
+  const expected =
+    `signing identity at ${idPath} has an ML-DSA-87 key, and this runtime ` +
+    "cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is " +
+    `available, or replace it with 'alcove fingerprint --identity-file ` +
+    `"${idPath}" --force --identity NAME', with NAME the identity your agreed ` +
+    "terms name (linkage_terms.identity). The replacement has a new key " +
+    "without ML-DSA-87 and a new fingerprint, which every partner who pinned " +
+    "the old one must pin again.";
+  expect(err).toBeInstanceOf(UsageError);
+  expect((err as Error).message).toBe(expected);
+  expect(sanitizeErrorForDisplay(err)).toBe(expected);
+  expect(await loadSigningCertificate(idPath)).toEqual(id.certificate);
+});
+
+test("a v1 identity still loads there", async () => {
+  const idPath = path.join(dir, "signing-identity.json");
+  const id = await generateSigningIdentity("Party A", { format: "v1" });
+  saveSigningIdentity(idPath, id);
+  expect((await loadSigningIdentity(idPath))?.certificate).toEqual(
+    id.certificate,
+  );
+});

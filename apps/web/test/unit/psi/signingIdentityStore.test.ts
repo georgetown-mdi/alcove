@@ -201,7 +201,7 @@ describe("loading the command line's identity file", () => {
       ["{ not json", /is not a signing identity file/],
       [JSON.stringify({ version: "alcove-exchange-record/v1" }), /is not a/],
       [
-        JSON.stringify({ ...document, version: "alcove-signing-identity/v2" }),
+        JSON.stringify({ ...document, version: "alcove-signing-identity/v3" }),
         /different version of Alcove/,
       ],
       [
@@ -231,6 +231,59 @@ describe("loading the command line's identity file", () => {
       expect((error as Error).message).not.toContain(scalar);
     }
     expect(writeCount()).toBe(0);
+  });
+
+  test("a file with an ML-DSA-87 key is refused before its keys are imported, and nothing is stored", async () => {
+    const dual = await generateSigningIdentity("County Health Dept", {
+      format: "v2",
+    });
+    const importKey = vi.spyOn(crypto.subtle, "importKey");
+    try {
+      const load = loadSigningIdentityFile(serializeSigningIdentity(dual));
+      await expect(load).rejects.toBeInstanceOf(SigningIdentityRefusedError);
+      await expect(load).rejects.toThrow(
+        "This signing identity file has an ML-DSA-87 key, which this page " +
+          "cannot hold yet. Sign with it from the command line or the " +
+          "console, or make a new identity here.",
+      );
+      const privateImports = importKey.mock.calls.filter(
+        ([, key]) => typeof key === "object" && ("d" in key || "priv" in key),
+      );
+      expect(importKey).toHaveBeenCalled();
+      expect(privateImports).toEqual([]);
+    } finally {
+      importKey.mockRestore();
+    }
+    expect(writeCount()).toBe(0);
+    expect(await listSigningIdentities()).toEqual([]);
+  });
+
+  test("an ECDSA-only v2 file and a v1 file load", async () => {
+    const ecdsaOnly = await generateSigningIdentity("County Health Dept", {
+      format: "v2",
+      mlDsa87: {
+        verifies: () => Promise.resolve(true),
+        signs: () => Promise.resolve(false),
+      },
+    });
+    const { identity } = await loadSigningIdentityFile(
+      serializeSigningIdentity(ecdsaOnly),
+    );
+    expect(identity.handle.certificate).toEqual(ecdsaOnly.certificate);
+    expect(identity.fingerprint).toBe(
+      await computeCertificateFingerprint(ecdsaOnly.certificate),
+    );
+    const reread = await getSigningIdentity(identity.fingerprint);
+    expect(reread?.handle.certificate).toEqual(ecdsaOnly.certificate);
+    expect(
+      await verifyReceiptSignedBy(reread!.handle, identity.fingerprint),
+    ).toBe("verified");
+
+    const v1 = await generateSigningIdentity("State Education Agency", {
+      format: "v1",
+    });
+    const loaded = await loadSigningIdentityFile(serializeSigningIdentity(v1));
+    expect(loaded.identity.handle.certificate).toEqual(v1.certificate);
   });
 
   test("an identity whose name the terms cannot state is refused", async () => {
@@ -377,7 +430,10 @@ describe("what a refused identity file says", () => {
     ) as Record<string, unknown>;
     const sources = [
       "{ not json",
-      JSON.stringify({ ...document, version: "alcove-signing-identity/v2" }),
+      JSON.stringify({ ...document, version: "alcove-signing-identity/v3" }),
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Health Dept", { format: "v2" }),
+      ),
       JSON.stringify({ ...document, privateKey: { kty: "EC" } }),
       JSON.stringify({
         ...document,
@@ -403,7 +459,7 @@ describe("what a refused identity file says", () => {
 
   test("on the resume screen, each refusal's first sentence is followed by loading the invitation's file, never by making a new identity", async () => {
     const errors = await refusals();
-    expect(errors).toHaveLength(6);
+    expect(errors).toHaveLength(7);
     for (const error of errors) {
       const message = resumeIdentityFailureMessage(error);
       expect(message.endsWith(` ${RESUME_IDENTITY_FILE_STEP}`)).toBe(true);

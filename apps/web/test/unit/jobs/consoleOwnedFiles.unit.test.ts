@@ -8,6 +8,12 @@ import ts from "typescript";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
+  MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
+  MAX_TEXT_LENGTH,
+  generateSigningIdentity,
+} from "@alcove/core";
+
+import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@jobContract/intentSchemas";
@@ -499,6 +505,51 @@ describe("consoleOwnedCredentialField", () => {
         [picked],
       ),
     ).toEqual({ field: "privateKey", ownedName: SIGNING_IDENTITY_FILE_NAME });
+  });
+
+  describe("a dual signing identity file near the size cap", () => {
+    // The name at the terms' cap, every code unit a six-byte escape, and the
+    // document indented eight spaces with CRLF line ends: the largest file an
+    // operator's editor plausibly leaves of one Alcove wrote.
+    async function largestDualIdentityFile(): Promise<string> {
+      const dual = await generateSigningIdentity(
+        "\u0001".repeat(MAX_TEXT_LENGTH),
+        { format: "v2" },
+      );
+      return (JSON.stringify(dual, null, 8) + "\n").replace(/\n/g, "\r\n");
+    }
+
+    function ownedNameOf(content: string) {
+      const { dir, dataRoot } = layout();
+      const file = path.join(dir, "credential");
+      fs.writeFileSync(file, content);
+      return consoleOwnedCredentialField({ privateKey: `@${file}` }, dataRoot, {
+        folder: dataRoot,
+      });
+    }
+
+    test("is recognized as an identity from above 16 KiB up to the cap", async () => {
+      const content = await largestDualIdentityFile();
+      expect(Buffer.byteLength(content)).toBeGreaterThan(16 * 1024);
+      expect(Buffer.byteLength(content)).toBeLessThanOrEqual(
+        MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
+      );
+      expect(ownedNameOf(content)).toEqual({
+        field: "privateKey",
+        ownedName: SIGNING_IDENTITY_FILE_NAME,
+      });
+    });
+
+    test("is not recognized once the file is over the cap", async () => {
+      const content = await largestDualIdentityFile();
+      const padded =
+        content +
+        " ".repeat(MAX_SIGNING_IDENTITY_DOCUMENT_BYTES + 1 - content.length);
+      expect(Buffer.byteLength(padded)).toBe(
+        MAX_SIGNING_IDENTITY_DOCUMENT_BYTES + 1,
+      );
+      expect(ownedNameOf(padded)).toBeUndefined();
+    });
   });
 
   test("does not match an ordinary credential file", () => {

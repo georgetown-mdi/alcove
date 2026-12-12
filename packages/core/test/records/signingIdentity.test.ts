@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   SIGNING_CERTIFICATE_VERSION,
+  SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
   SigningError,
   assertCertificateAuthorizesIdentity,
@@ -140,7 +141,7 @@ describe("generateSigningIdentity", () => {
     );
     const after = await computeCertificateFingerprint(reloaded.certificate);
     expect(after).toBe(before);
-    expect(reloaded).toEqual(id);
+    expect(reloaded).toEqual({ ...id, version: SIGNING_IDENTITY_V2_VERSION });
   });
 
   test("a fixed private key reproduces the key and fingerprint, but not the signature", async () => {
@@ -545,7 +546,7 @@ describe("format-version enforcement", () => {
 
   test("an identity file from the previous format is rejected, not parsed", async () => {
     await expect(parseSigningIdentity(V0_IDENTITY_FILE)).rejects.toThrow(
-      /"version"/,
+      /alcove-signing-identity\/v0.*it has no migration from version/,
     );
   });
 

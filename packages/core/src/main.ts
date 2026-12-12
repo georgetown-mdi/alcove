@@ -807,14 +807,22 @@ export type {
   VaultKubernetesAuth,
 } from "./config/keyStore";
 export {
+  MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
+  MlDsa87SigningUnavailableError,
+  READABLE_SIGNING_IDENTITY_VERSIONS,
+  SIGNING_CERTIFICATE_V2_VERSION,
   SIGNING_CERTIFICATE_VERSION,
+  SIGNING_IDENTITY_MIGRATIONS,
+  SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
   assertSigningKeyHandle,
   certificateAuthorizesIdentity,
   certificateFromIdentityDocument,
   computeCertificateFingerprint,
   createSigningCertificate,
+  createSigningCertificateV2,
   generateSigningIdentity,
+  isDualCertificate,
   parseCertificate,
   parseSigningIdentity,
   serializeCertificate,
@@ -823,8 +831,15 @@ export {
 } from "./records/signingIdentity";
 export type {
   CertificateBody,
+  DualSigningCertificate,
+  MlDsa87PrivateJwk,
+  MlDsa87PublicJwk,
   SigningCertificate,
+  SigningCertificateV1,
+  SigningCertificateV2,
   SigningIdentity,
+  SigningIdentityV1,
+  SigningIdentityV2,
   SigningKeyHandle,
 } from "./records/signingIdentity";
 export {

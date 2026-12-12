@@ -8,6 +8,8 @@ import { canonicalHmacSha256 } from "../utils/canonicalHmac.js";
 import { hkdfDerive, toBase64Url } from "../utils/crypto.js";
 import { receiveAfterTerms } from "../partnerAbortFrame.js";
 import {
+  SIGNING_CERTIFICATE_VERSION,
+  SigningError,
   boundedWireCertificateSchema,
   computeCertificateFingerprint,
   partnerCertificateCondition,
@@ -652,13 +654,18 @@ export async function exchangeSignedReceipt(
   // opposite, and its signature is verified against bytes bound to that role.
   const partnerRole: HandshakeRole =
     handshakeRole === "initiator" ? "responder" : "initiator";
+  const certificate = signer.certificate;
+  // The receipt frame admits a v1 certificate only, so a v2 one never gets a
+  // receipt signed with its ECDSA half alone.
+  if (certificate.version !== SIGNING_CERTIFICATE_VERSION)
+    throw new SigningError(
+      `this version of Alcove signs a receipt only under an ` +
+        `${SIGNING_CERTIFICATE_VERSION} certificate`,
+    );
   const signature = await signReceiptContent(signer, content, handshakeRole);
-  const localFrame: ReceiptWireMessage = {
-    certificate: signer.certificate,
-    signature,
-  };
+  const localFrame: ReceiptWireMessage = { certificate, signature };
   const localParty: SignedReceiptParty = {
-    certificate: signer.certificate,
+    certificate,
     signature,
   };
 

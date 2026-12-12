@@ -47,6 +47,9 @@ export class FormatMigrationError extends Error {
   readonly fromVersion: unknown;
   /** The version the migration could not move the document to. */
   readonly toVersion: unknown;
+  /** Why the migration failed, as the sentence {@link message} states it, with
+   * no final period. */
+  readonly reason: string;
 
   /**
    * @param cause why the migration failed: a step's error, or a sentence
@@ -71,6 +74,7 @@ export class FormatMigrationError extends Error {
     this.name = "FormatMigrationError";
     this.fromVersion = declared;
     this.toVersion = toVersion;
+    this.reason = reason;
   }
 }
 

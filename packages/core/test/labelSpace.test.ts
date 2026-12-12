@@ -76,6 +76,10 @@ const OTHER_ALCOVE_STRINGS: readonly string[] = [
   "alcove-agreed-terms/v3",
   "alcove-agreed-terms-file/v1",
   "alcove-signing-keypair-probe/v2",
+  "alcove-signing-cert/v2",
+  "alcove-signing-identity/v2",
+  "alcove-signing-keypair-probe/ml-dsa-87/v1",
+  "alcove-ml-dsa-87-probe/v1",
 ];
 
 const CORE_SRC = fileURLToPath(new URL("../src", import.meta.url));
