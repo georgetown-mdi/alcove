@@ -11,6 +11,7 @@ import {
   publishedCertificatePair,
 } from "./check-release-signing.mjs";
 import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
+import { RELEASE_ARTIFACTS } from "./release-read-back.mjs";
 
 // The release workflow publishes on a pushed version tag; a manual dispatch,
 // from any branch, runs the dry-run job instead. This holds the shape that
@@ -366,7 +367,7 @@ describe("the Docker Hub copy's signature", () => {
       .flatMap((job) => job.steps ?? [])
       .filter(isCosignInstall);
     expect([...publishSteps, ...steps].filter(isCosignInstall)).toHaveLength(2);
-    expect(installers).toHaveLength(5);
+    expect(installers).toHaveLength(4);
     const releases = installers.map((step) => step.with?.["cosign-release"]);
     expect(releases[0]).toMatch(/^v\d+\.\d+\.\d+$/);
     expect(new Set(releases)).toEqual(new Set([releases[0]]));
@@ -531,30 +532,37 @@ describe("the SFTP relay image's release", () => {
 
 // Each image's build provenance attestation is pushed to both registries beside
 // its signature: by the publish job to ghcr.io, and in place by the dockerhub
-// job to Docker Hub, each read back with the command docs/RELEASES.md
-// publishes in a job that no other job waits for. check-release-signing.mjs
-// holds that a registry attestation is read back there; this holds that all six
-// are made, by which action and with which subject, and the read-back job's
-// shape. Whether the registry accepts the push, and whether cosign finds the
-// attestation there, only a release shows: the read-back steps are what fail it.
+// job to Docker Hub. This holds that all six are made, by which action and with
+// which subject, and that scripts/release-read-back.mjs, which
+// verify-release.yaml runs after the release, verifies each subject. Whether
+// the registry accepts the push, and whether cosign finds the attestation
+// there, only that verification shows.
 describe("the provenance attestations in the registries", () => {
   const ATTEST_ACTION =
     "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8";
-  const PREDICATE_TYPE = "https://slsa.dev/provenance/v1";
-  const READ_BACK_JOB = "verify-registry-attestations";
   const publishSteps = document.jobs.publish?.steps ?? [];
   const dockerhubSteps = document.jobs.dockerhub?.steps ?? [];
   const isAttest = (step) =>
     (step.uses ?? "").startsWith("actions/attest-build-provenance@");
-  const isReadBack = (step) =>
-    /\bcosign\s+verify-attestation\b/.test(step.run ?? "");
-  const published = publishedCertificatePair(
-    readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
-  );
 
-  /** Every `--type` value a run text passes. */
-  const predicateTypes = (run) =>
-    [...(run ?? "").matchAll(/--type\s+(\S+)/g)].map((match) => match[1]);
+  it("is verified after the release under every subject name the attest steps record", () => {
+    const subjects = new Set(
+      [...publishSteps, ...dockerhubSteps]
+        .filter(isAttest)
+        .map((step) =>
+          step.with?.["subject-name"].replace(
+            /^\$\{\{ env\.(\w+) \}\}$/,
+            (_, name) => document.jobs.dockerhub?.env?.[name],
+          ),
+        ),
+    );
+    const verified = new Set(
+      RELEASE_ARTIFACTS.filter(({ attested }) => attested).flatMap(
+        ({ repositories }) => repositories,
+      ),
+    );
+    expect(verified).toEqual(subjects);
+  });
 
   it("pushes every image attestation to the registry with the pinned action, and creates no storage record", () => {
     const attests = [...publishSteps, ...dockerhubSteps].filter(isAttest);
@@ -582,116 +590,6 @@ describe("the provenance attestations in the registries", () => {
       ],
       [SFTP_RELAY_REPOSITORY, "${{ steps.build_sftp_relay.outputs.digest }}"],
     ]);
-  });
-
-  it("reads no attestation back in the job that pushes it, so a failing read-back stops no push", () => {
-    expect(publishSteps.filter(isReadBack)).toEqual([]);
-    expect(dockerhubSteps.filter(isReadBack)).toEqual([]);
-  });
-
-  describe("the job reading every attestation back", () => {
-    const readBackJob = document.jobs[READ_BACK_JOB];
-    const readBackSteps = readBackJob?.steps ?? [];
-    const runningReadBacks = readBackSteps.filter(isReadBack);
-    const DIGESTS = {
-      digest: `sha256:${"a".repeat(64)}`,
-      fips_digest: `sha256:${"b".repeat(64)}`,
-      sftp_relay_digest: `sha256:${"c".repeat(64)}`,
-    };
-
-    /** The read-back step's run under bash, cosign stubbed, digests filled in. */
-    function callsOf(step) {
-      const scratch = mkdtempSync(join(tmpdir(), "release-read-back-"));
-      const log = join(scratch, "cosign");
-      writeFileSync(log, "");
-      const stub = 'cosign() { echo "$1 ${@: -1}" >>"$ALCOVE_COSIGN_LOG"; }\n';
-      const run = step.run.replace(
-        /\$\{\{ needs\.publish\.outputs\.(\w+) \}\}/g,
-        (_, output) => DIGESTS[output],
-      );
-      const result = spawnSync("bash", ["-c", stub + run], {
-        env: { PATH: process.env.PATH, ALCOVE_COSIGN_LOG: log },
-        encoding: "utf8",
-      });
-      const calls = readFileSync(log, "utf8").split("\n").filter(Boolean);
-      rmSync(scratch, { recursive: true, force: true });
-      return { status: result.status, calls };
-    }
-
-    it("waits for the publish, Docker Hub and release-line jobs, and no job waits for it", () => {
-      expect(readBackJob?.name).toBe(
-        "Read back the registry attestations and signatures",
-      );
-      expect([readBackJob?.needs].flat().sort()).toEqual([
-        "dockerhub",
-        "publish",
-        "release-line",
-      ]);
-      expect(readBackJob?.if).toBe(document.jobs.dockerhub?.if);
-      for (const [id, job] of Object.entries(document.jobs)) {
-        expect([job?.needs ?? []].flat(), `job ${id}`).not.toContain(
-          READ_BACK_JOB,
-        );
-      }
-    });
-
-    it("reads the repository and nothing else, with no environment, login or secret", () => {
-      expect(readBackJob?.permissions).toEqual({ contents: "read" });
-      expect(readBackJob?.environment).toBeUndefined();
-      expect(JSON.stringify(readBackJob)).not.toContain("secrets.");
-      expect(
-        readBackSteps.filter((step) =>
-          (step.uses ?? "").startsWith("docker/login-action@"),
-        ),
-      ).toEqual([]);
-    });
-
-    it("installs Cosign before the first read-back", () => {
-      const install = readBackSteps.findIndex((step) =>
-        (step.uses ?? "").startsWith("sigstore/cosign-installer@"),
-      );
-      expect(install).toBeGreaterThanOrEqual(0);
-      expect(install).toBeLessThan(readBackSteps.findIndex(isReadBack));
-    });
-
-    it("reads each attestation back, and each signature again after it, with the published commands", () => {
-      expect(runningReadBacks).toHaveLength(4);
-      for (const step of runningReadBacks) {
-        expect(step.run).toContain("set -euo pipefail");
-        expect(step.run).not.toMatch(/\bcosign\s+sign(?![-\w])/);
-        expect(predicateTypes(step.run)).toEqual([PREDICATE_TYPE]);
-        const flags = certificateFlags(step.run);
-        expect(new Set(flags.identities)).toEqual(
-          new Set([published.identity]),
-        );
-        expect(new Set(flags.issuers)).toEqual(new Set([published.issuer]));
-        expect(step.run.search(/\bcosign\s+verify-attestation\b/)).toBeLessThan(
-          step.run.search(/\bcosign\s+verify(?![-\w])/),
-        );
-      }
-    });
-
-    it("names every attested image on both registries by the digest the publish job exposes", () => {
-      const calls = runningReadBacks.flatMap((step) => {
-        const { status, calls: stepCalls } = callsOf(step);
-        expect(status).toBe(0);
-        return stepCalls;
-      });
-      const references = [
-        `ghcr.io/georgetown-mdi/alcove@${DIGESTS.digest}`,
-        `ghcr.io/georgetown-mdi/alcove@${DIGESTS.fips_digest}`,
-        `${SFTP_RELAY_REPOSITORY}@${DIGESTS.sftp_relay_digest}`,
-        `docker.io/gumdi/alcove@${DIGESTS.digest}`,
-        `docker.io/gumdi/alcove@${DIGESTS.fips_digest}`,
-        `docker.io/gumdi/alcove-sftp-relay@${DIGESTS.sftp_relay_digest}`,
-      ];
-      expect(calls).toEqual(
-        references.flatMap((reference) => [
-          `verify-attestation ${reference}`,
-          `verify ${reference}`,
-        ]),
-      );
-    });
   });
 
   it("attests each Docker Hub copy in place, after its signature is verified there", () => {

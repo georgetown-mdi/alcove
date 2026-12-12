@@ -1,0 +1,6 @@
+# The post-release verification: the script, the workflow that runs it, and
+# its tests (docs/RELEASES.md, The post-release checks).
+/scripts/release-read-back.mjs @vdorie
+/scripts/release-read-back-live.mjs @vdorie
+/scripts/release-read-back.test.mjs @vdorie
+/.github/workflows/verify-release.yaml @vdorie

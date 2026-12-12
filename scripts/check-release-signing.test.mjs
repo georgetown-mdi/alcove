@@ -114,68 +114,17 @@ const attestStep = (id) =>
     `          subject-digest: \${{ steps.${id}.outputs.digest }}`,
   ].join("\n");
 
-const registryAttestStep = (id) =>
-  `${attestStep(id)}\n          push-to-registry: true`;
-
-// The publish job's outputs, which a read-back job names an image's digest by.
-const PUBLISH_OUTPUTS = [
-  "    outputs:",
-  "      digest: ${{ steps.build.outputs.digest }}",
-  "      fips_digest: ${{ steps.build_fips.outputs.digest }}",
-];
-
-// A read-back step, in the job that reads every registry attestation back: the
-// digest as an output of the job that produced it.
-const readBackStep = (
-  output,
-  { identity = IDENTITY, issuer = ACTIONS_OIDC_ISSUER } = {},
-) =>
-  [
-    `      - name: Verify the attestation of ${output}`,
-    "        run: |",
-    "          cosign verify-attestation \\",
-    "            --type https://slsa.dev/provenance/v1 \\",
-    `            --certificate-identity-regexp '${identity}' \\`,
-    `            --certificate-oidc-issuer ${issuer} \\`,
-    `            ghcr.io/georgetown-mdi/alcove@\${{ needs.publish.outputs.${output} }}`,
-  ].join("\n");
-
-const readBackJob = ({
-  needs = "[publish]",
-  permissions = ["      contents: read"],
-  extra = [],
-  steps = [readBackStep("digest")],
-} = {}) =>
-  [
-    "  verify-registry-attestations:",
-    `    needs: ${needs}`,
-    "    permissions:",
-    ...permissions,
-    ...extra,
-    "    steps:",
-    ...steps,
-  ].join("\n");
-
-const workflow = ({
-  tags = TAG_FILTERS,
-  steps,
-  outputs = [],
-  jobs = [],
-  env = [],
-}) =>
+const workflow = ({ tags = TAG_FILTERS, steps }) =>
   [
     "name: Release",
     "on:",
     "  push:",
     "    tags:",
     ...tags.map((tag) => `      - "${tag}"`),
-    ...env,
     "jobs:",
     "  publish:",
-    ...outputs,
     "    steps:",
     ...steps,
-    ...jobs,
     "",
   ].join("\n");
 
@@ -888,211 +837,6 @@ describe("the publish sequence", () => {
   });
 });
 
-describe("the read-back of a registry attestation", () => {
-  const registrySteps = [
-    buildStep("build", true),
-    signStep("build"),
-    verifyStep("build"),
-    registryAttestStep("build"),
-    buildStep("build_fips", true),
-    signStep("build_fips"),
-    verifyStep("build_fips"),
-    registryAttestStep("build_fips"),
-  ];
-  const bothReadBacks = [readBackStep("digest"), readBackStep("fips_digest")];
-  const readBack = ({
-    steps = registrySteps,
-    outputs = PUBLISH_OUTPUTS,
-    jobs = [readBackJob({ steps: bothReadBacks })],
-    env = [],
-  } = {}) =>
-    publishSequenceViolations(
-      workflow({ steps, outputs, jobs, env }),
-      "fixture.yaml",
-      PUBLISHED,
-    );
-
-  it("passes each attestation read back in a job of its own that nothing waits for", () => {
-    expect(readBack()).toEqual([]);
-  });
-
-  it("fails an attestation no other job reads back, per image", () => {
-    const none = readBack({ jobs: [] });
-    expect(none).toHaveLength(2);
-    expect(none.join("\n")).toContain('"Attest build" in job `publish`');
-    expect(none.join("\n")).toContain('"Attest build_fips" in job `publish`');
-    expect(none[0]).toContain("cosign verify-attestation");
-
-    const [violation, ...rest] = readBack({
-      jobs: [readBackJob({ steps: [readBackStep("digest")] })],
-    });
-    expect(rest).toEqual([]);
-    expect(violation).toContain('"Attest build_fips" in job `publish`');
-  });
-
-  it("fails a read-back that names another image's digest", () => {
-    const [violation, ...rest] = readBack({
-      jobs: [
-        readBackJob({
-          steps: [readBackStep("digest"), readBackStep("digest")],
-        }),
-      ],
-    });
-    expect(rest).toEqual([]);
-    expect(violation).toContain('"Attest build_fips" in job `publish`');
-  });
-
-  it("fails a read-back in the job that pushes the attestation, which a failure there would stop", () => {
-    const inline = readBack({
-      steps: [
-        ...registrySteps.slice(0, 4),
-        readBackStep("digest").replace(
-          "needs.publish.outputs.digest",
-          "steps.build.outputs.digest",
-        ),
-        ...registrySteps.slice(4),
-      ],
-      jobs: [readBackJob({ steps: bothReadBacks })],
-    });
-    expect(inline).toHaveLength(1);
-    expect(inline[0]).toContain("reads an attestation back in job `publish`");
-  });
-
-  it("fails an attestation whose digest the job does not expose as an output", () => {
-    const violations = readBack({ outputs: [] });
-    expect(violations).toHaveLength(2);
-    expect(violations[0]).toContain("exposes no output");
-  });
-
-  it("fails a read-back job that does not wait for the job it reads", () => {
-    const violations = readBack({
-      jobs: [readBackJob({ needs: "[]", steps: bothReadBacks })],
-    });
-    expect(violations).toHaveLength(1);
-    expect(violations[0]).toContain("without waiting for `publish`");
-  });
-
-  it("fails a job that waits for the read-back job", () => {
-    const violations = readBack({
-      jobs: [
-        readBackJob({ steps: bothReadBacks }),
-        "  later:\n    needs: [verify-registry-attestations]\n    steps: []",
-      ],
-    });
-    expect(violations).toHaveLength(1);
-    expect(violations[0]).toContain("`later` waits for it");
-  });
-
-  it("fails a read-back job holding more than read access, an environment or a secret", () => {
-    for (const job of [
-      readBackJob({
-        steps: bothReadBacks,
-        permissions: ["      contents: read", "      packages: write"],
-      }),
-      readBackJob({
-        steps: bothReadBacks,
-        permissions: ["      id-token: write"],
-      }),
-      readBackJob({
-        steps: bothReadBacks,
-        extra: ["    environment: Release"],
-      }),
-      readBackJob({
-        steps: [
-          ...bothReadBacks,
-          "      - name: Log in\n        run: echo ${{ secrets.TOKEN }}",
-        ],
-      }),
-    ]) {
-      expect(readBack({ jobs: [job] })).toHaveLength(1);
-    }
-  });
-
-  it("fails a read-back job reading a secret in the bracket form", () => {
-    const violations = readBack({
-      jobs: [
-        readBackJob({
-          steps: [
-            ...bothReadBacks,
-            "      - name: Log in\n        run: echo ${{ secrets['DOCKERHUB_PUBLISH_TOKEN'] }}",
-          ],
-        }),
-      ],
-    });
-    expect(violations).toHaveLength(1);
-    expect(violations[0]).toContain("an environment or a secret");
-  });
-
-  it("fails a read-back job under a workflow-level env that references a secret", () => {
-    for (const reference of [
-      "${{ secrets.TOKEN }}",
-      "${{ secrets['TOKEN'] }}",
-      "${{ toJSON(secrets) }}",
-    ]) {
-      const violations = readBack({
-        env: ["env:", `  TOKEN: ${reference}`],
-      });
-      expect(violations).toHaveLength(1);
-      expect(violations[0]).toContain("workflow-level `env`");
-    }
-    expect(readBack({ env: ["env:", "  LOG_LEVEL: debug"] })).toEqual([]);
-  });
-
-  it("fails a toJSON(secrets) reference in a read-back step", () => {
-    const violations = readBack({
-      jobs: [
-        readBackJob({
-          steps: [
-            ...bothReadBacks,
-            "      - name: Dump\n        run: echo '${{ toJSON(secrets) }}'",
-          ],
-        }),
-      ],
-    });
-    expect(violations).toHaveLength(1);
-    expect(violations[0]).toContain("an environment or a secret");
-  });
-
-  it("does not take the word secrets outside an expression for a secret", () => {
-    const named = readBackStep("digest").replace(
-      "name: Verify the attestation of digest",
-      "name: Verify the attestation of digest (no secrets)",
-    );
-    expect(named).toContain("(no secrets)");
-    expect(
-      readBack({
-        jobs: [readBackJob({ steps: [named, readBackStep("fips_digest")] })],
-      }),
-    ).toEqual([]);
-  });
-
-  it("holds a read-back step to the published pair", () => {
-    const foreign = readBack({
-      jobs: [
-        readBackJob({
-          steps: [
-            readBackStep("digest", {
-              identity: IDENTITY.replace("alcove", "other-repo"),
-            }),
-            readBackStep("fips_digest"),
-          ],
-        }),
-      ],
-    });
-    expect(foreign).toHaveLength(1);
-    expect(foreign[0]).toContain('"Verify the attestation of digest" in job');
-    const stripped = readBackStep("digest")
-      .split("\n")
-      .filter((line) => !line.includes("--certificate-"))
-      .join("\n");
-    expect(
-      readBack({
-        jobs: [readBackJob({ steps: [stripped, readBackStep("fips_digest")] })],
-      }),
-    ).toHaveLength(2);
-  });
-});
-
 describe("the arguments each verify step runs", () => {
   const sequence = (steps, published = PUBLISHED) =>
     publishSequenceViolations(workflow({ steps }), "fixture.yaml", published);
@@ -1269,73 +1013,31 @@ describe("the arguments each verify step runs", () => {
       "          subject-digest: ${{ needs.publish.outputs.digest }}",
       "          push-to-registry: true",
     ].join("\n");
-    const copyReadBackStep = ({ identity = IDENTITY } = {}) =>
-      readBackStep("digest", { identity }).replace(
-        "ghcr.io/georgetown-mdi/alcove@",
-        "docker.io/gumdi/alcove@",
-      );
-    const copyReadBackJob = (options = {}) =>
-      readBackJob({
-        needs: "[publish, dockerhub]",
-        steps: [copyReadBackStep()],
-        ...options,
-      });
 
-    it("passes a registry attestation read back in a job of its own", () => {
-      expect(withCopyJob(copyAttestStep, copyReadBackJob())).toEqual([]);
+    it("passes a registry attestation of a copied image, which no rule here reads back", () => {
+      expect(withCopyJob(`${copySignStep}\n${copyVerifyStep()}`)).toEqual([]);
+      expect(
+        withCopyJob(`${copySignStep}\n${copyVerifyStep()}\n${copyAttestStep}`),
+      ).toEqual([]);
     });
 
-    it("fails a registry attestation no other job reads back", () => {
-      const copyVerifyOnly = readBackJob({
-        needs: "[publish, dockerhub]",
-        steps: [
-          copyVerifyStep().replace(
-            "${DIGEST}",
-            "${{ needs.publish.outputs.digest }}",
-          ),
-        ],
-      });
-      for (const jobs of [[], [copyVerifyOnly]]) {
-        const violations = withCopyJob(copyAttestStep, ...jobs);
-        expect(violations).toHaveLength(1);
-        expect(violations[0]).toContain('"Attest the copy" in job `dockerhub`');
-        expect(violations[0]).toContain("cosign verify-attestation");
-      }
-    });
-
-    it("fails a read-back in the job that copies the image", () => {
+    it("does not credit a verify-attestation step that also runs a bare verify as the verify step after a sign", () => {
+      const attestationThenBareVerify = [
+        "      - name: Verify the copy",
+        "        run: |",
+        "          cosign verify-attestation \\",
+        "            --type https://slsa.dev/provenance/v1 \\",
+        `            --certificate-identity-regexp '${IDENTITY}' \\`,
+        `            --certificate-oidc-issuer ${ACTIONS_OIDC_ISSUER} \\`,
+        '            "docker.io/gumdi/alcove@${DIGEST}"',
+        '          cosign verify "docker.io/gumdi/alcove@${DIGEST}"',
+      ].join("\n");
       const violations = withCopyJob(
-        `${copyAttestStep}\n${copyReadBackStep()}`,
-        copyReadBackJob(),
+        `${copySignStep}\n${attestationThenBareVerify}`,
       );
       expect(violations).toHaveLength(1);
-      expect(violations[0]).toContain(
-        "reads an attestation back in job `dockerhub`",
-      );
-    });
-
-    it("fails a read-back job that does not wait for the copying job", () => {
-      const violations = withCopyJob(
-        copyAttestStep,
-        copyReadBackJob({ needs: "[publish]" }),
-      );
-      expect(violations).toHaveLength(1);
-      expect(violations[0]).toContain("without waiting for `dockerhub`");
-    });
-
-    it("fails a read-back step pinned to an identity the document does not publish", () => {
-      const violations = withCopyJob(
-        copyAttestStep,
-        copyReadBackJob({
-          steps: [
-            copyReadBackStep({
-              identity: IDENTITY.replace("alcove", "other-repo"),
-            }),
-          ],
-        }),
-      );
-      expect(violations).toHaveLength(1);
-      expect(violations[0]).toContain("a copied image");
+      expect(violations[0]).toContain('"Sign the copy" in job `dockerhub`');
+      expect(violations[0]).toContain("no verify step follows it");
     });
 
     it("still fails a store-only attestation of a copied image", () => {

@@ -1,0 +1,135 @@
+name: Verify Release
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Verify release {0}', inputs.version) || github.event_name == 'pull_request' && format('Verify the release verifier on {0}', github.head_ref) || github.event.workflow_run.event == 'push' && format('Verify release {0}', github.event.workflow_run.head_branch) || format('No release to verify from {0}', github.event.workflow_run.head_branch) }}
+
+# Verifies what a release published, from the registries a partner reads,
+# with scripts/release-read-back.mjs given the version alone: each artifact's
+# version tag on ghcr.io and Docker Hub, the two digests agreeing, and its
+# signature and attestation under the exact identity of release.yaml at that
+# version's tag (docs/RELEASES.md, The post-release checks).
+#
+# A workflow_run workflow runs the default branch's copy of this file, checked
+# out at the default branch's last commit, so the release workflow, or the tag
+# it runs from, cannot change the verification it is held to. A change here
+# applies to releases from the time it reaches main.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The published release to verify, X.Y.Z or X.Y.Z-beta.N"
+        required: true
+        type: string
+  pull_request:
+    branches: [main, staging]
+    paths:
+      - scripts/release-read-back.mjs
+      - scripts/release-read-back-live.mjs
+      - .github/workflows/verify-release.yaml
+      - docs/RELEASES.md
+
+permissions: {}
+
+jobs:
+  # A release's run, on a version tag push, or a dispatch naming a version. A
+  # dispatch of the release workflow is a dry run, which publishes nothing.
+  verify:
+    name: Verify the release's signatures, attestations and tags
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      failed: ${{ steps.verify.outputs.failed }}
+    steps:
+      # No ref: on workflow_run this is the default branch's last commit, not
+      # the release's.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+
+      - name: Verify every artifact of the release
+        id: verify
+        env:
+          RELEASE_VERSION: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.version }}
+        run: node scripts/release-read-back.mjs --version "${RELEASE_VERSION}"
+
+  # A failure after a release has published needs a person to act, so it
+  # opens an issue rather than leaving a red run nobody is watching. A
+  # dispatch is watched by whoever started it and opens none.
+  report:
+    name: Open an issue naming each failed reference
+    needs: verify
+    if: ${{ always() && github.event_name == 'workflow_run' && needs.verify.result != 'success' && needs.verify.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the release's verification issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+          FAILED: ${{ needs.verify.outputs.failed }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Release ${RELEASE_TAG} failed its post-release verification"
+          body="$(mktemp)"
+          {
+            printf 'The post-release verification of %s failed: %s\n\n' "${RELEASE_TAG}" "${RUN_URL}"
+            if [ -n "${FAILED}" ]; then
+              printf 'Each failed check and its reference:\n\n```\n%s\n```\n\n' "${FAILED}"
+            else
+              printf 'The run names no failed reference. Its log says where it stopped.\n\n'
+            fi
+            printf 'What to do: docs/RELEASES.md, The post-release checks.\n'
+          } >"${body}"
+          export title
+          existing="$(gh issue list --state open --author app/github-actions --search "\"${title}\" in:title" --json number,title --jq '[.[] | select(.title == $ENV.title)] | .[0].number // empty')"
+          if [ -n "${existing}" ]; then
+            gh issue comment "${existing}" --body-file "${body}"
+          else
+            gh issue create --title "${title}" --body-file "${body}"
+          fi
+
+  # The verifier run against a past release, on a pull request that could
+  # change what it checks: a good release must pass, and an unsigned reference
+  # and a moved tag must fail, naming the reference.
+  self-test:
+    name: Run the release verifier against a past release
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+
+      - name: Verify a good release, an unsigned reference and a moved tag
+        run: node scripts/release-read-back-live.mjs

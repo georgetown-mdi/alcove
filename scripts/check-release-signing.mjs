@@ -23,17 +23,6 @@
 //      the published values, in its own run text, and so does every verify
 //      step in a job that pushes no image (the Docker Hub copy's). A cosign
 //      sign step in such a job is followed by a verify step in it.
-//   5a. An attest step that pushes its attestation to the registry
-//      (`push-to-registry: true`) has its read-back in another job: a
-//      `cosign verify-attestation` step naming the attested subject name and
-//      digest, the digest as a `needs` output. That job lists every job that
-//      attests to a registry in its `needs`, no job lists it, its permissions
-//      are `contents: read` alone, and it holds no environment or secret, in the
-//      job or in the workflow's `env`. A
-//      `cosign verify-attestation` step in a job that publishes an attestation
-//      fails. Every such step is held to rule 5's arguments. The check holds
-//      each read-back's `cosign verify-attestation` command and not its
-//      `cosign verify` line, whose failure fails the read-back job's own run.
 //   6. docs/RELEASES.md publishes at least one `--signer-workflow` naming that
 //      workflow path, and each other one names MAIN_DEPLOY_WORKFLOW.
 //
@@ -504,163 +493,6 @@ function verifyArgumentViolations({ step, where, file, published }) {
   return violations;
 }
 
-const normalizeExpressions = (text) =>
-  text.replace(/\$\{\{\s*/g, "${{ ").replace(/\s*\}\}/g, " }}");
-
-// Any use of the `secrets` context inside an expression: `secrets.NAME`,
-// `secrets['NAME']`, `toJSON(secrets)`. The bare word in a name or echo is no use.
-const SECRET_REFERENCE = /\$\{\{[^}]*\bsecrets\b/;
-
-const needsOf = (job) => [job?.needs ?? []].flat();
-
-const SUBJECT_DIGEST =
-  /^\$\{\{ (?:steps\.([\w-]+)\.outputs\.digest|(needs\.([\w-]+)\.outputs\.[\w-]+)) \}\}$/;
-const SUBJECT_ENV_NAME = /^\$\{\{ env\.([\w-]+) \}\}$/;
-
-/**
- * The `{reference, producers}` a registry-pushing attest step covers, or a
- * `{problem}` naming what this check cannot read. `reference` is the text a
- * read-back names it by: the subject name, `@`, and the digest as a `needs`
- * expression, since the read-back runs in another job. `producers` are the
- * jobs those expressions name.
- */
-function attestedReference(jobId, job, step) {
-  const subjectDigest = normalizeExpressions(
-    String(step?.with?.["subject-digest"] ?? ""),
-  );
-  const digest = SUBJECT_DIGEST.exec(subjectDigest);
-  if (digest === null) {
-    return {
-      problem:
-        "its `subject-digest` is neither a step output nor a `needs` output",
-    };
-  }
-  let expression = digest[2];
-  let producer = digest[3];
-  if (digest[1] !== undefined) {
-    const output = Object.entries(job?.outputs ?? {}).find(
-      ([, value]) =>
-        normalizeExpressions(String(value)) ===
-        `\${{ steps.${digest[1]}.outputs.digest }}`,
-    );
-    if (output === undefined) {
-      return {
-        problem: `job \`${jobId}\` exposes no output holding \`steps.${digest[1]}.outputs.digest\`, so no other job can name the digest`,
-      };
-    }
-    expression = `needs.${jobId}.outputs.${output[0]}`;
-    producer = jobId;
-  }
-
-  const subjectName = normalizeExpressions(
-    String(step?.with?.["subject-name"] ?? ""),
-  );
-  const envName = SUBJECT_ENV_NAME.exec(subjectName);
-  const name = envName === null ? subjectName : job?.env?.[envName[1]];
-  if (typeof name !== "string" || name === "" || name.includes("${{")) {
-    return {
-      problem:
-        "its `subject-name` is neither a literal nor a value of the job's own `env`",
-    };
-  }
-  return {
-    reference: `${name}@\${{ ${expression} }}`,
-    producers: [...new Set([jobId, producer])],
-  };
-}
-
-/**
- * Every way the registry attestation a step pushes lacks its read-back in a job
- * of its own: no step of another job running `cosign verify-attestation`
- * against the same image, or such a job that stops a later job, is not
- * read-only, or reads a secret, in the job or in the workflow's own `env`. A
- * read-back that fails then fails the release run with every image, tag and
- * later job already published. The check holds each read-back's
- * `cosign verify-attestation` command, not its `cosign verify` line, whose
- * failure fails the read-back job's own run.
- */
-function registryReadBackViolations({
-  jobs,
-  jobId,
-  step,
-  where,
-  file,
-  reported,
-  workflowEnv,
-}) {
-  const attested = attestedReference(jobId, jobs[jobId], step);
-  if (attested.problem !== undefined) {
-    return [
-      `${file}: ${where} pushes an attestation to the registry, but this check cannot tell which image its read-back must name: ${attested.problem}.`,
-    ];
-  }
-  const readBackJobId = Object.keys(jobs).find(
-    (otherId) =>
-      otherId !== jobId &&
-      (Array.isArray(jobs[otherId]?.steps) ? jobs[otherId].steps : []).some(
-        (candidate) =>
-          classifyStep(candidate).role === "verifyAttestation" &&
-          normalizeExpressions(runText(candidate)).includes(attested.reference),
-      ),
-  );
-  if (readBackJobId === undefined) {
-    return [
-      `${file}: ${where} pushes an attestation to the registry, but no step in another job runs \`cosign verify-attestation\` against \`${attested.reference}\`, so an attestation the published command cannot verify there reaches a partner unchecked.`,
-    ];
-  }
-  const readBackJob = jobs[readBackJobId];
-  const violations = [];
-  const here = `${file}: job \`${readBackJobId}\` reads the registry attestations back`;
-  const needs = needsOf(readBackJob);
-  const missing = attested.producers.filter(
-    (producerId) => !needs.includes(producerId),
-  );
-  if (missing.length > 0) {
-    violations.push(
-      `${here} without waiting for ${list(missing)}, so it can run before the attestation it reads exists. List each job that publishes one in its \`needs\`.`,
-    );
-  }
-  const waiting = Object.entries(jobs)
-    .filter(([, other]) => needsOf(other).includes(readBackJobId))
-    .map(([otherId]) => otherId);
-  if (waiting.length > 0) {
-    violations.push(
-      `${here}, but ${list(waiting)} waits for it, so a read-back that fails stops that job after every image is published. No job waits for the read-back job.`,
-    );
-  }
-  const permissions = readBackJob?.permissions;
-  const readOnly =
-    permissions !== null &&
-    typeof permissions === "object" &&
-    Object.keys(permissions).length === 1 &&
-    permissions.contents === "read";
-  if (!readOnly) {
-    violations.push(
-      `${here} under permissions other than \`contents: read\` alone. The images it reads are public, so it needs no write access and no token.`,
-    );
-  }
-  if (
-    readBackJob?.environment !== undefined ||
-    SECRET_REFERENCE.test(JSON.stringify(readBackJob))
-  ) {
-    violations.push(
-      `${here} with an environment or a secret. The images it reads are public, so it needs neither.`,
-    );
-  }
-  if (SECRET_REFERENCE.test(JSON.stringify(workflowEnv ?? null))) {
-    violations.push(
-      `${here} under a workflow-level \`env\` that references a secret, which every job inherits. The images it reads are public, so it needs no secret.`,
-    );
-  }
-  // Each attested image reaches the same read-back job, so a finding on the
-  // job is reported once.
-  return violations.filter((violation) => {
-    if (reported.has(violation)) return false;
-    reported.add(violation);
-    return true;
-  });
-}
-
 /**
  * Every way a workflow's publish sequence lets a pushed image exist unsigned,
  * unverified or unattested while another build runs, or verified by a command
@@ -674,7 +506,6 @@ export function publishSequenceViolations(source, file, published = {}) {
   const document = parseWorkflow(file, source);
   const jobs = document?.jobs;
   const violations = [];
-  const reportedReadBack = new Set();
   let pushed = 0;
 
   for (const [jobId, job] of Object.entries(jobs ?? {})) {
@@ -742,33 +573,8 @@ export function publishSequenceViolations(source, file, published = {}) {
       }
     }
 
-    const attestsToRegistry = classified.some(
-      (step) => step.role === "attest" && step.toRegistry,
-    );
     for (const step of classified) {
       if (!CHECKED_ROLES.includes(step.role)) continue;
-      if (
-        step.role === "verifyAttestation" &&
-        (jobPushes || attestsToRegistry)
-      ) {
-        violations.push(
-          `${file}: ${where(step)} reads an attestation back in job \`${jobId}\`, which also publishes one, so a read-back that fails stops the pushes and jobs that come after it. Read it back in a job that no other job waits for.`,
-        );
-        continue;
-      }
-      if (step.role === "attest" && step.toRegistry) {
-        violations.push(
-          ...registryReadBackViolations({
-            jobs,
-            jobId,
-            step: steps[step.index],
-            where: where(step),
-            file,
-            reported: reportedReadBack,
-            workflowEnv: document?.env,
-          }),
-        );
-      }
       // A job that pushes no image signs and verifies a copy of one another
       // job built, such as the Docker Hub copy, so there is no build of its own
       // to cover.
@@ -1217,6 +1023,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    `Release signing check passed: ${workflowPath} verifies each image it publishes against \`${identity}\`, the identity ${RELEASES_DOC} publishes, and signs, verifies and attests each pushed image before the next build, then reads each registry attestation back in a job no other job waits for. The attestation command ${RELEASES_DOC} publishes names the same workflow. ${MAIN_DEPLOY_WORKFLOW} signs the manifest of a main deploy only at ${MAIN_DEPLOY_REF}, and verifies it against the identity published for it.`,
+    `Release signing check passed: ${workflowPath} verifies each image it publishes against \`${identity}\`, the identity ${RELEASES_DOC} publishes, and signs, verifies and attests each pushed image before the next build. The attestation command ${RELEASES_DOC} publishes names the same workflow. ${MAIN_DEPLOY_WORKFLOW} signs the manifest of a main deploy only at ${MAIN_DEPLOY_REF}, and verifies it against the identity published for it.`,
   );
 }

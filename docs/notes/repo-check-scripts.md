@@ -463,7 +463,9 @@ The build-provenance attestation is coupled the same way:
 so a rename leaves that command reporting no matching attestation for an image every release attests.
 Nothing measures that at release time, since no step reads GitHub's copy back,
 so this check is the only half there is.
-The copy in each registry is read back by the release, in a job of its own, with `cosign verify-attestation` and the published certificate pair, so the identity half of that copy has a release-time measurement beside the signature's.
+The copy in each registry is read back after the release by `.github/workflows/verify-release.yaml`, which runs `cosign verify-attestation` under the release's exact identity.
+This check does not read that workflow: a pull request touching it runs it against a past release instead ([RELEASES.md, The post-release checks](../RELEASES.md#the-post-release-checks)),
+because a check that reads the shell text of a `run:` block cannot tell what the step executes.
 The decision to sign keylessly, and the probe runs behind the issuer and identity, are in [cosign-keyless-signing.md](cosign-keyless-signing.md).
 
 ### Why each rule
@@ -478,13 +480,7 @@ The decision to sign keylessly, and the probe runs behind the issuer and identit
   so one step's copy of the certificate arguments would satisfy the comparison for every other step.
   A verify step stripped of the pair, or pointed at another identity, would pass both while running a command no partner runs.
   A verify step in a job that pushes no image, the Docker Hub copy's, is held to the same pair without the step-order rule, which has no push of that job's to order it against.
-- An attest step with `push-to-registry: true` has its `cosign verify-attestation` step in another job, naming the same subject name and digest, held to the same pair,
-  because an attestation the registry did not keep is otherwise first seen by a partner's check or an admission policy.
-  The read-back is in its own job because a fatal read-back inside the publishing job stops the pushes and jobs behind it, with the first image's tags already moved.
-  That job lists the attesting jobs and the producer of each digest in its `needs`, no job lists it, its permissions are `contents: read` alone, and it holds no environment or secret, in the job or in the workflow's `env`, whether written `secrets.NAME` or `secrets['NAME']`.
-  The check holds each read-back's `cosign verify-attestation` command and not its `cosign verify` line, whose failure fails the read-back job's own run.
-  The digest is matched as the `needs` output the publishing job exposes, so a read-back naming another image's digest is found.
-  An attest step that leaves the attestation in GitHub's store alone needs no read-back step, and whether every image attestation is pushed to its registry is `scripts/release-dry-run.test.mjs`'s to hold, not this check's.
+- Whether every image attestation is pushed to its registry is `scripts/release-dry-run.test.mjs`'s to hold, not this check's.
 - The document publishes at least one `--signer-workflow`, since without it the attestation command's `--repo` is satisfied by an attestation any workflow in this repository produced.
 - The manifest of a `main` deploy has its own signer, `pages_deploy.yaml` at `refs/heads/main`, published as one exact `--certificate-identity` rather than a pattern, since one workflow at one ref signs it.
   The check holds that value to the workflow's path and to the ref its signing job is gated on, and holds every `cosign verify-blob` step of that workflow to the published value, so the workflow's self-verify runs the command a partner runs.
