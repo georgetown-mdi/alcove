@@ -87,10 +87,10 @@ jobs:
   mutation-cli:
     name: CLI accept command mutation score
     runs-on: ubuntu-26.04
-    # Upper bound on a hung run. The accept command's 473 mutants measured
-    # fourteen minutes at three test runners locally, plus install and the core
-    # build here; a mutant that reaches two minutes fails as a timeout.
-    timeout-minutes: 45
+    # Upper bound on a hung run. The accept command's 1153 mutants took about
+    # 43 minutes here, install and the core build included; the bound is about
+    # twice that. A mutant that reaches two minutes fails as a timeout.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
