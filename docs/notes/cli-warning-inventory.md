@@ -33,7 +33,7 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
   L2 is counted under shorten, stays a warning; the rest under keep.
 - 59 still raise a warning after the dispositions: the 49 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
 - **Rows the console relays.** A console run raises 17 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L13, L14, L15, L16, L17, L20, L21 and L22.
-  Of these, 11 show as warnings in the console (L2, L3, L4, L9, L13, L15, L16, L17, L20, L21 and L22) and 6 as information (L1, L5, L6, L8, L10 and L14); L3 is an information row at the CLI that the console keeps as a warning ([The split, as applied](#the-split-as-applied)).
+  Of these, 10 stay warnings (L2, L4, L9, L13, L15, L16, L17, L20, L21 and L22) and 7 become information (L1, L3, L5, L6, L8, L10 and L14).
   Two more, L7 and L11, are fd-3 warnings the relay would pass through, but no console run sets the flag that raises them.
   L109 shows in the console's relay check, not in the run view.
 - **Rows the console shows from a child's stderr.** L76, L77 and L78 show in the console's verify view, and L60, L65, L112 and L113 in its terms update notice, from `alcove verify-receipt` and `alcove update` ([How the sites were found](#how-the-sites-were-found)).
@@ -73,7 +73,7 @@ The rows left over from the earlier changes, applied as proposed:
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62 and L109.
 - L110 to L114, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
-- The console's display of the relayed rows that became information: L1, L5, L6, L8, L10 and L14 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
+- The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10 and L14 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
 
 No other row has changed.
 
@@ -178,7 +178,7 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | L1 | `protocol.ts:619`; `core/linkageTermsNegotiation.ts:797` | "terms exchange: date mismatch: yours is ..., your partner's is ...; one of you may have a stale copy of the linkage terms" | The two parties' terms state different dates | Confirm with the partner which copy is current | Run goes on; every other term matched | both (`termsExchange`) | information (close call) |
 | L2 | `protocol.ts:638`; `core/hostKeyReconciliation.ts:48` | "WARNING: the two parties observed different SFTP host keys. ..." | The parties observed different SFTP host keys | Confirm the host key out-of-band with both parties | A one-sided interception goes unchecked | both (`hostKeyDivergence`) | shorten, stays a warning (held: host-key check): drop the leading "WARNING:", which the `[WARN]` prefix and the console frame already state |
-| L3 | `protocol.ts:541`; `run/notices.ts:216` | "Pinned the partner's signing certificate on this first contact: fingerprint ..., recorded as signing.partner_fingerprint in ..." | First authenticated contact with certificate signing | Nothing asked | Later runs refuse another certificate | both (`partnerCertificatePinned`); the console rebuilds the text | information: a record of what the run did, which asks nothing (as the web's C13a, cut); the console keeps this source as a warning, because the CLI logs it as one when the pin differs from one an offline invite cleared and the event carries no level |
+| L3 | `protocol.ts:541`; `run/notices.ts:216` | "Pinned the partner's signing certificate on this first contact: fingerprint ..., recorded as signing.partner_fingerprint in ..." | First authenticated contact with certificate signing | Nothing asked | Later runs refuse another certificate | both (`partnerCertificatePinned`); the console rebuilds the text | information: a record of what the run did, which asks nothing (as the web's C13a, cut) |
 | L4 | `protocol.ts:713`; `run/notices.ts:206` | "terms agreed, partner identity: .... This exchange's record will hold no partner name, ..." | The partner named no identity on a run that writes a record | Note the partner in own records, or ask them to set an identity | Accounting lacks the recipient | both (`unnamedPartnerRecord`) | keep (close call): the record of a disclosure lacks its recipient |
 | L5 | `protocol.ts:744`; `core/pairTableProjection.ts:127` | "This exchange resolved to many-to-one matching: ..." (and one-to-many, many-to-many) | Agreed `deduplicate` values resolve past one-to-one | Nothing in this run | Result has the stated shape | both (`resolvedCardinality`) | information (close call): it follows from terms both parties agreed |
 | L6 | `protocol.ts:744`; `core/pairTableProjection.ts:180` | "This run projects up to N matched pairs ... above the advisory bound ... Nothing refuses on ..." | Projected pair table past the advisory bound | Nothing named | Run goes on | both (`pairTableAdvisory`) | information: the text names no step, and nothing is refused |
@@ -348,7 +348,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 ### Against the test
 
 - **The colour failed for information rows, and is fixed.** The frame painted every line `warn`, whatever its source.
-  6 of the 17 relayed rows became information (L1, L5, L6, L8, L10 and L14), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
+  7 of the 17 relayed rows became information (L1, L3, L5, L6, L8, L10 and L14), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
   The warning frame passes the test while every line in it is a kept row.
 - **The title passes as a heading for kept rows only.** It names no condition or step, which the lines state; it adds nothing for an information line.
   It also says "the exchange" reported a notice the console composed before the exchange started (`relayRendezvousPreflight`) or a degradation of the relay itself.
@@ -368,8 +368,7 @@ Neither is row E5a:
 
 ### The split, as applied
 
-- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the six sources whose rows became information (`termsExchange`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming` and `invitationRelayEnrollment`, rows L1, L5, L6, L8, L10 and L14) show in an `info` notice of their own beside it (`RunWarningsAlert`, `jobContract/relayedNoticeSources.ts`).
-  The console keeps `partnerCertificatePinned` (L3) as a warning, because the CLI logs it as one when the pin differs from one an offline invite cleared and the event carries no level.
+- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the seven sources whose rows became information (`termsExchange`, `partnerCertificatePinned`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming` and `invitationRelayEnrollment`, rows L1, L3, L5, L6, L8, L10 and L14) show in an `info` notice of their own beside it (`RunWarningsAlert`, `jobContract/relayedNoticeSources.ts`).
   The `source` set is closed and none of it is partner-derived, so the split needs no parsing of `message`.
 - No copy is added: the information notice has no title, so it is shorter than the warning frame's, which keeps its title, and its lines do not count toward the warnings the polite region announces.
 - The relay's degradations and the console's own notices are web rows (E5b and E5c) and keep the dispositions ruled there.

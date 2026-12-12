@@ -5,12 +5,11 @@ import type { WarningSource } from "@alcove/cli-contract";
  * information level (docs/notes/cli-warning-inventory.md, What information
  * means for a relayed row). The event type stays `warning` for a supervisor
  * reading fd 3, so the console shows these as information by their closed
- * `source`, never by parsing `message`. `partnerCertificatePinned` is absent:
- * the CLI logs it as a warning when the pin differs from one an offline invite
- * cleared, and the event carries no level, so every line of it stays a warning.
+ * `source`, never by parsing `message`.
  */
 const RELAYED_INFORMATION_SOURCES = [
   "termsExchange",
+  "partnerCertificatePinned",
   "resolvedCardinality",
   "pairTableAdvisory",
   "undeclaredColumns",
