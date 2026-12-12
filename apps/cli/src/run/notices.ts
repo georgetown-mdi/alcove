@@ -206,17 +206,38 @@ export const UNNAMED_PARTNER_ACCOUNTING_NOTE =
 
 /**
  * The notice for a run that pins the partner's certificate on first contact:
- * docs/CLI.md#pinning-the-partners-certificate. The fingerprint is a digest
- * this party derived, so it contains no partner-authored text.
+ * docs/CLI.md#pinning-the-partners-certificate. Where an offline invite
+ * cleared a pin first (`signing.partner_fingerprint_before_invite`), it ends
+ * with whether `fingerprint` differs from `clearedByInvite`. Both are digests
+ * this party derived or held, so they contain no partner-authored text.
  */
 export function partnerCertificatePinnedNotice(
   fingerprint: string,
   configPath: string,
+  clearedByInvite?: string,
 ): string {
-  return (
+  const pinned =
     "Pinned the partner's signing certificate on this first contact: " +
     `fingerprint ${fingerprint}, recorded as signing.partner_fingerprint in ` +
     `${configPath}. ` +
-    "Every later exchange refuses a certificate that does not match it."
-  );
+    "Every later exchange refuses a certificate that does not match it.";
+  if (clearedByInvite === undefined) return pinned;
+  return clearedByInvite === fingerprint
+    ? `${pinned} It is the same fingerprint 'alcove invite' cleared from ` +
+        "this configuration."
+    : `${pinned} It differs from ${clearedByInvite}, the fingerprint ` +
+        "'alcove invite' cleared from this configuration. Check with your " +
+        "partner that they changed how they sign.";
+}
+
+/**
+ * Whether the notice {@link partnerCertificatePinnedNotice} composes reports
+ * a fingerprint other than the one an offline invite cleared, which is the
+ * case the operator is asked to check.
+ */
+export function pinnedFingerprintDiffersFromCleared(
+  fingerprint: string,
+  clearedByInvite: string | undefined,
+): boolean {
+  return clearedByInvite !== undefined && clearedByInvite !== fingerprint;
 }

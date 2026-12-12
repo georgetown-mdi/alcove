@@ -334,8 +334,11 @@ export function exchangeRunConfigWrites(run: {
   if (
     run.signing?.mode === "certificate" &&
     !partnerPinIsPresent(run.signing.partnerFingerprint)
-  )
+  ) {
     writes.push(["signing", "partner_fingerprint"]);
+    if (run.signing.partnerFingerprintBeforeInvite !== undefined)
+      writes.push(PARTNER_FINGERPRINT_BEFORE_INVITE_FIELD);
+  }
   if (
     run.linkageTerms !== undefined &&
     payloadReceiveFillsOnFirstRun(run.linkageTerms)
@@ -560,10 +563,59 @@ const UNRECORDABLE_PIN_REMEDY =
   "needs the directory writable by the user this run is. The run stopped " +
   `before connecting. Either ${PARTNER_FINGERPRINT_REMEDIES}.`;
 
+/** The key path of `signing.partner_fingerprint_before_invite`, the pin an
+ * offline invite cleared ({@link clearPartnerFingerprintForInvite}). */
+const PARTNER_FINGERPRINT_BEFORE_INVITE_FIELD = [
+  "signing",
+  "partner_fingerprint_before_invite",
+];
+
+/**
+ * Clear `signing.partner_fingerprint` from an existing `alcove.yaml` for an
+ * offline invite minted from it, and keep the cleared value as
+ * `signing.partner_fingerprint_before_invite`, through
+ * {@link editConfigInPlace}. The run that next adopts a partner certificate
+ * compares the two and removes the kept value
+ * ({@link persistPartnerFingerprint}). Returns the cleared fingerprint, or
+ * `undefined` where the file pins none, which leaves it unwritten and any
+ * value already kept in place.
+ *
+ * @throws {UsageError} when `signing` is not a mapping, a path the edit writes
+ *   meets a YAML anchor, alias, or merge key, or the file cannot be read,
+ *   parsed, or written.
+ */
+export function clearPartnerFingerprintForInvite(
+  configPath: string,
+): string | undefined {
+  const field = ["signing", "partner_fingerprint"];
+  let cleared: string | undefined;
+  const serialized = editConfigInPlace(
+    configPath,
+    (doc) => {
+      const pinned: unknown = doc.getIn(field);
+      if (typeof pinned !== "string" || !partnerPinIsPresent(pinned)) return;
+      if (!isMap(doc.get("signing", true)))
+        throw configFileRefusal(
+          configPath,
+          "could not be updated to clear the partner's signing fingerprint: " +
+            "signing must be a mapping.",
+        );
+      cleared = pinned;
+      doc.deleteIn(field);
+      doc.setIn(PARTNER_FINGERPRINT_BEFORE_INVITE_FIELD, pinned);
+    },
+    { writes: [field, PARTNER_FINGERPRINT_BEFORE_INVITE_FIELD], write: false },
+  );
+  if (cleared !== undefined) writeFileOwnerOnly(configPath, serialized);
+  return cleared;
+}
+
 /**
  * Write `signing.partner_fingerprint` into an existing `alcove.yaml`, used to
  * record the pin an exchange adopted on its first authenticated contact with a
- * partner, through {@link editConfigInPlace}.
+ * partner, through {@link editConfigInPlace}. The same write removes
+ * `signing.partner_fingerprint_before_invite`, whose one use is the report of
+ * that adoption.
  *
  * Two refusals stand ahead of the write, both raised as a {@link UsageError}
  * before anything reaches disk. A document whose `signing.mode` is not
@@ -586,7 +638,12 @@ export function persistPartnerFingerprint(
     editConfigInPlace(
       configPath,
       (doc) => recordPartnerFingerprint(configPath, doc, fingerprint),
-      { writes: [["signing", "partner_fingerprint"]] },
+      {
+        writes: [
+          ["signing", "partner_fingerprint"],
+          PARTNER_FINGERPRINT_BEFORE_INVITE_FIELD,
+        ],
+      },
     );
   } catch (err) {
     // A UsageError (OperatorConfigError included) is already an operator-facing
@@ -634,7 +691,8 @@ function recordPartnerFingerprint(
       configPath,
       "already pins a partner fingerprint; it was left unchanged. " +
         "To change it, accept a new invitation that states your partner's " +
-        "fingerprint, or edit signing.partner_fingerprint by hand.",
+        "fingerprint, run 'alcove invite' from this configuration again, " +
+        "which clears it, or edit signing.partner_fingerprint by hand.",
     );
   // setIn creates the signing path node if absent; for a certificate-mode
   // config loaded by the exchange command it already exists. A `signing`
@@ -643,6 +701,7 @@ function recordPartnerFingerprint(
   // stack trace.
   try {
     doc.setIn(["signing", "partner_fingerprint"], fingerprint);
+    doc.deleteIn(PARTNER_FINGERPRINT_BEFORE_INVITE_FIELD);
   } catch (err) {
     throw configFileRefusal(
       configPath,

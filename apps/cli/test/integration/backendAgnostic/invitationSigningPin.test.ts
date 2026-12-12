@@ -24,7 +24,8 @@ import { saveSigningIdentity } from "../../../src/signingIdentityFile";
  * inviter signs from its config, the acceptor accepts and later turns signing
  * on, and a signed exchange between them succeeds. Once the inviter replaces
  * its signing identity, the acceptor's next run refuses the new certificate
- * before any payload moves.
+ * before any payload moves. The other way round, an inviter's re-invite clears
+ * the pin it adopted, and its next run pins the acceptor's new identity.
  *
  * Every step is a real child process so each party reads its own files as an
  * operator's run would. filedrop only: the pin check is transport-agnostic.
@@ -97,7 +98,7 @@ function runCli(args: string[]): Promise<FinishedRun> {
   });
 }
 
-function exchangeArgs(party: "a" | "b"): string[] {
+function exchangeArgs(party: "a" | "b", logLevel = "error"): string[] {
   return [
     "exchange",
     path.join(work, `${party}-input.csv`),
@@ -109,7 +110,7 @@ function exchangeArgs(party: "a" | "b"): string[] {
     "--peer-timeout",
     PEER_TIMEOUT,
     "--log-level",
-    "error",
+    logLevel,
   ];
 }
 
@@ -234,10 +235,108 @@ test(
     expect(refused.stderr).toContain(
       "The run stopped before any linkage key or payload row was sent",
     );
-    expect(refused.stderr).toContain("ask them for a new invitation");
+    expect(refused.stderr).toContain("a new invitation replaces the pin");
     expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
     expect(signingOf(path.join(work, "b.yaml"))).toMatchObject({
       partner_fingerprint: inviterFingerprint,
+    });
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test(
+  "an inviter's re-invite clears its pin, and its next run pins the partner's new identity and says it differs",
+  async () => {
+    const { invitationFile } = await mintSigningInvitation();
+    const acceptArgs = [
+      "accept",
+      `@${invitationFile}`,
+      "--identity",
+      "party-b",
+      "--consent-to-terms",
+      "--no-run",
+      "--config-file",
+      path.join(work, "b.yaml"),
+      "--key-file",
+      path.join(work, "b.key"),
+      "--log-level",
+      "error",
+    ];
+    const acceptorIdentityFile = path.join(work, "b-identity.json");
+    const acceptSigning = async (): Promise<void> => {
+      const accepted = await runCli(acceptArgs);
+      expect(accepted.exitCode, accepted.stderr).toBe(0);
+      const acceptorConfig = YAML.parseDocument(
+        fs.readFileSync(path.join(work, "b.yaml"), "utf8"),
+      );
+      acceptorConfig.setIn(["connection", "path"], dropDir);
+      acceptorConfig.setIn(["signing", "mode"], "certificate");
+      acceptorConfig.setIn(["signing", "identity_file"], acceptorIdentityFile);
+      fs.writeFileSync(path.join(work, "b.yaml"), acceptorConfig.toString());
+    };
+    await acceptSigning();
+    const firstAcceptorIdentity = await generateSigningIdentity("party-b");
+    saveSigningIdentity(acceptorIdentityFile, firstAcceptorIdentity);
+    const firstAcceptorFingerprint = await computeCertificateFingerprint(
+      firstAcceptorIdentity.certificate,
+    );
+
+    const [firstA, firstB] = await Promise.all([
+      runCli(exchangeArgs("a")),
+      runCli(exchangeArgs("b")),
+    ]);
+    expect(firstA.exitCode, firstA.stderr).toBe(0);
+    expect(firstB.exitCode, firstB.stderr).toBe(0);
+    expect(signingOf(path.join(work, "a.yaml"))).toMatchObject({
+      partner_fingerprint: firstAcceptorFingerprint,
+    });
+
+    // The acceptor makes a new identity, and the two re-key from a new
+    // invitation, each removing its key file first; the acceptor accepts into
+    // a new configuration.
+    const secondAcceptorIdentity = await generateSigningIdentity("party-b");
+    saveSigningIdentity(acceptorIdentityFile, secondAcceptorIdentity);
+    const secondAcceptorFingerprint = await computeCertificateFingerprint(
+      secondAcceptorIdentity.certificate,
+    );
+    fs.rmSync(path.join(work, "a.key"));
+    fs.rmSync(path.join(work, "b.key"));
+    const reinvite = await runCli([
+      "invite",
+      "--config-file",
+      path.join(work, "a.yaml"),
+      "--key-file",
+      path.join(work, "a.key"),
+      "--log-level",
+      "warn",
+    ]);
+    expect(reinvite.exitCode, reinvite.stderr).toBe(0);
+    expect(reinvite.stderr).toContain(
+      `cleared your partner's signing fingerprint ${firstAcceptorFingerprint}`,
+    );
+    const aSigning = signingOf(path.join(work, "a.yaml"));
+    expect(aSigning).not.toHaveProperty("partner_fingerprint");
+    expect(aSigning).toMatchObject({
+      partner_fingerprint_before_invite: firstAcceptorFingerprint,
+    });
+    fs.writeFileSync(invitationFile, reinvite.stdout.trim());
+    fs.rmSync(path.join(work, "b.yaml"));
+    await acceptSigning();
+
+    const [secondA, secondB] = await Promise.all([
+      runCli(exchangeArgs("a", "warn")),
+      runCli(exchangeArgs("b")),
+    ]);
+    expect(secondA.exitCode, secondA.stderr).toBe(0);
+    expect(secondB.exitCode, secondB.stderr).toBe(0);
+    expect(secondA.stderr).toContain(
+      `It differs from ${firstAcceptorFingerprint}, the fingerprint ` +
+        "'alcove invite' cleared from this configuration.",
+    );
+    expect(signingOf(path.join(work, "a.yaml"))).toEqual({
+      mode: "certificate",
+      identity_file: path.join(work, "a-identity.json"),
+      partner_fingerprint: secondAcceptorFingerprint,
     });
   },
   CASE_TIMEOUT_MS,

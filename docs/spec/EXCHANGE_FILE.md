@@ -196,15 +196,19 @@ declaring an earlier version may hold it.
 | --- | --- | --- |
 | `connection.sftp_relay` | 2 | yes |
 | `key_store` | 2 | yes |
+| `signing.partner_fingerprint_before_invite` | 2 | yes |
 
-Version 2 is the version a file holding either field is written at.
-`0.9.0-beta.1` refuses both fields, and its `alcove exchange` refuses a
+Version 2 is the version a file holding any of the three fields is written at.
+`0.9.0-beta.1` refuses all three fields, and its `alcove exchange` refuses a
 version-2 file by its version, naming both versions, rather than by the key.
-This build reads either field in a version-1 or unversioned file too, so an
+This build reads each field in a version-1 or unversioned file too, so an
 operator who adds `key_store` to a file `alcove init` wrote, or
-`connection.sftp_relay` to a connection block, need not change its version.
-So a version-1 file may hold either field, both or neither, and its
-version does not tell a reader which.
+`connection.sftp_relay` to a connection block, need not change its version,
+and an offline `alcove invite` that keeps a removed pin as
+`signing.partner_fingerprint_before_invite` in an operator's file leaves
+`format_version` as the file states it.
+So a version-1 file may hold any of the three fields, in any combination, and
+its version does not tell a reader which.
 
 `parseExchangeSpec` and `safeParseExchangeSpec` check the version in two places:
 

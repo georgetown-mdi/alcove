@@ -31,10 +31,10 @@ const FRESH_INVITATION_STEP: Record<ExchangeSeat, string> = {
     "fresh invitation",
 };
 
-/** An acceptor's route where its partner invited from the command line,
- * whose new invitation leaves its own pin in place. */
-const COMMAND_LINE_INVITER_SETS_PIN =
-  " A partner who invited you from the command line instead sets " +
+/** The lighter route of a partner on the command line, after the new
+ * invitation the copy names first. */
+const COMMAND_LINE_PARTNER_SETS_PIN =
+  " A partner on the command line can instead set " +
   "signing.partner_fingerprint to your fingerprint ('Copy fingerprint' " +
   "under 'Signing identities' on the home page).";
 
@@ -87,7 +87,7 @@ export function partnerCertificateStopCopy(
         `they pinned, ${startOverStep(seat, "choose it under 'Sign as'")}. ` +
         `If it does not, ${FRESH_INVITATION_STEP[seat]}: a new invitation ` +
         "replaces the fingerprint your partner holds for you." +
-        (seat === "acceptor" ? COMMAND_LINE_INVITER_SETS_PIN : ""),
+        (seat === "acceptor" ? COMMAND_LINE_PARTNER_SETS_PIN : ""),
     };
   return undefined;
 }

@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-11"
+last_reviewed: "2026-12-12"
 ---
 
 # Alcove security
@@ -489,6 +489,8 @@ Trust in a partner's signing key is established by pinning its certificate finge
 Pinning the partner's fingerprint before the first run -- the partner sends the value `alcove fingerprint` prints, or the one the web app shows, and the operator writes it into `signing.partner_fingerprint` -- makes the first run hold the presented certificate to that value and refuse a partnership that does not match it. In both cases a later exchange whose partner certificate differs from the pin is a hard refusal, before any data crosses, and the pin on file is never overwritten by a run.
 
 An invitation minted by `alcove invite` from a configuration that signs with a named identity states the inviter's fingerprint, and `alcove accept` writes it into the acceptor's `signing.partner_fingerprint` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-inviters-signing-fingerprint)). That pin has the same anchor as first contact, the channel the invitation travelled, but it is fixed at acceptance: an inviter identity replaced before the acceptor's first signed run is refused there rather than adopted. Accepting a new invitation replaces the pin.
+
+A new invitation replaces the pin on the inviter's side too. An offline `alcove invite` from an existing configuration removes its `signing.partner_fingerprint` and states the value removed, so the next signed run adopts the partner's certificate at first contact, on the anchor of the new invitation's channel. The removed value is kept beside the pin as `signing.partner_fingerprint_before_invite` for that run's report alone: the run states whether the fingerprint it adopted differs from it, and no run verifies a certificate against it. The cost is that a pin the operator set by hand and checked out of band becomes trust on first use for that run, including on a re-invite made only to replace a lost key file. The invite's notice names the value removed, so the operator can set it back before the run.
 
 The hosted web application has no pin setting. An invitation it mints for an exchange that signs, a saved exchange's re-invite included, states the fingerprint of the identity the exchange signs with, and an acceptance that signs holds the partner to the fingerprint its invitation states, on the same anchor as the pin `alcove accept` writes. A signing exchange with no stated fingerprint -- an inviter's, or an acceptance of an invitation stating none -- adopts the partner's certificate at first contact. The completion screen lists both fingerprints. An exchange saved to run again keeps the pin it adopted, and every later run, a scheduled one included, refuses a partner certificate that differs from it. Turning signing off on the exchange's page keeps the pin, so a run after signing is turned back on refuses a partner certificate that differs from it. A re-invite drops the pin, and the first signed run on the new invitation adopts the certificate the partner presents then and states both fingerprints where it differs from the pin dropped. An acceptor's saved SFTP exchange that takes the partner's fresh invitation in place replaces the pin with the fingerprint the invitation states only after the operator confirms the change, shown with both fingerprints, and saves the pin with the new secret in one write; an invitation stating none drops the pin as a re-invite does.
 

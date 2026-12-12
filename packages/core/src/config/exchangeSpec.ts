@@ -248,8 +248,8 @@ export function safeParseExchangeSpec(
 }
 
 /**
- * The format version table of the exchange file. Version 2 adds the two
- * fields `0.9.0-beta.1` refuses. A version-1 file holding either is read too,
+ * The format version table of the exchange file. Version 2 adds the three
+ * fields `0.9.0-beta.1` refuses. A version-1 file holding any is read too,
  * so an operator who adds one to a file by hand need not change its version
  * (docs/spec/EXCHANGE_FILE.md, "The format version").
  */
@@ -265,6 +265,12 @@ export const EXCHANGE_FILE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
     Object.freeze({
       path: Object.freeze(["keyStore"]),
       name: "key_store",
+      version: 2,
+      readUnderEarlierVersions: true,
+    }),
+    Object.freeze({
+      path: Object.freeze(["signing", "partnerFingerprintBeforeInvite"]),
+      name: "signing.partner_fingerprint_before_invite",
       version: 2,
       readUnderEarlierVersions: true,
     }),
