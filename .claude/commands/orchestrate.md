@@ -19,7 +19,7 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
 ## First
 
 1. Read `.claude/orchestration/ruleset.md`.
-2. When a continuation brief exists, read the newest:
+2. When a continuation brief exists, read this session's own: the one a day's note or the compaction reminder in the context names, or else the newest:
    the line `ls -t scratch | grep -m1 '^continuation-.*\.md$'` prints in the primary checkout, newest by modification time.
    A brief whose first line begins `Closed out`, as the follow-ups pass leaves it, is history: start from the board, and keep this session's brief in a new file.
    Any other brief is this session's own, resumed after a compaction or a `/clear`: keep it, and enter the state it records, as that state's command sets out; with none recorded, the state is Working.

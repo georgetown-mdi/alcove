@@ -60,9 +60,71 @@ function writeBrief(scratch, name, ageMinutes, text = BRIEF_TEXT) {
   return path;
 }
 
+// Transcript entries in the shape Claude Code 2.1.341 writes them: one JSON
+// object a line, the session's own tool calls as `assistant` entries holding
+// `tool_use` blocks.
+const callEntry = (name, input, extra = {}) => ({
+  parentUuid: null,
+  isSidechain: false,
+  message: {
+    role: "assistant",
+    content: [
+      {
+        type: "tool_use",
+        id: "toolu_01AGF5tYHKYaf4QgWCdfKpWW",
+        name,
+        input,
+        caller: { type: "direct" },
+      },
+    ],
+  },
+  type: "assistant",
+  sessionId: SESSION,
+  version: "2.1.341",
+  ...extra,
+});
+const readCall = (path) => callEntry("Read", { file_path: path });
+const writeCall = (path) =>
+  callEntry("Write", { file_path: path, content: "State: Working.\n" });
+const editCall = (path) =>
+  callEntry("Edit", {
+    replace_all: false,
+    file_path: path,
+    old_string: "round 1",
+    new_string: "round 2",
+  });
+const bashCall = (command) =>
+  callEntry("Bash", { command, description: "Update the brief" });
+const proseEntry = (text) => ({
+  type: "assistant",
+  isSidechain: false,
+  message: { role: "assistant", content: [{ type: "text", text }] },
+});
+const compactBoundary = {
+  parentUuid: null,
+  isSidechain: false,
+  type: "system",
+  subtype: "compact_boundary",
+  content: "Conversation compacted",
+  compactMetadata: { trigger: "auto", preTokens: 300120 },
+};
+
+function writeTranscript(dir, entries) {
+  const path = join(dir, `${SESSION}.jsonl`);
+  writeFileSync(
+    path,
+    entries
+      .map((entry) =>
+        typeof entry === "string" ? entry : JSON.stringify(entry),
+      )
+      .join("\n") + "\n",
+  );
+  return path;
+}
+
 const compacted = (cwd, extra = {}) => ({
   session_id: SESSION,
-  transcript_path: `/home/node/.claude/projects/-workspace/${SESSION}.jsonl`,
+  transcript_path: join(cwd, "no-such-transcript.jsonl"),
   cwd,
   hook_event_name: "SessionStart",
   source: "compact",
@@ -240,6 +302,183 @@ describe("remind-after-compaction hook", () => {
         context(compacted(checkout, { session_id }), markerRoot),
         String(session_id),
       ).toBeNull();
+    }
+  });
+});
+
+describe("remind-after-compaction hook, the session's own brief", () => {
+  const CONTAINER_BRIEF = "continuation-2026-12-12.md";
+  const HOST_BRIEF = "continuation-2026-12-12b.md";
+
+  // A host session's brief and a container session's brief side by side, the
+  // one named in `newer` written last.
+  function twoSessions(newer) {
+    const env = setup();
+    const ages = newer === "host" ? [60, 5] : [5, 60];
+    env.container = writeBrief(env.scratch, CONTAINER_BRIEF, ages[0]);
+    env.host = writeBrief(env.scratch, HOST_BRIEF, ages[1]);
+    return env;
+  }
+
+  // A compaction removes the ruleset-read record, so a second resume in one
+  // setup records the read again first.
+  const resume = (env, entries) => {
+    writeFileSync(env.marker, `${new Date().toISOString()}\n`);
+    return context(
+      {
+        ...compacted(env.checkout),
+        transcript_path: writeTranscript(env.checkout, entries),
+      },
+      env.markerRoot,
+    );
+  };
+
+  it("resumes each session into its own brief, whichever is newer", () => {
+    for (const newer of ["host", "container"]) {
+      const env = twoSessions(newer);
+      const container = resume(env, [
+        readCall(join(env.scratch, CONTAINER_BRIEF)),
+        writeCall(env.host),
+        editCall(join(env.scratch, CONTAINER_BRIEF)),
+        compactBoundary,
+      ]);
+      expect(container, newer).toContain(env.container);
+      expect(container, newer).not.toContain(HOST_BRIEF);
+
+      const host = resume(env, [
+        readCall(`/Users/owner/alcove/scratch/${HOST_BRIEF}`),
+        compactBoundary,
+      ]);
+      expect(host, newer).toContain(env.host);
+      expect(host, newer).not.toContain(CONTAINER_BRIEF);
+    }
+  });
+
+  it("takes the last call over a compaction, not the first", () => {
+    const env = twoSessions("host");
+    const added = resume(env, [
+      writeCall(env.host),
+      compactBoundary,
+      bashCall(`sed -n 1,40p scratch/${CONTAINER_BRIEF}`),
+      compactBoundary,
+    ]);
+    expect(added).toContain(env.container);
+  });
+
+  it("counts a Read, Write, Edit and single-brief Bash call", () => {
+    const calls = {
+      Read: (path) => readCall(path),
+      Write: (path) => writeCall(path),
+      Edit: (path) => editCall(path),
+      "Bash, relative": () =>
+        bashCall(
+          `python3 - <<'EOF'\np='scratch/${CONTAINER_BRIEF}'\n` +
+            "s=open(p).read()\nEOF",
+        ),
+      "Bash, absolute": (path) => bashCall(`echo '- round 2 open' >> ${path}`),
+    };
+    for (const [tool, call] of Object.entries(calls)) {
+      const env = twoSessions("host");
+      const added = resume(env, [call(env.container), compactBoundary]);
+      expect(added, tool).toContain(env.container);
+    }
+  });
+
+  it("skips what is no call of the session's naming one brief", () => {
+    const env = twoSessions("host");
+    const otherPath = env.host;
+    const added = resume(env, [
+      editCall(env.container),
+      bashCall(`head -3 scratch/${CONTAINER_BRIEF}; head -3 ${otherPath}`),
+      bashCall("ls -t scratch | grep -m1 '^continuation-.*\\.md$'"),
+      bashCall("cat scratch/continuation-*.md | wc -c"),
+      bashCall(`cat scratch/${HOST_BRIEF}.bak`),
+      callEntry("Agent", { prompt: `Read ${otherPath} first.` }),
+      callEntry("Write", { file_path: "/tmp/notes.md", content: otherPath }),
+      callEntry("Read", { file_path: otherPath }, { isSidechain: true }),
+      proseEntry(`The host session keeps ${otherPath}.`),
+      {
+        type: "attachment",
+        attachment: {
+          type: "hook_additional_context",
+          content: [`Then read the continuation brief ${otherPath}.`],
+        },
+      },
+      {
+        type: "user",
+        message: {
+          role: "user",
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "toolu_01",
+              content: `${otherPath}\n`,
+            },
+          ],
+        },
+      },
+      {
+        type: "api-request-blob",
+        message: { role: "user", content: [readCall(otherPath).message] },
+      },
+      "not json naming continuation-2026-12-12b.md",
+      compactBoundary,
+    ]);
+    expect(added).toContain(env.container);
+    expect(added).not.toContain(HOST_BRIEF);
+  });
+
+  it("passes over a named brief no longer in scratch", () => {
+    const env = twoSessions("host");
+    const added = resume(env, [
+      writeCall(env.container),
+      writeCall(join(env.scratch, "continuation-2026-12-12c.md")),
+      compactBoundary,
+    ]);
+    expect(added).toContain(env.container);
+  });
+
+  it("names the session's own closed brief, not another open one", () => {
+    const env = setup();
+    writeBrief(env.scratch, HOST_BRIEF, 5);
+    const own = writeBrief(
+      env.scratch,
+      CONTAINER_BRIEF,
+      60,
+      "Closed out 2026-12-12 after the follow-ups pass.",
+    );
+    const added = resume(env, [editCall(own), compactBoundary]);
+    expect(added).toContain(
+      `This session's continuation brief ${own} is closed out: start a new one`,
+    );
+    expect(added).not.toContain(HOST_BRIEF);
+  });
+
+  it("falls back to the newest brief when the transcript names none", () => {
+    const transcripts = {
+      "names none": (env) =>
+        writeTranscript(env.checkout, [
+          bashCall("ls -t scratch | grep -m1 '^continuation-.*\\.md$'"),
+          compactBoundary,
+        ]),
+      empty: (env) => writeTranscript(env.checkout, []),
+      missing: (env) => join(env.checkout, "gone.jsonl"),
+      "a directory": (env) => env.scratch,
+      "not a string": () => 7,
+      absent: () => undefined,
+    };
+    for (const [label, transcript] of Object.entries(transcripts)) {
+      for (const newer of ["host", "container"]) {
+        const env = twoSessions(newer);
+        const added = context(
+          {
+            ...compacted(env.checkout),
+            transcript_path: transcript(env),
+          },
+          env.markerRoot,
+        );
+        expect(added, `${label}, ${newer}`).toContain(env[newer]);
+      }
     }
   });
 });
