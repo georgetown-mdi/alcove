@@ -23,6 +23,7 @@ import {
   UNTAKEN_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_TITLE,
   completionClusterReport,
+  completionKeyExchangeReport,
   completionOutcome,
   leftBehindConfirm,
   untakenRecordConfirm,
@@ -83,6 +84,34 @@ describe("completionClusterReport", () => {
     expect(completionClusterReport(counted(12))).toBeUndefined();
     expect(completionClusterReport({ kind: "withheld" })).toBeUndefined();
     expect(completionClusterReport(undefined)).toBeUndefined();
+  });
+});
+
+describe("completionKeyExchangeReport", () => {
+  test.each([
+    [4, "Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum), suite 4"],
+    [3, "Key exchange: P-256 ECDH (not post-quantum), suite 3"],
+  ] as const)("names suite %i on every outcome", (suite, line) => {
+    expect(
+      completionKeyExchangeReport({
+        ...matched(5),
+        keyExchangeSuite: suite,
+      }),
+    ).toBe(line);
+    expect(
+      completionKeyExchangeReport({ ...counted(12), keyExchangeSuite: suite }),
+    ).toBe(line);
+    expect(
+      completionKeyExchangeReport({
+        kind: "withheld",
+        keyExchangeSuite: suite,
+      }),
+    ).toBe(line);
+  });
+
+  test("states nothing where the outputs name no suite", () => {
+    expect(completionKeyExchangeReport(matched(5))).toBeUndefined();
+    expect(completionKeyExchangeReport(undefined)).toBeUndefined();
   });
 });
 

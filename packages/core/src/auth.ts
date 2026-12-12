@@ -1,5 +1,5 @@
 import { hkdfDerive, fromBase64Url } from "./utils/crypto.js";
-import { runKex, supportedVersions } from "./kex.js";
+import { runKex, supportedVersions, type ImplementedKexSuite } from "./kex.js";
 import type { NegotiatedVersions, SupportedVersions } from "./versionHello.js";
 
 import type { HandshakeRole } from "./types.js";
@@ -72,6 +72,12 @@ export interface AuthResult {
    * reads from the run's rotation (docs/spec/KEY_EXCHANGE.md, "The version hello").
    */
   negotiated: NegotiatedVersions;
+  /**
+   * The key-exchange suite the handshake completed on, `negotiated.kex`, which
+   * each application states once the key exchange completes, in the words of
+   * `describeKexSuite`.
+   */
+  kexSuite: ImplementedKexSuite;
 }
 
 /** The secret a side completed a handshake under. */
@@ -312,6 +318,7 @@ export async function authenticateConnection(
     localUsedPrevious,
     partnerUsedPrevious,
     negotiated,
+    suite,
   } = await runKex(
     conn,
     handshakeRole,
@@ -332,6 +339,7 @@ export async function authenticateConnection(
     sessionKey,
     applyEncryption,
     negotiated,
+    kexSuite: suite,
     nextSecretInputs: {
       negotiatedProtocolVersion: negotiated.protocol,
       sessionKey,

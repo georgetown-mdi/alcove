@@ -6,9 +6,11 @@ import {
   agreedHandshake,
   computeKexKeys,
   deriveKeyAgreement,
+  describeKexSuite,
   detectMlKem1024,
   detectSupportedVersions,
   initiatorConfirmTag,
+  isImplementedKexSuite,
   responderConfirmTag,
   responderMessage2,
   runKex,
@@ -745,6 +747,7 @@ describe("the selection", () => {
       throw new Error("handshake failed");
     expect(a.value.negotiated.kex).toBe(4);
     expect(b.value.negotiated.kex).toBe(4);
+    expect([a.value.suite, b.value.suite]).toEqual([4, 4]);
     expect(a.value.sessionKey).toEqual(b.value.sessionKey);
     expect(a.value.keyAgreementOutput).toEqual(b.value.keyAgreementOutput);
     expect(a.value.initiatorValue).toEqual(b.value.initiatorValue);
@@ -770,8 +773,27 @@ describe("the selection", () => {
       throw new Error("handshake failed");
     expect(a.value.negotiated.kex).toBe(3);
     expect(b.value.negotiated.kex).toBe(3);
+    expect([a.value.suite, b.value.suite]).toEqual([3, 3]);
     expect(a.value.sessionKey).toEqual(b.value.sessionKey);
   });
+
+  test.each([
+    [3, "Key exchange: P-256 ECDH (not post-quantum), suite 3"],
+    [4, "Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum), suite 4"],
+  ] as const)("suite %i is stated by name", (suite, line) => {
+    expect(describeKexSuite(suite)).toBe(line);
+  });
+
+  test.each([3, 4])("%i is an implemented suite", (id) => {
+    expect(isImplementedKexSuite(id)).toBe(true);
+  });
+
+  test.each([2, 5, "4", 4.5, null, undefined])(
+    "%s is not an implemented suite",
+    (value) => {
+      expect(isImplementedKexSuite(value)).toBe(false);
+    },
+  );
 
   test("a FIPS-variant party, listing 3 alone, completes on suite 3 with a party listing 3 and 4", async () => {
     const fips = await detectSupportedVersions({ approvedKexSuitesOnly: true });

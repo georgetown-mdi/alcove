@@ -15,6 +15,7 @@ import {
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
   describeEntityClusters,
+  describeKexSuite,
   formatCount,
   replaceControlCharactersForDisplay,
 } from "@alcove/core";
@@ -356,6 +357,22 @@ export function completionClusterReport(
   return summary === undefined ? undefined : describeEntityClusters(summary);
 }
 
+/**
+ * The key-exchange suite this run completed on, as the line the panel states,
+ * or `undefined` where the outputs name none. The words are core's
+ * ({@link describeKexSuite}), the same line the CLI logs.
+ *
+ * Exported for the copy-pin test.
+ *
+ * @internal
+ */
+export function completionKeyExchangeReport(
+  outputs: RunOutputs | undefined,
+): string | undefined {
+  const suite = outputs?.keyExchangeSuite;
+  return suite === undefined ? undefined : describeKexSuite(suite);
+}
+
 /** The completion panel: the big "Exchange complete" line naming whatever this run
  * produced ({@link completionOutcome}) and the finished-at timestamp. It takes
  * the whole outputs shape rather than a bare number so the three outcomes cannot
@@ -365,7 +382,8 @@ export function completionClusterReport(
  * where a party agrees to the exchange, and a deduplicating pair raises its
  * cardinality notice through the run's warnings.
  *
- * The entity-cluster line beneath it is {@link completionClusterReport}. */
+ * The entity-cluster line beneath it is {@link completionClusterReport}, and
+ * the key-exchange line {@link completionKeyExchangeReport}. */
 export function DonePanel({
   outputs,
   finishedAt,
@@ -375,6 +393,7 @@ export function DonePanel({
 }) {
   const outcome = completionOutcome(outputs);
   const clusters = completionClusterReport(outputs);
+  const keyExchange = completionKeyExchangeReport(outputs);
   return (
     <div className={styles.donePanel}>
       <p className={styles.bigCount}>
@@ -395,6 +414,9 @@ export function DonePanel({
       </p>
       {clusters !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>{clusters}</p>
+      )}
+      {keyExchange !== undefined && (
+        <p className={`${styles.small} ${styles.sub}`}>{keyExchange}</p>
       )}
       {finishedAt !== undefined && (
         <p className={`${styles.small} ${styles.sub} ${styles.mono}`}>

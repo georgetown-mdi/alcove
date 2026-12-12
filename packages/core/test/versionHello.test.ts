@@ -581,6 +581,12 @@ describe("an authenticated run takes the negotiated versions from its authentica
     return { a, b, initiator, responder };
   }
 
+  test("the result names the suite the handshake completed on", async () => {
+    const { initiator, responder } = await authenticatedPair();
+    expect(initiator.kexSuite).toBe(initiator.negotiated.kex);
+    expect(responder.kexSuite).toBe(initiator.kexSuite);
+  });
+
   test("the terms exchange states and checks the protocol version the result names", async () => {
     const { a, b, initiator, responder } = await authenticatedPair();
     expect(initiator.negotiated.protocol).toBe(PROTOCOL_VERSION + 1);

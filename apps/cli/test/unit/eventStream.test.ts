@@ -15,6 +15,7 @@ import {
   SIGNING_CERTIFICATE_VERSION,
   UsageError,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  isImplementedKexSuite,
   renderedDisplayCost,
   markStatesItsOwnNextStep,
 } from "@alcove/core";
@@ -167,7 +168,10 @@ function validateEvent(event: unknown): event is StreamEvent {
             event.matchedRows >= 0 &&
             (event.resultPath === undefined ||
               typeof event.resultPath === "string")
-          : event.matchedRows === undefined && event.resultPath === undefined)
+          : event.matchedRows === undefined &&
+            event.resultPath === undefined) &&
+        (event.keyExchangeSuite === undefined ||
+          isImplementedKexSuite(event.keyExchangeSuite))
       );
     case "error":
       return (
@@ -359,6 +363,24 @@ test("the result event has the cluster summary, and omits the field otherwise", 
     matching: ONE_TO_ONE,
   });
 });
+
+test.each([3, 4] as const)(
+  "the result event names key-exchange suite %i, and omits the field otherwise",
+  (suite) => {
+    const keyed = buildResultEvent(
+      ONE_TO_ONE,
+      undefined,
+      undefined,
+      TABLE,
+      suite,
+    );
+    expect(validateEvent(keyed)).toBe(true);
+    expect(keyed.keyExchangeSuite).toBe(suite);
+
+    const unkeyed = buildResultEvent(ONE_TO_ONE, undefined, undefined, TABLE);
+    expect("keyExchangeSuite" in unkeyed).toBe(false);
+  },
+);
 
 test("the cluster summary is copied field by field and floored", () => {
   // The copy is what keeps a caller's object from widening the emitted line

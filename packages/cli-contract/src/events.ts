@@ -5,6 +5,7 @@ import type {
   EntityClusterSummary,
   FailureCause,
   HandshakeSecretKind,
+  ImplementedKexSuite,
   OlderVersionSide,
   PartnerDeduplicateChange,
   PayloadColumnsChange,
@@ -212,6 +213,11 @@ export interface ResultEvent extends EventBase {
    * {@link EVENT_RESULT_CLUSTER_SHAPES_MAX} shapes. No partner free text.
    */
   entityClusters?: EntityClusterSummary;
+  /**
+   * The key-exchange suite the run's handshake completed on. Present on every
+   * run that ran a key exchange. No partner free text.
+   */
+  keyExchangeSuite?: ImplementedKexSuite;
 }
 
 /** The failure terminal event. See docs/spec/CLI_EVENTS.md#error. */

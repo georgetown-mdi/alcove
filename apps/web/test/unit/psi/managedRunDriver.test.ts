@@ -307,6 +307,7 @@ vi.mock("../../../src/psi/authenticateExchange.js", () => ({
       applyEncryption: true,
       secretUsed: { local: "current", partner: "current" },
       negotiated: { kex: 3, protocol: 1, envelope: 1 },
+      kexSuite: 3,
       connection,
     }),
   ),
@@ -478,6 +479,7 @@ function wrappedHandshake(connection: MessageConnection) {
     applyEncryption: true,
     secretUsed: { local: "current", partner: "current" } as const,
     negotiated: { kex: 3, protocol: 1, envelope: 1 },
+    kexSuite: 3 as const,
     connection,
   };
 }
@@ -1090,8 +1092,25 @@ describe("runManagedExchangeInBrowser", () => {
       warnings.push(message),
     );
 
-    expect(result.exchange).toBe(OUTPUTS);
+    expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 3 });
     expect(warnings).toEqual([]);
+  });
+
+  test("the outputs name the key-exchange suite the handshake completed on", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    mockedAuthenticate.mockImplementationOnce((connection) =>
+      Promise.resolve({
+        ...wrappedHandshake(connection),
+        negotiated: { kex: 4, protocol: 1, envelope: 1 },
+        kexSuite: 4,
+      }),
+    );
+
+    const result = await runDriver(new AbortController().signal);
+
+    expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 4 });
   });
 
   test("yields its outputs while the close is still draining", async () => {
@@ -1104,7 +1123,7 @@ describe("runManagedExchangeInBrowser", () => {
 
     const result = await runDriver(new AbortController().signal);
 
-    expect(result.exchange).toBe(OUTPUTS);
+    expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 3 });
     // The drain did start, and is still in flight: the outputs came out from in
     // front of it rather than after it. The broker id is already freed, since
     // the teardown frees it ahead of the drain it does not wait on.
@@ -1145,7 +1164,7 @@ describe("runManagedExchangeInBrowser", () => {
     const result = await runDriver(new AbortController().signal);
     await tick();
 
-    expect(result.exchange).toBe(OUTPUTS);
+    expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 3 });
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
   });
@@ -2115,7 +2134,7 @@ describe("filing the run's disclosure", () => {
 
     const result = await runDriver(new AbortController().signal, onWarning);
 
-    expect(result.exchange).toBe(OUTPUTS);
+    expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 3 });
     expect(mockedAppendDisclosure).not.toHaveBeenCalled();
     expect(onWarning.mock.calls).toEqual([[DISCLOSURE_RECORD_UNBUILT_WARNING]]);
     // Not the failed-filing notice: nothing reached the accounting to be saved,
@@ -2214,7 +2233,7 @@ describe("filing the run's disclosure", () => {
 
     const result = await runDriver(new AbortController().signal, onWarning);
 
-    expect(result.exchange).toBe(OUTPUTS);
+    expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 3 });
     expect(onWarning.mock.calls).toEqual([[DISCLOSURE_NOT_FILED_WARNING]]);
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();

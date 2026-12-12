@@ -20,6 +20,7 @@ import type {
   EntityClusterSummary,
   ExchangeStageDefinition,
   HandshakeSecretKind,
+  ImplementedKexSuite,
   PayloadColumnsChange,
   ResolvedMatching,
   TermsDelta,
@@ -251,12 +252,16 @@ export function buildMetricsEvent(
  * `table` is passed exactly when a result table was written, and is what
  * `resultWritten` is read off: the matched row count, and the result file's
  * absolute path unless it went to stdout.
+ *
+ * `keyExchangeSuite` is passed for a run that ran a key exchange, and is
+ * omitted otherwise.
  */
 export function buildResultEvent(
   matching: ResolvedMatching,
   count?: { intersectionCount: number; reportedByPartner: boolean },
   entityClusters?: EntityClusterSummary,
   table?: ResultTableDelivery,
+  keyExchangeSuite?: ImplementedKexSuite,
 ): ResultEvent {
   return {
     v: EVENT_STREAM_VERSION,
@@ -296,6 +301,7 @@ export function buildResultEvent(
     entityClusters.shapes.length <= EVENT_RESULT_CLUSTER_SHAPES_MAX
       ? { entityClusters: copyClusterSummary(entityClusters) }
       : {}),
+    ...(keyExchangeSuite !== undefined && { keyExchangeSuite }),
   };
 }
 
@@ -575,6 +581,7 @@ export interface EventStreamEmitter {
     count?: { intersectionCount: number; reportedByPartner: boolean },
     entityClusters?: EntityClusterSummary,
     table?: ResultTableDelivery,
+    keyExchangeSuite?: ImplementedKexSuite,
   ): void;
   error(error: unknown, phase: ErrorPhase): void;
 }
@@ -614,8 +621,16 @@ function createEventStreamEmitter(
       writer.emit(
         buildMetricsEvent(recordsProcessed, transportRetries, reconnects),
       ),
-    result: (matching, count, entityClusters, table) =>
-      writer.emit(buildResultEvent(matching, count, entityClusters, table)),
+    result: (matching, count, entityClusters, table, keyExchangeSuite) =>
+      writer.emit(
+        buildResultEvent(
+          matching,
+          count,
+          entityClusters,
+          table,
+          keyExchangeSuite,
+        ),
+      ),
     error: (error, phase) => writer.emit(buildErrorEvent(error, phase)),
   };
 }
