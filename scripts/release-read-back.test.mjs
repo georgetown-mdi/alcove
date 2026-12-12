@@ -7,15 +7,20 @@ import {
   RELEASES_DOC,
   publishedCertificatePair,
 } from "./check-release-signing.mjs";
+import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 import {
-  CERTIFICATE_IDENTITY_REGEXP,
   CERTIFICATE_OIDC_ISSUER,
+  IMAGES_ONLY_RELEASES,
   PROVENANCE_PREDICATE_TYPE,
+  RELEASE_ARTIFACTS,
+  certificateIdentity,
   cosignArguments,
   parseArguments,
-  readBack,
   registryDigest,
+  releaseContents,
   reportLines,
+  verifyCommand,
+  verifyRelease,
 } from "./release-read-back.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -26,10 +31,11 @@ const DIGEST = {
   "sftp-relay": `sha256:${"c".repeat(64)}`,
   chart: `sha256:${"d".repeat(64)}`,
 };
-const UNSIGNED = `sha256:${"e".repeat(64)}`;
+const OTHER = `sha256:${"e".repeat(64)}`;
 
-// The registries of a good release: every version tag names its artifact's
-// digest, and cosign verifies every reference but those listed as unsigned.
+// The registries of a good release 1.2.3: every version tag names its
+// artifact's digest, and cosign verifies every reference but those listed as
+// unsigned.
 function registry({ tags = {}, unsigned = [] } = {}) {
   const named = {
     "ghcr.io/georgetown-mdi/alcove:1.2.3": DIGEST.image,
@@ -61,33 +67,41 @@ function registry({ tags = {}, unsigned = [] } = {}) {
   };
 }
 
-const run = (argv, fake = registry()) => readBack(parseArguments(argv), fake);
+const failures = (results) =>
+  results
+    .filter(({ passed }) => !passed)
+    .map(({ kind, reference }) => `${kind} ${reference}`);
 
-describe("the cosign calls", () => {
-  it("pin the signer docs/RELEASES.md publishes", () => {
-    const published = publishedCertificatePair(
-      readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
-    );
-    expect(CERTIFICATE_IDENTITY_REGEXP).toBe(published.identity);
+describe("the signer each check pins", () => {
+  const published = publishedCertificatePair(
+    readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
+  );
+
+  it("is one the identity pattern docs/RELEASES.md publishes admits, under the published issuer", () => {
+    for (const version of ["1.2.3", "1.2.3-beta.4", "1.2.3-rc.5"]) {
+      expect(certificateIdentity(version)).toMatch(
+        new RegExp(published.identity),
+      );
+    }
     expect(CERTIFICATE_OIDC_ISSUER).toBe(published.issuer);
   });
 
-  it("are the published commands, by digest", () => {
+  it("is the release workflow at the version's own tag, exactly", () => {
     const reference = `ghcr.io/georgetown-mdi/alcove@${DIGEST.image}`;
     const pin = [
-      "--certificate-identity-regexp",
-      CERTIFICATE_IDENTITY_REGEXP,
+      "--certificate-identity",
+      "https://github.com/georgetown-mdi/alcove/.github/workflows/release.yaml@refs/tags/v1.2.3",
       "--certificate-oidc-issuer",
       CERTIFICATE_OIDC_ISSUER,
     ];
-    expect(cosignArguments("attestation", reference)).toEqual([
+    expect(cosignArguments("attestation", reference, "1.2.3")).toEqual([
       "verify-attestation",
       "--type",
       PROVENANCE_PREDICATE_TYPE,
       ...pin,
       reference,
     ]);
-    expect(cosignArguments("signature", reference)).toEqual([
+    expect(cosignArguments("signature", reference, "1.2.3")).toEqual([
       "verify",
       ...pin,
       reference,
@@ -95,39 +109,63 @@ describe("the cosign calls", () => {
   });
 });
 
-describe("a read-back of a good release", () => {
-  const given = [
-    "--version",
-    "v1.2.3",
-    "--digest",
-    `image=${DIGEST.image}`,
-    "--digest",
-    `fips=${DIGEST.fips},sftp-relay=${DIGEST["sftp-relay"]}`,
-    "--digest",
-    `chart=${DIGEST.chart}`,
-  ];
+describe("what a release is held to", () => {
+  it("is every artifact, each image attested, for any release but those listed", () => {
+    expect(releaseContents("1.2.3")).toBe(RELEASE_ARTIFACTS);
+    expect(
+      RELEASE_ARTIFACTS.map(({ name, attested }) => [name, attested]),
+    ).toEqual([
+      ["image", true],
+      ["fips", true],
+      ["sftp-relay", true],
+      ["chart", false],
+    ]);
+  });
 
-  it("passes every check, reading each image's attestation and signature and the chart's signature on both registries", async () => {
+  it("is the two signed Alcove images for a release that published those alone", () => {
+    expect(IMAGES_ONLY_RELEASES).toEqual(["0.9.0-beta.1"]);
+    expect(
+      releaseContents("0.9.0-beta.1").map(({ name, attested }) => [
+        name,
+        attested,
+      ]),
+    ).toEqual([
+      ["image", false],
+      ["fips", false],
+    ]);
+  });
+});
+
+describe("a verification of a good release", () => {
+  it("passes every check: each tag, each image's attestation and signature, and the chart's signature, on both registries", async () => {
     const fake = registry();
-    const results = await run(given, fake);
-    expect(results.every(({ passed }) => passed)).toBe(true);
+    const results = await verifyRelease("1.2.3", fake);
+    expect(failures(results)).toEqual([]);
     expect(
       results.map(({ kind, reference }) => `${kind} ${reference}`),
     ).toEqual(
       [
-        ["ghcr.io/georgetown-mdi/alcove", "", "image", true],
-        ["docker.io/gumdi/alcove", "", "image", true],
-        ["ghcr.io/georgetown-mdi/alcove", "-fips", "fips", true],
-        ["docker.io/gumdi/alcove", "-fips", "fips", true],
-        ["ghcr.io/georgetown-mdi/alcove-sftp-relay", "", "sftp-relay", true],
-        ["docker.io/gumdi/alcove-sftp-relay", "", "sftp-relay", true],
-        ["ghcr.io/georgetown-mdi/alcove-chart", "", "chart", false],
-        ["docker.io/gumdi/alcove-chart", "", "chart", false],
-      ].flatMap(([repository, suffix, artifact, attested]) => [
-        `tag ${repository}:1.2.3${suffix}`,
-        ...(attested ? [`attestation ${repository}@${DIGEST[artifact]}`] : []),
-        `signature ${repository}@${DIGEST[artifact]}`,
-      ]),
+        ["alcove", "", "image", true],
+        ["alcove", "-fips", "fips", true],
+        ["alcove-sftp-relay", "", "sftp-relay", true],
+        ["alcove-chart", "", "chart", false],
+      ].flatMap(([name, suffix, artifact, attested]) => {
+        const repositories = [
+          `ghcr.io/georgetown-mdi/${name}`,
+          `docker.io/gumdi/${name}`,
+        ];
+        return [
+          ...repositories.map(
+            (repository) => `tag ${repository}:1.2.3${suffix}`,
+          ),
+          ...repositories.flatMap((repository) => [
+            ...(attested
+              ? [`attestation ${repository}@${DIGEST[artifact]}`]
+              : []),
+            `signature ${repository}@${DIGEST[artifact]}`,
+          ]),
+        ];
+      }),
     );
     expect(fake.calls.map((args) => args[0])).toEqual([
       ...Array(6).fill(["verify-attestation", "verify"]).flat(),
@@ -136,115 +174,126 @@ describe("a read-back of a good release", () => {
     ]);
   });
 
-  it("reads an artifact given no digest by the digest its ghcr.io version tag names", async () => {
-    const results = await run(["--version", "1.2.3", "--artifacts", "fips"]);
-    expect(results.every(({ passed }) => passed)).toBe(true);
-    expect(results.map(({ reference }) => reference)).toContain(
-      `docker.io/gumdi/alcove@${DIGEST.fips}`,
+  it("reports each check on a line of its own and exits 0", async () => {
+    const outcome = await verifyCommand(["--version", "v1.2.3"], registry());
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.version).toBe("1.2.3");
+    expect(outcome.lines).toHaveLength(23);
+    expect(outcome.lines.at(-1)).toBe(
+      "All 22 checks passed for release 1.2.3.",
     );
-  });
-
-  it("runs only the checks and artifacts asked for", async () => {
-    const fake = registry();
-    const results = await run(
-      [
-        "--version",
-        "1.2.3",
-        "--artifacts",
-        "image,chart",
-        "--checks",
-        "signature",
-      ],
-      fake,
-    );
-    expect(results.map(({ kind }) => kind)).toEqual(Array(4).fill("signature"));
-    expect(fake.calls).toHaveLength(4);
   });
 });
 
-describe("a read-back that fails", () => {
-  it("names a reference with no signature, and its tag naming another digest", async () => {
-    const results = await run(
-      [
-        "--version",
-        "1.2.3",
-        "--artifacts",
-        "image",
-        "--digest",
-        `image=${UNSIGNED}`,
-      ],
-      registry({ unsigned: [UNSIGNED] }),
+describe("a verification that fails", () => {
+  it("names each reference with no signature or attestation", async () => {
+    const results = await verifyRelease(
+      "1.2.3",
+      registry({ unsigned: [DIGEST.fips] }),
     );
-    const failed = results.filter(({ passed }) => !passed);
-    expect(failed.map(({ kind, reference }) => `${kind} ${reference}`)).toEqual(
-      [
-        "tag ghcr.io/georgetown-mdi/alcove:1.2.3",
-        `attestation ghcr.io/georgetown-mdi/alcove@${UNSIGNED}`,
-        `signature ghcr.io/georgetown-mdi/alcove@${UNSIGNED}`,
-        "tag docker.io/gumdi/alcove:1.2.3",
-        `attestation docker.io/gumdi/alcove@${UNSIGNED}`,
-        `signature docker.io/gumdi/alcove@${UNSIGNED}`,
-      ],
-    );
-    expect(reportLines(failed)[2]).toBe(
-      `FAIL  signature   ghcr.io/georgetown-mdi/alcove@${UNSIGNED}: cosign verify failed: Error: no signatures found main.go: error`,
-    );
-    expect(failed[0].detail).toContain(`not ${UNSIGNED}`);
-  });
-
-  it("names a Docker Hub tag that names another digest than ghcr.io's", async () => {
-    const results = await run(
-      ["--version", "1.2.3", "--artifacts", "chart"],
-      registry({ tags: { "docker.io/gumdi/alcove-chart:1.2.3": UNSIGNED } }),
-    );
-    const failed = results.filter(({ passed }) => !passed);
-    expect(failed).toHaveLength(1);
-    expect(failed[0]).toMatchObject({
-      kind: "tag",
-      reference: "docker.io/gumdi/alcove-chart:1.2.3",
-    });
-    expect(failed[0].detail).toContain(
-      "the digest ghcr.io/georgetown-mdi/alcove-chart:1.2.3 names",
-    );
-  });
-
-  it("names the ghcr.io tag an artifact given no digest lacks, and checks nothing else of it", async () => {
-    const fake = registry();
-    const results = await run(
-      ["--version", "1.2.4", "--artifacts", "image"],
-      fake,
-    );
-    expect(results).toEqual([
-      {
-        kind: "tag",
-        reference: "ghcr.io/georgetown-mdi/alcove:1.2.4",
-        passed: false,
-        detail: "no digest to check image by: the registry has no such tag",
-      },
+    expect(failures(results)).toEqual([
+      `attestation ghcr.io/georgetown-mdi/alcove@${DIGEST.fips}`,
+      `signature ghcr.io/georgetown-mdi/alcove@${DIGEST.fips}`,
+      `attestation docker.io/gumdi/alcove@${DIGEST.fips}`,
+      `signature docker.io/gumdi/alcove@${DIGEST.fips}`,
     ]);
+    expect(reportLines(results.filter(({ passed }) => !passed))[1]).toBe(
+      `FAIL  signature   ghcr.io/georgetown-mdi/alcove@${DIGEST.fips}: cosign verify failed: Error: no signatures found main.go: error`,
+    );
+  });
+
+  it("names both tags when the registries' digests differ, and checks each digest", async () => {
+    const fake = registry({
+      tags: { "docker.io/gumdi/alcove-chart:1.2.3": OTHER },
+      unsigned: [OTHER],
+    });
+    const results = await verifyRelease("1.2.3", fake);
+    expect(failures(results)).toEqual([
+      "tag ghcr.io/georgetown-mdi/alcove-chart:1.2.3",
+      "tag docker.io/gumdi/alcove-chart:1.2.3",
+      `signature docker.io/gumdi/alcove-chart@${OTHER}`,
+    ]);
+    expect(
+      results.find(
+        ({ reference }) => reference === "docker.io/gumdi/alcove-chart:1.2.3",
+      ).detail,
+    ).toBe(
+      `names ${OTHER}, but ghcr.io/georgetown-mdi/alcove-chart:1.2.3 names ${DIGEST.chart}`,
+    );
+  });
+
+  it("names a missing tag and still checks the other registry's digest", async () => {
+    const fake = registry({
+      tags: { "docker.io/gumdi/alcove-sftp-relay:1.2.3": undefined },
+    });
+    const results = await verifyRelease("1.2.3", fake);
+    expect(failures(results)).toEqual([
+      "tag docker.io/gumdi/alcove-sftp-relay:1.2.3",
+    ]);
+    expect(fake.calls.map((args) => args.at(-1))).toContain(
+      `ghcr.io/georgetown-mdi/alcove-sftp-relay@${DIGEST["sftp-relay"]}`,
+    );
+  });
+
+  it("fails every artifact of a version nothing was published under", async () => {
+    const fake = registry();
+    const results = await verifyRelease("1.2.4", fake);
+    expect(results).toHaveLength(8);
+    expect(results.every(({ passed, kind }) => !passed && kind === "tag")).toBe(
+      true,
+    );
     expect(fake.calls).toEqual([]);
+  });
+
+  it("verifies under the asked version's identity, so a tag moved to another release's signed digest fails", async () => {
+    const fake = registry();
+    await verifyRelease("1.2.4", {
+      resolveDigest: (reference) =>
+        fake.resolveDigest(reference.replace(":1.2.4", ":1.2.3")),
+      runCosign: fake.runCosign,
+    });
+    expect(fake.calls).toHaveLength(14);
+    for (const args of fake.calls) {
+      expect(args).toContain(certificateIdentity("1.2.4"));
+      expect(args).not.toContain("--certificate-identity-regexp");
+    }
+  });
+
+  it("exits 1 and points at the remedy", async () => {
+    const outcome = await verifyCommand(
+      ["--version", "1.2.3"],
+      registry({ unsigned: [DIGEST.chart] }),
+    );
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.errors).toEqual([
+      "2 of 22 checks failed for release 1.2.3. Each FAIL line names the reference that failed. What to do: docs/RELEASES.md, The post-release checks.",
+    ]);
   });
 });
 
 describe("the arguments", () => {
   it.each([
-    [["--artifacts", "image"], "--version is required"],
+    [[], "--version is required"],
     [["--version", "latest"], "--version must be a release version"],
-    [
-      ["--version", "1.2.3", "--artifacts", "image,docs"],
-      "--artifacts must name",
-    ],
-    [["--version", "1.2.3", "--checks", ""], "--checks must name"],
-    [["--version", "1.2.3", "--digest", "image=sha256:abc"], "--digest takes"],
-    [
-      ["--version", "1.2.3", "--digest", `docs=${DIGEST.image}`],
-      "--digest takes",
-    ],
-    [["--version", "1.2.3", "--digest", "image=$(id)"], "--digest takes"],
-    [["--version", "1.2.3", "--latest"], "--latest needs a value"],
-    [["--version", "1.2.3", "--tag", "x"], "Unknown argument"],
+    [["--version", "1.2.3-alpha.1"], "--version must be a release version"],
+    [["--version"], "The only argument is --version"],
+    [["--version", "1.2.3", "--digest", DIGEST.image], "The only argument"],
+    [["--artifacts", "image"], "The only argument"],
   ])("refuses %j", (argv, message) => {
     expect(() => parseArguments(argv)).toThrow(message);
+  });
+
+  it("takes the version with or without its tag's v", () => {
+    expect(parseArguments(["--version", "v1.2.3-rc.1"])).toBe("1.2.3-rc.1");
+    expect(parseArguments(["--version", "1.2.3"])).toBe("1.2.3");
+  });
+
+  it("exits 1 with the usage on a refused argument, running no check", async () => {
+    const fake = registry();
+    const outcome = await verifyCommand(["--version", "x"], fake);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.errors.at(-1)).toContain("Usage:");
+    expect(fake.calls).toEqual([]);
   });
 });
 
@@ -320,5 +369,112 @@ describe("the registry read", () => {
           }),
       ),
     ).rejects.toThrow("not sha256:");
+  });
+});
+
+// The workflow that runs the verification. Each `run` is compared as a whole
+// string, so any edit to the command fails here and comes to review with this
+// file; what the command does is the behavioural test's to show.
+describe("verify-release.yaml", () => {
+  const workflow = workflowDocument(
+    repoRoot,
+    `${WORKFLOW_DIR}/verify-release.yaml`,
+  );
+  const release = workflowDocument(repoRoot, `${WORKFLOW_DIR}/release.yaml`);
+  const { verify, report } = workflow.jobs;
+  const selfTest = workflow.jobs["self-test"];
+  const releaseCosign = new Set(
+    Object.values(release.jobs)
+      .flatMap((job) => job.steps ?? [])
+      .filter((step) => (step.uses ?? "").startsWith("sigstore/"))
+      .map((step) => step.with?.["cosign-release"]),
+  );
+
+  it("runs after every completed release run, on a dispatch naming a version, and on a pull request touching the verifier", () => {
+    expect(workflow.on.workflow_run).toEqual({
+      workflows: [release.name],
+      types: ["completed"],
+    });
+    expect(workflow.on.workflow_dispatch.inputs.version).toMatchObject({
+      required: true,
+      type: "string",
+    });
+    expect(workflow.on.pull_request.paths).toEqual([
+      "scripts/release-read-back.mjs",
+      "scripts/release-read-back-live.mjs",
+      ".github/workflows/verify-release.yaml",
+      RELEASES_DOC,
+    ]);
+    expect(Object.keys(workflow.jobs).sort()).toEqual([
+      "report",
+      "self-test",
+      "verify",
+    ]);
+  });
+
+  it("verifies a release's tag push or a dispatched version, read-only, with the script and the version alone", () => {
+    expect(verify.if).toBe(
+      "${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push') }}",
+    );
+    expect(verify.permissions).toEqual({ contents: "read" });
+    expect(verify.environment).toBeUndefined();
+    expect(JSON.stringify(workflow)).not.toMatch(/\bsecrets\b/);
+    const step = verify.steps.find(({ id }) => id === "verify");
+    expect(step).toEqual({
+      name: "Verify every artifact of the release",
+      id: "verify",
+      env: {
+        RELEASE_VERSION:
+          "${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.version }}",
+      },
+      run: 'node scripts/release-read-back.mjs --version "${RELEASE_VERSION}"',
+    });
+    expect(verify.outputs).toEqual({
+      failed: "${{ steps.verify.outputs.failed }}",
+    });
+  });
+
+  it("checks out the default branch's commit, not the release's, and installs the release's cosign", () => {
+    for (const job of [verify, selfTest]) {
+      const checkout = job.steps.find(({ uses }) =>
+        (uses ?? "").startsWith("actions/checkout@"),
+      );
+      expect(checkout.with).toEqual({ "persist-credentials": false });
+      const cosign = job.steps.find(({ uses }) =>
+        (uses ?? "").startsWith("sigstore/cosign-installer@"),
+      );
+      expect(releaseCosign).toEqual(new Set([cosign.with["cosign-release"]]));
+    }
+  });
+
+  it("opens an issue for a release whose verification did not pass, holding issues: write alone", () => {
+    expect(report.needs).toBe("verify");
+    expect(report.if).toBe(
+      "${{ always() && github.event_name == 'workflow_run' && needs.verify.result != 'success' && needs.verify.result != 'skipped' }}",
+    );
+    expect(report.permissions).toEqual({ issues: "write" });
+    expect(report.steps.map(({ uses }) => uses)).toEqual([undefined]);
+    expect(report.steps[0].env.FAILED).toBe(
+      "${{ needs.verify.outputs.failed }}",
+    );
+  });
+
+  it("runs the behavioural test on a pull request, read-only", () => {
+    expect(selfTest.if).toBe("${{ github.event_name == 'pull_request' }}");
+    expect(selfTest.permissions).toEqual({ contents: "read" });
+    expect(selfTest.steps.at(-1)).toEqual({
+      name: "Verify a good release, an unsigned reference and a moved tag",
+      run: "node scripts/release-read-back-live.mjs",
+    });
+  });
+
+  it("lets no step's failure pass", () => {
+    for (const job of Object.values(workflow.jobs)) {
+      expect(job["continue-on-error"]).toBeUndefined();
+      for (const step of job.steps) {
+        expect(step["continue-on-error"]).toBeUndefined();
+        expect(step.shell).toBeUndefined();
+      }
+    }
   });
 });

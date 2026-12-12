@@ -99,10 +99,8 @@
     "launchers": "contents: write",
     "pages": "contents: read",
     "publish": "attestations: write, contents: read, id-token: write, packages: write",
-    "read-back-release": "contents: read",
     "release-line": "contents: read",
     "test": "contents: read",
-    "verify-registry-attestations": "contents: read",
     "verify-tag": "contents: read",
     "web": "contents: read"
   },
@@ -120,6 +118,11 @@
   "static_checks.yaml": {
     "repo-guards": "contents: read",
     "static-checks": "contents: read"
+  },
+  "verify-release.yaml": {
+    "report": "issues: write",
+    "self-test": "contents: read",
+    "verify": "contents: read"
   },
   "web_build_and_test.yaml": {
     "build-and-test": "contents: read",

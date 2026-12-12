@@ -23,27 +23,6 @@
 //      the published values, in its own run text, and so does every verify
 //      step in a job that pushes no image (the Docker Hub copy's). A cosign
 //      sign step in such a job is followed by a verify step in it.
-//   5a. An attest step that pushes its attestation to the registry
-//      (`push-to-registry: true`) has its read-back in another job: a
-//      `cosign verify-attestation` step naming the attested subject name and
-//      digest, the digest as a `needs` output, or a step running
-//      `node scripts/release-read-back.mjs` with that digest as the `--digest`
-//      of an artifact the script attests under that subject name, with that
-//      artifact and the `attestation` check among its `--artifacts` and
-//      `--checks` where it names either. The run is read as shell: it counts
-//      only as a top-level command of its own, before any `exit`, whose
-//      arguments the script's own parser accepts, and a shell form the reader
-//      does not follow counts as no run (`readBackInvocations`). That job lists
-//      every job that attests to a registry in its `needs`, no job lists it,
-//      its permissions are `contents: read` alone, and it holds no environment
-//      or secret, in the job or in the workflow's `env`. A
-//      `cosign verify-attestation` step, or a read-back script step, in a job
-//      that publishes an image or an attestation fails. Every such cosign step
-//      is held to rule 5's arguments, and so are the script's own
-//      `--certificate-` values. The check holds each read-back's
-//      `cosign verify-attestation` command and not its `cosign verify` line,
-//      whose failure fails the read-back job's own run; what the script runs
-//      for each artifact is held by its own test.
 //   6. docs/RELEASES.md publishes at least one `--signer-workflow` naming that
 //      workflow path, and each other one names MAIN_DEPLOY_WORKFLOW.
 //
@@ -77,12 +56,6 @@ import {
   parseWorkflow,
   readWorkflows,
 } from "./lib/workflows.mjs";
-import {
-  CERTIFICATE_IDENTITY_REGEXP,
-  CERTIFICATE_OIDC_ISSUER,
-  READ_BACK_ARTIFACTS,
-  parseArguments,
-} from "./release-read-back.mjs";
 
 /** The document publishing the verification commands a partner runs. */
 export const RELEASES_DOC = "docs/RELEASES.md";
@@ -112,11 +85,6 @@ const ATTEST_ACTION = "actions/attest-build-provenance@";
 // which is a container signature or its verification -- are not read as one.
 const COSIGN_SIGN = /\bcosign\s+sign(?![-\w])/;
 const COSIGN_VERIFY = /\bcosign\s+verify(?![-\w])/;
-const COSIGN_VERIFY_ATTESTATION = /\bcosign\s+verify-attestation(?![-\w])/;
-
-// The post-release read-back script, which runs `cosign verify-attestation`
-// and `cosign verify` on each artifact a `--digest` names.
-const READ_BACK_SCRIPT = /\bscripts\/release-read-back\.mjs\b/;
 
 const DIGEST_REFERENCE = /steps\.([A-Za-z_][\w-]*)\.outputs\.digest/g;
 
@@ -153,8 +121,6 @@ const LITERAL_CHARACTER = /[\w/-]/;
 const FILTER_CHARACTER = /[\w./+[\]-]/;
 
 const SIGNING_ROLES = ["sign", "verify", "attest"];
-const VERIFYING_ROLES = ["verify", "verifyAttestation"];
-const CHECKED_ROLES = [...SIGNING_ROLES, "verifyAttestation"];
 
 const ROLE_WORDS = {
   sign: "signed",
@@ -444,18 +410,6 @@ export function classifyStep(step) {
   }
   if (COSIGN_SIGN.test(run))
     return { role: "sign", ids: digestReferences(run) };
-  if (READ_BACK_SCRIPT.test(run)) {
-    return { role: "readBack", ids: digestReferences(run) };
-  }
-  // Ahead of the plain verify: a read-back step runs both, and is credited as
-  // the attestation's check.
-  if (COSIGN_VERIFY_ATTESTATION.test(run)) {
-    return {
-      role: "verifyAttestation",
-      ids: digestReferences(run),
-      flags: certificateFlags(run),
-    };
-  }
   if (COSIGN_VERIFY.test(run)) {
     return {
       role: "verify",
@@ -527,447 +481,6 @@ function verifyArgumentViolations({ step, where, file, published }) {
   return violations;
 }
 
-const normalizeExpressions = (text) =>
-  text.replace(/\$\{\{\s*/g, "${{ ").replace(/\s*\}\}/g, " }}");
-
-// Any use of the `secrets` context inside an expression: `secrets.NAME`,
-// `secrets['NAME']`, `toJSON(secrets)`. The bare word in a name or echo is no use.
-const SECRET_REFERENCE = /\$\{\{[^}]*\bsecrets\b/;
-
-const needsOf = (job) => [job?.needs ?? []].flat();
-
-const SUBJECT_DIGEST =
-  /^\$\{\{ (?:steps\.([\w-]+)\.outputs\.digest|(needs\.([\w-]+)\.outputs\.[\w-]+)) \}\}$/;
-const SUBJECT_ENV_NAME = /^\$\{\{ env\.([\w-]+) \}\}$/;
-
-/**
- * The `{reference, producers}` a registry-pushing attest step covers, or a
- * `{problem}` naming what this check cannot read. `reference` is the text a
- * read-back names it by: the subject name, `@`, and the digest as a `needs`
- * expression, since the read-back runs in another job. `producers` are the
- * jobs those expressions name.
- */
-function attestedReference(jobId, job, step) {
-  const subjectDigest = normalizeExpressions(
-    String(step?.with?.["subject-digest"] ?? ""),
-  );
-  const digest = SUBJECT_DIGEST.exec(subjectDigest);
-  if (digest === null) {
-    return {
-      problem:
-        "its `subject-digest` is neither a step output nor a `needs` output",
-    };
-  }
-  let expression = digest[2];
-  let producer = digest[3];
-  if (digest[1] !== undefined) {
-    const output = Object.entries(job?.outputs ?? {}).find(
-      ([, value]) =>
-        normalizeExpressions(String(value)) ===
-        `\${{ steps.${digest[1]}.outputs.digest }}`,
-    );
-    if (output === undefined) {
-      return {
-        problem: `job \`${jobId}\` exposes no output holding \`steps.${digest[1]}.outputs.digest\`, so no other job can name the digest`,
-      };
-    }
-    expression = `needs.${jobId}.outputs.${output[0]}`;
-    producer = jobId;
-  }
-
-  const subjectName = normalizeExpressions(
-    String(step?.with?.["subject-name"] ?? ""),
-  );
-  const envName = SUBJECT_ENV_NAME.exec(subjectName);
-  const name = envName === null ? subjectName : job?.env?.[envName[1]];
-  if (typeof name !== "string" || name === "" || name.includes("${{")) {
-    return {
-      problem:
-        "its `subject-name` is neither a literal nor a value of the job's own `env`",
-    };
-  }
-  return {
-    name,
-    digest: `\${{ ${expression} }}`,
-    reference: `${name}@\${{ ${expression} }}`,
-    producers: [...new Set([jobId, producer])],
-  };
-}
-
-const SHELL_OPERATORS = [
-  "&&",
-  "||",
-  ";;",
-  "|&",
-  ";",
-  "&",
-  "|",
-  "(",
-  ")",
-  "<",
-  ">",
-];
-
-// Shell text this reader does not follow: command substitution, a heredoc or
-// herestring, and ANSI-C or locale quoting. A run holding any is read as
-// running no command at all.
-const UNREAD_SHELL = /`|\$\(|<<|\$['"]/;
-
-const EXPRESSION = /\$\{\{.*?\}\}/g;
-
-// The end index of the shell parameter `$` at `at` opens, `at + 1` for a bare
-// `$`, or -1 for an unclosed `${`.
-function parameterEnd(run, at) {
-  if (run[at + 1] === "{") {
-    const close = run.indexOf("}", at + 2);
-    return close === -1 ? -1 : close + 1;
-  }
-  const name = /^(?:[A-Za-z_]\w*|[0-9@*#?$!-])/.exec(run.slice(at + 1));
-  return name === null ? at + 1 : at + 1 + name[0].length;
-}
-
-/**
- * A step's run text as shell words and operators, or null where it holds a
- * form this reader does not follow. A word is `{text, expanded, splittable}`:
- * `text` unquoted, with each `${{ }}` expression kept verbatim; `expanded`
- * when a shell parameter makes its content unknown; `splittable` when that
- * parameter, a glob or a brace is unquoted, so its word count is unknown too.
- * @internal
- */
-export function shellTokens(run) {
-  if (UNREAD_SHELL.test(run)) return null;
-  const tokens = [];
-  let word = null;
-  const open = () =>
-    (word ??= { text: "", expanded: false, splittable: false });
-  const close = () => {
-    if (word !== null) tokens.push({ type: "word", ...word });
-    word = null;
-  };
-  let at = 0;
-  while (at < run.length) {
-    const character = run[at];
-    if (run.startsWith("${{", at)) {
-      const end = run.indexOf("}}", at + 3);
-      if (end === -1) return null;
-      open().text += run.slice(at, end + 2);
-      at = end + 2;
-    } else if (character === "$") {
-      const end = parameterEnd(run, at);
-      if (end === -1) return null;
-      open().text += run.slice(at, end);
-      if (end > at + 1) {
-        word.expanded = true;
-        word.splittable = true;
-      }
-      at = end;
-    } else if (character === "'") {
-      const end = run.indexOf("'", at + 1);
-      if (end === -1) return null;
-      open().text += run.slice(at + 1, end);
-      at = end + 1;
-    } else if (character === '"') {
-      open();
-      at += 1;
-      for (;;) {
-        if (at >= run.length) return null;
-        if (run[at] === '"') break;
-        if (run[at] === "\\" && '$`"\\\n'.includes(run[at + 1] ?? "")) {
-          if (run[at + 1] !== "\n") word.text += run[at + 1];
-          at += 2;
-        } else if (run.startsWith("${{", at)) {
-          const end = run.indexOf("}}", at + 3);
-          if (end === -1) return null;
-          word.text += run.slice(at, end + 2);
-          at = end + 2;
-        } else if (run[at] === "$") {
-          const end = parameterEnd(run, at);
-          if (end === -1) return null;
-          word.text += run.slice(at, end);
-          if (end > at + 1) word.expanded = true;
-          at = end;
-        } else {
-          word.text += run[at];
-          at += 1;
-        }
-      }
-      at += 1;
-    } else if (character === "\\") {
-      if (at + 1 >= run.length) return null;
-      if (run[at + 1] !== "\n") open().text += run[at + 1];
-      at += 2;
-    } else if (character === "#" && word === null) {
-      const end = run.indexOf("\n", at);
-      at = end === -1 ? run.length : end;
-    } else if (character === " " || character === "\t") {
-      close();
-      at += 1;
-    } else if (character === "\n") {
-      close();
-      tokens.push({ type: "operator", text: "\n" });
-      at += 1;
-    } else {
-      const operator = SHELL_OPERATORS.find((candidate) =>
-        run.startsWith(candidate, at),
-      );
-      if (operator !== undefined) {
-        close();
-        tokens.push({ type: "operator", text: operator });
-        at += operator.length;
-        continue;
-      }
-      open().text += character;
-      if ("*?[{}".includes(character)) word.splittable = true;
-      at += 1;
-    }
-  }
-  close();
-  return tokens;
-}
-
-const OPENING_KEYWORDS = ["if", "while", "until", "for", "select", "{"];
-const CLOSING_KEYWORDS = ["fi", "done", "}"];
-const STATEMENT_SEPARATORS = ["\n", ";"];
-
-// A digest that stands in for a `${{ }}` expression while the script's own
-// parser reads the arguments.
-const PLACEHOLDER_PREFIX = `sha256:${"0".repeat(56)}`;
-
-/**
- * What one run of the read-back script reads, from its words after the script
- * path, as `{artifacts, checks, digests}` with each digest the text the
- * workflow gives, or null when the script would refuse them or this check
- * cannot read them. The script's own parser reads them, with a stand-in for
- * the version and for each `${{ }}` digest, the only values left unread.
- */
-function readBackArguments(words) {
-  if (words.some((word) => word.splittable)) return null;
-  if (words.some((word) => word.text.includes(PLACEHOLDER_PREFIX))) return null;
-  const expressions = new Map();
-  const argv = [];
-  for (const [at, word] of words.entries()) {
-    const unknown = word.expanded || word.text.includes("${{");
-    if (!unknown) {
-      argv.push(word.text);
-      continue;
-    }
-    const flag = at % 2 === 1 ? words[at - 1].text : undefined;
-    if (flag === "--version") {
-      argv.push("0.0.0");
-    } else if (flag === "--digest" && !word.expanded) {
-      argv.push(
-        word.text.replace(EXPRESSION, (expression) => {
-          const placeholder = `${PLACEHOLDER_PREFIX}${expressions.size.toString(16).padStart(8, "0")}`;
-          expressions.set(placeholder, expression);
-          return placeholder;
-        }),
-      );
-    } else {
-      return null;
-    }
-  }
-  let parsed;
-  try {
-    parsed = parseArguments(argv);
-  } catch {
-    return null;
-  }
-  return {
-    artifacts: parsed.artifacts,
-    checks: parsed.checks,
-    digests: Object.fromEntries(
-      Object.entries(parsed.digests).map(([name, digest]) => [
-        name,
-        expressions.get(digest) ?? digest,
-      ]),
-    ),
-  };
-}
-
-/**
- * Every run of the read-back script a step's run text makes as a command of
- * its own, each as `readBackArguments` reads it. Counted only at the top
- * level, before any `exit`, and joined to its neighbors by newlines or `;`
- * alone: not under a condition, a loop, a group or a function, and not in a
- * list or pipeline whose other commands decide its exit status. A `case`, a
- * `function` or a form `shellTokens` does not follow makes the run hold none.
- * @internal
- */
-export function readBackInvocations(run) {
-  const tokens = shellTokens(run);
-  if (tokens === null) return [];
-  const statements = [];
-  let operators = [];
-  let words = [];
-  for (const token of tokens) {
-    if (token.type === "word") {
-      words.push(token);
-      continue;
-    }
-    if (words.length > 0) {
-      statements.push({ before: operators, words });
-      operators = [];
-      words = [];
-    }
-    operators.push(token.text);
-  }
-  if (words.length > 0) {
-    statements.push({ before: operators, words });
-    operators = [];
-  }
-
-  const invocations = [];
-  let depth = 0;
-  let exited = false;
-  for (const [index, { before, words: statement }] of statements.entries()) {
-    for (const operator of before) {
-      if (operator === "(") depth += 1;
-      if (operator === ")") depth -= 1;
-    }
-    const [command, script, ...rest] = statement;
-    if (command.text === "case" || command.text === "function") return [];
-    if (OPENING_KEYWORDS.includes(command.text)) depth += 1;
-    if (CLOSING_KEYWORDS.includes(command.text)) depth -= 1;
-    if (depth === 0 && command.text === "exit") exited = true;
-    const after = statements[index + 1]?.before ?? operators;
-    if (
-      exited ||
-      depth !== 0 ||
-      command.expanded ||
-      command.text !== "node" ||
-      script === undefined ||
-      script.expanded ||
-      script.text !== "scripts/release-read-back.mjs" ||
-      ![...before, ...after].every((operator) =>
-        STATEMENT_SEPARATORS.includes(operator),
-      )
-    ) {
-      continue;
-    }
-    const read = readBackArguments(rest);
-    if (read !== null) invocations.push(read);
-  }
-  return invocations;
-}
-
-/**
- * Whether a step runs the read-back script on the attested image: a run of
- * the script, as `readBackInvocations` reads one, whose `--digest` gives the
- * attested digest to an artifact the script attests and reads back under the
- * attested subject name, with that artifact among its `--artifacts` and the
- * attestation among its `--checks`.
- */
-function readsBackWithScript(step, attested) {
-  if (classifyStep(step).role !== "readBack") return false;
-  const invocations = readBackInvocations(normalizeExpressions(runText(step)));
-  return READ_BACK_ARTIFACTS.some(
-    (artifact) =>
-      artifact.attested &&
-      artifact.repositories.includes(attested.name) &&
-      invocations.some(
-        ({ artifacts, checks, digests }) =>
-          checks.includes("attestation") &&
-          artifacts.includes(artifact.name) &&
-          digests[artifact.name] === attested.digest,
-      ),
-  );
-}
-
-/**
- * Every way the registry attestation a step pushes lacks its read-back in a job
- * of its own: no step of another job running `cosign verify-attestation`
- * against the same image, or such a job that stops a later job, is not
- * read-only, or reads a secret, in the job or in the workflow's own `env`. A
- * read-back that fails then fails the release run with every image, tag and
- * later job already published. The check holds each read-back's
- * `cosign verify-attestation` command, not its `cosign verify` line, whose
- * failure fails the read-back job's own run.
- */
-function registryReadBackViolations({
-  jobs,
-  jobId,
-  step,
-  where,
-  file,
-  reported,
-  workflowEnv,
-}) {
-  const attested = attestedReference(jobId, jobs[jobId], step);
-  if (attested.problem !== undefined) {
-    return [
-      `${file}: ${where} pushes an attestation to the registry, but this check cannot tell which image its read-back must name: ${attested.problem}.`,
-    ];
-  }
-  const readBackJobId = Object.keys(jobs).find(
-    (otherId) =>
-      otherId !== jobId &&
-      (Array.isArray(jobs[otherId]?.steps) ? jobs[otherId].steps : []).some(
-        (candidate) =>
-          (classifyStep(candidate).role === "verifyAttestation" &&
-            normalizeExpressions(runText(candidate)).includes(
-              attested.reference,
-            )) ||
-          readsBackWithScript(candidate, attested),
-      ),
-  );
-  if (readBackJobId === undefined) {
-    return [
-      `${file}: ${where} pushes an attestation to the registry, but no step in another job runs \`cosign verify-attestation\` against \`${attested.reference}\`, or runs \`node scripts/release-read-back.mjs\` as a command of its own with that digest as the \`--digest\` of an artifact it reads back under that name, and with that artifact and the attestation check among its \`--artifacts\` and \`--checks\` where it names either, so an attestation the published command cannot verify there reaches a partner unchecked.`,
-    ];
-  }
-  const readBackJob = jobs[readBackJobId];
-  const violations = [];
-  const here = `${file}: job \`${readBackJobId}\` reads the registry attestations back`;
-  const needs = needsOf(readBackJob);
-  const missing = attested.producers.filter(
-    (producerId) => !needs.includes(producerId),
-  );
-  if (missing.length > 0) {
-    violations.push(
-      `${here} without waiting for ${list(missing)}, so it can run before the attestation it reads exists. List each job that publishes one in its \`needs\`.`,
-    );
-  }
-  const waiting = Object.entries(jobs)
-    .filter(([, other]) => needsOf(other).includes(readBackJobId))
-    .map(([otherId]) => otherId);
-  if (waiting.length > 0) {
-    violations.push(
-      `${here}, but ${list(waiting)} waits for it, so a read-back that fails stops that job after every image is published. No job waits for the read-back job.`,
-    );
-  }
-  const permissions = readBackJob?.permissions;
-  const readOnly =
-    permissions !== null &&
-    typeof permissions === "object" &&
-    Object.keys(permissions).length === 1 &&
-    permissions.contents === "read";
-  if (!readOnly) {
-    violations.push(
-      `${here} under permissions other than \`contents: read\` alone. The images it reads are public, so it needs no write access and no token.`,
-    );
-  }
-  if (
-    readBackJob?.environment !== undefined ||
-    SECRET_REFERENCE.test(JSON.stringify(readBackJob))
-  ) {
-    violations.push(
-      `${here} with an environment or a secret. The images it reads are public, so it needs neither.`,
-    );
-  }
-  if (SECRET_REFERENCE.test(JSON.stringify(workflowEnv ?? null))) {
-    violations.push(
-      `${here} under a workflow-level \`env\` that references a secret, which every job inherits. The images it reads are public, so it needs no secret.`,
-    );
-  }
-  // Each attested image reaches the same read-back job, so a finding on the
-  // job is reported once.
-  return violations.filter((violation) => {
-    if (reported.has(violation)) return false;
-    reported.add(violation);
-    return true;
-  });
-}
-
 /**
  * Every way a workflow's publish sequence lets a pushed image exist unsigned,
  * unverified or unattested while another build runs, or verified by a command
@@ -981,9 +494,7 @@ export function publishSequenceViolations(source, file, published = {}) {
   const document = parseWorkflow(file, source);
   const jobs = document?.jobs;
   const violations = [];
-  const reportedReadBack = new Set();
   let pushed = 0;
-  let runsReadBackScript = false;
 
   for (const [jobId, job] of Object.entries(jobs ?? {})) {
     const steps = Array.isArray(job?.steps) ? job.steps : [];
@@ -1050,42 +561,8 @@ export function publishSequenceViolations(source, file, published = {}) {
       }
     }
 
-    const attestsToRegistry = classified.some(
-      (step) => step.role === "attest" && step.toRegistry,
-    );
     for (const step of classified) {
-      if (step.role === "readBack") {
-        runsReadBackScript = true;
-        if (jobPushes || attestsToRegistry) {
-          violations.push(
-            `${file}: ${where(step)} runs the read-back script in job \`${jobId}\`, which also publishes, so a read-back that fails stops the pushes and jobs that come after it. Read it back in a job that no other job waits for.`,
-          );
-        }
-        continue;
-      }
-      if (!CHECKED_ROLES.includes(step.role)) continue;
-      if (
-        step.role === "verifyAttestation" &&
-        (jobPushes || attestsToRegistry)
-      ) {
-        violations.push(
-          `${file}: ${where(step)} reads an attestation back in job \`${jobId}\`, which also publishes one, so a read-back that fails stops the pushes and jobs that come after it. Read it back in a job that no other job waits for.`,
-        );
-        continue;
-      }
-      if (step.role === "attest" && step.toRegistry) {
-        violations.push(
-          ...registryReadBackViolations({
-            jobs,
-            jobId,
-            step: steps[step.index],
-            where: where(step),
-            file,
-            reported: reportedReadBack,
-            workflowEnv: document?.env,
-          }),
-        );
-      }
+      if (!SIGNING_ROLES.includes(step.role)) continue;
       // A job that pushes no image signs and verifies a copy of one another
       // job built, such as the Docker Hub copy, so there is no build of its own
       // to cover.
@@ -1101,7 +578,7 @@ export function publishSequenceViolations(source, file, published = {}) {
         continue;
       }
       if (step.role === "attest" && !jobPushes && step.toRegistry) continue;
-      if (VERIFYING_ROLES.includes(step.role) && !jobPushes) {
+      if (step.role === "verify" && !jobPushes) {
         violations.push(
           ...verifyArgumentViolations({
             step,
@@ -1118,7 +595,7 @@ export function publishSequenceViolations(source, file, published = {}) {
         );
         continue;
       }
-      if (!VERIFYING_ROLES.includes(step.role)) continue;
+      if (step.role !== "verify") continue;
       violations.push(
         ...verifyArgumentViolations({
           step,
@@ -1126,22 +603,6 @@ export function publishSequenceViolations(source, file, published = {}) {
           file,
           published,
         }),
-      );
-    }
-  }
-
-  if (runsReadBackScript) {
-    for (const [pin, flag, value] of [
-      [
-        "identity",
-        "--certificate-identity-regexp",
-        CERTIFICATE_IDENTITY_REGEXP,
-      ],
-      ["issuer", "--certificate-oidc-issuer", CERTIFICATE_OIDC_ISSUER],
-    ]) {
-      if (published[pin] === undefined || published[pin] === value) continue;
-      violations.push(
-        `${file} runs scripts/release-read-back.mjs, which verifies with \`${flag} ${value}\`, but ${RELEASES_DOC} publishes \`${published[pin]}\`. The read-back would check the release against a pin no partner runs.`,
       );
     }
   }
@@ -1550,6 +1011,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    `Release signing check passed: ${workflowPath} verifies each image it publishes against \`${identity}\`, the identity ${RELEASES_DOC} publishes, and signs, verifies and attests each pushed image before the next build, then reads each registry attestation back in a job no other job waits for. The attestation command ${RELEASES_DOC} publishes names the same workflow. ${MAIN_DEPLOY_WORKFLOW} signs the manifest of a main deploy only at ${MAIN_DEPLOY_REF}, and verifies it against the identity published for it.`,
+    `Release signing check passed: ${workflowPath} verifies each image it publishes against \`${identity}\`, the identity ${RELEASES_DOC} publishes, and signs, verifies and attests each pushed image before the next build. The attestation command ${RELEASES_DOC} publishes names the same workflow. ${MAIN_DEPLOY_WORKFLOW} signs the manifest of a main deploy only at ${MAIN_DEPLOY_REF}, and verifies it against the identity published for it.`,
   );
 }
