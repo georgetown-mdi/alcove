@@ -29,6 +29,8 @@ export interface VaultServer {
   address: string;
   /** The secret's path under the `secret` mount. */
   path: string;
+  /** The Kubernetes auth method's mount a key store config names. */
+  authMount: string;
   /** The Kubernetes auth role a key store config names. */
   readonly role: string;
   /** Two service account tokens the role accepts, the second a rotated one. */
@@ -84,6 +86,7 @@ export function fakeVault(
   const path = options.path ?? "alcove/agency-b";
   const secretPath = `/v1/secret/data/${path}`;
   const role = options.role ?? "alcove-agency-b";
+  const authMount = "kubernetes";
   const clientToken = options.clientToken ?? "fake-vault-client-token";
   const validTokens = new Set([clientToken]);
   let signIns = 0;
@@ -110,7 +113,7 @@ export function fakeVault(
     const next = injected.shift();
     if (next !== undefined) return json(next.status, next.body);
 
-    if (url.pathname === "/v1/auth/kubernetes/login") {
+    if (url.pathname === `/v1/auth/${authMount}/login`) {
       if (body?.role !== role || typeof body?.jwt !== "string")
         return json(400, { errors: [`invalid role name "${body?.role}"`] });
       signIns += 1;
@@ -165,6 +168,7 @@ export function fakeVault(
   return {
     address: "https://vault.example.org:8200",
     path,
+    authMount,
     role,
     serviceAccountTokens: [
       "eyJfake-service-account-token-for-tests",
