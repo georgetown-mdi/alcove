@@ -13,7 +13,7 @@ describe("the CLI_EVENTS.md refusal-reason table", () => {
   it("lists exactly the values INVITATION_REFUSAL_REASONS declares, each once", () => {
     expectSpecTableLists(
       SPEC_PATH,
-      "#### Refusal reasons",
+      "### Refusal reasons",
       INVITATION_REFUSAL_REASONS,
     );
   });

@@ -2,8 +2,7 @@
 // prints on stdout (docs/spec/CLI_EVENTS.md#the-invitation-review-line).
 
 import {
-  assertDeduplicateImplemented,
-  assertTransformsCompile,
+  deriveAcceptedLinkageTerms,
   redactAndSanitizeForDisplay,
   UsageError,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -72,8 +71,8 @@ export async function reviewInvitationOnly(
     throw error;
   }
   try {
-    assertDeduplicateImplemented(token.linkageTerms);
-    assertTransformsCompile(token.linkageTerms);
+    // A placeholder identity: only the invitation's own terms are checked here.
+    deriveAcceptedLinkageTerms(token.linkageTerms, "you");
   } catch (error) {
     if (error instanceof UsageError)
       write(invitationReviewLine(refusedOutput("terms")));

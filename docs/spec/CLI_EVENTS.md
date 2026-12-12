@@ -512,7 +512,7 @@ The token's `sharedSecret`, `version`, and `about` are never in the line, and ne
 
 Every string is printable ASCII. Each string the token holds, a transform param's keys included, is escaped at construction as the `error` event's [`termsChange`](#a-partner-terms-change-the-run-did-not-take-on) escapes a column name: a name under that cap, and free text, a url, or a path under the cap it gives a diagnostic. The line is written as an event line is ([Sanitization](#sanitization)).
 
-#### Refusal reasons
+### Refusal reasons
 
 | Reason | The refusal |
 | ------ | ----------- |

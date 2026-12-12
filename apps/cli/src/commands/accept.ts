@@ -303,8 +303,7 @@ export function builder(cmd: Argv): Argv {
         "check the invitation as accept does and print its terms as one JSON " +
         "line on stdout, or the reason it is refused, then stop. It asks " +
         "nothing, writes no file but a --log-file, and connects to nothing. " +
-        "Takes the " +
-        "INVITATION alone, and not with --consent-to-terms.",
+        "Takes the INVITATION alone, and not with --consent-to-terms.",
     })
     .option("run", {
       type: "boolean",
@@ -401,8 +400,7 @@ export function reviewOnlyInvitation(
 ): string {
   if (consentToTerms)
     throw new UsageError(
-      "--review-only shows the invitation's terms and accepts nothing, so " +
-        "it does not take --consent-to-terms. Drop one of the two.",
+      "--review-only does not take --consent-to-terms. Drop one of the two.",
     );
   const invitation =
     positionals[0] !== undefined ? String(positionals[0]) : undefined;

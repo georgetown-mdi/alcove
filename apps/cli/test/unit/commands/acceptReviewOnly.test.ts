@@ -392,6 +392,22 @@ describe("accept --review-only: a refused invitation", () => {
     expect(outputOf(run)).toMatchObject({ status: "refused", reason: "terms" });
   });
 
+  test("terms whose mirrored form fails the schema print the terms reason and exit 64", async () => {
+    const base = sampleToken(FUTURE());
+    const run = await refusedRun(
+      await encodeInvitation({
+        ...base,
+        linkageTerms: {
+          ...base.linkageTerms,
+          output: { expectsOutput: true, shareWithPartner: false },
+          payload: { send: [{ name: "col" }] },
+        },
+      }),
+    );
+
+    expect(outputOf(run)).toMatchObject({ status: "refused", reason: "terms" });
+  });
+
   test("a file holding no invitation prints its reason and none of its text", async () => {
     const run = await refusedRun(
       "Dear partner,\nThe quarterly meeting moves to Tuesday.\nRegards\n",
