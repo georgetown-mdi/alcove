@@ -3,10 +3,12 @@ import { describe, expect, test, vi } from "vitest";
 import {
   NO_PARTNER_REINVITE_VIEW,
   PARTNER_REINVITE_FAILED,
+  PARTNER_REINVITE_KEEPS_PIN_NOTE,
   PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM,
   PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
   PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_CONFIRM,
   PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_TEXT,
+  partnerReinviteKeepsPinNote,
   partnerReinviteSigningChangeConfirmLabel,
   partnerReinviteSigningChangeText,
   partnerReinviteStopLabel,
@@ -267,5 +269,27 @@ describe("a pending signing change", () => {
       afterStop: false,
     });
     expect(end.view.pending).toEqual({ ...CHANGE, storesPin: false });
+  });
+});
+
+describe("the note before taking an invitation that names no signing fingerprint", () => {
+  test("is shown where the exchange holds a pin, and states the pin is kept", () => {
+    expect(partnerReinviteKeepsPinNote(undefined, true)).toBe(
+      "This invitation does not name your partner's signing fingerprint. " +
+        "This exchange keeps the one it has on file, so a run stops before " +
+        "any records are sent if your partner signs with a different " +
+        "identity.",
+    );
+    expect(PARTNER_REINVITE_KEEPS_PIN_NOTE).toBe(
+      partnerReinviteKeepsPinNote(undefined, true),
+    );
+  });
+
+  test("is not shown where the invitation names a fingerprint, or the exchange holds no pin", () => {
+    expect(
+      partnerReinviteKeepsPinNote("held-fingerprint", true),
+    ).toBeUndefined();
+    expect(partnerReinviteKeepsPinNote("other", false)).toBeUndefined();
+    expect(partnerReinviteKeepsPinNote(undefined, false)).toBeUndefined();
   });
 });

@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert, Button, Group, Stack, Textarea } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
+import {
+  pastedInvitationSigning,
+  takePartnerReinvite,
+} from "@psi/managed/managedReinviteAcceptDriver";
+import { holdsPartnerSigningPin } from "@psi/managed/managedReinviteAccept";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
-import { takePartnerReinvite } from "@psi/managed/managedReinviteAcceptDriver";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import styles from "@styles/app.module.css";
@@ -19,6 +23,7 @@ import {
   PARTNER_REINVITE_TEXT,
   PARTNER_REINVITE_TITLE,
   PARTNER_REINVITE_USED_BEFORE,
+  partnerReinviteKeepsPinNote,
   partnerReinviteNewExchangeMessage,
   partnerReinviteSigningChangeConfirmLabel,
   partnerReinviteSigningChangeRows,
@@ -77,7 +82,29 @@ export function PartnerReinvite({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState(NO_PARTNER_REINVITE_VIEW);
+  const [pasted, setPasted] = useState<
+    { input: string; stated: string | undefined } | undefined
+  >();
   useAppShellUpdateHold(input !== "", "edits");
+
+  useEffect(() => {
+    if (input.trim() === "") return;
+    let live = true;
+    void pastedInvitationSigning(input).then((signing) => {
+      if (live && signing !== undefined)
+        setPasted({ input, stated: signing.stated });
+    });
+    return () => {
+      live = false;
+    };
+  }, [input]);
+  const keptPinNote =
+    pasted?.input === input
+      ? partnerReinviteKeepsPinNote(
+          pasted.stated,
+          holdsPartnerSigningPin(record),
+        )
+      : undefined;
 
   const take = async (afterStop: boolean, confirmed?: PendingSigningChange) => {
     setView(partnerReinviteViewAtTakeStart(view));
@@ -134,6 +161,7 @@ export function PartnerReinvite({
             void navigate({ to: "/accept", hash: encoded })
           }
         />
+        <PartnerPinKeptNote note={keptPinNote} />
         <div>
           <Button
             variant="default"
@@ -158,6 +186,13 @@ export function PartnerReinvite({
       </Stack>
     </div>
   );
+}
+
+/** The note before the take that the exchange keeps its partner pin for an
+ * invitation naming no signing fingerprint, or nothing. */
+export function PartnerPinKeptNote({ note }: { note: string | undefined }) {
+  if (note === undefined) return null;
+  return <p className={styles.small}>{note}</p>;
 }
 
 /** The confirmation of a signing change the invitation names, or nothing. */

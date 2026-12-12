@@ -83,9 +83,10 @@ function ownRefusal(kind: PartnerCertificateRefusalKind): Error {
 /** The step an acceptor over webrtc is told, after the shared opening. */
 const WEBRTC_ACCEPTOR_REMEDY =
   "ask your partner to re-invite you and open their invitation link in " +
-  "this browser, which offers to take it into this exchange. Where it names " +
-  "their new signing fingerprint, confirm the change there; where it names " +
-  "none, the first run on it takes the certificate they present then.";
+  "this browser, which offers to take it into this exchange. Their " +
+  "invitation names their new signing fingerprint when the exchange they " +
+  "invite from signs; confirm the change there. An invitation that names no " +
+  "fingerprint keeps the one on file.";
 
 const refused: ManagedExchangeLastRun = {
   at: new Date(RUN_AT).toISOString(),
@@ -220,10 +221,10 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     });
     const remedy =
       "ask your partner to re-invite you and paste their invitation under " +
-      "'Fresh invitation from your partner' on this exchange's page. Where " +
-      "it names their new signing fingerprint, confirm the change there; " +
-      "where it names none, the first run on it takes the certificate they " +
-      "present then.";
+      "'Fresh invitation from your partner' on this exchange's page. Their " +
+      "invitation names their new signing fingerprint when the exchange " +
+      "they invite from signs; confirm the change there. An invitation " +
+      "that names no fingerprint keeps the one on file.";
 
     expect(
       managedRunFailureFromRecord(sftpAcceptor, undefined, NOW)?.message,

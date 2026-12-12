@@ -314,7 +314,7 @@ export const PARTNER_REINVITE_SECTION_TITLE =
  * invitation takes the certificate the partner presents then. An acceptor
  * whose exchange takes the partner's invitation in place, pasted on its page
  * or opened from the accept page (`intake`), takes the fingerprint the
- * invitation names once the operator confirms the change, and drops the pin
+ * invitation names once the operator confirms the change, and keeps the pin
  * where it names none. */
 export function refusedPartnerCertificateRemedy(
   side: "inviter" | "acceptor",
@@ -324,9 +324,9 @@ export function refusedPartnerCertificateRemedy(
     "Ask your partner whether they changed how they sign. If they now sign " +
     "with another identity, ";
   const confirmation =
-    " Where it names their new signing fingerprint, confirm the change " +
-    "there; where it names none, the first run on it takes the certificate " +
-    "they present then.";
+    " Their invitation names their new signing fingerprint when the " +
+    "exchange they invite from signs; confirm the change there. An " +
+    "invitation that names no fingerprint keeps the one on file.";
   if (side === "acceptor" && intake === "pasted")
     return (
       opening +

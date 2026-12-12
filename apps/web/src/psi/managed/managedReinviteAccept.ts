@@ -12,15 +12,14 @@
  * record holds none ({@link heldPartnerFingerprint}). One other than the
  * fingerprint the record holds replaces it only once the operator confirmed
  * that change; until then the reading asks for the confirmation and nothing
- * is written. An invitation stating no fingerprint drops the pin, as an
- * inviter's re-invite does, so the next run adopts the certificate the
- * partner presents and says if it differs. On sftp nothing else of the
- * invitation reaches the record: the record's own connection, host-key pin,
- * SFTP relay, client key and schedule are kept, and where the invitation
- * names another server, directory or relay the reading says so for the page
- * to show. On webrtc the record also takes the invitation's coordination
- * server and relay, as an accept of it stores them, and the reading says
- * which of the two differ from the record's.
+ * is written. An invitation stating no fingerprint leaves the pin as it is,
+ * so a run still refuses a partner signing with another identity. On sftp
+ * nothing else of the invitation reaches the record: the record's own
+ * connection, host-key pin, SFTP relay, client key and schedule are kept, and
+ * where the invitation names another server, directory or relay the reading
+ * says so for the page to show. On webrtc the record also takes the
+ * invitation's coordination server and relay, as an accept of it stores
+ * them, and the reading says which of the two differ from the record's.
  *
  * Pure: the decode, the lock, the check that the invitation's secret is not
  * one the record holds or retired, and the store write are the driver's
@@ -68,11 +67,22 @@ export type PartnerSigningChangeToConfirm = PartnerSigningChange & {
 };
 
 /** What becomes of the partner signing pin when an invitation is taken:
- * replaced by the invitation's after a confirmed change, dropped because
+ * replaced by the invitation's after a confirmed change, kept because
  * the invitation states none, or, after a confirmed change on a document
  * that signs nothing, compared: no pin is stored and the stated fingerprint
- * is only kept to compare. Absent, it is kept or first set. */
-export type PartnerPinOutcome = "replaced" | "dropped" | "compared";
+ * is only kept to compare. Absent, the invitation states the pin already on
+ * file, or the record held none. */
+export type PartnerPinOutcome = "replaced" | "kept" | "compared";
+
+/**
+ * Whether `record` holds a partner signing pin, which an invitation stating
+ * no fingerprint leaves as it is.
+ */
+export function holdsPartnerSigningPin(
+  record: Pick<RunnableManagedExchangeRecord, "exchangeFile">,
+): boolean {
+  return record.exchangeFile.signing?.partnerFingerprint !== undefined;
+}
 
 /** A connection setting the invitation names differently from the record,
  * which the record keeps. */
@@ -235,10 +245,7 @@ function partnerPinRotation(
   if (stated === undefined)
     return pinned === undefined
       ? { fields: {} }
-      : {
-          fields: { replacesPartnerSigningFingerprint: pinned },
-          outcome: "dropped",
-        };
+      : { fields: {}, outcome: "kept" };
   if (held === undefined || held === stated)
     return {
       fields: stated === pinned ? {} : { partnerSigningFingerprint: stated },

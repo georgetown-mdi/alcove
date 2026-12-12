@@ -475,7 +475,7 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     ]);
   });
 
-  test("an invitation stating no fingerprint drops the pin and keeps it for the next run to compare", async () => {
+  test("an invitation stating no fingerprint keeps the pin on file and writes no fingerprint field", async () => {
     const { token } = await inviterReinvite();
     expect(token.inviterSigningFingerprint).toBeUndefined();
     const record = sftpRecord(
@@ -485,7 +485,39 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     );
     const reading = readPartnerReinvite(record, token, NOW);
     if (reading.kind !== "takes") throw new Error("not taken");
-    expect(reading.partnerPin).toBe("dropped");
+    expect(reading.partnerPin).toBe("kept");
+    expect(reading.rotation).not.toHaveProperty("partnerSigningFingerprint");
+    expect(reading.rotation).not.toHaveProperty(
+      "replacesPartnerSigningFingerprint",
+    );
+
+    const taken = applyManagedExchangeAcceptedReinvite(
+      record,
+      reading.rotation,
+      RETIRED,
+    );
+    expect(taken.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_PIN,
+    });
+    expect(taken.partnerFingerprintBeforeReinvite).toBeUndefined();
+    expect(
+      partnerReinviteTakenMessage({
+        record: taken,
+        keptSettings: [],
+        partnerPin: "kept",
+      }),
+    ).toMatch(
+      / The invitation names no signing fingerprint for your partner, so this exchange keeps the one it has on file\.$/,
+    );
+  });
+
+  test("an invitation stating no fingerprint into a record holding no pin changes nothing and reports no outcome", async () => {
+    const { token } = await inviterReinvite();
+    const record = sftpRecord("acceptor", {}, { mode: "certificate" });
+    const reading = readPartnerReinvite(record, token, NOW);
+    if (reading.kind !== "takes") throw new Error("not taken");
+    expect(reading.partnerPin).toBeUndefined();
 
     const taken = applyManagedExchangeAcceptedReinvite(
       record,
@@ -493,17 +525,25 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
       RETIRED,
     );
     expect(taken.exchangeFile.signing).toEqual({ mode: "certificate" });
-    expect(taken.partnerFingerprintBeforeReinvite).toBe(PARTNER_PIN);
-    expect(
-      partnerReinviteTakenMessage({
-        record: taken,
-        keptSettings: [],
-        partnerPin: "dropped",
-      }),
-    ).toContain(
-      "The invitation names no signing fingerprint for your partner, so the " +
-        "next run takes the certificate they present",
+    expect(taken.partnerFingerprintBeforeReinvite).toBeUndefined();
+  });
+
+  test("an invitation stating no fingerprint leaves a fingerprint the record keeps only for comparison as it is", async () => {
+    const { token } = await inviterReinvite();
+    const record = sftpRecord(
+      "acceptor",
+      { partnerFingerprintBeforeReinvite: PARTNER_PIN },
+      { mode: "certificate" },
     );
+    const reading = readPartnerReinvite(record, token, NOW);
+    if (reading.kind !== "takes") throw new Error("not taken");
+    expect(reading.partnerPin).toBeUndefined();
+    const taken = applyManagedExchangeAcceptedReinvite(
+      record,
+      reading.rotation,
+      RETIRED,
+    );
+    expect(taken.partnerFingerprintBeforeReinvite).toBe(PARTNER_PIN);
   });
 
   test("after a drop, another fingerprint is confirmed against the dropped one, and the same one pins it", async () => {

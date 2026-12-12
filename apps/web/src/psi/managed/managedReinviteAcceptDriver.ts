@@ -32,6 +32,7 @@ import {
   persistManagedExchangeAcceptedReinvite,
 } from "./managedExchangeStore";
 import {
+  holdsPartnerSigningPin,
   partnerReinviteMatchesRecord,
   readPartnerReinvite,
 } from "./managedReinviteAccept";
@@ -274,12 +275,35 @@ export async function takePartnerReinvite(
   );
 }
 
+/**
+ * The signing fingerprint the invitation in `input`, a link or a bare code,
+ * names for its inviter, for the page to say what taking it does to the pin
+ * before the take: `{ stated }`, with `stated` undefined where it names none,
+ * or `undefined` where `input` holds no invitation this page can decode.
+ * Nothing is read from or written to the store.
+ */
+export async function pastedInvitationSigning(
+  input: string,
+  deps: Pick<PartnerReinviteDriverDeps, "decode"> = defaultDeps,
+): Promise<{ stated: string | undefined } | undefined> {
+  const read = readInvitationText(input);
+  if (read.kind === "refused") return undefined;
+  try {
+    const token = await deps.decode(read.invitation);
+    return { stated: token.inviterSigningFingerprint };
+  } catch {
+    return undefined;
+  }
+}
+
 /** A saved exchange an opened invitation is offered to: its id, and the
- * label and last run the page names it by. */
+ * label and last run the page names it by, and whether it holds a partner
+ * signing pin. */
 export interface SavedExchangeForInvitation {
   id: string;
   label: string;
   lastRunAt?: string;
+  holdsPartnerPin: boolean;
 }
 
 /** The dependencies {@link savedExchangesForInvitation} injects. */
@@ -327,6 +351,7 @@ export async function savedExchangesForInvitation(
     found.push({
       id: record.id,
       label: record.label,
+      holdsPartnerPin: holdsPartnerSigningPin(record),
       ...(record.lastRun !== undefined ? { lastRunAt: record.lastRun.at } : {}),
     });
   }

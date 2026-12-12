@@ -782,14 +782,16 @@ offers a retry:
   damaged, for another name, or not the one this exchange holds for them. The
   run stops at the terms exchange, before any linkage key or data was sent.
   The run screen, the next visit, the list, and the notification say to ask
-  your partner whether they changed how they sign. If they now sign with another identity, a
-  re-invite drops the fingerprint the exchange holds for them, and the first
+  your partner whether they changed how they sign. If they now sign with
+  another identity, an inviter's re-invite drops the fingerprint the exchange
+  holds for them, and the first
   run on the new invitation takes the certificate they present then and says
   if it differs from the one held before. Over SFTP, an acceptor pastes the
   partner's invitation on the exchange's page instead, and confirms there a
   new fingerprint it names. Over WebRTC, an acceptor opens the partner's
   invitation link in the browser, and the accept page offers to take it into
-  the exchange and confirm a new fingerprint
+  the exchange and confirm a new fingerprint. An invitation that names no
+  fingerprint keeps the one on file
   ([Recovery: fast re-invite](#recovery-fast-re-invite)).
 - **Your partner has a different fingerprint for you.** Their run stops yours
   after the terms exchange, which can be after this party's first set was
@@ -1462,9 +1464,10 @@ the invitation names. Where that key differs from the one the exchange holds
 for the partner, the page shows both and asks you to confirm the change: check with
 your partner that they changed how they sign first. Nothing is saved until
 you confirm, and the new secret and key are then saved together. An
-invitation that names no key drops the one the exchange holds, so the next
-run takes the key your partner presents and says if it differs from the one
-held before, as the first run after an inviter's re-invite does.
+invitation that names no key leaves the one the exchange holds as it is, and
+a note before the control says so: a run still stops before any records are
+sent if your partner signs with a different identity. An invitation cannot
+remove the key by itself.
 
 The inviter's fresh secret expires when the invitation does, an hour after it
 was created, until a run with the partner succeeds. Run the exchange together

@@ -114,6 +114,28 @@ export function partnerReinviteSigningChangeRows({
   ];
 }
 
+/** What the page states, before the take, of an invitation that names no
+ * signing fingerprint for a saved exchange holding a partner pin. */
+export const PARTNER_REINVITE_KEEPS_PIN_NOTE =
+  "This invitation does not name your partner's signing fingerprint. This " +
+  "exchange keeps the one it has on file, so a run stops before any records " +
+  "are sent if your partner signs with a different identity.";
+
+/**
+ * The note to show before taking an invitation that names `stated` as the
+ * partner's signing fingerprint into a saved exchange that does or does not
+ * hold a partner pin: {@link PARTNER_REINVITE_KEEPS_PIN_NOTE} where the
+ * invitation names none and the exchange holds a pin, otherwise `undefined`.
+ */
+export function partnerReinviteKeepsPinNote(
+  stated: string | undefined,
+  holdsPartnerPin: boolean,
+): string | undefined {
+  return stated === undefined && holdsPartnerPin
+    ? PARTNER_REINVITE_KEEPS_PIN_NOTE
+    : undefined;
+}
+
 /** The control that confirms the change and uses the invitation. */
 export const PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM =
   "Replace the fingerprint and use this invitation";
@@ -137,10 +159,9 @@ export function partnerReinviteSigningChangeConfirmLabel(
 const PARTNER_PIN_SENTENCE: Readonly<Record<PartnerPinOutcome, string>> = {
   replaced:
     " This exchange now accepts only your partner's new signing fingerprint.",
-  dropped:
-    " The invitation names no signing fingerprint for your partner, so the " +
-    "next run takes the certificate they present, and says so if it differs " +
-    "from the one this exchange had on file.",
+  kept:
+    " The invitation names no signing fingerprint for your partner, so this " +
+    "exchange keeps the one it has on file.",
   compared:
     " Signing is off for this exchange, so your partner's new signing " +
     "fingerprint is kept on file only to check their next invitation " +

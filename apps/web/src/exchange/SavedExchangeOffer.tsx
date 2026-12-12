@@ -3,7 +3,11 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Group, Radio, Stack } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
-import { NoticeAlert, SigningChangeAlert } from "@recurring/PartnerReinvite";
+import {
+  NoticeAlert,
+  PartnerPinKeptNote,
+  SigningChangeAlert,
+} from "@recurring/PartnerReinvite";
 import {
   partnerReinviteStopLabel,
   takePartnerReinviteInView,
@@ -28,6 +32,7 @@ import {
   savedExchangeName,
   savedExchangeOfferChangeCancelled,
   savedExchangeOfferChosen,
+  savedExchangeOfferKeepsPinNote,
   savedExchangeOfferRead,
   savedExchangeOfferTakeEnded,
   savedExchangeOfferTakeStarted,
@@ -104,6 +109,7 @@ export function SavedExchangeOffer({
     <OfferedSavedExchanges
       offered={state}
       encoded={encoded}
+      token={token}
       setState={setState}
       onTaken={onTaken}
     />
@@ -116,11 +122,13 @@ export function SavedExchangeOffer({
 function OfferedSavedExchanges({
   offered,
   encoded,
+  token,
   setState,
   onTaken,
 }: {
   offered: Extract<SavedExchangeOfferState, { kind: "offered" }>;
   encoded: string;
+  token: InvitationToken;
   setState: (state: SavedExchangeOfferState) => void;
   onTaken: () => void;
 }) {
@@ -194,6 +202,9 @@ function OfferedSavedExchanges({
           onCancel={() => setState(savedExchangeOfferChangeCancelled(offered))}
         />
         <NoticeAlert notice={offered.view.notice} onAcceptAsNew={acceptAsNew} />
+        <PartnerPinKeptNote
+          note={savedExchangeOfferKeepsPinNote(offered, token)}
+        />
         <Group gap="xs">
           <Button
             onClick={() => void take(false)}

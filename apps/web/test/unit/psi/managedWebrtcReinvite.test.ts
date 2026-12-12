@@ -21,6 +21,7 @@ import {
   readPartnerReinvite,
 } from "@psi/managed/managedReinviteAccept";
 import {
+  pastedInvitationSigning,
   savedExchangesForInvitation,
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
@@ -393,6 +394,47 @@ describe("a webrtc acceptor's saved exchange taking the fresh invitation", () =>
     expect(taken.sharedSecret).toBe(token.sharedSecret);
   });
 
+  test("an invitation stating no fingerprint keeps the pin on file, and with no pin held changes nothing", async () => {
+    const { token } = await inviterReinvite();
+    expect(token.inviterSigningFingerprint).toBeUndefined();
+    const pinned = webrtcRecord(
+      "acceptor",
+      {},
+      { signing: { mode: "certificate", partnerFingerprint: PARTNER_PIN } },
+    );
+    const reading = readPartnerReinvite(pinned, token, NOW);
+    if (reading.kind !== "takes") throw new Error("not taken");
+    expect(reading.partnerPin).toBe("kept");
+    expect(reading.rotation).not.toHaveProperty("partnerSigningFingerprint");
+    expect(reading.rotation).not.toHaveProperty(
+      "replacesPartnerSigningFingerprint",
+    );
+    const taken = applyManagedExchangeAcceptedReinvite(
+      pinned,
+      reading.rotation,
+      RETIRED,
+    );
+    expect(taken.exchangeFile.signing).toEqual(pinned.exchangeFile.signing);
+    expect(taken.partnerFingerprintBeforeReinvite).toBeUndefined();
+    expect(taken.sharedSecret).toBe(token.sharedSecret);
+
+    const unpinned = webrtcRecord(
+      "acceptor",
+      {},
+      { signing: { mode: "certificate" } },
+    );
+    const unpinnedReading = readPartnerReinvite(unpinned, token, NOW);
+    if (unpinnedReading.kind !== "takes") throw new Error("not taken");
+    expect(unpinnedReading.partnerPin).toBeUndefined();
+    expect(
+      applyManagedExchangeAcceptedReinvite(
+        unpinned,
+        unpinnedReading.rotation,
+        RETIRED,
+      ).exchangeFile.signing,
+    ).toEqual({ mode: "certificate" });
+  });
+
   test("the write requires the invitation's webrtc endpoint on webrtc and refuses an inviter-side record", async () => {
     const { token } = await inviterReinvite();
     const rotation = { sharedSecret: generateSharedSecret(), expires: null };
@@ -539,6 +581,44 @@ describe("the driver taking an opened webrtc invitation", () => {
     ).toMatchObject({ kind: "taken", partnerPin: "replaced" });
     expect(driver.persist).toHaveBeenCalledTimes(1);
   });
+
+  test("an invitation stating no fingerprint is taken with the pin kept and reported kept", async () => {
+    const stored = webrtcRecord(
+      "acceptor",
+      {},
+      { signing: { mode: "certificate", partnerFingerprint: PARTNER_PIN } },
+    );
+    const { encoded } = await inviterReinvite();
+    const driver = deps(stored);
+
+    expect(
+      await takePartnerReinvite(stored.id, encoded, undefined, driver),
+    ).toMatchObject({ kind: "taken", partnerPin: "kept" });
+    const rotation = (
+      driver.persist.mock.calls as Array<Array<unknown>>
+    )[0]?.[3];
+    expect(rotation).not.toHaveProperty("partnerSigningFingerprint");
+    expect(rotation).not.toHaveProperty("replacesPartnerSigningFingerprint");
+  });
+
+  test("the signing fingerprint a pasted invitation names is read before any take, and an unreadable one has none", async () => {
+    const { encoded } = await inviterReinvite();
+    expect(await pastedInvitationSigning(encoded)).toEqual({
+      stated: undefined,
+    });
+    const signed = await inviterReinvite({
+      record: webrtcRecord(
+        "inviter",
+        { signingIdentity: { kind: "browser", fingerprint: NEW_PIN } },
+        { signing: { mode: "certificate" } },
+      ),
+    });
+    expect(await pastedInvitationSigning(signed.encoded)).toEqual({
+      stated: NEW_PIN,
+    });
+    expect(await pastedInvitationSigning("not an invitation")).toBeUndefined();
+    expect(await pastedInvitationSigning("")).toBeUndefined();
+  });
 });
 
 describe("the saved exchanges an opened invitation is offered to", () => {
@@ -573,8 +653,38 @@ describe("the saved exchanges an opened invitation is offered to", () => {
           ]),
       }),
     ).toEqual([
-      { id: "first", label: "First" },
-      { id: "second", label: "", lastRunAt: "2026-07-01T09:00:00.000Z" },
+      { id: "first", label: "First", holdsPartnerPin: false },
+      {
+        id: "second",
+        label: "",
+        holdsPartnerPin: false,
+        lastRunAt: "2026-07-01T09:00:00.000Z",
+      },
+    ]);
+  });
+
+  test("say whether each holds a partner signing pin", async () => {
+    const { token } = await inviterReinvite();
+    const pinned = webrtcRecord(
+      "acceptor",
+      { id: "pinned" },
+      { signing: { mode: "certificate", partnerFingerprint: PARTNER_PIN } },
+    );
+    const unpinned = webrtcRecord(
+      "acceptor",
+      { id: "unpinned" },
+      { signing: { mode: "certificate" } },
+    );
+
+    expect(
+      (
+        await savedExchangesForInvitation(token, {
+          list: () => Promise.resolve([pinned, unpinned]),
+        })
+      ).map(({ id, holdsPartnerPin }) => [id, holdsPartnerPin]),
+    ).toEqual([
+      ["pinned", true],
+      ["unpinned", false],
     ]);
   });
 

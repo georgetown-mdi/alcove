@@ -6,6 +6,7 @@ import {
   savedExchangeName,
   savedExchangeOfferChangeCancelled,
   savedExchangeOfferChosen,
+  savedExchangeOfferKeepsPinNote,
   savedExchangeOfferRead,
   savedExchangeOfferTakeEnded,
   savedExchangeOfferTakeStarted,
@@ -15,6 +16,7 @@ import {
 import {
   NO_PARTNER_REINVITE_VIEW,
   PARTNER_REINVITE_FAILED,
+  PARTNER_REINVITE_KEEPS_PIN_NOTE,
   partnerReinviteStopLabel,
   takePartnerReinviteInView,
 } from "@recurring/partnerReinviteModel";
@@ -39,10 +41,15 @@ import type { SavedExchangeOfferState } from "@exchange/savedExchangeOfferModel"
  * a take.
  */
 
-const FIRST = { id: "first", label: "Riverbend quarterly" };
+const FIRST = {
+  id: "first",
+  label: "Riverbend quarterly",
+  holdsPartnerPin: true,
+};
 const SECOND = {
   id: "second",
   label: "",
+  holdsPartnerPin: false,
   lastRunAt: "2026-07-01T09:00:00.000Z",
 };
 const CHANGE = {
@@ -110,6 +117,29 @@ describe("what the offer states", () => {
     expect(savedExchangeTakenTitle(FIRST)).toBe(
       'Invitation used for "Riverbend quarterly"',
     );
+  });
+});
+
+describe("the note before the take of an invitation naming no signing fingerprint", () => {
+  test("is shown for the chosen exchange where it holds a pin, and follows the choice", () => {
+    const noFingerprint = {};
+    expect(savedExchangeOfferKeepsPinNote(offered(), noFingerprint)).toBe(
+      PARTNER_REINVITE_KEEPS_PIN_NOTE,
+    );
+    expect(
+      savedExchangeOfferKeepsPinNote(
+        savedExchangeOfferChosen(offered(), "second"),
+        noFingerprint,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("is not shown where the invitation names a fingerprint", () => {
+    expect(
+      savedExchangeOfferKeepsPinNote(offered(), {
+        inviterSigningFingerprint: "held-fingerprint",
+      }),
+    ).toBeUndefined();
   });
 });
 

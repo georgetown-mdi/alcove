@@ -9,6 +9,7 @@
 
 import {
   NO_PARTNER_REINVITE_VIEW,
+  partnerReinviteKeepsPinNote,
   partnerReinviteViewAfterCancel,
   partnerReinviteViewAtTakeStart,
 } from "@recurring/partnerReinviteModel";
@@ -18,6 +19,7 @@ import type {
   PartnerReinviteTakeEnd,
   PartnerReinviteView,
 } from "@recurring/partnerReinviteModel";
+import type { InvitationToken } from "@alcove/core";
 import type { SavedExchangeForInvitation } from "@psi/managed/managedReinviteAcceptDriver";
 
 /** The offer's heading. */
@@ -60,6 +62,25 @@ export function savedExchangeOfferText(
     "browser. If your partner sent it to set one of them up again, choose " +
     `that one and use it for that exchange: ${TAKE_EFFECT}`
   );
+}
+
+/**
+ * The note before the take of `token` into the chosen exchange: that the
+ * exchange keeps its partner pin where the invitation names no signing
+ * fingerprint and the exchange holds one, and nothing otherwise.
+ */
+export function savedExchangeOfferKeepsPinNote(
+  state: SavedExchangeOfferState,
+  token: Pick<InvitationToken, "inviterSigningFingerprint">,
+): string | undefined {
+  if (state.kind !== "offered") return undefined;
+  const chosen = state.matches.find((match) => match.id === state.chosenId);
+  return chosen === undefined
+    ? undefined
+    : partnerReinviteKeepsPinNote(
+        token.inviterSigningFingerprint,
+        chosen.holdsPartnerPin,
+      );
 }
 
 /** The control that takes the invitation into the chosen exchange. */
