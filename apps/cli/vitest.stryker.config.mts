@@ -48,7 +48,9 @@ export default defineConfig({
     // and process.umask throw and a worker's os.homedir() ignores a changed
     // process.env.HOME. Each file below calls chdir or umask, except
     // atSignRefs.test.ts, which points HOME at a temp dir for tilde
-    // expansion; none imports src/commands/accept.ts.
+    // expansion; none imports src/commands/accept.ts. acceptLayout.test.ts
+    // reaches accept.ts, so it stays and skips its one chdir test off the
+    // main thread.
     exclude: [
       ...configDefaults.exclude,
       "apps/cli/test/unit/commands/fingerprint.test.ts",
@@ -56,6 +58,7 @@ export default defineConfig({
       "apps/cli/test/unit/commands/stdoutPurity.test.ts",
       "apps/cli/test/unit/commands/termsUpdate.test.ts",
       "apps/cli/test/unit/fileUtils.test.ts",
+      "apps/cli/test/unit/onlineBootstrap.test.ts",
       "apps/cli/test/unit/resultFile.test.ts",
       "apps/cli/test/unit/util/atSignRefs.test.ts",
       "apps/cli/test/unit/util/cli.test.ts",

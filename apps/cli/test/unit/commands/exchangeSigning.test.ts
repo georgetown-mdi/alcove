@@ -148,15 +148,18 @@ test("a long configured path leaves the remedy inside the display cap", async ()
   // composed message truncates at COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH: every
   // character of path the refusal spends twice is one the remedy loses. The
   // components stay under NAME_MAX so the read fails ENOENT (an absent file)
-  // rather than on the name's length.
+  // rather than on the name's length. The path is built to one length from the
+  // filesystem root, so the temp directory's length cannot move the assertion.
+  const targetLength = Math.floor(COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH / 2) + 1;
+  const directory = path.join(
+    path.parse(dir).root,
+    ...Array.from({ length: 4 }, () => "d".repeat(100)),
+  );
   const identityFile = path.join(
-    dir,
-    ...Array.from({ length: 5 }, () => "d".repeat(100)),
-    "alcove-signing-identity.json",
+    directory,
+    "f".repeat(targetLength - directory.length - path.sep.length),
   );
-  expect(identityFile.length).toBeGreaterThan(
-    COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH / 2,
-  );
+  expect(identityFile).toHaveLength(targetLength);
   const rendered = await resolveSigningPersist(
     { mode: "certificate", identityFile },
     "Party A",
