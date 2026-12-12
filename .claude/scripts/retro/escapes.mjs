@@ -314,8 +314,14 @@ async function main(argv) {
   const itemsOf = (branch) => ledgerItems(ledgerDir, branch);
   const inputFile = path.join(options.dir, "escape-input.json");
   if (options.command === "prepare") {
+    const prs = readJson(options.prs);
+    if (!prs.some((p) => typeof p.headRefName === "string")) {
+      throw new UsageError(
+        `${options.prs} names no head branch for any PR; write it with gh pr list --json number,body,headRefName`,
+      );
+    }
     const heads = new Map(
-      readJson(options.prs)
+      prs
         .filter((p) => typeof p.headRefName === "string")
         .map((p) => [p.number, p.headRefName]),
     );

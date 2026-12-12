@@ -349,6 +349,20 @@ describe("command line", () => {
     expect(written.followups.map((f) => f.raised)).toEqual([RAISED, NO_LEDGER]);
   });
 
+  it("refuses a PR file that names no head branch, and writes nothing", () => {
+    const dir = newDir();
+    const prs = path.join(dir, "prs.json");
+    fs.writeFileSync(prs, JSON.stringify([{ number: 20, body: "" }]));
+    const run = spawnSync(
+      process.execPath,
+      [SCRIPT, "prepare", "--dir", dir, "--prs", prs],
+      { encoding: "utf8" },
+    );
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain("names no head branch for any PR");
+    expect(fs.existsSync(path.join(dir, "escape-input.json"))).toBe(false);
+  });
+
   it("takes prepare or join first, and prepare needs the PR file", () => {
     expect(parseArgs(["--dir", "d"]).ok).toBe(false);
     expect(parseArgs(["prepare", "--dir", "d"])).toEqual({
