@@ -13,6 +13,7 @@ import {
 
 import {
   CREDENTIAL_FILE_FIELDS,
+  CREDENTIAL_FILE_FIELD_SPELLINGS,
   credentialFileReference,
 } from "@jobContract/connectionPathFields";
 import {
@@ -556,11 +557,10 @@ export function validateSuppliedCredential(
     identityPaths: ReadonlyArray<string>;
   },
 ): SuppliedServerCredential {
+  const fieldPath = CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath;
   const parsed = suppliedCredentialSchema.safeParse(rawCredential);
   if (!parsed.success)
-    throw new JobApiConfigError(
-      formatIssues(parsed.error.issues, "credential"),
-    );
+    throw new JobApiConfigError(formatIssues(parsed.error.issues, fieldPath));
   const credential = parsed.data;
   const { dataRoot, secretsDir, scratchDir } = places;
   let materializedPath: string | undefined;
@@ -571,13 +571,13 @@ export function validateSuppliedCredential(
       credential,
       { secrets: secretsDir, folder: dataRoot },
       field,
-      "credential",
+      fieldPath,
     )}`;
   else {
     materializedPath = materializePastedValue(
       credential.value,
       scratchDir,
-      "credential",
+      fieldPath,
     );
     reference = `@${materializedPath}`;
   }
@@ -586,6 +586,7 @@ export function validateSuppliedCredential(
       field,
       reference,
       credentialRefExclusions(dataRoot, places.rendezvousDirs),
+      fieldPath,
     );
     const owned = consoleOwnedCredentialField(
       { [field]: reference },
@@ -701,9 +702,9 @@ function collectCredentialRefWarnings(
   field: CredentialFileField,
   value: string | undefined,
   exclusions: Array<CredentialRefExclusion>,
+  fieldPath = `server.${field}`,
 ): Array<string> {
   if (value === undefined) return [];
-  const fieldPath = `server.${field}`;
   const refPath = credentialFileReference(value);
   if (refPath === undefined)
     throw new JobApiConfigError(

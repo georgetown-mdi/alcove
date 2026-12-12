@@ -1455,7 +1455,7 @@ export function InviterScreen() {
     // A run of the opened configuration in place may have changed its file,
     // recording a partner's pin, so the steps are read from the file again
     // and the next save is over the bytes the run left.
-    if (openedRunsInPlace) void openMountedConfiguration();
+    if (openedRunsInPlace) void rereadMountedConfiguration();
   }
 
   // After the partner's changed terms were applied to the mounted
@@ -1464,7 +1464,7 @@ export function InviterScreen() {
   // from them rather than from the terms this run was refused under.
   function reviewAppliedTerms() {
     leaveRun();
-    void openMountedConfiguration();
+    void rereadMountedConfiguration();
   }
 
   function leaveRun() {

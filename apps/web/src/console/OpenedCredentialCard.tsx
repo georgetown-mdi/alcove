@@ -117,10 +117,10 @@ function OpenedCredentialPrompt({
         title={<span className={styles.mono}>{setting}</span>}
       >
         <Stack gap="xs">
-          <Text size="sm">{unreadableCredentialPrompt(setting)}</Text>
-          {held && !choosing && (
-            <Text size="sm">{CREDENTIAL_SUPPLIED_FOR_RUN}</Text>
+          {!held && (
+            <Text size="sm">{unreadableCredentialPrompt(setting)}</Text>
           )}
+          {held && <Text size="sm">{CREDENTIAL_SUPPLIED_FOR_RUN}</Text>}
         </Stack>
       </Alert>
       {held && !choosing && (

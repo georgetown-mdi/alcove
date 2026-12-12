@@ -296,6 +296,20 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(message).not.toContain("secret-name");
   });
 
+  test("a refusal names the setting as the file spells it", () => {
+    const { manager } = opened({ private_key: "@/no/such/id_ed25519" });
+    let message = "";
+    try {
+      manager.supplyServerCredential({
+        setting: PRIVATE_KEY,
+        credential: { kind: "ref", ref: "relative/not-absolute" },
+      });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain(PRIVATE_KEY);
+  });
+
   test("a restart drops it, and the run passes no override", async () => {
     const { manager, dataRoot, argvFile, credentialScratchDir } = opened({
       password: "@/no/such/sftp-password",
