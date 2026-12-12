@@ -8,6 +8,7 @@ import {
   getDefaultLinkageTerms,
   inferMetadata,
 } from "@alcove/core";
+import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -29,23 +30,29 @@ import {
 import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
 
 import {
+  DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
   IDENTIFIER_COLUMN_NOTE,
   MATCHING_COLUMN_NOTE,
+  OPEN_TERMS_UPDATE_FILE_LABEL,
   READ_TERMS_UPDATE_LABEL,
   SAVE_SENT_COLUMNS_LABEL,
   SENT_COLUMNS_SAVED_TEXT,
   TERMS_UPDATE_APPLIED_TEXT,
+  TERMS_UPDATE_FILE_NOTE,
+  TERMS_UPDATE_FILE_REFUSAL_TEXT,
   TERMS_UPDATE_INPUT_LABEL,
   TERMS_UPDATE_NOT_APPLIED_TEXT,
 } from "@recurring/managedTermsUpdateModel";
 import { ACCEPT_TERMS_CHANGE_LABEL } from "@recurring/managedTermsChangeModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
 
 import {
   CLI_TERMS_UPDATE,
   CLI_TERMS_UPDATE_SECRET,
 } from "../utils/cliTermsUpdateFixture";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { holdRunLockElsewhere } from "./runLockReadings";
 
@@ -139,6 +146,40 @@ describe("changing a saved exchange's terms", () => {
       ).toEqual([{ name: "notes" }, { name: "county" }]);
     } finally {
       release();
+    }
+  });
+
+  test("gives a made terms update as a file beside its copy text", async () => {
+    const record = savedRecord();
+    renderSection(record);
+    const downloads = captureDownloads();
+    try {
+      await userEvent.click(
+        page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }),
+      );
+      const download = page.getByRole("button", {
+        name: DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
+      });
+      await expect
+        .element(download)
+        .toHaveAccessibleDescription(TERMS_UPDATE_FILE_NOTE);
+      await expect
+        .element(page.getByRole("button", { name: "Show full update" }))
+        .toBeInTheDocument();
+
+      await download.click();
+      await vi.waitFor(() => expect(downloads.captured).toHaveLength(1));
+      await downloads.settled();
+      const [file] = downloads.captured;
+      expect(file.fileName).toMatch(TERMS_UPDATE_FILE_NAME_PATTERN);
+      expect(file.text.endsWith("\n")).toBe(true);
+      const update = await decodeTermsUpdate(
+        file.text.trimEnd(),
+        record.sharedSecret,
+      );
+      expect(update.linkageTerms.identity).toBe("County Health Dept");
+    } finally {
+      downloads.restore();
     }
   });
 
@@ -376,6 +417,74 @@ describe("applying a partner's terms update", () => {
     await expect
       .element(page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }))
       .toBeInTheDocument();
+    expect(await getManagedExchange(record.id)).toEqual(record);
+  });
+
+  async function chooseFile(file: File): Promise<void> {
+    await expect
+      .element(page.getByRole("button", { name: OPEN_TERMS_UPDATE_FILE_LABEL }))
+      .toBeInTheDocument();
+    const input = document.querySelector('input[type="file"]');
+    await userEvent.upload(page.elementLocator(input as HTMLElement), file);
+  }
+
+  test("opens a hard-wrapped update file, shows its change, and saves it on Accept", async () => {
+    const record = await storedAgencyB();
+    const onChanged = vi.fn();
+    renderSection(record, onChanged);
+
+    const wrapped = `${(CLI_TERMS_UPDATE.match(/.{1,76}/g) ?? []).join("\n")}\n`;
+    await chooseFile(new File([wrapped], "terms-update.txt"));
+    await expect
+      .element(page.getByText("Columns your partner now sends you"))
+      .toBeInTheDocument();
+    await expect.element(page.getByText("county")).toBeInTheDocument();
+    await userEvent.click(
+      page.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL }),
+    );
+
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalledOnce();
+    expect(
+      (
+        await getManagedExchange(record.id)
+      )?.exchangeFile.linkageTerms.payload?.receive?.map(({ name }) => name),
+    ).toEqual(["notes", "county"]);
+  });
+
+  test("answers a file's text as a paste of it is answered", async () => {
+    expectConsole(
+      "error",
+      "ManagedTermsUpdateNotAppliedError: the terms update was not applied to this exchange: format",
+    );
+    const record = await storedAgencyB();
+    renderSection(record);
+
+    await chooseFile(new File(["not a terms update"], "notes.txt"));
+    await expect
+      .element(page.getByText(TERMS_UPDATE_NOT_APPLIED_TEXT.format))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_UPDATE_INPUT_LABEL))
+      .toHaveValue("not a terms update");
+    expect(await getManagedExchange(record.id)).toEqual(record);
+  });
+
+  test("refuses a file too large to be an update, saying nothing was changed", async () => {
+    const record = await storedAgencyB();
+    renderSection(record);
+
+    await chooseFile(
+      new File(["x".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH + 1)], "big.txt"),
+    );
+    await expect
+      .element(page.getByText(TERMS_UPDATE_FILE_REFUSAL_TEXT["file-too-large"]))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_UPDATE_INPUT_LABEL))
+      .toHaveValue("");
     expect(await getManagedExchange(record.id)).toEqual(record);
   });
 

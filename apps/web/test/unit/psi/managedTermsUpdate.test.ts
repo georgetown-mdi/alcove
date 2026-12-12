@@ -41,12 +41,18 @@ import {
   NEWER_TERMS_UPDATE_TEXT,
   TERMS_UPDATE_APPLIED_TEXT,
   TERMS_UPDATE_CHANGE_TEXT,
+  TERMS_UPDATE_FILE_REFUSAL_TEXT,
   TERMS_UPDATE_NOT_APPLIED_TEXT,
+  readTermsUpdateFile,
   sentColumnNote,
   termsUpdateAppliedText,
+  termsUpdateFileContent,
+  termsUpdateFileName,
   termsUpdateNotAppliedText,
   termsUpdateReadingText,
 } from "@recurring/managedTermsUpdateModel";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
+import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
 
 import {
   CLI_TERMS_UPDATE,
@@ -257,6 +263,13 @@ describe("choosing the columns a saved exchange sends", () => {
 });
 
 describe("making a terms update from a saved exchange", () => {
+  test("names and writes the update's file as alcove update does", () => {
+    const name = termsUpdateFileName(new Date("2026-12-10T09:05:03.987Z"));
+    expect(name).toBe("terms-update-20261210T090503Z.txt");
+    expect(name).toMatch(TERMS_UPDATE_FILE_NAME_PATTERN);
+    expect(termsUpdateFileContent("BODY.MAC")).toBe("BODY.MAC\n");
+  });
+
   test("makes the update alcove update printed for the same terms and columns", async () => {
     const record = runnableManagedExchangeOrRefuse(
       applyManagedExchangeSentColumns(inviterRecord(await agencyATerms()), [
@@ -472,6 +485,69 @@ describe("applying a partner's terms update", () => {
       partnerDeduplicate: undefined,
       otherTerms: [],
     });
+  });
+
+  test("takes an update from a file, wrapped or not, as the same update pasted", async () => {
+    const record = await agencyBRecord();
+    const pasted = await readManagedTermsUpdate(record, CLI_TERMS_UPDATE);
+    const wrappedLines = CLI_TERMS_UPDATE.match(/.{1,76}/g) ?? [];
+
+    for (const contents of [
+      termsUpdateFileContent(CLI_TERMS_UPDATE),
+      `${wrappedLines.join("\n")}\n`,
+      `${wrappedLines.join("\r\n  ")}\r\n`,
+    ]) {
+      const read = await readTermsUpdateFile(
+        new File([contents], "terms-update.txt"),
+      );
+      expect(read).toEqual({ kind: "text", contents });
+      expect(
+        await readManagedTermsUpdate(
+          record,
+          (read as { contents: string }).contents,
+        ),
+      ).toEqual(pasted);
+    }
+  });
+
+  test("answers a file's text as it answers a paste of it", async () => {
+    const record = await agencyBRecord();
+    const tampered = `${CLI_TERMS_UPDATE.slice(0, -2)}AA\n`;
+    const read = await readTermsUpdateFile(new File([tampered], "update.txt"));
+    const { contents } = read as { contents: string };
+
+    expect(await refusalOf(readManagedTermsUpdate(record, contents))).toBe(
+      await refusalOf(readManagedTermsUpdate(record, tampered)),
+    );
+  });
+
+  test("refuses a file that cannot be read, naming that nothing was changed", async () => {
+    const unreadable = new Blob(["x"]);
+    vi.spyOn(unreadable, "text").mockRejectedValue(new Error("disk gone"));
+
+    const read = await readTermsUpdateFile(unreadable);
+    expect(read).toEqual({ kind: "file-unreadable" });
+    expect(TERMS_UPDATE_FILE_REFUSAL_TEXT["file-unreadable"]).toContain(
+      "Nothing was changed.",
+    );
+  });
+
+  test("refuses a file past the bound a paste is read under, without reading it", async () => {
+    const sized = (size: number): Blob =>
+      Object.defineProperty(new Blob(["x"]), "size", { value: size });
+    const oversized = sized(MAX_TERMS_UPDATE_TEXT_LENGTH + 1);
+    const text = vi.spyOn(oversized, "text");
+    expect(await readTermsUpdateFile(oversized)).toEqual({
+      kind: "file-too-large",
+    });
+    expect(text).not.toHaveBeenCalled();
+
+    expect(
+      await readTermsUpdateFile(sized(MAX_TERMS_UPDATE_TEXT_LENGTH)),
+    ).toEqual({ kind: "text", contents: "x" });
+    expect(TERMS_UPDATE_FILE_REFUSAL_TEXT["file-too-large"]).toContain(
+      "Nothing was changed.",
+    );
   });
 
   test("applies an update made without metadata as alcove apply does", async () => {

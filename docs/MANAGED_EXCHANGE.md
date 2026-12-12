@@ -1397,7 +1397,12 @@ exchange to another server, change it there and then re-invite. Over SFTP, it
 names the exchange's own SFTP server, folder, and relay.
 
 The inviter creates the invitation from its saved exchange, which replaces that
-exchange's secret, and over WebRTC its coordination server, in place.
+exchange's secret, and over WebRTC its coordination server, in place. The panel
+shows the invitation as a link and as text, and **Download invitation.txt**
+saves the link as a file, which `alcove accept "@invitation.txt"` reads and the
+web app's start page opens. The file holds the invitation's one-time secret, so
+send it only to your partner, as you would the link. A partner who takes it into
+a saved exchange over SFTP pastes its text, as below.
 
 Over WebRTC, the acceptor accepts the fresh invitation, and saving it adds a
 **new** recurring exchange: nothing links it to the old one. The acceptor then
@@ -1512,20 +1517,27 @@ holds its shared secret. It does for a saved exchange what `alcove update` and
   the names of the columns you send, authenticated under the shared secret, with
   no secret, credential, or connection detail. Send it to your partner over any
   channel that delivers it unchanged; they apply it on their exchange's page, or
-  with `alcove apply`. A run that gets past the terms check replaces the secret
-  an update was made under, so an update not applied before such a run is
-  refused and has to be made again. A run that the changed terms stop replaces
-  nothing, and the update still applies after it
+  with `alcove apply`. **Download terms update file** beside the text saves the
+  same update as `terms-update-<UTC time>.txt`, the name and contents `alcove
+  update` gives its file, which `alcove apply @<file>` reads. A run that gets
+  past the terms check replaces the secret an update was made under, so an
+  update not applied before such a run is refused and has to be made again. A
+  run that the changed terms stop replaces nothing, and the update still
+  applies after it
   ([SHARED_SECRET_ROTATION.md](spec/SHARED_SECRET_ROTATION.md#the-rotation-at-the-terms-exchange)).
 - **Apply a terms update.** Paste an update your partner made and choose **Check
-  update**. It is refused, naming what is wrong, when it is incomplete, made for
-  a different exchange or under a replaced secret, altered, made from your own
-  terms, changes terms this exchange cannot take on here (such as the columns
-  used to match), or fails a check `alcove apply` makes. An update that passes
-  shows its change as a run shows it. **Accept** saves your partner's terms, and
-  the next run uses them; **Decline** leaves the exchange as it is. Where the
-  new terms leave your result file no linkage key to name (count-only,
-  single-pass, or no result for you), **Accept** also turns off
+  update**, or choose **Open a terms update file** to take it from the file they
+  sent: the file's text goes into the box and is checked as a paste of it is,
+  wrapped across lines or not. A file larger than an update can be, or one the
+  browser cannot read, is refused with a message saying so, and nothing is
+  changed. An update is refused, naming what is wrong, when it is incomplete,
+  made for a different exchange or under a replaced secret, altered, made from
+  your own terms, changes terms this exchange cannot take on here (such as the
+  columns used to match), or fails a check `alcove apply` makes. An update that
+  passes shows its change as a run shows it. **Accept** saves your partner's
+  terms, and the next run uses them; **Decline** leaves the exchange as it is.
+  Where the new terms leave your result file no linkage key to name
+  (count-only, single-pass, or no result for you), **Accept** also turns off
   `include_matching_key`, and the check says so.
 
 Making and applying an update are not offered once the secret has expired, or

@@ -1,6 +1,14 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 
-import { Button, Checkbox, Group, Stack, Textarea } from "@mantine/core";
+import {
+  Button,
+  Checkbox,
+  FileButton,
+  Group,
+  Stack,
+  Text,
+  Textarea,
+} from "@mantine/core";
 
 import { isDisclosedToPartner, termsDeltaSections } from "@alcove/core";
 
@@ -23,6 +31,7 @@ import {
 import { ColumnName } from "@components/ColumnName";
 import { CopyRow } from "@exchange/RunSurface";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
+import { triggerBlobDownload } from "@components/blobDownload";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { whenDiagnostic } from "@utils/diagnostics";
 
@@ -36,7 +45,9 @@ import {
   APPLY_TERMS_UPDATE_LABEL,
   APPLY_TERMS_UPDATE_TEXT,
   CHANGE_TERMS_TITLE,
+  DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
   MATCHING_COLUMN_NOTE,
+  OPEN_TERMS_UPDATE_FILE_LABEL,
   READ_TERMS_UPDATE_LABEL,
   SAVE_SENT_COLUMNS_LABEL,
   SEND_TERMS_UPDATE_LABEL,
@@ -46,11 +57,17 @@ import {
   SENT_COLUMNS_SAVED_TEXT,
   SENT_COLUMNS_TEXT,
   TERMS_UPDATE_COPY_HINT,
+  TERMS_UPDATE_FILE_LABEL,
+  TERMS_UPDATE_FILE_NOTE,
+  TERMS_UPDATE_FILE_REFUSAL_TEXT,
   TERMS_UPDATE_INPUT_LABEL,
   TERMS_UPDATE_NOT_MADE_TEXT,
   TERMS_UPDATE_WITHHELD_TEXT,
+  readTermsUpdateFile,
   sentColumnNote,
   termsUpdateAppliedText,
+  termsUpdateFileContent,
+  termsUpdateFileName,
   termsUpdateNotAppliedText,
   termsUpdateReadingText,
 } from "./managedTermsUpdateModel";
@@ -217,6 +234,7 @@ function SendTermsUpdate({
   const [made, setMade] = useState<{
     record: RunnableManagedExchangeRecord;
     update: string;
+    at: Date;
   }>();
   const [failed, setFailed] = useState<{
     record: RunnableManagedExchangeRecord;
@@ -227,7 +245,11 @@ function SendTermsUpdate({
     setMade(undefined);
     setFailed(undefined);
     try {
-      setMade({ record, update: await makeManagedTermsUpdate(record) });
+      setMade({
+        record,
+        update: await makeManagedTermsUpdate(record),
+        at: new Date(),
+      });
     } catch (error) {
       whenDiagnostic(() => console.error(error));
       setFailed({
@@ -251,20 +273,53 @@ function SendTermsUpdate({
         <p className={styles.small}>{failed.message}</p>
       )}
       {made?.record === record && (
-        <CopyRow
-          label={TERMS_UPDATE_COPY_LABEL}
-          hint={TERMS_UPDATE_COPY_HINT}
-          value={made.update}
-        />
+        <>
+          <CopyRow
+            label={TERMS_UPDATE_COPY_LABEL}
+            hint={TERMS_UPDATE_COPY_HINT}
+            value={made.update}
+          />
+          <TermsUpdateFileDownload update={made.update} at={made.at} />
+        </>
       )}
     </div>
   );
 }
 
+/** A made update as a file, beside its copy text: a labelled action that
+ * saves `update`, made at `at`, under the name `alcove update` gives one. */
+function TermsUpdateFileDownload({ update, at }: { update: string; at: Date }) {
+  const noteId = useId();
+  return (
+    <div className={styles.copyRow}>
+      <span className={styles.copyLabel}>{TERMS_UPDATE_FILE_LABEL}</span>
+      <div>
+        <Button
+          variant="default"
+          aria-describedby={noteId}
+          onClick={() =>
+            triggerBlobDownload(
+              termsUpdateFileName(at),
+              termsUpdateFileContent(update),
+              "text/plain",
+            )
+          }
+        >
+          {DOWNLOAD_TERMS_UPDATE_FILE_LABEL}
+        </Button>
+        <Text id={noteId} size="sm" mt={4}>
+          {TERMS_UPDATE_FILE_NOTE}
+        </Text>
+      </div>
+    </div>
+  );
+}
+
 /**
- * The partner's terms update: pasted, checked against this exchange, its
- * change shown, and saved on Accept. A reading, and what a read or an Accept
- * reports, stand only while the text they were for is the text in the box.
+ * The partner's terms update: pasted or opened from a file, whose text then
+ * goes to the box and the same check, against this exchange, its change shown,
+ * and saved on Accept. A reading, and what a read or an Accept reports, stand
+ * only while the text they were for is the text in the box.
  * The partner's column names and terms values arrive raw and are escaped
  * where they are shown.
  */
@@ -293,8 +348,9 @@ function ApplyTermsUpdate({
       : undefined;
   const status = reported?.pasted === pasted ? reported.message : undefined;
 
-  async function read(): Promise<void> {
-    const text = pasted;
+  const resetFileChoice = useRef<() => void>(null);
+
+  async function check(text: string): Promise<void> {
     setBusy(true);
     setReading(undefined);
     setReported(undefined);
@@ -310,6 +366,24 @@ function ApplyTermsUpdate({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function openFile(file: File): Promise<void> {
+    resetFileChoice.current?.();
+    setBusy(true);
+    setReading(undefined);
+    setReported(undefined);
+    const fileRead = await readTermsUpdateFile(file);
+    if (fileRead.kind !== "text") {
+      setReported({
+        pasted,
+        message: TERMS_UPDATE_FILE_REFUSAL_TEXT[fileRead.kind],
+      });
+      setBusy(false);
+      return;
+    }
+    setPasted(fileRead.contents);
+    await check(fileRead.contents);
   }
 
   async function accept(update: ManagedTermsUpdateReading): Promise<void> {
@@ -349,15 +423,29 @@ function ApplyTermsUpdate({
         onChange={(event) => setPasted(event.currentTarget.value)}
       />
       {shown === undefined ? (
-        <Button
-          mt="sm"
-          variant="default"
-          loading={busy}
-          disabled={pasted.trim() === ""}
-          onClick={() => void read()}
-        >
-          {READ_TERMS_UPDATE_LABEL}
-        </Button>
+        <Group mt="sm">
+          <Button
+            variant="default"
+            loading={busy}
+            disabled={pasted.trim() === ""}
+            onClick={() => void check(pasted)}
+          >
+            {READ_TERMS_UPDATE_LABEL}
+          </Button>
+          <FileButton
+            resetRef={resetFileChoice}
+            disabled={busy}
+            onChange={(file) => {
+              if (file !== null) void openFile(file);
+            }}
+          >
+            {(props) => (
+              <Button {...props} variant="subtle">
+                {OPEN_TERMS_UPDATE_FILE_LABEL}
+              </Button>
+            )}
+          </FileButton>
+        </Group>
       ) : (
         <div>
           <p className={styles.small}>
