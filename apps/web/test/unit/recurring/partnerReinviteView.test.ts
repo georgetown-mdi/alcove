@@ -23,12 +23,30 @@ import {
   STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL,
 } from "@recurring/managedRunHolder";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
+import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { holdsPartnerSigningPin } from "@psi/managed/managedReinviteAccept";
+import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
   PartnerReinviteView,
   PendingSigningChange,
 } from "@recurring/partnerReinviteModel";
 import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
+
+const HELD_PIN = `${"H".repeat(42)}A`;
+
+function recordSigning(signing: {
+  mode: "none" | "certificate";
+  partnerFingerprint: string;
+}) {
+  return managedRecordFixture({
+    exchangeFile: composeManagedExchangeFile({
+      connection: { channel: "webrtc", host: "signaling.example.org" },
+      linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+      signing,
+    }),
+  });
+}
 
 const CHANGE: PendingSigningChange = {
   encoded: "the-invitation",
@@ -291,5 +309,26 @@ describe("the note before taking an invitation that names no signing fingerprint
     ).toBeUndefined();
     expect(partnerReinviteKeepsPinNote("other", false)).toBeUndefined();
     expect(partnerReinviteKeepsPinNote(undefined, false)).toBeUndefined();
+  });
+
+  test("is not shown where the exchange signs in no mode that checks the pin it holds", () => {
+    const none = recordSigning({
+      mode: "none",
+      partnerFingerprint: HELD_PIN,
+    });
+    const certificate = recordSigning({
+      mode: "certificate",
+      partnerFingerprint: HELD_PIN,
+    });
+
+    expect(
+      partnerReinviteKeepsPinNote(undefined, holdsPartnerSigningPin(none)),
+    ).toBeUndefined();
+    expect(
+      partnerReinviteKeepsPinNote(
+        undefined,
+        holdsPartnerSigningPin(certificate),
+      ),
+    ).toBe(PARTNER_REINVITE_KEEPS_PIN_NOTE);
   });
 });

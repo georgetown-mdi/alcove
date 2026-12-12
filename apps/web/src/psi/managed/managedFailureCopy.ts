@@ -324,9 +324,11 @@ export function refusedPartnerCertificateRemedy(
     "Ask your partner whether they changed how they sign. If they now sign " +
     "with another identity, ";
   const confirmation =
-    " Their invitation names their new signing fingerprint when the " +
-    "exchange they invite from signs; confirm the change there. An " +
-    "invitation that names no fingerprint keeps the one on file.";
+    " Where it names their new signing fingerprint, confirm the change " +
+    "there. Where it names none, this exchange keeps the fingerprint on " +
+    "file and the next run stops again: ask your partner to invite you " +
+    "from an exchange that signs, or accept their invitation as a new " +
+    "exchange.";
   if (side === "acceptor" && intake === "pasted")
     return (
       opening +

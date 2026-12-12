@@ -1857,8 +1857,8 @@ export interface ManagedExchangeAcceptedReinviteRotation extends ManagedExchange
    * document's partner signing pin. */
   partnerSigningFingerprint?: string;
   /** The fingerprint the record holds ({@link heldPartnerFingerprint}) that
-   * the write replaces with {@link partnerSigningFingerprint}, or drops where
-   * that is absent. Absent, the write replaces no fingerprint. */
+   * the write replaces with {@link partnerSigningFingerprint}, which it
+   * requires alongside. Absent, the write replaces no fingerprint. */
   replacesPartnerSigningFingerprint?: string;
   /** The invitation's webrtc endpoint, whose coordination server and relay
    * replace the connection's `server` and `invitationRelay` as an accept of
@@ -2556,9 +2556,9 @@ function connectionAfterTake(
  * unsigned run does. A rotation naming `replacesPartnerSigningFingerprint`,
  * which must be the fingerprint the record holds
  * ({@link heldPartnerFingerprint}), stores its `partnerSigningFingerprint` in
- * the pin's place, or, with none, drops the pin and keeps it as
- * `partnerFingerprintBeforeReinvite`, as an inviter's re-invite does. Storing
- * a pin removes that field. The rest of the document, including an sftp
+ * the pin's place; naming it without a `partnerSigningFingerprint` is
+ * refused, so no take removes a pin. Storing a pin removes
+ * `partnerFingerprintBeforeReinvite`. The rest of the document, including an sftp
  * connection and its host-key pin, a webrtc connection's allowed relays and
  * the record's own relays, the SFTP relay, the label, the schedule and the
  * max-age policy are kept as stored; nothing else of the invitation reaches
@@ -2568,7 +2568,8 @@ function connectionAfterTake(
  *   ({@link takesPartnerInvitationInPlace}), the rotation names a webrtc
  *   endpoint on sftp or none on webrtc, states a partner signing fingerprint
  *   other than the one the record holds without naming that one as replaced,
- *   or names as replaced a fingerprint the record does not hold.
+ *   names as replaced a fingerprint the record does not hold, or names one as
+ *   replaced without stating a fingerprint to replace it.
  * @throws {ZodError} if the result is invalid (a malformed secret,
  *   fingerprint or endpoint).
  */
@@ -2595,6 +2596,11 @@ export function applyManagedExchangeAcceptedReinvite(
       "this exchange no longer holds the partner signing fingerprint the " +
         "invitation was confirmed against",
     );
+  if (replaced !== undefined && stated === undefined)
+    throw new Error(
+      "an invitation naming no partner signing fingerprint cannot replace " +
+        "the one this exchange holds",
+    );
   if (
     replaced === undefined &&
     stated !== undefined &&
@@ -2609,15 +2615,7 @@ export function applyManagedExchangeAcceptedReinvite(
     ...record,
     exchangeFile: { ...record.exchangeFile, connection },
   };
-  if (stated === undefined) {
-    if (replaced !== undefined) {
-      next.exchangeFile = {
-        ...next.exchangeFile,
-        ...signingWithoutPartnerPin(signing),
-      };
-      next.partnerFingerprintBeforeReinvite = replaced;
-    }
-  } else if (stated !== signing?.partnerFingerprint) {
+  if (stated !== undefined && stated !== signing?.partnerFingerprint) {
     if (signing !== undefined && storesPartnerPin(signing)) {
       next.exchangeFile = {
         ...next.exchangeFile,

@@ -741,6 +741,27 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     ).toThrow(/no longer holds the partner signing fingerprint/);
   });
 
+  test("the write refuses a rotation that replaces the held pin and states none, and leaves the record as it was", () => {
+    const record = sftpRecord(
+      "acceptor",
+      {},
+      { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+    );
+    const before = structuredClone(record);
+    expect(() =>
+      applyManagedExchangeAcceptedReinvite(
+        record,
+        {
+          sharedSecret: generateSharedSecret(),
+          expires: null,
+          replacesPartnerSigningFingerprint: PARTNER_PIN,
+        },
+        RETIRED,
+      ),
+    ).toThrow(/naming no partner signing fingerprint cannot replace/);
+    expect(record).toEqual(before);
+  });
+
   test("an invitation whose inviter keeps the exchange files is refused before its terms are read", async () => {
     const { token } = await inviterReinvite(directoryPairInviterRecord());
     expect(token.inviterRetainsFiles).toBe(true);

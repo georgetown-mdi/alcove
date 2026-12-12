@@ -75,13 +75,18 @@ export type PartnerSigningChangeToConfirm = PartnerSigningChange & {
 export type PartnerPinOutcome = "replaced" | "kept" | "compared";
 
 /**
- * Whether `record` holds a partner signing pin, which an invitation stating
- * no fingerprint leaves as it is.
+ * Whether `record`'s runs check a partner signing pin: it signs in
+ * certificate mode and holds one. Only then does the pre-take note's claim
+ * hold; an invitation stating no fingerprint leaves a pin as it is in either
+ * mode.
  */
 export function holdsPartnerSigningPin(
   record: Pick<RunnableManagedExchangeRecord, "exchangeFile">,
 ): boolean {
-  return record.exchangeFile.signing?.partnerFingerprint !== undefined;
+  const signing = record.exchangeFile.signing;
+  return (
+    signing?.mode === "certificate" && signing.partnerFingerprint !== undefined
+  );
 }
 
 /** A connection setting the invitation names differently from the record,

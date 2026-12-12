@@ -790,8 +790,10 @@ offers a retry:
   partner's invitation on the exchange's page instead, and confirms there a
   new fingerprint it names. Over WebRTC, an acceptor opens the partner's
   invitation link in the browser, and the accept page offers to take it into
-  the exchange and confirm a new fingerprint. An invitation that names no
-  fingerprint keeps the one on file
+  the exchange and confirm a new fingerprint. Where an invitation names none,
+  the exchange keeps the fingerprint on file and the next run stops again:
+  ask your partner to invite you from an exchange that signs, or accept their
+  invitation as a new exchange
   ([Recovery: fast re-invite](#recovery-fast-re-invite)).
 - **Your partner has a different fingerprint for you.** Their run stops yours
   after the terms exchange, which can be after this party's first set was
@@ -1465,8 +1467,9 @@ for the partner, the page shows both and asks you to confirm the change: check w
 your partner that they changed how they sign first. Nothing is saved until
 you confirm, and the new secret and key are then saved together. An
 invitation that names no key leaves the one the exchange holds as it is, and
-a note before the control says so: a run still stops before any records are
-sent if your partner signs with a different identity. An invitation cannot
+a note before the control, where the exchange signs, says so: a run still
+stops before any records are sent if your partner signs with a different
+identity. An invitation cannot
 remove the key by itself.
 
 The inviter's fresh secret expires when the invitation does, an hour after it

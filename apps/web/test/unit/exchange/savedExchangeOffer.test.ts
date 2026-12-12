@@ -28,7 +28,10 @@ import {
   managedRunHolderCanBeStopped,
 } from "@recurring/managedRunHolder";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
+import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
 import { dateTimeLabel } from "@psi/formatting";
+import { holdsPartnerSigningPin } from "@psi/managed/managedReinviteAccept";
+import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type { ManagedRunHolder } from "@recurring/managedRunHolder";
 import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
@@ -58,6 +61,21 @@ const CHANGE = {
   stated: "stated-fingerprint",
   storesPin: true,
 };
+
+const HELD_PIN = `${"H".repeat(42)}A`;
+
+function recordSigning(signing: {
+  mode: "none" | "certificate";
+  partnerFingerprint: string;
+}) {
+  return managedRecordFixture({
+    exchangeFile: composeManagedExchangeFile({
+      connection: { channel: "webrtc", host: "signaling.example.org" },
+      linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+      signing,
+    }),
+  });
+}
 
 function offered(): Extract<SavedExchangeOfferState, { kind: "offered" }> {
   const state = savedExchangeOfferRead([FIRST, SECOND]);
@@ -132,6 +150,30 @@ describe("the note before the take of an invitation naming no signing fingerprin
         noFingerprint,
       ),
     ).toBeUndefined();
+  });
+
+  test("is not shown where the exchange signs in no mode that checks the pin it holds", () => {
+    const record = recordSigning({
+      mode: "none",
+      partnerFingerprint: HELD_PIN,
+    });
+    const state = savedExchangeOfferRead([
+      {
+        id: "none-mode",
+        label: "",
+        holdsPartnerPin: holdsPartnerSigningPin(record),
+      },
+    ]);
+    if (state.kind !== "offered") throw new Error(state.kind);
+    expect(savedExchangeOfferKeepsPinNote(state, {})).toBeUndefined();
+    expect(
+      holdsPartnerSigningPin(
+        recordSigning({
+          mode: "certificate",
+          partnerFingerprint: HELD_PIN,
+        }),
+      ),
+    ).toBe(true);
   });
 
   test("is not shown where the invitation names a fingerprint", () => {
