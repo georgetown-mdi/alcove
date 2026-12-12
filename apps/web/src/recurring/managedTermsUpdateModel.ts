@@ -69,8 +69,8 @@ export const DOWNLOAD_TERMS_UPDATE_FILE_LABEL = "Download terms update file";
 
 /** The line beside {@link DOWNLOAD_TERMS_UPDATE_FILE_LABEL}. */
 export const TERMS_UPDATE_FILE_NOTE =
-  "The same update in a file, which your partner opens here or gives to " +
-  "alcove apply.";
+  "Your partner opens this file on their exchange's page, or runs alcove " +
+  "apply @<file>.";
 
 /**
  * The name of a terms update file made at `at`, the name `alcove update`

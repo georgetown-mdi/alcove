@@ -327,10 +327,10 @@ describe("the share screen's invitation file", () => {
     ],
     ["the text, where it offers no link", false, false, "TOKEN\n"],
     [
-      "the link on the console, where the screen offers one",
+      "the text on the console, where the screen offers a link",
       true,
       true,
-      "https://psi.data-bridge.org/accept#TOKEN\n",
+      "TOKEN\n",
     ],
     [
       "the text on the console, where it offers no link",
