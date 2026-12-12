@@ -35,6 +35,14 @@ export function managedRunHolder(
   return lockHeld ? "elsewhere" : undefined;
 }
 
+/** Whether the holder is a run this window can stop, so a control that waits
+ * on the lock offers the stop beside its note. */
+export function managedRunHolderCanBeStopped(
+  holder: ManagedRunHolder,
+): boolean {
+  return holder === "here-waiting";
+}
+
 /** How a run in another window ends sooner, said after each operation's own
  * wait. A scheduled run's attempt waits up to 10 minutes for the partner, and
  * a schedule turned off ends its window at the attempt after it. */

@@ -2,6 +2,8 @@ import { Button } from "@mantine/core";
 
 import styles from "@styles/app.module.css";
 
+import { managedRunHolderCanBeStopped } from "./managedRunHolder";
+
 import type { ManagedRunHolder } from "./managedRunHolder";
 
 /**
@@ -26,7 +28,7 @@ export function ManagedRunHolderNote({
   return (
     <>
       <p className={styles.small}>{text[holder]}</p>
-      {holder === "here-waiting" && (
+      {managedRunHolderCanBeStopped(holder) && (
         <Button mt="xs" variant="default" loading={busy} onClick={onStop}>
           {stopLabel}
         </Button>

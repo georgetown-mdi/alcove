@@ -5,10 +5,17 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { NoticeAlert, SigningChangeAlert } from "@recurring/PartnerReinvite";
 import {
+  partnerReinviteStopLabel,
+  takePartnerReinviteInView,
+} from "@recurring/partnerReinviteModel";
+import {
   savedExchangesForInvitation,
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
-import { takePartnerReinviteInView } from "@recurring/partnerReinviteModel";
+import { ManagedRunHolderNote } from "@recurring/ManagedRunHolderNote";
+import { PARTNER_REINVITE_HELD_BY_RUN_TEXT } from "@recurring/managedRunHolder";
+import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
+import { useManagedRunInFlight } from "@recurring/useManagedRunInFlight";
 
 import styles from "@styles/app.module.css";
 
@@ -93,26 +100,64 @@ export function SavedExchangeOffer({
       </Alert>
     );
 
-  const offered = state;
-  const take = async (confirmed?: PendingSigningChange) => {
+  return (
+    <OfferedSavedExchanges
+      offered={state}
+      encoded={encoded}
+      setState={setState}
+      onTaken={onTaken}
+    />
+  );
+}
+
+/** The offer while it is offered, which reads the run lock of the chosen
+ * exchange: a run of it can hold the lock the take needs, in this window or
+ * another. */
+function OfferedSavedExchanges({
+  offered,
+  encoded,
+  setState,
+  onTaken,
+}: {
+  offered: Extract<SavedExchangeOfferState, { kind: "offered" }>;
+  encoded: string;
+  setState: (state: SavedExchangeOfferState) => void;
+  onTaken: () => void;
+}) {
+  const {
+    inFlight,
+    holder,
+    recheckLock,
+    lockRefused: reportLockRefused,
+  } = useManagedRunInFlight(offered.chosenId, false);
+
+  const take = async (afterStop: boolean, confirmed?: PendingSigningChange) => {
     setState(savedExchangeOfferTakeStarted(offered));
     const end = await takePartnerReinviteInView({
       take: (invitation, options) =>
         takePartnerReinvite(offered.chosenId, invitation, options),
       view: offered.view,
       input: encoded,
-      afterStop: false,
+      afterStop,
       confirmed,
     });
     const next = savedExchangeOfferTakeEnded(
       savedExchangeOfferTakeStarted(offered),
       end,
     );
+    if (end.lockRefused) reportLockRefused();
     if (next.kind === "taken") {
       forgetAcceptedInvitation();
       onTaken();
     }
     setState(next);
+  };
+  const stopRunAndTake = () => {
+    if (stopWaitingManagedWindowRun(offered.chosenId) !== "stopped") {
+      void recheckLock();
+      return;
+    }
+    void take(true, offered.view.pending);
   };
   const acceptAsNew = () => setState({ kind: "none" });
 
@@ -144,16 +189,16 @@ export function SavedExchangeOffer({
         <SigningChangeAlert
           pending={offered.view.pending}
           busy={offered.busy}
-          confirmBlocked={false}
-          onConfirm={(change) => void take(change)}
+          confirmBlocked={inFlight}
+          onConfirm={(change) => void take(false, change)}
           onCancel={() => setState(savedExchangeOfferChangeCancelled(offered))}
         />
         <NoticeAlert notice={offered.view.notice} onAcceptAsNew={acceptAsNew} />
         <Group gap="xs">
           <Button
-            onClick={() => void take()}
+            onClick={() => void take(false)}
             loading={offered.busy}
-            disabled={offered.view.pending !== undefined}
+            disabled={offered.view.pending !== undefined || inFlight}
           >
             {USE_FOR_SAVED_EXCHANGE_LABEL}
           </Button>
@@ -165,6 +210,13 @@ export function SavedExchangeOffer({
             {ACCEPT_AS_NEW_EXCHANGE_LABEL}
           </Button>
         </Group>
+        <ManagedRunHolderNote
+          holder={holder}
+          text={PARTNER_REINVITE_HELD_BY_RUN_TEXT}
+          stopLabel={partnerReinviteStopLabel(offered.view)}
+          busy={offered.busy}
+          onStop={stopRunAndTake}
+        />
       </Stack>
     </div>
   );

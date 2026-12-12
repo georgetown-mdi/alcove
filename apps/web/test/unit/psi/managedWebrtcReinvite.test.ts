@@ -71,6 +71,10 @@ const SCHEDULE = {
   consecutiveMisses: 0,
 };
 const OWN_RELAY = { turn: ["turn:own.example.net:3478"], stun: [] };
+const LEFT_OUT_SENTENCE =
+  "The invitation names a relay this exchange's allowed relays leave out, so " +
+  "its runs do not use it until you add it to Allowed relays under Local " +
+  "settings on the exchange's page.";
 
 function webrtcRecord(
   side: "inviter" | "acceptor",
@@ -224,8 +228,84 @@ describe("a webrtc acceptor's saved exchange taking the fresh invitation", () =>
         takenSettings: reading.takenSettings,
       }),
     ).toContain(
-      "The invitation names a different coordination server and relay; this exchange now uses them.",
+      "The invitation names a different coordination server; this exchange now uses it. " +
+        LEFT_OUT_SENTENCE,
     );
+  });
+
+  describe("states the relay it took by whether the allowed relays keep it", () => {
+    const WEBSOCKET = "wss://ws.example.net/relay";
+
+    async function takenMessage(
+      allowedRelays: ReadonlyArray<string> | undefined,
+      relay: RelayUrls,
+      server = { host: "signaling.example.org", port: 443 },
+    ): Promise<string> {
+      const record = webrtcRecord("acceptor");
+      const { token } = await inviterReinvite({
+        record: webrtcRecord("inviter", {}, { server }),
+        ownRelay: relay,
+      });
+      const reading = readPartnerReinvite(record, token, NOW);
+      if (reading.kind !== "takes") throw new Error("not taken");
+      const taken = applyManagedExchangeAcceptedReinvite(
+        record,
+        reading.rotation,
+        RETIRED,
+      );
+      const { connection } = taken.exchangeFile;
+      if (connection.channel !== "webrtc") throw new Error("not webrtc");
+      const { allowedRelays: _stored, ...withoutAllowed } = connection;
+      return partnerReinviteTakenMessage({
+        record: {
+          ...taken,
+          exchangeFile: {
+            ...taken.exchangeFile,
+            connection: {
+              ...withoutAllowed,
+              ...(allowedRelays !== undefined
+                ? { allowedRelays: [...allowedRelays] }
+                : {}),
+            },
+          },
+        },
+        keptSettings: reading.keptSettings,
+        takenSettings: reading.takenSettings,
+      });
+    }
+
+    test("a relay the allowed relays leave out is not said to be in use, and the control to add it is named", async () => {
+      const message = await takenMessage(["turn.example.org"], {
+        websocket: WEBSOCKET,
+      });
+      expect(message).toContain(LEFT_OUT_SENTENCE);
+      expect(message).not.toContain("different relay");
+      expect(message).not.toContain("now uses it");
+    });
+
+    test("a relay the allowed relays keep, or no allowed relays, is said to be in use", async () => {
+      for (const allowedRelays of [["ws.example.net"], undefined]) {
+        const message = await takenMessage(allowedRelays, {
+          websocket: WEBSOCKET,
+        });
+        expect(message).toContain(
+          "The invitation names a different relay; this exchange now uses it.",
+        );
+        expect(message).not.toContain(LEFT_OUT_SENTENCE);
+      }
+    });
+
+    test("a server taken beside a relay left out is still said to be in use", async () => {
+      const message = await takenMessage(
+        ["turn.example.org"],
+        { websocket: WEBSOCKET },
+        { host: "moved.example.net", port: 443 },
+      );
+      expect(message).toContain(
+        "The invitation names a different coordination server; this exchange now uses it. " +
+          LEFT_OUT_SENTENCE,
+      );
+    });
   });
 
   test("an invitation naming no relay drops the one the record held", async () => {

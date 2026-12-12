@@ -5,6 +5,8 @@
  * also states: what each outcome of the take states. No rendering and no I/O.
  */
 
+import { turnUrlIsAllowed, webSocketRelayUrlIsAllowed } from "@alcove/core";
+
 import {
   ManagedExchangeSecretChangedError,
   ManagedReinviteTermsChangedError,
@@ -31,6 +33,7 @@ import type {
 } from "@psi/managed/managedReinviteAccept";
 import type { ManagedExchangeLockOptions } from "@psi/managed/managedExchangeLock";
 import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** The section's heading, which the acceptor's recovery copy names. */
 export const PARTNER_REINVITE_TITLE = PARTNER_REINVITE_SECTION_TITLE;
@@ -168,8 +171,9 @@ const TAKEN_SETTING_NOUN: Readonly<
  * earlier of the invitation's and the max-age bound), where the invitation
  * named SFTP settings other than this exchange's, that this exchange kept its
  * own, where it named another coordination server or relay, that this
- * exchange uses the invitation's, and what the take did to a partner signing
- * pin it held.
+ * exchange uses the invitation's, except a relay the exchange's allowed relays
+ * leave out, which it says the runs skip, and what the take did to a partner
+ * signing pin it held.
  */
 export function partnerReinviteTakenMessage({
   record,
@@ -198,16 +202,45 @@ export function partnerReinviteTakenMessage({
     nouns.length === 0
       ? ""
       : ` The invitation names a different ${listed}; this exchange keeps its own.`;
-  const takenNouns = takenSettings.map(
-    (setting) => TAKEN_SETTING_NOUN[setting],
+  const relayLeftOut =
+    takenSettings.includes("relay") && takenRelayLeftOut(record);
+  const usedSettings = takenSettings.filter(
+    (setting) => !(setting === "relay" && relayLeftOut),
   );
+  const takenNouns = usedSettings.map((setting) => TAKEN_SETTING_NOUN[setting]);
   const taken =
     takenNouns.length === 0
       ? ""
       : ` The invitation names a different ${takenNouns.join(" and ")}; ` +
         `this exchange now uses ${takenNouns.length === 1 ? "it" : "them"}.`;
+  const left = relayLeftOut ? TAKEN_RELAY_LEFT_OUT : "";
   const pin = partnerPin === undefined ? "" : PARTNER_PIN_SENTENCE[partnerPin];
-  return `This exchange now uses the secret from your partner's invitation. ${runBy}${kept}${taken}${pin}`;
+  return `This exchange now uses the secret from your partner's invitation. ${runBy}${kept}${taken}${left}${pin}`;
+}
+
+/** What a taken invitation states of a relay the exchange's allowed relays
+ * leave out, which its runs skip. */
+const TAKEN_RELAY_LEFT_OUT =
+  " The invitation names a relay this exchange's allowed relays leave out, " +
+  "so its runs do not use it until you add it to Allowed relays under Local " +
+  "settings on the exchange's page.";
+
+/** Whether the relay the take stored names urls, none of which the
+ * exchange's allowed relays keep. */
+function takenRelayLeftOut(record: RunnableManagedExchangeRecord): boolean {
+  const { connection } = record.exchangeFile;
+  if (connection.channel !== "webrtc") return false;
+  const { invitationRelay, allowedRelays } = connection;
+  if (invitationRelay === undefined || allowedRelays === undefined)
+    return false;
+  const turn = invitationRelay.turn ?? [];
+  const websocket = invitationRelay.websocket;
+  return (
+    turn.length + (websocket === undefined ? 0 : 1) > 0 &&
+    turn.every((url) => !turnUrlIsAllowed(url, allowedRelays)) &&
+    (websocket === undefined ||
+      !webSocketRelayUrlIsAllowed(websocket, allowedRelays))
+  );
 }
 
 /** What an expired invitation states. */

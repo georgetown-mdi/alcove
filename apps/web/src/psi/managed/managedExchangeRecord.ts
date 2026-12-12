@@ -2492,6 +2492,22 @@ export function takesPartnerReinvite(
 }
 
 /**
+ * How `record` takes its partner's fresh invitation: `"pasted"` on its own
+ * page ({@link takesPartnerReinvite}), `"opened"` from the accept page where
+ * the operator opens the invitation link, or `"none"` where it does not take
+ * one in place.
+ */
+export type PartnerReinviteIntake = "pasted" | "opened" | "none";
+
+/** {@link PartnerReinviteIntake} of `record`. */
+export function partnerReinviteIntake(
+  record: ManagedExchangeRecord,
+): PartnerReinviteIntake {
+  if (takesPartnerReinvite(record)) return "pasted";
+  return takesPartnerInvitationInPlace(record) ? "opened" : "none";
+}
+
+/**
  * The connection `record` holds after taking an invitation with `endpoint`:
  * on webrtc, the connection with the endpoint's coordination server and
  * relay as {@link connectionFromLocator} expands them, and the rest kept; on

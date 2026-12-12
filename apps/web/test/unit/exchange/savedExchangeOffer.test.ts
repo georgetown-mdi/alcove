@@ -14,12 +14,21 @@ import {
 } from "@exchange/savedExchangeOfferModel";
 import {
   NO_PARTNER_REINVITE_VIEW,
+  PARTNER_REINVITE_FAILED,
+  partnerReinviteStopLabel,
   takePartnerReinviteInView,
 } from "@recurring/partnerReinviteModel";
+import {
+  PARTNER_REINVITE_HELD_BY_RUN_TEXT,
+  STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL,
+  STOP_RUN_AND_TAKE_REINVITE_LABEL,
+  STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL,
+  managedRunHolderCanBeStopped,
+} from "@recurring/managedRunHolder";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
-import { PARTNER_REINVITE_HELD_BY_RUN_TEXT } from "@recurring/managedRunHolder";
 import { dateTimeLabel } from "@psi/formatting";
 
+import type { ManagedRunHolder } from "@recurring/managedRunHolder";
 import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
 import type { SavedExchangeOfferState } from "@exchange/savedExchangeOfferModel";
 
@@ -178,20 +187,6 @@ describe("the offer's state", () => {
       });
     }
 
-    const { next: locked } = await ended(
-      offered(),
-      new ManagedExchangeLockUnavailableError("first"),
-    );
-    expect(locked).toMatchObject({
-      kind: "offered",
-      view: {
-        notice: {
-          kind: "failed",
-          message: PARTNER_REINVITE_HELD_BY_RUN_TEXT.elsewhere,
-        },
-      },
-    });
-
     const { next: failed } = await ended(offered(), new Error("x"));
     expect(failed).toMatchObject({
       kind: "offered",
@@ -199,9 +194,66 @@ describe("the offer's state", () => {
     });
   });
 
+  test("a take the run lock refuses leaves the offer standing, for the page to name the holder", async () => {
+    const { next } = await ended(
+      offered(),
+      new ManagedExchangeLockUnavailableError("first"),
+    );
+    expect(next).toMatchObject({
+      kind: "offered",
+      view: { notice: { kind: "failed", message: PARTNER_REINVITE_FAILED } },
+      busy: false,
+    });
+  });
+
   test("a busy offer does not change the chosen exchange", () => {
     const busy = savedExchangeOfferTakeStarted(offered());
     expect(busy).toMatchObject({ busy: true });
     expect(savedExchangeOfferChosen(busy, "second")).toBe(busy);
+  });
+});
+
+describe("what the offer says of the run that holds the exchange", () => {
+  const HOLDERS: ReadonlyArray<[ManagedRunHolder, string, boolean]> = [
+    [
+      "here-waiting",
+      "A run of this exchange in this window is waiting for your partner. " +
+        "Stop it to use the invitation now, or use it once the run ends.",
+      true,
+    ],
+    [
+      "here-exchanging",
+      "A run of this exchange in this window is exchanging data with your " +
+        "partner. Use the invitation once it ends.",
+      false,
+    ],
+    [
+      "elsewhere",
+      "another window or tab of this app, or in the installed app",
+      false,
+    ],
+  ];
+
+  test.each(HOLDERS)(
+    "a run %s is named in its own words, and the stop control is offered only for this window's waiting run",
+    (holder, text, stoppable) => {
+      expect(PARTNER_REINVITE_HELD_BY_RUN_TEXT[holder]).toContain(text);
+      expect(managedRunHolderCanBeStopped(holder)).toBe(stoppable);
+    },
+  );
+
+  test("the stop control names the fingerprint a pending change replaces or updates", () => {
+    expect(partnerReinviteStopLabel(NO_PARTNER_REINVITE_VIEW)).toBe(
+      STOP_RUN_AND_TAKE_REINVITE_LABEL,
+    );
+    expect(
+      partnerReinviteStopLabel({ pending: CHANGE, notice: undefined }),
+    ).toBe(STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL);
+    expect(
+      partnerReinviteStopLabel({
+        pending: { ...CHANGE, storesPin: false },
+        notice: undefined,
+      }),
+    ).toBe(STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL);
   });
 });

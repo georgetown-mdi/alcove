@@ -12,7 +12,6 @@ import {
   partnerReinviteViewAfterCancel,
   partnerReinviteViewAtTakeStart,
 } from "@recurring/partnerReinviteModel";
-import { PARTNER_REINVITE_HELD_BY_RUN_TEXT } from "@recurring/managedRunHolder";
 import { dateTimeLabel } from "@psi/formatting";
 
 import type {
@@ -145,9 +144,7 @@ export function savedExchangeOfferTakeStarted(
 
 /**
  * The state once a take into the chosen exchange ended as `end`: taken, or
- * offered again with what the take came to. A take refused because a run of
- * the exchange holds it states that, since no run of that exchange runs on
- * this page.
+ * offered again with what the take came to.
  */
 export function savedExchangeOfferTakeEnded(
   state: SavedExchangeOfferState,
@@ -158,14 +155,5 @@ export function savedExchangeOfferTakeEnded(
   const notice = end.view.notice;
   if (end.changed && match !== undefined && notice?.kind === "taken")
     return { kind: "taken", match, message: notice.message };
-  const view: PartnerReinviteView = end.lockRefused
-    ? {
-        ...end.view,
-        notice: {
-          kind: "failed",
-          message: PARTNER_REINVITE_HELD_BY_RUN_TEXT.elsewhere,
-        },
-      }
-    : end.view;
-  return { ...state, view, busy: false };
+  return { ...state, view: end.view, busy: false };
 }

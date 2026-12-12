@@ -787,7 +787,10 @@ offers a retry:
   run on the new invitation takes the certificate they present then and says
   if it differs from the one held before. Over SFTP, an acceptor pastes the
   partner's invitation on the exchange's page instead, and confirms there a
-  new fingerprint it names ([Recovery: fast re-invite](#recovery-fast-re-invite)).
+  new fingerprint it names. Over WebRTC, an acceptor opens the partner's
+  invitation link in the browser, and the accept page offers to take it into
+  the exchange and confirm a new fingerprint
+  ([Recovery: fast re-invite](#recovery-fast-re-invite)).
 - **Your partner has a different fingerprint for you.** Their run stops yours
   after the terms exchange, which can be after this party's first set was
   sent. The run screen, the next visit, the list, and the notification say to
@@ -1411,7 +1414,16 @@ as a run checks them.
 - Using it takes the invitation's secret and expiry, and the coordination
   server and relay it names, as accepting it would, and the page says so where
   those differ from the exchange's. The exchange keeps its label, schedule,
-  maximum secret age, terms, allowed relays, and own relays.
+  maximum secret age, terms, allowed relays, and own relays. Where the
+  exchange's allowed relays leave out the relay the invitation names, the page
+  says its runs do not use that relay until you add it to **Allowed relays**
+  under **Local settings** on the exchange's page.
+- Using it takes the exchange's run lock, so a run of the exchange refuses it.
+  The page names the run that holds the lock, as the saved exchange's page does
+  for a pasted invitation: a run in this window that is waiting for your
+  partner, which the page offers to stop and use the invitation at once, a run
+  in this window that is exchanging data, or a run in another window or tab or
+  in the installed app.
 - **Accept it as a new exchange** goes on to the usual accept steps, as does an
   invitation whose terms match no saved exchange.
 - The page leaves out a saved exchange that already uses the invitation's

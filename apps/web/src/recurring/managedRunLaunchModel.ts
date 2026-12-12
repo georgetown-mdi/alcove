@@ -98,7 +98,7 @@ import {
 } from "@psi/managed/managedFailureTiers";
 import {
   managedSigningFingerprint,
-  takesPartnerReinvite,
+  partnerReinviteIntake,
 } from "@psi/managed/managedExchangeRecord";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
@@ -755,7 +755,7 @@ function refusedPartnerCertificateFailure(
       "stops the same way. " +
       refusedPartnerCertificateRemedy(
         record.side ?? "inviter",
-        takesPartnerReinvite(record),
+        partnerReinviteIntake(record),
       ),
     recovery: "reinvite",
   };
