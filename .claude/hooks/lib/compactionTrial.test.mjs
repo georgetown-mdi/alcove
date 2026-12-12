@@ -69,15 +69,15 @@ describe("armFor", () => {
     }
   });
 
-  it("spreads agent ids across the three arms", () => {
+  it("spreads agent ids across both arms", () => {
     const counts = Object.fromEntries(ARMS.map((arm) => [arm, 0]));
     const total = 3000;
     for (let i = 0; i < total; i++) {
       counts[armFor(`a${i.toString(16).padStart(16, "0")}`)] += 1;
     }
     for (const arm of ARMS) {
-      expect(counts[arm], arm).toBeGreaterThan(total / 3 - 150);
-      expect(counts[arm], arm).toBeLessThan(total / 3 + 150);
+      expect(counts[arm], arm).toBeGreaterThan(total / 2 - 150);
+      expect(counts[arm], arm).toBeLessThan(total / 2 + 150);
     }
   });
 });
@@ -285,21 +285,32 @@ describe("assignArm", () => {
 
   it("gives a continuation of an unrecorded predecessor that id's hashed arm", () => {
     const env = trialSetup();
-    const predecessor = agentIdInArm("blocked");
+    const predecessor = agentIdInArm("handoff");
     const continuation = agentIdInArm("as-now");
     env.writePrompt(continuation, [userPrompt(handoffPrompt(predecessor))]);
-    expect(assignArm(env.trialDir, env.event(continuation))).toBe("blocked");
+    expect(assignArm(env.trialDir, env.event(continuation))).toBe("handoff");
     expect(env.log()[0]).toMatchObject({ continues: predecessor });
   });
 
   it("keeps the hashed arm for a prompt naming no handoff", () => {
     const env = trialSetup();
-    const agentId = agentIdInArm("blocked", 1);
+    const agentId = agentIdInArm("as-now", 1);
     env.writePrompt(agentId, [userPrompt("Implement the item.")]);
-    expect(assignArm(env.trialDir, env.event(agentId))).toBe("blocked");
+    expect(assignArm(env.trialDir, env.event(agentId))).toBe("as-now");
     expect(env.log()).toEqual([
       expect.objectContaining({ agent_id: agentId, continues: null }),
     ]);
+  });
+
+  it("gives an agent its recorded arm over its hashed arm", () => {
+    const env = trialSetup();
+    const agentId = agentIdInArm("as-now");
+    mkdirSync(join(env.trialDir, "marks"), { recursive: true });
+    writeFileSync(
+      join(env.trialDir, "marks", `${agentId}.arm`),
+      `${JSON.stringify({ agent_id: agentId, arm: "handoff" })}\n`,
+    );
+    expect(assignArm(env.trialDir, env.event(agentId))).toBe("handoff");
   });
 
   it("falls back to the hashed arm when the transcript cannot be read", () => {

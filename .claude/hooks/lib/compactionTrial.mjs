@@ -1,16 +1,14 @@
 // The implementer compaction trial: which arm an implementer agent is in, the
 // log of assignments, and the agent's context size read from its transcript.
 //
-// A TRIAL THE OWNER DECIDES AFTER. block-implementer-compaction.mjs and
-// instruct-implementer-handoff.mjs are its two hooks; both expire on the same
-// date, and the retro after it compares the arms and the owner decides whether
-// any of them stays. Deleting the trial deletes both hooks, their tests, their
-// registrations, and this file with its test.
+// A TRIAL THE OWNER DECIDES AFTER. instruct-implementer-handoff.mjs is its
+// hook; it expires on its EXPIRES_ON, and the retro after it compares the arms
+// and the owner decides whether the handoff stays. Deleting the trial deletes the
+// hook, its test, its registration, and this file with its test.
 //
 // ARMS. Each implementer agent is in one arm: `as-now` (compaction as
-// configured), `blocked` (no automatic compaction until about 850k tokens of
-// context), or `handoff` (told once, past about 250k, to commit and hand off).
-// The arm is a hash of the agent's `agent_id`, except for a continuation: an
+// configured) or `handoff` (told once, past about 250k, to commit and hand
+// off). The arm is a hash of the agent's `agent_id`, except for a continuation: an
 // agent whose prompt names a handoff at compaction-trial/handoffs/<id>.md takes
 // agent <id>'s arm, so a run and its continuation count as one. The first hook
 // call for an agent records its arm, and every later call reads it back. The
@@ -54,17 +52,7 @@ import { primaryCheckout } from "./worktrees.mjs";
 export const TRIAL_AGENT_TYPE = "implementer";
 
 /** The arms, in the order a hash of the agent id indexes them. */
-export const ARMS = ["as-now", "blocked", "handoff"];
-
-/** The context, in tokens, past which a blocked-arm agent may compact. */
-export const BLOCK_RELEASE_TOKENS = 850_000;
-
-/**
- * The context window, in tokens, a blocked-arm agent must have recorded for
- * its compaction to be held back: below it, the model's own limit comes before
- * the release point and a held compaction fails the agent instead.
- */
-export const BLOCK_MIN_WINDOW_TOKENS = 1_000_000;
+export const ARMS = ["as-now", "handoff"];
 
 /** The context, in tokens, past which a handoff-arm agent is told to hand off. */
 export const HANDOFF_TOKENS = 250_000;
@@ -169,15 +157,6 @@ function recordedLine(trialDir, agentId) {
 function recordedArm(trialDir, agentId) {
   const arm = recordedLine(trialDir, agentId)?.arm;
   return ARMS.includes(arm) ? arm : null;
-}
-
-/**
- * The context window the agent's assignment recorded, or null when no line was
- * recorded or it names none.
- */
-export function recordedWindow(trialDir, agentId) {
-  const window = recordedLine(trialDir, agentId)?.context_window_size;
-  return Number.isFinite(window) ? window : null;
 }
 
 function promptText(content) {
