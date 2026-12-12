@@ -13,9 +13,9 @@
 // exactly once, in its pointer bullet; and a FRONT_DOORS file not naming it.
 //
 // What it cannot see: a rule restated in new words, with no enforcement claim
-// and no heading of its own. CLAUDE.md's byte budget
-// (scripts/check-claudemd-budget.mjs) bounds bulk regrowth; review covers the
-// rest.
+// and no heading of its own. The byte budgets on both files
+// (scripts/check-instruction-budgets.mjs) bound bulk regrowth; review covers
+// the rest.
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
