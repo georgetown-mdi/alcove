@@ -434,7 +434,7 @@ Some servers cap a session's total lifetime: past a fixed age the session is clo
 The remedy is `connection_per_poll` (`--connection-per-poll` on the command line), which opens a fresh SFTP session at the start of each poll cycle and releases it before the loop goes idle again. When to set it, what it costs, and the two idle stretches that still hold a session are in the `connection_per_poll` row in [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#sftp-only-options). At deployment time:
 
 - **It is a local choice, not a bilateral one.** The partner's side is unaffected and need not match. Only the party facing the capped server sets it.
-- **Pair it with a long poll interval.** Every cycle pays a full SSH handshake, so set a minutes-scale `poll_interval_ms`; a sub-minute interval draws a warning from the CLI.
+- **Pair it with a long poll interval.** Every cycle pays a full SSH handshake, so set a minutes-scale `poll_interval_ms`; a sub-minute interval draws an information line from the CLI.
 - **It replaces the heartbeat.** No heartbeat is armed in this mode, so the two are alternatives, not layers.
 
 Setting neither leaves the default held-session mode, where a clean mid-exchange drop is re-dialed and the interrupted operation re-issued, up to the `max_reconnect_attempts` budget over the whole exchange, after which the next drop ends it (see [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#shared-options)). That budget does not answer a server that caps every session.

@@ -72,7 +72,7 @@ The rows left over from the earlier changes, applied as proposed:
 - Debug: L31.
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62 and L109.
 - L110 to L114, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
-- The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and under `--no-run` "<template>." alone.
+- The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 
 No other row has changed.
 
