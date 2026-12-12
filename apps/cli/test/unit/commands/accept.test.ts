@@ -1495,7 +1495,7 @@ describe("the count-only shape, at the accept boundary", () => {
       const encoded = await encodeInvitation(sampleToken(FUTURE()));
       const ready = await validateAccept({
         resolved: { mode: "offline", invitation: encoded, input },
-        options: testOptions({ retainFiles: true }),
+        options: testOptions({ maxReconnectAttempts: 3 }),
         log,
       });
       expect(ready.mode).toBe("offline");
@@ -1503,7 +1503,7 @@ describe("the count-only shape, at the accept boundary", () => {
         infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" &&
-            c[0].includes("--retain-files") &&
+            c[0].includes("--max-reconnect-attempts") &&
             c[0].includes("connection.options"),
         ),
       ).toBe(true);

@@ -726,3 +726,75 @@ describe("a --no- retain-mode flag the invitation's retain mode turns back on", 
     },
   );
 });
+
+describe("--retain-files on an offline acceptance", () => {
+  const OPENING = "--retain-files has no effect on this acceptance: ";
+  const KEEPS_FILES =
+    "the invitation keeps its exchange files, so retain_files, " +
+    "lockless_rendezvous, and timestamp_in_filename are on.";
+  const DOES_NOT_KEEP =
+    "the invitation does not keep its exchange files, and both parties " +
+    "must run the same retain mode, so the configuration is written " +
+    "without it. Ask your partner for an invitation that keeps its " +
+    "exchange files.";
+  const LEGACY_REMEDY = "Set it under connection.options";
+
+  test("an invitation that keeps its files: the flag is already on", async () => {
+    const { exit, stderr } = await runAccept(
+      { ...sampleToken(FUTURE(), SINGLE_SFTP), inviterRetainsFiles: true },
+      ["--retain-files"],
+    );
+    expect(exit).toBe("");
+    expect(stderr).toContain(`${OPENING}${KEEPS_FILES}`);
+    expect(stderr).not.toContain(LEGACY_REMEDY);
+    expect(writtenLayout()["options"]).toEqual(RETAIN_TRIO);
+  });
+
+  test("a split pair keeps its files whatever the token's flag", async () => {
+    const { exit, stderr } = await runAccept(
+      { ...sampleToken(FUTURE(), SPLIT_SFTP), inviterRetainsFiles: true },
+      ["--retain-files"],
+    );
+    expect(exit).toBe("");
+    expect(stderr).toContain(`${OPENING}${KEEPS_FILES}`);
+  });
+
+  test("an invitation that keeps nothing: the configuration is written without retain mode", async () => {
+    const { exit, stderr } = await runAccept(
+      sampleToken(FUTURE(), SINGLE_SFTP),
+      ["--retain-files"],
+    );
+    expect(exit).toBe("");
+    expect(stderr).toContain(`${OPENING}${DOES_NOT_KEEP}`);
+    expect(stderr).not.toContain(LEGACY_REMEDY);
+    expect(writtenLayout()["options"]).toBeUndefined();
+  });
+
+  test("a webrtc invitation has no exchange files to keep", async () => {
+    const { exit, stderr } = await runAccept(
+      sampleToken(FUTURE(), {
+        channel: "webrtc",
+        host: "peers.example.org",
+        path: "/psi",
+      }),
+      ["--retain-files"],
+    );
+    expect(exit).toBe("");
+    expect(stderr).toContain(
+      `${OPENING}a webrtc exchange has no exchange files to keep.`,
+    );
+  });
+
+  test("no line where the flag was not passed, or was negated", async () => {
+    for (const flags of [[], ["--no-retain-files"]]) {
+      const { exit, stderr } = await runAccept(
+        sampleToken(FUTURE(), SINGLE_SFTP),
+        flags,
+      );
+      expect(exit).toBe("");
+      expect(stderr).not.toContain(OPENING);
+      fs.rmSync(configFile);
+      fs.rmSync(keyFile);
+    }
+  });
+});

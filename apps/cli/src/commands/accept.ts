@@ -740,6 +740,10 @@ function ownPairAgainstOneFolderRefusal(
   );
 }
 
+const INVITATION_KEEPS_FILES =
+  "the invitation keeps its exchange files, so retain_files, " +
+  "lockless_rendezvous, and timestamp_in_filename are on.";
+
 /**
  * The line naming each `--no-` retain-mode flag the operator passed that the
  * invitation's retain mode turns back on; undefined where there is none.
@@ -749,8 +753,35 @@ function retainModeOverrideLine(flags: readonly string[]): string | undefined {
   return (
     `${new Intl.ListFormat("en", { type: "conjunction" }).format(flags)} ` +
     `${flags.length === 1 ? "has" : "have"} no effect on this acceptance: ` +
-    "the invitation keeps its exchange files, so retain_files, " +
-    "lockless_rendezvous, and timestamp_in_filename are on."
+    INVITATION_KEEPS_FILES
+  );
+}
+
+/**
+ * The line an offline acceptance prints for `--retain-files`, which writes
+ * nothing there: the configuration's retain mode comes from the invitation,
+ * or from the kept configuration where one is kept.
+ */
+function offlineRetainFilesLine(params: {
+  keptConfigurationReused: boolean;
+  channel: ConnectionConfig["channel"];
+  invitationKeepsFiles: boolean;
+}): string {
+  const opening = "--retain-files has no effect on this acceptance: ";
+  if (params.keptConfigurationReused)
+    return (
+      `${opening}it keeps your existing configuration, so that file's ` +
+      "connection.options.retain_files governs. To change it, run " +
+      "'alcove config set --retain-files' or edit the file."
+    );
+  if (params.channel === "webrtc")
+    return `${opening}a webrtc exchange has no exchange files to keep.`;
+  if (params.invitationKeepsFiles) return `${opening}${INVITATION_KEEPS_FILES}`;
+  return (
+    `${opening}the invitation does not keep its exchange files, and both ` +
+    "parties must run the same retain mode, so the configuration is " +
+    "written without it. Ask your partner for an invitation that keeps its " +
+    "exchange files."
   );
 }
 
@@ -1437,11 +1468,23 @@ export async function validateAccept(params: {
   // known. A separate diagnostic from the server block's because the two
   // remedies differ.
   warnOptionsOverridesIgnoredOffline(
-    runsExchange
-      ? { ...options, peerTimeout: undefined, inactivityTimeout: undefined }
-      : options,
+    {
+      ...options,
+      retainFiles: undefined,
+      ...(runsExchange
+        ? { peerTimeout: undefined, inactivityTimeout: undefined }
+        : {}),
+    },
     log,
   );
+  if (options.retainFiles === true)
+    log.info(
+      offlineRetainFilesLine({
+        keptConfigurationReused: reuseExistingConfig,
+        channel: connection.channel,
+        invitationKeepsFiles: invitationRequiresRetainedFiles(token),
+      }),
+    );
   // Name the kept configuration as the reason a webrtc acceptance stops short of
   // the run its endpoint would otherwise support, so an operator who passed an
   // input file expecting one reads why rather than a silent exit 0 with no
