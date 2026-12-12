@@ -72,10 +72,17 @@ function onlyStringMember(body: unknown, name: string): string | undefined {
 /** Why `alcove accept --review-only` found no invitation in a text, as the
  * start page words it: `cut-off-link` for an invitation link with nothing
  * after its `#` or whose invitation is cut off or changed;
- * `different-links` for two different invitation links; or
+ * `different-links` for two different invitation links; `damaged-code` for a
+ * bare code cut or changed in transit; `unreadable-code` for a bare code that
+ * decodes to no invitation; `too-long` for text over core's length bound; or
  * `not-invitation` for any other text that is no invitation. */
 export type InvitationTextStatus =
-  "not-invitation" | "cut-off-link" | "different-links";
+  | "not-invitation"
+  | "cut-off-link"
+  | "different-links"
+  | "damaged-code"
+  | "unreadable-code"
+  | "too-long";
 
 /** What reading an invitation file found other than an invitation: a
  * {@link WorkingFolderFileStatus} or an {@link InvitationTextStatus}. */

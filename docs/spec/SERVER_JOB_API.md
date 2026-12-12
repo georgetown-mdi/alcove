@@ -883,7 +883,10 @@ The review step lists the files an update may be chosen from through `GET /api/j
 - **What it answers.** `200 { "status": "read", "token", "demoSiteLink" }` where the CLI reviewed the invitation, with `demoSiteLink` `true` where it was read from a demo-site invitation link. From the CLI's refusal reason:
   - `200 { "status": "cut-off-link" }` for `tooShort`, `notBase64Url`, or `checksumMismatch` where the invitation was read from a link, a link with nothing after its `#` included.
   - `200 { "status": "different-links" }` for `differentLinks`.
-  - `200 { "status": "not-invitation" }` for `empty`, `noLink`, `tooLong`, and `notJson`, for those three transcription reasons where the invitation was a bare code, and for `unreadable` where the text is blank, which the CLI refuses as an unreadable `@path` file.
+  - `200 { "status": "damaged-code" }` for `tooShort`, `notBase64Url`, or `checksumMismatch` where the invitation was a bare code.
+  - `200 { "status": "unreadable-code" }` for `notJson`.
+  - `200 { "status": "too-long" }` for `tooLong`.
+  - `200 { "status": "not-invitation" }` for `empty` and `noLink`, and for `unreadable` where the text is blank, which the CLI refuses as an unreadable `@path` file.
   - `200 { "status": "refused", "reason", "cliMessage" }` for `schema`, `expired`, `terms`, and `brokerLocation`, an invitation the CLI read and refused, a newer build's among them. `cliMessage` is the child's stderr tail as [the invite child](SERVER_JOB_SUBPROCESS.md#shared-spawn-discipline) forwards it, or `null`, and the page shows it in place of opening the invitation.
 - **What else it answers.** `200 { "status" }` with `file-unavailable`, `file-unreadable` or `file-too-large`, each answered where a chosen terms update file's preview answers it, and no child runs. `500` (empty body) where the child timed out, could not run, or printed no review line the console takes or one its exit code contradicts, and where it refused a text that is not blank as unreadable. `503` (empty body) once the server has begun shutting down. The browser reads the answer under six JSON bytes a byte of the file's bound, plus 1 KiB.
 - **Nothing is held.** The review takes no hold on the working folder's files and runs while an exchange or another request does. A request whose connection closes stops its child, and a shutdown stops it.
@@ -892,7 +895,7 @@ The review step lists the files an update may be chosen from through `GET /api/j
 
 `POST /api/jobs/invitation/paste` reviews the invitation the operator pasted on the console's start page by running [`alcove accept --review-only`](SERVER_JOB_SUBPROCESS.md#invitation-review-invocation) on the text as pasted. It answers as [reading an invitation file](#reading-an-invitation-file) answers for a file's text, never with a file's status, and the page opens the token it answers.
 
-- **The body** is `{ "invitation" }`, the text as pasted, read under `MAX_INVITATION_PASTE_BODY_BYTES`, sized to a paste of `MAX_RAW_INVITATION_LENGTH` code units at six JSON bytes a code unit, plus 1 KiB: `413` above it, `400` (empty body) for any other body.
+- **The body** is `{ "invitation" }`, the text as pasted, read under `MAX_INVITATION_PASTE_BODY_BYTES`, sized to a paste of `MAX_RAW_INVITATION_LENGTH` code units at six JSON bytes a code unit, plus 1 KiB: `413` above it, `400` (empty body) for any other body. The page words a `413` as it words `too-long`.
 - **A blank paste** is refused by the page with no request, as the hosted start page refuses it.
 - **Nothing is held,** as for a file.
 

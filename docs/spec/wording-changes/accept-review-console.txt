@@ -14,7 +14,11 @@
 - - -> From the CLI's refusal reason:
 - - -> `200 { "status": "cut-off-link" }` for `tooShort`, `notBase64Url`, or `checksumMismatch` where the invitation was read from a link, a link with nothing after its `#` included.
 - - -> `200 { "status": "different-links" }` for `differentLinks`.
-- With no text: `200 { "status": "cut-off-link" }` where the reader finds a link with nothing after its `#`, or the check refuses the token of a link as cut or changed in transit (`isInvitationTranscriptionFault`); `200 { "status": "different-links" }` where the file holds two different links; and `200 { "status": "not-invitation" }` where it holds no invitation otherwise. -> `200 { "status": "not-invitation" }` for `empty`, `noLink`, `tooLong`, and `notJson`, for those three transcription reasons where the invitation was a bare code, and for `unreadable` where the text is blank, which the CLI refuses as an unreadable `@path` file.
+- With no text: `200 { "status": "cut-off-link" }` where the reader finds a link with nothing after its `#`, or the check refuses the token of a link as cut or changed in transit (`isInvitationTranscriptionFault`); `200 { "status": "different-links" }` where the file holds two different links; and `200 { "status": "not-invitation" }` where it holds no invitation otherwise. -> `200 { "status": "not-invitation" }` for `empty` and `noLink`, and for `unreadable` where the text is blank, which the CLI refuses as an unreadable `@path` file.
+- - -> `200 { "status": "damaged-code" }` for `tooShort`, `notBase64Url`, or `checksumMismatch` where the invitation was a bare code.
+- - -> `200 { "status": "unreadable-code" }` for `notJson`.
+- - -> `200 { "status": "too-long" }` for `tooLong`.
+- - -> The page words a `413` as it words `too-long`.
 - A token past both that the schema refuses, as a newer build's is, is answered too, for the review to explain. -> `200 { "status": "refused", "reason", "cliMessage" }` for `schema`, `expired`, `terms`, and `brokerLocation`, an invitation the CLI read and refused, a newer build's among them.
 - - -> `cliMessage` is the child's stderr tail as [the invite child](SERVER_JOB_SUBPROCESS.md#shared-spawn-discipline) forwards it, or `null`, and the page shows it in place of opening the invitation.
 - - -> **What else it answers.**

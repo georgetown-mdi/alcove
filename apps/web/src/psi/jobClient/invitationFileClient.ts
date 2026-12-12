@@ -39,6 +39,9 @@ const FILE_STATUSES: ReadonlyArray<unknown> = [
   "not-invitation",
   "cut-off-link",
   "different-links",
+  "damaged-code",
+  "unreadable-code",
+  "too-long",
 ] satisfies ReadonlyArray<InvitationFileStatus>;
 
 const REFUSAL_REASONS: ReadonlyArray<unknown> = INVITATION_REFUSAL_REASONS;
@@ -48,11 +51,12 @@ function isInvitationFileStatus(value: unknown): value is InvitationFileStatus {
 }
 
 /** POST `body` to `url`, a console invitation review route, and read its
- * answer. */
+ * answer. A `413` is `too-long` where `bodyTooLarge` is set. */
 async function postInvitationReview(
   url: string,
   body: JobInvitationFileRequest | JobInvitationPasteRequest,
   fetchImpl: typeof fetch,
+  bodyTooLarge: boolean,
 ): Promise<InvitationFileRead> {
   let response: Response;
   try {
@@ -64,6 +68,7 @@ async function postInvitationReview(
   } catch {
     return { kind: "error" };
   }
+  if (bodyTooLarge && response.status === 413) return { kind: "too-long" };
   if (!response.ok) return { kind: "error" };
   const answer = await readJsonOrNull(
     response,
@@ -105,6 +110,7 @@ export async function readConsoleInvitationFile(
     "/api/jobs/invitation/file",
     { file: name },
     fetchImpl,
+    false,
   );
 }
 
@@ -119,5 +125,6 @@ export async function reviewConsoleInvitationPaste(
     "/api/jobs/invitation/paste",
     { invitation },
     fetchImpl,
+    true,
   );
 }

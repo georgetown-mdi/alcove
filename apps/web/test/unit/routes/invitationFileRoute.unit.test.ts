@@ -13,6 +13,7 @@ import {
 } from "vitest";
 
 import {
+  MAX_RAW_INVITATION_LENGTH,
   encodeInvitation,
   generateSharedSecret,
   getDefaultLinkageTerms,
@@ -277,15 +278,27 @@ describe("POST /api/jobs/invitation/file", () => {
     });
   });
 
-  test("a bad checksum is a cut-off link in a link, and no invitation in a bare code", async () => {
+  test("each transcription fault is a cut-off link in a link, and a damaged code in a bare code", async () => {
     const root = seedFolder();
-    cliRefuses("checksumMismatch");
-    expect(
-      await readFile(root, "link.txt", `https://example.org/accept#${token}\n`),
-    ).toEqual({ status: "cut-off-link" });
-    expect(await readFile(root, "bare.txt", `${token}\n`)).toEqual({
-      status: "not-invitation",
-    });
+    for (const reason of [
+      "tooShort",
+      "notBase64Url",
+      "checksumMismatch",
+    ] as const) {
+      cliRefuses(reason);
+      expect(
+        await readFile(
+          root,
+          `${reason}-link.txt`,
+          `https://example.org/accept#${token}\n`,
+        ),
+        reason,
+      ).toEqual({ status: "cut-off-link" });
+      expect(
+        await readFile(root, `${reason}-bare.txt`, `${token}\n`),
+        reason,
+      ).toEqual({ status: "damaged-code" });
+    }
   });
 
   test("a cut-off link answers that", async () => {
@@ -311,17 +324,26 @@ describe("POST /api/jobs/invitation/file", () => {
 
   test("a file holding no invitation answers that, and no text", async () => {
     const root = seedFolder();
-    const files: Array<[string, InvitationRefusalReason, string]> = [
-      ["notes.txt", "noLink", "Dear partner,\nSee you Tuesday.\n"],
-      ["not-json.txt", "notJson", "abcdefgh\n"],
-      ["blank.txt", "unreadable", " \r\n\t\n"],
-      ["long.txt", "tooLong", "a".repeat(MAX_INVITATION_FILE_BYTES)],
+    const files: Array<[string, InvitationRefusalReason, string, string]> = [
+      [
+        "notes.txt",
+        "noLink",
+        "Dear partner,\nSee you Tuesday.\n",
+        "not-invitation",
+      ],
+      ["empty.txt", "empty", "\n", "not-invitation"],
+      ["blank.txt", "unreadable", " \r\n\t\n", "not-invitation"],
+      ["not-json.txt", "notJson", "abcdefgh\n", "unreadable-code"],
+      [
+        "long.txt",
+        "tooLong",
+        "a".repeat(MAX_INVITATION_FILE_BYTES),
+        "too-long",
+      ],
     ];
-    for (const [name, reason, contents] of files) {
+    for (const [name, reason, contents, status] of files) {
       cliRefuses(reason);
-      expect(await readFile(root, name, contents), name).toEqual({
-        status: "not-invitation",
-      });
+      expect(await readFile(root, name, contents), name).toEqual({ status });
     }
   });
 
@@ -545,6 +567,30 @@ describe("POST /api/jobs/invitation/paste", () => {
     expect(invitationPasteReview(clientRead(cut), false)).toEqual({
       kind: "refused",
       message: INVITATION_PASTE_NOT_READ_TEXT["cut-off-link"],
+    });
+
+    cliRefuses("tooShort");
+    const damaged = await readPaste(token);
+    expect(damaged).toEqual({ status: "damaged-code" });
+    expect(invitationPasteReview(clientRead(damaged), false)).toEqual({
+      kind: "refused",
+      message: INVITATION_PASTE_NOT_READ_TEXT["damaged-code"],
+    });
+
+    cliRefuses("notJson");
+    const unreadable = await readPaste("abcdefgh");
+    expect(unreadable).toEqual({ status: "unreadable-code" });
+    expect(invitationPasteReview(clientRead(unreadable), false)).toEqual({
+      kind: "refused",
+      message: INVITATION_PASTE_NOT_READ_TEXT["unreadable-code"],
+    });
+
+    cliRefuses("tooLong");
+    const long = await readPaste("a".repeat(MAX_RAW_INVITATION_LENGTH + 1));
+    expect(long).toEqual({ status: "too-long" });
+    expect(invitationPasteReview(clientRead(long), false)).toEqual({
+      kind: "refused",
+      message: INVITATION_PASTE_NOT_READ_TEXT["too-long"],
     });
 
     cliRefuses("schema", "invalid invitation: made by a newer Alcove");

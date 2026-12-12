@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  INVITATION_PASTE_NOT_READ_TEXT,
+  invitationPasteReview,
+} from "@exchange/invitationFile";
+import {
   readConsoleInvitationFile,
   reviewConsoleInvitationPaste,
 } from "@psi/jobClient/invitationFileClient";
@@ -68,6 +72,31 @@ describe("readConsoleInvitationFile", () => {
       { kind: "not-invitation" },
     ],
     [
+      "a bare code cut or changed in transit",
+      answering({ status: "damaged-code" }),
+      { kind: "damaged-code" },
+    ],
+    [
+      "a bare code that decodes to no invitation",
+      answering({ status: "unreadable-code" }),
+      { kind: "unreadable-code" },
+    ],
+    [
+      "a text over the length bound",
+      answering({ status: "too-long" }),
+      { kind: "too-long" },
+    ],
+    [
+      "an invitation status with a different spelling",
+      answering({ status: "too_long" }),
+      { kind: "error" },
+    ],
+    [
+      "a 413, which is no review of a file",
+      answering(undefined, 413),
+      { kind: "error" },
+    ],
+    [
       "an invitation the CLI refused, with its reason and message",
       answering({ status: "refused", reason: "expired", cliMessage: "late" }),
       { kind: "refused", reason: "expired", cliMessage: "late" },
@@ -132,6 +161,26 @@ describe("reviewConsoleInvitationPaste", () => {
       invitation: "\n  abc \n",
     });
     expect(read).toEqual({ kind: "token", token: "abc", demoSiteLink: false });
+  });
+
+  test("a 413 is too long, and any other refusal of the request is an error", async () => {
+    expect(
+      await reviewConsoleInvitationPaste("abc", answering(undefined, 413)),
+    ).toEqual({ kind: "too-long" });
+    expect(
+      invitationPasteReview(
+        await reviewConsoleInvitationPaste("abc", answering(undefined, 413)),
+        false,
+      ),
+    ).toEqual({
+      kind: "refused",
+      message: INVITATION_PASTE_NOT_READ_TEXT["too-long"],
+    });
+    for (const status of [400, 404, 500, 503])
+      expect(
+        await reviewConsoleInvitationPaste("abc", answering(undefined, status)),
+        String(status),
+      ).toEqual({ kind: "error" });
   });
 
   test("a request that did not complete is an error", async () => {

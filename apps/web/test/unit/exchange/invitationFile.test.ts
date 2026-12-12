@@ -230,13 +230,31 @@ describe("taking an invitation from a file", () => {
       "not-invitation",
       "cut-off-link",
       "different-links",
+      "damaged-code",
+      "unreadable-code",
+      "too-long",
       "error",
     ] as const)
       expect(invitationFileReview({ kind }, false)).toEqual({
         kind: "refused",
         message: INVITATION_FILE_NOT_READ_TEXT[kind],
       });
-    expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(7);
+    expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(9);
+  });
+
+  test("a file's transcription, unreadable and too-long answers have their own words", () => {
+    expect(INVITATION_FILE_NOT_READ_TEXT["damaged-code"]).toBe(
+      "The invitation in this file looks incomplete or changed in transit. " +
+        "Ask your partner to send it again, or paste the invitation from " +
+        "their message.",
+    );
+    expect(INVITATION_FILE_NOT_READ_TEXT["unreadable-code"]).toBe(
+      "The invitation in this file could not be read. Ask your partner to " +
+        "send a new one.",
+    );
+    expect(INVITATION_FILE_NOT_READ_TEXT["too-long"]).toBe(
+      INVITATION_FILE_NOT_READ_TEXT["file-too-large"],
+    );
   });
 
   test("an invitation the console's CLI refused shows the CLI's message, escaped", () => {
@@ -277,13 +295,27 @@ describe("a paste the console's CLI reviewed", () => {
       "not-invitation",
       "cut-off-link",
       "different-links",
+      "damaged-code",
+      "unreadable-code",
+      "too-long",
       "error",
     ] as const)
       expect(invitationPasteReview({ kind }, false)).toEqual({
         kind: "refused",
         message: INVITATION_PASTE_NOT_READ_TEXT[kind],
       });
-    expect(new Set(Object.values(INVITATION_PASTE_NOT_READ_TEXT)).size).toBe(4);
+    expect(INVITATION_PASTE_NOT_READ_TEXT["damaged-code"]).toBe(
+      "This invitation looks incomplete or changed in transit. Copy the " +
+        "whole invitation from your partner's message again and paste it, or " +
+        "ask your partner to send it again.",
+    );
+    expect(INVITATION_PASTE_NOT_READ_TEXT["unreadable-code"]).toBe(
+      "This invitation could not be read. Ask your partner to send a new one.",
+    );
+    expect(INVITATION_PASTE_NOT_READ_TEXT["too-long"]).toBe(
+      INVITATION_TEXT_REFUSAL_TEXT.tooLong,
+    );
+    expect(new Set(Object.values(INVITATION_PASTE_NOT_READ_TEXT)).size).toBe(7);
     expect(invitationPasteReview({ kind: "file-unavailable" }, false)).toEqual({
       kind: "refused",
       message: INVITATION_PASTE_NOT_READ_TEXT.error,

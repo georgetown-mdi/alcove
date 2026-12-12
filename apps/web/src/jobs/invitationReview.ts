@@ -196,7 +196,7 @@ export async function runInvitationReview(args: {
  * How the start page words each refusal of the CLI's: as an
  * {@link InvitationTextStatus} where the CLI found no invitation in the text;
  * `transcription` for an invitation cut or changed in transit, which is
- * `cut-off-link` where it was read from a link and `not-invitation`
+ * `cut-off-link` where it was read from a link and `damaged-code`
  * otherwise; `refused` for an invitation the CLI read and refused, shown
  * with the CLI's message; and `blank` for a file the CLI could not read. The
  * console wrote that file itself, and the CLI refuses a blank `@path` file
@@ -207,11 +207,11 @@ const REFUSAL_ANSWER = {
   empty: "not-invitation",
   noLink: "not-invitation",
   differentLinks: "different-links",
-  tooLong: "not-invitation",
+  tooLong: "too-long",
   tooShort: "transcription",
   notBase64Url: "transcription",
   checksumMismatch: "transcription",
-  notJson: "not-invitation",
+  notJson: "unreadable-code",
   schema: "refused",
   expired: "refused",
   terms: "refused",
@@ -263,7 +263,7 @@ export function invitationReviewAnswer(
           : reading.refusal === "cutOffLink";
       return {
         kind: "answer",
-        answer: { status: fromLink ? "cut-off-link" : "not-invitation" },
+        answer: { status: fromLink ? "cut-off-link" : "damaged-code" },
       };
     }
     default:

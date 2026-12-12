@@ -108,12 +108,15 @@ function tokenReview(
     : { kind: "review", token };
 }
 
+const FILE_TOO_LARGE_TEXT =
+  "This file is too large to be an invitation. Choose the file your " +
+  "partner sent, or paste the invitation.";
+
 /** What the start page says for each read of an invitation file that found
  * no invitation. */
 export const INVITATION_FILE_NOT_READ_TEXT = {
-  "file-too-large":
-    "This file is too large to be an invitation. Choose the file your " +
-    "partner sent, or paste the invitation.",
+  "file-too-large": FILE_TOO_LARGE_TEXT,
+  "too-long": FILE_TOO_LARGE_TEXT,
   "file-unreadable":
     "Could not read that file. Check its permissions, or paste the " +
     "invitation.",
@@ -131,6 +134,13 @@ export const INVITATION_FILE_NOT_READ_TEXT = {
   "different-links":
     "This file has two different invitation links. Paste the link from " +
     "your partner's newest message.",
+  "damaged-code":
+    "The invitation in this file looks incomplete or changed in transit. " +
+    "Ask your partner to send it again, or paste the invitation from their " +
+    "message.",
+  "unreadable-code":
+    "The invitation in this file could not be read. Ask your partner to " +
+    "send a new one.",
   error:
     "The console did not read that file. Try again, or paste the invitation.",
 } as const satisfies Record<
@@ -144,6 +154,13 @@ export const INVITATION_PASTE_NOT_READ_TEXT = {
   "not-invitation": INVITATION_TEXT_REFUSAL_TEXT.noLink,
   "cut-off-link": INVITATION_TEXT_REFUSAL_TEXT.cutOffLink,
   "different-links": INVITATION_TEXT_REFUSAL_TEXT.differentLinks,
+  "damaged-code":
+    "This invitation looks incomplete or changed in transit. Copy the whole " +
+    "invitation from your partner's message again and paste it, or ask your " +
+    "partner to send it again.",
+  "unreadable-code":
+    "This invitation could not be read. Ask your partner to send a new one.",
+  "too-long": INVITATION_TEXT_REFUSAL_TEXT.tooLong,
   error: "The console did not check the invitation. Try again.",
 } as const satisfies Record<
   Exclude<
@@ -218,6 +235,9 @@ export function invitationPasteReview(
     case "not-invitation":
     case "cut-off-link":
     case "different-links":
+    case "damaged-code":
+    case "unreadable-code":
+    case "too-long":
       return {
         kind: "refused",
         message: INVITATION_PASTE_NOT_READ_TEXT[read.kind],
