@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -607,6 +608,40 @@ describe("block-premature-pr-ready hook", () => {
 
     it("asks for no comment on a single commit", () => {
       expect(verdict(draft({ comments: [] })).status).toBe(0);
+    });
+  });
+
+  describe("as a module", () => {
+    it("runs no hook on import, and its exports run the four checks", async () => {
+      const { readinessFindings, viewPullRequest } = await import(HOOK);
+      const { dir } = makeRepo();
+      expect(readinessFindings(draft(), dir)).toEqual([]);
+      const findings = readinessFindings(
+        draft({ statusCheckRollup: [], commits: [{ oid: "a" }, { oid: "b" }] }),
+        dir,
+      );
+      expect(findings.map((finding) => finding.split(":")[0])).toEqual([
+        "CI",
+        "Squash comment",
+      ]);
+      expect(typeof viewPullRequest).toBe("function");
+    });
+
+    it("gates when run through a symlink to it", () => {
+      const link = join(temporary("pr-ready-link-"), "hook.mjs");
+      symlinkSync(HOOK, link);
+      const { dir } = makeRepo();
+      const gh = stubGh({ view: draft({ statusCheckRollup: [] }) });
+      const result = spawnSync(process.execPath, [link], {
+        input: JSON.stringify({
+          tool_name: "Bash",
+          tool_input: { command: "gh pr ready 2965" },
+          cwd: dir,
+        }),
+        encoding: "utf8",
+        env: gh.env,
+      });
+      expectRefused(result, "no check has registered");
     });
   });
 

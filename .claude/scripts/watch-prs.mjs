@@ -6,6 +6,26 @@
 // block-sleep-poll.mjs requires, and has no timeout of its own; the line to run
 // is in USAGE.
 //
+// Some events do not wake the session:
+//
+//   - A PR that is not a draft reports no ci-green: there is nothing left to do
+//     on it but merge. Its ci-red is still reported.
+//   - A `merged` or `closed` of a PR not named with `--parent <pr>` (one a
+//     stacked branch sits on, or queued work waits on) is appended to the log
+//     file, its event line as it would print, and the watch goes on. Every exit
+//     that prints an event also prints the logged lines after it and empties the
+//     log, as does a poll that finds every watched PR merged or closed while the
+//     log holds lines. A parent's `merged` and `closed` exit as before.
+//   - A draft named with `--mark-ready <pr>@<sha>` whose CI turns green on that
+//     head is marked ready by the watch itself instead of a ci-green: it reads
+//     the PR again through block-premature-pr-ready.mjs's `viewPullRequest`,
+//     runs that hook's `readinessFindings`, and runs `gh pr ready` when none
+//     fails, noting it on stderr. A failed check or a failed `gh pr ready`
+//     prints `ready-refused`, with the findings on stderr. A head other than
+//     <sha> voids the flag: that head reports ci-green as an unflagged PR's
+//     would. A read that fails, or a head that moved between the two reads,
+//     holds the PR until the next poll.
+//
 // Each poll reads every PR through `gh pr view --json`, and a head whose checks
 // all passed also through `gh api` for its workflow runs: for a few seconds
 // after `gh run rerun` the rollup lists none of the rerun workflow's checks,
@@ -21,7 +41,9 @@
 // head reports its own CI result. A ci key adds a hash of the head's completed
 // check runs with their completion times, so a rerun on the same head is
 // reported. A conflict is suppressed while any conflict key for its PR is
-// recorded; seeing the PR mergeable deletes those keys. Concurrent watches
+// recorded; seeing the PR mergeable deletes those keys. A `--mark-ready` PR
+// records `<owner/repo>#<n> mark-ready <sha> <hash>` once it is marked ready or
+// refused, so neither is done twice for one CI result. Concurrent watches
 // merge their writes: a poll re-reads the file and applies only its own
 // additions and deletions, but a write racing another can still lose one.
 //
@@ -29,16 +51,28 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import {
+  readinessFindings,
+  viewPullRequest,
+} from "../hooks/block-premature-pr-ready.mjs";
 
 /** Seconds between two polls when --interval is not given. */
 export const DEFAULT_INTERVAL_SECONDS = 120;
 
 /** The fields each poll reads from `gh pr view --json`. */
 export const VIEW_FIELDS =
-  "state,mergeable,headRefOid,mergeCommit,statusCheckRollup,url";
+  "state,isDraft,mergeable,headRefOid,mergeCommit,statusCheckRollup,url";
 
 /** Check conclusions that do not count as a failure. */
 export const PASSING_CONCLUSIONS = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
@@ -50,19 +84,27 @@ const FINGERPRINT_LENGTH = 12;
 const PENDING_STATUS_STATES = new Set(["PENDING", "EXPECTED"]);
 const PR_ARGUMENT = /^(?:([\w.-]+\/[\w.-]+)#)?([1-9]\d*)$/;
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+/;
+const MARK_READY_ARGUMENT = /^(.+)@([0-9a-f]{7,40})$/;
+const LOG_FILE_NAME = "watch-prs.logged";
 
 /** The usage text; its indented command line is the form the session runs. */
-export const USAGE = `Usage: node .claude/scripts/watch-prs.mjs <pr> [<pr> ...] [--interval <seconds>] [--state <file>]
+export const USAGE = `Usage: node .claude/scripts/watch-prs.mjs <pr> [<pr> ...] [--parent <pr>] [--mark-ready <pr>@<sha>] [--interval <seconds>] [--state <file>] [--log <file>]
 
 Polls the pull requests and exits 0 at the first poll that finds an event not
 already reported, printing one line per new event:
 
   ci-green <pr> <head sha>                     every check and workflow run on the head
-                                               completed, no check failed
+                                               completed, no check failed; not for a
+                                               PR that is already ready
   ci-red <pr> <head sha> <failed check names>  every check on the head completed, some failed
   conflict <pr>                                the PR cannot merge because of a conflict
-  merged <pr> <merge commit sha>
-  closed <pr>
+  merged <pr> <merge commit sha>               a --parent PR merged
+  closed <pr>                                  a --parent PR closed
+  ready-refused <pr> <head sha> <conditions>   a --mark-ready PR went green, but a
+                                               readiness condition or gh pr ready
+                                               failed; the findings are on stderr
+
+then the merged and closed lines of other PRs logged since the last exit.
 
 Start it as a background command under timeout, so its exit notifies the
 session, and start it again after every exit:
@@ -70,23 +112,44 @@ session, and start it again after every exit:
   timeout 14400 node .claude/scripts/watch-prs.mjs 2835 some-org/some-fork#7
 
   <pr>                 N for a PR in this repository, or owner/repo#N
+  --parent PR          watch PR, and wake on its merge or close: a stacked branch
+                       sits on it, or queued work waits on it
+  --mark-ready PR@SHA  watch PR, and mark it ready when CI is green on head SHA
+                       and every check block-premature-pr-ready.mjs runs passes
   --interval SECONDS   time between polls (default: ${DEFAULT_INTERVAL_SECONDS})
   --state FILE         the reported-events file (default: scratch/watch-prs.reported
                        in the primary checkout)
+  --log FILE           where other PRs' merges and closes wait for the next exit
+                       (default: ${LOG_FILE_NAME} beside the state file)
   -h, --help           print this help
+
+A flag names its PR as the PR is named elsewhere on the line.
 
 It has no timeout of its own: exit 124 is timeout's, and means no event
 happened; start it again. Exit 2: a usage error or an unusable state file.
 `;
 
+/** Add a PR to `prs` once, keyed by its label; the entry `prs` holds. */
+function addPr(prs, label) {
+  const match = PR_ARGUMENT.exec(label);
+  if (match === null) return null;
+  const known = prs.find((pr) => pr.label === label);
+  if (known !== undefined) return known;
+  const pr = { label, repo: match[1], number: Number(match[2]) };
+  prs.push(pr);
+  return pr;
+}
+
 /**
- * Read the command line: the PRs, the interval and the state file, or `help`,
- * or an `error` to print beside the usage.
+ * Read the command line: the PRs, each `parent` or with the `readyAt` sha a
+ * flag gave it, the interval, the state file and the log file, or `help`, or
+ * an `error` to print beside the usage.
  */
 export function parseArgs(argv) {
   const prs = [];
   let intervalSeconds = DEFAULT_INTERVAL_SECONDS;
   let statePath;
+  let logPath;
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === "-h" || argument === "--help") return { help: true };
@@ -105,30 +168,50 @@ export function parseArgs(argv) {
       index += 1;
       continue;
     }
-    if (argument === "--state") {
+    if (argument === "--state" || argument === "--log") {
       const value = argv[index + 1];
       if (value === undefined || value === "") {
-        return { error: "--state takes a file path." };
+        return { error: `${argument} takes a file path.` };
       }
-      statePath = value;
+      if (argument === "--state") statePath = value;
+      else logPath = value;
+      index += 1;
+      continue;
+    }
+    if (argument === "--parent") {
+      const pr = addPr(prs, argv[index + 1] ?? "");
+      if (pr === null) {
+        return {
+          error: `--parent takes a pull request, N or owner/repo#N; got '${argv[index + 1] ?? ""}'.`,
+        };
+      }
+      pr.parent = true;
+      index += 1;
+      continue;
+    }
+    if (argument === "--mark-ready") {
+      const match = MARK_READY_ARGUMENT.exec(argv[index + 1] ?? "");
+      const pr = match === null ? null : addPr(prs, match[1]);
+      if (pr === null) {
+        return {
+          error: `--mark-ready takes <pr>@<head sha>, the sha in lowercase hex of 7 to 40 digits; got '${argv[index + 1] ?? ""}'.`,
+        };
+      }
+      pr.readyAt = match[2];
       index += 1;
       continue;
     }
     if (argument.startsWith("-")) {
       return { error: `unknown option '${argument}'.` };
     }
-    const match = PR_ARGUMENT.exec(argument);
-    if (match === null) {
+    if (addPr(prs, argument) === null) {
       return {
         error: `'${argument}' is not a pull request: pass N or owner/repo#N.`,
       };
     }
-    if (!prs.some((pr) => pr.label === argument)) {
-      prs.push({ label: argument, repo: match[1], number: Number(match[2]) });
-    }
   }
   if (prs.length === 0) return { error: "name one or more pull requests." };
-  return { prs, intervalSeconds, statePath };
+  return { prs, intervalSeconds, statePath, logPath };
 }
 
 function displayName(check) {
@@ -183,11 +266,14 @@ function repoOf(pr, view) {
 
 /**
  * What one PR's `gh pr view` shows: its candidate events, each with the line
- * to print and its state-file key, and whether it was seen mergeable. A green
- * rollup counts only once `unfinishedRuns` finds no unfinished workflow run on
- * the head, and is not read at all when `recorded(key)` says its ci-green key
- * is already recorded. When that read throws, `warn` is told and only the
- * ci-green is held.
+ * to print and its state-file key, whether it was seen mergeable, and whether
+ * it has ended (merged or closed). A merge or close is `logged` unless the PR
+ * is a parent. A green rollup counts only once `unfinishedRuns` finds no
+ * unfinished workflow run on the head, and is not read at all when
+ * `recorded(key)` says its key is already recorded, or when the PR is not a
+ * draft, which reports no ci-green. When that read throws, `warn` is told and
+ * only the ci-green is held. On a `readyAt` PR whose head is that sha, the
+ * green event is a `markReady` request for the poll to carry out.
  */
 export function prEvents(
   pr,
@@ -198,15 +284,18 @@ export function prEvents(
   const repo = repoOf(pr, view);
   const prKey = `${repo}#${pr.number}`;
   const head = view.headRefOid;
+  const logged = pr.parent !== true;
   if (view.state === "MERGED") {
     const merge = view.mergeCommit?.oid ?? "";
     return {
       prKey,
       mergeable: false,
+      ended: true,
       events: [
         {
           line: `merged ${pr.label} ${merge}`,
           key: `${prKey} merged ${merge}`,
+          logged,
         },
       ],
     };
@@ -215,7 +304,10 @@ export function prEvents(
     return {
       prKey,
       mergeable: false,
-      events: [{ line: `closed ${pr.label}`, key: `${prKey} closed ${head}` }],
+      ended: true,
+      events: [
+        { line: `closed ${pr.label}`, key: `${prKey} closed ${head}`, logged },
+      ],
     };
   }
   const events = [];
@@ -227,10 +319,22 @@ export function prEvents(
     });
   }
   const ci = ciResult(view.statusCheckRollup);
-  if (ci.result === "green") {
-    const key = `${prKey} ci-green ${head} ${ci.fingerprint}`;
+  if (ci.result === "green" && view.isDraft !== false) {
+    const armed = pr.readyAt !== undefined && head.startsWith(pr.readyAt);
+    const key = armed
+      ? `${prKey} mark-ready ${head} ${ci.fingerprint}`
+      : `${prKey} ci-green ${head} ${ci.fingerprint}`;
     if (recorded(key) || runsFinished(pr, unfinishedRuns, repo, head, warn)) {
-      events.push({ line: `ci-green ${pr.label} ${head}`, key });
+      if (armed) {
+        events.push({ key, markReady: { pr, head } });
+      } else {
+        if (pr.readyAt !== undefined && !recorded(key)) {
+          warn(
+            `watch-prs: ${pr.label}'s head is ${head}, not ${pr.readyAt} as --mark-ready named, so it is reported, not marked ready.\n`,
+          );
+        }
+        events.push({ line: `ci-green ${pr.label} ${head}`, key });
+      }
     }
   } else if (ci.result === "red") {
     events.push({
@@ -238,7 +342,92 @@ export function prEvents(
       key: `${prKey} ci-red ${head} ${ci.fingerprint}`,
     });
   }
-  return { prKey, mergeable: view.mergeable === "MERGEABLE", events };
+  return {
+    prKey,
+    mergeable: view.mergeable === "MERGEABLE",
+    ended: false,
+    events,
+  };
+}
+
+/**
+ * Mark a `--mark-ready` PR ready once the readiness checks pass: `readiness`
+ * reads it afresh and runs the hook's checks, and `markReady` runs `gh pr
+ * ready`. Returns `{ hold }` to try again next poll, `{ done }` when nothing
+ * is printed, or `{ line }` for a ready-refused event.
+ */
+export function carryOutMarkReady(
+  { pr, head },
+  { readiness = hookReadiness, markReady = ghMarkReady, warn = () => {} } = {},
+) {
+  let fresh;
+  try {
+    fresh = readiness(pr);
+  } catch (error) {
+    const reason = String(error?.message ?? error).split("\n")[0];
+    warn(
+      `watch-prs: could not read ${pr.label} to mark it ready (${reason}); trying again next poll.\n`,
+    );
+    return { hold: true };
+  }
+  if (fresh.head !== head) {
+    warn(
+      `watch-prs: ${pr.label}'s head moved from ${head} to ${fresh.head}; not marking it ready.\n`,
+    );
+    return { hold: true };
+  }
+  if (!fresh.isDraft) return { done: true };
+  const refuse = (conditions, findings) => {
+    warn(
+      `watch-prs: ${pr.label} was not marked ready at ${head}:\n` +
+        findings.map((finding) => `- ${finding}\n`).join(""),
+    );
+    return {
+      line: `ready-refused ${pr.label} ${head} ${conditions.join(", ")}`,
+    };
+  };
+  if (fresh.findings.length > 0) {
+    return refuse(
+      fresh.findings.map((finding) => finding.split(":")[0]),
+      fresh.findings,
+    );
+  }
+  try {
+    markReady(pr);
+  } catch (error) {
+    const reason = String(error?.message ?? error).split("\n")[0];
+    return refuse(["gh pr ready"], [`gh pr ready: ${reason}`]);
+  }
+  warn(`watch-prs: marked ${pr.label} ready at ${head}.\n`);
+  return { done: true };
+}
+
+/**
+ * Read one PR as block-premature-pr-ready.mjs reads it and run that hook's
+ * checks: its head, whether it is a draft, and the findings of a draft.
+ * Throws when gh cannot read it.
+ */
+export function hookReadiness({ repo, number }) {
+  const cwd = process.cwd();
+  const viewed = viewPullRequest(cwd, {
+    selector: String(number),
+    repo: repo ?? null,
+    ghRepo: null,
+  });
+  if (viewed.error !== undefined) throw new Error(viewed.error);
+  const { pr } = viewed;
+  return {
+    head: pr.headRefOid,
+    isDraft: pr.isDraft,
+    findings: pr.isDraft ? readinessFindings(pr, cwd) : [],
+  };
+}
+
+/** Run `gh pr ready` on one PR; throws when gh fails. */
+export function ghMarkReady({ repo, number }) {
+  const args = ["pr", "ready", String(number)];
+  if (repo !== undefined) args.push("--repo", repo);
+  runGh(args);
 }
 
 function runsFinished(pr, unfinishedRuns, repo, head, warn) {
@@ -316,15 +505,39 @@ export function ghUnfinishedRuns({ repo, sha }) {
     .filter((status) => status !== "" && status !== "completed").length;
 }
 
+/** The log file beside a state file, where `--log` names none. */
+export function defaultLogPath(statePath) {
+  return join(dirname(statePath), LOG_FILE_NAME);
+}
+
+/** The lines in the log file, which is left empty; an absent file holds none. */
+export function takeLogged(path) {
+  const taken = `${path}.${process.pid}.taken`;
+  try {
+    renameSync(path, taken);
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  const lines = readState(taken);
+  rmSync(taken, { force: true });
+  return lines;
+}
+
 /**
- * One poll over every PR: the new events' lines, after recording their keys
- * and deleting the conflict keys of a PR seen mergeable.
+ * One poll over every PR: the new events' lines and whether any PR was not
+ * seen merged or closed (`open`), after recording their keys, appending the
+ * logged events to the log file, carrying out each mark-ready request, and
+ * deleting the conflict keys of a PR seen mergeable.
  */
 export function poll({
   prs,
   statePath,
+  logPath = defaultLogPath(statePath),
   view = ghView,
   unfinishedRuns = ghUnfinishedRuns,
+  readiness = hookReadiness,
+  markReady = ghMarkReady,
   warn,
 }) {
   let keys = readState(statePath);
@@ -335,6 +548,8 @@ export function poll({
     keys = keys.filter((key) => !predicate(key));
   };
   const lines = [];
+  const logged = [];
+  let open = false;
   for (const pr of prs) {
     let shown;
     try {
@@ -347,8 +562,10 @@ export function poll({
       warn(
         `watch-prs: could not read ${pr.label} (${reason}); trying again next poll.\n`,
       );
+      open = true;
       continue;
     }
+    if (!shown.ended) open = true;
     const conflictPrefix = `${shown.prKey} conflict `;
     if (shown.mergeable) remove((key) => key.startsWith(conflictPrefix));
     for (const event of shown.events) {
@@ -356,10 +573,26 @@ export function poll({
         ? keys.some((key) => key.startsWith(conflictPrefix))
         : keys.includes(event.key);
       if (reported) continue;
+      let line = event.line;
+      if (event.markReady !== undefined) {
+        const outcome = carryOutMarkReady(event.markReady, {
+          readiness,
+          markReady,
+          warn,
+        });
+        if (outcome.hold) continue;
+        line = outcome.line;
+      }
       keys = [...keys, event.key];
       added.add(event.key);
-      lines.push(event.line);
+      if (line === undefined) continue;
+      if (event.logged) logged.push(line);
+      else lines.push(line);
     }
+  }
+  if (logged.length > 0) {
+    mkdirSync(dirname(logPath), { recursive: true });
+    appendFileSync(logPath, `${logged.join("\n")}\n`);
   }
   if (added.size > 0 || removed.size > 0) {
     const current = readState(statePath).filter((key) => !removed.has(key));
@@ -368,27 +601,45 @@ export function poll({
       ...[...added].filter((key) => !current.includes(key)),
     ]);
   }
-  return lines;
+  return { lines, open };
 }
 
 /**
- * Poll until a poll finds a new event, and return its lines. `polls` bounds
- * the number of polls for a test; past it the watch returns null.
+ * Poll until a poll finds a new event, or finds every PR merged or closed
+ * while the log file holds lines, and return the event lines followed by the
+ * logged ones. `polls` bounds the number of polls for a test; past it the
+ * watch returns null.
  */
 export async function watch({
   prs,
   statePath,
+  logPath = defaultLogPath(statePath),
   intervalSeconds = DEFAULT_INTERVAL_SECONDS,
   view = ghView,
   unfinishedRuns = ghUnfinishedRuns,
+  readiness = hookReadiness,
+  markReady = ghMarkReady,
   warn = (text) => process.stderr.write(text),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   polls = Infinity,
 }) {
   for (let count = 0; count < polls; count += 1) {
     if (count > 0) await sleep(intervalSeconds * 1000);
-    const lines = poll({ prs, statePath, view, unfinishedRuns, warn });
-    if (lines.length > 0) return lines;
+    const { lines, open } = poll({
+      prs,
+      statePath,
+      logPath,
+      view,
+      unfinishedRuns,
+      readiness,
+      markReady,
+      warn,
+    });
+    if (lines.length > 0) return [...lines, ...takeLogged(logPath)];
+    if (!open) {
+      const loggedLines = takeLogged(logPath);
+      if (loggedLines.length > 0) return loggedLines;
+    }
   }
   return null;
 }
@@ -431,16 +682,18 @@ async function main() {
     process.exitCode = USAGE_EXIT;
     return;
   }
+  const logPath = parsed.logPath ?? defaultLogPath(statePath);
   let lines;
   try {
     lines = await watch({
       prs: parsed.prs,
       statePath,
+      logPath,
       intervalSeconds: parsed.intervalSeconds,
     });
   } catch (error) {
     process.stderr.write(
-      `watch-prs: cannot use the state file ${statePath}: ${error.message}. Pass a writable file with --state.\n`,
+      `watch-prs: cannot use the state file ${statePath} or the log file ${logPath}: ${error.message}. Pass writable files with --state and --log.\n`,
     );
     process.exitCode = USAGE_EXIT;
     return;

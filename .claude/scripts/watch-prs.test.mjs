@@ -1,6 +1,7 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -43,6 +44,7 @@ function statePath() {
 }
 
 const pr = (label) => parseArgs([label]).prs[0];
+const parent = (label) => parseArgs(["--parent", label]).prs[0];
 
 function checkRun(name, status, conclusion = null) {
   return { __typename: "CheckRun", name, status, conclusion };
@@ -51,6 +53,7 @@ function checkRun(name, status, conclusion = null) {
 function view(overrides = {}) {
   return {
     state: "OPEN",
+    isDraft: true,
     mergeable: "MERGEABLE",
     headRefOid: HEAD,
     mergeCommit: null,
@@ -60,22 +63,35 @@ function view(overrides = {}) {
   };
 }
 
-// Polls once with each PR label shown as the fixture names it.
-function pollWith(path, fixtures, unfinishedRuns = () => 0) {
+const MERGED = { state: "MERGED", mergeCommit: { oid: MERGE } };
+const GREEN = [checkRun("unit", "COMPLETED", "SUCCESS")];
+
+// Answers a view from the fixture named by the PR's label.
+function viewFrom(fixtures) {
+  return ({ number, repo }) => {
+    const fixture = fixtures[repo ? `${repo}#${number}` : String(number)];
+    if (fixture instanceof Error) throw fixture;
+    return fixture;
+  };
+}
+
+// Polls once with each PR label shown as the fixture names it, and the flags
+// `flags` gives them.
+function pollWith(path, fixtures, unfinishedRuns = () => 0, options = {}) {
+  const { flags = [], ...rest } = options;
   const warnings = [];
-  const lines = poll({
-    prs: Object.keys(fixtures).map(pr),
+  const { lines, open } = poll({
+    prs: parseArgs([...Object.keys(fixtures), ...flags]).prs,
     statePath: path,
-    view: ({ number, repo }) => {
-      const fixture = fixtures[repo ? `${repo}#${number}` : String(number)];
-      if (fixture instanceof Error) throw fixture;
-      return fixture;
-    },
+    view: viewFrom(fixtures),
     unfinishedRuns,
     warn: (text) => warnings.push(text),
+    ...rest,
   });
-  return { lines, warnings };
+  return { lines, open, warnings };
 }
+
+const asParents = (...labels) => labels.flatMap((label) => ["--parent", label]);
 
 // Captured by `gh pr view` during a real `gh run rerun --failed`; trimmed.
 const RERUN_PENDING_ROLLUP = [
@@ -266,19 +282,24 @@ describe("events", () => {
     expect(lines).toEqual([`ci-red 12 ${HEAD} changes`]);
   });
 
-  it("reports a conflict, a merge, and a close", () => {
-    const { lines } = pollWith(statePath(), {
-      12: view({ mergeable: "CONFLICTING" }),
-      13: view({ state: "MERGED", mergeCommit: { oid: MERGE } }),
-      14: view({ state: "CLOSED" }),
-    });
+  it("reports a conflict, and a parent's merge and close", () => {
+    const { lines } = pollWith(
+      statePath(),
+      {
+        12: view({ mergeable: "CONFLICTING" }),
+        13: view(MERGED),
+        14: view({ state: "CLOSED" }),
+      },
+      undefined,
+      { flags: asParents("13", "14") },
+    );
     expect(lines).toEqual(["conflict 12", `merged 13 ${MERGE}`, "closed 14"]);
   });
 
   it("names a fork PR as given and reads it from its own repository", () => {
     const seen = [];
-    const lines = poll({
-      prs: [pr("some-org/some-fork#7")],
+    const { lines } = poll({
+      prs: [parent("some-org/some-fork#7")],
       statePath: statePath(),
       view: (target) => {
         seen.push(target);
@@ -291,7 +312,12 @@ describe("events", () => {
       warn: () => {},
     });
     expect(seen).toEqual([
-      { label: "some-org/some-fork#7", repo: "some-org/some-fork", number: 7 },
+      {
+        label: "some-org/some-fork#7",
+        repo: "some-org/some-fork",
+        number: 7,
+        parent: true,
+      },
     ]);
     expect(lines).toEqual([`merged some-org/some-fork#7 ${MERGE}`]);
   });
@@ -405,11 +431,12 @@ describe("events", () => {
 describe("reported events", () => {
   it("does not report an event again after a re-arm", () => {
     const path = statePath();
-    const merged = {
-      13: view({ state: "MERGED", mergeCommit: { oid: MERGE } }),
-    };
-    expect(pollWith(path, merged).lines).toEqual([`merged 13 ${MERGE}`]);
-    expect(pollWith(path, merged).lines).toEqual([]);
+    const merged = { 13: view(MERGED) };
+    const flags = { flags: asParents("13") };
+    expect(pollWith(path, merged, undefined, flags).lines).toEqual([
+      `merged 13 ${MERGE}`,
+    ]);
+    expect(pollWith(path, merged, undefined, flags).lines).toEqual([]);
     expect(readFileSync(path, "utf8")).toBe(
       `georgetown-mdi/alcove#13 merged ${MERGE}\n`,
     );
@@ -459,18 +486,18 @@ describe("reported events", () => {
     writeFileSync(path, `georgetown-mdi/alcove#12 conflict ${HEAD}\n`);
     let inner;
     const outer = poll({
-      prs: [pr("12")],
+      prs: [parent("12")],
       statePath: path,
       view: () => {
-        inner = pollWith(path, {
-          13: view({ state: "MERGED", mergeCommit: { oid: MERGE } }),
+        inner = pollWith(path, { 13: view(MERGED) }, undefined, {
+          flags: asParents("13"),
         });
         return view({ state: "CLOSED" });
       },
       warn: () => {},
     });
     expect(inner.lines).toEqual([`merged 13 ${MERGE}`]);
-    expect(outer).toEqual(["closed 12"]);
+    expect(outer.lines).toEqual(["closed 12"]);
     expect(readFileSync(path, "utf8")).toBe(
       [
         `georgetown-mdi/alcove#12 conflict ${HEAD}`,
@@ -488,14 +515,12 @@ describe("reported events", () => {
       prs: [pr("12")],
       statePath: path,
       view: () => {
-        pollWith(path, {
-          13: view({ state: "MERGED", mergeCommit: { oid: MERGE } }),
-        });
+        pollWith(path, { 13: view(MERGED) });
         return view();
       },
       warn: () => {},
     });
-    expect(outer).toEqual([]);
+    expect(outer.lines).toEqual([]);
     expect(readFileSync(path, "utf8")).toBe(
       `georgetown-mdi/alcove#13 merged ${MERGE}\n`,
     );
@@ -560,14 +585,12 @@ describe("watch", () => {
     const warnings = [];
     let polls = 0;
     const lines = await watch({
-      prs: [pr("12"), pr("13")],
+      prs: [pr("12"), parent("13")],
       statePath: statePath(),
       view: ({ number }) => {
         if (number === 12) throw new Error("HTTP 502\nmore detail");
         polls += 1;
-        return polls < 2
-          ? view()
-          : view({ state: "MERGED", mergeCommit: { oid: MERGE } });
+        return polls < 2 ? view() : view(MERGED);
       },
       warn: (text) => warnings.push(text),
       sleep: async () => {},
@@ -593,7 +616,212 @@ describe("watch", () => {
   });
 });
 
+describe("a PR already marked ready", () => {
+  it("reports no ci-green and reads no workflow runs", () => {
+    const unfinishedRuns = () => {
+      throw new Error("read the workflow runs");
+    };
+    const { lines, warnings } = pollWith(
+      statePath(),
+      { 12: view({ isDraft: false, statusCheckRollup: GREEN }) },
+      unfinishedRuns,
+    );
+    expect(lines).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("still reports its ci-red", () => {
+    const { lines } = pollWith(statePath(), {
+      12: view({
+        isDraft: false,
+        statusCheckRollup: [checkRun("unit", "COMPLETED", "FAILURE")],
+      }),
+    });
+    expect(lines).toEqual([`ci-red 12 ${HEAD} unit`]);
+  });
+});
+
+describe("merges and closes", () => {
+  function watchWith(fixtures, flags, path = statePath()) {
+    const logPath = join(path, "..", "logged");
+    return {
+      logPath,
+      run: (polls) =>
+        watch({
+          prs: parseArgs([...Object.keys(fixtures), ...flags]).prs,
+          statePath: path,
+          logPath,
+          view: viewFrom(fixtures),
+          unfinishedRuns: () => 0,
+          warn: () => {},
+          sleep: async () => {},
+          polls,
+        }),
+    };
+  }
+
+  it("exits on a parent's merge", async () => {
+    const { run } = watchWith({ 12: view(), 13: view(MERGED) }, [
+      "--parent",
+      "13",
+    ]);
+    expect(await run(1)).toEqual([`merged 13 ${MERGE}`]);
+  });
+
+  it("logs another PR's merge and close without exiting, and prints them with the next exit", async () => {
+    const fixtures = {
+      12: view(),
+      13: view(MERGED),
+      14: view({ state: "CLOSED" }),
+    };
+    const { run, logPath } = watchWith(fixtures, []);
+    expect(await run(3)).toBeNull();
+    expect(readFileSync(logPath, "utf8")).toBe(
+      `merged 13 ${MERGE}\nclosed 14\n`,
+    );
+    fixtures[12] = view({ mergeable: "CONFLICTING" });
+    expect(await run(1)).toEqual([
+      "conflict 12",
+      `merged 13 ${MERGE}`,
+      "closed 14",
+    ]);
+    expect(await run(1)).toBeNull();
+    expect(existsSync(logPath)).toBe(false);
+  });
+
+  it("exits on a conflict of a PR that is not a parent", async () => {
+    const { run } = watchWith(
+      { 12: view({ mergeable: "CONFLICTING" }), 13: view() },
+      ["--parent", "13"],
+    );
+    expect(await run(1)).toEqual(["conflict 12"]);
+  });
+
+  it("exits with the logged lines once no watched PR is open", async () => {
+    const fixtures = { 12: view(), 13: view() };
+    const { run } = watchWith(fixtures, []);
+    fixtures[13] = view(MERGED);
+    expect(await run(2)).toBeNull();
+    fixtures[12] = view({ state: "CLOSED" });
+    expect(await run(1)).toEqual([`merged 13 ${MERGE}`, "closed 12"]);
+  });
+});
+
+describe("--mark-ready", () => {
+  const green = (overrides = {}) =>
+    view({ statusCheckRollup: GREEN, ...overrides });
+
+  function armed(fixture, { findings = [], freshHead = HEAD, ready } = {}) {
+    const asked = [];
+    const marked = [];
+    const result = pollWith(statePath(), { 12: fixture }, undefined, {
+      flags: ["--mark-ready", `12@${HEAD.slice(0, 9)}`],
+      readiness: (target) => {
+        asked.push(target.label);
+        return { head: freshHead, isDraft: true, findings };
+      },
+      markReady:
+        ready ??
+        ((target) => {
+          marked.push(target.label);
+        }),
+    });
+    return { ...result, asked, marked };
+  }
+
+  it("marks a green draft ready when every check passes, and does not wake", () => {
+    const path = statePath();
+    const marked = [];
+    const options = {
+      flags: ["--mark-ready", `12@${HEAD}`],
+      readiness: () => ({ head: HEAD, isDraft: true, findings: [] }),
+      markReady: (target) => marked.push(target.label),
+    };
+    const first = pollWith(path, { 12: green() }, undefined, options);
+    expect(first.lines).toEqual([]);
+    expect(marked).toEqual(["12"]);
+    expect(first.warnings).toEqual([
+      `watch-prs: marked 12 ready at ${HEAD}.\n`,
+    ]);
+    expect(readFileSync(path, "utf8")).toMatch(
+      new RegExp(`^georgetown-mdi/alcove#12 mark-ready ${HEAD} \\w+\n$`),
+    );
+    expect(pollWith(path, { 12: green() }, undefined, options).lines).toEqual(
+      [],
+    );
+    expect(marked).toEqual(["12"]);
+  });
+
+  it("wakes with ready-refused, not marking it, when a check fails", () => {
+    const result = armed(green(), {
+      findings: [
+        "PR checklist: the body fails.\n    detail",
+        "Squash comment: none posted.",
+      ],
+    });
+    expect(result.lines).toEqual([
+      `ready-refused 12 ${HEAD} PR checklist, Squash comment`,
+    ]);
+    expect(result.marked).toEqual([]);
+    expect(result.warnings).toEqual([
+      `watch-prs: 12 was not marked ready at ${HEAD}:\n` +
+        "- PR checklist: the body fails.\n    detail\n" +
+        "- Squash comment: none posted.\n",
+    ]);
+  });
+
+  it("wakes with ready-refused when gh pr ready fails", () => {
+    const result = armed(green(), {
+      ready: () => {
+        throw new Error("HTTP 403\nmore");
+      },
+    });
+    expect(result.lines).toEqual([`ready-refused 12 ${HEAD} gh pr ready`]);
+  });
+
+  it("reports ci-green as unflagged once a push moved the head", () => {
+    const result = armed(green({ headRefOid: NEW_HEAD }));
+    expect(result.lines).toEqual([`ci-green 12 ${NEW_HEAD}`]);
+    expect(result.asked).toEqual([]);
+    expect(result.warnings[0]).toContain("not marked ready");
+  });
+
+  it("holds when the head moved between the two reads", () => {
+    const result = armed(green(), { freshHead: NEW_HEAD });
+    expect(result.lines).toEqual([]);
+    expect(result.marked).toEqual([]);
+    expect(result.warnings[0]).toContain(`moved from ${HEAD} to ${NEW_HEAD}`);
+  });
+
+  it("does nothing while CI is pending or once the PR is ready", () => {
+    expect(armed(view()).asked).toEqual([]);
+    expect(armed(green({ isDraft: false })).asked).toEqual([]);
+  });
+
+  it("still wakes with ci-red", () => {
+    const result = armed(
+      view({ statusCheckRollup: [checkRun("unit", "COMPLETED", "FAILURE")] }),
+    );
+    expect(result.lines).toEqual([`ci-red 12 ${HEAD} unit`]);
+    expect(result.asked).toEqual([]);
+  });
+});
+
 describe("parseArgs", () => {
+  it("reads --parent and --mark-ready onto the PR they name", () => {
+    expect(
+      parseArgs(["12", "--parent", "12", "--mark-ready", `o/r#7@${HEAD}`]).prs,
+    ).toEqual([
+      { label: "12", repo: undefined, number: 12, parent: true },
+      { label: "o/r#7", repo: "o/r", number: 7, readyAt: HEAD },
+    ]);
+    expect(parseArgs(["--parent"]).error).toContain("--parent");
+    expect(parseArgs(["--mark-ready", "12"]).error).toContain("<head sha>");
+    expect(parseArgs(["--mark-ready", "12@XYZ1234"]).error).toContain(
+      "<head sha>",
+    );
+  });
+
   it("reads PRs, the interval, and the state file", () => {
     expect(
       parseArgs(["12", "o/r#7", "12", "--interval", "30", "--state", "s"]),
@@ -636,7 +864,7 @@ describe("watch-prs.mjs", () => {
       const state = join(stateDirectory, "watch-prs.reported");
       const { status, stdout, stderr } = spawnSync(
         "node",
-        [SCRIPT, "12", "--state", state],
+        [SCRIPT, "--parent", "12", "--state", state],
         {
           encoding: "utf8",
           env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
@@ -699,6 +927,85 @@ describe("watch-prs.mjs", () => {
       `pr view 12 --json ${VIEW_FIELDS}`,
       runsRead,
     ]);
+  });
+
+  // The checks are block-premature-pr-ready.mjs's own, run on a body and head
+  // its test shows the PR Checklist passing, from a repository with no rounds
+  // ledger for the branch.
+  it("marks a draft ready through the hook's checks, then exits on its merge", () => {
+    const directory = mkdtempSync(join(tmpdir(), "watch-prs-cli-"));
+    directories.push(directory);
+    const bin = join(directory, "bin");
+    const repository = join(directory, "repository");
+    const calls = join(directory, "calls");
+    const marked = join(directory, "marked");
+    mkdirSync(bin);
+    mkdirSync(repository);
+    execFileSync("git", ["init", "-q", repository]);
+    const head = "b9ab5d74f6e4d096250e897c7138ceea608724d9";
+    const rollup = [
+      { ...checkRun("unit", "COMPLETED", "SUCCESS"), workflowName: "CI" },
+    ];
+    const draft = view({ headRefOid: head, statusCheckRollup: rollup });
+    const hookView = {
+      number: 2965,
+      title: "Name the cause when an accept leaves files",
+      body: readFileSync(
+        new URL(
+          "../hooks/fixtures/pr-ready/checklist-passes.txt",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      url: "https://github.com/georgetown-mdi/alcove/pull/2965",
+      isDraft: true,
+      headRefName: "watch-prs-mark-ready-fixture",
+      headRefOid: head,
+      statusCheckRollup: rollup,
+      commits: [{ oid: head }],
+      comments: [],
+    };
+    writeFileSync(join(directory, "draft.json"), JSON.stringify(draft));
+    writeFileSync(join(directory, "hook.json"), JSON.stringify(hookView));
+    writeFileSync(join(directory, "merged.json"), JSON.stringify(view(MERGED)));
+    writeFileSync(
+      join(bin, "gh"),
+      [
+        "#!/bin/sh",
+        `echo "$*" >> '${calls}'`,
+        'case "$1 $2" in',
+        `  "pr ready") touch '${marked}'; exit 0 ;;`,
+        "  api*) echo completed; exit 0 ;;",
+        "esac",
+        `case "$*" in *title,body*) cat '${directory}/hook.json'; exit 0 ;; esac`,
+        `if [ -e '${marked}' ]; then cat '${directory}/merged.json'; else cat '${directory}/draft.json'; fi`,
+        "",
+      ].join("\n"),
+    );
+    chmodSync(join(bin, "gh"), 0o755);
+    const { status, stdout, stderr } = spawnSync(
+      "node",
+      [
+        SCRIPT,
+        "--mark-ready",
+        `2965@${head}`,
+        "--parent",
+        "2965",
+        "--interval",
+        "0.01",
+        "--state",
+        join(directory, "watch-prs.reported"),
+      ],
+      {
+        cwd: repository,
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      },
+    );
+    expect(stderr).toBe(`watch-prs: marked 2965 ready at ${head}.\n`);
+    expect(status).toBe(0);
+    expect(stdout).toBe(`merged 2965 ${MERGE}\n`);
+    expect(readFileSync(calls, "utf8")).toContain("\npr ready 2965\n");
   });
 
   it("prints its usage and exits 2 with no arguments", () => {

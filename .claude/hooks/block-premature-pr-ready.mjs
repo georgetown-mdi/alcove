@@ -29,6 +29,10 @@
 // GH_REPO assignment in front of the command. It runs from the call's
 // directory, moved by a leading `cd`.
 //
+// ../scripts/watch-prs.mjs imports `viewPullRequest` and `readinessFindings` to
+// run these four checks before it marks a pull request ready, so importing this
+// file runs no hook: it gates only as the process's entry point.
+//
 // Exit 0 allows the call; exit 2 blocks it and feeds stderr back to Claude.
 // Fails open on an unreadable event and on any error before a `gh pr ready` is
 // found, so a bug here cannot wedge every Bash command. Once one is found it
@@ -37,7 +41,13 @@
 // docs/notes/agent-hooks-and-scripts.md.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -182,8 +192,12 @@ function childFailure(result, what) {
   return null;
 }
 
-/** The pull request as `gh pr view` reads it now, or the reason it could not. */
-function viewPullRequest(cwd, invocation) {
+/**
+ * The pull request as `gh pr view` reads it now, run from `cwd` with the
+ * selector, `--repo` and GH_REPO of `invocation` (each null when not named), or
+ * the reason it could not.
+ */
+export function viewPullRequest(cwd, invocation) {
   const { selector, repo, ghRepo } = invocation;
   const args = [
     "pr",
@@ -463,6 +477,25 @@ function squashFinding(pr) {
   );
 }
 
+/**
+ * The four conditions that fail for a pull request `viewPullRequest` read, each
+ * as a finding that begins with its name (`CI:`, `PR checklist:`, `Review
+ * ledger:`, `Squash comment:`) and states its fix; none when all hold.
+ */
+export function readinessFindings(pr, cwd) {
+  const scratch = mkdtempSync(join(tmpdir(), "pr-ready-gate-"));
+  try {
+    return [
+      ciFinding(pr),
+      checklistFinding(pr, scratch),
+      ledgerFinding(pr, cwd, scratch),
+      squashFinding(pr),
+    ].filter((finding) => finding !== null);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 function gate(invocation, cwd) {
   const viewed = viewPullRequest(cwd, invocation);
   if (viewed.error !== undefined) {
@@ -476,18 +509,7 @@ function gate(invocation, cwd) {
   const { pr } = viewed;
   if (!pr.isDraft || inAnotherRepository(pr, cwd)) return;
 
-  const scratch = mkdtempSync(join(tmpdir(), "pr-ready-gate-"));
-  let findings;
-  try {
-    findings = [
-      ciFinding(pr),
-      checklistFinding(pr, scratch),
-      ledgerFinding(pr, cwd, scratch),
-      squashFinding(pr),
-    ].filter((finding) => finding !== null);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
+  const findings = readinessFindings(pr, cwd);
   if (findings.length === 0) return;
   block(
     `pull request #${pr.number} is not ready to mark ready for review:\n\n` +
@@ -514,11 +536,24 @@ function main() {
   process.exit(0);
 }
 
-try {
-  main();
-} catch {
-  // Before a `gh pr ready` is found an error fails open, so no other Bash call
-  // can be wedged; after, the call it would allow is the one being gated.
-  if (gating) block(`${UNEXPECTED}.`);
-  process.exit(0);
+/** Whether this file is the process's entry point rather than an import. */
+function invokedAsHook() {
+  try {
+    return (
+      realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url)
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (invokedAsHook()) {
+  try {
+    main();
+  } catch {
+    // Before a `gh pr ready` is found an error fails open, so no other Bash call
+    // can be wedged; after, the call it would allow is the one being gated.
+    if (gating) block(`${UNEXPECTED}.`);
+    process.exit(0);
+  }
 }
