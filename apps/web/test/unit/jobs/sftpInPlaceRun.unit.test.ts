@@ -9,7 +9,6 @@ import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
 import {
   EXCHANGE_RUNNING_SAVE_MESSAGE,
   JobManager,
-  JobSftpCredentialConsoleOwnedError,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
 } from "@jobs/jobManager";
@@ -263,23 +262,22 @@ describe("a run of the sftp configuration the operator opened", () => {
     ["by its absolute path", (dataRoot: string) => `@${keyPathIn(dataRoot)}`],
     ["relative to the working folder", () => `@${JOB_FILE_NAMES.key}`],
   ])(
-    "is refused over a file whose credential names the console's own key file %s, as the load said",
+    "runs a file whose credential names the console's own key file %s, which the load warned of",
     async (_label, reference) => {
+      const argvFile = path.join(scratchDir("sftp-argv"), "argv.json");
       const dataRoot = scratchDir("sftp-folder");
       const { manager } = opened(
-        {},
+        failingRunEnv(argvFile),
         operatorConfiguration({ password: reference(dataRoot) }),
         { dataRoot },
       );
       expect(
         manager.openMountedConfiguration().consoleOwnedCredentials,
       ).toEqual(["connection.server.password"]);
-      const refusal = await manager.createJob(openedRun).catch((e) => e);
-      expect(refusal).toBeInstanceOf(JobSftpCredentialConsoleOwnedError);
-      expect((refusal as JobSftpCredentialConsoleOwnedError).inOpenedFile).toBe(
-        true,
-      );
-      expect(manager.occupiedSlotId()).toBeNull();
+      const id = await manager.createJob(openedRun);
+      await exited(manager, id);
+      expect(argvOf(argvFile)[2]).toBe("exchange");
+      expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
     },
   );
 
@@ -290,7 +288,7 @@ describe("a run of the sftp configuration the operator opened", () => {
       (dataRoot: string) => `@${signingIdentityPath(dataRoot)}`,
     ],
   ])(
-    "is refused over a linked alcove.yaml whose credential names %s, spawning no child",
+    "runs a linked alcove.yaml whose credential names %s, spawning its child",
     async (_label, reference) => {
       const argvFile = path.join(scratchDir("sftp-argv"), "argv.json");
       const dataRoot = scratchDir("sftp-folder");
@@ -302,13 +300,10 @@ describe("a run of the sftp configuration the operator opened", () => {
       expect(
         manager.openMountedConfiguration().consoleOwnedCredentials,
       ).toEqual(["connection.server.password"]);
-      const refusal = await manager.createJob(openedRun).catch((e) => e);
-      expect(refusal).toBeInstanceOf(JobSftpCredentialConsoleOwnedError);
-      expect((refusal as JobSftpCredentialConsoleOwnedError).inOpenedFile).toBe(
-        true,
-      );
-      expect(manager.occupiedSlotId()).toBeNull();
-      expect(fs.existsSync(argvFile)).toBe(false);
+      const id = await manager.createJob(openedRun);
+      await exited(manager, id);
+      expect(argvOf(argvFile)[2]).toBe("exchange");
+      expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
     },
   );
 

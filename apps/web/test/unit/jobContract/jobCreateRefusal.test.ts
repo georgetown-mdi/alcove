@@ -30,7 +30,6 @@ const SENT_TOKENS = [
   "opened-configuration-not-runnable",
   "opened-configuration-channel",
   "sftp-credential-console-file",
-  "opened-sftp-credential-console-file",
   "working-folder-configuration-present",
   "working-folder-console-exchange",
   "working-folder-unwritable",

@@ -169,7 +169,7 @@ export interface LoadedConfigurationResponse {
    * there are none. */
   inlineCredentials?: Array<string>;
   /** The credential fields naming one of the console's own files, which the
-   * run refuses. Absent where there are none. */
+   * run sends as written. Absent where there are none. */
   consoleOwnedCredentials?: Array<string>;
   /** The signing paths the file states, as it spells them
    * ({@link signingPathSettings}). Absent where no file was opened. */
@@ -608,8 +608,9 @@ export interface CredentialFieldFindings {
   inWorkingFolder: Array<string>;
   /** A value written in the file itself, which is in that same folder. */
   inline: Array<string>;
-  /** A `@path` naming one of the console's own files, which the run refuses
-   * ({@link consoleOwnedCredentialField}). */
+  /** A `@path` naming one of the console's own files
+   * ({@link consoleOwnedCredentialField}), whose contents the run sends as
+   * the credential. */
   consoleOwned: Array<string>;
 }
 
@@ -619,10 +620,9 @@ export interface CredentialFieldFindings {
  * it, from the working folder `dataRoot`, so a relative one names a file
  * there; it is compared lexically and through its links where it resolves.
  *
- * A file inside the working folder and a value written inline are warnings
- * rather than refusals, as for an authored connection: the operator owns this
- * mount and the choice is their own. One of the console's own files is
- * named so the browser can say the run refuses it.
+ * Each is a warning rather than a refusal: the credential line is the
+ * operator's own, and the run uses it as written. One of the console's own
+ * files is named apart so the browser can say what the run sends.
  */
 export function credentialFieldFindings(
   document: ExchangeSpec,

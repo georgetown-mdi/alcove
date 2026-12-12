@@ -673,14 +673,15 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(notice).toMatch(/read-only as the console's secrets folder/);
   });
 
-  test("a credential naming one of the console's own files says the run will not start, and how to fix the line", () => {
+  test("a credential naming one of the console's own files warns what the run sends, and how to fix the line", () => {
     const notice = consoleOwnedCredentialNotice(["connection.server.password"]);
-    expect(notice).toContain("connection.server.password");
-    expect(notice).toContain("the run will not start");
-    expect(notice).toContain(
-      "name the file that holds your own SFTP credential",
+    expect(notice).toBe(
+      "In connection.server.password, this configuration names a file the " +
+        "console wrote, such as your signing identity or the exchange's key " +
+        "file. The run sends that file's contents to the SFTP server as your " +
+        "credential. In alcove.yaml, name the file that holds your own SFTP " +
+        "credential instead.",
     );
-    expect(notice).not.toContain("still uses");
   });
 
   test("the credential notices are warnings, the console-owned one first", () => {

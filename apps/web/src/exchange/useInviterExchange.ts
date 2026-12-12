@@ -48,7 +48,6 @@ import {
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
-  OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
@@ -71,7 +70,6 @@ import {
 import {
   NEWER_KEY_FILE_REMEDY,
   NEWER_KEY_FILE_TITLE,
-  OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY,
 } from "@console/mountedConfiguration";
 import {
   SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY,
@@ -564,13 +562,6 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     category: "config",
     title: SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
     message: `The console did not start this exchange. ${SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY}`,
-  }),
-  // The same refusal of an opened alcove.yaml run in place, whose credential
-  // line is what has to change: no connection card is shown for it.
-  [OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL]: () => ({
-    category: "config",
-    title: "Your alcove.yaml uses one of the console's own files",
-    message: `The console did not start this exchange. ${OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY}`,
   }),
   // A shared-folder run on a console with separate inbound and outbound
   // folders that does not keep every file.

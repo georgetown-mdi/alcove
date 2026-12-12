@@ -755,24 +755,17 @@ export class JobSigningIdentityExposedError extends Error {
 
 /**
  * Thrown by {@link JobManager.createJob} when a credential file of the saved
- * SFTP connection, or of the opened `alcove.yaml` a run in place reads
- * (`inOpenedFile`), is one of the console's own files
+ * SFTP connection is one of the console's own files
  * ({@link consoleOwnedCredentialField}). None of them is ever a credential,
  * so the run is refused rather than sending the file's contents to the server.
- * The route maps it to a 400 naming the refusal, whose remedy is the
- * connection card or the file's credential line.
+ * The route maps it to a 400 naming the refusal.
  */
 export class JobSftpCredentialConsoleOwnedError extends Error {
-  readonly inOpenedFile: boolean;
-
-  constructor(inOpenedFile = false) {
+  constructor() {
     super(
-      inOpenedFile
-        ? "a credential file the opened alcove.yaml names is one of the console's own files"
-        : "a credential file of the saved SFTP connection is one of the console's own files",
+      "a credential file of the saved SFTP connection is one of the console's own files",
     );
     this.name = "JobSftpCredentialConsoleOwnedError";
-    this.inOpenedFile = inOpenedFile;
   }
 }
 
@@ -1517,18 +1510,18 @@ export class JobManager {
     )
       throw new JobSigningIdentityExposedError();
     // A run over a minted pair is not checked: the mint checked the credential
-    // it wrote into that pair's alcove.yaml. A run in place reads its file's.
+    // it wrote into that pair's alcove.yaml. A run in place is not checked:
+    // its credential line is the operator's, which the load warns about.
     if (
-      (serverEntry !== undefined ||
-        (intent.channel === "sftp" && inPlace !== undefined)) &&
+      serverEntry !== undefined &&
       consoleOwnedCredentialField(
         runCredentials,
-        referenceBase,
+        runWorkdir,
         { folder: this.dataRoot, secrets: this.jobSecretsDir },
         [identityPath, signingIdentityPath(this.dataRoot)],
       ) !== undefined
     )
-      throw new JobSftpCredentialConsoleOwnedError(inPlace !== undefined);
+      throw new JobSftpCredentialConsoleOwnedError();
     this.slot = {
       phase: "starting",
       id,

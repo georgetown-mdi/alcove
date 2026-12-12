@@ -43,7 +43,7 @@ export type MountedConfigurationAnswer =
       /** The credential fields the file states inline. */
       inlineCredentials?: Array<string>;
       /** The credential fields naming one of the console's own files, which
-       * the run refuses. */
+       * the run sends as written. */
       consoleOwnedCredentials?: Array<string>;
       signingPathSettings?: Array<string>;
       folderPathSettings?: Array<string>;

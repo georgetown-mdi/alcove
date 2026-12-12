@@ -1076,24 +1076,17 @@ export function inlineCredentialNotice(
 }
 
 /** The step that fixes an opened alcove.yaml whose SFTP credential names one
- * of the console's own files, which the load and the run's refusal share. */
+ * of the console's own files, which ends the load's warning. */
 export const OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP =
   "In alcove.yaml, name the file that holds your own SFTP credential " +
   "instead.";
 
-/** What the run's refusal says of an opened alcove.yaml whose SFTP credential
- * names a file the console wrote. */
-export const OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
-  "Your alcove.yaml names a file the console wrote, such as your signing " +
-  "identity or the exchange's key file, as an SFTP credential. No file the " +
-  "console writes is a server credential. " +
-  OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP +
-  " Then start the run again.";
-
 /**
  * What the operator is told about the credential fields of an opened
  * alcove.yaml naming a file the console wrote, or undefined when there
- * are none: the run refuses the file, with the remedy the refusal gives.
+ * are none. The run still uses the file, as
+ * {@link credentialWarningNotice} says of a credential file in the working
+ * folder, so the notice warns and names the step that fixes the file.
  */
 export function consoleOwnedCredentialNotice(
   fields: ReadonlyArray<string>,
@@ -1101,9 +1094,8 @@ export function consoleOwnedCredentialNotice(
   if (fields.length === 0) return undefined;
   return (
     `In ${nameList(fields)}, this configuration names a file the console ` +
-    "wrote, such as your signing identity or the exchange's key file. No " +
-    "file the console writes is a server credential, so the run will not " +
-    "start. " +
+    "wrote, such as your signing identity or the exchange's key file. The " +
+    "run sends that file's contents to the SFTP server as your credential. " +
     OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP
   );
 }
