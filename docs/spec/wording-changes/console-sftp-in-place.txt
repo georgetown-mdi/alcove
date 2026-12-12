@@ -60,3 +60,4 @@
 - - -> `consoleOwnedCredentials` names the credential fields of an `sftp` document whose `@path` names one of the console's own files, read as `warnings` reads a reference and judged as [the authored connection's check](#the-authored-sftp-connection) judges one, and is absent where there are none.
 - - -> A field here is not also in `warnings`.
 - - -> The open still succeeds, but the run is refused (`opened-sftp-credential-console-file`), so the browser says so and names the credential line to change.
+- - -> To recognize a signing identity copied under another name, the load and each create of the run read at most 16 KiB of each file a credential `@path` names, inside the data root or outside it, and parse those bytes as JSON only to match the identity document's keys; nothing read is returned, logged, or kept.

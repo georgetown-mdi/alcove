@@ -132,6 +132,28 @@ function opened(
   return { manager, dataRoot };
 }
 
+/** As {@link opened}, with `alcove.yaml` a link to the operator's file kept
+ * outside the working folder. */
+function openedThroughLink(
+  childEnv: Record<string, string>,
+  configuration: string,
+  dataRoot: string,
+): { manager: JobManager; dataRoot: string } {
+  const target = path.join(scratchDir("sftp-linked"), "alcove.yaml");
+  fs.writeFileSync(target, configuration);
+  fs.symlinkSync(target, configPathIn(dataRoot));
+  fs.writeFileSync(keyPathIn(dataRoot), ORIGINAL_KEY, { mode: 0o600 });
+  const manager = new JobManager({
+    dataRoot,
+    jobInputDir: inviteInputDir(scratchDir),
+    binaryPath: STUB_CLI_PATH,
+    childEnv,
+  });
+  managers.push(manager);
+  manager.openMountedConfiguration();
+  return { manager, dataRoot };
+}
+
 const openedRun: JobCreateIntent = (() => {
   const { sharedSecret: _omitted, ...intent } = validSftpIntent({
     side: "acceptor",
@@ -260,6 +282,49 @@ describe("a run of the sftp configuration the operator opened", () => {
       expect(manager.occupiedSlotId()).toBeNull();
     },
   );
+
+  test.each([
+    ["the console's key file", () => `@${JOB_FILE_NAMES.key}`],
+    [
+      "the console's signing identity by its absolute path",
+      (dataRoot: string) => `@${signingIdentityPath(dataRoot)}`,
+    ],
+  ])(
+    "is refused over a linked alcove.yaml whose credential names %s, spawning no child",
+    async (_label, reference) => {
+      const argvFile = path.join(scratchDir("sftp-argv"), "argv.json");
+      const dataRoot = scratchDir("sftp-folder");
+      const { manager } = openedThroughLink(
+        failingRunEnv(argvFile),
+        operatorConfiguration({ password: reference(dataRoot) }),
+        dataRoot,
+      );
+      expect(
+        manager.openMountedConfiguration().consoleOwnedCredentials,
+      ).toEqual(["connection.server.password"]);
+      const refusal = await manager.createJob(openedRun).catch((e) => e);
+      expect(refusal).toBeInstanceOf(JobSftpCredentialConsoleOwnedError);
+      expect((refusal as JobSftpCredentialConsoleOwnedError).inOpenedFile).toBe(
+        true,
+      );
+      expect(manager.occupiedSlotId()).toBeNull();
+      expect(fs.existsSync(argvFile)).toBe(false);
+    },
+  );
+
+  test("runs a linked alcove.yaml whose credential names an ordinary file", async () => {
+    const argvFile = path.join(scratchDir("sftp-argv"), "argv.json");
+    const dataRoot = scratchDir("sftp-folder");
+    const { manager } = openedThroughLink(
+      failingRunEnv(argvFile),
+      operatorConfiguration(),
+      dataRoot,
+    );
+    const id = await manager.createJob(openedRun);
+    await exited(manager, id);
+    expect(argvOf(argvFile)[2]).toBe("exchange");
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+  });
 
   test("is refused over a file signing with another identity than the console's", async () => {
     const { manager, dataRoot } = opened(

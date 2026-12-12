@@ -106,6 +106,7 @@ import type {
   OpenedChannel,
 } from "@jobContract/disclosedConfiguration";
 import type { ExchangeSpec, FileSyncOptions } from "@alcove/core";
+import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 import type { MountedKeyFileFault } from "./mountedKeyFile";
 
@@ -1153,9 +1154,11 @@ export function inPlaceSigningIdentityFile(
 /**
  * The mounted configuration a run here runs in place over `channel`, read as
  * it is now: the bytes of the document, and the `signing.identity_file` it
- * names where it signs in `certificate` mode, as the file spells it, and
- * whether it names a `key_store`. Undefined for any other mount -- no file,
- * one the console cannot open, or another channel.
+ * names where it signs in `certificate` mode, as the file spells it,
+ * whether it names a `key_store`, and the credential fields its sftp server
+ * states, from the bytes the CLI child reads, a link followed. Undefined for
+ * any other mount -- no file, one the console cannot open, or another
+ * channel.
  */
 export function mountedInPlaceConfiguration(
   dataRoot: string,
@@ -1165,6 +1168,7 @@ export function mountedInPlaceConfiguration(
       source: string;
       certificateIdentityFile?: string;
       namesKeyStore: boolean;
+      serverCredentials: Partial<Record<CredentialFileField, string>>;
     }
   | undefined {
   let source: string | null;
@@ -1180,9 +1184,30 @@ export function mountedInPlaceConfiguration(
   if (document.connection.channel !== channel) return undefined;
   const { signing } = document;
   const namesKeyStore = document.keyStore !== undefined;
+  const serverCredentials = documentServerCredentials(document);
   return signing?.mode === "certificate" && signing.identityFile !== undefined
-    ? { source, certificateIdentityFile: signing.identityFile, namesKeyStore }
-    : { source, namesKeyStore };
+    ? {
+        source,
+        certificateIdentityFile: signing.identityFile,
+        namesKeyStore,
+        serverCredentials,
+      }
+    : { source, namesKeyStore, serverCredentials };
+}
+
+/** The credential fields an sftp document's server block states; empty for
+ * any other channel. */
+function documentServerCredentials(
+  document: ExchangeSpec,
+): Partial<Record<CredentialFileField, string>> {
+  const { connection } = document;
+  const credentials: Partial<Record<CredentialFileField, string>> = {};
+  if (connection.channel !== "sftp") return credentials;
+  for (const field of CREDENTIAL_FILE_FIELDS) {
+    const value = connection.server[field];
+    if (value !== undefined) credentials[field] = value;
+  }
+  return credentials;
 }
 
 /**

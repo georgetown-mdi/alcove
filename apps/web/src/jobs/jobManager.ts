@@ -1359,6 +1359,8 @@ export class JobManager {
     let inPlace: OpenedMountedConfiguration | undefined;
     let inPlaceIdentityFile: string | undefined;
     let inPlaceNamesKeyStore = false;
+    let inPlaceServerCredentials: Partial<Record<CredentialFileField, string>> =
+      {};
     // A run of an opened webrtc or sftp configuration runs the working
     // folder's own files in place, over the server the file names, so it
     // reads neither the console's server or connection nor a pair of the
@@ -1377,6 +1379,7 @@ export class JobManager {
       inPlace = { source: mounted.source, document: undefined };
       inPlaceIdentityFile = mounted.certificateIdentityFile;
       inPlaceNamesKeyStore = mounted.namesKeyStore;
+      inPlaceServerCredentials = mounted.serverCredentials;
     } else if (isAcceptanceIntent(intent)) {
       // `alcove accept` writes the acceptance's pair, whose webrtc server is
       // held against the console's once it is written; a retry runs over the
@@ -1418,7 +1421,13 @@ export class JobManager {
       intent.channel === "sftp" &&
       (pairToRunOver !== undefined || inPlace !== undefined)
     ) {
-      runCredentials = workingFolderServerCredentials(this.dataRoot);
+      // A run in place checks the credentials of the bytes it was admitted
+      // on, read through a link as the CLI child reads them; a minted pair's
+      // are read without one, as its match was.
+      runCredentials =
+        inPlace !== undefined
+          ? inPlaceServerCredentials
+          : workingFolderServerCredentials(this.dataRoot);
       credentialPasted = this.namesPastedCredential(
         runCredentials,
         referenceBase,
