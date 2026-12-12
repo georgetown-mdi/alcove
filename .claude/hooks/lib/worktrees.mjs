@@ -58,6 +58,15 @@ export function worktreeRecords(directory) {
 }
 
 /**
+ * The main worktree of the repository `directory` belongs to, which git lists
+ * first from any of its worktrees; the directory itself when git gives no
+ * answer.
+ */
+export function primaryCheckout(directory) {
+  return worktreeRecords(directory)?.[0]?.path ?? directory;
+}
+
+/**
  * Whether `path` holds the prefix a child of `directory` holds. That prefix
  * is just "/" at the filesystem root, where appending a separator would build a
  * "//" that nothing starts with and `rm -rf /` would then contain no worktree at

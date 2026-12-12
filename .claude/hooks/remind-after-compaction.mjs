@@ -51,7 +51,7 @@ import {
   markerPath,
   recordedReadAgeMs,
 } from "./lib/rulesetRead.mjs";
-import { worktreeRecords } from "./lib/worktrees.mjs";
+import { primaryCheckout } from "./lib/worktrees.mjs";
 
 /** The last date, YYYY-MM-DD, this hook stands before it is renewed or deleted. */
 export const EXPIRES_ON = "2027-05-31";
@@ -68,12 +68,6 @@ const CLOSED_PREFIX = "Closed out";
 // the density measured on continuation briefs against the tool's page banners
 // on 2026-12-08 (2.24-2.43). Re-measure on a harness bump.
 const READ_PAGE_BYTES = 57_500;
-
-// The main worktree, which git lists first from any of a repository's
-// worktrees; the directory itself when git gives no answer.
-function primaryCheckout(directory) {
-  return worktreeRecords(directory)?.[0]?.path ?? directory;
-}
 
 function startsClosed(path) {
   const buffer = Buffer.alloc(CLOSED_PREFIX.length);
