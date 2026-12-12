@@ -1399,10 +1399,30 @@ names the exchange's own SFTP server, folder, and relay.
 The inviter creates the invitation from its saved exchange, which replaces that
 exchange's secret, and over WebRTC its coordination server, in place.
 
-Over WebRTC, the acceptor accepts the fresh invitation, and saving it adds a
-**new** recurring exchange: nothing links it to the old one. The acceptor then
-removes the superseded exchange, whose runs would fail closed; nothing removes
-it for them.
+Over WebRTC, the acceptor opens the fresh invitation in the browser that holds
+the saved exchange.
+The invitation names no saved exchange, so the accept page finds one by its
+terms: a saved exchange of the acceptor's whose terms match the invitation's,
+as a run checks them.
+
+- Where one matches, the page names it and offers **Use it for this
+  exchange**. Where several match, it lists them by label and last run, and
+  you choose one.
+- Using it takes the invitation's secret and expiry, and the coordination
+  server and relay it names, as accepting it would, and the page says so where
+  those differ from the exchange's. The exchange keeps its label, schedule,
+  maximum secret age, terms, allowed relays, and own relays.
+- **Accept it as a new exchange** goes on to the usual accept steps, as does an
+  invitation whose terms match no saved exchange.
+- The page leaves out a saved exchange that already uses the invitation's
+  secret, or used it before, as after a reload of the page it was saved from.
+  Using such an invitation changes nothing.
+- An expired invitation, one used while the exchange is answering a possible
+  compromise, and a change of the partner's signed-receipt key are handled as
+  over SFTP below.
+- On an exchange enrolled at a relay registrar, using it registers the fresh
+  secret's relay key, as a fresh invitation from the inviter does ([When your
+  relay runs a registrar](#when-your-relay-runs-a-registrar)).
 
 Over SFTP, the acceptor pastes the fresh invitation under **Fresh invitation
 from your partner** on the saved exchange's page. Where its terms match the
@@ -1425,9 +1445,9 @@ holds, so the next run fails and the recovery is another re-invite. An expired
 invitation is refused, and so is one pasted while the exchange is answering a
 possible compromise. Resolve the possible compromise first.
 
-The exchange also takes the partner's signed-receipt key the invitation
-names. Where that key differs from the one the exchange holds for the
-partner, the page shows both and asks you to confirm the change: check with
+On either channel, the exchange also takes the partner's signed-receipt key
+the invitation names. Where that key differs from the one the exchange holds
+for the partner, the page shows both and asks you to confirm the change: check with
 your partner that they changed how they sign first. Nothing is saved until
 you confirm, and the new secret and key are then saved together. An
 invitation that names no key drops the one the exchange holds, so the next

@@ -83,8 +83,11 @@ import {
   noteUnfiledDisclosureRun,
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
+import {
+  savedExchangesForInvitation,
+  takePartnerReinvite,
+} from "@psi/managed/managedReinviteAcceptDriver";
 import { dateTimeLabel } from "@psi/formatting";
-import { takePartnerReinvite } from "@psi/managed/managedReinviteAcceptDriver";
 
 import {
   PARTNER_REINVITE_TERMS_CHANGED,
@@ -824,6 +827,7 @@ describe("the secret refusals are made inside the transaction, in their order", 
       readRecord,
       decode: decodeInvitation,
       persist: persistManagedExchangeAcceptedReinvite,
+      registerRelayKey: (_replaced, written) => Promise.resolve(written),
       now: () => Date.now(),
       refuseDemoSiteLinks: () => false,
     });
@@ -1002,5 +1006,129 @@ describe("the secret refusals are made inside the transaction, in their order", 
     await dropManagedExchangePreviousSecret(record.id, generateSharedSecret());
 
     expect(storedRecord(record.id)).toEqual(before);
+  });
+});
+
+describe("a webrtc acceptor's saved exchange taking an opened invitation", () => {
+  const acceptedTerms = deriveAcceptedLinkageTerms(
+    linkageTerms,
+    "Riverbend Clinic",
+  );
+  const LOCATOR = {
+    channel: "webrtc",
+    host: "signaling.example.org",
+  } as const;
+
+  const webrtcInvitation = (sharedSecret: string) => ({
+    version: "1" as const,
+    linkageTerms,
+    sharedSecret,
+    expires: new Date(Date.now() + 3_600_000).toISOString(),
+    connectionEndpoint: LOCATOR,
+  });
+
+  const take = (
+    id: string,
+    encoded: string,
+    registerRelayKey: (
+      replaced: RunnableManagedExchangeRecord,
+      written: RunnableManagedExchangeRecord,
+    ) => Promise<RunnableManagedExchangeRecord> = (_replaced, written) =>
+      Promise.resolve(written),
+  ) =>
+    takePartnerReinvite(id, encoded, undefined, {
+      withLock: <T>(_id: string, step: () => Promise<T>) => step(),
+      readRecord: getManagedExchange,
+      decode: decodeInvitation,
+      persist: persistManagedExchangeAcceptedReinvite,
+      registerRelayKey,
+      now: () => Date.now(),
+      refuseDemoSiteLinks: () => false,
+    });
+
+  test("is not offered the invitation it was saved from, and offered a fresh one once, which a replay then leaves unwritten", async () => {
+    const saved = webrtcInvitation(generateSharedSecret());
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(
+        buildManagedDeposit(
+          {
+            documentParts: { side: "acceptor", linkageTerms: acceptedTerms },
+            connection: LOCATOR,
+            allowedRelays: undefined,
+            rotatedSecret: generateSharedSecret(),
+            retiredInvitationSecret: await invitationHistoryEntry(saved),
+            choices: { label: "Riverbend quarterly" },
+          },
+          Date.now(),
+        ),
+      ),
+    );
+
+    expect(await savedExchangesForInvitation(saved)).toEqual([]);
+    const before = storedRecord(record.id);
+    expect(await take(record.id, await encodeInvitation(saved))).toEqual({
+      kind: "used-before",
+    });
+    expect(storedRecord(record.id)).toEqual(before);
+
+    const fresh = webrtcInvitation(generateSharedSecret());
+    expect(await savedExchangesForInvitation(fresh)).toEqual([
+      { id: record.id, label: "Riverbend quarterly" },
+    ]);
+    const encoded = await encodeInvitation(fresh);
+    expect((await take(record.id, encoded)).kind).toBe("taken");
+    const holding = storedRecord(record.id);
+    expect(holding).toMatchObject({
+      sharedSecret: fresh.sharedSecret,
+      label: "Riverbend quarterly",
+    });
+
+    expect(await savedExchangesForInvitation(fresh)).toEqual([]);
+    expect(await take(record.id, encoded)).toEqual({ kind: "in-use" });
+    expect(storedRecord(record.id)).toEqual(holding);
+  });
+
+  test("on an exchange enrolled at a registrar, stores the registration as pending for the re-invite and registers the fresh key signed with the replaced secret", async () => {
+    const registrar: RelayRegistrar = {
+      url: "https://registrar.example.org",
+      exchangeId: "riverbend",
+    };
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(
+        newExchange({
+          side: "acceptor",
+          exchangeFile: composeManagedExchangeFile({
+            connection: LOCATOR,
+            linkageTerms: acceptedTerms,
+          }),
+          relayRegistrar: registrar,
+        }),
+      ),
+    );
+    const fresh = generateSharedSecret();
+    const register = vi.fn(
+      (
+        _replaced: RunnableManagedExchangeRecord,
+        written: RunnableManagedExchangeRecord,
+      ) => Promise.resolve(written),
+    );
+
+    const result = await take(
+      record.id,
+      await encodeInvitation(webrtcInvitation(fresh)),
+      register,
+    );
+
+    expect(result.kind).toBe("taken");
+    expect(storedRecord(record.id)).toMatchObject({
+      sharedSecret: fresh,
+      relayRegistrar: registrar,
+      relayRegistrationPendingReason: "reinvite",
+    });
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(register).toHaveBeenCalledWith(
+      expect.objectContaining({ sharedSecret: record.sharedSecret }),
+      expect.objectContaining({ sharedSecret: fresh }),
+    );
   });
 });

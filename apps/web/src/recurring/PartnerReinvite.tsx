@@ -161,7 +161,7 @@ export function PartnerReinvite({
 }
 
 /** The confirmation of a signing change the invitation names, or nothing. */
-function SigningChangeAlert({
+export function SigningChangeAlert({
   pending,
   busy,
   confirmBlocked,
@@ -206,7 +206,7 @@ function SigningChangeAlert({
 }
 
 /** The alert for the last take, or nothing before one. */
-function NoticeAlert({
+export function NoticeAlert({
   notice,
   onAcceptAsNew,
 }: {

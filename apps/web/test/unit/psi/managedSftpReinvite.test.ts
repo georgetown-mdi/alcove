@@ -792,6 +792,12 @@ describe("the driver taking a pasted invitation", () => {
       readRecord: () => Promise.resolve(stored),
       decode: decodeInvitation,
       persist: vi.fn(() => Promise.resolve(stored)),
+      registerRelayKey: vi.fn(
+        (
+          _replaced: RunnableManagedExchangeRecord,
+          written: RunnableManagedExchangeRecord,
+        ) => Promise.resolve(written),
+      ),
       now: () => NOW,
       refuseDemoSiteLinks: () => false,
     };

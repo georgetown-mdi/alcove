@@ -1,7 +1,8 @@
 /**
  * The copy of the section where an acceptor-side exchange that runs over SFTP
- * takes its partner's fresh invitation ({@link ./PartnerReinvite.tsx}): what
- * each outcome of the take states. No rendering and no I/O.
+ * takes its partner's fresh invitation ({@link ./PartnerReinvite.tsx}), which
+ * the accept page's offer to take a webrtc invitation into a saved exchange
+ * also states: what each outcome of the take states. No rendering and no I/O.
  */
 
 import {
@@ -24,6 +25,7 @@ import type {
   PartnerPinOutcome,
   PartnerReinviteKeptSetting,
   PartnerReinviteNewExchangeReason,
+  PartnerReinviteTakenSetting,
   PartnerSigningChange,
   PartnerSigningChangeToConfirm,
 } from "@psi/managed/managedReinviteAccept";
@@ -151,21 +153,36 @@ const KEPT_SETTING_NOUN: Readonly<Record<PartnerReinviteKeptSetting, string>> =
     relay: "SFTP relay",
   };
 
+/** The label of each webrtc setting the exchange takes from the invitation
+ * where it names another. */
+const TAKEN_SETTING_NOUN: Readonly<
+  Record<PartnerReinviteTakenSetting, string>
+> = {
+  server: "coordination server",
+  relay: "relay",
+};
+
 /**
  * What a taken invitation states: the exchange took the new secret, by when
  * to run it, which is the stored record's `expires` after the take (the
  * earlier of the invitation's and the max-age bound), where the invitation
- * named settings other than this exchange's, that this exchange kept its
- * own, and what the take did to a partner signing pin it held.
+ * named SFTP settings other than this exchange's, that this exchange kept its
+ * own, where it named another coordination server or relay, that this
+ * exchange uses the invitation's, and what the take did to a partner signing
+ * pin it held.
  */
 export function partnerReinviteTakenMessage({
   record,
   keptSettings,
+  takenSettings = [],
   partnerPin,
 }: Pick<
   Extract<PartnerReinviteResult, { kind: "taken" }>,
   "record" | "keptSettings" | "partnerPin"
->): string {
+> &
+  Partial<
+    Pick<Extract<PartnerReinviteResult, { kind: "taken" }>, "takenSettings">
+  >): string {
   const runBy =
     record.expires === undefined
       ? "Run it with your partner once by hand."
@@ -181,8 +198,16 @@ export function partnerReinviteTakenMessage({
     nouns.length === 0
       ? ""
       : ` The invitation names a different ${listed}; this exchange keeps its own.`;
+  const takenNouns = takenSettings.map(
+    (setting) => TAKEN_SETTING_NOUN[setting],
+  );
+  const taken =
+    takenNouns.length === 0
+      ? ""
+      : ` The invitation names a different ${takenNouns.join(" and ")}; ` +
+        `this exchange now uses ${takenNouns.length === 1 ? "it" : "them"}.`;
   const pin = partnerPin === undefined ? "" : PARTNER_PIN_SENTENCE[partnerPin];
-  return `This exchange now uses the secret from your partner's invitation. ${runBy}${kept}${pin}`;
+  return `This exchange now uses the secret from your partner's invitation. ${runBy}${kept}${taken}${pin}`;
 }
 
 /** What an expired invitation states. */

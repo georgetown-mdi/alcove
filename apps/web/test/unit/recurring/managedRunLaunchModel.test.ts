@@ -1694,14 +1694,14 @@ describe("managedReinviteRecoveryCopy", () => {
   const prose = (side: ManagedExchangeRecord["side"]) =>
     managedReinviteRecoveryCopy(record({ side })).body.join(" ");
 
-  test("the acceptor is told the accept saves a second exchange and to remove this one", () => {
+  test("the acceptor is told the opened invitation is offered to this exchange, with nothing to remove", () => {
     const copy = managedReinviteRecoveryCopy(record({ side: "acceptor" }));
     expect(copy.lead).toMatch(/ask your partner/i);
-    // The second record, the remove instruction, and the affordance that performs it
-    // -- the operator acts from this copy without a separate lookup.
-    expect(copy.body.join(" ")).toMatch(/second/i);
-    expect(copy.body.join(" ")).toMatch(/remove this one/i);
-    expect(copy.body.join(" ")).toMatch(/Remove button/);
+    expect(copy.body.join(" ")).toContain(
+      "open its link in this browser. Where its terms match this " +
+        "exchange's, the page offers to use it for this exchange",
+    );
+    expect(copy.body.join(" ")).not.toMatch(/second|remove/i);
   });
 
   test("the inviter is told the fresh invitation names this exchange's coordination server", () => {

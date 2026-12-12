@@ -1,12 +1,12 @@
 /**
- * Reading a fresh invitation the partner sent against the acceptor-side SFTP
+ * Reading a fresh invitation the partner sent against the acceptor-side
  * record it is meant for (docs/MANAGED_EXCHANGE.md, "Recovery: fast
  * re-invite"). The record takes the invitation's setup secret, and its
- * `expires`, only where the invitation is for this exchange: an sftp
- * endpoint, an inviter that does not keep the exchange files, terms the
- * record's runs would accept without a terms change. An invitation whose
- * inviter keeps the files is refused, since the accept page refuses it too;
- * any other invitation is a new exchange, accepted on the accept page.
+ * `expires`, only where the invitation is for this exchange: an endpoint on
+ * the record's channel, an inviter that does not keep the exchange files,
+ * terms the record's runs would accept without a terms change. An invitation
+ * whose inviter keeps the files is refused, since the accept page refuses it
+ * too; any other invitation is a new exchange, accepted on the accept page.
  *
  * Its signing fingerprint becomes the record's partner signing pin where the
  * record holds none ({@link heldPartnerFingerprint}). One other than the
@@ -14,10 +14,13 @@
  * that change; until then the reading asks for the confirmation and nothing
  * is written. An invitation stating no fingerprint drops the pin, as an
  * inviter's re-invite does, so the next run adopts the certificate the
- * partner presents and says if it differs. Nothing else of the invitation
- * reaches the record: the record's own connection, host-key pin, SFTP relay,
- * client key and schedule are kept, and where the invitation names another
- * server, directory or relay the reading says so for the page to show.
+ * partner presents and says if it differs. On sftp nothing else of the
+ * invitation reaches the record: the record's own connection, host-key pin,
+ * SFTP relay, client key and schedule are kept, and where the invitation
+ * names another server, directory or relay the reading says so for the page
+ * to show. On webrtc the record also takes the invitation's coordination
+ * server and relay, as an accept of it stores them, and the reading says
+ * which of the two differ from the record's.
  *
  * Pure: the decode, the lock, the check that the invitation's secret is not
  * one the record holds or retired, and the store write are the driver's
@@ -33,7 +36,11 @@ import {
 } from "./managedExchangeRecord";
 import { freshSetupSecretRotation } from "./managedReinvite";
 
-import type { InvitationToken, SFTPEndpoint } from "@alcove/core";
+import type {
+  InvitationToken,
+  SFTPEndpoint,
+  WebRTCEndpoint,
+} from "@alcove/core";
 import type {
   ManagedExchangeAcceptedReinviteRotation,
   RunnableManagedExchangeRecord,
@@ -71,6 +78,11 @@ export type PartnerPinOutcome = "replaced" | "dropped" | "compared";
  * which the record keeps. */
 export type PartnerReinviteKeptSetting = "server" | "folder" | "relay";
 
+/** A webrtc connection setting the invitation names differently from the
+ * record, which the record takes from the invitation: its coordination
+ * server, or the relay it names. */
+export type PartnerReinviteTakenSetting = "server" | "relay";
+
 /** What a fresh invitation from the partner comes to on an acceptor-side SFTP
  * record. */
 export type PartnerReinviteReading =
@@ -87,11 +99,45 @@ export type PartnerReinviteReading =
       /** The settings the invitation names differently, which the record
        * keeps. */
       keptSettings: ReadonlyArray<PartnerReinviteKeptSetting>;
+      /** The settings the invitation names differently, which the record
+       * takes from it. */
+      takenSettings: ReadonlyArray<PartnerReinviteTakenSetting>;
     }
   | ({ kind: "signing-change" } & PartnerSigningChangeToConfirm)
   | { kind: "new-exchange"; reason: PartnerReinviteNewExchangeReason }
   | { kind: "retained-files" }
   | { kind: "expired" };
+
+/** The parts of `record`'s document an invitation is checked against. */
+function checkedTermsOf(
+  record: RunnableManagedExchangeRecord,
+): ManagedReinviteCheckedTerms {
+  const { linkageTerms, expectedPartnerDeduplicate } = record.exchangeFile;
+  return {
+    linkageTerms,
+    ...(expectedPartnerDeduplicate !== undefined
+      ? { expectedPartnerDeduplicate }
+      : {}),
+  };
+}
+
+/**
+ * Whether `token` is for `record` as {@link readPartnerReinvite} reads it
+ * before its expiry, retained files and signing fingerprint: its endpoint is
+ * on the record's channel and the record's runs would take its terms without
+ * a terms change. The accept page finds the saved exchanges it offers an
+ * opened invitation to by this.
+ */
+export function partnerReinviteMatchesRecord(
+  record: RunnableManagedExchangeRecord,
+  token: Pick<InvitationToken, "connectionEndpoint" | "linkageTerms">,
+): boolean {
+  return (
+    token.connectionEndpoint?.channel ===
+      record.exchangeFile.connection.channel &&
+    termsMatchRecord(checkedTermsOf(record), token.linkageTerms)
+  );
+}
 
 /**
  * Whether the record's runs would take `inviterTerms` without a terms change:
@@ -142,6 +188,30 @@ function keptSettingsAgainst(
   return kept;
 }
 
+/** The webrtc settings `endpoint` names differently from the record's
+ * connection, which the take replaces, in the order the page lists them. */
+function takenSettingsAgainst(
+  record: RunnableManagedExchangeRecord,
+  endpoint: WebRTCEndpoint,
+): Array<PartnerReinviteTakenSetting> {
+  const { connection } = record.exchangeFile;
+  if (connection.channel !== "webrtc") return [];
+  const { server } = connection;
+  const taken: Array<PartnerReinviteTakenSetting> = [];
+  if (
+    endpoint.host !== server.host ||
+    endpoint.port !== server.port ||
+    endpoint.path !== server.path
+  )
+    taken.push("server");
+  if (
+    JSON.stringify(endpoint.relay) !==
+    JSON.stringify(connection.invitationRelay)
+  )
+    taken.push("relay");
+  return taken;
+}
+
 /**
  * The pin fields of the rotation taking an invitation that states `stated`
  * into `record`, or the change to confirm where `stated` differs from the
@@ -186,13 +256,13 @@ function partnerPinRotation(
 }
 
 /**
- * Read `token` against `record`, an acceptor-side record that runs over SFTP
- * here (`takesPartnerReinvite`, ./managedExchangeRecord.ts), at `now`: expired,
- * a new exchange, refused for the files its inviter keeps, a change of the
- * partner's signing fingerprint to confirm, or taken, with the rotation the
- * record writes. `confirmedSigningChange` is the change the operator
- * confirmed; only that exact change is taken. An expired invitation is
- * refused before anything else is read.
+ * Read `token` against `record`, an acceptor-side record that runs here
+ * (`takesPartnerInvitationInPlace`, ./managedExchangeRecord.ts), at `now`:
+ * expired, a new exchange, refused for the files its inviter keeps, a change
+ * of the partner's signing fingerprint to confirm, or taken, with the
+ * rotation the record writes. `confirmedSigningChange` is the change the
+ * operator confirmed; only that exact change is taken. An expired invitation
+ * is refused before anything else is read.
  *
  * @throws {RangeError} if the record's max-age policy stamps an expiry
  *   outside the representable range.
@@ -206,16 +276,14 @@ export function readPartnerReinvite(
   if (isInvitationExpired(token.expires, new Date(now)))
     return { kind: "expired" };
   const endpoint = token.connectionEndpoint;
-  if (endpoint?.channel !== "sftp")
+  if (
+    endpoint === undefined ||
+    endpoint.channel !== record.exchangeFile.connection.channel ||
+    endpoint.channel === "filedrop"
+  )
     return { kind: "new-exchange", reason: "channel" };
   if (token.inviterRetainsFiles === true) return { kind: "retained-files" };
-  const { linkageTerms, expectedPartnerDeduplicate } = record.exchangeFile;
-  const checkedTerms: ManagedReinviteCheckedTerms = {
-    linkageTerms,
-    ...(expectedPartnerDeduplicate !== undefined
-      ? { expectedPartnerDeduplicate }
-      : {}),
-  };
+  const checkedTerms = checkedTermsOf(record);
   if (!termsMatchRecord(checkedTerms, token.linkageTerms))
     return { kind: "new-exchange", reason: "terms" };
   const pin = partnerPinRotation(
@@ -234,9 +302,15 @@ export function readPartnerReinvite(
         now,
       ),
       ...pin.fields,
+      ...(endpoint.channel === "webrtc" ? { webrtcEndpoint: endpoint } : {}),
     },
     ...(pin.outcome !== undefined ? { partnerPin: pin.outcome } : {}),
     checkedTerms,
-    keptSettings: keptSettingsAgainst(record, endpoint),
+    keptSettings:
+      endpoint.channel === "sftp" ? keptSettingsAgainst(record, endpoint) : [],
+    takenSettings:
+      endpoint.channel === "webrtc"
+        ? takenSettingsAgainst(record, endpoint)
+        : [],
   };
 }

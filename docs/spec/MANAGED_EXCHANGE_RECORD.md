@@ -691,6 +691,22 @@ It differs from the web take in these ways:
 - The confirmation also names the configuration records every command-line acceptance of a kept configuration refreshes, `expected_partner_deduplicate` and `connection.invitation_relay`, and the take writes them.
 - The configuration and the key are two files. The records are written first and the key last, once a read of the key finds the secret the acceptance read; where the key write fails, the configuration is written back as it was read. A key file's read is not a lock, so a run that replaces the key between that read and the write is overwritten; a Vault secret's write is a check-and-set against the version the acceptance read.
 
+#### A webrtc record taking its partner's invitation
+
+An acceptor-side record on a webrtc connection that holds a secret (`takesPartnerInvitationInPlace`) takes a fresh invitation from its partner in place.
+It goes through the driver, the reading, the refusals, the pin handling and the write of [the partner's take](#a-record-that-runs-over-sftp), with these differences.
+
+- **Where it is offered.** The invitation is not pasted on the record's page.
+  Once the accept page has decoded a webrtc invitation, on a build other than the console, it reads the stored records and offers the invitation to each one that `savedExchangesForInvitation` (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`) returns.
+  That is a record that takes an invitation in place, whose connection is on the invitation's channel and whose terms `compareTerms` finds no difference in, as the take reads them (`partnerReinviteMatchesRecord`), and whose current secret and `rotationHistory` do not hold the invitation's secret.
+  An entry that does not parse is skipped, and a store that cannot be read offers nothing.
+- **How a record is found.** The invitation states no record id, so the match is on terms alone. Where several records match, the operator chooses one; the operator may also accept the invitation as a new exchange.
+  The take reads the chosen record again under the run+rotate lock, taken with `ifAvailable`, and the in-use and used-before refusals are made there, whatever the offer read.
+- **The connection.** The rotation states the invitation's endpoint as `webrtcEndpoint`. `applyManagedExchangeAcceptedReinvite` requires one on a webrtc record and refuses one on an sftp record.
+  The write replaces the connection's `server` and `invitationRelay` with the ones `connectionFromLocator` expands from that endpoint, and drops `invitationRelay` where the endpoint names no relay, as the deposit after an accept of the invitation stores them.
+  The rest of the connection, `allowedRelays` included, and `ownRelay`, `defaultRelayOn`, the label, the schedule and `tokenMaxAgeDays` are kept. The page names the coordination server or relay that changed.
+- **The relay registration.** On a record naming a `relayRegistrar`, the write stores the [pending relay registration](#the-pending-relay-registration) with the reason `"reinvite"`. Under the same lock, the driver then registers the fresh secret's relay key, signed with the replaced secret's (`registerReinvitedManagedRelayKey`). The take stands whatever the registrar answers.
+
 #### Role: a local `side` field, not the document
 
 The record's local `side` field (`"inviter"` \| `"acceptor"`) dispatches a
@@ -710,8 +726,9 @@ browser record runs is knowable only from `side`.
 
 On the webrtc re-run path the document's `server` locator is what both
 sides' later runs reach. Each record saved the `host`, `port` and `path` of
-the invitation: the acceptor's from the invitation it accepted, the
-inviter's from the invitation it created or last re-invited with. Every
+the invitation: the acceptor's from the invitation it accepted or last took
+in place, the inviter's from the invitation it created or last re-invited
+with. Every
 re-run reaches that address and no other -- not the page's location, not its
 own deployment's setting -- so two parties on different deployments keep
 reaching each other. The operator changes
@@ -1497,6 +1514,7 @@ not confirmed. The code: `apps/web/src/psi/managed/managedRelayRegistration.ts`.
   its own copy of the record it read in that transaction
   (`registerReinvitedManagedRelayKey`). A confirmed registration removes both
   fields; any other answer leaves them.
+  An acceptor's take of its partner's invitation on such a record does the same ([A webrtc record taking its partner's invitation](#a-webrtc-record-taking-its-partners-invitation)).
 - **What it holds.** An instant, and the reason beside it. The pre-rotation
   secret a registration is signed with is the run's own copy of the record
   read inside the run+rotate lock, or the re-invite's copy of the record it

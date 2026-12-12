@@ -72,6 +72,7 @@ import type {
   RotationHistoryEntry,
   SFTPConnectionConfig,
   TermsUpdate,
+  WebRTCEndpoint,
   WebRTCExchangeLocator,
 } from "@alcove/core";
 import type { OwnRelay, OwnRelayRead } from "../transport/ownRelaySetting";
@@ -1859,6 +1860,11 @@ export interface ManagedExchangeAcceptedReinviteRotation extends ManagedExchange
    * the write replaces with {@link partnerSigningFingerprint}, or drops where
    * that is absent. Absent, the write replaces no fingerprint. */
   replacesPartnerSigningFingerprint?: string;
+  /** The invitation's webrtc endpoint, whose coordination server and relay
+   * replace the connection's `server` and `invitationRelay` as an accept of
+   * the invitation stores them: present on a webrtc exchange, absent on an
+   * sftp one. */
+  webrtcEndpoint?: WebRTCEndpoint;
 }
 
 /** A run's rotation: the {@link ManagedExchangeRotation} fields plus what the
@@ -2457,26 +2463,76 @@ export function storesPartnerPin(signing: ExchangeSpec["signing"]): boolean {
 /**
  * Whether `record` can take a fresh invitation from its partner in place
  * ({@link applyManagedExchangeAcceptedReinvite}): an acceptor-side record
- * that runs over SFTP here. The inviter side re-invites instead, and an
- * acceptor over webrtc saves the accepted invitation as a new exchange.
+ * that runs here, over SFTP or webrtc. The inviter side re-invites instead.
  */
-export function takesPartnerReinvite(
+export function takesPartnerInvitationInPlace(
   record: ManagedExchangeRecord,
 ): record is RunnableManagedExchangeRecord {
   return (
     record.side === "acceptor" &&
     runnableManagedExchange(record) &&
+    (managedSftpRunTarget(record) !== undefined ||
+      record.exchangeFile.connection.channel === MANAGED_RUN_CHANNEL)
+  );
+}
+
+/**
+ * Whether `record` takes its partner's fresh invitation pasted on its page:
+ * one that takes it in place ({@link takesPartnerInvitationInPlace}) and runs
+ * over SFTP here. A webrtc one is offered the invitation when it is opened
+ * on the accept page instead.
+ */
+export function takesPartnerReinvite(
+  record: ManagedExchangeRecord,
+): record is RunnableManagedExchangeRecord {
+  return (
+    takesPartnerInvitationInPlace(record) &&
     managedSftpRunTarget(record) !== undefined
   );
 }
 
 /**
+ * The connection `record` holds after taking an invitation with `endpoint`:
+ * on webrtc, the connection with the endpoint's coordination server and
+ * relay as {@link connectionFromLocator} expands them, and the rest kept; on
+ * sftp, the connection as stored.
+ *
+ * @throws {Error} if `endpoint` is given on sftp or missing on webrtc.
+ */
+function connectionAfterTake(
+  connection: ConnectionConfig,
+  endpoint: WebRTCEndpoint | undefined,
+): ConnectionConfig {
+  if (connection.channel === MANAGED_SFTP_CHANNEL && endpoint === undefined)
+    return connection;
+  if (connection.channel !== MANAGED_RUN_CHANNEL || endpoint === undefined)
+    throw new Error(
+      "taking an invitation names its webrtc endpoint on a webrtc exchange " +
+        `and none on an sftp one; stored connection channel is ${connection.channel}`,
+    );
+  const expanded = connectionFromLocator(endpoint);
+  if (expanded.channel !== MANAGED_RUN_CHANNEL)
+    throw new InternalConsistencyError(
+      "a webrtc endpoint expanded to another channel",
+    );
+  const { invitationRelay: _replaced, ...rest } = connection;
+  return {
+    ...rest,
+    server: expanded.server,
+    ...(expanded.invitationRelay !== undefined
+      ? { invitationRelay: expanded.invitationRelay }
+      : {}),
+  };
+}
+
+/**
  * Apply the setup secret of a fresh invitation the partner sent to the
- * acceptor-side SFTP record it was checked against
+ * acceptor-side record it was checked against
  * (`readPartnerReinvite`, ./managedReinviteAccept.ts): the secret and its
  * `expires` change, and every field a re-invite rotation resets is reset as
  * {@link applyManagedExchangeReinviteRotation} resets it, in the one record
- * the write stores.
+ * the write stores. On webrtc the connection also takes the invitation's
+ * coordination server and relay ({@link connectionAfterTake}).
  *
  * The partner signing pin: a rotation that replaces nothing stores its
  * `partnerSigningFingerprint` where the document signs in certificate mode
@@ -2486,28 +2542,34 @@ export function takesPartnerReinvite(
  * ({@link heldPartnerFingerprint}), stores its `partnerSigningFingerprint` in
  * the pin's place, or, with none, drops the pin and keeps it as
  * `partnerFingerprintBeforeReinvite`, as an inviter's re-invite does. Storing
- * a pin removes that field. The rest of the document, including its
- * connection and host-key pin, the relay, the label and the schedule are kept
- * as stored; nothing else of the invitation reaches the record. The input
- * record is not mutated.
+ * a pin removes that field. The rest of the document, including an sftp
+ * connection and its host-key pin, a webrtc connection's allowed relays and
+ * the record's own relays, the SFTP relay, the label, the schedule and the
+ * max-age policy are kept as stored; nothing else of the invitation reaches
+ * the record. The input record is not mutated.
  *
  * @throws {Error} if the record does not take a partner's re-invite
- *   ({@link takesPartnerReinvite}), the rotation states a partner signing
- *   fingerprint other than the one the record holds without naming that one
- *   as replaced, or names as replaced a fingerprint the record does not hold.
- * @throws {ZodError} if the result is invalid (a malformed secret or
- *   fingerprint).
+ *   ({@link takesPartnerInvitationInPlace}), the rotation names a webrtc
+ *   endpoint on sftp or none on webrtc, states a partner signing fingerprint
+ *   other than the one the record holds without naming that one as replaced,
+ *   or names as replaced a fingerprint the record does not hold.
+ * @throws {ZodError} if the result is invalid (a malformed secret,
+ *   fingerprint or endpoint).
  */
 export function applyManagedExchangeAcceptedReinvite(
   record: RunnableManagedExchangeRecord,
   rotation: ManagedExchangeAcceptedReinviteRotation,
   retired: RetiredSecret,
 ): RunnableManagedExchangeRecord {
-  if (!takesPartnerReinvite(record))
+  if (!takesPartnerInvitationInPlace(record))
     throw new Error(
-      "only an acceptor-side exchange that runs over SFTP here takes its " +
-        "partner's fresh invitation in place",
+      "only an acceptor-side exchange that runs here takes its partner's " +
+        "fresh invitation in place",
     );
+  const connection = connectionAfterTake(
+    record.exchangeFile.connection,
+    rotation.webrtcEndpoint,
+  );
   const { signing } = record.exchangeFile;
   const stated = rotation.partnerSigningFingerprint;
   const replaced = rotation.replacesPartnerSigningFingerprint;
@@ -2527,11 +2589,14 @@ export function applyManagedExchangeAcceptedReinvite(
       "this exchange holds another partner signing fingerprint, which " +
         "taking an invitation replaces only once the change is confirmed",
     );
-  const next: ManagedExchangeRecord = { ...record };
+  const next: ManagedExchangeRecord = {
+    ...record,
+    exchangeFile: { ...record.exchangeFile, connection },
+  };
   if (stated === undefined) {
     if (replaced !== undefined) {
       next.exchangeFile = {
-        ...record.exchangeFile,
+        ...next.exchangeFile,
         ...signingWithoutPartnerPin(signing),
       };
       next.partnerFingerprintBeforeReinvite = replaced;
@@ -2539,7 +2604,7 @@ export function applyManagedExchangeAcceptedReinvite(
   } else if (stated !== signing?.partnerFingerprint) {
     if (signing !== undefined && storesPartnerPin(signing)) {
       next.exchangeFile = {
-        ...record.exchangeFile,
+        ...next.exchangeFile,
         signing: { ...signing, partnerFingerprint: stated },
       };
       delete next.partnerFingerprintBeforeReinvite;

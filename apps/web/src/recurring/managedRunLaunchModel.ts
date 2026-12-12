@@ -1556,17 +1556,15 @@ const INVITER_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
 };
 
 /** The acceptor's recovery: it cannot mint an inviter-namespace invitation from its
- * mirrored document, so it asks the partner for a fresh one -- and that accept saves
- * a second recurring exchange beside this one, which the operator deletes. */
+ * mirrored document, so it asks the partner for a fresh one, which the accept page
+ * offers to take into this exchange in place where its terms match. */
 const ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   lead: "Ask your partner to re-invite.",
   body: [
     "Ask your partner for a fresh invitation over your usual trusted " +
-      "channel, then open its link. It keeps your terms and uses the " +
-      "coordination server it names.",
-    "Saving the accepted invitation adds a second exchange. Once you have " +
-      "saved it, remove this one with the Remove button below: its runs " +
-      "fail.",
+      "channel, then open its link in this browser. Where its terms match " +
+      "this exchange's, the page offers to use it for this exchange, which " +
+      "takes its new secret and the coordination server it names.",
   ],
 };
 
@@ -1596,11 +1594,9 @@ const SFTP_ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
  * through {@link canReinviteFromRecord} -- never an ambient flag, so a surface
  * holding a record cannot show the other side's recovery.
  *
- * The webrtc acceptor's copy has a cleanup step the inviter's does not need: an
- * accept deposits a NEW managed record beside the superseded one, which still
- * offers a run that fails closed as the unexplained tier (see
- * docs/MANAGED_EXCHANGE.md, "Recovery: fast re-invite"). An sftp acceptor's
- * page takes the fresh invitation in place.
+ * A webrtc acceptor opens the fresh invitation, and the accept page offers to
+ * take it into this exchange; an sftp acceptor's page takes it pasted (see
+ * docs/MANAGED_EXCHANGE.md, "Recovery: fast re-invite").
  *
  * With `"if-runs-keep-failing"`, the lead names the re-invite for runs that
  * keep failing, for an alert that names the next run as the step.
