@@ -92,6 +92,13 @@ export const CHECKS = [
       "CLAUDE.md stays under the byte budget every agent session pays to load it, so a new rule relocates its own weight.",
   },
   {
+    script: "check:ruleset-budget",
+    group: INDEPENDENT,
+    expiresOn: "2027-03-31",
+    description:
+      "The orchestration ruleset stays under the byte budget the session pays to reread it after every compaction, so a new rule relocates its own weight.",
+  },
+  {
     script: "check:comment-narration",
     group: INDEPENDENT,
     expiresOn: "2027-06-30",

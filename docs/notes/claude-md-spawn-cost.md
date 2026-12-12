@@ -14,7 +14,7 @@ See [docs/notes/README.md](README.md)._
 
 CLAUDE.md is 20,817 bytes, about 5,204 tokens at the characters/4 estimator used
 throughout; "Agent conventions" is 15,228 of them, 73.2 percent, and
-[`scripts/check-claudemd-budget.mjs`](../../scripts/check-claudemd-budget.mjs)
+[`scripts/check-instruction-budgets.mjs`](../../scripts/check-instruction-budgets.mjs)
 caps the file at 21,487. Three measurements, each driven against the harness:
 
 - **What a spawn receives.** One agent of each type -- `general-purpose`,
