@@ -1,0 +1,1 @@
+- `scripts/relay-exchange-keys.test.mjs` pins the drop at an enrollment that adds a row. -> `scripts/relay-exchange-keys.test.mjs` pins the drop at an enrollment that adds a row, at one that repeats a held key, and at one refused for the cap on each client.
