@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 import type { Argv, Arguments } from "yargs";
 
 import {
@@ -72,7 +74,7 @@ import type {
   SFTPConnectionAwaitingAddress,
   WebRTCConnectionAwaitingAddress,
 } from "../config";
-import { expandTilde } from "../fileUtils";
+import { expandTilde, writeFileOwnerOnly } from "../fileUtils";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import {
@@ -1846,39 +1848,59 @@ export async function handler(argv: Arguments): Promise<void> {
         // write only the key file (refusing to clobber an existing one), after
         // the records below. The operator-authored config content is otherwise
         // left untouched.
-        const { keyPath } = provisionOfflineCommandFiles(
-          INVITE_PROVISIONING_COMMAND,
-          {
-            reuse: (keptConfigPath) => {
-              // Before the token print, so a failure never follows disclosure.
-              if (ready.statedPayloadSend !== undefined) {
-                if (ready.payloadSendReplaced === true)
-                  log.warn(
-                    replacedPayloadSendWarning(keptConfigPath, "invitation"),
+        let clearedPin: { fingerprint: string; fileBefore: string } | undefined;
+        let keyPath: string;
+        try {
+          ({ keyPath } = provisionOfflineCommandFiles(
+            INVITE_PROVISIONING_COMMAND,
+            {
+              reuse: (keptConfigPath) => {
+                // Before the token print, so a failure never follows disclosure.
+                if (ready.statedPayloadSend !== undefined) {
+                  if (ready.payloadSendReplaced === true)
+                    log.warn(
+                      replacedPayloadSendWarning(keptConfigPath, "invitation"),
+                    );
+                  persistStatedPayloadSend(
+                    keptConfigPath,
+                    ready.statedPayloadSend,
                   );
-                persistStatedPayloadSend(
-                  keptConfigPath,
-                  ready.statedPayloadSend,
-                );
-              }
-              // The server this invitation names is the one later runs of
-              // this config connect to.
-              if (ready.provisionedAddress !== undefined)
-                persistProvisionedServerAddress(
-                  keptConfigPath,
-                  ready.provisionedAddress,
-                );
-              if (ready.clearsPartnerPin === true) {
-                const cleared =
-                  clearPartnerFingerprintForInvite(keptConfigPath);
-                if (cleared !== undefined)
-                  log.warn(clearedPartnerPinNotice(cleared, keptConfigPath));
-              }
+                }
+                // The server this invitation names is the one later runs of
+                // this config connect to.
+                if (ready.provisionedAddress !== undefined)
+                  persistProvisionedServerAddress(
+                    keptConfigPath,
+                    ready.provisionedAddress,
+                  );
+                if (ready.clearsPartnerPin === true) {
+                  const fileBefore = fs.readFileSync(keptConfigPath, "utf8");
+                  const fingerprint =
+                    clearPartnerFingerprintForInvite(keptConfigPath);
+                  if (fingerprint !== undefined)
+                    clearedPin = { fingerprint, fileBefore };
+                }
+              },
             },
-          },
-          { sharedSecret: ready.sharedSecret, expires: ready.expires },
-          { configPath: ready.configPath, keyPath: options.keyFile },
-        );
+            { sharedSecret: ready.sharedSecret, expires: ready.expires },
+            { configPath: ready.configPath, keyPath: options.keyFile },
+          ));
+        } catch (err) {
+          // The key is the last write: a failure of it leaves no invitation, so
+          // the pin it cleared goes back and nothing names it as cleared.
+          if (clearedPin !== undefined) {
+            try {
+              writeFileOwnerOnly(ready.configPath, clearedPin.fileBefore);
+            } catch {
+              // Best-effort; the key-write error below is the one reported.
+            }
+          }
+          throw err;
+        }
+        if (clearedPin !== undefined)
+          log.warn(
+            clearedPartnerPinNotice(clearedPin.fingerprint, ready.configPath),
+          );
 
         printInvitation(ready.invitation, undefined);
         log.info(

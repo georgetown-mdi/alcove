@@ -25,7 +25,7 @@ import {
 } from "../../../src/commands/invite";
 import { saveConfig } from "../../../src/config";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
-import { captureProcessExit } from "../../exitCapture";
+import { captureProcessExit, runToExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 
 const silentLog = getLogger("invite-signing-fingerprint-test");
@@ -263,6 +263,50 @@ test("handler: an offline invite from a config pinning no partner leaves it byte
     expect(stderr).not.toContain("cleared your partner's signing fingerprint");
   }
 });
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "handler: a key file write that fails leaves the config pinning the partner byte for byte and prints no clear line",
+  async () => {
+    const { dir, configPath } = configWithSigning({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FP,
+    });
+    const readOnlyDir = path.join(dir, "read-only");
+    fs.mkdirSync(readOnlyDir);
+    const keyPath = path.join(readOnlyDir, ".alcove.key");
+    const before = fs.readFileSync(configPath, "utf8");
+    fs.chmodSync(readOnlyDir, 0o500);
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      await runToExit(() =>
+        inviteHandler({
+          _: [],
+          $0: "alcove",
+          identity: "Agency A",
+          args: [],
+          "config-file": configPath,
+          "key-file": keyPath,
+          "log-level": "warn",
+          record: false,
+        } as unknown as Arguments),
+      );
+      expect(exit).toHaveBeenCalledOnce();
+      expect(fs.existsSync(keyPath)).toBe(false);
+      expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+      expect(logSpy).not.toHaveBeenCalled();
+      expect(stdio.stderrWrites.join("")).not.toContain(
+        "cleared your partner's signing fingerprint",
+      );
+    } finally {
+      fs.chmodSync(readOnlyDir, 0o700);
+      stdio.restore();
+      logSpy.mockRestore();
+      exit.mockRestore();
+    }
+  },
+);
 
 test("clearedPartnerPinNotice: names the cleared pin, the file, the next run's report, and the way back", () => {
   expect(clearedPartnerPinNotice(PARTNER_FP, "/srv/alcove.yaml")).toBe(
