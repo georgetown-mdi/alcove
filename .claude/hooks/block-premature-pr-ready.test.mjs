@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -607,6 +608,69 @@ describe("block-premature-pr-ready hook", () => {
 
     it("asks for no comment on a single commit", () => {
       expect(verdict(draft({ comments: [] })).status).toBe(0);
+    });
+  });
+
+  describe("as a module", () => {
+    it("runs no hook on import, and its exports run the four checks", async () => {
+      const { readinessFindings, viewPullRequest } = await import(HOOK);
+      const { dir } = makeRepo();
+      expect(readinessFindings(draft(), dir)).toEqual([]);
+      const findings = readinessFindings(
+        draft({ statusCheckRollup: [], commits: [{ oid: "a" }, { oid: "b" }] }),
+        dir,
+      );
+      expect(findings.map((finding) => finding.split(":")[0])).toEqual([
+        "CI",
+        "Squash comment",
+      ]);
+      expect(typeof viewPullRequest).toBe("function");
+    });
+
+    it("exports the gate's decision, passing another repository's draft", async () => {
+      const { gateFindings } = await import(HOOK);
+      const { dir } = makeRepo();
+      const failing = { statusCheckRollup: [], body: "" };
+      const other = "https://github.com/georgetown-mdi/psi-engine/pull/7";
+      expect(gateFindings(draft({ ...failing, url: other }), dir)).toEqual([]);
+      expect(gateFindings(draft({ ...failing, isDraft: false }), dir)).toEqual(
+        [],
+      );
+      expect(gateFindings(draft(failing), dir)).toHaveLength(2);
+    });
+
+    it("tells a pending CI from a failing one", async () => {
+      const { ciPending } = await import(HOOK);
+      const pending = checkRun("Unit", null, "2026-12-04T20:05:00Z", {
+        status: "IN_PROGRESS",
+      });
+      const failing = checkRun("Lint", "FAILURE", "2026-12-04T20:05:00Z");
+      const rollup = (...extra) => [...GREEN_ROLLUP, ...extra];
+      expect(ciPending(draft())).toBe(false);
+      expect(ciPending(draft({ statusCheckRollup: [] }))).toBe(true);
+      expect(ciPending(draft({ statusCheckRollup: rollup(pending) }))).toBe(
+        true,
+      );
+      expect(
+        ciPending(draft({ statusCheckRollup: rollup(pending, failing) })),
+      ).toBe(false);
+    });
+
+    it("gates when run through a symlink to it", () => {
+      const link = join(temporary("pr-ready-link-"), "hook.mjs");
+      symlinkSync(HOOK, link);
+      const { dir } = makeRepo();
+      const gh = stubGh({ view: draft({ statusCheckRollup: [] }) });
+      const result = spawnSync(process.execPath, [link], {
+        input: JSON.stringify({
+          tool_name: "Bash",
+          tool_input: { command: "gh pr ready 2965" },
+          cwd: dir,
+        }),
+        encoding: "utf8",
+        env: gh.env,
+      });
+      expectRefused(result, "no check has registered");
     });
   });
 
