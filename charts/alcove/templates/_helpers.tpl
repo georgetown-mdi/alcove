@@ -189,6 +189,20 @@ template:
         resources:
           {{- toYaml . | nindent 10 }}
         {{- end }}
+        {{- $ownCaCerts := false }}
+        {{- range $values.extraEnv }}
+        {{- if eq .name "NODE_EXTRA_CA_CERTS" }}{{ $ownCaCerts = true }}{{ end }}
+        {{- end }}
+        {{- if or $values.caCertificate.configMap $values.extraEnv }}
+        env:
+          {{- if and $values.caCertificate.configMap (not $ownCaCerts) }}
+          - name: NODE_EXTRA_CA_CERTS
+            value: /run/ca-certificate/ca.crt
+          {{- end }}
+          {{- with $values.extraEnv }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
+        {{- end }}
         volumeMounts:
           - name: config
             mountPath: /config
@@ -209,6 +223,11 @@ template:
           {{- if $values.signing.identitySecret }}
           - name: signing
             mountPath: /run/signing
+            readOnly: true
+          {{- end }}
+          {{- if $values.caCertificate.configMap }}
+          - name: ca-certificate
+            mountPath: /run/ca-certificate
             readOnly: true
           {{- end }}
           {{- with $values.extraVolumeMounts }}
@@ -245,6 +264,16 @@ template:
         emptyDir:
           medium: Memory
           sizeLimit: 1Mi
+      {{- end }}
+      {{- with $values.caCertificate }}
+      {{- if .configMap }}
+      - name: ca-certificate
+        configMap:
+          name: {{ .configMap | quote }}
+          items:
+            - key: {{ .key | quote }}
+              path: ca.crt
+      {{- end }}
       {{- end }}
       {{- with $values.extraVolumes }}
       {{- toYaml . | nindent 6 }}

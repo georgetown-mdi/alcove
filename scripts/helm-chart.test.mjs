@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
@@ -328,6 +328,160 @@ describe(`the chart's values${HELM_NOTE}`, () => {
         name: "drop",
         mountPath: "/drop",
       });
+    },
+  );
+
+  const caCertificate = { configMap: "vault-ca", key: "vault-ca.pem" };
+
+  withHelm(
+    "mounts the CA certificate's ConfigMap key read-only and names the mounted file in NODE_EXTRA_CA_CERTS, while provisioning too",
+    () => {
+      for (const values of [docValues, provisioningValues]) {
+        const pod = podOf(
+          find(
+            render({ ...values, caCertificate }),
+            values.provisioning ? "Job" : "CronJob",
+          ),
+        );
+        const volume = pod.volumes.find(
+          ({ name }) => name === "ca-certificate",
+        );
+        expect(volume).toEqual({
+          name: "ca-certificate",
+          configMap: {
+            name: "vault-ca",
+            items: [{ key: "vault-ca.pem", path: "ca.crt" }],
+          },
+        });
+        const mount = pod.containers[0].volumeMounts.find(
+          ({ name }) => name === "ca-certificate",
+        );
+        expect(mount).toEqual({
+          name: "ca-certificate",
+          mountPath: "/run/ca-certificate",
+          readOnly: true,
+        });
+        expect(pod.containers[0].env).toEqual([
+          {
+            name: "NODE_EXTRA_CA_CERTS",
+            value: posix.join(mount.mountPath, volume.configMap.items[0].path),
+          },
+        ]);
+      }
+    },
+  );
+
+  withHelm(
+    "passes each extraEnv entry to the CLI container as given, after NODE_EXTRA_CA_CERTS",
+    () => {
+      const extraEnv = [
+        { name: "ALCOVE_EXAMPLE", value: "true" },
+        { name: "OTHER_EXAMPLE", value: "0123" },
+        {
+          name: "SECRET_EXAMPLE",
+          valueFrom: { secretKeyRef: { name: "example-secret", key: "token" } },
+        },
+      ];
+      for (const values of [docValues, provisioningValues]) {
+        const kind = values.provisioning ? "Job" : "CronJob";
+        const pod = podOf(
+          find(
+            render({
+              ...values,
+              extraEnv,
+              signing: { identitySecret: "alcove-signing-identity" },
+            }),
+            kind,
+          ),
+        );
+        expect(pod.containers[0].env).toEqual(extraEnv);
+        expect(pod.initContainers[0].env).toBeUndefined();
+        const withCa = podOf(
+          find(render({ ...values, extraEnv, caCertificate }), kind),
+        );
+        expect(withCa.containers[0].env.map(({ name }) => name)).toEqual([
+          "NODE_EXTRA_CA_CERTS",
+          "ALCOVE_EXAMPLE",
+          "OTHER_EXAMPLE",
+          "SECRET_EXAMPLE",
+        ]);
+      }
+      const byDefault = podOf(find(render(docValues), "CronJob"));
+      expect(byDefault.containers[0].env).toBeUndefined();
+      expect(byDefault.volumes.map(({ name }) => name)).not.toContain(
+        "ca-certificate",
+      );
+    },
+  );
+
+  withHelm(
+    "renders one NODE_EXTRA_CA_CERTS, the extraEnv entry's, and still mounts the certificate",
+    () => {
+      const override = {
+        name: "NODE_EXTRA_CA_CERTS",
+        value: "/etc/own-ca.pem",
+      };
+      for (const values of [docValues, provisioningValues]) {
+        const pod = podOf(
+          find(
+            render({ ...values, caCertificate, extraEnv: [override] }),
+            values.provisioning ? "Job" : "CronJob",
+          ),
+        );
+        expect(pod.containers[0].env).toEqual([override]);
+        expect(
+          pod.containers[0].volumeMounts.find(
+            ({ name }) => name === "ca-certificate",
+          ),
+        ).toEqual({
+          name: "ca-certificate",
+          mountPath: "/run/ca-certificate",
+          readOnly: true,
+        });
+      }
+    },
+  );
+
+  withHelm(
+    "refuses a malformed extraEnv entry, and a half-filled caCertificate",
+    () => {
+      for (const [values, message] of [
+        [{ extraEnv: [{ value: "text" }] }, /extraEnv/],
+        [{ extraEnv: [{ name: "1EXAMPLE", value: "text" }] }, /extraEnv/],
+        [{ extraEnv: [{ name: "AN-EXAMPLE", value: "text" }] }, /extraEnv/],
+        [{ extraEnv: [{ name: "EXAMPLE", value: 1 }] }, /extraEnv/],
+        [{ extraEnv: [{ name: "EXAMPLE" }] }, /extraEnv/],
+        [{ extraEnv: [{ name: "EXAMPLE", valueFrom: "text" }] }, /extraEnv/],
+        [
+          { extraEnv: [{ name: "EXAMPLE", value: "text", other: 1 }] },
+          /extraEnv/,
+        ],
+        [
+          {
+            extraEnv: [
+              {
+                name: "EXAMPLE",
+                value: "text",
+                valueFrom: { secretKeyRef: { name: "s", key: "k" } },
+              },
+            ],
+          },
+          /extraEnv/,
+        ],
+        [{ caCertificate: { configMap: "vault-ca" } }, /caCertificate/],
+        [{ caCertificate: { key: "vault-ca.pem" } }, /caCertificate/],
+        [
+          { caCertificate: { ...caCertificate, path: "/etc/ca.crt" } },
+          /caCertificate/,
+        ],
+      ]) {
+        const result = helm(["template", "alcove"], {
+          ...docValues,
+          ...values,
+        });
+        expect(result.status, JSON.stringify(values)).not.toBe(0);
+        expect(result.stderr).toMatch(message);
+      }
     },
   );
 
