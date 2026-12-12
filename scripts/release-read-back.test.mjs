@@ -459,6 +459,16 @@ describe("verify-release.yaml", () => {
     );
   });
 
+  it("comments only on an open issue the workflow's own token opened under exactly the expected title", () => {
+    const { run } = report.steps[0];
+    expect(run).toContain(
+      `existing="$(gh issue list --state open --author app/github-actions --search "\\"\${title}\\" in:title" --json number,title --jq '[.[] | select(.title == $ENV.title)] | .[0].number // empty')"`,
+    );
+    expect(run.indexOf("export title")).toBeLessThan(
+      run.indexOf("gh issue list"),
+    );
+  });
+
   it("runs the behavioural test on a pull request, read-only", () => {
     expect(selfTest.if).toBe("${{ github.event_name == 'pull_request' }}");
     expect(selfTest.permissions).toEqual({ contents: "read" });

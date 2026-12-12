@@ -1021,16 +1021,23 @@ describe("the arguments each verify step runs", () => {
       ).toEqual([]);
     });
 
-    it("leaves a cosign verify-attestation step outside the signature rules", () => {
-      const verifyAttestation = [
-        "      - name: Verify the copy's attestation",
+    it("does not credit a verify-attestation step that also runs a bare verify as the verify step after a sign", () => {
+      const attestationThenBareVerify = [
+        "      - name: Verify the copy",
         "        run: |",
-        "          cosign verify-attestation --type https://slsa.dev/provenance/v1 \\",
+        "          cosign verify-attestation \\",
+        "            --type https://slsa.dev/provenance/v1 \\",
+        `            --certificate-identity-regexp '${IDENTITY}' \\`,
+        `            --certificate-oidc-issuer ${ACTIONS_OIDC_ISSUER} \\`,
         '            "docker.io/gumdi/alcove@${DIGEST}"',
+        '          cosign verify "docker.io/gumdi/alcove@${DIGEST}"',
       ].join("\n");
-      expect(withCopyJob(`${copyAttestStep}\n${verifyAttestation}`)).toEqual(
-        [],
+      const violations = withCopyJob(
+        `${copySignStep}\n${attestationThenBareVerify}`,
       );
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain('"Sign the copy" in job `dockerhub`');
+      expect(violations[0]).toContain("no verify step follows it");
     });
 
     it("still fails a store-only attestation of a copied image", () => {

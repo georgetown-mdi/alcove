@@ -85,6 +85,7 @@ const ATTEST_ACTION = "actions/attest-build-provenance@";
 // which is a container signature or its verification -- are not read as one.
 const COSIGN_SIGN = /\bcosign\s+sign(?![-\w])/;
 const COSIGN_VERIFY = /\bcosign\s+verify(?![-\w])/;
+const COSIGN_VERIFY_ATTESTATION = /\bcosign\s+verify-attestation(?![-\w])/;
 
 const DIGEST_REFERENCE = /steps\.([A-Za-z_][\w-]*)\.outputs\.digest/g;
 
@@ -121,6 +122,8 @@ const LITERAL_CHARACTER = /[\w/-]/;
 const FILTER_CHARACTER = /[\w./+[\]-]/;
 
 const SIGNING_ROLES = ["sign", "verify", "attest"];
+const VERIFYING_ROLES = ["verify", "verifyAttestation"];
+const CHECKED_ROLES = [...SIGNING_ROLES, "verifyAttestation"];
 
 const ROLE_WORDS = {
   sign: "signed",
@@ -410,6 +413,15 @@ export function classifyStep(step) {
   }
   if (COSIGN_SIGN.test(run))
     return { role: "sign", ids: digestReferences(run) };
+  // Ahead of the plain verify: a read-back step runs both, and is credited as
+  // the attestation's check.
+  if (COSIGN_VERIFY_ATTESTATION.test(run)) {
+    return {
+      role: "verifyAttestation",
+      ids: digestReferences(run),
+      flags: certificateFlags(run),
+    };
+  }
   if (COSIGN_VERIFY.test(run)) {
     return {
       role: "verify",
@@ -562,7 +574,7 @@ export function publishSequenceViolations(source, file, published = {}) {
     }
 
     for (const step of classified) {
-      if (!SIGNING_ROLES.includes(step.role)) continue;
+      if (!CHECKED_ROLES.includes(step.role)) continue;
       // A job that pushes no image signs and verifies a copy of one another
       // job built, such as the Docker Hub copy, so there is no build of its own
       // to cover.
@@ -578,7 +590,7 @@ export function publishSequenceViolations(source, file, published = {}) {
         continue;
       }
       if (step.role === "attest" && !jobPushes && step.toRegistry) continue;
-      if (step.role === "verify" && !jobPushes) {
+      if (VERIFYING_ROLES.includes(step.role) && !jobPushes) {
         violations.push(
           ...verifyArgumentViolations({
             step,
@@ -595,7 +607,7 @@ export function publishSequenceViolations(source, file, published = {}) {
         );
         continue;
       }
-      if (step.role !== "verify") continue;
+      if (!VERIFYING_ROLES.includes(step.role)) continue;
       violations.push(
         ...verifyArgumentViolations({
           step,

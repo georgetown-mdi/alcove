@@ -98,7 +98,8 @@ jobs:
             fi
             printf 'What to do: docs/RELEASES.md, The post-release checks.\n'
           } >"${body}"
-          existing="$(gh issue list --state open --search "\"${title}\" in:title" --json number --jq '.[0].number // empty')"
+          export title
+          existing="$(gh issue list --state open --author app/github-actions --search "\"${title}\" in:title" --json number,title --jq '[.[] | select(.title == $ENV.title)] | .[0].number // empty')"
           if [ -n "${existing}" ]; then
             gh issue comment "${existing}" --body-file "${body}"
           else
