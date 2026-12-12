@@ -627,6 +627,35 @@ describe("block-premature-pr-ready hook", () => {
       expect(typeof viewPullRequest).toBe("function");
     });
 
+    it("exports the gate's decision, passing another repository's draft", async () => {
+      const { gateFindings } = await import(HOOK);
+      const { dir } = makeRepo();
+      const failing = { statusCheckRollup: [], body: "" };
+      const other = "https://github.com/georgetown-mdi/psi-engine/pull/7";
+      expect(gateFindings(draft({ ...failing, url: other }), dir)).toEqual([]);
+      expect(gateFindings(draft({ ...failing, isDraft: false }), dir)).toEqual(
+        [],
+      );
+      expect(gateFindings(draft(failing), dir)).toHaveLength(2);
+    });
+
+    it("tells a pending CI from a failing one", async () => {
+      const { ciPending } = await import(HOOK);
+      const pending = checkRun("Unit", null, "2026-12-04T20:05:00Z", {
+        status: "IN_PROGRESS",
+      });
+      const failing = checkRun("Lint", "FAILURE", "2026-12-04T20:05:00Z");
+      const rollup = (...extra) => [...GREEN_ROLLUP, ...extra];
+      expect(ciPending(draft())).toBe(false);
+      expect(ciPending(draft({ statusCheckRollup: [] }))).toBe(true);
+      expect(ciPending(draft({ statusCheckRollup: rollup(pending) }))).toBe(
+        true,
+      );
+      expect(
+        ciPending(draft({ statusCheckRollup: rollup(pending, failing) })),
+      ).toBe(false);
+    });
+
     it("gates when run through a symlink to it", () => {
       const link = join(temporary("pr-ready-link-"), "hook.mjs");
       symlinkSync(HOOK, link);

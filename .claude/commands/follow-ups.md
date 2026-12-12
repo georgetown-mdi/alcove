@@ -74,7 +74,10 @@ It is the session's last step: the board alone holds the state afterwards.
 6. Do the relevant housekeeping: retire each finished worktree and each local
    branch the ruleset lets go, named or `worktree-agent-*`, as its Worktrees
    and checkouts section allows, and stop each watcher or background process
-   the session started.
+   the session started. Then read the merges and closes watchers logged
+   without waking the session, in the file `.claude/scripts/watch-prs.mjs`'s
+   header names (`scratch/watch-prs.logged`), take the `merged` step of the
+   ruleset's Review flow for each `merged` line, and delete the file.
 7. Make the continuation brief's first line `Closed out <date -I>: the board
    alone holds the state.`, so the next `/orchestrate` starts from the board.
    The session log and the pending file stay as they are.

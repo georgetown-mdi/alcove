@@ -770,6 +770,75 @@ describe("--mark-ready", () => {
     ]);
   });
 
+  // Polls one state file once per answer, each re-arm reading the PR afresh
+  // as `answer` gives it while CI stays as it was.
+  function rearmed(...answers) {
+    const path = statePath();
+    const marked = [];
+    let reads = 0;
+    const polls = answers.map((answer) =>
+      pollWith(path, { 12: green() }, undefined, {
+        flags: ["--mark-ready", `12@${HEAD}`],
+        readiness: () => {
+          reads += 1;
+          return { head: HEAD, isDraft: true, ciPending: false, ...answer };
+        },
+        markReady: (target) => marked.push(target.label),
+      }),
+    );
+    return { path, polls, marked, reads };
+  }
+
+  const SQUASH = "Squash comment: none posted.";
+  const PENDING = "CI: 1 pending (docs) on head aaaaaaaaa.";
+
+  it("marks it ready on a re-arm once the refusal's cause is fixed, with no CI change", () => {
+    const { polls, marked } = rearmed({ findings: [SQUASH] }, { findings: [] });
+    expect(polls[0].lines).toEqual([`ready-refused 12 ${HEAD} Squash comment`]);
+    expect(polls[1].lines).toEqual([]);
+    expect(marked).toEqual(["12"]);
+  });
+
+  it("does not wake again on a re-arm while the same refusal stands", () => {
+    const { path, polls, marked, reads } = rearmed(
+      { findings: [SQUASH] },
+      { findings: [SQUASH] },
+    );
+    expect(polls[0].lines).toEqual([`ready-refused 12 ${HEAD} Squash comment`]);
+    expect(polls[1].lines).toEqual([]);
+    expect(reads).toBe(2);
+    expect(marked).toEqual([]);
+    expect(readFileSync(path, "utf8")).toMatch(
+      new RegExp(`^georgetown-mdi/alcove#12 ready-refused ${HEAD} \\w+\n$`),
+    );
+  });
+
+  it("holds while the second read finds CI pending, then marks it ready on green", () => {
+    const { path, polls, marked } = rearmed(
+      { findings: [PENDING], ciPending: true },
+      { findings: [] },
+    );
+    expect(polls[0].lines).toEqual([]);
+    expect(polls[0].warnings[0]).toContain("still pending");
+    expect(polls[1].lines).toEqual([]);
+    expect(marked).toEqual(["12"]);
+    expect(readFileSync(path, "utf8")).toMatch(
+      new RegExp(`^georgetown-mdi/alcove#12 mark-ready ${HEAD} \\w+\n$`),
+    );
+  });
+
+  it("refuses on a finding beside a pending CI, and not again once CI settles", () => {
+    const { polls, marked } = rearmed(
+      { findings: [PENDING, SQUASH], ciPending: true },
+      { findings: [SQUASH] },
+    );
+    expect(polls[0].lines).toEqual([
+      `ready-refused 12 ${HEAD} CI, Squash comment`,
+    ]);
+    expect(polls[1].lines).toEqual([]);
+    expect(marked).toEqual([]);
+  });
+
   it("wakes with ready-refused when gh pr ready fails", () => {
     const result = armed(green(), {
       ready: () => {
@@ -929,10 +998,11 @@ describe("watch-prs.mjs", () => {
     ]);
   });
 
-  // The checks are block-premature-pr-ready.mjs's own, run on a body and head
-  // its test shows the PR Checklist passing, from a repository with no rounds
-  // ledger for the branch.
-  it("marks a draft ready through the hook's checks, then exits on its merge", () => {
+  // Arms `--mark-ready <label>@<head>` and `--parent <label>` from a repository
+  // whose origin is `origin`, with a gh that reads the PR as `hookView` for
+  // block-premature-pr-ready.mjs and as a green draft at the same URL for the
+  // watch, until `gh pr ready` runs, and merged after.
+  function markReadyThroughHook(label, hookView, { origin = null } = {}) {
     const directory = mkdtempSync(join(tmpdir(), "watch-prs-cli-"));
     directories.push(directory);
     const bin = join(directory, "bin");
@@ -942,32 +1012,27 @@ describe("watch-prs.mjs", () => {
     mkdirSync(bin);
     mkdirSync(repository);
     execFileSync("git", ["init", "-q", repository]);
-    const head = "b9ab5d74f6e4d096250e897c7138ceea608724d9";
-    const rollup = [
-      { ...checkRun("unit", "COMPLETED", "SUCCESS"), workflowName: "CI" },
-    ];
-    const draft = view({ headRefOid: head, statusCheckRollup: rollup });
-    const hookView = {
-      number: 2965,
-      title: "Name the cause when an accept leaves files",
-      body: readFileSync(
-        new URL(
-          "../hooks/fixtures/pr-ready/checklist-passes.txt",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-      url: "https://github.com/georgetown-mdi/alcove/pull/2965",
-      isDraft: true,
-      headRefName: "watch-prs-mark-ready-fixture",
-      headRefOid: head,
-      statusCheckRollup: rollup,
-      commits: [{ oid: head }],
-      comments: [],
-    };
+    if (origin !== null) {
+      execFileSync("git", [
+        "-C",
+        repository,
+        "remote",
+        "add",
+        "origin",
+        origin,
+      ]);
+    }
+    const draft = view({
+      headRefOid: hookView.headRefOid,
+      statusCheckRollup: hookView.statusCheckRollup,
+      url: hookView.url,
+    });
     writeFileSync(join(directory, "draft.json"), JSON.stringify(draft));
     writeFileSync(join(directory, "hook.json"), JSON.stringify(hookView));
-    writeFileSync(join(directory, "merged.json"), JSON.stringify(view(MERGED)));
+    writeFileSync(
+      join(directory, "merged.json"),
+      JSON.stringify(view({ ...MERGED, url: hookView.url })),
+    );
     writeFileSync(
       join(bin, "gh"),
       [
@@ -983,14 +1048,14 @@ describe("watch-prs.mjs", () => {
       ].join("\n"),
     );
     chmodSync(join(bin, "gh"), 0o755);
-    const { status, stdout, stderr } = spawnSync(
+    const result = spawnSync(
       "node",
       [
         SCRIPT,
         "--mark-ready",
-        `2965@${head}`,
+        `${label}@${hookView.headRefOid}`,
         "--parent",
-        "2965",
+        label,
         "--interval",
         "0.01",
         "--state",
@@ -1002,10 +1067,76 @@ describe("watch-prs.mjs", () => {
         env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
       },
     );
-    expect(stderr).toBe(`watch-prs: marked 2965 ready at ${head}.\n`);
+    return { ...result, calls: readFileSync(calls, "utf8") };
+  }
+
+  const MARK_READY_HEAD = "b9ab5d74f6e4d096250e897c7138ceea608724d9";
+  const MARK_READY_ROLLUP = [
+    { ...checkRun("unit", "COMPLETED", "SUCCESS"), workflowName: "CI" },
+  ];
+
+  // The checks are block-premature-pr-ready.mjs's own, run on a body and head
+  // its test shows the PR Checklist passing, from a repository with no rounds
+  // ledger for the branch.
+  it("marks a draft ready through the hook's checks, then exits on its merge", () => {
+    const { status, stdout, stderr, calls } = markReadyThroughHook("2965", {
+      number: 2965,
+      title: "Name the cause when an accept leaves files",
+      body: readFileSync(
+        new URL(
+          "../hooks/fixtures/pr-ready/checklist-passes.txt",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      url: "https://github.com/georgetown-mdi/alcove/pull/2965",
+      isDraft: true,
+      headRefName: "watch-prs-mark-ready-fixture",
+      headRefOid: MARK_READY_HEAD,
+      statusCheckRollup: MARK_READY_ROLLUP,
+      commits: [{ oid: MARK_READY_HEAD }],
+      comments: [],
+    });
+    expect(stderr).toBe(
+      `watch-prs: marked 2965 ready at ${MARK_READY_HEAD}.\n`,
+    );
     expect(status).toBe(0);
     expect(stdout).toBe(`merged 2965 ${MERGE}\n`);
-    expect(readFileSync(calls, "utf8")).toContain("\npr ready 2965\n");
+    expect(calls).toContain("\npr ready 2965\n");
+  });
+
+  // A draft whose empty body and missing squash comment the hook refuses in
+  // its own repository, and exempts from another.
+  it("marks a draft in another repository ready on green without this repository's checks", () => {
+    const label = "some-org/some-fork#7";
+    const foreign = {
+      number: 7,
+      title: "A change in another repository",
+      body: "",
+      url: "https://github.com/some-org/some-fork/pull/7",
+      isDraft: true,
+      headRefName: "some-branch",
+      headRefOid: MARK_READY_HEAD,
+      statusCheckRollup: MARK_READY_ROLLUP,
+      commits: [{ oid: "a" }, { oid: MARK_READY_HEAD }],
+      comments: [],
+    };
+    const exempt = markReadyThroughHook(label, foreign, {
+      origin: "https://github.com/georgetown-mdi/alcove.git",
+    });
+    expect(exempt.stderr).toBe(
+      `watch-prs: marked ${label} ready at ${MARK_READY_HEAD}.\n`,
+    );
+    expect(exempt.stdout).toBe(`merged ${label} ${MERGE}\n`);
+    expect(exempt.calls).toContain("\npr ready 7 --repo some-org/some-fork\n");
+
+    const gated = markReadyThroughHook(label, foreign, {
+      origin: "https://github.com/some-org/some-fork.git",
+    });
+    expect(gated.stdout).toBe(
+      `ready-refused ${label} ${MARK_READY_HEAD} PR checklist, Squash comment\n`,
+    );
+    expect(gated.calls).not.toContain("pr ready");
   });
 
   it("prints its usage and exits 2 with no arguments", () => {

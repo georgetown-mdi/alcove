@@ -29,9 +29,10 @@
 // GH_REPO assignment in front of the command. It runs from the call's
 // directory, moved by a leading `cd`.
 //
-// ../scripts/watch-prs.mjs imports `viewPullRequest` and `readinessFindings` to
-// run these four checks before it marks a pull request ready, so importing this
-// file runs no hook: it gates only as the process's entry point.
+// ../scripts/watch-prs.mjs imports `viewPullRequest`, `gateFindings` and
+// `ciPending` to make this gate's decision before it marks a pull request
+// ready, so importing this file runs no hook: it gates only as the process's
+// entry point.
 //
 // Exit 0 allows the call; exit 2 blocks it and feeds stderr back to Claude.
 // Fails open on an unreadable event and on any error before a `gh pr ready` is
@@ -311,6 +312,18 @@ function listNames(entries) {
   return more > 0 ? `${names}, and ${more} more` : names;
 }
 
+/**
+ * Whether the CI condition fails only for a state that clears by itself: no
+ * check registered yet, or some pending and none failing.
+ */
+export function ciPending(pr) {
+  const states = latestChecks(pr.statusCheckRollup).map(checkState);
+  return (
+    states.length === 0 ||
+    (states.includes("pending") && !states.includes("failing"))
+  );
+}
+
 function ciFinding(pr) {
   const head = pr.headRefOid.slice(0, 9);
   const checks = latestChecks(pr.statusCheckRollup);
@@ -496,6 +509,16 @@ export function readinessFindings(pr, cwd) {
   }
 }
 
+/**
+ * The findings this hook refuses `gh pr ready` on, run from `cwd`: none for a
+ * pull request that is not a draft or is in another repository, else
+ * `readinessFindings`.
+ */
+export function gateFindings(pr, cwd) {
+  if (!pr.isDraft || inAnotherRepository(pr, cwd)) return [];
+  return readinessFindings(pr, cwd);
+}
+
 function gate(invocation, cwd) {
   const viewed = viewPullRequest(cwd, invocation);
   if (viewed.error !== undefined) {
@@ -506,11 +529,9 @@ function gate(invocation, cwd) {
         "for the same pull request.",
     );
   }
-  const { pr } = viewed;
-  if (!pr.isDraft || inAnotherRepository(pr, cwd)) return;
-
-  const findings = readinessFindings(pr, cwd);
+  const findings = gateFindings(viewed.pr, cwd);
   if (findings.length === 0) return;
+  const { pr } = viewed;
   block(
     `pull request #${pr.number} is not ready to mark ready for review:\n\n` +
       findings.map((finding) => `- ${finding}`).join("\n"),

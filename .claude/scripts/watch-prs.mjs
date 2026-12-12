@@ -12,19 +12,22 @@
 //     on it but merge. Its ci-red is still reported.
 //   - A `merged` or `closed` of a PR not named with `--parent <pr>` (one a
 //     stacked branch sits on, or queued work waits on) is appended to the log
-//     file, its event line as it would print, and the watch goes on. Every exit
-//     that prints an event also prints the logged lines after it and empties the
-//     log, as does a poll that finds every watched PR merged or closed while the
-//     log holds lines. A parent's `merged` and `closed` exit as before.
+//     file (`--log`, by default scratch/watch-prs.logged in the primary
+//     checkout), its event line as it would print, and the watch goes on.
+//     Every exit that prints an event also prints the logged lines after it
+//     and empties the log, as does a poll that finds every watched PR merged
+//     or closed while the log holds lines. A parent's `merged` and `closed`
+//     exit as before.
 //   - A draft named with `--mark-ready <pr>@<sha>` whose CI turns green on that
 //     head is marked ready by the watch itself instead of a ci-green: it reads
 //     the PR again through block-premature-pr-ready.mjs's `viewPullRequest`,
-//     runs that hook's `readinessFindings`, and runs `gh pr ready` when none
-//     fails, noting it on stderr. A failed check or a failed `gh pr ready`
-//     prints `ready-refused`, with the findings on stderr. A head other than
-//     <sha> voids the flag: that head reports ci-green as an unflagged PR's
-//     would. A read that fails, or a head that moved between the two reads,
-//     holds the PR until the next poll.
+//     runs that hook's `gateFindings`, which pass a PR in another repository,
+//     and runs `gh pr ready` when none fails, noting it on stderr. A failed
+//     check or a failed `gh pr ready` prints `ready-refused`, with the findings
+//     on stderr. A head other than <sha> voids the flag: that head reports
+//     ci-green as an unflagged PR's would. A read that fails, a head that moved
+//     between the two reads, or a second read whose only finding is CI still
+//     pending (the hook's `ciPending`) holds the PR until the next poll.
 //
 // Each poll reads every PR through `gh pr view --json`, and a head whose checks
 // all passed also through `gh api` for its workflow runs: for a few seconds
@@ -42,10 +45,14 @@
 // check runs with their completion times, so a rerun on the same head is
 // reported. A conflict is suppressed while any conflict key for its PR is
 // recorded; seeing the PR mergeable deletes those keys. A `--mark-ready` PR
-// records `<owner/repo>#<n> mark-ready <sha> <hash>` once it is marked ready or
-// refused, so neither is done twice for one CI result. Concurrent watches
-// merge their writes: a poll re-reads the file and applies only its own
-// additions and deletions, but a write racing another can still lose one.
+// records `<owner/repo>#<n> mark-ready <sha> <hash>` once it is marked ready,
+// so that is not done twice for one CI result. A refusal records
+// `<owner/repo>#<n> ready-refused <sha> <hash>`, the hash of its findings other
+// than a pending CI, and not the mark-ready key: each later poll reads the PR
+// again, marks it ready once the refusal's cause is fixed, and wakes only for a
+// refusal not already reported. Concurrent watches merge their writes: a poll
+// re-reads the file and applies only its own additions and deletions, but a
+// write racing another can still lose one.
 //
 // Exit 0 an event was printed; 2 a usage error or an unusable state file.
 
@@ -63,7 +70,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  readinessFindings,
+  ciPending,
+  gateFindings,
   viewPullRequest,
 } from "../hooks/block-premature-pr-ready.mjs";
 
@@ -273,7 +281,8 @@ function repoOf(pr, view) {
  * `recorded(key)` says its key is already recorded, or when the PR is not a
  * draft, which reports no ci-green. When that read throws, `warn` is told and
  * only the ci-green is held. On a `readyAt` PR whose head is that sha, the
- * green event is a `markReady` request for the poll to carry out.
+ * green event is a `markReady` request for the poll to carry out, with the
+ * prefix of the key a refusal records.
  */
 export function prEvents(
   pr,
@@ -326,7 +335,11 @@ export function prEvents(
       : `${prKey} ci-green ${head} ${ci.fingerprint}`;
     if (recorded(key) || runsFinished(pr, unfinishedRuns, repo, head, warn)) {
       if (armed) {
-        events.push({ key, markReady: { pr, head } });
+        events.push({
+          key,
+          markReady: { pr, head },
+          refusedPrefix: `${prKey} ready-refused ${head}`,
+        });
       } else {
         if (pr.readyAt !== undefined && !recorded(key)) {
           warn(
@@ -354,7 +367,8 @@ export function prEvents(
  * Mark a `--mark-ready` PR ready once the readiness checks pass: `readiness`
  * reads it afresh and runs the hook's checks, and `markReady` runs `gh pr
  * ready`. Returns `{ hold }` to try again next poll, `{ done }` when nothing
- * is printed, or `{ line }` for a ready-refused event.
+ * is printed, or `{ line, refusal }` for a ready-refused event, `refusal`
+ * hashing its findings other than a pending CI.
  */
 export function carryOutMarkReady(
   { pr, head },
@@ -377,35 +391,44 @@ export function carryOutMarkReady(
     return { hold: true };
   }
   if (!fresh.isDraft) return { done: true };
-  const refuse = (conditions, findings) => {
+  const refuse = (findings, keyed = findings) => {
     warn(
       `watch-prs: ${pr.label} was not marked ready at ${head}:\n` +
         findings.map((finding) => `- ${finding}\n`).join(""),
     );
+    const conditions = findings.map((finding) => finding.split(":")[0]);
     return {
       line: `ready-refused ${pr.label} ${head} ${conditions.join(", ")}`,
+      refusal: createHash("sha256")
+        .update(keyed.join("\n"))
+        .digest("hex")
+        .slice(0, FINGERPRINT_LENGTH),
     };
   };
-  if (fresh.findings.length > 0) {
-    return refuse(
-      fresh.findings.map((finding) => finding.split(":")[0]),
-      fresh.findings,
+  const settled = fresh.ciPending
+    ? fresh.findings.filter((finding) => !finding.startsWith("CI:"))
+    : fresh.findings;
+  if (fresh.findings.length > 0 && settled.length === 0) {
+    warn(
+      `watch-prs: read again, ${pr.label}'s CI at ${head} is still pending; trying again next poll.\n`,
     );
+    return { hold: true };
   }
+  if (settled.length > 0) return refuse(fresh.findings, settled);
   try {
     markReady(pr);
   } catch (error) {
     const reason = String(error?.message ?? error).split("\n")[0];
-    return refuse(["gh pr ready"], [`gh pr ready: ${reason}`]);
+    return refuse([`gh pr ready: ${reason}`]);
   }
   warn(`watch-prs: marked ${pr.label} ready at ${head}.\n`);
   return { done: true };
 }
 
 /**
- * Read one PR as block-premature-pr-ready.mjs reads it and run that hook's
- * checks: its head, whether it is a draft, and the findings of a draft.
- * Throws when gh cannot read it.
+ * Read one PR as block-premature-pr-ready.mjs reads it and make that hook's
+ * decision: its head, whether it is a draft, the findings the hook would
+ * refuse on, and whether its CI is pending. Throws when gh cannot read it.
  */
 export function hookReadiness({ repo, number }) {
   const cwd = process.cwd();
@@ -419,7 +442,8 @@ export function hookReadiness({ repo, number }) {
   return {
     head: pr.headRefOid,
     isDraft: pr.isDraft,
-    findings: pr.isDraft ? readinessFindings(pr, cwd) : [],
+    findings: gateFindings(pr, cwd),
+    ciPending: ciPending(pr),
   };
 }
 
@@ -573,7 +597,7 @@ export function poll({
         ? keys.some((key) => key.startsWith(conflictPrefix))
         : keys.includes(event.key);
       if (reported) continue;
-      let line = event.line;
+      let { key, line } = event;
       if (event.markReady !== undefined) {
         const outcome = carryOutMarkReady(event.markReady, {
           readiness,
@@ -582,9 +606,13 @@ export function poll({
         });
         if (outcome.hold) continue;
         line = outcome.line;
+        if (outcome.refusal !== undefined) {
+          key = `${event.refusedPrefix} ${outcome.refusal}`;
+          if (keys.includes(key)) continue;
+        }
       }
-      keys = [...keys, event.key];
-      added.add(event.key);
+      keys = [...keys, key];
+      added.add(key);
       if (line === undefined) continue;
       if (event.logged) logged.push(line);
       else lines.push(line);

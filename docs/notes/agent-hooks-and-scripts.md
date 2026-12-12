@@ -578,6 +578,7 @@ The hook applies the same rule when the title is written.
 Marking a draft ready rested on the session remembering four conditions ([`.claude/orchestration/ruleset.md`](../../.claude/orchestration/ruleset.md), Review flow),
 and two pull requests went ready with one unmet: one before CI cleared on its head, one with a CHANGELOG line lacking its resolution clause, which the PR Checklist run that `ready_for_review` triggers then failed.
 The hook tests the four conditions when `gh pr ready` is issued, so readiness no longer depends on what the session remembers.
+`watch-prs.mjs --mark-ready` imports the hook's read, its gate decision and its pending-CI test rather than copying them, so the watch and the hook cannot drift.
 
 ### How it reads the pull request
 
