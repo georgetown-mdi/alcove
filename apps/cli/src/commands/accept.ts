@@ -1030,8 +1030,8 @@ export async function validateAccept(params: {
       : undefined;
   // A run from a kept configuration naming a key_store saves its key there,
   // and the key file at --key-file is neither read nor written. Whether the
-  // acceptance runs is known only once its columns are, so the key file check
-  // for that case waits for the stop decision below.
+  // acceptance stops for an unsent column is known only once its columns are;
+  // it is then refused, so no key file is written beside the store.
   const keptKeyStoreConfig = runsOnline ? keptConfig?.keyStore : undefined;
   if (
     runsOnline &&
@@ -1241,13 +1241,10 @@ export async function validateAccept(params: {
       dataSpec.metadata,
     );
     const stop = acceptStop(run, unsentRequestedColumns);
-    // A stop for an unsent requested column writes the key file and contacts
-    // no store, so it keeps the key file check a kept key_store deferred; of
-    // the acceptances that would run, only a run opens the store.
     if (keptKeyStoreConfig !== undefined && stop !== undefined)
-      assertNoProvisionConflicts(keyFileConflicts, ["key"]);
+      throw keptKeyStoreOnStopRefusal();
     const keptKeyStore =
-      keptKeyStoreConfig !== undefined && stop === undefined
+      keptKeyStoreConfig !== undefined
         ? await emptyKeptKeyStore(keptKeyStoreConfig)
         : undefined;
     // Fail closed on a count-only invitation this party's own columns would
@@ -1675,6 +1672,23 @@ function keptKeyOnRunRefusal(keyPath: string): UsageError {
 }
 
 /**
+ * The refusal of an online acceptance over a kept configuration naming a
+ * `key_store` that stops before running because a requested column is not
+ * sent: it would write a key file beside the store, so the take into the
+ * store is the --no-run form.
+ */
+function keptKeyStoreOnStopRefusal(): UsageError {
+  return new UsageError(
+    "this acceptance stops before running the exchange, because the " +
+      "configuration it keeps does not send a column the invitation requests, " +
+      "and that configuration keeps its key in a key store, which only an " +
+      "acceptance run with --no-run takes an invitation into. To take this " +
+      "invitation, run this command again with --no-run, declare the column, " +
+      "then run 'alcove exchange'.",
+  );
+}
+
+/**
  * The store a kept configuration's `key_store` names, opened, for an online
  * run to save the invitation's key in.
  *
@@ -1801,6 +1815,11 @@ function logKeptConfigurationTakeOutcome(params: {
         ) +
         ", which this invitation names differently.",
     );
+  log.info(
+    take.next.expires === undefined
+      ? "Run 'alcove exchange' to use the new secret."
+      : "Run 'alcove exchange' before the new secret expires.",
+  );
 }
 
 /** What a take in place refused on a terms difference tells the operator. */
@@ -2424,8 +2443,8 @@ export async function handler(argv: Arguments): Promise<void> {
                 `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))} ` +
                 `back as it was (${sanitizeErrorForDisplay(err)}), so it may ` +
                 "hold records of this invitation while its key holds the " +
-                "secret it replaced. Check it against the confirmation above " +
-                "before running 'alcove exchange'.",
+                "secret it replaced. Accept the invitation again to finish " +
+                "taking it in, before running 'alcove exchange'.",
             ),
         });
         if (relayRefresh === undefined)

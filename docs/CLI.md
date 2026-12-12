@@ -469,8 +469,8 @@ The confirmation is your consent to the take. The last lines before the question
   - a key file that cannot be read.
 
   To set up a refused invitation as a new exchange, check with your partner that they sent it, then accept it again with `--config-file` and `--key-file` naming new paths.
-- **Written together.** The configuration's records are written first, then the key. Where the key cannot be written, the configuration is written back as it was, so a take that fails leaves both unchanged; where that write back fails too, a warning names the configuration. Where the key changed after the acceptance read it, because a run from this configuration replaced it, nothing is written: accept again once no run is going. A key file is read again just before it is written, which narrows that window without closing it; a Vault secret's write is a check-and-set.
-- **Running the exchange.** A take writes and stops. An [online](#online-acceptance) acceptance that would run the exchange is refused over a kept key: run it with `--no-run`, then run `alcove exchange`.
+- **Written together.** A take that fails leaves the configuration and the key unchanged; where restoring the configuration fails too, a warning names it. Where the key changed after the acceptance read it, because a run from this configuration replaced it, nothing is written: accept again once no run is going.
+- **Running the exchange.** A take writes and stops. An [online](#online-acceptance) acceptance that would run the exchange is refused over a kept key, and so is one that stops before running because the configuration does not send a requested column, over a kept `key_store`: run it with `--no-run`, then run `alcove exchange`.
 
 ### Your partner's signing fingerprint
 
@@ -631,7 +631,7 @@ If `--config-file` is not used and a configuration file already exists at the de
 - **A different way of reaching the same drop** -- channel (for example a `file://` configuration accepted against an `sftp://` URL), port, or credentials -- is used for this exchange, with a notice that the saved connection settings are unchanged.
 - **A field absent from the URL**, with no override, is never a conflict.
 
-A pre-existing key file is refused as in [Existing files](#existing-files), before any connection is opened. Beside a kept configuration, and over a kept configuration whose `key_store` secret holds a key, the refusal says to run the same command with `--no-run`, which [takes the invitation into them](#taking-a-new-invitation-into-a-kept-configuration), then `alcove exchange`.
+A pre-existing key file is refused as in [Existing files](#existing-files), before any connection is opened. Beside a kept configuration, and over a kept configuration whose `key_store` secret holds a key, the refusal says to run the same command with `--no-run`, which [takes the invitation into them](#taking-a-new-invitation-into-a-kept-configuration), then `alcove exchange`. Over a kept configuration naming a `key_store`, an acceptance that would stop before running for a column the configuration does not send is refused the same way, before anything is written.
 
 ## Changing your own settings
 

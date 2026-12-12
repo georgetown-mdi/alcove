@@ -648,7 +648,7 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
     vi.stubGlobal("fetch", vault.fetch);
   }
 
-  test("stops for an unsent requested column without contacting the store, keeping the key file check", async () => {
+  test("is refused toward --no-run for an unsent requested column, without contacting the store", async () => {
     const input = writeInput();
     const options = await keptConfiguration(false, input);
     const vault = fakeVault();
@@ -658,8 +658,9 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
       form: { mode: "online", url: sftpUrl(), input },
       options,
     });
-    await expect(attempt).rejects.toThrow(/refusing to overwrite/);
-    await expect(attempt).rejects.toThrow(options.keyFile);
+    await expect(attempt).rejects.toThrow(
+      /run this command again with --no-run/,
+    );
     expect(vault.requests).toEqual([]);
   });
 

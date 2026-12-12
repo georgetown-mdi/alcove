@@ -533,6 +533,48 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     expect(fs.existsSync(files.keyFile)).toBe(false);
   });
 
+  test("an online acceptance that stops for a requested column it does not send is refused toward --no-run, writing no key file", async () => {
+    const files = keptFiles({
+      keyFile: false,
+      extra: {
+        linkageTerms: {
+          ...sampleTerms("Agency B"),
+          payload: { send: [{ name: "case_manager" }] },
+        },
+      },
+    });
+    const vault = fakeVault();
+    vault.seed(serializeKeyFile(files.current));
+    keyInVault(files, vault);
+    const before = vault.stored();
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      input,
+      "first_name,last_name,dob,ssn,case_manager\nAlice,Smith,1990-01-02,123456789,x\n",
+    );
+    const base = takeToken();
+    const { exitCalls, stderr } = await accept(
+      files,
+      {
+        ...base,
+        linkageTerms: {
+          ...base.linkageTerms,
+          payload: { receive: [{ name: "case_manager" }] },
+        },
+      },
+      "yes",
+      { url: "sftp://sftp.example.org/drop", input },
+    );
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("run this command again with --no-run");
+    expect(fs.existsSync(files.keyFile)).toBe(false);
+    expect(vault.stored()).toBe(before);
+    expect(vault.requests).toEqual([]);
+    expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+  });
+
   test("a replayed invitation is refused and writes nothing to the store", async () => {
     const files = keptFiles({ keyFile: false });
     const vault = fakeVault();
