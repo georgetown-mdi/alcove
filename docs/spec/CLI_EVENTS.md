@@ -4,7 +4,7 @@ title: "CLI Machine-Interface Event Stream"
 
 # CLI machine-interface event stream
 
-This document specifies the opt-in machine-readable event stream the `alcove` CLI emits under `--event-stream`. It covers the file descriptor the stream is written to, the NDJSON framing and per-line schema version, every event type and its fields, the registry of warning sources, the four terminal-error categories and the rules that classify them, the security marker and the internal-fault code that sits opposite it, the single-terminal-event guarantees, the sanitization applied to every field, and, outside the stream, the disclosure digest line the human log records and the lines `alcove apply --dry-run` and `alcove update --json` print on stdout. It is the spec-tier complement to the operator-facing `--event-stream` description in [CLI.md](../CLI.md#machine-readable-event-stream), which says what the stream is for and how to consume it; this document says how each line is constructed. It does not include the exit-code table (see [CLI.md](../CLI.md#exit-codes)) -- only the two codes a supervisor must read against the category beside them -- nor the exchange protocol that produces the stages (see [PROTOCOL.md](PROTOCOL.md)), nor the display-sanitization escape format the fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format) and `packages/core/src/utils/sanitizeForDisplay.ts`). Intended readers are implementors writing a supervising process and security auditors.
+This document specifies the opt-in machine-readable event stream the `alcove` CLI emits under `--event-stream`. It covers the file descriptor the stream is written to, the NDJSON framing and per-line schema version, every event type and its fields, the registry of warning sources, the four terminal-error categories and the rules that classify them, the security marker and the internal-fault code that sits opposite it, the single-terminal-event guarantees, the sanitization applied to every field, and, outside the stream, the disclosure digest line the human log records and the lines `alcove apply --dry-run`, `alcove update --json`, and `alcove accept --review-only` print on stdout. It is the spec-tier complement to the operator-facing `--event-stream` description in [CLI.md](../CLI.md#machine-readable-event-stream), which says what the stream is for and how to consume it; this document says how each line is constructed. It does not include the exit-code table (see [CLI.md](../CLI.md#exit-codes)) -- only the two codes a supervisor must read against the category beside them -- nor the exchange protocol that produces the stages (see [PROTOCOL.md](PROTOCOL.md)), nor the display-sanitization escape format the fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format) and `packages/core/src/utils/sanitizeForDisplay.ts`). Intended readers are implementors writing a supervising process and security auditors.
 
 The stream is a machine interface for a supervising process (an orchestrator, a job runner, a test harness) that spawns `alcove` and reads structured progress and outcome events without parsing the human log. It is off by default; passing `--event-stream` turns it on for every exchange-running command (the zero-setup exchange, `alcove exchange`, and the online `alcove invite`/`accept`). It has no effect on an offline `invite`/`accept`, which runs no exchange, except an [acceptance that runs the exchange itself](../CLI.md#accepting-and-running-a-webrtc-exchange): given an `INPUT_FILE`, that offline-form accept emits the stream exactly as the online form does. An `accept` that does not run the exchange, on either form -- declined at the prompt, stopped by `--no-run` or by a requested column its configuration does not send, or given no `INPUT_FILE` -- opens no stream and writes nothing to fd 3.
 
@@ -481,3 +481,48 @@ On exit 0, stdout holds exactly one JSON object followed by `\n`. A refused upda
 | `updateFile` | optional string | The name of the file the command saved the update to, in the folder holding the configuration: `terms-update-<YYYYMMDD>T<HHMMSS>Z.txt`, named for the UTC time the update was made. Absent where the command saved no file; its warning on stderr says why, and where a link or a folder is at the name it gives the reason a lost race gets, that another process may have created it. |
 
 The file is created owner-only, as the key file is ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#posix-write-discipline)), and only where nothing is at the name, a link included, so it never replaces or writes through what is there. It holds the update followed by `\n`. Every string in the line is printable ASCII by construction.
+
+## The invitation review line
+
+This section is about stdout, not the event stream. It fixes the line `alcove accept --review-only` prints ([CLI.md](../CLI.md#reviewing-an-invitation-without-accepting-it)), which a supervisor reads in place of decoding the invitation itself. The line is declared in `@alcove/cli-contract` (`InvitationReviewOutput`, `INVITATION_REVIEW_OUTPUT_VERSION`, and `INVITATION_REFUSAL_REASONS` in `packages/cli-contract/src/invitationReview.ts`).
+
+The mode runs the checks `accept` runs on the invitation before its prompt, apart from those on what this party supplies: the read of the file, the decode, the schema, the expiry, the refusal of terms whose exchange cannot run, and, on a WebRTC endpoint, the refusal of a coordination server address the dial refuses. `accept` skips that last check where it keeps a configuration already at the path, and the mode always runs it. It asks nothing, writes no file but a `--log-file` the command names, opens no connection, and writes nothing to fd 3.
+
+Stdout holds exactly one JSON object followed by `\n`, on exit 0 and on a refusal alike:
+
+- **Accepted** (exit 0): `status` is `"review"`, and `invitation` holds the reviewed invitation.
+- **Refused** (exit 64): `status` is `"refused"`, and `reason` is one of the [refusal reasons](#refusal-reasons). Stderr holds the refusal as `accept` reports it.
+
+A failure outside these checks, such as a bad flag, prints nothing on stdout and exits with its own code.
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
+| `status` | string | `review` or `refused`. |
+| `invitation` | object | Present only on `review`. The members of the invitation listed below, each copied by name. |
+| `reason` | string | Present only on `refused`. |
+
+`invitation` holds these members of the [invitation token](INVITATION_TOKEN.md), each where the token has it, under the token's own camelCase names:
+
+- `expires`, `inviterRetainsFiles`, and `inviterSigningFingerprint`.
+- `connectionEndpoint`: `channel`, and the locator members its channel admits -- `host`, `port`, `path`, `inboundPath`, `outboundPath`, an SFTP endpoint's `relayUrl`, and a WebRTC endpoint's `relay` with its `turn`, `stun`, `websocket`, and `registrar`.
+- `linkageTerms`: every member of the linkage terms but the retired `version`, down to each key element's transform steps and their params.
+
+The token's `sharedSecret`, `version`, and `about` are never in the line, and neither is a relay's `websocketExchangeId`.
+
+Every string is printable ASCII. Each string the token holds, a transform param's keys included, is escaped at construction as the `error` event's [`termsChange`](#a-partner-terms-change-the-run-did-not-take-on) escapes a column name: a name under that cap, and free text, a url, or a path under the cap it gives a diagnostic. The line is written as an event line is ([Sanitization](#sanitization)).
+
+### Refusal reasons
+
+| Reason | The refusal |
+| ------ | ----------- |
+| `unreadable` | The `@path` file could not be read. |
+| `tooLong` | The invitation is longer than an invitation can be. |
+| `tooShort` | The invitation is too short to hold its checksum. |
+| `notBase64Url` | The text holds a character no invitation holds, the usual refusal of a file with no invitation in it. |
+| `checksumMismatch` | The checksum does not match: the invitation is damaged or cut short. |
+| `notJson` | The checksum matches, and what it covers is not JSON. |
+| `schema` | The invitation decodes, and the schema refuses it, a newer Alcove's invitation included. |
+| `expired` | The invitation has expired. |
+| `terms` | The terms describe an exchange that cannot run: a deduplicating match its strategy does not implement, a transform step that cannot be built, or terms that are not valid linkage terms once mirrored for this party, with the output direction and payload columns swapped. |
+| `brokerLocation` | The WebRTC endpoint names a coordination server the dial refuses: a host or path that could move the address dialed (a path not starting with `/`, or either holding `@`, `?`, `#`, `\`, whitespace, or, in the host, `/`), or a host that is not a bare host name, such as one holding a port. |
