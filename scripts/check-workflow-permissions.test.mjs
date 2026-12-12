@@ -3,6 +3,7 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -169,7 +170,9 @@ describe("the committed record", () => {
 });
 
 describe("the command", () => {
-  const scratch = mkdtempSync(join(tmpdir(), "workflow-permissions-"));
+  const scratch = realpathSync(
+    mkdtempSync(join(tmpdir(), "workflow-permissions-")),
+  );
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
   // The script resolves the repository from its own location, so each run
