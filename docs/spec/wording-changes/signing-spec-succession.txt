@@ -38,3 +38,18 @@
 - - -> After a break of P-256, or with the predecessor's key stolen, a receipt made under the predecessor certificate after the move is anchored by it as one made before would be: a receipt's signed content states no time.
 - - -> That too was open while the predecessor was the pin.
 - - -> Deleting the replaced fingerprint closes it, and leaves the partner's certificate in each receipt signed before the move unanchored.
+- - -> A run whose write replaces a replaced fingerprint already kept reports the one it drops, beside those two.
+- - -> **Reading the key.**
+- - -> The key is read with the rest of the `signing` block at load, so a `fingerprint` or `replaced_on` that is malformed, and a member missing or beyond the two, is refused there, by each command that reads the `signing` block, as any malformed setting of the file is, naming the key as the file spells it ([How a setting is named](EXCHANGE_FILE.md#how-a-setting-is-named)).
+- - -> A `fingerprint` equal to the pin is accepted and anchors nothing the pin does not already, since the matching rule counts one digest once.
+- - -> **The format version.**
+- - -> A build before the one that writes `signing.partner_predecessor` refuses a configuration holding it, as it refuses any key it does not know.
+- - -> So writing the key is a change a served build would refuse, and the build that first writes it moves `alcove.yaml`'s `format_version` ([The format version](EXCHANGE_FILE.md#the-format-version); [Reading what a shipped build wrote](EXCHANGE_FILE.md#reading-what-a-shipped-build-wrote)), with a migration step.
+- - -> The web app's saved exchange moves its own `schemaVersion` likewise ([Versioning](MANAGED_EXCHANGE_RECORD.md#versioning-a-stored-record-is-migrated-on-read)).
+- - -> The web app shows the replaced fingerprint and its date with the pin in the saved exchange's details, and an operator verifying a stored receipt in the web app gives it as the partner fingerprint there, which, like `--partner-fingerprint`, anchors on its own value.
+- - -> The date is the one the configuration records: `replaced_on` is the configuration's own statement, unauthenticated, so the report presents it as that and never as evidence of when a receipt was signed.
+- - -> That party gives its own predecessor's fingerprint with `--partner-fingerprint`.
+- - -> Since the flag leaves the configuration's pin and replaced fingerprint unread, it gives the partner's anchor as the second `--partner-fingerprint`: the pin, or the replaced fingerprint for a receipt signed before the partner's move.
+- - -> **One replaced fingerprint is kept.**
+- - -> A later verified succession replaces it, and the run reports the one it drops.
+- - -> A receipt signed under an earlier predecessor is anchored by giving that fingerprint with `--partner-fingerprint`, or, in the web app, by giving it as the partner fingerprint.
