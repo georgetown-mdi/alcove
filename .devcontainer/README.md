@@ -82,12 +82,13 @@ Four layers, so prompt-free operation inside is safe:
    Both profiles send every `ssh` connection through the lane, by an
    `ssh_config` drop-in (`.devcontainer/ssh_config`, `ProxyCommand nc -X
    connect`), because `ssh` opens a socket the firewall would otherwise
-   reject; `localhost` and the Docker host are exempt. That is why the default list names GitHub: a
-   push to `git@github.com` keeps working, and the start-up check asserts that
-   GitHub's `sshd` answers through the lane. HTTPS clients take the lane in
-   this profile only when pointed at it, since it sets no proxy variable. The
-   [infrastructure profile](#infrastructure-profile) runs the same lane with a
-   much wider allowlist.
+   reject; `localhost` and the Docker host are exempt. That is why the
+   default list names GitHub: a push to `git@github.com` keeps working. The
+   start-up check fails if the lane refuses GitHub on port 22, and warns
+   without failing if GitHub's `sshd` does not answer. HTTPS clients take the
+   lane in this profile only when pointed at it, since it sets no proxy
+   variable. The [infrastructure profile](#infrastructure-profile) runs the
+   same lane with a much wider allowlist.
 4. **Command deny-list and a protected-branch push hook** (`.claude/settings.json`,
    checked in): guardrails that hold even with prompts disabled. Through Claude's
    Read/Edit/Write tools the deny-list blocks reads and writes of SSH private keys
