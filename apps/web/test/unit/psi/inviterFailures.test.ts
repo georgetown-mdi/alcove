@@ -24,6 +24,7 @@ import {
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
+  OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
@@ -35,6 +36,10 @@ import {
   RelayedSelfExplainingError,
   RelayedTerminalError,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import {
+  OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP,
+  consoleOwnedCredentialNotice,
+} from "@console/mountedConfiguration";
 import {
   WEBRTC_ENDPOINT_HOST_REFUSED,
   WEBRTC_ENDPOINT_PATH_REFUSED,
@@ -615,6 +620,26 @@ describe("failureFor", () => {
       "Start over, choose Edit connection on the SFTP connection",
     );
     expect(failure.message).not.toContain("alcove.yaml");
+  });
+
+  test("a run of an opened sftp file refused over a console file names the file's credential line, as the load does", () => {
+    const failure = failureFor(
+      "config",
+      new JobApiRequestError(
+        400,
+        "POST /api/jobs failed with status 400",
+        undefined,
+        OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
+      ),
+      { inputSource: WORK_FILE, channel: "sftp" },
+    );
+    expect(failure.category).toBe("config");
+    expect(failure.message).toContain(OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP);
+    expect(
+      consoleOwnedCredentialNotice(["connection.server.password"]),
+    ).toContain(OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP);
+    expect(failure.message).not.toContain("Edit connection");
+    expect(failure.message).not.toContain("SFTP connection card");
   });
 
   test.each([

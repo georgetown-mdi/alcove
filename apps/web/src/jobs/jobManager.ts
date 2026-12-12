@@ -33,6 +33,7 @@ import {
   JOB_FILE_NAMES,
   isAcceptanceIntent,
   isJobChannel,
+  runsInPlace,
   withOpenedPartnerPin,
 } from "@jobContract/intentSchemas";
 import {
@@ -754,17 +755,24 @@ export class JobSigningIdentityExposedError extends Error {
 
 /**
  * Thrown by {@link JobManager.createJob} when a credential file of the saved
- * SFTP connection is one of the console's own files
+ * SFTP connection, or of the opened `alcove.yaml` a run in place reads
+ * (`inOpenedFile`), is one of the console's own files
  * ({@link consoleOwnedCredentialField}). None of them is ever a credential,
  * so the run is refused rather than sending the file's contents to the server.
- * The route maps it to a 400 naming the refusal.
+ * The route maps it to a 400 naming the refusal, whose remedy is the
+ * connection card or the file's credential line.
  */
 export class JobSftpCredentialConsoleOwnedError extends Error {
-  constructor() {
+  readonly inOpenedFile: boolean;
+
+  constructor(inOpenedFile = false) {
     super(
-      "a credential file of the saved SFTP connection is one of the console's own files",
+      inOpenedFile
+        ? "a credential file the opened alcove.yaml names is one of the console's own files"
+        : "a credential file of the saved SFTP connection is one of the console's own files",
     );
     this.name = "JobSftpCredentialConsoleOwnedError";
+    this.inOpenedFile = inOpenedFile;
   }
 }
 
@@ -1394,11 +1402,12 @@ export class JobManager {
     ) {
       pairToRunOver = this.mintedPairToRunOver(intent);
     }
-    // The child runs in its workdir, so a relative credential reference is
-    // judged from there.
     const runWorkdir = resolveWorkdir(this.dataRoot, id);
     if (runWorkdir === null)
       throw new Error("job id did not resolve to a path under the data root");
+    // A relative credential reference is judged from the directory the child
+    // runs in: the working folder for a run in place, else the job's folder.
+    const referenceBase = inPlace !== undefined ? this.dataRoot : runWorkdir;
     // A run over a minted pair or of the opened configuration runs the
     // connection its alcove.yaml names, whatever the console holds now; every
     // other sftp run composes the authored one.
@@ -1410,7 +1419,10 @@ export class JobManager {
       (pairToRunOver !== undefined || inPlace !== undefined)
     ) {
       runCredentials = workingFolderServerCredentials(this.dataRoot);
-      credentialPasted = this.namesPastedCredential(runCredentials, runWorkdir);
+      credentialPasted = this.namesPastedCredential(
+        runCredentials,
+        referenceBase,
+      );
     } else if (intent.channel === "sftp") {
       if (this.authoredSftpServer === undefined)
         throw new SftpUnavailableError();
@@ -1502,12 +1514,12 @@ export class JobManager {
         (intent.channel === "sftp" && inPlace !== undefined)) &&
       consoleOwnedCredentialField(
         runCredentials,
-        runWorkdir,
+        referenceBase,
         { folder: this.dataRoot, secrets: this.jobSecretsDir },
         [identityPath, signingIdentityPath(this.dataRoot)],
       ) !== undefined
     )
-      throw new JobSftpCredentialConsoleOwnedError();
+      throw new JobSftpCredentialConsoleOwnedError(inPlace !== undefined);
     this.slot = {
       phase: "starting",
       id,
@@ -2865,12 +2877,14 @@ export class JobManager {
     // acceptance, and an inviter's run over its minted pair write neither
     // there: each runs on the working folder's pair, the console's or the one
     // the operator opened.
+    const runsFileInPlace =
+      intent.mode !== "zeroSetup" &&
+      intent.mountedConfigurationOpened === true &&
+      runsInPlace(intent.channel);
     const runsInWorkingFolder =
       intent.channel === "webrtc" ||
       workingFolderPair !== undefined ||
-      (intent.mode !== "zeroSetup" &&
-        intent.channel === "sftp" &&
-        intent.mountedConfigurationOpened === true);
+      runsFileInPlace;
     let exchangeDocuments: ExchangeFilePaths | undefined;
     if (runsInWorkingFolder)
       exchangeDocuments = workingFolderExchangeFilePaths(this.dataRoot);
@@ -3021,6 +3035,10 @@ export class JobManager {
       serverEntry,
       inputPath,
       workdir,
+      // The operator's own file runs from the working folder, as `alcove
+      // exchange` run there does, so a relative path it names resolves there;
+      // the run's files still go to the job's folder, its output folder.
+      ...(runsFileInPlace ? { cwd: this.dataRoot } : {}),
       eventStream: intent.eventStream ?? true,
       runControls: {
         sweepExchangeFiles,
@@ -3091,6 +3109,7 @@ export class JobManager {
       serverEntry: JobSftpServerEntry | undefined;
       inputPath: string;
       workdir: string;
+      cwd?: string;
       eventStream: boolean;
       runControls: CliRunControls;
       handlers: CliDriverHandlers;
@@ -3128,6 +3147,7 @@ export class JobManager {
       keyPath: args.exchangeDocuments.keyPath,
       inputPath: args.inputPath,
       workdir: args.workdir,
+      ...(args.cwd !== undefined ? { cwd: args.cwd } : {}),
       eventStream: args.eventStream,
       runControls: args.runControls,
       ...(extraEnv !== undefined ? { extraEnv } : {}),

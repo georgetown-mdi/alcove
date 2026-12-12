@@ -63,6 +63,11 @@ export const OPENED_CONFIGURATION_CHANNEL_REFUSAL =
 export const SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL =
   "sftp-credential-console-file";
 
+/** The token for an sftp run of the opened configuration in place refused
+ * because a credential file the file names is one of the console's own. */
+export const OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL =
+  "opened-sftp-credential-console-file";
+
 /** The token for a webrtc run refused because the working folder already
  * holds an `alcove.yaml` or `.alcove.key`, which the run would write when it
  * starts. */
@@ -110,6 +115,7 @@ const JOB_CREATE_REFUSAL_REASONS = [
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
+  OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,

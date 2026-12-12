@@ -29,6 +29,7 @@ import {
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
+  OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
@@ -150,8 +151,12 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(ZeroSetupRemoteDirectoryError, () =>
     refusalAnswer(SFTP_URL_DIRECTORY_REFUSAL),
   ),
-  answering(JobSftpCredentialConsoleOwnedError, () =>
-    refusalAnswer(SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL),
+  answering(JobSftpCredentialConsoleOwnedError, (error) =>
+    refusalAnswer(
+      error.inOpenedFile
+        ? OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL
+        : SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
+    ),
   ),
   // The key file beside the opened configuration is missing, is not a key
   // file, or a newer Alcove wrote it. The token says which, and nothing read

@@ -179,6 +179,41 @@ describe("a run of the sftp configuration the operator opened", () => {
     expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
   });
 
+  test("reads a relative credential reference beside alcove.yaml from the working folder, and writes its files in its own folder", async () => {
+    const scratch = scratchDir("sftp-run");
+    const argvFile = path.join(scratch, "argv.json");
+    const cwdFile = path.join(scratch, "cwd");
+    const dataRoot = scratchDir("sftp-folder");
+    fs.writeFileSync(path.join(dataRoot, "sftp-password"), "s3cret\n");
+    const { manager } = opened(
+      {
+        ...failingRunEnv(argvFile),
+        STUB_CWD_FILE: cwdFile,
+        STUB_OUTPUT_FILE: "id\n1\n",
+      },
+      operatorConfiguration({ password: "@sftp-password" }),
+      { dataRoot },
+    );
+    const id = await manager.createJob(openedRun);
+    const record = await exited(manager, id);
+    // The real CLI reads a relative @path from the directory it runs in.
+    const cwd = fs.readFileSync(cwdFile, "utf8");
+    expect(fs.realpathSync(cwd)).toBe(fs.realpathSync(dataRoot));
+    expect(fs.existsSync(path.resolve(cwd, "sftp-password"))).toBe(true);
+    const argv = argvOf(argvFile);
+    expect(argv[argv.length - 1]).toBe(`${record.workdir}${path.sep}`);
+    expect(
+      fs
+        .readdirSync(record.workdir)
+        .some((name) => name.startsWith("alcove-results-")),
+    ).toBe(true);
+    expect(
+      fs
+        .readdirSync(dataRoot)
+        .some((name) => name.startsWith("alcove-results-")),
+    ).toBe(false);
+  });
+
   test("is refused once the file is gone, and once it runs over another channel", async () => {
     const { manager, dataRoot } = opened({});
     fs.rmSync(configPathIn(dataRoot));
@@ -202,18 +237,29 @@ describe("a run of the sftp configuration the operator opened", () => {
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("is refused over a file whose credential names the console's own key file", async () => {
-    const dataRoot = scratchDir("sftp-folder");
-    const { manager } = opened(
-      {},
-      operatorConfiguration({ password: `@${keyPathIn(dataRoot)}` }),
-      { dataRoot },
-    );
-    await expect(manager.createJob(openedRun)).rejects.toBeInstanceOf(
-      JobSftpCredentialConsoleOwnedError,
-    );
-    expect(manager.occupiedSlotId()).toBeNull();
-  });
+  test.each([
+    ["by its absolute path", (dataRoot: string) => `@${keyPathIn(dataRoot)}`],
+    ["relative to the working folder", () => `@${JOB_FILE_NAMES.key}`],
+  ])(
+    "is refused over a file whose credential names the console's own key file %s, as the load said",
+    async (_label, reference) => {
+      const dataRoot = scratchDir("sftp-folder");
+      const { manager } = opened(
+        {},
+        operatorConfiguration({ password: reference(dataRoot) }),
+        { dataRoot },
+      );
+      expect(
+        manager.openMountedConfiguration().consoleOwnedCredentials,
+      ).toEqual(["connection.server.password"]);
+      const refusal = await manager.createJob(openedRun).catch((e) => e);
+      expect(refusal).toBeInstanceOf(JobSftpCredentialConsoleOwnedError);
+      expect((refusal as JobSftpCredentialConsoleOwnedError).inOpenedFile).toBe(
+        true,
+      );
+      expect(manager.occupiedSlotId()).toBeNull();
+    },
+  );
 
   test("is refused over a file signing with another identity than the console's", async () => {
     const { manager, dataRoot } = opened(

@@ -27,6 +27,7 @@ import {
   configurationSaveState,
   configurationSavedLine,
   connectionSettingsHeldNotice,
+  consoleOwnedCredentialNotice,
   conversionOffered,
   conversionStatement,
   convertedStatement,
@@ -34,6 +35,7 @@ import {
   editedTermsWarning,
   inPlaceSigningIdentityShown,
   inPlaceSigningIdentityWithheldReason,
+  inlineCredentialNotice,
   keyFileNotice,
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
@@ -659,6 +661,40 @@ describe("the notices name the settings and say what happens to them", () => {
 
   test("no credential field draws no notice", () => {
     expect(credentialWarningNotice([])).toBeUndefined();
+    expect(inlineCredentialNotice([])).toBeUndefined();
+    expect(consoleOwnedCredentialNotice([])).toBeUndefined();
+  });
+
+  test("a credential written in alcove.yaml is named, with where to keep it instead", () => {
+    const notice = inlineCredentialNotice(["connection.server.password"]);
+    expect(notice).toContain("in connection.server.password");
+    expect(notice).toContain("alcove.yaml is in your working folder");
+    expect(notice).toMatch(/The run still uses it\./);
+    expect(notice).toMatch(/read-only as the console's secrets folder/);
+  });
+
+  test("a credential naming one of the console's own files says the run will not start, and how to fix the line", () => {
+    const notice = consoleOwnedCredentialNotice(["connection.server.password"]);
+    expect(notice).toContain("connection.server.password");
+    expect(notice).toContain("the run will not start");
+    expect(notice).toContain("change that credential line");
+    expect(notice).not.toContain("still uses");
+  });
+
+  test("the credential notices are warnings, the console-owned one first", () => {
+    const { warnings } = mountedConfigurationNotices({
+      status: "opened",
+      channel: "sftp",
+      carriedThrough: [],
+      warnings: ["connection.server.private_key_passphrase"],
+      inlineCredentials: ["connection.server.private_key"],
+      consoleOwnedCredentials: ["connection.server.password"],
+    });
+    expect(warnings).toEqual([
+      consoleOwnedCredentialNotice(["connection.server.password"]),
+      credentialWarningNotice(["connection.server.private_key_passphrase"]),
+      inlineCredentialNotice(["connection.server.private_key"]),
+    ]);
   });
 
   test("the credential to supply is a warning, the held settings information", () => {

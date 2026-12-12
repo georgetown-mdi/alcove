@@ -34,6 +34,10 @@ const TOKEN_CATEGORIES: Record<
   },
   "opened-configuration-channel": { inviter: "config", acceptor: "config" },
   "sftp-credential-console-file": { inviter: "config", acceptor: "config" },
+  "opened-sftp-credential-console-file": {
+    inviter: "config",
+    acceptor: "config",
+  },
   "working-folder-configuration-present": {
     inviter: "config",
     acceptor: "config",

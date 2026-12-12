@@ -23,6 +23,7 @@ import {
 } from "@jobs/configLoad";
 import {
   RELAY_ENROLLMENT_NOTICE,
+  inlineCredentialNotice,
   keyFileNotice,
   mountedConfigurationNotices,
   mountedConfigurationRead,
@@ -1216,13 +1217,70 @@ describe("what the load reads and does not adopt", () => {
     ]);
   });
 
-  test("a relative credential reference is not read for the warning", () => {
+  test("a relative credential reference is read from the working folder, as the run reads it", () => {
     const document = withCredentials(savedSftpDocument(), {
       password: "@secrets/sftp-password",
     });
-    expect(loadMountedConfiguration(mountedFolder(document)).warnings).toEqual(
-      [],
+    expect(loadMountedConfiguration(mountedFolder(document)).warnings).toEqual([
+      "connection.server.password",
+    ]);
+  });
+
+  test("a credential written inline is named apart, never its value, and the browser warns of it", async () => {
+    const document = withCredentials(privateKeySftpDocument(), {
+      private_key: "-----BEGIN OPENSSH PRIVATE KEY-----",
+      private_key_passphrase: "@/run/secrets/key-passphrase",
+    });
+    const response = loadMountedConfiguration(mountedFolder(document));
+    expect(response.inlineCredentials).toEqual([
+      "connection.server.private_key",
+    ]);
+    expect(response.warnings).toEqual([]);
+    expect(response.consoleOwnedCredentials).toBeUndefined();
+    expect(JSON.stringify(response)).not.toContain("BEGIN OPENSSH");
+    const answer = await fetchMountedConfiguration(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(response), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
     );
+    const { state } = mountedConfigurationRead(answer);
+    expect(mountedConfigurationNotices(state).warnings).toContain(
+      inlineCredentialNotice(["connection.server.private_key"]),
+    );
+  });
+
+  test.each([
+    ["the key file, relative", ".alcove.key"],
+    ["the configuration, relative", "alcove.yaml"],
+    ["the signing identity, relative", ".alcove-signing-identity.json"],
+  ])(
+    "a credential naming %s is named as the console's own, not as in the working folder",
+    (_label, reference) => {
+      const document = withCredentials(savedSftpDocument(), {
+        password: `@${reference}`,
+      });
+      const response = loadMountedConfiguration(mountedFolder(document));
+      expect(response.consoleOwnedCredentials).toEqual([
+        "connection.server.password",
+      ]);
+      expect(response.warnings).toEqual([]);
+    },
+  );
+
+  test("a credential naming the console's key file by its absolute path is the console's own", () => {
+    const dir = scratchDir("configload-credential");
+    const document = withCredentials(savedSftpDocument(), {
+      password: `@${path.join(dir, ".alcove.key")}`,
+    });
+    fs.writeFileSync(path.join(dir, "alcove.yaml"), stringifyYaml(document));
+    const response = loadMountedConfiguration(dir);
+    expect(response.consoleOwnedCredentials).toEqual([
+      "connection.server.password",
+    ]);
+    expect(response.warnings).toEqual([]);
   });
 
   test("the bytes alone read no working folder, so warn about nothing", () => {

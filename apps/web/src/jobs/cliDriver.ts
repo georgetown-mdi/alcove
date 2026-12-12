@@ -284,6 +284,10 @@ export function spawnExchangeJob(args: {
   keyPath: string;
   inputPath: string;
   workdir: string;
+  /** The directory the child runs in, where it is not `workdir`: the working
+   * folder for a run of the operator's own file in place, which reads a
+   * relative `@path` from there as `alcove exchange` run in that folder does. */
+  cwd?: string;
   eventStream: boolean;
   /** This run's diagnostic and recovery choices (see {@link CliRunControls}). */
   runControls: CliRunControls;
@@ -315,7 +319,7 @@ export function spawnExchangeJob(args: {
     outputFolderArgument(workdir),
   ];
 
-  return runCliChild(argv, workdir, handlers, extraEnv);
+  return runCliChild(argv, args.cwd ?? workdir, handlers, extraEnv);
 }
 
 /**
@@ -388,9 +392,9 @@ export function spawnZeroSetupJob(args: {
 /**
  * The OUTPUT positional of a driven run: the job's workdir, spelled with a
  * trailing separator so the CLI takes it as a folder without a stat of its
- * own. The child also runs in that workdir, so the record, keys, terms file
- * and receipt the CLI places in its working directory land beside the result
- * under the same stamp ({@link @jobContract/runArtifactNames}).
+ * own. The CLI writes the record, keys, terms file and receipt in that folder
+ * beside the result, under the same stamp
+ * ({@link @jobContract/runArtifactNames}), whatever directory it runs in.
  */
 export function outputFolderArgument(workdir: string): string {
   return workdir.endsWith(path.sep) ? workdir : `${workdir}${path.sep}`;
@@ -412,12 +416,12 @@ export function outputFolderArgument(workdir: string): string {
  */
 function runCliChild(
   argv: Array<string>,
-  workdir: string,
+  cwd: string,
   handlers: CliDriverHandlers,
   extraEnv: NodeJS.ProcessEnv | undefined,
 ): CliDriverHandle {
   const child = spawn(process.execPath, argv, {
-    cwd: workdir,
+    cwd,
     // Nothing reads the child's stdout, and an unread pipe would stall a child
     // writing past the pipe buffer short of its exit.
     stdio: ["ignore", "ignore", "pipe", "pipe"],

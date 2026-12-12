@@ -99,6 +99,12 @@ describe("POST /api/jobs maps each create error to its answer", () => {
       reason("sftp-credential-console-file"),
     ],
     [
+      "console-owned credential in the opened file",
+      new JobSftpCredentialConsoleOwnedError(true),
+      400,
+      reason("opened-sftp-credential-console-file"),
+    ],
+    [
       "key file absent",
       new MountedKeyFileRefusedError("absent"),
       400,

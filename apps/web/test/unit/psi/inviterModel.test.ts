@@ -1415,6 +1415,24 @@ describe("availableTransports matrix", () => {
     });
   });
 
+  test("an opened sftp configuration runs here whatever the save-a-file preference holds", () => {
+    const sftp = availableTransports(
+      true,
+      false,
+      false,
+      true,
+      "sftp",
+    ).options.find((option) => option.transport === "sftp");
+    expect(sftp).toMatchObject({
+      runMode: "server-job",
+      authoringRequired: false,
+    });
+    expect(
+      transportChooserCopy(true, false, false, true, {}, "sftp")
+        .sftpDescription,
+    ).toContain("Runs the alcove.yaml you opened here");
+  });
+
   test("the explicit save-a-file preference flips the sftp card", () => {
     const byTransport = new Map(
       availableTransports(true, false, false, true).options.map((option) => [

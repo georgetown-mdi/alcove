@@ -32,10 +32,10 @@
  * relays through ({@link relayTurnUrls}) and its allowed relays are
  * disclosed; of an sftp one, the server fields {@link disclosedServer} names.
  *
- * A credential file inside the working folder is a WARNING and not a refusal:
- * the operator owns this mount and the reference is their own choice, so the
- * load proceeds and the response names the field
- * ({@link credentialFieldsInWorkingFolder}).
+ * A credential file inside the working folder, or a credential written inline,
+ * is a WARNING and not a refusal: the operator owns this mount and the choice
+ * is their own, so the load proceeds and the response names the field
+ * ({@link credentialFieldFindings}).
  *
  * Nothing the console cannot edit is dropped. {@link carriedThroughFields}
  * measures which of the document's settings a run composed here does not write,
@@ -81,8 +81,14 @@ import { mountedKeyFileFault } from "./mountedKeyFile";
 import { readBoundedMountedFile } from "./boundedMountedFile";
 
 import { composeConfigDocument, composeSftpConfigSpec } from "./intentConfig";
-import { consoleSigningIdentityLocation } from "./signingIdentity";
-import { credentialReferencePath } from "./consoleOwnedFiles";
+import {
+  consoleOwnedCredentialField,
+  credentialReferencePath,
+} from "./consoleOwnedFiles";
+import {
+  consoleSigningIdentityLocation,
+  signingIdentityPath,
+} from "./signingIdentity";
 import { isPathWithin } from "./pathContainment";
 import { resolveWorkdirFile } from "./workdir";
 
@@ -156,8 +162,14 @@ export interface LoadedConfigurationResponse {
   document?: DisclosedExchangeDocument;
   carriedThrough: Array<string>;
   /** The credential fields naming a file inside the working folder
-   * ({@link credentialFieldsInWorkingFolder}). */
+   * ({@link CredentialFieldFindings}). */
   warnings: Array<string>;
+  /** The credential fields whose value the file states inline. Absent where
+   * there are none. */
+  inlineCredentials?: Array<string>;
+  /** The credential fields naming one of the console's own files, which the
+   * run refuses. Absent where there are none. */
+  consoleOwnedCredentials?: Array<string>;
   /** The signing paths the file states, as it spells them
    * ({@link signingPathSettings}). Absent where no file was opened. */
   signingPathSettings?: Array<string>;
@@ -586,21 +598,43 @@ function assertNoStatedSecret(document: ExchangeSpec): void {
 }
 
 /**
- * The credential fields of an sftp document whose `@path` names a file inside
- * the working folder, `dataRoot`, where the console writes each run's files,
- * named as the file spells them and sorted. Names only, never the path.
- *
- * A warning rather than a refusal, as for an authored connection: the operator
- * owns this mount and the reference is their own choice. Read lexically and
- * through the file's links where it resolves. A relative reference is not
- * read: the run resolves it against its own folder.
+ * What the load says of an sftp document's credential fields, each list named
+ * as the file spells the fields and sorted. Names only, never a path or value.
  */
-export function credentialFieldsInWorkingFolder(
+export interface CredentialFieldFindings {
+  /** A `@path` naming a file inside the working folder, where the console
+   * writes each run's files. */
+  inWorkingFolder: Array<string>;
+  /** A value written in the file itself, which is in that same folder. */
+  inline: Array<string>;
+  /** A `@path` naming one of the console's own files, which the run refuses
+   * ({@link consoleOwnedCredentialField}). */
+  consoleOwned: Array<string>;
+}
+
+/**
+ * The credential fields of an sftp document the load warns of
+ * ({@link CredentialFieldFindings}). A `@path` is read as a run in place reads
+ * it, from the working folder `dataRoot`, so a relative one names a file
+ * there; it is compared lexically and through its links where it resolves.
+ *
+ * A file inside the working folder and a value written inline are warnings
+ * rather than refusals, as for an authored connection: the operator owns this
+ * mount and the choice is their own. One of the console's own files is
+ * named so the browser can say the run refuses it.
+ */
+export function credentialFieldFindings(
   document: ExchangeSpec,
   dataRoot: string,
-): Array<string> {
+  secretsDir?: string,
+): CredentialFieldFindings {
+  const findings: CredentialFieldFindings = {
+    inWorkingFolder: [],
+    inline: [],
+    consoleOwned: [],
+  };
   const { connection } = document;
-  if (connection.channel !== "sftp") return [];
+  if (connection.channel !== "sftp") return findings;
   const server = connection.server;
   const root = path.resolve(dataRoot);
   const inside = (candidate: string): boolean => {
@@ -615,18 +649,33 @@ export function credentialFieldsInWorkingFolder(
       return false;
     }
   };
-  return CREDENTIAL_FILE_FIELDS.filter((field) => {
-    const reference = credentialFileReference(server[field]);
+  for (const field of CREDENTIAL_FILE_FIELDS) {
+    const value = server[field];
+    if (value === undefined) continue;
+    const name = CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath;
+    if (credentialFileReference(value) === undefined) {
+      findings.inline.push(name);
+      continue;
+    }
     if (
-      reference === undefined ||
-      (!path.isAbsolute(reference) && !reference.startsWith("~"))
-    )
-      return false;
-    const filePath = credentialReferencePath(server[field], root);
-    return filePath !== undefined && inside(filePath);
-  })
-    .map((field) => CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath)
-    .sort();
+      consoleOwnedCredentialField(
+        { [field]: value },
+        root,
+        { folder: root, secrets: secretsDir },
+        [signingIdentityPath(root)],
+      ) !== undefined
+    ) {
+      findings.consoleOwned.push(name);
+      continue;
+    }
+    const filePath = credentialReferencePath(value, root);
+    if (filePath !== undefined && inside(filePath))
+      findings.inWorkingFolder.push(name);
+  }
+  findings.inWorkingFolder.sort();
+  findings.inline.sort();
+  findings.consoleOwned.sort();
+  return findings;
 }
 
 /**
@@ -937,7 +986,7 @@ export interface OpenedMountedConfiguration {
  * A configuration run in place states the identity file it signs with,
  * placed among the console's own identity locations under `dataRoot` and
  * `secretsDir` ({@link consoleSigningIdentityLocation}), and its credential
- * files inside `dataRoot` are named ({@link credentialFieldsInWorkingFolder}).
+ * fields are named as {@link credentialFieldFindings} finds them.
  *
  * @throws {ConfigurationLoadRefusedError} when the file is not a configuration
  *   the console can open.
@@ -973,10 +1022,17 @@ export function openMountedConfiguration(
     identityFile === undefined
       ? undefined
       : consoleSigningIdentityLocation(identityFile, { dataRoot, secretsDir });
+  const credentials = credentialFieldFindings(document, dataRoot, secretsDir);
   return {
     response: {
       ...responseFor(document),
-      warnings: credentialFieldsInWorkingFolder(document, dataRoot),
+      warnings: credentials.inWorkingFolder,
+      ...(credentials.inline.length > 0
+        ? { inlineCredentials: credentials.inline }
+        : {}),
+      ...(credentials.consoleOwned.length > 0
+        ? { consoleOwnedCredentials: credentials.consoleOwned }
+        : {}),
       ...(keyFileFault !== undefined ? { keyFileFault } : {}),
       ...(identityFile !== undefined
         ? {

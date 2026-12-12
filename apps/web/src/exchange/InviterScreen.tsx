@@ -163,6 +163,7 @@ import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 import {
   CONFIGURATION_SAVE_BUSY,
   CONFIGURATION_SAVE_UNAVAILABLE,
+  OPENED_SFTP_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
   configurationRewritten,
@@ -2086,7 +2087,15 @@ export function InviterScreen() {
       dispatch({ type: "mint-started" });
       const written = await writeOwnSettings({ savesTerms: true });
       if (written === undefined || written.save.status !== "saved") {
-        if (written?.save.status === "failed")
+        if (written === undefined)
+          dispatch({
+            type: "mint-failed",
+            alert: {
+              ...OPENED_SFTP_SETTINGS_UNREADY,
+              reopensConfiguration: true,
+            },
+          });
+        else if (written.save.status === "failed")
           dispatch({
             type: "mint-failed",
             alert: {

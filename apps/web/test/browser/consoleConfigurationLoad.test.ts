@@ -1376,6 +1376,53 @@ describe("the open configuration over the files it is derived across", () => {
     });
   });
 
+  test("an sftp configuration opened after choosing the command-line tool still runs in place", async () => {
+    stubConfigRoute(
+      {
+        status: 200,
+        body: openedBody({ ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }),
+      },
+      { files: [CLIENTS_FILE] },
+    );
+    app.render(createElement(InviterScreen));
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "Run it in my own command-line tool instead",
+      })
+      .click();
+    await page.getByRole("button", { name: "Your file", exact: true }).click();
+    await openConfiguration();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByRole("radio", { name: /Over SFTP, run here/ }))
+      .toBeChecked();
+    await expect
+      .element(page.getByText(/Runs the alcove\.yaml you opened here/))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(writes).toEqual(["save", "create"]);
+    expect(createdBodies[0]).toMatchObject({
+      channel: "sftp",
+      mountedConfigurationOpened: true,
+    });
+  });
+
   test("an sftp configuration whose save is refused at the start starts no run", async () => {
     const refusal =
       "The alcove.yaml in your working folder changed since you opened it.";

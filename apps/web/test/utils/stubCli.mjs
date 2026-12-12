@@ -188,9 +188,10 @@
 //                     argv after the binary and its cwd to
 //                     STUB_VERIFY_RECORD_FILE as JSON when that is set.
 //   STUB_CWD_FILE    When set, the child's own process.cwd() is written to this
-//                     path by the `fingerprint` branch, so a test can assert the
-//                     directory the driver spawned the child in -- which is what
-//                     decides whose ./alcove.yaml the real CLI would resolve.
+//                     path by the `fingerprint` and `exchange` branches, so a
+//                     test can assert the directory the driver spawned the
+//                     child in -- which is what decides whose ./alcove.yaml, or
+//                     which relative credential @path, the real CLI resolves.
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -608,6 +609,8 @@ function runExchangeStub() {
   // the real CLI (whose result event means the result has been written) and lets a
   // test that waits for the terminal event read the files without racing the
   // child's write.
+  if (process.env.STUB_CWD_FILE !== undefined)
+    fs.writeFileSync(process.env.STUB_CWD_FILE, process.cwd());
   const stamp = runStamp();
   let writtenResultPath;
   if (process.env.STUB_OUTPUT_FILE !== undefined) {

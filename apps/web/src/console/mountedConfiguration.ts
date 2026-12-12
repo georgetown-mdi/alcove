@@ -95,12 +95,18 @@ export type MountedConfigurationState =
    * run ({@link keyFileNotice}), and `newInvitation` the operator's choice to
    * create a new invitation from the file's settings instead
    * ({@link withNewInvitation}). `partnerFingerprint` is the file's
-   * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}). */
+   * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}).
+   * `warnings`, `inlineCredentials` and `consoleOwnedCredentials` are the
+   * credential fields {@link credentialWarningNotice},
+   * {@link inlineCredentialNotice} and {@link consoleOwnedCredentialNotice}
+   * name. */
   | {
       status: "opened";
       channel: OpenedChannel;
       carriedThrough: Array<string>;
       warnings: Array<string>;
+      inlineCredentials?: Array<string>;
+      consoleOwnedCredentials?: Array<string>;
       signingPaths?: Array<string>;
       folderPaths?: Array<string>;
       converted?: true;
@@ -290,6 +296,16 @@ export const OPENED_SIGNALING_SERVER_UNREADABLE = {
     "The console cannot read the coordination server address in your " +
     "alcove.yaml (connection.server). Correct it in the file, then open the " +
     "configuration again.",
+};
+
+/** What Start says when a run of an opened sftp file finds no settings it can
+ * save into the file first, which the run waits for. */
+export const OPENED_SFTP_SETTINGS_UNREADY = {
+  title: "The console did not run your alcove.yaml",
+  message:
+    "The console could not save these steps' settings into your " +
+    "alcove.yaml, which it does before each run. Open the configuration " +
+    "again, then start the run.",
 };
 
 /** The label of the control that turns an opened configuration whose key
@@ -1040,6 +1056,58 @@ export function credentialWarningNotice(
 }
 
 /**
+ * What the operator is told about the credentials an opened alcove.yaml
+ * states inline, or undefined when there are none: the file is in the working
+ * folder, as {@link credentialWarningNotice} says of a credential file there.
+ */
+export function inlineCredentialNotice(
+  fields: ReadonlyArray<string>,
+): string | undefined {
+  if (fields.length === 0) return undefined;
+  return (
+    `This configuration writes ${fields.length === 1 ? "a credential" : "credentials"} ` +
+    `in ${nameList(fields)}, and alcove.yaml is in your working folder, ` +
+    "which also holds each exchange's files. The run still uses " +
+    (fields.length === 1 ? "it" : "them") +
+    ". To keep a credential apart from them, put it in a file in a folder of " +
+    "its own, mount that folder read-only as the console's secrets folder, " +
+    "and name the file there in alcove.yaml."
+  );
+}
+
+/** The step that fixes an opened alcove.yaml whose SFTP credential names one
+ * of the console's own files, which the load and the run's refusal share. */
+export const OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP =
+  "In alcove.yaml, change that credential line to name the file that holds " +
+  "your SFTP password or private key, then start the run again.";
+
+/** What the run's refusal says of an opened alcove.yaml whose SFTP credential
+ * names one of the console's own files. */
+export const OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
+  "Your alcove.yaml names one of the console's own files as its SFTP " +
+  "credential - your signing identity, the exchange's key file, or its " +
+  "configuration - and none of them is a server credential. " +
+  OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP;
+
+/**
+ * What the operator is told about the credential fields of an opened
+ * alcove.yaml naming one of the console's own files, or undefined when there
+ * are none: the run refuses the file, with the remedy the refusal gives.
+ */
+export function consoleOwnedCredentialNotice(
+  fields: ReadonlyArray<string>,
+): string | undefined {
+  if (fields.length === 0) return undefined;
+  return (
+    `This configuration names one of the console's own files in ` +
+    `${nameList(fields)} - your signing identity, the exchange's key file, ` +
+    "or its configuration - and none of them is a server credential, so " +
+    "the run will not start. " +
+    OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP
+  );
+}
+
+/**
  * What the operator is told about the settings a loaded document states that
  * their own input file cannot supply, or undefined where there are none. The
  * settings are named as the file spells them and the columns they describe are
@@ -1103,8 +1171,8 @@ export function mountedConfigurationOfferable(
 /** What an opened configuration puts beside the control, in two groups. */
 export interface MountedConfigurationNotices {
   /** What the operator acts on: a channel this console has nothing to run
-   * over, a credential file kept in the working folder, and the relay
-   * enrollment step. */
+   * over, a credential naming one of the console's own files, one kept in the
+   * working folder or written in alcove.yaml, and the relay enrollment step. */
   warnings: Array<string>;
   /** What the steps below keep or hold back from the file: settings with no
    * control, settings the input cannot supply, and columns the file omits. */
@@ -1126,7 +1194,9 @@ export function mountedConfigurationNotices(
       state.transportUnavailable === undefined
         ? undefined
         : TRANSPORT_UNAVAILABLE_NOTICE[state.transportUnavailable],
+      consoleOwnedCredentialNotice(state.consoleOwnedCredentials ?? []),
       credentialWarningNotice(state.warnings),
+      inlineCredentialNotice(state.inlineCredentials ?? []),
       state.relayEnrollment === true
         ? RELAY_ENROLLMENT_NOTICE
         : state.relayCredentialMinted === true
@@ -1203,6 +1273,14 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             ]),
           ].sort(),
           warnings: answer.warnings,
+          ...(answer.inlineCredentials !== undefined &&
+          answer.inlineCredentials.length > 0
+            ? { inlineCredentials: answer.inlineCredentials }
+            : {}),
+          ...(answer.consoleOwnedCredentials !== undefined &&
+          answer.consoleOwnedCredentials.length > 0
+            ? { consoleOwnedCredentials: answer.consoleOwnedCredentials }
+            : {}),
           ...(answer.signingPathSettings !== undefined &&
           answer.signingPathSettings.length > 0
             ? { signingPaths: answer.signingPathSettings }

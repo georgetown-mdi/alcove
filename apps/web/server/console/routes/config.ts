@@ -51,10 +51,11 @@ const CONFIG_SET_FAILED_MESSAGE =
  * no passphrase, no `@path` reference value, no shared secret, and no container
  * path. `carriedThrough` names the settings the console holds without an editor
  * and `warnings` the credential fields naming a file inside the working
- * folder -- names only in both, since a setting's value is what can be the
- * credential. The one path the body states is `inPlaceSigningIdentity`, for a
- * webrtc or sftp file run in place: the identity file that run signs with, as
- * the file spells it.
+ * folder; `inlineCredentials` and `consoleOwnedCredentials` name those stated
+ * inline and those naming one of the console's own files -- names only in
+ * each, since a setting's value is what can be the credential. The one path
+ * the body states is `inPlaceSigningIdentity`, for a webrtc or sftp file run
+ * in place: the identity file that run signs with, as the file spells it.
  *
  * The configuration as this read found it is what a run of the opened
  * configuration composes its recurring-run hand-off from, so a file changed
