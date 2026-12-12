@@ -189,9 +189,13 @@ template:
         resources:
           {{- toYaml . | nindent 10 }}
         {{- end }}
+        {{- $ownCaCerts := false }}
+        {{- range $values.extraEnv }}
+        {{- if eq .name "NODE_EXTRA_CA_CERTS" }}{{ $ownCaCerts = true }}{{ end }}
+        {{- end }}
         {{- if or $values.caCertificate.configMap $values.extraEnv }}
         env:
-          {{- if $values.caCertificate.configMap }}
+          {{- if and $values.caCertificate.configMap (not $ownCaCerts) }}
           - name: NODE_EXTRA_CA_CERTS
             value: /run/ca-certificate/ca.crt
           {{- end }}

@@ -415,7 +415,7 @@ describe(`the chart's values${HELM_NOTE}`, () => {
   );
 
   withHelm(
-    "lists the chart's NODE_EXTRA_CA_CERTS first and an extraEnv entry of that name after it",
+    "renders one NODE_EXTRA_CA_CERTS, the extraEnv entry's, and still mounts the certificate",
     () => {
       const override = {
         name: "NODE_EXTRA_CA_CERTS",
@@ -428,10 +428,16 @@ describe(`the chart's values${HELM_NOTE}`, () => {
             values.provisioning ? "Job" : "CronJob",
           ),
         );
-        expect(pod.containers[0].env).toEqual([
-          { name: "NODE_EXTRA_CA_CERTS", value: "/run/ca-certificate/ca.crt" },
-          override,
-        ]);
+        expect(pod.containers[0].env).toEqual([override]);
+        expect(
+          pod.containers[0].volumeMounts.find(
+            ({ name }) => name === "ca-certificate",
+          ),
+        ).toEqual({
+          name: "ca-certificate",
+          mountPath: "/run/ca-certificate",
+          readOnly: true,
+        });
       }
     },
   );

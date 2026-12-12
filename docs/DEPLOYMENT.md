@@ -1224,7 +1224,7 @@ serviceAccount:
     key: ca.crt
   ```
 
-  An `extraEnv` entry named `NODE_EXTRA_CA_CERTS` renders after the one `caCertificate` sets, and Kubernetes uses the later one, so the entry you write wins and nothing is refused.
+  An `extraEnv` entry named `NODE_EXTRA_CA_CERTS` replaces the one `caCertificate` sets; the certificate is still mounted.
 
 ### Admitting only the released image
 

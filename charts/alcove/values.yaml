@@ -75,8 +75,8 @@ keyStore:
 # A certificate authority the run trusts besides the ones Node trusts by
 # default, such as the private CA a Vault server's certificate is issued by.
 # Set both, and the chart mounts the certificate read-only and names its file in
-# NODE_EXTRA_CA_CERTS. An extraEnv entry named NODE_EXTRA_CA_CERTS renders after
-# that one and Kubernetes uses the later one, so the entry you write wins.
+# NODE_EXTRA_CA_CERTS. An extraEnv entry named NODE_EXTRA_CA_CERTS replaces the
+# one the chart sets.
 caCertificate:
   # An existing ConfigMap holding the CA's certificate, in PEM.
   configMap: ""
