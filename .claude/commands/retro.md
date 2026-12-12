@@ -75,6 +75,7 @@ Spawn them in one message, each with a literal model; hold a spawn while the loa
 - C, landings (Sonnet). Scope: the criteria `D/R1/landings.json` lists, about four tool calls per item, by grep or `git log` against `origin/staging`.
   Grade each criterion met, partly or not, with its evidence; the status and delivering PR are the step's, not re-derived.
 - U, upstream changes (Sonnet, every retro, on the host for its web access). Scope: the Claude Code changelog and release notes for the versions published in the window, read for settings keys, hooks, tools, subagents, compaction, sandbox, permissions and the transcript format; Anthropic's model and API release notes and deprecations for the window; at most about ten pages beyond those; one script over both stores.
+  Privacy: no search query or fetched URL holds the owner's name, the project's name, its repository, or text from it; search for general topics only.
   List each change with its source and version, the project file and line it touches, and whether it needs action.
   Beside the list, the transcript-measured signals by Claude Code version, main session and agents apart, with the version each first appears in each store: the share of tool-calling messages with two or more parallel tool calls (an assistant message grouped by its message.id, its `tool_use` blocks counted across its entries, read with `aggregate.mjs`'s `fileLineBatches`), and any signal a listed change predicts.
   A signal that moved between two versions with no published change to explain it is reported as such.

@@ -19,6 +19,10 @@ before proceeding -- it holds the session rules this command's steps assume.
 - `<question>`: one settle-able question of technical judgment, phrased
   neutrally -- no candidate answer, no hint of which way you or the issue lean.
   If you cannot phrase it without a candidate, it is not ready for a panel.
+  A design question asks what the design should be; the shapes the code has
+  now are context, never the options. The owner,
+  2026-12-11: "Yes. And please stop over-indexing on where things are, and
+  instead focus on where they should be."
 - `[context-file ...]`: optional repo-relative paths (docs, specs) every
   panelist should read for context. Call this list DOCS; there may be none.
 - `--seats`: required. The panelists to seat, at least two. Call this list
