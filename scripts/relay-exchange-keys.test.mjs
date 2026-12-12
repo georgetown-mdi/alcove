@@ -4047,6 +4047,91 @@ print(json.dumps({
       );
     });
 
+    // Enrolls a row that lapses first, and a younger row a second or more
+    // later, then waits until only the first has lapsed.
+    const enrollLapsedAndYoungerRow = async (from, lapsedAddress) => {
+      const lapsed = await from(lapsedAddress, "exchange-1", KEY_A);
+      expect(lapsed.status, lapsed.text).toBe(200);
+      await new Promise((resolveWait) => setTimeout(resolveWait, 1500));
+      const younger = await from("203.0.113.7", "exchange-2", KEY_B);
+      expect(younger.status, younger.text).toBe(200);
+      await new Promise((resolveWait) =>
+        setTimeout(
+          resolveWait,
+          Math.max(
+            0,
+            Date.parse(JSON.parse(lapsed.text).lapsesAt) - Date.now(),
+          ) + 300,
+        ),
+      );
+    };
+
+    it("drops a lapsed row's held address at an enrollment that repeats a held key, which adds no row", async () => {
+      const host = fixtureHost();
+      const { frontPort, log } = await startOpenRegistrar(
+        host,
+        { TOKENLESS_LIFETIME_SECONDS: 3 },
+        {},
+        REPORT_ROW_CLIENTS,
+      );
+      const from = (address, id, key) =>
+        callThroughFront(
+          frontPort,
+          proxyHeaderFor(address),
+          "POST",
+          `/exchanges/${id}`,
+          keyBody(key),
+        );
+      await enrollLapsedAndYoungerRow(from, "203.0.113.8");
+      await vi.waitFor(() =>
+        expect(lastRowClients(log)).toEqual(["exchange-1", "exchange-2"]),
+      );
+      const reportsBefore = rowClientsReports(log).length;
+
+      const repeated = await from("203.0.113.7", "exchange-2", KEY_B);
+      expect(repeated.status, repeated.text).toBe(200);
+      await vi.waitFor(() =>
+        expect(rowClientsReports(log).slice(reportsBefore)).toEqual([
+          ["exchange-2"],
+        ]),
+      );
+    });
+
+    it("drops a lapsed row's held address at an enrollment refused for the cap on each client", async () => {
+      const host = fixtureHost();
+      const { frontPort, log } = await startOpenRegistrar(
+        host,
+        { TOKENLESS_LIFETIME_SECONDS: 3, TOKENLESS_ROWS_PER_CLIENT: 1 },
+        {},
+        REPORT_ROW_CLIENTS,
+      );
+      const from = (address, id, key) =>
+        callThroughFront(
+          frontPort,
+          proxyHeaderFor(address),
+          "POST",
+          `/exchanges/${id}`,
+          keyBody(key),
+        );
+      await enrollLapsedAndYoungerRow(from, "203.0.113.8");
+      await vi.waitFor(() =>
+        expect(lastRowClients(log)).toEqual(["exchange-1", "exchange-2"]),
+      );
+      const reportsBefore = rowClientsReports(log).length;
+
+      const refused = await from("203.0.113.7", "exchange-3", KEY_C);
+      expect(refused.status, refused.text).toBe(429);
+      await vi.waitFor(() =>
+        expect(rowClientsReports(log).slice(reportsBefore)).toEqual([
+          ["exchange-2"],
+        ]),
+      );
+      expect(host.mapping().map(({ id }) => id)).toEqual([
+        "exchange-1",
+        "exchange-2",
+      ]);
+    });
+
     it("counts an IPv6 address under its /48 for the cap on rows", async () => {
       const host = fixtureHost();
       const { frontPort } = await startOpenRegistrar(host, {
