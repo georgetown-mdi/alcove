@@ -9,6 +9,7 @@ import {
   isStrictlyInside,
   owningWorktree,
   parseWorktreeRecords,
+  primaryCheckout,
   worktreeContext,
   worktreeRecords,
 } from "./worktrees.mjs";
@@ -95,6 +96,20 @@ describe("worktreeRecords", () => {
     const dir = mkdtempSync(join(tmpdir(), "hook-worktrees-bare-"));
     temporary.push(dir);
     expect(worktreeRecords(dir)).toBeNull();
+  });
+});
+
+describe("primaryCheckout", () => {
+  it("names the main worktree from either tree", () => {
+    const { root, linked } = makeRepoWithNestedWorktree();
+    expect(primaryCheckout(root)).toBe(root);
+    expect(primaryCheckout(linked)).toBe(root);
+  });
+
+  it("names the directory itself outside a repository", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hook-worktrees-bare-"));
+    temporary.push(dir);
+    expect(primaryCheckout(dir)).toBe(dir);
   });
 });
 

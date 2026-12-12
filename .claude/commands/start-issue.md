@@ -186,6 +186,8 @@ steps above. When the instruction is to orchestrate:
   /assess-review's own triage pass: you run the triage and make the calls, but
   the edits go to one implementer per branch, a small fix included as its exact
   text in the brief. The orchestrating session edits nothing on any branch.
+  When an implementer's report names a handoff, spawn a fresh implementer
+  from the handoff and the branch's committed diff to finish the work.
 - **Delegate the reading.** Exploration of the issue's surface goes to a spawn
   that returns a compact digest; your own context holds diff stats,
   `fetch-issues.mjs` output, and agent reports, nothing more -- the same reason
