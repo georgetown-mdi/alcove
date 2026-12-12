@@ -24,7 +24,7 @@ Rules, cited not paraphrased:
 
 1. Fix queue.
    Merge the workflows' batches by files touched and mechanism, so no two items edit the same lines, each within the PM ruleset's size band, never mixing a security fix with other work.
-   Dedupe across the workflows, and once more against every earlier day's `$R/scratch/review-days/*/FINAL/filed.md` and `ledger.jsonl`: a finding an earlier day filed and the board has not delivered (`node $R/.claude/scripts/fetch-issues.mjs <board> <id>`, sandbox off; no `Delivered by:` line and no merged PR whose Implements line names the item, from `gh pr list --repo georgetown-mdi/alcove --state merged`, sandbox off) becomes an append to that item.
+   Dedupe across the workflows, and once more against every earlier day's `$R/scratch/review-days/*/FINAL/filed.md` and `ledger.jsonl`: a finding an earlier day filed and the board has not delivered (`node $R/.claude/scripts/fetch-issues.mjs <board> <id>`, sandbox off; no `Delivered by:` line and no merged PR whose Implements line names the item, found as `implementedByMergedPr` in `$R/.claude/scripts/review-day-slices.mjs` does, with `gh pr list --repo georgetown-mdi/alcove --state merged --search "<itemId> in:body" --json number,body --limit 50`, sandbox off) becomes an append to that item.
    Keep every triage's sequencing note (in-flight branches, same-file conflicts).
    Order: security items first, then behaviour-changing defects, then outward claims and copy, then simplification.
    One draft per final item in `$D/FINAL/items/<name>.md` per the task template, naming its board, size, files, acceptance criteria with the failing test where behaviour changes, review tier, and what it waits on.
