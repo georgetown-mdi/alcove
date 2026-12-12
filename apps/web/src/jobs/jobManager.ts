@@ -3383,6 +3383,16 @@ export class JobManager {
       this.jobSecretsDir,
     );
     this.openedConfiguration = opened;
+    const serverIdentity = mountedInPlaceConfiguration(
+      this.dataRoot,
+      "sftp",
+    )?.serverIdentity;
+    if (
+      [...this.suppliedServerCredentials.values()].some(
+        (held) => held.serverIdentity !== serverIdentity,
+      )
+    )
+      this.clearSuppliedServerCredentials();
     const supplied = this.suppliedCredentialSettings().filter((setting) =>
       response.unreadableCredentials?.includes(setting),
     );

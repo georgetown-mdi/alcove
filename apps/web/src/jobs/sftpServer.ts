@@ -575,7 +575,10 @@ export function validateSuppliedCredential(
     )}`;
   else {
     if (credential.value.trim() === "")
-      throw new JobApiConfigError("The pasted credential is empty.");
+      throw new JobApiConfigError(
+        `The pasted ${CREDENTIAL_FIELD_LABELS[field]} is empty. Paste the ` +
+          `${CREDENTIAL_FIELD_LABELS[field]}, or choose the file that holds it.`,
+      );
     materializedPath = materializePastedValue(
       credential.value,
       scratchDir,

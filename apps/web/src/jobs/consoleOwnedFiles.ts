@@ -72,7 +72,7 @@ const CONSOLE_OWNED_NAME_TESTS: Readonly<
 /** How a refusal names the console-owned top-level entry `name`. */
 function consoleOwnedDescription(name: string): string {
   if (name === PASTED_CREDENTIALS_OWNED_NAME)
-    return "a credential pasted into the console, which it keeps in its own folder";
+    return "a file the console wrote for an earlier paste, which it keeps in its own folder";
   if (name === JOB_FILE_NAMES.key)
     return "the exchange's key file, .alcove.key";
   if (isValidJobId(name)) return "a file in one of the console's run folders";

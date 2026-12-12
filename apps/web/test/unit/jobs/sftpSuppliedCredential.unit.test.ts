@@ -388,7 +388,9 @@ describe("a credential supplied for an opened sftp configuration", () => {
         setting: PASSWORD,
         credential: { kind: "raw", value: " \n\t \r\n" },
       }),
-    ).toThrow("The pasted credential is empty.");
+    ).toThrow(
+      "The pasted password is empty. Paste the password, or choose the file that holds it.",
+    );
     expect(fs.readdirSync(credentialScratchDir)).toEqual([]);
     expect(
       manager.openMountedConfiguration().suppliedCredentials,
@@ -420,6 +422,40 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(
       manager.openMountedConfiguration().suppliedCredentials,
     ).toBeUndefined();
+  });
+
+  test("is dropped at open, with its paste, once the file names another server, so the browser asks again", () => {
+    const { manager, dataRoot, credentialScratchDir } = opened({
+      password: "@/no/such/sftp-password",
+    });
+    const heldCredentials = () =>
+      (
+        manager as unknown as {
+          suppliedServerCredentials: Map<string, unknown>;
+        }
+      ).suppliedServerCredentials;
+    manager.supplyServerCredential({
+      setting: PASSWORD,
+      credential: { kind: "raw", value: PASTED_VALUE },
+    });
+    expect(fs.readdirSync(credentialScratchDir)).toHaveLength(1);
+    expect(manager.openMountedConfiguration().suppliedCredentials).toEqual([
+      PASSWORD,
+    ]);
+    expect(heldCredentials().size).toBe(1);
+
+    fs.writeFileSync(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+      configuration({
+        password: "@/no/such/sftp-password",
+        host: "sftp.elsewhere.example",
+      }),
+    );
+    const response = manager.openMountedConfiguration();
+    expect(response.unreadableCredentials).toEqual([PASSWORD]);
+    expect(response.suppliedCredentials).toBeUndefined();
+    expect(heldCredentials().size).toBe(0);
+    expect(fs.readdirSync(credentialScratchDir)).toEqual([]);
   });
 
   test("is dropped once the file names another port or username", async () => {
