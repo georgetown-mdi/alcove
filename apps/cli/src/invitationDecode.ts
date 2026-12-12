@@ -4,12 +4,33 @@ import {
   rawDecodeErrorDescription,
   UsageError,
 } from "@alcove/core";
-import type { InvitationToken } from "@alcove/core";
+import type { InvitationTextRefusal, InvitationToken } from "@alcove/core";
 
 import type { InvitationRefusalReason } from "@alcove/cli-contract";
 
-import { decodeInvitationText } from "./invitationText";
+import {
+  decodeInvitationText,
+  InvitationTextRefusedError,
+} from "./invitationText";
 import { resolveAtSignRefs } from "./util/atSignRefs";
+
+/** The reason `accept --review-only` gives for each text the reader refuses.
+ * A link with nothing after its `#` holds an empty invitation, which the
+ * decode refuses as too short. */
+const TEXT_REFUSAL_REASONS = {
+  empty: "empty",
+  tooLong: "tooLong",
+  noLink: "noLink",
+  cutOffLink: "tooShort",
+  differentLinks: "differentLinks",
+} as const satisfies Record<InvitationTextRefusal, InvitationRefusalReason>;
+
+function decodeRefusalReason(err: unknown): InvitationRefusalReason {
+  if (err instanceof InvitationTextRefusedError)
+    return TEXT_REFUSAL_REASONS[err.refusal];
+  if (err instanceof InvitationDecodeError) return err.failure;
+  return "schema";
+}
 
 /**
  * A refusal of a partner's invitation, classified by {@link reason} for
@@ -66,7 +87,7 @@ export async function decodeAndValidateInvitation(
     token = await decodeInvitationText(encoded);
   } catch (err) {
     throw new InvitationRefusedError(
-      err instanceof InvitationDecodeError ? err.failure : "schema",
+      decodeRefusalReason(err),
       "invalid invitation: " + rawDecodeErrorDescription(err),
     );
   }

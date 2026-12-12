@@ -27,6 +27,16 @@ export const INVITATION_TEXT_REFUSAL_TEXT = {
     "partner's newest message",
 } as const satisfies Record<InvitationTextRefusal, string>;
 
+/** A text core's `readInvitationText` refuses, named by {@link refusal}. */
+export class InvitationTextRefusedError extends UsageError {
+  readonly refusal: InvitationTextRefusal;
+  constructor(refusal: InvitationTextRefusal) {
+    super(INVITATION_TEXT_REFUSAL_TEXT[refusal]);
+    this.name = "InvitationTextRefusedError";
+    this.refusal = refusal;
+  }
+}
+
 /** What the CLI says for an invitation link the checksum refuses: cut off,
  * changed, or run into text after it on the same line or the next. */
 export const LINK_TRANSCRIPTION_FAULT_TEXT =
@@ -38,7 +48,7 @@ export const LINK_TRANSCRIPTION_FAULT_TEXT =
  * Decode the invitation core's `readInvitationText` finds in `text`, an
  * invitation argument or the text of an `@`-file.
  *
- * @throws {UsageError} for a text the reader refuses, stating the refusal.
+ * @throws {InvitationTextRefusedError} for a text the reader refuses.
  * @throws whatever `decodeInvitation` throws, a transcription fault in an
  *   invitation read from a link restated as {@link LINK_TRANSCRIPTION_FAULT_TEXT}.
  */
@@ -47,7 +57,7 @@ export async function decodeInvitationText(
 ): Promise<InvitationToken> {
   const read = readInvitationText(text);
   if (read.kind === "refused")
-    throw new UsageError(INVITATION_TEXT_REFUSAL_TEXT[read.refusal]);
+    throw new InvitationTextRefusedError(read.refusal);
   try {
     return await decodeInvitation(read.invitation);
   } catch (err) {
