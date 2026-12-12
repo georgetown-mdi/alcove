@@ -4047,12 +4047,13 @@ print(json.dumps({
       );
     });
 
-    // Enrolls a row that lapses first, and a younger row a second or more
-    // later, then waits until only the first has lapsed.
+    // Enrolls a row that lapses first, and a younger row 2.5 s later (so it
+    // lapses at least 2 s after the first, the lapse being whole seconds),
+    // then waits until only the first has lapsed. Needs a lifetime of 4 s.
     const enrollLapsedAndYoungerRow = async (from, lapsedAddress) => {
       const lapsed = await from(lapsedAddress, "exchange-1", KEY_A);
       expect(lapsed.status, lapsed.text).toBe(200);
-      await new Promise((resolveWait) => setTimeout(resolveWait, 1500));
+      await new Promise((resolveWait) => setTimeout(resolveWait, 2500));
       const younger = await from("203.0.113.7", "exchange-2", KEY_B);
       expect(younger.status, younger.text).toBe(200);
       await new Promise((resolveWait) =>
@@ -4070,7 +4071,7 @@ print(json.dumps({
       const host = fixtureHost();
       const { frontPort, log } = await startOpenRegistrar(
         host,
-        { TOKENLESS_LIFETIME_SECONDS: 3 },
+        { TOKENLESS_LIFETIME_SECONDS: 4 },
         {},
         REPORT_ROW_CLIENTS,
       );
@@ -4101,7 +4102,7 @@ print(json.dumps({
       const host = fixtureHost();
       const { frontPort, log } = await startOpenRegistrar(
         host,
-        { TOKENLESS_LIFETIME_SECONDS: 3, TOKENLESS_ROWS_PER_CLIENT: 1 },
+        { TOKENLESS_LIFETIME_SECONDS: 4, TOKENLESS_ROWS_PER_CLIENT: 1 },
         {},
         REPORT_ROW_CLIENTS,
       );
