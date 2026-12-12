@@ -408,11 +408,13 @@ for host in cdn.playwright.dev playwright.download.prss.microsoft.com; do
 done
 
 # ssh run the way this script runs it -- root, no key, the system config --
-# must take the drop-in's ProxyCommand to GitHub's sshd, whose publickey
-# refusal proves the connection. Host-key checking is off: only the connection
-# is asserted, and nothing usable is sent.
+# must take the drop-in's ProxyCommand; the drop-in assertion is fatal. GitHub's
+# publickey refusal then proves the connection. Any other outcome falls back to
+# the proxy's own answer for github.com:22: a 403 fails, and anything else
+# passes with a warning, since GitHub's sshd not answering is not this lane's
+# fault. Host-key checking is off and nothing usable is sent.
 ssh_settings=$(ssh -G git@github.com 2>&1) || fail "Proxy verification failed - ssh -G git@github.com failed: ${ssh_settings//$'\n'/ }"
-if ! grep -q '^proxycommand nc -X connect -x 127\.0\.0\.1:8888 ' <<<"$ssh_settings"; then
+if ! grep -q "^proxycommand nc -X connect -x 127\\.0\\.0\\.1:$PROXY_PORT " <<<"$ssh_settings"; then
   fail "Proxy verification failed - the ssh drop-in is not in force: ssh -G git@github.com names no ProxyCommand through $PROXY_URL"
 fi
 github_ssh=$(timeout 30 ssh -T -o BatchMode=yes -o ConnectTimeout=15 \
@@ -422,7 +424,13 @@ if [[ "$github_ssh" == *'Permission denied (publickey)'* || "$github_ssh" == *'s
   positive_probes=$((positive_probes + 1))
   echo "Proxy verification passed - SSH to github.com connects through the lane: ${github_ssh%%$'\n'*}"
 else
-  fail "Proxy verification failed - SSH to github.com did not reach GitHub's sshd through the lane: ${github_ssh//$'\n'/ }"
+  github_connect=$(connect_probe github.com 22)
+  if [ "$github_connect" = filtered ]; then
+    fail "Proxy verification failed - the lane refuses github.com on port 22: $github_connect"
+  fi
+  positive_probes=$((positive_probes + 1))
+  echo "Proxy verification passed - github.com is admitted by the filter on port 22: $github_connect"
+  echo "init-egress-proxy: warning -- GitHub's sshd did not answer through the lane; ssh said: ${github_ssh//$'\n'/ }" >&2
 fi
 
 if [ "$positive_probes" -eq 0 ]; then

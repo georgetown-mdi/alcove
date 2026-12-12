@@ -4,13 +4,16 @@
 # an HTTPS host is; a direct socket is rejected by the egress firewall.
 # ssh_config keeps the first value it finds, so specific blocks come first.
 
-Host localhost 127.0.0.1 ::1
+# Loopback and the Docker host go direct: init-firewall.sh admits the Docker
+# host, so ssh reaches it without the proxy, which could not admit it.
+Host localhost 127.0.0.1 ::1 host.docker.internal gateway.docker.internal
   ProxyCommand none
 
 # The lab hosts: the names listed in ALCOVE_EGRESS_EXTRA_HOSTS, all under
-# .internal. Only this container's own key is offered (README.md, Lab hosts
-# over SSH). The keepalive stops the proxy closing an idle session.
-Host *.internal
+# .internal. Docker's own *.docker.internal names are not lab hosts. Only this
+# container's own key is offered (README.md, Lab hosts over SSH). The keepalive
+# stops the proxy closing an idle session.
+Host *.internal !*.docker.internal
   User alcove-agent
   IdentityFile ~/.ssh/alcove-lab_ed25519
   IdentitiesOnly yes

@@ -82,7 +82,7 @@ Four layers, so prompt-free operation inside is safe:
    Both profiles send every `ssh` connection through the lane, by an
    `ssh_config` drop-in (`.devcontainer/ssh_config`, `ProxyCommand nc -X
    connect`), because `ssh` opens a socket the firewall would otherwise
-   reject; `localhost` is exempt. That is why the default list names GitHub: a
+   reject; `localhost` and the Docker host are exempt. That is why the default list names GitHub: a
    push to `git@github.com` keeps working, and the start-up check asserts that
    GitHub's `sshd` answers through the lane. HTTPS clients take the lane in
    this profile only when pointed at it, since it sets no proxy variable. The
@@ -476,7 +476,7 @@ forms means none of them depends on a spelling it may not honor.
 before either lane exists, so an install that went looking for the proxy would
 find a closed port.
 
-SSH takes the proxy for every destination but `localhost`, whatever `NO_PROXY`
+SSH takes the proxy for every destination but `localhost` and the Docker host, whatever `NO_PROXY`
 says, by the `ssh_config` drop-in both profiles install (layer 3 of the
 [security model](#security-model)).
 
