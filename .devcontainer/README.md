@@ -277,6 +277,10 @@ What it does not protect against:
   the container. Keep such keys out of the agent.
 - Each listed host is reachable on ports 22 and 443. The Proxmox host's `sshd`
   is a login target for any other credential; it accepts keys only.
+- In either profile, anything running as `node` can re-run the proxy script
+  through `sudo` with its own `ALCOVE_EGRESS_EXTRA_HOSTS`, admitting any name
+  and pinning it in `/etc/hosts`. The list is operator convenience, not a
+  boundary.
 - A Windows VM that is off when a line is removed drops the key when it next
   starts, shortly after boot.
 

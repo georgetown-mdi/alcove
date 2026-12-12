@@ -74,8 +74,12 @@ teardown() {
   # rewritten in place rather than replaced by a rename (sed -i).
   if grep -qF -- "$HOSTS_MARK" "$HOSTS_FILE" 2>/dev/null; then
     local kept
-    kept=$(grep -vF -- "$HOSTS_MARK" "$HOSTS_FILE" || true)
-    printf '%s\n' "$kept" >"$HOSTS_FILE"
+    # The trailing x stops $(...) from stripping the file's final blank lines.
+    kept=$(
+      grep -vF -- "$HOSTS_MARK" "$HOSTS_FILE" || true
+      printf x
+    )
+    printf '%s' "${kept%x}" >"$HOSTS_FILE"
   fi
 }
 
