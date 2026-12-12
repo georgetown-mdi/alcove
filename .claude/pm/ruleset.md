@@ -623,6 +623,11 @@ Ratified by the owner:
 - **Release 1.0** (boards 9 and 10) -- Done is: a 1.0.0 release is published
   whose images and hosted bundle are signed and attested, and every wire and
   stored format it ships is negotiated or read by version.
+- **Move Alcove off sole reliance on P-256** (board 9) -- Done is: every
+  exchange, CLI and browser, masks its PSI sets on P-384 with an engine built,
+  tested and released from this repository, agrees its key with the
+  post-quantum hybrid wherever both runtimes offer it, and states its measured
+  limits in `docs/spec/`.
 
 Drafted, pending the owner's ratification:
 
