@@ -134,7 +134,7 @@ describe("instruct-implementer-handoff hook", () => {
   });
 
   it("logs one line per implementer agent with its arm", () => {
-    for (const arm of ["as-now", "blocked", "handoff"]) {
+    for (const arm of ["as-now", "handoff"]) {
       const agentId = agentIdInArm(arm);
       const env = setup(agentId);
       env.setContext(10_000);
@@ -158,16 +158,14 @@ describe("instruct-implementer-handoff hook", () => {
     }
   });
 
-  it("gives the as-now and blocked arms no instruction past the point", () => {
-    for (const arm of ["as-now", "blocked"]) {
-      const agentId = agentIdInArm(arm);
-      const env = setup(agentId);
-      env.setContext(600_000);
-      const result = runHook(
-        postToolUse(env, { agent_id: agentId, agent_type: "implementer" }),
-      );
-      expect(result, arm).toMatchObject({ status: 0, stdout: "" });
-    }
+  it("gives the as-now arm no instruction past the point", () => {
+    const agentId = agentIdInArm("as-now");
+    const env = setup(agentId);
+    env.setContext(600_000);
+    const result = runHook(
+      postToolUse(env, { agent_id: agentId, agent_type: "implementer" }),
+    );
+    expect(result).toMatchObject({ status: 0, stdout: "" });
   });
 
   it("passes the main session and other agent types untouched", () => {
