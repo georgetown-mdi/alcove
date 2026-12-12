@@ -18,6 +18,8 @@ import {
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SFTP_DIRECTORIES_MISMATCH_TITLE } from "@console/SftpAuthoringForm";
+import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";
+import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@console/exchangeFilesModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -194,13 +196,23 @@ function stubSftpAccept(
         if (method === "PUT") {
           const parsed = JSON.parse(
             typeof init?.body === "string" ? init.body : "{}",
-          ) as { host?: string; port?: number; path?: string };
+          ) as {
+            host?: string;
+            port?: number;
+            path?: string;
+            inboundPath?: string;
+            outboundPath?: string;
+          };
           const projection: Record<string, unknown> = {
             configured: true,
             host: parsed.host,
           };
           if (parsed.port !== undefined) projection.port = parsed.port;
           if (parsed.path !== undefined) projection.path = parsed.path;
+          if (parsed.inboundPath !== undefined)
+            projection.inboundPath = parsed.inboundPath;
+          if (parsed.outboundPath !== undefined)
+            projection.outboundPath = parsed.outboundPath;
           sftp = projection;
           return Promise.resolve(jsonResponse(projection));
         }
@@ -324,6 +336,65 @@ describe("console SFTP accept: a split-directory invitation", () => {
     expect(app.container.textContent).not.toContain(
       SFTP_DIRECTORIES_MISMATCH_TITLE,
     );
+  });
+
+  test("saves the pair with retain mode off, then shows retain on and locked and runs keeping every file", async () => {
+    const api = stubSftpAccept();
+    window.location.hash = await encodeToken(SPLIT_SFTP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachColumnsStep();
+
+    // The console accepts a saved pair with --retain-files, so the form saves
+    // it without asking for retain mode first.
+    await page.getByRole("button", { name: "Set up connection" }).click();
+    await userEvent.fill(page.getByLabelText("Username"), "linkage");
+    await userEvent.fill(
+      page.getByLabelText("Server identity fingerprint"),
+      FINGERPRINT,
+    );
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
+    const put = api.captured.find(
+      (request) => request.url === "/api/jobs/sftp" && request.method === "PUT",
+    );
+    expect(JSON.parse(put?.body ?? "{}")).toMatchObject({
+      inboundPath: "/out",
+      outboundPath: "/in",
+    });
+    expect(app.container.textContent).not.toContain(
+      SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
+    );
+
+    await page.getByRole("button", { name: /How files are handled/ }).click();
+    const retain = page.getByLabelText("Keep every exchange file");
+    await expect.element(retain).toBeChecked();
+    await expect.element(retain).toBeDisabled();
+    await expect
+      .element(page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .toBeEnabled();
+
+    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some(
+          (request) => request.url === "/api/jobs" && request.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const post = api.captured.find(
+      (request) => request.url === "/api/jobs" && request.method === "POST",
+    );
+    const intent = JSON.parse(post?.body ?? "{}") as {
+      options?: Record<string, unknown>;
+    };
+    expect(intent.options).toMatchObject({ retainFiles: true });
   });
 });
 
@@ -474,6 +545,16 @@ describe("console SFTP accept: author-then-launch", () => {
       .toBeEnabled();
     expect(app.container.textContent).not.toContain(
       SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
+    );
+
+    // Nor do they lock retain mode: one remote directory leaves it the
+    // operator's choice.
+    await page.getByRole("button", { name: /How files are handled/ }).click();
+    const retain = page.getByLabelText("Keep every exchange file");
+    await expect.element(retain).not.toBeChecked();
+    await expect.element(retain).toBeEnabled();
+    expect(app.container.textContent).not.toContain(
+      SPLIT_PAIR_RETAIN_LOCKED_REASON,
     );
   });
 });

@@ -21,6 +21,7 @@ import {
   RETAIN_MODE_BILATERAL_NOTICE,
   WRITE_WITHOUT_RENAMING_NOTICE,
   exchangeFilesProblems,
+  withRequiredRetain,
 } from "./exchangeFilesModel";
 
 import type {
@@ -76,6 +77,7 @@ function draftSummary(draft: ExchangeFilesDraft): string {
 export function ExchangeFilesCard({
   draft,
   capabilities,
+  retainRequiredReason,
   onChange,
 }: {
   draft: ExchangeFilesDraft;
@@ -83,10 +85,16 @@ export function ExchangeFilesCard({
    * document omits the unexpected-files control rather than accepting a value it
    * would drop. */
   capabilities: ExchangeFilesCapabilities;
+  /** Why the run's connection requires retain mode, when it does: the card then
+   * shows retain on and not editable, with this line, while `draft` keeps the
+   * operator's own choice. */
+  retainRequiredReason?: string;
   onChange: (draft: ExchangeFilesDraft) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const problems = exchangeFilesProblems(draft, capabilities);
+  const retainRequired = retainRequiredReason !== undefined;
+  const shown = withRequiredRetain(draft, retainRequired);
+  const problems = exchangeFilesProblems(shown, capabilities);
   const set = <TField extends keyof ExchangeFilesDraft>(
     key: TField,
     value: ExchangeFilesDraft[TField],
@@ -95,7 +103,7 @@ export function ExchangeFilesCard({
   return (
     <DisclosureSection
       label={EXCHANGE_FILES_HEADING}
-      summary={draftSummary(draft)}
+      summary={draftSummary(shown)}
       open={open}
       onToggle={setOpen}
       headingOrder={2}
@@ -108,7 +116,8 @@ export function ExchangeFilesCard({
         </Text>
 
         <Checkbox
-          checked={draft.retainFiles}
+          checked={shown.retainFiles}
+          disabled={retainRequired}
           onChange={(event) => set("retainFiles", event.currentTarget.checked)}
           label="Keep every exchange file"
           description={
@@ -123,7 +132,9 @@ export function ExchangeFilesCard({
           }
         />
 
-        {draft.retainFiles && (
+        {retainRequired && <Text size="sm">{retainRequiredReason}</Text>}
+
+        {shown.retainFiles && (
           <Alert
             color="info"
             icon={<IconInfoCircle aria-hidden />}

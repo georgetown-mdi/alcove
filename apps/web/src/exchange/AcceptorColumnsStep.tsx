@@ -112,7 +112,6 @@ export function AcceptorColumnsStep({
   connectionTuningBlocked = false,
   runDiagnosticsBlocked = false,
   receiptsBlocked = false,
-  splitDirectoryProblem,
   signingIdentityDivergence,
   onMetadataChange,
   onRemap,
@@ -178,11 +177,6 @@ export function AcceptorColumnsStep({
    * refuse. A fourth card in {@link exchangeFilesSection}, gated separately for
    * the same reason. */
   receiptsBlocked?: boolean;
-  /** The requirement a split rendezvous makes of the file-handling choices, in the
-   * console's own words, or undefined when it is met. Gates launch and IS the
-   * blocked reason, so the operator meets the control to turn on rather than a
-   * job that fails at composition. */
-  splitDirectoryProblem?: string;
   /** Why the signing identity and the name these terms state diverge, in the
    * console's own words, or undefined when they agree or nothing signs. Gates
    * launch and IS the blocked reason, since both of its remedies are off this
@@ -297,7 +291,6 @@ export function AcceptorColumnsStep({
       connectionTuningBlocked,
       runDiagnosticsBlocked,
       receiptsBlocked,
-      ...(splitDirectoryProblem !== undefined ? { splitDirectoryProblem } : {}),
       ...(signingIdentityDivergence !== undefined
         ? { signingIdentityDivergence }
         : {}),

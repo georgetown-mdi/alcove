@@ -383,16 +383,11 @@ interface AcceptorLaunchStepBlocks {
   /** A receipt-signing or retention choice the run itself would refuse. A fourth
    * separate card, gated separately for the same reason. */
   receiptsBlocked: boolean;
-  /** The requirement a split rendezvous makes of the file-handling choices, in the
-   * console's own words, or undefined when it is met. Held as its own SENTENCE
-   * rather than a flag, because the remedy is the one control to turn on and the
-   * blocked-launch line is where the operator meets it. */
-  splitDirectoryProblem?: string;
   /** Why the signing identity and the name these terms state diverge, in the
-   * console's own words, or undefined when they agree or nothing signs. Its own
-   * SENTENCE for the reason above, and a sharper one: neither remedy is a
-   * control on this screen -- one is the name committed at the consent gate, the
-   * other a re-key at the command line. */
+   * console's own words, or undefined when they agree or nothing signs. Held as
+   * its own SENTENCE rather than a flag, because neither remedy is a control on
+   * this screen -- one is the name committed at the consent gate, the other a
+   * re-key at the command line. */
   signingIdentityDivergence?: string;
 }
 
@@ -449,9 +444,8 @@ export function deadKeyNotice(deadKeyCount: number): AlertContent {
  * duplicate-matching setting moved since consent, whose control is back on the
  * review step. Then the verdict, the count-only refusal, the over-long name
  * notice, the identifier rule, the cleaning steps, the shared-value limits,
- * the connection, the split rendezvous's retain-mode requirement, and the
- * file-handling and connection-tuning cards -- so an operator working down the
- * screen is sent to the first unresolved card. The signing-identity divergence
+ * the connection, and the file-handling and connection-tuning cards -- so an
+ * operator working down the screen is sent to the first unresolved card. The signing-identity divergence
  * comes last of all: it is the one reason whose remedies are both off this
  * screen. Each reason is
  * worded from the notice it points at, and none names a partner-controlled key.
@@ -537,8 +531,6 @@ export function acceptorLaunchBlockedReason(
       stepBlocks.connectionHeld ??
       "Set up the SFTP connection above before you can start."
     );
-  if (stepBlocks.splitDirectoryProblem !== undefined)
-    return stepBlocks.splitDirectoryProblem;
   if (stepBlocks.exchangeFilesBlocked)
     return "Resolve the file-handling settings above before you can start.";
   if (stepBlocks.connectionTuningBlocked)

@@ -65,7 +65,6 @@ export function AcceptorSftpConnectionCard({
   locator,
   invitationKeepsFiles,
   connection,
-  retainFiles,
   onAuthored,
   onCleared,
 }: {
@@ -75,9 +74,6 @@ export function AcceptorSftpConnectionCard({
   /** Whether the invitation keeps its exchange files, without which
    * `alcove accept` refuses a pair of directories against its one. */
   invitationKeepsFiles: boolean;
-  /** The exchange's retain-mode choice, forwarded to the authoring form for the
-   * rule that a separate outbound directory needs retain mode. */
-  retainFiles: boolean;
   /** The effective connection: the operator-authored credential-free locator, or
    * null until the operator authors one. */
   connection: SftpConnectionProjection | null;
@@ -166,7 +162,9 @@ export function AcceptorSftpConnectionCard({
     <SftpAuthoringForm
       initial={form}
       isEdit={connection !== null}
-      retainFiles={retainFiles}
+      // The console accepts a saved pair with `--retain-files`
+      // (acceptConnectionArgv), so the form's split rule is always met here.
+      retainFiles
       invitation={{ locator, keepsFiles: invitationKeepsFiles }}
       probeCeremony="exchange"
       onAuthored={(authored) => {
