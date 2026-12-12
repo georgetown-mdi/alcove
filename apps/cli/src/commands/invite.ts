@@ -27,6 +27,7 @@ import {
   StunUrlSchema,
   TurnUrlSchema,
   InternalConsistencyError,
+  partnerPinIsPresent,
   UsageError,
   isBareSignalingHost,
   isWebAppAddress,
@@ -53,6 +54,7 @@ import type {
 
 import {
   assertRunConfigWritesUnanchored,
+  clearPartnerFingerprintForInvite,
   configPlaceholderFields,
   csvDelimiterForRun,
   loadConfigCompleteFileSyncConnection,
@@ -887,6 +889,10 @@ type InviteReady =
       // The address a create-mode server.provision endpoint returned, written
       // into the reused config's connection.server with the key file.
       provisionedAddress?: ProvisionedServerAddress;
+      // Whether the config pins a partner signing fingerprint, which the
+      // invitation clears with the key file write. See
+      // clearPartnerFingerprintForInvite.
+      clearsPartnerPin?: boolean;
       invitation: string;
       expires: string;
       sharedSecret: string;
@@ -1383,10 +1389,19 @@ async function validateInviteFromConfig(
   // through a YAML anchor is refused here, before anything is created.
   const statesPayloadSend =
     mintTerms !== configTerms && mintTerms.payload?.send !== undefined;
+  const clearsPartnerPin = partnerPinIsPresent(
+    loadConfigSigning(options.configFile)?.partnerFingerprint,
+  );
   assertRunConfigWritesUnanchored(
     options.configFile,
     [
       ...(statesPayloadSend ? [["linkage_terms", "payload", "send"]] : []),
+      ...(clearsPartnerPin
+        ? [
+            ["signing", "partner_fingerprint"],
+            ["signing", "partner_fingerprint_before_invite"],
+          ]
+        : []),
       ...(configConnection !== undefined &&
       createModeProvisionOf(configConnection) !== undefined
         ? PROVISIONED_SERVER_ADDRESS_WRITES
@@ -1489,10 +1504,32 @@ async function validateInviteFromConfig(
         }
       : {}),
     ...(provisionedAddress !== undefined ? { provisionedAddress } : {}),
+    ...(clearsPartnerPin ? { clearsPartnerPin } : {}),
     invitation,
     expires,
     sharedSecret,
   };
+}
+
+/**
+ * What an offline invite logs once it has cleared `cleared` from
+ * `signing.partner_fingerprint` in the configuration at `configPath`.
+ *
+ * @internal exported for testing
+ */
+export function clearedPartnerPinNotice(
+  cleared: string,
+  configPath: string,
+): string {
+  return (
+    `cleared your partner's signing fingerprint ${cleared} from ` +
+    "signing.partner_fingerprint in " +
+    `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))}: ` +
+    "a new invitation replaces it, so the next signed exchange pins the " +
+    "certificate your partner presents and says whether its fingerprint " +
+    "differs. If your partner's signing identity has not changed, set " +
+    `signing.partner_fingerprint back to ${cleared} to hold them to it.`
+  );
 }
 
 /**
@@ -1831,6 +1868,12 @@ export async function handler(argv: Arguments): Promise<void> {
                   keptConfigPath,
                   ready.provisionedAddress,
                 );
+              if (ready.clearsPartnerPin === true) {
+                const cleared =
+                  clearPartnerFingerprintForInvite(keptConfigPath);
+                if (cleared !== undefined)
+                  log.warn(clearedPartnerPinNotice(cleared, keptConfigPath));
+              }
             },
           },
           { sharedSecret: ready.sharedSecret, expires: ready.expires },

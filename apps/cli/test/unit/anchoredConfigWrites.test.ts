@@ -9,6 +9,7 @@ import { parseExchangeSpec } from "@alcove/core";
 
 import {
   assertRunConfigWritesUnanchored,
+  clearPartnerFingerprintForInvite,
   exchangeRunConfigWrites,
   invitationRelayWrites,
   persistHostKeyFingerprint,
@@ -180,6 +181,41 @@ describe("a pin writer", () => {
       text,
       () => persistHostKeyFingerprint(configFile, HOST_FP),
       "connection.server.host_key_fingerprint",
+      lineOf(text, "&k"),
+    );
+  });
+
+  test.each<[string, string, string, string]>([
+    [
+      "an anchored pin another key aliases",
+      `${FILEDROP}${signing}  partner_fingerprint: &p ${PARTNER_FP}\nabout:\n  copy: *p\n`,
+      "&p",
+      "signing.partner_fingerprint",
+    ],
+    [
+      "an anchored kept value another key aliases",
+      `${FILEDROP}${signing}  partner_fingerprint: ${PARTNER_FP}\n  partner_fingerprint_before_invite: &k ${PARTNER_FP}\nabout:\n  copy: *k\n`,
+      "&k",
+      "signing.partner_fingerprint_before_invite",
+    ],
+  ])(
+    "the invite's clear refuses %s and leaves the file unchanged",
+    (_name, text, marker, label) => {
+      expectRefusedUnchanged(
+        text,
+        () => clearPartnerFingerprintForInvite(configFile),
+        label,
+        lineOf(text, marker),
+      );
+    },
+  );
+
+  test("the partner pin refuses an anchored kept value another key aliases", () => {
+    const text = `${FILEDROP}${signing}  partner_fingerprint_before_invite: &k ${PARTNER_FP}\nabout:\n  copy: *k\n`;
+    expectRefusedUnchanged(
+      text,
+      () => persistPartnerFingerprint(configFile, PARTNER_FP),
+      "signing.partner_fingerprint_before_invite",
       lineOf(text, "&k"),
     );
   });
@@ -378,6 +414,35 @@ describe("the pre-connection check of a run's writes", () => {
           payload: { receive: [] },
         },
         acceptanceRecordWritten: false,
+      }),
+    ).toEqual([]);
+  });
+
+  test("names the kept pre-invite pin only where the run pins and the file keeps one", () => {
+    const spec = parseExchangeSpec(YAML.parse(FILEDROP));
+    const run = (
+      signing: Parameters<typeof exchangeRunConfigWrites>[0]["signing"],
+    ) =>
+      exchangeRunConfigWrites({
+        connection: spec.connection,
+        signing,
+        linkageTerms: { ...spec.linkageTerms!, payload: { receive: [] } },
+        acceptanceRecordWritten: false,
+      });
+    expect(
+      run({ mode: "certificate", partnerFingerprintBeforeInvite: PARTNER_FP }),
+    ).toEqual([
+      ["signing", "partner_fingerprint"],
+      ["signing", "partner_fingerprint_before_invite"],
+    ]);
+    expect(run({ mode: "certificate" })).toEqual([
+      ["signing", "partner_fingerprint"],
+    ]);
+    expect(
+      run({
+        mode: "certificate",
+        partnerFingerprint: PARTNER_FP,
+        partnerFingerprintBeforeInvite: PARTNER_FP,
       }),
     ).toEqual([]);
   });

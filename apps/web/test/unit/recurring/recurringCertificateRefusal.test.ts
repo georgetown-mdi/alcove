@@ -102,7 +102,7 @@ const REMEDY =
 const DIVERGENT_REMEDY =
   "A new invitation replaces the fingerprint your partner holds for you: " +
   "re-invite your partner, or, if they invited you, ask them to re-invite " +
-  "you. A partner who invited you from the command line instead sets " +
+  "you. A partner on the command line can instead set " +
   "signing.partner_fingerprint to the fingerprint of the identity this " +
   "exchange signs with ('Copy fingerprint' under 'Signing identities' on " +
   "the home page).";
@@ -305,11 +305,7 @@ describe("the stamps of the failures beside the certificate refusal", () => {
 describe("a recurring run whose receipt swap refuses the partner's certificate", () => {
   test.each([
     ["unpinned", "or, on the command line, set signing.partner_fingerprint"],
-    [
-      "divergent",
-      "or, if you invited them from the command line, set " +
-        "signing.partner_fingerprint",
-    ],
+    ["divergent", "or, on the command line, set signing.partner_fingerprint"],
   ] as const)(
     "the %s refusal is shown with the hand edit as the command-line route",
     async (condition, commandLineRoute) => {
