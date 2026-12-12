@@ -1,0 +1,22 @@
+# Installed as /etc/ssh/ssh_config.d/alcove-egress-proxy.conf in both profiles.
+# Every SSH destination goes through the loopback CONNECT proxy
+# (init-egress-proxy.sh), so an SSH host is admitted by the same hostname list
+# an HTTPS host is; a direct socket is rejected by the egress firewall.
+# ssh_config keeps the first value it finds, so specific blocks come first.
+
+Host localhost 127.0.0.1 ::1
+  ProxyCommand none
+
+# The lab hosts: the names listed in ALCOVE_EGRESS_EXTRA_HOSTS, all under
+# .internal. Only this container's own key is offered (README.md, Lab hosts
+# over SSH). The keepalive stops the proxy closing an idle session.
+Host *.internal
+  User alcove-agent
+  IdentityFile ~/.ssh/alcove-lab_ed25519
+  IdentitiesOnly yes
+  IdentityAgent none
+  StrictHostKeyChecking accept-new
+  ServerAliveInterval 60
+
+Host *
+  ProxyCommand nc -X connect -x 127.0.0.1:8888 %h %p

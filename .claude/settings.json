@@ -52,6 +52,8 @@
     "deny": [
       "Read(~/.ssh/**)",
       "Edit(~/.ssh/**)",
+      "Read(//home/node/.ssh/**)",
+      "Edit(//home/node/.ssh/**)",
       "Read(.env)",
       "Read(**/.env)",
       "Read(.env.*)",

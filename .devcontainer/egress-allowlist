@@ -3,12 +3,17 @@
 # The format, the fnmatch matching, and the pattern shapes accepted are
 # documented at the top of .devcontainer/infra/egress-allowlist, which the
 # infra profile appends to this file at build time.
+
+# --- GitHub ----------------------------------------------------------------
 #
-# Why these two hosts are here rather than in init-firewall.sh's ipset: both
-# are Azure Front Door names that answer a different edge address per lookup,
-# so an ipset entry resolved once at container start misses on most later
-# requests and they fail with EHOSTUNREACH. The proxy admits a destination by
-# hostname, which does not depend on the address the name resolved to at start.
+# ssh reaches every host through this lane (.devcontainer/ssh_config), so a
+# push to `git@github.com` needs `github.com` here though the IP allowlist
+# (init-firewall.sh) admits its address. The other three state GitHub's reach.
+# init-egress-proxy.sh checks at start that GitHub's sshd answers through it.
+github.com
+api.github.com
+codeload.github.com
+*.githubusercontent.com
 
 # --- Playwright hosts ------------------------------------------------------
 #
@@ -17,5 +22,10 @@
 # allowlist. These two hosts stay for Playwright's own version and metadata
 # requests (`npx playwright install --dry-run`, the CLI's update check); a run
 # that needs the download itself rebuilds the image.
+#
+# They are here rather than in init-firewall.sh's ipset because both are Azure
+# Front Door names that answer a different edge address per lookup, so an ipset
+# entry resolved once at container start misses on most later requests. The
+# proxy admits a destination by hostname, whatever address it resolves to.
 cdn.playwright.dev
 playwright.download.prss.microsoft.com

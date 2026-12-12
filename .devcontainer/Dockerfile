@@ -37,7 +37,9 @@ ARG CLAUDE_CODE_VERSION=latest
 # tinyproxy-owned cron job or logrotate fragment; the system user and the
 # whole configuration are the script's own.
 # netcat-openbsd provides the `nc` that script uses to test whether the proxy
-# is listening.
+# is listening, and the `nc` every ssh connection runs as its ProxyCommand
+# (.devcontainer/ssh_config). Debian's /etc/ssh/ssh_config already includes
+# ssh_config.d/*.conf.
 RUN apt-get update && apt-get install -y --no-install-recommends \
   less \
   git \
@@ -111,9 +113,11 @@ ENV DEVCONTAINER=true
 # /workspace/node_modules is pre-created and owned by node so the named volume
 # mounted there in devcontainer.json (which isolates Linux-built dependencies,
 # including the native cpu-features, from the bind-mounted host tree) is writable
-# by the non-root user on first creation.
-RUN mkdir -p /workspace/node_modules /home/node/.claude && \
-  chown -R node:node /workspace /home/node/.claude
+# by the non-root user on first creation; /home/node/.ssh likewise, mode 0700,
+# for the lab key volume (README.md, Lab hosts over SSH).
+RUN mkdir -p /workspace/node_modules /home/node/.claude /home/node/.ssh && \
+  chmod 0700 /home/node/.ssh && \
+  chown -R node:node /workspace /home/node/.claude /home/node/.ssh
 
 WORKDIR /workspace
 
@@ -129,16 +133,20 @@ ENV VISUAL=vim
 # Claude Code itself, so an agent session runs inside the container.
 RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
 
-# Install the two egress-lane scripts and their default-profile allowlist, and
+# Install the two egress-lane scripts, their default-profile allowlist, and the
+# ssh_config drop-in that sends every ssh connection through the lane, and
 # grant the node user passwordless sudo for those two commands only, so
 # devcontainer.json can apply them on start. init-firewall.sh builds the IP
 # allowlist; init-egress-proxy.sh adds the hostname lane on top of it. Both
-# profiles run both scripts -- the allowlist is what differs, and the infra
-# block below appends its own patterns to the file COPYed here.
+# profiles run both scripts and install the drop-in -- the allowlist is what
+# differs, and the infra block below appends its own patterns to the file
+# COPYed here.
 COPY .devcontainer/init-firewall.sh .devcontainer/init-egress-proxy.sh /usr/local/bin/
 COPY .devcontainer/egress-allowlist /usr/local/share/alcove-egress-allowlist
+COPY .devcontainer/ssh_config /etc/ssh/ssh_config.d/alcove-egress-proxy.conf
 USER root
 RUN chmod +x /usr/local/bin/init-firewall.sh /usr/local/bin/init-egress-proxy.sh && \
+  chmod 0644 /etc/ssh/ssh_config.d/alcove-egress-proxy.conf && \
   useradd --system --no-create-home --shell /usr/sbin/nologin tinyproxy && \
   { \
   echo "node ALL=(root) NOPASSWD: /usr/local/bin/init-firewall.sh"; \
@@ -205,20 +213,5 @@ RUN set -eu; \
   apt-get update; \
   apt-get install -y --no-install-recommends docker-ce-cli; \
   apt-get clean; rm -rf /var/lib/apt/lists/*; \
-  mkdir -p /etc/ssh/ssh_config.d; \
-  { \
-  echo '# Infra dev-container profile: every SSH destination is reached through the'; \
-  echo '# loopback CONNECT proxy, so an SSH host is admitted by the same hostname'; \
-  echo '# allowlist an HTTPS host is. Without this ssh opens a socket directly and'; \
-  echo '# the egress firewall rejects it. An interactive ssh to a loopback sshd'; \
-  echo '# needs no proxy in its path, and first match wins in ssh_config, so that'; \
-  echo '# exemption has to precede the catch-all.'; \
-  echo 'Host localhost 127.0.0.1 ::1'; \
-  echo '  ProxyCommand none'; \
-  echo ''; \
-  echo 'Host *'; \
-  echo '  ProxyCommand nc -X connect -x 127.0.0.1:8888 %h %p'; \
-  } > /etc/ssh/ssh_config.d/alcove-egress-proxy.conf; \
-  chmod 0644 /etc/ssh/ssh_config.d/alcove-egress-proxy.conf; \
   fi
 USER node

@@ -37,6 +37,7 @@
   "remoteUser": "node",
   "mounts": [
     "source=alcove-claude-config-${devcontainerId},target=/home/node/.claude,type=volume",
+    "source=alcove-lab-ssh-${devcontainerId},target=/home/node/.ssh,type=volume",
     "source=alcove-node-modules-${devcontainerId},target=/workspace/node_modules,type=volume"
   ],
   "containerEnv": {
