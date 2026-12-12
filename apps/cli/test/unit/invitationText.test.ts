@@ -99,6 +99,15 @@ describe("an invitation among other text", () => {
     );
   });
 
+  test("an empty invitation and one with no link name the code as well as the link", async () => {
+    expect(await refusal("  \n")).toBe(
+      "invalid invitation: the invitation is empty; give the invitation link or code your partner sent",
+    );
+    expect(await refusal("Here it is: not an invitation")).toBe(
+      "invalid invitation: no invitation was found; if the invitation came with other text around it, use just the invitation link or code",
+    );
+  });
+
   test("two different links say to use the newest message's", async () => {
     const other = `https://app.example.org/accept#${encoded.slice(1)}`;
     expect(await refusal(`${link}\n\n${other}`)).toBe(
@@ -110,8 +119,12 @@ describe("an invitation among other text", () => {
     expect(await refusal(link.slice(0, -10))).toBe(
       `invalid invitation: ${LINK_TRANSCRIPTION_FAULT_TEXT}`,
     );
-    expect(await refusal(`${link}\nThanks`)).toBe(
-      `invalid invitation: ${LINK_TRANSCRIPTION_FAULT_TEXT}`,
+    for (const after of ["\nThanks", "  Thanks"])
+      expect(await refusal(`${link}${after}`)).toBe(
+        `invalid invitation: ${LINK_TRANSCRIPTION_FAULT_TEXT}`,
+      );
+    expect(LINK_TRANSCRIPTION_FAULT_TEXT).toBe(
+      "the invitation link is cut off, changed, or runs into text after it on the same line or the next; use just the whole link from your partner's message, or ask your partner to send it again",
     );
     expect(await refusal("https://app.example.org/accept#")).toBe(
       `invalid invitation: ${INVITATION_TEXT_REFUSAL_TEXT.cutOffLink}`,

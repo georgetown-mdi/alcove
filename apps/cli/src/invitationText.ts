@@ -10,14 +10,15 @@ import type { InvitationTextRefusal, InvitationToken } from "@alcove/core";
 
 /** What the CLI says for each text core's `readInvitationText` refuses. */
 export const INVITATION_TEXT_REFUSAL_TEXT = {
-  empty: "the invitation is empty; give the invitation link your partner sent",
+  empty:
+    "the invitation is empty; give the invitation link or code your partner sent",
   tooLong:
     `the text is over ${MAX_RAW_INVITATION_LENGTH} characters, too long to ` +
     "be an invitation; use just the invitation link from your partner's " +
     "message",
   noLink:
-    "no invitation link was found; if the invitation came with other text " +
-    "around it, use just the link",
+    "no invitation was found; if the invitation came with other text " +
+    "around it, use just the invitation link or code",
   cutOffLink:
     "the invitation link is cut off; copy the whole link from your " +
     "partner's message again, or ask your partner to send it again",
@@ -27,11 +28,11 @@ export const INVITATION_TEXT_REFUSAL_TEXT = {
 } as const satisfies Record<InvitationTextRefusal, string>;
 
 /** What the CLI says for an invitation link the checksum refuses: cut off,
- * changed, or run into the text on the line after it. */
+ * changed, or run into text after it on the same line or the next. */
 export const LINK_TRANSCRIPTION_FAULT_TEXT =
-  "the invitation link is cut off, changed, or runs into the text on the " +
-  "line after it; use just the whole link from your partner's message, or " +
-  "ask your partner to send it again";
+  "the invitation link is cut off, changed, or runs into text after it on " +
+  "the same line or the next; use just the whole link from your partner's " +
+  "message, or ask your partner to send it again";
 
 /**
  * Decode the invitation core's `readInvitationText` finds in `text`, an

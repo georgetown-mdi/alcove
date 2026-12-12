@@ -12,8 +12,8 @@ export const INVITATION_TEXT_REFUSAL_TEXT = {
     "This is too long to be an invitation. Copy just the invitation link " +
     "from your partner's message and paste it.",
   noLink:
-    "No invitation link was found. If the invitation came with other text " +
-    "around it, copy just the link and paste it.",
+    "No invitation was found. If the invitation came with other text " +
+    "around it, copy just the invitation link or code and paste it.",
   cutOffLink:
     "The invitation link is cut off. Copy the whole link from your " +
     "partner's message again, or ask your partner to send it again.",

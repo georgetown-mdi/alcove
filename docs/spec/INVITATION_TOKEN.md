@@ -52,11 +52,11 @@ Every reader of one -- the web paste field, the console's [invitation file route
 4. **A bare invitation**: a text with no link is read whole, every ECMAScript `\s` character removed, where nothing but invitation characters remains.
    Otherwise it is refused, as `empty` where nothing remains and as `noLink` where other text does.
 
-Each reader words the refusal for itself, and says to paste just the link for `noLink`.
+Each reader words the refusal for itself, and says to paste just the link or code for `noLink`.
 The CLI and the console report an invitation read from a link that the decode refuses as cut or changed in transit (`isInvitationTranscriptionFault`, see [Decoding](#decoding)) as a cut-off link, telling it apart from text with no link; the web accept route's message for such a decode already says to copy the whole link again.
 
 **Limits**:
-- Nothing searches for the invitation's end: text on the line right after a link, with no blank line between them, is read as part of the invitation, and the checksum then refuses it.
+- Nothing searches for the invitation's end: text after a link on the same line, or on the next line with no blank line between them, is read as part of the invitation, and the checksum then refuses it.
 - A link with anything between `/accept` and `#`, such as a query, is not found.
 - A line break inside the link's origin cuts the origin short, so such a link to the demo site is not refused as one.
 

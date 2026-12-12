@@ -235,6 +235,16 @@ describe("taking an invitation from a file", () => {
       });
     expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(7);
   });
+
+  test("a cut-off link names text after it on the same line or the next, and no invitation names the code", () => {
+    expect(INVITATION_FILE_NOT_READ_TEXT["cut-off-link"]).toContain(
+      "runs into text after it on the same line or the next",
+    );
+    expect(INVITATION_FILE_NOT_READ_TEXT["not-invitation"]).toContain(
+      "link or code",
+    );
+    expect(INVITATION_TEXT_REFUSAL_TEXT.noLink).toContain("link or code");
+  });
 });
 
 describe("a pasted invitation", () => {

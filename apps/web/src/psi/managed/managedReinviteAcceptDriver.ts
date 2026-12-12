@@ -69,7 +69,9 @@ const defaultDeps: PartnerReinviteDriverDeps = {
  * after the write, whose `expires` is the bound its new secret is held to.
  * `new-exchange` holds the invitation as extracted, for the accept page to
  * open, and `signing-change` holds it for the take once the operator
- * confirms the change; neither wrote anything. */
+ * confirms the change; neither wrote anything. `unreadable` holds the
+ * reader's refusal, a full sentence with its own instruction, where
+ * `readerRefusal` is set, and the decoder's description otherwise. */
 export type PartnerReinviteResult =
   | {
       kind: "taken";
@@ -89,7 +91,7 @@ export type PartnerReinviteResult =
   | { kind: "expired" }
   | { kind: "retained-files" }
   | { kind: PartnerReinviteUsedSecret }
-  | { kind: "unreadable"; detail: Displayable };
+  | { kind: "unreadable"; detail: Displayable; readerRefusal: boolean };
 
 /** An invitation whose secret the record already used: `in-use` where it is
  * the record's current secret, `used-before` where the record retired it. */
@@ -155,13 +157,18 @@ export async function takePartnerReinvite(
           read.refusal === "empty" ? "noLink" : read.refusal
         ],
       ),
+      readerRefusal: true,
     };
   const encoded = read.invitation;
   let token;
   try {
     token = await deps.decode(encoded);
   } catch (error) {
-    return { kind: "unreadable", detail: describeDecodeError(error) };
+    return {
+      kind: "unreadable",
+      detail: describeDecodeError(error),
+      readerRefusal: false,
+    };
   }
   return deps.withLock(
     id,

@@ -210,6 +210,19 @@ export const PARTNER_REINVITE_UNREADABLE =
   "This is not an invitation this page can read. Copy the whole link or code " +
   "again, or ask your partner to send it again.";
 
+/**
+ * The paragraphs the alert for an unreadable invitation shows. A reader's
+ * refusal states what happened and what to do, so it is shown alone; the
+ * decoder's description follows the general instruction.
+ */
+export function partnerReinviteUnreadableParagraphs(
+  notice: Extract<PartnerReinviteNotice, { kind: "unreadable" }>,
+): Array<string> {
+  return notice.readerRefusal
+    ? [notice.detail]
+    : [PARTNER_REINVITE_UNREADABLE, notice.detail];
+}
+
 /** What a take that failed for another reason states. */
 export const PARTNER_REINVITE_FAILED = "Nothing changed here; try again.";
 

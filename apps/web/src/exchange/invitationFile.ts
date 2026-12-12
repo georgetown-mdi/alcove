@@ -121,11 +121,12 @@ export const INVITATION_FILE_NOT_READ_TEXT = {
     "choose it again.",
   "not-invitation":
     "No invitation was found in this file. If it has other text around the " +
-    "invitation link, copy just the link and paste it, or choose the file " +
-    "your partner sent.",
+    "invitation link or code, copy just the link or code and paste it, or " +
+    "choose the file your partner sent.",
   "cut-off-link":
-    "The invitation link in this file is cut off or runs into other text. " +
-    "Copy just the whole link from your partner's message and paste it.",
+    "The invitation link in this file is cut off, changed, or runs into text " +
+    "after it on the same line or the next. Copy just the whole link from " +
+    "your partner's message and paste it.",
   "different-links":
     "This file has two different invitation links. Paste the link from " +
     "your partner's newest message.",

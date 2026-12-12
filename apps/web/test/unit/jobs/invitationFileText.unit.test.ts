@@ -64,6 +64,19 @@ describe("invitationInFileText", () => {
     expect(await invitationInFileText(CONTENTS)).toEqual(NOT_INVITATION);
   });
 
+  test("a link with text after it on its line is cut off, as the text after it on the next line is", async () => {
+    decode.next.mockRejectedValue(
+      new InvitationDecodeError("checksumMismatch", "checksum mismatch"),
+    );
+    for (const after of ["  Thanks", "\nThanks"])
+      expect(
+        await invitationInFileText(
+          `https://example.org/accept#${TOKEN}${after}`,
+        ),
+      ).toEqual(CUT_OFF_LINK);
+    expect(decode.next).toHaveBeenCalledWith(`${TOKEN}Thanks`);
+  });
+
   test("a link a newer Alcove would read is not an invitation rather than cut off", async () => {
     decode.next.mockRejectedValue(
       new InvitationDecodeError("notJson", "not json"),
