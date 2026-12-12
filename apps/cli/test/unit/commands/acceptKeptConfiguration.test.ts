@@ -1,0 +1,595 @@
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Arguments } from "yargs";
+import YAML from "yaml";
+import {
+  deriveHistoryVerifier,
+  encodeInvitation,
+  KeyFileSchema,
+  serializeKeyFile,
+} from "@alcove/core";
+import { ESC, RLO } from "@alcove/core/testing";
+import type {
+  ConnectionEndpoint,
+  ExchangeSpec,
+  InvitationToken,
+  KeyFile,
+} from "@alcove/core";
+
+vi.mock("../../../src/util/prompt", async () => {
+  const actual = await vi.importActual<
+    typeof import("../../../src/util/prompt")
+  >("../../../src/util/prompt");
+  return { ...actual, promptConfirmOrClosed: vi.fn(), promptFreeText: vi.fn() };
+});
+
+// The key file writer, spied on and left writing, so a case can make the
+// key write fail after the configuration's records are written.
+vi.mock("../../../src/keyFile", async () => {
+  const actual = await vi.importActual<typeof import("../../../src/keyFile")>(
+    "../../../src/keyFile",
+  );
+  return { ...actual, saveKeyFile: vi.fn(actual.saveKeyFile) };
+});
+
+vi.mock("../../../src/onlineBootstrap", async () => {
+  const actual = await vi.importActual<
+    typeof import("../../../src/onlineBootstrap")
+  >("../../../src/onlineBootstrap");
+  return { ...actual, runOnlineBootstrap: vi.fn() };
+});
+
+import { handler as acceptHandler } from "../../../src/commands/accept";
+import { saveConfig } from "../../../src/config";
+import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
+import { promptConfirmOrClosed } from "../../../src/util/prompt";
+import { captureProcessExit, runToExit } from "../../exitCapture";
+import { fakeVault } from "../../fakeVault";
+import {
+  FUTURE,
+  sampleTerms,
+  sampleToken,
+} from "../../invitationDisplayTestSupport";
+import { captureStdio } from "../../loggingTestSupport";
+import {
+  generateSharedSecret,
+  runOnlineBootstrap,
+} from "../../../src/onlineBootstrap";
+
+const promptConfirmMock = vi.mocked(promptConfirmOrClosed);
+const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
+const saveKeyFileMock = vi.mocked(saveKeyFile);
+
+const KEPT_SERVER = { host: "sftp.example.org", path: "/drop" };
+const SFTP_ENDPOINT: ConnectionEndpoint = { channel: "sftp", ...KEPT_SERVER };
+const PINNED = "A".repeat(43);
+const INVITER_FINGERPRINT = "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDE";
+const TAKE_QUESTION =
+  "Accept this invitation and replace your stored shared secret?";
+
+let dir: string;
+let isTTY: PropertyDescriptor | undefined;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-accept-kept-take-"));
+  isTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+  Object.defineProperty(process.stdin, "isTTY", {
+    value: true,
+    configurable: true,
+  });
+});
+
+afterEach(() => {
+  promptConfirmMock.mockReset();
+  runOnlineBootstrapMock.mockReset();
+  saveKeyFileMock.mockClear();
+  vi.unstubAllGlobals();
+  if (isTTY !== undefined) Object.defineProperty(process.stdin, "isTTY", isTTY);
+  else delete (process.stdin as { isTTY?: boolean }).isTTY;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+interface KeptFiles {
+  configFile: string;
+  keyFile: string;
+  config: string;
+  key: string | undefined;
+  current: KeyFile;
+}
+
+/**
+ * A kept SFTP configuration whose terms match {@link sampleToken}'s, with
+ * `extra` merged into it, and its key file holding `current`; `keyFile:
+ * false` writes no key file.
+ */
+function keptFiles(
+  params: {
+    extra?: Partial<ExchangeSpec>;
+    current?: KeyFile;
+    keyFile?: boolean;
+  } = {},
+): KeptFiles {
+  const configFile = path.join(dir, "alcove.yaml");
+  const keyFile = path.join(dir, ".alcove.key");
+  saveConfig(configFile, {
+    connection: { channel: "sftp", server: { ...KEPT_SERVER } },
+    linkageTerms: sampleTerms("Agency B"),
+    ...params.extra,
+  });
+  const current = params.current ?? { sharedSecret: generateSharedSecret() };
+  if (params.keyFile !== false)
+    fs.writeFileSync(keyFile, serializeKeyFile(current), { mode: 0o600 });
+  return {
+    configFile,
+    keyFile,
+    config: fs.readFileSync(configFile, "utf8"),
+    key:
+      params.keyFile === false ? undefined : fs.readFileSync(keyFile, "utf8"),
+    current,
+  };
+}
+
+function takeToken(overrides: Partial<InvitationToken> = {}): InvitationToken {
+  return { ...sampleToken(FUTURE(), SFTP_ENDPOINT), ...overrides };
+}
+
+/**
+ * Run the handler over `files`, answering the question `answer`: offline,
+ * or online where `online` names the URL and input file.
+ */
+async function accept(
+  files: KeptFiles,
+  token: InvitationToken,
+  answer: "yes" | "no" = "yes",
+  online?: { url: string; input: string },
+): Promise<{ exitCalls: unknown[][]; stderr: string }> {
+  promptConfirmMock.mockResolvedValue(answer);
+  const encoded = await encodeInvitation(token);
+  const argv = {
+    _: [],
+    $0: "alcove",
+    args:
+      online === undefined ? [encoded] : [online.url, encoded, online.input],
+    "config-file": files.configFile,
+    "key-file": files.keyFile,
+    "log-level": "info",
+    record: false,
+  } as unknown as Arguments;
+  const exit = captureProcessExit();
+  const stdio = captureStdio();
+  let exitCalls: unknown[][];
+  try {
+    await runToExit(() => acceptHandler(argv));
+  } finally {
+    exitCalls = [...exit.mock.calls];
+    stdio.restore();
+    exit.mockRestore();
+  }
+  return { exitCalls, stderr: stdio.stderrWrites.join("") };
+}
+
+function keptConfig(files: KeptFiles): Record<string, unknown> {
+  return YAML.parse(fs.readFileSync(files.configFile, "utf8")) as Record<
+    string,
+    unknown
+  >;
+}
+
+function storedKey(files: KeptFiles): KeyFile {
+  const parsed = loadKeyFile(files.keyFile, { warnOnPermissive: false });
+  if (parsed === undefined) throw new Error("expected a key file");
+  return parsed;
+}
+
+/** Assert neither of `files` changed. */
+function expectUnchanged(files: KeptFiles): void {
+  expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+  expect(fs.readFileSync(files.keyFile, "utf8")).toBe(files.key);
+}
+
+describe("alcove accept over a kept configuration and its key file", () => {
+  test("a matching invitation replaces the secret and writes only the records the confirmation names", async () => {
+    const files = keptFiles();
+    const token = takeToken();
+    const { exitCalls, stderr } = await accept(files, token);
+    expect(exitCalls).toEqual([]);
+    expect(promptConfirmMock).toHaveBeenCalledWith(TAKE_QUESTION);
+    const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
+    expect(surface).toContain(
+      `takes this invitation into the configuration at ${files.configFile}:`,
+    );
+    expect(surface).toContain(
+      `shared secret: the one stored in ${files.keyFile} is replaced`,
+    );
+    expect(surface).toContain(`the new secret expires: ${token.expires}`);
+    expect(surface).toContain("expected_partner_deduplicate: set to false");
+
+    const key = storedKey(files);
+    expect(key.sharedSecret).toBe(token.sharedSecret);
+    expect(key.expires).toBe(token.expires);
+    expect(key.rotationHistory).toEqual([
+      { verifier: await deriveHistoryVerifier(files.current.sharedSecret) },
+    ]);
+    // The one record the confirmation named, and nothing else.
+    expect(keptConfig(files)).toEqual({
+      ...(YAML.parse(files.config) as Record<string, unknown>),
+      expected_partner_deduplicate: false,
+    });
+    expect(stderr).toContain(
+      `took this invitation into the configuration at ${files.configFile}: ` +
+        `replaced the shared secret in ${files.keyFile} with the ` +
+        `invitation's, which expires ${token.expires}`,
+    );
+  });
+
+  test("a secret bound by token_max_age_days earlier than the invitation's expiry takes that bound", async () => {
+    const files = keptFiles({
+      extra: { authentication: { tokenMaxAgeDays: 1 } },
+    });
+    const far = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    const before = Date.now();
+    await accept(files, takeToken({ expires: far }));
+    const expires = Date.parse(storedKey(files).expires ?? "");
+    expect(expires).toBeGreaterThanOrEqual(before + 86_400_000);
+    expect(expires).toBeLessThan(Date.parse(far));
+  });
+
+  test("an invitation whose terms differ is refused, naming the difference, and writes nothing", async () => {
+    const terms = sampleTerms("Agency B");
+    terms.algorithm = "psi-c";
+    const files = keptFiles({ extra: { linkageTerms: terms } });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("algorithm");
+    expect(stderr).toContain(
+      "This invitation is not taken into it or its key. Check with your " +
+        "partner that they sent it.",
+    );
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expectUnchanged(files);
+  });
+
+  test("an invitation the configuration's runs would meet as a terms change is refused and writes nothing", async () => {
+    // The configuration records the partner's deduplicate as true; the
+    // invitation declares false.
+    const files = keptFiles({ extra: { expectedPartnerDeduplicate: true } });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain(
+      "this invitation's terms differ from the configuration",
+    );
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expectUnchanged(files);
+  });
+
+  test("a different server, folder and relay are reported, and the configuration keeps its own", async () => {
+    const files = keptFiles();
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({
+        connectionEndpoint: {
+          channel: "sftp",
+          host: "other.example.org",
+          path: "/elsewhere",
+          relayUrl: "wss://relay.example.org/sftp",
+        },
+      }),
+    );
+    expect(exitCalls).toEqual([]);
+    const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
+    expect(surface).toContain(
+      "the invitation names a different SFTP server, other.example.org; " +
+        "your configuration keeps sftp.example.org",
+    );
+    expect(surface).toContain(
+      "the invitation names a different folder, /elsewhere; your " +
+        "configuration keeps /drop",
+    );
+    expect(surface).toContain(
+      "the invitation names a different SFTP relay, " +
+        "wss://relay.example.org/sftp; your configuration keeps (none)",
+    );
+    expect(stderr).toContain(
+      "the configuration keeps its own SFTP server, folder, and SFTP relay, " +
+        "which this invitation names differently.",
+    );
+    const connection = keptConfig(files)["connection"];
+    expect(connection).toEqual(
+      (YAML.parse(files.config) as Record<string, unknown>)["connection"],
+    );
+  });
+
+  test("a fingerprint differing from the pin is named before consent, and written with the secret", async () => {
+    const files = keptFiles({
+      extra: { signing: { mode: "none", partnerFingerprint: PINNED } },
+    });
+    const token = takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT });
+    const { stderr } = await accept(files, token);
+    const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
+    expect(surface).toContain(PINNED);
+    expect(surface).toContain(INVITER_FINGERPRINT);
+    expect(promptConfirmMock).toHaveBeenCalledWith(TAKE_QUESTION);
+    expect(keptConfig(files)["signing"]).toEqual({
+      mode: "none",
+      partner_fingerprint: INVITER_FINGERPRINT,
+    });
+    expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+    expect(stderr).toContain("replacing the fingerprint pinned there");
+  });
+
+  test("a fingerprint where the configuration pins none is named before consent", async () => {
+    const files = keptFiles();
+    const { stderr } = await accept(
+      files,
+      takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+    );
+    const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
+    expect(surface).toContain(
+      "signing.partner_fingerprint: set to the invitation's, " +
+        INVITER_FINGERPRINT,
+    );
+    expect(keptConfig(files)["signing"]).toEqual({
+      mode: "none",
+      partner_fingerprint: INVITER_FINGERPRINT,
+    });
+  });
+
+  test("declining writes nothing", async () => {
+    const files = keptFiles({
+      extra: { signing: { mode: "none", partnerFingerprint: PINNED } },
+    });
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+      "no",
+    );
+    expect(exitCalls).toEqual([]);
+    expect(stderr).toContain("invitation declined; no files were written");
+    expectUnchanged(files);
+  });
+
+  test("an invitation holding the stored secret is refused as in use and writes nothing", async () => {
+    const files = keptFiles();
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({ sharedSecret: files.current.sharedSecret }),
+    );
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("already hold this invitation's secret");
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expectUnchanged(files);
+  });
+
+  test("an invitation whose secret the history holds is refused as used before and writes nothing", async () => {
+    const replayed = generateSharedSecret();
+    const files = keptFiles({
+      current: {
+        sharedSecret: generateSharedSecret(),
+        rotationHistory: [{ verifier: await deriveHistoryVerifier(replayed) }],
+      },
+    });
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({ sharedSecret: replayed }),
+    );
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("this invitation was used with");
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expectUnchanged(files);
+  });
+
+  test("a taken invitation, accepted again, is refused as in use", async () => {
+    const files = keptFiles();
+    const token = takeToken();
+    await accept(files, token);
+    const taken = {
+      ...files,
+      config: fs.readFileSync(files.configFile, "utf8"),
+      key: fs.readFileSync(files.keyFile, "utf8"),
+    };
+    promptConfirmMock.mockReset();
+    const { exitCalls } = await accept(taken, token);
+    expect(exitCalls).toEqual([[64]]);
+    expectUnchanged(taken);
+  });
+
+  test("an invitation whose inviter keeps the exchange files is refused and writes nothing", async () => {
+    const files = keptFiles();
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({ inviterRetainsFiles: true }),
+    );
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("your partner keeps the exchange files");
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expectUnchanged(files);
+  });
+
+  test("an invitation on another channel is refused and writes nothing", async () => {
+    const files = keptFiles();
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({
+        connectionEndpoint: { channel: "filedrop", path: "exchange" },
+      }),
+    );
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("names a filedrop connection");
+    expectUnchanged(files);
+  });
+
+  test("a key write that fails writes the configuration back as it was", async () => {
+    const files = keptFiles();
+    saveKeyFileMock.mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+    );
+    expect(exitCalls).toHaveLength(1);
+    expect(exitCalls[0]).not.toEqual([0]);
+    expect(stderr).toContain("disk full");
+    expect(stderr).not.toContain("took this invitation");
+    expectUnchanged(files);
+  });
+
+  test("the invitation's own server and folder text is escaped on the confirmation", async () => {
+    const files = keptFiles();
+    const { stderr } = await accept(
+      files,
+      takeToken({
+        connectionEndpoint: {
+          channel: "sftp",
+          ...KEPT_SERVER,
+          path: `/drop${ESC}[2J${RLO}`,
+        },
+      }),
+    );
+    expect(stderr).toContain("the invitation names a different folder");
+    expect(stderr).not.toContain(ESC);
+    expect(stderr).not.toContain(RLO);
+  });
+
+  test("an online acceptance that would run is refused over a kept key file, before anything runs", async () => {
+    const files = keptFiles();
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      input,
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    );
+    const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+      url: "sftp://sftp.example.org/drop",
+      input,
+    });
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("run this command again with --no-run");
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    expectUnchanged(files);
+  });
+
+  test("a key file with no configuration beside it is refused as before", async () => {
+    const files = keptFiles();
+    fs.rmSync(files.configFile);
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain(
+      `refusing to overwrite existing file: ${files.keyFile}`,
+    );
+    expect(fs.readFileSync(files.keyFile, "utf8")).toBe(files.key);
+    expect(fs.existsSync(files.configFile)).toBe(false);
+  });
+});
+
+describe("alcove accept over a kept configuration naming a key_store", () => {
+  function keyInVault(
+    files: KeptFiles,
+    vault: ReturnType<typeof fakeVault>,
+  ): void {
+    const tokenFile = path.join(dir, "sa-token");
+    fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+    const doc = YAML.parse(files.config) as Record<string, unknown>;
+    fs.writeFileSync(
+      files.configFile,
+      YAML.stringify({
+        ...doc,
+        key_store: {
+          backend: "vault",
+          address: "https://vault.example.org:8200",
+          path: "alcove/agency-b",
+          auth: {
+            method: "kubernetes",
+            role: "alcove-agency-b",
+            service_account_token: `@${tokenFile}`,
+          },
+        },
+      }),
+    );
+    files.config = fs.readFileSync(files.configFile, "utf8");
+    vi.stubGlobal("fetch", vault.fetch);
+  }
+
+  test("a matching invitation replaces the secret in the store and writes no key file", async () => {
+    const files = keptFiles({ keyFile: false });
+    const vault = fakeVault();
+    vault.seed(serializeKeyFile(files.current));
+    keyInVault(files, vault);
+    const token = takeToken();
+    const { exitCalls, stderr } = await accept(files, token);
+    expect(exitCalls).toEqual([]);
+    expect(stderr).toContain(
+      "shared secret: the one stored in the Vault secret " +
+        "secret/alcove/agency-b at https://vault.example.org:8200 is replaced",
+    );
+    const stored = KeyFileSchema.parse(JSON.parse(vault.stored() ?? "null"));
+    expect(stored.sharedSecret).toBe(token.sharedSecret);
+    expect(stored.rotationHistory).toEqual([
+      { verifier: await deriveHistoryVerifier(files.current.sharedSecret) },
+    ]);
+    expect(fs.existsSync(files.keyFile)).toBe(false);
+  });
+
+  test("an online acceptance that stops for a requested column it does not send is refused toward --no-run, writing no key file", async () => {
+    const files = keptFiles({
+      keyFile: false,
+      extra: {
+        linkageTerms: {
+          ...sampleTerms("Agency B"),
+          payload: { send: [{ name: "case_manager" }] },
+        },
+      },
+    });
+    const vault = fakeVault();
+    vault.seed(serializeKeyFile(files.current));
+    keyInVault(files, vault);
+    const before = vault.stored();
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      input,
+      "first_name,last_name,dob,ssn,case_manager\nAlice,Smith,1990-01-02,123456789,x\n",
+    );
+    const base = takeToken();
+    const { exitCalls, stderr } = await accept(
+      files,
+      {
+        ...base,
+        linkageTerms: {
+          ...base.linkageTerms,
+          payload: { receive: [{ name: "case_manager" }] },
+        },
+      },
+      "yes",
+      { url: "sftp://sftp.example.org/drop", input },
+    );
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("run this command again with --no-run");
+    expect(fs.existsSync(files.keyFile)).toBe(false);
+    expect(vault.stored()).toBe(before);
+    expect(vault.requests).toEqual([]);
+    expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+  });
+
+  test("a replayed invitation is refused and writes nothing to the store", async () => {
+    const files = keptFiles({ keyFile: false });
+    const vault = fakeVault();
+    vault.seed(serializeKeyFile(files.current));
+    keyInVault(files, vault);
+    const before = vault.stored();
+    const { exitCalls } = await accept(
+      files,
+      takeToken({ sharedSecret: files.current.sharedSecret }),
+    );
+    expect(exitCalls).toEqual([[64]]);
+    expect(vault.stored()).toBe(before);
+    expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /v1/auth/kubernetes/login",
+      "GET /v1/secret/data/alcove/agency-b",
+    ]);
+  });
+});

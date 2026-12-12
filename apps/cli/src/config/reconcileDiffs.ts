@@ -871,6 +871,8 @@ export function reconcileConflictMessage(params: {
   against: string;
   retryWith: string;
   diffs: ReconcileDiff[];
+  /** First-party steps in place of resolving the differences and retrying. */
+  remedy?: string;
 }): string {
   const { against, retryWith, diffs } = params;
   const configPath = clipToRenderedCost(
@@ -879,10 +881,13 @@ export function reconcileConflictMessage(params: {
     ),
     RECONCILE_CONFIG_PATH_BUDGET,
   );
+  const remedy =
+    params.remedy ??
+    `Resolve the differences below (or pass --config-file to write elsewhere), ` +
+      `then retry with ${retryWith}.`;
   const head =
     `the configuration file at ${configPath} disagrees with ${against}. ` +
-    `Resolve the differences below (or pass --config-file to write elsewhere), ` +
-    `then retry with ${retryWith}. The differences:\n`;
+    `${remedy} The differences:\n`;
   return (
     head +
     formatReconcileDiffs(
@@ -918,6 +923,7 @@ export function reconcileConflictError(params: {
   against: string;
   retryWith: string;
   diffs: ReconcileDiff[];
+  remedy?: string;
 }): UsageError {
   const message = reconcileConflictMessage(params);
   return keepFirstPartyLineBreaks(new UsageError(message), message.split("\n"));

@@ -648,7 +648,7 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
     vi.stubGlobal("fetch", vault.fetch);
   }
 
-  test("stops for an unsent requested column without contacting the store, keeping the key file check", async () => {
+  test("is refused toward --no-run for an unsent requested column, without contacting the store", async () => {
     const input = writeInput();
     const options = await keptConfiguration(false, input);
     const vault = fakeVault();
@@ -658,12 +658,13 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
       form: { mode: "online", url: sftpUrl(), input },
       options,
     });
-    await expect(attempt).rejects.toThrow(/refusing to overwrite/);
-    await expect(attempt).rejects.toThrow(options.keyFile);
+    await expect(attempt).rejects.toThrow(
+      /run this command again with --no-run/,
+    );
     expect(vault.requests).toEqual([]);
   });
 
-  test("stops for --no-run without contacting the store, keeping the key file check", async () => {
+  test("--no-run reads the store without writing to it, keeping the key file check", async () => {
     const input = writeInput();
     const options = await keptConfiguration(true, input);
     const vault = fakeVault();
@@ -676,7 +677,10 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
         options,
       }),
     ).rejects.toThrow(/refusing to overwrite/);
-    expect(vault.requests).toEqual([]);
+    expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /v1/auth/kubernetes/login",
+      "GET /v1/secret/data/alcove/agency-b",
+    ]);
   });
 
   test("runs by opening the store, whatever key file sits at the path", async () => {

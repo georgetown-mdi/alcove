@@ -35,6 +35,10 @@ import { writePromptLine } from "./util/prompt";
 import type { DialedBrokerHostAndPort } from "./connection/webrtc/brokerClient";
 import type { PartnerPinReplacement } from "./config/acceptedPin";
 import type {
+  KeptConfigurationTake,
+  KeptSettingDifference,
+} from "./keptConfigurationTake";
+import type {
   ConsentFactId,
   Displayable,
   InvitationKeySummary,
@@ -874,6 +878,10 @@ export function logDecisionFacts(
  * `pinReplacement` is the partner fingerprint the kept configuration pins and
  * the different one the invitation states, present only when accepting
  * replaces the first with the second ({@link logPartnerPinReplacement}).
+ *
+ * `keptConfigurationTake` is what taking the invitation into a kept
+ * configuration and its stored key writes, present only on such a take
+ * ({@link logKeptConfigurationTake}).
  */
 export function displayInvitation(params: {
   token: Parameters<typeof summarizeInvitation>[0];
@@ -885,6 +893,7 @@ export function displayInvitation(params: {
   surface?: ConsentSurfaceKind;
   allowedRelays?: ReadonlyArray<string>;
   pinReplacement?: PartnerPinReplacement;
+  keptConfigurationTake?: KeptConfigurationTakeOnSurface;
 }): void {
   const {
     token,
@@ -896,6 +905,7 @@ export function displayInvitation(params: {
     surface = "invitation",
     allowedRelays,
     pinReplacement,
+    keptConfigurationTake,
   } = params;
   const summary = summarizeInvitation(token);
   if (runsExchangeThrough !== undefined)
@@ -1160,6 +1170,85 @@ export function displayInvitation(params: {
     logEndpointDirectoryLines(emit, endpointDirectories.directories);
   if (pinReplacement !== undefined)
     logPartnerPinReplacement(emit, pinReplacement, promptFollows);
+  if (keptConfigurationTake !== undefined)
+    logKeptConfigurationTake(emit, keptConfigurationTake, promptFollows);
+}
+
+/** A take as the consent surface names it: the take, and the paths of the
+ * configuration and key it writes, operator text already escaped. */
+export interface KeptConfigurationTakeOnSurface {
+  take: KeptConfigurationTake;
+  configPath: Displayable;
+  keyLocation: Displayable;
+}
+
+/** The label of each setting a kept configuration keeps where the invitation
+ * names another. */
+export const KEPT_SETTING_LABEL: Readonly<
+  Record<KeptSettingDifference["setting"], string>
+> = {
+  sftpServer: "SFTP server",
+  folder: "folder",
+  sftpRelay: "SFTP relay",
+  coordinationServer: "coordination server",
+};
+
+/**
+ * What taking the invitation into a kept configuration writes, last before
+ * the question so it is on screen there: the secret it replaces and the
+ * expiry it is held to, each record of the configuration it writes, and
+ * each setting the invitation names differently, which the configuration
+ * keeps. Every value but the configuration's own paths is escaped here.
+ */
+function logKeptConfigurationTake(
+  emit: ConsentSurfaceSink,
+  { take, configPath, keyLocation }: KeptConfigurationTakeOnSurface,
+  promptFollows: boolean,
+): void {
+  emit(
+    (promptFollows ? "Accepting" : "This acceptance") +
+      ` takes this invitation into the configuration at ${configPath}:`,
+  );
+  emit(
+    `  shared secret: the one stored in ${keyLocation} is replaced by the ` +
+      "invitation's",
+  );
+  emit(
+    take.next.expires === undefined
+      ? "  the new secret expires: never"
+      : `  the new secret expires: ${sanitizeForDisplay(take.next.expires)}`,
+  );
+  if (take.setsPin !== undefined)
+    emit(
+      "  signing.partner_fingerprint: set to the invitation's, " +
+        sanitizeForDisplay(take.setsPin),
+    );
+  if (take.recordsPartnerDeduplicate !== undefined)
+    emit(
+      "  expected_partner_deduplicate: set to " +
+        String(take.recordsPartnerDeduplicate),
+    );
+  if (take.relayChange === "set")
+    emit(
+      "  connection.invitation_relay: set to the relay this invitation names",
+    );
+  if (take.relayChange === "removed")
+    emit(
+      "  connection.invitation_relay: removed, since this invitation names no " +
+        "relay",
+    );
+  for (const { setting, invitation, kept } of take.keptSettings)
+    emit(
+      `  the invitation names a different ${KEPT_SETTING_LABEL[setting]}, ` +
+        `${redactAndSanitizeForDisplay(invitation)}; your configuration keeps ` +
+        `${redactAndSanitizeForDisplay(kept)}`,
+    );
+  emit(
+    "  Nothing else in the configuration changes." +
+      (promptFollows
+        ? " Decline to leave the configuration and its key as they are."
+        : ""),
+  );
 }
 
 /**
