@@ -768,14 +768,14 @@ function offlineRetainFilesLine(params: {
   invitationKeepsFiles: boolean;
 }): string {
   const opening = "--retain-files has no effect on this acceptance: ";
+  if (params.channel === "webrtc")
+    return `${opening}a webrtc exchange has no exchange files to keep.`;
   if (params.keptConfigurationReused)
     return (
       `${opening}it keeps your existing configuration, so that file's ` +
       "connection.options.retain_files governs. To change it, run " +
       "'alcove config set --retain-files' or edit the file."
     );
-  if (params.channel === "webrtc")
-    return `${opening}a webrtc exchange has no exchange files to keep.`;
   if (params.invitationKeepsFiles) return `${opening}${INVITATION_KEEPS_FILES}`;
   return (
     `${opening}the invitation does not keep its exchange files, and both ` +
