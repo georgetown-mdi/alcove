@@ -27,16 +27,20 @@ to both unless it says otherwise.
   (`PLAYWRIGHT_BROWSERS_PATH`) from the playwright version `package-lock.json`
   pins. See [Playwright and the baked browser](#playwright-and-the-baked-browser).
 - An **egress firewall** (`init-firewall.sh`) and a loopback CONNECT proxy
-  (`init-egress-proxy.sh`), both applied on start.
+  (`init-egress-proxy.sh`), both applied on start; every `ssh` connection goes
+  through the proxy.
+- A **per-container SSH key for the lab hosts**
+  ([Lab hosts over SSH](#lab-hosts-over-ssh)).
 
 ## Security model
 
 Four layers, so prompt-free operation inside is safe:
 
 1. **The container is the wall.** The only host filesystem a session can reach is
-   the bind-mounted workspace (read-write), plus the named `node_modules` and
-   Claude-config volumes; everything else it writes lives in the ephemeral
-   container layer and is discarded on rebuild (the named volumes persist). This
+   the bind-mounted workspace (read-write), plus the named `node_modules`,
+   Claude-config, and lab-key volumes; everything else it writes lives in the
+   ephemeral container layer and is discarded on rebuild (the named volumes
+   persist). This
    boundary -- not the deny-list below -- is what actually confines writes and
    secret reads.
 2. **Egress firewall** (`init-firewall.sh`, run via passwordless sudo on start):
@@ -62,9 +66,11 @@ Four layers, so prompt-free operation inside is safe:
    answer as expected removes both the proxy and the rule and exits non-zero,
    leaving egress exactly what `init-firewall.sh` left it.
 
-   The default profile's allowlist is `.devcontainer/egress-allowlist`, two
-   hosts: `cdn.playwright.dev` and `playwright.download.prss.microsoft.com`,
-   kept for Playwright's own version and metadata requests
+   The default profile's allowlist is `.devcontainer/egress-allowlist`: the
+   GitHub names (`github.com`, `api.github.com`, `codeload.github.com`,
+   `*.githubusercontent.com`) and two Playwright hosts, `cdn.playwright.dev` and
+   `playwright.download.prss.microsoft.com`. The Playwright hosts are kept for
+   Playwright's own version and metadata requests
    (`npx playwright install --dry-run`, the CLI's update check). They are
    admitted by name rather than by address because both are Azure Front Door
    names that answer a different edge per lookup, so an address resolved once
@@ -72,13 +78,22 @@ Four layers, so prompt-free operation inside is safe:
    itself redirects to `storage.googleapis.com`, which neither lane admits, so
    the image bakes the browser
    ([Playwright and the baked browser](#playwright-and-the-baked-browser)).
-   This profile sets no proxy variable, so nothing takes the lane unless it is
-   pointed at it. The [infrastructure profile](#infrastructure-profile) runs the
+
+   Both profiles send every `ssh` connection through the lane, by an
+   `ssh_config` drop-in (`.devcontainer/ssh_config`, `ProxyCommand nc -X
+   connect`), because `ssh` opens a socket the firewall would otherwise
+   reject; `localhost` and the Docker host are exempt. That is why the
+   default list names GitHub: a push to `git@github.com` keeps working. The
+   start-up check fails if the lane refuses GitHub on port 22, and warns
+   without failing if GitHub's `sshd` does not answer. HTTPS clients take the
+   lane in this profile only when pointed at it, since it sets no proxy
+   variable. The [infrastructure profile](#infrastructure-profile) runs the
    same lane with a much wider allowlist.
 4. **Command deny-list and a protected-branch push hook** (`.claude/settings.json`,
    checked in): guardrails that hold even with prompts disabled. Through Claude's
    Read/Edit/Write tools the deny-list blocks reads and writes of SSH private keys
-   and `.env` files and writes to `/etc`; a checked-in `PreToolUse` hook
+   (`~/.ssh`, and the lab key at `/home/node/.ssh` whatever `HOME` is) and `.env`
+   files and writes to `/etc`; a checked-in `PreToolUse` hook
    (`.claude/hooks/block-protected-push.mjs`) blocks a direct `git push` to
    `staging` or `main`. Both deny rules and PreToolUse hooks are enforced in every
    permission mode, including bypass. These are a floor against the common paths,
@@ -185,6 +200,95 @@ and every host that allowlist admits is still reached directly and by address.
 The [infrastructure profile](#infrastructure-profile) below widens the lane's
 allowlist considerably and carries residuals of its own, listed with it.
 
+### Lab hosts over SSH
+
+A container can hold a standing SSH identity for the owner's lab: a Linux
+benchmark box, two Windows test VMs, and the Proxmox host that starts and stops
+them. Their names and addresses are in `.env`, never in this repository.
+
+The identity:
+
+- Ed25519, no passphrase, made by `post-create.sh` when a container is first
+  created, at `/home/node/.ssh/alcove-lab_ed25519`.
+- Kept in the container's own volume, `alcove-lab-ssh-${devcontainerId}`,
+  mounted at `/home/node/.ssh`, and never copied out. Each volume has its own
+  key, so the default and infrastructure profiles of one folder hold two.
+  `.claude/settings.json` denies Claude's Read and Edit tools on the directory;
+  as with `.env`, a shell command still reads it.
+- The Linux box: account `alcove-agent`, passwordless sudo.
+- Each Windows VM: account `alcove-agent`, in Administrators. Its key is in that
+  account's own `authorized_keys`, never the shared
+  `administrators_authorized_keys`, which authorizes as any administrator.
+- The Proxmox host: root, under a forced command that answers only `start`,
+  `stop` and `status` for those three guests, with `restrict` (no shell, no
+  forwarding). One group runs at a time: the Linux box, or the two VMs.
+- No expiry: the access is standing. To rotate, delete the key from the volume,
+  rebuild, and replace the container's line on the list.
+
+`.devcontainer/ssh_config` offers this key, and only this key, to every
+`*.internal` host, as `alcove-agent` unless another user is named. A host's
+key is recorded on first contact; a rebuilt guest is refused until
+`ssh-keygen -R <name>.internal`.
+
+Granting, once per container:
+
+1. On the host, `ssh-add -l` lists no key that a lab host trusts (below).
+2. On macOS, Docker Desktop is allowed under System Settings > Privacy &
+   Security > Local Network. Without it, Docker refuses every connection to a
+   lab address, and the proxy answers `500 Unable to connect`.
+3. `.env` names each host under `.internal` with its address:
+   `ALCOVE_EGRESS_EXTRA_HOSTS=<name>.internal=<address>,...`. The container
+   pins each name to its address, since the lab's names do not resolve through
+   DNS, and the settings above apply only to `*.internal`.
+4. Copy the container's key line from its creation log, or with
+   `docker exec <container> cat /home/node/.ssh/alcove-lab_ed25519.pub`, onto
+   the lab's list, which lives with the lab's configuration outside this
+   repository, and run that list's push command.
+
+The procedure touches the lab hosts only: no hosted instance, the relay, the
+SFTP demo host, or any AWS- or Cloudflare-hosted machine.
+
+Using it: `cat /etc/alcove-egress-proxy/filter` lists the names.
+
+```sh
+ssh root@<proxmox>.internal status bench   # or: status win
+ssh root@<proxmox>.internal start bench    # or: start win
+ssh <name>.internal                         # as alcove-agent
+ssh root@<proxmox>.internal stop bench
+```
+
+The Windows `stop win` waits up to 30 minutes per VM and never forces; run it
+in the background with a `timeout`. The Windows VMs' login shell is
+PowerShell: join commands with `;`.
+
+Revoking: delete the container's line from the list (every line, to revoke all
+containers) and run the push command. A retry then fails with
+`Permission denied (publickey)`. Retiring a container: delete its volumes and
+its line.
+
+What it does not protect against:
+
+- A compromised session reaches each lab host with the identity's privileges:
+  root on the Linux box, Administrator on the Windows VMs, and power over all
+  three. What it leaves on a guest can outlast revocation: rebuild or roll back
+  a guest you suspect.
+- From a lab host it reaches what that host reaches -- the home network and the
+  internet -- outside this container's egress controls.
+- It holds no credential for a hosted instance, the relay, or the owner's
+  accounts, with one exception the owner controls: VS Code forwards the host's
+  `ssh-agent` into a container it attaches to (`SSH_AUTH_SOCK` names a socket
+  under `/tmp`), so any key in that agent that a lab host trusts is usable from
+  the container, and so is a GitHub key, since GitHub's SSH servers are
+  reachable from the container. Keep such keys out of the agent.
+- Each listed host is reachable on ports 22 and 443. The Proxmox host's `sshd`
+  is a login target for any other credential; it accepts keys only.
+- In either profile, anything running as `node` can re-run the proxy script
+  through `sudo` with its own `ALCOVE_EGRESS_EXTRA_HOSTS`, admitting any name
+  and pinning it in `/etc/hosts`. The list is operator convenience, not a
+  boundary.
+- A Windows VM that is off when a line is removed drops the key when it next
+  starts, within about 25 seconds of starting.
+
 ## Prerequisites
 
 - Docker on the host (Docker Desktop on macOS).
@@ -232,6 +336,10 @@ allowlist considerably and carries residuals of its own, listed with it.
   allowlist (`init-firewall.sh`). It is readable by anything running inside the
   container -- the same posture as `GH_TOKEN` -- so use a dedicated token and
   rotate or revoke it through your Claude account if it may be exposed.
+- Lab hosts (optional): set `ALCOVE_EGRESS_EXTRA_HOSTS=<name>.internal=<address>,...`
+  in `.env`, under the same literal rules (unquoted, no `export`, no inline
+  `# comment`), and grant the container's key:
+  [Lab hosts over SSH](#lab-hosts-over-ssh).
 
 ## Using it
 
@@ -332,8 +440,7 @@ the same mounts plus one, and it adds:
 - **The Docker CLIENT only** (`docker-ce-cli`, from Docker's signed apt
   repository), for `docker -H ssh://user@host` against a remote daemon.
 - **A much wider allowlist on the proxy lane** the default profile already
-  runs, plus the proxy variables that route every new destination through it,
-  and an `ssh_config` that sends every SSH destination through it as well.
+  runs, plus the proxy variables that route every new destination through it.
 
 ### Choosing it
 
@@ -379,12 +486,9 @@ forms means none of them depends on a spelling it may not honor.
 before either lane exists, so an install that went looking for the proxy would
 find a closed port.
 
-SSH is the exception that has to be stated: `/etc/ssh/ssh_config.d/` routes
-EVERY SSH destination through the proxy (`ProxyCommand nc -X connect`), because
-`ssh` opens a socket the firewall would otherwise reject. `localhost` is exempt
-because an interactive `ssh` to a loopback `sshd` needs no proxy in its path at
-all. `github.com` is on the proxy allowlist for this reason as well as being on
-the IP one.
+SSH takes the proxy for every destination but `localhost` and the Docker host, whatever `NO_PROXY`
+says, by the `ssh_config` drop-in both profiles install (layer 3 of the
+[security model](#security-model)).
 
 ### The allowlist
 
@@ -403,8 +507,12 @@ start rather than being skipped.
 
 For a host that should not be a repository change -- a zone name, a particular
 instance address -- set `ALCOVE_EGRESS_EXTRA_HOSTS` in `.env` to a
-comma-separated list. Every entry in it is probed at start and the start fails
-if the filter does not actually admit it, so a typo is loud rather than silent.
+comma-separated list. An entry `name=address`, with an IPv4 address, also pins
+the name to that address in `/etc/hosts`, for a host the container's DNS does
+not resolve; a pinned name takes no `*`. Every entry without a `*` is probed at
+start with a CONNECT to its port 22, and the start fails if the proxy refuses
+it, so a typo is loud rather than silent. A host that is off, or has no SSH
+listener, passes.
 
 ### Credentials
 
@@ -430,7 +538,9 @@ An SSH private key for a remote host goes in `.devcontainer/infra/local/`, bind
 mounted read-only at `/home/node/infra-local`. The directory is gitignored, and
 `.claude/settings.json` denies Claude's Read and Edit tools on it -- a floor
 against the common path, not a wall, exactly as the `.env` deny rules are: an
-arbitrary shell command still reads it.
+arbitrary shell command still reads it. The lab SSH key is separate: one per
+container, in its own `~/.ssh` volume
+([Lab hosts over SSH](#lab-hosts-over-ssh)).
 
 ### Deliberately absent
 
@@ -468,7 +578,8 @@ On top of the residuals listed for both profiles above:
   the proxy as well.
 - **`ALCOVE_EGRESS_EXTRA_HOSTS` is an environment variable**, so it is
   operator convenience rather than a boundary: anything running as `node` can
-  re-run the proxy script with a widened list. The container boundary is what
+  re-run the proxy script with a widened list, including the address pins it
+  writes into `/etc/hosts`. The container boundary is what
   confines a session; this lane, like the firewall, is a guardrail.
 - **The proxy logs refusals, not traffic.** `/var/log/alcove-egress-proxy.log`
   is world-readable and records each filtered host at `Notice` level; a
@@ -489,6 +600,7 @@ curl -x http://127.0.0.1:8888 http://checkip.amazonaws.com/  # 500: port 80 is o
 curl -x http://127.0.0.1:8888 \
   https://ec2-1-2-3-4.us-west-2.compute.amazonaws.com/     # 403: instances stay out
 aws sts get-caller-identity                                # an answer from AWS
+ssh -G git@github.com | grep -i proxycommand              # the drop-in in force
 ssh -T git@github.com                                      # through the tunnel
 docker --version && test ! -e /var/run/docker.sock         # client, no socket
 tail /var/log/alcove-egress-proxy.log                     # what was refused
@@ -500,7 +612,8 @@ account's sudo grant covers the two init scripts and nothing else. So
 successful start -- in the container-creation log, and again on demand from
 `sudo /usr/local/bin/init-egress-proxy.sh`.
 
-Re-running that script is safe: it tears down the previous proxy and rule first,
-and if anything fails -- an unparseable pattern, a proxy that will not start, a
-probe that does not answer as expected -- it removes both again and exits
+Re-running that script is safe: it tears down the previous proxy, rule, and
+address pins first, and if anything fails -- an unparseable pattern, a proxy
+that will not start, a probe that does not answer as expected -- it removes
+them again and exits
 non-zero, leaving egress exactly what `init-firewall.sh` left it.

@@ -21,9 +21,9 @@
 # The proxy is the SECOND egress lane. The first is init-firewall.sh's IP
 # allowlist, which the infra profile leaves exactly as the default profile has
 # it; the hosts it already admits are repeated at the bottom of this file so
-# that the assembled list is a complete statement of the profile's reach, and
-# so that SSH (which is routed through the proxy for every destination) can
-# reach github.com.
+# that the assembled list is a complete statement of the profile's reach. The
+# GitHub names are on .devcontainer/egress-allowlist, which this file is
+# appended to.
 #
 # ALCOVE_EGRESS_EXTRA_HOSTS in the repository-root .env adds a comma-separated
 # list of further patterns at container start, for a zone name or an instance
@@ -97,7 +97,8 @@ acme-staging-v02.api.letsencrypt.org
 #
 # Pulls and `docker buildx imagetools inspect` of ghcr.io/georgetown-mdi/alcove.
 # The registry redirects blob fetches to pkg-containers.githubusercontent.com,
-# which the `*.githubusercontent.com` pattern at the bottom already admits.
+# which the `*.githubusercontent.com` pattern in .devcontainer/egress-allowlist
+# already admits.
 ghcr.io
 
 # --- Docker Hub (the base images: node, alpine, coturn) ---------------------
@@ -119,13 +120,9 @@ web.archive.org
 
 # --- Already admitted by the IP allowlist (init-firewall.sh) ----------------
 #
-# Repeated here so this file states the profile's whole reach, and because SSH
-# is routed through the proxy for every destination: `git@github.com` would
-# otherwise be unreachable even though the firewall admits its address.
-github.com
-api.github.com
-codeload.github.com
-*.githubusercontent.com
+# Repeated here so the assembled list states the profile's whole reach. The
+# GitHub names are on .devcontainer/egress-allowlist, which every profile's
+# lane starts from.
 registry.npmjs.org
 nodejs.org
 api.anthropic.com

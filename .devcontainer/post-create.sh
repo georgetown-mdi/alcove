@@ -12,6 +12,16 @@ set -euo pipefail
 # this is a no-op.
 unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy
 
+# This container's lab SSH identity (README.md, Lab hosts over SSH), made once in
+# the container's own volume and kept across rebuilds. A failure is reported and
+# must not fail this script: a failed postCreateCommand skips the egress firewall.
+LAB_KEY="$HOME/.ssh/alcove-lab_ed25519"
+if [ ! -e "$LAB_KEY" ]; then
+  ssh-keygen -q -t ed25519 -N '' \
+    -C "alcove-lab-$(date -u +%Y%m%d)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')" \
+    -f "$LAB_KEY" || echo "post-create: warning -- could not create the lab SSH key $LAB_KEY."
+fi
+
 # Install workspace dependencies into the node_modules volume (isolated from the
 # bind-mounted host tree by devcontainer.json), building any native pieces for
 # this Linux container rather than reusing the host's macOS build. `npm ci` is the
@@ -105,6 +115,11 @@ if ! playwright_report=$(node "$SCRIPT_DIR/../scripts/check-playwright-browser.m
   echo "$banner"
   echo "REBUILD THE DEV CONTAINER: $playwright_report"
   echo "$banner"
+fi
+
+if [ -r "$LAB_KEY.pub" ]; then
+  echo "post-create: this container's lab SSH key -- add this line to the lab's list to grant it access:"
+  cat "$LAB_KEY.pub" || true
 fi
 
 echo "post-create complete: dependencies installed; container Claude sessions default to prompt-free."

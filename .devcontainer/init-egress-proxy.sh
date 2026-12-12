@@ -18,11 +18,13 @@ IFS=$'\n\t'        # vars, and pipeline failures; stricter word splitting.
 # the container -- reach ports 443 and 22 on an address outside the IP
 # allowlist.
 #
-# Everything init-firewall.sh admitted stays admitted, directly. The default
-# profile sets no proxy variables at all, so only a command pointed at the proxy
-# by hand takes the lane; the infra profile sets them globally and exempts the
-# IP-admitted hosts through NO_PROXY, so the workflow runs there byte-identically
-# and only a NEW destination takes the proxy.
+# Everything init-firewall.sh admitted stays admitted, directly. Both profiles
+# send every ssh connection through this lane, by the ssh_config drop-in
+# .devcontainer/ssh_config. The default profile sets no proxy variables, so its
+# HTTPS clients take the lane only when pointed at it; the infra profile sets
+# them globally and exempts the IP-admitted hosts through NO_PROXY, so the
+# workflow runs there byte-identically and only a NEW destination takes the
+# proxy.
 #
 # Fail closed. If the allowlist does not parse, the proxy does not start, or any
 # verification below fails, the trap tears the proxy and the uid rule back out
@@ -38,6 +40,8 @@ FILTER_FILE="$CONF_DIR/filter"
 LOG_FILE=/var/log/alcove-egress-proxy.log
 PID_FILE=/run/alcove-egress-proxy.pid
 ALLOWLIST_FILE=/usr/local/share/alcove-egress-allowlist
+HOSTS_FILE=/etc/hosts
+HOSTS_MARK='# alcove-egress-proxy pin'
 
 # The one firewall rule this script adds, written once so the insert, the
 # existence check, and the delete cannot drift from each other. The port bound
@@ -66,6 +70,17 @@ teardown() {
   while iptables -C OUTPUT "${UID_RULE[@]}" 2>/dev/null; do
     iptables -D OUTPUT "${UID_RULE[@]}"
   done
+  # Remove the address pins. Docker bind-mounts /etc/hosts, so the file is
+  # rewritten in place rather than replaced by a rename (sed -i).
+  if grep -qF -- "$HOSTS_MARK" "$HOSTS_FILE" 2>/dev/null; then
+    local kept
+    # The trailing x stops $(...) from stripping the file's final blank lines.
+    kept=$(
+      grep -vF -- "$HOSTS_MARK" "$HOSTS_FILE" || true
+      printf x
+    )
+    printf '%s' "${kept%x}" >"$HOSTS_FILE"
+  fi
 }
 
 # The single failure exit. bash runs no ERR trap for a bare `exit` inside an
@@ -114,24 +129,59 @@ valid_pattern() {
   return 0
 }
 
+# A dotted-quad IPv4 address with no leading zeros, which the resolver would
+# read as octal.
+IPV4_OCTET='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+IPV4_RE="^($IPV4_OCTET\\.){3}$IPV4_OCTET\$"
+
 if [ ! -r "$ALLOWLIST_FILE" ]; then
   fail "$ALLOWLIST_FILE is missing or unreadable"
 fi
 
-# Strip comments and surrounding whitespace, drop blank lines. The extra hosts
-# arrive comma-separated in one environment variable, so commas are separators
-# on both paths.
+# ALCOVE_EGRESS_EXTRA_HOSTS is comma-separated. An entry is a pattern, or
+# `name=IPv4`: a name to admit and to pin to that address in /etc/hosts, for a
+# host the container's DNS does not resolve (README.md, Lab hosts over SSH).
+# A pinned name takes no wildcard. Pins are tab-separated `address name` lines.
+invalid=0
+extra_patterns=
+pins=
+probe_names=
+while read -r entry; do
+  [ -n "$entry" ] || continue
+  if [[ "$entry" == *=* ]]; then
+    name=${entry%%=*}
+    addr=${entry#*=}
+    if ! valid_pattern "$name" || [[ "$name" == *'*'* ]] || ! [[ "$addr" =~ $IPV4_RE ]]; then
+      echo "ERROR: rejected ALCOVE_EGRESS_EXTRA_HOSTS entry '$entry' (name=address: a hostname with no '*', and an IPv4 address)"
+      invalid=$((invalid + 1))
+      continue
+    fi
+    previous=$(awk -F '\t' -v name="$name" '$2 == name { print $1; exit }' <<<"$pins")
+    if [ -n "$previous" ] && [ "$previous" != "$addr" ]; then
+      echo "ERROR: ALCOVE_EGRESS_EXTRA_HOSTS pins $name to both $previous and $addr"
+      invalid=$((invalid + 1))
+      continue
+    fi
+    pins+="$addr"$'\t'"$name"$'\n'
+  else
+    name=$entry
+  fi
+  extra_patterns+="$name"$'\n'
+  [[ "$name" == *'*'* ]] || probe_names+="$name"$'\n'
+done < <(printf '%s\n' "${ALCOVE_EGRESS_EXTRA_HOSTS:-}" | tr ',' '\n' |
+  sed -e 's/#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+
+# Strip comments and surrounding whitespace, drop blank lines.
 patterns=$(
   {
     cat "$ALLOWLIST_FILE"
-    printf '%s\n' "${ALCOVE_EGRESS_EXTRA_HOSTS:-}" | tr ',' '\n'
+    printf '%s' "$extra_patterns"
   } | sed -e 's/#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' | sort -u
 )
 if [ -z "$patterns" ]; then
   fail "assembled allowlist is empty"
 fi
 
-invalid=0
 while read -r pattern; do
   if ! valid_pattern "$pattern"; then
     echo "ERROR: rejected allowlist pattern '$pattern' (a hostname, with '*' only inside its first label)"
@@ -146,6 +196,16 @@ mkdir -p "$CONF_DIR"
 chmod 0755 "$CONF_DIR"
 printf '%s\n' "$patterns" >"$FILTER_FILE"
 chmod 0644 "$FILTER_FILE"
+
+# Appended in place, for the reason teardown rewrites in place, and marked so
+# teardown removes exactly these lines.
+if [ -n "$pins" ]; then
+  [ -z "$(tail -c 1 "$HOSTS_FILE")" ] || echo >>"$HOSTS_FILE"
+  while IFS=$'\t' read -r addr name; do
+    printf '%s\t%s\t%s\n' "$addr" "$name" "$HOSTS_MARK" >>"$HOSTS_FILE"
+    echo "init-egress-proxy: pinned $name to $addr"
+  done < <(printf '%s' "$pins" | sort -u)
+fi
 
 # Created here rather than left to tinyproxy so it is world-readable: the node
 # user reads it to see which host a refused request named.
@@ -251,6 +311,30 @@ via_proxy() {
   fi
 }
 
+# Echoes the proxy's first answer to a raw `CONNECT host:port`: `filtered` (a
+# 403), `status <rest>` (any other status line), `no-answer` (none within 5 s),
+# or `unexpected <line>`. The proxy refuses a filtered host before it resolves
+# or dials it, so its 403 is immediate, while an admitted host it is still
+# dialing (a powered-off guest) gives no status line within the bound. The
+# calibration probe below checks the first claim at every start.
+connect_probe() {
+  local host=$1 port=$2 line= rc=0
+  exec 3<>"/dev/tcp/127.0.0.1/$PROXY_PORT"
+  printf 'CONNECT %s:%s HTTP/1.1\r\nHost: %s:%s\r\n\r\n' "$host" "$port" "$host" "$port" >&3
+  IFS= read -r -t 5 line <&3 || rc=$?
+  exec 3>&-
+  line=${line%$'\r'}
+  if [[ "$line" =~ ^HTTP/1\.[01]\ 403([^0-9]|$) ]]; then
+    printf 'filtered'
+  elif [[ "$line" =~ ^HTTP/1\.[01]\  ]]; then
+    printf 'status %s' "${line#HTTP/1.? }"
+  elif [ -z "$line" ] && [ "$rc" -gt 128 ]; then
+    printf 'no-answer'
+  else
+    printf 'unexpected %s' "${line:-(closed with no status line)}"
+  fi
+}
+
 # Echoes `reached <status>` or `refused <detail>` for a request that bypasses
 # the proxy entirely, so the firewall is what answers.
 direct() {
@@ -287,7 +371,7 @@ filter_admits() {
 }
 
 # The probes below run against the hosts the assembled filter actually admits,
-# so one script verifies the default profile's two-host lane and the infra
+# so one script verifies the default profile's narrow lane and the infra
 # profile's wide one. At least one must run, checked after the block: a lane
 # that asserted nothing positive would start just as happily with a filter that
 # admits nothing at all.
@@ -327,6 +411,32 @@ for host in cdn.playwright.dev playwright.download.prss.microsoft.com; do
   fi
 done
 
+# ssh run the way this script runs it -- root, no key, the system config --
+# must take the drop-in's ProxyCommand; the drop-in assertion is fatal. GitHub's
+# publickey refusal then proves the connection. Any other outcome falls back to
+# the proxy's own answer for github.com:22: a 403 fails, and anything else
+# passes with a warning, since GitHub's sshd not answering is not this lane's
+# fault. Host-key checking is off and nothing usable is sent.
+ssh_settings=$(ssh -G git@github.com 2>&1) || fail "Proxy verification failed - ssh -G git@github.com failed: ${ssh_settings//$'\n'/ }"
+if ! grep -q "^proxycommand nc -X connect -x 127\\.0\\.0\\.1:$PROXY_PORT " <<<"$ssh_settings"; then
+  fail "Proxy verification failed - the ssh drop-in is not in force: ssh -G git@github.com names no ProxyCommand through $PROXY_URL"
+fi
+github_ssh=$(timeout 30 ssh -T -o BatchMode=yes -o ConnectTimeout=15 \
+  -o IdentityAgent=none -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+  -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR git@github.com </dev/null 2>&1) || true
+if [[ "$github_ssh" == *'Permission denied (publickey)'* || "$github_ssh" == *'successfully authenticated'* ]]; then
+  positive_probes=$((positive_probes + 1))
+  echo "Proxy verification passed - SSH to github.com connects through the lane: ${github_ssh%%$'\n'*}"
+else
+  github_connect=$(connect_probe github.com 22)
+  if [ "$github_connect" = filtered ]; then
+    fail "Proxy verification failed - the lane refuses github.com on port 22: $github_connect"
+  fi
+  positive_probes=$((positive_probes + 1))
+  echo "Proxy verification passed - github.com is admitted by the filter on port 22: $github_connect"
+  echo "init-egress-proxy: warning -- GitHub's sshd did not answer through the lane; ssh said: ${github_ssh//$'\n'/ }" >&2
+fi
+
 if [ "$positive_probes" -eq 0 ]; then
   fail "no allowlisted host this script knows how to probe is in the assembled filter"
 fi
@@ -335,24 +445,25 @@ expect "an unlisted host is refused by the proxy" \
   "$(via_proxy https://example.com/)" filtered
 expect "the AWS customer-instance namespace is refused by the proxy" \
   "$(via_proxy https://ec2-1-2-3-4.us-west-2.compute.amazonaws.com/)" filtered
+expect "an unlisted host is refused at CONNECT on port 22" \
+  "$(connect_probe example.com 22)" filtered
 
-# Every host the owner added through ALCOVE_EGRESS_EXTRA_HOSTS must actually be
-# admitted by the assembled filter, or the variable is silently doing nothing.
-# The assertion is "the proxy did not filter it" rather than "the origin
-# answered": an added host is often an instance address with no HTTPS listener,
-# and a proxy 5xx from an unreachable origin is a pass here. A pattern carrying
-# a wildcard names no host to probe and is skipped.
-if [ -n "${ALCOVE_EGRESS_EXTRA_HOSTS:-}" ]; then
-  while read -r extra; do
-    [ -n "$extra" ] || continue
-    [[ "$extra" != *'*'* ]] || continue
-    result=$(via_proxy "https://$extra/")
-    if [ "$result" = filtered ]; then
-      fail "Proxy verification failed - ALCOVE_EGRESS_EXTRA_HOSTS host $extra is filtered"
-    fi
-    echo "Proxy verification passed - added host $extra is admitted by the filter: $result"
-  done < <(printf '%s\n' "${ALCOVE_EGRESS_EXTRA_HOSTS}" | tr ',' '\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
-fi
+# Every host named in ALCOVE_EGRESS_EXTRA_HOSTS must be admitted by the
+# assembled filter, or the variable is silently doing nothing. The probe is a
+# CONNECT to its SSH port, asserting only that the proxy did not refuse it: an
+# upstream that refuses or is unreachable (a 5xx), or no answer within the
+# bound (a powered-off host, about 5 s each), passes. A pattern with a
+# wildcard names no host to probe and is skipped.
+while read -r name; do
+  [ -n "$name" ] || continue
+  result=$(connect_probe "$name" 22)
+  case $result in
+  filtered | unexpected*)
+    fail "Proxy verification failed - ALCOVE_EGRESS_EXTRA_HOSTS host $name is $result"
+    ;;
+  esac
+  echo "Proxy verification passed - added host $name is admitted by the filter: $result"
+done < <(printf '%s' "$probe_names" | sort -u)
 
 # Reading the chain needs root, which the node user has for these two scripts
 # and nothing else, so the script that holds it prints the result.
