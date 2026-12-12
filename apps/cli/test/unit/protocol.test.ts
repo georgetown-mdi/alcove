@@ -3394,12 +3394,12 @@ test.each([
   [
     "a run on suite 4 states it, once per party, and names it on the result event",
     4,
-    "Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum), suite 4",
+    "Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum)",
   ],
   [
     "a run on suite 3 states it, once per party, and names it on the result event",
     3,
-    "Key exchange: P-256 ECDH (not post-quantum), suite 3",
+    "Key exchange: P-256 ECDH (not post-quantum)",
   ],
 ] as const)(
   "%s",

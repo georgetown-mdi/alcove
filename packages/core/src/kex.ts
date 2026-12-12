@@ -121,11 +121,11 @@ export function isImplementedKexSuite(
 
 /**
  * The line a run states once its key exchange completes, naming the suite it
- * negotiated, for example `Key exchange: P-256 ECDH (not post-quantum), suite
- * 3`. The command-line application and the web app state the same words.
+ * negotiated, for example `Key exchange: P-256 ECDH (not post-quantum)`. The
+ * command-line application and the web app state the same words.
  */
 export function describeKexSuite(suite: ImplementedKexSuite): string {
-  return `Key exchange: ${SUITE_DESCRIPTIONS[suite]}, suite ${suite}`;
+  return `Key exchange: ${SUITE_DESCRIPTIONS[suite]}`;
 }
 
 // A negotiated suite is one this side offered, and runKex offers only

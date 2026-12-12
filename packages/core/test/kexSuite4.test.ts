@@ -778,8 +778,8 @@ describe("the selection", () => {
   });
 
   test.each([
-    [3, "Key exchange: P-256 ECDH (not post-quantum), suite 3"],
-    [4, "Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum), suite 4"],
+    [3, "Key exchange: P-256 ECDH (not post-quantum)"],
+    [4, "Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum)"],
   ] as const)("suite %i is stated by name", (suite, line) => {
     expect(describeKexSuite(suite)).toBe(line);
   });

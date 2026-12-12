@@ -89,8 +89,8 @@ describe("completionClusterReport", () => {
 
 describe("completionKeyExchangeReport", () => {
   test.each([
-    [4, "Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum), suite 4"],
-    [3, "Key exchange: P-256 ECDH (not post-quantum), suite 3"],
+    [4, "Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum)"],
+    [3, "Key exchange: P-256 ECDH (not post-quantum)"],
   ] as const)("names suite %i on every outcome", (suite, line) => {
     expect(
       completionKeyExchangeReport({
