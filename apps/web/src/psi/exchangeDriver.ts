@@ -57,6 +57,11 @@ export interface ExchangeDriverEvents<
    * terminal: the run still ends in exactly one `onResult`/`onError`, though a
    * teardown notice can arrive after it. */
   onWarning?: (message: string) => void;
+  /** A relayed CLI line the CLI logs at information level, which the
+   * server-job driver passes here instead of {@link onWarning}
+   * (`isRelayedInformationSource`). Optional: a consumer that omits it gets
+   * the line through `onWarning`, so it is never dropped. */
+  onNotice?: (message: string) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once by the in-browser driver at the post-terms, pre-round boundary
    * {@link runExchangeLifecycle} names it at, so the consumer states the pair on

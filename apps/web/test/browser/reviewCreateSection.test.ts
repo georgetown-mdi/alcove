@@ -39,6 +39,7 @@ import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
 import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
 
+import { alertStatus } from "./alertStatus";
 import { createAppMount } from "./renderApp";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
@@ -554,15 +555,13 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
     await expect
       .element(page.getByText(termsUpdateNextStep(WRITTEN)))
       .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText(
-          "The command line warned while making the update. The CLI last " +
-            "wrote on stderr: linkage_terms.payload.send is rewritten to " +
-            "match.",
-        ),
-      )
-      .toBeInTheDocument();
+    const notice = page.getByText(
+      "The command line warned while making the update. The CLI last " +
+        "wrote on stderr: linkage_terms.payload.send is rewritten to " +
+        "match.",
+    );
+    await expect.element(notice).toBeInTheDocument();
+    expect(alertStatus(notice.element())).toBe("warn");
   });
 
   test("a refused terms update shows the command line's reason and offers no update", async () => {

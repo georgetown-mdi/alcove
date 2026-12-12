@@ -1331,6 +1331,7 @@ export function InviterScreen() {
     failure,
     runRecord,
     warnings,
+    notices,
     jobId,
     reattached,
     reattaching,
@@ -3194,6 +3195,7 @@ export function InviterScreen() {
               failure={failure}
               runRecord={runRecord}
               warnings={warnings}
+              notices={notices}
               partnerAcceptsByCli={
                 isCliTransport(transport) || transport === "webrtc"
               }

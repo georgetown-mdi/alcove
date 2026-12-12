@@ -49,6 +49,10 @@ interface RunEventsConfig {
    * A seat that offers no hand-off omits it. */
   setRotatedSecret?: Dispatch<SetStateAction<string | undefined>>;
   setWarnings: Dispatch<SetStateAction<Array<string>>>;
+  /** Hold the relayed lines the CLI logs at information level
+   * (`isRelayedInformationSource`). A seat that shows none omits it, and those
+   * lines then arrive as warnings. */
+  setNotices?: Dispatch<SetStateAction<Array<string>>>;
   setReattached: Dispatch<SetStateAction<JobRunStatus | undefined>>;
   setReattaching: Dispatch<SetStateAction<boolean>>;
   /** Record the job id a re-attach resolved, in both the state the surface
@@ -81,6 +85,7 @@ export function buildRunEvents({
   setOutputs,
   setRotatedSecret,
   setWarnings,
+  setNotices,
   setReattached,
   setReattaching,
   setJobId,
@@ -98,6 +103,10 @@ export function buildRunEvents({
     },
     onWarning: (message) =>
       setWarnings((current) => appendSanitizedRunWarning(current, message)),
+    ...(setNotices !== undefined && {
+      onNotice: (message: string) =>
+        setNotices((current) => appendSanitizedRunWarning(current, message)),
+    }),
     onResolvedMatching: (matching) =>
       setRun((current) => runWithMatching(current, matching)),
     onPsiProgress: (progress) =>

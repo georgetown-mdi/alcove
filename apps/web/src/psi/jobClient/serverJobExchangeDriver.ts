@@ -37,6 +37,7 @@ import {
   stampOfResultPath,
 } from "@jobContract/runArtifactNames";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
+import { isRelayedInformationSource } from "@jobContract/relayedNoticeSources";
 import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
 import { jobRecordDownloads } from "@psi/jobClient/jobExchangeRecord";
 import { refusedColumnNames } from "@psi/columnNames";
@@ -1705,7 +1706,8 @@ async function runCreatedJob(
  * `onResult` once; `error` fires `onError` once with the CLI-classified
  * category preserved verbatim (`security` stays `security`). Exactly one
  * terminal fires per run. A `warning` event's message forwards to the optional
- * `onWarning` (and keeps its dev-gated log either way); with no `onWarning`
+ * `onWarning`, or to `onNotice` where the CLI logs that source at information
+ * level (and keeps its dev-gated log either way); with no `onWarning`
  * it is logged and dropped.
  */
 export function createServerJobExchangeDriver(
@@ -1789,6 +1791,7 @@ async function consumeJobStream(
     onResult,
     onError,
     onWarning,
+    onNotice,
     onPartnerProgress,
   }: ExchangeDriverEvents<RunOutputs>,
 ): Promise<void> {
@@ -1823,12 +1826,13 @@ async function consumeJobStream(
                 : message,
             ),
           );
-          if (
-            onWarning !== undefined &&
-            typeof message === "string" &&
-            message.length > 0
-          )
-            onWarning(message);
+          if (typeof message === "string" && message.length > 0) {
+            const show =
+              isRelayedInformationSource(event.source) && onNotice !== undefined
+                ? onNotice
+                : onWarning;
+            show?.(message);
+          }
           break;
         }
         case "partnerProgress": {

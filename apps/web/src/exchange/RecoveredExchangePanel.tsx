@@ -274,6 +274,7 @@ export function RecoveredExchangePanel() {
   // before this browser attached arrives here too -- which is the whole point on
   // a seat that may never have seen the launch.
   const [warnings, setWarnings] = useState<Array<string>>([]);
+  const [notices, setNotices] = useState<Array<string>>([]);
   // The probe's initial read of the run status, so a re-attached terminal run
   // heads correctly -- finished-successful or stopped -- immediately rather than
   // flashing "still running" until the replay lands.
@@ -352,6 +353,8 @@ export function RecoveredExchangePanel() {
         },
         onWarning: (message) =>
           setWarnings((current) => appendSanitizedRunWarning(current, message)),
+        onNotice: (message) =>
+          setNotices((current) => appendSanitizedRunWarning(current, message)),
         onError: ({ category, error }) => {
           whenDiagnostic(() => console.error(error));
           setFailure(failureFor(category, error));
@@ -460,7 +463,7 @@ export function RecoveredExchangePanel() {
           <FailureBody failure={failure} />
         </Alert>
       )}
-      <RunWarningsAlert warnings={warnings} />
+      <RunWarningsAlert warnings={warnings} notices={notices} />
       <StatusPanel
         run={run}
         done={outputs !== undefined}
