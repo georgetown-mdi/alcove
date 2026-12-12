@@ -36,7 +36,7 @@ function storeOn(
       backend: "vault",
       address: server.address,
       path: server.path,
-      auth: { method: "kubernetes", role },
+      auth: { method: "kubernetes", role, mount: server.authMount },
     },
     {
       fetch: server.fetch,

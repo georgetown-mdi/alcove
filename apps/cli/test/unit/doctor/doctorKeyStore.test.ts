@@ -49,7 +49,7 @@ function storeOn(server: VaultServer, role = server.role) {
       backend: "vault",
       address: server.address,
       path: server.path,
-      auth: { method: "kubernetes", role },
+      auth: { method: "kubernetes", role, mount: server.authMount },
     },
     {
       fetch: server.fetch,
@@ -114,7 +114,7 @@ function keyStoreServerTests(connect: () => VaultServer) {
     expect(
       server.requests.map((request) => [request.method, request.path]),
     ).toEqual([
-      ["POST", "/v1/auth/kubernetes/login"],
+      ["POST", `/v1/auth/${server.authMount}/login`],
       ["GET", `/v1/${policyPathOf(server)}`],
       ["POST", "/v1/sys/capabilities-self"],
     ]);

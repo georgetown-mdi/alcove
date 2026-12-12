@@ -3,8 +3,10 @@
 // policy and role of that path's own. Its Kubernetes auth method asks a
 // TokenReview endpoint this module serves on loopback in place of a Kubernetes
 // API server, accepting only the tokens this module signs, so the server must
-// reach 127.0.0.1 on this host. Requests made with the root token, for setup
-// and for seeding or reading a secret, are not recorded.
+// reach 127.0.0.1 on this host. A mount's config names one such endpoint, and
+// test files run in parallel against one server, so each openBaoVault() call
+// enables the auth method at a mount of its own. Requests made with the root
+// token, for setup and for seeding or reading a secret, are not recorded.
 
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { createServer, type Server } from "node:https";
@@ -146,15 +148,16 @@ export async function openBaoVault(
   const issued = new Set<string>();
   const tokenReview = await serveTokenReview(issued);
 
-  const auth = (await adminOk("GET", "sys/auth")) as Record<string, unknown>;
-  if (!("kubernetes/" in auth))
-    await adminOk("POST", "sys/auth/kubernetes", { type: "kubernetes" });
-  await adminOk("POST", "auth/kubernetes/config", {
+  const setupId = randomUUID();
+  const authMount = `kubernetes-${setupId}`;
+  const policy = `${POLICY}-${setupId}`;
+  await adminOk("POST", `sys/auth/${authMount}`, { type: "kubernetes" });
+  await adminOk("POST", `auth/${authMount}/config`, {
     kubernetes_host: tokenReview.url,
     kubernetes_ca_cert: tokenReview.ca,
     disable_local_ca_jwt: true,
   });
-  await adminOk("PUT", `sys/policies/acl/${POLICY}`, {
+  await adminOk("PUT", `sys/policies/acl/${policy}`, {
     policy:
       `path "secret/data/${PATH_PREFIX}*" ` +
       '{ capabilities = ["read", "create", "update"] }',
@@ -163,15 +166,14 @@ export async function openBaoVault(
     bound_service_account_names: [SERVICE_ACCOUNT_NAME],
     bound_service_account_namespaces: [SERVICE_ACCOUNT_NAMESPACE],
   };
-  await adminOk("POST", `auth/kubernetes/role/${ROLE}`, {
+  await adminOk("POST", `auth/${authMount}/role/${ROLE}`, {
     ...roleBinding,
-    token_policies: [POLICY],
+    token_policies: [policy],
   });
 
   const used: string[] = [];
-  // The policy and role names setCapabilities() wrote, one pair per secret:
-  // every file's setup rewrites the shared pair, and test files run in
-  // parallel.
+  // The policies setCapabilities() wrote, one per secret with a role of the
+  // same name, so one test's grant leaves the role the others sign in under.
   const granted: string[] = [];
 
   function connect(): VaultServer {
@@ -200,6 +202,7 @@ export async function openBaoVault(
     return {
       address: origin,
       path,
+      authMount,
       get role() {
         return role;
       },
@@ -243,7 +246,7 @@ export async function openBaoVault(
             `path "secret/data/${path}" ` +
             `{ capabilities = ${JSON.stringify(capabilities)} }`,
         });
-        await adminOk("POST", `auth/kubernetes/role/${name}`, {
+        await adminOk("POST", `auth/${authMount}/role/${name}`, {
           ...roleBinding,
           token_policies: [name],
         });
@@ -257,10 +260,10 @@ export async function openBaoVault(
     connect,
     close: async () => {
       for (const path of used) await admin("DELETE", `secret/metadata/${path}`);
-      for (const name of granted) {
-        await admin("DELETE", `auth/kubernetes/role/${name}`);
+      // Disabling the mount deletes its config and roles.
+      await admin("DELETE", `sys/auth/${authMount}`);
+      for (const name of [policy, ...granted])
         await admin("DELETE", `sys/policies/acl/${name}`);
-      }
       await new Promise<void>((resolve) =>
         tokenReview.server.close(() => resolve()),
       );
