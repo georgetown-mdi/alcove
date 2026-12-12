@@ -154,9 +154,13 @@ function recordedLine(trialDir, agentId) {
   }
 }
 
+// Arms an agent's record may hold but the trial never assigns; no hook acts
+// on them, so such an agent compacts as configured.
+const RETIRED_ARMS = ["blocked"];
+
 function recordedArm(trialDir, agentId) {
   const arm = recordedLine(trialDir, agentId)?.arm;
-  return ARMS.includes(arm) ? arm : null;
+  return ARMS.includes(arm) || RETIRED_ARMS.includes(arm) ? arm : null;
 }
 
 function promptText(content) {

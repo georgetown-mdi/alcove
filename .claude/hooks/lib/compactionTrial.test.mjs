@@ -313,6 +313,17 @@ describe("assignArm", () => {
     expect(assignArm(env.trialDir, env.event(agentId))).toBe("handoff");
   });
 
+  it("keeps a recorded arm the trial never assigns", () => {
+    const env = trialSetup();
+    const agentId = agentIdInArm("handoff");
+    mkdirSync(join(env.trialDir, "marks"), { recursive: true });
+    writeFileSync(
+      join(env.trialDir, "marks", `${agentId}.arm`),
+      `${JSON.stringify({ agent_id: agentId, arm: "blocked" })}\n`,
+    );
+    expect(assignArm(env.trialDir, env.event(agentId))).toBe("blocked");
+  });
+
   it("falls back to the hashed arm when the transcript cannot be read", () => {
     const env = trialSetup();
     const agentId = agentIdInArm("handoff", 1);
