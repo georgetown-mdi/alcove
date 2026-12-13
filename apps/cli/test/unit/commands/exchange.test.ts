@@ -1848,17 +1848,13 @@ async function delimiterReachingTheRun(
   return vi.mocked(runProtocol).mock.calls[0][0].csvDelimiter;
 }
 
-test("runExchangeFromConfiguration runs on the connection and rows its caller hands it", async () => {
+test("runExchangeFromConfiguration runs on the configuration's connection with the rows its caller hands it", async () => {
   fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   const read = path.join(dir, "read.csv");
   fs.writeFileSync(read, "ssn\n123456789\n");
   const rows = await loadInputRows(read);
   fs.rmSync(read);
-  const handed: ProtocolConnectionConfig = {
-    channel: "filedrop",
-    path: path.join(dir, "handed"),
-  };
   vi.mocked(runProtocol).mockReset();
   vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
   await runExchangeFromConfiguration(
@@ -1875,12 +1871,11 @@ test("runExchangeFromConfiguration runs on the connection and rows its caller ha
       writePlainLine: () => {},
       eventStream: undefined,
       loggerName: "accept",
-      connection: handed,
       inputRows: rows,
     },
   );
   const call = vi.mocked(runProtocol).mock.calls[0]?.[0];
-  expect(call?.connection).toEqual(handed);
+  expect(call?.connection).toMatchObject(minimalFiledropConfig.connection);
   expect(call?.loggerName).toBe("accept");
 });
 

@@ -86,8 +86,6 @@ import {
   type RetainModeSetting,
 } from "../keptConfigurationTake";
 import { persistOwnSettings } from "../config/settingsEdit";
-import type { ProtocolConnectionConfig } from "../protocol";
-import { startModeProvisionAsRead } from "../serverProvision";
 import {
   runExchangeFromConfiguration,
   type ExchangeArgs,
@@ -104,8 +102,8 @@ import {
   type ConsentSurfaceSink,
 } from "../invitationDisplay";
 import {
-  applyConnectionCredentials,
   readConnectionCredentials,
+  resolveAtSignRef,
   type ResolvedConnectionCredentials,
 } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
@@ -568,11 +566,73 @@ interface KeptRun {
   rows: InputRows;
   output?: string;
   /**
-   * The connection the online form's URL and flags build, its credentials
-   * read, which the run dials in place of the configuration's; absent on the
-   * offline form, which dials the configuration's own.
+   * The online form's `--server-password`, `--server-private-key` and
+   * `--server-private-key-passphrase`, read, which the run applies to the
+   * configuration's own connection as `alcove exchange` applies them.
    */
-  connection?: ProtocolConnectionConfig;
+  serverCredentials?: KeptRunServerCredentials;
+}
+
+/** The sign-in flags a kept run applies to the configuration's connection. */
+type KeptRunServerCredentials = Pick<
+  ExchangeArgs,
+  "serverPassword" | "serverPrivateKey" | "serverPrivateKeyPassphrase"
+>;
+
+/**
+ * The sign-in flags of `options` with their `@path` references read, as
+ * `alcove exchange` reads them at argument parsing.
+ */
+function keptRunServerCredentials(
+  options: CommonBootstrapOptions,
+): KeptRunServerCredentials {
+  const read = (value: string | undefined): string | undefined =>
+    value === undefined ? undefined : resolveAtSignRef(value);
+  return {
+    serverPassword: read(options.serverPassword),
+    serverPrivateKey: read(options.serverPrivateKey),
+    serverPrivateKeyPassphrase: read(options.serverPrivateKeyPassphrase),
+  };
+}
+
+/**
+ * The line naming each connection flag an online acceptance that runs from a
+ * kept configuration does not apply, or `undefined` where none is set. The
+ * run dials the configuration's own connection, as `alcove exchange` does;
+ * a flag the connection comparison already reports is left out.
+ */
+function keptRunIgnoredFlagsLine(
+  options: CommonBootstrapOptions,
+  configPath: string,
+): string | undefined {
+  const ignored: string[] = [];
+  if (options.serverHostKeyFingerprint !== undefined)
+    ignored.push("--server-host-key-fingerprint");
+  if (options.connectionTimeout !== undefined)
+    ignored.push("--connection-timeout");
+  if (options.pollingFrequencyMs !== undefined)
+    ignored.push("--polling-frequency");
+  if (options.maxReconnectAttempts !== undefined)
+    ignored.push("--max-reconnect-attempts");
+  if (options.locklessRendezvous === true)
+    ignored.push("--lockless-rendezvous");
+  if (options.peerId !== undefined) ignored.push("--peer-id");
+  if (options.timestampInFilename === true)
+    ignored.push("--timestamp-in-filename");
+  if (options.retainFiles === true) ignored.push("--retain-files");
+  if (options.ignoreFilesOlderThan !== undefined)
+    ignored.push("--ignore-files-older-than");
+  if (options.connectionPerPoll === true) ignored.push("--connection-per-poll");
+  if (options.writeWithoutRenaming === true)
+    ignored.push("--write-without-renaming");
+  if (ignored.length === 0) return undefined;
+  const one = ignored.length === 1;
+  return (
+    `${ignored.join(", ")} ${one ? "has" : "have"} no effect on this ` +
+    "acceptance, which runs the exchange on the connection of the " +
+    `configuration at ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))}. ` +
+    `Set ${one ? "it" : "them"} in that configuration's connection block.`
+  );
 }
 
 /**
@@ -700,22 +760,6 @@ function withRunTimeouts(
       inactivityTimeout: timeouts.inactivityTimeout,
     },
   }) as WebRTCConnectionConfig;
-}
-
-/**
- * `connection` with the start-mode `server.provision` block it states
- * replaced by `read`, the same block from `--server-provision` with its auth
- * `@path` references read at argument parsing, for a run that sends the wake
- * call from `connection` itself. Unchanged where it states no such block.
- */
-function withStartModeProvisionRead(
-  connection: ProtocolConnectionConfig,
-  read: ServerProvision | undefined,
-): ProtocolConnectionConfig {
-  const provision = startModeProvisionAsRead(connection, read);
-  if (provision === undefined || connection.channel === "filedrop")
-    return connection;
-  return { ...connection, server: { ...connection.server, provision } };
 }
 
 /** The sign-in flags an offline acceptance places on an sftp server, each
@@ -1287,7 +1331,8 @@ export async function validateAccept(params: {
     // the exchange will actually use (the built `connection`, now possibly
     // endpoint-influenced) before the input is read and before any network
     // activity, so a location disagreement aborts with a diff and no acceptance
-    // is ever sent to the inviter.
+    // is ever sent to the inviter. A take runs on the kept connection instead,
+    // so a difference the comparison only warns of does not reach its run.
     const { reuse: reuseExistingConfig } = reconcileAcceptConfig({
       configPath: options.configFile,
       existing: keptConfig,
@@ -1367,10 +1412,14 @@ export async function validateAccept(params: {
     const prepared = await prepareForOnlineExchange(dataSpec, myIdentity, rows);
     // A key already stored beside the kept configuration is taken in place,
     // and the exchange then runs from the two as `alcove exchange` runs it,
-    // whose key save replaces a stored key rather than creating a new one.
-    // That run prepares again from the configuration it loads; the
-    // preparation above only refuses an input before the consent prompt.
-    if (keptTake !== undefined)
+    // on the configuration's own connection, and whose key save replaces a
+    // stored key rather than creating a new one. That run prepares again from
+    // the configuration it loads; the preparation above only refuses an
+    // input before the consent prompt.
+    if (keptTake !== undefined) {
+      const serverCredentials = keptRunServerCredentials(options);
+      const ignoredFlags = keptRunIgnoredFlagsLine(options, options.configFile);
+      if (ignoredFlags !== undefined) log.info(ignoredFlags);
       return {
         mode: "offline",
         token,
@@ -1389,15 +1438,10 @@ export async function validateAccept(params: {
           input,
           rows,
           ...(output !== undefined ? { output } : {}),
-          connection: withStartModeProvisionRead(
-            applyConnectionCredentials(
-              connection,
-              credentials,
-            ) as ProtocolConnectionConfig,
-            options.serverProvisionRead,
-          ),
+          serverCredentials,
         },
       };
+    }
 
     // Bind the inviting party's own side of the cardinality to what this
     // acceptance consented to: the invitation declared it, the consent surface
@@ -2053,14 +2097,23 @@ function reconcileAcceptConfig(params: {
   // credentials) may differ without aborting: it applies to this exchange only,
   // and the saved config is left unchanged by design -- this never clobbers the
   // user's stored connection block. Report the divergence so the user can
-  // update the config themselves if they meant it to persist.
+  // update the config themselves if they meant it to persist. A take runs
+  // from the configuration as `alcove exchange` does, so there the
+  // differences do not apply and only the sign-in flags do.
   if (conn.warnings.length > 0)
     log.info(
       `the connection details you specified differ from the saved ` +
         `configuration at ${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(configPath),
-        )}; they apply to this exchange only and ` +
-        `the saved config is left unchanged:\n` +
+        )}; ` +
+        (takenInvitation !== undefined
+          ? "the exchange runs on the saved connection instead, and the " +
+            "saved config is left unchanged; of these, only a " +
+            "--server-password, --server-private-key, or " +
+            "--server-private-key-passphrase applies to a run this " +
+            "acceptance starts:\n"
+          : "they apply to this exchange only and the saved config is left " +
+            "unchanged:\n") +
         conn.warnings.map((w) => `  - ${w}`).join("\n"),
     );
 
@@ -2073,8 +2126,10 @@ function reconcileAcceptConfig(params: {
       : `the existing configuration at ${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(configPath),
         )} will be reused with its ` +
-          "connection and linkage settings unchanged; the connection " +
-          "differences above apply to this exchange only.",
+          "connection and linkage settings unchanged; " +
+          (takenInvitation !== undefined
+            ? "the exchange runs on its own connection."
+            : "the connection differences above apply to this exchange only."),
   );
   return { reuse: true };
 }
@@ -2805,11 +2860,11 @@ export async function handler(argv: Arguments): Promise<void> {
 /**
  * Run the exchange from the kept configuration this acceptance has just
  * written into, as `alcove exchange` runs it: under the configuration's own
- * label and connection options, with only the flags a running acceptance
- * honors -- the online form's connection, or on the offline form
- * `--peer-timeout`, `--inactivity-timeout` and `--server-provision`. A
- * failure is reported with what the acceptance wrote and the command that
- * runs the exchange from it, then propagates with its own exit code.
+ * label, on its own connection, with only the flags a running acceptance
+ * honors applied to it -- `--peer-timeout`, `--inactivity-timeout`,
+ * `--server-provision`, and on the online form the sign-in flags. A failure
+ * is reported with what the acceptance wrote and the command that runs the
+ * exchange from it, then propagates with its own exit code.
  */
 async function runFromKeptConfiguration(params: {
   options: CommonBootstrapOptions;
@@ -2833,11 +2888,10 @@ async function runFromKeptConfiguration(params: {
     ...(options.allowMemoryShortfall !== undefined && {
       allowMemoryShortfall: options.allowMemoryShortfall,
     }),
-    ...(run.connection === undefined && {
-      peerTimeout: options.peerTimeout,
-      inactivityTimeout: options.inactivityTimeout,
-      serverProvision: options.serverProvisionRead,
-    }),
+    peerTimeout: options.peerTimeout,
+    inactivityTimeout: options.inactivityTimeout,
+    serverProvision: options.serverProvisionRead,
+    ...run.serverCredentials,
     input: run.input,
     ...(run.output !== undefined && { output: run.output }),
     ...(csvDelimiter !== undefined && { csvDelimiter }),
@@ -2850,7 +2904,6 @@ async function runFromKeptConfiguration(params: {
       writePlainLine: params.writePlainLine,
       eventStream: params.eventStream,
       loggerName: "accept",
-      ...(run.connection !== undefined && { connection: run.connection }),
       inputRows: run.rows,
       csvDelimiterOverrideReported: true,
     });

@@ -24,7 +24,12 @@ vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<
     typeof import("../../../src/util/prompt")
   >("../../../src/util/prompt");
-  return { ...actual, promptConfirmOrClosed: vi.fn(), promptFreeText: vi.fn() };
+  return {
+    ...actual,
+    promptConfirm: vi.fn(),
+    promptConfirmOrClosed: vi.fn(),
+    promptFreeText: vi.fn(),
+  };
 });
 
 // The key file writer, spied on and left writing, so a case can make the
@@ -70,7 +75,7 @@ import { handler as acceptHandler } from "../../../src/commands/accept";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { saveConfig } from "../../../src/config";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
-import { promptConfirmOrClosed } from "../../../src/util/prompt";
+import { promptConfirm, promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import { fakeVault } from "../../fakeVault";
 import {
@@ -85,7 +90,10 @@ import {
   runOnlineBootstrap,
 } from "../../../src/onlineBootstrap";
 import { wakeProvisionedServer } from "../../../src/serverProvision";
+import { startInProcessSftpServer } from "../../sftpServer/inProcessServer";
+import type { InProcessSftpServer } from "../../sftpServer/types";
 
+const hostKeyConfirmMock = vi.mocked(promptConfirm);
 const promptConfirmMock = vi.mocked(promptConfirmOrClosed);
 const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
 const saveKeyFileMock = vi.mocked(saveKeyFile);
@@ -132,6 +140,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  hostKeyConfirmMock.mockReset();
   promptConfirmMock.mockReset();
   runOnlineBootstrapMock.mockReset();
   saveKeyFileMock.mockClear();
@@ -669,10 +678,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       input,
       sweepExchangeFiles: false,
     });
-    expect(context?.connection).toMatchObject({
-      channel: "sftp",
-      server: { host: "sftp.example.org", path: "/drop" },
-    });
+    expect(context).not.toHaveProperty("connection");
     expect(context?.inputRows?.columns).toEqual([
       "first_name",
       "last_name",
@@ -760,6 +766,283 @@ describe("alcove accept over a kept configuration and its key file", () => {
     ).toBe(2);
   });
 
+  const KEPT_WAKE = {
+    host: "wake.example.org",
+    path: "/kept",
+    auth: { bearer: "kept-bearer-value" },
+  };
+
+  test("an online kept run wakes the server through the configuration's own server.provision block", async () => {
+    const files = keptFiles({
+      extra: {
+        connection: {
+          channel: "sftp",
+          server: { ...KEPT_SERVER, provision: KEPT_WAKE },
+        },
+      },
+    });
+    await runTheExchange();
+    const seen = stopAtWakeCall();
+    const { stderr } = await accept(files, takeToken(), "yes", {
+      url: "sftp://sftp.example.org/drop",
+      input: inputFile(),
+    });
+    expect(stderr).toContain("stopped at the wake call");
+    expect(seen.connection).toMatchObject({
+      channel: "sftp",
+      server: { provision: KEPT_WAKE },
+    });
+  });
+
+  test("--server-provision replaces the configuration's own block on an online kept run, as on alcove exchange", async () => {
+    const files = keptFiles({
+      extra: {
+        connection: {
+          channel: "sftp",
+          server: { ...KEPT_SERVER, provision: KEPT_WAKE },
+        },
+      },
+    });
+    await runTheExchange();
+    const seen = stopAtWakeCall();
+    await accept(
+      files,
+      takeToken(),
+      "yes",
+      { url: "sftp://sftp.example.org/drop", input: inputFile() },
+      {
+        "server-provision": "https://wake.example.org/flag",
+        "server-provision-bearer": "flag-bearer-value",
+      },
+    );
+    expect(seen.connection).toMatchObject({
+      server: {
+        provision: {
+          host: "wake.example.org",
+          path: "/flag",
+          auth: { bearer: "flag-bearer-value" },
+        },
+      },
+    });
+  });
+
+  test("an online kept run uses the retain mode the take wrote, with the configuration's other connection options", async () => {
+    const files = keptFiles({
+      extra: {
+        connection: {
+          channel: "sftp",
+          server: { ...KEPT_SERVER },
+          options: { pollIntervalMs: 4321 },
+        },
+      },
+    });
+    await runTheExchange();
+    const seen = stopAtWakeCall();
+    await accept(files, takeToken({ inviterRetainsFiles: true }), "yes", {
+      url: "sftp://sftp.example.org/drop",
+      input: inputFile(),
+    });
+    expect(seen.connection).toMatchObject({
+      options: {
+        pollIntervalMs: 4321,
+        retainFiles: true,
+        locklessRendezvous: true,
+        timestampInFilename: true,
+      },
+    });
+  });
+
+  test.each([
+    {
+      differs: "channel",
+      url: (): string => `file://${dir}`,
+      line: "channel: specified filedrop, saved sftp",
+    },
+    {
+      differs: "port",
+      url: (): string => "sftp://sftp.example.org:2222/drop",
+      line: "port: specified 2222, saved unset",
+    },
+  ])(
+    "a URL naming another $differs than the kept connection is reported, and the run dials the kept connection",
+    async ({ url, line }) => {
+      const files = keptFiles();
+      await runTheExchange();
+      const seen = stopAtWakeCall();
+      const { stderr } = await accept(files, takeToken(), "yes", {
+        url: url(),
+        input: inputFile(),
+      });
+      expect(stderr).toContain(
+        "the exchange runs on the saved connection instead",
+      );
+      expect(stderr).toContain(`  - ${line}`);
+      expect(seen.connection).toMatchObject({
+        channel: "sftp",
+        server: KEPT_SERVER,
+      });
+      expect(
+        (seen.connection as { server: { port?: number } }).server.port,
+      ).toBeUndefined();
+    },
+  );
+
+  test("an online kept run applies the sign-in flags to the configuration's connection, read from their files", async () => {
+    const files = keptFiles();
+    const passwordFile = path.join(dir, "server-password");
+    fs.writeFileSync(passwordFile, "flag-password-value");
+    await runTheExchange();
+    const seen = stopAtWakeCall();
+    const { stderr } = await accept(
+      files,
+      takeToken(),
+      "yes",
+      { url: "sftp://sftp.example.org/drop", input: inputFile() },
+      {
+        "server-password": `@${passwordFile}`,
+        "polling-frequency": "9s",
+      },
+    );
+    expect(seen.connection).toMatchObject({
+      server: { ...KEPT_SERVER, password: "flag-password-value" },
+    });
+    expect(stderr).toContain(
+      "--polling-frequency has no effect on this acceptance, which runs the " +
+        `exchange on the connection of the configuration at ${files.configFile}.`,
+    );
+    expect(fs.readFileSync(files.configFile, "utf8")).not.toContain(
+      "flag-password-value",
+    );
+  });
+
+  describe("an online kept run against an SFTP server", () => {
+    const NS = "kept-take";
+    let srv: InProcessSftpServer;
+
+    beforeEach(async () => {
+      srv = await startInProcessSftpServer();
+      fs.mkdirSync(path.join(srv.handle.backingDir, NS), { recursive: true });
+    });
+
+    afterEach(async () => {
+      await srv.stop();
+    });
+
+    /** A kept configuration for the server, pinning `pin`. */
+    function keptForServer(pin: string): KeptFiles {
+      const { host, port, usera, remoteRoot } = srv.handle;
+      const passwordFile = path.join(dir, "sftp-password");
+      fs.writeFileSync(passwordFile, usera.password ?? "");
+      return keptFiles({
+        extra: {
+          connection: {
+            channel: "sftp",
+            server: {
+              host,
+              port,
+              username: usera.username,
+              password: `@${passwordFile}`,
+              path: `${remoteRoot}/${NS}`,
+              hostKeyFingerprint: pin,
+            },
+          },
+        },
+      });
+    }
+
+    function serverToken(): InvitationToken {
+      const { host, port, remoteRoot } = srv.handle;
+      return takeToken({
+        connectionEndpoint: {
+          channel: "sftp",
+          host,
+          port,
+          path: `${remoteRoot}/${NS}`,
+        },
+      });
+    }
+
+    function serverUrl(): string {
+      const { host, port, usera, remoteRoot } = srv.handle;
+      return `sftp://${usera.username}@${host}:${port}${remoteRoot}/${NS}`;
+    }
+
+    const OTHER_PIN = `SHA256:${"A".repeat(43)}`;
+
+    test.each([
+      { form: "at a terminal", unattended: false },
+      { form: "under --consent-to-terms", unattended: true },
+    ])(
+      "$form, a server presenting the pinned key is connected to with no first-use prompt",
+      async ({ unattended }) => {
+        if (unattended)
+          Object.defineProperty(process.stdin, "isTTY", {
+            value: false,
+            configurable: true,
+          });
+        const files = keptForServer(srv.handle.hostKeyFingerprint);
+        await runTheExchange();
+        const { stderr } = await accept(
+          files,
+          serverToken(),
+          "yes",
+          { url: serverUrl(), input: inputFile() },
+          {
+            "peer-timeout": "1s",
+            ...(unattended ? { "consent-to-terms": true } : {}),
+          },
+        );
+        await srv.acceptedConnectionsClosed();
+        expect(hostKeyConfirmMock).not.toHaveBeenCalled();
+        expect(stderr).not.toContain("no host_key_fingerprint is pinned");
+        expect(stderr).not.toContain("which does not match");
+        expect(srv.authenticationEvents()).toBeGreaterThan(0);
+        // The take's one record, and no host-key write by the run.
+        expect(keptConfig(files)).toEqual({
+          ...(YAML.parse(files.config) as Record<string, unknown>),
+          expected_partner_deduplicate: false,
+        });
+      },
+      30_000,
+    );
+
+    test.each([
+      { form: "at a terminal", unattended: false },
+      { form: "under --consent-to-terms", unattended: true },
+    ])(
+      "$form, a server presenting another key is refused as a mismatch and the pin is unchanged",
+      async ({ unattended }) => {
+        if (unattended)
+          Object.defineProperty(process.stdin, "isTTY", {
+            value: false,
+            configurable: true,
+          });
+        const files = keptForServer(OTHER_PIN);
+        await runTheExchange();
+        const { exitCalls, stderr } = await accept(
+          files,
+          serverToken(),
+          "yes",
+          { url: serverUrl(), input: inputFile() },
+          unattended ? { "consent-to-terms": true } : {},
+        );
+        await srv.acceptedConnectionsClosed();
+        expect(exitCalls).toEqual([[77]]);
+        expect(stderr).toContain(
+          `the server presented a host key with fingerprint ` +
+            `${srv.handle.hostKeyFingerprint}, which does not match the ` +
+            "pinned fingerprint.",
+        );
+        expect(hostKeyConfirmMock).not.toHaveBeenCalled();
+        expect(srv.authenticationEvents()).toBe(0);
+        expect(
+          (keptConfig(files)["connection"] as { server: object }).server,
+        ).toMatchObject({ host_key_fingerprint: OTHER_PIN });
+      },
+      30_000,
+    );
+  });
+
   test.each([
     { form: "online", webrtc: false },
     { form: "offline webrtc", webrtc: true },
@@ -806,7 +1089,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(runExchangeMock).toHaveBeenCalledTimes(1);
     const [args, context] = runExchangeMock.mock.calls[0] ?? [];
     expect(args).toMatchObject({ configFile: files.configFile, input });
-    expect(context?.connection).toBeUndefined();
+    expect(context).not.toHaveProperty("connection");
   });
 
   test("an offline webrtc acceptance with an input over a kept configuration with no key file writes one, then runs", async () => {

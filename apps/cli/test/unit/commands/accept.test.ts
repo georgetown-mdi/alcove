@@ -7222,7 +7222,7 @@ describe("an online acceptance over a kept configuration naming a key_store", ()
     expect(ready.keptConfigurationTake?.kept.store.location).toBe(
       "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200",
     );
-    expect(ready.keptRun?.connection?.channel).toBe("sftp");
+    expect(ready.keptRun).toBeDefined();
     expect(ready.stop).toBeUndefined();
     expect(vault.stored()).toBe(before);
     expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([

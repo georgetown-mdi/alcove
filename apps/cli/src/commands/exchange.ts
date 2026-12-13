@@ -701,12 +701,6 @@ export interface ConfiguredExchangeContext {
   eventStream: EventStreamEmitter | undefined;
   /** The name the run's own log lines go under; `exchange` where absent. */
   loggerName?: string;
-  /**
-   * The connection this run dials in place of the configuration's, its
-   * credentials read: an online acceptance's URL and flags, which the run
-   * uses as the acceptance's own run does.
-   */
-  connection?: ProtocolConnectionConfig;
   /** `args.input` already read, where the caller read it, so a `-` input is
    * not read twice. */
   inputRows?: InputRows;
@@ -754,11 +748,10 @@ export async function runExchangeFromConfiguration(
   }
 
   const {
-    connection: configuredConnection,
+    connection,
     authentication: loadedAuthentication,
     ...exchangeDataSpec
   } = loadConfig(options, invitedKeyFile, keyStore);
-  const connection = context.connection ?? configuredConnection;
 
   // The registration signs with authentication.sharedSecret, the secret
   // loaded before the run: the rotation rewrites the key file, not this object.
