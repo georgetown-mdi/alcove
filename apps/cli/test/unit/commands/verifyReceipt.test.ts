@@ -20,6 +20,7 @@ import {
   serializeExchangeRecord,
   serializeSigningIdentity,
   serializeVerificationKeys,
+  SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   UsageError,
 } from "@alcove/core";
@@ -494,6 +495,7 @@ describe("formatSignedRecordReport", () => {
       role === "initiator" ? "Zm9vZmluZ2VycHJpbnQ" : "YmFyZmluZ2VycHJpbnQ",
     certificateBinding: "verified",
     signature: "verified",
+    signatureAlgorithms: "ecdsa-p256",
     certificateAnchor: role === "responder" ? "partner-pin" : "local-identity",
     assertedIdentity: "verified",
     ...overrides,
@@ -875,6 +877,43 @@ describe("formatSignedRecordReport", () => {
     expect(out).toContain("initiator: A");
     expect(out).toContain("run identifier YmluZGVy");
   });
+
+  test("each party states the algorithms it signs with", () => {
+    const out = formatSignedRecordReport(
+      report({
+        initiator: party("initiator", {
+          signatureAlgorithms: "ecdsa-p256-and-ml-dsa-87",
+        }),
+      }),
+    ).lines.join("\n");
+    expect(out).toContain("signs with: ECDSA P-256 and ML-DSA-87");
+    expect(out).toContain("signs with: ECDSA P-256 alone");
+  });
+
+  test("ML-DSA-87 signatures not checked hold the verdict at incomplete and name the remedy", () => {
+    const { lines, exitCode } = formatSignedRecordReport(
+      report({
+        outcome: "incomplete",
+        initiator: party("initiator", {
+          signatureAlgorithms: "ecdsa-p256-and-ml-dsa-87",
+          certificateBinding: "ml-dsa-87-not-checked",
+          signature: "ml-dsa-87-not-checked",
+        }),
+      }),
+    );
+    const out = lines.join("\n");
+    expect(lines[0]).toMatch(/^SIGNED RECEIPT INCOMPLETE/);
+    expect(out).toContain(
+      "ECDSA self-signature verifies; the ML-DSA-87 self-signature was not " +
+        "checked",
+    );
+    expect(out).toContain("the ML-DSA-87 signature was not checked");
+    expect(out).toContain(
+      "verify the receipt where ML-DSA-87 is verified: with alcove " +
+        "verify-receipt from the standard Alcove image, not the -fips one",
+    );
+    expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+  });
 });
 
 describe("builder", () => {
@@ -916,7 +955,7 @@ describe("builder", () => {
 describe("reading a signed receipt", () => {
   test("reads a signed receipt back", async () => {
     const path = await writeSignedRecord(tmp());
-    expect(readSignedRecordFile(path).version).toBe(SIGNED_RECEIPT_VERSION);
+    expect(readSignedRecordFile(path).version).toBe(SIGNED_RECEIPT_V2_VERSION);
   });
 
   test("rejects an unrecognized signed-record version with a clear error", async () => {
@@ -952,7 +991,7 @@ describe("reading a signed receipt", () => {
     expect(() => readVerifiableArtifact(path)).toThrow(UsageError);
     expect(() => readVerifiableArtifact(path)).toThrow(
       `recognizes ${EXCHANGE_RECORD_VERSION} (an exchange record) and ` +
-        `${SIGNED_RECEIPT_VERSION} (a signed receipt)`,
+        `${SIGNED_RECEIPT_VERSION} or ${SIGNED_RECEIPT_V2_VERSION} (a signed receipt)`,
     );
     // A version of neither family earns no receipt-format remedy: nothing says
     // the file is a receipt at all.
@@ -2226,21 +2265,21 @@ describe("handler", () => {
   });
 
   test("a signed receipt of another format is refused naming the remedy", async () => {
-    // Pre-release the earlier format is refused rather than migrated, and the
-    // refusal leaves the operator somewhere to go: the run's exchange record,
-    // whose agreed-terms hash a supplied terms file still checks.
+    // A format this build does not read is refused, and the refusal leaves
+    // the operator somewhere to go: the run's exchange record, whose
+    // agreed-terms hash a supplied terms file still checks.
     const { recordPath, signedPath } = await exchangeArtifacts();
-    const earlier = {
+    const other = {
       ...readSignedRecordFile(signedPath),
-      version: "alcove-signed-receipt/v2",
+      version: "alcove-signed-receipt/v3",
     };
-    writeFileSync(signedPath, JSON.stringify(earlier, null, 2) + "\n");
+    writeFileSync(signedPath, JSON.stringify(other, null, 2) + "\n");
     const { stdout, stderr, exits } = await runVerify({
       record: recordPath,
       "signed-record": signedPath,
     });
     expect(exits).toEqual([64]);
-    expect(stderr).toContain("unrecognized version (alcove-signed-receipt/v2)");
+    expect(stderr).toContain("unrecognized version (alcove-signed-receipt/v3)");
     expect(stderr).toContain(
       "verify that run from its exchange record, passing the partner's terms " +
         "with --partner-terms",

@@ -107,7 +107,11 @@ function decodeCoordinate(
 /**
  * Decode and validate an ECDSA P-256 signature field, returning the raw
  * {@link ECDSA_P256_SIGNATURE_BYTES}-byte `r || s`. `label` names the field in
- * the error, and a wrong length is reported with the length seen.
+ * the error, and a wrong length is reported with the length seen. A value
+ * that is not the one canonical unpadded encoding of its bytes -- a final
+ * character with nonzero unused bits, which decodes to the same bytes -- is
+ * refused, so each signature has one spelling (docs/spec/SIGNED_RECEIPT.md,
+ * "Bounds on the v2 fields").
  *
  * @throws {SigningError}
  */
@@ -125,6 +129,11 @@ export function decodeEcdsaSignature(
     throw new SigningError(
       `${label} must be ${ECDSA_P256_SIGNATURE_BYTES} bytes, got ` +
         `${bytes.length}`,
+    );
+  if (toBase64Url(bytes) !== value)
+    throw new SigningError(
+      `${label} is not the canonical unpadded base64url encoding of ` +
+        `${ECDSA_P256_SIGNATURE_BYTES} bytes`,
     );
   return bytes;
 }

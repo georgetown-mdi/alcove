@@ -1076,6 +1076,9 @@ function SignedPartySection({
         Certificate fingerprint{" "}
         <span className={styles.mono}>{party.fingerprint}</span>
       </Text>
+      <Text size="xs" c="dimmed">
+        Signs with {party.signatureAlgorithms}
+      </Text>
       <Stack gap="xs" mt={4}>
         {party.rows.map((row) => (
           <VerdictCheckRow key={row.label} row={row} />

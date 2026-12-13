@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import { boundedBase64UrlSchema } from "./boundedBase64Url.js";
+import {
+  boundedBase64UrlSchema,
+  boundedMlDsa87SignatureSchema,
+} from "./boundedBase64Url.js";
 import { canonicalBytes } from "../utils/canonical.js";
 import { safeParseLinkageTerms } from "../config/linkageTermsSchema.js";
 import { migrateOnRead } from "../config/formatMigration.js";
@@ -12,6 +15,7 @@ import {
   SigningError,
   boundedWireCertificateSchema,
   computeCertificateFingerprint,
+  isDualCertificate,
   partnerCertificateCondition,
   verifyPresentedCertificate,
   withPartnerCertificateCondition,
@@ -22,6 +26,13 @@ import {
   signWithP256,
   verifyWithP256,
 } from "./signingKeys.js";
+import {
+  RUNTIME_ML_DSA_87_SUPPORT,
+  decodeMlDsa87Signature,
+  importMlDsa87PublicKey,
+  signWithMlDsa87,
+  verifyWithMlDsa87,
+} from "./mlDsa87.js";
 
 import type { HandshakeRole } from "../types.js";
 import type { MessageConnection } from "../connection/messageConnection.js";
@@ -29,7 +40,9 @@ import type { CanonicalValue } from "../utils/canonical.js";
 import type { CommittedPayload } from "./exchangeRecord.js";
 import type { FormatMigrations } from "../config/formatMigration.js";
 import type { LinkageTerms } from "../config/linkageTermsSchema.js";
+import type { MlDsa87Support } from "./mlDsa87.js";
 import type {
+  SignatureCheck,
   SigningCertificate,
   SigningKeyHandle,
 } from "./signingIdentity.js";
@@ -50,25 +63,72 @@ import { InternalConsistencyError, ConnectionError } from "../errors.js";
 
 // --- Versions and domains ----------------------------------------------------
 
-/** The format version this build writes for a dual-signed record; a reader
- * reads it and each earlier version {@link SIGNED_RECEIPT_MIGRATIONS} leads
- * from, and refuses any other. It moves with the certificate format the record
- * embeds and with the envelope beside the signed content
- * (docs/spec/EXCHANGE_RECORD.md, "Signed receipt file"). */
+/** The v1 signed receipt format: both blocks under v1 certificates, ECDSA
+ * alone. The version this build writes for a receipt whose two certificates
+ * are both v1, which a build reading v1 alone still reads. It moves with the
+ * certificate format the record embeds and with the envelope beside the
+ * signed content (docs/spec/EXCHANGE_RECORD.md, "Signed receipt file"). */
 export const SIGNED_RECEIPT_VERSION = "alcove-signed-receipt/v1";
+
+/** The v2 signed receipt format: each block under a v1, ECDSA-only v2 or dual
+ * v2 certificate, a dual one's with an ML-DSA-87 signature beside the ECDSA
+ * one. The version this build writes for a receipt holding a v2 certificate,
+ * and the version a read receipt is at (docs/spec/EXCHANGE_RECORD.md, "The v2
+ * signed receipt"). */
+export const SIGNED_RECEIPT_V2_VERSION = "alcove-signed-receipt/v2";
+
+/** A signed receipt's version: the one it was written at, or, read back, the
+ * one {@link SIGNED_RECEIPT_MIGRATIONS} moved it to. */
+export type SignedReceiptVersion =
+  typeof SIGNED_RECEIPT_VERSION | typeof SIGNED_RECEIPT_V2_VERSION;
+
+/**
+ * A v1 receipt block as v2 reads it: its certificate and its signature, the
+ * members the v1 read kept. A v1 receipt holds v1 certificates, so one holding
+ * another version is refused rather than read as v2.
+ */
+function v1ReceiptBlock(block: unknown, role: HandshakeRole): unknown {
+  if (block === null || typeof block !== "object") return block;
+  const { certificate, signature } = block as Record<string, unknown>;
+  const certificateVersion =
+    certificate !== null && typeof certificate === "object"
+      ? (certificate as Record<string, unknown>)["version"]
+      : undefined;
+  if (
+    certificateVersion !== undefined &&
+    certificateVersion !== SIGNING_CERTIFICATE_VERSION
+  )
+    throw new Error(
+      `its ${role}'s certificate is not an ${SIGNING_CERTIFICATE_VERSION} ` +
+        "certificate",
+    );
+  return { certificate, signature };
+}
 
 /**
  * The signed receipt's migrations, run in memory at every read. A receipt is
  * never rewritten. A step moves only what no signature covers: a version
  * whose signed bytes differ from this build's has no step, since its
- * signatures would not verify over the migrated content.
+ * signatures would not verify over the migrated content. The v1 step moves
+ * the version and drops each block's members but its certificate and
+ * signature, none of which a signature covers.
  */
 export const SIGNED_RECEIPT_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
     fileName: "The signed receipt",
     versionField: "version",
-    current: SIGNED_RECEIPT_VERSION,
-    steps: Object.freeze([]),
+    current: SIGNED_RECEIPT_V2_VERSION,
+    steps: Object.freeze([
+      {
+        from: SIGNED_RECEIPT_VERSION,
+        to: SIGNED_RECEIPT_V2_VERSION,
+        migrate: (document: Record<string, unknown>) => ({
+          ...document,
+          initiator: v1ReceiptBlock(document["initiator"], "initiator"),
+          responder: v1ReceiptBlock(document["responder"], "responder"),
+        }),
+      },
+    ]),
     failureRemedy:
       "Verify it with the version of Alcove that wrote it, or verify the " +
       "run from its exchange record.",
@@ -308,16 +368,72 @@ export async function signReceiptContent(
 }
 
 /**
- * Whether `signature` is a valid ECDSA P-256 signature over `content` bound
- * to the signer identified by `certificate` and `signerRole`, under
- * `certificate`'s public key. The signed bytes are reconstructed from the
- * shared content plus the signer's OWN certificate fingerprint and role, so
- * a signature made by one party does not verify when checked as the
- * other's. A boolean verdict, never a throw: a malformed signature or
- * public key is a `false`, so a caller feeding a partner-supplied signature
- * always gets a verdict. The signature must be the fixed-length raw
- * `r || s` encoding; any other length is a `false` rather than a decode
- * attempt.
+ * Sign the receipt content with every key `signer` holds, over the one set
+ * of signer-bound bytes: the ECDSA signature {@link signReceiptContent}
+ * makes, and, for a dual certificate, a pure ML-DSA-87 signature with an
+ * empty context (docs/spec/EXCHANGE_RECORD.md, "The v2 signed receipt").
+ *
+ * @throws {SigningError} for a handle whose ML-DSA-87 key does not go with
+ *   its certificate: none beside a dual certificate, or one beside any other.
+ */
+export async function signReceiptBlock(
+  signer: SigningKeyHandle,
+  content: ReceiptContent,
+  signerRole: HandshakeRole,
+): Promise<SignedReceiptParty> {
+  const { certificate, mlDsaPrivateKey } = signer;
+  const dual = isDualCertificate(certificate);
+  if (dual !== (mlDsaPrivateKey !== undefined))
+    throw new SigningError(
+      dual
+        ? "the signing certificate has an ML-DSA-87 key, and the signer has " +
+            "none to sign the receipt with"
+        : "the signer has an ML-DSA-87 key, and its certificate has none",
+    );
+  const bytes = receiptSignatureBytes(
+    content,
+    await computeCertificateFingerprint(certificate),
+    signerRole,
+  );
+  const signature = await signWithP256(signer.privateKey, bytes);
+  if (mlDsaPrivateKey === undefined) return { certificate, signature };
+  return {
+    certificate,
+    signature,
+    mlDsaSignature: await signWithMlDsa87(mlDsaPrivateKey, bytes),
+  };
+}
+
+/** Whether the ECDSA `signature` verifies over `bytes` under `certificate`'s
+ * P-256 key; `false` for a malformed signature or key, never a throw. */
+async function verifyEcdsaReceiptSignature(
+  certificate: SigningCertificate,
+  signature: string,
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<boolean> {
+  try {
+    const sig = decodeEcdsaSignature(signature, "receipt signature");
+    const key = await importPublicSigningKey(certificate.publicKey);
+    return await verifyWithP256(key, sig, bytes);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the ECDSA `signature` is a valid ECDSA P-256 signature over
+ * `content` bound to the signer identified by `certificate` and
+ * `signerRole`, under `certificate`'s public key. The signed bytes are
+ * reconstructed from the shared content plus the signer's OWN certificate
+ * fingerprint and role, so a signature made by one party does not verify
+ * when checked as the other's. A boolean verdict, never a throw: a malformed
+ * signature or public key is a `false`, so a caller feeding a
+ * partner-supplied signature always gets a verdict. The signature must be the
+ * fixed-length raw `r || s` encoding; any other length is a `false` rather
+ * than a decode attempt.
+ *
+ * The ECDSA half alone: a dual certificate's receipt signature is checked
+ * whole by {@link checkReceiptSignatures}.
  *
  * This checks only the signature; the certificate's trust (pin +
  * self-signature) and identity binding MUST already have been gated by
@@ -332,23 +448,63 @@ export async function verifyReceiptSignature(
   signature: string,
   signerRole: HandshakeRole,
 ): Promise<boolean> {
-  let sig: Uint8Array<ArrayBuffer>;
-  let key: CryptoKey;
-  try {
-    sig = decodeEcdsaSignature(signature, "receipt signature");
-    key = await importPublicSigningKey(certificate.publicKey);
-  } catch {
-    return false;
-  }
   const fingerprint = await computeCertificateFingerprint(certificate);
+  return verifyEcdsaReceiptSignature(
+    certificate,
+    signature,
+    receiptSignatureBytes(content, fingerprint, signerRole),
+  );
+}
+
+/**
+ * Check every receipt signature `block`'s certificate calls for, over
+ * `content` bound to the block's certificate and `signerRole`: the ECDSA
+ * signature, and beside a dual certificate the ML-DSA-87 one, which is
+ * checked where `mlDsa87` verifies ML-DSA-87 and reported unchecked
+ * elsewhere. A block whose ML-DSA-87 signature its certificate does not call
+ * for, or that lacks one its certificate does, fails. Never throws, as
+ * {@link verifyReceiptSignature} does not, and holds the same precondition: the
+ * certificate's trust is decided before this is consulted.
+ */
+export async function checkReceiptSignatures(
+  block: SignedReceiptParty,
+  content: ReceiptContent,
+  signerRole: HandshakeRole,
+  mlDsa87: MlDsa87Support = RUNTIME_ML_DSA_87_SUPPORT,
+): Promise<SignatureCheck> {
+  const { certificate, mlDsaSignature } = block;
+  const dual = isDualCertificate(certificate);
+  if (dual !== (mlDsaSignature !== undefined)) return "failed";
+  let bytes: Uint8Array<ArrayBuffer>;
   try {
-    return await verifyWithP256(
-      key,
-      sig,
-      receiptSignatureBytes(content, fingerprint, signerRole),
+    bytes = receiptSignatureBytes(
+      content,
+      await computeCertificateFingerprint(certificate),
+      signerRole,
     );
   } catch {
-    return false;
+    return "failed";
+  }
+  if (!(await verifyEcdsaReceiptSignature(certificate, block.signature, bytes)))
+    return "failed";
+  if (!dual || mlDsaSignature === undefined) return "verified";
+  let signature: Uint8Array<ArrayBuffer>;
+  try {
+    signature = decodeMlDsa87Signature(
+      mlDsaSignature,
+      "receipt ML-DSA-87 signature",
+    );
+  } catch {
+    return "failed";
+  }
+  if (!(await mlDsa87.verifies())) return "ml-dsa-87-not-checked";
+  try {
+    const key = await importMlDsa87PublicKey(certificate.mlDsaPublicKey);
+    return (await verifyWithMlDsa87(key, signature, bytes))
+      ? "verified"
+      : "failed";
+  } catch {
+    return "failed";
   }
 }
 
@@ -367,6 +523,9 @@ export interface SignedReceiptParty {
   /** ECDSA P-256 signature (unpadded base64url raw `r || s`) over the receipt
    * content bound to this party's fingerprint and role. */
   signature: string;
+  /** ML-DSA-87 signature (unpadded base64url) over the same bytes, present
+   * exactly when {@link certificate} is a dual v2 certificate. */
+  mlDsaSignature?: string;
 }
 
 /**
@@ -384,7 +543,7 @@ export interface SignedReceiptParty {
  * docs/spec/EXCHANGE_RECORD.md ("Signed receipt file").
  */
 export interface DualSignedRecord {
-  version: typeof SIGNED_RECEIPT_VERSION;
+  version: SignedReceiptVersion;
   content: ReceiptContent;
   initiator: SignedReceiptParty;
   responder: SignedReceiptParty;
@@ -420,10 +579,28 @@ const ReceiptContentSchema: z.ZodType<ReceiptContent> = z.object({
   binder: boundedBase64UrlSchema,
 });
 
-const SignedReceiptPartySchema: z.ZodType<SignedReceiptParty> = z.object({
-  certificate: boundedWireCertificateSchema,
-  signature: boundedBase64UrlSchema,
-});
+// A block admits no member beyond its three, and holds `mlDsaSignature`
+// exactly beside a dual certificate. The stored receipt and the swap frame
+// share it.
+const SignedReceiptPartySchema: z.ZodType<SignedReceiptParty> = z
+  .strictObject({
+    certificate: boundedWireCertificateSchema,
+    signature: boundedBase64UrlSchema,
+    mlDsaSignature: boundedMlDsa87SignatureSchema.optional(),
+  })
+  .superRefine((block, context) => {
+    const dual = isDualCertificate(block.certificate);
+    if (dual !== (block.mlDsaSignature !== undefined))
+      context.addIssue({
+        code: "custom",
+        path: ["mlDsaSignature"],
+        message: dual
+          ? "a block whose certificate has an ML-DSA-87 key states " +
+            "mlDsaSignature"
+          : "a block whose certificate has no ML-DSA-87 key states no " +
+            "mlDsaSignature",
+      });
+  });
 
 // The carried terms are partner-authored, so they are read through
 // safeParseLinkageTerms -- the same capped camelize pre-pass and bounded
@@ -451,12 +628,27 @@ const carriedLinkageTermsSchema: z.ZodType<LinkageTerms> = z
 // with the field dropped, matching how every other field of this format is
 // read.
 const DualSignedRecordSchema: z.ZodType<DualSignedRecord> = z.object({
-  version: z.literal(SIGNED_RECEIPT_VERSION),
+  version: z.literal(SIGNED_RECEIPT_V2_VERSION),
   content: ReceiptContentSchema,
   initiator: SignedReceiptPartySchema,
   responder: SignedReceiptPartySchema,
   partnerTerms: carriedLinkageTermsSchema.optional(),
 });
+
+/**
+ * The version a receipt of these two blocks is written at: v1 where both
+ * certificates are v1, which a build reading v1 alone still reads, and v2
+ * otherwise.
+ */
+export function signedReceiptVersionFor(
+  initiator: SignedReceiptParty,
+  responder: SignedReceiptParty,
+): SignedReceiptVersion {
+  return initiator.certificate.version === SIGNING_CERTIFICATE_VERSION &&
+    responder.certificate.version === SIGNING_CERTIFICATE_VERSION
+    ? SIGNED_RECEIPT_VERSION
+    : SIGNED_RECEIPT_V2_VERSION;
+}
 
 /** Serialize a {@link DualSignedRecord} to its on-disk/download string form:
  * pretty JSON with a trailing newline, matching the exchange-record on-disk form.
@@ -492,13 +684,12 @@ export function parseDualSignedRecord(
 // compute it locally from state they already hold (the record commitments, the
 // terms hash, and the session-derived binder), so the receiver rebuilds the same
 // content and verifies the signature against it. A partner that signed a DIFFERENT
-// content therefore fails verification here, not by a content comparison.
-const receiptWireSchema = z.object({
-  certificate: boundedWireCertificateSchema,
-  signature: boundedBase64UrlSchema,
-});
+// content therefore fails verification here, not by a content comparison. The
+// frame is the block the receipt stores, a dual certificate's ML-DSA-87
+// signature included.
+const receiptWireSchema = SignedReceiptPartySchema;
 
-type ReceiptWireMessage = z.infer<typeof receiptWireSchema>;
+type ReceiptWireMessage = SignedReceiptParty;
 
 /**
  * A dedicated error kind for the receipt step so the CLI can report a
@@ -535,6 +726,13 @@ export class ReceiptVerificationError extends ConnectionError {
  *   must authorize -- NOT the certificate's own identity, whose use would
  *   make the authorization a tautology.
  *
+ * Every signature the certificate calls for is checked: a dual certificate's
+ * ML-DSA-87 self-signature and receipt signature beside the ECDSA ones,
+ * where `mlDsa87` verifies ML-DSA-87. Either half that does not verify fails
+ * as a v1 signature does.
+ *
+ * @returns the partner's block, and whether any ML-DSA-87 signature in it
+ *   went unchecked.
  * @throws {ReceiptVerificationError} on an untrusted/unpinned/mismatched
  *   certificate, a certificate that does not authorize the agreed-terms
  *   identity, or a signature that does not verify.
@@ -545,7 +743,8 @@ async function verifyPartnerReceipt(
   pinnedFingerprint: string | undefined,
   partnerRole: HandshakeRole,
   partnerAssertedIdentity: string,
-): Promise<SignedReceiptParty> {
+  mlDsa87: MlDsa87Support,
+): Promise<{ party: SignedReceiptParty; mlDsa87NotChecked: boolean }> {
   // Fingerprint-pin (and self-signature and identity-binding) check first,
   // fail-closed: verifyPresentedCertificate throws SigningError for an
   // unpinned, untrusted, mismatched, or wrong-identity certificate before we
@@ -559,11 +758,13 @@ async function verifyPartnerReceipt(
   // deciding on WHICH check refused -- the self-attested record's statement
   // about the certificate the partner presented -- reads a value rather than
   // this composed message (see PARTNER_CERTIFICATE_MISMATCH_OBSERVED).
+  let selfSignature: SignatureCheck;
   try {
-    await verifyPresentedCertificate({
+    selfSignature = await verifyPresentedCertificate({
       certificate: wire.certificate,
       pinnedFingerprint,
       assertedIdentity: partnerAssertedIdentity,
+      mlDsa87,
     });
   } catch (err) {
     const refusal = new ReceiptVerificationError(
@@ -585,21 +786,33 @@ async function verifyPartnerReceipt(
   // This refusal takes no partner-certificate condition, and must not: the
   // certificate reached here by matching the pin, so what failed is the
   // signature over it, not the identity behind it.
-  if (
-    !(await verifyReceiptSignature(
-      wire.certificate,
-      content,
-      wire.signature,
-      partnerRole,
-    ))
-  )
+  const signatures = await checkReceiptSignatures(
+    wire,
+    content,
+    partnerRole,
+    mlDsa87,
+  );
+  if (signatures === "failed")
     throw new ReceiptVerificationError(
       "partner receipt signature does not verify against this exchange's " +
         "content; the signature is invalid, or the partner signed a different " +
         "exchange (a receipt from another session cannot be presented as " +
         "evidence of this one)",
     );
-  return { certificate: wire.certificate, signature: wire.signature };
+  const party: SignedReceiptParty =
+    wire.mlDsaSignature === undefined
+      ? { certificate: wire.certificate, signature: wire.signature }
+      : {
+          certificate: wire.certificate,
+          signature: wire.signature,
+          mlDsaSignature: wire.mlDsaSignature,
+        };
+  return {
+    party,
+    mlDsa87NotChecked:
+      selfSignature === "ml-dsa-87-not-checked" ||
+      signatures === "ml-dsa-87-not-checked",
+  };
 }
 
 /** Inputs to {@link exchangeSignedReceipt}: this party's signer and the
@@ -620,6 +833,16 @@ export interface SignedReceiptExchangeInputs {
   /** The partner's linkage terms, as the terms exchange parsed them, retained
    * in the record's unsigned envelope. */
   partnerTerms: LinkageTerms;
+  /**
+   * Called once the swap completes when the partner's certificate is dual and
+   * this runtime does not verify ML-DSA-87, so its ML-DSA-87 signatures were
+   * not checked here: the receipt is written as received, and the caller
+   * tells its operator (docs/spec/SIGNED_RECEIPT.md, "The v2 signed
+   * receipt").
+   */
+  onPartnerMlDsa87NotChecked?: () => void;
+  /** What this runtime does with ML-DSA-87; the process's probes by default. */
+  mlDsa87?: MlDsa87Support;
 }
 
 /**
@@ -629,7 +852,10 @@ export interface SignedReceiptExchangeInputs {
  * certificates.
  *
  * Both parties compute the SAME receipt content locally (the caller passes
- * it in), sign it, and swap `{certificate, signature}` frames. Deterministic
+ * it in), sign it with every key the signer holds, and swap
+ * `{certificate, signature, mlDsaSignature}` frames, the last member beside a
+ * dual certificate only. The record is written at the version
+ * {@link signedReceiptVersionFor} picks for the two blocks. Deterministic
  * sender ordering (initiator sends first) follows the existing
  * control-frame convention (see exchangePayloads): the initiator sends then
  * receives; the responder receives then sends. Each party verifies the
@@ -650,35 +876,25 @@ export async function exchangeSignedReceipt(
 ): Promise<DualSignedRecord> {
   const { signer, pinnedFingerprint, partnerIdentity, content, partnerTerms } =
     inputs;
+  const mlDsa87 = inputs.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT;
   // This party signs bytes bound to its OWN role; the partner's role is the
   // opposite, and its signature is verified against bytes bound to that role.
   const partnerRole: HandshakeRole =
     handshakeRole === "initiator" ? "responder" : "initiator";
-  const certificate = signer.certificate;
-  // The receipt frame admits a v1 certificate only, so a v2 one never gets a
-  // receipt signed with its ECDSA half alone.
-  if (certificate.version !== SIGNING_CERTIFICATE_VERSION)
-    throw new SigningError(
-      `this version of Alcove signs a receipt only under an ` +
-        `${SIGNING_CERTIFICATE_VERSION} certificate`,
-    );
-  const signature = await signReceiptContent(signer, content, handshakeRole);
-  const localFrame: ReceiptWireMessage = { certificate, signature };
-  const localParty: SignedReceiptParty = {
-    certificate,
-    signature,
-  };
+  const localParty = await signReceiptBlock(signer, content, handshakeRole);
+  const localFrame: ReceiptWireMessage = localParty;
 
-  let partnerParty: SignedReceiptParty;
+  let partner: { party: SignedReceiptParty; mlDsa87NotChecked: boolean };
   if (handshakeRole === "initiator") {
     await conn.send(localFrame);
     const partnerWire = await receiveAfterTerms(conn, receiptWireSchema);
-    partnerParty = await verifyPartnerReceipt(
+    partner = await verifyPartnerReceipt(
       partnerWire,
       content,
       pinnedFingerprint,
       partnerRole,
       partnerIdentity,
+      mlDsa87,
     );
   } else {
     // Responder: receive and verify the partner's frame first, then send its own
@@ -686,12 +902,13 @@ export async function exchangeSignedReceipt(
     // fingerprint/signature failure terminates before the responder discloses its
     // own signature -- fail-closed, and the partner is left with no valid artifact.
     const partnerWire = await receiveAfterTerms(conn, receiptWireSchema);
-    partnerParty = await verifyPartnerReceipt(
+    partner = await verifyPartnerReceipt(
       partnerWire,
       content,
       pinnedFingerprint,
       partnerRole,
       partnerIdentity,
+      mlDsa87,
     );
     // The receipt exchange's terminal frame. Like exchangePayloads' responder
     // send, it relies on the transport's exactly-once-or-terminal delivery of the
@@ -699,14 +916,15 @@ export async function exchangeSignedReceipt(
     // buffer); no application-level dedup. See exchangePayloads for the contract.
     await conn.send(localFrame);
   }
+  if (partner.mlDsa87NotChecked) inputs.onPartnerMlDsa87NotChecked?.();
 
   const [initiatorParty, responderParty] =
     handshakeRole === "initiator"
-      ? [localParty, partnerParty]
-      : [partnerParty, localParty];
+      ? [localParty, partner.party]
+      : [partner.party, localParty];
 
   return {
-    version: SIGNED_RECEIPT_VERSION,
+    version: signedReceiptVersionFor(initiatorParty, responderParty),
     content,
     initiator: initiatorParty,
     responder: responderParty,

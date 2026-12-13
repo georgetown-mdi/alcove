@@ -5,13 +5,19 @@ import PSI from "@openmined/psi.js";
 import { runExchange } from "../../src/exchange";
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  assertPartnerReadsLocalCertificate,
   resolvePartnerCertificateOrAbort,
 } from "../../src/exchange/signingChecks";
 import { createMessagePipe } from "../../src/connection/messageConnection";
-import { ReceiptVerificationError } from "../../src/records/signedReceipt";
 import {
+  ReceiptVerificationError,
+  SIGNED_RECEIPT_V2_VERSION,
+} from "../../src/records/signedReceipt";
+import {
+  PARTNER_CANNOT_READ_CERTIFICATE_MESSAGE,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+  PARTNER_CERTIFICATE_UNREADABLE_ABORT_REASON,
   PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   throwIfPartnerAbort,
@@ -528,11 +534,112 @@ describe("a certificate the wire format does not admit is refused at parse", () 
           expect.stringMatching(/the wire format does not admit/),
         ]);
 
+        const partnerError = await partner;
         await rawRefusing.close();
         await rawPartner.close();
-        await partner;
+        expect(partnerError).toBeInstanceOf(PeerAbortError);
+        expect((partnerError as PeerAbortError).partnerReason).toBe(
+          PARTNER_CERTIFICATE_UNREADABLE_ABORT_REASON,
+        );
+        expect((partnerError as Error).message).toBe(
+          PARTNER_CANNOT_READ_CERTIFICATE_MESSAGE,
+        );
+        expect(failureCauseOf(partnerError)).toBeUndefined();
       });
     }
+});
+
+describe("a certificate this party's partner could not read is refused before it is sent", () => {
+  test("a damaged local certificate stops the run with no frame sent", async () => {
+    const [rawRefusing, rawPartner] = createMessagePipe();
+    const refusingSide = recording(rawRefusing);
+    const raised = await runExchange(
+      refusingSide.conn,
+      "initiator",
+      prepared("Initiator Co", clientRows),
+      {
+        psiLibrary,
+        signer: {
+          ...signerA,
+          certificate: { ...identityA.certificate, signature: "A".repeat(257) },
+        },
+        partnerFingerprint: fingerprintB,
+        sessionKey,
+      },
+    ).then(
+      () => {
+        throw new Error("expected the local certificate to be refused");
+      },
+      (reason: unknown) => reason,
+    );
+    expect((raised as Error).message).toMatch(
+      /your signing certificate is one your partner's run cannot read/,
+    );
+    expect(refusingSide.sent).toEqual([]);
+    await rawRefusing.close();
+    await rawPartner.close();
+  });
+
+  test("every certificate kind this build makes passes the partner's parse", async () => {
+    const kinds = [
+      identityA,
+      await generateSigningIdentity("Initiator Co", { format: "v2" }),
+      await generateSigningIdentity("Initiator Co", {
+        format: "v2",
+        mlDsa87: { verifies: async () => true, signs: async () => false },
+      }),
+    ];
+    for (const kind of kinds)
+      expect(() =>
+        assertPartnerReadsLocalCertificate(kind.certificate),
+      ).not.toThrow();
+  });
+});
+
+describe("a dual v2 certificate is admitted at the terms exchange and signs both halves", () => {
+  test("a dual initiator and a v1 responder finish with a v2 receipt", async () => {
+    const dual = await generateSigningIdentity("Initiator Co", {
+      format: "v2",
+      privateKey: identityA.privateKey,
+    });
+    const dualFingerprint = await computeCertificateFingerprint(
+      dual.certificate,
+    );
+    const [connInitiator, connResponder] = createMessagePipe();
+    const [resInit, resResp] = await Promise.all([
+      runExchange(
+        connInitiator,
+        "initiator",
+        prepared("Initiator Co", clientRows),
+        {
+          psiLibrary,
+          signer: await signingKeyHandleFromIdentity(dual),
+          partnerFingerprint: fingerprintB,
+          sessionKey,
+        },
+      ),
+      runExchange(
+        connResponder,
+        "responder",
+        prepared("Responder Co", serverRows),
+        {
+          psiLibrary,
+          signer: signerB,
+          partnerFingerprint: dualFingerprint,
+          sessionKey,
+        },
+      ),
+    ]);
+    const receipt = resResp.signedReceipt!;
+    expect(receipt.version).toBe(SIGNED_RECEIPT_V2_VERSION);
+    expect(receipt.initiator.certificate).toEqual(dual.certificate);
+    expect(receipt.initiator.mlDsaSignature).toBeDefined();
+    expect(receipt.responder).not.toHaveProperty("mlDsaSignature");
+    expect({ ...resInit.signedReceipt, partnerTerms: undefined }).toEqual({
+      ...receipt,
+      partnerTerms: undefined,
+    });
+  });
 });
 
 describe("a partner presenting no certificate is refused on either seat", () => {

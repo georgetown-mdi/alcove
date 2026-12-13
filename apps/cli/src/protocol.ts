@@ -144,6 +144,7 @@ import {
 } from "./eventStream";
 
 import {
+  PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
   partnerCertificatePinnedNotice,
   pinnedFingerprintDiffersFromCleared,
   TERMINATED_RECORD_UNBUILT_WARNING,
@@ -557,6 +558,15 @@ async function runExchangeStage(params: {
               else log.info(shown);
               emit((e) => e.warning("partnerCertificatePinned", message));
             },
+      onPartnerMlDsa87NotChecked: () => {
+        log.warn(PARTNER_ML_DSA_87_NOT_CHECKED_WARNING);
+        emit((e) =>
+          e.warning(
+            "partnerMlDsa87NotChecked",
+            PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
+          ),
+        );
+      },
       // Record the receive list this run fills from the partner's declared send
       // set, before any key or payload moves, and say which columns were taken:
       // an unattended run leaves the line in its log. A throw stops the run.

@@ -308,7 +308,9 @@ export type {
   ExchangeRecordInputs,
 } from "./records/exchangeRecord.js";
 export {
+  checkReceiptSignatures,
   deriveReceiptBinder,
+  signReceiptBlock,
   signReceiptContent,
   verifyReceiptSignature,
 } from "./records/signedReceipt.js";

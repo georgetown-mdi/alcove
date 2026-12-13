@@ -952,6 +952,49 @@ describe("verifySignedRecord: both certificates anchored", () => {
     // The binder is reported, never recomputed: only the two parties held the
     // session key it derives from.
     expect(view.binderNote).toContain("cannot be recomputed here");
+    for (const party of view.parties)
+      expect(party.signatureAlgorithms).toBe("ECDSA P-256 alone");
+  });
+
+  test("ML-DSA-87 signatures this browser did not check hold the verdict at incomplete and name the remedy", async () => {
+    const { record } = await fixtures();
+    const { signed, ourFingerprint, partnerFingerprint } =
+      await signedFixture(record);
+    const verified = await verifySignedRecord(
+      signed,
+      {
+        pinnedFingerprint: partnerFingerprint,
+        ownCertificateFingerprint: ourFingerprint,
+      },
+      { record },
+    );
+    const view = signedVerdictViewModel({
+      ...verified,
+      outcome: "incomplete",
+      responder: {
+        ...verified.responder,
+        signatureAlgorithms: "ecdsa-p256-and-ml-dsa-87",
+        certificateBinding: "ml-dsa-87-not-checked",
+        signature: "ml-dsa-87-not-checked",
+      },
+    });
+    expect(view.headline.title).toBe("Signed receipt incomplete");
+    const responder = view.parties[1];
+    expect(responder.signatureAlgorithms).toBe("ECDSA P-256 and ML-DSA-87");
+    expect(responder.rows.map((row) => row.status)).toEqual(
+      expect.arrayContaining([
+        "ECDSA self-signature verifies, ML-DSA-87 not checked",
+        "ECDSA signature verifies, ML-DSA-87 not checked",
+      ]),
+    );
+    expect(view.guidance).toEqual([
+      {
+        sentence: expect.stringContaining(
+          "verify the receipt where ML-DSA-87 is verified",
+        ),
+        unmatched: false,
+      },
+    ]);
   });
 
   test("both parties' linkage terms stand in for the record, but pair nothing", async () => {
@@ -1331,6 +1374,7 @@ function signedParty(
       role === "initiator" ? "Zm9vZmluZ2VycHJpbnQ" : "YmFyZmluZ2VycHJpbnQ",
     certificateBinding: "verified",
     signature: "verified",
+    signatureAlgorithms: "ecdsa-p256",
     certificateAnchor: role === "initiator" ? "local-identity" : "partner-pin",
     assertedIdentity: "verified",
     ...overrides,

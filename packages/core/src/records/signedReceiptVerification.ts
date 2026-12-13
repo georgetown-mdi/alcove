@@ -1,13 +1,15 @@
 import {
   certificateAuthorizesIdentity,
+  checkCertificateSelfSignature,
   computeCertificateFingerprint,
+  isDualCertificate,
   matchesPinnedFingerprint,
-  verifyCertificateSelfSignature,
 } from "./signingIdentity.js";
-import { verifyReceiptSignature } from "./signedReceipt.js";
+import { checkReceiptSignatures } from "./signedReceipt.js";
 import { computeTermsHash } from "./exchangeRecord.js";
 
 import type { ExchangeRecord } from "./exchangeRecord.js";
+import type { MlDsa87Support } from "./mlDsa87.js";
 import type {
   RecordVerificationOutcome,
   TermsHashStatus,
@@ -42,14 +44,25 @@ import { CanonicalEncodingError } from "../utils/canonical.js";
  * certificate holds to the key that signed the receipt. `failed` means the
  * certificate does not bind its identity to its key (it was altered, or its key is
  * not a valid P-256 point), so nothing it holds can be attributed to that
- * identity.
+ * identity. A dual certificate has two self-signatures, and binds only when
+ * both verify: `ml-dsa-87-not-checked` means the ECDSA one verified and the
+ * ML-DSA-87 one was not checked, since this runtime does not verify
+ * ML-DSA-87.
  */
-export type CertificateBindingStatus = "verified" | "failed";
+export type CertificateBindingStatus =
+  "verified" | "failed" | "ml-dsa-87-not-checked";
 
 /** Whether a party's receipt signature verifies against the certificate held
  * beside it in the record, over the canonical signed bytes re-derived for that
- * party's role. */
-export type ReceiptSignatureStatus = "verified" | "failed";
+ * party's role: each signature the certificate calls for, with
+ * `ml-dsa-87-not-checked` as {@link CertificateBindingStatus} has it. */
+export type ReceiptSignatureStatus =
+  "verified" | "failed" | "ml-dsa-87-not-checked";
+
+/** The signature algorithms one party's certificate calls for: ECDSA over
+ * P-256 alone (a v1 or an ECDSA-only v2 certificate), or ECDSA and ML-DSA-87
+ * (a dual v2 certificate). */
+export type SignatureAlgorithms = "ecdsa-p256" | "ecdsa-p256-and-ml-dsa-87";
 
 /**
  * What ties one certificate in the record to a party the verifier knows from
@@ -139,6 +152,8 @@ export interface SignedReceiptPartyReport {
   /** This certificate's fingerprint, recomputed from the record, in the same
    * unpadded base64url form a partner pins. */
   fingerprint: string;
+  /** The signature algorithms this party's certificate calls for. */
+  signatureAlgorithms: SignatureAlgorithms;
   /** The certificate's self-signature: its identity-to-key binding. */
   certificateBinding: CertificateBindingStatus;
   /** The receipt signature in this slot. */
@@ -243,6 +258,9 @@ export interface DualSignedRecordVerificationInputs {
    * terms belong to a partnership, not to one run of it.
    */
   recordReceiptBinder?: string | null;
+  /** What this runtime does with ML-DSA-87; the process's or page's probes by
+   * default. */
+  mlDsa87?: MlDsa87Support;
 }
 
 /**
@@ -355,13 +373,24 @@ async function verifyParty(
   party: SignedReceiptParty,
   role: HandshakeRole,
   record: DualSignedRecord,
+  mlDsa87: MlDsa87Support | undefined,
 ): Promise<
   Pick<
     SignedReceiptPartyReport,
-    "role" | "identity" | "fingerprint" | "certificateBinding" | "signature"
+    | "role"
+    | "identity"
+    | "fingerprint"
+    | "signatureAlgorithms"
+    | "certificateBinding"
+    | "signature"
   >
 > {
   const identity = party.certificate.identity;
+  const signatureAlgorithms: SignatureAlgorithms = isDualCertificate(
+    party.certificate,
+  )
+    ? "ecdsa-p256-and-ml-dsa-87"
+    : "ecdsa-p256";
   let fingerprint: string;
   try {
     fingerprint = await computeCertificateFingerprint(party.certificate);
@@ -370,28 +399,27 @@ async function verifyParty(
       role,
       identity,
       fingerprint: UNEVALUABLE_FINGERPRINT,
+      signatureAlgorithms,
       certificateBinding: "failed",
       signature: "failed",
     };
   }
   // Both checks always run, whatever the other returns: the report states every
   // finding rather than the first one, and the work done does not vary with which
-  // check fails.
-  const [selfSigned, signed] = await Promise.all([
-    verifyCertificateSelfSignature(party.certificate),
-    verifyReceiptSignature(
-      party.certificate,
-      record.content,
-      party.signature,
-      role,
-    ),
+  // check fails. Each covers every signature the certificate calls for, and an
+  // ML-DSA-87 signature this runtime cannot verify is reported unchecked, never
+  // verified.
+  const [certificateBinding, signature] = await Promise.all([
+    checkCertificateSelfSignature(party.certificate, mlDsa87),
+    checkReceiptSignatures(party, record.content, role, mlDsa87),
   ]);
   return {
     role,
     identity,
     fingerprint,
-    certificateBinding: selfSigned ? "verified" : "failed",
-    signature: signed ? "verified" : "failed",
+    signatureAlgorithms,
+    certificateBinding,
+    signature,
   };
 }
 
@@ -546,7 +574,10 @@ function identityStatuses(
  * "verified". A run that anchors one certificate, and the third-party
  * auditor's run that anchors neither, are both `incomplete`; so is a run that
  * pairs the receipt to no exchange record, since which run of a recurring
- * partnership it attests is open until that run's record sits beside it.
+ * partnership it attests is open until that run's record sits beside it, and
+ * a run in a runtime that does not verify ML-DSA-87 over a dual block, whose
+ * ML-DSA-87 signatures it reports unchecked (docs/spec/SIGNED_RECEIPT.md,
+ * "Verification in each case").
  *
  * Fail-safe over field values: every check yields a status rather than an
  * exception however hostile the certificate and signature values are, so a
@@ -559,8 +590,8 @@ export async function verifyDualSignedRecord(
   inputs: DualSignedRecordVerificationInputs = {},
 ): Promise<DualSignedRecordVerificationReport> {
   const [initiatorChecks, responderChecks, anchoring] = await Promise.all([
-    verifyParty(record.initiator, "initiator", record),
-    verifyParty(record.responder, "responder", record),
+    verifyParty(record.initiator, "initiator", record, inputs.mlDsa87),
+    verifyParty(record.responder, "responder", record, inputs.mlDsa87),
     assignAnchors(record, inputs),
   ]);
   const identities = identityStatuses(record, inputs.expectedIdentities);
@@ -629,7 +660,11 @@ export async function verifyDualSignedRecord(
     parties.some(
       (party) =>
         party.certificateAnchor === "unanchored" ||
-        party.assertedIdentity === "not-checked",
+        party.assertedIdentity === "not-checked" ||
+        // A dual block whose ML-DSA-87 signatures this runtime could not check
+        // rests on P-256 alone, which its certificate does not settle for.
+        party.certificateBinding === "ml-dsa-87-not-checked" ||
+        party.signature === "ml-dsa-87-not-checked",
     );
 
   const outcome: RecordVerificationOutcome = anyMismatch
@@ -720,6 +755,9 @@ export interface SignedReceiptVerdictParty {
    * whose canonical bytes cannot be produced: a surface states that rather than
    * rendering an empty value where a fingerprint belongs. */
   fingerprint: string | null;
+  /** The signature algorithms the certificate calls for, which a surface
+   * states for each party. */
+  signatureAlgorithms: SignatureAlgorithms;
   certificateAnchor: SignedReceiptVerdictAnchor;
   certificateBinding: SignedReceiptVerdictCheck<CertificateBindingStatus>;
   signature: SignedReceiptVerdictCheck<ReceiptSignatureStatus>;
@@ -775,13 +813,17 @@ export interface SignedReceiptVerdictRunBinding extends SignedReceiptVerdictChec
  *   contradiction above rather than a run short of anchors.
  * - `certificate-unanchored`: one slot is anchored and the other is not, which is
  *   what holds the verdict short of verified.
+ * - `ml-dsa-87-not-checked`: a dual block's ML-DSA-87 signatures went unchecked
+ *   in a runtime that does not verify ML-DSA-87, and nothing failed: verifying
+ *   where ML-DSA-87 is verified checks them.
  */
 export type SignedReceiptVerdictGuidance =
   | { kind: "pinned-fingerprint-unmatched" }
   | { kind: "named-local-identity-unmatched" }
   | { kind: "resolved-local-identity-unmatched" }
   | { kind: "no-certificate-anchored" }
-  | { kind: "certificate-unanchored"; role: HandshakeRole };
+  | { kind: "certificate-unanchored"; role: HandshakeRole }
+  | { kind: "ml-dsa-87-not-checked" };
 
 /** The decided verdict over a {@link DualSignedRecordVerificationReport}. */
 export interface SignedReceiptVerdict {
@@ -819,6 +861,7 @@ const STATUS_TONE: Record<
   "local-identity": "verified",
   unanchored: "incomplete",
   "not-checked": "incomplete",
+  "ml-dsa-87-not-checked": "incomplete",
 };
 
 function decideCheck<Status extends keyof typeof STATUS_TONE>(
@@ -853,6 +896,7 @@ function decideParty(
     identity: party.identity,
     fingerprint:
       party.fingerprint === UNEVALUABLE_FINGERPRINT ? null : party.fingerprint,
+    signatureAlgorithms: party.signatureAlgorithms,
     certificateAnchor: {
       ...decideCheck(party.certificateAnchor),
       unanchoredClauses:
@@ -961,6 +1005,17 @@ function decideGuidance(
   } else
     for (const slot of unanchored)
       guidance.push({ kind: "certificate-unanchored", role: slot.role });
+  // Only while nothing failed: a failed check stays failed wherever the
+  // ML-DSA-87 halves are checked.
+  if (
+    report.outcome === "incomplete" &&
+    parties.some(
+      (party) =>
+        party.certificateBinding === "ml-dsa-87-not-checked" ||
+        party.signature === "ml-dsa-87-not-checked",
+    )
+  )
+    guidance.push({ kind: "ml-dsa-87-not-checked" });
   return guidance;
 }
 
@@ -977,7 +1032,7 @@ function partyRows(
   const rows: Record<
     Exclude<
       keyof SignedReceiptVerdictParty,
-      "role" | "identity" | "fingerprint"
+      "role" | "identity" | "fingerprint" | "signatureAlgorithms"
     >,
     [string, SignedReceiptVerdictCheck<string>]
   > = {

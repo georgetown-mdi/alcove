@@ -40,7 +40,11 @@ import {
   signWithMlDsa87,
   verifyWithMlDsa87,
 } from "./mlDsa87.js";
-import { boundedBase64UrlSchema } from "./boundedBase64Url.js";
+import {
+  boundedBase64UrlSchema,
+  boundedMlDsa87PublicKeySchema,
+  boundedMlDsa87SignatureSchema,
+} from "./boundedBase64Url.js";
 import {
   migrateOnRead,
   readableFormatVersions,
@@ -390,6 +394,16 @@ const SigningCertificateSchema: z.ZodType<SigningCertificate> =
     SigningCertificateV2Schema,
   ]);
 
+// A partner's certificate identity: bounded, and well-formed UTF-16, since the
+// pin match and self-signature check canonically encode it.
+const boundedWireIdentitySchema = z
+  .string()
+  .min(1)
+  .check(maxCodeUnits(MAX_TEXT_LENGTH))
+  .refine((value) => loneSurrogateIndex(value) < 0, {
+    message: "must not contain an unpaired UTF-16 surrogate",
+  });
+
 const SigningIdentityV2Schema: z.ZodType<SigningIdentityV2> = z.strictObject({
   version: z.literal(SIGNING_IDENTITY_V2_VERSION),
   privateKey: P256PrivateJwkSchema,
@@ -412,27 +426,58 @@ const SigningIdentityV2Schema: z.ZodType<SigningIdentityV2> = z.strictObject({
  * {@link verifyCertificateSelfSignature} and
  * {@link verifyPresentedCertificate} check the self-signature and the pin.
  *
+ * Admits all three certificate kinds: v1, ECDSA-only v2 and dual v2. A v2
+ * certificate is held to its member list as {@link SigningCertificateSchema}
+ * holds it, with each ML-DSA-87 field bounded at the one length a real value
+ * has (docs/spec/SIGNED_RECEIPT.md, "Bounds on the v2 fields").
+ *
  * @internal exported for the two wire frames that embed a certificate.
  */
-export const boundedWireCertificateSchema: z.ZodType<SigningCertificateV1> =
-  z.object({
-    version: z.literal(SIGNING_CERTIFICATE_VERSION),
-    algorithm: SigningAlgorithmSchema,
-    identity: z
-      .string()
-      .min(1)
-      .check(maxCodeUnits(MAX_TEXT_LENGTH))
-      .refine((value) => loneSurrogateIndex(value) < 0, {
-        message: "must not contain an unpaired UTF-16 surrogate",
+export const boundedWireCertificateSchema: z.ZodType<SigningCertificate> =
+  z.discriminatedUnion("version", [
+    z.object({
+      version: z.literal(SIGNING_CERTIFICATE_VERSION),
+      algorithm: SigningAlgorithmSchema,
+      identity: boundedWireIdentitySchema,
+      publicKey: z.object({
+        kty: z.literal("EC"),
+        crv: z.literal("P-256"),
+        x: boundedBase64UrlSchema,
+        y: boundedBase64UrlSchema,
       }),
-    publicKey: z.object({
-      kty: z.literal("EC"),
-      crv: z.literal("P-256"),
-      x: boundedBase64UrlSchema,
-      y: boundedBase64UrlSchema,
+      signature: boundedBase64UrlSchema,
     }),
-    signature: boundedBase64UrlSchema,
-  });
+    z
+      .strictObject({
+        version: z.literal(SIGNING_CERTIFICATE_V2_VERSION),
+        algorithm: SigningAlgorithmSchema,
+        identity: boundedWireIdentitySchema,
+        publicKey: z.strictObject({
+          kty: z.literal("EC"),
+          crv: z.literal("P-256"),
+          x: boundedBase64UrlSchema,
+          y: boundedBase64UrlSchema,
+        }),
+        mlDsaPublicKey: z
+          .strictObject({
+            kty: z.literal("AKP"),
+            alg: z.literal("ML-DSA-87"),
+            pub: boundedMlDsa87PublicKeySchema,
+          })
+          .optional(),
+        signature: boundedBase64UrlSchema,
+        mlDsaSignature: boundedMlDsa87SignatureSchema.optional(),
+      })
+      .superRefine((certificate, context) => {
+        const missing = halfMissingMlDsaMember(certificate);
+        if (missing !== undefined)
+          context.addIssue({
+            code: "custom",
+            path: [missing],
+            message: DUAL_MEMBERS_MESSAGE,
+          });
+      }),
+  ]);
 
 // --- Canonical inputs --------------------------------------------------------
 
@@ -876,26 +921,45 @@ async function assertCertificateSelfSignature(
 }
 
 /**
- * Whether a certificate's self-signatures are valid: that
- * `certificate.signature` is a valid ECDSA P-256 signature over the
- * certificate body under the body's own public key, and for a dual
- * certificate that `mlDsaSignature` verifies under `mlDsaPublicKey` too. The
- * boolean counterpart to {@link assertCertificateSelfSignature} for callers
- * that only need a yes/no (the precise reason is available from the asserting
- * form). Resolves `false` for a malformed signature, an invalid public key, or
- * a signature that does not verify; a dual certificate's ML-DSA-87
- * self-signature this runtime cannot verify does not make it `false`.
+ * What a check of every signature a certificate or a receipt block calls for
+ * found: each one verified; one did not verify or could not be decoded; or
+ * each ECDSA signature verified and each ML-DSA-87 one went unchecked, since
+ * this runtime does not verify ML-DSA-87.
+ */
+export type SignatureCheck = "verified" | "failed" | "ml-dsa-87-not-checked";
+
+/**
+ * Check a certificate's self-signatures, as {@link
+ * assertCertificateSelfSignature} does, as a {@link SignatureCheck}: `failed`
+ * for a malformed signature, an invalid public key, or a signature that does
+ * not verify, and `ml-dsa-87-not-checked` for a dual certificate whose ECDSA
+ * self-signature verifies where `mlDsa87` cannot verify ML-DSA-87.
+ */
+export async function checkCertificateSelfSignature(
+  cert: SigningCertificate,
+  mlDsa87: MlDsa87Support = RUNTIME_ML_DSA_87_SUPPORT,
+): Promise<SignatureCheck> {
+  try {
+    const mlDsa = await assertCertificateSelfSignature(cert, mlDsa87);
+    return mlDsa === "notChecked" ? "ml-dsa-87-not-checked" : "verified";
+  } catch {
+    return "failed";
+  }
+}
+
+/**
+ * Whether a certificate's self-signatures are valid, for the live step, which
+ * takes a dual certificate whose ML-DSA-87 self-signature this runtime cannot
+ * verify (docs/spec/SIGNED_RECEIPT.md, "Limits"): `false` only where
+ * {@link checkCertificateSelfSignature} finds `failed`. A stored receipt's
+ * verification reads the three-state check instead, so an unchecked
+ * signature is never reported as verified.
  */
 export async function verifyCertificateSelfSignature(
   cert: SigningCertificate,
   mlDsa87: MlDsa87Support = RUNTIME_ML_DSA_87_SUPPORT,
 ): Promise<boolean> {
-  try {
-    await assertCertificateSelfSignature(cert, mlDsa87);
-    return true;
-  } catch {
-    return false;
-  }
+  return (await checkCertificateSelfSignature(cert, mlDsa87)) !== "failed";
 }
 
 // --- Parse / serialize -------------------------------------------------------
@@ -1236,14 +1300,16 @@ export async function matchesPinnedFingerprint(
  * certificate presented when none was resolved (`pinnedFingerprint` absent),
  * one whose self-signature does not verify, and one whose fingerprint does
  * not match -- in every case before any receipt presented with it is
- * accepted.
+ * accepted. A dual certificate's ML-DSA-87 self-signature is checked where
+ * `mlDsa87` verifies ML-DSA-87; the result says whether it was.
  *
  * @throws {SigningError}
  */
 export async function assertPartnerCertificateTrusted(
   certificate: SigningCertificate,
   pinnedFingerprint: string | undefined,
-): Promise<void> {
+  mlDsa87: MlDsa87Support = RUNTIME_ML_DSA_87_SUPPORT,
+): Promise<Exclude<SignatureCheck, "failed">> {
   if (!partnerPinIsPresent(pinnedFingerprint))
     throw withPartnerCertificateCondition(
       new SigningError(
@@ -1257,8 +1323,9 @@ export async function assertPartnerCertificateTrusted(
     );
   // Report the precise reason (invalid key vs. failed signature) with
   // partner-facing context rather than a single generic message.
+  let mlDsa: MlDsa87SelfSignatureCheck;
   try {
-    await assertCertificateSelfSignature(certificate);
+    mlDsa = await assertCertificateSelfSignature(certificate, mlDsa87);
   } catch (err) {
     throw withPartnerCertificateCondition(
       new SigningError(
@@ -1279,6 +1346,7 @@ export async function assertPartnerCertificateTrusted(
       ),
       "divergent",
     );
+  return mlDsa === "notChecked" ? "ml-dsa-87-not-checked" : "verified";
 }
 
 /** Inputs to {@link verifyPresentedCertificate}. */
@@ -1289,6 +1357,8 @@ interface PresentedCertificateCheck {
   pinnedFingerprint: string | undefined;
   /** The identity the receipt asserts for the presenting party. */
   assertedIdentity: string;
+  /** What this runtime does with ML-DSA-87; the process's probes by default. */
+  mlDsa87?: MlDsa87Support;
 }
 
 /**
@@ -1303,17 +1373,21 @@ interface PresentedCertificateCheck {
  * {@link matchesPinnedFingerprint}, where a malformed pin is indistinguishable
  * from a genuine mismatch.
  *
+ * @returns whether the certificate's ML-DSA-87 self-signature, where it has
+ *   one, was checked.
  * @throws {SigningError}
  */
 export async function verifyPresentedCertificate(
   check: PresentedCertificateCheck,
-): Promise<void> {
-  await assertPartnerCertificateTrusted(
+): Promise<Exclude<SignatureCheck, "failed">> {
+  const selfSignature = await assertPartnerCertificateTrusted(
     check.certificate,
     check.pinnedFingerprint,
+    check.mlDsa87,
   );
   assertCertificateAuthorizesIdentity(
     check.certificate,
     check.assertedIdentity,
   );
+  return selfSignature;
 }

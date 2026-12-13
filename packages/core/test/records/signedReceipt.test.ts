@@ -4,14 +4,18 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 
 import {
+  SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   ReceiptVerificationError,
   buildReceiptContent,
+  checkReceiptSignatures,
   deriveReceiptBinder,
   exchangeSignedReceipt,
   parseDualSignedRecord,
   serializeDualSignedRecord,
+  signReceiptBlock,
   signReceiptContent,
+  signedReceiptVersionFor,
   verifyReceiptSignature,
 } from "../../src/records/signedReceipt";
 import { fromBase64Url, hkdfDerive, toBase64Url } from "../../src/utils/crypto";
@@ -72,6 +76,26 @@ const fingerprintA = await computeCertificateFingerprint(identityA.certificate);
 const fingerprintB = await computeCertificateFingerprint(identityB.certificate);
 const signerA = await signingKeyHandleFromIdentity(identityA);
 const signerB = await signingKeyHandleFromIdentity(identityB);
+
+// Party A's P-256 key in a dual v2 certificate, and in an ECDSA-only v2 one:
+// the second is what stripping the ML-DSA-87 key and re-signing yields.
+const dualIdentityA = await generateSigningIdentity("Party A", {
+  format: "v2",
+  privateKey: keyA,
+});
+const ecdsaOnlyIdentityA = await generateSigningIdentity("Party A", {
+  format: "v2",
+  privateKey: keyA,
+  mlDsa87: { verifies: async () => true, signs: async () => false },
+});
+const dualSignerA = await signingKeyHandleFromIdentity(dualIdentityA);
+const ecdsaOnlySignerA = await signingKeyHandleFromIdentity(ecdsaOnlyIdentityA);
+const dualFingerprintA = await computeCertificateFingerprint(
+  dualIdentityA.certificate,
+);
+const ecdsaOnlyFingerprintA = await computeCertificateFingerprint(
+  ecdsaOnlyIdentityA.certificate,
+);
 
 // A fixed session key so both parties derive the same binder; a distinct one
 // stands in for a different exchange (the replay class).
@@ -287,6 +311,145 @@ describe("signReceiptContent / verifyReceiptSignature", () => {
   });
 });
 
+// The same bytes spelled with a trailing bit set: both signatures leave four
+// unused bits in their last character, which canonical decoding holds at zero.
+function nonCanonicalSpelling(value: string): string {
+  const alphabet =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const last = alphabet.indexOf(value.at(-1) ?? "");
+  return value.slice(0, -1) + alphabet.charAt(last | 1);
+}
+
+describe("signReceiptBlock / checkReceiptSignatures", () => {
+  test("a dual signer signs both halves over one set of bytes, and both verify", async () => {
+    const c = content();
+    const block = await signReceiptBlock(dualSignerA, c, "initiator");
+    expect(block.certificate).toEqual(dualIdentityA.certificate);
+    expect(
+      await verifyReceiptSignature(
+        block.certificate,
+        c,
+        block.signature,
+        "initiator",
+      ),
+    ).toBe(true);
+    expect(await checkReceiptSignatures(block, c, "initiator")).toBe(
+      "verified",
+    );
+    expect(await checkReceiptSignatures(block, c, "responder")).toBe("failed");
+    expect(
+      await checkReceiptSignatures(
+        block,
+        content({ binder: "b3RoZXI" }),
+        "initiator",
+      ),
+    ).toBe("failed");
+  });
+
+  test("a v1 or ECDSA-only v2 signer signs ECDSA alone", async () => {
+    const c = content();
+    for (const signer of [signerA, ecdsaOnlySignerA]) {
+      const block = await signReceiptBlock(signer, c, "initiator");
+      expect(block).not.toHaveProperty("mlDsaSignature");
+      expect(await checkReceiptSignatures(block, c, "initiator")).toBe(
+        "verified",
+      );
+    }
+  });
+
+  test("a signer whose ML-DSA-87 key does not go with its certificate is refused", async () => {
+    const c = content();
+    const { mlDsaPrivateKey: _key, ...withoutKey } = dualSignerA;
+    await expect(signReceiptBlock(withoutKey, c, "initiator")).rejects.toThrow(
+      /has an ML-DSA-87 key, and the signer has none/,
+    );
+    await expect(
+      signReceiptBlock(
+        { ...ecdsaOnlySignerA, mlDsaPrivateKey: dualSignerA.mlDsaPrivateKey },
+        c,
+        "initiator",
+      ),
+    ).rejects.toThrow(/the signer has an ML-DSA-87 key/);
+  });
+
+  test("the ML-DSA-87 half is not checked where the runtime cannot verify it, and the ECDSA half still is", async () => {
+    const c = content();
+    const block = await signReceiptBlock(dualSignerA, c, "initiator");
+    const noVerify = { verifies: async () => false, signs: async () => false };
+    expect(await checkReceiptSignatures(block, c, "initiator", noVerify)).toBe(
+      "ml-dsa-87-not-checked",
+    );
+    const other = await signReceiptBlock(signerB, c, "initiator");
+    expect(
+      await checkReceiptSignatures(
+        { ...block, signature: other.signature },
+        c,
+        "initiator",
+        noVerify,
+      ),
+    ).toBe("failed");
+  });
+
+  test("a block whose ML-DSA-87 signature its certificate does not call for fails", async () => {
+    const c = content();
+    const dual = await signReceiptBlock(dualSignerA, c, "initiator");
+    const ecdsa = await signReceiptBlock(ecdsaOnlySignerA, c, "initiator");
+    expect(
+      await checkReceiptSignatures(
+        { ...ecdsa, mlDsaSignature: dual.mlDsaSignature },
+        c,
+        "initiator",
+      ),
+    ).toBe("failed");
+    const { mlDsaSignature: _dropped, ...stripped } = dual;
+    expect(await checkReceiptSignatures(stripped, c, "initiator")).toBe(
+      "failed",
+    );
+  });
+
+  test("both signatures are decoded canonically: a trailing bit set is refused", async () => {
+    const c = content();
+    const block = await signReceiptBlock(dualSignerA, c, "initiator");
+    const ecdsa = nonCanonicalSpelling(block.signature);
+    const mlDsa = nonCanonicalSpelling(block.mlDsaSignature ?? "");
+    expect(ecdsa).not.toBe(block.signature);
+    expect(fromBase64Url(ecdsa)).toEqual(fromBase64Url(block.signature));
+    expect(mlDsa).not.toBe(block.mlDsaSignature);
+    expect(
+      await verifyReceiptSignature(block.certificate, c, ecdsa, "initiator"),
+    ).toBe(false);
+    expect(
+      await checkReceiptSignatures(
+        { ...block, signature: ecdsa },
+        c,
+        "initiator",
+      ),
+    ).toBe("failed");
+    expect(
+      await checkReceiptSignatures(
+        { ...block, mlDsaSignature: mlDsa },
+        c,
+        "initiator",
+      ),
+    ).toBe("failed");
+  });
+
+  test("the version written is v1 for two v1 certificates and v2 otherwise", async () => {
+    const c = content();
+    const v1 = await signReceiptBlock(signerA, c, "initiator");
+    const v1Partner = await signReceiptBlock(signerB, c, "responder");
+    const dual = await signReceiptBlock(dualSignerA, c, "initiator");
+    const ecdsa = await signReceiptBlock(ecdsaOnlySignerA, c, "initiator");
+    expect(signedReceiptVersionFor(v1, v1Partner)).toBe(SIGNED_RECEIPT_VERSION);
+    expect(signedReceiptVersionFor(dual, v1Partner)).toBe(
+      SIGNED_RECEIPT_V2_VERSION,
+    );
+    expect(signedReceiptVersionFor(v1Partner, ecdsa)).toBe(
+      SIGNED_RECEIPT_V2_VERSION,
+    );
+  });
+});
+
 // --- Directional payload MAC -------------------------------------------------
 
 describe("buildReceiptContent (session-keyed directional payload MACs)", () => {
@@ -461,8 +624,17 @@ function inputsFor(
 async function expectResponderReject(
   initiatorInputs: SignedReceiptExchangeInputs,
   responderInputs: SignedReceiptExchangeInputs,
+  alterInitiatorFrame?: (
+    frame: Record<string, unknown>,
+  ) => Record<string, unknown> | Promise<Record<string, unknown>>,
 ): Promise<unknown> {
   const [connInit, connResp] = createMessagePipe();
+  if (alterInitiatorFrame !== undefined) {
+    const send = connInit.send.bind(connInit);
+    connInit.send = async (message) => {
+      await send(await alterInitiatorFrame(message as Record<string, unknown>));
+    };
+  }
   const initiator = exchangeSignedReceipt(
     connInit,
     "initiator",
@@ -486,48 +658,109 @@ async function expectResponderReject(
 }
 
 describe("exchangeSignedReceipt (two-party over the pipe)", () => {
-  test.each(["dual", "ECDSA-only"] as const)(
-    "a %s v2 signer is refused before it signs or sends a frame",
-    async (kind) => {
-      const v2 = await generateSigningIdentity("Party A", {
-        format: "v2",
-        privateKey: keyA,
-        ...(kind === "dual"
-          ? {}
-          : {
-              mlDsa87: {
-                verifies: async () => true,
-                signs: async () => false,
-              },
-            }),
-      });
-      const [connInit, connResp] = createMessagePipe();
-      const sent: Array<unknown> = [];
-      const send = connInit.send.bind(connInit);
-      connInit.send = async (message) => {
-        sent.push(message);
-        await send(message);
-      };
-      await expect(
-        exchangeSignedReceipt(
-          connInit,
-          "initiator",
-          inputsFor(
-            await signingKeyHandleFromIdentity(v2),
-            fingerprintB,
-            partnerIdentityForA,
-            content(),
-          ),
-        ),
-      ).rejects.toThrow(
-        "this version of Alcove signs a receipt only under an " +
-          "alcove-signing-cert/v1 certificate",
-      );
-      expect(sent).toEqual([]);
-      await connInit.close();
-      await connResp.close();
-    },
-  );
+  test("a dual signer and a v1 signer swap into a v2 receipt both copies verify", async () => {
+    const shared = content();
+    const [recInit, recResp] = await runReceiptExchange(
+      inputsFor(dualSignerA, fingerprintB, partnerIdentityForA, shared),
+      inputsFor(signerB, dualFingerprintA, partnerIdentityForB, shared),
+    );
+    expect(recInit.version).toBe(SIGNED_RECEIPT_V2_VERSION);
+    expect({ ...recInit, partnerTerms: undefined }).toEqual({
+      ...recResp,
+      partnerTerms: undefined,
+    });
+    expect(recInit.initiator.mlDsaSignature).toHaveLength(6170);
+    expect(recInit.responder).not.toHaveProperty("mlDsaSignature");
+    expect(
+      await checkReceiptSignatures(recInit.initiator, shared, "initiator"),
+    ).toBe("verified");
+    expect(
+      await checkReceiptSignatures(recInit.responder, shared, "responder"),
+    ).toBe("verified");
+    expect(
+      parseDualSignedRecord(JSON.parse(serializeDualSignedRecord(recResp))),
+    ).toEqual(recResp);
+  });
+
+  test("an ECDSA-only v2 signer writes a v2 receipt with no ML-DSA-87 signature", async () => {
+    const shared = content();
+    const [recInit] = await runReceiptExchange(
+      inputsFor(ecdsaOnlySignerA, fingerprintB, partnerIdentityForA, shared),
+      inputsFor(signerB, ecdsaOnlyFingerprintA, partnerIdentityForB, shared),
+    );
+    expect(recInit.version).toBe(SIGNED_RECEIPT_V2_VERSION);
+    expect(recInit.initiator).not.toHaveProperty("mlDsaSignature");
+    expect(recInit.initiator.certificate.version).toBe(
+      "alcove-signing-cert/v2",
+    );
+  });
+
+  test("a party that cannot verify ML-DSA-87 keeps the receipt and is told, once", async () => {
+    const shared = content();
+    let toldInitiator = 0;
+    let toldResponder = 0;
+    const [, recResp] = await runReceiptExchange(
+      {
+        ...inputsFor(dualSignerA, fingerprintB, partnerIdentityForA, shared),
+        onPartnerMlDsa87NotChecked: () => {
+          toldInitiator += 1;
+        },
+      },
+      {
+        ...inputsFor(signerB, dualFingerprintA, partnerIdentityForB, shared),
+        mlDsa87: { verifies: async () => false, signs: async () => false },
+        onPartnerMlDsa87NotChecked: () => {
+          toldResponder += 1;
+        },
+      },
+    );
+    expect(toldResponder).toBe(1);
+    expect(toldInitiator).toBe(0);
+    expect(recResp.initiator.mlDsaSignature).toHaveLength(6170);
+  });
+
+  test("an ML-DSA-87 signature over other content is refused though the ECDSA one verifies", async () => {
+    const shared = content();
+    const other = await signReceiptBlock(
+      dualSignerA,
+      content({ binder: "b3RoZXI" }),
+      "initiator",
+    );
+    const reason = await expectResponderReject(
+      inputsFor(dualSignerA, fingerprintB, partnerIdentityForA, shared),
+      inputsFor(signerB, dualFingerprintA, partnerIdentityForB, shared),
+      (frame) => ({ ...frame, mlDsaSignature: other.mlDsaSignature }),
+    );
+    expect(reason).toBeInstanceOf(ReceiptVerificationError);
+    expect((reason as Error).message).toMatch(/signature does not verify/);
+  });
+
+  test("a dual block with its ML-DSA-87 signature dropped is refused", async () => {
+    const shared = content();
+    const reason = await expectResponderReject(
+      inputsFor(dualSignerA, fingerprintB, partnerIdentityForA, shared),
+      inputsFor(signerB, dualFingerprintA, partnerIdentityForB, shared),
+      ({ mlDsaSignature: _dropped, ...frame }) => frame,
+    );
+    expect(reason).toBeInstanceOf(ConnectionError);
+    expect(reason).not.toBeInstanceOf(ReceiptVerificationError);
+  });
+
+  test("the P-256 key re-signed without its ML-DSA-87 key is refused against the dual pin", async () => {
+    // The stripped certificate holds the dual one's P-256 key and identity,
+    // and its own fingerprint, so a partner pinned on the dual certificate
+    // refuses it before any signature.
+    const shared = content();
+    expect(ecdsaOnlyIdentityA.certificate.publicKey).toEqual(
+      dualIdentityA.certificate.publicKey,
+    );
+    const reason = await expectResponderReject(
+      inputsFor(ecdsaOnlySignerA, fingerprintB, partnerIdentityForA, shared),
+      inputsFor(signerB, dualFingerprintA, partnerIdentityForB, shared),
+    );
+    expect(reason).toBeInstanceOf(ReceiptVerificationError);
+    expect((reason as Error).message).toMatch(/not trusted/);
+  });
 
   test("a successful swap yields one dual-signed record on both sides", async () => {
     const shared = content();
@@ -824,16 +1057,17 @@ function recordCarrying(partnerTerms: LinkageTerms): unknown {
 }
 
 describe("serialize / parse dual-signed record", () => {
-  test("round-trips through serialize and parse", async () => {
+  test("writes v1 for two v1 certificates, read back at v2 with the blocks unchanged", async () => {
     const shared = content();
     const [record] = await runReceiptExchange(
       inputsFor(signerA, fingerprintB, partnerIdentityForA, shared),
       inputsFor(signerB, fingerprintA, partnerIdentityForB, shared),
     );
+    expect(record.version).toBe(SIGNED_RECEIPT_VERSION);
     const parsed = parseDualSignedRecord(
       JSON.parse(serializeDualSignedRecord(record)),
     );
-    expect(parsed).toEqual(record);
+    expect(parsed).toEqual({ ...record, version: SIGNED_RECEIPT_V2_VERSION });
   });
 
   test("rejects an unrecognized version", () => {
@@ -872,8 +1106,16 @@ describe("serialize / parse dual-signed record", () => {
         responder: v0Party,
       }),
     ).toThrow(/format version alcove-signed-receipt\/v0,/);
-    // Even relabelled with the current record version, the embedded v0
+    // Even relabelled with a version this build reads, the embedded v0
     // certificates are refused.
+    expect(() =>
+      parseDualSignedRecord({
+        version: SIGNED_RECEIPT_V2_VERSION,
+        content: content(),
+        initiator: v0Party,
+        responder: v0Party,
+      }),
+    ).toThrow(/"version"/);
     expect(() =>
       parseDualSignedRecord({
         version: SIGNED_RECEIPT_VERSION,
@@ -881,7 +1123,88 @@ describe("serialize / parse dual-signed record", () => {
         initiator: v0Party,
         responder: v0Party,
       }),
-    ).toThrow(/"version"/);
+    ).toThrow(/is not an alcove-signing-cert\/v1 certificate/);
+  });
+
+  test("the v1 read drops a block's other members and refuses a v2 certificate", () => {
+    const parsed = parseDualSignedRecord({
+      version: SIGNED_RECEIPT_VERSION,
+      content: content(),
+      initiator: {
+        certificate: identityA.certificate,
+        signature: "AAAA",
+        note: "kept by no reader",
+      },
+      responder: { certificate: identityB.certificate, signature: "AAAA" },
+    });
+    expect(parsed.initiator).toEqual({
+      certificate: identityA.certificate,
+      signature: "AAAA",
+    });
+    expect(() =>
+      parseDualSignedRecord({
+        version: SIGNED_RECEIPT_VERSION,
+        content: content(),
+        initiator: {
+          certificate: ecdsaOnlyIdentityA.certificate,
+          signature: "AAAA",
+        },
+        responder: { certificate: identityB.certificate, signature: "AAAA" },
+      }),
+    ).toThrow(/its initiator's certificate is not an alcove-signing-cert\/v1/);
+  });
+
+  test("a v2 block holds mlDsaSignature exactly beside a dual certificate, and nothing else", () => {
+    const record = (
+      initiator: Record<string, unknown>,
+    ): Record<string, unknown> => ({
+      version: SIGNED_RECEIPT_V2_VERSION,
+      content: content(),
+      initiator,
+      responder: { certificate: identityB.certificate, signature: "AAAA" },
+    });
+    const mlDsaSignature = "A".repeat(6170);
+    expect(
+      parseDualSignedRecord(
+        record({
+          certificate: dualIdentityA.certificate,
+          signature: "AAAA",
+          mlDsaSignature,
+        }),
+      ).initiator.mlDsaSignature,
+    ).toBe(mlDsaSignature);
+    expect(() =>
+      parseDualSignedRecord(
+        record({ certificate: dualIdentityA.certificate, signature: "AAAA" }),
+      ),
+    ).toThrow(/states mlDsaSignature/);
+    expect(() =>
+      parseDualSignedRecord(
+        record({
+          certificate: ecdsaOnlyIdentityA.certificate,
+          signature: "AAAA",
+          mlDsaSignature,
+        }),
+      ),
+    ).toThrow(/states no mlDsaSignature/);
+    expect(() =>
+      parseDualSignedRecord(
+        record({
+          certificate: identityA.certificate,
+          signature: "AAAA",
+          note: "x",
+        }),
+      ),
+    ).toThrow(/note/);
+    expect(() =>
+      parseDualSignedRecord(
+        record({
+          certificate: dualIdentityA.certificate,
+          signature: "AAAA",
+          mlDsaSignature: "A".repeat(6171),
+        }),
+      ),
+    ).toThrow(/too_big|6170/);
   });
 
   test("rejects an oversized certificate identity before any crypto work", () => {

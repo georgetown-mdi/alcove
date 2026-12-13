@@ -114,7 +114,10 @@ export function assertMlDsa87PublicKeyEncoding(
 
 /**
  * Decode an ML-DSA-87 signature field, refusing any length but
- * {@link ML_DSA_87_SIGNATURE_BYTES} with the length seen.
+ * {@link ML_DSA_87_SIGNATURE_BYTES} with the length seen, and any spelling
+ * but the one canonical encoding of its bytes: a final character with
+ * nonzero unused bits decodes to the same bytes, and is refused, as the ECDSA
+ * signature field refuses it (`decodeEcdsaSignature`).
  *
  * @throws {SigningError}
  */
@@ -122,7 +125,7 @@ export function decodeMlDsa87Signature(
   value: string,
   label: string,
 ): Uint8Array<ArrayBuffer> {
-  return decodeExact(value, ML_DSA_87_SIGNATURE_BYTES, label, false);
+  return decodeExact(value, ML_DSA_87_SIGNATURE_BYTES, label, true);
 }
 
 /**

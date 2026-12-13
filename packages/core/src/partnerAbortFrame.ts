@@ -201,9 +201,10 @@ export const ABORT_REASONS_AFTER_TERMS = [
 export type AbortReasonAfterTerms = (typeof ABORT_REASONS_AFTER_TERMS)[number];
 
 // The fixed reasons a partner's abort past the terms exchange is matched
-// against: those a PSI round sends, the two failed saves of a rotation, and
-// the two certificate refusals a party fixes by turning signing on or by its
-// partner re-pinning.
+// against: those a PSI round sends, the two failed saves of a rotation, the
+// two certificate refusals a party fixes by turning signing on or by its
+// partner re-pinning, and the refusal of a certificate the partner's version
+// cannot read.
 const KEPT_ABORT_REASONS: ReadonlyArray<AbortReasonAfterTerms> = [
   PSI_SET_TOO_LARGE_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
@@ -214,7 +215,21 @@ const KEPT_ABORT_REASONS: ReadonlyArray<AbortReasonAfterTerms> = [
   LOCAL_FAULT_ABORT_REASON,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+  PARTNER_CERTIFICATE_UNREADABLE_ABORT_REASON,
 ];
+
+/**
+ * What a party states when its partner stopped because it could not read
+ * this party's signing certificate. A run on this build checks its own
+ * certificate against the parse a partner on this build applies before
+ * sending it, so such a refusal comes from a partner on another version of
+ * Alcove, for example one that reads only version 1 certificates and refuses a
+ * version 2 one.
+ */
+export const PARTNER_CANNOT_READ_CERTIFICATE_MESSAGE =
+  "Your partner stopped the exchange because their version of Alcove " +
+  "cannot read your signing certificate. Ask your partner to run the same " +
+  "Alcove version as you, then run again.";
 
 /**
  * The abort frame `sendAbort` sends past the terms exchange: the decision and
@@ -267,12 +282,20 @@ function keptAbortReasonOf(frame: unknown): string | undefined {
  * and returns otherwise. The abort's reasons are partner-written text, compared
  * only against {@link KEPT_ABORT_REASONS}; the error's `partnerReason` holds
  * this build's own constant where one matches, so the error holds no partner
- * byte. A refusal of this party's certificate also holds its catalog cause,
- * `partner-refused-certificate`, and states that cause's sentence.
+ * byte. A refusal of this party's certificate as absent or divergent also
+ * holds its catalog cause, `partner-refused-certificate`, and states that
+ * cause's sentence; one as unreadable states
+ * {@link PARTNER_CANNOT_READ_CERTIFICATE_MESSAGE} and holds no cause.
  */
 export function throwIfPartnerAbort(frame: unknown): void {
   if (!isPartnerAbortFrame(frame)) return;
   const reason = keptAbortReasonOf(frame);
+  if (reason === PARTNER_CERTIFICATE_UNREADABLE_ABORT_REASON)
+    throw new PeerAbortError(
+      undefined,
+      reason,
+      PARTNER_CANNOT_READ_CERTIFICATE_MESSAGE,
+    );
   const certificate =
     reason === PARTNER_CERTIFICATE_ABSENT_ABORT_REASON
       ? "absent"

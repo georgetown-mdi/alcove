@@ -49,6 +49,7 @@ import type {
   RecordVerificationReport,
   ResultSizeStatus,
   RunBindingStatus,
+  SignatureAlgorithms,
   SignedReceiptVerdictAnchor,
   SignedReceiptVerdictCheck,
   SignedReceiptVerdictGuidance,
@@ -205,7 +206,7 @@ const RECOGNIZED_VERSIONS = {
   keys: { what: "verification-keys", version: EXCHANGE_KEYS_VERSION },
   "signed-record": {
     what: "signed receipt",
-    version: SIGNED_RECEIPT_VERSION,
+    version: `${SIGNED_RECEIPT_VERSION} or ${SIGNED_RECEIPT_MIGRATIONS.current}`,
   },
   certificate: { what: "certificate", version: SIGNING_CERTIFICATE_VERSION },
   "agreed-terms": { what: "agreed-terms", version: AGREED_TERMS_VERSION },
@@ -790,6 +791,8 @@ interface SignedPartyViewModel {
   /** The fingerprint recomputed from the record, or a stated stand-in for a
    * certificate whose canonical bytes cannot be produced. */
   fingerprint: string;
+  /** The signature algorithms the certificate calls for. */
+  signatureAlgorithms: string;
   rows: Array<VerdictRow>;
 }
 
@@ -862,6 +865,12 @@ const CERTIFICATE_BINDING_COPY: Record<CertificateBindingStatus, RowCopy> = {
       "The certificate does not bind this identity to this key, so nothing it " +
       "states can be attributed to that identity.",
   },
+  "ml-dsa-87-not-checked": {
+    status: "ECDSA self-signature verifies, ML-DSA-87 not checked",
+    explanation:
+      "This browser cannot verify ML-DSA-87, so the certificate's ML-DSA-87 " +
+      "self-signature was not checked.",
+  },
 };
 
 const RECEIPT_SIGNATURE_COPY: Record<ReceiptSignatureStatus, RowCopy> = {
@@ -872,6 +881,17 @@ const RECEIPT_SIGNATURE_COPY: Record<ReceiptSignatureStatus, RowCopy> = {
       "above it.",
   },
   failed: { status: "Does not verify" },
+  "ml-dsa-87-not-checked": {
+    status: "ECDSA signature verifies, ML-DSA-87 not checked",
+    explanation:
+      "This browser cannot verify ML-DSA-87, so this party's ML-DSA-87 " +
+      "signature over the receipt was not checked.",
+  },
+};
+
+const SIGNATURE_ALGORITHMS_COPY: Record<SignatureAlgorithms, string> = {
+  "ecdsa-p256": "ECDSA P-256 alone",
+  "ecdsa-p256-and-ml-dsa-87": "ECDSA P-256 and ML-DSA-87",
 };
 
 // Where the two identities come from. The asserted-identity row is waiting on a
@@ -1065,6 +1085,7 @@ function signedPartyViewModel(
     label: SIGNED_ROLE_LABELS[party.role],
     identity: sanitizeForDisplay(party.identity),
     fingerprint: party.fingerprint ?? UNCOMPUTABLE_FINGERPRINT,
+    signatureAlgorithms: SIGNATURE_ALGORITHMS_COPY[party.signatureAlgorithms],
     rows: [
       anchorRow(party.certificateAnchor),
       verdictRow(
@@ -1177,6 +1198,15 @@ function guidanceLine(
           "party's certificate fingerprint, or load your own exported certificate if " +
           "that certificate is yours. Until then the verdict stays short of " +
           "verified.",
+        unmatched: false,
+      };
+    case "ml-dsa-87-not-checked":
+      return {
+        sentence:
+          "This browser cannot verify ML-DSA-87, so the ML-DSA-87 signatures " +
+          "were not checked. To check them, verify the receipt where " +
+          "ML-DSA-87 is verified: in Chromium, or with alcove verify-receipt " +
+          "from the standard Alcove image, not the -fips one.",
         unmatched: false,
       };
   }
