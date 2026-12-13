@@ -129,7 +129,7 @@ included. The console does not show it.
 - **Choosing another identity.** Your partner's runs check the identity this
   exchange signed with before, and refuse another. After saving, re-invite
   your partner, or ask them to re-invite you, so their runs take the new one.
-  A partner on the command line can instead set
+  A partner who invited you from the command line instead sets
   `signing.partner_fingerprint` in their `alcove.yaml` to its fingerprint.
 - **An identity that is not in this browser.** The setting names its
   fingerprint and says to load it from its file or choose another; its runs
@@ -768,7 +768,7 @@ offers a retry:
   name the identity's fingerprint and say to load it from its file under
   **Signing identities**; without the file, choose another identity in the
   receipt setting and re-invite your partner, or ask them to re-invite you;
-  a partner on the command line can instead set
+  a partner who invited you from the command line instead sets
   `signing.partner_fingerprint` in their `alcove.yaml` to its fingerprint.
   The notification says the same. The saved exchanges list marks an exchange
   whose identity is not in this browser before any run meets it.

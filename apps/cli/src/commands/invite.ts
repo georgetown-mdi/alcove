@@ -1,5 +1,3 @@
-import fs from "node:fs";
-
 import type { Argv, Arguments } from "yargs";
 
 import {
@@ -29,7 +27,6 @@ import {
   StunUrlSchema,
   TurnUrlSchema,
   InternalConsistencyError,
-  partnerPinIsPresent,
   UsageError,
   isBareSignalingHost,
   isWebAppAddress,
@@ -56,7 +53,6 @@ import type {
 
 import {
   assertRunConfigWritesUnanchored,
-  clearPartnerFingerprintForInvite,
   configPlaceholderFields,
   csvDelimiterForRun,
   loadConfigCompleteFileSyncConnection,
@@ -74,7 +70,7 @@ import type {
   SFTPConnectionAwaitingAddress,
   WebRTCConnectionAwaitingAddress,
 } from "../config";
-import { expandTilde, writeFileOwnerOnly } from "../fileUtils";
+import { expandTilde } from "../fileUtils";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import {
@@ -891,10 +887,6 @@ type InviteReady =
       // The address a create-mode server.provision endpoint returned, written
       // into the reused config's connection.server with the key file.
       provisionedAddress?: ProvisionedServerAddress;
-      // Whether the config pins a partner signing fingerprint, which the
-      // invitation clears with the key file write. See
-      // clearPartnerFingerprintForInvite.
-      clearsPartnerPin?: boolean;
       invitation: string;
       expires: string;
       sharedSecret: string;
@@ -1391,19 +1383,10 @@ async function validateInviteFromConfig(
   // through a YAML anchor is refused here, before anything is created.
   const statesPayloadSend =
     mintTerms !== configTerms && mintTerms.payload?.send !== undefined;
-  const clearsPartnerPin = partnerPinIsPresent(
-    loadConfigSigning(options.configFile)?.partnerFingerprint,
-  );
   assertRunConfigWritesUnanchored(
     options.configFile,
     [
       ...(statesPayloadSend ? [["linkage_terms", "payload", "send"]] : []),
-      ...(clearsPartnerPin
-        ? [
-            ["signing", "partner_fingerprint"],
-            ["signing", "partner_fingerprint_before_invite"],
-          ]
-        : []),
       ...(configConnection !== undefined &&
       createModeProvisionOf(configConnection) !== undefined
         ? PROVISIONED_SERVER_ADDRESS_WRITES
@@ -1506,32 +1489,10 @@ async function validateInviteFromConfig(
         }
       : {}),
     ...(provisionedAddress !== undefined ? { provisionedAddress } : {}),
-    ...(clearsPartnerPin ? { clearsPartnerPin } : {}),
     invitation,
     expires,
     sharedSecret,
   };
-}
-
-/**
- * What an offline invite logs once it has cleared `cleared` from
- * `signing.partner_fingerprint` in the configuration at `configPath`.
- *
- * @internal exported for testing
- */
-export function clearedPartnerPinNotice(
-  cleared: string,
-  configPath: string,
-): string {
-  return (
-    `cleared your partner's signing fingerprint ${cleared} from ` +
-    "signing.partner_fingerprint in " +
-    `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))}: ` +
-    "a new invitation replaces it, so the next signed exchange pins the " +
-    "certificate your partner presents and says whether its fingerprint " +
-    "differs. If your partner's signing identity has not changed, set " +
-    `signing.partner_fingerprint back to ${cleared} to hold them to it.`
-  );
 }
 
 /**
@@ -1848,59 +1809,33 @@ export async function handler(argv: Arguments): Promise<void> {
         // write only the key file (refusing to clobber an existing one), after
         // the records below. The operator-authored config content is otherwise
         // left untouched.
-        let clearedPin: { fingerprint: string; fileBefore: string } | undefined;
-        let keyPath: string;
-        try {
-          ({ keyPath } = provisionOfflineCommandFiles(
-            INVITE_PROVISIONING_COMMAND,
-            {
-              reuse: (keptConfigPath) => {
-                // Before the token print, so a failure never follows disclosure.
-                if (ready.statedPayloadSend !== undefined) {
-                  if (ready.payloadSendReplaced === true)
-                    log.warn(
-                      replacedPayloadSendWarning(keptConfigPath, "invitation"),
-                    );
-                  persistStatedPayloadSend(
-                    keptConfigPath,
-                    ready.statedPayloadSend,
+        const { keyPath } = provisionOfflineCommandFiles(
+          INVITE_PROVISIONING_COMMAND,
+          {
+            reuse: (keptConfigPath) => {
+              // Before the token print, so a failure never follows disclosure.
+              if (ready.statedPayloadSend !== undefined) {
+                if (ready.payloadSendReplaced === true)
+                  log.warn(
+                    replacedPayloadSendWarning(keptConfigPath, "invitation"),
                   );
-                }
-                // The server this invitation names is the one later runs of
-                // this config connect to.
-                if (ready.provisionedAddress !== undefined)
-                  persistProvisionedServerAddress(
-                    keptConfigPath,
-                    ready.provisionedAddress,
-                  );
-                if (ready.clearsPartnerPin === true) {
-                  const fileBefore = fs.readFileSync(keptConfigPath, "utf8");
-                  const fingerprint =
-                    clearPartnerFingerprintForInvite(keptConfigPath);
-                  if (fingerprint !== undefined)
-                    clearedPin = { fingerprint, fileBefore };
-                }
-              },
+                persistStatedPayloadSend(
+                  keptConfigPath,
+                  ready.statedPayloadSend,
+                );
+              }
+              // The server this invitation names is the one later runs of
+              // this config connect to.
+              if (ready.provisionedAddress !== undefined)
+                persistProvisionedServerAddress(
+                  keptConfigPath,
+                  ready.provisionedAddress,
+                );
             },
-            { sharedSecret: ready.sharedSecret, expires: ready.expires },
-            { configPath: ready.configPath, keyPath: options.keyFile },
-          ));
-        } catch (err) {
-          // The key is the last write: a failure of it leaves no invitation, so
-          // the pin it cleared goes back and nothing names it as cleared.
-          if (clearedPin !== undefined) {
-            try {
-              writeFileOwnerOnly(ready.configPath, clearedPin.fileBefore);
-            } catch {
-              // Best-effort; the key-write error below is the one reported.
-            }
-          }
-          throw err;
-        }
-        if (clearedPin !== undefined)
-          log.warn(
-            clearedPartnerPinNotice(clearedPin.fingerprint, ready.configPath),
-          );
+          },
+          { sharedSecret: ready.sharedSecret, expires: ready.expires },
+          { configPath: ready.configPath, keyPath: options.keyFile },
+        );
 
         printInvitation(ready.invitation, undefined);
         log.info(

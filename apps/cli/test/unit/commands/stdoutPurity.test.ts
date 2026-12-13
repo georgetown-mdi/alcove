@@ -266,7 +266,8 @@ test("fingerprint (regenerated): stdout is the new bare fingerprint value, the -
     expect(stderr).toContain(
       "This is a new identity with a new fingerprint. A partner who pinned " +
         "the previous one refuses it until they pin this one: re-invite them, " +
-        "or ask them to re-invite you.",
+        "or, if they invited you from the command line, have them set " +
+        "signing.partner_fingerprint to this fingerprint.",
     );
     expect(stderr).toMatch(/\[WARN\]/);
   } finally {

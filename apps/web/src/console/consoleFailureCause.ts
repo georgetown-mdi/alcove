@@ -66,10 +66,10 @@ interface ConsoleRunContext {
   readonly seat?: ExchangeSeat;
 }
 
-/** The lighter route of a partner on the command line, after the new
- * invitation the copy names first. */
-const COMMAND_LINE_PARTNER_SETS_PIN =
-  " A partner on the command line can instead set " +
+/** An acceptor's route where its partner invited from the command line,
+ * whose new invitation leaves its own pin in place. */
+const COMMAND_LINE_INVITER_SETS_PIN =
+  " A partner who invited you from the command line instead sets " +
   "signing.partner_fingerprint to the fingerprint under 'Your fingerprint'.";
 
 const PICK_PINNED_IDENTITY = `copy its file into your secrets folder and choose it under '${SIGNING_IDENTITY_LOCATION_HEADING}'`;
@@ -247,7 +247,7 @@ const CONSOLE_FAILURE_REMEDIES: {
             `${consoleStartOverStep(seat, PICK_PINNED_IDENTITY)}. If you do ` +
             `not, ${consoleNewInvitationStep(seat)}: a new invitation ` +
             "replaces the fingerprint your partner holds for you." +
-            (seat === "acceptor" ? COMMAND_LINE_PARTNER_SETS_PIN : ""),
+            (seat === "acceptor" ? COMMAND_LINE_INVITER_SETS_PIN : ""),
         },
   "message-write-unconfirmed": () => ({
     title: "A message may or may not have reached your partner",

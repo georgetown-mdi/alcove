@@ -567,7 +567,7 @@ test("a file using a newer field is minted at that version, refused by this buil
   });
 });
 
-describe("format version 2: connection.sftp_relay, key_store and signing.partner_fingerprint_before_invite", () => {
+describe("format version 2: connection.sftp_relay and key_store", () => {
   const keyStore = {
     backend: "vault",
     address: "https://vault.example.org:8200",
@@ -584,20 +584,10 @@ describe("format version 2: connection.sftp_relay, key_store and signing.partner
     linkageTerms: baseTerms,
     keyStore,
   } as ExchangeSpec;
-  const withKeptPin = {
-    connection: connectionFromLocator(sftpLocator),
-    linkageTerms: baseTerms,
-    signing: {
-      mode: "certificate",
-      partnerFingerprintBeforeInvite:
-        "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg",
-    },
-  } as ExchangeSpec;
 
   test.each([
     ["connection.sftp_relay", withRelay],
     ["key_store", withKeyStore],
-    ["signing.partner_fingerprint_before_invite", withKeptPin],
   ])("a written file holding %s states version 2", (_name, spec) => {
     expect(atLowestExchangeFileVersion(spec).formatVersion).toBe(2);
     const yaml = serializeExchangeDocument({ ...spec, formatVersion: 1 });
@@ -605,7 +595,7 @@ describe("format version 2: connection.sftp_relay, key_store and signing.partner
     expect(parseExchangeSpec(parseYaml(yaml)).formatVersion).toBe(2);
   });
 
-  test("a written file holding none of them states version 1", () => {
+  test("a written file holding neither states version 1", () => {
     const spec = parseExchangeSpec(
       snakeizeKeys({
         formatVersion: 2,
@@ -624,8 +614,6 @@ describe("format version 2: connection.sftp_relay, key_store and signing.partner
     ["connection.sftp_relay", withRelay, undefined],
     ["key_store", withKeyStore, 1],
     ["key_store", withKeyStore, undefined],
-    ["signing.partner_fingerprint_before_invite", withKeptPin, 1],
-    ["signing.partner_fingerprint_before_invite", withKeptPin, undefined],
   ])(
     "a file holding %s at version %s is read with it",
     (_name, spec, declared) => {
@@ -635,7 +623,6 @@ describe("format version 2: connection.sftp_relay, key_store and signing.partner
       const parsed = parseExchangeSpec(raw);
       expect(parsed.formatVersion).toBe(declared);
       expect(parsed.keyStore).toEqual(spec.keyStore);
-      expect(parsed.signing).toEqual(spec.signing);
       expect(parsed.connection).toEqual(spec.connection);
     },
   );

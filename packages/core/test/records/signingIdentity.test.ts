@@ -605,9 +605,9 @@ describe("partner certificate pinning", () => {
     ).rejects.toThrow(
       "partner certificate fingerprint does not match the pinned value; the " +
         "certificate is not the partner's pinned identity; if the partner " +
-        "made a new identity, a new invitation replaces the pin, or, on " +
-        "the command line, set signing.partner_fingerprint to their new " +
-        "fingerprint",
+        "made a new identity, a new invitation replaces the pin, or, if " +
+        "you invited them from the command line, set " +
+        "signing.partner_fingerprint to their new fingerprint",
     );
   });
 

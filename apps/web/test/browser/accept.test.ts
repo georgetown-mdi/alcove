@@ -3023,8 +3023,8 @@ describe("acceptor screen: run and completion", () => {
         "over with a fresh invitation, and choose it under 'Sign as' when you " +
         "accept it. If it does not, ask your partner for a new invitation " +
         "and choose Start over with a fresh invitation: a new invitation " +
-        "replaces the fingerprint your partner holds for you. A partner on " +
-        "the command line can instead set " +
+        "replaces the fingerprint your partner holds for you. A partner who " +
+        "invited you from the command line instead sets " +
         "signing.partner_fingerprint to your fingerprint ('Copy fingerprint' " +
         "under 'Signing identities' on the home page).",
     },
