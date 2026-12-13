@@ -20,6 +20,7 @@ import {
 } from "@alcove/core";
 import type {
   ConnectionConfig,
+  ExchangeDataSpec,
   ExchangeSpec,
   FileDropConnectionConfig,
   InvitationToken,
@@ -34,6 +35,7 @@ import type {
 import {
   acceptedSigningBlock,
   applyConnectionOverrides,
+  assertRetainSweepGuard,
   assertRunConfigWritesUnanchored,
   csvDelimiterForRun,
   describeConfigSchemaError,
@@ -87,10 +89,18 @@ import {
 } from "../keptConfigurationTake";
 import { persistOwnSettings } from "../config/settingsEdit";
 import {
+  assertMatchingKeyAvailable,
   runExchangeFromConfiguration,
-  type ExchangeArgs,
-  type InputRows,
 } from "./exchange";
+import {
+  connectionFlagsSet,
+  displayKeptRunNotices,
+  exchangeOnlyFlagsSet,
+  keptRunFor,
+  noExchangeFlagsLine,
+  type ExchangeOnlyFlags,
+  type KeptRun,
+} from "./acceptKeptRun";
 import { saveKeyFile } from "../keyFile";
 import { decodeAndValidateInvitation } from "../invitationDecode";
 import { reviewInvitationOnly } from "../invitationReview";
@@ -99,11 +109,9 @@ import {
   displayInvitation,
   KEPT_SETTING_LABEL,
   renderDialedBroker,
-  type ConsentSurfaceSink,
 } from "../invitationDisplay";
 import {
   readConnectionCredentials,
-  resolveAtSignRef,
   type ResolvedConnectionCredentials,
 } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
@@ -556,86 +564,6 @@ type AcceptReady = {
 );
 
 /**
- * The exchange an acceptance over a kept configuration runs once it has
- * written the invitation into that configuration and its key: from the two,
- * as `alcove exchange` runs it.
- */
-interface KeptRun {
-  input: string;
-  /** `input`, read while the acceptance was checked. */
-  rows: InputRows;
-  output?: string;
-  /**
-   * The online form's `--server-password`, `--server-private-key` and
-   * `--server-private-key-passphrase`, read, which the run applies to the
-   * configuration's own connection as `alcove exchange` applies them.
-   */
-  serverCredentials?: KeptRunServerCredentials;
-}
-
-/** The sign-in flags a kept run applies to the configuration's connection. */
-type KeptRunServerCredentials = Pick<
-  ExchangeArgs,
-  "serverPassword" | "serverPrivateKey" | "serverPrivateKeyPassphrase"
->;
-
-/**
- * The sign-in flags of `options` with their `@path` references read, as
- * `alcove exchange` reads them at argument parsing.
- */
-function keptRunServerCredentials(
-  options: CommonBootstrapOptions,
-): KeptRunServerCredentials {
-  const read = (value: string | undefined): string | undefined =>
-    value === undefined ? undefined : resolveAtSignRef(value);
-  return {
-    serverPassword: read(options.serverPassword),
-    serverPrivateKey: read(options.serverPrivateKey),
-    serverPrivateKeyPassphrase: read(options.serverPrivateKeyPassphrase),
-  };
-}
-
-/**
- * The line naming each connection flag an online acceptance that runs from a
- * kept configuration does not apply, or `undefined` where none is set. The
- * run dials the configuration's own connection, as `alcove exchange` does;
- * a flag the connection comparison already reports is left out.
- */
-function keptRunIgnoredFlagsLine(
-  options: CommonBootstrapOptions,
-  configPath: string,
-): string | undefined {
-  const ignored: string[] = [];
-  if (options.serverHostKeyFingerprint !== undefined)
-    ignored.push("--server-host-key-fingerprint");
-  if (options.connectionTimeout !== undefined)
-    ignored.push("--connection-timeout");
-  if (options.pollingFrequencyMs !== undefined)
-    ignored.push("--polling-frequency");
-  if (options.maxReconnectAttempts !== undefined)
-    ignored.push("--max-reconnect-attempts");
-  if (options.locklessRendezvous === true)
-    ignored.push("--lockless-rendezvous");
-  if (options.peerId !== undefined) ignored.push("--peer-id");
-  if (options.timestampInFilename === true)
-    ignored.push("--timestamp-in-filename");
-  if (options.retainFiles === true) ignored.push("--retain-files");
-  if (options.ignoreFilesOlderThan !== undefined)
-    ignored.push("--ignore-files-older-than");
-  if (options.connectionPerPoll === true) ignored.push("--connection-per-poll");
-  if (options.writeWithoutRenaming === true)
-    ignored.push("--write-without-renaming");
-  if (ignored.length === 0) return undefined;
-  const one = ignored.length === 1;
-  return (
-    `${ignored.join(", ")} ${one ? "has" : "have"} no effect on this ` +
-    "acceptance, which runs the exchange on the connection of the " +
-    `configuration at ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))}. ` +
-    `Set ${one ? "it" : "them"} in that configuration's connection block.`
-  );
-}
-
-/**
  * Why an acceptance that could run the exchange stops after writing its
  * files: the operator passed `--no-run`, or the configuration the run would
  * use does not send a column the invitation requests, so the inviting party
@@ -966,6 +894,11 @@ function withOwnFolders(
  * the run's connect deadline ({@link endpointFoldersRefusal}). An acceptance
  * that runs the exchange is refused; one under `--no-run` contacts nothing and
  * leaves the folders to `alcove exchange`, so it is warned and continues.
+ *
+ * With `keptTake`, the exchange runs on the kept configuration's connection
+ * with the flags applied there, so the connection built here is only what
+ * that configuration is compared against: the URL's alone, with the
+ * invitation's pair.
  */
 async function onlineAcceptConnection(params: {
   url: URL;
@@ -974,16 +907,26 @@ async function onlineAcceptConnection(params: {
   run: boolean;
   consentToTerms: boolean;
   keepUrlFolder: boolean;
+  keptTake: boolean;
   log: ReturnType<typeof getLogger>;
 }): Promise<EndpointSplitMerge> {
-  const { url, options, token, run, consentToTerms, keepUrlFolder, log } =
-    params;
+  const {
+    url,
+    options,
+    token,
+    run,
+    consentToTerms,
+    keepUrlFolder,
+    keptTake,
+    log,
+  } = params;
   const urlConnection = connectionFromURL(
     url,
-    connectionOverridesFrom(options),
+    keptTake ? {} : connectionOverridesFrom(options),
   );
   const endpoint = token.connectionEndpoint;
   if (
+    !keptTake &&
     options.outboundPath !== undefined &&
     endpoint !== undefined &&
     endpoint.channel !== "webrtc" &&
@@ -991,7 +934,7 @@ async function onlineAcceptConnection(params: {
   )
     throw ownPairAgainstOneFolderRefusal(endpoint.path);
   const split =
-    options.outboundPath === undefined
+    keptTake || options.outboundPath === undefined
       ? applyEndpointSplitDirectories(urlConnection, endpoint, keepUrlFolder)
       : { connection: urlConnection };
   if (split.endpointPairNotAdopted !== undefined) {
@@ -999,9 +942,11 @@ async function onlineAcceptConnection(params: {
       throw unadoptedPairRefusal(split.endpointPairNotAdopted);
     log.info(urlFolderForBothLine(split.endpointPairNotAdopted));
   }
-  const overridden = retainModeOverrideLine(
-    retainModeFlagsOverridden(split.connection, token, options),
-  );
+  const overridden = keptTake
+    ? undefined
+    : retainModeOverrideLine(
+        retainModeFlagsOverridden(split.connection, token, options),
+      );
   if (overridden !== undefined) log.warn(overridden);
   const seeded: EndpointSplitMerge = {
     ...split,
@@ -1095,6 +1040,9 @@ export async function validateAccept(params: {
   /** `--keep-url-folder`: an online acceptance uses its URL's folder for both
    * directions and takes no folder pair from the invitation. */
   keepUrlFolder?: boolean;
+  /** The flags `alcove exchange` takes for its run alone, applied to any run
+   * this acceptance makes. */
+  exchangeOnly?: ExchangeOnlyFlags;
 }): Promise<AcceptReady> {
   const {
     resolved,
@@ -1107,7 +1055,29 @@ export async function validateAccept(params: {
     ownDeduplicate,
     folderPath,
     keepUrlFolder = false,
+    exchangeOnly = { sweepExchangeFiles: false, forceRetainSweep: false },
   } = params;
+  // The checks `alcove exchange` makes on these flags, on the run they apply
+  // to, and the line naming them on an acceptance that makes none.
+  const checkExchangeOnly = (
+    linkageTerms: ExchangeDataSpec["linkageTerms"],
+  ): void => {
+    assertRetainSweepGuard(
+      exchangeOnly.sweepExchangeFiles,
+      exchangeOnly.forceRetainSweep,
+    );
+    assertMatchingKeyAvailable(
+      exchangeOnly.includeMatchingKey === true,
+      linkageTerms,
+    );
+  };
+  const reportNoExchange = (connectionFlags: readonly string[]): void => {
+    const line = noExchangeFlagsLine([
+      ...connectionFlags,
+      ...exchangeOnlyFlagsSet(exchangeOnly),
+    ]);
+    if (line !== undefined) log.info(line);
+  };
 
   if (keepUrlFolder && options.outboundPath !== undefined)
     throw new UsageError(KEEP_URL_FOLDER_WITH_OUTBOUND_PATH);
@@ -1184,6 +1154,7 @@ export async function validateAccept(params: {
   );
   const keptPinReplacement =
     pinReplacement !== undefined ? { pinReplacement } : {};
+  const takesKept = keptConfig !== undefined && keptKey !== undefined;
   // Ahead of the identity question, which neither the connection nor the
   // invitation's folders depend on, so a refusal asks the operator nothing.
   const online =
@@ -1197,29 +1168,38 @@ export async function validateAccept(params: {
             run,
             consentToTerms,
             keepUrlFolder,
+            keptTake: takesKept,
             log,
           })),
         }
       : undefined;
-  const myIdentity =
+  const keptIdentity =
     keptConfig !== undefined
       ? keptConfigurationIdentity({
           configured: keptConfig.linkageTerms.identity,
           supplied: options.identity,
           configPath: options.configFile,
-          // The same sink resolution the terms display below takes, on the same
-          // input: acceptance prompts exactly where `--consent-to-terms`
-          // did not declare the run unattended, so the notice reaches the
-          // terminal the y/N is asked on wherever the operator routed the log.
-          notify: consentSurfaceSink({
-            log,
-            toPromptStream: !consentToTerms,
-            level: "warn",
-          }),
         })
-      : resolveIdentity(
-          await identityFromFlagOrPrompt(options.identity, askIdentity),
-        );
+      : undefined;
+  const myIdentity =
+    keptIdentity?.identity ??
+    resolveIdentity(
+      await identityFromFlagOrPrompt(options.identity, askIdentity),
+    );
+  // A kept run applies --identity as `alcove exchange` does, so the notice
+  // goes only on an acceptance that runs none from the kept configuration.
+  // The same sink resolution the terms display takes: acceptance prompts
+  // exactly where `--consent-to-terms` did not declare the run unattended, so
+  // the notice reaches the terminal the y/N is asked on wherever the operator
+  // routed the log.
+  const reportKeptIdentity = (): void => {
+    if (keptIdentity?.notice !== undefined)
+      consentSurfaceSink({
+        log,
+        toPromptStream: !consentToTerms,
+        level: "warn",
+      })(keptIdentity.notice);
+  };
   // A kept file reads this acceptance's input where the command line names no
   // delimiter, and a flag naming a different one is reported: that file, not
   // this acceptance, runs every later exchange. The report goes on the logger
@@ -1293,40 +1273,44 @@ export async function validateAccept(params: {
     } = online;
     const connection = withWebRTCPeerRole(seededConnection, "acceptor");
     if (folderPath !== undefined) log.info(FOLDER_PATH_NO_EFFECT);
-    // Only on this online path -- the offline path reports --polling-frequency
-    // ignored (see below). connectionFromURL has already rejected a webrtc URL,
-    // so `connection` is a file-sync channel here and the channel gate always
-    // passes.
-    warnLowPollingFrequency(
-      connection.channel,
-      options.pollingFrequencyMs,
-      log,
-    );
-    // Warn when --connection-per-poll resolves to a channel that ignores it (a
-    // file:// URL is filedrop, which holds no session). connectionFromURL applies
-    // the override only on sftp, so on filedrop the raw flag is the only signal
-    // of the operator's intent; read it too, not just the merged value that a
-    // future persisted source would set. A no-op on sftp (the mode's own channel),
-    // where warnConnectionPerPollShortInterval covers the short-interval case
-    // instead -- the two are channel-exclusive and never double-warn.
-    warnUnsupportedFileSyncFlags(
-      connection.channel,
-      {
-        connectionPerPoll:
-          options.connectionPerPoll === true ||
-          connection.options?.connectionPerPoll === true,
-      },
-      log,
-    );
-    // Warn when --connection-per-poll is paired with a short poll interval. Built
-    // from the URL (endpoint-seeded), so `connection` has the effective mode
-    // and interval; a no-op off sftp (the mode is SFTP-only).
-    warnConnectionPerPollShortInterval(
-      connection.channel,
-      connection.options?.connectionPerPoll,
-      connection.options?.pollIntervalMs,
-      log,
-    );
+    // A kept take reports its flags against the connection its run uses
+    // ({@link keptRunFor}).
+    if (!takesKept) {
+      // Only on this online path -- the offline path reports --polling-frequency
+      // ignored (see below). connectionFromURL has already rejected a webrtc URL,
+      // so `connection` is a file-sync channel here and the channel gate always
+      // passes.
+      warnLowPollingFrequency(
+        connection.channel,
+        options.pollingFrequencyMs,
+        log,
+      );
+      // Warn when --connection-per-poll resolves to a channel that ignores it (a
+      // file:// URL is filedrop, which holds no session). connectionFromURL applies
+      // the override only on sftp, so on filedrop the raw flag is the only signal
+      // of the operator's intent; read it too, not just the merged value that a
+      // future persisted source would set. A no-op on sftp (the mode's own channel),
+      // where warnConnectionPerPollShortInterval covers the short-interval case
+      // instead -- the two are channel-exclusive and never double-warn.
+      warnUnsupportedFileSyncFlags(
+        connection.channel,
+        {
+          connectionPerPoll:
+            options.connectionPerPoll === true ||
+            connection.options?.connectionPerPoll === true,
+        },
+        log,
+      );
+      // Warn when --connection-per-poll is paired with a short poll interval. Built
+      // from the URL (endpoint-seeded), so `connection` has the effective mode
+      // and interval; a no-op off sftp (the mode is SFTP-only).
+      warnConnectionPerPollShortInterval(
+        connection.channel,
+        connection.options?.connectionPerPoll,
+        connection.options?.pollIntervalMs,
+        log,
+      );
+    }
     // Reconcile a pre-existing config against the invitation AND the connection
     // the exchange will actually use (the built `connection`, now possibly
     // endpoint-influenced) before the input is read and before any network
@@ -1392,6 +1376,9 @@ export async function validateAccept(params: {
     // handshake would have, and contacts nothing.
     if (stop !== undefined) {
       if (output !== undefined) log.info(OUTPUT_FOLDER_UNUSED);
+      reportKeptIdentity();
+      // A kept take writes no connection, so the flags reach nothing.
+      reportNoExchange(takesKept ? connectionFlagsSet(options) : []);
       return {
         mode: "offline",
         token,
@@ -1416,10 +1403,19 @@ export async function validateAccept(params: {
     // stored key rather than creating a new one. That run prepares again from
     // the configuration it loads; the preparation above only refuses an
     // input before the consent prompt.
-    if (keptTake !== undefined) {
-      const serverCredentials = keptRunServerCredentials(options);
-      const ignoredFlags = keptRunIgnoredFlagsLine(options, options.configFile);
-      if (ignoredFlags !== undefined) log.info(ignoredFlags);
+    if (keptTake !== undefined && keptConfig !== undefined) {
+      const keptRun = keptRunFor({
+        kept: keptConfig,
+        token,
+        options,
+        input,
+        output,
+        rows,
+        csvDelimiter,
+        exchangeOnly,
+        log,
+      });
+      checkExchangeOnly(keptRun.dataSpec.linkageTerms);
       return {
         mode: "offline",
         token,
@@ -1434,12 +1430,7 @@ export async function validateAccept(params: {
         ...keptAllowedRelays,
         ...keptPinReplacement,
         ...keptConfigurationTake,
-        keptRun: {
-          input,
-          rows,
-          ...(output !== undefined ? { output } : {}),
-          serverCredentials,
-        },
+        keptRun,
       };
     }
 
@@ -1450,6 +1441,10 @@ export async function validateAccept(params: {
     // before any key or payload moves (see
     // assertPresentedDeduplicateMatchesInvitation).
     prepared.expectedPartnerDeduplicate = accepted.expectedPartnerDeduplicate;
+    checkExchangeOnly(dataSpec.linkageTerms);
+    if (exchangeOnly.includeMatchingKey !== undefined)
+      prepared.includeMatchingKey = exchangeOnly.includeMatchingKey;
+    reportKeptIdentity();
     return {
       mode: "online",
       url,
@@ -1476,7 +1471,9 @@ export async function validateAccept(params: {
   // this party's folder paths; every other server-block override is reported
   // ignored rather than silently dropped. Ahead of the config reconciliation
   // and the input read below, either of which aborts, so the operator reads
-  // the diagnostic even when the acceptance then fails.
+  // the diagnostic even when the acceptance then fails, except over a kept
+  // webrtc configuration, whose run applies them as `alcove exchange` does
+  // and is known only below.
   // --server-provision takes effect on the acceptance that runs the exchange,
   // so it is reported below, once runsExchange is known.
   const { connection: endpointSeededConnection, seeded } =
@@ -1496,15 +1493,18 @@ export async function validateAccept(params: {
   const takesSignIn = placesOwnSettings && seededConnection.channel === "sftp";
   const takesFolders =
     placesOwnSettings && seededConnection.channel === "filedrop";
-  warnServerOverridesIgnoredOffline(
-    {
-      ...options,
-      serverProvision: undefined,
-      ...(takesSignIn ? SIGN_IN_FLAGS_UNSET : {}),
-      ...(takesFolders ? { outboundPath: undefined } : {}),
-    },
-    log,
-  );
+  const mayRunKept = keptConfig?.connection.channel === "webrtc";
+  const reportServerOverrides = (): void =>
+    warnServerOverridesIgnoredOffline(
+      {
+        ...options,
+        serverProvision: undefined,
+        ...(takesSignIn ? SIGN_IN_FLAGS_UNSET : {}),
+        ...(takesFolders ? { outboundPath: undefined } : {}),
+      },
+      log,
+    );
+  if (!mayRunKept) reportServerOverrides();
   if (folderPath !== undefined && !takesFolders)
     log.info(FOLDER_PATH_NO_EFFECT);
   const endpointConnection = takesSignIn
@@ -1590,14 +1590,23 @@ export async function validateAccept(params: {
   const keptRun: KeptRun | undefined =
     keptCanRunExchange &&
     stop === undefined &&
+    keptConfig !== undefined &&
     rows !== undefined &&
     resolved.input !== undefined
-      ? {
+      ? keptRunFor({
+          kept: keptConfig,
+          token,
+          options,
           input: resolved.input,
+          output: resolved.output,
           rows,
-          ...(resolved.output !== undefined ? { output: resolved.output } : {}),
-        }
+          csvDelimiter,
+          exchangeOnly,
+          log,
+        })
       : undefined;
+  if (keptRun !== undefined) checkExchangeOnly(keptRun.dataSpec.linkageTerms);
+  else if (mayRunKept) reportServerOverrides();
   const runsExchange =
     runnableConnection !== undefined || keptRun !== undefined;
   if (!runsExchange)
@@ -1611,18 +1620,19 @@ export async function validateAccept(params: {
   // --peer-timeout and --inactivity-timeout on the acceptance that runs the
   // exchange, applied above -- so this warning waits until runsExchange is
   // known. A separate diagnostic from the server block's because the two
-  // remedies differ.
-  warnOptionsOverridesIgnoredOffline(
-    {
-      ...options,
-      retainFiles: undefined,
-      ...(runsExchange
-        ? { peerTimeout: undefined, inactivityTimeout: undefined }
-        : {}),
-    },
-    log,
-  );
-  if (options.retainFiles === true)
+  // remedies differ. A kept run reported its own flags in keptRunFor.
+  if (keptRun === undefined)
+    warnOptionsOverridesIgnoredOffline(
+      {
+        ...options,
+        retainFiles: undefined,
+        ...(runsExchange
+          ? { peerTimeout: undefined, inactivityTimeout: undefined }
+          : {}),
+      },
+      log,
+    );
+  if (options.retainFiles === true && keptRun === undefined)
     log.info(
       offlineRetainFilesLine({
         keptConfigurationReused:
@@ -1690,6 +1700,9 @@ export async function validateAccept(params: {
     // the same single run: the cardinality side the invitation declared for
     // its own party.
     prepared.expectedPartnerDeduplicate = accepted.expectedPartnerDeduplicate;
+    checkExchangeOnly(dataSpec.linkageTerms);
+    if (exchangeOnly.includeMatchingKey !== undefined)
+      prepared.includeMatchingKey = exchangeOnly.includeMatchingKey;
     return {
       mode: "endpointRun",
       output: resolved.output,
@@ -1724,6 +1737,10 @@ export async function validateAccept(params: {
     reuseExistingConfig || ownFolders
       ? undefined
       : endpointDirectoriesOf(connection);
+  if (keptRun === undefined) {
+    reportKeptIdentity();
+    reportNoExchange([]);
+  }
   return {
     mode: "offline",
     token,
@@ -1815,33 +1832,36 @@ async function keptConfigurationTakeFor(params: {
  * `--identity "$ORG"` with `ORG` unset) names nothing and is silent on both
  * commands.
  *
- * `notify` is the consent surface's own sink, not the logger: the notice is
+ * The notice belongs on the consent surface's own sink, not the logger: it is
  * part of what the operator answers for, so it must reach the terminal the
  * y/N is asked on even where `--log-file` or a level above `warn` would
- * otherwise route it away (docs/CLI.md, under acceptance).
+ * otherwise route it away (docs/CLI.md, under acceptance). A run from the
+ * kept configuration applies the flag as `alcove exchange` does, and takes
+ * no notice.
  */
 function keptConfigurationIdentity(params: {
   configured: string | undefined;
   supplied: string | undefined;
   configPath: string;
-  notify: ConsentSurfaceSink;
-}): string {
-  const { configured, supplied, configPath, notify } = params;
+}): { identity: string; notice?: string } {
+  const { configured, supplied, configPath } = params;
   const identity = resolveKeptConfigurationIdentity(configured, configPath);
   const stated = supplied?.trim();
-  if (stated !== undefined && stated !== "" && stated !== identity)
-    notify(
+  if (stated === undefined || stated === "" || stated === identity)
+    return { identity };
+  return {
+    identity,
+    notice:
       `--identity "${redactAndSanitizeForDisplay(stated)}" has no effect on an ` +
-        "acceptance that keeps the existing configuration file; that file's " +
-        "linkage_terms.identity " +
-        `("${redactAndSanitizeForDisplay(identity)}") names you in the ` +
-        "terms this acceptance agrees to, and in every exchange the file " +
-        "governs. Edit linkage_terms.identity in " +
-        `${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(configPath),
-        )} to change it.`,
-    );
-  return identity;
+      "acceptance that keeps the existing configuration file; that file's " +
+      "linkage_terms.identity " +
+      `("${redactAndSanitizeForDisplay(identity)}") names you in the ` +
+      "terms this acceptance agrees to, and in every exchange the file " +
+      "governs. Edit linkage_terms.identity in " +
+      `${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(configPath),
+      )} to change it.`,
+  };
 }
 
 /**
@@ -2098,8 +2118,8 @@ function reconcileAcceptConfig(params: {
   // and the saved config is left unchanged by design -- this never clobbers the
   // user's stored connection block. Report the divergence so the user can
   // update the config themselves if they meant it to persist. A take runs
-  // from the configuration as `alcove exchange` does, so there the
-  // differences do not apply and only the sign-in flags do.
+  // from the configuration as `alcove exchange` does, so there the URL's
+  // differences do not apply and the connection flags apply to that run.
   if (conn.warnings.length > 0)
     log.info(
       `the connection details you specified differ from the saved ` +
@@ -2107,11 +2127,9 @@ function reconcileAcceptConfig(params: {
           operatorSuppliedText(configPath),
         )}; ` +
         (takenInvitation !== undefined
-          ? "the exchange runs on the saved connection instead, and the " +
-            "saved config is left unchanged; of these, only a " +
-            "--server-password, --server-private-key, or " +
-            "--server-private-key-passphrase applies to a run this " +
-            "acceptance starts:\n"
+          ? "the exchange runs on the saved connection instead, with your " +
+            "connection flags applied for this run, and the saved config " +
+            "is left unchanged:\n"
           : "they apply to this exchange only and the saved config is left " +
             "unchanged:\n") +
         conn.warnings.map((w) => `  - ${w}`).join("\n"),
@@ -2309,6 +2327,11 @@ export async function handler(argv: Arguments): Promise<void> {
         );
       }
       const csvDelimiter = csvDelimiterFlag(argv);
+      const exchangeOnly: ExchangeOnlyFlags = {
+        includeMatchingKey: argv["include-matching-key"] as boolean | undefined,
+        sweepExchangeFiles: argv["sweep-exchange-files"] === true,
+        forceRetainSweep: argv["force-retain-sweep"] === true,
+      };
       // All validation runs before the prompt: the user is never asked to confirm
       // an invitation, URL, or input file that has not validated, and the prompt
       // itself runs inside runOrExit so a stdin error exits cleanly rather than
@@ -2328,6 +2351,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ? { folderPath: singleValue(argv, "folder-path") as string }
           : {}),
         keepUrlFolder: argv["keep-url-folder"] === true,
+        exchangeOnly,
         log,
         // The identity question is asked exactly where the consent question is:
         // at a terminal, and only where --consent-to-terms has not declared the
@@ -2417,6 +2441,8 @@ export async function handler(argv: Arguments): Promise<void> {
             }
           : {}),
       });
+      if (keptRun !== undefined)
+        displayKeptRunNotices(keptRun, consentSurface, log);
       // With --consent-to-terms, skip the prompt and proceed on the recorded
       // advance consent. Log the bypass so an unattended run's own log shows the
       // human checkpoint was satisfied ahead of time, not silently absent.
@@ -2540,6 +2566,8 @@ export async function handler(argv: Arguments): Promise<void> {
           // The delimiter the acceptance settled on: the flag's, or a kept
           // configuration's where the command line named none.
           csvDelimiter: ready.dataSpec.csvDelimiter,
+          sweepExchangeFiles: exchangeOnly.sweepExchangeFiles,
+          forceRetainSweep: exchangeOnly.forceRetainSweep,
           verbosity: options.verbosity,
           loggerName: "accept",
           logFile: options.logFile,
@@ -2738,7 +2766,6 @@ export async function handler(argv: Arguments): Promise<void> {
           await runFromKeptConfiguration({
             options,
             run: keptRun,
-            csvDelimiter: ready.dataSpec.csvDelimiter,
             keyLocation: keptConfigurationTake.kept.store.location,
             log,
             writePlainLine,
@@ -2845,7 +2872,6 @@ export async function handler(argv: Arguments): Promise<void> {
         await runFromKeptConfiguration({
           options,
           run: keptRun,
-          csvDelimiter: ready.dataSpec.csvDelimiter,
           keyLocation: keyPath,
           log,
           writePlainLine,
@@ -2859,53 +2885,31 @@ export async function handler(argv: Arguments): Promise<void> {
 
 /**
  * Run the exchange from the kept configuration this acceptance has just
- * written into, as `alcove exchange` runs it: under the configuration's own
- * label, on its own connection, with only the flags a running acceptance
- * honors applied to it -- `--peer-timeout`, `--inactivity-timeout`,
- * `--server-provision`, and on the online form the sign-in flags. A failure
- * is reported with what the acceptance wrote and the command that runs the
- * exchange from it, then propagates with its own exit code.
+ * written into, as `alcove exchange` runs it on the same command line's
+ * flags. The flag reports and the notices the consent surface already showed
+ * are not repeated. A failure is reported with what the acceptance wrote and
+ * the command that runs the exchange from it, then propagates with its own
+ * exit code.
  */
 async function runFromKeptConfiguration(params: {
   options: CommonBootstrapOptions;
   run: KeptRun;
-  csvDelimiter: string | undefined;
   /** Where the key the run reads is stored, as the store names it. */
   keyLocation: string;
   log: ReturnType<typeof getLogger>;
   writePlainLine: (line: string) => void;
   eventStream: ReturnType<typeof openEventStream>;
 }): Promise<void> {
-  const { options, run, csvDelimiter, keyLocation, log } = params;
-  const args: ExchangeArgs = {
-    configFile: options.configFile,
-    keyFile: options.keyFile,
-    record: options.record,
-    eventStream: options.eventStream,
-    logLevel: options.logLevel,
-    verbosity: options.verbosity,
-    ...(options.logFile !== undefined && { logFile: options.logFile }),
-    ...(options.allowMemoryShortfall !== undefined && {
-      allowMemoryShortfall: options.allowMemoryShortfall,
-    }),
-    peerTimeout: options.peerTimeout,
-    inactivityTimeout: options.inactivityTimeout,
-    serverProvision: options.serverProvisionRead,
-    ...run.serverCredentials,
-    input: run.input,
-    ...(run.output !== undefined && { output: run.output }),
-    ...(csvDelimiter !== undefined && { csvDelimiter }),
-    sweepExchangeFiles: false,
-    forceRetainSweep: false,
-  };
+  const { options, run, keyLocation, log } = params;
   try {
-    await runExchangeFromConfiguration(args, {
+    await runExchangeFromConfiguration(run.args, {
       log,
       writePlainLine: params.writePlainLine,
       eventStream: params.eventStream,
       loggerName: "accept",
       inputRows: run.rows,
       csvDelimiterOverrideReported: true,
+      noticesShownBeforeRun: true,
     });
   } catch (err) {
     log.error(

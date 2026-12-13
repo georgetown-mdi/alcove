@@ -430,7 +430,8 @@ export type InputRows = Awaited<ReturnType<typeof loadInputRows>>;
 /**
  * `logFile` is the operator's `--log-file`, so the log keeps a copy of the
  * disclosure display printed on the prompt stream. `inputRows` is `input`
- * already read, which is then not read again.
+ * already read, which is then not read again. With `disclosureShown` the
+ * caller displayed the disclosure itself, so it is not displayed again.
  *
  * @internal exported for testing
  */
@@ -443,6 +444,7 @@ export async function prepareDataset(
   csvDelimiter?: string,
   allowMemoryShortfall = false,
   inputRows?: InputRows,
+  disclosureShown = false,
 ): Promise<PreparedExchange> {
   const log = getLogger("exchange");
 
@@ -490,16 +492,17 @@ export async function prepareDataset(
       exchangeDataSpec.metadata,
     );
 
-  displayExchangeDisclosure({
-    metadata: resolved.metadata,
-    inputColumns: columns,
-    linkageTerms: resolved.linkageTerms,
-    standardization: exchangeDataSpec.standardization,
-    connection,
-    logFile,
-    log,
-    unattended: !stdinAnswersPrompts(input),
-  });
+  if (!disclosureShown)
+    displayExchangeDisclosure({
+      metadata: resolved.metadata,
+      inputColumns: columns,
+      linkageTerms: resolved.linkageTerms,
+      standardization: exchangeDataSpec.standardization,
+      connection,
+      logFile,
+      log,
+      unattended: !stdinAnswersPrompts(input),
+    });
 
   const prepared = prepareForExchange(
     exchangeDataSpec,
@@ -707,6 +710,10 @@ export interface ConfiguredExchangeContext {
   /** The caller has already reported a `--csv-delimiter` that differs from
    * the configuration's `csv_delimiter`, so this run does not repeat it. */
   csvDelimiterOverrideReported?: boolean;
+  /** The caller has already reported the connection flags and shown the
+   * retain-mode, disclosure and write-without-renaming notices for the
+   * connection this run uses, so this run does not repeat them. */
+  noticesShownBeforeRun?: boolean;
 }
 
 /**
@@ -751,7 +758,9 @@ export async function runExchangeFromConfiguration(
     connection,
     authentication: loadedAuthentication,
     ...exchangeDataSpec
-  } = loadConfig(options, invitedKeyFile, keyStore);
+  } = loadConfig(options, invitedKeyFile, keyStore, {
+    flagsReported: context.noticesShownBeforeRun,
+  });
 
   // The registration signs with authentication.sharedSecret, the secret
   // loaded before the run: the rotation rewrites the key file, not this object.
@@ -857,7 +866,8 @@ export async function runExchangeFromConfiguration(
     { warnThresholdDays },
   );
 
-  announceRetainMode(connection, log);
+  if (context.noticesShownBeforeRun !== true)
+    announceRetainMode(connection, log);
 
   // termsIdentity is the identity this run PUTS IN THE AGREED TERMS, which is
   // what a partner verifies a signed receipt's certificate against. It comes
@@ -898,6 +908,7 @@ export async function runExchangeFromConfiguration(
     csvDelimiter,
     allowMemoryShortfall === true,
     context.inputRows,
+    context.noticesShownBeforeRun === true,
   );
   if (includeMatchingKey !== undefined)
     prepared.includeMatchingKey = includeMatchingKey;
@@ -1006,6 +1017,7 @@ export async function runExchangeFromConfiguration(
       fileSyncRuntime: {
         sweepExchangeFiles,
         forceRetainSweep,
+        writeWithoutRenamingNoticeShown: context.noticesShownBeforeRun,
         eventStream: openedEventStream,
         ...(relayRegistrar !== undefined && {
           onRemoteFollowUp: async () => {

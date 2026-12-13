@@ -2316,6 +2316,8 @@ async function acceptOverKeptConfig(params: {
   logLevel?: "silent" | "error" | "warn";
   logFile?: string;
   consentToTerms?: boolean;
+  /** Flags beyond the paths, identity and log file. */
+  options?: Partial<CommonBootstrapOptions>;
   /** Runs once the kept configuration is written, before the acceptance. */
   prepare?: (files: {
     dir: string;
@@ -2371,7 +2373,13 @@ async function acceptOverKeptConfig(params: {
               input,
             }
           : { mode: "offline", invitation: encoded, input },
-      options: testOptions({ configFile, keyFile, identity, logFile }),
+      options: testOptions({
+        configFile,
+        keyFile,
+        identity,
+        logFile,
+        ...params.options,
+      }),
       consentToTerms,
       log,
     });
@@ -7214,6 +7222,9 @@ describe("an online acceptance over a kept configuration naming a key_store", ()
       terms: sampleTerms("Acceptor Org"),
       identity: undefined,
       loggerName: "accept-kept-key-store-held",
+      // The run is checked as `alcove exchange` checks it, and this one has
+      // no terminal to confirm the server key at.
+      options: { serverHostKeyFingerprint: `SHA256:${"A".repeat(43)}` },
       mode: "online",
       prepare: keyInVault(vault),
     });

@@ -887,7 +887,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
     },
   );
 
-  test("an online kept run applies the sign-in flags to the configuration's connection, read from their files", async () => {
+  test("an online kept run applies the sign-in and connection flags to the configuration's connection, sign-in read from their files", async () => {
     const files = keptFiles();
     const passwordFile = path.join(dir, "server-password");
     fs.writeFileSync(passwordFile, "flag-password-value");
@@ -905,14 +905,12 @@ describe("alcove accept over a kept configuration and its key file", () => {
     );
     expect(seen.connection).toMatchObject({
       server: { ...KEPT_SERVER, password: "flag-password-value" },
+      options: { pollIntervalMs: 9000 },
     });
-    expect(stderr).toContain(
-      "--polling-frequency has no effect on this acceptance, which runs the " +
-        `exchange on the connection of the configuration at ${files.configFile}.`,
-    );
-    expect(fs.readFileSync(files.configFile, "utf8")).not.toContain(
-      "flag-password-value",
-    );
+    expect(stderr).not.toContain("has no effect on this acceptance");
+    const written = fs.readFileSync(files.configFile, "utf8");
+    expect(written).not.toContain("flag-password-value");
+    expect(written).not.toContain("9000");
   });
 
   describe("an online kept run against an SFTP server", () => {
