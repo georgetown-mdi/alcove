@@ -292,7 +292,8 @@ export function builder(cmd: Argv): Argv {
           "linkage key are written from the partner-supplied invitation; on an " +
           "invitation carrying a webrtc endpoint, given an INPUT_FILE, that same " +
           "checkpoint is the last one before this command connects to the " +
-          "coordination server the invitation names and runs the exchange " +
+          "coordination server the invitation names, or a kept " +
+          "configuration's own, and runs the exchange " +
           "(unless --no-run is given), so the flag also authorizes " +
           "connecting and transmitting unattended. Review the terms before " +
           "using it; it does not affect SSH host-key verification. It also " +
