@@ -26,6 +26,9 @@ to both unless it says otherwise.
   libraries it needs, baked into the image at `/ms-playwright`
   (`PLAYWRIGHT_BROWSERS_PATH`) from the playwright version `package-lock.json`
   pins. See [Playwright and the baked browser](#playwright-and-the-baked-browser).
+- **The PSI engine's build toolchain**: bazelisk (installed as `bazel`), a Java
+  runtime, and clang-format 20, at CI's versions, so `engine/` builds and tests
+  in the container. See [Building the engine](#building-the-engine).
 - An **egress firewall** (`init-firewall.sh`) and a loopback CONNECT proxy
   (`init-egress-proxy.sh`), both applied on start; every `ssh` connection goes
   through the proxy.
@@ -68,8 +71,10 @@ Four layers, so prompt-free operation inside is safe:
 
    The default profile's allowlist is `.devcontainer/egress-allowlist`: the
    GitHub names (`github.com`, `api.github.com`, `codeload.github.com`,
-   `*.githubusercontent.com`) and two Playwright hosts, `cdn.playwright.dev` and
-   `playwright.download.prss.microsoft.com`. The Playwright hosts are kept for
+   `*.githubusercontent.com`), two Playwright hosts, `cdn.playwright.dev` and
+   `playwright.download.prss.microsoft.com`, and the three hosts Bazel fetches
+   the engine's build from ([Building the engine](#building-the-engine)). The
+   Playwright hosts are kept for
    Playwright's own version and metadata requests
    (`npx playwright install --dry-run`, the CLI's update check). They are
    admitted by name rather than by address because both are Azure Front Door
@@ -85,10 +90,13 @@ Four layers, so prompt-free operation inside is safe:
    reject; `localhost` and the Docker host are exempt. That is why the
    default list names GitHub: a push to `git@github.com` keeps working. The
    start-up check fails if the lane refuses GitHub on port 22, and warns
-   without failing if GitHub's `sshd` does not answer. HTTPS clients take the
-   lane in this profile only when pointed at it, since it sets no proxy
-   variable. The [infrastructure profile](#infrastructure-profile) runs the
-   same lane with a much wider allowlist.
+   without failing if GitHub's `sshd` does not answer. Both profiles set the
+   proxy variables globally and exempt the hosts the IP allowlist admits
+   through `NO_PROXY`, so those go direct as before and only a destination
+   neither lane admitted before takes the proxy
+   ([The two lanes](#the-two-lanes-and-which-one-a-request-takes)). The
+   [infrastructure profile](#infrastructure-profile) runs the same lane with a
+   much wider allowlist.
 4. **Command deny-list and a protected-branch push hook** (`.claude/settings.json`,
    checked in): guardrails that hold even with prompts disabled. Through Claude's
    Read/Edit/Write tools the deny-list blocks reads and writes of SSH private keys
@@ -416,6 +424,80 @@ image prints that one line under a "REBUILD THE DEV CONTAINER" banner, and the
 browser suites report the stale image again when they run. Creation still
 completes, so the egress firewall and proxy still start.
 
+## Building the engine
+
+`engine/`, the PSI engine, builds and tests in the container: the C++ core
+tests, the clang-format lint, and the JavaScript package on both backends, with
+the commands `.github/workflows/psi_engine.yaml` runs
+([`CONTRIBUTING.md`](../CONTRIBUTING.md#building)). Two kinds of thing make that
+work, because apt runs over plain HTTP and neither egress lane admits port 80,
+so nothing can be installed in a started container.
+
+**In the image**, at CI's versions:
+
+- **bazelisk 1.28.1**, installed as `bazel` and as `bazelisk` in
+  `/usr/local/bin`, from the GitHub release, its sha256 pinned in the
+  Dockerfile. The release publishes no checksum file, so each digest was
+  computed from two independent downloads that agreed. It runs the Bazel release
+  `engine/.bazelversion` names. `engine/package.json` also installs its own
+  bazelisk, which the npm scripts call.
+- **A Java runtime** (`default-jre-headless`): the WebAssembly link runs the
+  closure compiler's Java build on linux-arm64.
+- **clang-format 20**, the major CI's lint runs. Debian bookworm carries only 14,
+  which formats differently, so it comes from the `llvm-toolchain-bookworm-20`
+  branch of `apt.llvm.org`, whose archive key the build checks against a pinned
+  fingerprint. The package version within the major is whatever the branch
+  serves. Run it as `clang-format-20`.
+
+**On the egress lane.** Bazel fetches module metadata, its own release, source
+archives and the emsdk toolchain. GitHub, the npm registry and `nodejs.org`
+answer on the IP allowlist, direct. Three hosts need the proxy lane, and are on
+`.devcontainer/egress-allowlist`:
+
+| Host | What Bazel fetches from it |
+| --- | --- |
+| `bcr.bazel.build` | The Bazel Central Registry's module metadata |
+| `releases.bazel.build` | The Bazel release bazelisk runs |
+| `webassembly.storage.googleapis.com` | The emsdk toolchain, one tarball |
+
+The emsdk toolchain's address is `storage.googleapis.com/webassembly/...`, and
+that host is not admitted: by name it would admit every Cloud Storage bucket.
+Cloud Storage answers the same object at the bucket's own name,
+`webassembly.storage.googleapis.com/...`, and a path naming another bucket under
+that name is a 404, so admitting the bucket-scoped name admits the one bucket.
+The image installs a Bazel downloader config
+(`.devcontainer/bazel-downloader.cfg`, at `/etc/alcove-bazel-downloader.cfg`)
+that rewrites `storage.googleapis.com/webassembly/(.*)` to
+`webassembly.storage.googleapis.com/$1`, and names it in a system rc
+(`.devcontainer/bazel.bazelrc`, at `/etc/bazel.bazelrc`). Bazel reads that rc
+ahead of `engine/.bazelrc`, which CI also reads, so the rewrite applies in the
+container alone and the engine's files are as CI has them. The rewrite touches
+no other host.
+
+**How Bazel and bazelisk reach the lane.** Both profiles set `HTTPS_PROXY` and
+its siblings in `containerEnv`, with `NO_PROXY` naming every host the IP
+allowlist admits ([The two lanes](#the-two-lanes-and-which-one-a-request-takes)).
+The variables are the choice because they reach every client in one place: the
+bazelisk the npm scripts spawn from `node_modules/.bin` (a wrapper on `PATH`
+would not stand ahead of it), the Bazel it starts, and `git` and `npm`, which
+keep going direct to the hosts on `NO_PROXY`. Bazel's own settings would reach
+only Bazel.
+
+Frictions:
+
+- **The first build is long and large.** On linux-arm64 in a container capped at
+  four CPUs and 10 GB, with `--jobs=4`, the cold C++ tests took about 5 minutes,
+  the WebAssembly build 10, and the native addon 5. An earlier measurement of the
+  same build put peak memory at 3.6 to 5.2 GB.
+- **Bazel's caches live in the container's own layer** (`~/.cache`), so a
+  rebuilt container fetches and compiles again.
+- **`engine/node_modules` is in the bind-mounted workspace**, so an `npm ci`
+  there writes Linux-built modules into the host's tree. Only the repository
+  root's `node_modules` has a volume.
+- **A WebAssembly or native build that fetches a new host fails** at the lane's
+  403 until the host is on the allowlist and the image is rebuilt, the same as
+  any other host.
+
 ## Infrastructure profile
 
 A second configuration, `.devcontainer/infra/devcontainer.json`, for the work
@@ -440,7 +522,7 @@ the same mounts plus one, and it adds:
 - **The Docker CLIENT only** (`docker-ce-cli`, from Docker's signed apt
   repository), for `docker -H ssh://user@host` against a remote daemon.
 - **A much wider allowlist on the proxy lane** the default profile already
-  runs, plus the proxy variables that route every new destination through it.
+  runs.
 
 ### Choosing it
 
@@ -472,11 +554,15 @@ still. The `iptables` rule joining the two is described in layer 3 of the
 
 ### The two lanes, and which one a request takes
 
-`NO_PROXY` names loopback and the hosts the IP allowlist already admits
-(`github.com` and its subdomains, `*.githubusercontent.com`,
+Both profiles set `HTTP_PROXY` and `HTTPS_PROXY` (and the lowercase pair) to the
+lane, and `NO_PROXY` names loopback and the hosts the IP allowlist already
+admits (`github.com` and its subdomains, `*.githubusercontent.com`,
 `registry.npmjs.org`, `nodejs.org`, `api.anthropic.com`, `claude.ai`,
-`console.anthropic.com`). Those go direct, byte-identically to the default
-profile; only a NEW destination takes the proxy. Each host is listed in both the
+`console.anthropic.com`). Those go direct; only a NEW destination takes the
+proxy. The default profile also lists `.visualstudio.com` and
+`.blob.core.windows.net`, the editor's hosts and the Actions log storage the
+firewall admits by address, so a session reading a failed job's log keeps going
+direct. Each host is listed in both the
 bare (`github.com`) and the dotted (`.github.com`) form, because the clients in
 the image resolve `NO_PROXY` in three separate implementations -- libcurl (curl,
 and git over HTTPS), Go (gh), and Python (the aws CLI) -- and carrying both

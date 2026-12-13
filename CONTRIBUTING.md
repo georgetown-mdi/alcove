@@ -80,7 +80,7 @@ VITE_SIGNALING_SERVER_URL=wss://signaling.example.org/api/ npm run build -w apps
 npm run site:build               # -> site/.vitepress/dist/, the project site built from site/ and docs/ (infra/hosted/README.md)
 ```
 
-The PSI engine in `engine/` needs bazelisk, which runs the Bazel release `engine/.bazelversion` names, and a C++ compiler; CI builds and tests it in `.github/workflows/psi_engine.yaml`. From `engine/`:
+The PSI engine in `engine/` needs bazelisk, which runs the Bazel release `engine/.bazelversion` names, and a C++ compiler; CI builds and tests it in `.github/workflows/psi_engine.yaml`. The development container builds and tests it as well: its image carries bazelisk, a Java runtime and clang-format 20, and its proxy lane admits the hosts Bazel fetches from ([`.devcontainer/README.md`](.devcontainer/README.md#building-the-engine)). From `engine/`:
 
 ```sh
 bazel test //private_set_intersection/cpp/...   # the C++ core
