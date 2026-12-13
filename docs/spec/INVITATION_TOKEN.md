@@ -41,7 +41,7 @@ The token sits in the URL fragment, so a browser does not send it to the server.
 ### Reading an invitation from text
 
 A pasted or saved invitation may arrive wrapped by an email or chat client, or inside a message.
-Every reader of one -- the web paste field, and the CLI's invitation argument or `@`-file (`apps/cli/src/invitationText.ts`), which the console's [invitation file route](SERVER_JOB_API.md#reading-an-invitation-file) runs -- reads it with `readInvitationText` (`packages/core/src/config/invitation.ts`), which decodes nothing:
+Every reader of one -- the web paste field, the CLI's invitation argument or `@`-file (`apps/cli/src/invitationText.ts`), which the console's [invitation file route](SERVER_JOB_API.md#reading-an-invitation-file) runs, and the console's held invitation, read once to key its pair -- reads it with `readInvitationText` (`packages/core/src/config/invitation.ts`), which decodes nothing:
 
 1. **Bound** (`tooLong`): a text longer than `MAX_RAW_INVITATION_LENGTH` (**131,072** characters, twice the encoded bound) is refused without being scanned.
 2. **Links**: an accept link is found by its `/accept#` anywhere in the text, with any whitespace between the marker's characters ignored.
