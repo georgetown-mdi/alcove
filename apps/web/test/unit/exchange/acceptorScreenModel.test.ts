@@ -85,13 +85,12 @@ const linkageTerms: LinkageTerms = {
   payload: { send: [{ name: "program_code" }], receive: [] },
 };
 
-/** A decoded invitation over those terms. No secret-shaped value: the reducer
- * holds the decode's result without reading into it. */
+/** An invitation over those terms. The reducer holds it without reading
+ * into it. */
 const invitation: AcceptableInvitation = {
-  token: {
-    version: "1",
+  source: "reviewed",
+  terms: {
     linkageTerms,
-    sharedSecret: "not-a-real-secret",
     expires: "2026-07-08T19:32:00.000Z",
     connectionEndpoint: {
       channel: "webrtc",
@@ -227,8 +226,8 @@ describe("what the acceptor discloses", () => {
         type: "invitation-decoded",
         invitation: {
           ...invitation,
-          token: {
-            ...invitation.token,
+          terms: {
+            ...invitation.terms,
             linkageTerms: { ...linkageTerms, algorithm },
           },
         },

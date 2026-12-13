@@ -72,7 +72,7 @@ import type {
   GenerateOutput,
 } from "@psi/exchangeLifecycle";
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
-import type { CSVRow, SigningKeyHandle } from "@alcove/core";
+import type { CSVRow, InvitationToken, SigningKeyHandle } from "@alcove/core";
 import type {
   JobInputSource,
   JobRunStatus,
@@ -466,7 +466,7 @@ export function useAcceptorExchange({
       current;
     const { options, runDiagnostics, receipts, deduplicate } = current;
     const { csvDelimiter } = current;
-    const { token, endpoint } = invitation;
+    const { terms, endpoint } = invitation;
     // The console transport this endpoint runs over, threaded to failureFor so a
     // console mounted-file create rejection (a workFile 400) names the file cause
     // and routes recovery to the file step. On a console build this is `filedrop`,
@@ -515,7 +515,7 @@ export function useAcceptorExchange({
       // identity), with the confirm-columns edits threaded in locally -- the
       // same spec assembly the browser accept path performs.
       const prepared = prepareAcceptorExchange({
-        linkageTerms: token.linkageTerms,
+        linkageTerms: terms.linkageTerms,
         acceptorName,
         edits,
         rawRows,
@@ -541,47 +541,49 @@ export function useAcceptorExchange({
     // Dial the inviter's derived id. dialAsAcceptor and the open after it
     // each tear down their own failure, so acquisition stays atomic without a
     // redundant destroy here.
-    const acquire: Acquire = async (context) => {
-      const { signal, onCloseOutcome, onStage, onRunNotice } = context;
-      if (endpoint.channel !== "webrtc")
-        throw new InternalConsistencyError(
-          "a WebRTC accept reached the browser with another endpoint",
-        );
-      const { psi, prepared } = await prepareRun(context);
-      onStage(WAITING_STAGE_ID);
-      const relayPlan = await relayPlanForRun(
-        token.sharedSecret,
-        endpoint.relay,
-        current.allowedRelays,
-        {
-          signal,
-          onRunNotice,
-          readOwn: () => ownRelayRead(current.ownRelay),
-          switchedOn: () => current.defaultRelayOn,
-        },
-      );
-      const connection = await openRunConnectionWithRelayFallback({
-        role: "acceptor",
-        sharedSecret: token.sharedSecret,
-        relays: relayPlan.websocketRelays,
-        signal,
-        onCloseOutcome,
-        onRunNotice,
-        openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
-          const [peer, conn] = await dialAsAcceptor(
-            token.sharedSecret,
-            endpoint,
-            { signal: webRtcSignal, ...relayPlan, onPathFailed },
+    const acquireWith =
+      (token: InvitationToken): Acquire =>
+      async (context) => {
+        const { signal, onCloseOutcome, onStage, onRunNotice } = context;
+        if (endpoint.channel !== "webrtc")
+          throw new InternalConsistencyError(
+            "a WebRTC accept reached the browser with another endpoint",
           );
-          return openOneShotPeerConnection(peer, conn, {
-            signal: webRtcSignal,
-            onCloseOutcome,
-            onPathFailed,
-          });
-        },
-      });
-      return { ...connection, psi, prepared };
-    };
+        const { psi, prepared } = await prepareRun(context);
+        onStage(WAITING_STAGE_ID);
+        const relayPlan = await relayPlanForRun(
+          token.sharedSecret,
+          endpoint.relay,
+          current.allowedRelays,
+          {
+            signal,
+            onRunNotice,
+            readOwn: () => ownRelayRead(current.ownRelay),
+            switchedOn: () => current.defaultRelayOn,
+          },
+        );
+        const connection = await openRunConnectionWithRelayFallback({
+          role: "acceptor",
+          sharedSecret: token.sharedSecret,
+          relays: relayPlan.websocketRelays,
+          signal,
+          onCloseOutcome,
+          onRunNotice,
+          openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
+            const [peer, conn] = await dialAsAcceptor(
+              token.sharedSecret,
+              endpoint,
+              { signal: webRtcSignal, ...relayPlan, onPathFailed },
+            );
+            return openOneShotPeerConnection(peer, conn, {
+              signal: webRtcSignal,
+              onCloseOutcome,
+              onPathFailed,
+            });
+          },
+        });
+        return { ...connection, psi, prepared };
+      };
 
     // A hosted SFTP accept meets the inviter in the shared directory, which
     // assigns the handshake role.
@@ -594,7 +596,7 @@ export function useAcceptorExchange({
       context.onStage(WAITING_STAGE_ID);
       const opened = await openHostedSftpRun(
         hostedSftp,
-        { basis: invitation, expires: token.expires },
+        { basis: invitation, expires: terms.expires },
         context.signal,
       );
       return { ...opened, psi, prepared };
@@ -602,10 +604,18 @@ export function useAcceptorExchange({
 
     const signing = {
       ...(current.signer !== undefined && { signer: current.signer }),
-      ...acceptedInvitationPin(token),
+      ...acceptedInvitationPin(terms),
     };
-    const browserDriver = (): ExchangeDriver<RunOutputs> =>
-      endpoint.channel === "sftp"
+    // A run in this browser needs the invitation's secret, which only an
+    // invitation this browser decoded holds; the console reviews its
+    // invitations and runs every one as a server job.
+    const browserDriver = (): ExchangeDriver<RunOutputs> => {
+      if (invitation.source !== "decoded")
+        throw new InternalConsistencyError(
+          "an invitation the console reviewed reached a run in this browser",
+        );
+      const { token } = invitation;
+      return endpoint.channel === "sftp"
         ? createBrowserExchangeDriver<RunOutputs>({
             acquire: sftpAcquire,
             sharedSecret: token.sharedSecret,
@@ -614,13 +624,14 @@ export function useAcceptorExchange({
             generateOutput,
           })
         : createBrowserExchangeDriver<RunOutputs>({
-            acquire,
+            acquire: acquireWith(token),
             exchangeRole: handshakeRoleForRendezvousRole("acceptor"),
             sharedSecret: token.sharedSecret,
             expires: token.expires,
             ...signing,
             generateOutput,
           });
+    };
 
     // The intent arm the console runs this accept over: an SFTP endpoint takes
     // the sftp arm (the console connects to the operator-authored server), a
@@ -839,7 +850,7 @@ export function useAcceptorExchange({
   // re-dialing a lapsed credential cannot succeed (no peer can pass it).
   function tryAgain() {
     if (launch === undefined || failure?.retry !== "offered") return;
-    if (!acceptorRetryAllowed(launch.invitation.token.expires, new Date()))
+    if (!acceptorRetryAllowed(launch.invitation.terms.expires, new Date()))
       return;
     const retryLaunch = launch;
     abortRef.current?.abort();

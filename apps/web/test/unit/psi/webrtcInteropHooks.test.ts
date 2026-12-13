@@ -239,7 +239,9 @@ const MINTED = {
  * with. */
 const LAUNCH = {
   invitation: {
+    source: "decoded",
     token: vectors.invitation.token,
+    terms: vectors.invitation.token,
     endpoint: vectors.signaling.endpoint,
   },
   acceptorName: "Interop Fixture Acceptor",

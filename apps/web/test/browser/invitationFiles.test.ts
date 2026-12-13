@@ -25,6 +25,12 @@ import { ReinvitePanel } from "@recurring/ManagedRunRecovery";
 import { deepLinkFor } from "@psi/invitation";
 import { initialRun } from "@exchange/exchangeRun";
 
+import {
+  INVITATION_PASTE_URL,
+  REVIEWED_INVITATION,
+  invitationPasteAnswer,
+} from "../utils/reviewedInvitationFixture";
+
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 
@@ -149,6 +155,9 @@ function stubConsoleFolder(files: Record<string, unknown>): {
         const name = (body as { file: string }).file;
         return Promise.resolve(jsonResponse(files[name]));
       }
+      // The accept page's review of its invitation.
+      if (url === INVITATION_PASTE_URL)
+        return invitationPasteAnswer(init?.body);
       return Promise.resolve(new Response(null, { status: 404 }));
     },
   );
@@ -187,7 +196,12 @@ describe("the console start page's invitation file", () => {
     const token = await mintInvitation();
     const { listings, reads } = stubConsoleFolder({
       "clients.csv": { status: "not-invitation" },
-      [INVITATION_FILE_NAME]: { status: "read", token, demoSiteLink: false },
+      [INVITATION_FILE_NAME]: {
+        status: "read",
+        token,
+        demoSiteLink: false,
+        review: REVIEWED_INVITATION,
+      },
     });
     app.render(createElement(Lobby));
 
@@ -246,6 +260,7 @@ describe("the console start page's invitation file", () => {
         status: "read",
         token: await mintInvitation(),
         demoSiteLink: true,
+        review: REVIEWED_INVITATION,
       },
     });
     app.render(createElement(Lobby));
@@ -286,7 +301,12 @@ describe("the console start page's pasted invitation", () => {
 
     answer(
       new Response(
-        JSON.stringify({ status: "read", token, demoSiteLink: false }),
+        JSON.stringify({
+          status: "read",
+          token,
+          demoSiteLink: false,
+          review: REVIEWED_INVITATION,
+        }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
     );

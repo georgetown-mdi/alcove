@@ -31,6 +31,8 @@ import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
 import { deepLinkFor } from "@psi/invitation";
 import { triggerBlobDownload } from "@components/blobDownload";
 
+import { REVIEWED_TERMS } from "../../utils/reviewedInvitationFixture";
+
 import type { InvitationReview } from "@exchange/invitationFile";
 
 vi.mock("@components/blobDownload", () => ({
@@ -203,20 +205,25 @@ describe("taking an invitation from a file", () => {
     for (const refuseDemoSiteLinks of [true, false]) {
       expect(
         invitationFileReview(
-          { kind: "token", token, demoSiteLink: true },
+          { kind: "token", token, demoSiteLink: true, review: REVIEWED_TERMS },
           refuseDemoSiteLinks,
         ),
       ).toEqual(invitationReview(demoLink, refuseDemoSiteLinks));
       expect(
         invitationFileReview(
-          { kind: "token", token, demoSiteLink: false },
+          { kind: "token", token, demoSiteLink: false, review: REVIEWED_TERMS },
           refuseDemoSiteLinks,
         ),
       ).toEqual(invitationReview(token, refuseDemoSiteLinks));
     }
     expect(
       invitationFileReview(
-        { kind: "token", token: "", demoSiteLink: false },
+        {
+          kind: "token",
+          token: "",
+          demoSiteLink: false,
+          review: REVIEWED_TERMS,
+        },
         false,
       ),
     ).toEqual({ kind: "refused", message: INVITATION_FILE_EMPTY });
@@ -280,7 +287,12 @@ describe("taking an invitation from a file", () => {
 
 describe("a paste the console's CLI reviewed", () => {
   test("its token is reviewed, and a demo-site link refused where the build refuses one", () => {
-    const read = { kind: "token", token: "abc", demoSiteLink: true } as const;
+    const read = {
+      kind: "token",
+      token: "abc",
+      demoSiteLink: true,
+      review: REVIEWED_TERMS,
+    } as const;
     expect(invitationPasteReview(read, false)).toEqual({
       kind: "review",
       token: "abc",

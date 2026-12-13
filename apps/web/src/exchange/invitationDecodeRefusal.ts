@@ -31,6 +31,9 @@ import type { Displayable } from "@alcove/core";
  * - `refused` -- a readable invitation this page will not run (expired, an
  *   endpoint it cannot drive, terms it refuses), whose message already states
  *   what to do.
+ * - `console` -- on the console, an invitation its CLI's review refused or
+ *   found no invitation in, or a review that did not complete, whose message
+ *   (consoleAcceptReview.ts) states the CLI's reason or what to do.
  *
  * `detail` is the decoder's own description, shown behind a disclosure.
  */
@@ -39,7 +42,8 @@ export type InvitationDecodeRefusal =
   | { kind: "damaged"; detail: Displayable }
   | { kind: "newer"; detail: Displayable }
   | { kind: "unreadable"; detail: Displayable }
-  | { kind: "refused"; message: Displayable };
+  | { kind: "refused"; message: Displayable }
+  | { kind: "console"; message: string };
 
 /** The body of the `newer` refusal: what happened, then the browser's remedy.
  * A browser updates by reloading, and where the hosted build is itself older

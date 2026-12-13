@@ -22,6 +22,11 @@ import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm"
 import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@console/exchangeFilesModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
+import {
+  INVITATION_PASTE_URL,
+  invitationPasteAnswer,
+} from "../utils/reviewedInvitationFixture";
+
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
@@ -176,6 +181,9 @@ function stubSftpAccept(
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = String(input);
       if (!url.startsWith("/api/jobs")) return realFetch(input, init);
+      // The accept page's review of its invitation, answered uncaptured.
+      if (url === INVITATION_PASTE_URL)
+        return invitationPasteAnswer(init?.body);
       const method = init?.method ?? "GET";
       captured.push({
         url,

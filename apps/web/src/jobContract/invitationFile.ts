@@ -9,7 +9,10 @@ import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core";
 
 import { isAdmissibleInputName } from "./workInputName";
 
-import type { InvitationRefusalReason } from "@alcove/cli-contract";
+import type {
+  InvitationRefusalReason,
+  ReviewedInvitation,
+} from "@alcove/cli-contract";
 
 import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
 
@@ -17,11 +20,17 @@ import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
  * invitation under before it strips the whitespace a hard wrap leaves. */
 export const MAX_INVITATION_FILE_BYTES = MAX_RAW_INVITATION_LENGTH;
 
+/** The cap on the review line a review child prints, an arbitrary working
+ * bound: the line copies parts of an invitation of at most
+ * `MAX_RAW_INVITATION_LENGTH` characters, each escaped to a few characters. */
+export const MAX_INVITATION_REVIEW_LINE_BYTES = 16 * MAX_RAW_INVITATION_LENGTH;
+
 /** The cap on either route's answer: a token as long as the file at six
- * JSON bytes a byte, and the object around it. A refusal's `cliMessage` is
- * the CLI's bounded stderr tail, far shorter. */
+ * JSON bytes a byte, the review copied from a line under
+ * {@link MAX_INVITATION_REVIEW_LINE_BYTES}, and the object around them. A
+ * refusal's `cliMessage` is the CLI's bounded stderr tail, far shorter. */
 export const MAX_INVITATION_FILE_RESPONSE_BYTES =
-  6 * MAX_INVITATION_FILE_BYTES + 1024;
+  6 * MAX_INVITATION_FILE_BYTES + MAX_INVITATION_REVIEW_LINE_BYTES + 1024;
 
 /** The body of `POST /api/jobs/invitation/file`: the name of a file at the
  * top of the working folder. */
@@ -91,13 +100,19 @@ export type InvitationFileStatus =
 
 /**
  * What `alcove accept --review-only` found in a text, as either route
- * answers it: `read`, with the `token` the CLI checked and whether the text
- * is a demo-site invitation link, never a link or any other text; an
- * {@link InvitationTextStatus}; or `refused`, for an invitation the CLI read
- * and refused, with the CLI's `reason` and its message (`cliMessage`).
+ * answers it: `read`, with the `token` the CLI checked, whether the text is
+ * a demo-site invitation link, and the invitation its review line states as
+ * `review`, never a link or any other text; an {@link InvitationTextStatus};
+ * or `refused`, for an invitation the CLI read and refused, with the CLI's
+ * `reason` and its message (`cliMessage`).
  */
 export type JobInvitationReviewResponse =
-  | { status: "read"; token: string; demoSiteLink: boolean }
+  | {
+      status: "read";
+      token: string;
+      demoSiteLink: boolean;
+      review: ReviewedInvitation;
+    }
   | { status: InvitationTextStatus }
   | {
       status: "refused";

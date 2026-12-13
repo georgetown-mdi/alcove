@@ -9,6 +9,11 @@ import {
   reviewConsoleInvitationPaste,
 } from "@psi/jobClient/invitationFileClient";
 
+import {
+  REVIEWED_INVITATION,
+  REVIEWED_TERMS,
+} from "../../utils/reviewedInvitationFixture";
+
 // The console's answer is re-validated on the way in, and anything malformed
 // is the client's `error`, never a throw or text the start page would take.
 
@@ -37,9 +42,34 @@ describe("readConsoleInvitationFile", () => {
 
   test.each<[string, typeof fetch, unknown]>([
     [
-      "a read file, its token and demo-site check as answered",
+      "a read file, its token, demo-site check and review as answered",
+      answering({
+        status: "read",
+        token: "abc",
+        demoSiteLink: true,
+        review: REVIEWED_INVITATION,
+      }),
+      {
+        kind: "token",
+        token: "abc",
+        demoSiteLink: true,
+        review: REVIEWED_TERMS,
+      },
+    ],
+    [
+      "a read with no review",
       answering({ status: "read", token: "abc", demoSiteLink: true }),
-      { kind: "token", token: "abc", demoSiteLink: true },
+      { kind: "error" },
+    ],
+    [
+      "a read whose review the page cannot read",
+      answering({
+        status: "read",
+        token: "abc",
+        demoSiteLink: true,
+        review: { ...REVIEWED_INVITATION, expires: 1 },
+      }),
+      { kind: "error" },
     ],
     [
       "a read with contents in place of a token",
@@ -150,6 +180,7 @@ describe("reviewConsoleInvitationPaste", () => {
               status: "read",
               token: "abc",
               demoSiteLink: false,
+              review: REVIEWED_INVITATION,
             }),
           ),
         );
@@ -160,7 +191,12 @@ describe("reviewConsoleInvitationPaste", () => {
     expect(JSON.parse(String(seen?.init?.body))).toEqual({
       invitation: "\n  abc \n",
     });
-    expect(read).toEqual({ kind: "token", token: "abc", demoSiteLink: false });
+    expect(read).toEqual({
+      kind: "token",
+      token: "abc",
+      demoSiteLink: false,
+      review: REVIEWED_TERMS,
+    });
   });
 
   test("a 413 is too long, and any other refusal of the request is an error", async () => {

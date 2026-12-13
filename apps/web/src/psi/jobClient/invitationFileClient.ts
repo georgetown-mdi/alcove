@@ -2,6 +2,8 @@ import { INVITATION_REFUSAL_REASONS } from "@alcove/cli-contract";
 
 import { MAX_INVITATION_FILE_RESPONSE_BYTES } from "@jobContract/invitationFile";
 
+import { reviewedInvitationTerms } from "../reviewedInvitation";
+
 import { isRecord, readJsonOrNull } from "./jobApiBody";
 
 import type {
@@ -11,10 +13,13 @@ import type {
 } from "@jobContract/invitationFile";
 import type { InvitationRefusalReason } from "@alcove/cli-contract";
 
+import type { AcceptedInvitationTerms } from "../acceptInvitation";
+
 /**
  * What reading an invitation file found: its `contents` where the browser
- * read the file, the `token` and whether the file is a demo-site invitation
- * link where the console's CLI reviewed it, or why there is neither. An
+ * read the file; where the console's CLI reviewed it, the `token`, whether
+ * the file is a demo-site invitation link, and the terms the CLI's `review`
+ * states; or why there is neither. An
  * {@link InvitationFileStatus} is the console's answer about a file in its
  * working folder; `refused` is an invitation the CLI read and refused, with
  * its `reason` and message; `error` is a request that did not complete or an
@@ -23,7 +28,12 @@ import type { InvitationRefusalReason } from "@alcove/cli-contract";
  */
 export type InvitationFileRead =
   | { kind: "text"; contents: string }
-  | { kind: "token"; token: string; demoSiteLink: boolean }
+  | {
+      kind: "token";
+      token: string;
+      demoSiteLink: boolean;
+      review: AcceptedInvitationTerms;
+    }
   | { kind: InvitationFileStatus }
   | {
       kind: "refused";
@@ -79,12 +89,17 @@ async function postInvitationReview(
     answer.status === "read" &&
     typeof answer.token === "string" &&
     typeof answer.demoSiteLink === "boolean"
-  )
-    return {
-      kind: "token",
-      token: answer.token,
-      demoSiteLink: answer.demoSiteLink,
-    };
+  ) {
+    const review = reviewedInvitationTerms(answer.review);
+    return review === undefined
+      ? { kind: "error" }
+      : {
+          kind: "token",
+          token: answer.token,
+          demoSiteLink: answer.demoSiteLink,
+          review,
+        };
+  }
   if (
     answer.status === "refused" &&
     REFUSAL_REASONS.includes(answer.reason) &&

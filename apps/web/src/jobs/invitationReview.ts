@@ -16,21 +16,21 @@ import {
   INVITATION_REFUSAL_REASONS,
   INVITATION_REVIEW_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
-import {
-  MAX_RAW_INVITATION_LENGTH,
-  parseBoundedJson,
-  readInvitationText,
-} from "@alcove/core";
+import { parseBoundedJson, readInvitationText } from "@alcove/core";
 
+import { MAX_INVITATION_REVIEW_LINE_BYTES } from "@jobContract/invitationFile";
 import { isDemoSiteLinkOrigin } from "@psi/demoSiteLink";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type {
+  InvitationRefusalReason,
+  ReviewedInvitation,
+} from "@alcove/cli-contract";
+import type {
   InvitationTextStatus,
   JobInvitationReviewResponse,
 } from "@jobContract/invitationFile";
-import type { InvitationRefusalReason } from "@alcove/cli-contract";
 import type { PartnerOriginText } from "@alcove/core";
 
 import type { CapturedChildStop } from "./capturedCliChild";
@@ -44,24 +44,20 @@ const REVIEW_SIGKILL_GRACE_MS = 5_000;
 /** The stderr kept for a refusal, whose reason the CLI writes last. */
 const REVIEW_STDERR_TAIL_CAP = 8192;
 
-/** The cap on the child's stdout, an arbitrary working bound: the line
- * copies parts of an invitation of at most this many characters, each
- * escaped to a few characters. A longer output is `failed`. */
-const REVIEW_STDOUT_CAP = 16 * MAX_RAW_INVITATION_LENGTH;
-
 /** The name of the file the text is written to, in a directory of its own. */
 const REVIEWED_FILE_NAME = "invitation";
 
 /**
- * How the child ended: `review` when it exited 0 having printed a review;
- * `refused` when it exited non-zero having printed a refusal, with its
- * `reason` and what it last wrote on stderr; `timeout` when the watchdog
- * killed it; `failed` when the text could not be written for it, it could
- * not be spawned, a signal ended it, or it printed no line this reader takes
- * or one its exit code contradicts.
+ * How the child ended: `review` when it exited 0 having printed a review,
+ * with the reviewed `invitation` its line states; `refused` when it exited
+ * non-zero having printed a refusal, with its `reason` and what it last
+ * wrote on stderr; `timeout` when the watchdog killed it; `failed` when the
+ * text could not be written for it, it could not be spawned, a signal ended
+ * it, or it printed no line this reader takes or one its exit code
+ * contradicts.
  */
 export type InvitationReviewChildResult =
-  | { kind: "review" }
+  | { kind: "review"; invitation: ReviewedInvitation }
   | {
       kind: "refused";
       reason: InvitationRefusalReason;
@@ -92,14 +88,16 @@ function invitationReviewArgv(args: {
 const REFUSAL_REASONS: ReadonlyArray<unknown> = INVITATION_REFUSAL_REASONS;
 
 /**
- * The status and refusal reason of the line a review child printed, or
- * undefined unless stdout is one line holding an invitation review line of
- * the version this reader takes. The reviewed invitation itself is not read.
+ * The status, and the reviewed invitation or the refusal reason, of the line
+ * a review child printed, or undefined unless stdout is one line holding an
+ * invitation review line of the version this reader takes. The reviewed
+ * invitation is checked to be an object and passed on as the CLI printed it;
+ * the accept page reads its members.
  */
 function reviewLineOf(
   stdout: string,
 ):
-  | { status: "review" }
+  | { status: "review"; invitation: ReviewedInvitation }
   | { status: "refused"; reason: InvitationRefusalReason }
   | undefined {
   const line = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
@@ -121,7 +119,7 @@ function reviewLineOf(
     return typeof invitation === "object" &&
       invitation !== null &&
       !Array.isArray(invitation)
-      ? { status }
+      ? { status, invitation: invitation as ReviewedInvitation }
       : undefined;
   if (status === "refused" && REFUSAL_REASONS.includes(reason))
     return { status, reason: reason as InvitationRefusalReason };
@@ -162,7 +160,7 @@ export async function runInvitationReview(args: {
       }),
       cwd: reviewDir,
       ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
-      stdoutCap: REVIEW_STDOUT_CAP,
+      stdoutCap: MAX_INVITATION_REVIEW_LINE_BYTES,
       sigtermMs: REVIEW_SIGTERM_MS,
       sigkillGraceMs: REVIEW_SIGKILL_GRACE_MS,
       stderrTailCap: REVIEW_STDERR_TAIL_CAP,
@@ -177,7 +175,7 @@ export async function runInvitationReview(args: {
       return { kind: "failed" };
     const line = reviewLineOf(outcome.stdout);
     if (line?.status === "review" && outcome.code === 0)
-      return { kind: "review" };
+      return { kind: "review", invitation: line.invitation };
     if (line?.status === "refused" && outcome.code !== 0)
       return {
         kind: "refused",
@@ -224,10 +222,11 @@ const REFUSAL_ANSWER = {
 /**
  * What the start page is answered for `text`, given how its review child
  * ended: the CLI decides whether the text holds an invitation it takes and
- * why not. Core's `readInvitationText`, the reader the CLI runs on the same
- * text, supplies only what the CLI's line does not state: the token the
- * browser opens, whether it was read from a demo-site link, and whether a
- * transcription fault was in a link. `refused` keeps the CLI's stderr tail
+ * why not, and the review the accept page shows. Core's
+ * `readInvitationText`, the reader the CLI runs on the same text, supplies
+ * only what the CLI's line does not state: the token the browser opens,
+ * whether it was read from a demo-site link, and whether a transcription
+ * fault was in a link. `refused` keeps the CLI's stderr tail
  * for the caller to word; `failed` also where the reader and the CLI
  * disagree.
  */
@@ -245,6 +244,7 @@ export function invitationReviewAnswer(
             status: "read",
             token: reading.invitation,
             demoSiteLink: isDemoSiteLinkOrigin(reading.linkOrigin),
+            review: result.invitation,
           },
         }
       : { kind: "failed" };

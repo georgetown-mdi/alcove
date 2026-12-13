@@ -176,7 +176,7 @@ export function AcceptorExchangeSection({
   // A failure the hook will not retry routes to the fresh-invitation link.
   const retryable =
     failure?.retry === "offered" &&
-    acceptorRetryAllowed(invitation.token.expires, new Date());
+    acceptorRetryAllowed(invitation.terms.expires, new Date());
   // A shared name is changed on the columns step too, so it returns there
   // beside the retry while the invitation can still run.
   const columnsCanResolve =

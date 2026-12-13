@@ -50,6 +50,10 @@ import { CONSOLE_ACCEPT_CHECK_BODY } from "@exchange/AcceptorExchangeSection";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@jobContract/jobCreateRefusal";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
+import {
+  INVITATION_PASTE_URL,
+  invitationPasteAnswer,
+} from "../utils/reviewedInvitationFixture";
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -1150,6 +1154,9 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = String(input);
       if (!url.startsWith("/api/jobs")) return realFetch(input, init);
+      // The accept page's review of its invitation, answered uncaptured.
+      if (url === INVITATION_PASTE_URL)
+        return invitationPasteAnswer(init?.body);
       captured.push({ url, method: init?.method ?? "GET", body: init?.body });
       if (url === "/api/jobs/rendezvous")
         return Promise.resolve(

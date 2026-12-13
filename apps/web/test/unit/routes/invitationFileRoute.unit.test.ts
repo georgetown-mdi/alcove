@@ -43,6 +43,10 @@ import { deepLinkFor } from "@psi/invitation";
 import { route as InvitationFileRoute } from "../../../server/console/routes/invitation/file";
 import { route as InvitationPasteRoute } from "../../../server/console/routes/invitation/paste";
 
+import {
+  REVIEWED_INVITATION,
+  REVIEWED_TERMS,
+} from "../../utils/reviewedInvitationFixture";
 import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
 
 import type * as CapturedCliChild from "@jobs/capturedCliChild";
@@ -106,7 +110,7 @@ function cliReviews(): void {
     stdout: `${JSON.stringify({
       version: 1,
       status: "review",
-      invitation: { linkageTerms: { identity: "County Health Department" } },
+      invitation: REVIEWED_INVITATION,
     })}\n`,
     stderrTail: null,
   } satisfies Outcome;
@@ -226,6 +230,7 @@ function clientRead(answer: unknown): InvitationFileRead {
       kind: "token",
       token: answered.token as string,
       demoSiteLink: answered.demoSiteLink as boolean,
+      review: REVIEWED_TERMS,
     };
   if (answered.status === "refused")
     return {
@@ -270,7 +275,12 @@ describe("POST /api/jobs/invitation/file", () => {
       "Subject: Our exchange\r\n\r\nHere it is (sftp password: hunter2):" +
         `\r\n\r\nhttps://example.org/accept#${token}\r\n\r\nThanks,\r\nRobin\r\n`,
     );
-    expect(answer).toEqual({ status: "read", token, demoSiteLink: false });
+    expect(answer).toEqual({
+      status: "read",
+      token,
+      demoSiteLink: false,
+      review: REVIEWED_INVITATION,
+    });
     expect(JSON.stringify(answer)).not.toMatch(/hunter2|example\.org|Robin/);
     expect(invitationFileReview(clientRead(answer), true)).toEqual({
       kind: "review",
@@ -379,7 +389,12 @@ describe("POST /api/jobs/invitation/file", () => {
       "demo.txt",
       `${deepLinkFor(DEMO_SITE_ORIGIN, token)}\n`,
     );
-    expect(answer).toEqual({ status: "read", token, demoSiteLink: true });
+    expect(answer).toEqual({
+      status: "read",
+      token,
+      demoSiteLink: true,
+      review: REVIEWED_INVITATION,
+    });
     expect(invitationFileReview(clientRead(answer), true)).toEqual({
       kind: "refused",
       message: DEMO_SITE_LINK_REFUSAL,
@@ -434,10 +449,20 @@ describe("POST /api/jobs/invitation/file", () => {
     const padding = MAX_INVITATION_FILE_BYTES - token.length;
     expect(
       await readFile(root, "trailing.txt", `${token}${" ".repeat(padding)}`),
-    ).toEqual({ status: "read", token, demoSiteLink: false });
+    ).toEqual({
+      status: "read",
+      token,
+      demoSiteLink: false,
+      review: REVIEWED_INVITATION,
+    });
     expect(
       await readFile(root, "leading.txt", `${"\n".repeat(padding)}${token}`),
-    ).toEqual({ status: "read", token, demoSiteLink: false });
+    ).toEqual({
+      status: "read",
+      token,
+      demoSiteLink: false,
+      review: REVIEWED_INVITATION,
+    });
   });
 
   test("a PEM private key file answers a damaged code", async () => {
@@ -504,7 +529,12 @@ describe("POST /api/jobs/invitation/file", () => {
     const response = await post(JSON.stringify({ file: "invitation.txt" }));
     expect(await response.json()).toEqual(
       readable
-        ? { status: "read", token, demoSiteLink: false }
+        ? {
+            status: "read",
+            token,
+            demoSiteLink: false,
+            review: REVIEWED_INVITATION,
+          }
         : { status: "file-unreadable" },
     );
     fs.chmodSync(file, 0o600);
@@ -525,6 +555,7 @@ describe("POST /api/jobs/invitation/file", () => {
       status: "read",
       token,
       demoSiteLink: false,
+      review: REVIEWED_INVITATION,
     });
   });
 
@@ -569,7 +600,12 @@ describe("POST /api/jobs/invitation/paste", () => {
     seedFolder();
     const pasted = `\n  https://example.org/accept#${token}  \n`;
     const answer = await readPaste(pasted);
-    expect(answer).toEqual({ status: "read", token, demoSiteLink: false });
+    expect(answer).toEqual({
+      status: "read",
+      token,
+      demoSiteLink: false,
+      review: REVIEWED_INVITATION,
+    });
     const [call] = calls();
     expect(call.argv).toEqual([
       STUB_CLI_PATH,
@@ -593,12 +629,14 @@ describe("POST /api/jobs/invitation/paste", () => {
       status: "read",
       token,
       demoSiteLink: false,
+      review: REVIEWED_INVITATION,
     });
     expect(await readPaste(`${padding.replaceAll(" ", "\n")}${token}`)).toEqual(
       {
         status: "read",
         token,
         demoSiteLink: false,
+        review: REVIEWED_INVITATION,
       },
     );
   });

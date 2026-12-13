@@ -19,6 +19,11 @@ import { Lobby } from "@exchange/Lobby";
 import { NotFound } from "@components/NotFound";
 import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
 
+import {
+  INVITATION_PASTE_URL,
+  invitationPasteAnswer,
+} from "../utils/reviewedInvitationFixture";
+
 import { acceptToken } from "./routeStates";
 import { mintedInvitationResponse } from "./consoleMint";
 
@@ -287,6 +292,13 @@ export function stubConsoleJobApi(
       if (!url.startsWith("/api/jobs")) return realFetch(input, init);
       const method = init?.method ?? "GET";
       const body = typeof init?.body === "string" ? init.body : undefined;
+      // The accept page's review of its invitation, answered uncaptured.
+      if (
+        url === INVITATION_PASTE_URL &&
+        method === "POST" &&
+        options.routes?.[`${method} ${url}`] === undefined
+      )
+        return invitationPasteAnswer(body);
       captured.push({ url, method, body });
       if (
         url === "/api/jobs/invitation" &&

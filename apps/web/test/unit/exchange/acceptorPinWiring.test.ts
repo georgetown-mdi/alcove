@@ -79,15 +79,18 @@ function launchFor(
   channel: "webrtc" | "sftp",
   inviterSigningFingerprint: string | undefined,
 ): AcceptorLaunch {
+  const token = {
+    sharedSecret: "test-shared-secret",
+    expires: "2999-01-01T00:00:00.000Z",
+    ...(inviterSigningFingerprint !== undefined && {
+      inviterSigningFingerprint,
+    }),
+  };
   return {
     invitation: {
-      token: {
-        sharedSecret: "test-shared-secret",
-        expires: "2999-01-01T00:00:00.000Z",
-        ...(inviterSigningFingerprint !== undefined && {
-          inviterSigningFingerprint,
-        }),
-      },
+      source: "decoded",
+      token,
+      terms: token,
       endpoint: { channel },
     },
     acceptorName: "Fixture Acceptor",
