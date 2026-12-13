@@ -424,7 +424,8 @@ function report(
     log.warn(
       "This is a new identity with a new fingerprint. A partner who pinned " +
         "the previous one refuses it until they pin this one: re-invite them, " +
-        "or ask them to re-invite you.",
+        "or, if they invited you from the command line, have them set " +
+        "signing.partner_fingerprint to this fingerprint.",
     );
   log.info(
     "An invitation you create states this fingerprint, and a partner who " +
