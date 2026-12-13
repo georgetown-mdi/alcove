@@ -1,13 +1,13 @@
 /**
  * The invitation `alcove accept --review-only` states, as the console's
- * review routes forward it, for the web app's tests. Every string here is
- * printable ASCII with no backslash, which the CLI's escaping leaves as it
- * is, so a review of a token holding them states each one unchanged.
+ * review routes forward it, for the web app's tests, and stand-ins for those
+ * routes for a page test with no CLI.
  */
 
 import { decodeInvitation, isInvitationExpired } from "@alcove/core";
 
 import type { InvitationToken, LinkageTerms } from "@alcove/core";
+import type { JobHeldInvitationResponse } from "@jobContract/invitationFile";
 import type { ReviewedInvitation } from "@alcove/cli-contract";
 
 import type { AcceptedInvitationTerms } from "@psi/acceptInvitation";
@@ -53,9 +53,9 @@ export const REVIEWED_TERMS: AcceptedInvitationTerms = {
 };
 
 /**
- * What the review line states of `token`, for a test whose strings the CLI
- * leaves unchanged: each member it copies, the secret, version, `about` and
- * a relay's exchange id left out.
+ * What the review line states of `token`: each member it copies, as the
+ * token holds it, the secret, version, `about` and a relay's exchange id
+ * left out.
  */
 export function reviewOfToken(token: InvitationToken): ReviewedInvitation {
   const { version: _version, ...linkageTerms } = token.linkageTerms;
@@ -78,50 +78,90 @@ export function reviewOfToken(token: InvitationToken): ReviewedInvitation {
   };
 }
 
-/** The URL the console's accept page posts its invitation to for review. */
+/** The URL the console's start and accept pages post an invitation to for
+ * review. */
 export const INVITATION_PASTE_URL = "/api/jobs/invitation/paste";
 
-/**
- * A stand-in for the console's answer to `POST /api/jobs/invitation/paste`
- * with `body`, for a page test with no CLI: a bare invitation that decodes
- * and has not expired is reviewed ({@link reviewOfToken}), an expired one
- * refused with the CLI's message, and any other text answered as a damaged
- * code.
- */
-export async function invitationPasteAnswer(body: unknown): Promise<Response> {
-  const json = (answer: unknown) =>
-    new Response(JSON.stringify(answer), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  let invitation: unknown;
+/** The URL the console's accept page asks for the invitation a review
+ * held. */
+export const INVITATION_HELD_URL = "/api/jobs/invitation/held";
+
+/** What {@link heldInvitationAnswer} has held, by reference. */
+const heldAnswers = new Map<string, JobHeldInvitationResponse>();
+
+/** The console's `read` answer for `token`, its CLI's review of it, held
+ * under a new reference that {@link invitationReviewAnswer} answers again on
+ * the held route. */
+export function heldInvitationAnswer(
+  token: InvitationToken,
+  demoSiteLink = false,
+): JobHeldInvitationResponse {
+  const answer: JobHeldInvitationResponse = {
+    status: "read",
+    invitationReference: globalThis.crypto.randomUUID(),
+    demoSiteLink,
+    review: reviewOfToken(token),
+  };
+  heldAnswers.set(answer.invitationReference, answer);
+  return answer;
+}
+
+function jsonAnswer(answer: unknown): Response {
+  return new Response(JSON.stringify(answer), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+/** `body`'s string member `name`, or undefined. */
+function memberOf(body: unknown, name: string): string | undefined {
   try {
-    invitation =
+    const value =
       typeof body === "string"
-        ? (JSON.parse(body) as { invitation?: unknown }).invitation
+        ? (JSON.parse(body) as Record<string, unknown>)[name]
         : undefined;
+    return typeof value === "string" ? value : undefined;
   } catch {
-    invitation = undefined;
+    return undefined;
   }
-  if (typeof invitation !== "string")
-    return new Response(null, { status: 400 });
-  const encoded = invitation.trim();
+}
+
+/**
+ * A stand-in for the console's answer to `url`, `POST
+ * /api/jobs/invitation/paste` or `POST /api/jobs/invitation/held`, with
+ * `body`, for a page test with no CLI. A pasted bare invitation that decodes
+ * and has not expired is reviewed and held ({@link heldInvitationAnswer}), an
+ * expired one refused with the CLI's message, and any other text answered as
+ * a damaged code; a held reference is answered as its review was, or
+ * `not-held`.
+ */
+export async function invitationReviewAnswer(
+  url: string,
+  body: unknown,
+): Promise<Response> {
+  if (url === INVITATION_HELD_URL) {
+    const reference = memberOf(body, "invitationReference");
+    if (reference === undefined) return new Response(null, { status: 400 });
+    return jsonAnswer(heldAnswers.get(reference) ?? { status: "not-held" });
+  }
+  const invitation = memberOf(body, "invitation");
+  if (invitation === undefined) return new Response(null, { status: 400 });
   let token: InvitationToken;
   try {
-    token = await decodeInvitation(encoded);
+    token = await decodeInvitation(invitation.trim());
   } catch {
-    return json({ status: "damaged-code" });
+    return jsonAnswer({ status: "damaged-code" });
   }
   if (isInvitationExpired(token.expires, new Date()))
-    return json({
+    return jsonAnswer({
       status: "refused",
       reason: "expired",
       cliMessage: "invalid invitation: this invitation has expired",
     });
-  return json({
-    status: "read",
-    token: encoded,
-    demoSiteLink: false,
-    review: reviewOfToken(token),
-  });
+  return jsonAnswer(heldInvitationAnswer(token));
+}
+
+/** Whether `url` is a route {@link invitationReviewAnswer} stands in for. */
+export function isInvitationReviewUrl(url: string): boolean {
+  return url === INVITATION_PASTE_URL || url === INVITATION_HELD_URL;
 }

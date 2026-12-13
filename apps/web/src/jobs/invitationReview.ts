@@ -2,8 +2,9 @@
  * The `alcove accept --review-only` child that reviews an invitation the
  * operator pasted on the start page or chose there as a file. The text
  * reaches the CLI as an `@path` file, so the CLI reads, decodes and checks
- * it; the console answers from the line it prints and its exit code, and
- * writes nothing but that file, which it removes once the child exits.
+ * it; the console answers from the line it prints and its exit code, reads
+ * nothing of the text itself, and writes nothing but that file, which it
+ * removes once the child exits.
  * Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Invitation review
  * invocation".
  */
@@ -16,10 +17,9 @@ import {
   INVITATION_REFUSAL_REASONS,
   INVITATION_REVIEW_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
-import { parseBoundedJson, readInvitationText } from "@alcove/core";
+import { parseBoundedJson } from "@alcove/core";
 
 import { MAX_INVITATION_REVIEW_LINE_BYTES } from "@jobContract/invitationFile";
-import { isDemoSiteLinkOrigin } from "@psi/demoSiteLink";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
@@ -49,7 +49,8 @@ const REVIEWED_FILE_NAME = "invitation";
 
 /**
  * How the child ended: `review` when it exited 0 having printed a review,
- * with the reviewed `invitation` its line states; `refused` when it exited
+ * with the reviewed `invitation` its line states and whether it was read
+ * from a demo-site link; `refused` when it exited
  * non-zero having printed a refusal, with its `reason` and what it last
  * wrote on stderr; `timeout` when the watchdog killed it; `failed` when the
  * text could not be written for it, it could not be spawned, a signal ended
@@ -57,7 +58,7 @@ const REVIEWED_FILE_NAME = "invitation";
  * contradicts.
  */
 export type InvitationReviewChildResult =
-  | { kind: "review"; invitation: ReviewedInvitation }
+  | { kind: "review"; invitation: ReviewedInvitation; demoSiteLink: boolean }
   | {
       kind: "refused";
       reason: InvitationRefusalReason;
@@ -97,7 +98,7 @@ const REFUSAL_REASONS: ReadonlyArray<unknown> = INVITATION_REFUSAL_REASONS;
 function reviewLineOf(
   stdout: string,
 ):
-  | { status: "review"; invitation: ReviewedInvitation }
+  | { status: "review"; invitation: ReviewedInvitation; demoSiteLink: boolean }
   | { status: "refused"; reason: InvitationRefusalReason }
   | undefined {
   const line = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
@@ -110,16 +111,15 @@ function reviewLineOf(
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
     return undefined;
-  const { version, status, reason, invitation } = parsed as Record<
-    string,
-    unknown
-  >;
+  const { version, status, reason, invitation, demoSiteLink } =
+    parsed as Record<string, unknown>;
   if (version !== INVITATION_REVIEW_OUTPUT_VERSION) return undefined;
   if (status === "review")
     return typeof invitation === "object" &&
       invitation !== null &&
-      !Array.isArray(invitation)
-      ? { status, invitation: invitation as ReviewedInvitation }
+      !Array.isArray(invitation) &&
+      typeof demoSiteLink === "boolean"
+      ? { status, invitation: invitation as ReviewedInvitation, demoSiteLink }
       : undefined;
   if (status === "refused" && REFUSAL_REASONS.includes(reason))
     return { status, reason: reason as InvitationRefusalReason };
@@ -175,7 +175,11 @@ export async function runInvitationReview(args: {
       return { kind: "failed" };
     const line = reviewLineOf(outcome.stdout);
     if (line?.status === "review" && outcome.code === 0)
-      return { kind: "review", invitation: line.invitation };
+      return {
+        kind: "review",
+        invitation: line.invitation,
+        demoSiteLink: line.demoSiteLink,
+      };
     if (line?.status === "refused" && outcome.code !== 0)
       return {
         kind: "refused",
@@ -192,23 +196,21 @@ export async function runInvitationReview(args: {
 
 /**
  * How the start page words each refusal of the CLI's: as an
- * {@link InvitationTextStatus} where the CLI found no invitation in the text;
- * `transcription` for an invitation cut or changed in transit, which is
- * `cut-off-link` where it was read from a link and `damaged-code`
- * otherwise; `refused` for an invitation the CLI read and refused, shown
- * with the CLI's message; and `blank` for a file the CLI could not read. The
- * console wrote that file itself, and the CLI refuses a blank `@path` file
- * as unreadable, so a blank text is `not-invitation` and any other `failed`.
+ * {@link InvitationTextStatus} where the CLI found no invitation in the text,
+ * `refused` for an invitation the CLI read and refused, shown with the CLI's
+ * message, and `failed` for a file the CLI could not read, which the console
+ * wrote itself.
  */
 const REFUSAL_ANSWER = {
-  unreadable: "blank",
+  unreadable: "failed",
   empty: "not-invitation",
   noLink: "not-invitation",
   differentLinks: "different-links",
+  cutOffLink: "cut-off-link",
   tooLong: "too-long",
-  tooShort: "transcription",
-  notBase64Url: "transcription",
-  checksumMismatch: "transcription",
+  tooShort: "damaged-code",
+  notBase64Url: "damaged-code",
+  checksumMismatch: "damaged-code",
   notJson: "unreadable-code",
   schema: "refused",
   expired: "refused",
@@ -216,58 +218,45 @@ const REFUSAL_ANSWER = {
   brokerLocation: "refused",
 } as const satisfies Record<
   InvitationRefusalReason,
-  InvitationTextStatus | "transcription" | "refused" | "blank"
+  InvitationTextStatus | "refused" | "failed"
 >;
 
 /**
- * What the start page is answered for `text`, given how its review child
- * ended: the CLI decides whether the text holds an invitation it takes and
- * why not, and the review the accept page shows. Core's
- * `readInvitationText`, the reader the CLI runs on the same text, supplies
- * only what the CLI's line does not state: the token the browser opens,
- * whether it was read from a demo-site link, and whether a transcription
- * fault was in a link. `refused` keeps the CLI's stderr tail
- * for the caller to word; `failed` also where the reader and the CLI
- * disagree.
+ * What the start page is answered, given how its review child ended: the
+ * CLI decides whether the text holds an invitation it takes and why not,
+ * and what the review states. A reviewed text is given to `hold`, which
+ * answers the reference the console holds it under. `refused` keeps the
+ * CLI's stderr tail for the caller to word.
  */
 export function invitationReviewAnswer(
-  text: string,
   result: InvitationReviewChildResult,
+  hold: (reviewed: {
+    review: ReviewedInvitation;
+    demoSiteLink: boolean;
+  }) => string,
 ): InvitationReviewAnswer {
-  if (result.kind !== "review" && result.kind !== "refused") return result;
-  const reading = readInvitationText(text.trim());
-  if (result.kind === "review")
-    return reading.kind === "invitation"
-      ? {
-          kind: "answer",
-          answer: {
-            status: "read",
-            token: reading.invitation,
-            demoSiteLink: isDemoSiteLinkOrigin(reading.linkOrigin),
-            review: result.invitation,
-          },
-        }
-      : { kind: "failed" };
-  const answer = REFUSAL_ANSWER[result.reason];
-  switch (answer) {
-    case "refused":
-      return result;
-    case "blank":
-      return text.trim() === ""
-        ? { kind: "answer", answer: { status: "not-invitation" } }
-        : { kind: "failed" };
-    case "transcription": {
-      const fromLink =
-        reading.kind === "invitation"
-          ? reading.linkOrigin !== undefined
-          : reading.refusal === "cutOffLink";
+  switch (result.kind) {
+    case "review":
       return {
         kind: "answer",
-        answer: { status: fromLink ? "cut-off-link" : "damaged-code" },
+        answer: {
+          status: "read",
+          invitationReference: hold({
+            review: result.invitation,
+            demoSiteLink: result.demoSiteLink,
+          }),
+          demoSiteLink: result.demoSiteLink,
+          review: result.invitation,
+        },
       };
+    case "refused": {
+      const answer = REFUSAL_ANSWER[result.reason];
+      if (answer === "refused") return result;
+      if (answer === "failed") return { kind: "failed" };
+      return { kind: "answer", answer: { status: answer } };
     }
     default:
-      return { kind: "answer", answer: { status: answer } };
+      return result;
   }
 }
 

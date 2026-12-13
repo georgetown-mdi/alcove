@@ -41,6 +41,7 @@ import {
 } from "@psi/transport/browserSftpFileHandlingMismatch";
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
+  INVITATION_NOT_HELD_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
@@ -621,6 +622,16 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "Start over, check the coordination server and relay, then " +
             "create a fresh invitation.",
         },
+  // An acceptance of an invitation the console reviewed but no longer holds,
+  // as after a restart: the start page reviews it again.
+  [INVITATION_NOT_HELD_REFUSAL]: () => ({
+    category: "config",
+    title: "The console no longer has this invitation",
+    message:
+      "The console did not start this exchange. It no longer has the " +
+      "invitation you opened, which happens after the console restarts. " +
+      "Go back to the start page and open the invitation again.",
+  }),
   // A minted invitation whose alcove.yaml and .alcove.key are both gone from
   // the working folder: the run writes neither, so a retry refuses
   // identically, and the folder is empty for a new invitation.

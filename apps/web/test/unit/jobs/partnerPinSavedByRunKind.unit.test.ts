@@ -20,6 +20,7 @@ import {
   acceptStubEnv,
   inviteInputDir,
   inviteStubEnv,
+  testHeldInvitations,
   trackScratchDirs,
   validFiledropAcceptanceIntent,
   validIntent,
@@ -80,6 +81,7 @@ function managerOver(
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
+    heldInvitations: testHeldInvitations(),
     childEnv: { ...childEnv, ...FIRST_CONTACT_ENV },
     ...extra,
   });

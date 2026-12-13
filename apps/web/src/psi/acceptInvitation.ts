@@ -59,20 +59,25 @@ interface AcceptableInvitationCommon {
    * operator authors the rest in the console, or types it in this browser on
    * the hosted build. */
   endpoint: AcceptableEndpoint;
-  /** The encoded invitation, which a console acceptance hands the console,
-   * unread, for `alcove accept` to read. */
-  encoded: string;
 }
 
 /**
  * An invitation that passed every local precondition for acceptance:
- * `decoded` in this browser, which holds its `token`, secret included, for a
- * run here; or `reviewed` by the console's CLI, whose page holds only the
- * review and the encoded invitation.
+ * `decoded` in this browser, which holds its `token`, secret included, and
+ * the `encoded` invitation, for a run here; or `reviewed` by the console's
+ * CLI, whose page holds only the review and the `invitationReference` the
+ * console holds the invitation under, which a console acceptance sends.
  */
 export type AcceptableInvitation =
-  | (AcceptableInvitationCommon & { source: "decoded"; token: InvitationToken })
-  | (AcceptableInvitationCommon & { source: "reviewed" });
+  | (AcceptableInvitationCommon & {
+      source: "decoded";
+      token: InvitationToken;
+      encoded: string;
+    })
+  | (AcceptableInvitationCommon & {
+      source: "reviewed";
+      invitationReference: string;
+    });
 
 /** An {@link AcceptableInvitation} this browser decoded. */
 export type DecodedInvitation = Extract<

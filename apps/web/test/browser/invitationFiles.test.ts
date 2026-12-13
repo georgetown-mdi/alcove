@@ -8,7 +8,11 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { encodeInvitation, generateSharedSecret } from "@alcove/core";
+import {
+  decodeInvitation,
+  encodeInvitation,
+  generateSharedSecret,
+} from "@alcove/core";
 
 import {
   DEMO_SITE_LINK_REFUSAL,
@@ -16,6 +20,7 @@ import {
   INVITATION_FILE_NAME,
   INVITATION_FILE_NOT_READ_TEXT,
   INVITATION_FILE_SECRET_NOTE,
+  heldInvitationFragment,
 } from "@exchange/invitationFile";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
@@ -26,9 +31,9 @@ import { deepLinkFor } from "@psi/invitation";
 import { initialRun } from "@exchange/exchangeRun";
 
 import {
-  INVITATION_PASTE_URL,
-  REVIEWED_INVITATION,
-  invitationPasteAnswer,
+  heldInvitationAnswer,
+  invitationReviewAnswer,
+  isInvitationReviewUrl,
 } from "../utils/reviewedInvitationFixture";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -156,22 +161,39 @@ function stubConsoleFolder(files: Record<string, unknown>): {
         return Promise.resolve(jsonResponse(files[name]));
       }
       // The accept page's review of its invitation.
-      if (url === INVITATION_PASTE_URL)
-        return invitationPasteAnswer(init?.body);
+      if (isInvitationReviewUrl(url))
+        return invitationReviewAnswer(url, init?.body);
       return Promise.resolve(new Response(null, { status: 404 }));
     },
   );
   return { listings, reads };
 }
 
-/** Render the review the start page navigated to, with its token in the
- * fragment as the /accept route takes it. */
-async function expectReviewOf(token: string): Promise<void> {
+/** The console's answer for `token`, reviewed and held, and the accept
+ * page's fragment naming it. */
+async function heldRead(
+  token: string,
+  demoSiteLink = false,
+): Promise<{ answer: unknown; fragment: string }> {
+  const answer = heldInvitationAnswer(
+    await decodeInvitation(token),
+    demoSiteLink,
+  );
+  return {
+    answer,
+    fragment: heldInvitationFragment(answer.invitationReference),
+  };
+}
+
+/** Render the review the start page navigated to, with `fragment`, its
+ * token or on the console its held invitation, as the /accept route takes
+ * it. */
+async function expectReviewOf(fragment: string): Promise<void> {
   await vi.waitFor(() =>
-    expect(navigations).toEqual([{ to: "/accept", hash: token }]),
+    expect(navigations).toEqual([{ to: "/accept", hash: fragment }]),
   );
   app.unmount();
-  window.location.hash = token;
+  window.location.hash = fragment;
   app.render(createElement(AcceptorScreen));
   await expect
     .element(page.getByText(`Invitation from ${INVITER}`))
@@ -193,15 +215,10 @@ afterEach(async () => {
 describe("the console start page's invitation file", () => {
   test("lists the working folder and choosing an invitation file reaches the review", async () => {
     build.console = true;
-    const token = await mintInvitation();
+    const held = await heldRead(await mintInvitation());
     const { listings, reads } = stubConsoleFolder({
       "clients.csv": { status: "not-invitation" },
-      [INVITATION_FILE_NAME]: {
-        status: "read",
-        token,
-        demoSiteLink: false,
-        review: REVIEWED_INVITATION,
-      },
+      [INVITATION_FILE_NAME]: held.answer,
     });
     app.render(createElement(Lobby));
 
@@ -222,7 +239,7 @@ describe("the console start page's invitation file", () => {
       .getByRole("button", { name: `Use ${INVITATION_FILE_NAME}` })
       .click();
     expect(reads).toEqual([{ file: INVITATION_FILE_NAME }]);
-    await expectReviewOf(token);
+    await expectReviewOf(held.fragment);
   });
 
   test("a file that is not an invitation is refused in the error colour, and a later paste clears it", async () => {
@@ -256,12 +273,8 @@ describe("the console start page's invitation file", () => {
       },
     };
     stubConsoleFolder({
-      [INVITATION_FILE_NAME]: {
-        status: "read",
-        token: await mintInvitation(),
-        demoSiteLink: true,
-        review: REVIEWED_INVITATION,
-      },
+      [INVITATION_FILE_NAME]: (await heldRead(await mintInvitation(), true))
+        .answer,
     });
     app.render(createElement(Lobby));
 
@@ -279,6 +292,7 @@ describe("the console start page's pasted invitation", () => {
   test("the paste field is read-only while the console reviews it, and editable once answered", async () => {
     build.console = true;
     const token = await mintInvitation();
+    const held = await heldRead(token);
     let answer: (response: Response) => void = () => {};
     const realFetch = window.fetch.bind(window);
     vi.stubGlobal(
@@ -300,18 +314,13 @@ describe("the console start page's pasted invitation", () => {
     await expect.element(field).toHaveAttribute("readonly");
 
     answer(
-      new Response(
-        JSON.stringify({
-          status: "read",
-          token,
-          demoSiteLink: false,
-          review: REVIEWED_INVITATION,
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
+      new Response(JSON.stringify(held.answer), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
     );
     await vi.waitFor(() =>
-      expect(navigations).toEqual([{ to: "/accept", hash: token }]),
+      expect(navigations).toEqual([{ to: "/accept", hash: held.fragment }]),
     );
     await expect.element(field).not.toHaveAttribute("readonly");
   });

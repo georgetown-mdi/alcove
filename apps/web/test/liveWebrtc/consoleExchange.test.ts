@@ -32,6 +32,7 @@ import { generateInvitation } from "@psi/invitation";
 import { jobExchangeIntentSchema } from "@jobContract/intentSchemas";
 import { mintConsoleInvitation } from "@psi/jobClient/consoleInvitationClient";
 import { prepareAcceptedInvitation } from "@psi/acceptInvitation";
+import { reviewConsoleInvitationPaste } from "@psi/jobClient/invitationFileClient";
 
 import {
   BROWSER_CSV,
@@ -91,6 +92,7 @@ declare module "vitest/internal/browser" {
     startConsoleWebrtcLeg: () => Promise<ConsoleLegStart>;
     putConsoleSignalingServer: (body: string) => Promise<ConsoleAnswer>;
     postConsoleInvitation: (body: string) => Promise<ConsoleAnswer>;
+    postConsoleInvitationPaste: (body: string) => Promise<ConsoleAnswer>;
     createConsoleWebrtcJob: (
       intent: JobWebrtcExchangeIntent | JobWebrtcAcceptanceIntent,
     ) => Promise<string>;
@@ -127,7 +129,7 @@ function webrtcIntent(
   config: ServerJobExchangeDriverConfig,
 ): JobWebrtcExchangeIntent {
   const intent = jobExchangeIntentSchema.parse(intentFor(config));
-  if (intent.channel !== "webrtc" || "invitation" in intent)
+  if (intent.channel !== "webrtc" || "invitationReference" in intent)
     throw new Error("the schema returned a non-webrtc intent");
   return intent;
 }
@@ -138,7 +140,7 @@ function acceptanceIntent(
   config: ServerJobAcceptanceDriverConfig,
 ): JobWebrtcAcceptanceIntent {
   const intent = jobExchangeIntentSchema.parse(acceptanceIntentFor(config));
-  if (intent.channel !== "webrtc" || !("invitation" in intent))
+  if (intent.channel !== "webrtc" || !("invitationReference" in intent))
     throw new Error("the schema returned no webrtc acceptance");
   return intent;
 }
@@ -167,6 +169,18 @@ const consoleFetch = forwardedToConsole((body) =>
 const consoleMintFetch = forwardedToConsole((body) =>
   commands.postConsoleInvitation(body),
 );
+
+/** The reference the console holds `encoded` under once its CLI has
+ * reviewed it, as the console's start page has it reviewed. */
+async function consoleHeldReference(encoded: string): Promise<string> {
+  const read = await reviewConsoleInvitationPaste(
+    encoded,
+    forwardedToConsole((body) => commands.postConsoleInvitationPaste(body)),
+  );
+  if (read.kind !== "held")
+    throw new Error(`the console's CLI did not review it: ${read.kind}`);
+  return read.invitationReference;
+}
 
 /** The authored coordination server as an address an invitation names. */
 function authoredAddress(started: ConsoleLegStart): SignalingAddress {
@@ -338,7 +352,7 @@ describe("a browser peer invites and a console webrtc job accepts", () => {
       await commands.createConsoleWebrtcJob(
         acceptanceIntent(
           acceptorServerJobConfig({
-            encoded: accepted.encoded,
+            invitationReference: await consoleHeldReference(minted.encoded),
             acceptorName: CONSOLE_IDENTITY,
             edits,
             inputSource: CONSOLE_INPUT_FILE,

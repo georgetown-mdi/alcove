@@ -8,14 +8,15 @@ import type {
 } from "@alcove/core";
 
 /** The `version` of the line `alcove accept --review-only` prints. */
-export const INVITATION_REVIEW_OUTPUT_VERSION = 1;
+export const INVITATION_REVIEW_OUTPUT_VERSION = 2;
 
 /**
  * Why `alcove accept --review-only` refused an invitation, in the order the
  * checks run: the file could not be read, its text held no one invitation to
- * read (the three after `unreadable`), the decode refused it (the five after
- * those, `tooLong` also for a text too long to read and `tooShort` for a link
- * with nothing after its `#`), the schema refused what decoded, it has
+ * read (the three after `unreadable`, `empty` also for a file holding only
+ * whitespace), an invitation read from a link is cut off or changed
+ * (`cutOffLink`), the decode refused it (the five after that, `tooLong` also
+ * for a text too long to read), the schema refused what decoded, it has
  * expired, its terms describe an exchange that cannot run, or its WebRTC
  * endpoint names a coordination server the dial refuses.
  */
@@ -24,6 +25,7 @@ export const INVITATION_REFUSAL_REASONS = [
   "empty",
   "noLink",
   "differentLinks",
+  "cutOffLink",
   "tooLong",
   "tooShort",
   "notBase64Url",
@@ -54,8 +56,7 @@ export interface ReviewedLinkageField {
   constraints?: ReviewedFieldConstraints;
 }
 
-/** A transform param's value: the JSON the invitation states, each string
- * escaped and each object key escaped. */
+/** A transform param's value: the JSON the invitation states. */
 export type ReviewedParamValue =
   | string
   | number
@@ -159,14 +160,17 @@ export interface ReviewedInvitation {
 
 /**
  * The object `alcove accept --review-only` prints as one JSON line: the
- * reviewed invitation where the checks accept it, or the reason they refused
- * it. Every string is printable ASCII.
+ * reviewed invitation, and whether it was read from a link made on the demo
+ * site, where the checks accept it, or the reason they refused it. Each
+ * string is the invitation's own text; the line is printable ASCII, every
+ * other character written as its JSON `\u` escape.
  */
 export type InvitationReviewOutput =
   | {
       version: typeof INVITATION_REVIEW_OUTPUT_VERSION;
       status: "review";
       invitation: ReviewedInvitation;
+      demoSiteLink: boolean;
     }
   | {
       version: typeof INVITATION_REVIEW_OUTPUT_VERSION;

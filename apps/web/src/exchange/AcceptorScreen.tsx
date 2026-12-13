@@ -45,7 +45,6 @@ import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
-import { reviewConsoleInvitationPaste } from "@psi/jobClient/invitationFileClient";
 
 import {
   CSV_DELIMITER_LOCAL_NOTICE,
@@ -140,7 +139,7 @@ import {
   NEWER_INVITATION_BODY,
   invitationDecodeRefusal,
 } from "./invitationDecodeRefusal";
-import { consoleAcceptReview } from "./consoleAcceptReview";
+import { consoleAcceptPageReview } from "./consoleAcceptReview";
 
 import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 
@@ -325,8 +324,10 @@ export function AcceptorScreen() {
 function AcceptorInvitationScreen({
   encoded,
 }: {
-  /** The encoded invitation, `""` where the address held none, or `undefined`
-   * while the address is still being read. */
+  /** The encoded invitation, or on the console the fragment naming the
+   * invitation it holds ({@link consoleAcceptPageReview}); `""` where the
+   * address held none, or `undefined` while the address is still being
+   * read. */
   encoded: string | undefined;
 }) {
   const consoleBuild = isConsoleBuild();
@@ -425,9 +426,9 @@ function AcceptorInvitationScreen({
   // token is removed; only a valid invitation reaches the review step. The
   // hosted build decodes the token in prepareAcceptedInvitation, and it
   // arrives ONLY in the fragment, which never reaches the server. The console
-  // decodes nothing: its CLI reviews the token, and the page shows that
-  // review or its refusal (consoleAcceptReview). Aborted on unmount so a
-  // resolving decode does not setState after teardown.
+  // decodes nothing: the page shows its CLI's review, the start page's or
+  // one of the token, or the refusal (consoleAcceptPageReview). Aborted on
+  // unmount so a resolving decode does not setState after teardown.
   useEffect(() => {
     if (encoded === undefined) return;
     if (encoded === "") {
@@ -439,10 +440,7 @@ function AcceptorInvitationScreen({
       try {
         let invitation: AcceptableInvitation;
         if (consoleBuild) {
-          const reviewed = consoleAcceptReview(
-            encoded,
-            await reviewConsoleInvitationPaste(encoded),
-          );
+          const reviewed = await consoleAcceptPageReview(encoded);
           if (reviewed.kind === "refused") {
             if (controller.signal.aborted) return;
             forgetAcceptedInvitation();

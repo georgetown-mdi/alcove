@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
+  DEMO_SITE_ORIGIN,
   MAX_RAW_INVITATION_LENGTH,
   decodeInvitation,
   encodeInvitation,
@@ -17,6 +18,8 @@ import {
   INVITATION_PASTE_NOT_READ_TEXT,
   INVITATION_REQUIRED,
   downloadInvitationFile,
+  heldInvitationFragment,
+  heldInvitationReferenceOf,
   invitationFileContent,
   invitationFileReview,
   invitationPasteReview,
@@ -24,7 +27,6 @@ import {
   invitationReview,
   readInvitationFile,
 } from "@exchange/invitationFile";
-import { DEMO_SITE_ORIGIN } from "@psi/demoSiteLink";
 import { INVITATION_FILE_ARGUMENT } from "@exchange/acceptKit";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
@@ -42,6 +44,16 @@ vi.mock("@components/blobDownload", () => ({
 afterEach(() => {
   vi.clearAllMocks();
 });
+
+const REFERENCE = "00000000-0000-4000-8000-000000000001";
+
+/** The console's read of an invitation its CLI reviewed and holds. */
+const heldRead = {
+  kind: "held",
+  invitationReference: REFERENCE,
+  demoSiteLink: false,
+  review: REVIEWED_TERMS,
+} as const;
 
 async function validToken(): Promise<string> {
   return encodeInvitation({
@@ -71,7 +83,7 @@ function hardWrapped(text: string, width: number, newline: string): string {
 function reviewedToken(review: InvitationReview): string {
   if (review.kind !== "review")
     throw new Error(`refused with: ${review.message}`);
-  return review.token;
+  return review.fragment;
 }
 
 /** A Blob whose read fails, as a file removed after it was chosen does. */
@@ -199,34 +211,26 @@ describe("taking an invitation from a file", () => {
     expect(invitationFileReview(read, false).kind).toBe("review");
   });
 
-  test("the console's read is refused or reviewed as a paste of the same text is", async () => {
-    const token = await validToken();
-    const demoLink = deepLinkFor(DEMO_SITE_ORIGIN, token);
+  test("the console's read opens the invitation it holds, and a demo-site link is refused as a paste of one is", async () => {
+    const demoLink = deepLinkFor(DEMO_SITE_ORIGIN, await validToken());
+    const fragment = heldInvitationFragment(REFERENCE);
     for (const refuseDemoSiteLinks of [true, false]) {
-      expect(
-        invitationFileReview(
-          { kind: "token", token, demoSiteLink: true, review: REVIEWED_TERMS },
-          refuseDemoSiteLinks,
-        ),
-      ).toEqual(invitationReview(demoLink, refuseDemoSiteLinks));
-      expect(
-        invitationFileReview(
-          { kind: "token", token, demoSiteLink: false, review: REVIEWED_TERMS },
-          refuseDemoSiteLinks,
-        ),
-      ).toEqual(invitationReview(token, refuseDemoSiteLinks));
+      const demoRead = invitationFileReview(
+        { ...heldRead, demoSiteLink: true },
+        refuseDemoSiteLinks,
+      );
+      if (refuseDemoSiteLinks)
+        expect(demoRead).toEqual(
+          invitationReview(demoLink, refuseDemoSiteLinks),
+        );
+      else expect(demoRead).toEqual({ kind: "review", fragment });
+      expect(invitationFileReview(heldRead, refuseDemoSiteLinks)).toEqual({
+        kind: "review",
+        fragment,
+      });
     }
-    expect(
-      invitationFileReview(
-        {
-          kind: "token",
-          token: "",
-          demoSiteLink: false,
-          review: REVIEWED_TERMS,
-        },
-        false,
-      ),
-    ).toEqual({ kind: "refused", message: INVITATION_FILE_EMPTY });
+    expect(heldInvitationReferenceOf(fragment)).toBe(REFERENCE);
+    expect(heldInvitationReferenceOf(await validToken())).toBeUndefined();
   });
 
   test("every read that found no text has its own message", () => {
@@ -286,16 +290,11 @@ describe("taking an invitation from a file", () => {
 });
 
 describe("a paste the console's CLI reviewed", () => {
-  test("its token is reviewed, and a demo-site link refused where the build refuses one", () => {
-    const read = {
-      kind: "token",
-      token: "abc",
-      demoSiteLink: true,
-      review: REVIEWED_TERMS,
-    } as const;
+  test("the invitation it holds is opened, and a demo-site link refused where the build refuses one", () => {
+    const read = { ...heldRead, demoSiteLink: true };
     expect(invitationPasteReview(read, false)).toEqual({
       kind: "review",
-      token: "abc",
+      fragment: heldInvitationFragment(REFERENCE),
     });
     expect(invitationPasteReview(read, true)).toEqual({
       kind: "refused",
@@ -355,7 +354,7 @@ describe("a pasted invitation", () => {
     });
     expect(invitationReview(" abc\ndef ", false)).toEqual({
       kind: "review",
-      token: "abcdef",
+      fragment: "abcdef",
     });
   });
 
@@ -365,7 +364,7 @@ describe("a pasted invitation", () => {
         "Hi,\n\nhttps://psi.example.org/accept#abc\ndef\n\nThanks",
         false,
       ),
-    ).toEqual({ kind: "review", token: "abcdef" });
+    ).toEqual({ kind: "review", fragment: "abcdef" });
     for (const [input, refusal] of [
       ["Here it is: abcdef", "noLink"],
       ["https://psi.example.org/accept#", "cutOffLink"],

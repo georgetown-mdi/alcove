@@ -2,7 +2,7 @@
  * The invitation the console's `alcove accept --review-only` reviewed, as
  * the console's review routes forward it (docs/spec/CLI_EVENTS.md, The
  * invitation review line), read into the terms the accept page shows and
- * runs. Every string in it is the CLI's escaped copy.
+ * runs. Every string in it is the invitation's own, as the CLI copied it.
  */
 
 import { safeParseLinkageTerms } from "@alcove/core";

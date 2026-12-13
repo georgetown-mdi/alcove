@@ -20,8 +20,8 @@ import { NotFound } from "@components/NotFound";
 import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
 
 import {
-  INVITATION_PASTE_URL,
-  invitationPasteAnswer,
+  invitationReviewAnswer,
+  isInvitationReviewUrl,
 } from "../utils/reviewedInvitationFixture";
 
 import { acceptToken } from "./routeStates";
@@ -294,11 +294,11 @@ export function stubConsoleJobApi(
       const body = typeof init?.body === "string" ? init.body : undefined;
       // The accept page's review of its invitation, answered uncaptured.
       if (
-        url === INVITATION_PASTE_URL &&
+        isInvitationReviewUrl(url) &&
         method === "POST" &&
         options.routes?.[`${method} ${url}`] === undefined
       )
-        return invitationPasteAnswer(body);
+        return invitationReviewAnswer(url, body);
       captured.push({ url, method, body });
       if (
         url === "/api/jobs/invitation" &&

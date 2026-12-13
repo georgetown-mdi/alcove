@@ -12,7 +12,6 @@ import {
   AllowedRelaySchema,
   IGNORE_FILES_OLDER_THAN_INFINITE,
   LinkageTermsSchema,
-  MAX_ENCODED_INVITATION_LENGTH,
   MAX_INVITATION_LIFETIME_SECONDS,
   MAX_NAME_LENGTH,
   MAX_RECONNECT_ATTEMPTS,
@@ -39,6 +38,7 @@ import {
 import { MAX_CSV_FILE_BYTES } from "@components/csvIntake";
 import { tokenMaxAgeDaysSchema } from "@psi/tokenMaxAge";
 
+import { INVITATION_REFERENCE_PATTERN } from "./invitationFile";
 import { isAdmissibleInputName } from "./workInputName";
 
 import type {
@@ -570,11 +570,12 @@ export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
 }
 
 /**
- * An acceptance: the invitation as the partner sent it, which the console's
- * server hands `alcove accept` to write the working folder's `alcove.yaml`
- * and `.alcove.key` from, and this party's choices. The terms and secret are
- * the invitation's, read by the CLI rather than stated here. Contract:
- * docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept invocation".
+ * An acceptance: the reference of an invitation the console holds, whose
+ * text the console's server hands `alcove accept` to write the working
+ * folder's `alcove.yaml` and `.alcove.key` from, and this party's choices.
+ * The terms and secret are the invitation's, read by the CLI rather than
+ * stated here. Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept
+ * invocation".
  */
 interface JobAcceptanceIntentBase extends Omit<
   JobExchangeIntentBase,
@@ -588,8 +589,9 @@ interface JobAcceptanceIntentBase extends Omit<
   | "side"
 > {
   side: "acceptor";
-  /** The encoded invitation, unpadded base64url. */
-  invitation: string;
+  /** The reference a review answered for the invitation the console holds
+   * (docs/spec/SERVER_JOB_API.md, "An invitation the console holds"). */
+  invitationReference: string;
   /** This party's label in the agreed terms, `alcove accept --identity`. */
   identity: string;
   /** Whether several of this party's records may match one of the
@@ -1056,15 +1058,12 @@ const jobWebrtcExchangeIntentSchema = z
   })
   .strict();
 
-/** An encoded invitation: unpadded base64url within core's length bound, so
- * the file it is written to holds nothing else. */
-const jobEncodedInvitationSchema = z
+/** The reference of an invitation the console holds. */
+const jobInvitationReferenceSchema = z
   .string()
-  .min(1)
-  .check(maxCodeUnits(MAX_ENCODED_INVITATION_LENGTH))
   .regex(
-    /^[A-Za-z0-9_-]+$/,
-    "invitation must be an encoded invitation (unpadded base64url)",
+    INVITATION_REFERENCE_PATTERN,
+    "invitationReference must be the reference a review answered",
   );
 
 /** The fields an exchange-intent arm drops as an acceptance
@@ -1081,7 +1080,7 @@ const ACCEPTANCE_OMITTED = {
 /** The fields an exchange-intent arm gains as an acceptance. */
 const acceptanceFields = {
   side: z.literal("acceptor"),
-  invitation: jobEncodedInvitationSchema,
+  invitationReference: jobInvitationReferenceSchema,
   identity: jobIdentityLabelSchema,
   deduplicate: z.boolean().optional(),
   inputFile: jobInputFileReferenceSchema,
@@ -1103,7 +1102,8 @@ const jobFiledropAcceptanceIntentSchema = jobFiledropExchangeIntentSchema
   .strict();
 
 /**
- * A channel's arm: an acceptance where the body states an `invitation`, a
+ * A channel's arm: an acceptance where the body states an
+ * `invitationReference`, a
  * run otherwise, each parsed by its own strict schema so a refusal names that
  * schema's fields. A pipe, since a discriminated union takes one member per
  * `channel`.
@@ -1116,9 +1116,9 @@ function runOrAcceptanceSchema<
     .looseObject({ mode: z.literal("exchange"), channel: z.literal(channel) })
     .pipe(
       z.transform((value, ctx): z.output<TRun> | z.output<TAcceptance> => {
-        const parsed = ("invitation" in value ? acceptance : run).safeParse(
-          value,
-        );
+        const parsed = (
+          "invitationReference" in value ? acceptance : run
+        ).safeParse(value);
         if (parsed.success) return parsed.data;
         for (const issue of parsed.error.issues)
           ctx.issues.push({ ...issue, input: undefined });
@@ -1160,9 +1160,9 @@ function hasExactlyOneInputSource(intent: {
 function hasExactlyOneSecretSource(intent: {
   sharedSecret?: unknown;
   mountedConfigurationOpened?: unknown;
-  invitation?: unknown;
+  invitationReference?: unknown;
 }): boolean {
-  if (intent.invitation !== undefined) return true;
+  if (intent.invitationReference !== undefined) return true;
   return (
     (intent.sharedSecret !== undefined) !==
     (intent.mountedConfigurationOpened === true)
@@ -1172,7 +1172,8 @@ function hasExactlyOneSecretSource(intent: {
 /** The {@link hasExactlyOneSecretSource} refusal, shared by both union levels. */
 const SECRET_SOURCE_ISSUE = {
   message:
-    "exactly one of sharedSecret, invitation, or mountedConfigurationOpened: " +
+    "exactly one of sharedSecret, invitationReference, or " +
+    "mountedConfigurationOpened: " +
     "true must be set: a run of the opened configuration uses the key file " +
     "beside it",
   path: ["sharedSecret"],
@@ -1183,12 +1184,12 @@ const SECRET_SOURCE_ISSUE = {
  * `alcove accept` writes, which only an acceptance runs. */
 function acceptorRunsAcceptedConfiguration(intent: {
   side?: string;
-  invitation?: unknown;
+  invitationReference?: unknown;
   mountedConfigurationOpened?: unknown;
 }): boolean {
   return (
     intent.side !== "acceptor" ||
-    intent.invitation !== undefined ||
+    intent.invitationReference !== undefined ||
     intent.mountedConfigurationOpened === true
   );
 }
@@ -1199,14 +1200,14 @@ const ACCEPTOR_RUN_ISSUE = {
   message:
     "an acceptor states its invitation, or runs the opened configuration " +
     "with mountedConfigurationOpened: true",
-  path: ["invitation"],
+  path: ["invitationReference"],
 };
 
 /** Whether `intent` is an acceptance, which states its invitation. */
 export function isAcceptanceIntent(
   intent: JobCreateIntent,
 ): intent is JobAcceptanceIntent {
-  return intent.mode !== "zeroSetup" && "invitation" in intent;
+  return intent.mode !== "zeroSetup" && "invitationReference" in intent;
 }
 
 /** Whether a run of the opened configuration names no `allowedRelays`: it

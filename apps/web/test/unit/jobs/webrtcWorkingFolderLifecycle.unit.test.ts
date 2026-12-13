@@ -30,15 +30,18 @@ import { partnerCertificatePinnedNotice } from "@jobs/partnerPinNotice";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
 import {
+  OTHER_INVITATION_REFERENCE,
   STUB_CLI_PATH,
   STUB_CONFIG_FILE_TOKEN,
   TEST_ACCEPTED_INVITATION,
+  TEST_INVITATION_REFERENCE,
   TEST_INVITE_INPUT_NAME,
   TEST_SIGNALING_ADDRESS,
   TEST_SIGNALING_SERVER,
   VALID_SHARED_SECRET,
   acceptStubEnv,
   inviteInputDir,
+  testHeldInvitations,
   trackScratchDirs,
   validWebrtcAcceptanceIntent,
   validWebrtcIntent,
@@ -52,7 +55,6 @@ import type { JobRecord } from "@jobs/jobManager";
 // them, which rotates the key in place. A retry runs over them only while
 // their bytes are the ones this console recorded.
 
-const OTHER_INVITATION = "T3RoZXItaW52aXRhdGlvbg";
 const ORIGINAL_KEY = JSON.stringify({ sharedSecret: VALID_SHARED_SECRET });
 const ROTATED_KEY = JSON.stringify({ sharedSecret: "C".repeat(42) + "A" });
 const ADOPTED_FINGERPRINT = "E".repeat(42) + "A";
@@ -94,6 +96,7 @@ async function managerFor(
     dataRoot,
     jobInputDir: inviteInputDir(scratchDir),
     binaryPath: STUB_CLI_PATH,
+    heldInvitations: testHeldInvitations(),
     childEnv: env,
   });
   managers.push(manager);
@@ -161,10 +164,10 @@ function configSetRecord(file: string): {
 
 async function refusalOf(
   manager: JobManager,
-  invitation = TEST_ACCEPTED_INVITATION,
+  invitationReference = TEST_INVITATION_REFERENCE,
 ): Promise<unknown> {
   return manager
-    .createJob(validWebrtcAcceptanceIntent({ invitation }))
+    .createJob(validWebrtcAcceptanceIntent({ invitationReference }))
     .catch((error: unknown) => error);
 }
 
@@ -232,7 +235,9 @@ describe("before the handshake", () => {
     await discard(manager, id);
     expect(fs.readdirSync(dataRoot)).toEqual([]);
     const fresh = await manager.createJob(
-      validWebrtcAcceptanceIntent({ invitation: OTHER_INVITATION }),
+      validWebrtcAcceptanceIntent({
+        invitationReference: OTHER_INVITATION_REFERENCE,
+      }),
     );
     await exited(manager, fresh);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
@@ -498,7 +503,7 @@ describe("after the handshake", () => {
 
   test("a fresh invitation is refused while the folder holds the pair, naming the console's exchange", async () => {
     const { manager, dataRoot } = await afterRotatedRun();
-    const refusal = await refusalOf(manager, OTHER_INVITATION);
+    const refusal = await refusalOf(manager, OTHER_INVITATION_REFERENCE);
     expect(refusal).toBeInstanceOf(WorkingFolderFilesRefusedError);
     expect(refusal).toMatchObject({
       fault: "present",
@@ -510,7 +515,9 @@ describe("after the handshake", () => {
     for (const name of exchangeFilesIn(dataRoot))
       fs.rmSync(path.join(dataRoot, name));
     const fresh = await manager.createJob(
-      validWebrtcAcceptanceIntent({ invitation: OTHER_INVITATION }),
+      validWebrtcAcceptanceIntent({
+        invitationReference: OTHER_INVITATION_REFERENCE,
+      }),
     );
     await exited(manager, fresh);
   });
@@ -643,6 +650,7 @@ describe("the coordination server the invitation names", () => {
       dataRoot,
       jobInputDir: inviteInputDir(scratchDir),
       binaryPath: STUB_CLI_PATH,
+      heldInvitations: testHeldInvitations(),
       childEnv: { ...acceptStubEnv(), STUB_ACCEPT_RECORD_FILE: record },
     });
     managers.push(manager);
@@ -663,6 +671,7 @@ describe("alcove accept", () => {
       dataRoot,
       jobInputDir: inputs,
       binaryPath: STUB_CLI_PATH,
+      heldInvitations: testHeldInvitations(),
       childEnv: {
         ...acceptStubEnv(),
         STUB_ACCEPT_RECORD_FILE: record,
@@ -1156,6 +1165,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
         dataRoot,
         jobSecretsDir: secretsDir,
         binaryPath: STUB_CLI_PATH,
+        heldInvitations: testHeldInvitations(),
         childEnv: {
           STUB_CONFIG_SET_RECORD_FILE: record,
           STUB_CONFIG_SET_CONTENT: operatorConfiguration(

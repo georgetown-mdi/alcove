@@ -1,10 +1,7 @@
 // `alcove accept --review-only`: the invitation's checks and the one line it
 // prints on stdout (docs/spec/CLI_EVENTS.md#the-invitation-review-line).
 
-import {
-  redactAndSanitizeForDisplay,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core";
+import { isDemoSiteLinkOrigin } from "@alcove/core";
 import type {
   ConnectionEndpoint,
   InvitationToken,
@@ -33,22 +30,10 @@ import type {
 
 import { checkDecodedInvitation } from "./invitationChecks";
 import {
-  decodeAndValidateInvitation,
   InvitationRefusedError,
+  readAndValidateInvitation,
 } from "./invitationDecode";
 import { asciiSafeJsonText } from "./util/jsonLine";
-
-/** A name-bounded value, escaped as an `error` event's `termsChange` escapes
- * a column name. */
-const escapedName = (value: string): string =>
-  redactAndSanitizeForDisplay(value);
-
-/** A value whose schema bound is past a name's (free text, a url, a path),
- * escaped under the budget `termsChange` gives a diagnostic. */
-const escapedText = (value: string): string =>
-  redactAndSanitizeForDisplay(value, {
-    maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  });
 
 /**
  * Check the invitation `rawArg` names as `alcove accept` checks it before its
@@ -63,14 +48,14 @@ export async function reviewInvitationOnly(
 ): Promise<void> {
   const refused = (reason: InvitationRefusalReason): void =>
     write(invitationReviewLine(refusedOutput(reason)));
-  let token: InvitationToken;
+  let read: { token: InvitationToken; linkOrigin?: string };
   try {
-    token = await decodeAndValidateInvitation(rawArg);
+    read = await readAndValidateInvitation(rawArg);
   } catch (error) {
     if (error instanceof InvitationRefusedError) refused(error.reason);
     throw error;
   }
-  checkDecodedInvitation(token, {
+  checkDecodedInvitation(read.token, {
     // A placeholder identity: only the invitation's own terms are checked here.
     identity: "you",
     // No configuration is kept, so the endpoint governs, as it does for an
@@ -82,7 +67,8 @@ export async function reviewInvitationOnly(
     invitationReviewLine({
       version: INVITATION_REVIEW_OUTPUT_VERSION,
       status: "review",
-      invitation: reviewedInvitation(token),
+      invitation: reviewedInvitation(read.token),
+      demoSiteLink: isDemoSiteLinkOrigin(read.linkOrigin),
     }),
   );
 }
@@ -105,25 +91,21 @@ function invitationReviewLine(output: InvitationReviewOutput): string {
 /**
  * The review of `token`, built member by member from the fields named here,
  * so a member the token holds and this does not name -- its `sharedSecret`
- * above all -- never reaches the line.
+ * above all -- never reaches the line. Each string is copied as the token
+ * holds it: the line is a supervisor's working copy of the invitation, and
+ * its writer escapes what is not printable ASCII.
  *
  * @internal exported for testing
  */
 export function reviewedInvitation(token: InvitationToken): ReviewedInvitation {
   const endpoint = token.connectionEndpoint;
   return {
-    ...(token.expires !== undefined
-      ? { expires: escapedName(token.expires) }
-      : {}),
+    ...(token.expires !== undefined ? { expires: token.expires } : {}),
     ...(token.inviterRetainsFiles !== undefined
       ? { inviterRetainsFiles: token.inviterRetainsFiles }
       : {}),
     ...(token.inviterSigningFingerprint !== undefined
-      ? {
-          inviterSigningFingerprint: escapedName(
-            token.inviterSigningFingerprint,
-          ),
-        }
+      ? { inviterSigningFingerprint: token.inviterSigningFingerprint }
       : {}),
     ...(endpoint !== undefined
       ? { connectionEndpoint: reviewedEndpoint(endpoint) }
@@ -135,10 +117,8 @@ export function reviewedInvitation(token: InvitationToken): ReviewedInvitation {
 function reviewedLinkageTerms(terms: LinkageTerms): ReviewedLinkageTerms {
   const { payload, legalAgreement } = terms;
   return {
-    ...(terms.identity !== undefined
-      ? { identity: escapedText(terms.identity) }
-      : {}),
-    date: escapedName(terms.date),
+    ...(terms.identity !== undefined ? { identity: terms.identity } : {}),
+    date: terms.date,
     algorithm: terms.algorithm,
     linkageStrategy: terms.linkageStrategy,
     output: {
@@ -163,12 +143,12 @@ function reviewedLinkageTerms(terms: LinkageTerms): ReviewedLinkageTerms {
     ...(legalAgreement !== undefined
       ? {
           legalAgreement: {
-            reference: escapedName(legalAgreement.reference),
+            reference: legalAgreement.reference,
             ...(legalAgreement.purpose !== undefined
-              ? { purpose: escapedText(legalAgreement.purpose) }
+              ? { purpose: legalAgreement.purpose }
               : {}),
             ...(legalAgreement.expirationDate !== undefined
-              ? { expirationDate: escapedName(legalAgreement.expirationDate) }
+              ? { expirationDate: legalAgreement.expirationDate }
               : {}),
           },
         }
@@ -179,7 +159,7 @@ function reviewedLinkageTerms(terms: LinkageTerms): ReviewedLinkageTerms {
 function reviewedLinkageField(field: LinkageField): ReviewedLinkageField {
   const constraints = field.constraints;
   return {
-    name: escapedName(field.name),
+    name: field.name,
     type: field.type,
     ...(constraints !== undefined
       ? { constraints: reviewedConstraints(constraints) }
@@ -193,7 +173,7 @@ function reviewedConstraints(
   return {
     ...("allowedCharacters" in constraints &&
     constraints.allowedCharacters !== undefined
-      ? { allowedCharacters: escapedName(constraints.allowedCharacters) }
+      ? { allowedCharacters: constraints.allowedCharacters }
       : {}),
     ...("affixesAllowed" in constraints &&
     constraints.affixesAllowed !== undefined
@@ -203,19 +183,17 @@ function reviewedConstraints(
       ? { validOnly: constraints.validOnly }
       : {}),
     ...(constraints.exclude !== undefined
-      ? { exclude: constraints.exclude.map(escapedName) }
+      ? { exclude: [...constraints.exclude] }
       : {}),
   };
 }
 
 function reviewedLinkageKey(key: LinkageKey): ReviewedLinkageKey {
   return {
-    name: escapedName(key.name),
+    name: key.name,
     elements: key.elements.map((element) => ({
-      field: escapedName(element.field),
-      ...(element.name !== undefined
-        ? { name: escapedName(element.name) }
-        : {}),
+      field: element.field,
+      ...(element.name !== undefined ? { name: element.name } : {}),
       ...(element.generateFuzzyComparisons !== undefined
         ? { generateFuzzyComparisons: element.generateFuzzyComparisons }
         : {}),
@@ -223,18 +201,16 @@ function reviewedLinkageKey(key: LinkageKey): ReviewedLinkageKey {
         ? { transform: element.transform.map(reviewedTransformStep) }
         : {}),
     })),
-    ...(key.swap !== undefined
-      ? { swap: [escapedName(key.swap[0]), escapedName(key.swap[1])] }
-      : {}),
+    ...(key.swap !== undefined ? { swap: [key.swap[0], key.swap[1]] } : {}),
     ...(key.condition !== undefined
-      ? { condition: { missingField: escapedName(key.condition.missingField) } }
+      ? { condition: { missingField: key.condition.missingField } }
       : {}),
   };
 }
 
 function reviewedTransformStep(step: TransformStep): ReviewedTransformStep {
   return {
-    function: escapedName(step.function),
+    function: step.function,
     ...(step.params !== undefined
       ? { params: reviewedParamRecord(step.params) }
       : {}),
@@ -248,20 +224,24 @@ function reviewedParamRecord(record: Record<string, unknown>): {
 } {
   return Object.fromEntries(
     Object.entries(record).map(([name, value]) => [
-      escapedName(name),
+      name,
       reviewedParamValue(value),
     ]),
   );
 }
 
 /**
- * A transform param's value: a string escaped, a number or boolean as it is,
- * a list or object copied member by member. The invitation's JSON holds
- * nothing else; anything else is `null`.
+ * A transform param's value: a string, number or boolean as it is, a list
+ * or object copied member by member. The invitation's JSON holds nothing
+ * else; anything else is `null`.
  */
 function reviewedParamValue(value: unknown): ReviewedParamValue {
-  if (typeof value === "string") return escapedText(value);
-  if (typeof value === "number" || typeof value === "boolean") return value;
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  )
+    return value;
   if (Array.isArray(value)) return value.map(reviewedParamValue);
   if (value !== null && typeof value === "object")
     return reviewedParamRecord(value as Record<string, unknown>);
@@ -272,9 +252,9 @@ function reviewedPayloadColumn(
   column: NonNullable<NonNullable<LinkageTerms["payload"]>["send"]>[number],
 ): ReviewedPayloadColumn {
   return {
-    name: escapedName(column.name),
+    name: column.name,
     ...(column.description !== undefined
-      ? { description: escapedText(column.description) }
+      ? { description: column.description }
       : {}),
   };
 }
@@ -290,19 +270,19 @@ function reviewedEndpoint(endpoint: ConnectionEndpoint): ReviewedEndpoint {
     inboundPath?: string | undefined;
     outboundPath?: string | undefined;
   }) => ({
-    ...(from.path !== undefined ? { path: escapedText(from.path) } : {}),
+    ...(from.path !== undefined ? { path: from.path } : {}),
     ...(from.inboundPath !== undefined
-      ? { inboundPath: escapedText(from.inboundPath) }
+      ? { inboundPath: from.inboundPath }
       : {}),
     ...(from.outboundPath !== undefined
-      ? { outboundPath: escapedText(from.outboundPath) }
+      ? { outboundPath: from.outboundPath }
       : {}),
   });
   switch (endpoint.channel) {
     case "webrtc":
       return {
         channel: "webrtc",
-        host: escapedName(endpoint.host),
+        host: endpoint.host,
         ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
         ...directories({ path: endpoint.path }),
         ...(endpoint.relay !== undefined
@@ -312,11 +292,11 @@ function reviewedEndpoint(endpoint: ConnectionEndpoint): ReviewedEndpoint {
     case "sftp":
       return {
         channel: "sftp",
-        host: escapedName(endpoint.host),
+        host: endpoint.host,
         ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
         ...directories(endpoint),
         ...(endpoint.relayUrl !== undefined
-          ? { relayUrl: escapedText(endpoint.relayUrl) }
+          ? { relayUrl: endpoint.relayUrl }
           : {}),
       };
     case "filedrop":
@@ -326,13 +306,9 @@ function reviewedEndpoint(endpoint: ConnectionEndpoint): ReviewedEndpoint {
 
 function reviewedRelay(relay: RelayLocator): ReviewedRelay {
   return {
-    ...(relay.turn !== undefined ? { turn: relay.turn.map(escapedText) } : {}),
-    ...(relay.stun !== undefined ? { stun: relay.stun.map(escapedText) } : {}),
-    ...(relay.websocket !== undefined
-      ? { websocket: escapedText(relay.websocket) }
-      : {}),
-    ...(relay.registrar !== undefined
-      ? { registrar: escapedText(relay.registrar) }
-      : {}),
+    ...(relay.turn !== undefined ? { turn: [...relay.turn] } : {}),
+    ...(relay.stun !== undefined ? { stun: [...relay.stun] } : {}),
+    ...(relay.websocket !== undefined ? { websocket: relay.websocket } : {}),
+    ...(relay.registrar !== undefined ? { registrar: relay.registrar } : {}),
   };
 }

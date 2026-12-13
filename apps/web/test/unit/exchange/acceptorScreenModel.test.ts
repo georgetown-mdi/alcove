@@ -100,7 +100,7 @@ const invitation: AcceptableInvitation = {
     },
   },
   endpoint: { channel: "webrtc", host: "127.0.0.1", port: 3000, path: "/api/" },
-  encoded: "not-a-real-invitation",
+  invitationReference: "00000000-0000-4000-8000-000000000001",
 };
 
 const ALERT: AlertContent = { title: "Refused", message: "Pick another file." };
@@ -1178,7 +1178,7 @@ describe("what a voided commit can still compose", () => {
     if (state.consoleSource === undefined || state.columnsState === undefined)
       return undefined;
     return acceptorServerJobConfig({
-      encoded: invitation.encoded,
+      invitationReference: "00000000-0000-4000-8000-000000000001",
       acceptorName: "Sam Rivera",
       // No rows: they only infer the date input format, which this sequence does
       // not measure.

@@ -294,7 +294,8 @@ export const MAX_SIGNING_FINGERPRINT_BODY_BYTES = 4 * 1024;
 export const MAX_RELAY_CHECK_BODY_BYTES = 1024;
 
 /**
- * The byte cap on a `POST /api/jobs/invitation/file` body: one file name.
+ * The byte cap on a `POST /api/jobs/invitation/file` body, one file name,
+ * and a `POST /api/jobs/invitation/held` body, one reference.
  * An arbitrary working value.
  */
 export const MAX_INVITATION_FILE_BODY_BYTES = 4 * 1024;

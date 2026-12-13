@@ -527,14 +527,14 @@ alcove accept --review-only INVITATION
 `--review-only` checks the invitation as `accept` does before its prompt and prints its terms as one JSON line on stdout, then stops. It asks nothing, writes no file but a `--log-file` you name, and connects to nothing, so it runs with no terminal. It is for a program that shows the terms itself, such as a supervisor of the CLI.
 
 - **What it checks.** That the text holds one invitation link or code, the invitation's checksum, its schema, its expiry, whether its terms describe an exchange that can run, and, for a WebRTC invitation, whether its coordination server's address can be dialed. Checks on what you supply -- your input file, your identity, existing files -- are not run. `accept` skips the address check when it keeps a configuration already at the path; `--review-only` always runs it.
-- **What it prints.** For an invitation it accepts, the inviting party's terms, its connection endpoint, and its expiry, with every string escaped. The shared secret is never printed.
+- **What it prints.** For an invitation it accepts, the inviting party's terms, its connection endpoint, and its expiry, each string as the invitation states it, and whether the invitation was read from a link made on the demo site. The line is printable ASCII: any other character is written as a JSON `\u` escape. The shared secret is never printed.
 - **A refusal.** It exits 64, prints a line naming the reason on stdout, and reports the refusal on stderr as `accept` does. Neither holds any other text of the file, so a file chosen by mistake is not printed.
 - **What it refuses.** Any argument besides `INVITATION`, a URL in its place, and `--consent-to-terms` are usage errors (exit 64).
 
 For example:
 
 ```json
-{"version":1,"status":"refused","reason":"checksumMismatch"}
+{"version":2,"status":"refused","reason":"checksumMismatch"}
 ```
 
 The line's fields, its version, and the refusal reasons: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-invitation-review-line).

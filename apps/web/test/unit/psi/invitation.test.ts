@@ -15,6 +15,7 @@ import {
   encodeInvitation,
   getDefaultLinkageTerms,
   inferMetadata,
+  isDemoSiteLinkOrigin,
   readInvitationText,
   runEnrollsAtInvitationRegistrar,
   summarizeInvitation,
@@ -37,7 +38,6 @@ import {
   mintedInvitation,
   webrtcEndpointFromAddress,
 } from "../../../src/psi/invitation.js";
-import { isDemoSiteLinkOrigin } from "../../../src/psi/demoSiteLink.js";
 import { prepareAcceptedInvitation } from "../../../src/psi/acceptInvitation.js";
 import { webrtcEndpointForSignalingServer } from "../../../src/console/signalingServerModel.js";
 

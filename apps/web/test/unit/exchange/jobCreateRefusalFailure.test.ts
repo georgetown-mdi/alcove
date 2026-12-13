@@ -43,6 +43,7 @@ const TOKEN_CATEGORIES: Record<
   "coordination-server-changed": { inviter: "config", acceptor: "exchange" },
   "working-folder-invitation-absent": { inviter: "config", acceptor: "config" },
   "rendezvous-retain-required": { inviter: "config", acceptor: "config" },
+  "invitation-not-held": { inviter: "config", acceptor: "config" },
 };
 
 // The titles of the branches below the token copy that a token must not reach:

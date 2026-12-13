@@ -26,7 +26,9 @@ import { route as JobRoute } from "../../../server/console/routes/$jobId/index";
 import { route as WebrtcRoute } from "../../../server/console/routes/webrtc";
 
 import {
+  OTHER_INVITATION_REFERENCE,
   STUB_CLI_PATH,
+  TEST_INVITATION_REFERENCE,
   TEST_SIGNALING_ADDRESS,
   TEST_SIGNALING_SERVER,
   VALID_SHARED_SECRET,
@@ -35,6 +37,7 @@ import {
   inviteInputDir,
   inviteStubEnv,
   tempDataRoot,
+  testHeldInvitations,
   validWebrtcAcceptanceIntent,
   validWebrtcIntent,
   validWebrtcInvitationRequest,
@@ -104,6 +107,7 @@ function seedManager(
   const manager = new JobManager({
     dataRoot: root,
     binaryPath: STUB_CLI_PATH,
+    heldInvitations: testHeldInvitations(),
     childEnv,
     ...(jobInputDir !== undefined ? { jobInputDir } : {}),
   });
@@ -1120,7 +1124,10 @@ describe("POST /api/jobs on the webrtc channel", () => {
     ["no label", { identity: undefined }],
     ["an inviter's side", { side: "inviter" }],
     ["a coordination server", { signalingServer: TEST_SIGNALING_SERVER }],
-    ["an invitation that is not base64url", { invitation: "an invitation" }],
+    [
+      "a reference not of a review's form",
+      { invitationReference: "an invitation" },
+    ],
     ["a run of the opened configuration", { mountedConfigurationOpened: true }],
   ])(
     "refuses an acceptance with %s before alcove accept runs",
@@ -1144,6 +1151,20 @@ describe("POST /api/jobs on the webrtc channel", () => {
     expect(response.status).toBe(400);
     expect(await response.text()).toBe("");
     expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  test("refuses an acceptance naming no invitation the console holds", async () => {
+    const { manager, root } = seedAccepting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postJob(
+      validWebrtcAcceptanceIntent({
+        invitationReference: "00000000-0000-4000-8000-0000000000ff",
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ reason: "invitation-not-held" });
+    expect(fs.readdirSync(root)).toEqual([]);
+    expect(manager.occupiedSlotId()).toBeNull();
   });
 });
 
@@ -1220,7 +1241,9 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     expect(fs.existsSync(path.join(root, JOB_FILE_NAMES.key))).toBe(true);
 
     const fresh = await postJob(
-      validWebrtcAcceptanceIntent({ invitation: "T3RoZXItaW52aXRhdGlvbg" }),
+      validWebrtcAcceptanceIntent({
+        invitationReference: OTHER_INVITATION_REFERENCE,
+      }),
     );
     expect(fresh.status).toBe(400);
     expect(await fresh.text()).toBe(
@@ -1256,9 +1279,16 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
     const first = await postJob(validWebrtcAcceptanceIntent());
     const { id } = (await first.json()) as { id: string };
+    expect(manager.heldInvitation(TEST_INVITATION_REFERENCE)).toEqual({
+      status: "not-held",
+    });
     await manager.deleteJob(id);
     await awaitChildSettled(() => manager.occupiedSlotId() === null, signal);
     expect(fs.readdirSync(root)).toEqual([]);
+    expect(manager.heldInvitation(TEST_INVITATION_REFERENCE)).toMatchObject({
+      status: "read",
+      invitationReference: TEST_INVITATION_REFERENCE,
+    });
     const retry = await postJob(validWebrtcAcceptanceIntent());
     expect(retry.status).toBe(201);
     const { id: retryId } = (await retry.json()) as { id: string };
@@ -1392,6 +1422,7 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
     const restarted = new JobManager({
       dataRoot: root,
       binaryPath: STUB_CLI_PATH,
+      heldInvitations: testHeldInvitations(),
       childEnv: env,
     });
     (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =

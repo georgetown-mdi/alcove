@@ -132,9 +132,12 @@ function renderAcceptor(failure: RunFailure) {
   const onFixColumns = vi.fn();
   const onAbandon = vi.fn();
   const onTryAgain = vi.fn();
+  const endpoint = { channel: "sftp", host: "sftp.example.org" } as const;
   const invitation = {
-    token: { expires: EXPIRES },
-    endpoint: { channel: "sftp", host: "sftp.example.org" },
+    source: "reviewed",
+    terms: { expires: EXPIRES, connectionEndpoint: endpoint },
+    endpoint,
+    invitationReference: "00000000-0000-4000-8000-000000000001",
   } as unknown as AcceptableInvitation;
   app.render(
     createElement(AcceptorExchangeSection, {

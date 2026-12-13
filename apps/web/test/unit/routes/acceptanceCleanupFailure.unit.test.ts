@@ -13,6 +13,7 @@ import {
   acceptStubEnv,
   inviteInputDir,
   tempDataRoot,
+  testHeldInvitations,
   validWebrtcAcceptanceIntent,
 } from "../../utils/jobFixtures";
 
@@ -84,6 +85,7 @@ async function seedAccepting(
   const manager = new JobManager({
     dataRoot: root,
     binaryPath: STUB_CLI_PATH,
+    heldInvitations: testHeldInvitations(),
     childEnv: {
       ...acceptStubEnv(accepted),
       STUB_FD3_EVENTS: JSON.stringify([]),

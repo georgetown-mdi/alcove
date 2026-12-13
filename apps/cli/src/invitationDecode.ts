@@ -11,23 +11,23 @@ import type { InvitationRefusalReason } from "@alcove/cli-contract";
 import {
   decodeInvitationText,
   InvitationTextRefusedError,
+  LinkTranscriptionFaultError,
 } from "./invitationText";
-import { resolveAtSignRefs } from "./util/atSignRefs";
+import { EmptyAtSignRefError, resolveAtSignRefs } from "./util/atSignRefs";
 
-/** The reason `accept --review-only` gives for each text the reader refuses.
- * A link with nothing after its `#` holds an empty invitation, which the
- * decode refuses as too short. */
+/** The reason `accept --review-only` gives for each text the reader refuses. */
 const TEXT_REFUSAL_REASONS = {
   empty: "empty",
   tooLong: "tooLong",
   noLink: "noLink",
-  cutOffLink: "tooShort",
+  cutOffLink: "cutOffLink",
   differentLinks: "differentLinks",
 } as const satisfies Record<InvitationTextRefusal, InvitationRefusalReason>;
 
 function decodeRefusalReason(err: unknown): InvitationRefusalReason {
   if (err instanceof InvitationTextRefusedError)
     return TEXT_REFUSAL_REASONS[err.refusal];
+  if (err instanceof LinkTranscriptionFaultError) return "cutOffLink";
   if (err instanceof InvitationDecodeError) return err.failure;
   return "schema";
 }
@@ -66,12 +66,22 @@ export class InvitationRefusedError extends UsageError {
 export async function decodeAndValidateInvitation(
   rawArg: string,
 ): Promise<InvitationToken> {
+  return (await readAndValidateInvitation(rawArg)).token;
+}
+
+/**
+ * {@link decodeAndValidateInvitation}, with `linkOrigin`, the text of the
+ * link before its `/accept#`, where the invitation was read from a link.
+ */
+export async function readAndValidateInvitation(
+  rawArg: string,
+): Promise<{ token: InvitationToken; linkOrigin?: string }> {
   let encoded: unknown;
   try {
     encoded = resolveAtSignRefs(rawArg);
   } catch (err) {
     throw new InvitationRefusedError(
-      "unreadable",
+      err instanceof EmptyAtSignRefError ? "empty" : "unreadable",
       `could not read invitation from ${rawArg}: ` +
         (err instanceof Error ? err.message : String(err)),
     );
@@ -82,9 +92,9 @@ export async function decodeAndValidateInvitation(
       "invitation must be a string",
     );
 
-  let token: InvitationToken;
+  let read: { token: InvitationToken; linkOrigin?: string };
   try {
-    token = await decodeInvitationText(encoded);
+    read = await decodeInvitationText(encoded);
   } catch (err) {
     throw new InvitationRefusedError(
       decodeRefusalReason(err),
@@ -92,12 +102,12 @@ export async function decodeAndValidateInvitation(
     );
   }
 
-  if (isInvitationExpired(token.expires))
+  if (isInvitationExpired(read.token.expires))
     throw new InvitationRefusedError(
       "expired",
-      `invitation expired at ${token.expires}; ask your partner for a new ` +
-        "invitation",
+      `invitation expired at ${read.token.expires}; ask your partner for a ` +
+        "new invitation",
     );
 
-  return token;
+  return read;
 }

@@ -1,7 +1,7 @@
 /**
- * Whether a pasted invitation is a link made on the demo site, read by the
- * start page and by the console's server; it imports nothing, so the server
- * bundle takes it without the browser's invitation module.
+ * Whether an invitation was read from a link made on the demo site: the web
+ * app's start page checks a paste, and `alcove accept --review-only` states
+ * it for a supervisor such as the console.
  */
 
 /** The origin of the project's demo site (docs/DEPLOYMENT.md, The demo site),
@@ -13,7 +13,7 @@ const DEMO_SITE_URL = new URL(DEMO_SITE_ORIGIN);
 
 /**
  * Whether `linkOrigin`, the text before an invitation link's `/accept#` as
- * core's `readInvitationText` reads it, is a url with the host of
+ * `readInvitationText` reads it, is a url with the host of
  * {@link DEMO_SITE_ORIGIN} under any scheme (`https:`, `http:`, or a non-web
  * one) and any port, the host compared case-insensitively
  * with one trailing dot removed. Undefined, for a bare code, is not.

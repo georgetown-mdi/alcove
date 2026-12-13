@@ -17,6 +17,14 @@ import {
 
 import { expandTilde } from "../fileUtils";
 
+/** The refusal of an `@path` reference whose file holds only whitespace. */
+export class EmptyAtSignRefError extends UsageError {
+  constructor(reference: string) {
+    super(`the @-file reference ${reference} resolved to an empty file`);
+    this.name = "EmptyAtSignRefError";
+  }
+}
+
 /**
  * Resolve a single `@path` reference to the referenced file's contents, trimmed.
  * A value not beginning with `@` is returned unchanged. The text after `@` is a
@@ -49,10 +57,7 @@ export function resolveAtSignRef(value: string): string {
   // parse, so e.g. turn.credential's min(1) has validated the literal "@path",
   // not the file contents) and show up only later as an opaque network-layer
   // auth failure with no reference to the offending field.
-  if (content === "")
-    throw new UsageError(
-      `the @-file reference ${value} resolved to an empty file`,
-    );
+  if (content === "") throw new EmptyAtSignRefError(value);
   return content;
 }
 

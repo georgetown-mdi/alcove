@@ -117,8 +117,8 @@ function transportForEndpointChannel(
 
 /** The inputs {@link acceptorServerJobConfig} assembles a driver config from. */
 type AcceptorServerJobArgs = {
-  /** The invitation as the partner sent it. */
-  encoded: string;
+  /** The reference of the invitation the console holds. */
+  invitationReference: string;
   acceptorName: string;
   edits: AcceptorDataEdits;
   inputSource: JobInputSource;
@@ -149,7 +149,7 @@ type AcceptorServerJobArgs = {
  * @internal
  */
 export function acceptorServerJobConfig({
-  encoded,
+  invitationReference,
   acceptorName,
   edits,
   inputSource,
@@ -165,7 +165,7 @@ export function acceptorServerJobConfig({
   return {
     transport,
     side: "acceptor",
-    invitation: encoded,
+    invitationReference,
     identity: acceptorName,
     deduplicate,
     inputSource,
@@ -658,7 +658,8 @@ export function useAcceptorExchange({
       };
 
     // The console performs the server-job exchange: the driver POSTs the
-    // invitation itself, with the input source, to the job API,
+    // reference of the invitation the console holds, with the input source,
+    // to the job API,
     // and maps the server's event stream onto the same lifecycle
     // events. It owns no peer connection or PSI library, so `acquire`/`generateOutput`
     // and the dial go unused on this path. The input source is a
@@ -669,11 +670,13 @@ export function useAcceptorExchange({
     // rejection.
     let jobInputSource: JobInputSource | undefined;
     const serverJobDriver = async (): Promise<ExchangeDriver<RunOutputs>> => {
+      if (invitation.source !== "reviewed")
+        throw new Error("a console acceptance runs a reviewed invitation");
       jobInputSource = await resolveJobInputSource(inputSource);
       const transport = await serverJobTransport();
       return createServerJobExchangeDriver({
         ...acceptorServerJobConfig({
-          encoded: invitation.encoded,
+          invitationReference: invitation.invitationReference,
           acceptorName,
           edits,
           inputSource: jobInputSource,

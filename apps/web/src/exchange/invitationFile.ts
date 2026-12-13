@@ -5,16 +5,18 @@
  * invitation is ({@link invitationReview}).
  */
 
-import { readInvitationText } from "@alcove/core";
+import { isDemoSiteLinkOrigin, readInvitationText } from "@alcove/core";
 
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
-import { isDemoSiteLinkOrigin } from "@psi/demoSiteLink";
 
 import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { triggerBlobDownload } from "@components/blobDownload";
 
-import type { InvitationFileRead } from "@psi/jobClient/invitationFileClient";
+import type {
+  HeldInvitationRead,
+  InvitationFileRead,
+} from "@psi/jobClient/invitationFileClient";
 
 /** The name of an invitation file, the one the command line's accept
  * instructions name. */
@@ -59,10 +61,30 @@ export const INVITATION_FILE_EMPTY =
   "This file has no invitation in it. Choose the file your partner sent, " +
   "or paste the invitation.";
 
-/** What the start page does with an invitation it was given: review the
- * `token`, or show `message`. */
+/** What the start page does with an invitation it was given: open the
+ * accept page at `fragment`, or show `message`. */
 export type InvitationReview =
-  { kind: "review"; token: string } | { kind: "refused"; message: string };
+  { kind: "review"; fragment: string } | { kind: "refused"; message: string };
+
+/** What starts the accept page's fragment for an invitation the console
+ * holds. A `.` is outside the base64url alphabet, so no token starts so. */
+const HELD_INVITATION_FRAGMENT_PREFIX = "held.";
+
+/** The accept page's fragment for the invitation the console holds under
+ * `invitationReference`. */
+export function heldInvitationFragment(invitationReference: string): string {
+  return `${HELD_INVITATION_FRAGMENT_PREFIX}${invitationReference}`;
+}
+
+/** The reference of the held invitation the accept page's `fragment` names,
+ * or undefined where it names none. */
+export function heldInvitationReferenceOf(
+  fragment: string,
+): string | undefined {
+  return fragment.startsWith(HELD_INVITATION_FRAGMENT_PREFIX)
+    ? fragment.slice(HELD_INVITATION_FRAGMENT_PREFIX.length)
+    : undefined;
+}
 
 /**
  * What the start page does with `input`, a pasted invitation or a file's
@@ -85,7 +107,7 @@ export function invitationReview(
           ? emptyMessage
           : INVITATION_TEXT_REFUSAL_TEXT[read.refusal],
     };
-  return tokenReview(
+  return fragmentReview(
     read.invitation,
     isDemoSiteLinkOrigin(read.linkOrigin),
     refuseDemoSiteLinks,
@@ -93,19 +115,35 @@ export function invitationReview(
   );
 }
 
-/** The review of `token`, read from an input that is a demo-site invitation
- * link where `demoSiteLink` is set, by {@link invitationReview}'s rules. */
-function tokenReview(
-  token: string,
+/** The review opening the accept page at `fragment`, for an input that is a
+ * demo-site invitation link where `demoSiteLink` is set, by
+ * {@link invitationReview}'s rules. */
+function fragmentReview(
+  fragment: string,
   demoSiteLink: boolean,
   refuseDemoSiteLinks: boolean,
   emptyMessage: string,
 ): InvitationReview {
   if (refuseDemoSiteLinks && demoSiteLink)
     return { kind: "refused", message: DEMO_SITE_LINK_REFUSAL };
-  return token === ""
+  return fragment === ""
     ? { kind: "refused", message: emptyMessage }
-    : { kind: "review", token };
+    : { kind: "review", fragment };
+}
+
+/** The review of an invitation the console holds, by
+ * {@link invitationReview}'s rules. */
+function heldReview(
+  read: HeldInvitationRead,
+  refuseDemoSiteLinks: boolean,
+  emptyMessage: string,
+): InvitationReview {
+  return fragmentReview(
+    heldInvitationFragment(read.invitationReference),
+    read.demoSiteLink,
+    refuseDemoSiteLinks,
+    emptyMessage,
+  );
 }
 
 const FILE_TOO_LARGE_TEXT =
@@ -145,7 +183,7 @@ export const INVITATION_FILE_NOT_READ_TEXT = {
   error:
     "The console did not read that file. Try again, or paste the invitation.",
 } as const satisfies Record<
-  Exclude<InvitationFileRead["kind"], "text" | "token" | "refused">,
+  Exclude<InvitationFileRead["kind"], "text" | "held" | "refused">,
   string
 >;
 
@@ -168,7 +206,7 @@ export const INVITATION_PASTE_NOT_READ_TEXT = {
   Exclude<
     InvitationFileRead["kind"],
     | "text"
-    | "token"
+    | "held"
     | "refused"
     | "file-unavailable"
     | "file-unreadable"
@@ -184,7 +222,7 @@ export function invitationRefusedByCliText(cliMessage: string | null): string {
 }
 
 /** What the start page does with a read of an invitation file: its text, or
- * the token and demo-site check the console's CLI review gave, is taken as
+ * the held invitation the console's CLI review gave, is taken as
  * {@link invitationReview} takes a paste. */
 export function invitationFileReview(
   read: InvitationFileRead,
@@ -196,13 +234,8 @@ export function invitationFileReview(
       refuseDemoSiteLinks,
       INVITATION_FILE_EMPTY,
     );
-  if (read.kind === "token")
-    return tokenReview(
-      read.token,
-      read.demoSiteLink,
-      refuseDemoSiteLinks,
-      INVITATION_FILE_EMPTY,
-    );
+  if (read.kind === "held")
+    return heldReview(read, refuseDemoSiteLinks, INVITATION_FILE_EMPTY);
   if (read.kind === "refused")
     return {
       kind: "refused",
@@ -215,20 +248,15 @@ export function invitationFileReview(
 }
 
 /** What the console's start page does with its CLI's review of a pasted
- * invitation: the token and demo-site check, as {@link invitationReview}
- * takes a paste, or the refusal. */
+ * invitation: the held invitation and its demo-site check, as
+ * {@link invitationReview} takes a paste, or the refusal. */
 export function invitationPasteReview(
   read: InvitationFileRead,
   refuseDemoSiteLinks: boolean,
 ): InvitationReview {
   switch (read.kind) {
-    case "token":
-      return tokenReview(
-        read.token,
-        read.demoSiteLink,
-        refuseDemoSiteLinks,
-        INVITATION_REQUIRED,
-      );
+    case "held":
+      return heldReview(read, refuseDemoSiteLinks, INVITATION_REQUIRED);
     case "refused":
       return {
         kind: "refused",
