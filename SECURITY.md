@@ -1,7 +1,7 @@
 ---
 title: "Security Policy"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-10-28"
+last_reviewed: "2026-12-13"
 ---
 
 # Security Policy
@@ -62,13 +62,13 @@ The following are in scope for this policy:
 - Cryptographic protocol implementation: P-256 ECDH key exchange, key derivation, secret rotation, key confirmation
 - Key file handling and credential exposure through configuration parsing
 - PSI protocol correctness: a result that leaks more than the agreed intersection
+- The PSI engine in `engine/`, the source of the vendored `@openmined/psi.js`: its C++ core, the vendored Private Join and Compute code, and its WebAssembly and native addon bindings. If the flaw is also in upstream [OpenMined/PSI](https://github.com/OpenMined/PSI), say so in the report; the engine does not track upstream, so its fix is made here
 - Authentication bypass or impersonation between exchange partners
 - Data confidentiality during transport for any supported channel
 - At-rest permissions of the artifacts Alcove writes owner-only -- among them the key file, the signing identity, the self-attested exchange record, and the result CSV -- where one is left readable or writable by another account on the same host. The write construction and the artifacts it covers are specified in [docs/spec/CREDENTIAL_STORAGE.md](docs/spec/CREDENTIAL_STORAGE.md).
 
 The following are out of scope:
 
-- Fundamental cryptographic flaws in the PSI primitive itself -- report those to [OpenMined/PSI](https://github.com/OpenMined/PSI) directly, then notify us so we can coordinate an update to the vendored copy. Alcove is responsible for updating the vendored copy when security patches are released upstream and will do so as part of normal maintenance.
 - Denial-of-service attacks against shared infrastructure (SFTP servers, STUN/TURN relays, peer coordination servers)
 - Attacks that require an adversary to have already compromised the host running Alcove. A second, unprivileged account on that host reading a file Alcove wrote owner-only is covered by the at-rest permissions item above.
 - The absence of at-rest encryption. Alcove encrypts nothing on disk by design: it applies owner-only permissions and leaves at-rest confidentiality to the deploying agency's storage or full-disk encryption (see [docs/COMPLIANCE.md](docs/COMPLIANCE.md#nist-sp-800-53), control SC-28).
@@ -80,6 +80,6 @@ Alcove's security properties depend on several upstream cryptographic components
 
 | Dependency          | Role                                        | Upstream                                                            |
 | ------------------- | ------------------------------------------- | ------------------------------------------------------------------- |
-| `@openmined/psi.js` | PSI primitive (vendored WASM)               | [OpenMined/PSI](https://github.com/OpenMined/PSI)                   |
+| `@openmined/psi.js` | PSI primitive (vendored WASM and native addon) | This repository (`engine/`), derived from [OpenMined/PSI](https://github.com/OpenMined/PSI); report here |
 | Web Crypto API      | P-256 ECDH keygen and key agreement, P-256 ECDSA receipt signing, SHA-256, HMAC-SHA-256, HKDF | Platform-provided; report to browser/runtime vendor    |
 | `werift` (CLI only) | WebRTC DTLS beneath the exchange's AEAD; its DTLS key exchange uses its own `@noble/curves`   | [shinyoshiaki/werift-webrtc](https://github.com/shinyoshiaki/werift-webrtc) |

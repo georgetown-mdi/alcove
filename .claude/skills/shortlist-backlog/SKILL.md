@@ -89,12 +89,13 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    question>". A candidate whose body shows any of these is worked as a
    whole orchestration session on the host, and ends "action: host-session
    -- <the condition>" in place of a handoff tag:
-   - Work in the PSI fork, georgetown-mdi/OpenMinedPSI: its source, Bazel
-     build, CI or releases, or a stage the Repository column of the build
-     stages in docs/notes/psi-p384-data-path.md marks Fork. The fork builds
-     with Bazel (docs/spec/THIRD_PARTY_CODE.md), whose hosts the container's
-     egress allowlist omits. A change here to the vendored
-     lib/openmined-psi.js-<version>.tgz alone is not fork work:
+   - Work on the PSI engine: its source or Bazel build under engine/, a
+     stage the Repository column of the build stages in
+     docs/notes/psi-p384-data-path.md places in the fork or under engine/,
+     or the fork georgetown-mdi/OpenMinedPSI's CI or releases. The engine
+     builds with Bazel (docs/spec/THIRD_PARTY_CODE.md), whose hosts the
+     container's egress allowlist omits. A change here to the vendored
+     lib/openmined-psi.js-<version>.tgz alone is not engine work:
      .github/workflows/psi_revendor.yaml makes it in CI.
    - A build-and-test loop needing what the container lacks
      (.devcontainer/README.md): a browser other than its Playwright Chromium,
