@@ -134,12 +134,32 @@ RUN set -eu; \
   apt-get install -y --no-install-recommends default-jre-headless clang-format-20; \
   apt-get clean; rm -rf /var/lib/apt/lists/*
 
-# Bazel's system rc and the downloader config it names. Bazel reads
-# /etc/bazel.bazelrc ahead of engine/.bazelrc, which CI also reads, so the
-# container-only rewrite stays out of the engine's own files (README.md beside
-# this file, Building the engine).
+# The emsdk toolchain archive the engine's Bazel build fetches from
+# storage.googleapis.com, baked here because the egress proxy admits by
+# hostname and admitting that name would admit every Cloud Storage bucket
+# (README.md beside this file, Building the engine). Bazel finds it through the
+# distdir /etc/bazel.bazelrc names, by the URL's basename and the sha256 the
+# repository rule declares, so the build makes no fetch for it.
+# EMSDK_VERSION and EMSDK_COMMIT are engine/MODULE.bazel's emsdk_version and the
+# git_override commit; scripts/emsdk-pin.test.mjs fails when they differ. The
+# revision hash and both sha256 values are the 4.0.10 entry of bazel/revisions.bzl
+# at that commit of github.com/emscripten-core/emsdk (sha_linux_arm64, sha_linux).
+ARG EMSDK_VERSION=4.0.10
+ARG EMSDK_COMMIT=62a853cd3b3134398ce85cde8bb5cbb2ef0194cb
+ARG EMSDK_RELEASE_HASH=8103ffedfb0c42d231c6af6859a5a1a832260b43
+ARG EMSDK_SHA256_ARM64=0679f459118d80163d0712b0abda00cbc97a90cddf1dcefa9efb1bf89f67baed
+ARG EMSDK_SHA256_AMD64=0183f887b56c3f8d4b45826cb49856a3324afb66236ad3c13944c0fd2550cbbc
 COPY .devcontainer/bazel.bazelrc /etc/bazel.bazelrc
-COPY .devcontainer/bazel-downloader.cfg /etc/alcove-bazel-downloader.cfg
+RUN set -eu; \
+  case "$(dpkg --print-architecture)" in \
+  arm64) emsdk_archive=wasm-binaries-arm64.tar.xz; emsdk_sha="$EMSDK_SHA256_ARM64" ;; \
+  amd64) emsdk_archive=wasm-binaries.tar.xz; emsdk_sha="$EMSDK_SHA256_AMD64" ;; \
+  *) echo "unsupported architecture $(dpkg --print-architecture)"; exit 1 ;; \
+  esac; \
+  mkdir -p /usr/local/share/alcove-bazel-distdir; \
+  curl -fsSL -o "/usr/local/share/alcove-bazel-distdir/$emsdk_archive" "https://storage.googleapis.com/webassembly/emscripten-releases-builds/linux/$EMSDK_RELEASE_HASH/$emsdk_archive"; \
+  echo "$emsdk_sha  /usr/local/share/alcove-bazel-distdir/$emsdk_archive" | sha256sum -c -; \
+  chmod -R a+rX /usr/local/share/alcove-bazel-distdir
 
 # Give the non-root node user a writable global npm prefix (so claude-code can be
 # installed -- and self-update -- without root), and put its bin on PATH for login

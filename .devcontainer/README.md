@@ -27,8 +27,9 @@ to both unless it says otherwise.
   (`PLAYWRIGHT_BROWSERS_PATH`) from the playwright version `package-lock.json`
   pins. See [Playwright and the baked browser](#playwright-and-the-baked-browser).
 - **The PSI engine's build toolchain**: bazelisk (installed as `bazel`), a Java
-  runtime, and clang-format 20, at CI's versions, so `engine/` builds and tests
-  in the container. See [Building the engine](#building-the-engine).
+  runtime, clang-format 20, and the emsdk toolchain archive, at CI's versions, so
+  `engine/` builds and tests in the container. See
+  [Building the engine](#building-the-engine).
 - An **egress firewall** (`init-firewall.sh`) and a loopback CONNECT proxy
   (`init-egress-proxy.sh`), both applied on start; every `ssh` connection goes
   through the proxy.
@@ -72,7 +73,7 @@ Four layers, so prompt-free operation inside is safe:
    The default profile's allowlist is `.devcontainer/egress-allowlist`: the
    GitHub names (`github.com`, `api.github.com`, `codeload.github.com`,
    `*.githubusercontent.com`), two Playwright hosts, `cdn.playwright.dev` and
-   `playwright.download.prss.microsoft.com`, and the three hosts Bazel fetches
+   `playwright.download.prss.microsoft.com`, and the two hosts Bazel fetches
    the engine's build from ([Building the engine](#building-the-engine)). The
    Playwright hosts are kept for
    Playwright's own version and metadata requests
@@ -437,10 +438,9 @@ so nothing can be installed in a started container.
 
 - **bazelisk 1.28.1**, installed as `bazel` and as `bazelisk` in
   `/usr/local/bin`, from the GitHub release, its sha256 pinned in the
-  Dockerfile. The release publishes no checksum file, so each digest was
-  computed from two independent downloads that agreed. It runs the Bazel release
-  `engine/.bazelversion` names. `engine/package.json` also installs its own
-  bazelisk, which the npm scripts call.
+  Dockerfile. It runs the Bazel release `engine/.bazelversion` names.
+  `engine/package.json` also installs its own bazelisk, which the npm scripts
+  call.
 - **A Java runtime** (`default-jre-headless`): the WebAssembly link runs the
   closure compiler's Java build on linux-arm64.
 - **clang-format 20**, the major CI's lint runs. Debian bookworm carries only 14,
@@ -448,31 +448,30 @@ so nothing can be installed in a started container.
   branch of `apt.llvm.org`, whose archive key the build checks against a pinned
   fingerprint. The package version within the major is whatever the branch
   serves. Run it as `clang-format-20`.
+- **The emsdk toolchain archive** (4.0.10), the one tarball the WebAssembly
+  build fetches, downloaded at image build time with its sha256 pinned in the
+  Dockerfile and placed in `/usr/local/share/alcove-bazel-distdir`. The system
+  rc `/etc/bazel.bazelrc` (`.devcontainer/bazel.bazelrc`) names that directory
+  as Bazel's `--distdir`, which Bazel reads ahead of `engine/.bazelrc`, so CI
+  and the engine's files are unchanged. Bazel takes the archive by the URL's
+  file name and checks it against the sha256 the emsdk module declares, so the
+  build fetches nothing for it.
 
 **On the egress lane.** Bazel fetches module metadata, its own release, source
 archives and the emsdk toolchain. GitHub, the npm registry and `nodejs.org`
-answer on the IP allowlist, direct. Three hosts need the proxy lane, and are on
+answer on the IP allowlist, direct. Two hosts need the proxy lane, and are on
 `.devcontainer/egress-allowlist`:
 
 | Host | What Bazel fetches from it |
 | --- | --- |
 | `bcr.bazel.build` | The Bazel Central Registry's module metadata |
 | `releases.bazel.build` | The Bazel release bazelisk runs |
-| `webassembly.storage.googleapis.com` | The emsdk toolchain, one tarball |
 
 The emsdk toolchain's address is `storage.googleapis.com/webassembly/...`, and
-that host is not admitted: by name it would admit every Cloud Storage bucket.
-Cloud Storage answers the same object at the bucket's own name,
-`webassembly.storage.googleapis.com/...`, and a path naming another bucket under
-that name is a 404, so admitting the bucket-scoped name admits the one bucket.
-The image installs a Bazel downloader config
-(`.devcontainer/bazel-downloader.cfg`, at `/etc/alcove-bazel-downloader.cfg`)
-that rewrites `storage.googleapis.com/webassembly/(.*)` to
-`webassembly.storage.googleapis.com/$1`, and names it in a system rc
-(`.devcontainer/bazel.bazelrc`, at `/etc/bazel.bazelrc`). Bazel reads that rc
-ahead of `engine/.bazelrc`, which CI also reads, so the rewrite applies in the
-container alone and the engine's files are as CI has them. The rewrite touches
-no other host.
+that host is not admitted, directly or through the lane. The lane admits a
+destination by the hostname of the tunnel a client asks for, and inside the
+tunnel a client can name any bucket, so any Cloud Storage name admits every
+bucket. The image bakes the archive instead, as it does the Playwright browser.
 
 **How Bazel and bazelisk reach the lane.** Both profiles set `HTTPS_PROXY` and
 its siblings in `containerEnv`, with `NO_PROXY` naming every host the IP
@@ -494,6 +493,14 @@ Frictions:
 - **`engine/node_modules` is in the bind-mounted workspace**, so an `npm ci`
   there writes Linux-built modules into the host's tree. Only the repository
   root's `node_modules` has a volume.
+- **A pull request that moves the engine's emsdk version needs an image
+  rebuild.** The baked archive serves one emsdk version, so the Dockerfile's
+  `EMSDK_VERSION`, `EMSDK_COMMIT`, `EMSDK_RELEASE_HASH` and two sha256 values move
+  in the same pull request, from that version's entry in `bazel/revisions.bzl` at
+  the emsdk commit `engine/MODULE.bazel` pins. `scripts/emsdk-pin.test.mjs` fails
+  until the version and commit agree. Until the container is rebuilt, a
+  WebAssembly build fails at the firewall when Bazel tries to fetch the new
+  archive from `storage.googleapis.com`.
 - **A WebAssembly or native build that fetches a new host fails** at the lane's
   403 until the host is on the allowlist and the image is rebuilt, the same as
   any other host.

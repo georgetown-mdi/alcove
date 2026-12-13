@@ -1,4 +1,5 @@
 # Installed as /etc/bazel.bazelrc in the dev container image, so it applies to
-# every Bazel run there and to no other environment. The rewrite it names is
-# explained in .devcontainer/README.md, Building the engine.
-common --downloader_config=/etc/alcove-bazel-downloader.cfg
+# every Bazel run there and to no other environment. The distdir holds the emsdk
+# toolchain archive baked at build time (.devcontainer/README.md, Building the
+# engine).
+common --distdir=/usr/local/share/alcove-bazel-distdir
