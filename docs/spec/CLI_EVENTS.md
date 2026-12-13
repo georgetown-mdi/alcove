@@ -459,7 +459,7 @@ On exit 0, stdout holds exactly one JSON object followed by `\n`. An update the 
 
 | Field | Type | Meaning |
 | ----- | ---- | ------- |
-| `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
+| `version` | integer | `2`. The line's schema version. A reader takes only a version it knows. |
 | `received` | optional `{ "added": [string], "removed": [string] }` | The columns the partner now sends, and no longer sends, as the `error` event's [`termsChange`](#a-partner-terms-change-the-run-did-not-take-on) states them; absent where they do not change. |
 | `sent` | optional `{ "added": [string], "removed": [string] }` | The columns this party sends against the columns the partner receives, as `termsChange` states them; absent where they do not change. |
 | `partnerDeduplicate` | optional `{ "expected": boolean, "presented": boolean }` | The partner's `deduplicate` against the value this party holds it to, as `termsChange` states it; absent where they agree. |
@@ -492,7 +492,7 @@ The mode runs the checks `accept` runs on the invitation before its prompt, apar
 
 Stdout holds exactly one JSON object followed by `\n`, on exit 0 and on a refusal alike:
 
-- **Accepted** (exit 0): `status` is `"review"`, and `invitation` holds the reviewed invitation.
+- **Accepted** (exit 0): `status` is `"review"`, `invitation` holds the reviewed invitation, and `demoSiteLink` states whether it was read from a link made on the demo site.
 - **Refused** (exit 64): `status` is `"refused"`, and `reason` is one of the [refusal reasons](#refusal-reasons). Stderr holds the refusal as `accept` reports it.
 
 A failure outside these checks, such as a bad flag, prints nothing on stdout and exits with its own code.
@@ -502,6 +502,7 @@ A failure outside these checks, such as a bad flag, prints nothing on stdout and
 | `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
 | `status` | string | `review` or `refused`. |
 | `invitation` | object | Present only on `review`. The members of the invitation listed below, each copied by name. |
+| `demoSiteLink` | boolean | Present only on `review`. `true` where the invitation was read from an accept link whose origin is the demo site's (`DEMO_SITE_ORIGIN` in `packages/core/src/config/demoSiteLink.ts`), which a supervisor that offers its default relay switched off refuses. |
 | `reason` | string | Present only on `refused`. |
 
 `invitation` holds these members of the [invitation token](INVITATION_TOKEN.md), each where the token has it, under the token's own camelCase names:
@@ -512,20 +513,21 @@ A failure outside these checks, such as a bad flag, prints nothing on stdout and
 
 The token's `sharedSecret`, `version`, and `about` are never in the line, and neither is a relay's `websocketExchangeId`.
 
-Every string is printable ASCII. Each string the token holds, a transform param's keys included, is escaped at construction as the `error` event's [`termsChange`](#a-partner-terms-change-the-run-did-not-take-on) escapes a column name: a name under that cap, and free text, a url, or a path under the cap it gives a diagnostic. The line is written as an event line is ([Sanitization](#sanitization)).
+Each string is the token's own, a transform param's keys included, neither escaped for display nor cut, so a supervisor reads back exactly what the invitation states; the text bound the invitation is read under bounds the line. The line is printable ASCII: it is written as JSON with every character outside printable ASCII as its `\uXXXX` escape, a control character or a bidi override included, so the line is safe on a terminal and parses back to the same strings. A supervisor that shows a string escapes it for display itself.
 
 ### Refusal reasons
 
 | Reason | The refusal |
 | ------ | ----------- |
 | `unreadable` | The `@path` file could not be read. |
-| `empty` | The text holds no link, and nothing remains of it once every whitespace character is removed. |
+| `empty` | The `@path` file holds only whitespace, or the text holds no link and nothing remains of it once every whitespace character is removed. |
 | `noLink` | The text holds no link, and other text remains beside the invitation characters, the usual refusal of a file with no invitation in it. |
 | `differentLinks` | The text holds two different accept links. |
+| `cutOffLink` | The text holds an accept link with no invitation after its marker, or one whose invitation is cut short or changed, which the decode would refuse as `tooShort`, `notBase64Url`, or `checksumMismatch`. |
 | `tooLong` | The text is longer than `MAX_RAW_INVITATION_LENGTH`, or the invitation is longer than an invitation can be. |
-| `tooShort` | The invitation is too short to hold its checksum, an accept link with no invitation after its marker included. |
-| `notBase64Url` | The invitation is not base64url, such as one cut to a length no base64url text has. |
-| `checksumMismatch` | The checksum does not match: the invitation is damaged or cut short. |
+| `tooShort` | The invitation, given bare, is too short to hold its checksum. |
+| `notBase64Url` | The invitation, given bare, is not base64url, such as one cut to a length no base64url text has. |
+| `checksumMismatch` | The checksum of the invitation, given bare, does not match: it is damaged or cut short. |
 | `notJson` | The checksum matches, and what it covers is not JSON. |
 | `schema` | The invitation decodes, and the schema refuses it, a newer Alcove's invitation included. |
 | `expired` | The invitation has expired. |

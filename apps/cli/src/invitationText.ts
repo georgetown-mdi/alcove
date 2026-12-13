@@ -44,28 +44,38 @@ export const LINK_TRANSCRIPTION_FAULT_TEXT =
   "the same line or the next; use just the whole link from your partner's " +
   "message, or ask your partner to send it again";
 
+/** A transcription fault in an invitation read from a link, worded as
+ * {@link LINK_TRANSCRIPTION_FAULT_TEXT}. */
+export class LinkTranscriptionFaultError extends InvitationDecodeError {
+  constructor(failure: InvitationDecodeError["failure"]) {
+    super(failure, LINK_TRANSCRIPTION_FAULT_TEXT);
+    this.name = "LinkTranscriptionFaultError";
+  }
+}
+
 /**
  * Decode the invitation core's `readInvitationText` finds in `text`, an
- * invitation argument or the text of an `@`-file.
+ * invitation argument or the text of an `@`-file, with `linkOrigin`, the
+ * text of the link before its `/accept#`, where it was read from a link.
  *
  * @throws {InvitationTextRefusedError} for a text the reader refuses.
  * @throws whatever `decodeInvitation` throws, a transcription fault in an
- *   invitation read from a link restated as {@link LINK_TRANSCRIPTION_FAULT_TEXT}.
+ *   invitation read from a link as {@link LinkTranscriptionFaultError}.
  */
 export async function decodeInvitationText(
   text: string,
-): Promise<InvitationToken> {
+): Promise<{ token: InvitationToken; linkOrigin?: string }> {
   const read = readInvitationText(text);
   if (read.kind === "refused")
     throw new InvitationTextRefusedError(read.refusal);
   try {
-    return await decodeInvitation(read.invitation);
+    const token = await decodeInvitation(read.invitation);
+    return read.linkOrigin !== undefined
+      ? { token, linkOrigin: read.linkOrigin }
+      : { token };
   } catch (err) {
     if (read.linkOrigin !== undefined && isInvitationTranscriptionFault(err))
-      throw new InvitationDecodeError(
-        err.failure,
-        LINK_TRANSCRIPTION_FAULT_TEXT,
-      );
+      throw new LinkTranscriptionFaultError(err.failure);
     throw err;
   }
 }

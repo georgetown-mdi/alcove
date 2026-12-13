@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 import {
-  MAX_ENCODED_INVITATION_LENGTH,
   MAX_NAME_LENGTH,
   MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
@@ -1008,10 +1007,14 @@ describe("a webrtc acceptance intent", () => {
     ["no label", { identity: undefined }],
     ["a blank label", { identity: "" }],
     ["an inviter's side", { side: "inviter" }],
-    ["an encoded invitation with padding", { invitation: "QUJD==" }],
+    ["an encoded invitation in place of its reference", { invitation: "QUJD" }],
     [
-      "an invitation past its bound",
-      { invitation: "A".repeat(MAX_ENCODED_INVITATION_LENGTH + 1) },
+      "a reference in capitals",
+      { invitationReference: "0".repeat(8) + "-0000-4000-8000-00000000000A" },
+    ],
+    [
+      "a reference with more after it",
+      { invitationReference: `${"0".repeat(8)}-0000-4000-8000-000000000001\n` },
     ],
     ["the partner's deduplicate", { expectedPartnerDeduplicate: true }],
   ])("is refused with %s", (_, overrides) => {
@@ -1027,7 +1030,7 @@ describe("a webrtc acceptance intent", () => {
       const parsed = schema.safeParse(validWebrtcIntent({ side: "acceptor" }));
       expect(parsed.success).toBe(false);
       expect(parsed.error?.issues.map((issue) => issue.path)).toContainEqual([
-        "invitation",
+        "invitationReference",
       ]);
     }
   });

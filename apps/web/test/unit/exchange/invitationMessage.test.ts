@@ -53,7 +53,10 @@ test("the whole message reads as the link it holds, pasted on the start page or 
     inviterName: "County Health Department",
     practiceOrigin: "https://app.example.org",
   });
-  expect(invitationReview(message, true)).toEqual({ kind: "review", token });
+  expect(invitationReview(message, true)).toEqual({
+    kind: "review",
+    fragment: token,
+  });
   expect(readInvitationText(message)).toEqual({
     kind: "invitation",
     invitation: token,

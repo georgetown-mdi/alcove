@@ -30,16 +30,15 @@ import { acceptedSignalingServer } from "@console/signalingServerModel";
 
 import { partnerResultOf } from "./trustFooter";
 
-import type {
-  InvitationSummary,
-  InvitationToken,
-  Metadata,
-} from "@alcove/core";
+import type { InvitationSummary, Metadata } from "@alcove/core";
 import type { LedgerOutcome } from "@psi/ledger";
 import type { PartnerResult } from "./trustFooter";
 
+import type {
+  AcceptableInvitation,
+  AcceptedInvitationTerms,
+} from "@psi/acceptInvitation";
 import type { RailFact, RailStepState } from "@psi/rail";
-import type { AcceptableInvitation } from "@psi/acceptInvitation";
 
 /**
  * The pure model behind the acceptor console's three-step spine: the step
@@ -280,13 +279,13 @@ function acceptorReceiveRow(
  * hold a spine-step reference.
  */
 export function acceptorLedgerRows(
-  token: InvitationToken,
+  terms: AcceptedInvitationTerms,
   howItRuns: string,
   metadata?: Metadata,
 ): Array<AcceptorLedgerRow> {
-  const summary = summarizeInvitation(token);
+  const summary = summarizeInvitation(terms);
   // What the acceptor receives for matched records is the inviter's send set
-  // (summary.payload.send), read from the token's payload.send.
+  // (summary.payload.send), read from the terms' payload.send.
   const received = summary.payload?.send ?? [];
   const disclosure =
     metadata === undefined ? undefined : disclosedColumnNames(metadata);
@@ -336,10 +335,12 @@ function acceptorAgreementRows(
 
 /** What the invitation's terms give the inviter, the acceptor's partner, for
  * the settled ledger footer. */
-export function acceptorPartnerResult(token: InvitationToken): PartnerResult {
+export function acceptorPartnerResult(
+  terms: AcceptedInvitationTerms,
+): PartnerResult {
   return partnerResultOf({
-    partnerReceives: token.linkageTerms.output.expectsOutput,
-    countOnly: token.linkageTerms.algorithm === "psi-c",
+    partnerReceives: terms.linkageTerms.output.expectsOutput,
+    countOnly: terms.linkageTerms.algorithm === "psi-c",
   });
 }
 
@@ -347,8 +348,8 @@ export function acceptorPartnerResult(token: InvitationToken): PartnerResult {
  * ledger tag uses, so the two surfaces cannot disagree. An invitation whose terms
  * hold no identity displays as the absence marker rather than as a blank heading --
  * the inviter named nobody, which is a fact the acceptor is consenting under. */
-export function invitingPartyName(token: InvitationToken): string {
-  return displayPartyIdentity(token.linkageTerms.identity);
+export function invitingPartyName(terms: AcceptedInvitationTerms): string {
+  return displayPartyIdentity(terms.linkageTerms.identity);
 }
 
 /** The settled ledger tag once the exchange completes, naming the partner it was
@@ -371,12 +372,12 @@ export function acceptorDoneLedgerTag(invitingParty: string): string {
  * unlike {@link acceptorLedgerRows} it is required here.
  */
 export function acceptorDoneLedgerRows(
-  token: InvitationToken,
+  terms: AcceptedInvitationTerms,
   outcome: LedgerOutcome,
   metadata: Metadata,
   howItRuns: string,
 ): Array<AcceptorLedgerRow> {
-  const summary = summarizeInvitation(token);
+  const summary = summarizeInvitation(terms);
   const received = summary.payload?.send ?? [];
   const receivedSuffix = received.length > 0 ? ` + ${received.join(", ")}` : "";
   const receivedValue = settledReceiveValue(outcome, receivedSuffix);
@@ -500,10 +501,10 @@ interface AcceptorLegalAgreementDisplay {
  * only for inequality -- no raw string is returned.
  */
 export function acceptorLegalAgreementDisplay(
-  token: InvitationToken,
+  terms: AcceptedInvitationTerms,
 ): AcceptorLegalAgreementDisplay | undefined {
-  const sanitized = summarizeInvitation(token).legalAgreement;
-  const raw = token.linkageTerms.legalAgreement;
+  const sanitized = summarizeInvitation(terms).legalAgreement;
+  const raw = terms.linkageTerms.legalAgreement;
   if (sanitized === undefined || raw === undefined) return undefined;
   return {
     reference: sanitized.reference,

@@ -204,8 +204,9 @@ export interface ServerJobExchangeDriverConfig {
 
 /**
  * The inputs of a console acceptance, which the console runs through
- * `alcove accept`: the invitation as the partner sent it in place of the
- * terms and secret decoded from it, this party's label and `deduplicate`,
+ * `alcove accept`: the reference of the invitation the console holds in
+ * place of the terms and secret decoded from it, this party's label and
+ * `deduplicate`,
  * and the run's own choices as {@link ServerJobExchangeDriverConfig} states
  * them. Mapped onto a {@link JobAcceptanceIntent} by
  * {@link acceptanceIntentFor}.
@@ -223,8 +224,8 @@ export interface ServerJobAcceptanceDriverConfig extends Omit<
 > {
   transport: ServerJobExchangeTransport;
   side: "acceptor";
-  /** The encoded invitation. */
-  invitation: string;
+  /** The reference of the invitation the console holds. */
+  invitationReference: string;
   identity: string;
   deduplicate: boolean;
   /** The mounted input `alcove accept` reads. */
@@ -1510,8 +1511,8 @@ export function intentFor(
 
 /**
  * Build the {@link JobAcceptanceIntent} a console acceptance POSTs: the
- * invitation, this party's label and choices, and, on webrtc, the relays the
- * run may use.
+ * invitation's reference, this party's label and choices, and, on webrtc, the
+ * relays the run may use.
  *
  * @internal
  */
@@ -1520,7 +1521,7 @@ export function acceptanceIntentFor(
 ): JobAcceptanceIntent {
   const {
     transport,
-    invitation,
+    invitationReference,
     identity,
     deduplicate,
     inputSource,
@@ -1535,7 +1536,7 @@ export function acceptanceIntentFor(
   } = config;
   const shared = {
     side: "acceptor" as const,
-    invitation,
+    invitationReference,
     identity,
     deduplicate,
     inputFile: { name: inputSource.name },
@@ -1724,7 +1725,7 @@ export function createServerJobExchangeDriver(
   return {
     run: (events: ExchangeDriverEvents<RunOutputs>) =>
       runCreatedJob(
-        "invitation" in config
+        "invitationReference" in config
           ? acceptanceIntentFor(config)
           : intentFor(config),
         config.onJobCreated,

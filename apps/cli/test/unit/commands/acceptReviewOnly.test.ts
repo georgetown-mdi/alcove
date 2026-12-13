@@ -5,9 +5,12 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import {
+  DEMO_SITE_ORIGIN,
   encodeInvitation,
   MAX_RAW_INVITATION_LENGTH,
+  redactAndSanitizeForDisplay,
   UsageError,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/core";
 import type {
   ConnectionEndpoint,
@@ -69,8 +72,12 @@ import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocket
 import { openEventStream } from "../../../src/eventStream";
 import { enrollAtInvitationRelay } from "../../../src/invitationRelayEnrollment";
 import { reviewedInvitation } from "../../../src/invitationReview";
-import { INVITATION_TEXT_REFUSAL_TEXT } from "../../../src/invitationText";
+import {
+  INVITATION_TEXT_REFUSAL_TEXT,
+  LINK_TRANSCRIPTION_FAULT_TEXT,
+} from "../../../src/invitationText";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
+import { asciiSafeJsonText } from "../../../src/util/jsonLine";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
@@ -206,6 +213,7 @@ describe("accept --review-only: a valid invitation", () => {
       version: INVITATION_REVIEW_OUTPUT_VERSION,
       status: "review",
       invitation: reviewedInvitation(token),
+      demoSiteLink: false,
     });
     if (output.status !== "review") return;
     expect(output.invitation.linkageTerms.identity).toBe("Inviter Org");
@@ -221,6 +229,19 @@ describe("accept --review-only: a valid invitation", () => {
     expectNothingWrittenOrDialed(run);
   });
 
+  test("states whether the invitation was read from a demo-site link", async () => {
+    const encoded = await encodeInvitation(sampleToken(FUTURE()));
+    const demo = outputOf(
+      await review(`Join me:\n${DEMO_SITE_ORIGIN}/accept#${encoded}\n`),
+    );
+    const other = outputOf(
+      await review(`https://app.example.org/accept#${encoded}\n`),
+    );
+
+    expect(demo).toMatchObject({ status: "review", demoSiteLink: true });
+    expect(other).toMatchObject({ status: "review", demoSiteLink: false });
+  });
+
   test("states no secret the token holds", async () => {
     const token = sampleToken(FUTURE(), RELAY_ENDPOINT);
     const run = await review(await encodeInvitation(token));
@@ -231,9 +252,48 @@ describe("accept --review-only: a valid invitation", () => {
     expect(run.stdout).not.toContain("partner-exchange-id");
   });
 
-  test("escapes every string, the schema's refusals of such text aside", () => {
+  test("states a field name outside ASCII and a param past the display cap as the invitation does", async () => {
+    const base = sampleToken(FUTURE());
+    const key = base.linkageTerms.linkageKeys[0];
+    const name = "Prénom \\ 名";
+    // At the schema's pattern bound, escaped for display past the 4096 cap.
+    const pattern = `${"Ā".repeat(990)}\\d+`;
+    expect(
+      redactAndSanitizeForDisplay(pattern, {
+        maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+      }),
+    ).not.toContain("\\d+");
+    const token: InvitationToken = {
+      ...base,
+      linkageTerms: {
+        ...base.linkageTerms,
+        linkageFields: [{ name, type: "first_name" }],
+        linkageKeys: [
+          {
+            ...key,
+            elements: [
+              {
+                field: name,
+                transform: [{ function: "filter_regex", params: { pattern } }],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const run = await review(await encodeRawInvitation(token));
+
+    const output = outputOf(run);
+    if (output.status !== "review") throw new Error("not reviewed");
+    expect(output.invitation.linkageTerms.linkageFields[0].name).toBe(name);
+    const element = output.invitation.linkageTerms.linkageKeys[0].elements[0];
+    expect(element.field).toBe(name);
+    expect(element.transform?.[0].params).toEqual({ pattern });
+  });
+
+  test("copies every string as the token holds it, which the line writes as printable ASCII", () => {
     // Built past the schema, which refuses this text in most of these places,
-    // so the review's own escape is shown for every string it copies.
+    // so every string the review copies is shown kept whole.
     const h = "x‮\u001b[31m";
     const base = sampleToken(FUTURE());
     const token: InvitationToken = {
@@ -288,15 +348,15 @@ describe("accept --review-only: a valid invitation", () => {
           collect(member);
         }
     };
-    collect(reviewedInvitation(token));
+    const review = reviewedInvitation(token);
+    collect(review);
 
     const fromPartner = strings.filter((text) => text.startsWith("x"));
     // Each of the 31 strings above, the keys of params included.
-    expect(fromPartner).toHaveLength(31);
-    for (const text of fromPartner) {
-      expect(text).not.toMatch(/[\u001b‮]/);
-      expect(text).toContain("\\u");
-    }
+    expect(fromPartner).toEqual(Array.from({ length: 31 }, () => h));
+    const line = asciiSafeJsonText(JSON.stringify(review));
+    expect(line).toMatch(/^[\x20-\x7e]*$/);
+    expect(JSON.parse(line)).toEqual(review);
   });
 
   test("copies a transform param named __proto__ as a member", () => {
@@ -347,6 +407,7 @@ describe("accept --review-only: the command-line credential warning", () => {
       version: INVITATION_REVIEW_OUTPUT_VERSION,
       status: "review",
       invitation: reviewedInvitation(token),
+      demoSiteLink: false,
     });
     expect(run.stdout.split("\n")).toHaveLength(2);
   });
@@ -381,6 +442,26 @@ describe("accept --review-only: a refused invitation", () => {
       reason: "checksumMismatch",
     });
     expect(run.stderr).toContain("invitation checksum mismatch");
+  });
+
+  test("a damaged invitation read from a link prints the cutOffLink reason", async () => {
+    const encoded = await encodeInvitation(sampleToken(FUTURE()));
+    const run = await refusedRun(
+      `https://app.example.org/accept#${encoded.slice(0, -3)}\n`,
+    );
+
+    expect(outputOf(run)).toEqual({
+      version: INVITATION_REVIEW_OUTPUT_VERSION,
+      status: "refused",
+      reason: "cutOffLink",
+    });
+    expect(run.stderr).toContain(LINK_TRANSCRIPTION_FAULT_TEXT);
+  });
+
+  test("a file holding only whitespace prints the empty reason", async () => {
+    const run = await refusedRun(" \n\t\n");
+
+    expect(outputOf(run)).toMatchObject({ status: "refused", reason: "empty" });
   });
 
   test("a token the schema refuses prints its reason and exits 64", async () => {
@@ -491,8 +572,8 @@ const READER_REFUSED_TEXTS: Array<{
   {
     refusal: "empty",
     reason: "empty",
-    // An @-file holding only whitespace is refused as unreadable before the
-    // reader runs, so the blank text is the argument itself.
+    // The reader's own refusal of a blank text, given as the argument: an
+    // @-file holding only whitespace is refused before the reader runs.
     invitation: () => " \n\t\n",
     contents: () => Promise.resolve(""),
   },
@@ -510,7 +591,7 @@ const READER_REFUSED_TEXTS: Array<{
   },
   {
     refusal: "cutOffLink",
-    reason: "tooShort",
+    reason: "cutOffLink",
     invitation: (file) => `@${file}`,
     contents: () => Promise.resolve("https://app.example.org/accept#\n"),
   },

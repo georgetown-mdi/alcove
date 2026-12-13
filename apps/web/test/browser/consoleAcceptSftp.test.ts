@@ -16,11 +16,17 @@ import {
 } from "@alcove/core";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { INVITATION_REFERENCE_PATTERN } from "@jobContract/invitationFile";
 import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SFTP_DIRECTORIES_MISMATCH_TITLE } from "@console/SftpAuthoringForm";
 import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";
 import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@console/exchangeFilesModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
+
+import {
+  invitationReviewAnswer,
+  isInvitationReviewUrl,
+} from "../utils/reviewedInvitationFixture";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
@@ -176,6 +182,9 @@ function stubSftpAccept(
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = String(input);
       if (!url.startsWith("/api/jobs")) return realFetch(input, init);
+      // The accept page's review of its invitation, answered uncaptured.
+      if (isInvitationReviewUrl(url))
+        return invitationReviewAnswer(url, init?.body);
       const method = init?.method ?? "GET";
       captured.push({
         url,
@@ -501,7 +510,8 @@ describe("console SFTP accept: author-then-launch", () => {
     // An acceptance: the console's `alcove accept` reads the terms and the
     // secret off the invitation, so neither rides the body.
     expect(intent.side).toBe("acceptor");
-    expect(typeof intent.invitation).toBe("string");
+    expect(intent.invitationReference).toMatch(INVITATION_REFERENCE_PATTERN);
+    expect(intent).not.toHaveProperty("invitation");
     expect(intent).not.toHaveProperty("linkageTerms");
     expect(intent).not.toHaveProperty("sharedSecret");
     const intentText = post?.body ?? "";

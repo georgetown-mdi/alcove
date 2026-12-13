@@ -20,7 +20,9 @@ import {
   TEST_INVITE_INPUT_NAME,
   VALID_SHARED_SECRET,
   acceptStubEnv,
+  holdTestInvitation,
   inviteInputDir,
+  testHeldInvitations,
   trackScratchDirs,
   validFiledropAcceptanceIntent,
   validLinkageTerms,
@@ -28,6 +30,7 @@ import {
 } from "../../utils/jobFixtures";
 
 import type { ConnectionEndpoint } from "@alcove/core";
+import type { HeldInvitations } from "@jobs/heldInvitations";
 import type { JobAcceptanceIntent } from "@jobContract/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
@@ -67,6 +70,8 @@ interface HeldConsole {
   pastedPath: string | undefined;
   rendezvous: string | undefined;
   outbound: string | undefined;
+  /** The invitations its start page holds. */
+  heldInvitations: HeldInvitations;
 }
 
 /**
@@ -88,9 +93,11 @@ function consoleHolding(
   const outbound =
     kind === "filedrop-split" ? scratchDir("rendezvous-out") : undefined;
   const credentialScratchDir = scratchDir("pasted-credentials");
+  const heldInvitations = testHeldInvitations();
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
+    heldInvitations,
     jobInputDir: inputs,
     credentialScratchDir,
     ...(rendezvous !== undefined ? { jobRendezvousDir: rendezvous } : {}),
@@ -123,6 +130,7 @@ function consoleHolding(
         : undefined,
     rendezvous,
     outbound,
+    heldInvitations,
   };
 }
 
@@ -221,14 +229,17 @@ async function invitationNaming(
 
 /** The acceptance a console holding `kind` creates, keeping every file on a
  * split connection. */
-function acceptanceOn(kind: HeldKind, invitation: string): JobAcceptanceIntent {
+function acceptanceOn(
+  kind: HeldKind,
+  invitationReference: string,
+): JobAcceptanceIntent {
   const options =
     kind === "sftp-split" || kind === "filedrop-split"
       ? { options: { retainFiles: true } }
       : {};
   return kind === "sftp" || kind === "sftp-split"
-    ? validSftpAcceptanceIntent({ invitation, ...options })
-    : validFiledropAcceptanceIntent({ invitation, ...options });
+    ? validSftpAcceptanceIntent({ invitationReference, ...options })
+    : validFiledropAcceptanceIntent({ invitationReference, ...options });
 }
 
 /** The argv `alcove accept` recorded, its invitation, and the connection
@@ -312,7 +323,12 @@ describe("an SFTP or shared-folder acceptance", () => {
       const invitation = await invitationNaming(endpoint);
       const job = await exited(
         held.manager,
-        await held.manager.createJob(acceptanceOn(kind, invitation)),
+        await held.manager.createJob(
+          acceptanceOn(
+            kind,
+            holdTestInvitation(held.heldInvitations, invitation),
+          ),
+        ),
       );
       expect(job.runsInWorkingFolder).toBe(true);
       expect(job.workingFolderPair).not.toBeNull();
@@ -341,7 +357,13 @@ describe("an SFTP or shared-folder acceptance", () => {
       await exited(
         held.manager,
         await held.manager.createJob(
-          acceptanceOn(kind, await invitationNaming(endpoint)),
+          acceptanceOn(
+            kind,
+            holdTestInvitation(
+              held.heldInvitations,
+              await invitationNaming(endpoint),
+            ),
+          ),
         ),
       );
       expect(recordedAccept(record).connectionArgv).toContain(

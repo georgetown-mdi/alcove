@@ -6,8 +6,14 @@ import {
 } from "@exchange/invitationFile";
 import {
   readConsoleInvitationFile,
+  readHeldConsoleInvitation,
   reviewConsoleInvitationPaste,
 } from "@psi/jobClient/invitationFileClient";
+
+import {
+  REVIEWED_INVITATION,
+  REVIEWED_TERMS,
+} from "../../utils/reviewedInvitationFixture";
 
 // The console's answer is re-validated on the way in, and anything malformed
 // is the client's `error`, never a throw or text the start page would take.
@@ -20,6 +26,26 @@ function answering(body: unknown, status = 200): typeof fetch {
 }
 
 const failing: typeof fetch = () => Promise.reject(new TypeError("offline"));
+
+const REFERENCE = "00000000-0000-4000-8000-000000000001";
+
+/** The console's `read` answer, `overrides` merged over it. */
+function readAnswer(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    status: "read",
+    invitationReference: REFERENCE,
+    demoSiteLink: true,
+    review: REVIEWED_INVITATION,
+    ...overrides,
+  };
+}
+
+const HELD = {
+  kind: "held",
+  invitationReference: REFERENCE,
+  demoSiteLink: true,
+  review: REVIEWED_TERMS,
+};
 
 describe("readConsoleInvitationFile", () => {
   test("posts the chosen name to the route", async () => {
@@ -37,18 +63,33 @@ describe("readConsoleInvitationFile", () => {
 
   test.each<[string, typeof fetch, unknown]>([
     [
-      "a read file, its token and demo-site check as answered",
-      answering({ status: "read", token: "abc", demoSiteLink: true }),
-      { kind: "token", token: "abc", demoSiteLink: true },
+      "a read file, its reference, demo-site check and review as answered",
+      answering(readAnswer()),
+      HELD,
     ],
     [
-      "a read with contents in place of a token",
-      answering({ status: "read", contents: "abc" }),
+      "a read with no review",
+      answering(readAnswer({ review: undefined })),
+      { kind: "error" },
+    ],
+    [
+      "a read whose review the page cannot read",
+      answering(readAnswer({ review: { ...REVIEWED_INVITATION, expires: 1 } })),
+      { kind: "error" },
+    ],
+    [
+      "a read with a token in place of a reference",
+      answering(readAnswer({ invitationReference: undefined, token: "abc" })),
+      { kind: "error" },
+    ],
+    [
+      "a read whose reference is not of a review's form",
+      answering(readAnswer({ invitationReference: `${REFERENCE}#x` })),
       { kind: "error" },
     ],
     [
       "a read with no demo-site check",
-      answering({ status: "read", token: "abc" }),
+      answering(readAnswer({ demoSiteLink: undefined })),
       { kind: "error" },
     ],
     [
@@ -144,15 +185,7 @@ describe("reviewConsoleInvitationPaste", () => {
       "\n  abc \n",
       (input, init) => {
         seen = { url: String(input), init };
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              status: "read",
-              token: "abc",
-              demoSiteLink: false,
-            }),
-          ),
-        );
+        return Promise.resolve(new Response(JSON.stringify(readAnswer())));
       },
     );
     expect(seen?.url).toBe("/api/jobs/invitation/paste");
@@ -160,7 +193,7 @@ describe("reviewConsoleInvitationPaste", () => {
     expect(JSON.parse(String(seen?.init?.body))).toEqual({
       invitation: "\n  abc \n",
     });
-    expect(read).toEqual({ kind: "token", token: "abc", demoSiteLink: false });
+    expect(read).toEqual(HELD);
   });
 
   test("a 413 is too long, and any other refusal of the request is an error", async () => {
@@ -187,5 +220,41 @@ describe("reviewConsoleInvitationPaste", () => {
     expect(await reviewConsoleInvitationPaste("abc", failing)).toEqual({
       kind: "error",
     });
+  });
+});
+
+describe("readHeldConsoleInvitation", () => {
+  test("posts the reference to the held route and reads the held invitation", async () => {
+    let seen: { url: string; init: RequestInit | undefined } | undefined;
+    const read = await readHeldConsoleInvitation(REFERENCE, (input, init) => {
+      seen = { url: String(input), init };
+      return Promise.resolve(new Response(JSON.stringify(readAnswer())));
+    });
+    expect(seen?.url).toBe("/api/jobs/invitation/held");
+    expect(JSON.parse(String(seen?.init?.body))).toEqual({
+      invitationReference: REFERENCE,
+    });
+    expect(read).toEqual(HELD);
+  });
+
+  test.each<[string, typeof fetch, unknown]>([
+    ["not held", answering({ status: "not-held" }), { kind: "not-held" }],
+    [
+      "a review's status, which the held route does not answer",
+      answering({ status: "damaged-code" }),
+      { kind: "error" },
+    ],
+    [
+      "a read naming no reference",
+      answering(readAnswer({ invitationReference: undefined })),
+      { kind: "error" },
+    ],
+    ["a 413", answering(undefined, 413), { kind: "error" }],
+    ["a 400", answering(undefined, 400), { kind: "error" }],
+    ["a request that did not complete", failing, { kind: "error" }],
+  ])("%s", async (_name, fetchImpl, expected) => {
+    expect(await readHeldConsoleInvitation(REFERENCE, fetchImpl)).toEqual(
+      expected,
+    );
   });
 });

@@ -68,6 +68,9 @@ export interface ConsoleParty {
   /** Send `body` as a `POST /api/jobs/invitation`, resolving the console's
    * answer. */
   postInvitation: (body: string) => Promise<ConsoleAnswer>;
+  /** Send `body` as a `POST /api/jobs/invitation/paste`, resolving the
+   * console's answer. */
+  postInvitationPaste: (body: string) => Promise<ConsoleAnswer>;
   /** Create the webrtc job from `intent`, resolving its id. */
   createJob: (intent: unknown) => Promise<string>;
   /** The working folder's `alcove.yaml` and whether a `.alcove.key` is
@@ -176,14 +179,18 @@ export async function startConsoleParty(
       return { status: response.status, body: await response.text() };
     };
 
-    const postInvitation = async (body: string): Promise<ConsoleAnswer> => {
-      const response = await fetch(`${origin}/api/jobs/invitation`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body,
-      });
-      return { status: response.status, body: await response.text() };
-    };
+    const posting =
+      (route: string) =>
+      async (body: string): Promise<ConsoleAnswer> => {
+        const response = await fetch(`${origin}${route}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body,
+        });
+        return { status: response.status, body: await response.text() };
+      };
+    const postInvitation = posting("/api/jobs/invitation");
+    const postInvitationPaste = posting("/api/jobs/invitation/paste");
 
     const workingFolderFiles = (): ConsoleWorkingFolderFiles => {
       const configPath = path.join(dataRoot, "alcove.yaml");
@@ -286,6 +293,7 @@ export async function startConsoleParty(
       signaling: projection,
       putSignalingServer,
       postInvitation,
+      postInvitationPaste,
       createJob,
       workingFolderFiles,
       openConfiguration,

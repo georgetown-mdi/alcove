@@ -110,7 +110,8 @@ export function Lobby() {
   }, []);
 
   // A pasted invitation or a file's text routes to the accept screen with the
-  // token in the URL fragment, never a search param. A demo-site link is
+  // token, or on the console the held invitation's reference, in the URL
+  // fragment, never a search param. A demo-site link is
   // refused where this build offers its default relay switched off; the demo
   // site is the build whose relay is on (docs/DEPLOYMENT.md).
   const refuseDemoSiteLinks = defaultRelayBuild().kind === "opt-in";
@@ -138,7 +139,7 @@ export function Lobby() {
       setInvitationError(review.message);
       return;
     }
-    void navigate({ to: "/accept", hash: review.token });
+    void navigate({ to: "/accept", hash: review.fragment });
   }
 
   const [readingFile, setReadingFile] = useState(false);
@@ -157,7 +158,7 @@ export function Lobby() {
       setFileError(review.message);
       return;
     }
-    void navigate({ to: "/accept", hash: review.token });
+    void navigate({ to: "/accept", hash: review.fragment });
   }
 
   // Focus the field when the fragment names it.

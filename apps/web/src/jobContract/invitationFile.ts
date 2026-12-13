@@ -1,15 +1,19 @@
 /**
- * The wire shapes of `POST /api/jobs/invitation/file` and
- * `POST /api/jobs/invitation/paste`, shared by the routes and the browser's
- * client. Contract: docs/spec/SERVER_JOB_API.md, "Reading an invitation file"
- * and "Reviewing a pasted invitation".
+ * The wire shapes of `POST /api/jobs/invitation/file`,
+ * `POST /api/jobs/invitation/paste` and `POST /api/jobs/invitation/held`,
+ * shared by the routes and the browser's client. Contract:
+ * docs/spec/SERVER_JOB_API.md, "Reading an invitation file", "Reviewing a
+ * pasted invitation" and "An invitation the console holds".
  */
 
 import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core";
 
 import { isAdmissibleInputName } from "./workInputName";
 
-import type { InvitationRefusalReason } from "@alcove/cli-contract";
+import type {
+  InvitationRefusalReason,
+  ReviewedInvitation,
+} from "@alcove/cli-contract";
 
 import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
 
@@ -17,11 +21,22 @@ import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
  * invitation under before it strips the whitespace a hard wrap leaves. */
 export const MAX_INVITATION_FILE_BYTES = MAX_RAW_INVITATION_LENGTH;
 
-/** The cap on either route's answer: a token as long as the file at six
- * JSON bytes a byte, and the object around it. A refusal's `cliMessage` is
- * the CLI's bounded stderr tail, far shorter. */
+/** The cap on the review line a review child prints, an arbitrary working
+ * bound: the line copies parts of an invitation of at most
+ * `MAX_RAW_INVITATION_LENGTH` characters, each escaped to a few characters. */
+export const MAX_INVITATION_REVIEW_LINE_BYTES = 16 * MAX_RAW_INVITATION_LENGTH;
+
+/** The cap on each route's answer: the review copied from a line under
+ * {@link MAX_INVITATION_REVIEW_LINE_BYTES}, which written again as JSON is
+ * no longer, and the object around it. A refusal's `cliMessage` is the
+ * CLI's bounded stderr tail, far shorter. */
 export const MAX_INVITATION_FILE_RESPONSE_BYTES =
-  6 * MAX_INVITATION_FILE_BYTES + 1024;
+  MAX_INVITATION_REVIEW_LINE_BYTES + 1024;
+
+/** The form of the reference the console holds a reviewed invitation under:
+ * a random UUID. */
+export const INVITATION_REFERENCE_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The body of `POST /api/jobs/invitation/file`: the name of a file at the
  * top of the working folder. */
@@ -53,6 +68,25 @@ export function invitationPasteRequestOf(
 ): JobInvitationPasteRequest | undefined {
   const invitation = onlyStringMember(body, "invitation");
   return invitation !== undefined ? { invitation } : undefined;
+}
+
+/** The body of `POST /api/jobs/invitation/held`: the reference a review
+ * answered. */
+export interface JobHeldInvitationRequest {
+  invitationReference: string;
+}
+
+/** `body` as a {@link JobHeldInvitationRequest}, or undefined where it is not
+ * an object holding exactly one `invitationReference` of the reference's
+ * form. */
+export function heldInvitationRequestOf(
+  body: unknown,
+): JobHeldInvitationRequest | undefined {
+  const invitationReference = onlyStringMember(body, "invitationReference");
+  return invitationReference !== undefined &&
+    INVITATION_REFERENCE_PATTERN.test(invitationReference)
+    ? { invitationReference }
+    : undefined;
 }
 
 /** An invitation the start page asks the console to review: the text the
@@ -91,13 +125,14 @@ export type InvitationFileStatus =
 
 /**
  * What `alcove accept --review-only` found in a text, as either route
- * answers it: `read`, with the `token` the CLI checked and whether the text
- * is a demo-site invitation link, never a link or any other text; an
- * {@link InvitationTextStatus}; or `refused`, for an invitation the CLI read
- * and refused, with the CLI's `reason` and its message (`cliMessage`).
+ * answers it: `read`, with the `invitationReference` the console holds the
+ * text under, whether the CLI read it from a demo-site invitation link, and
+ * the invitation its review line states as `review`, never the text itself;
+ * an {@link InvitationTextStatus}; or `refused`, for an invitation the CLI
+ * read and refused, with the CLI's `reason` and its message (`cliMessage`).
  */
 export type JobInvitationReviewResponse =
-  | { status: "read"; token: string; demoSiteLink: boolean }
+  | JobHeldInvitationResponse
   | { status: InvitationTextStatus }
   | {
       status: "refused";
@@ -110,3 +145,17 @@ export type JobInvitationReviewResponse =
  * where the file was not read. */
 export type JobInvitationFileResponse =
   JobInvitationReviewResponse | { status: WorkingFolderFileStatus };
+
+/** An invitation the console reviewed and holds, as a review answers it and
+ * `POST /api/jobs/invitation/held` answers it again. */
+export interface JobHeldInvitationResponse {
+  status: "read";
+  invitationReference: string;
+  demoSiteLink: boolean;
+  review: ReviewedInvitation;
+}
+
+/** The `200` answer of `POST /api/jobs/invitation/held`: the invitation, or
+ * `not-held` where the console holds none under the reference. */
+export type JobHeldInvitationLookupResponse =
+  JobHeldInvitationResponse | { status: "not-held" };

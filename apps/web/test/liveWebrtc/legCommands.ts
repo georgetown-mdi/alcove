@@ -247,6 +247,10 @@ export const liveWebrtcLegCommands = {
     _context: unknown,
     body: string,
   ): Promise<ConsoleAnswer> => runningConsoleParty().postInvitation(body),
+  postConsoleInvitationPaste: (
+    _context: unknown,
+    body: string,
+  ): Promise<ConsoleAnswer> => runningConsoleParty().postInvitationPaste(body),
   createConsoleWebrtcJob: (
     _context: unknown,
     intent: unknown,

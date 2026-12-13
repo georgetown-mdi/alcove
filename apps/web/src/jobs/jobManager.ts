@@ -62,7 +62,6 @@ import {
 } from "./partnerPinNotice";
 import {
   WorkingFolderFilesRefusedError,
-  acceptedInvitationIdOf,
   createWorkingFolderConfiguration,
   invitationIdOf,
   removeUnchangedWorkingFolderExchangeFiles,
@@ -96,6 +95,7 @@ import {
 } from "./invitationReview";
 import { latestRunStampIn, runArtifactPaths } from "./runArtifacts";
 import { runPastedTermsApply, runPastedTermsPreview } from "./pastedTermsApply";
+import { HeldInvitations } from "./heldInvitations";
 import { readJobFolderContents } from "./jobFolder";
 import { readTermsUpdateFile } from "./termsUpdateFile";
 import { readWorkingFolderFileChoice } from "./workingFolderFileChoice";
@@ -196,6 +196,10 @@ import type {
 } from "@jobContract/intentSchemas";
 
 import type {
+  InvitationReviewSource,
+  JobHeldInvitationLookupResponse,
+} from "@jobContract/invitationFile";
+import type {
   JobTermsApplyRequest,
   TermsUpdateFileStatus,
   TermsUpdatePreview,
@@ -206,7 +210,6 @@ import type {
   PastedTermsPreviewChildResult,
 } from "./pastedTermsApply";
 import type { InvitationReviewAnswer } from "./invitationReview";
-import type { InvitationReviewSource } from "@jobContract/invitationFile";
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
 import type { WorkingFolderFileStatus } from "@jobContract/mountBrowsePurpose";
@@ -240,6 +243,7 @@ import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigSetTerms } from "./settingsChild";
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
+import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@jobContract/jobFolderContents";
 import type { JobHandoff } from "@jobContract/jobHandoff";
 import type { RecordUnavailableReason } from "@jobContract/recordUnavailableReason";
@@ -273,6 +277,19 @@ export class SignalingServerUnavailableError extends Error {
   constructor() {
     super("a webrtc intent arrived but no coordination server is authored");
     this.name = "SignalingServerUnavailableError";
+  }
+}
+
+/**
+ * Thrown by {@link JobManager.createJob} when an acceptance names a reference
+ * the console holds no invitation under and no pair its earlier create wrote
+ * is there to run over, as after a restart. The route maps it to a 400
+ * naming the refusal.
+ */
+export class InvitationNotHeldError extends Error {
+  constructor() {
+    super("the acceptance names no invitation the console holds");
+    this.name = "InvitationNotHeldError";
   }
 }
 
@@ -967,9 +984,14 @@ export interface WorkingFolderPair {
   minted: boolean;
   /** The invitation the pair belongs to ({@link invitationIdOf}). */
   invitation: string;
-  /** For an acceptance's pair, a digest of the encoded invitation it was
-   * accepted from ({@link acceptedInvitationIdOf}), which a retry states. */
+  /** For an acceptance's pair, a digest of the invitation it was accepted
+   * from ({@link HeldInvitation.invitationId}), which a retry, or a new review
+   * of the same invitation in whatever text, states. */
   acceptedInvitation?: string;
+  /** For an acceptance's pair, the held invitation the latest exchange over
+   * it was started from, which the console holds again where the pair is
+   * removed unchanged, so a retry accepts it again. */
+  acceptedFrom?: { invitationReference: string; invitation: HeldInvitation };
   /** The bytes written when the pair was created. */
   written: ExchangeFileDigests;
   /** The bytes when the pair was created, a retry set its allowed relays, or
@@ -1195,6 +1217,9 @@ interface JobManagerOptions {
    * the server-side constructor, never derived from a request.
    */
   childEnv?: NodeJS.ProcessEnv;
+  /** The store reviewed invitations are held in; a new one by default. The
+   * manager tests pass one holding their invitations. */
+  heldInvitations?: HeldInvitations;
 }
 
 /** A captured CLI child that runs one at a time: the host-key probe, the relay
@@ -1314,6 +1339,8 @@ export class JobManager {
    * are independent of the exchange slot and of each other.
    */
   private readonly singleFlightsRunning = new Set<SingleFlightKind>();
+  /** The invitations the review routes held for an acceptance to take. */
+  private readonly heldInvitations: HeldInvitations;
   /**
    * The captured CLI children running ({@link runStoppableChild}): the host-key
    * probe, the signing fingerprint, the terms apply, the relay check, and the
@@ -1360,6 +1387,7 @@ export class JobManager {
     this.jobSecretsDir = options.jobSecretsDir;
     this.credentialScratchDir = options.credentialScratchDir;
     this.childEnv = options.childEnv;
+    this.heldInvitations = options.heldInvitations ?? new HeldInvitations();
   }
 
   /**
@@ -1414,17 +1442,24 @@ export class JobManager {
       inPlaceServerIdentity = mounted.serverIdentity;
     } else if (isAcceptanceIntent(intent)) {
       // `alcove accept` writes the acceptance's pair, whose webrtc server is
-      // held against the console's once it is written; a retry runs over the
-      // pair its first create wrote.
+      // held against the console's once it is written; a retry, or an
+      // acceptance of a new review of the same invitation, runs over the pair
+      // its first create wrote.
       if (intent.channel === "webrtc") {
         signalingServer = this.authoredSignalingServer;
         if (signalingServer === undefined)
           throw new SignalingServerUnavailableError();
       }
-      const accepted = acceptedInvitationIdOf(intent.invitation);
+      const accepted = this.acceptedInvitation(intent.invitationReference);
+      if (accepted === undefined) throw new InvitationNotHeldError();
       pairToRunOver = this.workingFolderPairToRunOver(
-        (pair) => pair.acceptedInvitation === accepted,
+        (pair) => pair.acceptedInvitation === accepted.invitationId,
       );
+      if (
+        pairToRunOver === undefined &&
+        this.heldInvitations.get(intent.invitationReference) === undefined
+      )
+        throw new InvitationNotHeldError();
     } else if (intent.channel === "webrtc") {
       // The minted pair's alcove.yaml names the coordination server the
       // invitation sends the partner to, which the run dials whatever the
@@ -1630,7 +1665,14 @@ export class JobManager {
         opened,
         workingFolderPair,
       );
-      if (workingFolderPair !== undefined) this.holdPair(workingFolderPair);
+      if (workingFolderPair !== undefined) {
+        this.holdPair(workingFolderPair);
+        if (isAcceptanceIntent(intent))
+          this.takeHeldInvitation(
+            workingFolderPair,
+            intent.invitationReference,
+          );
+      }
       return started;
     } catch (error) {
       // spawnExchangeJob is the final fallible step of startJobInWorkdir, so
@@ -1811,6 +1853,33 @@ export class JobManager {
     throw new WorkingFolderFilesRefusedError("present", heldByConsoleExchange);
   }
 
+  /** The invitation an acceptance's `invitationReference` names: the one the
+   * console holds under it, else the one the held pair's latest exchange was
+   * started from under it, which that start stopped holding. */
+  private acceptedInvitation(
+    invitationReference: string,
+  ): HeldInvitation | undefined {
+    const held = this.heldInvitations.get(invitationReference);
+    if (held !== undefined) return held;
+    const from = this.workingFolderPair?.acceptedFrom;
+    return from?.invitationReference === invitationReference
+      ? from.invitation
+      : undefined;
+  }
+
+  /** Stop holding the invitation under `invitationReference`, which an
+   * exchange over `pair` has started from, keeping it on `pair` for the
+   * console to hold again where the pair is removed unchanged. */
+  private takeHeldInvitation(
+    pair: WorkingFolderPair,
+    invitationReference: string,
+  ): void {
+    const held = this.heldInvitations.get(invitationReference);
+    if (held === undefined) return;
+    pair.acceptedFrom = { invitationReference, invitation: held };
+    this.heldInvitations.drop(invitationReference);
+  }
+
   /**
    * The pair a console invitation's mint left, which an inviter's run
    * and each retry run over ({@link workingFolderPairToRunOver}). The run
@@ -1936,13 +2005,15 @@ export class JobManager {
     const connectionArgv = acceptedConnectionArgv(connection);
     if (workingFolderExchangeFilesPresent(this.dataRoot))
       throw new WorkingFolderFilesRefusedError("present");
+    const held = this.heldInvitations.get(intent.invitationReference);
+    if (held === undefined) throw new InvitationNotHeldError();
     return this.runStoppableChild(async (stop) => {
       const invitationDir = fs.mkdtempSync(
         path.join(os.tmpdir(), "alcove-accept-"),
       );
       try {
         const invitationPath = path.join(invitationDir, "invitation");
-        fs.writeFileSync(invitationPath, intent.invitation, {
+        fs.writeFileSync(invitationPath, held.invitationText, {
           flag: "wx",
           mode: 0o600,
         });
@@ -1968,7 +2039,7 @@ export class JobManager {
         try {
           return await this.acceptedPair(
             result,
-            intent.invitation,
+            held.invitationId,
             connection,
             configSet,
             pastedCredentialPath,
@@ -1988,7 +2059,7 @@ export class JobManager {
    * against `held`. */
   private async acceptedPair(
     result: AcceptChildResult,
-    invitation: string,
+    invitationId: string,
     held: AcceptedConnection,
     configSet: AcceptanceConfigSet,
     pastedCredentialPath: string | undefined,
@@ -2055,7 +2126,7 @@ export class JobManager {
     return {
       minted: false,
       invitation: invitationIdOf(secret),
-      acceptedInvitation: acceptedInvitationIdOf(invitation),
+      acceptedInvitation: invitationId,
       written,
       latest: written,
       ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
@@ -2398,6 +2469,11 @@ export class JobManager {
     }
     if (removed) {
       if (this.workingFolderPair === pair) this.holdPair(undefined);
+      if (pair.acceptedFrom !== undefined)
+        this.heldInvitations.restore(
+          pair.acceptedFrom.invitationReference,
+          pair.acceptedFrom.invitation,
+        );
     } else if (workingFolderExchangeFilesPresent(this.dataRoot))
       log.info(
         `Left alcove.yaml and .alcove.key in the working folder after an exchange ${outcome}: they changed since the exchange started.`,
@@ -3804,7 +3880,23 @@ export class JobManager {
               },
       }),
     );
-    return invitationReviewAnswer(text, result);
+    return invitationReviewAnswer(result, (reviewed) =>
+      this.heldInvitations.hold({ invitationText: text, ...reviewed }),
+    );
+  }
+
+  /** The invitation a review held under `invitationReference`, as the review
+   * answered it, or `not-held` where the console holds none under it. */
+  heldInvitation(invitationReference: string): JobHeldInvitationLookupResponse {
+    const held = this.heldInvitations.get(invitationReference);
+    return held === undefined
+      ? { status: "not-held" }
+      : {
+          status: "read",
+          invitationReference,
+          demoSiteLink: held.demoSiteLink,
+          review: held.review,
+        };
   }
 
   /** Whether a run is starting, or the slot's run has a child that has not

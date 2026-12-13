@@ -5,6 +5,7 @@ import {
   ConsoleShuttingDownError,
   ExchangeBusyError,
   InvitationMintBusyError,
+  InvitationNotHeldError,
   JobIntentUncomposableError,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
@@ -22,6 +23,7 @@ import {
 } from "@jobs/jobManager";
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
+  INVITATION_NOT_HELD_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
@@ -205,6 +207,11 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   // or forgot.
   answering(SignalingServerChangedError, () =>
     refusalAnswer(COORDINATION_SERVER_CHANGED_REFUSAL),
+  ),
+  // The acceptance names an invitation the console no longer holds, as after
+  // its exchange started or a restart.
+  answering(InvitationNotHeldError, () =>
+    refusalAnswer(INVITATION_NOT_HELD_REFUSAL),
   ),
   // Core refused the configuration or hand-off composed from the intent; the
   // body names the composed field and the rule it broke.

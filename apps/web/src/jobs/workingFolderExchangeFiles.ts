@@ -50,10 +50,11 @@ export function invitationIdOf(sharedSecret: string): string {
   return crypto.createHash("sha256").update(sharedSecret).digest("hex");
 }
 
-/** What identifies the encoded invitation an acceptance was posted with, so
- * a retry posting it again is told from another invitation's acceptance. */
-export function acceptedInvitationIdOf(encoded: string): string {
-  return crypto.createHash("sha256").update(encoded).digest("hex");
+/** What identifies the encoded invitation an acceptance was posted for, so an
+ * acceptance of the same invitation, whatever reference or text it is held
+ * under, is told from another invitation's acceptance. */
+export function acceptedInvitationIdOf(encodedInvitation: string): string {
+  return crypto.createHash("sha256").update(encodedInvitation).digest("hex");
 }
 
 function digestOf(bytes: Buffer): string {

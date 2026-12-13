@@ -137,6 +137,22 @@ async function partnerInvitation(
 }
 
 /** The connection block of the console's accepted `alcove.yaml`. */
+/** The reference `manager` holds `invitation` under once the real
+ * `alcove accept --review-only` has reviewed it, as the start page has it
+ * reviewed. */
+async function reviewedReference(
+  manager: JobManager,
+  invitation: string,
+): Promise<string> {
+  const review = await manager.reviewInvitation({
+    kind: "pasted",
+    invitation,
+  });
+  if (review.kind !== "answer" || review.answer.status !== "read")
+    throw new Error(`the CLI did not review the invitation: ${review.kind}`);
+  return review.answer.invitationReference;
+}
+
 function acceptedConnection(): Record<string, unknown> {
   const config = parseSensitiveYaml(
     readFileSync(path.join(workspace.dataRoot, JOB_FILE_NAMES.config), "utf8"),
@@ -164,7 +180,7 @@ describe("a console acceptance on its own connection, through the real alcove", 
 
     const id = await manager.createJob(
       validFiledropAcceptanceIntent({
-        invitation,
+        invitationReference: await reviewedReference(manager, invitation),
         inputFile: { name: "input.csv" },
         options: {
           pollIntervalMs: POLL_INTERVAL_MS,
@@ -216,7 +232,7 @@ describe("a console acceptance on its own connection, through the real alcove", 
 
     await manager.createJob(
       validSftpAcceptanceIntent({
-        invitation,
+        invitationReference: await reviewedReference(manager, invitation),
         inputFile: { name: "input.csv" },
       }),
     );
@@ -269,7 +285,7 @@ describe("a console acceptance on its own connection, through the real alcove", 
 
     await manager.createJob(
       validSftpAcceptanceIntent({
-        invitation,
+        invitationReference: await reviewedReference(manager, invitation),
         inputFile: { name: "input.csv" },
       }),
     );

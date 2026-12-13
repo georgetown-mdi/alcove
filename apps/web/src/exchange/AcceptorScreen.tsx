@@ -139,6 +139,7 @@ import {
   NEWER_INVITATION_BODY,
   invitationDecodeRefusal,
 } from "./invitationDecodeRefusal";
+import { consoleAcceptPageReview } from "./consoleAcceptReview";
 
 import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 
@@ -226,6 +227,7 @@ import {
   useAcceptedInvitation,
 } from "./acceptedInvitation";
 
+import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
 
 import type {
@@ -322,8 +324,10 @@ export function AcceptorScreen() {
 function AcceptorInvitationScreen({
   encoded,
 }: {
-  /** The encoded invitation, `""` where the address held none, or `undefined`
-   * while the address is still being read. */
+  /** The encoded invitation, or on the console the fragment naming the
+   * invitation it holds ({@link consoleAcceptPageReview}); `""` where the
+   * address held none, or `undefined` while the address is still being
+   * read. */
   encoded: string | undefined;
 }) {
   const consoleBuild = isConsoleBuild();
@@ -416,14 +420,15 @@ function AcceptorInvitationScreen({
     ? launched.defaultRelayOn
     : acceptorConnection.defaultRelayOn;
 
-  // Decode the token once, failing closed: an empty fragment, a bad
+  // Open the invitation once, failing closed: an empty fragment, a bad
   // checksum/schema, an expired token, or an endpoint this build cannot drive
-  // (SFTP, or a filedrop endpoint on a non-console build) each throws in
-  // prepareAcceptedInvitation and lands on the focused error alert, and the
-  // tab's kept copy of a refused token is removed; only a valid invitation
-  // reaches the review step. The token arrives ONLY in the fragment, which never
-  // reaches the server. Aborted on unmount so a resolving decode does not
-  // setState after teardown.
+  // lands on the focused error alert, and the tab's kept copy of a refused
+  // token is removed; only a valid invitation reaches the review step. The
+  // hosted build decodes the token in prepareAcceptedInvitation, and it
+  // arrives ONLY in the fragment, which never reaches the server. The console
+  // decodes nothing: the page shows its CLI's review, the start page's or
+  // one of the token, or the refusal (consoleAcceptPageReview). Aborted on
+  // unmount so a resolving decode does not setState after teardown.
   useEffect(() => {
     if (encoded === undefined) return;
     if (encoded === "") {
@@ -433,9 +438,20 @@ function AcceptorInvitationScreen({
     const controller = new AbortController();
     void (async () => {
       try {
-        const invitation = await prepareAcceptedInvitation(encoded, {
-          profile: deploymentProfile(),
-        });
+        let invitation: AcceptableInvitation;
+        if (consoleBuild) {
+          const reviewed = await consoleAcceptPageReview(encoded);
+          if (reviewed.kind === "refused") {
+            if (controller.signal.aborted) return;
+            forgetAcceptedInvitation();
+            dispatch({ type: "decode-refused", refusal: reviewed.refusal });
+            return;
+          }
+          invitation = reviewed.invitation;
+        } else
+          invitation = await prepareAcceptedInvitation(encoded, {
+            profile: deploymentProfile(),
+          });
         // Learn the rendezvous state before revealing the terms so the review step
         // decides a console filedrop accept's runnability with the mount known,
         // rather than flashing "unavailable" while a fetch settles.
@@ -493,7 +509,7 @@ function AcceptorInvitationScreen({
       ? acceptFoldersMismatch(
           decode.invitation.endpoint,
           rendezvous ?? { configured: false },
-          decode.invitation.token.inviterRetainsFiles === true,
+          decode.invitation.terms.inviterRetainsFiles === true,
         )
       : undefined;
 
@@ -517,7 +533,7 @@ function AcceptorInvitationScreen({
     () =>
       decode.status === "ready"
         ? acceptorDeduplicateRefusal(
-            decode.invitation.token.linkageTerms,
+            decode.invitation.terms.linkageTerms,
             acceptorDeduplicate,
           )
         : undefined,
@@ -905,7 +921,7 @@ function AcceptorInvitationScreen({
       : undefined;
 
   const ready = decode.status === "ready";
-  const token = ready ? decode.invitation.token : undefined;
+  const terms = ready ? decode.invitation.terms : undefined;
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
   // and the settled footer's "encrypted locally in your browser" claim.
@@ -953,12 +969,12 @@ function AcceptorInvitationScreen({
         sftpConnection?.inboundPath !== undefined &&
         sftpConnection.outboundPath !== undefined);
   const runExchangeFiles = withRequiredRetain(exchangeFiles, splitPairAccept);
-  const linkageTerms = token?.linkageTerms;
+  const linkageTerms = terms?.linkageTerms;
   // The sanitized legal-agreement values the consent step displays beside the
   // attestation; undefined when the invitation attaches none (no fieldset then).
   // Display only -- consent stays gated on the checkbox and name alone.
   const legalAgreementDisplay =
-    token !== undefined ? acceptorLegalAgreementDisplay(token) : undefined;
+    terms !== undefined ? acceptorLegalAgreementDisplay(terms) : undefined;
 
   // The effective { metadata, standardization } the verdict and launch both consume,
   // derived from the columns-step state in one place (see
@@ -1130,7 +1146,7 @@ function AcceptorInvitationScreen({
       (failure.category === "config" && failure.settingsCannotResolve !== true);
     if (
       !relaunchable ||
-      !acceptorRetryAllowed(launch?.invitation.token.expires, new Date())
+      !acceptorRetryAllowed(launch?.invitation.terms.expires, new Date())
     )
       forgetAcceptedInvitation();
   }, [failure, launch]);
@@ -1246,12 +1262,12 @@ function AcceptorInvitationScreen({
   // proposal, with the columns step's local-only footer swapped in.
   const settled = outputs !== undefined;
   const ledger =
-    token === undefined ? undefined : (
+    terms === undefined ? undefined : (
       <Ledger
         tag={
           settled
-            ? acceptorDoneLedgerTag(invitingPartyName(token))
-            : acceptorLedgerTag(invitingPartyName(token))
+            ? acceptorDoneLedgerTag(invitingPartyName(terms))
+            : acceptorLedgerTag(invitingPartyName(terms))
         }
         demoNotice={
           sampleInUse
@@ -1266,7 +1282,7 @@ function AcceptorInvitationScreen({
         customize={step === "launched" ? undefined : customizeFacts}
         rows={(settled && launched !== undefined
           ? acceptorDoneLedgerRows(
-              token,
+              terms,
               ledgerOutcomeOf(outputs),
               launched.edits.metadata,
               howItRuns,
@@ -1275,7 +1291,7 @@ function AcceptorInvitationScreen({
             // leaves this browser, so the send row names exactly that; before a
             // file exists (`editorState` undefined) the row forward-references the
             // confirm-columns step.
-            acceptorLedgerRows(token, howItRuns, editorState?.metadata)
+            acceptorLedgerRows(terms, howItRuns, editorState?.metadata)
         ).map((row) => ({
           label: row.label,
           muted: row.muted,
@@ -1295,7 +1311,7 @@ function AcceptorInvitationScreen({
         }))}
         footer={
           settled
-            ? settledTrustFooter(acceptServerJob, acceptorPartnerResult(token))
+            ? settledTrustFooter(acceptServerJob, acceptorPartnerResult(terms))
             : step === "columns"
               ? ACCEPTOR_COLUMNS_LEDGER_FOOTER
               : PRE_RUN_TRUST_FOOTER
@@ -1423,8 +1439,11 @@ function AcceptorInvitationScreen({
   // docs/spec/MANAGED_EXCHANGE_RECORD.md). Declining is simply not pressing
   // Manage.
   async function manageExchange(choices: ManageOfferChoices) {
+    // A run in this browser rotated the secret, so the invitation is one this
+    // browser decoded.
     if (
       decode.status !== "ready" ||
+      decode.invitation.source !== "decoded" ||
       launched === undefined ||
       rotatedSecret === undefined
     )
@@ -1561,10 +1580,10 @@ function AcceptorInvitationScreen({
           <>
             <p className={styles.eyebrow}>Step 1 of 3</p>
             <InvitationTerms
-              linkageTerms={decode.invitation.token.linkageTerms}
-              expires={decode.invitation.token.expires}
-              inviterRetainsFiles={decode.invitation.token.inviterRetainsFiles}
-              connectionEndpoint={decode.invitation.token.connectionEndpoint}
+              linkageTerms={decode.invitation.terms.linkageTerms}
+              expires={decode.invitation.terms.expires}
+              inviterRetainsFiles={decode.invitation.terms.inviterRetainsFiles}
+              connectionEndpoint={decode.invitation.terms.connectionEndpoint}
               acceptorDeduplicate={{
                 value: acceptorDeduplicate,
                 onChange: (deduplicate) =>
@@ -1579,7 +1598,8 @@ function AcceptorInvitationScreen({
             {acceptSignaling !== undefined && (
               <AcceptorSignalingServerNotice accepted={acceptSignaling} />
             )}
-            {!consoleBuild &&
+            {/* An invitation this browser decoded is one off the console. */}
+            {decode.invitation.source === "decoded" &&
               decode.invitation.endpoint.channel === "webrtc" && (
                 <SavedExchangeOffer
                   encoded={decode.invitation.encoded}
@@ -1587,7 +1607,7 @@ function AcceptorInvitationScreen({
                   onTaken={() => setTakenIntoSaved(true)}
                 />
               )}
-            {!consoleBuild &&
+            {decode.invitation.source === "decoded" &&
               !takenIntoSaved &&
               decode.invitation.endpoint.channel === "webrtc" && (
                 <>
@@ -2041,7 +2061,7 @@ function AcceptorInvitationScreen({
                   <AcceptorSftpConnectionCard
                     locator={acceptSftpLocator}
                     invitationKeepsFiles={
-                      decode.invitation.token.inviterRetainsFiles === true
+                      decode.invitation.terms.inviterRetainsFiles === true
                     }
                     connection={sftpConnection ?? null}
                     onAuthored={authorSftpConnection}
@@ -2109,7 +2129,7 @@ function AcceptorInvitationScreen({
                       identity={committedName}
                       rendezvous={rendezvous}
                       partnerFingerprint={invitationPartnerFingerprint(
-                        token?.inviterSigningFingerprint,
+                        terms?.inviterSigningFingerprint,
                       )}
                       onChange={(draft) =>
                         dispatch({ type: "receipts-chosen", draft })
@@ -2298,6 +2318,7 @@ function DecodeRefusalBody({ refusal }: { refusal: InvitationDecodeRefusal }) {
         </>
       );
     case "refused":
+    case "console":
       return <>{refusal.message}</>;
   }
 }

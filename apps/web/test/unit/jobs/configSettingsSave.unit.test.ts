@@ -26,6 +26,7 @@ import {
   acceptStubEnv,
   inviteInputDir,
   inviteStubEnv,
+  testHeldInvitations,
   trackScratchDirs,
   validFiledropAcceptanceIntent,
   validIntent,
@@ -603,6 +604,7 @@ describe("one request at a time holds the working folder's files", () => {
     const manager = new JobManager({
       dataRoot: root,
       binaryPath: STUB_CLI_PATH,
+      heldInvitations: testHeldInvitations(),
       jobInputDir: inviteInputDir(scratchDir),
       jobRendezvousDir: scratchDir("rvz"),
       childEnv: {

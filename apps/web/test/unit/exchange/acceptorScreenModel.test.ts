@@ -85,13 +85,12 @@ const linkageTerms: LinkageTerms = {
   payload: { send: [{ name: "program_code" }], receive: [] },
 };
 
-/** A decoded invitation over those terms. No secret-shaped value: the reducer
- * holds the decode's result without reading into it. */
+/** An invitation over those terms. The reducer holds it without reading
+ * into it. */
 const invitation: AcceptableInvitation = {
-  token: {
-    version: "1",
+  source: "reviewed",
+  terms: {
     linkageTerms,
-    sharedSecret: "not-a-real-secret",
     expires: "2026-07-08T19:32:00.000Z",
     connectionEndpoint: {
       channel: "webrtc",
@@ -101,7 +100,7 @@ const invitation: AcceptableInvitation = {
     },
   },
   endpoint: { channel: "webrtc", host: "127.0.0.1", port: 3000, path: "/api/" },
-  encoded: "not-a-real-invitation",
+  invitationReference: "00000000-0000-4000-8000-000000000001",
 };
 
 const ALERT: AlertContent = { title: "Refused", message: "Pick another file." };
@@ -227,8 +226,8 @@ describe("what the acceptor discloses", () => {
         type: "invitation-decoded",
         invitation: {
           ...invitation,
-          token: {
-            ...invitation.token,
+          terms: {
+            ...invitation.terms,
             linkageTerms: { ...linkageTerms, algorithm },
           },
         },
@@ -1179,7 +1178,7 @@ describe("what a voided commit can still compose", () => {
     if (state.consoleSource === undefined || state.columnsState === undefined)
       return undefined;
     return acceptorServerJobConfig({
-      encoded: invitation.encoded,
+      invitationReference: "00000000-0000-4000-8000-000000000001",
       acceptorName: "Sam Rivera",
       // No rows: they only infer the date input format, which this sequence does
       // not measure.

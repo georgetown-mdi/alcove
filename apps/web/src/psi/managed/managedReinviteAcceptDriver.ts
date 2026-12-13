@@ -17,6 +17,7 @@ import {
   deriveHistoryVerifier,
   describeDecodeError,
   getLogger,
+  isDemoSiteLinkOrigin,
   readInvitationText,
   sanitizeForDisplay,
 } from "@alcove/core";
@@ -24,7 +25,6 @@ import {
 import { defaultRelayBuild } from "@utils/clientConfig";
 
 import { INVITATION_TEXT_REFUSAL_TEXT } from "../invitationToken";
-import { isDemoSiteLinkOrigin } from "../demoSiteLink";
 
 import {
   getManagedExchange,

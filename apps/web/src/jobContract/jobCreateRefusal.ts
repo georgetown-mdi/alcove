@@ -96,6 +96,10 @@ export const WORKING_FOLDER_INVITATION_ABSENT_REFUSAL =
  * which that pair of folders requires. */
 export const RENDEZVOUS_RETAIN_REQUIRED_REFUSAL = "rendezvous-retain-required";
 
+/** The token for an acceptance refused because the console holds no
+ * invitation under the reference it names, as after a restart. */
+export const INVITATION_NOT_HELD_REFUSAL = "invitation-not-held";
+
 /** Every refusal token a create rejection can name. The union, the allowlist
  * over a rejection's body, and the browser's copy table all derive from it, so
  * a token added here does not compile until that table gives it copy. */
@@ -116,6 +120,7 @@ const JOB_CREATE_REFUSAL_REASONS = [
   COORDINATION_SERVER_CHANGED_REFUSAL,
   WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
+  INVITATION_NOT_HELD_REFUSAL,
 ] as const;
 
 /** The refusal tokens a create rejection can name. */

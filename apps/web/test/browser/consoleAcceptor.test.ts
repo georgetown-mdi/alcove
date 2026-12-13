@@ -48,8 +48,13 @@ import {
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { CONSOLE_ACCEPT_CHECK_BODY } from "@exchange/AcceptorExchangeSection";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@jobContract/jobCreateRefusal";
+import { INVITATION_REFERENCE_PATTERN } from "@jobContract/invitationFile";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
+import {
+  invitationReviewAnswer,
+  isInvitationReviewUrl,
+} from "../utils/reviewedInvitationFixture";
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -206,8 +211,24 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+/** Answer the accept page's review of its invitation as the console's CLI
+ * would, leaving every other request to the page's own fetch. */
+function stubInvitationReview(): void {
+  const realFetch = window.fetch.bind(window);
+  vi.stubGlobal(
+    "fetch",
+    (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = String(input);
+      return isInvitationReviewUrl(url)
+        ? invitationReviewAnswer(url, init?.body)
+        : realFetch(input, init);
+    },
+  );
+}
+
 describe("console acceptor unsupported-shape gate", () => {
   test("a single-directory filedrop is blocked when no rendezvous mount is configured", async () => {
+    stubInvitationReview();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
     app.render(createElement(AcceptorScreen));
 
@@ -238,6 +259,7 @@ describe("console acceptor unsupported-shape gate", () => {
       ...WEBRTC_ENDPOINT,
       path: "/api/?key=x",
     };
+    stubInvitationReview();
     window.location.hash = await encodeToken(endpoint);
     app.render(createElement(AcceptorScreen));
 
@@ -393,12 +415,13 @@ describe("console acceptor of a webrtc invitation", () => {
     expect(intent).toMatchObject({
       channel: "webrtc",
       side: "acceptor",
-      invitation: encoded,
+      invitationReference: expect.stringMatching(INVITATION_REFERENCE_PATTERN),
       identity: "Sam Alvarez",
       deduplicate: false,
       inputFile: { name: "cohort.csv" },
     });
     for (const absent of [
+      "invitation",
       "linkageTerms",
       "sharedSecret",
       "signalingServer",
@@ -584,7 +607,7 @@ describe("console acceptor of a webrtc invitation", () => {
     expect(JSON.parse(String(create?.body))).toMatchObject({
       channel: "webrtc",
       side: "acceptor",
-      invitation: encoded,
+      invitationReference: expect.stringMatching(INVITATION_REFERENCE_PATTERN),
       allowedRelays: ["partner.example.net"],
     });
   });
@@ -848,6 +871,8 @@ function stubRendezvousReport(body: unknown): void {
     "fetch",
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = String(input);
+      if (isInvitationReviewUrl(url))
+        return invitationReviewAnswer(url, init?.body);
       if (url === "/api/jobs/rendezvous")
         return Promise.resolve(jsonResponse(body));
       if (url === "/api/jobs/inputs")
@@ -1150,6 +1175,9 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = String(input);
       if (!url.startsWith("/api/jobs")) return realFetch(input, init);
+      // The accept page's review of its invitation, answered uncaptured.
+      if (isInvitationReviewUrl(url))
+        return invitationReviewAnswer(url, init?.body);
       captured.push({ url, method: init?.method ?? "GET", body: init?.body });
       if (url === "/api/jobs/rendezvous")
         return Promise.resolve(
@@ -2124,7 +2152,7 @@ describe("console acceptor's own deduplicate", () => {
     );
     const intent = JSON.parse(String(create?.body)) as Record<string, unknown>;
     expect(intent.deduplicate).toBe(true);
-    expect(typeof intent.invitation).toBe("string");
+    expect(intent.invitationReference).toMatch(INVITATION_REFERENCE_PATTERN);
     expect(intent).not.toHaveProperty("linkageTerms");
     expect(intent).not.toHaveProperty("expectedPartnerDeduplicate");
   });

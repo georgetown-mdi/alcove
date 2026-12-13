@@ -112,6 +112,12 @@ export const NODE_CRYPTO_USES = [
     reason: "a unique name for a write probe file",
   },
   {
+    file: "apps/web/src/jobs/heldInvitations.ts",
+    members: ["randomUUID"],
+    reason:
+      "an unguessable reference the console holds a reviewed invitation under",
+  },
+  {
     file: "apps/web/src/jobs/pastedTermsApply.ts",
     members: ["createHash"],
     reason:

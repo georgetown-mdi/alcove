@@ -50,7 +50,7 @@ const inviterTerms: LinkageTerms = {
   },
 };
 
-const ENCODED = "QWNjZXB0ZWQtaW52aXRhdGlvbg";
+const INVITATION_REFERENCE = "00000000-0000-4000-8000-000000000001";
 
 // The acceptor's OWN authored column metadata (its own CSV namespace). `secret`
 // is roled `ignored`, and `notes` is a plain payload column the operator chose to
@@ -84,7 +84,7 @@ function configFor(
 ) {
   return acceptorServerJobConfig({
     deduplicate: false,
-    encoded: ENCODED,
+    invitationReference: INVITATION_REFERENCE,
     acceptorName: "Accepting Org",
     edits,
     inputSource: workFile,
@@ -99,7 +99,7 @@ describe("acceptorServerJobConfig includes the party's own field delimiter", () 
   test("holds the operator's choice for the driver to state in the intent", () => {
     const config = acceptorServerJobConfig({
       deduplicate: false,
-      encoded: ENCODED,
+      invitationReference: INVITATION_REFERENCE,
       acceptorName: "Accepting Org",
       edits,
       inputSource: workFile,
@@ -123,7 +123,7 @@ describe("acceptorServerJobConfig", () => {
     };
     const config = acceptorServerJobConfig({
       deduplicate: false,
-      encoded: ENCODED,
+      invitationReference: INVITATION_REFERENCE,
       acceptorName: "Accepting Org",
       edits,
       inputSource: reference,
@@ -149,13 +149,13 @@ describe("acceptorServerJobConfig", () => {
     ["sftp", { channel: "sftp" }],
     ["webrtc", { channel: "webrtc" }],
   ] as const)(
-    "a %s transport is an acceptance of the invitation as it was pasted, with no terms or secret",
+    "a %s transport is an acceptance of the invitation the console holds, with no terms or secret",
     (channel, transport) => {
       const intent = jobExchangeIntentSchema.parse(
         acceptanceIntentFor(
           acceptorServerJobConfig({
             deduplicate: true,
-            encoded: ENCODED,
+            invitationReference: INVITATION_REFERENCE,
             acceptorName: "Accepting Org",
             edits,
             inputSource: workFile,
@@ -167,7 +167,7 @@ describe("acceptorServerJobConfig", () => {
       expect(intent).toMatchObject({
         channel,
         side: "acceptor",
-        invitation: ENCODED,
+        invitationReference: INVITATION_REFERENCE,
         identity: "Accepting Org",
         deduplicate: true,
         inputFile: { name: "clients.csv" },
@@ -200,7 +200,7 @@ describe("acceptorServerJobConfig", () => {
       expect(() =>
         acceptorServerJobConfig({
           deduplicate: false,
-          encoded: ENCODED,
+          invitationReference: INVITATION_REFERENCE,
           acceptorName: "Accepting Org",
           edits,
           inputSource: { kind: "inline", csv: "first_name\nAlice\n" },
@@ -231,7 +231,7 @@ describe("the accepting party's cleaning settings in the accepted configuration"
       acceptanceIntentFor(
         acceptorServerJobConfig({
           deduplicate: false,
-          encoded: ENCODED,
+          invitationReference: INVITATION_REFERENCE,
           acceptorName: "Accepting Org",
           edits: launched,
           inputSource: workFile,
@@ -239,7 +239,7 @@ describe("the accepting party's cleaning settings in the accepted configuration"
         }),
       ),
     );
-    if (intent.channel !== "filedrop" || !("invitation" in intent))
+    if (intent.channel !== "filedrop" || !("invitationReference" in intent))
       throw new Error("expected a filedrop acceptance");
     const document = editSensitiveYamlDocument(
       acceptedConfigDocument({

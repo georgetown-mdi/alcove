@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 
 import {
   encodeInvitation,
@@ -13,6 +14,9 @@ import { TERMS_UPDATE_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import { spawnExchangeJob, spawnZeroSetupJob } from "@jobs/cliDriver";
+import { HeldInvitations } from "@jobs/heldInvitations";
+
+import { REVIEWED_INVITATION } from "./reviewedInvitationFixture";
 
 import type { CliRunControls, JobTerminalState } from "@jobs/cliDriver";
 import type { ExchangeSpec, LinkageTerms, RelayLocator } from "@alcove/core";
@@ -155,6 +159,42 @@ export const TEST_INVITE_INPUT_NAME = "clients.csv";
  * decode it, so it is only shaped like one. */
 export const TEST_ACCEPTED_INVITATION = "QWNjZXB0ZWQtaW52aXRhdGlvbg";
 
+/** The reference {@link testHeldInvitations} holds
+ * {@link TEST_ACCEPTED_INVITATION} under. */
+export const TEST_INVITATION_REFERENCE = "00000000-0000-4000-8000-000000000001";
+
+/** Another encoded invitation, held under
+ * {@link OTHER_INVITATION_REFERENCE}. */
+export const OTHER_ACCEPTED_INVITATION = "T3RoZXItaW52aXRhdGlvbg";
+
+/** The reference {@link testHeldInvitations} holds
+ * {@link OTHER_ACCEPTED_INVITATION} under. */
+export const OTHER_INVITATION_REFERENCE =
+  "00000000-0000-4000-8000-000000000002";
+
+/** A console's held invitations as a review on its start page leaves them:
+ * {@link TEST_ACCEPTED_INVITATION} and {@link OTHER_ACCEPTED_INVITATION}
+ * under their fixed references, for a manager test's acceptances to name. */
+export function testHeldInvitations(): HeldInvitations {
+  const references = [TEST_INVITATION_REFERENCE, OTHER_INVITATION_REFERENCE];
+  const held = new HeldInvitations(() => references.shift() ?? randomUUID());
+  for (const text of [TEST_ACCEPTED_INVITATION, OTHER_ACCEPTED_INVITATION])
+    holdTestInvitation(held, text);
+  return held;
+}
+
+/** Hold `text` in `held` as a review would, returning its reference. */
+export function holdTestInvitation(
+  held: HeldInvitations,
+  text: string,
+): string {
+  return held.hold({
+    invitationText: text,
+    review: REVIEWED_INVITATION,
+    demoSiteLink: false,
+  });
+}
+
 /** A valid webrtc acceptance of {@link TEST_ACCEPTED_INVITATION} over
  * {@link TEST_INVITE_INPUT_NAME}; overrides merge over it. */
 export function validWebrtcAcceptanceIntent(
@@ -163,7 +203,7 @@ export function validWebrtcAcceptanceIntent(
   return {
     channel: "webrtc",
     side: "acceptor",
-    invitation: TEST_ACCEPTED_INVITATION,
+    invitationReference: TEST_INVITATION_REFERENCE,
     identity: "Accepting Org",
     inputFile: { name: TEST_INVITE_INPUT_NAME },
     ...overrides,
@@ -178,7 +218,7 @@ export function validSftpAcceptanceIntent(
   return {
     channel: "sftp",
     side: "acceptor",
-    invitation: TEST_ACCEPTED_INVITATION,
+    invitationReference: TEST_INVITATION_REFERENCE,
     identity: "Accepting Org",
     inputFile: { name: TEST_INVITE_INPUT_NAME },
     ...overrides,
@@ -193,7 +233,7 @@ export function validFiledropAcceptanceIntent(
   return {
     channel: "filedrop",
     side: "acceptor",
-    invitation: TEST_ACCEPTED_INVITATION,
+    invitationReference: TEST_INVITATION_REFERENCE,
     identity: "Accepting Org",
     inputFile: { name: TEST_INVITE_INPUT_NAME },
     ...overrides,

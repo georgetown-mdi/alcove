@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
+  DEMO_SITE_ORIGIN,
   decodeInvitation,
   deriveAcceptedLinkageTerms,
   deriveHistoryVerifier,
@@ -27,7 +28,6 @@ import {
 import { readPartnerReinvite } from "@psi/managed/managedReinviteAccept";
 
 import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
-import { DEMO_SITE_ORIGIN } from "@psi/demoSiteLink";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 
 import {

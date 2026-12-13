@@ -34,18 +34,56 @@ export interface AcceptorDataEdits {
   standardization: Standardization;
 }
 
-/** A decoded invitation that passed every local precondition for acceptance. */
-export interface AcceptableInvitation {
-  token: InvitationToken;
-  /** The token's endpoint, narrowed to the channels this build can drive
-   * ({@link endpointDrivableHere}). An SFTP endpoint contains only its
-   * credential-free locator; the operator authors the rest in the console,
-   * or types it in this browser on the hosted build. */
-  endpoint: WebRTCEndpoint | FileDropEndpoint | SFTPEndpoint;
-  /** The invitation as it was decoded, which a console acceptance hands the
-   * console for `alcove accept` to read. */
-  encoded: string;
+/** What the accept page shows and runs of an invitation: its terms, expiry,
+ * endpoint, retain-mode declaration and signing fingerprint, never its
+ * secret. */
+export type AcceptedInvitationTerms = Pick<
+  InvitationToken,
+  | "linkageTerms"
+  | "expires"
+  | "connectionEndpoint"
+  | "inviterRetainsFiles"
+  | "inviterSigningFingerprint"
+>;
+
+/** The channels an accept page can drive ({@link endpointDrivableHere}). */
+export type AcceptableEndpoint =
+  WebRTCEndpoint | FileDropEndpoint | SFTPEndpoint;
+
+interface AcceptableInvitationCommon {
+  /** The invitation's terms: the decoded token's on the hosted build, the
+   * console CLI's review on the console. */
+  terms: AcceptedInvitationTerms;
+  /** The endpoint of {@link terms}, narrowed to the channels this build can
+   * drive. An SFTP endpoint contains only its credential-free locator; the
+   * operator authors the rest in the console, or types it in this browser on
+   * the hosted build. */
+  endpoint: AcceptableEndpoint;
 }
+
+/**
+ * An invitation that passed every local precondition for acceptance:
+ * `decoded` in this browser, which holds its `token`, secret included, and
+ * the `encoded` invitation, for a run here; or `reviewed` by the console's
+ * CLI, whose page holds only the review and the `invitationReference` the
+ * console holds the invitation under, which a console acceptance sends.
+ */
+export type AcceptableInvitation =
+  | (AcceptableInvitationCommon & {
+      source: "decoded";
+      token: InvitationToken;
+      encoded: string;
+    })
+  | (AcceptableInvitationCommon & {
+      source: "reviewed";
+      invitationReference: string;
+    });
+
+/** An {@link AcceptableInvitation} this browser decoded. */
+export type DecodedInvitation = Extract<
+  AcceptableInvitation,
+  { source: "decoded" }
+>;
 
 /**
  * Decode and validate an encoded invitation for acceptance, failing closed
@@ -68,23 +106,16 @@ export interface AcceptableInvitation {
 export async function prepareAcceptedInvitation(
   encoded: string,
   options: { now?: Date; profile: DeploymentProfile },
-): Promise<AcceptableInvitation> {
+): Promise<DecodedInvitation> {
   const { now = new Date(), profile } = options;
   const token = await decodeInvitation(encoded);
 
-  if (isInvitationExpired(token.expires, now)) {
-    throw new Error(
-      "This invitation has expired. Ask your partner to send a new one.",
-    );
-  }
+  if (isInvitationExpired(token.expires, now))
+    throw new Error(INVITATION_EXPIRED_REFUSAL);
 
   const endpoint = token.connectionEndpoint;
-  if (endpoint === undefined || !endpointDrivableHere(endpoint, profile)) {
-    throw new Error(
-      "This invitation does not include a connection endpoint this build can " +
-        "accept, so it cannot be run here.",
-    );
-  }
+  if (endpoint === undefined || !endpointDrivableHere(endpoint, profile))
+    throw new Error(NO_DRIVABLE_ENDPOINT_REFUSAL);
   if (endpoint.channel === "sftp" && profile !== "console") {
     const refusal = browserSftpEndpointRefusal(
       endpoint,
@@ -98,15 +129,24 @@ export async function prepareAcceptedInvitation(
   assertDeduplicateImplemented(token.linkageTerms);
   assertTransformsCompile(token.linkageTerms);
 
-  return { token, endpoint, encoded };
+  return { source: "decoded", token, terms: token, endpoint, encoded };
 }
+
+/** The refusal of an invitation whose `expires` has passed. */
+export const INVITATION_EXPIRED_REFUSAL =
+  "This invitation has expired. Ask your partner to send a new one.";
+
+/** The refusal of an invitation with no endpoint this build can drive. */
+export const NO_DRIVABLE_ENDPOINT_REFUSAL =
+  "This invitation does not include a connection endpoint this build can " +
+  "accept, so it cannot be run here.";
 
 /**
  * Whether this build can drive an endpoint: WebRTC and SFTP always, file-drop
  * on a console build only. The switch has no default, so a new channel fails
  * to compile here until classified.
  */
-function endpointDrivableHere(
+export function endpointDrivableHere(
   endpoint: ConnectionEndpoint,
   profile: DeploymentProfile,
 ): boolean {
