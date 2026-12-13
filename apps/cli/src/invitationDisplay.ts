@@ -318,9 +318,8 @@ function logEndpointDirectories(
   // to that configuration changes the directories.
   const ownDirectories =
     keptRun && promptFollows
-      ? "To use your own directories, decline and edit the configuration's " +
-        "connection block, or run again with --outbound-path naming the one " +
-        "you write to."
+      ? "To use your own directories, decline and run again with " +
+        "--outbound-path naming the one you write to."
       : replacesUrlPath && promptFollows
         ? "To use your own directories, decline and run again with your URL " +
           "naming the directory you read from, --outbound-path naming the one " +
@@ -916,6 +915,7 @@ export function displayInvitation(params: {
   keptConfigurationTake?: KeptConfigurationTakeOnSurface;
   keptRunWrites?: KeptRunWritesOnSurface;
   ownSideGrouped?: boolean;
+  beforeRepeatedFacts?: () => void;
 }): void {
   const {
     token,
@@ -930,6 +930,7 @@ export function displayInvitation(params: {
     keptConfigurationTake,
     keptRunWrites,
     ownSideGrouped = false,
+    beforeRepeatedFacts,
   } = params;
   const summary = summarizeInvitation(token);
   if (runsExchangeThrough !== undefined)
@@ -1186,6 +1187,7 @@ export function displayInvitation(params: {
   // "repeated" since the block introduces nothing new; only the framing
   // differs -- with no prompt following, a heading suggesting a decision
   // follows would be wrong.
+  beforeRepeatedFacts?.();
   emit(
     promptFollows
       ? SURFACE_HEADINGS[surface].beforePrompt

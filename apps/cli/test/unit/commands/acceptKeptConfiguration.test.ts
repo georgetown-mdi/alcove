@@ -1198,6 +1198,47 @@ describe("alcove accept over a kept configuration and its key file", () => {
       }
     });
 
+    test("the kept run's disclosure and retain-mode notice come before the repeated facts, and the take block after them", async () => {
+      const files = keptFiles({
+        extra: {
+          connection: {
+            channel: "sftp",
+            server: { ...KEPT_SERVER },
+            options: {
+              retainFiles: true,
+              locklessRendezvous: true,
+              timestampInFilename: true,
+            },
+          },
+        },
+      });
+      await runTheExchange();
+      stopAtWakeCall();
+      const { stderr } = await accept(
+        files,
+        takeToken(),
+        "yes",
+        online(inputFile()),
+      );
+      const surface = surfaceOf(stderr);
+      const repeated = surface.indexOf(
+        "Before you accept, repeated from above:",
+      );
+      const take = surface.indexOf(
+        "Nothing else in the configuration changes.",
+      );
+      expect(repeated).toBeGreaterThan(-1);
+      for (const line of [
+        "What this exchange sends and matches on:",
+        "retain mode is enabled, with lockless_rendezvous",
+      ]) {
+        const at = surface.indexOf(line);
+        expect(at).toBeGreaterThan(-1);
+        expect(at).toBeLessThan(repeated);
+      }
+      expect(take).toBeGreaterThan(repeated);
+    });
+
     test.each([
       {
         writes: "the partner pin",

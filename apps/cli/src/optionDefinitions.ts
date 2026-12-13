@@ -314,10 +314,6 @@ export const SHARED_KEY_FILE_DESCRIPTION = `key file holding the shared secret (
 /** `--key-file` for a terms-update command, which never writes the key file. */
 export const UNCHANGED_KEY_FILE_DESCRIPTION = `this partnership's key file, read and not changed, and not read where the configuration names a key_store (default: ${DEFAULT_KEY_PATH})`;
 
-/**
- * Add `--sweep-exchange-files` and `--force-retain-sweep`, the CLI-only
- * controls of a command that runs an exchange from a shared directory.
- */
 /** `--include-matching-key`, which every command running an exchange from a
  * configuration takes. */
 export const INCLUDE_MATCHING_KEY_OPTION = {
@@ -331,6 +327,10 @@ export const INCLUDE_MATCHING_KEY_OPTION = {
     "turns it off for this run",
 } as const;
 
+/**
+ * Add `--sweep-exchange-files` and `--force-retain-sweep`, the CLI-only
+ * controls of a command that runs an exchange from a shared directory.
+ */
 export function addSweepOptions(cmd: Argv): Argv {
   return cmd
     .option("sweep-exchange-files", {

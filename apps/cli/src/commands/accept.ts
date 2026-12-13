@@ -2472,9 +2472,11 @@ export async function handler(argv: Arguments): Promise<void> {
                 },
               }
             : {}),
+        ...(keptRun !== undefined && {
+          beforeRepeatedFacts: () =>
+            displayKeptRunNotices(keptRun, consentSurface, log),
+        }),
       });
-      if (keptRun !== undefined)
-        displayKeptRunNotices(keptRun, consentSurface, log);
       // With --consent-to-terms, skip the prompt and proceed on the recorded
       // advance consent. Log the bypass so an unattended run's own log shows the
       // human checkpoint was satisfied ahead of time, not silently absent.

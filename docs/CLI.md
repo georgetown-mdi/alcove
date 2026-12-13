@@ -336,7 +336,7 @@ To withdraw a pending offline invitation before its `expires`, delete the key fi
 ## Offline acceptance
 
 ```sh
-alcove accept [--identity IDENTITY] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]
+alcove accept [--identity IDENTITY] [--include-matching-key] [--sweep-exchange-files [--force-retain-sweep]] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]
 ```
 
 `INVITATION` is the invitation itself or an `@path` reference to a file holding one. The command decodes it, displays what acceptance discloses, and asks you to confirm. On yes, it writes the configuration and key files (with the exceptions below) and, unless the acceptance runs the exchange itself, tells you to fill in your connection parameters; on no, it writes nothing. Anything to settle with the partner, such as unacceptable terms or an expired invitation, is settled out of band.
@@ -344,7 +344,7 @@ alcove accept [--identity IDENTITY] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]
 `--identity` names this party in the terms the acceptance records. Without it, at a terminal, `accept` asks for the label after the invitation decodes and before the terms are displayed.
 
 - **Where nothing can answer** -- no terminal, or [`--consent-to-terms`](#accepting-without-the-prompt) -- an acceptance with no label is refused (exit 64). With no terminal, neither flag, and no configuration to keep, the first refusal names both `--identity` and `--consent-to-terms`, including where the `--identity` given is the placeholder or the refusals' example, which the refusal names as not a name.
-- **A kept configuration.** An acceptance that keeps an [existing configuration](#existing-files) asks nothing and proceeds under that file's `linkage_terms.identity`. Where the acceptance [takes the invitation and runs the exchange](#taking-a-new-invitation-into-a-kept-configuration), a `--identity` given there applies to that run, as it does on `alcove exchange`. Anywhere else it is reported as having no effect, naming both labels; the notice is shown with the terms display on the terminal that asks, at any `--log-level`, and an unattended run at `error` or `silent` reports it nowhere. A kept configuration holding no label, or the placeholder, is refused (exit 64).
+- **A kept configuration.** An acceptance that keeps an [existing configuration](#existing-files) asks nothing and proceeds under that file's `linkage_terms.identity`. Where the acceptance [runs the exchange from it](#taking-a-new-invitation-into-a-kept-configuration), a `--identity` given there applies to that run, as it does on `alcove exchange`. Anywhere else it is reported as having no effect, naming both labels; the notice is shown with the terms display on the terminal that asks, at any `--log-level`, and an unattended run at `error` or `silent` reports it nowhere. A kept configuration holding no label, or the placeholder, is refused (exit 64).
 
 `OUTPUT_FOLDER` is the folder for the result and record of an acceptance that runs its own exchange ([Accepting and running a WebRTC exchange](#accepting-and-running-a-webrtc-exchange)); without it the result goes to standard output ([The result file](#the-result-file)). An acceptance that writes only a configuration and key file reports the argument unused.
 
