@@ -50,11 +50,11 @@ export function invitationIdOf(sharedSecret: string): string {
   return crypto.createHash("sha256").update(sharedSecret).digest("hex");
 }
 
-/** What identifies the invitation text an acceptance was posted for, so an
- * acceptance of the same text, whatever reference it is held under, is told
- * from another invitation's acceptance. */
-export function acceptedInvitationIdOf(invitationText: string): string {
-  return crypto.createHash("sha256").update(invitationText).digest("hex");
+/** What identifies the encoded invitation an acceptance was posted for, so an
+ * acceptance of the same invitation, whatever reference or text it is held
+ * under, is told from another invitation's acceptance. */
+export function acceptedInvitationIdOf(encodedInvitation: string): string {
+  return crypto.createHash("sha256").update(encodedInvitation).digest("hex");
 }
 
 function digestOf(bytes: Buffer): string {

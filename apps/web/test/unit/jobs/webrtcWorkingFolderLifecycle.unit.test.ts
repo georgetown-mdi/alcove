@@ -12,6 +12,7 @@ import {
   CONFIGURATION_TERMS_APPLY_MESSAGE,
   EXCHANGE_RUNNING_SAVE_MESSAGE,
   HAND_BACK_CHANNEL_MESSAGE,
+  InvitationNotHeldError,
   JobIntentUncomposableError,
   JobManager,
   MountedSigningIdentityMismatchError,
@@ -30,6 +31,7 @@ import { partnerCertificatePinnedNotice } from "@jobs/partnerPinNotice";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
 import {
+  OTHER_ACCEPTED_INVITATION,
   OTHER_INVITATION_REFERENCE,
   STUB_CLI_PATH,
   STUB_CONFIG_FILE_TOKEN,
@@ -531,6 +533,57 @@ describe("after the handshake", () => {
     expect(argvFlag(argvFile, "--key-file")).toBe(keyPathIn(dataRoot));
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
     expect(manager.heldInvitation(reopened)).toEqual({ status: "not-held" });
+  });
+
+  test("the same invitation held as a link inside other text runs over the pair, and another invitation in such a text does not", async () => {
+    const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+    const { manager, dataRoot, heldInvitations } = await afterRotatedRun({
+      STUB_ARGV_FILE: argvFile,
+    });
+    const other = holdTestInvitation(
+      heldInvitations,
+      `Hello,\n\nAccept here: https://example.org/accept#${OTHER_ACCEPTED_INVITATION}\n\nThanks`,
+    );
+    fs.rmSync(argvFile, { force: true });
+    const refusal = await refusalOf(manager, other);
+    expect(refusal).toBeInstanceOf(WorkingFolderFilesRefusedError);
+    expect(fs.existsSync(argvFile)).toBe(false);
+
+    const reopened = holdTestInvitation(
+      heldInvitations,
+      `Hello,\n\nAccept here: https://example.org/accept#${TEST_ACCEPTED_INVITATION}\n\nThanks`,
+    );
+    const retry = await manager.createJob(
+      validWebrtcAcceptanceIntent({ invitationReference: reopened }),
+    );
+    await exited(manager, retry);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
+  });
+
+  test("a reference the console does not hold is refused as not held while the folder holds the pair, never a run", async () => {
+    const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+    const { manager, heldInvitations } = await afterRotatedRun({
+      STUB_ARGV_FILE: argvFile,
+    });
+    const reopened = holdTestInvitation(
+      heldInvitations,
+      TEST_ACCEPTED_INVITATION,
+    );
+    const retry = await manager.createJob(
+      validWebrtcAcceptanceIntent({ invitationReference: reopened }),
+    );
+    await exited(manager, retry);
+    await discard(manager, retry);
+    fs.rmSync(argvFile, { force: true });
+
+    const neverIssued = "00000000-0000-4000-8000-0000000000ff";
+    for (const reference of [neverIssued, TEST_INVITATION_REFERENCE]) {
+      const refusal = await refusalOf(manager, reference);
+      expect(refusal).toBeInstanceOf(InvitationNotHeldError);
+      expect(manager.occupiedSlotId()).toBeNull();
+      expect(fs.existsSync(argvFile)).toBe(false);
+    }
   });
 
   test("a fresh invitation is refused while the folder holds the pair, naming the console's exchange", async () => {

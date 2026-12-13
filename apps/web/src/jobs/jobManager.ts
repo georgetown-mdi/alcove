@@ -62,7 +62,6 @@ import {
 } from "./partnerPinNotice";
 import {
   WorkingFolderFilesRefusedError,
-  acceptedInvitationIdOf,
   createWorkingFolderConfiguration,
   invitationIdOf,
   removeUnchangedWorkingFolderExchangeFiles,
@@ -985,9 +984,9 @@ export interface WorkingFolderPair {
   minted: boolean;
   /** The invitation the pair belongs to ({@link invitationIdOf}). */
   invitation: string;
-  /** For an acceptance's pair, a digest of the text of the invitation it was
-   * accepted from ({@link acceptedInvitationIdOf}), which a retry, or a new
-   * review of that text, states. */
+  /** For an acceptance's pair, a digest of the invitation it was accepted
+   * from ({@link HeldInvitation.invitationId}), which a retry, or a new review
+   * of the same invitation in whatever text, states. */
   acceptedInvitation?: string;
   /** For an acceptance's pair, the held invitation the latest exchange over
    * it was started from, which the console holds again where the pair is
@@ -1451,12 +1450,10 @@ export class JobManager {
         if (signalingServer === undefined)
           throw new SignalingServerUnavailableError();
       }
-      const text = this.acceptedInvitationText(intent.invitationReference);
-      const accepted =
-        text !== undefined ? acceptedInvitationIdOf(text) : undefined;
+      const accepted = this.acceptedInvitation(intent.invitationReference);
+      if (accepted === undefined) throw new InvitationNotHeldError();
       pairToRunOver = this.workingFolderPairToRunOver(
-        (pair) =>
-          accepted !== undefined && pair.acceptedInvitation === accepted,
+        (pair) => pair.acceptedInvitation === accepted.invitationId,
       );
       if (
         pairToRunOver === undefined &&
@@ -1856,17 +1853,17 @@ export class JobManager {
     throw new WorkingFolderFilesRefusedError("present", heldByConsoleExchange);
   }
 
-  /** The text of the invitation an acceptance's `invitationReference` names:
-   * the one the console holds under it, else the one the held pair's latest
-   * exchange was started from under it, which that start stopped holding. */
-  private acceptedInvitationText(
+  /** The invitation an acceptance's `invitationReference` names: the one the
+   * console holds under it, else the one the held pair's latest exchange was
+   * started from under it, which that start stopped holding. */
+  private acceptedInvitation(
     invitationReference: string,
-  ): string | undefined {
+  ): HeldInvitation | undefined {
     const held = this.heldInvitations.get(invitationReference);
-    if (held !== undefined) return held.invitationText;
+    if (held !== undefined) return held;
     const from = this.workingFolderPair?.acceptedFrom;
     return from?.invitationReference === invitationReference
-      ? from.invitation.invitationText
+      ? from.invitation
       : undefined;
   }
 
@@ -2042,7 +2039,7 @@ export class JobManager {
         try {
           return await this.acceptedPair(
             result,
-            held.invitationText,
+            held.invitationId,
             connection,
             configSet,
             pastedCredentialPath,
@@ -2062,7 +2059,7 @@ export class JobManager {
    * against `held`. */
   private async acceptedPair(
     result: AcceptChildResult,
-    invitationText: string,
+    invitationId: string,
     held: AcceptedConnection,
     configSet: AcceptanceConfigSet,
     pastedCredentialPath: string | undefined,
@@ -2129,7 +2126,7 @@ export class JobManager {
     return {
       minted: false,
       invitation: invitationIdOf(secret),
-      acceptedInvitation: acceptedInvitationIdOf(invitationText),
+      acceptedInvitation: invitationId,
       written,
       latest: written,
       ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
