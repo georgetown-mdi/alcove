@@ -446,7 +446,7 @@ export function divergentPartnerCertificateMessage({
     "signing identity, check with them that the presented fingerprint is " +
     `theirs (${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}), then trust it with ` +
     `'alcove config set --partner-fingerprint=${presented}', giving it the ` +
-    "--config-file this run was given, and run the exchange again."
+    "same --config-file if this run was given one, and run the exchange again."
   );
 }
 

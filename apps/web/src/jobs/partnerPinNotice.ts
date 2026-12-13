@@ -89,9 +89,8 @@ export function partnerCertificatePinnedNotice(
     (fingerprint !== undefined
       ? "To make it accept only this one, add it to alcove.yaml as " +
         "signing.partner_fingerprint."
-      : "To make it accept only theirs, add the partner fingerprint this " +
-        "run's signed receipt states to alcove.yaml as " +
-        "signing.partner_fingerprint.")
+      : "To make it accept only theirs, ask your partner for their " +
+        "fingerprint and add it to alcove.yaml as signing.partner_fingerprint.")
   );
 }
 
