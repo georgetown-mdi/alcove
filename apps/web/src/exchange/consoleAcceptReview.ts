@@ -11,6 +11,7 @@
  */
 
 import {
+  INVITATION_EXPIRED_REFUSAL,
   NO_DRIVABLE_ENDPOINT_REFUSAL,
   endpointDrivableHere,
 } from "@psi/acceptInvitation";
@@ -18,6 +19,7 @@ import {
   readHeldConsoleInvitation,
   reviewConsoleInvitationPaste,
 } from "@psi/jobClient/invitationFileClient";
+import { isInvitationExpired } from "@alcove/core";
 
 import {
   INVITATION_PASTE_NOT_READ_TEXT,
@@ -42,8 +44,9 @@ export type ConsoleAcceptReview =
 /** The accept page's refusal for an invitation the console no longer
  * holds. */
 export const INVITATION_NOT_HELD_TEXT =
-  "The console no longer has this invitation, which happens after it " +
-  "restarts. Go back to the start page and open the invitation again.";
+  "The console no longer has this invitation. It lets go of one when " +
+  "its exchange starts or the console restarts. Go back to the start " +
+  "page and open the invitation again.";
 
 function refused(message: string): ConsoleAcceptReview {
   return { kind: "refused", refusal: { kind: "console", message } };
@@ -55,15 +58,19 @@ function refused(message: string): ConsoleAcceptReview {
  * with the reference the console holds it under kept for the acceptance to
  * send; one the CLI refused shows the CLI's reason; one the console no
  * longer holds says so; a text it found no invitation in, and a review that
- * did not complete, show what the start page says of a paste. An invitation
- * whose review names no endpoint the console can run is refused as the
- * hosted page refuses it.
+ * did not complete, show what the start page says of a paste. A held
+ * invitation whose review states an `expires` that has passed by `now`, or
+ * names no endpoint the console can run, is refused as the hosted page
+ * refuses it.
  */
 export function consoleAcceptReview(
   read: InvitationFileRead | HeldInvitationLookup,
+  now: Date = new Date(),
 ): ConsoleAcceptReview {
   switch (read.kind) {
     case "held": {
+      if (isInvitationExpired(read.review.expires, now))
+        return refused(INVITATION_EXPIRED_REFUSAL);
       const endpoint = read.review.connectionEndpoint;
       if (endpoint === undefined || !endpointDrivableHere(endpoint, "console"))
         return refused(NO_DRIVABLE_ENDPOINT_REFUSAL);

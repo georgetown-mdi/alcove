@@ -209,7 +209,7 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
     refusalAnswer(COORDINATION_SERVER_CHANGED_REFUSAL),
   ),
   // The acceptance names an invitation the console no longer holds, as after
-  // a restart.
+  // its exchange started or a restart.
   answering(InvitationNotHeldError, () =>
     refusalAnswer(INVITATION_NOT_HELD_REFUSAL),
   ),

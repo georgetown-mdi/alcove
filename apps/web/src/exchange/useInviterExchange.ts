@@ -623,14 +623,16 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "create a fresh invitation.",
         },
   // An acceptance of an invitation the console reviewed but no longer holds,
-  // as after a restart: the start page reviews it again.
+  // as after its exchange started or a restart: the start page reviews it
+  // again.
   [INVITATION_NOT_HELD_REFUSAL]: () => ({
     category: "config",
     title: "The console no longer has this invitation",
     message:
       "The console did not start this exchange. It no longer has the " +
-      "invitation you opened, which happens after the console restarts. " +
-      "Go back to the start page and open the invitation again.",
+      "invitation you opened. It lets go of one when its exchange starts " +
+      "or the console restarts. Go back to the start page and open the " +
+      "invitation again.",
   }),
   // A minted invitation whose alcove.yaml and .alcove.key are both gone from
   // the working folder: the run writes neither, so a retry refuses

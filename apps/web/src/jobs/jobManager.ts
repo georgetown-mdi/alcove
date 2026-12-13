@@ -985,13 +985,13 @@ export interface WorkingFolderPair {
   minted: boolean;
   /** The invitation the pair belongs to ({@link invitationIdOf}). */
   invitation: string;
-  /** For an acceptance's pair, a digest of the reference of the held
-   * invitation it was accepted from ({@link acceptedInvitationIdOf}), which a
-   * retry states. */
+  /** For an acceptance's pair, a digest of the text of the invitation it was
+   * accepted from ({@link acceptedInvitationIdOf}), which a retry, or a new
+   * review of that text, states. */
   acceptedInvitation?: string;
-  /** For an acceptance's pair, the held invitation it was accepted from,
-   * which the console holds again where the pair is removed unchanged, so a
-   * retry accepts it again. */
+  /** For an acceptance's pair, the held invitation the latest exchange over
+   * it was started from, which the console holds again where the pair is
+   * removed unchanged, so a retry accepts it again. */
   acceptedFrom?: { invitationReference: string; invitation: HeldInvitation };
   /** The bytes written when the pair was created. */
   written: ExchangeFileDigests;
@@ -1443,16 +1443,20 @@ export class JobManager {
       inPlaceServerIdentity = mounted.serverIdentity;
     } else if (isAcceptanceIntent(intent)) {
       // `alcove accept` writes the acceptance's pair, whose webrtc server is
-      // held against the console's once it is written; a retry runs over the
-      // pair its first create wrote.
+      // held against the console's once it is written; a retry, or an
+      // acceptance of a new review of the same invitation, runs over the pair
+      // its first create wrote.
       if (intent.channel === "webrtc") {
         signalingServer = this.authoredSignalingServer;
         if (signalingServer === undefined)
           throw new SignalingServerUnavailableError();
       }
-      const accepted = acceptedInvitationIdOf(intent.invitationReference);
+      const text = this.acceptedInvitationText(intent.invitationReference);
+      const accepted =
+        text !== undefined ? acceptedInvitationIdOf(text) : undefined;
       pairToRunOver = this.workingFolderPairToRunOver(
-        (pair) => pair.acceptedInvitation === accepted,
+        (pair) =>
+          accepted !== undefined && pair.acceptedInvitation === accepted,
       );
       if (
         pairToRunOver === undefined &&
@@ -1664,9 +1668,14 @@ export class JobManager {
         opened,
         workingFolderPair,
       );
-      if (workingFolderPair !== undefined) this.holdPair(workingFolderPair);
-      if (pairCreated?.acceptedFrom !== undefined)
-        this.heldInvitations.drop(pairCreated.acceptedFrom.invitationReference);
+      if (workingFolderPair !== undefined) {
+        this.holdPair(workingFolderPair);
+        if (isAcceptanceIntent(intent))
+          this.takeHeldInvitation(
+            workingFolderPair,
+            intent.invitationReference,
+          );
+      }
       return started;
     } catch (error) {
       // spawnExchangeJob is the final fallible step of startJobInWorkdir, so
@@ -1847,6 +1856,33 @@ export class JobManager {
     throw new WorkingFolderFilesRefusedError("present", heldByConsoleExchange);
   }
 
+  /** The text of the invitation an acceptance's `invitationReference` names:
+   * the one the console holds under it, else the one the held pair's latest
+   * exchange was started from under it, which that start stopped holding. */
+  private acceptedInvitationText(
+    invitationReference: string,
+  ): string | undefined {
+    const held = this.heldInvitations.get(invitationReference);
+    if (held !== undefined) return held.invitationText;
+    const from = this.workingFolderPair?.acceptedFrom;
+    return from?.invitationReference === invitationReference
+      ? from.invitation.invitationText
+      : undefined;
+  }
+
+  /** Stop holding the invitation under `invitationReference`, which an
+   * exchange over `pair` has started from, keeping it on `pair` for the
+   * console to hold again where the pair is removed unchanged. */
+  private takeHeldInvitation(
+    pair: WorkingFolderPair,
+    invitationReference: string,
+  ): void {
+    const held = this.heldInvitations.get(invitationReference);
+    if (held === undefined) return;
+    pair.acceptedFrom = { invitationReference, invitation: held };
+    this.heldInvitations.drop(invitationReference);
+  }
+
   /**
    * The pair a console invitation's mint left, which an inviter's run
    * and each retry run over ({@link workingFolderPairToRunOver}). The run
@@ -2004,21 +2040,14 @@ export class JobManager {
           stop,
         });
         try {
-          const pair = await this.acceptedPair(
+          return await this.acceptedPair(
             result,
-            intent.invitationReference,
+            held.invitationText,
             connection,
             configSet,
             pastedCredentialPath,
             stop,
           );
-          return {
-            ...pair,
-            acceptedFrom: {
-              invitationReference: intent.invitationReference,
-              invitation: held,
-            },
-          };
         } catch (error) {
           throw this.withAcceptedFilesRemoved(error);
         }
@@ -2033,7 +2062,7 @@ export class JobManager {
    * against `held`. */
   private async acceptedPair(
     result: AcceptChildResult,
-    invitationReference: string,
+    invitationText: string,
     held: AcceptedConnection,
     configSet: AcceptanceConfigSet,
     pastedCredentialPath: string | undefined,
@@ -2100,7 +2129,7 @@ export class JobManager {
     return {
       minted: false,
       invitation: invitationIdOf(secret),
-      acceptedInvitation: acceptedInvitationIdOf(invitationReference),
+      acceptedInvitation: acceptedInvitationIdOf(invitationText),
       written,
       latest: written,
       ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  INVITATION_EXPIRED_REFUSAL,
+  NO_DRIVABLE_ENDPOINT_REFUSAL,
+} from "@psi/acceptInvitation";
+import {
   INVITATION_NOT_HELD_TEXT,
   consoleAcceptPageReview,
   consoleAcceptReview,
@@ -10,7 +14,6 @@ import {
   heldInvitationFragment,
   invitationRefusedByCliText,
 } from "@exchange/invitationFile";
-import { NO_DRIVABLE_ENDPOINT_REFUSAL } from "@psi/acceptInvitation";
 
 import {
   REVIEWED_INVITATION,
@@ -56,6 +59,23 @@ describe("consoleAcceptReview", () => {
     });
   });
 
+  test("a held invitation whose expiry has passed is refused as the hosted page refuses it", () => {
+    const expired = {
+      ...HELD,
+      review: { ...REVIEWED_TERMS, expires: "2000-01-01T00:00:00.000Z" },
+    };
+    expect(consoleAcceptReview(expired)).toEqual({
+      kind: "refused",
+      refusal: { kind: "console", message: INVITATION_EXPIRED_REFUSAL },
+    });
+    expect(
+      consoleAcceptReview(HELD, new Date("2099-01-01T00:00:00.000Z")),
+    ).toEqual({
+      kind: "refused",
+      refusal: { kind: "console", message: INVITATION_EXPIRED_REFUSAL },
+    });
+  });
+
   test("an invitation the CLI refused shows the CLI's reason", () => {
     const cliMessage = "invalid invitation: this invitation has expired";
     const outcome = consoleAcceptReview({
@@ -83,11 +103,12 @@ describe("consoleAcceptReview", () => {
     });
   });
 
-  test("an invitation the console no longer holds says so", () => {
+  test("an invitation the console no longer holds says so, naming its exchange's start as a cause", () => {
     expect(consoleAcceptReview({ kind: "not-held" })).toEqual({
       kind: "refused",
       refusal: { kind: "console", message: INVITATION_NOT_HELD_TEXT },
     });
+    expect(INVITATION_NOT_HELD_TEXT).toContain("when its exchange starts");
   });
 
   test.each([

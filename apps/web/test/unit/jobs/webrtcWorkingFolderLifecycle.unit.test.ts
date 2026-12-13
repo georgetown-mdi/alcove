@@ -40,6 +40,7 @@ import {
   TEST_SIGNALING_SERVER,
   VALID_SHARED_SECRET,
   acceptStubEnv,
+  holdTestInvitation,
   inviteInputDir,
   testHeldInvitations,
   trackScratchDirs,
@@ -48,6 +49,7 @@ import {
 } from "../../utils/jobFixtures";
 
 import type { ComposedJobSigningChoice } from "@jobContract/intentSchemas";
+import type { HeldInvitations } from "@jobs/heldInvitations";
 import type { JobRecord } from "@jobs/jobManager";
 
 // A console WebRTC acceptance runs `alcove accept`, which writes its
@@ -90,18 +92,20 @@ async function managerFor(
   manager: JobManager;
   dataRoot: string;
   env: Record<string, string>;
+  heldInvitations: HeldInvitations;
 }> {
   const env = { ...acceptStubEnv(), ...childEnv };
+  const heldInvitations = testHeldInvitations();
   const manager = new JobManager({
     dataRoot,
     jobInputDir: inviteInputDir(scratchDir),
     binaryPath: STUB_CLI_PATH,
-    heldInvitations: testHeldInvitations(),
+    heldInvitations,
     childEnv: env,
   });
   managers.push(manager);
   await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
-  return { manager, dataRoot, env };
+  return { manager, dataRoot, env, heldInvitations };
 }
 
 /** The record of job `id` once its child has exited. */
@@ -466,7 +470,11 @@ describe("after the handshake", () => {
    * discarded. */
   async function afterRotatedRun(
     childEnv: Record<string, string> = {},
-  ): Promise<{ manager: JobManager; dataRoot: string }> {
+  ): Promise<{
+    manager: JobManager;
+    dataRoot: string;
+    heldInvitations: HeldInvitations;
+  }> {
     const prepared = await managerFor({ ...rotatingRun, ...childEnv });
     const first = await prepared.manager.createJob(
       validWebrtcAcceptanceIntent(),
@@ -499,6 +507,30 @@ describe("after the handshake", () => {
       await discard(manager, retry);
       expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
     }
+  });
+
+  test("the same invitation opened again under a new reference runs over the pair its first acceptance wrote", async () => {
+    const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+    const { manager, dataRoot, heldInvitations } = await afterRotatedRun({
+      STUB_ARGV_FILE: argvFile,
+    });
+    expect(manager.heldInvitation(TEST_INVITATION_REFERENCE)).toEqual({
+      status: "not-held",
+    });
+
+    const reopened = holdTestInvitation(
+      heldInvitations,
+      TEST_ACCEPTED_INVITATION,
+    );
+    fs.rmSync(argvFile, { force: true });
+    const retry = await manager.createJob(
+      validWebrtcAcceptanceIntent({ invitationReference: reopened }),
+    );
+    await exited(manager, retry);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    expect(argvFlag(argvFile, "--key-file")).toBe(keyPathIn(dataRoot));
+    expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
+    expect(manager.heldInvitation(reopened)).toEqual({ status: "not-held" });
   });
 
   test("a fresh invitation is refused while the folder holds the pair, naming the console's exchange", async () => {

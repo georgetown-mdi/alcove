@@ -110,11 +110,8 @@ export async function prepareAcceptedInvitation(
   const { now = new Date(), profile } = options;
   const token = await decodeInvitation(encoded);
 
-  if (isInvitationExpired(token.expires, now)) {
-    throw new Error(
-      "This invitation has expired. Ask your partner to send a new one.",
-    );
-  }
+  if (isInvitationExpired(token.expires, now))
+    throw new Error(INVITATION_EXPIRED_REFUSAL);
 
   const endpoint = token.connectionEndpoint;
   if (endpoint === undefined || !endpointDrivableHere(endpoint, profile))
@@ -134,6 +131,10 @@ export async function prepareAcceptedInvitation(
 
   return { source: "decoded", token, terms: token, endpoint, encoded };
 }
+
+/** The refusal of an invitation whose `expires` has passed. */
+export const INVITATION_EXPIRED_REFUSAL =
+  "This invitation has expired. Ask your partner to send a new one.";
 
 /** The refusal of an invitation with no endpoint this build can drive. */
 export const NO_DRIVABLE_ENDPOINT_REFUSAL =
