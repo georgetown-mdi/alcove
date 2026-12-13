@@ -896,6 +896,7 @@ leaving the requirement pending and every pull request unmergeable until branch 
   A pull request merges without being brought up to date with staging, so the push run is what tests two independently green pull requests together.
 
 The declaring-workflow rule holds `GATING_WORKFLOWS` to the merge gate's own contexts rather than leaving it a hand-kept list nothing measures.
+A workflow built to become required can be listed before its job is, so the trigger rule holds its triggers from the start; nothing fails on that entry.
 Reading per protected branch rather than per ruleset name means renaming a ruleset does not drop coverage, and the branch endpoint reports what every active ruleset contributes.
 
 ### What it does not cover

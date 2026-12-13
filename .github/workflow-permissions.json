@@ -74,6 +74,12 @@
   "pr_checklist.yaml": {
     "pr-checklist": "contents: read, pull-requests: read"
   },
+  "psi_engine.yaml": {
+    "core": "contents: read",
+    "js": "contents: read",
+    "scope": "contents: read",
+    "test": "contents: read"
+  },
   "psi_engine_rebuild.yaml": {
     "locate": "contents: read",
     "native": "contents: read",
