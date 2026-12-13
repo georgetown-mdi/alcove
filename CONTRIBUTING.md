@@ -44,7 +44,7 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 
 ## Prerequisites
 
-- **Node.js** 26 or later (npm 11 or later is included)
+- **Node.js** 26 or later, and npm 11.16.0 or later (Node 26.3.0 and later ship one). An older npm refuses the install, because the install-script policy binds only from 11.16.0
 - **Docker** for building the container image
 
 The OpenMined PSI module is vendored at `lib/openmined-psi.js-2.0.6-alcove.4.tgz` (the WASM engine plus native N-API prebuilds). No Emscripten or native toolchain is required to work against it.

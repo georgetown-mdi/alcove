@@ -20,6 +20,9 @@
     "**/*"
   ],
   "types": "combined_wasm_node.d.ts",
+  "engines": {
+    "npm": ">=11.16.0"
+  },
   "scripts": {
     "benchmark": "node private_set_intersection/javascript/benchmark.mjs",
     "build": "npm run build:psi",
