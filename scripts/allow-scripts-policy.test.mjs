@@ -342,13 +342,31 @@ function unreviewedInstallScripts(policy, installed) {
     });
 }
 
-// The script keys an .npmrc must state at an install prefix: the refusal and the
-// two npm defaults that stop a user-level ~/.npmrc from turning it off.
+// The keys an .npmrc must state at an install prefix: the refusal, the two npm
+// defaults that stop a user-level ~/.npmrc from turning it off, and
+// `engine-strict`, which turns the npm floor below into a refusal.
 const REQUIRED_NPMRC_KEYS = {
   "strict-allow-scripts": "true",
   "ignore-scripts": "false",
   "dangerously-allow-all-scripts": "false",
+  "engine-strict": "true",
 };
+
+// The policy binds only on npm 11.16.0 or later and an older npm ignores it
+// silently, so each install root's `engines.npm` must name exactly this floor
+// (docs/spec/THIRD_PARTY_CODE.md, "The npm floor").
+const NPM_FLOOR = "11.16.0";
+
+/** Why a manifest does not state the npm floor, or null when it does. */
+function npmFloorProblem(manifest) {
+  const declared = manifest.engines?.npm;
+  if (declared === undefined) {
+    return `engines.npm is missing; it must be ">=${NPM_FLOOR}"`;
+  }
+  return declared === `>=${NPM_FLOOR}`
+    ? null
+    : `engines.npm is ${JSON.stringify(declared)}; it must be ">=${NPM_FLOOR}"`;
+}
 
 /** The `key=value` settings of an .npmrc, without its comments. */
 function npmrcSettings(text) {
@@ -442,12 +460,19 @@ describe.each(trees)("allowScripts install-script policy of $label", (tree) => {
     expect(unmodeledOverrides(manifest.overrides)).toEqual([]);
   });
 
-  it("states the script keys in its .npmrc", () => {
+  it("states the script keys and engine-strict in its .npmrc", () => {
     expect(missingNpmrcKeys(npmrc)).toEqual([]);
+  });
+
+  it("states the npm floor in its package.json", () => {
+    expect(npmFloorProblem(manifest)).toBeNull();
   });
 });
 
-describe("the script keys an .npmrc must state", () => {
+describe("the keys an .npmrc must state", () => {
+  const complete =
+    "strict-allow-scripts=true\nignore-scripts=false\ndangerously-allow-all-scripts=false\nengine-strict=true\n";
+
   it("reads the keys through comments and blank lines", () => {
     expect(
       missingNpmrcKeys(
@@ -457,17 +482,56 @@ describe("the script keys an .npmrc must state", () => {
   });
 
   it("names a key left out, commented out, or stated with another value", () => {
-    expect(missingNpmrcKeys("")).toHaveLength(3);
+    expect(missingNpmrcKeys("")).toHaveLength(4);
+    expect(missingNpmrcKeys(`# ${complete}`)).toEqual([
+      "strict-allow-scripts=true",
+    ]);
     expect(
       missingNpmrcKeys(
-        "# strict-allow-scripts=true\nignore-scripts=false\ndangerously-allow-all-scripts=false\n",
-      ),
-    ).toEqual(["strict-allow-scripts=true"]);
-    expect(
-      missingNpmrcKeys(
-        "strict-allow-scripts=true\nignore-scripts=true\ndangerously-allow-all-scripts=false\n",
+        complete.replace("ignore-scripts=false", "ignore-scripts=true"),
       ),
     ).toEqual(["ignore-scripts=false"]);
+  });
+
+  it("names engine-strict when it is left out, commented out, or false", () => {
+    const withoutIt = complete.replace("engine-strict=true\n", "");
+    expect(missingNpmrcKeys(withoutIt)).toEqual(["engine-strict=true"]);
+    expect(missingNpmrcKeys(`${withoutIt}# engine-strict=true\n`)).toEqual([
+      "engine-strict=true",
+    ]);
+    expect(missingNpmrcKeys(`${withoutIt}engine-strict=false\n`)).toEqual([
+      "engine-strict=true",
+    ]);
+  });
+});
+
+describe("the npm floor a package.json must state", () => {
+  it("accepts the floor beside an engines.node", () => {
+    expect(
+      npmFloorProblem({ engines: { node: ">=26", npm: `>=${NPM_FLOOR}` } }),
+    ).toBeNull();
+  });
+
+  it("names a manifest with no engines, or none for npm", () => {
+    expect(npmFloorProblem({})).toMatch(/engines\.npm is missing/);
+    expect(npmFloorProblem({ engines: { node: ">=26" } })).toMatch(
+      /engines\.npm is missing/,
+    );
+  });
+
+  it("names another floor, whether lower, higher or differently spelled", () => {
+    for (const declared of [
+      ">=11.15.0",
+      ">=11.17.0",
+      "^11.16.0",
+      "11.16.0",
+      ">=11",
+      "*",
+    ]) {
+      expect(npmFloorProblem({ engines: { npm: declared } })).toMatch(
+        /engines\.npm is/,
+      );
+    }
   });
 });
 

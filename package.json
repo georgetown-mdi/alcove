@@ -79,7 +79,8 @@
     "record linkage"
   ],
   "engines": {
-    "node": ">=26"
+    "node": ">=26",
+    "npm": ">=11.16.0"
   },
   "devDependencies": {
     "@fontsource-variable/inconsolata": "^5.3.0",
