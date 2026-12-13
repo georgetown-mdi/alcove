@@ -1,4 +1,8 @@
-import { resolveExchangeInputs } from "@alcove/core";
+import {
+  partnerPinIsPresent,
+  payloadReceiveFillsOnFirstRun,
+  resolveExchangeInputs,
+} from "@alcove/core";
 import type {
   ConnectionConfig,
   ExchangeDataSpec,
@@ -11,7 +15,7 @@ import { announceRetainMode, applyConnectionOverrides } from "../config";
 import { reportConnectionFlags } from "../config/exchangeConfig";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import { assertHostKeyTrustCanBeEstablished } from "../hostKeyTrust";
-import type { ConsentSurfaceSink } from "../invitationDisplay";
+import type { ConsentSurfaceSink, KeptRunWrites } from "../invitationDisplay";
 import { withInvitationRetainMode } from "../onlineBootstrap";
 import {
   connectionOverridesFrom,
@@ -52,6 +56,8 @@ export interface KeptRun {
   connection: ConnectionConfig;
   /** The kept configuration's data blocks, which the run reads. */
   dataSpec: ExchangeDataSpec;
+  /** What the run writes into the configuration on its first contact. */
+  writes: KeptRunWrites;
 }
 
 /**
@@ -107,7 +113,19 @@ export function keptRunFor(params: {
     mode: "write-now",
     configPath: options.configFile,
   });
-  return { args, rows, connection, dataSpec };
+  return {
+    args,
+    rows,
+    connection,
+    dataSpec,
+    writes: {
+      pinsPartner:
+        kept.signing?.mode === "certificate" &&
+        !partnerPinIsPresent(kept.signing.partnerFingerprint) &&
+        token.inviterSigningFingerprint === undefined,
+      fillsReceive: payloadReceiveFillsOnFirstRun(kept.linkageTerms),
+    },
+  };
 }
 
 /**

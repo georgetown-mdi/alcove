@@ -150,6 +150,8 @@ import { diffConnectionAgainstTarget } from "../reconcile";
 import {
   addCommonBootstrapOptions,
   addCsvDelimiterOption,
+  addSweepOptions,
+  INCLUDE_MATCHING_KEY_OPTION,
   connectionOverridesFrom,
   parseCommonBootstrapArgs,
   warnConnectionPerPollShortInterval,
@@ -234,117 +236,120 @@ const ACCEPT_USAGE = [
 ];
 
 export function builder(cmd: Argv): Argv {
-  return addCommonBootstrapOptions(
-    addCsvDelimiterOption(
-      declarePositionals(
-        cmd,
-        { command: "accept", usage: ACCEPT_USAGE, optional: ["args"] },
-        {
-          // Capture all positionals into `args` (rather than relying on the
-          // global `_`) and treat an unknown `-`-leading token as a positional,
-          // so an invitation string beginning with `-` (a valid base64url
-          // character) is taken as the positional invitation, not a cluster of
-          // option flags. Scoped to this command so the other commands' parsing
-          // is unaffected.
-          "unknown-options-as-args": true,
-        },
-      ),
+  return addSweepOptions(
+    addCommonBootstrapOptions(
+      addCsvDelimiterOption(
+        declarePositionals(
+          cmd,
+          { command: "accept", usage: ACCEPT_USAGE, optional: ["args"] },
+          {
+            // Capture all positionals into `args` (rather than relying on the
+            // global `_`) and treat an unknown `-`-leading token as a positional,
+            // so an invitation string beginning with `-` (a valid base64url
+            // character) is taken as the positional invitation, not a cluster of
+            // option flags. Scoped to this command so the other commands' parsing
+            // is unaffected.
+            "unknown-options-as-args": true,
+          },
+        ),
+      )
+        .positional("args", {
+          type: "string",
+          array: true,
+          describe:
+            "INVITATION [INPUT_FILE] [OUTPUT_FOLDER] (offline), or URL INVITATION " +
+            "INPUT_FILE [OUTPUT_FOLDER] (online)",
+        })
+        .usage(
+          "Usage:\n" +
+            "  $0 accept [options] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]    (offline)\n" +
+            "  $0 accept [options] URL INVITATION INPUT_FILE [OUTPUT_FOLDER]  (online)\n" +
+            "  $0 accept --review-only INVITATION                             (review)\n\n" +
+            "INVITATION is the invitation your partner sent, or an @path\n" +
+            "reference to a file containing it. accept shows its terms, asks you\n" +
+            "to confirm, and writes config and key files. It then runs the\n" +
+            "exchange when it has everything a run needs: an INPUT_FILE and a\n" +
+            "connection, which is a webrtc coordination server the invitation\n" +
+            "names (offline) or your URL (online). It stops instead under --no-run,\n" +
+            "or when the config does not send a column the invitation requests\n" +
+            "from you: declare it in the config, then run 'alcove exchange'.",
+        ),
+      // --consent-to-terms records advance consent to this invitation's disclosed
+      // terms, skipping the interactive prompt so accept can run unattended. It is
+      // scoped to this one decision: it does not bypass SSH host-key verification
+      // or any later prompt, each of which takes its own opt-in. No short form:
+      // bypassing the checkpoint takes an explicit token, and accept's
+      // `unknown-options-as-args` (which lets a `-`-leading invitation positional
+      // through) would make a single-letter flag ambiguous besides.
     )
-      .positional("args", {
-        type: "string",
-        array: true,
+      .option("consent-to-terms", {
+        type: "boolean",
+        default: false,
         describe:
-          "INVITATION [INPUT_FILE] [OUTPUT_FOLDER] (offline), or URL INVITATION " +
-          "INPUT_FILE [OUTPUT_FOLDER] (online)",
+          "consent in advance to this invitation's disclosed terms, skipping the " +
+          "interactive confirmation, so accept can run unattended or in a script. " +
+          "This BYPASSES the one human checkpoint before the configuration and " +
+          "linkage key are written from the partner-supplied invitation; on an " +
+          "invitation carrying a webrtc endpoint, given an INPUT_FILE, that same " +
+          "checkpoint is the last one before this command connects to the " +
+          "coordination server the invitation names and runs the exchange " +
+          "(unless --no-run is given), so the flag also authorizes " +
+          "connecting and transmitting unattended. Review the terms before " +
+          "using it; it does not affect SSH host-key verification. It also " +
+          "frees standard input, so INPUT_FILE may be `-` to read the CSV from " +
+          "stdin. Without it, accept refuses to run (exit 64) when standard " +
+          "input is not a terminal.",
       })
-      .usage(
-        "Usage:\n" +
-          "  $0 accept [options] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]    (offline)\n" +
-          "  $0 accept [options] URL INVITATION INPUT_FILE [OUTPUT_FOLDER]  (online)\n" +
-          "  $0 accept --review-only INVITATION                             (review)\n\n" +
-          "INVITATION is the invitation your partner sent, or an @path\n" +
-          "reference to a file containing it. accept shows its terms, asks you\n" +
-          "to confirm, and writes config and key files. It then runs the\n" +
-          "exchange when it has everything a run needs: an INPUT_FILE and a\n" +
-          "connection, which is a webrtc coordination server the invitation\n" +
-          "names (offline) or your URL (online). It stops instead under --no-run,\n" +
-          "or when the config does not send a column the invitation requests\n" +
-          "from you: declare it in the config, then run 'alcove exchange'.",
-      ),
-    // --consent-to-terms records advance consent to this invitation's disclosed
-    // terms, skipping the interactive prompt so accept can run unattended. It is
-    // scoped to this one decision: it does not bypass SSH host-key verification
-    // or any later prompt, each of which takes its own opt-in. No short form:
-    // bypassing the checkpoint takes an explicit token, and accept's
-    // `unknown-options-as-args` (which lets a `-`-leading invitation positional
-    // through) would make a single-letter flag ambiguous besides.
-  )
-    .option("consent-to-terms", {
-      type: "boolean",
-      default: false,
-      describe:
-        "consent in advance to this invitation's disclosed terms, skipping the " +
-        "interactive confirmation, so accept can run unattended or in a script. " +
-        "This BYPASSES the one human checkpoint before the configuration and " +
-        "linkage key are written from the partner-supplied invitation; on an " +
-        "invitation carrying a webrtc endpoint, given an INPUT_FILE, that same " +
-        "checkpoint is the last one before this command connects to the " +
-        "coordination server the invitation names and runs the exchange " +
-        "(unless --no-run is given), so the flag also authorizes " +
-        "connecting and transmitting unattended. Review the terms before " +
-        "using it; it does not affect SSH host-key verification. It also " +
-        "frees standard input, so INPUT_FILE may be `-` to read the CSV from " +
-        "stdin. Without it, accept refuses to run (exit 64) when standard " +
-        "input is not a terminal.",
-    })
-    .option("deduplicate", {
-      type: "boolean",
-      describe:
-        "let several of your records match a single one of your partner's " +
-        "(default: off). This is your own side of the setting, written to " +
-        "linkage_terms.deduplicate; setting it widens what your partner " +
-        "discloses. See https://github.com/georgetown-mdi/alcove/blob/main/" +
-        "docs/EXCHANGE_REFERENCE.md (linkage_terms.deduplicate).",
-    })
-    .option("folder-path", {
-      type: "string",
-      describe:
-        "offline, on a shared-folder invitation: the absolute path of your " +
-        "folder, written in place of the folder the invitation names. On an " +
-        "invitation naming separate folders it is the folder you read from, " +
-        "and --outbound-path the folder you write to",
-    })
-    .option("keep-url-folder", {
-      type: "boolean",
-      describe:
-        "online: use the folder your URL names for both directions, in the " +
-        "retain mode the invitation requires, and take no folder pair from " +
-        "the invitation. Without it, a pair the invitation names on your " +
-        "URL's server, or inside your URL's folder, replaces that folder, " +
-        "and any other pair is refused. Not with --outbound-path",
-    })
-    .option("review-only", {
-      type: "boolean",
-      default: false,
-      describe:
-        "check the invitation as accept does and print its terms as one JSON " +
-        "line on stdout, or the reason it is refused, then stop. It asks " +
-        "nothing, writes no file but a --log-file, and connects to nothing. " +
-        "Takes the INVITATION alone, and not with --consent-to-terms.",
-    })
-    .option("run", {
-      type: "boolean",
-      default: true,
-      describe:
-        "run the exchange when the acceptance has an INPUT_FILE and a " +
-        "connection (a webrtc invitation, or a URL); use --no-run to write the " +
-        "configuration and key file and stop without connecting. The " +
-        "configuration's metadata block is the one inferred from INPUT_FILE, " +
-        "listing each column the inviting party requests with is_payload: " +
-        "false, since inference sends no column; set is_payload: true on " +
-        "each you agreed to send before running 'alcove exchange' at the " +
-        "agreed time.",
-    });
+      .option("deduplicate", {
+        type: "boolean",
+        describe:
+          "let several of your records match a single one of your partner's " +
+          "(default: off). This is your own side of the setting, written to " +
+          "linkage_terms.deduplicate; setting it widens what your partner " +
+          "discloses. See https://github.com/georgetown-mdi/alcove/blob/main/" +
+          "docs/EXCHANGE_REFERENCE.md (linkage_terms.deduplicate).",
+      })
+      .option("folder-path", {
+        type: "string",
+        describe:
+          "offline, on a shared-folder invitation: the absolute path of your " +
+          "folder, written in place of the folder the invitation names. On an " +
+          "invitation naming separate folders it is the folder you read from, " +
+          "and --outbound-path the folder you write to",
+      })
+      .option("include-matching-key", INCLUDE_MATCHING_KEY_OPTION)
+      .option("keep-url-folder", {
+        type: "boolean",
+        describe:
+          "online: use the folder your URL names for both directions, in the " +
+          "retain mode the invitation requires, and take no folder pair from " +
+          "the invitation. Without it, a pair the invitation names on your " +
+          "URL's server, or inside your URL's folder, replaces that folder, " +
+          "and any other pair is refused. Not with --outbound-path",
+      })
+      .option("review-only", {
+        type: "boolean",
+        default: false,
+        describe:
+          "check the invitation as accept does and print its terms as one JSON " +
+          "line on stdout, or the reason it is refused, then stop. It asks " +
+          "nothing, writes no file but a --log-file, and connects to nothing. " +
+          "Takes the INVITATION alone, and not with --consent-to-terms.",
+      })
+      .option("run", {
+        type: "boolean",
+        default: true,
+        describe:
+          "run the exchange when the acceptance has an INPUT_FILE and a " +
+          "connection (a webrtc invitation, or a URL); use --no-run to write the " +
+          "configuration and key file and stop without connecting. The " +
+          "configuration's metadata block is the one inferred from INPUT_FILE, " +
+          "listing each column the inviting party requests with is_payload: " +
+          "false, since inference sends no column; set is_payload: true on " +
+          "each you agreed to send before running 'alcove exchange' at the " +
+          "agreed time.",
+      }),
+  );
 }
 
 // --- Positional parsing ------------------------------------------------------
@@ -470,6 +475,9 @@ type AcceptReady = {
    * absent where accepting leaves the pin as it is or writes the first one.
    */
   pinReplacement?: PartnerPinReplacement;
+  /** The kept configuration groups this party's own records
+   * (`linkage_terms.deduplicate: true`), which its runs keep. */
+  keptOwnDeduplicate?: true;
 } & (
   | {
       mode: "online";
@@ -1154,6 +1162,10 @@ export async function validateAccept(params: {
   );
   const keptPinReplacement =
     pinReplacement !== undefined ? { pinReplacement } : {};
+  const keptOwnDeduplicate =
+    keptConfig?.linkageTerms.deduplicate === true
+      ? { keptOwnDeduplicate: true as const }
+      : {};
   const takesKept = keptConfig !== undefined && keptKey !== undefined;
   // Ahead of the identity question, which neither the connection nor the
   // invitation's folders depend on, so a refusal asks the operator nothing.
@@ -1393,6 +1405,7 @@ export async function validateAccept(params: {
         reuseExistingConfig,
         ...keptAllowedRelays,
         ...keptPinReplacement,
+        ...keptOwnDeduplicate,
         ...keptConfigurationTake,
       };
     }
@@ -1423,12 +1436,17 @@ export async function validateAccept(params: {
         connection,
         seeded: false,
         connectionFromUrl: true,
-        ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
+        // The run writes to the --outbound-path directory, not the pair.
+        ...(endpointDirectories !== undefined &&
+        options.outboundPath === undefined
+          ? { endpointDirectories }
+          : {}),
         dataSpec,
         unsentRequestedColumns,
         reuseExistingConfig,
         ...keptAllowedRelays,
         ...keptPinReplacement,
+        ...keptOwnDeduplicate,
         ...keptConfigurationTake,
         keptRun,
       };
@@ -1462,6 +1480,7 @@ export async function validateAccept(params: {
         : {}),
       ...keptAllowedRelays,
       ...keptPinReplacement,
+      ...keptOwnDeduplicate,
     };
   }
 
@@ -1721,6 +1740,7 @@ export async function validateAccept(params: {
       reuseExistingConfig,
       ...keptAllowedRelays,
       ...keptPinReplacement,
+      ...keptOwnDeduplicate,
     };
   }
 
@@ -1758,6 +1778,7 @@ export async function validateAccept(params: {
     reuseExistingConfig,
     ...keptAllowedRelays,
     ...keptPinReplacement,
+    ...keptOwnDeduplicate,
     ...keptConfigurationTake,
     ...(keptRun !== undefined ? { keptRun } : {}),
   };
@@ -2400,6 +2421,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ? {
               directories: ready.endpointDirectories,
               runsExchange: ready.mode === "online" || keptRun !== undefined,
+              keptRun: keptRun !== undefined,
               replacesUrlPath:
                 ready.mode === "online" || ready.connectionFromUrl,
             }
@@ -2424,6 +2446,7 @@ export async function handler(argv: Arguments): Promise<void> {
         endpointDirectories,
         allowedRelays: ready.allowedRelays,
         pinReplacement: ready.pinReplacement,
+        ownSideGrouped: ready.keptOwnDeduplicate === true,
         ...(keptConfigurationTake !== undefined
           ? {
               keptConfigurationTake: {
@@ -2437,6 +2460,7 @@ export async function handler(argv: Arguments): Promise<void> {
                   ),
                 ),
                 runsExchange: keptRun !== undefined,
+                ...(keptRun !== undefined && { runWrites: keptRun.writes }),
               },
             }
           : {}),

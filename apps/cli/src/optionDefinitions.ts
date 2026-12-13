@@ -318,6 +318,19 @@ export const UNCHANGED_KEY_FILE_DESCRIPTION = `this partnership's key file, read
  * Add `--sweep-exchange-files` and `--force-retain-sweep`, the CLI-only
  * controls of a command that runs an exchange from a shared directory.
  */
+/** `--include-matching-key`, which every command running an exchange from a
+ * configuration takes. */
+export const INCLUDE_MATCHING_KEY_OPTION = {
+  type: "boolean",
+  describe:
+    "add a last column, matched_on_key, to the result file, naming " +
+    "the linkage key each pair matched on. Local to this run: nothing " +
+    "extra is sent and your partner's result is unchanged. Requires " +
+    "the cascade linkage strategy and the psi algorithm. Overrides " +
+    "include_matching_key in config; --no-include-matching-key " +
+    "turns it off for this run",
+} as const;
+
 export function addSweepOptions(cmd: Argv): Argv {
   return cmd
     .option("sweep-exchange-files", {

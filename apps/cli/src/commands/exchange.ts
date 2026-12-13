@@ -85,6 +85,7 @@ import {
   addCommonBootstrapOptions,
   addCsvDelimiterOption,
   addSweepOptions,
+  INCLUDE_MATCHING_KEY_OPTION,
   EXCHANGE_CONFIG_FILE_DESCRIPTION,
   SHARED_KEY_FILE_DESCRIPTION,
   parseCommonBootstrapArgs,
@@ -134,16 +135,7 @@ export function builder(cmd: Argv): Argv {
             "receipt stamped with the same time. Without it the result goes " +
             "to stdout and the other files to the working directory",
         })
-        .option("include-matching-key", {
-          type: "boolean",
-          describe:
-            "add a last column, matched_on_key, to the result file, naming " +
-            "the linkage key each pair matched on. Local to this run: nothing " +
-            "extra is sent and your partner's result is unchanged. Requires " +
-            "the cascade linkage strategy and the psi algorithm. Overrides " +
-            "include_matching_key in config; --no-include-matching-key " +
-            "turns it off for this run",
-        }),
+        .option("include-matching-key", INCLUDE_MATCHING_KEY_OPTION),
       // exchange reads a config and has no URL, so the config/key files are read
       // (not written) and the server-* / peer-id overrides apply to the config.
       {
