@@ -896,6 +896,9 @@ export function logDecisionFacts(
  * configuration and its stored key writes, present only on such a take
  * ({@link logKeptConfigurationTake}).
  *
+ * `keptRunWrites` is what a run from a kept configuration with no take
+ * writes into it at first contact ({@link logKeptRunWrites}).
+ *
  * `ownSideGrouped` is set where the configuration the acceptance keeps groups
  * this party's own records, so the grouping note does not say they are
  * never grouped.
@@ -911,6 +914,7 @@ export function displayInvitation(params: {
   allowedRelays?: ReadonlyArray<string>;
   pinReplacement?: PartnerPinReplacement;
   keptConfigurationTake?: KeptConfigurationTakeOnSurface;
+  keptRunWrites?: KeptRunWritesOnSurface;
   ownSideGrouped?: boolean;
 }): void {
   const {
@@ -924,6 +928,7 @@ export function displayInvitation(params: {
     allowedRelays,
     pinReplacement,
     keptConfigurationTake,
+    keptRunWrites,
     ownSideGrouped = false,
   } = params;
   const summary = summarizeInvitation(token);
@@ -1193,6 +1198,7 @@ export function displayInvitation(params: {
     logPartnerPinReplacement(emit, pinReplacement, promptFollows);
   if (keptConfigurationTake !== undefined)
     logKeptConfigurationTake(emit, keptConfigurationTake, promptFollows);
+  else if (keptRunWrites !== undefined) logKeptRunWrites(emit, keptRunWrites);
 }
 
 /** A take as the consent surface names it: the take, and the paths of the
@@ -1215,6 +1221,46 @@ export interface KeptRunWrites {
   pinsPartner: boolean;
   /** `linkage_terms.payload.receive`, filled from the partner's send set. */
   fillsReceive: boolean;
+}
+
+/** What a run from a kept configuration writes into it, on a surface with
+ * no take: the configuration's path, already escaped, and the writes. */
+export interface KeptRunWritesOnSurface {
+  configPath: Displayable;
+  writes: KeptRunWrites;
+}
+
+/** One line for each record in `writes` the run writes. */
+function logKeptRunWriteLines(
+  emit: ConsentSurfaceSink,
+  writes: KeptRunWrites | undefined,
+): void {
+  if (writes?.pinsPartner === true)
+    emit(
+      "  signing.partner_fingerprint: set by the exchange to the fingerprint " +
+        "your partner presents at first contact",
+    );
+  if (writes?.fillsReceive === true)
+    emit(
+      "  linkage_terms.payload.receive: set by the exchange to the columns " +
+        "your partner sends",
+    );
+}
+
+/**
+ * What a run from a kept configuration that takes no invitation into it
+ * writes there at first contact, under a line naming the configuration;
+ * nothing where it writes neither record.
+ */
+function logKeptRunWrites(
+  emit: ConsentSurfaceSink,
+  { configPath, writes }: KeptRunWritesOnSurface,
+): void {
+  if (!writes.pinsPartner && !writes.fillsReceive) return;
+  emit(
+    `The exchange this acceptance runs writes into the configuration at ${configPath}:`,
+  );
+  logKeptRunWriteLines(emit, writes);
 }
 
 /** The label of each setting a kept configuration keeps where the invitation
@@ -1292,16 +1338,7 @@ function logKeptConfigurationTake(
         `${redactAndSanitizeForDisplay(invitation)}; your configuration keeps ` +
         `${redactAndSanitizeForDisplay(kept)}`,
     );
-  if (runsExchange && runWrites?.pinsPartner === true)
-    emit(
-      "  signing.partner_fingerprint: set by the exchange to the fingerprint " +
-        "your partner presents at first contact",
-    );
-  if (runsExchange && runWrites?.fillsReceive === true)
-    emit(
-      "  linkage_terms.payload.receive: set by the exchange to the columns " +
-        "your partner sends",
-    );
+  if (runsExchange) logKeptRunWriteLines(emit, runWrites);
   emit(
     "  Nothing else in the configuration changes." +
       (promptFollows

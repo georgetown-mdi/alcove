@@ -2437,6 +2437,9 @@ export async function handler(argv: Arguments): Promise<void> {
       });
       const keptConfigurationTake =
         ready.mode === "offline" ? ready.keptConfigurationTake : undefined;
+      const configPathOnSurface = redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(options.configFile),
+      );
       displayInvitation({
         token: ready.token,
         ownOutboundSend,
@@ -2451,9 +2454,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ? {
               keptConfigurationTake: {
                 take: keptConfigurationTake,
-                configPath: redactAndRenderOperatorSuppliedText(
-                  operatorSuppliedText(options.configFile),
-                ),
+                configPath: configPathOnSurface,
                 keyLocation: redactAndRenderOperatorSuppliedText(
                   operatorSuppliedText(
                     keptConfigurationTake.kept.store.location,
@@ -2463,7 +2464,14 @@ export async function handler(argv: Arguments): Promise<void> {
                 ...(keptRun !== undefined && { runWrites: keptRun.writes }),
               },
             }
-          : {}),
+          : keptRun !== undefined
+            ? {
+                keptRunWrites: {
+                  configPath: configPathOnSurface,
+                  writes: keptRun.writes,
+                },
+              }
+            : {}),
       });
       if (keptRun !== undefined)
         displayKeptRunNotices(keptRun, consentSurface, log);

@@ -1228,6 +1228,46 @@ describe("alcove accept over a kept configuration and its key file", () => {
       },
     );
 
+    test.each([
+      {
+        writes: "the partner pin",
+        line: "signing.partner_fingerprint: set by the exchange to the fingerprint your partner presents at first contact",
+      },
+      {
+        writes: "the receive list",
+        line: "linkage_terms.payload.receive: set by the exchange to the columns your partner sends",
+      },
+    ])(
+      "a webrtc run with no key to take names the first run's write of $writes before consent",
+      async ({ line }) => {
+        const files = keptFiles({
+          webrtc: true,
+          keyFile: false,
+          extra: {
+            signing: {
+              mode: "certificate" as const,
+              identityFile: "/run/signing/id.json",
+            },
+          },
+        });
+        const { exitCalls, stderr } = await accept(
+          files,
+          webrtcToken(),
+          "yes",
+          { input: inputFile() },
+        );
+        expect(exitCalls).toEqual([]);
+        expect(runExchangeMock).toHaveBeenCalledTimes(1);
+        const end = stderr.indexOf("reused the existing configuration");
+        expect(end).toBeGreaterThan(-1);
+        const surface = stderr.slice(0, end);
+        expect(surface).toContain(
+          `The exchange this acceptance runs writes into the configuration at ${files.configFile}:`,
+        );
+        expect(surface).toContain(line);
+      },
+    );
+
     test("a run that pins nothing names no pin, and a take that stops names no run writes", async () => {
       const files = keptFiles();
       const { stderr } = await accept(
@@ -1421,7 +1461,10 @@ describe("alcove accept over a kept configuration and its key file", () => {
         expect(stderr.split(line)).toHaveLength(2);
       expect(stderr).not.toContain("no effect on an offline invite/accept");
       const [args, context] = runExchangeMock.mock.calls[0] ?? [];
-      expect(args).toMatchObject({ pollingFrequencyMs: 9000, serverPort: 2222 });
+      expect(args).toMatchObject({
+        pollingFrequencyMs: 9000,
+        serverPort: 2222,
+      });
       expect(args?.outboundPath).toBeUndefined();
       expect(context).toMatchObject({ noticesShownBeforeRun: true });
     });
