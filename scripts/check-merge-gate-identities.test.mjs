@@ -817,6 +817,7 @@ describe("the real repository tree", () => {
       ".github/workflows/codeql.yaml",
       ".github/workflows/dependency_review.yaml",
       ".github/workflows/native_alpine.yaml",
+      ".github/workflows/psi_engine.yaml",
       ".github/workflows/static_checks.yaml",
       ".github/workflows/web_build_and_test.yaml",
     ]);
@@ -853,7 +854,7 @@ describe("the real repository tree", () => {
     );
     expect(output).toContain("neither GH_TOKEN nor GITHUB_TOKEN is set");
     expect(output).toContain(
-      "Gating-workflow trigger rule passed: .github/workflows/cli_build_and_test.yaml, .github/workflows/codeql.yaml, .github/workflows/dependency_review.yaml, .github/workflows/native_alpine.yaml, .github/workflows/static_checks.yaml, .github/workflows/web_build_and_test.yaml declare no pull_request path filter, and all but .github/workflows/dependency_review.yaml, .github/workflows/web_build_and_test.yaml run on push to staging",
+      "Gating-workflow trigger rule passed: .github/workflows/cli_build_and_test.yaml, .github/workflows/codeql.yaml, .github/workflows/dependency_review.yaml, .github/workflows/native_alpine.yaml, .github/workflows/psi_engine.yaml, .github/workflows/static_checks.yaml, .github/workflows/web_build_and_test.yaml declare no pull_request path filter, and all but .github/workflows/dependency_review.yaml, .github/workflows/web_build_and_test.yaml run on push to staging",
     );
     expect(output).not.toContain("Merge gate identities check passed");
   });

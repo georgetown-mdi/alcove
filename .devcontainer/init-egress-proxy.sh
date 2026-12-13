@@ -20,11 +20,9 @@ IFS=$'\n\t'        # vars, and pipeline failures; stricter word splitting.
 #
 # Everything init-firewall.sh admitted stays admitted, directly. Both profiles
 # send every ssh connection through this lane, by the ssh_config drop-in
-# .devcontainer/ssh_config. The default profile sets no proxy variables, so its
-# HTTPS clients take the lane only when pointed at it; the infra profile sets
-# them globally and exempts the IP-admitted hosts through NO_PROXY, so the
-# workflow runs there byte-identically and only a NEW destination takes the
-# proxy.
+# .devcontainer/ssh_config. Both profiles set the proxy variables globally and
+# exempt the IP-admitted hosts through NO_PROXY, so the workflow runs
+# byte-identically and only a NEW destination takes the proxy.
 #
 # Fail closed. If the allowlist does not parse, the proxy does not start, or any
 # verification below fails, the trap tears the proxy and the uid rule back out

@@ -230,6 +230,45 @@ updates:
       semver-minor-days: 7
       semver-patch-days: 5
 
+  # The PSI engine's own npm tree, engine/package.json and package-lock.json,
+  # outside the workspaces: its two runtime dependencies and the JavaScript
+  # build and test toolchain. Bazel, bazelisk's workflow input and the Bazel
+  # modules are not read by Dependabot; engine/DEPENDENCY_PINS.md gives their
+  # route. The PSI Engine workflow builds and tests each bump.
+  - package-ecosystem: npm
+    directory: "/engine"
+    target-branch: "staging"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 5
+    groups:
+      # Routine development-tree bumps in one pull request; each runtime
+      # dependency and each major arrives alone. Rollup, its plugins and
+      # TypeScript build the shipped bundle, so this group still changes
+      # release output. The excluded names are not in the engine's tree:
+      # scripts/check-dependabot-pin-coverage.mjs requires every npm group
+      # matching them to exclude them.
+      engine-development:
+        dependency-type: development
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        exclude-patterns:
+          - "ssh2"
+          - "ssh2-sftp-client"
+          - "peerjs"
+          - "peerjs-js-binarypack"
+          - "werift"
+          - "@microsoft/dev-tunnels-ssh"
+
   # GitHub Actions used by the workflows in .github/workflows and the composite
   # actions in .github/actions. Every remote action is pinned to a commit with
   # its release tag in a trailing comment (e.g. actions/checkout@<commit>

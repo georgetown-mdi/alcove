@@ -1,0 +1,209 @@
+name: PSI Engine
+
+# Builds and tests the PSI engine in engine/: the C++ core and its
+# clang-format lint, and the JavaScript package on both backends (WebAssembly
+# and the native N-API addon), with the committed protobuf bindings compared
+# against freshly generated ones. Every job that runs Bazel ends by checking
+# that the build left engine/MODULE.bazel.lock unchanged. The vendored tarball
+# in lib/ is not built here: georgetown-mdi/OpenMinedPSI's release workflow
+# builds it, and psi_engine_rebuild.yaml checks it.
+#
+# Built to be a required status check, so the workflow runs on EVERY pull
+# request: a `paths:`-filtered required check leaves an unrelated pull request
+# waiting on it forever. The `scope` job decides from the changed files whether
+# the builds run, and on a pull request touching nothing in scope the terminal
+# `PSI Engine Build and Test` job passes without them. The merge-gate
+# identities check (scripts/check-merge-gate-identities.mjs) fails this file
+# carrying a path filter under on.pull_request.
+#
+# It also runs every job on each push to staging, so a conflict between two
+# pull requests that were each green on their own shows on the merged tip, and
+# weekly, so a toolchain or runner-image regression shows without a change.
+
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [staging]
+  schedule:
+    - cron: "53 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  scope:
+    name: Decide whether the engine builds run
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history so the diff can reach the pull request's merge base.
+          fetch-depth: 0
+      - id: scope
+        uses: ./.github/actions/path-scope
+        with:
+          paths: |
+            engine/**
+            .github/actions/path-scope/**
+            .github/workflows/psi_engine.yaml
+
+  core:
+    name: Engine C++ core (${{ matrix.os }})
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # bazelisk runs the Bazel release .bazelversion names. Caches are
+      # restored on every run and saved only off a pull request.
+      - uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+        with:
+          bazelisk-version: "1.28.1"
+          bazelisk-cache: true
+          disk-cache: engine-core
+          repository-cache: true
+          module-root: engine
+          cache-save: ${{ github.event_name != 'pull_request' }}
+      - name: Run the C++ tests
+        working-directory: engine
+        run: bazel test --test_output=errors //private_set_intersection/cpp/...
+      - name: Check the Bazel lockfile is unchanged
+        run: git diff --exit-code -- engine/MODULE.bazel.lock
+      # clang-format 20 is the newest release on the runner image that leaves
+      # the committed sources unchanged; 21 and 22 reformat one file.
+      - name: Check the C++ formatting
+        if: matrix.os == 'ubuntu-26.04'
+        run: |
+          find engine/private_set_intersection \( -iname '*.h' -o -iname '*.cpp' \) -print0 |
+            xargs -0 clang-format-20 -i -style=google
+          git diff --exit-code -- engine/private_set_intersection
+
+  js:
+    name: Engine JavaScript (${{ matrix.os }})
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, macos-15]
+    env:
+      PSI_PB_JS: engine/private_set_intersection/javascript/bin/psi_pb.js
+      PSI_PB_DTS: engine/private_set_intersection/javascript/src/implementation/proto/psi_pb.d.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # The root's engines.node and the dev container's Node: its npm 11
+          # is what makes engine/package.json's allowScripts map and
+          # engine/.npmrc bind (Node 22's npm 10 ignores both). Parity with the
+          # shipped tarball's Node 22 build is psi_engine_rebuild.yaml's job.
+          node-version: "26"
+      - uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+        with:
+          bazelisk-version: "1.28.1"
+          bazelisk-cache: true
+          disk-cache: engine-js
+          repository-cache: true
+          module-root: engine
+          cache-save: ${{ github.event_name != 'pull_request' }}
+      - name: Install the engine's JavaScript toolchain
+        working-directory: engine
+        run: npm ci
+      - name: Build the WebAssembly engine and protoc
+        working-directory: engine
+        run: npm run build
+      - name: Generate the protobuf bindings
+        working-directory: engine
+        run: npm run build:proto
+      # The release bundle uses the committed bindings, so a protoc or plugin
+      # change shows here. On a mismatch the generated files are uploaded as
+      # the psi-pb-generated-<os> artifact, ready to review and commit.
+      - name: Compare the protobuf bindings with the committed ones
+        id: bindings
+        run: |
+          status=0
+          for f in "$PSI_PB_JS" "$PSI_PB_DTS"; do
+            if ! git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then
+              echo "::error file=$f::$f is not committed"
+              status=1
+            fi
+          done
+          if ! git diff --exit-code -- "$PSI_PB_JS" "$PSI_PB_DTS"; then
+            echo "::error::the committed protobuf bindings differ from build-proto.sh output"
+            status=1
+          fi
+          exit "$status"
+      - name: Upload the generated bindings
+        if: failure() && steps.bindings.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: psi-pb-generated-${{ matrix.os }}
+          path: |
+            ${{ env.PSI_PB_JS }}
+            ${{ env.PSI_PB_DTS }}
+          if-no-files-found: error
+      - name: Compile the TypeScript
+        working-directory: engine
+        run: npm run compile
+      - name: Build the native addon
+        working-directory: engine
+        run: bazel build -c opt --config=napi //private_set_intersection/napi:addon
+      - name: Run the tests on both backends
+        working-directory: engine
+        env:
+          PSI_REQUIRE_NATIVE: "1"
+        run: npm run test
+      - name: Check the Bazel lockfile is unchanged
+        run: git diff --exit-code -- engine/MODULE.bazel.lock
+
+  # The one context to require on the merge gate: it passes when the scope is
+  # empty, and otherwise only when every core and JavaScript leg passed. The
+  # name is unique across the workflow tree.
+  test:
+    name: PSI Engine Build and Test
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    needs: [scope, core, js]
+    if: always()
+    steps:
+      - name: Report the build results
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          RUN: ${{ needs.scope.outputs.run }}
+          CORE: ${{ needs.core.result }}
+          JS: ${{ needs.js.result }}
+        run: |
+          echo "scope: $SCOPE (run=$RUN)"
+          test "$SCOPE" = success
+          if [ "$RUN" = false ]; then
+            echo "no engine change; passing without the builds"
+            exit 0
+          fi
+          echo "core legs: $CORE; JavaScript legs: $JS"
+          test "$CORE" = success
+          test "$JS" = success

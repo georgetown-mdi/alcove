@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { findFailures } from "./check-doc-links.mjs";
+import { findFailures, listMarkdown } from "./check-doc-links.mjs";
 import { UnterminatedFenceError } from "./lib/markdownFences.mjs";
 
 // findFailures resolves relative targets against dirname(absPath), so a fixed
@@ -101,5 +101,15 @@ describe("check-doc-links fenced code blocks", () => {
     expect(findFailures("fixture.md", join(dir, "fixture.md"), raw)).toEqual([
       "fixture.md:1  dead anchor -> target.md#sample",
     ]);
+  });
+});
+
+describe("the Markdown files the check walks", () => {
+  const repoRoot = resolve(here, "..");
+
+  it("reads the repository docs and none under the imported engine tree", () => {
+    const files = listMarkdown(repoRoot);
+    expect(files).toContain("CONTRIBUTING.md");
+    expect(files.filter((path) => path.startsWith("engine/"))).toEqual([]);
   });
 });

@@ -14,3 +14,5 @@ docs
 charts/*/templates
 # Files as a shipped release wrote them, read byte for byte.
 packages/core/test/config/fixtures/shipped
+# The PSI engine, formatted by its own prettier and clang-format configs.
+engine

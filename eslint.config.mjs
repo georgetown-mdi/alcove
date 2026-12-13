@@ -310,6 +310,8 @@ export default tseslint.config(
       "research/**",
       ".claude/worktrees/**",
       "**/.rollup.cache/**",
+      // The PSI engine, linted by its own eslint config.
+      "engine/**",
       // A checked-in Workflow script is a script BODY the harness runs with
       // `args`, `agent`, and `parallel` injected, ending in a top-level return
       // that no ES module parser accepts. Prettier formats these files; their

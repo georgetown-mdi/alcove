@@ -12,7 +12,7 @@ It follows the curve measurement in [psi-masking-curve-spike.md](psi-masking-cur
 See [docs/notes/README.md](README.md)._
 
 Alcove masks each linkage value by hashing it to a point on an elliptic curve and multiplying the point by a secret scalar that lives for one exchange ([PROTOCOL.md, PSI base function](../spec/PROTOCOL.md#psi-base-function)).
-The engine that does it is the project's fork of OpenMined PSI, `georgetown-mdi/OpenMinedPSI`, vendored as `@openmined/psi.js`: a WebAssembly module in the browser and a native N-API addon in the CLI ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
+The engine that does it is the project's fork of OpenMined PSI, `georgetown-mdi/OpenMinedPSI`, whose source is in this repository under `engine/`, vendored as `@openmined/psi.js`: a WebAssembly module in the browser and a native N-API addon in the CLI ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
 On 2026-12-10 the maintainer decided that P-384 masking ships and that the engine's data path is rebuilt in the fork, not patched to accept a second curve: "If we're going to pull in the Google code and vendor it ourselves for this work, we can own the whole pipeline and do it right."
 This note records where the engine's memory and time go today, the plan for the rebuild, and the decisions it rests on.
 
@@ -238,7 +238,7 @@ For P-384:
 - It then recomputes H under Alcove's tag, multiplies by fixed keys with Node's `secp384r1` ECDH (present in Node v26.13.0) and the existing BigInt step for the y parity, and compares the engine's masked, re-masked and unmasked points on both backends.
 - `packages/core/test/vectors/psi-engine-wire-vectors.json` gains the suite's setup, request and response bytes, permutation and association table, byte-identical on both backends, under the existing protocol-version check (`npm run check:protocol-version-bump`).
 - Refusals are pinned: a point of the wrong length, an x not on the curve, and a P-256 point given to the P-384 suite.
-- In the fork, the core's C++ tests check the RFC 9380 J.2.1 vectors and the RFC 9497 OPRF(P-384, SHA-384) vectors.
+- In `engine/`, the core's C++ tests check the RFC 9380 J.2.1 vectors and the RFC 9497 OPRF(P-384, SHA-384) vectors.
 - A suite's test lives exactly as long as the suite ships.
 
 ### Wire format and versioning
@@ -335,20 +335,22 @@ The allowance is today's worst measured share above the floor, 2.7 percent: the 
 
 ### Build stages
 
-Each stage is one pull request, in the fork or in Alcove.
+Each stage is one pull request: F1 in the fork, and every other stage in Alcove, F2 to F7 under `engine/`.
 Every engine stage takes the project's full review, review rounds plus a security panel, and the maintainer's approval ([CONTRIBUTING.md, Dependency Policy](../../CONTRIBUTING.md#dependency-policy)).
 Every stage lands before 0.9.0 final.
+The attested tarball is built from the fork until the release flow moves to Alcove.
+That move lands before F7, the stage that publishes the tarball; until then an `engine/` change reaches the shipped tarball only when that move lands.
 
 | # | Stage | Repository | Delivers | After |
 | --- | --- | --- | --- | --- |
 | F1 | Reduce the fork to the engine and its JavaScript bindings | Fork | Deletes the C, Go, Python and Rust bindings, the Golomb and Bloom-filter setups, and their toolchains, CI jobs and pin rows; removes the root `grpc` dependency from the Bazel module file. The wire vectors stay byte-identical. Ends the fork's tracking of upstream OpenMined PSI | none |
 | A1 | Add an independent P-384 known answer | Alcove | The TypeScript reference for the map, checked against the RFC 9380 vectors; the expected masked, re-masked and unmasked points under Alcove's tag as a vectors file. Test code only | none |
-| F2 | Add the packed masking core | Fork | The suite table, keys, mask, sort and re-mask over packed buffers through BoringSSL's public functions, threaded on native, in 256-element batches with progress; C++ tests on the RFC 9380 and RFC 9497 vectors and A1's file | F1, A1 |
-| F3 | Batch the affine conversion through a BoringSSL patch | Fork | A patch to the vendored BoringSSL exposing the P-384 method's batched Jacobian-to-affine conversion through one public function, used in the mask and re-mask batches. A C++ test comparing the batched output with the one-at-a-time encode, byte for byte, over the RFC and A1 inputs and random batches including a short final batch, on both backends. A step in the fork's BoringSSL upgrade checklist: the patch applies unchanged and that test passes, or the upgrade stops. Security review of the patch as code running on masked points: that the inversion and the per-point steps take the same time for every input, that a point at infinity cannot reach a batch or is refused, and that no batch state outlives the call. The engine's batched floor measured on both backends | F2 |
-| F4 | Add the packed streamed match | Fork | The match over fixed-width points: setup pieces, the ascending check, unmasking with F3's batched conversion, binary search, the pairs | F3 |
-| F5 | Bind the core in the native addon | Fork | The five operations over caller buffers in N-API; the load and teardown tests | F4 |
-| F6 | Bind the core in WebAssembly and the TypeScript package | Fork | The WebAssembly binding with the writable input view; the package's typed API over both backends | F4 |
-| F7 | Remove the old data path and release the engine | Fork | Deletes the protobuf messages and runtime, the old bindings and wrapper classes, and the vendored cipher files; reports the WebAssembly module size; publishes the attested tarball | F5, F6 |
+| F2 | Add the packed masking core | Alcove, `engine/` | The suite table, keys, mask, sort and re-mask over packed buffers through BoringSSL's public functions, threaded on native, in 256-element batches with progress; C++ tests on the RFC 9380 and RFC 9497 vectors and A1's file | F1, A1 |
+| F3 | Batch the affine conversion through a BoringSSL patch | Alcove, `engine/` | A patch to the vendored BoringSSL exposing the P-384 method's batched Jacobian-to-affine conversion through one public function, used in the mask and re-mask batches. A C++ test comparing the batched output with the one-at-a-time encode, byte for byte, over the RFC and A1 inputs and random batches including a short final batch, on both backends. A step in the engine's BoringSSL upgrade checklist: the patch applies unchanged and that test passes, or the upgrade stops. Security review of the patch as code running on masked points: that the inversion and the per-point steps take the same time for every input, that a point at infinity cannot reach a batch or is refused, and that no batch state outlives the call. The engine's batched floor measured on both backends | F2 |
+| F4 | Add the packed streamed match | Alcove, `engine/` | The match over fixed-width points: setup pieces, the ascending check, unmasking with F3's batched conversion, binary search, the pairs | F3 |
+| F5 | Bind the core in the native addon | Alcove, `engine/` | The five operations over caller buffers in N-API; the load and teardown tests | F4 |
+| F6 | Bind the core in WebAssembly and the TypeScript package | Alcove, `engine/` | The WebAssembly binding with the writable input view; the package's typed API over both backends | F4 |
+| F7 | Remove the old data path and release the engine | Alcove, `engine/` | Deletes the protobuf messages and runtime, the old bindings and wrapper classes, and the vendored cipher files; reports the WebAssembly module size; publishes the attested tarball | F5, F6 |
 | A2 | Make element size and set framing properties of the masking suite | Alcove | A refactor with no wire change: the 33- and 35-byte constants, the set bounds and the element scan read from one suite description. Vectors byte-identical | none |
 | A3 | Name the older side in the version-mismatch copy | Alcove | No wire change. The CLI names which side is older and, on the older side, says to pull the latest image, in place of "contact your partner" (`apps/cli/src/util/exit.ts`). The console passes on the older-side field from the CLI and shows its existing pull-image copy, in place of "Your partner refused this exchange". A newer web party is told that a CLI or console partner updates by pulling the image. The core message reads plainly on a terminal and names the side. The file-sync refusal reaches the same CLI and console copy | none |
 | A4 | Switch the masking to P-384 on the rebuilt engine | Alcove | Vendors F7's tarball; moves the engine call sites, the chunk and shard joins and the count-only path to packed buffers; version 2 and its framing, with the no-bump rule's text changed to admit it in the product principles, `docs/spec/FAN_OUT_MATCHING.md`, `docs/RELEASES.md` and `docs/spec/PROTOCOL.md`; the engine checked against A1 on both backends; the released image run against the new build in both hello orders and on a run with no key exchange, with A3's copy checked on the new side; PROTOCOL.md, COMPLIANCE.md and the changelog for the suite | F7, A1, A2, A3 |
@@ -356,11 +358,11 @@ Every stage lands before 0.9.0 final.
 | A6 | Bring the remaining documents to the P-384 figures | Alcove | The 33- and 35-byte figures and the P-256 masking text in the transport, memory and security documents; the security documents state that no outside cryptographer has reviewed the masking | A4 |
 
 - **Order.**
-  Thirteen stages, seven in the fork.
+  Thirteen stages: F1 in the fork, and twelve in Alcove, six of them under `engine/`.
   F1, then F2, F3 and F4, then F5 and F6 in parallel, then F7.
   A1, A2 and A3 can start at once; F2 also waits for A1.
   A4 waits for F7, A1, A2 and A3; A5 and A6 follow A4.
-- **F3 is on the fork's critical path** so the match is written against the batched conversion once.
+- **F3 is on the engine's critical path** so the match is written against the batched conversion once.
   If F3's security review stops the patch, F4 proceeds on the one-at-a-time encode, the speed targets fall back to the unbatched floor, and the stop goes to the maintainer.
 - **A4 is the largest stage**, near the bound at which a pull request is split; A2 and A3 exist to keep it there.
   If it still projects past that bound, its document changes move to A6.

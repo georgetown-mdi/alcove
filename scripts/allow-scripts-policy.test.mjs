@@ -3,11 +3,13 @@ import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// The root package.json's `allowScripts` map is npm's own install-script policy
+// A package.json's `allowScripts` map is npm's own install-script policy
 // field (npm 11.16 and later, maintained with `npm approve-scripts`): a `false`
-// verdict blocks that package's install script, and under the root .npmrc's
+// verdict blocks that package's install script, and under the .npmrc's
 // `strict-allow-scripts` a package with no verdict fails the install outright,
-// so the map's completeness is what keeps every install from grounding. Two ways
+// so the map's completeness is what keeps every install from grounding. It is
+// held for the repository root and for engine/, each its own install prefix.
+// Two ways
 // the map goes wrong with no diagnostic at all. An entry naming a package the tree no
 // longer installs matches nothing, so it displays as a live verdict while governing
 // nothing. An entry spelled in a form npm cannot honor is either dropped from
@@ -22,8 +24,6 @@ import { describe, expect, it } from "vitest";
 // residual it does not cover is enumerated in docs/spec/THIRD_PARTY_CODE.md.
 
 const here = dirname(fileURLToPath(import.meta.url));
-const readRootJson = (name) =>
-  JSON.parse(readFileSync(resolve(here, "..", name), "utf8"));
 
 const VERSION =
   "(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?";
@@ -342,14 +342,75 @@ function unreviewedInstallScripts(policy, installed) {
     });
 }
 
-const manifest = readRootJson("package.json");
-const policy = policyEntries(manifest.allowScripts);
-const installed = installedPackages(
-  readRootJson("package-lock.json"),
-  manifest.overrides,
-);
+// The script keys an .npmrc must state at an install prefix: the refusal and the
+// two npm defaults that stop a user-level ~/.npmrc from turning it off.
+const REQUIRED_NPMRC_KEYS = {
+  "strict-allow-scripts": "true",
+  "ignore-scripts": "false",
+  "dangerously-allow-all-scripts": "false",
+};
 
-describe("allowScripts install-script policy", () => {
+/** The `key=value` settings of an .npmrc, without its comments. */
+function npmrcSettings(text) {
+  return Object.fromEntries(
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !/^[#;]/.test(line))
+      .map((line) => {
+        const separator = line.indexOf("=");
+        return separator === -1
+          ? [line, ""]
+          : [line.slice(0, separator).trim(), line.slice(separator + 1).trim()];
+      }),
+  );
+}
+
+/** Script keys an .npmrc leaves unstated or states with another value. */
+function missingNpmrcKeys(text) {
+  const settings = npmrcSettings(text);
+  return Object.entries(REQUIRED_NPMRC_KEYS)
+    .filter(([key, value]) => settings[key] !== value)
+    .map(([key, value]) => `${key}=${value}`);
+}
+
+const readTree = (dir) => {
+  const read = (name) => readFileSync(resolve(here, "..", dir, name), "utf8");
+  const manifest = JSON.parse(read("package.json"));
+  return {
+    manifest,
+    npmrc: read(".npmrc"),
+    policy: policyEntries(manifest.allowScripts),
+    installed: installedPackages(
+      JSON.parse(read("package-lock.json")),
+      manifest.overrides,
+    ),
+  };
+};
+
+// Each install prefix is its own npm root, so each reads its own map, lockfile
+// and .npmrc: the repository root and the engine's JavaScript package.
+const trees = [
+  {
+    label: "the repository root",
+    dir: ".",
+    // Only the vendored tarball stays out of the policy, by running no install
+    // script; anything else landing here needs its source form modeled before
+    // it can be governed.
+    unnamed: [
+      {
+        path: "node_modules/@openmined/psi.js",
+        vendoredTarball: true,
+        hasInstallScript: false,
+      },
+    ],
+  },
+  { label: "the engine", dir: "engine", unnamed: [] },
+];
+
+describe.each(trees)("allowScripts install-script policy of $label", (tree) => {
+  const { manifest, npmrc, policy, installed } = readTree(tree.dir);
+
   it("states every verdict in a form npm holds in force", () => {
     expect(unhonoredPolicyKeys(policy)).toEqual([]);
   });
@@ -366,9 +427,7 @@ describe("allowScripts install-script policy", () => {
     // The install directory has an alias name npm refuses to match, and the
     // dependency edge npm falls back to instead is not visible from a lockfile,
     // so a package this cannot name from its resolved URL is one whose verdict
-    // it cannot decide. Only the vendored tarball is in that position, and it
-    // stays out of the policy by running no install script; anything else
-    // landing there needs its source form modeled before it can be governed.
+    // it cannot decide.
     const unnamed = installed
       .filter((pkg) => pkg.name === null)
       .map((pkg) => ({
@@ -376,17 +435,39 @@ describe("allowScripts install-script policy", () => {
         vendoredTarball: pkg.resolved?.startsWith("file:") === true,
         hasInstallScript: pkg.hasInstallScript,
       }));
-    expect(unnamed).toEqual([
-      {
-        path: "node_modules/@openmined/psi.js",
-        vendoredTarball: true,
-        hasInstallScript: false,
-      },
-    ]);
+    expect(unnamed).toEqual(tree.unnamed);
   });
 
-  it("reads every root override in a form it models", () => {
+  it("reads every override in a form it models", () => {
     expect(unmodeledOverrides(manifest.overrides)).toEqual([]);
+  });
+
+  it("states the script keys in its .npmrc", () => {
+    expect(missingNpmrcKeys(npmrc)).toEqual([]);
+  });
+});
+
+describe("the script keys an .npmrc must state", () => {
+  it("reads the keys through comments and blank lines", () => {
+    expect(
+      missingNpmrcKeys(
+        "# why\nstrict-allow-scripts=true\n\nignore-scripts = false\r\ndangerously-allow-all-scripts=false\nengine-strict=true\n",
+      ),
+    ).toEqual([]);
+  });
+
+  it("names a key left out, commented out, or stated with another value", () => {
+    expect(missingNpmrcKeys("")).toHaveLength(3);
+    expect(
+      missingNpmrcKeys(
+        "# strict-allow-scripts=true\nignore-scripts=false\ndangerously-allow-all-scripts=false\n",
+      ),
+    ).toEqual(["strict-allow-scripts=true"]);
+    expect(
+      missingNpmrcKeys(
+        "strict-allow-scripts=true\nignore-scripts=true\ndangerously-allow-all-scripts=false\n",
+      ),
+    ).toEqual(["ignore-scripts=false"]);
   });
 });
 

@@ -33,6 +33,7 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 | `scripts/`       | [Repository checks CI runs](scripts/README.md) (doc links, PR checklist, claim and drift guards) with their tests |
 | `support/`       | [Field guides](support/README.md) for the environment around Alcove -- Windows, Docker, agency networks -- plus the FIPS measurement harness |
 | `lib/`           | The vendored `@openmined/psi.js` tarball and its checksum                                  |
+| `engine/`        | The PSI engine's source, imported from the fork `georgetown-mdi/OpenMinedPSI` that builds the tarball in `lib/`: the C++ core, the vendored Private Join and Compute code, and the WebAssembly and native N-API bindings. Built with Bazel and its own npm tree, outside the workspaces, and skipped by the root lint, format and link checks ([THIRD_PARTY_CODE.md](docs/spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)) |
 | `test_data/`     | Two synthetic CSVs with partial overlap, for practicing a complete exchange                |
 | `design/`        | Interface design records: [`design/web-redesign/`](design/web-redesign/README.md) is the linkage-bench mockup and rationale the web app implements. Not a build input |
 | `infra/`         | [OpenTofu for the project's hosted environment](infra/hosted/README.md): the Cloudflare Pages projects of the web app and the project site, their custom domains and the Cloudflare zone settings, applied by the maintainer and run by nothing here -- CI deploys the sites themselves through `release.yaml`, `pages_deploy.yaml`, `site_deploy.yaml`, and `site_publish.yaml`. Beside it, [the standing WebRTC relay's reference deployment](infra/relay/README.md) and [the standalone broker's host units](infra/broker/README.md), also run by nothing here |
@@ -77,6 +78,15 @@ npm run build -w packages/cli-contract   # after core, before the CLI; rebuild a
 npm run build -w apps/cli        # -> apps/cli/dist/; Docker image built separately (docs/RELEASES.md)
 VITE_SIGNALING_SERVER_URL=wss://signaling.example.org/api/ npm run build -w apps/web  # -> apps/web/dist/hosted/, a static site; names the broker (docs/DEPLOYMENT.md)
 npm run site:build               # -> site/.vitepress/dist/, the project site built from site/ and docs/ (infra/hosted/README.md)
+```
+
+The PSI engine in `engine/` needs bazelisk, which runs the Bazel release `engine/.bazelversion` names, and a C++ compiler; CI builds and tests it in `.github/workflows/psi_engine.yaml`. The development container builds and tests it as well: its image carries bazelisk, a Java runtime and clang-format 20, and its proxy lane admits the hosts Bazel fetches from ([`.devcontainer/README.md`](.devcontainer/README.md#building-the-engine)). From `engine/`:
+
+```sh
+bazel test //private_set_intersection/cpp/...   # the C++ core
+npm ci && npm run build && npm run build:proto && npm run compile   # WebAssembly engine, protobuf bindings, TypeScript
+bazel build -c opt --config=napi //private_set_intersection/napi:addon   # the native addon
+PSI_REQUIRE_NATIVE=1 npm run test   # the JavaScript tests, on both backends
 ```
 
 ## Testing
@@ -284,7 +294,7 @@ A figure in the docs (an SVG under `docs/img/`) is made or revised by the `doc-f
 3. Ensure typecheck, lint, format, and the relevant tests pass before marking the PR ready for review (CI enforces all four). Record what you ran and the coverage you added in the PR's Test plan, and resolve every line of the template Checklist.
 4. Changes within the security-review scope -- cryptographic code, the channel-security controls, credential or disclosure surfaces, or a security-relevant dependency -- require explicit security review before merging (see [Dependency Policy](#dependency-policy) for the full enumeration).
 5. Update documentation when behavior changes - see [Documentation](#documentation) for which tier. Whether the change needs a `CHANGELOG.md` entry is set by [Changelog](#changelog); before the first release, most changes need none.
-6. A maintainer will review and squash-merge. A pull request green on every required check merges as-is, without being updated to the `staging` tip first. The static checks, the CLI gate, CodeQL and the native Alpine gate run again on every push to `staging`, and the web suite runs there through the deploy workflow when a push changes what it deploys, so a conflict between two pull requests that were each green on their own shows on the merged tip; dependency review compares one pull request's dependency changes, so it runs per pull request only. [`scripts/check-merge-gate-identities.mjs`](scripts/check-merge-gate-identities.mjs) compares the required checks against the live rulesets: each names a job that exists, and every workflow declaring one is listed in `GATING_WORKFLOWS` and carries no path filter. Force-pushes to `main` are not permitted.
+6. A maintainer will review and squash-merge. A pull request green on every required check merges as-is, without being updated to the `staging` tip first. The static checks, the CLI gate, CodeQL, the native Alpine gate and the PSI engine build run again on every push to `staging`, and the web suite runs there through the deploy workflow when a push changes what it deploys, so a conflict between two pull requests that were each green on their own shows on the merged tip; dependency review compares one pull request's dependency changes, so it runs per pull request only. [`scripts/check-merge-gate-identities.mjs`](scripts/check-merge-gate-identities.mjs) compares the required checks against the live rulesets: each names a job that exists, and every workflow declaring one is listed in `GATING_WORKFLOWS` and carries no path filter. Force-pushes to `main` are not permitted.
 
 ### Pull Request Description
 

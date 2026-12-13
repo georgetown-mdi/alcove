@@ -29,6 +29,10 @@ lib/openmined-psi.js-2.0.6-alcove.4.tgz, built from the fork above. It is a
 JavaScript binding for the Google Private Join and Compute library, shipping a
 WebAssembly build alongside native N-API prebuilds.
 
+The fork's source is in this repository at engine/, imported from the fork
+above with its LICENSE, its CONTRIBUTORS.md and its source headers, which
+remain under the Apache License, Version 2.0.
+
 ---
 
 Google Private Join and Compute
@@ -37,7 +41,8 @@ Licensed under the Apache License, Version 2.0
 Source: https://github.com/google/private-join-and-compute
 
 This library is the underlying C++ implementation of the PSI protocol used
-by OpenMined PSI.
+by OpenMined PSI. The files the engine uses are copied unchanged into
+engine/private_join_and_compute/, with the library's LICENSE.
 
 ---
 

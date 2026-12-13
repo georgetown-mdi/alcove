@@ -26,10 +26,11 @@ import {
 
 // Tracked + untracked-but-not-gitignored .md files (so newly added docs are
 // checked before they are committed, while node_modules/.worktrees/scratch
-// stay excluded by .gitignore).
-function listMarkdown(root) {
+// stay excluded by .gitignore). engine/ is the PSI engine's imported tree,
+// whose docs keep upstream's links; a link into it from here is still checked.
+export function listMarkdown(root) {
   const out = execSync(
-    'git ls-files --cached --others --exclude-standard "*.md"',
+    'git ls-files --cached --others --exclude-standard -- "*.md" ":(exclude)engine/**"',
     {
       cwd: root,
       encoding: "utf8",

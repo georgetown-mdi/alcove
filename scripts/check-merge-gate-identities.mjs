@@ -41,12 +41,15 @@ export const PROTECTED_BRANCHES = ["main", "staging"];
  * header comment in each says why and points back here. Making a job in some
  * other workflow required means adding that workflow here in the same edit --
  * rule 3 fails until it is added, on any run that can read the branch rules.
+ * A workflow built to become required may be listed before its job is, so
+ * rule 2 holds its triggers from the start: psi_engine.yaml.
  */
 export const GATING_WORKFLOWS = [
   `${WORKFLOW_DIR}/cli_build_and_test.yaml`,
   `${WORKFLOW_DIR}/codeql.yaml`,
   `${WORKFLOW_DIR}/dependency_review.yaml`,
   `${WORKFLOW_DIR}/native_alpine.yaml`,
+  `${WORKFLOW_DIR}/psi_engine.yaml`,
   `${WORKFLOW_DIR}/static_checks.yaml`,
   `${WORKFLOW_DIR}/web_build_and_test.yaml`,
 ];
