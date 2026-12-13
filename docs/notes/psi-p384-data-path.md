@@ -338,6 +338,8 @@ The allowance is today's worst measured share above the floor, 2.7 percent: the 
 Each stage is one pull request: F1 in the fork, and every other stage in Alcove, F2 to F7 under `engine/`.
 Every engine stage takes the project's full review, review rounds plus a security panel, and the maintainer's approval ([CONTRIBUTING.md, Dependency Policy](../../CONTRIBUTING.md#dependency-policy)).
 Every stage lands before 0.9.0 final.
+The attested tarball is built from the fork until the release flow moves to Alcove.
+That move is its own stage and lands before F7, the stage that publishes the tarball; until then an `engine/` change reaches the shipped tarball only when that move lands.
 
 | # | Stage | Repository | Delivers | After |
 | --- | --- | --- | --- | --- |
