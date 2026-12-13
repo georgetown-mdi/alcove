@@ -54,12 +54,6 @@ export interface SigningConfig {
    * partner certificate is trusted only if its fingerprint matches this value.
    */
   partnerFingerprint?: string;
-  /**
-   * The pin an offline `alcove invite` from this configuration cleared, kept
-   * only so the run that next adopts a partner certificate can say whether
-   * its fingerprint differs. No run verifies against it; that run removes it.
-   */
-  partnerFingerprintBeforeInvite?: string;
 }
 
 const SigningConfigSchema: z.ZodType<SigningConfig> = z.object({
@@ -71,14 +65,6 @@ const SigningConfigSchema: z.ZodType<SigningConfig> = z.object({
       FINGERPRINT_REGEX,
       "partner_fingerprint must be an unpadded base64url SHA-256 digest (43 " +
         "characters); copy the whole value",
-    )
-    .optional(),
-  partnerFingerprintBeforeInvite: z
-    .string()
-    .regex(
-      FINGERPRINT_REGEX,
-      "partner_fingerprint_before_invite must be an unpadded base64url " +
-        "SHA-256 digest (43 characters); remove the line to drop it",
     )
     .optional(),
 });

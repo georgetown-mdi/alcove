@@ -6,6 +6,8 @@ import { runExchange } from "../../src/exchange";
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   assertPartnerReadsLocalCertificate,
+  divergentPartnerCertificate,
+  divergentPartnerCertificateMessage,
   resolvePartnerCertificateOrAbort,
 } from "../../src/exchange/signingChecks";
 import { createMessagePipe } from "../../src/connection/messageConnection";
@@ -887,7 +889,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
     // The claim the mark makes: the message names what to do, not only what
     // went wrong. Every one of the five ends in an instruction.
     expect((raised as Error).message).toMatch(
-      /Ask your partner |accept one from them/,
+      /Ask your partner |and run the exchange again\.$/,
     );
   });
 
@@ -911,12 +913,44 @@ describe("every terms-time pin refusal states its own next step and condition", 
         },
         (reason: unknown) => reason,
       );
-      expect((raised as Error).message).toBe(
-        PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind],
-      );
+      const message = (raised as Error).message;
+      if (kind === "divergent") {
+        expect(
+          message.startsWith(PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]),
+        ).toBe(true);
+        expect(message).toBe(
+          divergentPartnerCertificateMessage({
+            pinned: fingerprintA,
+            presented: fingerprintB,
+          }),
+        );
+      } else expect(message).toBe(PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]);
       expect(partnerCertificateCondition(raised)).toBe(kind);
     },
   );
+
+  test("the divergent refusal holds both fingerprints for a display layer", async () => {
+    const [conn] = createMessagePipe();
+    const raised = await resolvePartnerCertificateOrAbort(conn, {
+      partnerCertificate: identityB.certificate,
+      partnerCertificateMalformed: false,
+      pinnedFingerprint: fingerprintA,
+      partnerAgreedIdentity: "Responder Co",
+    }).then(
+      () => {
+        throw new Error("expected the resolution to refuse");
+      },
+      (reason: unknown) => reason,
+    );
+    expect(divergentPartnerCertificate(raised)).toEqual({
+      pinned: fingerprintA,
+      presented: fingerprintB,
+    });
+    expect(
+      divergentPartnerCertificate(new Error("wrapped", { cause: raised })),
+    ).toEqual({ pinned: fingerprintA, presented: fingerprintB });
+    expect(divergentPartnerCertificate(new Error("other"))).toBeUndefined();
+  });
 
   test.each(["unreadable", "unverified"] as const)(
     "the %s refusal asks the partner for a new identity's fingerprint alone",
@@ -947,22 +981,22 @@ describe("every terms-time pin refusal states its own next step and condition", 
     },
   );
 
-  test("the divergent refusal names a new invitation either way first, then where a partner in either app finds its new value", () => {
-    const message = PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent;
+  test("the divergent refusal shows both fingerprints and trusts only the presented one", () => {
+    const pinned = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
+    const presented = "-xQ3m9cP2ytVf7HkzR0sLwJb4aNdE6uG1oKiY8pTq5M";
+    const message = divergentPartnerCertificateMessage({ pinned, presented });
     expect(message).toContain(
-      "a new invitation replaces the pin: accept one from them that states " +
-        "their signing fingerprint, or, if you invited them, run 'alcove " +
-        "invite' from this configuration again, which clears the pin so the " +
-        "next exchange pins the certificate they present.",
+      `Pinned fingerprint: ${pinned}. Presented fingerprint: ${presented}.`,
     );
     expect(message).toContain(
-      "ask them for the new fingerprint (the command line prints it with " +
-        "'alcove fingerprint', and the web app shows it under 'Signed " +
-        "receipt') and replace signing.partner_fingerprint with it.",
+      `trust it with 'alcove config set --partner-fingerprint=${presented}'`,
     );
-    expect(message.indexOf("new invitation")).toBeLessThan(
-      message.indexOf("new fingerprint"),
+    expect(message).toContain(
+      "(the command line prints it with 'alcove fingerprint', and the web " +
+        "app shows it under 'Signed receipt')",
     );
+    expect(message).not.toContain(pinned + "'");
+    expect(message).not.toMatch(/invit/);
   });
 
   test("the absent refusal names how a web partner turns signing on", () => {

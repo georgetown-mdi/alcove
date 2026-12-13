@@ -37,7 +37,6 @@ import {
   configPlaceholderFields,
   assertPartnerFingerprintRecordable,
   assertRetainSweepGuard,
-  clearPartnerFingerprintForInvite,
   describeConfigSchemaError,
   diffLinkageTerms,
   formatReconcileDiffs,
@@ -1633,107 +1632,6 @@ describe("persistPartnerFingerprint", () => {
       expect(fs.readFileSync(configPath, "utf8")).toBe(original);
     },
   );
-});
-
-// --- clearPartnerFingerprintForInvite ----------------------------------------
-
-/** The `signing` block of the config at `configPath`, as written. */
-function signingBlockOf(configPath: string): Record<string, unknown> {
-  return (
-    YAML.parse(fs.readFileSync(configPath, "utf8")) as {
-      signing: Record<string, unknown>;
-    }
-  ).signing;
-}
-
-describe("clearPartnerFingerprintForInvite", () => {
-  test("clears the pin, keeps it as partner_fingerprint_before_invite, and preserves comments", () => {
-    const configPath = path.join(dir, "alcove.yaml");
-    fs.writeFileSync(configPath, certificateModeConfigSource(PARTNER_FP_A));
-    expect(clearPartnerFingerprintForInvite(configPath)).toBe(PARTNER_FP_A);
-    const raw = fs.readFileSync(configPath, "utf8");
-    expect(raw).toContain("# hand-authored config");
-    expect(raw).toContain("mode: certificate # signed receipts");
-    expect(signingBlockOf(configPath)).toEqual({
-      mode: "certificate",
-      identity_file: "/run/signing/alcove-signing-identity.json",
-      partner_fingerprint_before_invite: PARTNER_FP_A,
-    });
-    const signing = parseExchangeSpec(
-      YAML.parse(configWithLinkageTerms(YAML.parse(raw))),
-    ).signing;
-    expect(signing?.partnerFingerprint).toBeUndefined();
-    expect(signing?.partnerFingerprintBeforeInvite).toBe(PARTNER_FP_A);
-  });
-
-  test.skipIf(process.platform === "win32")(
-    "writes the config owner-read-only (0600)",
-    () => {
-      const configPath = path.join(dir, "alcove.yaml");
-      fs.writeFileSync(configPath, certificateModeConfigSource(PARTNER_FP_A), {
-        mode: 0o644,
-      });
-      clearPartnerFingerprintForInvite(configPath);
-      expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
-    },
-  );
-
-  test("returns undefined and leaves a config with no pin byte for byte", () => {
-    for (const source of [
-      certificateModeConfigSource(),
-      certificateModeConfigSource().replace(
-        "  identity_file:",
-        "  partner_fingerprint:\n  identity_file:",
-      ),
-      `${certificateModeConfigSource()}  partner_fingerprint_before_invite: ${PARTNER_FP_B}\n`,
-      "connection:\n  channel: filedrop\n  path: /mnt/share\n",
-    ]) {
-      const configPath = path.join(dir, "alcove.yaml");
-      fs.writeFileSync(configPath, source);
-      expect(clearPartnerFingerprintForInvite(configPath)).toBeUndefined();
-      expect(fs.readFileSync(configPath, "utf8")).toBe(source);
-    }
-  });
-
-  test("replaces a value an earlier invite kept with the pin on file", () => {
-    const configPath = path.join(dir, "alcove.yaml");
-    fs.writeFileSync(
-      configPath,
-      `${certificateModeConfigSource(PARTNER_FP_A)}  partner_fingerprint_before_invite: ${PARTNER_FP_B}\n`,
-    );
-    expect(clearPartnerFingerprintForInvite(configPath)).toBe(PARTNER_FP_A);
-    const signing = signingBlockOf(configPath);
-    expect(signing["partner_fingerprint"]).toBeUndefined();
-    expect(signing["partner_fingerprint_before_invite"]).toBe(PARTNER_FP_A);
-  });
-
-  test("clears a camelCase pin under the snake_case spelling", () => {
-    const configPath = path.join(dir, "alcove.yaml");
-    fs.writeFileSync(
-      configPath,
-      configWithLinkageTerms({
-        connection: SFTP_CONNECTION_FIELDS,
-        signing: { mode: "certificate", partnerFingerprint: PARTNER_FP_A },
-      }),
-    );
-    expect(clearPartnerFingerprintForInvite(configPath)).toBe(PARTNER_FP_A);
-    expect(signingBlockOf(configPath)).toEqual({
-      mode: "certificate",
-      partner_fingerprint_before_invite: PARTNER_FP_A,
-    });
-  });
-
-  test("the run that next pins removes the kept value", () => {
-    const configPath = path.join(dir, "alcove.yaml");
-    fs.writeFileSync(configPath, certificateModeConfigSource(PARTNER_FP_A));
-    clearPartnerFingerprintForInvite(configPath);
-    persistPartnerFingerprint(configPath, PARTNER_FP_B);
-    expect(signingBlockOf(configPath)).toEqual({
-      mode: "certificate",
-      identity_file: "/run/signing/alcove-signing-identity.json",
-      partner_fingerprint: PARTNER_FP_B,
-    });
-  });
 });
 
 // --- assertPartnerFingerprintRecordable --------------------------------------

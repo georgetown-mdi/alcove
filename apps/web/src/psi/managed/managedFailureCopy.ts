@@ -288,7 +288,7 @@ export const PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM =
 export const PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY =
   "A new invitation replaces the fingerprint your partner holds for you: " +
   "re-invite your partner, or, if they invited you, ask them to re-invite " +
-  "you. A partner on the command line can instead set " +
+  "you. A partner who invited you from the command line instead sets " +
   "signing.partner_fingerprint to the fingerprint of the identity this " +
   "exchange signs with ('Copy fingerprint' under 'Signing identities' on " +
   "the home page).";
@@ -374,11 +374,12 @@ export const PARTNER_STOPPED_SIGNING_REMEDY =
 export const SIGNING_IDENTITY_MISSING_TITLE =
   "This browser does not hold this exchange's signing identity";
 
-/** How an acceptor's partner takes another identity: a re-invite, or, for a
- * partner on the command line, a hand edit. */
+/** How an acceptor's partner takes another identity: a re-invite, or, where
+ * the partner invited from the command line, a hand edit, since `alcove
+ * invite` leaves its own pin in place. */
 const ANOTHER_IDENTITY_ACCEPTOR_STEP =
-  "ask your partner to re-invite you, or, on the command line, to set " +
-  "signing.partner_fingerprint in their alcove.yaml " +
+  "ask your partner to re-invite you, or, if they invited you from the " +
+  "command line, to set signing.partner_fingerprint in their alcove.yaml " +
   "to the fingerprint of the identity this exchange signs with ('Copy " +
   "fingerprint' under 'Signing identities' on the home page).";
 

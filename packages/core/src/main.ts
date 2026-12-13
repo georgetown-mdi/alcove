@@ -982,8 +982,15 @@ export type {
   PayloadReceiveFillAnswer,
   PreparedExchange,
 } from "./exchange";
-export { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "./exchange/signingChecks";
-export type { PartnerCertificateRefusalKind } from "./exchange/signingChecks";
+export {
+  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  divergentPartnerCertificate,
+  divergentPartnerCertificateMessage,
+} from "./exchange/signingChecks";
+export type {
+  DivergentPartnerCertificate,
+  PartnerCertificateRefusalKind,
+} from "./exchange/signingChecks";
 export { assertFirstRoundWithinSetMaximum } from "./exchange/firstRoundCapacity";
 export { sendLocalFaultAbort } from "./protocolSetup";
 export type { SinglePassPartnerSize } from "./exchange";

@@ -1387,7 +1387,7 @@ Certificate mode with no `identity_file` is refused before the exchange runs (ex
 ### `signing.partner_fingerprint`
 
 *Type:* string (43-character unpadded base64url SHA-256)  
-*Required:* no; written by `alcove accept` from an invitation that states it, or recorded by the first exchange when absent; removed by an offline `alcove invite` from the configuration
+*Required:* no; written by `alcove accept` from an invitation that states it, or recorded by the first exchange when absent
 
 The partner's pinned certificate fingerprint. A presented partner certificate is trusted only if its self-signature verifies and its fingerprint matches this value; a mismatch rejects the certificate, and any receipt it holds, before any data crosses. The value stays valid until the partner regenerates its identity. Three ways to fill it:
 
@@ -1398,36 +1398,16 @@ The partner's pinned certificate fingerprint. A presented partner certificate is
 What each pin is anchored to: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#pinned-self-signed-trust-model). Which commands write this field:
 
 - `alcove accept` writes the value its invitation states.
-- An offline `alcove invite` from an existing configuration removes the field, moves its value to [`signing.partner_fingerprint_before_invite`](#signingpartner_fingerprint_before_invite), and says so on stderr. A new invitation replaces the pin, so the next exchange adopts the certificate the partner presents. Set the field back by hand to hold a partner whose identity has not changed to it.
-- `alcove exchange` writes it only into the configuration file named on its command line, and only when the file holds none. A run whose partner presents a different certificate is refused and leaves the file unchanged.
+- `alcove config set --partner-fingerprint=VALUE` writes the value you give it.
+- `alcove exchange` writes it only into the configuration file named on its command line, and only when the file holds none. A run whose partner presents a different certificate is refused, states both fingerprints, and leaves the file unchanged; the refusal names the `alcove config set` command that trusts the presented one.
 
-No schema rule ties this field to `signing.mode`, so a config with no partner fingerprint yet still parses.
+An offline `alcove invite` from the configuration leaves the field as it is. No schema rule ties this field to `signing.mode`, so a config with no partner fingerprint yet still parses.
 
 ```yaml
 signing:
   mode: certificate
   identity_file: /run/signing/alcove-signing-identity.json
   partner_fingerprint: iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg
-```
-
-### `signing.partner_fingerprint_before_invite`
-
-*Type:* string (43-character unpadded base64url SHA-256)  
-*Required:* no; written by an offline `alcove invite`, not set by hand
-
-The partner fingerprint an offline `alcove invite` from this configuration removed from [`signing.partner_fingerprint`](#signingpartner_fingerprint). A later invite that removes a pin replaces it. It is a note for one report, not a pin:
-
-- No run verifies a partner certificate against it.
-- It is read only by the next exchange that adopts a partner certificate at first contact, when no `signing.partner_fingerprint` is on file. That run states whether the adopted fingerprint is the same as this one or differs from it. A different fingerprint is stated as a warning, which asks you to check with your partner that they changed how they sign.
-- The same write that records the adopted pin removes this field.
-
-A pin you set back by hand leaves the field in place, where no run reads it.
-
-```yaml
-signing:
-  mode: certificate
-  identity_file: /run/signing/alcove-signing-identity.json
-  partner_fingerprint_before_invite: iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg
 ```
 
 ### Where the receipt is written
@@ -2007,8 +1987,7 @@ The cells:
 | **[Signing](#signing)** | | | |
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
 | `signing.identity_file` | authored (`alcove config set`, only where the file names none) | carried with a notice (a shared-folder file's signed run waits for converting, which replaces it with a location you pick in the console; an `sftp` or `webrtc` file's signed run starts only where it names the console's own identity) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
-| `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, removed by an offline `alcove invite`) | authored (recorded on accept, or pinned on first contact by any run but one of an opened SFTP or shared-folder file; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) |
-| `signing.partner_fingerprint_before_invite` | authored (written by an offline `alcove invite`, removed by the run that next pins) | carried (a run that pins into the working folder's `alcove.yaml` removes it; the console's notice of that pin does not say whether the fingerprint differs) | carried (no run here reads it) |
+| `signing.partner_fingerprint` | authored (pinned on first contact) | authored (recorded on accept, or pinned on first contact by any run but one of an opened SFTP or shared-folder file; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) |
 | **Other top-level settings** | | | |
 | `key_store` | carried | carried with a notice | refused |
 | `retention_disposition` | authored (`alcove config set`) | authored | authored |

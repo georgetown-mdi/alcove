@@ -384,12 +384,12 @@ const REKEY_COMMAND_POINTER =
   "with the command under 'About your signing identity' in Receipts and " +
   "record keeping, NAME being that name";
 
-/** What a new identity costs: every partner re-pins, by a new invitation or
- * by the hand edit a partner on the command line can make. */
+/** What a new identity costs: a command-line inviter's new invitation leaves
+ * its pin in place, so its route is the hand edit. */
 const PARTNERS_REFUSE_UNTIL_REPINNED =
   "every partner who pinned the old one refuses it until they pin the new " +
-  "one, by a new invitation, or by setting signing.partner_fingerprint in " +
-  "their alcove.yaml";
+  "one, by a new invitation, or, if they invited you from the command " +
+  "line, by setting signing.partner_fingerprint in their alcove.yaml";
 
 /**
  * The two ways out of an ordinary divergence, in the order the CLI offers them:

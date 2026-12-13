@@ -83,10 +83,6 @@ export const ALLOWED_OMISSIONS = new Map([
     "A remedy for a retain-mode run that ignored a waiting partner's hello; the peer timeout that calls for it names the setting.",
   ],
   [
-    "signing.partner_fingerprint_before_invite",
-    "Written by an offline alcove invite and removed by the next run that pins; not set by hand.",
-  ],
-  [
     "linkage_terms.version",
     "Retired: read and kept in older terms, never compared, and not written.",
   ],

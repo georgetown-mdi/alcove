@@ -5062,7 +5062,6 @@ function runSigningParty(
   machineInterface: { eventStream?: boolean } = {},
   configPath?: string,
   writeRecord = outputFolder !== undefined,
-  partnerFingerprintBeforeInvite?: string,
 ): Promise<unknown> {
   return runProtocol({
     connection: {
@@ -5077,12 +5076,7 @@ function runSigningParty(
     loggerName: name,
     writeRecord,
     fileSyncRuntime: machineInterface,
-    signing: {
-      ...signingPersistFixture(configPath),
-      ...(partnerFingerprintBeforeInvite !== undefined && {
-        partnerFingerprintBeforeInvite,
-      }),
-    },
+    signing: signingPersistFixture(configPath),
   }) as unknown as Promise<unknown>;
 }
 
@@ -5163,95 +5157,6 @@ test("a first-contact pin is recorded and stated on both sinks, unattended", asy
   // The invitation's channel is trusted, so the line asks for no comparison
   // over another one.
   expect(stated).not.toMatch(/compare/i);
-  expect(stated).not.toContain("'alcove invite' cleared");
-}, 20_000);
-
-test("a first-contact pin after an invite cleared one warns where the fingerprint differs and informs where it is the same, removing the kept value", async () => {
-  const CLEARED_FINGERPRINT = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
-  const keyFileA = path.join(tmpDir, "a.key");
-  const keyFileB = path.join(tmpDir, "b.key");
-  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
-  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
-  const configWithKept = (kept: string) =>
-    "signing:\n  mode: certificate\n  identity_file: /run/id.json\n" +
-    `  partner_fingerprint_before_invite: ${kept}\n`;
-  const configA = path.join(tmpDir, "alcove-a.yaml");
-  const configB = path.join(tmpDir, "alcove-b.yaml");
-  fs.writeFileSync(configA, configWithKept(CLEARED_FINGERPRINT));
-  fs.writeFileSync(configB, configWithKept(ADOPTED_FINGERPRINT));
-
-  vi.mocked(runExchange).mockImplementation((async (
-    _conn: unknown,
-    _role: unknown,
-    _prepared: unknown,
-    options: {
-      onPartnerCertificatePinned?: (fingerprint: string) => void;
-    },
-  ) => {
-    options.onPartnerCertificatePinned?.(ADOPTED_FINGERPRINT);
-    return defaultRunExchange();
-  }) as never);
-
-  mockFd3Open();
-  try {
-    const [resultA, resultB] = await Promise.allSettled([
-      runSigningParty(
-        keyFileA,
-        "test-a",
-        undefined,
-        { eventStream: true },
-        configA,
-        false,
-        CLEARED_FINGERPRINT,
-      ),
-      runSigningParty(
-        keyFileB,
-        "test-b",
-        undefined,
-        {},
-        configB,
-        false,
-        ADOPTED_FINGERPRINT,
-      ),
-    ]);
-    expect(resultA.status).toBe("fulfilled");
-    expect(resultB.status).toBe("fulfilled");
-  } finally {
-    vi.mocked(fs.fstatSync).mockRestore();
-  }
-
-  for (const configPath of [configA, configB])
-    expect(YAML.parse(fs.readFileSync(configPath, "utf8")).signing).toEqual({
-      mode: "certificate",
-      identity_file: "/run/id.json",
-      partner_fingerprint: ADOPTED_FINGERPRINT,
-    });
-
-  const differs = `It differs from ${CLEARED_FINGERPRINT}, the fingerprint 'alcove invite' cleared from this configuration.`;
-  const same =
-    "It is the same fingerprint 'alcove invite' cleared from this configuration.";
-  const warnedA = mockState.warnings.filter((m) =>
-    m.includes(pathAsDisplayed(configA)),
-  );
-  expect(warnedA).toHaveLength(1);
-  expect(warnedA[0]).toContain(differs);
-  expect(
-    mockState.infos.some((m) => m.includes(pathAsDisplayed(configA))),
-  ).toBe(false);
-  const infoB = mockState.infos.filter((m) =>
-    m.includes(pathAsDisplayed(configB)),
-  );
-  expect(infoB).toHaveLength(1);
-  expect(infoB[0]).toContain(same);
-  expect(
-    mockState.warnings.some((m) => m.includes(pathAsDisplayed(configB))),
-  ).toBe(false);
-
-  const pinned = takeFd3Lines().filter(
-    (l) => l.source === "partnerCertificatePinned",
-  );
-  expect(pinned).toHaveLength(1);
-  expect(pinned[0].message).toContain(differs);
 }, 20_000);
 
 test("a partner's ML-DSA-87 signatures left unchecked are stated on both sinks", async () => {

@@ -146,7 +146,6 @@ import {
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
   partnerCertificatePinnedNotice,
-  pinnedFingerprintDiffersFromCleared,
   TERMINATED_RECORD_UNBUILT_WARNING,
   UNNAMED_PARTNER_ACCOUNTING_NOTE,
 } from "./run/notices";
@@ -212,11 +211,6 @@ export interface SigningPersist {
    * certificate the partner presents at the terms exchange and records its
    * fingerprint into {@link configPath}. */
   partnerFingerprint?: string;
-  /** The pin an offline `alcove invite` cleared
-   * (`signing.partner_fingerprint_before_invite`): the first contact's notice
-   * says whether the adopted fingerprint differs from it. Nothing is verified
-   * against it. */
-  partnerFingerprintBeforeInvite?: string;
   /** The configuration file this exchange was given, and the only file a
    * freshly adopted partner fingerprint is written into. */
   configPath: string;
@@ -543,19 +537,12 @@ async function runExchangeStage(params: {
               const message = partnerCertificatePinnedNotice(
                 fingerprint,
                 signing.configPath,
-                signing.partnerFingerprintBeforeInvite,
               );
-              const shown = redactAndSanitizeForDisplay(message, {
-                maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-              });
-              if (
-                pinnedFingerprintDiffersFromCleared(
-                  fingerprint,
-                  signing.partnerFingerprintBeforeInvite,
-                )
-              )
-                log.warn(shown);
-              else log.info(shown);
+              log.info(
+                redactAndSanitizeForDisplay(message, {
+                  maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+                }),
+              );
               emit((e) => e.warning("partnerCertificatePinned", message));
             },
       onPartnerMlDsa87NotChecked: () => {

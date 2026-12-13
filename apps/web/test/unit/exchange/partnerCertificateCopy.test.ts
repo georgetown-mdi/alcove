@@ -56,7 +56,7 @@ const STOPS = [
       "If it does not, ask your partner for a new invitation and choose " +
       "Start over with a fresh invitation" +
       NEW_INVITATION_REPLACES +
-      " A partner on the command line can instead set " +
+      " A partner who invited you from the command line instead sets " +
       "signing.partner_fingerprint to your fingerprint ('Copy fingerprint' " +
       "under 'Signing identities' on the home page).",
   },

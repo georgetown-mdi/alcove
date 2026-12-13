@@ -432,8 +432,10 @@ function isPartnerRefusedCertificate(error: unknown): boolean {
   return failureCauseOf(error)?.kind === "partner-refused-certificate";
 }
 
-const OWN_PARTNER_CERTIFICATE_REFUSALS: ReadonlySet<string> = new Set(
-  Object.values(PARTNER_CERTIFICATE_REFUSAL_MESSAGES),
+// Each refusal's message is its registered literal, or, for a divergent
+// certificate, starts with it and states both fingerprints after it.
+const OWN_PARTNER_CERTIFICATE_REFUSALS: ReadonlyArray<string> = Object.values(
+  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
 );
 
 /**
@@ -465,12 +467,14 @@ function isPartnerStoppedSigning(error: unknown): boolean {
 }
 
 function ownPartnerCertificateRefusal(error: unknown): string | undefined {
-  for (let link = error; link instanceof Error; link = link.cause)
-    if (
-      link instanceof ReceiptVerificationError &&
-      OWN_PARTNER_CERTIFICATE_REFUSALS.has(link.message)
-    )
-      return link.message;
+  for (let link = error; link instanceof Error; link = link.cause) {
+    if (!(link instanceof ReceiptVerificationError)) continue;
+    const { message } = link;
+    const refusal = OWN_PARTNER_CERTIFICATE_REFUSALS.find((literal) =>
+      message.startsWith(literal),
+    );
+    if (refusal !== undefined) return refusal;
+  }
   return undefined;
 }
 

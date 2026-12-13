@@ -1,4 +1,5 @@
 import { OperatorConfigError, markStatesItsOwnNextStep } from "../errors.js";
+import { annotate, annotationKey, annotationOf } from "../failureAnnotation.js";
 import { reasonTermsCannotStateIdentity } from "../config/linkageTermsSchema.js";
 import { partnerPinIsPresent } from "../config/signing.js";
 import {
@@ -282,7 +283,9 @@ export async function assertReceiptBindingsOrAbort(
  * partner like any other, so none of them names a fingerprint, a certificate
  * field, or any other value. The message states that the run stopped before
  * any linkage key or payload row was sent, which is what the refusal buys over
- * the same failure at the signature swap, and then names its own next step.
+ * the same failure at the signature swap, and then names its own next step,
+ * but for `divergent`'s, which is the opening of the message
+ * {@link divergentPartnerCertificateMessage} completes with both fingerprints.
  *
  * Keyed on the vocabulary the swap's own refusals use
  * (PARTNER_CERTIFICATE_MISMATCH_OBSERVED, records/signingIdentity.ts), so one
@@ -335,14 +338,7 @@ const PARTNER_CERTIFICATE_REFUSALS = {
     message:
       "your partner's signing certificate is not the one pinned in " +
       "signing.partner_fingerprint. The run stopped before any linkage key " +
-      "or payload row was sent, and the pin on file is unchanged. If your " +
-      "partner changed signing identity, a new invitation replaces the pin: " +
-      "accept one from them that states their signing fingerprint, or, if " +
-      "you invited them, run 'alcove invite' from this configuration again, " +
-      "which clears the pin so the next exchange pins the certificate they " +
-      "present. Or ask them for the new fingerprint " +
-      `(${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}) and replace ` +
-      "signing.partner_fingerprint with it.",
+      "or payload row was sent, and the pin on file is unchanged.",
   },
 } as const satisfies Partial<
   Record<
@@ -354,7 +350,9 @@ const PARTNER_CERTIFICATE_REFUSALS = {
 /**
  * The five terms-time pin refusals by what the partner's certificate did, so a
  * display layer composing its own remedy copy for one of them identifies it
- * from the literal core raised rather than from a fragment of it. The remedies
+ * from the literal core raised rather than from a fragment of it: each raised
+ * message is its literal whole, but for `divergent`, whose raised message
+ * starts with it ({@link divergentPartnerCertificateMessage}). The remedies
  * these messages name are configuration-file edits, which is the right
  * instruction for the command line and not one every seat's operator can take.
  *
@@ -411,13 +409,74 @@ export type PartnerCertificateRefusalKind = PartnerCertificateConditionKey<
  */
 async function refusePartnerCertificate(
   conn: MessageConnection,
-  condition: PartnerCertificateRefusalKind,
+  condition: Exclude<PartnerCertificateRefusalKind, "divergent">,
 ): Promise<ReceiptVerificationError> {
   const { abortReason, message } = PARTNER_CERTIFICATE_REFUSALS[condition];
   await sendAbort(conn, [abortReason]);
   return withPartnerCertificateCondition(
     markStatesItsOwnNextStep(new ReceiptVerificationError(message)),
     condition,
+  );
+}
+
+/** The two fingerprints a `divergent` refusal met: the pin on file and the
+ * fingerprint of the certificate the partner presented. */
+export interface DivergentPartnerCertificate {
+  pinned: string;
+  presented: string;
+}
+
+const DIVERGENT_PARTNER_CERTIFICATE =
+  annotationKey<DivergentPartnerCertificate>("divergent partner certificate");
+
+/**
+ * The command-line message of a `divergent` refusal: the fixed literal
+ * {@link PARTNER_CERTIFICATE_REFUSAL_MESSAGES} registers, both fingerprints,
+ * and the one step that trusts the presented certificate, bound to its
+ * fingerprint. Both values are digests this party derived or holds, so the
+ * message holds no partner-authored text.
+ */
+export function divergentPartnerCertificateMessage({
+  pinned,
+  presented,
+}: DivergentPartnerCertificate): string {
+  return (
+    `${PARTNER_CERTIFICATE_REFUSALS.divergent.message} Pinned fingerprint: ` +
+    `${pinned}. Presented fingerprint: ${presented}. If your partner changed ` +
+    "signing identity, check with them that the presented fingerprint is " +
+    `theirs (${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}), then trust it with ` +
+    `'alcove config set --partner-fingerprint=${presented}', giving it the ` +
+    "--config-file this run was given, and run the exchange again."
+  );
+}
+
+/**
+ * The two fingerprints of the `divergent` refusal `error`, or a link of its
+ * `cause` chain, raised; `undefined` for any other failure. A display layer
+ * shows both and binds its trust step to `presented`.
+ */
+export function divergentPartnerCertificate(
+  error: unknown,
+): DivergentPartnerCertificate | undefined {
+  return annotationOf(error, DIVERGENT_PARTNER_CERTIFICATE);
+}
+
+async function refuseDivergentPartnerCertificate(
+  conn: MessageConnection,
+  divergence: DivergentPartnerCertificate,
+): Promise<ReceiptVerificationError> {
+  await sendAbort(conn, [PARTNER_CERTIFICATE_REFUSALS.divergent.abortReason]);
+  return annotate(
+    withPartnerCertificateCondition(
+      markStatesItsOwnNextStep(
+        new ReceiptVerificationError(
+          divergentPartnerCertificateMessage(divergence),
+        ),
+      ),
+      "divergent",
+    ),
+    DIVERGENT_PARTNER_CERTIFICATE,
+    Object.freeze({ ...divergence }),
   );
 }
 
@@ -498,7 +557,10 @@ export async function resolvePartnerCertificateOrAbort(
     // beside that body is weighed.
     if (await matchesPinnedFingerprint(partnerCertificate, pinnedFingerprint))
       return pinnedFingerprint;
-    throw await refusePartnerCertificate(conn, "divergent");
+    throw await refuseDivergentPartnerCertificate(conn, {
+      pinned: pinnedFingerprint,
+      presented: await computeCertificateFingerprint(partnerCertificate),
+    });
   }
   // First authenticated contact. The self-signature is checked before the
   // fingerprint is adopted: a certificate that does not verify under its own
