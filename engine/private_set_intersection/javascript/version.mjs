@@ -23,4 +23,4 @@ npmPackage.version = version;
 npmPackageLock.version = version;
 
 writeFileSync('package.json', JSON.stringify(npmPackage, null, 2) + '\n');
-writeFileSync('package-lock.json', JSON.stringify(npmPackageLock, null, 2));
+writeFileSync('package-lock.json', JSON.stringify(npmPackageLock, null, 2) + '\n');

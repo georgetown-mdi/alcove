@@ -29,3 +29,19 @@ codeload.github.com
 # proxy admits a destination by hostname, whatever address it resolves to.
 cdn.playwright.dev
 playwright.download.prss.microsoft.com
+
+# --- PSI engine build ------------------------------------------------------
+#
+# Bazel builds the engine in engine/ (README.md, Building the engine) and
+# fetches from three hosts neither the IP allowlist nor the lists above admit:
+#   bcr.bazel.build      the module registry's metadata
+#   releases.bazel.build the Bazel release bazelisk runs
+#   webassembly.storage.googleapis.com
+#                        the emsdk toolchain, from one Cloud Storage bucket.
+#                        storage.googleapis.com itself stays off this list: it
+#                        would admit every bucket. The bucket-scoped name
+#                        admits the one, and /etc/bazel.bazelrc rewrites
+#                        Bazel's downloads to it.
+bcr.bazel.build
+releases.bazel.build
+webassembly.storage.googleapis.com

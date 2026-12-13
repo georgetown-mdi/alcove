@@ -96,6 +96,51 @@ RUN npx --yes "playwright-core@$(cat /usr/local/share/alcove-playwright-version)
 # (CI creates the same directory before its native leg).
 RUN mkdir -p /run/sshd
 
+# The PSI engine's build toolchain (engine/, README.md beside this file, Building
+# the engine). bazelisk runs the Bazel release engine/.bazelversion names;
+# `bazel` is the name CI's setup-bazel gives it and CONTRIBUTING.md uses. Both
+# digests were computed from two independent downloads of the release asset
+# (the host's curl, and curl in a container), which agreed: the release publishes
+# no checksum file, so a digest is the build's re-check, not the publisher's.
+# BAZELISK_VERSION is CI's `bazelisk-version` in .github/workflows/psi_engine.yaml
+# and moves by hand with it, with both digests.
+ARG BAZELISK_VERSION=1.28.1
+ARG BAZELISK_SHA256_ARM64=8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+ARG BAZELISK_SHA256_AMD64=22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+# default-jre-headless: the WebAssembly link runs the closure compiler's Java
+# build on linux-arm64. clang-format-20: the major the engine's CI lint runs
+# (psi_engine.yaml); Debian bookworm has only 14, so it comes from apt.llvm.org's
+# LLVM 20 branch, whose archive key must carry this fingerprint (the key is
+# fetched at build time and checked against it, the way the AWS CLI archive is).
+ARG LLVM_APT_FINGERPRINT=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+RUN set -eu; \
+  case "$(dpkg --print-architecture)" in \
+  arm64) bazelisk_arch=arm64; bazelisk_sha="$BAZELISK_SHA256_ARM64" ;; \
+  amd64) bazelisk_arch=amd64; bazelisk_sha="$BAZELISK_SHA256_AMD64" ;; \
+  *) echo "unsupported architecture $(dpkg --print-architecture)"; exit 1 ;; \
+  esac; \
+  curl -fsSL -o /usr/local/bin/bazelisk "https://github.com/bazelbuild/bazelisk/releases/download/v$BAZELISK_VERSION/bazelisk-linux-$bazelisk_arch"; \
+  echo "$bazelisk_sha  /usr/local/bin/bazelisk" | sha256sum -c -; \
+  chmod 0755 /usr/local/bin/bazelisk; \
+  ln -s bazelisk /usr/local/bin/bazel; \
+  curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o /tmp/llvm-snapshot.gpg.key; \
+  gpg --batch --no-default-keyring --keyring /tmp/llvm.gpg --import /tmp/llvm-snapshot.gpg.key; \
+  gpg --batch --no-default-keyring --keyring /tmp/llvm.gpg --list-keys "$LLVM_APT_FINGERPRINT" > /dev/null; \
+  gpg --batch --no-default-keyring --keyring /tmp/llvm.gpg --export "$LLVM_APT_FINGERPRINT" > /etc/apt/keyrings/apt-llvm-org.gpg; \
+  chmod go+r /etc/apt/keyrings/apt-llvm-org.gpg; \
+  rm -rf /tmp/llvm-snapshot.gpg.key /tmp/llvm.gpg /tmp/llvm.gpg~ /root/.gnupg; \
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/apt-llvm-org.gpg] https://apt.llvm.org/bookworm/ llvm-toolchain-bookworm-20 main" > /etc/apt/sources.list.d/llvm.list; \
+  apt-get update; \
+  apt-get install -y --no-install-recommends default-jre-headless clang-format-20; \
+  apt-get clean; rm -rf /var/lib/apt/lists/*
+
+# Bazel's system rc and the downloader config it names. Bazel reads
+# /etc/bazel.bazelrc ahead of engine/.bazelrc, which CI also reads, so the
+# container-only rewrite stays out of the engine's own files (README.md beside
+# this file, Building the engine).
+COPY .devcontainer/bazel.bazelrc /etc/bazel.bazelrc
+COPY .devcontainer/bazel-downloader.cfg /etc/alcove-bazel-downloader.cfg
+
 # Give the non-root node user a writable global npm prefix (so claude-code can be
 # installed -- and self-update -- without root), and put its bin on PATH for login
 # shells too: a Dockerfile ENV PATH is rebuilt from scratch by Debian's
