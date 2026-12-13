@@ -2040,7 +2040,7 @@ describe("accepting and running a webrtc exchange in one command", () => {
     }
   });
 
-  test("validateAccept: a webrtc acceptance over a kept configuration keeps the two-command shape", async () => {
+  test("validateAccept: a webrtc acceptance over a kept configuration on another channel keeps the two-command shape", async () => {
     // The kept configuration governs its own exchange -- `alcove exchange` loads
     // it, resolves its @path references and its own server.key/secure, and dials
     // what it says -- so running the endpoint-built connection here would dial a
@@ -2064,6 +2064,7 @@ describe("accepting and running a webrtc exchange in one command", () => {
       });
       expect(ready.reuseExistingConfig).toBe(true);
       expect(ready.mode).toBe("offline");
+      expect(ready.mode === "offline" && ready.keptRun).toBe(undefined);
       // Reported rather than silent: an operator who passed an input file expecting
       // a run reads why one did not happen, and what to run instead.
       expect(
@@ -6077,6 +6078,7 @@ describe("handler: offline accept-reuse refreshes the invitation's relay", () =>
     const { stderrWrites } = await runOfflineAcceptCapturingStdio({
       encoded,
       fixture,
+      positionals: [],
       flags: { "consent-to-terms": true },
     });
     const raw = fs.readFileSync(fixture.configFile, "utf8");
@@ -7204,21 +7206,24 @@ describe("an online acceptance over a kept configuration naming a key_store", ()
     expect(vault.stored()).toBeUndefined();
   });
 
-  test("validateAccept: a Vault secret already holding a key refuses before anything runs", async () => {
+  test("validateAccept: a Vault secret already holding a key is taken into, then run from, writing nothing yet", async () => {
     const vault = fakeVault();
     vault.seed(serializeKeyFile({ sharedSecret: generateSharedSecret() }));
     const before = vault.stored();
-    await expect(
-      acceptOverKeptConfig({
-        terms: sampleTerms("Acceptor Org"),
-        identity: undefined,
-        loggerName: "accept-kept-key-store-held",
-        mode: "online",
-        prepare: keyInVault(vault),
-      }),
-    ).rejects.toThrow(
-      "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200 already holds a key",
+    const { ready } = await acceptOverKeptConfig({
+      terms: sampleTerms("Acceptor Org"),
+      identity: undefined,
+      loggerName: "accept-kept-key-store-held",
+      mode: "online",
+      prepare: keyInVault(vault),
+    });
+    expect(ready.mode).toBe("offline");
+    if (ready.mode !== "offline") return;
+    expect(ready.keptConfigurationTake?.kept.store.location).toBe(
+      "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200",
     );
+    expect(ready.keptRun?.connection?.channel).toBe("sftp");
+    expect(ready.stop).toBeUndefined();
     expect(vault.stored()).toBe(before);
     expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       "POST /v1/auth/kubernetes/login",

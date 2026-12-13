@@ -31,6 +31,13 @@ vi.mock("../../../src/util/prompt", async () => {
 // is shown to construct and call none of them: the bootstrap that runs the
 // exchange, the coordination-server socket, the invitation relay's registrar
 // enrollment, and the WebSocket relay dial.
+vi.mock("../../../src/commands/exchange", async () => {
+  const actual = await vi.importActual<
+    typeof import("../../../src/commands/exchange")
+  >("../../../src/commands/exchange");
+  return { ...actual, runExchangeFromConfiguration: vi.fn() };
+});
+
 vi.mock("../../../src/onlineBootstrap", async () => {
   const actual = await vi.importActual<
     typeof import("../../../src/onlineBootstrap")
@@ -79,6 +86,7 @@ import {
   handler as acceptHandler,
   validateAccept,
 } from "../../../src/commands/accept";
+import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { saveConfig } from "../../../src/config";
 import { connectToBroker } from "../../../src/connection/webrtc/brokerClient";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";
@@ -149,6 +157,7 @@ afterEach(() => {
   vi.mocked(webSocketRelayDialsFor).mockReset();
   vi.mocked(openEventStream).mockReset();
   vi.mocked(readConnectionCredentials).mockClear();
+  vi.mocked(runExchangeFromConfiguration).mockReset();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -648,7 +657,7 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
     vi.stubGlobal("fetch", vault.fetch);
   }
 
-  test("is refused toward --no-run for an unsent requested column, without contacting the store", async () => {
+  test("an empty store is refused for an unsent requested column, naming is_payload and writing nothing", async () => {
     const input = writeInput();
     const options = await keptConfiguration(false, input);
     const vault = fakeVault();
@@ -659,9 +668,18 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
       options,
     });
     await expect(attempt).rejects.toThrow(
-      /run this command again with --no-run/,
+      new RegExp(
+        "holding no key yet, which this acceptance saves the key in only " +
+          "when it runs the exchange, so nothing was written\\. In its " +
+          "metadata block, set is_payload: true on each one you agreed to " +
+          "send",
+      ),
     );
-    expect(vault.requests).toEqual([]);
+    await expect(attempt).rejects.not.toThrow(/--no-run|declare the column/);
+    expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /v1/auth/kubernetes/login",
+      "GET /v1/secret/data/alcove/agency-b",
+    ]);
   });
 
   test("--no-run reads the store without writing to it, keeping the key file check", async () => {
@@ -1183,6 +1201,7 @@ describe("handler: an acceptance that stops", () => {
     );
     expect(exit).toBe("");
     expect(stderr).not.toContain("YAML anchor");
+    expect(runExchangeFromConfiguration).toHaveBeenCalledTimes(1);
     const written = fs.readFileSync(options.configFile, "utf8");
     expect(written).toContain("connection: *c\n");
     expect(written).not.toContain("invitation_relay");

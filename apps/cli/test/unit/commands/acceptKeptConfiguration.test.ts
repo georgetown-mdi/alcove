@@ -42,7 +42,15 @@ vi.mock("../../../src/onlineBootstrap", async () => {
   return { ...actual, runOnlineBootstrap: vi.fn() };
 });
 
+vi.mock("../../../src/commands/exchange", async () => {
+  const actual = await vi.importActual<
+    typeof import("../../../src/commands/exchange")
+  >("../../../src/commands/exchange");
+  return { ...actual, runExchangeFromConfiguration: vi.fn() };
+});
+
 import { handler as acceptHandler } from "../../../src/commands/accept";
+import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { saveConfig } from "../../../src/config";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
@@ -62,6 +70,7 @@ import {
 const promptConfirmMock = vi.mocked(promptConfirmOrClosed);
 const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
 const saveKeyFileMock = vi.mocked(saveKeyFile);
+const runExchangeMock = vi.mocked(runExchangeFromConfiguration);
 
 const KEPT_SERVER = { host: "sftp.example.org", path: "/drop" };
 const SFTP_ENDPOINT: ConnectionEndpoint = { channel: "sftp", ...KEPT_SERVER };
@@ -86,6 +95,7 @@ afterEach(() => {
   promptConfirmMock.mockReset();
   runOnlineBootstrapMock.mockReset();
   saveKeyFileMock.mockClear();
+  runExchangeMock.mockReset();
   vi.unstubAllGlobals();
   if (isTTY !== undefined) Object.defineProperty(process.stdin, "isTTY", isTTY);
   else delete (process.stdin as { isTTY?: boolean }).isTTY;
@@ -142,13 +152,13 @@ function takeToken(overrides: Partial<InvitationToken> = {}): InvitationToken {
 
 /**
  * Run the handler over `files`, answering the question `answer`: offline,
- * or online where `online` names the URL and input file.
+ * given the input file `run` names, or online where it also names the URL.
  */
 async function accept(
   files: KeptFiles,
   token: InvitationToken,
   answer: "yes" | "no" = "yes",
-  online?: { url: string; input: string },
+  run?: { url?: string; input: string },
   flags: Record<string, unknown> = {},
 ): Promise<{ exitCalls: unknown[][]; stderr: string }> {
   promptConfirmMock.mockResolvedValue(answer);
@@ -157,7 +167,11 @@ async function accept(
     _: [],
     $0: "alcove",
     args:
-      online === undefined ? [encoded] : [online.url, encoded, online.input],
+      run === undefined
+        ? [encoded]
+        : run.url === undefined
+          ? [encoded, run.input]
+          : [run.url, encoded, run.input],
     "config-file": files.configFile,
     "key-file": files.keyFile,
     "log-level": "info",
@@ -443,15 +457,81 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expectUnchanged(taken);
   });
 
-  test("an invitation whose inviter keeps the exchange files is refused and writes nothing", async () => {
+  test("an invitation whose inviter keeps the exchange files is taken, turning on the retain mode the confirmation names", async () => {
     const files = keptFiles();
+    const token = takeToken({ inviterRetainsFiles: true });
+    const { exitCalls, stderr } = await accept(files, token);
+    expect(exitCalls).toEqual([]);
+    expect(promptConfirmMock).toHaveBeenCalledWith(TAKE_QUESTION);
+    const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
+    for (const setting of [
+      "retain_files",
+      "lockless_rendezvous",
+      "timestamp_in_filename",
+    ])
+      expect(surface).toContain(
+        `connection.options.${setting}: set to true, since your partner ` +
+          "keeps the exchange files and both sides must run the same retain mode",
+      );
+    const before = YAML.parse(files.config) as Record<string, unknown>;
+    expect(keptConfig(files)).toEqual({
+      ...before,
+      connection: {
+        ...(before["connection"] as Record<string, unknown>),
+        options: {
+          retain_files: true,
+          lockless_rendezvous: true,
+          timestamp_in_filename: true,
+        },
+      },
+      expected_partner_deduplicate: false,
+    });
+    expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+    expect(stderr).toContain(
+      "set connection.options.retain_files, " +
+        "connection.options.lockless_rendezvous, and " +
+        "connection.options.timestamp_in_filename to true, since your " +
+        "partner keeps the exchange files.",
+    );
+    expect(stderr).not.toContain("Check with your partner that they sent it");
+  });
+
+  test("a retain-files invitation lists only the retain settings the configuration does not already set", async () => {
+    const files = keptFiles({
+      extra: {
+        connection: {
+          channel: "sftp",
+          server: { ...KEPT_SERVER },
+          options: { locklessRendezvous: true, timestampInFilename: true },
+        },
+      },
+    });
     const { exitCalls, stderr } = await accept(
       files,
       takeToken({ inviterRetainsFiles: true }),
     );
-    expect(exitCalls).toEqual([[64]]);
-    expect(stderr).toContain("your partner keeps the exchange files");
-    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(exitCalls).toEqual([]);
+    const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
+    expect(surface).toContain("connection.options.retain_files: set to true");
+    expect(surface).not.toContain("connection.options.lockless_rendezvous");
+    expect(surface).not.toContain("connection.options.timestamp_in_filename");
+    expect(
+      (keptConfig(files)["connection"] as Record<string, unknown>)["options"],
+    ).toEqual({
+      retain_files: true,
+      lockless_rendezvous: true,
+      timestamp_in_filename: true,
+    });
+  });
+
+  test("declining a retain-files invitation leaves the retain mode as it was", async () => {
+    const files = keptFiles();
+    const { exitCalls } = await accept(
+      files,
+      takeToken({ inviterRetainsFiles: true }),
+      "no",
+    );
+    expect(exitCalls).toEqual([]);
     expectUnchanged(files);
   });
 
@@ -501,22 +581,133 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(stderr).not.toContain(RLO);
   });
 
-  test("an online acceptance that would run is refused over a kept key file, before anything runs", async () => {
-    const files = keptFiles();
+  function inputFile(): string {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
       "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
     );
-    const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+    return input;
+  }
+
+  test("an online acceptance over a kept key file takes the invitation, then runs the exchange from what it wrote", async () => {
+    const files = keptFiles();
+    const input = inputFile();
+    const token = takeToken();
+    let keyAtRun: string | undefined;
+    runExchangeMock.mockImplementation(() => {
+      keyAtRun = storedKey(files).sharedSecret;
+      return Promise.resolve();
+    });
+    const { exitCalls, stderr } = await accept(files, token, "yes", {
       url: "sftp://sftp.example.org/drop",
       input,
     });
-    expect(exitCalls).toEqual([[64]]);
-    expect(stderr).toContain("run this command again with --no-run");
-    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(exitCalls).toEqual([]);
+    expect(promptConfirmMock).toHaveBeenCalledWith(
+      "Accept this invitation, replace your stored shared secret, and run " +
+        "the exchange now?",
+    );
+    const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
+    expect(surface).toContain(
+      `takes this invitation into the configuration at ${files.configFile}, ` +
+        "then runs the exchange from it at once:",
+    );
+    expect(surface).toContain(
+      "Decline to leave the configuration and its key as they are and " +
+        "connect to nothing.",
+    );
     expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    expect(runExchangeMock).toHaveBeenCalledTimes(1);
+    const [args, context] = runExchangeMock.mock.calls[0] ?? [];
+    expect(args).toMatchObject({
+      configFile: files.configFile,
+      keyFile: files.keyFile,
+      input,
+      sweepExchangeFiles: false,
+    });
+    expect(context?.connection).toMatchObject({
+      channel: "sftp",
+      server: { host: "sftp.example.org", path: "/drop" },
+    });
+    expect(context?.inputRows?.columns).toEqual([
+      "first_name",
+      "last_name",
+      "dob",
+      "ssn",
+    ]);
+    expect(keyAtRun).toBe(token.sharedSecret);
+    expect(stderr).not.toContain("Run 'alcove exchange'");
+  });
+
+  test("an exchange that fails after the take reports the files written and names alcove exchange", async () => {
+    const files = keptFiles();
+    const token = takeToken();
+    runExchangeMock.mockRejectedValue(new Error("partner unreachable"));
+    const { exitCalls, stderr } = await accept(files, token, "yes", {
+      url: "sftp://sftp.example.org/drop",
+      input: inputFile(),
+    });
+    expect(exitCalls).toEqual([[69]]);
+    expect(stderr).toContain("partner unreachable");
+    expect(stderr).toContain(
+      `this acceptance wrote the invitation into the configuration at ` +
+        `${files.configFile} and the key in ${files.keyFile} before the ` +
+        "exchange began. To run the exchange again, use 'alcove exchange' " +
+        "with your input file, not 'alcove accept'.",
+    );
+    expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+  });
+
+  test("declining an online take writes nothing and runs nothing", async () => {
+    const files = keptFiles();
+    const { exitCalls } = await accept(files, takeToken(), "no", {
+      url: "sftp://sftp.example.org/drop",
+      input: inputFile(),
+    });
+    expect(exitCalls).toEqual([]);
+    expect(runExchangeMock).not.toHaveBeenCalled();
     expectUnchanged(files);
+  });
+
+  test("an offline webrtc acceptance with an input takes the invitation, then runs from the kept configuration's own connection", async () => {
+    const files = keptFiles({ webrtc: true });
+    const token = takeToken({
+      connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+    });
+    const input = inputFile();
+    const { exitCalls } = await accept(files, token, "yes", { input });
+    expect(exitCalls).toEqual([]);
+    expect(promptConfirmMock).toHaveBeenCalledWith(
+      "Accept this invitation, replace your stored shared secret, and run " +
+        "the exchange now?",
+    );
+    expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+    expect(runExchangeMock).toHaveBeenCalledTimes(1);
+    const [args, context] = runExchangeMock.mock.calls[0] ?? [];
+    expect(args).toMatchObject({ configFile: files.configFile, input });
+    expect(context?.connection).toBeUndefined();
+  });
+
+  test("an offline webrtc acceptance with an input over a kept configuration with no key file writes one, then runs", async () => {
+    const files = keptFiles({ webrtc: true, keyFile: false });
+    const token = takeToken({
+      connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+    });
+    const input = inputFile();
+    let keyAtRun: string | undefined;
+    runExchangeMock.mockImplementation(() => {
+      keyAtRun = storedKey(files).sharedSecret;
+      return Promise.resolve();
+    });
+    const { exitCalls, stderr } = await accept(files, token, "yes", { input });
+    expect(exitCalls).toEqual([]);
+    expect(promptConfirmMock).toHaveBeenCalledWith(
+      "Accept this invitation and run the exchange now?",
+    );
+    expect(keyAtRun).toBe(token.sharedSecret);
+    expect(runExchangeMock).toHaveBeenCalledTimes(1);
+    expect(stderr).not.toContain("so it writes the key file and stops");
   });
 
   test("a key file with no configuration beside it is refused as before", async () => {
@@ -580,7 +771,7 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     expect(fs.existsSync(files.keyFile)).toBe(false);
   });
 
-  test("an online acceptance that stops for a requested column it does not send is refused toward --no-run, writing no key file", async () => {
+  test("an online acceptance that stops for a requested column it does not send takes the invitation into the store and runs nothing", async () => {
     const files = keptFiles({
       keyFile: false,
       extra: {
@@ -593,33 +784,77 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     const vault = fakeVault();
     vault.seed(serializeKeyFile(files.current));
     keyInVault(files, vault);
-    const before = vault.stored();
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
       "first_name,last_name,dob,ssn,case_manager\nAlice,Smith,1990-01-02,123456789,x\n",
     );
     const base = takeToken();
+    const token = {
+      ...base,
+      linkageTerms: {
+        ...base.linkageTerms,
+        payload: { receive: [{ name: "case_manager" }] },
+      },
+    };
+    const { exitCalls } = await accept(files, token, "yes", {
+      url: "sftp://sftp.example.org/drop",
+      input,
+    });
+    expect(exitCalls).toEqual([]);
+    expect(promptConfirmMock).toHaveBeenCalledWith(TAKE_QUESTION);
+    const stored = KeyFileSchema.parse(JSON.parse(vault.stored() ?? "null"));
+    expect(stored.sharedSecret).toBe(token.sharedSecret);
+    expect(fs.existsSync(files.keyFile)).toBe(false);
+    expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    expect(runExchangeMock).not.toHaveBeenCalled();
+  });
+
+  test("an online take into the store whose exchange fails names the store as where the key was written", async () => {
+    const files = keptFiles({ keyFile: false });
+    const vault = fakeVault();
+    vault.seed(serializeKeyFile(files.current));
+    keyInVault(files, vault);
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      input,
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    );
+    runExchangeMock.mockRejectedValue(new Error("partner unreachable"));
+    const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+      url: "sftp://sftp.example.org/drop",
+      input,
+    });
+    expect(exitCalls).toEqual([[69]]);
+    expect(stderr).toContain(
+      "and the key in the Vault secret secret/alcove/agency-b at " +
+        "https://vault.example.org:8200 before the exchange began.",
+    );
+    expect(fs.existsSync(files.keyFile)).toBe(false);
+  });
+
+  test("an offline webrtc acceptance with an input over an empty store says why it does not run, and runs nothing", async () => {
+    const files = keptFiles({ keyFile: false, webrtc: true });
+    keyInVault(files, fakeVault());
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      input,
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    );
     const { exitCalls, stderr } = await accept(
       files,
-      {
-        ...base,
-        linkageTerms: {
-          ...base.linkageTerms,
-          payload: { receive: [{ name: "case_manager" }] },
-        },
-      },
+      takeToken({ connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER } }),
       "yes",
-      { url: "sftp://sftp.example.org/drop", input },
+      { input },
     );
-    expect(exitCalls).toEqual([[64]]);
-    expect(stderr).toContain("run this command again with --no-run");
-    expect(fs.existsSync(files.keyFile)).toBe(false);
-    expect(vault.stored()).toBe(before);
-    expect(vault.requests).toEqual([]);
-    expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
-    expect(promptConfirmMock).not.toHaveBeenCalled();
-    expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    expect(exitCalls).toEqual([]);
+    expect(stderr).toContain(
+      "this acceptance keeps the existing configuration, whose key store " +
+        "holds no key yet, so it does not run the exchange. To save the " +
+        "invitation's key in that store and run the exchange, run 'alcove " +
+        "exchange --invitation' with this invitation and your input file.",
+    );
+    expect(runExchangeMock).not.toHaveBeenCalled();
   });
 
   test("a replayed invitation is refused and writes nothing to the store", async () => {

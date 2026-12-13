@@ -23,7 +23,6 @@ import type {
   ExchangeSpec,
   FileDropConnectionConfig,
   InvitationToken,
-  KeyStoreConfig,
   LinkageTerms,
   Metadata,
   PreparedExchange,
@@ -59,7 +58,6 @@ import {
 } from "../acceptedTermsRecords";
 import { detectFileConflicts } from "../fileUtils";
 import type { KeyStore } from "../keyStore";
-import { vaultKeyStore } from "../vaultKeyStore";
 import {
   ACCEPT_IDENTITY_QUESTION,
   askIdentityAtPrompt,
@@ -79,12 +77,21 @@ import {
   refuseInvitationNotTakenInPlace,
   refuseTermsTheRunWouldNotTake,
   refuseUsedSecret,
+  retainModeSettingsTaken,
   takenKeyContents,
   takenSecretExpires,
   writeKeptConfigurationTake,
   type KeptConfigurationTake,
   type KeptKey,
+  type RetainModeSetting,
 } from "../keptConfigurationTake";
+import { persistOwnSettings } from "../config/settingsEdit";
+import type { ProtocolConnectionConfig } from "../protocol";
+import {
+  runExchangeFromConfiguration,
+  type ExchangeArgs,
+  type InputRows,
+} from "./exchange";
 import { saveKeyFile } from "../keyFile";
 import { decodeAndValidateInvitation } from "../invitationDecode";
 import { reviewInvitationOnly } from "../invitationReview";
@@ -96,6 +103,7 @@ import {
   type ConsentSurfaceSink,
 } from "../invitationDisplay";
 import {
+  applyConnectionCredentials,
   readConnectionCredentials,
   type ResolvedConnectionCredentials,
 } from "../util/atSignRefs";
@@ -542,8 +550,29 @@ type AcceptReady = {
        * the key its runs read is already stored; absent otherwise.
        */
       keptConfigurationTake?: KeptConfigurationTake;
+      /** The exchange run from the kept configuration once this acceptance
+       * has written into it; absent where it stops. */
+      keptRun?: KeptRun;
     }
 );
+
+/**
+ * The exchange an acceptance over a kept configuration runs once it has
+ * written the invitation into that configuration and its key: from the two,
+ * as `alcove exchange` runs it.
+ */
+interface KeptRun {
+  input: string;
+  /** `input`, read while the acceptance was checked. */
+  rows: InputRows;
+  output?: string;
+  /**
+   * The connection the online form's URL and flags build, its credentials
+   * read, which the run dials in place of the configuration's; absent on the
+   * offline form, which dials the configuration's own.
+   */
+  connection?: ProtocolConnectionConfig;
+}
 
 /**
  * Why an acceptance that could run the exchange stops after writing its
@@ -1055,23 +1084,24 @@ export async function validateAccept(params: {
   // configuration may share.
   if (keptConfig !== undefined)
     assertNoProvisionConflicts(keyFileConflicts, []);
-  const keptKey =
-    keptConfig !== undefined && !runsOnline
+  const keptStore =
+    keptConfig !== undefined
       ? await openKeptKey(keptConfig, options.keyFile)
       : undefined;
-  // A run from a kept configuration naming a key_store saves its key there,
-  // and the key file at --key-file is neither read nor written. Whether the
-  // acceptance stops for an unsent column is known only once its columns are;
-  // it is then refused, so no key file is written beside the store.
-  const keptKeyStoreConfig = runsOnline ? keptConfig?.keyStore : undefined;
-  if (
-    runsOnline &&
-    keptConfig !== undefined &&
-    keptKeyStoreConfig === undefined &&
-    detectFileConflicts([options.keyFile]).length > 0
-  )
-    throw keptKeyOnRunRefusal(options.keyFile);
-  if (keptKeyStoreConfig === undefined && keptKey === undefined)
+  const keptKey: KeptKey | undefined =
+    keptStore?.current !== undefined
+      ? { store: keptStore.store, current: keptStore.current }
+      : undefined;
+  // A run from a kept configuration naming a key_store that holds no key
+  // saves its key there, and the key file at --key-file is neither read nor
+  // written. Whether the acceptance stops for an unsent column is known only
+  // once its columns are; it is then refused, so no key file is written
+  // beside the store.
+  const keptKeyStore =
+    runsOnline && keptKey === undefined && keptConfig?.keyStore !== undefined
+      ? keptStore?.store
+      : undefined;
+  if (keptKeyStore === undefined && keptKey === undefined)
     assertNoProvisionConflicts(keyFileConflicts, ["key"]);
   if (keptConfig !== undefined && keptKey !== undefined) {
     await refuseUsedSecret(keptKey, token.sharedSecret, options.configFile);
@@ -1159,17 +1189,17 @@ export async function validateAccept(params: {
   const myTerms: LinkageTerms = accepted.linkageTerms;
   const takenInvitation =
     keptKey !== undefined ? { takenInvitation: token } : {};
-  const keptConfigurationTake =
+  const keptTake =
     keptConfig !== undefined && keptKey !== undefined
-      ? {
-          keptConfigurationTake: await keptConfigurationTakeFor({
-            kept: keptConfig,
-            keptKey,
-            token,
-            accepted,
-          }),
-        }
-      : {};
+      ? await keptConfigurationTakeFor({
+          kept: keptConfig,
+          keptKey,
+          token,
+          accepted,
+        })
+      : undefined;
+  const keptConfigurationTake =
+    keptTake !== undefined ? { keptConfigurationTake: keptTake } : {};
   if (
     keptConfig !== undefined &&
     ownDeduplicate !== undefined &&
@@ -1272,12 +1302,8 @@ export async function validateAccept(params: {
       dataSpec.metadata,
     );
     const stop = acceptStop(run, unsentRequestedColumns);
-    if (keptKeyStoreConfig !== undefined && stop !== undefined)
-      throw keptKeyStoreOnStopRefusal();
-    const keptKeyStore =
-      keptKeyStoreConfig !== undefined
-        ? await emptyKeptKeyStore(keptKeyStoreConfig)
-        : undefined;
+    if (keptKeyStore !== undefined && stop !== undefined)
+      throw keptKeyStoreOnStopRefusal(unsentRequestedColumns);
     // Fail closed on a count-only invitation this party's own columns would
     // transmit a column under: the algorithm has no payload in either
     // direction, so the marked columns are not dropped to bring the run into
@@ -1321,6 +1347,34 @@ export async function validateAccept(params: {
         ...keptConfigurationTake,
       };
     }
+    // A key already stored beside the kept configuration is taken in place,
+    // and the exchange then runs from the two as `alcove exchange` runs it,
+    // whose key save replaces a stored key rather than creating a new one.
+    if (keptTake !== undefined)
+      return {
+        mode: "offline",
+        token,
+        accepted,
+        connection,
+        seeded: false,
+        connectionFromUrl: true,
+        ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
+        dataSpec,
+        unsentRequestedColumns,
+        reuseExistingConfig,
+        ...keptAllowedRelays,
+        ...keptPinReplacement,
+        ...keptConfigurationTake,
+        keptRun: {
+          input,
+          rows,
+          ...(output !== undefined ? { output } : {}),
+          connection: applyConnectionCredentials(
+            connection,
+            credentials,
+          ) as ProtocolConnectionConfig,
+        },
+      };
 
     const prepared = await prepareForOnlineExchange(dataSpec, myIdentity, rows);
     // Bind the inviting party's own side of the cardinality to what this
@@ -1434,15 +1488,28 @@ export async function validateAccept(params: {
   // The other channels are not runnable here: their connection block is a
   // locator whose credentials the operator still supplies by hand.
   //
-  // A kept configuration is excluded because it, not this acceptance, governs
-  // the exchange: `alcove exchange` resolves that file's own connection block
-  // (its `@path` references, `server.key`, `secure`) and dials what it says,
-  // which may differ from the endpoint-built connection here.
+  // A kept configuration, not this acceptance, governs the exchange:
+  // `alcove exchange` resolves that file's own connection block (its `@path`
+  // references, `server.key`, `secure`) and dials what it says, which may
+  // differ from the endpoint-built connection here. So over a kept webrtc
+  // configuration the exchange runs from that file once this acceptance has
+  // written into it, where the key it writes is one that run reads: a key
+  // taken in place, or a key file beside a configuration naming no
+  // key_store.
   const endpointCanRunExchange =
     endpointRoleConnection.channel === "webrtc" &&
     !reuseExistingConfig &&
     rows !== undefined;
-  if (!run && !endpointCanRunExchange) log.info(NO_RUN_NO_EFFECT);
+  const keptRunsWebrtc =
+    reuseExistingConfig &&
+    endpointRoleConnection.channel === "webrtc" &&
+    keptConfig?.connection.channel === "webrtc" &&
+    rows !== undefined;
+  const keptCanRunExchange =
+    keptRunsWebrtc &&
+    (keptKey !== undefined || keptConfig?.keyStore === undefined);
+  if (!run && !endpointCanRunExchange && !keptCanRunExchange)
+    log.info(NO_RUN_NO_EFFECT);
   const runnableConnection =
     endpointCanRunExchange && stop === undefined
       ? withRunTimeouts(
@@ -1454,7 +1521,19 @@ export async function validateAccept(params: {
           options.serverProvision,
         )
       : undefined;
-  const runsExchange = runnableConnection !== undefined;
+  const keptRun: KeptRun | undefined =
+    keptCanRunExchange &&
+    stop === undefined &&
+    rows !== undefined &&
+    resolved.input !== undefined
+      ? {
+          input: resolved.input,
+          rows,
+          ...(resolved.output !== undefined ? { output: resolved.output } : {}),
+        }
+      : undefined;
+  const runsExchange =
+    runnableConnection !== undefined || keptRun !== undefined;
   if (!runsExchange)
     warnServerOverridesIgnoredOffline(
       { serverProvision: options.serverProvision },
@@ -1480,17 +1559,28 @@ export async function validateAccept(params: {
   if (options.retainFiles === true)
     log.info(
       offlineRetainFilesLine({
-        keptConfigurationReused: reuseExistingConfig,
+        keptConfigurationReused:
+          reuseExistingConfig && keptTake?.retainModeSettings === undefined,
         channel: connection.channel,
         invitationKeepsFiles: invitationRequiresRetainedFiles(token),
       }),
     );
-  // Name the kept configuration as the reason a webrtc acceptance stops short of
-  // the run its endpoint would otherwise support, so an operator who passed an
-  // input file expecting one reads why rather than a silent exit 0 with no
-  // result. (The other reason -- no input file at all -- is named where the
-  // configuration is written, since only then is there a path to point at.)
-  if (connection.channel === "webrtc" && reuseExistingConfig)
+  // Name the reason a webrtc acceptance over a kept configuration stops short
+  // of a run, so an operator who expected one reads why rather than a silent
+  // exit 0 with no result.
+  if (keptRunsWebrtc && !keptCanRunExchange)
+    log.info(
+      "this acceptance keeps the existing configuration, whose key store " +
+        "holds no key yet, so it does not run the exchange. To save the " +
+        "invitation's key in that store and run the exchange, run 'alcove " +
+        "exchange --invitation' with this invitation and your input file.",
+    );
+  else if (
+    connection.channel === "webrtc" &&
+    reuseExistingConfig &&
+    !keptRunsWebrtc &&
+    keptTake === undefined
+  )
     log.info(
       "this acceptance keeps the existing configuration, so it writes the key " +
         "file and stops: the exchange is governed by that configuration's own " +
@@ -1573,11 +1663,14 @@ export async function validateAccept(params: {
     ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
     dataSpec,
     unsentRequestedColumns,
-    ...(endpointCanRunExchange && stop !== undefined ? { stop } : {}),
+    ...((endpointCanRunExchange || keptCanRunExchange) && stop !== undefined
+      ? { stop }
+      : {}),
     reuseExistingConfig,
     ...keptAllowedRelays,
     ...keptPinReplacement,
     ...keptConfigurationTake,
+    ...(keptRun !== undefined ? { keptRun } : {}),
   };
 }
 
@@ -1603,6 +1696,10 @@ async function keptConfigurationTakeFor(params: {
     kept.connection,
     accepted.invitationRelay,
   );
+  const retainModeSettings = retainModeSettingsTaken(
+    kept.connection,
+    invitationRequiresRetainedFiles(token),
+  );
   return {
     kept: keptKey,
     next: await takenKeyContents({
@@ -1623,6 +1720,7 @@ async function keptConfigurationTakeFor(params: {
         setsPin: accepted.inviterSigningFingerprint,
       }),
     ...(relayChange !== undefined && { relayChange }),
+    ...(retainModeSettings.length > 0 && { retainModeSettings }),
   };
 }
 
@@ -1703,49 +1801,20 @@ const RECONCILE_RETRY_REMEDY =
   "with";
 
 /**
- * The refusal of an acceptance that runs the exchange over a kept
- * configuration whose key file is already at `keyPath`: the take in place
- * writes and stops, so it is the --no-run form, then `alcove exchange`.
+ * The refusal of an online acceptance over a kept configuration whose
+ * `key_store` holds no key, where the configuration does not send
+ * `unsentRequestedColumns`, which the invitation requests: the run that
+ * saves the key in the store cannot go ahead, and writing the key anywhere
+ * else would leave it beside the store. The names are the partner's, so
+ * each is delimited ({@link quoteTermsValueList}).
  */
-function keptKeyOnRunRefusal(keyPath: string): UsageError {
-  const message = messageWithOperatorText`a key file is already at ${operatorSuppliedText(
-    keyPath,
-  )} beside the configuration this acceptance keeps, and an acceptance that runs the exchange does not replace it. To take this invitation into them, run this command again with --no-run, then run 'alcove exchange'.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
-}
-
-/**
- * The refusal of an online acceptance over a kept configuration naming a
- * `key_store` that stops before running because a requested column is not
- * sent: it would write a key file beside the store, so the take into the
- * store is the --no-run form.
- */
-function keptKeyStoreOnStopRefusal(): UsageError {
+function keptKeyStoreOnStopRefusal(
+  unsentRequestedColumns: ReadonlyArray<string>,
+): UsageError {
+  const shown = quoteTermsValueList(unsentRequestedColumns);
   return new UsageError(
-    "this acceptance stops before running the exchange, because the " +
-      "configuration it keeps does not send a column the invitation requests, " +
-      "and that configuration keeps its key in a key store, which only an " +
-      "acceptance run with --no-run takes an invitation into. To take this " +
-      "invitation, run this command again with --no-run, declare the column, " +
-      "then run 'alcove exchange'.",
+    compatibilityMessage`the invitation requests columns from you ([${shown}]) that the configuration this acceptance keeps does not send, and your partner's run refuses an exchange without them. That configuration keeps its key in a key store holding no key yet, which this acceptance saves the key in only when it runs the exchange, so nothing was written. In its metadata block, set is_payload: true on each one you agreed to send, with a role other than ignored, adding an entry with role: payload for one it does not list, then run this command again.`,
   );
-}
-
-/**
- * The store a kept configuration's `key_store` names, opened, for an online
- * run to save the invitation's key in.
- *
- * @throws {UsageError} where it already holds a key: like a key file already
- *   at the path, it belongs to a partnership set up before.
- */
-async function emptyKeptKeyStore(config: KeyStoreConfig): Promise<KeyStore> {
-  const keyStore = vaultKeyStore(config);
-  await keyStore.open();
-  if (keyStore.startingContents() === undefined) return keyStore;
-  const message = messageWithOperatorText`${operatorSuppliedText(
-    keyStore.location,
-  )} already holds a key, and an acceptance that runs the exchange does not replace it. Run 'alcove exchange' to use the stored key, or, to take this invitation into it, run this command again with --no-run, then run 'alcove exchange'.`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
 /**
@@ -1797,11 +1866,22 @@ function readExistingAcceptConfig(
 }
 
 // The end of the log line an acceptance that keeps its configuration writes,
-// stating what became of `connection.invitation_relay`.
+// stating what became of `connection.invitation_relay`, and of the retain
+// mode where a take of a shared-folder or SFTP configuration set it.
 function keptConfigurationRelayNote(
   refresh: InvitationRelayRefresh,
   invitationNamesRelay: boolean,
+  retainModeSet = false,
 ): string {
+  if (refresh === "notWebrtc" && retainModeSet)
+    return (
+      "the linkage settings, and the connection settings but for its " +
+      "retain mode, are unchanged." +
+      (invitationNamesRelay
+        ? " Its connection is not webrtc, so it does not use the relay " +
+          "this invitation names."
+        : "")
+    );
   switch (refresh) {
     case "set":
       return (
@@ -1837,8 +1917,10 @@ function logKeptConfigurationTakeOutcome(params: {
   take: KeptConfigurationTake;
   configPath: string;
   relayNote: string;
+  /** The acceptance runs the exchange next, so no next step is named. */
+  runsNext: boolean;
 }): void {
-  const { log, take, configPath, relayNote } = params;
+  const { log, take, configPath, relayNote, runsNext } = params;
   const expiry =
     take.next.expires === undefined
       ? "which does not expire"
@@ -1858,6 +1940,17 @@ function logKeptConfigurationTakeOutcome(params: {
         ) +
         ", which this invitation names differently.",
     );
+  if (take.retainModeSettings !== undefined)
+    log.info(
+      "set " +
+        new Intl.ListFormat("en", { type: "conjunction" }).format(
+          take.retainModeSettings.map(
+            (setting) => `connection.options.${setting}`,
+          ),
+        ) +
+        " to true, since your partner keeps the exchange files.",
+    );
+  if (runsNext) return;
   log.info(
     take.next.expires === undefined
       ? "Run 'alcove exchange' to use the new secret."
@@ -2194,11 +2287,12 @@ export async function handler(argv: Arguments): Promise<void> {
       // acceptance that writes a configuration and stops dials nothing.
       const runsExchangeThrough =
         ready.mode === "endpointRun" ? ready.brokerAuthority : undefined;
+      const keptRun = ready.mode === "offline" ? ready.keptRun : undefined;
       const endpointDirectories =
         ready.mode !== "endpointRun" && ready.endpointDirectories !== undefined
           ? {
               directories: ready.endpointDirectories,
-              runsExchange: ready.mode === "online",
+              runsExchange: ready.mode === "online" || keptRun !== undefined,
               replacesUrlPath:
                 ready.mode === "online" || ready.connectionFromUrl,
             }
@@ -2235,6 +2329,7 @@ export async function handler(argv: Arguments): Promise<void> {
                     keptConfigurationTake.kept.store.location,
                   ),
                 ),
+                runsExchange: keptRun !== undefined,
               },
             }
           : {}),
@@ -2266,8 +2361,13 @@ export async function handler(argv: Arguments): Promise<void> {
                   "directories named above?"
                 : "Accept this invitation and run the exchange now?"
               : keptConfigurationTake !== undefined
-                ? "Accept this invitation and replace your stored shared secret?"
-                : "Accept this invitation and write configuration?",
+                ? keptRun !== undefined
+                  ? "Accept this invitation, replace your stored shared " +
+                    "secret, and run the exchange now?"
+                  : "Accept this invitation and replace your stored shared secret?"
+                : keptRun !== undefined
+                  ? "Accept this invitation and run the exchange now?"
+                  : "Accept this invitation and write configuration?",
         );
         if (answer === "closed")
           throw new UsageError(
@@ -2396,6 +2496,11 @@ export async function handler(argv: Arguments): Promise<void> {
         return;
       }
 
+      // Opened at the decision to run, as on the two running modes above.
+      const keptRunEventStream =
+        keptRun !== undefined
+          ? openEventStream(options.eventStream)
+          : undefined;
       const spec: ExchangeSpec = {
         connection: ready.connection,
         ...ready.dataSpec,
@@ -2420,7 +2525,10 @@ export async function handler(argv: Arguments): Promise<void> {
       // When reusing a pre-existing config, only the key file is written, after
       // the records below, leaving the rest of the user's config untouched.
       const reusedConfig = {
-        reuse: (keptConfigPath: string): void => {
+        reuse: (
+          keptConfigPath: string,
+          retainModeSettings: ReadonlyArray<RetainModeSetting> = [],
+        ): void => {
           // Each write below is its own, so a path one of them would refuse
           // is refused here, before the first leaves the file changed.
           assertRunConfigWritesUnanchored(
@@ -2431,6 +2539,11 @@ export async function handler(argv: Arguments): Promise<void> {
               ...(inviterSigningFingerprint !== undefined
                 ? [["signing", "partner_fingerprint"]]
                 : []),
+              ...retainModeSettings.map((setting) => [
+                "connection",
+                "options",
+                setting,
+              ]),
             ],
             "writing the configuration or the key file",
           );
@@ -2459,6 +2572,17 @@ export async function handler(argv: Arguments): Promise<void> {
               keptConfigPath,
               inviterSigningFingerprint,
             );
+          // Retain mode is bilateral, so an inviter keeping the exchange files
+          // has the configuration's runs keep them too, as a new
+          // configuration written from this invitation would.
+          if (retainModeSettings.length > 0)
+            persistOwnSettings(keptConfigPath, () =>
+              retainModeSettings.map((setting) => ({
+                keyPath: ["connection", "options", setting],
+                label: `connection.options.${setting}`,
+                value: true,
+              })),
+            );
         },
       };
       if (keptConfigurationTake !== undefined) {
@@ -2469,7 +2593,11 @@ export async function handler(argv: Arguments): Promise<void> {
             refuseLocalWriteFault(
               ACCEPT_PROVISIONING_COMMAND,
               { what: "the configuration" },
-              () => reusedConfig.reuse(options.configFile),
+              () =>
+                reusedConfig.reuse(
+                  options.configFile,
+                  keptConfigurationTake.retainModeSettings,
+                ),
             ),
           saveKey: async (store, next) => {
             if (store.kind === "file")
@@ -2501,7 +2629,9 @@ export async function handler(argv: Arguments): Promise<void> {
           relayNote: keptConfigurationRelayNote(
             relayRefresh,
             invitationRelay !== undefined,
+            keptConfigurationTake.retainModeSettings !== undefined,
           ),
+          runsNext: keptRun !== undefined,
         });
         const takePinNotice =
           inviterSigningFingerprint !== undefined
@@ -2521,6 +2651,16 @@ export async function handler(argv: Arguments): Promise<void> {
               keptConfiguration: true,
             }),
           );
+        if (keptRun !== undefined)
+          await runFromKeptConfiguration({
+            options,
+            run: keptRun,
+            csvDelimiter: ready.dataSpec.csvDelimiter,
+            keyLocation: keptConfigurationTake.kept.store.location,
+            log,
+            writePlainLine,
+            eventStream: keptRunEventStream,
+          });
         return;
       }
       const { configPath, keyPath } = provisionOfflineCommandFiles(
@@ -2618,8 +2758,82 @@ export async function handler(argv: Arguments): Promise<void> {
           operatorSuppliedText(keyPath),
         )}. Keep it private.`,
       );
+      if (keptRun !== undefined)
+        await runFromKeptConfiguration({
+          options,
+          run: keptRun,
+          csvDelimiter: ready.dataSpec.csvDelimiter,
+          keyLocation: keyPath,
+          log,
+          writePlainLine,
+          eventStream: keptRunEventStream,
+        });
     });
   } finally {
     closeLogging?.();
+  }
+}
+
+/**
+ * Run the exchange from the kept configuration this acceptance has just
+ * written into, as `alcove exchange` runs it: under the configuration's own
+ * label and connection options, with only the flags a running acceptance
+ * honors -- the online form's connection, or on the offline form
+ * `--peer-timeout`, `--inactivity-timeout` and `--server-provision`. A
+ * failure is reported with what the acceptance wrote and the command that
+ * runs the exchange from it, then propagates with its own exit code.
+ */
+async function runFromKeptConfiguration(params: {
+  options: CommonBootstrapOptions;
+  run: KeptRun;
+  csvDelimiter: string | undefined;
+  /** Where the key the run reads is stored, as the store names it. */
+  keyLocation: string;
+  log: ReturnType<typeof getLogger>;
+  writePlainLine: (line: string) => void;
+  eventStream: ReturnType<typeof openEventStream>;
+}): Promise<void> {
+  const { options, run, csvDelimiter, keyLocation, log } = params;
+  const args: ExchangeArgs = {
+    configFile: options.configFile,
+    keyFile: options.keyFile,
+    record: options.record,
+    eventStream: options.eventStream,
+    logLevel: options.logLevel,
+    verbosity: options.verbosity,
+    ...(options.logFile !== undefined && { logFile: options.logFile }),
+    ...(options.allowMemoryShortfall !== undefined && {
+      allowMemoryShortfall: options.allowMemoryShortfall,
+    }),
+    ...(run.connection === undefined && {
+      peerTimeout: options.peerTimeout,
+      inactivityTimeout: options.inactivityTimeout,
+      serverProvision: options.serverProvisionRead,
+    }),
+    input: run.input,
+    ...(run.output !== undefined && { output: run.output }),
+    ...(csvDelimiter !== undefined && { csvDelimiter }),
+    sweepExchangeFiles: false,
+    forceRetainSweep: false,
+  };
+  try {
+    await runExchangeFromConfiguration(args, {
+      log,
+      writePlainLine: params.writePlainLine,
+      eventStream: params.eventStream,
+      loggerName: "accept",
+      ...(run.connection !== undefined && { connection: run.connection }),
+      inputRows: run.rows,
+    });
+  } catch (err) {
+    log.error(
+      "this acceptance wrote the invitation into the configuration at " +
+        `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))} ` +
+        "and the key in " +
+        `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(keyLocation))} ` +
+        "before the exchange began. To run the exchange again, use 'alcove " +
+        "exchange' with your input file, not 'alcove accept'.",
+    );
+    throw err;
   }
 }

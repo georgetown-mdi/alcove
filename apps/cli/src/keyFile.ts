@@ -7,7 +7,6 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   MS_PER_DAY,
-  NEW_INVITATION_REMEDY,
   operatorSuppliedText,
   pruneRotationHistory,
   redactAndRenderOperatorSuppliedText,
@@ -445,9 +444,9 @@ const ALREADY_PROVISIONED_REMEDY: { readonly [K in KeyStoreKind]: string } = {
   file:
     "because one already exists: it is already provisioned. After the first " +
     "exchange the shared secret rotates, so the original invitation " +
-    "can no longer establish a valid key. To re-provision, remove the file. " +
-    `${NEW_INVITATION_REMEDY} Or drop --invitation to run with the ` +
-    "existing key.",
+    "can no longer establish a valid key. To take a new invitation into " +
+    "this key file, run 'alcove accept' with it, which replaces the secret " +
+    "in place. Or drop --invitation to run with the existing key.",
   vault:
     "because it already holds a key. After the first exchange the shared " +
     "secret rotates, so the original invitation can no longer establish a " +

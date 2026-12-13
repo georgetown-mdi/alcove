@@ -37,7 +37,11 @@ import {
   assertWakeCallFormable,
   wakeProvisionedServer,
 } from "../serverProvision";
-import { openEventStream, reportPersistenceLoss } from "../eventStream";
+import {
+  openEventStream,
+  reportPersistenceLoss,
+  type EventStreamEmitter,
+} from "../eventStream";
 import {
   relayRegistrarForRun,
   relayRegistrarLabel,
@@ -203,7 +207,7 @@ export function builder(cmd: Argv): Argv {
 // timeouts, record, log-level, verbosity, the file-sync flags) plus the
 // exchange-specific positionals and CLI-only sweep controls. record/logLevel/
 // verbosity come from CommonBootstrapOptions.
-interface ExchangeArgs extends CommonBootstrapOptions {
+export interface ExchangeArgs extends CommonBootstrapOptions {
   input: string;
   output?: string;
   // The field delimiter this run reads its input by and writes its result
@@ -420,9 +424,13 @@ export function tokenExpiringAdvisory(
   );
 }
 
+/** The input file's rows as {@link loadInputRows} reads them. */
+export type InputRows = Awaited<ReturnType<typeof loadInputRows>>;
+
 /**
  * `logFile` is the operator's `--log-file`, so the log keeps a copy of the
- * disclosure display printed on the prompt stream.
+ * disclosure display printed on the prompt stream. `inputRows` is `input`
+ * already read, which is then not read again.
  *
  * @internal exported for testing
  */
@@ -434,13 +442,17 @@ export async function prepareDataset(
   connection: ProtocolConnectionConfig,
   csvDelimiter?: string,
   allowMemoryShortfall = false,
+  inputRows?: InputRows,
 ): Promise<PreparedExchange> {
   const log = getLogger("exchange");
 
-  const { rawRows, columns, sanitizedColumnPositions } = await loadInputRows(
-    input,
-    { allowStdin: true, csvDelimiter, allowMemoryShortfall },
-  );
+  const { rawRows, columns, sanitizedColumnPositions } =
+    inputRows ??
+    (await loadInputRows(input, {
+      allowStdin: true,
+      csvDelimiter,
+      allowMemoryShortfall,
+    }));
 
   // Resolve the metadata this run transmits, carrying the positions this read
   // removed direction characters from: a header the removal emptied is refused
@@ -641,21 +653,7 @@ export async function handler(argv: Arguments): Promise<void> {
   // single-value flag or an unrecognized log-level -- on stderr and exits 64,
   // and lets any other (unexpected) failure propagate to the top-level handler.
   const parsed = parseOrExit(() => parseArgs(argv));
-  const {
-    input,
-    output,
-    csvDelimiter: csvDelimiterArg,
-    logLevel,
-    logFile,
-    verbosity,
-    sweepExchangeFiles,
-    forceRetainSweep,
-    eventStream,
-    allowMemoryShortfall,
-    invitation,
-    includeMatchingKey,
-    ...options
-  } = parsed;
+  const { logLevel, logFile, eventStream, invitation } = parsed;
 
   const {
     log,
@@ -671,7 +669,10 @@ export async function handler(argv: Arguments): Promise<void> {
       // configuration load among them -- ends the stream with its terminal
       // event (docs/spec/CLI_EVENTS.md, Terminal-event guarantees).
       const openedEventStream = openEventStream(eventStream);
-      assertRetainSweepGuard(sweepExchangeFiles, forceRetainSweep);
+      assertRetainSweepGuard(
+        parsed.sweepExchangeFiles,
+        parsed.forceRetainSweep,
+      );
       warnIfCommandLineHoldsLiteralCredential(
         commandLineLiteralCredentials(
           argv,
@@ -681,365 +682,417 @@ export async function handler(argv: Arguments): Promise<void> {
         ),
         log,
       );
-
-      // The party that composed the exchange in the web app has a config with
-      // no secret, so --invitation supplies it: the code is decoded here
-      // (fail-closed on checksum, schema, or expiry; an existing key file is
-      // refused) and the run uses the decoded key from memory. Its key file is
-      // written only once every local refusal below has passed. A
-      // configuration naming a key_store keeps the key there, and the key file
-      // at --key-file is not read.
-      const keyStore = await openExchangeKeyStore(options);
-      let invitedKeyFile: KeyFile | undefined;
-      if (invitation !== undefined) {
-        invitedKeyFile = await keyFileFromInvitation(invitation, keyStore);
-      }
-
-      const {
-        connection,
-        authentication: loadedAuthentication,
-        ...exchangeDataSpec
-      } = loadConfig(options, invitedKeyFile, keyStore);
-
-      // The registration signs with authentication.sharedSecret, the secret
-      // loaded before the run: the rotation rewrites the key file, not this object.
-      const relayRegistrar = relayRegistrarForRun(connection);
-      const authentication: AuthPersist =
-        relayRegistrar === undefined
-          ? loadedAuthentication
-          : { ...loadedAuthentication, relayRegistrationFollows: true };
-      const relayMaxAgeDays = authentication.tokenMaxAgeDays ?? null;
-      let relayRegistrationAttempted = false;
-      const registerRotatedKey = async (): Promise<boolean> => {
-        if (relayRegistrar === undefined || relayRegistrationAttempted)
-          return false;
-        relayRegistrationAttempted = true;
-        let result: RotatedRelayKeyResult;
-        try {
-          result = await registerRotatedRelayKey({
-            registrar: relayRegistrar,
-            preRotationSecret: authentication.sharedSecret,
-            keyStore,
-            maxAgeDays: relayMaxAgeDays,
-          });
-        } catch (err) {
-          result = {
-            kind: "failed",
-            error: new Error(
-              "the relay key derived from the rotated shared secret could not " +
-                `be registered at ${relayRegistrarLabel(relayRegistrar)}; the ` +
-                "next run retries the registration before it dials",
-              { cause: err },
-            ),
-          };
-        }
-        return logRotatedRelayKey(result, relayRegistrar, log);
-      };
-
-      // The field delimiter this run reads and writes by: --csv-delimiter for
-      // this one run, else the configuration's own csv_delimiter, else none --
-      // which reads and writes commas. Both values came through the same
-      // accepted-value rule, so neither can be a character the reader and the
-      // writer would disagree on.
-      const csvDelimiter = csvDelimiterForRun({
-        configured: exchangeDataSpec.csvDelimiter,
-        supplied: csvDelimiterArg,
-        configPath: options.configFile,
-        report: (message) => log.info(message),
-      });
-
-      // A certificate-mode run naming no signing identity is unrunnable from the
-      // parsed configuration alone, so it is refused here: ahead of the dataset
-      // preparation, and ahead of the first-use host-key step that opens a probe
-      // transport to the server and writes an accepted pin into alcove.yaml.
-      // Neither should happen on the way to telling an operator the run could
-      // never have finished.
-
-      // Beside it, the first contact whose configuration file cannot take the pin
-      // it would record: same inputs, same point, same exit code.
-      assertSigningIdentityNamed(exchangeDataSpec.signing);
-      assertPartnerFingerprintRecordable(
-        exchangeDataSpec.signing,
-        options.configFile,
-      );
-      // And a value this run may write into the configuration once it has
-      // made contact, where the file reaches it through a YAML anchor, alias,
-      // or merge key that the write would refuse.
-      assertRunConfigWritesUnanchored(
-        options.configFile,
-        exchangeRunConfigWrites({
-          connection,
-          signing: exchangeDataSpec.signing,
-          linkageTerms: exchangeDataSpec.linkageTerms,
-          acceptanceRecordWritten: false,
-        }),
-      );
-      // The configuration's include_matching_key was graded at its parse, so
-      // only a flag that turns the column on is graded here.
-      assertMatchingKeyAvailable(
-        includeMatchingKey === true,
-        exchangeDataSpec.linkageTerms,
-      );
-
-      // Token expiry advisory baseline: was the token expiring soon at load time?
-      // This recheck uses a fresh clock just after loadConfig's hard stop, so in the
-      // (sub-millisecond) gap a token can tip from "expiring-soon" to "expired". That
-      // is handled, not guaranteed away: the advisory below is keyed on
-      // "expiring-soon" and self-skips on "expired", and runProtocol's pre-handshake
-      // assertSharedSecretReadyForHandshake aborts an expired token with the re-invite
-      // message before any handshake. The threshold comes from the max-age policy;
-      // without a policy it is undefined and the status is "ok" (never
-      // "expiring-soon"). Re-evaluated after the exchange to decide whether to warn
-      // (see shouldWarnTokenExpiring).
-      const warnThresholdDays = warnThresholdDaysForPolicy(
-        authentication.tokenMaxAgeDays,
-      );
-      const expiryBefore = checkKeyFileExpiry(
-        {
-          sharedSecret: authentication.sharedSecret,
-          expires: authentication.expires,
-        },
-        Date.now(),
-        { warnThresholdDays },
-      );
-
-      announceRetainMode(connection, log);
-
-      // termsIdentity is the identity this run PUTS IN THE AGREED TERMS, which is
-      // what a partner verifies a signed receipt's certificate against. It comes
-      // from --identity, else the loaded configuration's linkage_terms.identity,
-      // and is absent when neither names this party: the terms then hold no
-      // identity at all rather than a label the operator never chose. A blank flag
-      // value is what a scripted `--identity "$ORG"` sends with ORG unset, so it
-      // is treated as absent and leaves the configuration's own label standing.
-      let termsIdentity: string | undefined;
-      const flagIdentity = optionalIdentity(options.identity);
-      if (flagIdentity !== undefined) {
-        termsIdentity = flagIdentity;
-        if (exchangeDataSpec.linkageTerms)
-          exchangeDataSpec.linkageTerms = {
-            ...exchangeDataSpec.linkageTerms,
-            identity: flagIdentity,
-          };
-      } else {
-        termsIdentity = exchangeDataSpec.linkageTerms?.identity;
-      }
-      assertNoConfigPlaceholder({
-        value: exchangeDataSpec,
-        path: [],
-        configFile: options.configFile,
-        remedyFor: (field) =>
-          field === "linkage_terms.identity"
-            ? "Replace it with your name, organization, and " +
-              "contact, or pass --identity, before running the exchange."
-            : undefined,
-      });
-
-      const prepared = await prepareDataset(
-        exchangeDataSpec,
-        termsIdentity,
-        input,
-        logFile,
-        connection,
-        csvDelimiter,
-        allowMemoryShortfall === true,
-      );
-      if (includeMatchingKey !== undefined)
-        prepared.includeMatchingKey = includeMatchingKey;
-
-      // Load the signing identity from the path the pre-flight above established
-      // the config names, before any credential, terms, or data are sent: a path
-      // holding no identity file fails here (exit 64) rather than after the
-      // handshake, and an identity bound to something other than this run's terms
-      // identity is refused while the run can still be stopped rather than after
-      // it has sent this party's data toward receipts the partner rejects. `null`
-      // when signing is not configured for certificate mode, which leaves the
-      // exchange unsigned.
-      const signing: SigningPersist | null = await resolveSigningPersist(
-        exchangeDataSpec.signing,
-        termsIdentity,
-        options.configFile,
-      );
-
-      // The config is already on disk and exchange does not re-write it, so a
-      // first-use host-key pin is written in place.
-      const hostKeyPersistence = {
-        mode: "write-now",
-        configPath: options.configFile,
-      } as const;
-
-      // Every refusal above and here is decided from local inputs alone, so all
-      // of them come before the wake call and the host-key probe, the run's
-      // first network contact: runProtocol's own local checks (the shared
-      // secret, the key-file path, the memory the round needs, the first
-      // round's size, and the webrtc rendezvous), which runProtocol runs again,
-      // then an unpinned SFTP host on a non-interactive run.
-      const {
-        signingWithoutRecordWarned,
-        undeclaredColumnsWarned,
-        memoryBudgetReported,
-      } = await preflightRun({
-        connection,
-        auth: authentication,
-        prepared,
-        output,
-        signing,
-        writeRecord: options.record,
-        verbosity,
-        loggerName: "exchange",
-        logFile,
+      await runExchangeFromConfiguration(parsed, {
+        log,
+        writePlainLine,
         eventStream: openedEventStream,
-        allowMemoryShortfall,
       });
-      assertHostKeyTrustCanBeEstablished(connection, hostKeyPersistence);
-
-      // The wake call's own refusal is checked here, not where it is made, so a
-      // run it refuses leaves no key file behind.
-      if (invitedKeyFile !== undefined) {
-        assertWakeCallFormable(connection);
-        await keyStore.saveInvited(invitedKeyFile);
-      }
-
-      // A rotation an earlier run made that the relay registrar did not confirm
-      // is retried here, after every local refusal and before the run's first
-      // contact with the partner: a relay that holds a key this run cannot mint
-      // under stops the run while the shared secret is still unchanged.
-      if (relayRegistrar !== undefined) {
-        const pendingSince = (await keyStore.load({ warnOnPermissive: false }))
-          ?.relayRegistrationPendingSince;
-        if (pendingSince !== undefined) {
-          log.info(
-            `the ${keyStoreWords(keyStore.kind).noun} records a relay key ` +
-              `registration not confirmed since ${pendingSince}; confirming ` +
-              `it with ${relayRegistrarLabel(relayRegistrar)} before dialing`,
-          );
-          const confirmed = await retryPendingRelayRegistration({
-            registrar: relayRegistrar,
-            keyStore,
-            sharedSecret: authentication.sharedSecret,
-            previousSharedSecret: authentication.previousSharedSecret,
-            maxAgeDays: relayMaxAgeDays,
-          });
-          log.info(relayRegistrationNotice(relayRegistrar, confirmed));
-        }
-      }
-
-      await wakeProvisionedServer(connection, log);
-
-      // Establish SSH host-key trust: on an unpinned sftp config this prompts and
-      // pins on first interactive use. It is a no-op for a pinned config or a
-      // non-sftp channel, and its non-interactive refusal was made above.
-      await establishHostKeyTrust(connection, {
-        verbosity,
-        loggerName: "exchange",
-        persistence: hostKeyPersistence,
-      });
-
-      const interactive = stdinAnswersPrompts(input);
-      let exchangeError: unknown;
-      try {
-        await runProtocol({
-          connection,
-          auth: authentication,
-          prepared,
-          output,
-          csvDelimiter,
-          verbosity,
-          loggerName: "exchange",
-          logFile,
-          writeRecord: options.record,
-          fileSyncRuntime: {
-            sweepExchangeFiles,
-            forceRetainSweep,
-            eventStream: openedEventStream,
-            ...(relayRegistrar !== undefined && {
-              onRemoteFollowUp: async () => {
-                if (await registerRotatedKey())
-                  reportPersistenceLoss(
-                    "the relay registrar did not register the relay key " +
-                      "derived from the rotated shared secret; the exchange " +
-                      "and its results succeeded and must not be re-run, and " +
-                      "the error logged beside this notice names the registrar " +
-                      "and the next step",
-                    openedEventStream,
-                  );
-              },
-            }),
-          },
-          signing,
-          recordPayloadReceiveFill: (columns) =>
-            persistFilledPayloadReceive(options.configFile, columns),
-          payloadReceiveFillNotice: (columns) =>
-            reportPayloadReceiveFill({
-              columns,
-              recordedIn: options.configFile,
-              unattendedWriter: interactive ? undefined : writePlainLine,
-              eventStream: openedEventStream,
-              log,
-            }),
-          onPayloadReceiveFill: payloadReceiveFillConfirmation({
-            configPath: options.configFile,
-            interactive,
-            log,
-          }),
-          onTermsChange: termsChangeHandler({
-            configPath: options.configFile,
-            keyStore,
-            interactive,
-            log,
-          }),
-          signingWithoutRecordWarned,
-          undeclaredColumnsWarned,
-          allowMemoryShortfall,
-          memoryBudgetReported,
-          writeOutcomeLine: outcomeLineWriter(log, writePlainLine),
-        });
-      } catch (err) {
-        // Capture rather than exit here so the expiry advisory below can run on the
-        // failure path too (the criterion is "expiring soon AND rotation did not
-        // refresh the token", which only a failed exchange leaves unsatisfied-by-
-        // refresh). The exit follows the advisory.
-        exchangeError = err;
-      }
-
-      // A run that failed after its key exchange rotated the shared secret still
-      // registers the rotated key while the pre-rotation key is in memory; its
-      // exit code stays the exchange's own.
-      if (exchangeError !== undefined) await registerRotatedKey();
-
-      // Emit the token-expiry advisory when the token was expiring soon at load and
-      // the exchange did not refresh it (a successful rotation stamps a fresh,
-      // farther-out expires, so the advisory would contradict runProtocol's "retry
-      // without re-inviting" guidance). The decision and message are built by
-      // tokenExpiringAdvisory, which re-reads the on-disk token.
-      let advisory: string | undefined;
-      try {
-        const storedAfter =
-          expiryBefore === "expiring-soon"
-            ? await keyStore.load({ warnOnPermissive: false })
-            : undefined;
-        advisory = tokenExpiringAdvisory(
-          expiryBefore,
-          keyStore.location,
-          Date.now(),
-          warnThresholdDays,
-          () => storedAfter,
-        );
-      } catch (err) {
-        // The advisory is best-effort. A re-read failure here (the file became
-        // unreadable or corrupt during the exchange; the load-time read had already
-        // validated it) is non-fatal -- record it at debug rather than let it mask
-        // the exchange's own outcome reported below.
-        log.debug(
-          `could not re-read the ${keyStoreWords(keyStore.kind).noun} for the token-expiry advisory:`,
-          sanitizeErrorForDisplay(err),
-        );
-      }
-      if (advisory !== undefined) log.warn(advisory);
-
-      if (exchangeError !== undefined) throw exchangeError;
     });
   } finally {
     closeLogging();
   }
+}
+
+/** What {@link runExchangeFromConfiguration} takes beyond the run's options. */
+export interface ConfiguredExchangeContext {
+  log: ReturnType<typeof getLogger>;
+  writePlainLine: (line: string) => void;
+  /** The machine-interface stream, opened by the caller. */
+  eventStream: EventStreamEmitter | undefined;
+  /** The name the run's own log lines go under; `exchange` where absent. */
+  loggerName?: string;
+  /**
+   * The connection this run dials in place of the configuration's, its
+   * credentials read: an online acceptance's URL and flags, which the run
+   * uses as the acceptance's own run does.
+   */
+  connection?: ProtocolConnectionConfig;
+  /** `args.input` already read, where the caller read it, so a `-` input is
+   * not read twice. */
+  inputRows?: InputRows;
+}
+
+/**
+ * Run the exchange the configuration and key `args` name, as `alcove
+ * exchange` does, throwing its failure for the caller's boundary to report.
+ */
+export async function runExchangeFromConfiguration(
+  args: ExchangeArgs,
+  context: ConfiguredExchangeContext,
+): Promise<void> {
+  const {
+    input,
+    output,
+    csvDelimiter: csvDelimiterArg,
+    logLevel: _logLevel,
+    logFile,
+    verbosity,
+    sweepExchangeFiles,
+    forceRetainSweep,
+    eventStream: _eventStream,
+    allowMemoryShortfall,
+    invitation,
+    includeMatchingKey,
+    ...options
+  } = args;
+  const { log, writePlainLine, eventStream: openedEventStream } = context;
+  const loggerName = context.loggerName ?? "exchange";
+  // The party that composed the exchange in the web app has a config with
+  // no secret, so --invitation supplies it: the code is decoded here
+  // (fail-closed on checksum, schema, or expiry; an existing key file is
+  // refused) and the run uses the decoded key from memory. Its key file is
+  // written only once every local refusal below has passed. A
+  // configuration naming a key_store keeps the key there, and the key file
+  // at --key-file is not read.
+  const keyStore = await openExchangeKeyStore(options);
+  let invitedKeyFile: KeyFile | undefined;
+  if (invitation !== undefined) {
+    invitedKeyFile = await keyFileFromInvitation(invitation, keyStore);
+  }
+
+  const {
+    connection: configuredConnection,
+    authentication: loadedAuthentication,
+    ...exchangeDataSpec
+  } = loadConfig(options, invitedKeyFile, keyStore);
+  const connection = context.connection ?? configuredConnection;
+
+  // The registration signs with authentication.sharedSecret, the secret
+  // loaded before the run: the rotation rewrites the key file, not this object.
+  const relayRegistrar = relayRegistrarForRun(connection);
+  const authentication: AuthPersist =
+    relayRegistrar === undefined
+      ? loadedAuthentication
+      : { ...loadedAuthentication, relayRegistrationFollows: true };
+  const relayMaxAgeDays = authentication.tokenMaxAgeDays ?? null;
+  let relayRegistrationAttempted = false;
+  const registerRotatedKey = async (): Promise<boolean> => {
+    if (relayRegistrar === undefined || relayRegistrationAttempted)
+      return false;
+    relayRegistrationAttempted = true;
+    let result: RotatedRelayKeyResult;
+    try {
+      result = await registerRotatedRelayKey({
+        registrar: relayRegistrar,
+        preRotationSecret: authentication.sharedSecret,
+        keyStore,
+        maxAgeDays: relayMaxAgeDays,
+      });
+    } catch (err) {
+      result = {
+        kind: "failed",
+        error: new Error(
+          "the relay key derived from the rotated shared secret could not " +
+            `be registered at ${relayRegistrarLabel(relayRegistrar)}; the ` +
+            "next run retries the registration before it dials",
+          { cause: err },
+        ),
+      };
+    }
+    return logRotatedRelayKey(result, relayRegistrar, log);
+  };
+
+  // The field delimiter this run reads and writes by: --csv-delimiter for
+  // this one run, else the configuration's own csv_delimiter, else none --
+  // which reads and writes commas. Both values came through the same
+  // accepted-value rule, so neither can be a character the reader and the
+  // writer would disagree on.
+  const csvDelimiter = csvDelimiterForRun({
+    configured: exchangeDataSpec.csvDelimiter,
+    supplied: csvDelimiterArg,
+    configPath: options.configFile,
+    report: (message) => log.info(message),
+  });
+
+  // A certificate-mode run naming no signing identity is unrunnable from the
+  // parsed configuration alone, so it is refused here: ahead of the dataset
+  // preparation, and ahead of the first-use host-key step that opens a probe
+  // transport to the server and writes an accepted pin into alcove.yaml.
+  // Neither should happen on the way to telling an operator the run could
+  // never have finished.
+
+  // Beside it, the first contact whose configuration file cannot take the pin
+  // it would record: same inputs, same point, same exit code.
+  assertSigningIdentityNamed(exchangeDataSpec.signing);
+  assertPartnerFingerprintRecordable(
+    exchangeDataSpec.signing,
+    options.configFile,
+  );
+  // And a value this run may write into the configuration once it has
+  // made contact, where the file reaches it through a YAML anchor, alias,
+  // or merge key that the write would refuse.
+  assertRunConfigWritesUnanchored(
+    options.configFile,
+    exchangeRunConfigWrites({
+      connection,
+      signing: exchangeDataSpec.signing,
+      linkageTerms: exchangeDataSpec.linkageTerms,
+      acceptanceRecordWritten: false,
+    }),
+  );
+  // The configuration's include_matching_key was graded at its parse, so
+  // only a flag that turns the column on is graded here.
+  assertMatchingKeyAvailable(
+    includeMatchingKey === true,
+    exchangeDataSpec.linkageTerms,
+  );
+
+  // Token expiry advisory baseline: was the token expiring soon at load time?
+  // This recheck uses a fresh clock just after loadConfig's hard stop, so in the
+  // (sub-millisecond) gap a token can tip from "expiring-soon" to "expired". That
+  // is handled, not guaranteed away: the advisory below is keyed on
+  // "expiring-soon" and self-skips on "expired", and runProtocol's pre-handshake
+  // assertSharedSecretReadyForHandshake aborts an expired token with the re-invite
+  // message before any handshake. The threshold comes from the max-age policy;
+  // without a policy it is undefined and the status is "ok" (never
+  // "expiring-soon"). Re-evaluated after the exchange to decide whether to warn
+  // (see shouldWarnTokenExpiring).
+  const warnThresholdDays = warnThresholdDaysForPolicy(
+    authentication.tokenMaxAgeDays,
+  );
+  const expiryBefore = checkKeyFileExpiry(
+    {
+      sharedSecret: authentication.sharedSecret,
+      expires: authentication.expires,
+    },
+    Date.now(),
+    { warnThresholdDays },
+  );
+
+  announceRetainMode(connection, log);
+
+  // termsIdentity is the identity this run PUTS IN THE AGREED TERMS, which is
+  // what a partner verifies a signed receipt's certificate against. It comes
+  // from --identity, else the loaded configuration's linkage_terms.identity,
+  // and is absent when neither names this party: the terms then hold no
+  // identity at all rather than a label the operator never chose. A blank flag
+  // value is what a scripted `--identity "$ORG"` sends with ORG unset, so it
+  // is treated as absent and leaves the configuration's own label standing.
+  let termsIdentity: string | undefined;
+  const flagIdentity = optionalIdentity(options.identity);
+  if (flagIdentity !== undefined) {
+    termsIdentity = flagIdentity;
+    if (exchangeDataSpec.linkageTerms)
+      exchangeDataSpec.linkageTerms = {
+        ...exchangeDataSpec.linkageTerms,
+        identity: flagIdentity,
+      };
+  } else {
+    termsIdentity = exchangeDataSpec.linkageTerms?.identity;
+  }
+  assertNoConfigPlaceholder({
+    value: exchangeDataSpec,
+    path: [],
+    configFile: options.configFile,
+    remedyFor: (field) =>
+      field === "linkage_terms.identity"
+        ? "Replace it with your name, organization, and " +
+          "contact, or pass --identity, before running the exchange."
+        : undefined,
+  });
+
+  const prepared = await prepareDataset(
+    exchangeDataSpec,
+    termsIdentity,
+    input,
+    logFile,
+    connection,
+    csvDelimiter,
+    allowMemoryShortfall === true,
+    context.inputRows,
+  );
+  if (includeMatchingKey !== undefined)
+    prepared.includeMatchingKey = includeMatchingKey;
+
+  // Load the signing identity from the path the pre-flight above established
+  // the config names, before any credential, terms, or data are sent: a path
+  // holding no identity file fails here (exit 64) rather than after the
+  // handshake, and an identity bound to something other than this run's terms
+  // identity is refused while the run can still be stopped rather than after
+  // it has sent this party's data toward receipts the partner rejects. `null`
+  // when signing is not configured for certificate mode, which leaves the
+  // exchange unsigned.
+  const signing: SigningPersist | null = await resolveSigningPersist(
+    exchangeDataSpec.signing,
+    termsIdentity,
+    options.configFile,
+  );
+
+  // The config is already on disk and exchange does not re-write it, so a
+  // first-use host-key pin is written in place.
+  const hostKeyPersistence = {
+    mode: "write-now",
+    configPath: options.configFile,
+  } as const;
+
+  // Every refusal above and here is decided from local inputs alone, so all
+  // of them come before the wake call and the host-key probe, the run's
+  // first network contact: runProtocol's own local checks (the shared
+  // secret, the key-file path, the memory the round needs, the first
+  // round's size, and the webrtc rendezvous), which runProtocol runs again,
+  // then an unpinned SFTP host on a non-interactive run.
+  const {
+    signingWithoutRecordWarned,
+    undeclaredColumnsWarned,
+    memoryBudgetReported,
+  } = await preflightRun({
+    connection,
+    auth: authentication,
+    prepared,
+    output,
+    signing,
+    writeRecord: options.record,
+    verbosity,
+    loggerName,
+    logFile,
+    eventStream: openedEventStream,
+    allowMemoryShortfall,
+  });
+  assertHostKeyTrustCanBeEstablished(connection, hostKeyPersistence);
+
+  // The wake call's own refusal is checked here, not where it is made, so a
+  // run it refuses leaves no key file behind.
+  if (invitedKeyFile !== undefined) {
+    assertWakeCallFormable(connection);
+    await keyStore.saveInvited(invitedKeyFile);
+  }
+
+  // A rotation an earlier run made that the relay registrar did not confirm
+  // is retried here, after every local refusal and before the run's first
+  // contact with the partner: a relay that holds a key this run cannot mint
+  // under stops the run while the shared secret is still unchanged.
+  if (relayRegistrar !== undefined) {
+    const pendingSince = (await keyStore.load({ warnOnPermissive: false }))
+      ?.relayRegistrationPendingSince;
+    if (pendingSince !== undefined) {
+      log.info(
+        `the ${keyStoreWords(keyStore.kind).noun} records a relay key ` +
+          `registration not confirmed since ${pendingSince}; confirming ` +
+          `it with ${relayRegistrarLabel(relayRegistrar)} before dialing`,
+      );
+      const confirmed = await retryPendingRelayRegistration({
+        registrar: relayRegistrar,
+        keyStore,
+        sharedSecret: authentication.sharedSecret,
+        previousSharedSecret: authentication.previousSharedSecret,
+        maxAgeDays: relayMaxAgeDays,
+      });
+      log.info(relayRegistrationNotice(relayRegistrar, confirmed));
+    }
+  }
+
+  await wakeProvisionedServer(connection, log);
+
+  // Establish SSH host-key trust: on an unpinned sftp config this prompts and
+  // pins on first interactive use. It is a no-op for a pinned config or a
+  // non-sftp channel, and its non-interactive refusal was made above.
+  await establishHostKeyTrust(connection, {
+    verbosity,
+    loggerName,
+    persistence: hostKeyPersistence,
+  });
+
+  const interactive = stdinAnswersPrompts(input);
+  let exchangeError: unknown;
+  try {
+    await runProtocol({
+      connection,
+      auth: authentication,
+      prepared,
+      output,
+      csvDelimiter,
+      verbosity,
+      loggerName,
+      logFile,
+      writeRecord: options.record,
+      fileSyncRuntime: {
+        sweepExchangeFiles,
+        forceRetainSweep,
+        eventStream: openedEventStream,
+        ...(relayRegistrar !== undefined && {
+          onRemoteFollowUp: async () => {
+            if (await registerRotatedKey())
+              reportPersistenceLoss(
+                "the relay registrar did not register the relay key " +
+                  "derived from the rotated shared secret; the exchange " +
+                  "and its results succeeded and must not be re-run, and " +
+                  "the error logged beside this notice names the registrar " +
+                  "and the next step",
+                openedEventStream,
+              );
+          },
+        }),
+      },
+      signing,
+      recordPayloadReceiveFill: (columns) =>
+        persistFilledPayloadReceive(options.configFile, columns),
+      payloadReceiveFillNotice: (columns) =>
+        reportPayloadReceiveFill({
+          columns,
+          recordedIn: options.configFile,
+          unattendedWriter: interactive ? undefined : writePlainLine,
+          eventStream: openedEventStream,
+          log,
+        }),
+      onPayloadReceiveFill: payloadReceiveFillConfirmation({
+        configPath: options.configFile,
+        interactive,
+        log,
+      }),
+      onTermsChange: termsChangeHandler({
+        configPath: options.configFile,
+        keyStore,
+        interactive,
+        log,
+      }),
+      signingWithoutRecordWarned,
+      undeclaredColumnsWarned,
+      allowMemoryShortfall,
+      memoryBudgetReported,
+      writeOutcomeLine: outcomeLineWriter(log, writePlainLine),
+    });
+  } catch (err) {
+    // Capture rather than exit here so the expiry advisory below can run on the
+    // failure path too (the criterion is "expiring soon AND rotation did not
+    // refresh the token", which only a failed exchange leaves unsatisfied-by-
+    // refresh). The exit follows the advisory.
+    exchangeError = err;
+  }
+
+  // A run that failed after its key exchange rotated the shared secret still
+  // registers the rotated key while the pre-rotation key is in memory; its
+  // exit code stays the exchange's own.
+  if (exchangeError !== undefined) await registerRotatedKey();
+
+  // Emit the token-expiry advisory when the token was expiring soon at load and
+  // the exchange did not refresh it (a successful rotation stamps a fresh,
+  // farther-out expires, so the advisory would contradict runProtocol's "retry
+  // without re-inviting" guidance). The decision and message are built by
+  // tokenExpiringAdvisory, which re-reads the on-disk token.
+  let advisory: string | undefined;
+  try {
+    const storedAfter =
+      expiryBefore === "expiring-soon"
+        ? await keyStore.load({ warnOnPermissive: false })
+        : undefined;
+    advisory = tokenExpiringAdvisory(
+      expiryBefore,
+      keyStore.location,
+      Date.now(),
+      warnThresholdDays,
+      () => storedAfter,
+    );
+  } catch (err) {
+    // The advisory is best-effort. A re-read failure here (the file became
+    // unreadable or corrupt during the exchange; the load-time read had already
+    // validated it) is non-fatal -- record it at debug rather than let it mask
+    // the exchange's own outcome reported below.
+    log.debug(
+      `could not re-read the ${keyStoreWords(keyStore.kind).noun} for the token-expiry advisory:`,
+      sanitizeErrorForDisplay(err),
+    );
+  }
+  if (advisory !== undefined) log.warn(advisory);
+
+  if (exchangeError !== undefined) throw exchangeError;
 }

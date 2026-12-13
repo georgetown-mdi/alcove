@@ -224,6 +224,19 @@ test("keyFileFromInvitation errors when a key file already exists and leaves it 
   expect(fs.readFileSync(keyPath, "utf8")).toBe(existing);
 });
 
+test("keyFileFromInvitation's refusal of an existing key file names alcove accept as the way to take a new invitation", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }) + "\n");
+  const encoded = await encodeInvitation(inviteToken());
+  await expect(
+    keyFileFromInvitation(encoded, fileKeyStore(keyPath)),
+  ).rejects.toThrow(
+    "To take a new invitation into this key file, run 'alcove accept' with " +
+      "it, which replaces the secret in place. Or drop --invitation to run " +
+      "with the existing key.",
+  );
+});
+
 test("saveInvitedKeyFile refuses a key file written after the decode, leaving it untouched", async () => {
   // The decode's pre-check passed; a second process provisions before the
   // write. The exclusive create refuses with the pre-check's own message.

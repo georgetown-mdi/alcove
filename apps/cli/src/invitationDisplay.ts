@@ -1180,6 +1180,9 @@ export interface KeptConfigurationTakeOnSurface {
   take: KeptConfigurationTake;
   configPath: Displayable;
   keyLocation: Displayable;
+  /** The acceptance runs the exchange from the two once the take is
+   * written. */
+  runsExchange?: boolean;
 }
 
 /** The label of each setting a kept configuration keeps where the invitation
@@ -1196,18 +1199,26 @@ export const KEPT_SETTING_LABEL: Readonly<
 /**
  * What taking the invitation into a kept configuration writes, last before
  * the question so it is on screen there: the secret it replaces and the
- * expiry it is held to, each record of the configuration it writes, and
- * each setting the invitation names differently, which the configuration
- * keeps. Every value but the configuration's own paths is escaped here.
+ * expiry it is held to, each record and retain-mode setting of the
+ * configuration it writes, and each setting the invitation names
+ * differently, which the configuration keeps. Where the acceptance then runs
+ * the exchange, its first line says so. Every value but the configuration's
+ * own paths is escaped here.
  */
 function logKeptConfigurationTake(
   emit: ConsentSurfaceSink,
-  { take, configPath, keyLocation }: KeptConfigurationTakeOnSurface,
+  {
+    take,
+    configPath,
+    keyLocation,
+    runsExchange = false,
+  }: KeptConfigurationTakeOnSurface,
   promptFollows: boolean,
 ): void {
   emit(
     (promptFollows ? "Accepting" : "This acceptance") +
-      ` takes this invitation into the configuration at ${configPath}:`,
+      ` takes this invitation into the configuration at ${configPath}` +
+      (runsExchange ? ", then runs the exchange from it at once:" : ":"),
   );
   emit(
     `  shared secret: the one stored in ${keyLocation} is replaced by the ` +
@@ -1237,6 +1248,11 @@ function logKeptConfigurationTake(
       "  connection.invitation_relay: removed, since this invitation names no " +
         "relay",
     );
+  for (const setting of take.retainModeSettings ?? [])
+    emit(
+      `  connection.options.${setting}: set to true, since your partner ` +
+        "keeps the exchange files and both sides must run the same retain mode",
+    );
   for (const { setting, invitation, kept } of take.keptSettings)
     emit(
       `  the invitation names a different ${KEPT_SETTING_LABEL[setting]}, ` +
@@ -1246,7 +1262,8 @@ function logKeptConfigurationTake(
   emit(
     "  Nothing else in the configuration changes." +
       (promptFollows
-        ? " Decline to leave the configuration and its key as they are."
+        ? " Decline to leave the configuration and its key as they are" +
+          (runsExchange ? " and connect to nothing." : ".")
         : ""),
   );
 }

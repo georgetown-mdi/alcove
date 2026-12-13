@@ -4,12 +4,13 @@
  * --key-file, or the secret its `key_store` block names (docs/CLI.md, "Taking
  * a new invitation into a kept configuration"). The rules are the web app's
  * take of a partner's re-invite (docs/spec/MANAGED_EXCHANGE_RECORD.md, "The
- * partner's take"): a secret the key holds or retired is refused, as is an
- * inviter that keeps the exchange files, another channel, and terms the
- * configuration's runs would not take; a server, folder or relay the
- * invitation names differently is reported and the configuration keeps its
- * own; the secret is bounded by the invitation's expiry and the
- * configuration's `token_max_age_days`.
+ * partner's take"): a secret the key holds or retired is refused, as are
+ * another channel and terms the configuration's runs would not take; a
+ * server, folder or relay the invitation names differently is reported and
+ * the configuration keeps its own; an inviter that keeps the exchange files
+ * turns the configuration's retain mode on, as a fresh acceptance writes it;
+ * the secret is bounded by the invitation's expiry and the configuration's
+ * `token_max_age_days`.
  */
 
 import fs from "node:fs";
@@ -47,21 +48,20 @@ export interface KeptKey {
 }
 
 /**
- * The key the configuration `kept` runs read, where one is stored: the
- * secret its `key_store` names, opened, or else the key file at `keyPath`.
- * `undefined` where neither holds a key.
+ * The store the configuration `kept` runs read their key from, opened: the
+ * secret its `key_store` names, or else the key file at `keyPath`; and the
+ * key it holds, `undefined` where it holds none.
  *
  * @throws {UsageError} where the key file is there but cannot be read.
  */
 export async function openKeptKey(
   kept: ExchangeSpec,
   keyPath: string,
-): Promise<KeptKey | undefined> {
+): Promise<{ store: KeyStore; current: KeyFile | undefined }> {
   if (kept.keyStore !== undefined) {
     const store = vaultKeyStore(kept.keyStore);
     await store.open();
-    const current = store.startingContents();
-    return current === undefined ? undefined : { store, current };
+    return { store, current: store.startingContents() };
   }
   let current: KeyFile | undefined;
   try {
@@ -76,9 +76,7 @@ export async function openKeptKey(
       message,
     );
   }
-  return current === undefined
-    ? undefined
-    : { store: fileKeyStore(keyPath), current };
+  return { store: fileKeyStore(keyPath), current };
 }
 
 /** The step every refusal to take an invitation in place ends with. */
@@ -125,12 +123,10 @@ export async function refuseUsedSecret(
 }
 
 /**
- * Refuse an invitation the kept configuration does not take in place: one
- * whose inviter keeps the exchange files, whose retain mode a kept
- * configuration's connection is not changed to, and one naming a connection
- * on a channel other than the configuration's.
+ * Refuse an invitation naming a connection on a channel other than the kept
+ * configuration's, which a take does not change.
  *
- * @throws {UsageError} for either.
+ * @throws {UsageError} for one.
  */
 export function refuseInvitationNotTakenInPlace(
   token: InvitationToken,
@@ -139,10 +135,6 @@ export function refuseInvitationNotTakenInPlace(
   store: KeyStore,
 ): void {
   const pair = keptPair(configPath, store);
-  if (token.inviterRetainsFiles === true) {
-    const message = messageWithOperatorText`this invitation says your partner keeps the exchange files, so it is not taken into ${pair}, whose connection settings an acceptance does not change. ${NEW_EXCHANGE_STEPS}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
   const endpoint = token.connectionEndpoint;
   if (endpoint !== undefined && endpoint.channel !== kept.connection.channel) {
     const message = messageWithOperatorText`this invitation names a ${endpoint.channel} connection and the configuration runs over ${kept.connection.channel}, so it is not taken into ${pair}. ${NEW_EXCHANGE_STEPS}`;
@@ -336,6 +328,33 @@ export async function takenKeyContents(params: {
   };
 }
 
+/** A `connection.options` setting of retain mode, as the file spells it. */
+export type RetainModeSetting =
+  "retain_files" | "lockless_rendezvous" | "timestamp_in_filename";
+
+const RETAIN_MODE_SETTINGS = [
+  ["retain_files", "retainFiles"],
+  ["lockless_rendezvous", "locklessRendezvous"],
+  ["timestamp_in_filename", "timestampInFilename"],
+] as const;
+
+/**
+ * The retain-mode settings a take writes `true` into `kept`, a shared-folder
+ * or SFTP connection, where `inviterKeepsFiles`: each one the connection does
+ * not already set `true`, which is what a fresh acceptance of the same
+ * invitation writes (`withInvitationRetainMode`). None otherwise: a take
+ * never turns retain mode off.
+ */
+export function retainModeSettingsTaken(
+  kept: ConnectionConfig,
+  inviterKeepsFiles: boolean,
+): RetainModeSetting[] {
+  if (!inviterKeepsFiles || kept.channel === "webrtc") return [];
+  return RETAIN_MODE_SETTINGS.filter(
+    ([, key]) => kept.options?.[key] !== true,
+  ).map(([setting]) => setting);
+}
+
 /** What becomes of `connection.invitation_relay` on a take, where it
  * changes. */
 export type InvitationRelayChange = "set" | "removed";
@@ -368,6 +387,10 @@ export interface KeptConfigurationTake {
    * none. */
   setsPin?: string;
   relayChange?: InvitationRelayChange;
+  /** The `connection.options` retain-mode settings written `true`, where the
+   * inviter keeps the exchange files and the configuration does not set
+   * them. */
+  retainModeSettings?: ReadonlyArray<RetainModeSetting>;
 }
 
 /**
