@@ -16,7 +16,8 @@
     "test": "contents: read"
   },
   "codeql.yaml": {
-    "analyze": "contents: read, security-events: write"
+    "analyze": "contents: read, security-events: write",
+    "analyze-cpp": "contents: read, security-events: write"
   },
   "dependency_audit.yaml": {
     "audit": "contents: read"
