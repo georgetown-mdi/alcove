@@ -79,5 +79,10 @@
   "dependencies": {
     "google-protobuf": "^4.0.3",
     "node-gyp-build": "^4.8.4"
+  },
+  "allowScripts": {
+    "protoc-gen-js@4.0.3": true,
+    "unrs-resolver": false,
+    "fsevents@2.3.3": false
   }
 }

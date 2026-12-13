@@ -95,11 +95,11 @@ section each row links.
 These resolve at build or run time, so they have no pin to route:
 
 - `node-version: "26"` in the workflows and the setup composite, and `.nvmrc`.
-- In `psi_engine.yaml`, `node-version: "22"`, the major the fork's release
-  workflow builds the tarball with, and the `clang-format-20` the runner image
-  installs, the newest release there that leaves the engine's sources
-  unchanged. The development container installs the same major from
-  `apt.llvm.org` (the table above).
+- In `psi_engine_rebuild.yaml`, `node-version: "22"`, the major the fork's
+  release workflow builds the tarball with. In `psi_engine.yaml`, the
+  `clang-format-20` the runner image installs, the newest release there that
+  leaves the engine's sources unchanged. The development container installs the
+  same major from `apt.llvm.org` (the table above).
 - The `macos-latest` and `windows-latest` runners.
 - The default image's `apk add samba-client`, against the Alpine mirror
   ([CONTAINER_IMAGES.md](CONTAINER_IMAGES.md#the-docker-images-dependency-freeze)).
