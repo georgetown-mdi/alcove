@@ -1206,7 +1206,7 @@ function guidanceLine(
           "This browser cannot verify ML-DSA-87, so the ML-DSA-87 signatures " +
           "were not checked. To check them, verify the receipt where " +
           "ML-DSA-87 is verified: in Chromium, or with alcove verify-receipt " +
-          "under Node's default crypto provider.",
+          "from the standard Alcove image, not the -fips one.",
         unmatched: false,
       };
   }

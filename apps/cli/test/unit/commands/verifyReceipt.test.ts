@@ -910,7 +910,7 @@ describe("formatSignedRecordReport", () => {
     expect(out).toContain("the ML-DSA-87 signature was not checked");
     expect(out).toContain(
       "verify the receipt where ML-DSA-87 is verified: with alcove " +
-        "verify-receipt under Node's default crypto provider",
+        "verify-receipt from the standard Alcove image, not the -fips one",
     );
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });

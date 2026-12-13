@@ -771,8 +771,8 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
       return (
         "  this run cannot verify ML-DSA-87, so the ML-DSA-87 signatures were " +
         "not checked. To check them, verify the receipt where ML-DSA-87 is " +
-        "verified: with alcove verify-receipt under Node's default crypto " +
-        "provider, or in the web app in Chromium."
+        "verified: with alcove verify-receipt from the standard Alcove " +
+        "image, not the -fips one, or in the web app in Chromium."
       );
   }
 }

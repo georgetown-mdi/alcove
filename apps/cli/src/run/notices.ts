@@ -252,5 +252,5 @@ export const PARTNER_ML_DSA_87_NOT_CHECKED_WARNING =
   "verify ML-DSA-87 signatures, so only your partner's ECDSA signatures were " +
   "checked. The signed receipt was written as your partner sent it. To check " +
   "its ML-DSA-87 signatures, verify it where ML-DSA-87 is verified: with " +
-  "'alcove verify-receipt' under Node's default crypto provider, or in the " +
-  "web app in Chromium.";
+  "'alcove verify-receipt' from the standard Alcove image, not the -fips " +
+  "one, or in the web app in Chromium.";

@@ -222,15 +222,14 @@ const KEPT_ABORT_REASONS: ReadonlyArray<AbortReasonAfterTerms> = [
  * What a party states when its partner stopped because it could not read
  * this party's signing certificate. A run on this build checks its own
  * certificate against the parse a partner on this build applies before
- * sending it, so the partner reads certificates of another version: a version
- * 2 certificate is refused by a version of Alcove that reads only version 1.
+ * sending it, so such a refusal comes from a partner on another version of
+ * Alcove, for example one that reads only version 1 certificates and refuses a
+ * version 2 one.
  */
 export const PARTNER_CANNOT_READ_CERTIFICATE_MESSAGE =
   "Your partner stopped the exchange because their version of Alcove " +
-  "cannot read your signing certificate. A version 2 signing certificate " +
-  "(alcove-signing-cert/v2, with or without an ML-DSA-87 key) is read only " +
-  "by a version of Alcove that reads version 2 certificates. Ask your " +
-  "partner to run the same Alcove version as you, then run again.";
+  "cannot read your signing certificate. Ask your partner to run the same " +
+  "Alcove version as you, then run again.";
 
 /**
  * The abort frame `sendAbort` sends past the terms exchange: the decision and
