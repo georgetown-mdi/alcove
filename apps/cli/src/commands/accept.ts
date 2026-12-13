@@ -87,6 +87,7 @@ import {
 } from "../keptConfigurationTake";
 import { persistOwnSettings } from "../config/settingsEdit";
 import type { ProtocolConnectionConfig } from "../protocol";
+import { startModeProvisionAsRead } from "../serverProvision";
 import {
   runExchangeFromConfiguration,
   type ExchangeArgs,
@@ -699,6 +700,22 @@ function withRunTimeouts(
       inactivityTimeout: timeouts.inactivityTimeout,
     },
   }) as WebRTCConnectionConfig;
+}
+
+/**
+ * `connection` with the start-mode `server.provision` block it states
+ * replaced by `read`, the same block from `--server-provision` with its auth
+ * `@path` references read at argument parsing, for a run that sends the wake
+ * call from `connection` itself. Unchanged where it states no such block.
+ */
+function withStartModeProvisionRead(
+  connection: ProtocolConnectionConfig,
+  read: ServerProvision | undefined,
+): ProtocolConnectionConfig {
+  const provision = startModeProvisionAsRead(connection, read);
+  if (provision === undefined || connection.channel === "filedrop")
+    return connection;
+  return { ...connection, server: { ...connection.server, provision } };
 }
 
 /** The sign-in flags an offline acceptance places on an sftp server, each
@@ -1347,9 +1364,12 @@ export async function validateAccept(params: {
         ...keptConfigurationTake,
       };
     }
+    const prepared = await prepareForOnlineExchange(dataSpec, myIdentity, rows);
     // A key already stored beside the kept configuration is taken in place,
     // and the exchange then runs from the two as `alcove exchange` runs it,
     // whose key save replaces a stored key rather than creating a new one.
+    // That run prepares again from the configuration it loads; the
+    // preparation above only refuses an input before the consent prompt.
     if (keptTake !== undefined)
       return {
         mode: "offline",
@@ -1369,14 +1389,16 @@ export async function validateAccept(params: {
           input,
           rows,
           ...(output !== undefined ? { output } : {}),
-          connection: applyConnectionCredentials(
-            connection,
-            credentials,
-          ) as ProtocolConnectionConfig,
+          connection: withStartModeProvisionRead(
+            applyConnectionCredentials(
+              connection,
+              credentials,
+            ) as ProtocolConnectionConfig,
+            options.serverProvisionRead,
+          ),
         },
       };
 
-    const prepared = await prepareForOnlineExchange(dataSpec, myIdentity, rows);
     // Bind the inviting party's own side of the cardinality to what this
     // acceptance consented to: the invitation declared it, the consent surface
     // stated it, and nothing in the agreed terms compares the two sides -- so a
@@ -1600,13 +1622,19 @@ export async function validateAccept(params: {
     metadata: dataSpec.metadata,
     columnNames: rows?.columns,
     terms: myTerms,
-    // What the acceptance does after the warning is what the mode selects, and a
-    // run reaches prepareForOnlineExchange below -- the same prepareForExchange
-    // that enforces the refusal -- so it stops before the terms are displayed,
+    // What the acceptance does after the warning is what the mode selects, and
+    // every run, from the endpoint or the kept configuration, reaches
+    // prepareForOnlineExchange below -- the same prepareForExchange that
+    // enforces the refusal -- so it stops before the terms are displayed,
     // exactly as the URL-driven mode does.
     mode: runsExchange ? "online" : "offline",
     log,
   });
+  // The run from the kept configuration prepares again from the
+  // configuration it loads; this preparation only refuses an input before
+  // the consent prompt.
+  if (keptRun !== undefined)
+    prepareForOnlineExchange(dataSpec, myIdentity, keptRun.rows);
 
   if (
     runnableConnection !== undefined &&
@@ -1813,7 +1841,7 @@ function keptKeyStoreOnStopRefusal(
 ): UsageError {
   const shown = quoteTermsValueList(unsentRequestedColumns);
   return new UsageError(
-    compatibilityMessage`the invitation requests columns from you ([${shown}]) that the configuration this acceptance keeps does not send, and your partner's run refuses an exchange without them. That configuration keeps its key in a key store holding no key yet, which this acceptance saves the key in only when it runs the exchange, so nothing was written. In its metadata block, set is_payload: true on each one you agreed to send, with a role other than ignored, adding an entry with role: payload for one it does not list, then run this command again.`,
+    compatibilityMessage`the invitation requests columns from you ([${shown}]) that the configuration this acceptance keeps does not send, and your partner's run refuses an exchange without them, so nothing was written. In its metadata block, set is_payload: true on each one you agreed to send, with a role other than ignored, adding an entry with role: payload for one it does not list, then run this command again. If you did not agree to send them, ask your partner for an invitation that does not request them.`,
   );
 }
 
@@ -1948,7 +1976,7 @@ function logKeptConfigurationTakeOutcome(params: {
             (setting) => `connection.options.${setting}`,
           ),
         ) +
-        " to true, since your partner keeps the exchange files.",
+        " to true, as this invitation requires.",
     );
   if (runsNext) return;
   log.info(
@@ -2824,6 +2852,7 @@ async function runFromKeptConfiguration(params: {
       loggerName: "accept",
       ...(run.connection !== undefined && { connection: run.connection }),
       inputRows: run.rows,
+      csvDelimiterOverrideReported: true,
     });
   } catch (err) {
     log.error(

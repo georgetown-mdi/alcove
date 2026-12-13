@@ -10,6 +10,7 @@ import {
   encodeInvitation,
   KeyFileSchema,
   serializeKeyFile,
+  UsageError,
 } from "@alcove/core";
 import { ESC, RLO } from "@alcove/core/testing";
 import type {
@@ -39,7 +40,11 @@ vi.mock("../../../src/onlineBootstrap", async () => {
   const actual = await vi.importActual<
     typeof import("../../../src/onlineBootstrap")
   >("../../../src/onlineBootstrap");
-  return { ...actual, runOnlineBootstrap: vi.fn() };
+  return {
+    ...actual,
+    runOnlineBootstrap: vi.fn(),
+    prepareForOnlineExchange: vi.fn(actual.prepareForOnlineExchange),
+  };
 });
 
 vi.mock("../../../src/commands/exchange", async () => {
@@ -47,6 +52,18 @@ vi.mock("../../../src/commands/exchange", async () => {
     typeof import("../../../src/commands/exchange")
   >("../../../src/commands/exchange");
   return { ...actual, runExchangeFromConfiguration: vi.fn() };
+});
+
+// The wake call a run sends before its first connection, spied on so a case
+// can read the block it is sent from and stop the run there.
+vi.mock("../../../src/serverProvision", async () => {
+  const actual = await vi.importActual<
+    typeof import("../../../src/serverProvision")
+  >("../../../src/serverProvision");
+  return {
+    ...actual,
+    wakeProvisionedServer: vi.fn(actual.wakeProvisionedServer),
+  };
 });
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
@@ -64,13 +81,36 @@ import {
 import { captureStdio } from "../../loggingTestSupport";
 import {
   generateSharedSecret,
+  prepareForOnlineExchange,
   runOnlineBootstrap,
 } from "../../../src/onlineBootstrap";
+import { wakeProvisionedServer } from "../../../src/serverProvision";
 
 const promptConfirmMock = vi.mocked(promptConfirmOrClosed);
 const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
 const saveKeyFileMock = vi.mocked(saveKeyFile);
 const runExchangeMock = vi.mocked(runExchangeFromConfiguration);
+const prepareMock = vi.mocked(prepareForOnlineExchange);
+const wakeMock = vi.mocked(wakeProvisionedServer);
+
+/** The run `alcove exchange` makes, in place of the spy, for a case that
+ * follows the kept run past the acceptance. */
+async function runTheExchange(): Promise<void> {
+  const actual = await vi.importActual<
+    typeof import("../../../src/commands/exchange")
+  >("../../../src/commands/exchange");
+  runExchangeMock.mockImplementation(actual.runExchangeFromConfiguration);
+}
+
+/** Stop the run at its wake call, recording the connection it was sent from. */
+function stopAtWakeCall(): { connection?: unknown } {
+  const seen: { connection?: unknown } = {};
+  wakeMock.mockImplementationOnce((connection) => {
+    seen.connection = connection;
+    return Promise.reject(new Error("stopped at the wake call"));
+  });
+  return seen;
+}
 
 const KEPT_SERVER = { host: "sftp.example.org", path: "/drop" };
 const SFTP_ENDPOINT: ConnectionEndpoint = { channel: "sftp", ...KEPT_SERVER };
@@ -96,6 +136,9 @@ afterEach(() => {
   runOnlineBootstrapMock.mockReset();
   saveKeyFileMock.mockClear();
   runExchangeMock.mockReset();
+  // Back to the module's own function, dropping a queued refusal.
+  prepareMock.mockReset();
+  wakeMock.mockReset();
   vi.unstubAllGlobals();
   if (isTTY !== undefined) Object.defineProperty(process.stdin, "isTTY", isTTY);
   else delete (process.stdin as { isTTY?: boolean }).isTTY;
@@ -470,8 +513,8 @@ describe("alcove accept over a kept configuration and its key file", () => {
       "timestamp_in_filename",
     ])
       expect(surface).toContain(
-        `connection.options.${setting}: set to true, since your partner ` +
-          "keeps the exchange files and both sides must run the same retain mode",
+        `connection.options.${setting}: set to true, as this invitation ` +
+          "requires\n",
       );
     const before = YAML.parse(files.config) as Record<string, unknown>;
     expect(keptConfig(files)).toEqual({
@@ -490,8 +533,8 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(stderr).toContain(
       "set connection.options.retain_files, " +
         "connection.options.lockless_rendezvous, and " +
-        "connection.options.timestamp_in_filename to true, since your " +
-        "partner keeps the exchange files.",
+        "connection.options.timestamp_in_filename to true, as this " +
+        "invitation requires.",
     );
     expect(stderr).not.toContain("Check with your partner that they sent it");
   });
@@ -669,6 +712,83 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(runExchangeMock).not.toHaveBeenCalled();
     expectUnchanged(files);
   });
+
+  test("an online kept run given --server-provision sends the wake call with the credential file's contents, not its reference", async () => {
+    const files = keptFiles();
+    const bearerFile = path.join(dir, "wake-bearer");
+    fs.writeFileSync(bearerFile, "wake-bearer-value");
+    await runTheExchange();
+    const seen = stopAtWakeCall();
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken(),
+      "yes",
+      { url: "sftp://sftp.example.org/drop", input: inputFile() },
+      {
+        "server-provision": "https://wake.example.org/start",
+        "server-provision-bearer": `@${bearerFile}`,
+      },
+    );
+    expect(exitCalls).toHaveLength(1);
+    expect(stderr).toContain("stopped at the wake call");
+    expect(seen.connection).toMatchObject({
+      channel: "sftp",
+      server: {
+        provision: {
+          host: "wake.example.org",
+          path: "/start",
+          auth: { bearer: "wake-bearer-value" },
+        },
+      },
+    });
+  });
+
+  test("a --csv-delimiter differing from the kept csv_delimiter is reported once on a kept run", async () => {
+    const files = keptFiles({ extra: { csvDelimiter: ";" } });
+    await runTheExchange();
+    stopAtWakeCall();
+    const { stderr } = await accept(
+      files,
+      takeToken(),
+      "yes",
+      { url: "sftp://sftp.example.org/drop", input: inputFile() },
+      { "csv-delimiter": "," },
+    );
+    expect(stderr).toContain("stopped at the wake call");
+    expect(
+      stderr.split("applies to this run; every later exchange").length,
+    ).toBe(2);
+  });
+
+  test.each([
+    { form: "online", webrtc: false },
+    { form: "offline webrtc", webrtc: true },
+  ])(
+    "an $form kept run whose input the preparation refuses stops before the consent prompt and writes nothing",
+    async ({ webrtc }) => {
+      const files = keptFiles({ webrtc });
+      prepareMock.mockImplementationOnce(() => {
+        throw new UsageError("the preparation refuses this input.");
+      });
+      const { exitCalls, stderr } = await accept(
+        files,
+        takeToken(
+          webrtc
+            ? { connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER } }
+            : {},
+        ),
+        "yes",
+        webrtc
+          ? { input: inputFile() }
+          : { url: "sftp://sftp.example.org/drop", input: inputFile() },
+      );
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain("the preparation refuses this input.");
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expect(runExchangeMock).not.toHaveBeenCalled();
+      expectUnchanged(files);
+    },
+  );
 
   test("an offline webrtc acceptance with an input takes the invitation, then runs from the kept configuration's own connection", async () => {
     const files = keptFiles({ webrtc: true });

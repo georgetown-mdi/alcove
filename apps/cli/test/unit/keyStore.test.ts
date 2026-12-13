@@ -110,7 +110,7 @@ describe("a key store other than the key file", () => {
   test("an invitation's key written exclusively is refused where one was stored first", async () => {
     const { store } = seededVault();
     await expect(store.saveInvited({ sharedSecret: SECRET_B })).rejects.toThrow(
-      /because it already holds a key\. .*delete the secret/,
+      /because it already holds a key\. .*run 'alcove accept' with it/,
     );
   });
 

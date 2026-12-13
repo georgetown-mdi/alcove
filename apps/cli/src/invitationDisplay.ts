@@ -1250,8 +1250,8 @@ function logKeptConfigurationTake(
     );
   for (const setting of take.retainModeSettings ?? [])
     emit(
-      `  connection.options.${setting}: set to true, since your partner ` +
-        "keeps the exchange files and both sides must run the same retain mode",
+      `  connection.options.${setting}: set to true, as this invitation ` +
+        "requires",
     );
   for (const { setting, invitation, kept } of take.keptSettings)
     emit(

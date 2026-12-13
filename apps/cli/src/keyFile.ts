@@ -35,7 +35,6 @@ import type { KeyStore } from "./keyStore";
 import {
   keyStoreWords,
   sentenceStart,
-  VAULT_RE_INVITE_CLAUSE,
   type KeyStoreKind,
 } from "./keyStoreWords";
 
@@ -450,8 +449,9 @@ const ALREADY_PROVISIONED_REMEDY: { readonly [K in KeyStoreKind]: string } = {
   vault:
     "because it already holds a key. After the first exchange the shared " +
     "secret rotates, so the original invitation can no longer establish a " +
-    `valid key. To provision it again, ${VAULT_RE_INVITE_CLAUSE}. ` +
-    "Or drop --invitation to run with the stored key.",
+    "valid key. To take a new invitation into this secret, run 'alcove " +
+    "accept' with it, which replaces the secret in place. Or drop " +
+    "--invitation to run with the stored key.",
 };
 
 /**

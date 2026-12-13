@@ -657,7 +657,7 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
     vi.stubGlobal("fetch", vault.fetch);
   }
 
-  test("an empty store is refused for an unsent requested column, naming is_payload and writing nothing", async () => {
+  test("an empty store is refused for an unsent requested column, naming is_payload and a new invitation, and writing nothing", async () => {
     const input = writeInput();
     const options = await keptConfiguration(false, input);
     const vault = fakeVault();
@@ -668,14 +668,16 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
       options,
     });
     await expect(attempt).rejects.toThrow(
-      new RegExp(
-        "holding no key yet, which this acceptance saves the key in only " +
-          "when it runs the exchange, so nothing was written\\. In its " +
-          "metadata block, set is_payload: true on each one you agreed to " +
-          "send",
-      ),
+      "your partner's run refuses an exchange without them, so nothing was " +
+        "written. In its metadata block, set is_payload: true on each one " +
+        "you agreed to send, with a role other than ignored, adding an " +
+        "entry with role: payload for one it does not list, then run this " +
+        "command again. If you did not agree to send them, ask your partner " +
+        "for an invitation that does not request them.",
     );
-    await expect(attempt).rejects.not.toThrow(/--no-run|declare the column/);
+    await expect(attempt).rejects.not.toThrow(
+      /--no-run|declare the column|key store/,
+    );
     expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       "POST /v1/auth/kubernetes/login",
       "GET /v1/secret/data/alcove/agency-b",

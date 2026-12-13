@@ -24,10 +24,7 @@ import {
   rotationInFlightNotice,
 } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
-import {
-  newInvitationRemedy,
-  VAULT_RE_INVITE_CLAUSE,
-} from "../../src/keyStoreWords";
+import { newInvitationRemedy } from "../../src/keyStoreWords";
 
 const VAULT_LOCATION =
   "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200";
@@ -102,12 +99,14 @@ describe("a Vault run's remedies", () => {
       ).not.toContain("alcove invite");
   });
 
-  test("the already-provisioned refusal names the Vault step once", () => {
+  test("the already-provisioned refusal names alcove accept, which takes a new invitation into the secret", () => {
     const message = alreadyProvisionedError(vaultStore).message;
     expect(message).not.toContain("alcove invite");
+    expect(message).not.toContain("delete the secret");
     expect(message).toContain(
-      `To provision it again, ${VAULT_RE_INVITE_CLAUSE}. Or drop --invitation`,
+      "To take a new invitation into this secret, run 'alcove accept' with " +
+        "it, which replaces the secret in place. Or drop --invitation to run " +
+        "with the stored key.",
     );
-    expect(message.split("delete the secret").length).toBe(2);
   });
 });

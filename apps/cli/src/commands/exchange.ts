@@ -710,6 +710,9 @@ export interface ConfiguredExchangeContext {
   /** `args.input` already read, where the caller read it, so a `-` input is
    * not read twice. */
   inputRows?: InputRows;
+  /** The caller has already reported a `--csv-delimiter` that differs from
+   * the configuration's `csv_delimiter`, so this run does not repeat it. */
+  csvDelimiterOverrideReported?: boolean;
 }
 
 /**
@@ -801,7 +804,9 @@ export async function runExchangeFromConfiguration(
     configured: exchangeDataSpec.csvDelimiter,
     supplied: csvDelimiterArg,
     configPath: options.configFile,
-    report: (message) => log.info(message),
+    report: (message) => {
+      if (context.csvDelimiterOverrideReported !== true) log.info(message);
+    },
   });
 
   // A certificate-mode run naming no signing identity is unrunnable from the
