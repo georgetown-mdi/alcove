@@ -279,13 +279,15 @@ Neither signature covers the field. It is retained so a holder re-derives the ag
 
 ### The v2 signed receipt
 
-> **Specified, not implemented:** every build writes and reads the v1 receipt above. The v2 formats, and the ML-DSA-87 signatures they add, are specified in [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256).
+> **Implemented, not yet written by a shipped path:** a build reads the v1 and the v2 receipt, and writes the v2 receipt when either block's certificate is v2. No shipped command makes a v2 signing identity yet, so every receipt a shipped path writes is between two v1 certificates, at v1. The v2 formats, and the ML-DSA-87 signatures they add, are specified in [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256).
 
 A v2 receipt has the members of the v1 receipt above, with these differences:
 
 - `version` is `alcove-signed-receipt/v2`.
 - Each role's block is `{ certificate, signature, mlDsaSignature }`, its third member present exactly when the block's certificate is a dual v2 certificate. The `certificate` is a v1, an ECDSA-only v2, or a dual v2 certificate, and the two blocks need not be of one kind. A block with `mlDsaSignature` beside a certificate that has no ML-DSA-87 key, or without it beside one that has, is refused at parse, and so is a block with any other member.
 - `content` and `partnerTerms` are unchanged.
+
+**The version written.** A receipt whose two certificates are both v1 is written at `alcove-signed-receipt/v1`, which a build reading only v1 still reads, and any other receipt at `alcove-signed-receipt/v2`. Read back, either is at v2.
 
 **Signed bytes.** Unchanged: the signer-bound bytes under [Receipt signature](#receipt-signature), with the content domain `alcove-signed-receipt-content/v1`. `<signer fingerprint>` is the fingerprint of the block's certificate, computed by its own version's rules. `signature` is the ECDSA signature over those bytes, as in v1. `mlDsaSignature` is a pure ML-DSA-87 signature with an empty context string over the same bytes, under the certificate's `mlDsaPublicKey`: 4,627 bytes in unpadded base64url, 6,170 characters, and a value that decodes to any other length is refused rather than checked.
 

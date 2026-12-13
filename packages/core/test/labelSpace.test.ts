@@ -66,6 +66,7 @@ const OTHER_ALCOVE_STRINGS: readonly string[] = [
   "alcove-kex-v3:NNpsk0_P256_SHA256",
   "alcove-kex-v4:NNpsk0_P256+MLKEM1024_SHA256",
   "alcove-signed-receipt/v1",
+  "alcove-signed-receipt/v2",
   "alcove-signing-cert/v1",
   "alcove-signing-identity/v1",
   "alcove-exchange-record/v1",

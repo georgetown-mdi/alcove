@@ -15,6 +15,7 @@ import {
 import { sendAbort } from "../protocolSetup.js";
 import { ReceiptVerificationError } from "../records/signedReceipt.js";
 import {
+  boundedWireCertificateSchema,
   certificateAuthorizesIdentity,
   computeCertificateFingerprint,
   matchesPinnedFingerprint,
@@ -198,6 +199,33 @@ export function assertLocalCertificateAuthorizesAgreedIdentity(
       "with an identity bound to the name in the agreed terms. The " +
       `certificate is bound to "${certificate.identity}"; the agreed terms ` +
       `name "${agreedIdentity}".`,
+  );
+}
+
+/**
+ * Refuse a run whose own signing certificate a partner on this build would
+ * refuse as one the wire format does not admit, before the terms exchange
+ * puts it on the wire: the bounded wire parse the partner applies
+ * ({@link boundedWireCertificateSchema}) is held to the certificate here
+ * first. The identity file's own parse is unbounded, as the operator's
+ * document, so a certificate it admits can fail the partner's. An
+ * {@link OperatorConfigError}: the certificate is this party's own.
+ *
+ * A partner on an earlier build that reads only v1 certificates still refuses
+ * a v2 one at the terms exchange; that refusal reaches this party as the
+ * partner's abort (docs/spec/SIGNED_RECEIPT.md, "Limits").
+ */
+export function assertPartnerReadsLocalCertificate(
+  certificate: SigningCertificate,
+): void {
+  if (boundedWireCertificateSchema.safeParse(certificate).success) return;
+  throw new OperatorConfigError(
+    "your signing certificate is one your partner's run cannot read, so " +
+      "this run stopped before sending your linkage terms or any data. Its " +
+      "identity is longer than linkage terms admit, or the certificate is " +
+      "damaged. Make a new signing " +
+      "identity with 'alcove fingerprint --force', then have every partner " +
+      "pin the new fingerprint.",
   );
 }
 

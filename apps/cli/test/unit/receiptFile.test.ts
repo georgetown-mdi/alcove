@@ -25,7 +25,11 @@ vi.mock("@alcove/core", async (importActual) => {
   };
 });
 
-import { parseDualSignedRecord, type DualSignedRecord } from "@alcove/core";
+import {
+  parseDualSignedRecord,
+  SIGNED_RECEIPT_V2_VERSION,
+  type DualSignedRecord,
+} from "@alcove/core";
 
 import {
   receiptFilePathIn,
@@ -95,7 +99,7 @@ test("writeDualSignedRecord writes a parseable owner-only file in the folder", (
   const parsed = parseDualSignedRecord(
     JSON.parse(fs.readFileSync(target, "utf8")),
   );
-  expect(parsed).toEqual(record);
+  expect(parsed).toEqual({ ...record, version: SIGNED_RECEIPT_V2_VERSION });
   expect(logCapture.warnings).toHaveLength(0);
   // On POSIX the file is owner-only (0600).
   if (process.platform !== "win32") {

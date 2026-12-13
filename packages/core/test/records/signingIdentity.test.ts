@@ -570,7 +570,7 @@ describe("partner certificate pinning", () => {
     expect(await matchesPinnedFingerprint(id.certificate, pinned)).toBe(true);
     await expect(
       assertPartnerCertificateTrusted(id.certificate, pinned),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe("verified");
   });
 
   test("rejects an unpinned partner certificate (no pinned value)", async () => {
@@ -697,7 +697,7 @@ describe("verifyPresentedCertificate", () => {
         pinnedFingerprint: pinned,
         assertedIdentity: IDENTITY,
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe("verified");
   });
 
   test("rejects when the asserted identity is not authorized, even if pinned", async () => {
@@ -820,6 +820,6 @@ describe("signing-cert-vectors.json", () => {
         pinnedFingerprint: a.expected.fingerprint,
         assertedIdentity: a.identity,
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe("verified");
   });
 });

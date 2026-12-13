@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
 import {
+  SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   parseDualSignedRecord,
+  signReceiptBlock,
   signReceiptContent,
 } from "../../src/records/signedReceipt";
 import {
@@ -1302,6 +1304,7 @@ function handBuiltParty(role: HandshakeRole): SignedReceiptPartyReport {
     fingerprint: role === "initiator" ? fingerprintA : fingerprintB,
     certificateBinding: "verified",
     signature: "verified",
+    signatureAlgorithms: "ecdsa-p256",
     certificateAnchor: role === "initiator" ? "local-identity" : "partner-pin",
     assertedIdentity: "verified",
   };
@@ -1322,6 +1325,158 @@ function handBuiltReport(
     ...overrides,
   };
 }
+
+// --- Dual blocks -------------------------------------------------------------
+
+describe("a receipt with a dual block", () => {
+  const noMlDsaVerify = {
+    verifies: async () => false,
+    signs: async () => false,
+  };
+
+  async function dualRecord(): Promise<{
+    record: DualSignedRecord;
+    fingerprint: string;
+  }> {
+    const dual = await generateSigningIdentity("Party A", {
+      format: "v2",
+      privateKey: keyA,
+    });
+    const signer = await signingKeyHandleFromIdentity(dual);
+    const shared = content();
+    return {
+      record: {
+        version: SIGNED_RECEIPT_V2_VERSION,
+        content: shared,
+        initiator: await signReceiptBlock(signer, shared, "initiator"),
+        responder: await signReceiptBlock(signerB, shared, "responder"),
+      },
+      fingerprint: await computeCertificateFingerprint(dual.certificate),
+    };
+  }
+
+  function anchoredBy(fingerprint: string) {
+    return {
+      ...fullyAnchored,
+      localIdentity: { fingerprint, source: "resolved" } as const,
+    };
+  }
+
+  test("verifies where ML-DSA-87 is verified, naming each party's algorithms", async () => {
+    const { record, fingerprint } = await dualRecord();
+    const report = await verifyDualSignedRecord(
+      record,
+      anchoredBy(fingerprint),
+    );
+    expect(report.outcome).toBe("verified");
+    expect(report.initiator.signatureAlgorithms).toBe(
+      "ecdsa-p256-and-ml-dsa-87",
+    );
+    expect(report.responder.signatureAlgorithms).toBe("ecdsa-p256");
+    expect(report.initiator.certificateBinding).toBe("verified");
+    expect(report.initiator.signature).toBe("verified");
+    const verdict = decideSignedReceiptVerdict(report);
+    expect(verdict.parties[0].signatureAlgorithms).toBe(
+      "ecdsa-p256-and-ml-dsa-87",
+    );
+    expect(verdict.guidance).toEqual([]);
+  });
+
+  test("held at incomplete where ML-DSA-87 is not verified, the remedy named", async () => {
+    const { record, fingerprint } = await dualRecord();
+    const report = await verifyDualSignedRecord(record, {
+      ...anchoredBy(fingerprint),
+      mlDsa87: noMlDsaVerify,
+    });
+    expect(report.outcome).toBe("incomplete");
+    expect(report.initiator.certificateBinding).toBe("ml-dsa-87-not-checked");
+    expect(report.initiator.signature).toBe("ml-dsa-87-not-checked");
+    expect(report.responder.signature).toBe("verified");
+    const verdict = decideSignedReceiptVerdict(report);
+    expect(verdict.headline).toEqual({
+      tone: "incomplete",
+      unanchoredRoles: [],
+    });
+    expect(verdict.parties[0].signature.tone).toBe("incomplete");
+    expect(verdict.parties[0].certificateBinding.tone).toBe("incomplete");
+    expect(verdict.guidance).toEqual([{ kind: "ml-dsa-87-not-checked" }]);
+  });
+
+  test("an ECDSA half that fails is failed though the ML-DSA-87 half went unchecked", async () => {
+    const { record, fingerprint } = await dualRecord();
+    const tampered: DualSignedRecord = {
+      ...record,
+      initiator: {
+        ...record.initiator,
+        signature: record.responder.signature,
+      },
+    };
+    const report = await verifyDualSignedRecord(tampered, {
+      ...anchoredBy(fingerprint),
+      mlDsa87: noMlDsaVerify,
+    });
+    expect(report.outcome).toBe("failed");
+    expect(report.initiator.signature).toBe("failed");
+    expect(decideSignedReceiptVerdict(report).guidance).not.toContainEqual({
+      kind: "ml-dsa-87-not-checked",
+    });
+  });
+
+  test("an ML-DSA-87 receipt signature over other content fails", async () => {
+    const { record, fingerprint } = await dualRecord();
+    const dual = await generateSigningIdentity("Party A", {
+      format: "v2",
+      privateKey: keyA,
+    });
+    const other = await signReceiptBlock(
+      await signingKeyHandleFromIdentity(dual),
+      content({ binder: "b3RoZXI" }),
+      "initiator",
+    );
+    const report = await verifyDualSignedRecord(
+      {
+        ...record,
+        initiator: {
+          ...record.initiator,
+          mlDsaSignature: other.mlDsaSignature ?? "",
+        },
+      },
+      anchoredBy(fingerprint),
+    );
+    expect(report.outcome).toBe("failed");
+    expect(report.initiator.signature).toBe("failed");
+  });
+
+  test("the dual block's ECDSA key under a stripped certificate does not match the dual pin", async () => {
+    const { record, fingerprint } = await dualRecord();
+    const stripped = await generateSigningIdentity("Party A", {
+      format: "v2",
+      privateKey: keyA,
+      mlDsa87: { verifies: async () => true, signs: async () => false },
+    });
+    const shared = record.content;
+    const report = await verifyDualSignedRecord(
+      {
+        ...record,
+        initiator: await signReceiptBlock(
+          await signingKeyHandleFromIdentity(stripped),
+          shared,
+          "initiator",
+        ),
+      },
+      {
+        pinnedFingerprints: [fingerprint, fingerprintB],
+        expectedIdentities: ["Party A", "Party B"],
+        expectedTermsHash: TERMS_HASH,
+        recordReceiptBinder: BINDER,
+      },
+    );
+    expect(report.initiator.signature).toBe("verified");
+    expect(report.initiator.certificateAnchor).toBe("unanchored");
+    expect(report.pinnedFingerprints).toBe("unmatched");
+    expect(report.outcome).toBe("failed");
+  });
+});
 
 // --- Cross-implementation bundle ---------------------------------------------
 

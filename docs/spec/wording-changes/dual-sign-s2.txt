@@ -1,0 +1,17 @@
+- **Specified, not implemented:** every build writes and reads the v1 receipt above. -> **Implemented, not yet written by a shipped path:** a build reads the v1 and the v2 receipt, and writes the v2 receipt when either block's certificate is v2.
+- - -> No shipped command makes a v2 signing identity yet, so every receipt a shipped path writes is between two v1 certificates, at v1.
+- - -> **The version written.**
+- - -> A receipt whose two certificates are both v1 is written at `alcove-signed-receipt/v1`, which a build reading only v1 still reads, and any other receipt at `alcove-signed-receipt/v2`.
+- - -> Read back, either is at v2.
+- **Partly implemented:** a build reads the v2 certificate and the v2 identity file below, and reads a v1 identity file through its migration step, but every build still writes only the v1 formats specified above. -> **Partly implemented:** a build reads the v2 certificate and the v2 identity file below, and reads a v1 identity file through its migration step.
+- The certificate the terms exchange and the receipt frame admit is still v1 only, so a partner refuses a v2 certificate at the terms exchange, and a build signs a receipt only under a v1 certificate. -> The terms exchange and the receipt frame admit all three certificate kinds, a build signs a receipt under any of them and reads and verifies the v2 receipt, as [The v2 signed receipt](#the-v2-signed-receipt) and [Verification in each case](#verification-in-each-case) describe.
+- - -> But no shipped command makes a v2 identity yet, so every shipped path still signs under a v1 certificate and writes a v1 receipt.
+- Nothing writes or reads a v2 receipt or a succession statement yet, and an identity file with a `succession` member is refused as malformed. -> Nothing writes or reads a succession statement yet, and an identity file with a `succession` member is refused as malformed.
+- - -> **Canonical decoding of the signatures.**
+- - -> Unpadded base64url of 64 bytes, and of 4,627, leaves four bits of the last character unused, so sixteen spellings decode to one value.
+- - -> Every ECDSA and ML-DSA-87 signature, a certificate's `signature` and `mlDsaSignature` and a receipt block's, of every version, is read only in the spelling whose unused bits are zero, the one an encoder writes.
+- - -> Any other spelling is a signature that does not verify, so each signature has one spelling.
+- - -> The party holding the v2 certificate is told that its partner's version cannot read a version 2 certificate.
+- - -> The partner sees what its own build states, which does not name the version.
+- - -> A party checks its own certificate against the parse its partner applies before the terms exchange sends it, so a partner on the same build never refuses it there.
+- - -> `partnerMlDsa87NotChecked` | The partner's signing certificate has an ML-DSA-87 key, and this process cannot verify ML-DSA-87, so the receipt swap checked only the partner's ECDSA signatures and wrote the receipt as received ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-v2-signed-receipt), The live step). The message names where `alcove verify-receipt` checks the rest. Raised once, after the receipt swap, and only on a signing run. Its text is fixed.

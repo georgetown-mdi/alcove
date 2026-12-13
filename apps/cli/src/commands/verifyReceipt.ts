@@ -58,6 +58,7 @@ import type {
   RecordVerificationReport,
   ResultSizeStatus,
   RunBindingStatus,
+  SignatureAlgorithms,
   SignedReceiptVerdictGuidance,
   SignedReceiptVerdictParty,
   TermsHashStatus,
@@ -193,9 +194,9 @@ function readTextFile(pathValue: string, kind: string): string {
 // The receipt format's version family, taken from the literal this build reads
 // so the two cannot drift apart. A file whose version is in it is a signed
 // receipt of another format -- the case the remedy below speaks to.
-const RECEIPT_VERSION_FAMILY = SIGNED_RECEIPT_VERSION.slice(
+const RECEIPT_VERSION_FAMILY = SIGNED_RECEIPT_MIGRATIONS.current.slice(
   0,
-  SIGNED_RECEIPT_VERSION.lastIndexOf("/") + 1,
+  SIGNED_RECEIPT_MIGRATIONS.current.lastIndexOf("/") + 1,
 );
 
 // A signed receipt of another format is refused rather than read, and the
@@ -207,7 +208,7 @@ const OTHER_RECEIPT_FORMAT_REMEDY =
 
 function otherReceiptFormatRemedy(version: unknown): string {
   return typeof version === "string" &&
-    version !== SIGNED_RECEIPT_VERSION &&
+    !recordedVersionReadable({ version }, SIGNED_RECEIPT_MIGRATIONS) &&
     version.startsWith(RECEIPT_VERSION_FAMILY)
     ? OTHER_RECEIPT_FORMAT_REMEDY
     : "";
@@ -321,7 +322,7 @@ export function readVerifiableArtifact(pathValue: string): VerifiableArtifact {
     pathValue,
   )} has an unrecognized version (${
     typeof version === "string" ? version : "missing"
-  }); this build recognizes ${EXCHANGE_RECORD_VERSION} (an exchange record) and ${SIGNED_RECEIPT_VERSION}${SIGNED_RECEIPT_VERSION_NOTE}${otherReceiptFormatRemedy(
+  }); this build recognizes ${EXCHANGE_RECORD_VERSION} (an exchange record) and ${SIGNED_RECEIPT_VERSION} or ${SIGNED_RECEIPT_MIGRATIONS.current}${SIGNED_RECEIPT_VERSION_NOTE}${otherReceiptFormatRemedy(
     version,
   )}`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
@@ -597,10 +598,21 @@ const CERTIFICATE_BINDING_WORD: Record<CertificateBindingStatus, string> = {
   failed:
     "SELF-SIGNATURE DOES NOT VERIFY (the certificate does not bind this " +
     "identity to this key)",
+  "ml-dsa-87-not-checked":
+    "ECDSA self-signature verifies; the ML-DSA-87 self-signature was not " +
+    "checked (this run cannot verify ML-DSA-87)",
 };
 const RECEIPT_SIGNATURE_WORD: Record<ReceiptSignatureStatus, string> = {
   verified: "verifies over this receipt's content, bound to this party",
   failed: "DOES NOT VERIFY",
+  "ml-dsa-87-not-checked":
+    "the ECDSA signature verifies over this receipt's content, bound to this " +
+    "party; the ML-DSA-87 signature was not checked (this run cannot verify " +
+    "ML-DSA-87)",
+};
+const SIGNATURE_ALGORITHMS_WORD: Record<SignatureAlgorithms, string> = {
+  "ecdsa-p256": "ECDSA P-256 alone",
+  "ecdsa-p256-and-ml-dsa-87": "ECDSA P-256 and ML-DSA-87",
 };
 const ANCHORED_CERTIFICATE_WORD: Record<AnchoredCertificateStatus, string> = {
   "partner-pin": "matches a fingerprint you supplied",
@@ -712,6 +724,7 @@ function signedPartyLines(
     // verifier rather than held by the record.
     `  ${party.role}: ${sanitizeForDisplay(party.identity)}`,
     `    ${fingerprintWord}: ${anchorWord}`,
+    `    signs with: ${SIGNATURE_ALGORITHMS_WORD[party.signatureAlgorithms]}`,
     `    certificate identity binding: ` +
       CERTIFICATE_BINDING_WORD[party.certificateBinding.status],
     `    receipt signature: ${RECEIPT_SIGNATURE_WORD[party.signature.status]}`,
@@ -753,6 +766,13 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
         "party's fingerprint with --partner-fingerprint (repeatable), or name " +
         "your own signing identity with --identity-file if that certificate " +
         "is yours. Until then the verdict stays short of VERIFIED."
+      );
+    case "ml-dsa-87-not-checked":
+      return (
+        "  this run cannot verify ML-DSA-87, so the ML-DSA-87 signatures were " +
+        "not checked. To check them, verify the receipt where ML-DSA-87 is " +
+        "verified: with alcove verify-receipt under Node's default crypto " +
+        "provider, or in the web app in Chromium."
       );
   }
 }

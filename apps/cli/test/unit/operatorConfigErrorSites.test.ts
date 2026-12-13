@@ -147,6 +147,15 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
   },
   {
     file: "packages/core/src/exchange/signingChecks.ts",
+    anchor: "assertPartnerReadsLocalCertificate",
+    raises: "OperatorConfigError",
+    interpolates: [],
+    provenance:
+      "fixed prose about this party's own signing certificate; no value is " +
+      "quoted.",
+  },
+  {
+    file: "packages/core/src/exchange/signingChecks.ts",
     anchor: "assertLocalCertificateAuthorizesAgreedIdentity",
     raises: "OperatorConfigError",
     interpolates: ["agreedIdentity", "unstatable"],

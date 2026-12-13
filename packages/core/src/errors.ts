@@ -624,9 +624,11 @@ export class PeerAbortError extends ConnectionError {
    * responder's failed store of the next shared secret
    * (`NEXT_SECRET_STORE_FAILED_ABORT_REASON`), the initiator's failed drop
    * of the previous one (`PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON`), or a
-   * refusal of this party's certificate as absent or other than the one pinned
+   * refusal of this party's certificate as absent, other than the one pinned,
+   * or one the partner's version cannot read
    * (`PARTNER_CERTIFICATE_ABSENT_ABORT_REASON`,
-   * `PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON`), all in
+   * `PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON`,
+   * `PARTNER_CERTIFICATE_UNREADABLE_ABORT_REASON`), all in
    * `packages/core/src/partnerAbortFrame.ts`; undefined for any other abort.
    */
   readonly partnerReason: string | undefined;

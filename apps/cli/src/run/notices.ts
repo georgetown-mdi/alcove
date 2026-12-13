@@ -241,3 +241,16 @@ export function pinnedFingerprintDiffersFromCleared(
 ): boolean {
   return clearedByInvite !== undefined && clearedByInvite !== fingerprint;
 }
+
+/**
+ * The warning for a signing run whose partner signs with ML-DSA-87 where this
+ * process cannot verify it: docs/spec/SIGNED_RECEIPT.md, "The live step".
+ * Fixed text.
+ */
+export const PARTNER_ML_DSA_87_NOT_CHECKED_WARNING =
+  "Your partner signs with ML-DSA-87 as well as ECDSA, and this run cannot " +
+  "verify ML-DSA-87 signatures, so only your partner's ECDSA signatures were " +
+  "checked. The signed receipt was written as your partner sent it. To check " +
+  "its ML-DSA-87 signatures, verify it where ML-DSA-87 is verified: with " +
+  "'alcove verify-receipt' under Node's default crypto provider, or in the " +
+  "web app in Chromium.";

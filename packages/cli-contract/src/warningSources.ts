@@ -31,6 +31,7 @@ export const WARNING_SOURCES = [
   "writeWithoutRenaming",
   "invitationRelayEnrollment",
   "rotationHeal",
+  "partnerMlDsa87NotChecked",
 ] as const;
 
 /** One {@link WARNING_SOURCES} value; see that list. */

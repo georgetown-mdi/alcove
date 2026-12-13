@@ -1041,11 +1041,16 @@ export {
 export {
   ReceiptVerificationError,
   SIGNED_RECEIPT_MIGRATIONS,
+  SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   parseDualSignedRecord,
   serializeDualSignedRecord,
 } from "./records/signedReceipt";
-export type { DualSignedRecord } from "./records/signedReceipt";
+export type {
+  DualSignedRecord,
+  SignedReceiptParty,
+  SignedReceiptVersion,
+} from "./records/signedReceipt";
 export {
   deriveOurIdColumn,
   reconstructCommittedData,
@@ -1085,6 +1090,7 @@ export type {
   SignedReceiptVerdictGuidance,
   SignedReceiptVerdictHeadline,
   SignedReceiptVerdictParty,
+  SignatureAlgorithms,
   SignedReceiptVerdictRunBinding,
   SignedRecordExpectationSources,
   UnanchoredCertificateClause,

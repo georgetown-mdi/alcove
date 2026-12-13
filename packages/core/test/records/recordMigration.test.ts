@@ -216,6 +216,7 @@ describe("signed receipt migration on read", () => {
         "responderBlock",
         "responder",
       ),
+      ...SIGNED_RECEIPT_MIGRATIONS.steps,
     ],
   };
   const stored = previousVersionOf(
@@ -256,8 +257,10 @@ describe("signed receipt migration on read", () => {
   });
 
   test("refuses an earlier version no step leads from, by name, the document unchanged", () => {
-    expectUnchainedVersionRefused(stored, SIGNED_RECEIPT_VERSION, (raw) =>
-      parseDualSignedRecord(raw, migrations),
+    expectUnchainedVersionRefused(
+      stored,
+      SIGNED_RECEIPT_MIGRATIONS.current,
+      (raw) => parseDualSignedRecord(raw, migrations),
     );
   });
 });

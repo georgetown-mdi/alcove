@@ -146,6 +146,7 @@ import type { SigningConfig } from "./config/signing.js";
 import {
   assertCertificateModeNamesLocalParty,
   assertCertificateModePinsPartner,
+  assertPartnerReadsLocalCertificate,
   assertReceiptBindingsOrAbort,
   assertSigningModeImplemented,
   resolvePartnerCertificateOrAbort,
@@ -1319,6 +1320,14 @@ export interface RunExchangeOptions {
    */
   onPartnerCertificatePinned?: (fingerprint: string) => void | Promise<void>;
   /**
+   * Called once, when the signature swap completes, where the partner's
+   * certificate has an ML-DSA-87 key and this runtime does not verify
+   * ML-DSA-87: its ML-DSA-87 self-signature and receipt signature were not
+   * checked on this side, and the receipt holds them as received. A caller
+   * tells its operator. Not called on any run that does not sign.
+   */
+  onPartnerMlDsa87NotChecked?: () => void;
+  /**
    * Called once, at the terms exchange, before the partner's certificate is
    * pinned and before any linkage key or payload row moves, when this party
    * holds no list of the columns it receives -- its terms leave
@@ -1594,6 +1603,9 @@ export async function runExchange(
   // here rather than at prepare time because only this boundary knows whether
   // the run signs in band. See assertCertificateModePinsPartner.
   assertCertificateModePinsPartner(prepared.signing, willSignReceipt);
+  // A certificate the partner's bounded parse would refuse is refused here,
+  // before the terms exchange sends it, rather than by the partner after.
+  if (willSignReceipt) assertPartnerReadsLocalCertificate(signer.certificate);
 
   // Whether THIS party will disclose payload to a partner entitled to output:
   // true when its metadata transmits any column (isDisclosedToPartner, the single
@@ -2267,6 +2279,7 @@ export async function runExchange(
         // agreed-terms hash later takes this party's own terms and nothing
         // else (docs/spec/EXCHANGE_RECORD.md, "Signed receipt file").
         partnerTerms,
+        onPartnerMlDsa87NotChecked: options.onPartnerMlDsa87NotChecked,
       });
     }
   } catch (error) {

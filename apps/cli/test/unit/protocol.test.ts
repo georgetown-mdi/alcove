@@ -428,7 +428,6 @@ vi.mock("../../src/connection/ssh2SftpAdapter", () => {
 import {
   buildOutputTableRows,
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
-  parseDualSignedRecord,
   parseExchangeRecord,
   parseVerificationKeys,
   runExchange,
@@ -503,6 +502,7 @@ import {
 } from "../../src/run/prepare";
 import {
   peerSilenceGuidance,
+  PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
   SIGNING_WITHOUT_RECORD_WARNING,
   TERMINATED_RECORD_UNBUILT_WARNING,
   UNNAMED_PARTNER_ACCOUNTING_NOTE,
@@ -2241,9 +2241,9 @@ test("a partner payload missing a matched row still leaves the record and the re
     expect(
       parseExchangeRecord(JSON.parse(fs.readFileSync(p.record, "utf8"))),
     ).toEqual(sampleRecord);
-    expect(
-      parseDualSignedRecord(JSON.parse(fs.readFileSync(p.receipt, "utf8"))),
-    ).toEqual(signedReceiptFixture);
+    expect(JSON.parse(fs.readFileSync(p.receipt, "utf8"))).toEqual(
+      signedReceiptFixture,
+    );
   }
 }, 20_000);
 
@@ -5254,6 +5254,59 @@ test("a first-contact pin after an invite cleared one warns where the fingerprin
   expect(pinned[0].message).toContain(differs);
 }, 20_000);
 
+test("a partner's ML-DSA-87 signatures left unchecked are stated on both sinks", async () => {
+  const keyFileA = path.join(tmpDir, "a.key");
+  const keyFileB = path.join(tmpDir, "b.key");
+  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+  const configA = path.join(tmpDir, "alcove-a.yaml");
+  const configB = path.join(tmpDir, "alcove-b.yaml");
+  const config =
+    "signing:\n  mode: certificate\n  identity_file: /run/id.json\n" +
+    `  partner_fingerprint: ${ADOPTED_FINGERPRINT}\n`;
+  fs.writeFileSync(configA, config);
+  fs.writeFileSync(configB, config);
+
+  vi.mocked(runExchange).mockImplementation((async (
+    _conn: unknown,
+    _role: unknown,
+    _prepared: unknown,
+    options: { onPartnerMlDsa87NotChecked?: () => void },
+  ) => {
+    options.onPartnerMlDsa87NotChecked?.();
+    return defaultRunExchange();
+  }) as never);
+
+  mockFd3Open();
+  try {
+    const [resultA, resultB] = await Promise.allSettled([
+      runSigningParty(
+        keyFileA,
+        "test-a",
+        undefined,
+        { eventStream: true },
+        configA,
+      ),
+      runSigningParty(keyFileB, "test-b", undefined, {}, configB),
+    ]);
+    expect(resultA.status).toBe("fulfilled");
+    expect(resultB.status).toBe("fulfilled");
+  } finally {
+    vi.mocked(fs.fstatSync).mockRestore();
+  }
+
+  expect(
+    mockState.warnings.filter(
+      (m) => m === PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
+    ),
+  ).toHaveLength(2);
+  const raised = takeFd3Lines().filter(
+    (l) => l.source === "partnerMlDsa87NotChecked",
+  );
+  expect(raised).toHaveLength(1);
+  expect(raised[0].message).toBe(PARTNER_ML_DSA_87_NOT_CHECKED_WARNING);
+}, 20_000);
+
 test("a completed signed run does not warn about a missing receipt", async () => {
   const keyFileA = path.join(tmpDir, "a.key");
   const keyFileB = path.join(tmpDir, "b.key");
@@ -5376,9 +5429,9 @@ test("writes the signed receipt when no exchange record was built", async () => 
       .filter((name) => /^alcove-receipt-.*\.json$/.test(name));
     expect(receipts).toHaveLength(1);
     const receipt = path.join(folder, receipts[0]!);
-    expect(
-      parseDualSignedRecord(JSON.parse(fs.readFileSync(receipt, "utf8"))),
-    ).toEqual(signedReceiptFixture);
+    expect(JSON.parse(fs.readFileSync(receipt, "utf8"))).toEqual(
+      signedReceiptFixture,
+    );
   }
 }, 20_000);
 
