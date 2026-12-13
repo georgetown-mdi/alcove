@@ -243,6 +243,9 @@ export interface FileSyncRuntimeOptions {
   sweepExchangeFiles?: boolean;
   /** `--force-retain-sweep`: permit the sweep to wipe a retain-mode transcript. */
   forceRetainSweep?: boolean;
+  /** The caller printed the write-without-renaming notice before the run, so
+   * only its event-stream warning is emitted here. */
+  writeWithoutRenamingNoticeShown?: boolean;
   /**
    * `--event-stream`: emit the opt-in NDJSON machine-interface stream on fd 3
    * (see eventStream.ts and docs/spec/CLI_EVENTS.md). Unset (the default)

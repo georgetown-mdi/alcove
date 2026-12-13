@@ -12,7 +12,11 @@ import {
   redactAndRenderOperatorSuppliedText,
   UsageError,
 } from "@alcove/core";
-import type { ExchangeDataSpec, FileSyncOptions } from "@alcove/core";
+import type {
+  ConnectionConfig,
+  ExchangeDataSpec,
+  FileSyncOptions,
+} from "@alcove/core";
 
 import { applyConnectionOverrides, assertNoConfigPlaceholder } from "../config";
 import {
@@ -259,7 +263,8 @@ type LoadedExchangeConfig = {
  * With `invitedKeyFile`, the key decoded from `--invitation` and not yet
  * written, that key stands in for the stored one and nothing is read from the
  * store. A configuration naming a `key_store` read through the key file is
- * an internal fault.
+ * an internal fault. With `flagsReported`, the caller has already made
+ * {@link reportConnectionFlags} on the connection this returns.
  *
  * @throws {UsageError} for any failure to load them (exit 64), since nothing
  *   here touches a transport: a failure raised as some other class is wrapped
@@ -270,9 +275,10 @@ export function loadConfig(
   options: ExchangeConfigOptions,
   invitedKeyFile?: KeyFile,
   keyStore: KeyStore = fileKeyStore(options.keyFile),
+  { flagsReported }: { flagsReported?: boolean } = {},
 ): LoadedExchangeConfig {
   try {
-    return readExchangeConfig(options, invitedKeyFile, keyStore);
+    return readExchangeConfig(options, invitedKeyFile, keyStore, flagsReported);
   } catch (err) {
     const failureClass = classifyFailure(err);
     if (failureClass === "usage-error" || failureClass === "internal-fault")
@@ -340,10 +346,93 @@ function replacedServerCredentials(
   return replaced;
 }
 
+/**
+ * Report the connection flags `connection`'s channel ignores and the polling
+ * advisories for the values it runs with, as {@link loadConfig} does before
+ * a run. A caller that reported them already passes `flagsReported` there.
+ */
+export function reportConnectionFlags(
+  connection: ConnectionConfig,
+  options: ExchangeConfigOptions,
+  log: { info: (message: string) => void },
+): void {
+  // The channel here comes from the loaded config (post-override), checked
+  // against the channel allowlist only after this report.
+  //
+  // connectionPerPoll is read from both the raw CLI flag and the merged config:
+  // a persisted connection_per_poll: true in a filedrop config must draw the
+  // ignored-warning too, which only the merged connection.options holds.
+  // applyConnectionOverrides applies the CLI override only on sftp, so a CLI
+  // --connection-per-poll against a filedrop config never reaches
+  // connection.options -- only the raw flag states that intent. Either source
+  // being on means the operator asked for a mode this channel ignores. The
+  // other flags stay raw-CLI-only: they warn solely on a non-file-sync channel
+  // (webrtc), whose SharedOptions cannot express them.
+  warnUnsupportedFileSyncFlags(
+    connection.channel,
+    {
+      locklessRendezvous: options.locklessRendezvous,
+      retainFiles: options.retainFiles,
+      pollingFrequencyMs: options.pollingFrequencyMs,
+      // This call runs before the channel is narrowed to sftp/filedrop below, so
+      // connection.options is typed SharedOptions | FileSyncOptions; read
+      // connectionPerPoll through a FileSyncOptions cast (as the core webrtc
+      // refines do), which yields undefined on a SharedOptions block that cannot
+      // hold it.
+      connectionPerPoll:
+        options.connectionPerPoll === true ||
+        (connection.options as FileSyncOptions | undefined)
+          ?.connectionPerPoll === true,
+      peerId: options.peerId,
+      timestampInFilename: options.timestampInFilename,
+      writeWithoutRenaming: options.writeWithoutRenaming,
+      ignoreFilesOlderThan: options.ignoreFilesOlderThan,
+    },
+    log,
+  );
+  // The server-block half of the same report: applyConnectionOverrides merges
+  // that sub-group on sftp alone, so every --server-* flag typed at a webrtc
+  // config is dropped, credentials included -- and a credential typed at a
+  // channel that discards it looks, from the terminal, exactly like one that was
+  // used.
+  warnUnsupportedWebRTCServerFlags(
+    connection.channel,
+    {
+      serverPort: options.serverPort,
+      serverUsername: options.serverUsername,
+      serverPassword: options.serverPassword,
+      serverPrivateKey: options.serverPrivateKey,
+      serverPrivateKeyPassphrase: options.serverPrivateKeyPassphrase,
+      serverKeyboardInteractive: options.serverKeyboardInteractive,
+      serverHostKeyFingerprint: options.serverHostKeyFingerprint,
+    },
+    log,
+    // The connection is the loaded configuration's own, so the remedies point at
+    // its `connection.server` block rather than at a URL this command took none
+    // of.
+    "configuration",
+  );
+  warnLowPollingFrequency(connection.channel, options.pollingFrequencyMs, log);
+
+  // Warn when connection-per-poll is paired with a short poll interval, so a
+  // wasteful setting persisted in alcove.yaml is flagged, not only a CLI
+  // --connection-per-poll. Read through a FileSyncOptions cast for the same
+  // reason as the first call: the merged options are typed for every channel,
+  // and a webrtc block cannot hold either field. A no-op off sftp (the mode is
+  // SFTP-only).
+  warnConnectionPerPollShortInterval(
+    connection.channel,
+    (connection.options as FileSyncOptions | undefined)?.connectionPerPoll,
+    (connection.options as FileSyncOptions | undefined)?.pollIntervalMs,
+    log,
+  );
+}
+
 function readExchangeConfig(
   options: ExchangeConfigOptions,
   invitedKeyFile: KeyFile | undefined,
   keyStore: KeyStore,
+  flagsReported: boolean | undefined,
 ): LoadedExchangeConfig {
   const log = getLogger("exchange");
 
@@ -413,63 +502,7 @@ function readExchangeConfig(
     connectionOverridesFrom(options),
   );
 
-  // The channel here comes from the loaded config (post-override); warn on the
-  // file-sync-only flags before the channel allowlist below.
-  //
-  // connectionPerPoll is read from both the raw CLI flag and the merged config:
-  // a persisted connection_per_poll: true in a filedrop config must draw the
-  // ignored-warning too, which only the merged connection.options holds.
-  // applyConnectionOverrides applies the CLI override only on sftp, so a CLI
-  // --connection-per-poll against a filedrop config never reaches
-  // connection.options -- only the raw flag states that intent. Either source
-  // being on means the operator asked for a mode this channel ignores. The
-  // other flags stay raw-CLI-only: they warn solely on a non-file-sync channel
-  // (webrtc), whose SharedOptions cannot express them.
-  warnUnsupportedFileSyncFlags(
-    connection.channel,
-    {
-      locklessRendezvous: options.locklessRendezvous,
-      retainFiles: options.retainFiles,
-      pollingFrequencyMs: options.pollingFrequencyMs,
-      // This call runs before the channel is narrowed to sftp/filedrop below, so
-      // connection.options is typed SharedOptions | FileSyncOptions; read
-      // connectionPerPoll through a FileSyncOptions cast (as the core webrtc
-      // refines do), which yields undefined on a SharedOptions block that cannot
-      // hold it.
-      connectionPerPoll:
-        options.connectionPerPoll === true ||
-        (connection.options as FileSyncOptions | undefined)
-          ?.connectionPerPoll === true,
-      peerId: options.peerId,
-      timestampInFilename: options.timestampInFilename,
-      writeWithoutRenaming: options.writeWithoutRenaming,
-      ignoreFilesOlderThan: options.ignoreFilesOlderThan,
-    },
-    log,
-  );
-  // The server-block half of the same report: applyConnectionOverrides merges
-  // that sub-group on sftp alone, so every --server-* flag typed at a webrtc
-  // config is dropped, credentials included -- and a credential typed at a
-  // channel that discards it looks, from the terminal, exactly like one that was
-  // used.
-  warnUnsupportedWebRTCServerFlags(
-    connection.channel,
-    {
-      serverPort: options.serverPort,
-      serverUsername: options.serverUsername,
-      serverPassword: options.serverPassword,
-      serverPrivateKey: options.serverPrivateKey,
-      serverPrivateKeyPassphrase: options.serverPrivateKeyPassphrase,
-      serverKeyboardInteractive: options.serverKeyboardInteractive,
-      serverHostKeyFingerprint: options.serverHostKeyFingerprint,
-    },
-    log,
-    // The connection is the loaded configuration's own, so the remedies point at
-    // its `connection.server` block rather than at a URL this command took none
-    // of.
-    "configuration",
-  );
-  warnLowPollingFrequency(connection.channel, options.pollingFrequencyMs, log);
+  if (flagsReported !== true) reportConnectionFlags(connection, options, log);
 
   if (
     connection.channel !== "sftp" &&
@@ -502,19 +535,6 @@ function readExchangeConfig(
           "Replace it with your account on the SFTP server."
         : undefined,
   });
-
-  // Warn when connection-per-poll is paired with a short poll interval, so a
-  // wasteful setting persisted in alcove.yaml is flagged, not only a CLI
-  // --connection-per-poll. Read through a FileSyncOptions cast for the same
-  // reason as the call above: the merged options are typed for every channel,
-  // and a webrtc block cannot hold either field. A no-op off sftp (the mode is
-  // SFTP-only).
-  warnConnectionPerPollShortInterval(
-    connection.channel,
-    (connection.options as FileSyncOptions | undefined)?.connectionPerPoll,
-    (connection.options as FileSyncOptions | undefined)?.pollIntervalMs,
-    log,
-  );
 
   let keyData: KeyFile | undefined;
   try {

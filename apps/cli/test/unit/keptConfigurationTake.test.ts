@@ -11,6 +11,7 @@ import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import {
   invitationRelayChange,
   keptSettingDifferences,
+  retainModeSettingsTaken,
   takenKeyContents,
   takenSecretExpires,
   writeKeptConfigurationTake,
@@ -20,6 +21,50 @@ import { generateSharedSecret } from "../../src/onlineBootstrap";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2027-01-01T00:00:00.000Z");
+
+describe("retainModeSettingsTaken", () => {
+  const sftp: ConnectionConfig = {
+    channel: "sftp",
+    server: { host: "sftp.example.org" },
+  };
+
+  test("is each retain-mode setting the configuration does not set, where the inviter keeps the files", () => {
+    expect(retainModeSettingsTaken(sftp, true)).toEqual([
+      "retain_files",
+      "lockless_rendezvous",
+      "timestamp_in_filename",
+    ]);
+    expect(
+      retainModeSettingsTaken(
+        { ...sftp, options: { locklessRendezvous: true } },
+        true,
+      ),
+    ).toEqual(["retain_files", "timestamp_in_filename"]);
+    expect(
+      retainModeSettingsTaken(
+        {
+          ...sftp,
+          options: {
+            retainFiles: true,
+            locklessRendezvous: true,
+            timestampInFilename: true,
+          },
+        },
+        true,
+      ),
+    ).toEqual([]);
+  });
+
+  test("is none where the inviter does not keep the files, or on webrtc", () => {
+    expect(retainModeSettingsTaken(sftp, false)).toEqual([]);
+    expect(
+      retainModeSettingsTaken(
+        { channel: "webrtc", server: { host: "peers.example.org" } },
+        true,
+      ),
+    ).toEqual([]);
+  });
+});
 
 describe("takenSecretExpires", () => {
   test("is the earlier of the invitation's expiry and the token_max_age_days bound", () => {

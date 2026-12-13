@@ -48,6 +48,7 @@ import {
   saveSigningIdentity,
 } from "../../../src/signingIdentityFile";
 import { preflightKeyFilePath } from "../../../src/keyFilePreflight";
+import { loadInputRows } from "../../../src/onlineBootstrap";
 import { runProtocol } from "../../../src/protocol";
 import { preflightRun } from "../../../src/run/prepare";
 import { captureFd3 } from "../../eventStreamTestSupport";
@@ -61,6 +62,7 @@ import {
   handler,
   parseArgs,
   prepareDataset,
+  runExchangeFromConfiguration,
   shouldWarnTokenExpiring,
   tokenExpiringAdvisory,
   warnThresholdDaysForPolicy,
@@ -1845,6 +1847,37 @@ async function delimiterReachingTheRun(
   } as unknown as Arguments);
   return vi.mocked(runProtocol).mock.calls[0][0].csvDelimiter;
 }
+
+test("runExchangeFromConfiguration runs on the configuration's connection with the rows its caller hands it", async () => {
+  fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  const read = path.join(dir, "read.csv");
+  fs.writeFileSync(read, "ssn\n123456789\n");
+  const rows = await loadInputRows(read);
+  fs.rmSync(read);
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+  await runExchangeFromConfiguration(
+    parseArgs({
+      _: [],
+      $0: "alcove",
+      input: read,
+      "config-file": configFile,
+      "key-file": keyFile,
+      "log-level": "silent",
+    } as unknown as Arguments),
+    {
+      log: getLogger("accept"),
+      writePlainLine: () => {},
+      eventStream: undefined,
+      loggerName: "accept",
+      inputRows: rows,
+    },
+  );
+  const call = vi.mocked(runProtocol).mock.calls[0]?.[0];
+  expect(call?.connection).toMatchObject(minimalFiledropConfig.connection);
+  expect(call?.loggerName).toBe("accept");
+});
 
 test("handler: a receive list the run fills is recorded in the configuration it ran from", async () => {
   // The terms exchange fills an unset payload.receive from the partner's

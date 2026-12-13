@@ -682,10 +682,14 @@ A taken invitation's entry holds the bound the record held for its secret, the e
 So an invitation whose own lifetime outlasts the exchange's `tokenMaxAgeDays` is recognized as used only until that entry's bound, and taking it again after that replaces the working secret with one the partner no longer holds; the next run fails, and the recovery is another re-invite.
 
 **The command line's take.** `alcove accept` takes an invitation into a kept configuration and the key stored beside it, the key file or the secret its `key_store` names, by the rules of the partner's take above (`apps/cli/src/keptConfigurationTake.ts`, [Taking a new invitation into a kept configuration](../CLI.md#taking-a-new-invitation-into-a-kept-configuration)).
-It refuses, writing nothing, the secret the key holds, a secret whose `deriveHistoryVerifier` value the key's `rotationHistory` holds, an invitation whose `inviterRetainsFiles` is true, and an endpoint on a channel other than the configuration's.
+It refuses, writing nothing, the secret the key holds, a secret whose `deriveHistoryVerifier` value the key's `rotationHistory` holds, and an endpoint on a channel other than the configuration's.
 It also refuses linkage terms that the configuration's reconcile or `compareTerms`, with the configuration's `expectedPartnerDeduplicate`, finds different.
 It writes the invitation's `sharedSecret`, an `expires` that is the earlier of the invitation's and the configuration's `token_max_age_days` stamp, and a `rotationHistory` with the retired secret's verifier added; the previous secret, the rotation-in-flight marker, and the pending relay registration are not kept.
+An invitation whose `inviterRetainsFiles` is true also writes `true` into each of the connection's `retain_files`, `lockless_rendezvous` and `timestamp_in_filename` not already `true`, as a fresh acceptance of it does (`retainModeSettingsTaken` in apps/cli); a take never turns retain mode off.
 A server, folder, SFTP relay, or coordination server the invitation names differently is named on the confirmation, and the configuration keeps its own.
+Where the acceptance runs the exchange, the run is `alcove exchange`'s on the configuration the take wrote, with two limits.
+The confirmation does not name the run's sends to the operator's own servers: the wake call to the configuration's `server.provision` endpoint, with its credential, and the SFTP sign-in; the invitation changes neither.
+A partner presenting at the terms exchange a `deduplicate` other than the one its invitation stated meets `alcove exchange`'s terms-change handling, not the invitation binding the URL-driven acceptance refuses it by: the run stops before any key moves and writes the partner's terms beside the configuration, encoded under the taken secret, for `alcove apply`, a file the confirmation does not name.
 It differs from the web take in these ways:
 
 - The partner signing pin follows the command line's acceptance rule: an invitation stating a fingerprint writes it as `signing.partner_fingerprint`, and the confirmation names both where it replaces a different one.

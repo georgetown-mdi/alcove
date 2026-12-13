@@ -830,7 +830,8 @@ export async function prepareTransport(
     const writeWithoutRenaming =
       connection.options?.writeWithoutRenaming === true;
     if (writeWithoutRenaming) {
-      log.info(WRITE_WITHOUT_RENAMING_NOTICE);
+      if (fileSyncRuntime.writeWithoutRenamingNoticeShown !== true)
+        log.info(WRITE_WITHOUT_RENAMING_NOTICE);
       emit((e) =>
         e.warning("writeWithoutRenaming", WRITE_WITHOUT_RENAMING_NOTICE),
       );

@@ -1279,6 +1279,10 @@ export async function runOnlineBootstrap(params: {
    */
   logFile?: string;
   writeRecord?: boolean;
+  /** `--sweep-exchange-files` and `--force-retain-sweep`, as `alcove
+   * exchange` takes them (see protocol.FileSyncRuntimeOptions). */
+  sweepExchangeFiles?: boolean;
+  forceRetainSweep?: boolean;
   /**
    * `--event-stream`: emit the opt-in NDJSON machine-interface stream on fd 3
    * for the online exchange (see protocol.FileSyncRuntimeOptions and
@@ -1617,11 +1621,11 @@ export async function runOnlineBootstrap(params: {
           }
         },
       },
-      // The online invite/accept run no file-sync entry-sweep (the sweep flags
-      // are exchange/zero-setup only), so this holds the machine stream opened
-      // above (undefined when the flag is off, which is runProtocol's own
-      // "no stream" state).
+      // The machine stream opened above is undefined when the flag is off,
+      // which is runProtocol's own "no stream" state.
       fileSyncRuntime: {
+        sweepExchangeFiles: params.sweepExchangeFiles,
+        forceRetainSweep: params.forceRetainSweep,
         eventStream,
       },
       // Record a receive list the run fills into the configuration the step

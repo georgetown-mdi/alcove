@@ -3,6 +3,7 @@ import {
   CONSENT_BASIS_MARKERS,
   CONSENT_FACTS,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
+  DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
   DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT,
@@ -265,6 +266,9 @@ export interface EndpointDirectoriesOnSurface {
   directories: EndpointDirectories;
   runsExchange: boolean;
   replacesUrlPath: boolean;
+  /** The run is from a kept configuration, on its connection rather than
+   * one built from the acceptance's URL. */
+  keptRun?: boolean;
 }
 
 /**
@@ -298,7 +302,12 @@ function logEndpointDirectoryLines(
  */
 function logEndpointDirectories(
   emit: ConsentSurfaceSink,
-  { directories, runsExchange, replacesUrlPath }: EndpointDirectoriesOnSurface,
+  {
+    directories,
+    runsExchange,
+    replacesUrlPath,
+    keptRun = false,
+  }: EndpointDirectoriesOnSurface,
   promptFollows: boolean,
 ): void {
   const inPlaceOfUrlPath = replacesUrlPath
@@ -308,15 +317,18 @@ function logEndpointDirectories(
   // offline, its key file, which refuses a second acceptance), so only an edit
   // to that configuration changes the directories.
   const ownDirectories =
-    replacesUrlPath && promptFollows
-      ? "To use your own directories, decline and run again with your URL " +
-        "naming the directory you read from, --outbound-path naming the one " +
-        "you write to, and --retain-files."
-      : "To use your own directories, edit the configuration's connection " +
-        "block before " +
-        (runsExchange && !promptFollows
-          ? "the next 'alcove exchange'."
-          : "running 'alcove exchange'.");
+    keptRun && promptFollows
+      ? "To use your own directories, decline and run again with " +
+        "--outbound-path naming the one you write to."
+      : replacesUrlPath && promptFollows
+        ? "To use your own directories, decline and run again with your URL " +
+          "naming the directory you read from, --outbound-path naming the one " +
+          "you write to, and --retain-files."
+        : "To use your own directories, edit the configuration's connection " +
+          "block before " +
+          (runsExchange && !promptFollows
+            ? "the next 'alcove exchange'."
+            : "running 'alcove exchange'.");
   if (runsExchange) {
     emit(
       "This acceptance runs the exchange in the two directories this " +
@@ -882,6 +894,13 @@ export function logDecisionFacts(
  * `keptConfigurationTake` is what taking the invitation into a kept
  * configuration and its stored key writes, present only on such a take
  * ({@link logKeptConfigurationTake}).
+ *
+ * `keptRunWrites` is what a run from a kept configuration with no take
+ * writes into it at first contact ({@link logKeptRunWrites}).
+ *
+ * `ownSideGrouped` is set where the configuration the acceptance keeps groups
+ * this party's own records, so the grouping note does not say they are
+ * never grouped.
  */
 export function displayInvitation(params: {
   token: Parameters<typeof summarizeInvitation>[0];
@@ -894,6 +913,9 @@ export function displayInvitation(params: {
   allowedRelays?: ReadonlyArray<string>;
   pinReplacement?: PartnerPinReplacement;
   keptConfigurationTake?: KeptConfigurationTakeOnSurface;
+  keptRunWrites?: KeptRunWritesOnSurface;
+  ownSideGrouped?: boolean;
+  beforeRepeatedFacts?: () => void;
 }): void {
   const {
     token,
@@ -906,6 +928,9 @@ export function displayInvitation(params: {
     allowedRelays,
     pinReplacement,
     keptConfigurationTake,
+    keptRunWrites,
+    ownSideGrouped = false,
+    beforeRepeatedFacts,
   } = params;
   const summary = summarizeInvitation(token);
   if (runsExchangeThrough !== undefined)
@@ -1064,7 +1089,9 @@ export function displayInvitation(params: {
           ].note
         }`,
       );
-    emit(`    ${DEDUPLICATE_ACCEPTOR_SIDE_NOTE}`);
+    emit(
+      `    ${ownSideGrouped ? DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE : DEDUPLICATE_ACCEPTOR_SIDE_NOTE}`,
+    );
   }
 
   // Beside the record-level line above since the two are easily read as one.
@@ -1160,6 +1187,7 @@ export function displayInvitation(params: {
   // "repeated" since the block introduces nothing new; only the framing
   // differs -- with no prompt following, a heading suggesting a decision
   // follows would be wrong.
+  beforeRepeatedFacts?.();
   emit(
     promptFollows
       ? SURFACE_HEADINGS[surface].beforePrompt
@@ -1172,6 +1200,7 @@ export function displayInvitation(params: {
     logPartnerPinReplacement(emit, pinReplacement, promptFollows);
   if (keptConfigurationTake !== undefined)
     logKeptConfigurationTake(emit, keptConfigurationTake, promptFollows);
+  else if (keptRunWrites !== undefined) logKeptRunWrites(emit, keptRunWrites);
 }
 
 /** A take as the consent surface names it: the take, and the paths of the
@@ -1180,6 +1209,59 @@ export interface KeptConfigurationTakeOnSurface {
   take: KeptConfigurationTake;
   configPath: Displayable;
   keyLocation: Displayable;
+  /** The acceptance runs the exchange from the two once the take is
+   * written. */
+  runsExchange?: boolean;
+  /** What that run writes into the configuration on its first contact. */
+  runWrites?: KeptRunWrites;
+}
+
+/** The records a run from a kept configuration writes on its first contact
+ * with the partner, as `alcove exchange` writes them. */
+export interface KeptRunWrites {
+  /** `signing.partner_fingerprint`, pinned to the partner's certificate. */
+  pinsPartner: boolean;
+  /** `linkage_terms.payload.receive`, filled from the partner's send set. */
+  fillsReceive: boolean;
+}
+
+/** What a run from a kept configuration writes into it, on a surface with
+ * no take: the configuration's path, already escaped, and the writes. */
+export interface KeptRunWritesOnSurface {
+  configPath: Displayable;
+  writes: KeptRunWrites;
+}
+
+function logKeptRunWriteLines(
+  emit: ConsentSurfaceSink,
+  writes: KeptRunWrites | undefined,
+): void {
+  if (writes?.pinsPartner === true)
+    emit(
+      "  signing.partner_fingerprint: set by the exchange to the fingerprint " +
+        "your partner presents at first contact",
+    );
+  if (writes?.fillsReceive === true)
+    emit(
+      "  linkage_terms.payload.receive: set by the exchange to the columns " +
+        "your partner sends",
+    );
+}
+
+/**
+ * What a run from a kept configuration that takes no invitation into it
+ * writes there at first contact, under a line naming the configuration;
+ * nothing where it writes neither record.
+ */
+function logKeptRunWrites(
+  emit: ConsentSurfaceSink,
+  { configPath, writes }: KeptRunWritesOnSurface,
+): void {
+  if (!writes.pinsPartner && !writes.fillsReceive) return;
+  emit(
+    `The exchange this acceptance runs writes into the configuration at ${configPath}:`,
+  );
+  logKeptRunWriteLines(emit, writes);
 }
 
 /** The label of each setting a kept configuration keeps where the invitation
@@ -1196,18 +1278,27 @@ export const KEPT_SETTING_LABEL: Readonly<
 /**
  * What taking the invitation into a kept configuration writes, last before
  * the question so it is on screen there: the secret it replaces and the
- * expiry it is held to, each record of the configuration it writes, and
- * each setting the invitation names differently, which the configuration
- * keeps. Every value but the configuration's own paths is escaped here.
+ * expiry it is held to, each record and retain-mode setting of the
+ * configuration it writes, and each setting the invitation names
+ * differently, which the configuration keeps. Where the acceptance then runs
+ * the exchange, its first line says so. Every value but the configuration's
+ * own paths is escaped here.
  */
 function logKeptConfigurationTake(
   emit: ConsentSurfaceSink,
-  { take, configPath, keyLocation }: KeptConfigurationTakeOnSurface,
+  {
+    take,
+    configPath,
+    keyLocation,
+    runsExchange = false,
+    runWrites,
+  }: KeptConfigurationTakeOnSurface,
   promptFollows: boolean,
 ): void {
   emit(
     (promptFollows ? "Accepting" : "This acceptance") +
-      ` takes this invitation into the configuration at ${configPath}:`,
+      ` takes this invitation into the configuration at ${configPath}` +
+      (runsExchange ? ", then runs the exchange from it at once:" : ":"),
   );
   emit(
     `  shared secret: the one stored in ${keyLocation} is replaced by the ` +
@@ -1237,16 +1328,23 @@ function logKeptConfigurationTake(
       "  connection.invitation_relay: removed, since this invitation names no " +
         "relay",
     );
+  for (const setting of take.retainModeSettings ?? [])
+    emit(
+      `  connection.options.${setting}: set to true, as this invitation ` +
+        "requires",
+    );
   for (const { setting, invitation, kept } of take.keptSettings)
     emit(
       `  the invitation names a different ${KEPT_SETTING_LABEL[setting]}, ` +
         `${redactAndSanitizeForDisplay(invitation)}; your configuration keeps ` +
         `${redactAndSanitizeForDisplay(kept)}`,
     );
+  if (runsExchange) logKeptRunWriteLines(emit, runWrites);
   emit(
     "  Nothing else in the configuration changes." +
       (promptFollows
-        ? " Decline to leave the configuration and its key as they are."
+        ? " Decline to leave the configuration and its key as they are" +
+          (runsExchange ? " and connect to nothing." : ".")
         : ""),
   );
 }
