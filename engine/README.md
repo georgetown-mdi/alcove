@@ -123,17 +123,18 @@ See [CONTRIBUTORS.md](CONTRIBUTORS.md).
 # Fork info
 
 This fork holds only the C++ engine and its JavaScript bindings (WebAssembly
-and the native addon), with the raw setup alone, and a Docker file with the
-build environment. It no longer tracks upstream OpenMined/PSI.
+and the native addon), with the raw setup alone. It no longer tracks upstream
+OpenMined/PSI. It lives in the `engine/` directory of georgetown-mdi/alcove,
+whose `PSI Engine` workflow (`.github/workflows/psi_engine.yaml`) builds and
+tests it.
 
 Report a vulnerability as [SECURITY.md](SECURITY.md) sets out.
 [DEPENDENCY_PINS.md](DEPENDENCY_PINS.md) lists every pinned build input with
 its update route, and how an upstream OpenMined/PSI fix is taken.
 
-```sh
-docker build -t openminedpsi-build .
-docker run -it --rm --mount type=bind,source=${PWD},target=/work openminedpsi-build /bin/bash
+From `engine/`:
 
+```sh
 npm install
 npm run clean
 npm run build
