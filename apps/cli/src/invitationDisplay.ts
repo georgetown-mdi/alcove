@@ -1230,7 +1230,6 @@ export interface KeptRunWritesOnSurface {
   writes: KeptRunWrites;
 }
 
-/** One line for each record in `writes` the run writes. */
 function logKeptRunWriteLines(
   emit: ConsentSurfaceSink,
   writes: KeptRunWrites | undefined,
