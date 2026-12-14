@@ -1,5 +1,5 @@
 {
-  "description": "Known-answer vectors for the terms-exchange message envelope: the field set, field order, and values each frame slot puts on the wire, captured off a real exchangeTerms run rather than authored. Every piece of per-party, per-run role and bounds metadata rides this envelope beside `linkageTerms` -- the record count, the receive ceiling, the declared effective key count, the protocol version, the save intent, the payload-intent flag, the observed host key, the signing certificate a party that will sign presents, and the responder's wrapped value for the next shared secret on an authenticated run -- and a partner reads each by name, so adding, renaming, dropping, or re-ordering one is a wire-format delta. `linkageTerms` is lifted out of each frame into the `linkageTerms` section below and named per frame by party; the consuming suite rebuilds the full frame from `fields`, `envelope`, and `carriesLinkageTerms`. The terms are fixture input, and what this file pins is the envelope around them. `envelopeFields` is every field each slot ADMITS, read off the schemas; the frames below are what each slot EMITS, and the consuming suite holds their union to it so a field added to a schema cannot ride the wire with no frame pinning it. Replayed by packages/core/test/connection/termsEnvelopeVectors.test.ts; regenerate with generate-terms-envelope-vectors.mjs in this directory.",
+  "description": "Known-answer vectors for the terms-exchange message envelope: the field set, field order, and values each frame slot puts on the wire, captured off a real exchangeTerms run rather than authored. Every piece of per-party, per-run role and bounds metadata rides this envelope beside `linkageTerms` -- the record count, the receive ceiling, the declared effective key count, the protocol version, the save intent, the payload-intent flag, the observed host key, the signing certificate a party that will sign presents, the succession statement beside it, and the responder's wrapped value for the next shared secret on an authenticated run -- and a partner reads each by name, so adding, renaming, dropping, or re-ordering one is a wire-format delta. `linkageTerms` is lifted out of each frame into the `linkageTerms` section below and named per frame by party; the consuming suite rebuilds the full frame from `fields`, `envelope`, and `carriesLinkageTerms`. The terms are fixture input, and what this file pins is the envelope around them. `envelopeFields` is every field each slot ADMITS, read off the schemas; the frames below are what each slot EMITS, and the consuming suite holds their union to it so a field added to a schema cannot ride the wire with no frame pinning it. Replayed by packages/core/test/connection/termsEnvelopeVectors.test.ts; regenerate with generate-terms-envelope-vectors.mjs in this directory.",
   "protocolVersion": 1,
   "envelopeFields": {
     "message 1": [
@@ -10,7 +10,8 @@
       "save",
       "disclosesPayload",
       "hostKey",
-      "certificate"
+      "certificate",
+      "succession"
     ],
     "message 2": [
       "linkageTerms",
@@ -23,6 +24,7 @@
       "disclosesPayload",
       "hostKey",
       "certificate",
+      "succession",
       "responderValue"
     ],
     "message 3": ["decision", "abortReasons"]
@@ -172,6 +174,23 @@
       "signature": "VABMQfsMb9vp2SmTbQZAhUHQbUm8T3tBEykKJxCX5k5XG_o7kr9WAyjmtv4cmmP9j9jBtX1WmTTVAASYGwUjVw"
     }
   ],
+  "successionStatements": [
+    {
+      "certificate": {
+        "version": "alcove-signing-cert/v1",
+        "algorithm": "ecdsa-p256-sha256",
+        "identity": "Jane Smith, Agency A\njsmith@agency-a.gov",
+        "publicKey": {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "UVw9brnjlrkE0_7Kf1T9zQzB6Ze_N13KUVrQpsO0A18",
+          "y": "RTa-OlDzGPv5pUdZAqIhUCvvDVfgjFOyzApW8X2fk1Q"
+        },
+        "signature": "aNMr7W5jqw7gsdADX2HE_5NqMhwrtlfozciJlIBnJOBZyUIAYJyBO23Hovu1nHYnEVbRmNc9gPb3bgN6f13rCA"
+      },
+      "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+  ],
   "rotation": {
     "sessionKeyHex": "1111111111111111111111111111111111111111111111111111111111111111",
     "keyAgreementOutputHex": "2222222222222222222222222222222222222222222222222222222222222222",
@@ -279,7 +298,9 @@
           },
           "partnerHostKeyMalformed": false,
           "partnerCertificate": null,
-          "partnerCertificateMalformed": false
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": null,
+          "partnerSuccessionMalformed": false
         },
         "responder": {
           "partnerIdentity": "Party A",
@@ -293,7 +314,9 @@
           },
           "partnerHostKeyMalformed": false,
           "partnerCertificate": null,
-          "partnerCertificateMalformed": false
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": null,
+          "partnerSuccessionMalformed": false
         }
       }
     },
@@ -363,7 +386,9 @@
           "partnerHostKey": null,
           "partnerHostKeyMalformed": false,
           "partnerCertificate": null,
-          "partnerCertificateMalformed": false
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": null,
+          "partnerSuccessionMalformed": false
         },
         "responder": {
           "partnerIdentity": "Party A",
@@ -374,7 +399,9 @@
           "partnerHostKey": null,
           "partnerHostKeyMalformed": false,
           "partnerCertificate": null,
-          "partnerCertificateMalformed": false
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": null,
+          "partnerSuccessionMalformed": false
         }
       }
     },
@@ -489,7 +516,9 @@
             },
             "signature": "VABMQfsMb9vp2SmTbQZAhUHQbUm8T3tBEykKJxCX5k5XG_o7kr9WAyjmtv4cmmP9j9jBtX1WmTTVAASYGwUjVw"
           },
-          "partnerCertificateMalformed": false
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": null,
+          "partnerSuccessionMalformed": false
         },
         "responder": {
           "partnerIdentity": "Party A",
@@ -511,7 +540,212 @@
             },
             "signature": "aNMr7W5jqw7gsdADX2HE_5NqMhwrtlfozciJlIBnJOBZyUIAYJyBO23Hovu1nHYnEVbRmNc9gPb3bgN6f13rCA"
           },
-          "partnerCertificateMalformed": false
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": null,
+          "partnerSuccessionMalformed": false
+        }
+      }
+    },
+    {
+      "name": "both-parties-present-a-succession",
+      "description": "Both parties will sign a receipt and present a succession statement beside the certificate, as a party does after it replaces a P-256-only certificate. Pins the statement's place in the envelope, right after `certificate`, and its own field set and order. No pin is on file, so neither side reads the statement past the parse, and the read-back shows it returned as sent.",
+      "initiator": {
+        "terms": "partyA",
+        "recordCount": 100,
+        "disclosesPayload": true,
+        "certificate": 1,
+        "succession": 0
+      },
+      "responder": {
+        "terms": "partyB",
+        "recordCount": 250,
+        "disclosesPayload": true,
+        "certificate": 1,
+        "succession": 0
+      },
+      "frames": [
+        {
+          "sender": "initiator",
+          "slot": "message 1",
+          "fields": [
+            "linkageTerms",
+            "recordCount",
+            "receiveCeiling",
+            "protocolVersion",
+            "disclosesPayload",
+            "certificate",
+            "succession"
+          ],
+          "envelope": {
+            "recordCount": 100,
+            "receiveCeiling": 16777216,
+            "protocolVersion": 1,
+            "disclosesPayload": true,
+            "certificate": {
+              "version": "alcove-signing-cert/v1",
+              "algorithm": "ecdsa-p256-sha256",
+              "identity": "Bureau of B, Office of Linkage",
+              "publicKey": {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "5pKTlv15sRif9vS_0z_gm1LC-UNDXcMPzDDjoyHyb8o",
+                "y": "FUvK4DqTAEjRiRWqkqaGqY1HxJ6Gv3Y2Fl32M0NJ5tg"
+              },
+              "signature": "VABMQfsMb9vp2SmTbQZAhUHQbUm8T3tBEykKJxCX5k5XG_o7kr9WAyjmtv4cmmP9j9jBtX1WmTTVAASYGwUjVw"
+            },
+            "succession": {
+              "certificate": {
+                "version": "alcove-signing-cert/v1",
+                "algorithm": "ecdsa-p256-sha256",
+                "identity": "Jane Smith, Agency A\njsmith@agency-a.gov",
+                "publicKey": {
+                  "kty": "EC",
+                  "crv": "P-256",
+                  "x": "UVw9brnjlrkE0_7Kf1T9zQzB6Ze_N13KUVrQpsO0A18",
+                  "y": "RTa-OlDzGPv5pUdZAqIhUCvvDVfgjFOyzApW8X2fk1Q"
+                },
+                "signature": "aNMr7W5jqw7gsdADX2HE_5NqMhwrtlfozciJlIBnJOBZyUIAYJyBO23Hovu1nHYnEVbRmNc9gPb3bgN6f13rCA"
+              },
+              "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            }
+          },
+          "carriesLinkageTerms": "partyA"
+        },
+        {
+          "sender": "responder",
+          "slot": "message 2",
+          "fields": [
+            "linkageTerms",
+            "decision",
+            "recordCount",
+            "receiveCeiling",
+            "protocolVersion",
+            "disclosesPayload",
+            "certificate",
+            "succession"
+          ],
+          "envelope": {
+            "decision": "proceed",
+            "recordCount": 250,
+            "receiveCeiling": 16777216,
+            "protocolVersion": 1,
+            "disclosesPayload": true,
+            "certificate": {
+              "version": "alcove-signing-cert/v1",
+              "algorithm": "ecdsa-p256-sha256",
+              "identity": "Bureau of B, Office of Linkage",
+              "publicKey": {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "5pKTlv15sRif9vS_0z_gm1LC-UNDXcMPzDDjoyHyb8o",
+                "y": "FUvK4DqTAEjRiRWqkqaGqY1HxJ6Gv3Y2Fl32M0NJ5tg"
+              },
+              "signature": "VABMQfsMb9vp2SmTbQZAhUHQbUm8T3tBEykKJxCX5k5XG_o7kr9WAyjmtv4cmmP9j9jBtX1WmTTVAASYGwUjVw"
+            },
+            "succession": {
+              "certificate": {
+                "version": "alcove-signing-cert/v1",
+                "algorithm": "ecdsa-p256-sha256",
+                "identity": "Jane Smith, Agency A\njsmith@agency-a.gov",
+                "publicKey": {
+                  "kty": "EC",
+                  "crv": "P-256",
+                  "x": "UVw9brnjlrkE0_7Kf1T9zQzB6Ze_N13KUVrQpsO0A18",
+                  "y": "RTa-OlDzGPv5pUdZAqIhUCvvDVfgjFOyzApW8X2fk1Q"
+                },
+                "signature": "aNMr7W5jqw7gsdADX2HE_5NqMhwrtlfozciJlIBnJOBZyUIAYJyBO23Hovu1nHYnEVbRmNc9gPb3bgN6f13rCA"
+              },
+              "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            }
+          },
+          "carriesLinkageTerms": "partyB"
+        },
+        {
+          "sender": "initiator",
+          "slot": "message 3",
+          "fields": ["decision"],
+          "envelope": {
+            "decision": "proceed"
+          },
+          "carriesLinkageTerms": null
+        }
+      ],
+      "reads": {
+        "initiator": {
+          "partnerIdentity": "Party B",
+          "partnerRecordCount": 250,
+          "partnerReceiveCeiling": 16777216,
+          "partnerSaveIntent": false,
+          "partnerDisclosesPayload": true,
+          "partnerHostKey": null,
+          "partnerHostKeyMalformed": false,
+          "partnerCertificate": {
+            "version": "alcove-signing-cert/v1",
+            "algorithm": "ecdsa-p256-sha256",
+            "identity": "Bureau of B, Office of Linkage",
+            "publicKey": {
+              "kty": "EC",
+              "crv": "P-256",
+              "x": "5pKTlv15sRif9vS_0z_gm1LC-UNDXcMPzDDjoyHyb8o",
+              "y": "FUvK4DqTAEjRiRWqkqaGqY1HxJ6Gv3Y2Fl32M0NJ5tg"
+            },
+            "signature": "VABMQfsMb9vp2SmTbQZAhUHQbUm8T3tBEykKJxCX5k5XG_o7kr9WAyjmtv4cmmP9j9jBtX1WmTTVAASYGwUjVw"
+          },
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": {
+            "certificate": {
+              "version": "alcove-signing-cert/v1",
+              "algorithm": "ecdsa-p256-sha256",
+              "identity": "Jane Smith, Agency A\njsmith@agency-a.gov",
+              "publicKey": {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "UVw9brnjlrkE0_7Kf1T9zQzB6Ze_N13KUVrQpsO0A18",
+                "y": "RTa-OlDzGPv5pUdZAqIhUCvvDVfgjFOyzApW8X2fk1Q"
+              },
+              "signature": "aNMr7W5jqw7gsdADX2HE_5NqMhwrtlfozciJlIBnJOBZyUIAYJyBO23Hovu1nHYnEVbRmNc9gPb3bgN6f13rCA"
+            },
+            "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "partnerSuccessionMalformed": false
+        },
+        "responder": {
+          "partnerIdentity": "Party A",
+          "partnerRecordCount": 100,
+          "partnerReceiveCeiling": 16777216,
+          "partnerSaveIntent": false,
+          "partnerDisclosesPayload": true,
+          "partnerHostKey": null,
+          "partnerHostKeyMalformed": false,
+          "partnerCertificate": {
+            "version": "alcove-signing-cert/v1",
+            "algorithm": "ecdsa-p256-sha256",
+            "identity": "Bureau of B, Office of Linkage",
+            "publicKey": {
+              "kty": "EC",
+              "crv": "P-256",
+              "x": "5pKTlv15sRif9vS_0z_gm1LC-UNDXcMPzDDjoyHyb8o",
+              "y": "FUvK4DqTAEjRiRWqkqaGqY1HxJ6Gv3Y2Fl32M0NJ5tg"
+            },
+            "signature": "VABMQfsMb9vp2SmTbQZAhUHQbUm8T3tBEykKJxCX5k5XG_o7kr9WAyjmtv4cmmP9j9jBtX1WmTTVAASYGwUjVw"
+          },
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": {
+            "certificate": {
+              "version": "alcove-signing-cert/v1",
+              "algorithm": "ecdsa-p256-sha256",
+              "identity": "Jane Smith, Agency A\njsmith@agency-a.gov",
+              "publicKey": {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "UVw9brnjlrkE0_7Kf1T9zQzB6Ze_N13KUVrQpsO0A18",
+                "y": "RTa-OlDzGPv5pUdZAqIhUCvvDVfgjFOyzApW8X2fk1Q"
+              },
+              "signature": "aNMr7W5jqw7gsdADX2HE_5NqMhwrtlfozciJlIBnJOBZyUIAYJyBO23Hovu1nHYnEVbRmNc9gPb3bgN6f13rCA"
+            },
+            "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "partnerSuccessionMalformed": false
         }
       }
     },
@@ -585,7 +819,9 @@
           "partnerHostKey": null,
           "partnerHostKeyMalformed": false,
           "partnerCertificate": null,
-          "partnerCertificateMalformed": false
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": null,
+          "partnerSuccessionMalformed": false
         },
         "responder": {
           "partnerIdentity": "Party A",
@@ -596,7 +832,9 @@
           "partnerHostKey": null,
           "partnerHostKeyMalformed": false,
           "partnerCertificate": null,
-          "partnerCertificateMalformed": false
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": null,
+          "partnerSuccessionMalformed": false
         }
       }
     },
@@ -666,7 +904,9 @@
           "partnerHostKey": null,
           "partnerHostKeyMalformed": false,
           "partnerCertificate": null,
-          "partnerCertificateMalformed": false
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": null,
+          "partnerSuccessionMalformed": false
         },
         "responder": {
           "partnerIdentity": "Party A",
@@ -677,7 +917,9 @@
           "partnerHostKey": null,
           "partnerHostKeyMalformed": false,
           "partnerCertificate": null,
-          "partnerCertificateMalformed": false
+          "partnerCertificateMalformed": false,
+          "partnerSuccession": null,
+          "partnerSuccessionMalformed": false
         }
       }
     }

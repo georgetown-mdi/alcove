@@ -11,8 +11,9 @@
 // and every piece of per-party, per-run role and bounds metadata rides its
 // envelope beside `linkageTerms` -- the record count, the receive ceiling, the
 // declared effective key count, the protocol version, the save intent, the payload-intent flag, the
-// observed host key, and the signing certificate a party that will sign
-// presents (docs/spec/PROTOCOL.md, The counts ride the terms exchange).
+// observed host key, the signing certificate a party that will sign
+// presents, and the succession statement beside it (docs/spec/PROTOCOL.md,
+// The counts ride the terms exchange).
 // A partner reads that envelope by field name, so adding, renaming, dropping, or
 // re-ordering one is a wire-format delta. Nothing pinned it: the suites around it
 // assert what a field MEANS, never the whole set a frame holds. This file is
@@ -95,6 +96,16 @@ const linkageTerms = {
 const signingCertificates = JSON.parse(
   readFileSync(new URL("./signing-cert-vectors.json", import.meta.url), "utf8"),
 ).vectors.map((vector) => vector.certificate);
+
+// The succession statement the succession scenario presents, shape only: the
+// terms exchange parses this field and reads it only where a pin diverges,
+// which this file does not drive. Its predecessor is the first certificate
+// above, and its signature is 64 zero bytes, a fixed value in place of a
+// randomized ECDSA signature, so regenerating does not move the file. It is
+// not a valid statement; signingSuccession.test.ts checks real ones.
+const successionStatements = [
+  { certificate: signingCertificates[0], signature: "A".repeat(86) },
+];
 
 // The rotation inputs a completed key exchange would leave both parties, and
 // the responder's value, fixed so its wrapped bytes are a known answer.
@@ -190,6 +201,30 @@ const scenarios = [
       recordCount: 250,
       disclosesPayload: true,
       certificate: 1,
+    },
+  },
+  {
+    name: "both-parties-present-a-succession",
+    description:
+      "Both parties will sign a receipt and present a succession statement " +
+      "beside the certificate, as a party does after it replaces a P-256-only " +
+      "certificate. Pins the statement's place in the envelope, right after " +
+      "`certificate`, and its own field set and order. No pin is on file, so " +
+      "neither side reads the statement past the parse, and the read-back " +
+      "shows it returned as sent.",
+    initiator: {
+      terms: "partyA",
+      recordCount: 100,
+      disclosesPayload: true,
+      certificate: 1,
+      succession: 0,
+    },
+    responder: {
+      terms: "partyB",
+      recordCount: 250,
+      disclosesPayload: true,
+      certificate: 1,
+      succession: 0,
     },
   },
   {
@@ -297,6 +332,8 @@ function readBack(result) {
     partnerHostKeyMalformed: result.partnerHostKeyMalformed,
     partnerCertificate: result.partnerCertificate ?? null,
     partnerCertificateMalformed: result.partnerCertificateMalformed,
+    partnerSuccession: result.partnerSuccession ?? null,
+    partnerSuccessionMalformed: result.partnerSuccessionMalformed,
   };
 }
 
@@ -325,6 +362,10 @@ async function runScenario(scenario) {
       undefined,
       side.receiveCeiling,
       rotationFor(side),
+      undefined,
+      side.succession === undefined
+        ? undefined
+        : successionStatements[side.succession],
     );
 
   const [initiatorResult, responderResult] = await Promise.all([
@@ -409,7 +450,8 @@ const vectors = {
     "effective key count, the " +
     "protocol version, the save intent, the payload-intent flag, the " +
     "observed host key, the signing certificate a party that will sign " +
-    "presents, and the responder's wrapped value for the next shared " +
+    "presents, the succession statement beside it, and the responder's " +
+    "wrapped value for the next shared " +
     "secret on an authenticated run -- and a partner reads each by name, so adding, " +
     "renaming, dropping, or re-ordering one is a wire-format delta. " +
     "`linkageTerms` is lifted out of each frame into the `linkageTerms` section " +
@@ -431,6 +473,7 @@ const vectors = {
     "absent from the frame -- omitted, never sent as null.",
   linkageTerms,
   signingCertificates,
+  successionStatements,
   rotation,
   scenarios: [],
   abortFrames: [],

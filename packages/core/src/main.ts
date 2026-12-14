@@ -822,6 +822,7 @@ export {
   computeCertificateFingerprint,
   createSigningCertificate,
   createSigningCertificateV2,
+  createSuccessionStatement,
   generateSigningIdentity,
   isDualCertificate,
   parseCertificate,
@@ -842,6 +843,7 @@ export type {
   SigningIdentityV1,
   SigningIdentityV2,
   SigningKeyHandle,
+  SuccessionStatement,
 } from "./records/signingIdentity";
 export {
   derivedFieldSteps,
@@ -987,9 +989,12 @@ export {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   divergentPartnerCertificate,
   divergentPartnerCertificateMessage,
+  partnerCertificateMoveUnrecordedMessage,
 } from "./exchange/signingChecks";
 export type {
   DivergentPartnerCertificate,
+  PartnerCertificateMove,
+  PartnerCertificateMoveRecorder,
   PartnerCertificateRefusalKind,
 } from "./exchange/signingChecks";
 export { assertFirstRoundWithinSetMaximum } from "./exchange/firstRoundCapacity";

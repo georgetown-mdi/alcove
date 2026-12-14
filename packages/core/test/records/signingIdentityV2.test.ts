@@ -348,10 +348,7 @@ describe("loading a v2 identity", () => {
 
   test.each([
     ["an unknown top-level member", { ...dual, comment: "added" }],
-    [
-      "a succession, which this version does not read",
-      { ...dual, succession: {} },
-    ],
+    ["a succession that is not a statement", { ...dual, succession: {} }],
     [
       "an unknown member in mlDsaPrivateKey",
       { ...dual, mlDsaPrivateKey: { ...dual.mlDsaPrivateKey, ext: true } },

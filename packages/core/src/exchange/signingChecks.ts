@@ -21,6 +21,7 @@ import {
   computeCertificateFingerprint,
   matchesPinnedFingerprint,
   verifyCertificateSelfSignature,
+  verifyPartnerSuccession,
   withPartnerCertificateCondition,
 } from "../records/signingIdentity.js";
 
@@ -31,6 +32,7 @@ import type {
   CertificateBody,
   PartnerCertificateCondition,
   SigningCertificate,
+  SuccessionStatement,
 } from "../records/signingIdentity.js";
 
 // The receipt-signing checks an exchange applies: the config gates run before
@@ -506,6 +508,84 @@ export interface PartnerCertificateResolution {
    * run, having sent the partner an abort and disclosed no linkage key or
    * payload row. */
   onPartnerCertificatePinned?: (fingerprint: string) => void | Promise<void>;
+  /** The succession statement the partner presented beside its certificate,
+   * shape-validated by the bounded wire schema, or `undefined` when it
+   * presented none or one that failed that parse. */
+  partnerSuccession?: SuccessionStatement;
+  /** Whether that statement was present on the wire and failed the bounded
+   * parse. */
+  partnerSuccessionMalformed?: boolean;
+  /** Records the move a verified succession made, before the run goes on. */
+  onPartnerCertificateMoved?: PartnerCertificateMoveRecorder;
+  /** Tells the operator of a move no caller recorded, with
+   * {@link partnerCertificateMoveUnrecordedMessage}'s text. */
+  onPartnerCertificateMoveUnrecorded?: (message: string) => void;
+}
+
+/** The two fingerprints of a pin a verified succession moved: the
+ * predecessor's, which is the pin on file, and the successor's, which the run
+ * continues with. */
+export interface PartnerCertificateMove {
+  predecessor: string;
+  successor: string;
+}
+
+/**
+ * Records a {@link PartnerCertificateMove} where the caller keeps the pin,
+ * replacing it only where the value on file is still `move.predecessor`.
+ * Resolves to whether it recorded the move; a throw or a rejected promise
+ * counts as not recorded.
+ */
+export type PartnerCertificateMoveRecorder = (
+  move: PartnerCertificateMove,
+) => boolean | Promise<boolean>;
+
+/**
+ * The command-line message for a verified succession no caller recorded:
+ * the run continues with the successor, the pin on file is unchanged, and the
+ * step that records the move, bound to the successor's fingerprint. Both
+ * values are digests this party derived, so the message contains no
+ * partner-authored text.
+ */
+export function partnerCertificateMoveUnrecordedMessage({
+  predecessor,
+  successor,
+}: PartnerCertificateMove): string {
+  return (
+    "your partner's signing certificate changed, and their pinned " +
+    "certificate signed a statement naming the new one, so this run " +
+    "continues with it. The pin on file is unchanged, so the next run checks " +
+    `the statement again. Pinned fingerprint: ${predecessor}. New ` +
+    `fingerprint: ${successor}. To record the change, run 'alcove config ` +
+    `set --partner-fingerprint=${successor}', giving it the same ` +
+    "--config-file if this run was given one."
+  );
+}
+
+/**
+ * Hand a verified succession's move to the caller's recorder, and tell the
+ * operator where none recorded it. A recorder that throws counts as one that
+ * did not record: the statement has authenticated the successor, so a failure
+ * to record the move does not stop the run (docs/spec/SIGNED_RECEIPT.md,
+ * "Where the moved pin cannot be recorded").
+ */
+async function recordPartnerCertificateMove(
+  resolution: PartnerCertificateResolution,
+  move: PartnerCertificateMove,
+): Promise<void> {
+  let recorded = false;
+  try {
+    recorded =
+      (await resolution.onPartnerCertificateMoved?.(
+        Object.freeze({ ...move }),
+      )) === true;
+  } catch {
+    recorded = false;
+  }
+  if (!recorded)
+    resolution.onPartnerCertificateMoveUnrecorded?.(
+      partnerCertificateMoveUnrecordedMessage(move),
+    );
 }
 
 /**
@@ -532,8 +612,12 @@ export interface PartnerCertificateResolution {
  * could not record the adopted pin. It sends its own abort and propagates the caller's
  * error unchanged.
  *
- * No path overwrites a pin on file: a divergence refuses, leaving the
- * configured value untouched.
+ * A certificate diverging from the pin is taken instead where the partner
+ * presented a succession statement whose five checks all hold
+ * ({@link verifyPartnerSuccession}): the run continues with the successor's
+ * fingerprint, handing the move to `onPartnerCertificateMoved` to record, and
+ * the pin on file is changed only by that caller. A statement that fails any
+ * check, or that failed the bounded parse, is refused as a divergence.
  *
  * @returns the fingerprint the signature swap verifies against.
  * @throws {ReceiptVerificationError}
@@ -557,6 +641,23 @@ export async function resolvePartnerCertificateOrAbort(
     // beside that body is weighed.
     if (await matchesPinnedFingerprint(partnerCertificate, pinnedFingerprint))
       return pinnedFingerprint;
+    const succession =
+      resolution.partnerSuccession === undefined ||
+      resolution.partnerSuccessionMalformed === true
+        ? undefined
+        : await verifyPartnerSuccession({
+            statement: resolution.partnerSuccession,
+            presented: partnerCertificate,
+            pinnedFingerprint,
+            partnerAgreedIdentity: resolution.partnerAgreedIdentity,
+          });
+    if (succession?.verified === true) {
+      await recordPartnerCertificateMove(resolution, {
+        predecessor: succession.predecessor,
+        successor: succession.successor,
+      });
+      return succession.successor;
+    }
     throw await refuseDivergentPartnerCertificate(conn, {
       pinned: pinnedFingerprint,
       presented: await computeCertificateFingerprint(partnerCertificate),

@@ -23,6 +23,7 @@ const SINGLE_LABELS: readonly string[] = [
   "alcove-signed-receipt-content/v1",
   "alcove-signing-cert-signature/v2",
   "alcove-signing-cert-fingerprint/v2",
+  "alcove-signing-cert-succession/v1",
 ];
 
 // Each suffix family, keyed by its prefix with the `:`, and its fixed suffix

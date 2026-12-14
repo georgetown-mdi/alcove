@@ -143,6 +143,7 @@ import type { PartnerPayload } from "./payloadExchange.js";
 import type { BuiltExchangeRecord } from "./records/exchangeRecord.js";
 import type { SigningKeyHandle } from "./records/signingIdentity.js";
 import type { SigningConfig } from "./config/signing.js";
+import type { PartnerCertificateMoveRecorder } from "./exchange/signingChecks.js";
 import {
   assertCertificateModeNamesLocalParty,
   assertCertificateModePinsPartner,
@@ -1320,6 +1321,20 @@ export interface RunExchangeOptions {
    */
   onPartnerCertificatePinned?: (fingerprint: string) => void | Promise<void>;
   /**
+   * Called once, at the terms exchange, when the partner's presented
+   * certificate is not {@link partnerFingerprint} and a succession statement
+   * beside it passes all five checks (docs/spec/SIGNED_RECEIPT.md, "The
+   * succession statement"): the argument is the predecessor's fingerprint,
+   * which is the pin, and the successor's, which this run continues with.
+   * Both are digests this party derived. The caller records the move where it
+   * keeps the pin, replacing it only where the value on file is still the
+   * predecessor's, and resolves to whether it did. Where it resolves to
+   * false, throws, or is absent, the run continues with the successor and
+   * {@link onWarning} tells the operator the pin on file is unchanged and how
+   * to record the move.
+   */
+  onPartnerCertificateMoved?: PartnerCertificateMoveRecorder;
+  /**
    * Called once, when the signature swap completes, where the partner's
    * certificate has an ML-DSA-87 key and this runtime does not verify
    * ML-DSA-87: its ML-DSA-87 self-signature and receipt signature were not
@@ -1658,6 +1673,8 @@ export async function runExchange(
     partnerHostKeyMalformed,
     partnerCertificate,
     partnerCertificateMalformed,
+    partnerSuccession,
+    partnerSuccessionMalformed,
   } = await exchangeTerms(
     conn,
     handshakeRole,
@@ -1692,6 +1709,7 @@ export async function runExchange(
     localReceiveCeiling,
     options.rotation,
     options.unkeyedProtocolVersion,
+    willSignReceipt ? signer.succession : undefined,
   );
   // The initiator that stored drops its previous secret on the responder's
   // first frame past the terms exchange that is not an abort.
@@ -1779,6 +1797,10 @@ export async function runExchange(
       pinnedFingerprint: options.partnerFingerprint,
       partnerAgreedIdentity: namedParties.partner,
       onPartnerCertificatePinned: options.onPartnerCertificatePinned,
+      partnerSuccession,
+      partnerSuccessionMalformed,
+      onPartnerCertificateMoved: options.onPartnerCertificateMoved,
+      onPartnerCertificateMoveUnrecorded: onWarning,
     });
   }
 
