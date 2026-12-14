@@ -163,7 +163,7 @@ Arguments after a `--` separator are always positional, so a path beginning with
 
 The host must be a server name or an IP address, an IPv6 literal written in brackets (`sftp://[2001:db8::1]/drop`); a port must be 1 to 65535. A URL holding a query or fragment is refused (exit 64), so a `?` or `#` in a directory name is written `%3F` or `%23`.
 
-**Reading the CSV from standard input.** An `INPUT_FILE` given as `-` is read from standard input, for example `cat data.csv | alcove exchange - results/`, on `alcove exchange`, the quick exchange form, `alcove invite`, `alcove init`, and `alcove verify-receipt` (its `INPUT_FILE` only; `RESULT_FILE` must be a path).
+**Reading the CSV from standard input.** An `INPUT_FILE` given as `-` is read from standard input, for example `cat data.csv | alcove exchange - results/`, on `alcove exchange`, the quick exchange form, `alcove invite`, `alcove init`, and `alcove verify-receipt` (its `INPUT_FILE` only; `RESULT_FILE` must be a path). Only an input reads `-` as standard input: an option given a bare `-`, as in `--key-file -`, gets an empty value; write `--key-file=-` to pass the dash itself.
 
 - **`alcove accept`** takes `-` only with `--consent-to-terms`, which frees standard input from the confirmation prompt; otherwise a `-` input is refused with guidance to give a file path.
 - **`alcove init`** with a `-` input cannot prompt, so when a configuration already exists at the output path it fails closed rather than overwrite.
