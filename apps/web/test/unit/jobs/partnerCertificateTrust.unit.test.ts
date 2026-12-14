@@ -94,6 +94,7 @@ function mountedRoot(pin = PINNED): string {
 function managerFor(
   root: string,
   events: Array<unknown> = [divergentEvent()],
+  extraEnv: Record<string, string> = {},
 ): { manager: JobManager; recordFile: string } {
   const recordFile = path.join(scratchDir("trust-record"), "config-set.json");
   const manager = new JobManager({
@@ -105,6 +106,7 @@ function managerFor(
       STUB_EXIT_CODE: "76",
       STUB_CONFIG_SET_CONTENT: configText(PRESENTED),
       STUB_CONFIG_SET_RECORD_FILE: recordFile,
+      ...extraEnv,
     },
   });
   managers.push(manager);
@@ -247,6 +249,29 @@ describe("trusting the partner certificate a console run refused", () => {
     },
   );
 
+  test("answers busy, running nothing and leaving the file as it was, while the run's child has not exited", async () => {
+    const root = mountedRoot();
+    const { manager, recordFile } = managerFor(root, [divergentEvent()], {
+      STUB_DELAY_MS: "4000",
+    });
+    manager.openMountedConfiguration();
+    const id = await manager.createJob(openedSignedIntent());
+    const record = manager.getJob(id)!;
+    await waitFor(() => record.partnerCertificateRefusal !== null, {
+      timeoutMs: 3000,
+      message: "the refusal was not recorded",
+    });
+    expect(record.terminal).toBeNull();
+    expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+      kind: "busy",
+    });
+    expect(fs.existsSync(recordFile)).toBe(false);
+    expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
+      configText(PINNED),
+    );
+    expect(record.partnerCertificateRefusal?.trusted).toBe(false);
+  });
+
   test("is unavailable for an unknown job", async () => {
     const { manager } = managerFor(mountedRoot());
     expect(await manager.trustPresentedPartnerCertificate("nope")).toEqual({
@@ -277,22 +302,33 @@ describe("POST /api/jobs/:jobId/trust-partner-certificate", () => {
     params: Record<string, string>;
   }) => unknown;
 
-  function seed(root: string): ReturnType<typeof managerFor> {
+  function seed(
+    root: string,
+    extraEnv: Record<string, string> = {},
+  ): ReturnType<typeof managerFor> {
     vi.stubEnv("JOB_DATA_ROOT", root);
-    const seeded = managerFor(root);
+    const seeded = managerFor(root, [divergentEvent()], extraEnv);
     (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
       seeded.manager;
     return seeded;
   }
 
-  async function post(jobId: string, body?: string): Promise<Response> {
+  async function post(
+    jobId: string,
+    body?: string,
+    headers: Record<string, string> = {},
+  ): Promise<Response> {
     const handler = (TrustRoute.handlers as Record<string, Handler>).POST;
     return (await handler({
       request: new Request(
         `http://localhost/api/jobs/${jobId}/trust-partner-certificate`,
         {
           method: "POST",
-          headers: { host: "localhost", "content-type": "application/json" },
+          headers: {
+            host: "localhost",
+            "content-type": "application/json",
+            ...headers,
+          },
           ...(body !== undefined ? { body } : {}),
         },
       ),
@@ -345,5 +381,50 @@ describe("POST /api/jobs/:jobId/trust-partner-certificate", () => {
       kind: "busy",
     });
     expect((await post(id)).status).toBe(409);
+  });
+
+  test.each([
+    ["a disallowed Host", { host: "evil.example" }],
+    [
+      "a cross-origin browser request",
+      { origin: "http://evil.example", "sec-fetch-site": "cross-site" },
+    ],
+    ["a cross-site fetch with no Origin", { "sec-fetch-site": "cross-site" }],
+  ])(
+    "answers 403 to %s, trusting nothing and running nothing",
+    async (_label, headers) => {
+      const root = mountedRoot();
+      const { manager, recordFile } = seed(root);
+      const { id } = await refusedRun(manager);
+      const trust = vi.spyOn(manager, "trustPresentedPartnerCertificate");
+      const response = await post(id, undefined, headers);
+      expect(response.status).toBe(403);
+      expect(trust).not.toHaveBeenCalled();
+      expect(fs.existsSync(recordFile)).toBe(false);
+      expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
+        configText(PINNED),
+      );
+    },
+  );
+
+  test("answers 409 to a second trust while the first trust's child runs, starting no second child", async () => {
+    const root = mountedRoot();
+    const { manager, recordFile } = seed(root, {
+      STUB_CONFIG_SET_DELAY_MS: "1500",
+    });
+    const { id } = await refusedRun(manager);
+    const first = post(id);
+    await waitFor(() => fs.existsSync(recordFile), {
+      timeoutMs: 3000,
+      message: "the first trust's child did not start",
+    });
+    fs.rmSync(recordFile);
+
+    expect((await post(id)).status).toBe(409);
+    expect(fs.existsSync(recordFile)).toBe(false);
+
+    const answered = await first;
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toStrictEqual({ status: "trusted" });
   });
 });
