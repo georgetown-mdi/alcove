@@ -758,9 +758,20 @@ export type InvitationTextReading =
   | { kind: "invitation"; invitation: string; linkOrigin?: string }
   | { kind: "refused"; refusal: InvitationTextRefusal };
 
-// `/accept#`, with the whitespace a hard wrap can leave between its characters.
+/**
+ * The longest query, in characters, a link may have between its `/accept` and
+ * its `#`. The query is read and ignored, so a mail client's tracking
+ * parameters do not hide a link; the bound keeps the scan from each `/accept`
+ * in a text to at most this many characters.
+ */
+export const MAX_ACCEPT_LINK_QUERY_LENGTH = 2048;
+
+// `/accept`, an optional query and `#`, with the whitespace a hard wrap can
+// leave between the marker's characters. The query holds no whitespace, so a
+// wrapped query is a link changed in transit.
 const ACCEPT_LINK_MARKER = new RegExp(
-  [...`${INVITATION_ACCEPT_ROUTE_PATH}#`].join("\\s*"),
+  [...INVITATION_ACCEPT_ROUTE_PATH].join("\\s*") +
+    `(?:\\s*\\?[^\\s#]{0,${MAX_ACCEPT_LINK_QUERY_LENGTH - 1}})?\\s*#`,
   "g",
 );
 const BARE_INVITATION = /^[A-Za-z0-9_-]+$/;
@@ -804,7 +815,9 @@ function linkOriginBefore(text: string, marker: number, floor: number): string {
 
 /**
  * Read the invitation in `text`, a paste or a file's contents. An accept link
- * is found by its `/accept#` anywhere in the text, and its invitation is the
+ * is found by its `/accept#` anywhere in the text, with a query of up to
+ * {@link MAX_ACCEPT_LINK_QUERY_LENGTH} characters allowed between the `/accept`
+ * and the `#` and ignored, and its invitation is the
  * invitation characters after that, up to the first blank line or the first
  * character an invitation cannot hold; the whitespace a hard wrap leaves in
  * the marker or the invitation is ignored. The same link appearing more than

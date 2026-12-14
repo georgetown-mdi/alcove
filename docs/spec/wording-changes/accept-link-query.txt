@@ -1,0 +1,6 @@
+- **One link**: the same link, origin and invitation, appearing more than once, as in a quoted reply, is read once. -> **One link**: the same link, origin and invitation, appearing more than once, as in a quoted reply, is read once, whatever each copy's query.
+- Each reader words the refusal for itself, and says to paste just the link or code for `noLink`. -> Each reader words the refusal for itself, and for `noLink` says the link may have been changed in transit, as some email programs do, and points to the invitation code or the invitation file.
+- A link with anything between `/accept` and `#`, such as a query, is not found. -> -
+- - -> A query may stand between the `/accept` and the `#`, as a mail program's tracking parameters do: a question mark and then at most `MAX_ACCEPT_LINK_QUERY_LENGTH` (**2,048**) characters in all, none of them whitespace or `#`.
+- - -> The query is ignored and is not part of the link's origin, and at most that many characters are scanned from each `/accept`, so the work grows in proportion to the text's length.
+- - -> `MAX_ACCEPT_LINK_QUERY_LENGTH` | **2,048** characters | `readInvitationText`, for the query of an accept link, the `?` included

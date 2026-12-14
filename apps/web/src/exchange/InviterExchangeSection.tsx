@@ -53,6 +53,12 @@ import type { RunRelayWatch } from "@psi/transport/runRelayWatch";
  * one. */
 export const REPLACE_INVITATION_LABEL = "Replace this invitation";
 
+/** What the share screen says beside the invitation link, for a partner whose
+ * mail may rewrite it. */
+export const LINK_REWRITING_MAIL_NOTE =
+  "Some email programs rewrite links. If yours does, send the invitation " +
+  "file instead, which they do not rewrite.";
+
 /** What the share screen says beside {@link REPLACE_INVITATION_LABEL}. */
 export const REPLACE_INVITATION_BODY =
   "To change the terms or the relays, replace this invitation. Its link " +
@@ -504,6 +510,9 @@ export function InviterExchangeSection({
                   : minted.encoded
               }
             />
+            {shareLink && (
+              <p className={styles.small}>{LINK_REWRITING_MAIL_NOTE}</p>
+            )}
             {webAppPartner && (
               <p className={styles.small}>
                 {shareLink

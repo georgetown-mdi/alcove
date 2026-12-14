@@ -339,10 +339,14 @@ describe("a paste the console's CLI reviewed", () => {
     expect(INVITATION_FILE_NOT_READ_TEXT["cut-off-link"]).toContain(
       "runs into text after it on the same line or the next",
     );
-    expect(INVITATION_FILE_NOT_READ_TEXT["not-invitation"]).toContain(
-      "link or code",
-    );
-    expect(INVITATION_TEXT_REFUSAL_TEXT.noLink).toContain("link or code");
+    for (const text of [
+      INVITATION_FILE_NOT_READ_TEXT["not-invitation"],
+      INVITATION_TEXT_REFUSAL_TEXT.noLink,
+    ]) {
+      expect(text).toContain("changed in transit");
+      expect(text).toContain("code or link");
+      expect(text).toContain("invitation file");
+    }
   });
 });
 

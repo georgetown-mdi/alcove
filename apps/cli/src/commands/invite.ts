@@ -2206,7 +2206,8 @@ export function partnerAcceptInstructions(
       "Send your partner the link printed above. In the web app they open " +
       "it; with the alcove command line they accept and run the exchange " +
       `with:\n${acceptCommand()}\nrun while this command is still waiting, ` +
-      `${invitationFileLine("link")}.`
+      `${invitationFileLine("link")}.\n` +
+      LINK_REWRITING_MAIL_NOTE
     );
   if (online.channel === "webrtc")
     return (
@@ -2222,6 +2223,11 @@ export function partnerAcceptInstructions(
     splitFolderLine(online.url, online.endpoint)
   );
 }
+
+/** The line after a printed link, for mail that rewrites links. */
+const LINK_REWRITING_MAIL_NOTE =
+  "Some email programs rewrite links. If yours does, send a file holding " +
+  "the link above instead.";
 
 /** How a partner who uses the web app accepts a bare invitation. */
 const BROWSER_PARTNER_PASTE_INSTRUCTION =

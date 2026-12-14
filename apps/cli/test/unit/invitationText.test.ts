@@ -104,7 +104,7 @@ describe("an invitation among other text", () => {
       "invalid invitation: the invitation is empty; give the invitation link or code your partner sent",
     );
     expect(await refusal("Here it is: not an invitation")).toBe(
-      "invalid invitation: no invitation was found; if the invitation came with other text around it, use just the invitation link or code",
+      "invalid invitation: no invitation was found; the link may have been changed in transit, as some email programs do, or other text may be around it; use just the invitation code or link, or the invitation file",
     );
   });
 

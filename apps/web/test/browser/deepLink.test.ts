@@ -19,8 +19,10 @@ import {
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { deepLinkFor } from "@psi/invitation";
+import { dialAsAcceptor } from "@psi/transport/rendezvous";
 
 import { createAppMount } from "./renderApp";
+import { lifecycleCalls } from "./moduleMocks";
 
 import type { InvitationToken, LinkageTerms } from "@alcove/core";
 
@@ -69,10 +71,16 @@ async function mintInvitation(): Promise<string> {
 
 const app = createAppMount();
 
+const pageAddress = window.location.href;
+
 afterEach(() => {
   app.unmount();
+  window.history.replaceState(null, "", pageAddress);
   window.location.hash = "";
+  lifecycleCalls.length = 0;
+  vi.mocked(dialAsAcceptor).mockClear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 // The acceptor lives on the primary /accept route,
@@ -117,5 +125,126 @@ describe("deep-link landing on the acceptor screen", () => {
     expect(url.hash).toBe(`#${encoded}`);
     expect(url.search).toBe("");
     expect(url.pathname).toBe("/accept");
+  });
+});
+
+// The contact points a page can use to reach another machine, and the
+// crypto.subtle calls that take a key made from a shared secret. digest is
+// not watched: the invitation's checksum is a digest of its body, secret
+// included, and is checked before the terms are shown.
+const SECRET_USING_SUBTLE_CALLS = [
+  "importKey",
+  "deriveKey",
+  "deriveBits",
+  "generateKey",
+  "sign",
+  "verify",
+  "encrypt",
+  "decrypt",
+] as const;
+
+function watchContactAndSecretUse(): Array<string> {
+  const seen: Array<string> = [];
+  const record = (name: string) => seen.push(name);
+  const realFetch = window.fetch.bind(window);
+  vi.spyOn(window, "fetch").mockImplementation((...args) => {
+    record("fetch");
+    return realFetch(...args);
+  });
+  const realOpen = XMLHttpRequest.prototype.open;
+  vi.spyOn(XMLHttpRequest.prototype, "open").mockImplementation(function (
+    this: XMLHttpRequest,
+    ...args: Array<unknown>
+  ) {
+    record("XMLHttpRequest");
+    return (realOpen as (...a: Array<unknown>) => void).apply(this, args);
+  });
+  vi.spyOn(navigator, "sendBeacon").mockImplementation(() => {
+    record("sendBeacon");
+    return false;
+  });
+  for (const name of ["WebSocket", "RTCPeerConnection", "EventSource"]) {
+    const Real = (
+      window as unknown as Record<string, new (...a: Array<unknown>) => object>
+    )[name];
+    vi.stubGlobal(
+      name,
+      class extends Real {
+        constructor(...args: Array<unknown>) {
+          record(name);
+          super(...args);
+        }
+      },
+    );
+  }
+  for (const call of SECRET_USING_SUBTLE_CALLS) {
+    const real = (
+      crypto.subtle as unknown as Record<
+        string,
+        (...a: Array<unknown>) => unknown
+      >
+    )[call];
+    vi.spyOn(crypto.subtle, call).mockImplementation(((
+      ...args: Array<unknown>
+    ) => {
+      record(`subtle.${call}`);
+      return real.apply(crypto.subtle, args);
+    }) as never);
+  }
+  return seen;
+}
+
+describe("opening an accept link", () => {
+  test("the watcher sees each kind of contact and secret use it guards", async () => {
+    const seen = watchContactAndSecretUse();
+    await window.fetch("data:,");
+    const request = new XMLHttpRequest();
+    request.open("GET", "data:,");
+    navigator.sendBeacon("data:,");
+    new RTCPeerConnection().close();
+    const socket = new WebSocket("ws://127.0.0.1:1");
+    socket.close();
+    await crypto.subtle.importKey("raw", new Uint8Array(32), "HKDF", false, [
+      "deriveBits",
+    ]);
+    expect(seen).toEqual([
+      "fetch",
+      "XMLHttpRequest",
+      "sendBeacon",
+      "RTCPeerConnection",
+      "WebSocket",
+      "subtle.importKey",
+    ]);
+  });
+
+  test("with a query before its fragment contacts nothing and uses no secret until a person acts", async () => {
+    const encoded = await mintInvitation();
+    const link = `https://mail-scanner.example/accept?utm_source=mail&utm_campaign=invite#${encoded}`;
+    const read = readInvitationText(link);
+    expect(read).toEqual({
+      kind: "invitation",
+      invitation: encoded,
+      linkOrigin: "https://mail-scanner.example",
+    });
+
+    // The page's own address as a browser holds it after following the link:
+    // the query, then the fragment.
+    const address = new URL(pageAddress);
+    address.searchParams.set("utm_source", "mail");
+    address.hash = encoded;
+    window.history.replaceState(null, "", address);
+
+    const seen = watchContactAndSecretUse();
+    app.render(createElement(AcceptorScreen));
+    await expect
+      .element(page.getByText("Invitation from County Health Department"))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: /Continue/ }))
+      .toBeInTheDocument();
+
+    expect(seen).toEqual([]);
+    expect(vi.mocked(dialAsAcceptor)).not.toHaveBeenCalled();
+    expect(lifecycleCalls).toHaveLength(0);
   });
 });
