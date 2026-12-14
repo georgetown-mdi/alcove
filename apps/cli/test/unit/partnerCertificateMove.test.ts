@@ -140,6 +140,79 @@ describe("persistPartnerCertificateMove", () => {
     expect(fs.readFileSync(configPath, "utf8")).toBe(before);
   });
 
+  test.each([
+    ["a non-mapping value", ["  partner_predecessor: not-a-mapping"]],
+    [
+      "a malformed fingerprint",
+      [
+        "  partner_predecessor:",
+        "    fingerprint: too-short",
+        "    replaced_on: 2026-01-02",
+      ],
+    ],
+    [
+      "a malformed date",
+      [
+        "  partner_predecessor:",
+        `    fingerprint: ${EARLIER}`,
+        "    replaced_on: 2026-02-30",
+      ],
+    ],
+    [
+      "a missing member",
+      ["  partner_predecessor:", `    fingerprint: ${EARLIER}`],
+    ],
+    [
+      "an extra member",
+      [
+        "  partner_predecessor:",
+        `    fingerprint: ${EARLIER}`,
+        "    replaced_on: 2026-01-02",
+        "    note: kept",
+      ],
+    ],
+    ["an empty value", ["  partner_predecessor:"]],
+  ])(
+    "writes nothing where the file holds %s as its predecessor, and reports the file as changed",
+    (_shape, predecessorLines) => {
+      const configPath = writeConfig([
+        `  partner_fingerprint: ${PREDECESSOR}`,
+        ...predecessorLines,
+      ]);
+      const before = fs.readFileSync(configPath, "utf8");
+      expect(
+        persistPartnerCertificateMove(configPath, MOVE, "2026-12-14"),
+      ).toEqual({ recorded: false, reason: "pinChanged" });
+      expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+    },
+  );
+
+  test("records the move over a predecessor written in its camelCase spelling", () => {
+    const configPath = writeConfig([
+      `  partner_fingerprint: ${PREDECESSOR}`,
+      "  partner_predecessor:",
+      `    fingerprint: ${EARLIER}`,
+      "    replacedOn: 2026-01-02",
+    ]);
+    expect(
+      persistPartnerCertificateMove(configPath, MOVE, "2026-12-14"),
+    ).toEqual({ recorded: true, dropped: EARLIER });
+  });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "leaves a read-only configuration file byte-identical, mode included, and reports the write as failed (skipped as root, where a read-only file is still writable)",
+    () => {
+      const configPath = writeConfig([`  partner_fingerprint: ${PREDECESSOR}`]);
+      fs.chmodSync(configPath, 0o444);
+      const before = fs.readFileSync(configPath, "utf8");
+      expect(
+        persistPartnerCertificateMove(configPath, MOVE, "2026-12-14"),
+      ).toEqual({ recorded: false, reason: "writeFailed" });
+      expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+      expect(fs.statSync(configPath).mode & 0o777).toBe(0o444);
+    },
+  );
+
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "writes nothing on a read-only mount (skipped where a directory cannot be made read-only for its owner)",
     () => {

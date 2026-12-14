@@ -675,6 +675,30 @@ export type PartnerCertificateMoveWrite =
 class PinNoLongerPredecessor extends Error {}
 
 /**
+ * Whether `value`, a `signing.partner_predecessor` read resolved, is absent or
+ * parses as the schema parses it: a mapping of exactly a fingerprint and a
+ * `YYYY-MM-DD` date, each key in either spelling.
+ */
+function predecessorIsAbsentOrWellFormed(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return false;
+  const entries = Object.entries(value);
+  const members = new Map(entries.map(([key, v]) => [snakeizeKey(key), v]));
+  if (entries.length !== 2 || members.size !== 2) return false;
+  const fingerprint = members.get("fingerprint");
+  const replacedOn = members.get("replaced_on");
+  if (typeof fingerprint !== "string" || !FINGERPRINT_REGEX.test(fingerprint))
+    return false;
+  if (typeof replacedOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(replacedOn))
+    return false;
+  const date = new Date(`${replacedOn}T00:00:00Z`);
+  return (
+    !Number.isNaN(date.getTime()) && date.toISOString().startsWith(replacedOn)
+  );
+}
+
+/**
  * Record a pin a verified succession moved (docs/spec/SIGNED_RECEIPT.md,
  * "Where the moved pin is recorded"): `signing.partner_fingerprint` set to
  * `move.successor` and `signing.partner_predecessor` to `move.predecessor`
@@ -693,13 +717,19 @@ export function persistPartnerCertificateMove(
 ): PartnerCertificateMoveWrite {
   let dropped: string | undefined;
   try {
+    // The owner-only write replaces the file, which would override a mark the
+    // operator set to keep this process from changing it.
+    fs.accessSync(configPath, fs.constants.W_OK);
     editConfigInPlace(
       configPath,
       (doc) => {
         normalizeKeyPathSpelling(configPath, doc, ["signing", "mode"]);
         if (
           resolvedValueAt(doc, ["signing", "mode"]) !== "certificate" ||
-          resolvedValueAt(doc, PARTNER_PIN_WRITE) !== move.predecessor
+          resolvedValueAt(doc, PARTNER_PIN_WRITE) !== move.predecessor ||
+          !predecessorIsAbsentOrWellFormed(
+            resolvedValueAt(doc, PARTNER_PREDECESSOR_WRITE),
+          )
         )
           throw new PinNoLongerPredecessor();
         const kept = resolvedValueAt(doc, [
