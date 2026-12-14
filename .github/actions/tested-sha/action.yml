@@ -1,0 +1,26 @@
+# Prints the commit a job checked out into the job summary. A scheduled run's
+# own head commit (github.sha) is the default branch's, not the staging commit
+# the job tested, so the summary names both and says which one was tested.
+#
+# Run it right after actions/checkout: a local action only exists on the runner
+# once the checkout has run, and it reads the checked-out commit from git.
+name: "Tested sha"
+description: "Write the ref and commit this job checked out to the job summary"
+
+inputs:
+  ref:
+    description: "The ref the tested commit was taken from: the ref the job checked out, or the one a commit it checked out was listed from."
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Print the tested commit
+      shell: bash
+      env:
+        CHECKED_OUT_REF: ${{ inputs.ref }}
+        RUN_HEAD_SHA: ${{ github.sha }}
+      run: |
+        set -euo pipefail
+        tested="$(git rev-parse HEAD)"
+        echo "Tested ref $CHECKED_OUT_REF at commit $tested; the run's own head commit is $RUN_HEAD_SHA, which may differ." >> "$GITHUB_STEP_SUMMARY"

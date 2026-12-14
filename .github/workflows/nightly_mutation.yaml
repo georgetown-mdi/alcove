@@ -67,6 +67,9 @@ jobs:
           # the ref it was dispatched on, so a change can be measured on its
           # own branch before it lands.
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
+      - uses: ./.github/actions/tested-sha
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
       # Pins Node, installs from the lockfile, and builds @alcove/core. The
       # mutation runner needs the installed tree: Stryker's vitest runner
       # resolves vitest through the repository root's package.json.
@@ -95,6 +98,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # As in the core job.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
+      - uses: ./.github/actions/tested-sha
+        with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
       - uses: ./.github/actions/setup
       - name: Mutation score against the committed floor
