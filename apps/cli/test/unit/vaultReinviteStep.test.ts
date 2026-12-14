@@ -1,6 +1,7 @@
 // A run whose key is in Vault names the Vault step wherever a key-file run
 // would say to create a key file with `alcove invite`, which that run never
-// reads.
+// reads. An online setup that left no configuration names `alcove invite` and
+// `alcove accept` with its Vault flags, which write one.
 
 import { describe, expect, test } from "vitest";
 
@@ -24,7 +25,7 @@ import {
   rotationInFlightNotice,
 } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
-import { newInvitationRemedy } from "../../src/keyStoreWords";
+import { newInvitationRemedy, newSetupRemedy } from "../../src/keyStoreWords";
 
 const VAULT_LOCATION =
   "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200";
@@ -46,6 +47,10 @@ const EITHER_STEP =
   "the secret holds a key, which replaces it, or 'alcove exchange " +
   "--invitation INVITATION' with that invitation if the secret holds none, " +
   "which writes the key to it.";
+const NO_CONFIGURATION_STEP =
+  "Ask your partner for a new invitation and accept it with 'alcove accept' " +
+  "and the same Vault flags as this run, or create one with 'alcove invite' " +
+  "and those flags and have your partner accept it.";
 
 function expectsVaultStep(text: string, step: string): void {
   expect(text).toContain(step);
@@ -61,6 +66,11 @@ describe("the new-invitation step", () => {
     expect(newInvitationRemedy("vault")).toBe(EITHER_STEP);
     expect(newInvitationRemedy("file", "empty")).toBe(NEW_INVITATION_REMEDY);
     expect(newInvitationRemedy()).toBe(NEW_INVITATION_REMEDY);
+  });
+
+  test("with no configuration on disk, a Vault run's names the setup commands with its flags, and the key file's stays as core states it", () => {
+    expect(newSetupRemedy("vault")).toBe(NO_CONFIGURATION_STEP);
+    expect(newSetupRemedy("file")).toBe(NEW_INVITATION_REMEDY);
   });
 });
 
@@ -91,32 +101,58 @@ describe("a Vault run's remedies", () => {
 
   test("an authentication failure with the secret unchanged names accept, since the run read its key from the secret", () => {
     const step = keyFileStateStep(
-      { standing: "unchanged", onlineSetup: false, keyStoreKind: "vault" },
+      { standing: "unchanged", keyStoreKind: "vault" },
       { kind: "failed", errorStatesItsStep: false, authenticationFailed: true },
     );
     expectsVaultStep(step ?? "", HOLDS_KEY_STEP);
     expect(step).toContain("a retry with this Vault secret fails the same way");
   });
 
-  test("an online setup's authentication failure names exchange --invitation, since it saved no key", () => {
+  test("an online setup's authentication failure from a kept configuration names exchange --invitation, since it saved no key", () => {
     const step = keyFileStateStep(
-      { standing: "unchanged", onlineSetup: true, keyStoreKind: "vault" },
+      {
+        standing: "unchanged",
+        onlineSetup: { kept: true },
+        keyStoreKind: "vault",
+      },
       { kind: "failed", errorStatesItsStep: false, authenticationFailed: true },
     );
     expectsVaultStep(step ?? "", EMPTY_STEP);
   });
 
-  test("an online setup that ended before it saved a key names exchange --invitation", () => {
+  test("an online setup from a kept configuration that ended before it saved a key names exchange --invitation", () => {
     const step = keyFileStateStep(
       {
         standing: "partner-may-lead",
-        onlineSetup: true,
+        onlineSetup: { kept: true },
         keyStoreKind: "vault",
       },
       { kind: "failed", errorStatesItsStep: false },
     );
     expectsVaultStep(step ?? "", EMPTY_STEP);
   });
+
+  // With the Vault flags on a new exchange there is no configuration on disk,
+  // so the step is a setup command, which writes one, not `alcove exchange`.
+  test.each([
+    ["an authentication failure", "unchanged", true],
+    ["a run that ended before it saved a key", "partner-may-lead", false],
+  ] as const)(
+    "an online setup with no configuration names the setup command again on %s",
+    (_name, standing, authenticationFailed) => {
+      const step =
+        keyFileStateStep(
+          {
+            standing,
+            onlineSetup: { kept: false },
+            keyStoreKind: "vault",
+          },
+          { kind: "failed", errorStatesItsStep: false, authenticationFailed },
+        ) ?? "";
+      expect(step).toContain(NO_CONFIGURATION_STEP);
+      expect(step).not.toContain("alcove exchange");
+    },
+  );
 
   test.each<[KeyFileWriteFailureKind, string]>([
     ["responder-store-no-heal", EITHER_STEP],

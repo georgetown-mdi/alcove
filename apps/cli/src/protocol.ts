@@ -2315,7 +2315,7 @@ export async function runProtocol(
     const step = keyFileStateStep(
       {
         standing: rotationStanding(run),
-        onlineSetup: onlineSetup !== undefined,
+        onlineSetup,
         keyStoreKind: auth?.keyStore.kind ?? "file",
         keyFileSavedConfigNotWritten: keyFileSavedConfigNotWritten(
           run,
@@ -2786,7 +2786,7 @@ export async function runProtocol(
       const rotationLine = keyFileStateStep(
         {
           standing,
-          onlineSetup: onlineSetup !== undefined,
+          onlineSetup,
           keyStoreKind: auth?.keyStore.kind ?? "file",
         },
         {

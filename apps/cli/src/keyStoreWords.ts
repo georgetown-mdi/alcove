@@ -119,6 +119,20 @@ export function newInvitationRemedy(
     : NEW_INVITATION_REMEDY;
 }
 
+/**
+ * The step to start again on an online `alcove invite` or `alcove accept` that
+ * left no configuration, where `alcove exchange --invitation` has none to run
+ * from: {@link NEW_INVITATION_REMEDY} for the key file, and for Vault the same
+ * two commands with the run's Vault flags.
+ */
+export function newSetupRemedy(kind: KeyStoreKind = "file"): string {
+  return kind === "vault"
+    ? "Ask your partner for a new invitation and accept it with 'alcove " +
+        "accept' and the same Vault flags as this run, or create one with " +
+        "'alcove invite' and those flags and have your partner accept it."
+    : NEW_INVITATION_REMEDY;
+}
+
 /** The step a Vault failure of `cause` names. */
 export function vaultStep(cause: KeyStoreFailureCause): string {
   return VAULT_STEPS[cause];

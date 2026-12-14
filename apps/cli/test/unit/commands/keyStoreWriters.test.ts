@@ -169,18 +169,48 @@ describe("alcove invite with the Vault flags", () => {
     expect(fs.existsSync(keyFile)).toBe(false);
   });
 
-  test("a failed key save removes the configuration it wrote", async () => {
+  const failKeyWrites = (): void => {
     vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) =>
       init?.method === "POST" && !String(url).includes("/auth/")
         ? new Response(JSON.stringify({ errors: ["internal error"] }), {
             status: 500,
           })
         : vault.fetch(url, init)) as typeof fetch);
+  };
+
+  test("a failed key save removes the configuration it wrote", async () => {
+    failKeyWrites();
     const { exit, stderr } = await invite([input, ...vaultFlags()]);
     expect(exit).not.toBe("");
     expect(stderr).toContain("could not write");
+    expect(stderr).not.toContain("left on disk");
     expect(fs.existsSync(configFile)).toBe(false);
     expect(fs.existsSync(keyFile)).toBe(false);
+    expect(vault.stored()).toBeUndefined();
+  });
+
+  test("a failed key save whose configuration cannot be removed names the configuration left behind", async () => {
+    failKeyWrites();
+    const realRmSync = fs.rmSync;
+    vi.spyOn(fs, "rmSync").mockImplementation(((
+      target: fs.PathLike,
+      options?: fs.RmOptions,
+    ) => {
+      if (target === configFile)
+        throw Object.assign(new Error("EACCES: permission denied, unlink"), {
+          code: "EACCES",
+        });
+      return realRmSync(target, options);
+    }) as typeof fs.rmSync);
+    const { exit, stderr } = await invite([input, ...vaultFlags()]);
+    expect(exit).not.toBe("");
+    expect(stderr).toContain("could not write");
+    expect(stderr).toContain(
+      `The configuration ${configFile} was left on disk with no key, ` +
+        "because removing it failed. Remove it before you run this command " +
+        "again.",
+    );
+    expect(fs.existsSync(configFile)).toBe(true);
     expect(vault.stored()).toBeUndefined();
   });
 

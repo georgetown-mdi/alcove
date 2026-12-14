@@ -1244,6 +1244,39 @@ describe("the key_store block", () => {
     expect(stderr).not.toContain("alcove config move-key");
   });
 
+  test("a flag pointing the block at another secret warns that the key is still in the old one", async () => {
+    seed(FILEDROP);
+    expect((await runSet(VAULT_FLAGS)).exit).toBe("");
+    const { exit, stderr } = await runSet(["--vault-path", "alcove/agency-c"]);
+    expect(exit).toBe("");
+    expect(writtenKeyStore()).toMatchObject({ path: "alcove/agency-c" });
+    expect(stderr).toContain(
+      "the configuration names the Vault secret secret/alcove/agency-c at " +
+        "https://vault.example.org:8200, so its runs read the key from " +
+        "there, and the shared secret is still in the Vault secret " +
+        "secret/alcove/agency-a at https://vault.example.org:8200. To run " +
+        "from that secret again, set the key store back with the Vault " +
+        "flags; to start over, run 'alcove accept INVITATION' with a new " +
+        "invitation from your partner, which writes the key to the Vault " +
+        "secret secret/alcove/agency-c at https://vault.example.org:8200.",
+    );
+  });
+
+  test.each<[string, string[]]>([
+    ["the same values", VAULT_FLAGS],
+    ["the default mount spelled out", ["--vault-mount", "secret"]],
+    ["another role", ["--vault-role", "alcove-other"]],
+  ])(
+    "%s leave the secret where it was, with no notice",
+    async (_name, args) => {
+      seed(FILEDROP);
+      expect((await runSet(VAULT_FLAGS)).exit).toBe("");
+      const { exit, stderr } = await runSet(args);
+      expect(exit).toBe("");
+      expect(stderr).not.toContain("still in");
+    },
+  );
+
   test("flags naming no whole block are refused by flag, with nothing written", async () => {
     seed(FILEDROP);
     const { exit, stderr } = await runSet([

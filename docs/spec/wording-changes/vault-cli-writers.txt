@@ -1,6 +1,6 @@
 - - -> An `alcove invite` or `alcove accept` writing a new configuration with the block reads the secret before anything is written, writes the configuration exclusively, then saves the key with a check-and-set naming the version that read found (`provisionConfigAndStoredKey`, `apps/cli/src/commands/provision.ts`).
 - - -> A failed save removes the configuration it wrote.
-- - -> Where that removal fails too, the configuration stays with no key in the secret, and the failure does not say so.
+- - -> Where that removal fails too, the configuration stays with no key in the secret, and the failure names the configuration to remove.
 - - -> `alcove config move-key` writes the key file's contents with the same check-and-set, reads the secret back, and compares the two serialized key files in constant time (`moveKeyFileToStore`, `apps/cli/src/commands/configMoveKey.ts`).
 - - -> It then reads the key file again and compares it the same way, and only then removes the file.
 - - -> Every failure before the removal leaves the key file unchanged.

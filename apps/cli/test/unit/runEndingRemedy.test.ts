@@ -65,7 +65,7 @@ const INTERRUPTED: RunEnding = { kind: "interrupted" };
 const step = (
   standing: RotationStanding,
   ending: RunEnding,
-  onlineSetup = false,
+  onlineSetup?: { kept: boolean },
 ): string | undefined =>
   keyFileStateStep({ standing, onlineSetup, keyStoreKind: "file" }, ending);
 
@@ -126,12 +126,14 @@ describe("the key-file state step", () => {
   });
 
   test("an online setup behind its partner states the unsaved key file on either ending", () => {
-    expect(step("partner-may-lead", INTERRUPTED, true)).toBe(
-      keyFileNotSavedRemedy(INTERRUPTED),
-    );
-    expect(step("partner-may-lead", FAILED_STEP_STATED, true)).toBe(
-      keyFileNotSavedRemedy(FAILED_STEP_STATED),
-    );
+    for (const kept of [true, false]) {
+      expect(step("partner-may-lead", INTERRUPTED, { kept })).toBe(
+        keyFileNotSavedRemedy(INTERRUPTED),
+      );
+      expect(step("partner-may-lead", FAILED_STEP_STATED, { kept })).toBe(
+        keyFileNotSavedRemedy(FAILED_STEP_STATED),
+      );
+    }
   });
 
   test("a key file saved before its configuration takes the place of the rotation line", () => {
@@ -145,7 +147,7 @@ describe("the key-file state step", () => {
       keyFileStateStep(
         {
           standing: "partner-may-lag",
-          onlineSetup: true,
+          onlineSetup: { kept: false },
           keyStoreKind: "file",
           keyFileSavedConfigNotWritten: setup,
         },

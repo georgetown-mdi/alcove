@@ -646,13 +646,29 @@ function shownLocation(keyStore: KeyStoreConfig): string {
 }
 
 /**
- * What the operator is told where the edit sets or removes the `key_store`
- * block. A removal reads no store, so it names where the secret was kept.
+ * What the operator is told where the edit sets, removes, or points the
+ * `key_store` block at another secret. A removal or a new secret reads no
+ * store, so it names where the secret was kept.
  */
 function keyStoreChangeNotice(
   before: KeyStoreConfig | undefined,
   after: KeyStoreConfig | undefined,
 ): { level: "info" | "warn"; text: string } | undefined {
+  if (
+    before !== undefined &&
+    after !== undefined &&
+    vaultKeyStore(before).location !== vaultKeyStore(after).location
+  )
+    return {
+      level: "warn",
+      text:
+        `the configuration names ${shownLocation(after)}, so its runs read ` +
+        "the key from there, and the shared secret is still in " +
+        `${shownLocation(before)}. To run from that secret again, set the ` +
+        "key store back with the Vault flags; to start over, run 'alcove " +
+        "accept INVITATION' with a new invitation from your partner, which " +
+        `writes the key to ${shownLocation(after)}.`,
+    };
   if (before !== undefined && after === undefined)
     return {
       level: "warn",
