@@ -199,6 +199,21 @@ describe("trusting the partner certificate a console run refused", () => {
     expect(record.partnerCertificateRefusal?.trusted).toBe(false);
   });
 
+  test("answers trusted, running nothing, once the working folder already pins the presented fingerprint", async () => {
+    const root = mountedRoot();
+    const { manager, recordFile } = managerFor(root);
+    const { id, record } = await refusedRun(manager);
+    fs.writeFileSync(path.join(root, "alcove.yaml"), configText(PRESENTED));
+    expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+      kind: "trusted",
+    });
+    expect(fs.existsSync(recordFile)).toBe(false);
+    expect(record.partnerCertificateRefusal?.trusted).toBe(true);
+    expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
+      configText(PRESENTED),
+    );
+  });
+
   test.each([
     [
       "states no fingerprints",
@@ -309,6 +324,16 @@ describe("POST /api/jobs/:jobId/trust-partner-certificate", () => {
     fs.writeFileSync(path.join(root, "alcove.yaml"), configText(NEWER));
     const response = await post(id);
     expect(await response.json()).toStrictEqual({ status: "pin-changed" });
+  });
+
+  test("answers trusted, running nothing, where the working folder already pins the presented fingerprint", async () => {
+    const root = mountedRoot();
+    const { manager, recordFile } = seed(root);
+    const { id } = await refusedRun(manager);
+    fs.writeFileSync(path.join(root, "alcove.yaml"), configText(PRESENTED));
+    const response = await post(id);
+    expect(await response.json()).toStrictEqual({ status: "trusted" });
+    expect(fs.existsSync(recordFile)).toBe(false);
   });
 
   test("answers 404 where no divergent refusal is recorded, and 409 while a child holds the files", async () => {

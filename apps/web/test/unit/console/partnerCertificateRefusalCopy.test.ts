@@ -7,6 +7,7 @@ import {
 } from "@alcove/core";
 
 import {
+  PARTNER_CERTIFICATE_TRUST_FAILURE,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   consolePartnerCertificateRefusal,
 } from "@console/partnerCertificateRefusal";
@@ -254,5 +255,40 @@ describe("the seat shows the console's copy", () => {
     expect(
       failureFor("security", new RelayedSelfExplainingError(message)).message,
     ).toBe(message);
+  });
+});
+
+describe("why a trust of the presented fingerprint changed nothing", () => {
+  test("a refused write names the command that prints why, with the fingerprint shown on screen", () => {
+    expect(PARTNER_CERTIFICATE_TRUST_FAILURE.refused).toBe(
+      "Alcove refused to write the fingerprint, so the alcove.yaml in your " +
+        "working folder was not changed. To see why, run 'alcove config set " +
+        "--partner-fingerprint' in the working folder with the presented " +
+        "fingerprint shown above.",
+    );
+  });
+
+  test("a pin that changed since the run points at the retry, which a run then offers", () => {
+    expect(PARTNER_CERTIFICATE_TRUST_FAILURE["pin-changed"]).toBe(
+      "The pin on file in your working folder changed since this run, so the " +
+        "fingerprint was not written. Choose Try again to check your partner " +
+        "against the pin on file.",
+    );
+  });
+
+  test("a refusal the console no longer holds names the control that is shown", () => {
+    expect(PARTNER_CERTIFICATE_TRUST_FAILURE.unavailable).toBe(
+      "The console no longer holds this run's refusal, so nothing was " +
+        "changed. Choose Start over to run the exchange again.",
+    );
+  });
+
+  test("an unconfirmed request does not claim the pin is unchanged, and names the control that stays", () => {
+    const copy = PARTNER_CERTIFICATE_TRUST_FAILURE.error;
+    expect(copy).toBe(
+      "The console could not confirm whether the fingerprint was saved. " +
+        `Choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' again.`,
+    );
+    expect(copy).not.toMatch(/unchanged|Try again/);
   });
 });

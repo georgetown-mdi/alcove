@@ -62,7 +62,7 @@ function renderShareScreen(origin: string, partnerAcceptsByCli = false): void {
       onTryAgain: () => {},
       onStartOver: () => {},
       onReviewAppliedTerms: () => {},
-      onPartnerCertificateTrusted: () => {},
+      onPartnerCertificateAnswered: () => {},
       onAbandon: () => {},
     }),
   );
@@ -188,7 +188,7 @@ describe("share screen for a console WebRTC invitation", () => {
         onTryAgain: () => {},
         onStartOver: () => {},
         onReviewAppliedTerms: () => {},
-        onPartnerCertificateTrusted: () => {},
+        onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
       }),
     );
@@ -247,7 +247,7 @@ describe("an unanswered coordination server the invitation names", () => {
         onTryAgain: () => {},
         onStartOver: () => {},
         onReviewAppliedTerms: () => {},
-        onPartnerCertificateTrusted: () => {},
+        onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
       }),
     );
@@ -292,7 +292,7 @@ describe("replacing a waiting invitation", () => {
         onStartOver: () => {},
         ...(onReplaceInvitation !== undefined ? { onReplaceInvitation } : {}),
         onReviewAppliedTerms: () => {},
-        onPartnerCertificateTrusted: () => {},
+        onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
       }),
     );

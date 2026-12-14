@@ -382,9 +382,8 @@ function IdentityRow({
           <p className={`${styles.small} ${styles.sub}`}>
             If you saved its file, you can load it again. Otherwise a new
             identity has a new fingerprint, and every partner who pinned this
-            one refuses it until they pin the new one, by a new invitation, or,
-            if they invited you from the command line, by setting
-            signing.partner_fingerprint in their alcove.yaml.
+            one refuses it until they trust the new one on their side, from
+            their refusal of it.
           </p>
         </AsyncConfirmButton>
       </div>

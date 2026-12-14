@@ -31,7 +31,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The console's trust endpoint answering `status`, recording each request. */
+/** The console's trust endpoint answering `status`, recording each request.
+ * `"unreachable"` rejects the request, as a dropped connection does. */
 function stubTrust(status: string): Array<RequestInit | undefined> {
   const requests: Array<RequestInit | undefined> = [];
   vi.stubGlobal(
@@ -40,6 +41,8 @@ function stubTrust(status: string): Array<RequestInit | undefined> {
       if (String(input) !== `/api/jobs/${JOB_ID}/trust-partner-certificate`)
         return Promise.reject(new Error(`unexpected request ${String(input)}`));
       requests.push(init);
+      if (status === "unreachable")
+        return Promise.reject(new TypeError("Failed to fetch"));
       return Promise.resolve(
         new Response(JSON.stringify({ status }), {
           status: 200,
@@ -51,14 +54,16 @@ function stubTrust(status: string): Array<RequestInit | undefined> {
   return requests;
 }
 
-/** The control as a seat holds it: trusted once its callback has run. */
+/** The control as a seat holds it: trusted or found changed once its
+ * callback has run. */
 function Seat() {
-  const [trusted, setTrusted] = useState(false);
+  const [answer, setAnswer] = useState<"trusted" | "pin-changed">();
   return createElement(PartnerCertificateTrust, {
     jobId: JOB_ID,
     refused: REFUSED,
-    trusted,
-    onTrusted: () => setTrusted(true),
+    trusted: answer === "trusted",
+    pinChanged: answer === "pin-changed",
+    onAnswered: setAnswer,
   });
 }
 
@@ -86,7 +91,7 @@ describe("PartnerCertificateTrust", () => {
     expect(requests).toEqual([{ method: "POST" }]);
   });
 
-  test("a pin that moved since the run says so and keeps the control", async () => {
+  test("a pin that moved since the run says so, hands the seat the answer, and drops the control", async () => {
     stubTrust("pin-changed");
     app.render(createElement(Seat));
 
@@ -97,6 +102,23 @@ describe("PartnerCertificateTrust", () => {
     await expect
       .element(page.getByRole("status"))
       .toHaveTextContent(PARTNER_CERTIFICATE_TRUST_FAILURE["pin-changed"]);
+    expect(
+      app.container.querySelector("button"),
+      "the pin on file is the operator's, so nothing is left to trust",
+    ).toBeNull();
+  });
+
+  test("a request that did not complete says it could not confirm the save and keeps the control", async () => {
+    stubTrust("unreachable");
+    app.render(createElement(Seat));
+
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+
+    await expect
+      .element(page.getByRole("status"))
+      .toHaveTextContent(PARTNER_CERTIFICATE_TRUST_FAILURE.error);
     await expect
       .element(
         page.getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL }),

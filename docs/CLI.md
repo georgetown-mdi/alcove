@@ -1327,7 +1327,7 @@ signing:
   identity_file: /run/signing/alcove-signing-identity.json
 ```
 
-Give the identity a mounted directory of its own, separate from the key file's, which must be writable for the shared secret's rotation. Only `alcove fingerprint` writes the identity, so the directory needs to be writable only for the creating run and can be mounted read-only after ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)). Keep it on durable storage: losing the file means a new identity with a new fingerprint, which every partner who pinned the old one refuses until they pin the new one, by a new invitation, or, if they invited you from the command line, by setting `signing.partner_fingerprint` in their `alcove.yaml`. Never put it in a directory your partner syncs into. A `~`-relative path is expanded; in a container that home is usually ephemeral, which creates a new key and fingerprint on every run. If you already hold an identity file, name it rather than creating a second, which every partner would have to pin again. Custody requirements: [Custody and persistence](SECURITY_DESIGN.md#custody-and-persistence).
+Give the identity a mounted directory of its own, separate from the key file's, which must be writable for the shared secret's rotation. Only `alcove fingerprint` writes the identity, so the directory needs to be writable only for the creating run and can be mounted read-only after ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)). Keep it on durable storage: losing the file means a new identity with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it. Never put it in a directory your partner syncs into. A `~`-relative path is expanded; in a container that home is usually ephemeral, which creates a new key and fingerprint on every run. If you already hold an identity file, name it rather than creating a second, which every partner would have to pin again. Custody requirements: [Custody and persistence](SECURITY_DESIGN.md#custody-and-persistence).
 
 ### The identity bound into the certificate
 
@@ -1436,7 +1436,7 @@ signing:
   identity_file: /run/signing/alcove-signing-identity.json
 ```
 
-Certificate mode naming no `identity_file`, or a path that holds no identity file, is refused from the configuration alone (exit 64). If you lost the identity file a partner pinned, they must pin your new fingerprint, by a new invitation, or, if they invited you from the command line, by setting `signing.partner_fingerprint` in their configuration. Leave `signing.partner_fingerprint` out of yours: accepting an invitation that states your partner's fingerprint writes it, and otherwise the first contact records it ([What the setup step authenticates](#what-the-setup-step-authenticates)).
+Certificate mode naming no `identity_file`, or a path that holds no identity file, is refused from the configuration alone (exit 64). If you lost the identity file a partner pinned, they must trust your new fingerprint on their side, from their refusal of it. Leave `signing.partner_fingerprint` out of yours: accepting an invitation that states your partner's fingerprint writes it, and otherwise the first contact records it ([What the setup step authenticates](#what-the-setup-step-authenticates)).
 
 ### Run the first signed exchange
 

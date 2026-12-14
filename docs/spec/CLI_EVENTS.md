@@ -274,7 +274,7 @@ The failure **terminal event**. Emitted exactly once, for every failure that end
 
 ### A partner certificate other than the pin
 
-A run that meets a partner certificate other than the one `signing.partner_fingerprint` pins stops at the terms exchange, before any linkage key or payload row is sent, and its `error` event states both fingerprints in `partnerCertificate`. The `message` holds the same two values and the CLI's trust step, `alcove config set --partner-fingerprint=PRESENTED`. A consumer that offers its own trust step binds it to `presented`. It reads an event without the field, or with a value that is not two distinct canonical fingerprints and nothing else, as stating no fingerprints (`isErrorEventPartnerCertificate`, `packages/cli-contract/src/events.ts`). The field is additive under `v: 1`.
+A run that meets a partner certificate other than the one `signing.partner_fingerprint` pins stops at the terms exchange, before any linkage key or payload row is sent, and its `error` event states both fingerprints in `partnerCertificate`. The `message` holds the same two values and the CLI's trust step, `alcove config set --partner-fingerprint=PRESENTED`. A consumer that offers its own trust step binds it to `presented`. It treats an event without the field, or with a value that is not two distinct canonical fingerprints and nothing else, as stating no fingerprints (`isErrorEventPartnerCertificate`, `packages/cli-contract/src/events.ts`). The field is additive under `v: 1`.
 
 ### The next step
 

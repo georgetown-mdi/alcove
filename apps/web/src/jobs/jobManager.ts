@@ -4141,11 +4141,13 @@ export class JobManager {
    *
    * `unavailable` where no live job has the id or its run ended on no such
    * refusal; `busy` while a child holds the working folder's files or the
-   * run's child has not exited; `pin-changed` where that `alcove.yaml` does
-   * not pin the fingerprint the run was refused against, so a pin set since
-   * is never replaced. Once written, the configuration is opened again where
-   * it was the opened one, and a held pair takes the new bytes as its latest,
-   * so the next run of either holds the presented fingerprint.
+   * run's child has not exited; `pin-changed` where that `alcove.yaml` pins
+   * neither the fingerprint the run was refused against nor the presented
+   * one, so a pin set since is never replaced. Where it already pins the
+   * presented fingerprint, nothing runs and the answer is `trusted`. Once
+   * trusted, the configuration is opened again where it was the opened one,
+   * and a held pair takes the new bytes as its latest, so the next run of
+   * either holds the presented fingerprint.
    */
   async trustPresentedPartnerCertificate(
     id: string,
@@ -4163,7 +4165,9 @@ export class JobManager {
       return { kind: "busy" };
     const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
     if (configPath === null) return { kind: "failed" };
-    if (recordedPartnerFingerprint(configPath) !== refusal.pinned)
+    const recorded = recordedPartnerFingerprint(configPath);
+    const alreadyPinsPresented = recorded === refusal.presented;
+    if (recorded !== refusal.pinned && !alreadyPinsPresented)
       return { kind: "pin-changed" };
     const opened = this.openedConfiguration;
     const openedCurrent =
@@ -4174,6 +4178,15 @@ export class JobManager {
       pair?.latest !== undefined &&
       workingFolderExchangeFileDigests(this.dataRoot)?.config ===
         pair.latest.config;
+    const recordTrusted = (): PartnerCertificateTrustResult => {
+      refusal.trusted = true;
+      const written = workingFolderExchangeFileDigests(this.dataRoot);
+      if (pairCurrent && pair.latest !== undefined && written !== undefined)
+        pair.latest = { ...pair.latest, config: written.config };
+      if (openedCurrent) this.reopenWhereWritten(opened.source);
+      return { kind: "trusted" };
+    };
+    if (alreadyPinsPresented) return recordTrusted();
     return this.runSingleFlight("configSave", async (stop) => {
       const result = await runConfigSetChild({
         binaryPath: this.binaryPath,
@@ -4183,13 +4196,7 @@ export class JobManager {
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
       });
-      if (result.kind !== "set") return { kind: result.kind };
-      refusal.trusted = true;
-      const written = workingFolderExchangeFileDigests(this.dataRoot);
-      if (pairCurrent && pair.latest !== undefined && written !== undefined)
-        pair.latest = { ...pair.latest, config: written.config };
-      if (openedCurrent) this.reopenWhereWritten(opened.source);
-      return { kind: "trusted" };
+      return result.kind === "set" ? recordTrusted() : { kind: result.kind };
     });
   }
 

@@ -95,20 +95,22 @@ export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
 > = {
   refused:
     "Alcove refused to write the fingerprint, so the alcove.yaml in your " +
-    "working folder was not changed.",
+    "working folder was not changed. To see why, run 'alcove config set " +
+    "--partner-fingerprint' in the working folder with the presented " +
+    "fingerprint shown above.",
   "pin-changed":
-    "The alcove.yaml in your working folder no longer pins the fingerprint " +
-    "this run was refused against, so it was not changed. Run the exchange " +
-    "again to check your partner against the pin it holds now.",
+    "The pin on file in your working folder changed since this run, so the " +
+    "fingerprint was not written. Choose Try again to check your partner " +
+    "against the pin on file.",
   busy:
     "The console is changing the files in your working folder. Try again " +
     "in a moment.",
   unavailable:
     "The console no longer holds this run's refusal, so nothing was " +
-    "changed. Run the exchange again.",
+    "changed. Choose Start over to run the exchange again.",
   error:
-    "The fingerprint could not be trusted, and the pin on file is " +
-    "unchanged. Try again.",
+    "The console could not confirm whether the fingerprint was saved. " +
+    `Choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' again.`,
 };
 
 /**

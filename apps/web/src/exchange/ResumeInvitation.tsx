@@ -381,7 +381,7 @@ export function ResumedInvitationRun({
     notices,
     listeningUntil,
     tryAgain,
-    partnerCertificateTrusted,
+    partnerCertificateAnswered,
   } = useInviterExchange({
     invitation,
     inviterName,
@@ -440,7 +440,7 @@ export function ResumedInvitationRun({
         onTryAgain={tryAgain}
         onStartOver={onLeave}
         onReviewAppliedTerms={onLeave}
-        onPartnerCertificateTrusted={partnerCertificateTrusted}
+        onPartnerCertificateAnswered={partnerCertificateAnswered}
         onAbandon={() => undefined}
       />
     </WorkShell>

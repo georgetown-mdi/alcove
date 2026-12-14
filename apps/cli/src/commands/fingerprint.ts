@@ -76,9 +76,8 @@ const NO_IDENTITY_PATH_REFUSAL =
   "your private signing key in their hands. If you already hold an identity " +
   "from an earlier release, name THAT file rather than creating a second one: " +
   "a new identity has a new fingerprint, which every partner who pinned the " +
-  "old one refuses until they pin the new one, by a new invitation, or, if " +
-  "they invited you from the command line, by setting " +
-  "signing.partner_fingerprint in their alcove.yaml.";
+  "old one refuses until they trust the new one on their side, from their " +
+  "refusal of it.";
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = declarePositionals(cmd, {

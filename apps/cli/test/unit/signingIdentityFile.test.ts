@@ -119,9 +119,8 @@ test("a v1 file holding a v2 certificate is refused by both loaders", async () =
         `--force --identity NAME' to replace it, with NAME the identity your agreed terms ` +
         `name (linkage_terms.identity); give --config-file for a configuration that holds ` +
         `it in place of --identity. The replacement is a new identity: a new key with a new ` +
-        `fingerprint, which every partner who pinned the old one refuses until they pin the ` +
-        `new one, by a new invitation, or, if they invited you from the command line, by setting signing.partner_fingerprint in their ` +
-        `alcove.yaml.`,
+        `fingerprint, which every partner who pinned the old one refuses until they trust the ` +
+        `new one on their side, from their refusal of it.`,
     );
   }
 });
@@ -238,9 +237,8 @@ test.each([
       "(linkage_terms.identity); give --config-file for a configuration that " +
       "holds it in place of --identity. The replacement is a new identity: a " +
       "new key with a new fingerprint, which every partner who pinned the old " +
-      "one refuses until they pin the new one, by a new invitation, or, if " +
-      "they invited you from the command line, by setting " +
-      "signing.partner_fingerprint in their alcove.yaml.",
+      "one refuses until they trust the new one on their side, from their " +
+      "refusal of it.",
   },
   {
     age: "newer",

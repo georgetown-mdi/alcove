@@ -12,6 +12,7 @@ import {
 } from "@console/partnerCertificateRefusal";
 import {
   failureFor,
+  withPartnerCertificateAnswered,
   withPartnerCertificateTrusted,
 } from "@exchange/useInviterExchange";
 import { relayedTerminalErrorOf } from "@psi/jobClient/serverJobExchangeDriver";
@@ -77,12 +78,34 @@ describe("a console run that refused a certificate other than the pin", () => {
     });
   });
 
-  test("a failure with no refused certificate is unchanged by a trust", () => {
+  test("finding another pin on file offers the retry against it, without claiming a trust", () => {
+    const failure = failureFor("security", relayedDivergence(DIVERGENCE), {
+      seat: "inviter",
+    });
+    const answered = withPartnerCertificateAnswered(failure, "pin-changed");
+    expect(answered).toMatchObject({
+      partnerCertificate: DIVERGENCE,
+      partnerCertificatePinChanged: true,
+      retry: "offered",
+    });
+    expect(answered?.partnerCertificateTrusted).toBeUndefined();
+    expect(withPartnerCertificateAnswered(failure, "trusted")).toEqual(
+      withPartnerCertificateTrusted(failure),
+    );
+  });
+
+  test("a failure with no refused certificate is unchanged by an answer", () => {
     const failure = failureFor("security", relayedDivergence(undefined), {
       seat: "inviter",
     });
     expect(withPartnerCertificateTrusted(failure)).toBe(failure);
     expect(withPartnerCertificateTrusted(undefined)).toBeUndefined();
+    expect(withPartnerCertificateAnswered(failure, "pin-changed")).toBe(
+      failure,
+    );
+    expect(
+      withPartnerCertificateAnswered(undefined, "pin-changed"),
+    ).toBeUndefined();
   });
 
   test.each([

@@ -227,17 +227,17 @@ describe("the notice states the pin without naming a file", () => {
     );
   });
 
-  test("a value it could not read back points at the next run's notice, and compares nothing", () => {
+  test("a value it could not read back takes the fingerprint from the partner, not from a later run", () => {
     const notice = partnerCertificatePinnedNotice(undefined);
     expect(notice).toBe(
       "This exchange had no partner fingerprint on file, so it pinned the " +
         "signing certificate your partner presented. Its fingerprint is not " +
         "saved to your alcove.yaml, so the next exchange will again accept " +
-        "whatever certificate your partner presents. If the next exchange " +
-        "should accept only theirs, run it, then add the fingerprint its " +
-        "notice states to alcove.yaml as signing.partner_fingerprint.",
+        "whatever certificate your partner presents. To make it accept only " +
+        "theirs, get their fingerprint from your partner and add it to " +
+        "alcove.yaml as signing.partner_fingerprint.",
     );
-    expect(notice).not.toMatch(/compare|ask your partner/i);
+    expect(notice).not.toMatch(/compare|run it|invitation/i);
   });
 
   test("a pin saved to the working folder without a readable value asks for nothing", () => {

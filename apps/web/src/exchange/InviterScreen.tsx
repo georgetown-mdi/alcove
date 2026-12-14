@@ -1338,7 +1338,7 @@ export function InviterScreen() {
     listeningUntil,
     relayWatch,
     tryAgain,
-    partnerCertificateTrusted,
+    partnerCertificateAnswered,
     abandonRun,
   } = useInviterExchange({
     invitation: runsLive ? invitation : undefined,
@@ -3246,7 +3246,7 @@ export function InviterScreen() {
               onStartOver={startOver}
               onReplaceInvitation={startOver}
               onReviewAppliedTerms={reviewAppliedTerms}
-              onPartnerCertificateTrusted={partnerCertificateTrusted}
+              onPartnerCertificateAnswered={partnerCertificateAnswered}
               onAbandon={abandonRun}
             />
             {/* The manage offer is for a run in this tab, over webrtc or

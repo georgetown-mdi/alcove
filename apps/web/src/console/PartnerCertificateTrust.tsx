@@ -35,23 +35,28 @@ export function PartnerCertificateTrust({
   jobId,
   refused,
   trusted,
-  onTrusted,
+  pinChanged,
+  onAnswered,
 }: {
   jobId: string;
   /** The two fingerprints the run's refusal stated. */
   refused: DivergentPartnerCertificate;
   /** Whether the working folder already pins the presented fingerprint. */
   trusted: boolean;
-  onTrusted: () => void;
+  /** Whether the console found a pin other than either fingerprint, which a
+   * run now checks the partner against. */
+  pinChanged: boolean;
+  /** Called with the answer that offers the seat's retry. */
+  onAnswered: (outcome: "trusted" | "pin-changed") => void;
 }) {
   const [state, setState] = useState<TrustState>({ status: "idle" });
 
   async function trust(): Promise<void> {
     setState({ status: "trusting" });
     const outcome = await trustJobPartnerCertificate(jobId);
-    if (outcome === "trusted") {
+    if (outcome === "trusted" || outcome === "pin-changed") {
       setState({ status: "idle" });
-      onTrusted();
+      onAnswered(outcome);
     } else setState({ status: "failed", outcome });
   }
 
@@ -67,9 +72,11 @@ export function PartnerCertificateTrust({
           {refused.presented}
         </dd>
       </dl>
-      {trusted ? (
+      {trusted || pinChanged ? (
         <Text size="sm" mt="xs" role="status">
-          {TRUSTED_PRESENTED_FINGERPRINT_STEP}
+          {trusted
+            ? TRUSTED_PRESENTED_FINGERPRINT_STEP
+            : PARTNER_CERTIFICATE_TRUST_FAILURE["pin-changed"]}
         </Text>
       ) : (
         <>
