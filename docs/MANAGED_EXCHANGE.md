@@ -1409,24 +1409,33 @@ shows the invitation as a link and as text, and **Download invitation.txt**
 saves the link as a file, which `alcove accept "@invitation.txt"` reads and the
 web app's start page opens. The file holds the invitation's one-time secret, so
 send it only to your partner, as you would the link. A partner who takes it into
-a saved exchange over SFTP pastes its text, as below.
+a saved exchange over SFTP can also open the file or paste its text on that
+exchange's page, as below.
 
-Over WebRTC, the acceptor opens the fresh invitation in the browser that holds
-the saved exchange.
+On either channel, the acceptor opens the fresh invitation in the browser that
+holds the saved exchange.
 The invitation names no saved exchange, so the accept page finds one by its
-terms: a saved exchange of the acceptor's whose terms match the invitation's,
-as a run checks them.
+terms: a saved exchange of the acceptor's on the invitation's channel whose
+terms match the invitation's, as a run checks them.
 
 - Where one matches, the page names it and offers **Use it for this
   exchange**. Where several match, it lists them by label and last run, and
   you choose one.
-- Using it takes the invitation's secret and expiry, and the coordination
-  server and relay it names, as accepting it would, and the page says so where
-  those differ from the exchange's. The exchange keeps its label, schedule,
-  maximum secret age, terms, allowed relays, and own relays. Where the
+- Over WebRTC, using it takes the invitation's secret and expiry, and the
+  coordination server and relay it names, as accepting it would, and the page
+  says so where those differ from the exchange's. The exchange keeps its label,
+  schedule, maximum secret age, terms, allowed relays, and own relays. Where the
   exchange's allowed relays leave out the relay the invitation names, the page
   says its runs do not use that relay until you add it to **Allowed relays**
   under **Local settings** on the exchange's page.
+- Over SFTP, using it takes the invitation's secret and expiry, and the
+  exchange keeps everything else, as for an invitation pasted on its page
+  below.
+- A saved exchange answering a possible compromise is listed with that reason,
+  and while it is chosen the page does not offer to use the invitation for it.
+  Resolve the possible compromise on the exchange's page first.
+- An SFTP invitation whose inviter keeps the exchange files is offered to no
+  saved exchange, since this browser does not run such an exchange.
 - Using it takes the exchange's run lock, so a run of the exchange refuses it.
   The page names the run that holds the lock, as the saved exchange's page does
   for a pasted invitation: a run in this window that is waiting for your
@@ -1438,15 +1447,17 @@ as a run checks them.
 - The page leaves out a saved exchange that already uses the invitation's
   secret, or used it before, as after a reload of the page it was saved from.
   Using such an invitation changes nothing.
-- An expired invitation, one used while the exchange is answering a possible
-  compromise, and a change of the partner's signed-receipt key are handled as
-  over SFTP below.
+- An expired invitation and a change of the partner's signed-receipt key are
+  handled as for an invitation pasted on an SFTP exchange's page below.
 - On an exchange enrolled at a relay registrar, using it registers the fresh
   secret's relay key, as a fresh invitation from the inviter does ([When your
   relay runs a registrar](#when-your-relay-runs-a-registrar)).
 
-Over SFTP, the acceptor pastes the fresh invitation under **Fresh invitation
-from your partner** on the saved exchange's page. Where its terms match the
+Over SFTP, the acceptor can instead paste the fresh invitation under **Fresh
+invitation from your partner** on the saved exchange's page, or choose **Open
+an invitation file** there to read the invitation file into that field, as the
+start page opens one. A file larger than an invitation can be, an empty one,
+or one the browser cannot read is refused, and nothing changes. Where its terms match the
 exchange's, as a run checks them, the exchange takes the new secret and its
 expiry. It keeps its terms, sign-in key, server key, schedule, relay, and
 connection, and the page says so where the invitation names a different
@@ -1460,11 +1471,12 @@ An invitation the exchange already uses changes nothing. One it used before,
 including the invitation the exchange was saved from, is refused: ask the
 partner for a fresh one. Where the exchange's maximum secret age is shorter
 than an invitation's lifetime, that refusal lasts only until the secret the
-invitation set would have expired here. Pasting the invitation after that
+invitation set would have expired here. Using the invitation after that
 takes it, replacing the exchange's secret with one the partner no longer
 holds, so the next run fails and the recovery is another re-invite. An expired
-invitation is refused, and so is one pasted while the exchange is answering a
-possible compromise. Resolve the possible compromise first.
+invitation is refused. While the exchange is answering a possible compromise,
+the field and **Use this invitation** are turned off and the page says why.
+Resolve the possible compromise first.
 
 On either channel, the exchange also takes the partner's signed-receipt key
 the invitation names. Where that key differs from the one the exchange holds

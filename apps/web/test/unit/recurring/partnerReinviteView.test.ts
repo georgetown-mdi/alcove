@@ -1,11 +1,16 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
+  INVITATION_FILE_EMPTY,
+  INVITATION_FILE_NOT_READ_TEXT,
+} from "@exchange/invitationFile";
+import {
   NO_PARTNER_REINVITE_VIEW,
   PARTNER_REINVITE_FAILED,
   PARTNER_REINVITE_KEEPS_PIN_NOTE,
   PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM,
   PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
+  partnerReinviteFileRead,
   partnerReinviteKeepsPinNote,
   partnerReinviteStopLabel,
   partnerReinviteViewAfterCancel,
@@ -271,5 +276,25 @@ describe("the note before taking an invitation that names no signing fingerprint
         holdsPartnerSigningPin(certificate),
       ),
     ).toBe(PARTNER_REINVITE_KEEPS_PIN_NOTE);
+  });
+});
+
+describe("an invitation file opened into the section's field", () => {
+  test("goes in as its text, and an empty, oversized or unreadable file is refused with the start page's words", () => {
+    expect(
+      partnerReinviteFileRead({
+        kind: "text",
+        contents: "https://a.example/accept#abc\n",
+      }),
+    ).toEqual({ kind: "text", contents: "https://a.example/accept#abc\n" });
+    expect(partnerReinviteFileRead({ kind: "text", contents: " \n" })).toEqual({
+      kind: "refused",
+      message: INVITATION_FILE_EMPTY,
+    });
+    for (const kind of ["file-too-large", "file-unreadable"] as const)
+      expect(partnerReinviteFileRead({ kind })).toEqual({
+        kind: "refused",
+        message: INVITATION_FILE_NOT_READ_TEXT[kind],
+      });
   });
 });

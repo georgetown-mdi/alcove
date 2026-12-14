@@ -487,7 +487,8 @@ function ConfigurationView({
       ) : takesPartnerReinvite(record) ? (
         <p className={styles.small}>
           Only your partner can re-invite, and only on the same terms. Paste
-          their invitation under {PARTNER_REINVITE_TITLE} below.
+          their invitation, or open the file they sent, under{" "}
+          {PARTNER_REINVITE_TITLE} below.
         </p>
       ) : takesPartnerInvitationInPlace(record) ? (
         <p className={styles.small}>

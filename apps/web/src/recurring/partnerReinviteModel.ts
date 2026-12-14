@@ -1,12 +1,16 @@
 /**
  * The copy of the section where an acceptor-side exchange that runs over SFTP
  * takes its partner's fresh invitation ({@link ./PartnerReinvite.tsx}), which
- * the accept page's offer to take a webrtc invitation into a saved exchange
- * also states: what each outcome of the take states. No rendering and no I/O.
+ * the accept page's offer to take an invitation into a saved exchange also
+ * states: what each outcome of the take states. No rendering and no I/O.
  */
 
 import { turnUrlIsAllowed, webSocketRelayUrlIsAllowed } from "@alcove/core";
 
+import {
+  INVITATION_FILE_EMPTY,
+  INVITATION_FILE_NOT_READ_TEXT,
+} from "@exchange/invitationFile";
 import {
   ManagedExchangeSecretChangedError,
   ManagedReinviteTermsChangedError,
@@ -29,6 +33,7 @@ import type {
   PartnerReinviteTakenSetting,
   PartnerSigningChange,
 } from "@psi/managed/managedReinviteAccept";
+import type { BrowserInvitationFileRead } from "@exchange/invitationFile";
 import type { ManagedExchangeLockOptions } from "@psi/managed/managedExchangeLock";
 import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -38,9 +43,31 @@ export const PARTNER_REINVITE_TITLE = PARTNER_REINVITE_SECTION_TITLE;
 
 /** What the section is for. */
 export const PARTNER_REINVITE_TEXT =
-  "When your partner re-invites you, paste their invitation here. If its " +
-  "terms match this exchange's, this exchange takes its new secret. An " +
-  "invitation with other terms is a new exchange.";
+  "When your partner re-invites you, paste their invitation here, or open " +
+  "the invitation file they sent. If its terms match this exchange's, this " +
+  "exchange takes its new secret. An invitation with other terms is a new " +
+  "exchange.";
+
+/** The control that reads an invitation file into the section's field. */
+export const PARTNER_REINVITE_OPEN_FILE_LABEL = "Open an invitation file";
+
+/**
+ * What the section does with a read of an invitation file: its text, which
+ * goes into the invitation field as a paste does, or the start page's
+ * refusal of the read, a file holding nothing but blank space included.
+ */
+export function partnerReinviteFileRead(
+  read: BrowserInvitationFileRead,
+): { kind: "text"; contents: string } | { kind: "refused"; message: string } {
+  if (read.kind !== "text")
+    return {
+      kind: "refused",
+      message: INVITATION_FILE_NOT_READ_TEXT[read.kind],
+    };
+  return read.contents.trim() === ""
+    ? { kind: "refused", message: INVITATION_FILE_EMPTY }
+    : { kind: "text", contents: read.contents };
+}
 
 /** Why the section takes no invitation while a compromise response stands. */
 export const PARTNER_REINVITE_COMPROMISE_REASON =

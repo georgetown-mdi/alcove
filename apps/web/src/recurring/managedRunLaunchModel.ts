@@ -1660,7 +1660,8 @@ const SFTP_ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   lead: ACCEPTOR_REINVITE_RECOVERY.lead,
   body: [
     "Ask your partner for a fresh invitation over your usual trusted " +
-      `channel, then paste it under ${PARTNER_REINVITE_TITLE} on this page.`,
+      "channel, then paste it, or open the file they sent, under " +
+      `${PARTNER_REINVITE_TITLE} on this page.`,
   ],
 };
 
@@ -1670,7 +1671,8 @@ const SFTP_ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
  * holding a record cannot show the other side's recovery.
  *
  * A webrtc acceptor opens the fresh invitation, and the accept page offers to
- * take it into this exchange; an sftp acceptor's page takes it pasted (see
+ * take it into this exchange; an sftp acceptor's page also takes it pasted
+ * or from a file (see
  * docs/MANAGED_EXCHANGE.md, "Recovery: fast re-invite").
  *
  * With `"if-runs-keep-failing"`, the lead names the re-invite for runs that

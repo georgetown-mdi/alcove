@@ -1073,7 +1073,12 @@ describe("a webrtc acceptor's saved exchange taking an opened invitation", () =>
 
     const fresh = webrtcInvitation(generateSharedSecret());
     expect(await savedExchangesForInvitation(fresh)).toEqual([
-      { id: record.id, label: "Riverbend quarterly", holdsPartnerPin: false },
+      {
+        id: record.id,
+        label: "Riverbend quarterly",
+        holdsPartnerPin: false,
+        compromiseResponse: false,
+      },
     ]);
     const encoded = await encodeInvitation(fresh);
     expect((await take(record.id, encoded)).kind).toBe("taken");

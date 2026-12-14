@@ -1600,10 +1600,12 @@ function AcceptorInvitationScreen({
             )}
             {/* An invitation this browser decoded is one off the console. */}
             {decode.invitation.source === "decoded" &&
-              decode.invitation.endpoint.channel === "webrtc" && (
+              (decode.invitation.endpoint.channel === "webrtc" ||
+                decode.invitation.endpoint.channel === "sftp") && (
                 <SavedExchangeOffer
                   encoded={decode.invitation.encoded}
                   token={decode.invitation.token}
+                  channel={decode.invitation.endpoint.channel}
                   onTaken={() => setTakenIntoSaved(true)}
                 />
               )}
