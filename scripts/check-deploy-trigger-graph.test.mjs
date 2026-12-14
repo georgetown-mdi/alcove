@@ -8,6 +8,9 @@ import {
   BUILD_COMMAND,
   DEPLOY_ACTION,
   DEPLOY_WORKFLOW,
+  INFRA_ENVIRONMENTS,
+  INFRA_JOB,
+  INFRA_WORKFLOW,
   RECORDER_MODULE,
   RECORD_ENV,
   RELEASE_ENVIRONMENT,
@@ -884,6 +887,191 @@ describe("the deploy-credential rule", () => {
         );
       },
     );
+  });
+
+  describe("the infrastructure environments", () => {
+    const infraJob = (overrides = {}) => ({
+      "runs-on": "ubuntu-latest",
+      environment: INFRA_JOB.environment,
+      steps: [
+        { uses: "actions/checkout@v7" },
+        {
+          run: "tofu plan",
+          env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}" },
+        },
+      ],
+      ...overrides,
+    });
+    const DECLARED = ["AWS_ROLE_ARN", "CLOUDFLARE_API_TOKEN", "TFVARS_RELAY"];
+    const declaring = (names) => ({
+      workflow_call: {
+        secrets: Object.fromEntries(
+          names.map((name) => [name, { required: false }]),
+        ),
+      },
+    });
+    const passing = (names) =>
+      Object.fromEntries(
+        names.map((name) => [name, `\${{ secrets.${name} }}`]),
+      );
+    const infraWorkflow = (job = infraJob(), on = declaring(DECLARED)) => ({
+      path: INFRA_WORKFLOW,
+      document: { on, jobs: { [INFRA_JOB.id]: job } },
+    });
+    const caller = (inputs, extra = {}) => ({
+      uses: `./${INFRA_WORKFLOW}`,
+      with: { directory: "infra/relay-cloud", root: "relay", ...inputs },
+      secrets: passing(DECLARED),
+      ...extra,
+    });
+    const findingsWith = (...workflows) =>
+      deployCredentialFindings([...deployWorkflows(), ...workflows]).join("\n");
+
+    it.each(INFRA_ENVIRONMENTS.map((environment) => [environment]))(
+      "admits the job checking out the root and calls naming %s",
+      (environment) => {
+        expect(
+          deployCredentialFindings([
+            ...deployWorkflows(),
+            infraWorkflow(),
+            other({ plan: caller({ environment }) }),
+          ]),
+        ).toEqual([]);
+      },
+    );
+
+    it.each([
+      ["a deploy environment", "Production"],
+      ["an expression", "${{ inputs.environment }}"],
+      ["no environment", undefined],
+    ])("refuses a call naming %s", (_label, environment) => {
+      expect(
+        findingsWith(infraWorkflow(), other({ plan: caller({ environment }) })),
+      ).toMatch(
+        /other\.yaml job plan calls .*tofu_root\.yaml with environment/,
+      );
+    });
+
+    it.each([
+      ["a remote path", `owner/repo/${INFRA_WORKFLOW}@main`],
+      ["a ref-qualified local path", `./${INFRA_WORKFLOW}@v1`],
+      ["a path with a trailing space", `./${INFRA_WORKFLOW} `],
+    ])("refuses a call by %s", (_label, uses) => {
+      expect(
+        findingsWith(
+          infraWorkflow(),
+          other({
+            plan: { ...caller({ environment: "infra-plan" }), uses },
+          }),
+        ),
+      ).toMatch(/other\.yaml job plan calls tofu_root\.yaml as /);
+    });
+
+    it.each([
+      ["a push trigger", { workflow_call: {}, push: {} }],
+      [
+        "a workflow_dispatch trigger",
+        { workflow_call: {}, workflow_dispatch: {} },
+      ],
+      ["a trigger beside it in a list", ["workflow_call", "push"]],
+      ["a string trigger", "push"],
+      ["no workflow_call", { push: {} }],
+      ["no triggers", null],
+    ])("refuses tofu_root.yaml with %s", (_label, on) => {
+      expect(findingsWith(infraWorkflow(infraJob(), on))).toMatch(
+        /tofu_root\.yaml is triggered by .*not by workflow_call alone/,
+      );
+    });
+
+    it.each([
+      ["a mapping", { workflow_call: { inputs: {} } }],
+      ["a string", "workflow_call"],
+      ["a list", ["workflow_call"]],
+    ])(
+      "admits tofu_root.yaml triggered by workflow_call as %s",
+      (_label, on) => {
+        expect(findingsWith(infraWorkflow(infraJob(), on))).toBe("");
+      },
+    );
+
+    it("admits a call passing each declared secret by its own name", () => {
+      expect(
+        deployCredentialFindings([
+          ...deployWorkflows(),
+          infraWorkflow(),
+          other({ plan: caller({ environment: "infra-plan" }) }),
+        ]),
+      ).toEqual([]);
+    });
+
+    it.each([
+      [
+        "an extra name",
+        { ...passing(DECLARED), EXTRA: "${{ secrets.EXTRA }}" },
+      ],
+      ["a missing name", passing(DECLARED.slice(1))],
+      [
+        "a mismatched value",
+        { ...passing(DECLARED), TFVARS_RELAY: "${{ secrets.AWS_ROLE_ARN }}" },
+      ],
+      [
+        "a composed value",
+        { ...passing(DECLARED), TFVARS_RELAY: "x${{ secrets.TFVARS_RELAY }}" },
+      ],
+      ["a literal value", { ...passing(DECLARED), TFVARS_RELAY: "literal" }],
+      ["a mapping of nothing", {}],
+      ["no secrets", undefined],
+    ])("refuses a call passing %s", (_label, secrets) => {
+      expect(
+        findingsWith(
+          infraWorkflow(),
+          other({ plan: caller({ environment: "infra-plan" }, { secrets }) }),
+        ),
+      ).toMatch(
+        /other\.yaml job plan does not pass exactly .* to .*tofu_root\.yaml/,
+      );
+    });
+
+    it("still counts a Cloudflare secret named elsewhere in a call as held", () => {
+      expect(
+        findingsWith(
+          infraWorkflow(),
+          other({
+            plan: caller(
+              {
+                environment: "infra-plan",
+                token: "${{ secrets.CLOUDFLARE_X }}",
+              },
+              {},
+            ),
+          }),
+        ),
+      ).toMatch(/No job outside .*other\.yaml job plan/);
+    });
+
+    it("refuses the job uploading with the deploy action", () => {
+      const job = infraJob();
+      job.steps.push({ uses: `${DEPLOY_ACTION}abc` });
+      expect(findingsWith(infraWorkflow(job))).toMatch(
+        /tofu_root\.yaml job tofu uploads with/,
+      );
+    });
+
+    it("leaves the job a holder when its environment is written another way", () => {
+      expect(
+        findingsWith(infraWorkflow(infraJob({ environment: "infra-plan" }))),
+      ).toMatch(/runs in an infrastructure environment/);
+    });
+
+    it("refuses another job running in an infrastructure environment", () => {
+      const findings = findingsWith(
+        other({ leak: { environment: "infra-relay-apply", steps: [] } }),
+      );
+      expect(findings).toMatch(
+        /other\.yaml job leak runs in an infrastructure environment/,
+      );
+      expect(findings).toMatch(/No job outside .*other\.yaml job leak\./);
+    });
   });
 
   it("refuses secrets: inherit, toJSON(secrets) and a workflow-level secret", () => {

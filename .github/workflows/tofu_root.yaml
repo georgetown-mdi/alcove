@@ -1,0 +1,236 @@
+name: OpenTofu Root
+
+# Plans, or plans and applies, one OpenTofu root under infra/, called by the
+# root's own workflow (infra_relay.yaml) and by the weekly drift plan
+# (infra_drift.yaml). Operator notes -- the environments and the secrets each
+# run reads: infra/account/README.md, The infrastructure workflows.
+#
+# The job runs in the environment its caller names, and takes every credential
+# from that environment: the role in AWS_ROLE_ARN, the Cloudflare token in
+# CLOUDFLARE_API_TOKEN, the state bucket's name in TF_STATE_BUCKET and the
+# root's terraform.tfvars in TFVARS_<ROOT>. An environment holds the TFVARS
+# secret of each root it serves, since infra-plan and infra-drift serve both.
+#
+# This repository is public, and so is this job's log and summary. No tofu
+# output is printed until the identifiers in it are masked
+# (scripts/tofu-log-masks.mjs), and no plan file or state is uploaded: a plan
+# file holds every value in state.
+
+on:
+  workflow_call:
+    inputs:
+      directory:
+        description: The root's directory, such as infra/relay-cloud.
+        type: string
+        required: true
+      root:
+        description: The root's name in the state bucket, relay or hosted.
+        type: string
+        required: true
+      environment:
+        description: The GitHub environment the job runs in, which holds its credentials.
+        type: string
+        required: true
+      mode:
+        description: plan (a pull request), drift (fails on any difference), or apply.
+        type: string
+        required: true
+      ref:
+        description: The ref to check out; empty for the event's own.
+        type: string
+        default: ""
+    secrets:
+      AWS_ROLE_ARN:
+        required: false
+      TF_STATE_BUCKET:
+        required: false
+      TFVARS_RELAY:
+        required: false
+      TFVARS_HOSTED:
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  tofu:
+    name: ${{ inputs.mode }} ${{ inputs.directory }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    # id-token to assume the environment's AWS role through GitHub's OIDC
+    # provider; contents to check out the root.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ROOT_DIRECTORY: ${{ inputs.directory }}
+      ROOT_NAME: ${{ inputs.root }}
+      MODE: ${{ inputs.mode }}
+      AWS_REGION: us-west-2
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the inputs
+        run: |
+          case "$ROOT_NAME" in relay | hosted) ;; *)
+            echo "::error::Unknown root name '$ROOT_NAME': use relay or hosted."
+            exit 1 ;;
+          esac
+          case "$MODE" in plan | drift | apply) ;; *)
+            echo "::error::Unknown mode '$MODE': use plan, drift or apply."
+            exit 1 ;;
+          esac
+          case "$ROOT_DIRECTORY" in infra/*) ;; *)
+            echo "::error::The root directory '$ROOT_DIRECTORY' is not under infra/."
+            exit 1 ;;
+          esac
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Install OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: "1.13.11"
+          tofu_wrapper: false
+
+      - name: Assume the environment's AWS role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+          mask-aws-account-id: true
+
+      - name: Mask the account id and check the state bucket
+        env:
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: |
+          account_id=$(aws sts get-caller-identity --query Account --output text)
+          echo "::add-mask::$account_id"
+          if [ -z "$TF_STATE_BUCKET" ]; then
+            echo "::error::The environment has no TF_STATE_BUCKET secret."
+            exit 1
+          fi
+
+      - name: Write terraform.tfvars
+        env:
+          TFVARS: ${{ inputs.root == 'relay' && secrets.TFVARS_RELAY || inputs.root == 'hosted' && secrets.TFVARS_HOSTED || '' }}
+        working-directory: ${{ inputs.directory }}
+        run: |
+          if [ -z "$TFVARS" ]; then
+            echo "::error::The environment has no TFVARS_${ROOT_NAME^^} secret."
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$TFVARS" > terraform.tfvars
+
+      - name: Initialize
+        id: init
+        env:
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        working-directory: ${{ inputs.directory }}
+        run: |
+          set +e
+          tofu init -input=false -no-color \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=alcove/$ROOT_NAME/terraform.tfstate" \
+            -backend-config="workspace_key_prefix=alcove/$ROOT_NAME/workspaces" \
+            -backend-config="region=$AWS_REGION" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true" > "$RUNNER_TEMP/init.log" 2>&1
+          echo "exitcode=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Mask the initialization's identifiers
+        run: node scripts/tofu-log-masks.mjs "$RUNNER_TEMP/init.log"
+
+      - name: Show the initialization
+        env:
+          EXIT_CODE: ${{ steps.init.outputs.exitcode }}
+        run: |
+          cat "$RUNNER_TEMP/init.log"
+          if [ "$EXIT_CODE" != 0 ]; then
+            echo "::error::tofu init failed (exit $EXIT_CODE)."
+            exit 1
+          fi
+
+      # The plan role writes nothing, the lock object included, so a plan that
+      # is not applied runs with -lock=false. Its output goes to a file, printed
+      # once its identifiers are masked.
+      - name: Plan
+        id: plan
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        working-directory: ${{ inputs.directory }}
+        run: |
+          flags=(-input=false -no-color -out="$RUNNER_TEMP/tfplan")
+          case "$MODE" in
+            plan) flags+=(-lock=false) ;;
+            drift) flags+=(-lock=false -detailed-exitcode) ;;
+          esac
+          set +e
+          tofu plan "${flags[@]}" > "$RUNNER_TEMP/plan.log" 2>&1
+          echo "exitcode=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Mask the plan's identifiers
+        run: node scripts/tofu-log-masks.mjs "$RUNNER_TEMP/plan.log"
+
+      - name: Show the plan
+        env:
+          EXIT_CODE: ${{ steps.plan.outputs.exitcode }}
+        run: |
+          cat "$RUNNER_TEMP/plan.log"
+          {
+            echo "## tofu plan: $ROOT_DIRECTORY ($MODE)"
+            echo
+            echo '````text'
+            head -c 900000 "$RUNNER_TEMP/plan.log"
+            echo '````'
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$EXIT_CODE" in
+            0) ;;
+            2)
+              echo "::error::The live resources differ from $ROOT_DIRECTORY at the checked-out commit."
+              exit 1 ;;
+            *)
+              echo "::error::tofu plan failed (exit $EXIT_CODE)."
+              exit 1 ;;
+          esac
+
+      - name: Apply
+        id: apply
+        if: inputs.mode == 'apply'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        working-directory: ${{ inputs.directory }}
+        run: |
+          set +e
+          tofu apply -input=false -no-color "$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/apply.log" 2>&1
+          echo "exitcode=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Mask the apply's identifiers
+        if: inputs.mode == 'apply'
+        run: node scripts/tofu-log-masks.mjs "$RUNNER_TEMP/apply.log"
+
+      - name: Show the apply
+        if: inputs.mode == 'apply'
+        env:
+          EXIT_CODE: ${{ steps.apply.outputs.exitcode }}
+        run: |
+          cat "$RUNNER_TEMP/apply.log"
+          {
+            echo "## tofu apply: $ROOT_DIRECTORY"
+            echo
+            echo '````text'
+            head -c 900000 "$RUNNER_TEMP/apply.log"
+            echo '````'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$EXIT_CODE" != 0 ]; then
+            echo "::error::tofu apply failed (exit $EXIT_CODE)."
+            exit 1
+          fi

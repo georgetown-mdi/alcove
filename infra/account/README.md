@@ -35,7 +35,7 @@ One bucket holds every root's state, one key prefix per root:
 | --- | --- | --- |
 | `infra/account` | `alcove/account/terraform.tfstate` | `alcove/account/terraform.tfstate.tflock` |
 | `infra/hosted` | `alcove/hosted/terraform.tfstate` | `alcove/hosted/terraform.tfstate.tflock` |
-| `infra/relay` | `alcove/relay/terraform.tfstate` | `alcove/relay/terraform.tfstate.tflock` |
+| `infra/relay-cloud` | `alcove/relay/terraform.tfstate` | `alcove/relay/terraform.tfstate.tflock` |
 
 - **Locking:** the S3 backend's own lock object (`use_lockfile = true`), written beside the state at `<key>.tflock`. There is no DynamoDB table.
 - **`workspace_key_prefix`:** each root's `backend.hcl` sets it to `alcove/<root>/workspaces`. Every `tofu init` and `plan` lists the bucket under that prefix to find the root's workspaces, `env:/` when it is unset, and a role may list only under its own roots' prefixes. Observed with OpenTofu 1.13.2 against a stand-in S3 endpoint (2026-12-14): with the setting, the listing's prefix was `alcove/relay/workspaces/`; without it, `env:/`. A `backend.hcl` without it fails a workflow's `tofu init` with `AccessDenied`.
@@ -126,7 +126,7 @@ The first apply creates the bucket its own state will live in, so it runs on a l
 1. Create the four GitHub environments with their protection rules, before any role exists. A workflow that names an environment that does not exist creates it with no protection rules, so a role's trust is only as strong as the rules already on its environment. A role ARN gates nothing.
    - `infra-plan`: the maintainer as a required reviewer.
    - `infra-drift`: deployment branches limited to the default branch, `main`, and no reviewer.
-   - `infra-relay-apply` and `infra-hosted-apply`: the maintainer as a required reviewer, and deployment branches limited to the one branch applies run from, `<apply branch>`, which the workflow that applies sets. Name the branch; add no tag pattern.
+   - `infra-relay-apply` and `infra-hosted-apply`: the maintainer as a required reviewer, and deployment branches limited to the one branch applies run from, `staging` ([The infrastructure workflows](#the-infrastructure-workflows)). Name the branch; add no tag pattern.
    - Leave "Prevent self-review" off: the maintainer both merges and approves an apply.
 
    With `gh` authenticated as a repository admin:
@@ -146,7 +146,7 @@ The first apply creates the bucket its own state will live in, so it runs on a l
     "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
    EOF
      gh api --method POST "repos/$repo/environments/$env/deployment-branch-policies" \
-       -f name='<apply branch>' -f type=branch
+       -f name=staging -f type=branch
    done
 
    gh api --method PUT "repos/$repo/environments/infra-drift" --input - <<EOF
@@ -187,7 +187,7 @@ The first apply creates the bucket its own state will live in, so it runs on a l
 
    `tofu init` asks whether to copy the existing state to the new backend: answer `yes`. The plan exits `0`, no changes.
 6. Delete the local `terraform.tfstate` and any `terraform.tfstate.backup`: the move leaves them in this directory.
-7. Store each role's ARN from `tofu output` as the secret the [Credentials](#credentials) section names.
+7. Store each role's ARN from `tofu output` as the secret the [Credentials](#credentials) section names, and the rest of each environment's secrets ([The infrastructure workflows](#the-infrastructure-workflows)).
 
 Steps 5 and 6 were run against a stand-in S3 endpoint on 2026-12-14, on a configuration with no resources: the state was written to `alcove/account/terraform.tfstate`, the lock taken and released at `.tflock` beside it, and the next plan showed no changes.
 
@@ -227,6 +227,47 @@ tofu plan -detailed-exitcode
 
 Checked against the OpenTofu 1.13.2 documentation for `tofu state pull`, `tofu state push` and `tofu init` (`-reconfigure`, `-migrate-state`).
 Run against a stand-in S3 endpoint on 2026-12-14, on a configuration with no resources: the push wrote the state to the new bucket's key, and the next plan showed no changes.
+
+## The infrastructure workflows
+
+Two workflows plan and apply the relay and hosted roots with the roles above.
+Both call `.github/workflows/tofu_root.yaml`, which runs one root in the environment its caller names.
+
+| Workflow | Runs on | Environment | What it runs |
+| --- | --- | --- | --- |
+| `infra_relay.yaml` | A pull request into `staging` that changes `infra/relay-cloud`, the workflows or `scripts/tofu-log-masks.mjs`, from a branch of this repository; a fork's is skipped | `infra-plan` | A plan of `infra/relay-cloud`, with `-lock=false` |
+| `infra_relay.yaml` | A push to `staging` that changes `infra/relay-cloud`, or a manual run on `staging` | `infra-relay-apply` | A plan, then an apply of that plan in the same job |
+| `infra_drift.yaml` | Mondays at 12:37 UTC, or a manual run on `main` | `infra-drift` | A plan of `infra/relay-cloud` and of `infra/hosted` at `staging`, with `-lock=false -detailed-exitcode` |
+
+- **Approving a plan:** a pull-request plan waits for the maintainer's approval in `infra-plan`, since it runs the branch's code with the plan role. Read the branch's diff before approving.
+- **Reading a plan:** the run's summary shows it, as does the job's log.
+- **Applies queue:** one apply runs at a time, and GitHub keeps one more waiting; a newer push replaces the waiting run, and its plan covers both changes.
+- **Drift:** a difference or an error fails the scheduled run, and GitHub's notice of the failed run is the alert. The run's summary shows the plan.
+- **`infra/hosted` applies** through `infra-hosted-apply` once its own caller exists; until then the maintainer applies it by hand.
+
+### Secrets
+
+| Name | Kind | Set on | Holds |
+| --- | --- | --- | --- |
+| `AWS_ROLE_ARN` | Environment secret | All four environments | The role's ARN ([Credentials](#credentials)) |
+| `CLOUDFLARE_API_TOKEN` | Environment secret | All four environments | The Cloudflare token the root needs: a read-only one in `infra-plan` and `infra-drift`, the root's own apply token in each apply environment |
+| `TFVARS_RELAY` | Environment secret | `infra-plan`, `infra-drift`, `infra-relay-apply` | The relay root's whole `terraform.tfvars` |
+| `TFVARS_HOSTED` | Environment secret | `infra-plan`, `infra-drift`, `infra-hosted-apply` | `infra/hosted`'s whole `terraform.tfvars` |
+| `TF_STATE_BUCKET` | Environment secret | All four environments | The state bucket's name |
+
+The tfvars secrets are named for their root because `infra-plan` and `infra-drift` serve both roots.
+No secret is set at the repository level: a job reads an environment's own, and a repository secret of the same name would reach any job naming it.
+Each caller passes the five names by name to `tofu_root.yaml`, which declares them: a called workflow sees no secret unless the caller passes it, and the called job's environment supplies each value.
+
+### What a run's log shows
+
+The repository is public, and so is every run's log and summary.
+The job masks the account id before any `tofu` command runs, and prints the output of `tofu init`, `tofu plan` and `tofu apply` only after `scripts/tofu-log-masks.mjs` has masked the identifiers in it: AWS resource ids, IAM unique ids, account ids, public IPv4 addresses and the EC2 host names built from them, global IPv6 addresses and prefixes, 32-character Cloudflare ids, and email addresses.
+No plan file or state is uploaded, since a plan file holds every value in state.
+
+A reader of the log or the summary still sees every resource's address, type and change, and every value of another shape: names, tags, DNS names, ports, instance types, the region, private CIDRs and `0.0.0.0/0`. ARNs show with their account id masked. GitHub masks the state bucket's name, which is a secret.
+
+None of these workflows has run yet. Not yet seen: a job's environment taken from its caller's input, the masking of the run summary, and every identifier shape a real plan prints.
 
 ## Not yet observed
 

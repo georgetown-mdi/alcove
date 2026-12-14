@@ -32,7 +32,25 @@ const steps = readWorkflows(ROOT).flatMap(({ path, source }) =>
 
 describe("tool versions mirrored for Dependabot", () => {
   it("names a stage for each tool, and nothing else", () => {
-    expect([...toolTags.keys()]).toEqual(["cosign", "python", "aws-cli"]);
+    expect([...toolTags.keys()]).toEqual([
+      "cosign",
+      "python",
+      "aws-cli",
+      "opentofu",
+    ]);
+  });
+
+  it("installs the OpenTofu release the opentofu stage names", () => {
+    const versions = steps
+      .filter((step) => /^opentofu\/setup-opentofu@/.test(step.uses ?? ""))
+      .map((step) => step.with?.tofu_version);
+    expect(versions.length).toBeGreaterThan(0);
+    expect(toolTags.get("opentofu")).toMatch(/^\d+\.\d+\.\d+$/);
+    for (const version of versions) {
+      expect(String(version), MOVE_WITH_TOOL_VERSIONS).toBe(
+        toolTags.get("opentofu"),
+      );
+    }
   });
 
   it("installs the Cosign release the cosign stage names", () => {
