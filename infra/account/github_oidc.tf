@@ -1,6 +1,8 @@
 locals {
-  github_oidc_host  = "token.actions.githubusercontent.com"
-  github_repository = "georgetown-mdi/alcove"
+  github_oidc_host = "token.actions.githubusercontent.com"
+  # The repository as GitHub's immutable subject format names it, each name
+  # followed by its numeric id (README.md, Credentials).
+  github_repository = "georgetown-mdi@50965319/alcove@1011394533"
 
   # The GitHub environments whose jobs may assume each role. A job's token
   # names its environment in the sub claim, and each environment's protection
