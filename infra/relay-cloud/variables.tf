@@ -63,6 +63,11 @@ variable "ssh_source_cidrs" {
 variable "registrar_port" {
   type        = number
   description = "The registrar's own port, ALCOVE_RELAY_REGISTRAR_PORT in the host's relay.env (8443 where unset; relay.env.example sets 8444). Opened only to registrar_port_source_cidrs."
+
+  validation {
+    condition     = var.registrar_port != 8443
+    error_message = "registrar_port cannot be 8443: the broker holds 8443 on this host (infra/broker/README.md)."
+  }
 }
 
 variable "registrar_port_source_cidrs" {

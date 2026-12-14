@@ -4,12 +4,6 @@ resource "aws_vpc" "relay" {
   cidr_block = "10.0.0.0/16"
 }
 
-# Created by AWS with the VPC. Declared with no rules, so nothing launched in
-# the VPC without a group of its own is reachable or can reach out.
-resource "aws_default_security_group" "relay" {
-  vpc_id = aws_vpc.relay.id
-}
-
 resource "aws_subnet" "public" {
   vpc_id     = aws_vpc.relay.id
   cidr_block = "10.0.0.0/24"
@@ -57,6 +51,15 @@ resource "aws_vpc_security_group_ingress_rule" "relay_range" {
   ip_protocol       = "udp"
   from_port         = 49152
   to_port           = 49200
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "broker" {
+  security_group_id = aws_security_group.relay.id
+  description       = "The broker's front, for clients that still name 8443"
+  ip_protocol       = "tcp"
+  from_port         = 8443
+  to_port           = 8443
   cidr_ipv4         = "0.0.0.0/0"
 }
 

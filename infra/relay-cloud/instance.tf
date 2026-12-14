@@ -57,7 +57,7 @@ resource "aws_instance" "relay" {
     #!/bin/bash
     set -euo pipefail
     dnf -y install git
-    git clone --depth 1 --branch main https://github.com/georgetown-mdi/alcove /opt/alcove-src
+    git clone --depth 1 --branch staginghttps://github.com/georgetown-mdi/alcove /opt/alcove-src
   EOT
 
   # A new AMI release or a user-data edit would otherwise replace or stop the
@@ -66,5 +66,5 @@ resource "aws_instance" "relay" {
     ignore_changes = [ami, user_data]
   }
 
-  depends_on = [aws_eip.relay, aws_route.public_default]
+  depends_on = [aws_eip.relay, aws_route.public_default, aws_route_table_association.public]
 }
