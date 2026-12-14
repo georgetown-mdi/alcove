@@ -3,6 +3,7 @@ import {
   deriveHistoryVerifier,
   InternalConsistencyError,
   isHistoryVerifierOf,
+  keyFileRefusedAsNewer,
   KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
   KeyFileSchema,
   keepOperatorSuppliedText,
@@ -458,22 +459,38 @@ export type InvitationKeyRefusal =
  * no invitation, an entry that is not a key file the run can read, or a key
  * saved after the run found the store empty. For an unreadable entry,
  * `detail` states why the run cannot read it (the field and rule that failed,
- * or the error code), never a value.
+ * or the error code), never a value, and the refusal then ends with the
+ * remedy for an entry to fix or remove, unless the detail states its own.
+ * `cause` is the error the refusal reports.
  */
 export function invitationKeyRefusalError(
   store: StoreNamed,
   reason: InvitationKeyRefusal,
-  detail?: string,
+  detail?: UnreadableEntryDetail,
+  cause?: unknown,
 ): UsageError {
   const refusal =
     reason === "unreadable-entry" && detail !== undefined
-      ? `holds an entry that is not a key file this run can read. ${detail} ` +
-        UNREADABLE_ENTRY_REMEDY
+      ? `holds an entry that is not a key file this run can read. ${detail.text}` +
+        (detail.statesRemedy === true ? "" : ` ${UNREADABLE_ENTRY_REMEDY}`)
       : INVITATION_KEY_REFUSALS[reason];
   const message = messageWithOperatorText`--invitation wrote nothing: ${
     keyStoreWords(store.kind).lead
   }${operatorSuppliedText(store.location)} ${refusal}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return keepOperatorSuppliedText(
+    new UsageError(message.text, cause === undefined ? undefined : { cause }),
+    message,
+  );
+}
+
+/**
+ * Why a key file cannot be read, as {@link invitationKeyRefusalError} states
+ * it. `statesRemedy` is set where `text` ends with its own remedy, which a
+ * remedy to fix or remove the entry would contradict.
+ */
+export interface UnreadableEntryDetail {
+  readonly text: string;
+  readonly statesRemedy?: boolean;
 }
 
 const UNREADABLE_ENTRY_REMEDY =
@@ -563,54 +580,63 @@ export async function keyFileFromInvitation(
   return { kind: "stored" };
 }
 
+const KEY_FILE_PARSE_FAILURE_SUFFIX = "could not be parsed as JSON";
+
 /**
  * The stored key, with a key file the run cannot read refused as an
- * unreadable entry (exit 64). A `UsageError` or `InternalConsistencyError`
- * the load raises, and any failure of a secrets manager, which states its own
- * class and message, pass through.
+ * unreadable entry (exit 64): a file that does not parse as JSON, a schema
+ * failure, core's refusal of a newer format, or an error with a code. Any
+ * other error the load raises, and any failure of a secrets manager, which
+ * states its own class and message, pass through.
  */
 async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
   try {
     return await keyStore.load({ warnOnPermissive: false });
   } catch (err) {
-    if (
-      keyStore.kind !== "file" ||
-      err instanceof UsageError ||
-      err instanceof InternalConsistencyError
-    )
-      throw err;
-    throw invitationKeyRefusalError(
-      keyStore,
-      "unreadable-entry",
-      unreadableEntryDetail(err),
-    );
+    const detail =
+      keyStore.kind === "file" ? unreadableEntryDetail(err) : undefined;
+    if (detail === undefined) throw err;
+    throw invitationKeyRefusalError(keyStore, "unreadable-entry", detail, err);
   }
 }
 
 /**
  * Why a key file cannot be read, as its schema issues (field and rule, never
- * a value) or its error code.
+ * a value), its parse failure or its error code; `undefined` for an error that
+ * is not the file's own unreadability.
  */
-function unreadableEntryDetail(err: unknown): string {
+function unreadableEntryDetail(
+  err: unknown,
+): UnreadableEntryDetail | undefined {
+  if (err instanceof InternalConsistencyError) return undefined;
+  if (err instanceof UsageError)
+    return err.message.endsWith(KEY_FILE_PARSE_FAILURE_SUFFIX)
+      ? { text: "It could not be parsed as JSON." }
+      : undefined;
   const issues = (err as { issues?: unknown } | null)?.issues;
   if (Array.isArray(issues) && issues.length > 0)
-    return (
-      issues
-        .map(
-          (issue: { path?: ReadonlyArray<PropertyKey>; message: string }) => {
-            const field = (issue.path ?? []).map(String).join(".");
-            return `${field === "" ? "" : `${field}: `}${issue.message}`.replace(
-              /\.$/,
-              "",
-            );
-          },
-        )
-        .join("; ") + "."
-    );
+    return {
+      text:
+        issues
+          .map(
+            (issue: { path?: ReadonlyArray<PropertyKey>; message: string }) => {
+              const field = (issue.path ?? []).map(String).join(".");
+              const named = field === "" || issue.message.startsWith(field);
+              return `${named ? "" : `${field}: `}${issue.message}`.replace(
+                /\.$/,
+                "",
+              );
+            },
+          )
+          .join("; ") + ".",
+      statesRemedy: keyFileRefusedAsNewer(
+        err as Parameters<typeof keyFileRefusedAsNewer>[0],
+      ),
+    };
   const code = (err as NodeJS.ErrnoException | null)?.code;
   return typeof code === "string"
-    ? `It could not be read (${code}).`
-    : "It could not be read.";
+    ? { text: `It could not be read (${code}).` }
+    : undefined;
 }
 
 /** The line a run states where it writes the key an invitation provides. */
