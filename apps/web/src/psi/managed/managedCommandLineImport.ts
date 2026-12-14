@@ -541,9 +541,10 @@ function refuseFieldsOutsideComposableDocument(
  * Refuse a stored exchange document -- the one a backup file embeds -- holding
  * what a command-line import of the same document refuses: a connection field
  * outside its channel's allowlist, a literal credential, or a top-level field
- * this app does not keep, each worded for a backup file. `raw` is the document
- * before the schema parse, so a `server` key the parse strips is still
- * measured.
+ * this app does not keep, each worded for a backup file; and a replaced partner
+ * fingerprint ({@link PARTNER_PREDECESSOR_NOT_HELD_REFUSAL}). `raw` is the
+ * document before the schema parse, so a `server` key the parse strips is
+ * still measured.
  *
  * @throws {ManagedConfigurationRefusedError} naming the refused fields.
  */
@@ -551,6 +552,7 @@ export function refuseDocumentNotHeld(
   document: ExchangeSpec,
   raw: unknown,
 ): void {
+  refusePartnerPredecessor(document);
   importedConnection(document, raw, "backup");
   refuseFieldsOutsideComposableDocument(document, "backup");
 }
@@ -559,7 +561,7 @@ export function refuseDocumentNotHeld(
 export const PARTNER_PREDECESSOR_NOT_HELD_REFUSAL =
   "This configuration holds signing.partner_predecessor, the partner " +
   "fingerprint a change of your partner's signing certificate replaced, " +
-  "which this app does not keep. Run this exchange with Alcove.";
+  "which this app does not keep. Run this exchange with Alcove on the command line.";
 
 /**
  * Refuse a document holding `signing.partner_predecessor`: a saved exchange

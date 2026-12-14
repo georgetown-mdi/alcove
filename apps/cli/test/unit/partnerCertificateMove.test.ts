@@ -205,24 +205,73 @@ describe("partnerCertificateMoveHandlers", () => {
     expect(lines.map((line) => line.level)).toEqual(["info"]);
   });
 
-  test("a move the file did not take is told as unrecorded, naming both settings and the date", () => {
-    const configPath = writeConfig([`  partner_fingerprint: ${EARLIER}`]);
-    const { callbacks, lines, events } = handlers(configPath);
-    expect(callbacks.onPartnerCertificateMoved(MOVE)).toBe(false);
-    expect(events).toEqual([]);
-    callbacks.onPartnerCertificateMoveUnrecorded(MOVE);
-    expect(events).toHaveLength(1);
-    expect(events[0]!.source).toBe("partnerCertificateMoveUnrecorded");
-    expect(events[0]!.move).toEqual(MOVE);
-    const message = events[0]!.message;
-    expect(message).toContain("changed during this run");
-    expect(message).toContain(`Pinned fingerprint: ${PREDECESSOR}.`);
-    expect(message).toContain(`New fingerprint: ${SUCCESSOR}.`);
-    expect(message).toContain(
-      `set signing.partner_fingerprint in that file to ${SUCCESSOR}, and ` +
-        `signing.partner_predecessor to fingerprint: ${PREDECESSOR} and ` +
-        "replaced_on: 2026-12-14.",
+  test.each([
+    [
+      "a pin that changed",
+      [`  partner_fingerprint: ${EARLIER}`],
+      "certificate",
+    ],
+    ["a pin that was removed", [], "certificate"],
+    [
+      "a signing mode that changed",
+      [`  partner_fingerprint: ${PREDECESSOR}`],
+      "none",
+    ],
+  ])(
+    "a move the file did not take, over %s, says the signing settings no longer name the certificate and sends the operator to the change first",
+    (_cause, signingLines, mode) => {
+      const configPath = writeConfig(signingLines);
+      fs.writeFileSync(
+        configPath,
+        fs
+          .readFileSync(configPath, "utf8")
+          .replace("mode: certificate", `mode: ${mode}`),
+      );
+      const before = fs.readFileSync(configPath, "utf8");
+      const { callbacks, lines, events } = handlers(configPath);
+      expect(callbacks.onPartnerCertificateMoved(MOVE)).toBe(false);
+      expect(events).toEqual([]);
+      callbacks.onPartnerCertificateMoveUnrecorded(MOVE);
+      expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+      expect(events).toHaveLength(1);
+      expect(events[0]!.source).toBe("partnerCertificateMoveUnrecorded");
+      expect(events[0]!.move).toEqual(MOVE);
+      const message = events[0]!.message;
+      expect(message).toContain(
+        `the signing settings in ${configPath} no longer name the ` +
+          "certificate your partner moved from.",
+      );
+      expect(message).not.toContain("changed during this run");
+      expect(message).toContain(`Replaced fingerprint: ${PREDECESSOR}.`);
+      expect(message).toContain(`New fingerprint: ${SUCCESSOR}.`);
+      expect(message).toContain(
+        "Check the change to those settings first. If it was not " +
+          `deliberate, set signing.partner_fingerprint in that file to ` +
+          `${SUCCESSOR}, and signing.partner_predecessor to fingerprint: ` +
+          `${PREDECESSOR} and replaced_on: 2026-12-14.`,
+      );
+      expect(lines.map((line) => line.level)).toEqual(["warn"]);
+    },
+  );
+
+  test("a move whose file could not be written says so, and states the settings to set", () => {
+    const configPath = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
+      configSource([`  partner_fingerprint: &pin ${PREDECESSOR}`]),
     );
-    expect(lines.map((line) => line.level)).toEqual(["warn"]);
+    const { callbacks, events } = handlers(configPath);
+    expect(callbacks.onPartnerCertificateMoved(MOVE)).toBe(false);
+    callbacks.onPartnerCertificateMoveUnrecorded(MOVE);
+    const message = events[0]!.message;
+    expect(message).toContain(
+      `The change could not be recorded in ${configPath}, so its pin is ` +
+        "unchanged.",
+    );
+    expect(message).toContain(
+      `To record the change, set signing.partner_fingerprint in that file ` +
+        `to ${SUCCESSOR}, and signing.partner_predecessor to fingerprint: ` +
+        `${PREDECESSOR} and replaced_on: 2026-12-14.`,
+    );
   });
 });

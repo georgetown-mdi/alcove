@@ -4965,8 +4965,11 @@ function rewrittenPartnerCertificateMoveNotice(
     ...event,
     message: partnerCertificateMoveNotice(
       isWarningEventPartnerCertificateMove(move) ? move : undefined,
-      event.source === PARTNER_CERTIFICATE_MOVED_SOURCE &&
-        record.runsInWorkingFolder,
+      !record.runsInWorkingFolder
+        ? "composed"
+        : event.source === PARTNER_CERTIFICATE_MOVED_SOURCE
+          ? "saved"
+          : "unsaved",
       new Date().toISOString().slice(0, 10),
     ),
   };

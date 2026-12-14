@@ -270,15 +270,22 @@ describe("each setting round-trips through the loader alcove exchange uses", () 
     expect(spec.authentication.tokenMaxAgeDays).toBe(90);
   });
 
-  test("signing.mode turned off and on again keeps the identity and the partner pin", async () => {
+  test("signing.mode turned off and on again keeps the identity, the partner pin, and the replaced fingerprint", async () => {
     seed(
       `${WEBRTC}signing:\n  mode: certificate\n` +
         "  identity_file: /run/signing/identity.json\n" +
-        `  partner_fingerprint: ${PARTNER_FINGERPRINT}\n`,
+        `  partner_fingerprint: ${PARTNER_FINGERPRINT}\n` +
+        "  partner_predecessor:\n" +
+        `    fingerprint: ${"P".repeat(42)}A\n` +
+        "    replaced_on: 2026-12-14\n",
     );
     const held = {
       identityFile: "/run/signing/identity.json",
       partnerFingerprint: PARTNER_FINGERPRINT,
+      partnerPredecessor: {
+        fingerprint: `${"P".repeat(42)}A`,
+        replacedOn: "2026-12-14",
+      },
     };
     expect((await runSet(["signing.mode=none"])).exit).toBe("");
     expect(loaded().signing).toEqual({ mode: "none", ...held });

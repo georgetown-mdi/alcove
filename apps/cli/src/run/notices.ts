@@ -251,9 +251,11 @@ export function partnerCertificateMovedNotice(
 
 /**
  * The warning for a run that could not record the pin a verified succession
- * moved, and goes on with the new certificate: the file no longer pinned the
- * replaced fingerprint (`pinChanged`), or could not be written. States both
- * fingerprints and the two settings that record the move.
+ * moved, and goes on with the new certificate: the signing settings no longer
+ * name the replaced fingerprint under `certificate` mode (`pinChanged`), or
+ * the file could not be written. States both fingerprints and the two
+ * settings that record the move. For `pinChanged` it says only what the check
+ * measured, and sends the operator to the change before the settings.
  */
 export function partnerCertificateMoveUnrecordedNotice(
   move: { predecessor: string; successor: string },
@@ -261,17 +263,21 @@ export function partnerCertificateMoveUnrecordedNotice(
   reason: "pinChanged" | "writeFailed",
   replacedOn: string,
 ): string {
-  return (
-    `${PARTNER_CERTIFICATE_MOVED_LEAD} ` +
-    (reason === "pinChanged"
-      ? `The change was not recorded, because signing.partner_fingerprint in ${configPath} changed during this run. `
-      : `The change could not be recorded in ${configPath}, so its pin is unchanged. `) +
-    `Pinned fingerprint: ${move.predecessor}. New fingerprint: ` +
-    `${move.successor}. To record the change, set ` +
+  const settings =
     `signing.partner_fingerprint in that file to ${move.successor}, and ` +
     `signing.partner_predecessor to fingerprint: ${move.predecessor} and ` +
-    `replaced_on: ${replacedOn}.`
-  );
+    `replaced_on: ${replacedOn}.`;
+  return reason === "pinChanged"
+    ? `${PARTNER_CERTIFICATE_MOVED_LEAD} The change was not recorded, ` +
+        `because the signing settings in ${configPath} no longer name the ` +
+        `certificate your partner moved from. Replaced fingerprint: ` +
+        `${move.predecessor}. New fingerprint: ${move.successor}. Check the ` +
+        "change to those settings first. If it was not deliberate, set " +
+        settings
+    : `${PARTNER_CERTIFICATE_MOVED_LEAD} The change could not be recorded ` +
+        `in ${configPath}, so its pin is unchanged. Pinned fingerprint: ` +
+        `${move.predecessor}. New fingerprint: ${move.successor}. To record ` +
+        `the change, set ${settings}`;
 }
 
 /**

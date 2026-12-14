@@ -229,7 +229,14 @@ function probeIntentFields(): JobExchangeIntentBase & {
     retentionDisposition: "composition probe",
     tokenMaxAgeDays: 1,
     side: "acceptor",
-    signing: { mode: "certificate", partnerFingerprint: PROBE_FINGERPRINT },
+    signing: {
+      mode: "certificate",
+      partnerFingerprint: PROBE_FINGERPRINT,
+      partnerPredecessor: {
+        fingerprint: PROBE_FINGERPRINT,
+        replacedOn: "2000-01-01",
+      },
+    },
     options: {
       pollIntervalMs: 1000,
       peerTimeoutMs: 1000,

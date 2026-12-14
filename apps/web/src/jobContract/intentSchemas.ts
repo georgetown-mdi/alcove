@@ -46,6 +46,7 @@ import type {
   LinkageTerms,
   Metadata,
   OwnColumnSelection,
+  PartnerPredecessor,
   PeerIdFieldSource,
   RelayLocator,
   SigningConfig,
@@ -379,11 +380,13 @@ export interface JobSigningChoice {
 
 /**
  * The signing choice a run is composed from: the request's, plus the
- * `signing.partner_fingerprint` of the opened configuration the run is of
- * ({@link withOpenedPartnerPin}). Absent is a first authenticated contact.
+ * `signing.partner_fingerprint` and `signing.partner_predecessor` of the
+ * opened configuration the run is of ({@link withOpenedPartnerPin}). An absent
+ * pin is a first authenticated contact.
  */
 export interface ComposedJobSigningChoice extends JobSigningChoice {
   partnerFingerprint?: string;
+  partnerPredecessor?: PartnerPredecessor;
 }
 
 /** An intent as the server composes its run, with the signing choice
@@ -410,9 +413,10 @@ const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
   );
 
 /**
- * The intent with the partner pin the opened configuration it runs states,
- * for a signed run composed from that file: the browser sends no pin, so the
- * file's own is the one the run holds. Any other intent is returned as is.
+ * The intent with the partner pin and replaced fingerprint the opened
+ * configuration it runs states, for a signed run composed from that file: the
+ * browser sends neither, so the file's own are the ones the run holds. Any
+ * other intent is returned as is.
  */
 export function withOpenedPartnerPin<TIntent extends JobCreateIntent>(
   intent: TIntent,
@@ -422,21 +426,28 @@ export function withOpenedPartnerPin<TIntent extends JobCreateIntent>(
     intent.mode === "zeroSetup" ||
     intent.mountedConfigurationOpened !== true ||
     intent.signing?.mode !== "certificate" ||
-    openedSigning?.partnerFingerprint === undefined
+    openedSigning === undefined ||
+    (openedSigning.partnerFingerprint === undefined &&
+      openedSigning.partnerPredecessor === undefined)
   )
     return intent;
   return {
     ...intent,
     signing: {
       ...intent.signing,
-      partnerFingerprint: openedSigning.partnerFingerprint,
+      ...(openedSigning.partnerFingerprint !== undefined
+        ? { partnerFingerprint: openedSigning.partnerFingerprint }
+        : {}),
+      ...(openedSigning.partnerPredecessor !== undefined
+        ? { partnerPredecessor: openedSigning.partnerPredecessor }
+        : {}),
     },
   };
 }
 
 /**
  * The `signing` block a validated intent composes: only `certificate` composes
- * one, and an absent pin composes no `partnerFingerprint` key. `identityFile`
+ * one, and an absent pin or replaced fingerprint composes no key. `identityFile`
  * is the block's `identity_file`, supplied by the caller: the console's own
  * path for a live run, or a placeholder for the hand-off template
  * (`handoff.ts`). Throws when a certificate intent has none. Contract:
@@ -457,6 +468,9 @@ export function composedSigning(
     identityFile,
     ...(intent.signing.partnerFingerprint !== undefined
       ? { partnerFingerprint: intent.signing.partnerFingerprint }
+      : {}),
+    ...(intent.signing.partnerPredecessor !== undefined
+      ? { partnerPredecessor: intent.signing.partnerPredecessor }
       : {}),
   };
 }

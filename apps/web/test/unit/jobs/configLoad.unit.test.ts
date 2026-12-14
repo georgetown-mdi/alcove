@@ -1340,6 +1340,36 @@ describe("the settings the console holds without an editor", () => {
     expect(response.carriedThrough).toEqual([]);
   });
 
+  test.each([
+    ["an sftp", savedSftpDocument],
+    [
+      "a webrtc",
+      (overrides: Record<string, unknown>) => ({
+        connection: { channel: "webrtc", server: { host: "broker.example" } },
+        linkage_terms: snakeizeKeys(terms()),
+        ...overrides,
+      }),
+    ],
+  ])(
+    "%s file the CLI wrote a replaced partner fingerprint into opens with nothing named as held",
+    (_channel, document) => {
+      const response = loadDocument(
+        document({
+          signing: {
+            mode: "certificate",
+            partner_fingerprint: PARTNER_FINGERPRINT,
+            identity_file: "/home/operator/.alcove/identity.json",
+            partner_predecessor: {
+              fingerprint: "D".repeat(42) + "A",
+              replaced_on: "2026-12-14",
+            },
+          },
+        }),
+      );
+      expect(response.carriedThrough).toEqual([]);
+    },
+  );
+
   test("a key_store block is held and named, on a composed and an in-place channel alike", () => {
     const keyStore = {
       backend: "vault",

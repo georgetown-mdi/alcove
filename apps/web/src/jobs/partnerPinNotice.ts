@@ -136,22 +136,31 @@ const PARTNER_CERTIFICATE_MOVED_LEAD =
   "signed a statement naming the new one, so this run continues with it.";
 
 /**
- * The console's own notice of a pin a verified succession moved. Where the
- * CLI recorded the move in the working folder's `alcove.yaml`
- * (`savedToWorkingFolder`), it states the two values saved there. Otherwise
- * the run's configuration was composed into the run's own folder, or the CLI
- * could not write it, and the notice states the two settings, with
- * `replacedOn` as the date, that record the move in `alcove.yaml`. `move` is
- * absent where the relayed event held no valid fingerprints.
+ * Where a moved pin went, for the console's notice of it: `saved` where the
+ * CLI recorded it in the working folder's `alcove.yaml`, `unsaved` where a run
+ * of that file could not record it, and `composed` where the run's
+ * configuration was composed into the run's own folder, which no later run
+ * reads.
+ */
+export type PartnerCertificateMoveRecording = "saved" | "unsaved" | "composed";
+
+/**
+ * The console's own notice of a pin a verified succession moved. A `saved`
+ * move states the two values saved to the working folder's `alcove.yaml`. Any
+ * other states the two settings, with `replacedOn` as the date, that record
+ * the move there. An `unsaved` move names no cause, since the event does not
+ * state one, and sends the operator to any change of the signing settings
+ * before it offers the two. `move` is absent where the relayed event held no
+ * valid fingerprints.
  *
  * Names no path, as {@link partnerCertificatePinnedNotice} does not.
  */
 export function partnerCertificateMoveNotice(
   move: PartnerCertificateMoveFingerprints | undefined,
-  savedToWorkingFolder: boolean,
+  recording: PartnerCertificateMoveRecording,
   replacedOn: string,
 ): string {
-  if (savedToWorkingFolder)
+  if (recording === "saved")
     return (
       `${PARTNER_CERTIFICATE_MOVED_LEAD} ` +
       (move !== undefined
@@ -165,14 +174,20 @@ export function partnerCertificateMoveNotice(
       "The next exchange from that folder checks your partner against the " +
       "new fingerprint."
     );
+  const unsaved = recording === "unsaved";
   return (
-    `${PARTNER_CERTIFICATE_MOVED_LEAD} The change is not saved to your ` +
-    "alcove.yaml. " +
+    `${PARTNER_CERTIFICATE_MOVED_LEAD} The change is not saved to ` +
+    (unsaved ? "alcove.yaml in your working folder. " : "your alcove.yaml. ") +
     (move !== undefined
       ? `Pinned fingerprint: ${move.predecessor}. New fingerprint: ` +
-        `${move.successor}. To save it, set signing.partner_fingerprint in ` +
-        `alcove.yaml to ${move.successor}, and signing.partner_predecessor ` +
-        `to fingerprint: ${move.predecessor} and replaced_on: ${replacedOn}.`
+        `${move.successor}. ` +
+        (unsaved
+          ? "Check whether the signing settings in alcove.yaml were changed " +
+            "since this run started. If they were not changed on purpose, set "
+          : "To save it, set ") +
+        `signing.partner_fingerprint in alcove.yaml to ${move.successor}, ` +
+        `and signing.partner_predecessor to fingerprint: ${move.predecessor} ` +
+        `and replaced_on: ${replacedOn}.`
       : "To save it, get the new fingerprint from your partner and set it " +
         "in alcove.yaml as signing.partner_fingerprint.")
   );

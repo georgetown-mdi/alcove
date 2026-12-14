@@ -65,7 +65,8 @@ export function partnerCertificateMovedRunNotice({
     "certificate signed a statement naming the new one, so this run " +
     "continues with it. The pin is unchanged. " +
     `Pinned fingerprint: ${predecessor}. New fingerprint: ${successor}. ` +
-    "To pin the new fingerprint, ask your partner for a new invitation, " +
-    "which states it."
+    "To pin the new fingerprint, use a new invitation between you and your " +
+    "partner, made by whichever of you makes them: it states the " +
+    "fingerprint."
   );
 }

@@ -1402,7 +1402,7 @@ What each pin is anchored to: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#pinned-sel
 - `alcove config set --partner-fingerprint=VALUE` writes the value you give it.
 - `alcove exchange` writes it only into the configuration file named on its command line, and only when the file holds none, or when a succession verified against the pin on file moves it (below). A run whose partner presents a different certificate otherwise is refused, states both fingerprints, and leaves the file unchanged; the refusal names the `alcove config set` command that trusts the presented one.
 
-**When your partner's certificate moves.** A partner that upgrades its signing identity presents a new certificate with a statement its pinned certificate's key signed, naming the new one ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)). A run that verifies the statement against this value continues with the new certificate. `alcove exchange` then writes the new fingerprint here and the replaced one into [`signing.partner_predecessor`](#signingpartner_predecessor), in one write, and states both on stderr and on the warning stream. It writes nothing where the file cannot be written or no longer holds the replaced fingerprint; the run still continues, and its warning names the two values to set by hand.
+**When your partner's certificate moves.** A partner that upgrades its signing identity presents a new certificate with a statement its pinned certificate's key signed, naming the new one ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)). A run that verifies the statement against this value continues with the new certificate. `alcove exchange` then writes the new fingerprint here and the replaced one into [`signing.partner_predecessor`](#signingpartner_predecessor), in one write, and states both on stderr and on the warning stream. It writes nothing where the file cannot be written or its signing settings no longer name the replaced fingerprint as the pin; the run still continues, and its warning names the two values to set by hand.
 
 An offline `alcove invite` from the configuration leaves the field as it is. No schema rule ties this field to `signing.mode`, so a config with no partner fingerprint yet still parses.
 
@@ -1418,12 +1418,12 @@ signing:
 *Type:* mapping of `fingerprint` (43-character unpadded base64url SHA-256) and `replaced_on` (a `YYYY-MM-DD` date)  
 *Required:* no; written only by `alcove exchange`, beside the pin it moves
 
-The partner's replaced fingerprint: the pin a verified succession moved off, with the UTC date of the write that moved it ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement), The replaced fingerprint). No exchange reads it. It is kept for checking receipts signed under the partner's replaced certificate.
+The partner's replaced fingerprint: the pin a verified succession moved off, with the UTC date of the write that moved it ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement), The replaced fingerprint). It records the replaced pin and its date. No command reads it yet.
 
 - It is written only together with a moved [`signing.partner_fingerprint`](#signingpartner_fingerprint), and a later move replaces it; the run states the value it drops.
 - No other command changes or removes it, whatever later happens to the pin.
 - A malformed value, or a member missing or beyond the two, is refused when the file is loaded.
-- If the partner's replaced key is known to be compromised, delete this setting: a receipt that only it could anchor is then reported as incomplete, never verified.
+- If the partner's replaced key is known to be compromised, delete this setting, so that nothing that reads it later treats the replaced certificate as your partner's.
 
 A file Alcove writes holding it states format version 3 ([EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#the-format-version)). The run that adds it to your file leaves the file's version as it is, since a file holding it under an earlier version is still read. An Alcove release from before the setting refuses the file.
 
