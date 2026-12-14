@@ -1,2 +1,4 @@
 # A test of what the SFTP relay forwards during a browser run, named in the channel-security spec.
-- - -> A test records the bytes a relay forwards through one browser run against a real sshd and finds in neither direction a record value of either party's input, the served directory's path or a rendezvous file name (`apps/web/test/browser/browserSftpExchange.test.ts`); the account name and the sign-in are not searched for, so their absence is the SSH design, not a measurement.
+- - -> A test records the bytes a relay forwards through one browser run against a real sshd and finds in neither direction the served directory's path or a rendezvous file name, which an SFTP channel without SSH's encryption would carry as written (`apps/web/test/browser/browserSftpExchange.test.ts`).
+- - -> The test also searches for each record value of either party's input, which measures nothing about the relay, since no exchange file holds a record value as written.
+- - -> The account name and the sign-in are not searched for, so their absence is the SSH design, not a measurement.
