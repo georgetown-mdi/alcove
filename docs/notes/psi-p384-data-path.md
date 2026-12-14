@@ -377,7 +377,7 @@ That move lands before F7, the stage that publishes the tarball; until then an `
 | --- | --- |
 | Whether BoringSSL's P-384 multiply and hash run in constant time. Not measured. The library's statements for the calls F2's core makes are [below](#what-boringssl-states-about-constant-time); it states nothing for either call as a whole | No stage. A timing measurement, or a statement from the library, would decide it |
 | Whether the batched conversion runs in constant time on masked points. Not measured. The library states it for the batch's inversion only ([below](#what-boringssl-states-about-constant-time)) | No stage. A timing measurement, or a statement from the library, would decide it |
-| The batched gain inside the engine. Measured on the primitive bench only, one thread, x86_64 and WebAssembly | F3 measures the engine's batched floor with `masking_benchmark` (`engine/private_set_intersection/cpp/packed/BUILD`) on both backends; A5 measures it threaded and on arm64 |
+| The batched gain inside the engine. Measured on the primitive bench only, one thread, x86_64 and WebAssembly | F3 adds `masking_benchmark` (`engine/private_set_intersection/cpp/packed/BUILD`) for the engine's batched floor on both backends; its bench-box measurement is still to run. A5 measures it threaded and on arm64 |
 | Whether F3's patch applies to later BoringSSL releases, which may change or remove the internal conversion | F3's upgrade step: the patch applies unchanged and the batched-against-unbatched test passes, or the upgrade stops |
 | Native P-384 timings on arm64, macOS and Windows | A5 times arm64 |
 | The streamed match's memory today, and Alcove's JavaScript protobuf cost | Not needed for the targets; A5 measures the rebuilt match |

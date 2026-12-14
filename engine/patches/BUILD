@@ -18,9 +18,8 @@
 # boringssl_point2oct_batch.patch adds EC_POINT_point2oct_batch(), one public
 # function over the library's existing batched Jacobian-to-affine conversion
 # and point encoding; it adds no arithmetic. The packed masking core encodes
-# each batch with it. On a BoringSSL upgrade the patch must apply unchanged
-# and //private_set_intersection/cpp/packed:batched_encode_test pass, or the
-# upgrade stops (engine/DEPENDENCY_PINS.md, Moving the patched BoringSSL).
+# each batch with it. The steps for a BoringSSL upgrade are in
+# engine/DEPENDENCY_PINS.md, Moving the patched BoringSSL.
 exports_files([
     "boringssl_openssl_thread_stop.patch",
     "boringssl_point2oct_batch.patch",

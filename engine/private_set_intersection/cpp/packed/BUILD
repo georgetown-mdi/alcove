@@ -81,8 +81,8 @@ cc_test(
 )
 
 # The batched encode (patches/boringssl_point2oct_batch.patch) against the
-# one-at-a-time encode. A BoringSSL upgrade stops unless this and vectors_test
-# pass, native and WebAssembly (engine/DEPENDENCY_PINS.md, Bazel modules).
+# one-at-a-time encode. The steps for a BoringSSL upgrade are in
+# engine/DEPENDENCY_PINS.md, Moving the patched BoringSSL.
 cc_test(
     name = "batched_encode_test",
     srcs = [

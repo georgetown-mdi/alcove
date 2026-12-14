@@ -17,9 +17,9 @@
 // The batched encode against the one-at-a-time encode, byte for byte: the
 // patched EC_POINT_point2oct_batch against EC_POINT_point2oct, and the core's
 // mask and re-mask over random batches against test_util::OneAtATime. The RFC
-// and vectors-file inputs make the same comparison in vectors_test.cpp. A
-// BoringSSL upgrade stops unless the patch applies unchanged and these pass
-// (engine/DEPENDENCY_PINS.md, Bazel modules).
+// and vectors-file inputs make the same comparison in vectors_test.cpp. The
+// steps for a BoringSSL upgrade are in engine/DEPENDENCY_PINS.md, Moving the
+// patched BoringSSL.
 
 #include <cstddef>
 #include <cstdint>
