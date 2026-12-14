@@ -251,7 +251,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
       fs.writeFileSync(configPath, "kept");
       fs.writeFileSync(keyPath, "kept");
       return {
-        filePath: configPath,
+        filePath: keyPath,
         thrown: await raised(() =>
           assertNoProvisionConflicts({ configPath, keyPath }),
         ),
