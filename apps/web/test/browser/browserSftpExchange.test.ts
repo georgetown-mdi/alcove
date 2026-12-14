@@ -41,7 +41,7 @@ import {
   CLI_PAIRS,
   readBrowserCsv,
 } from "../liveWebrtc/browserPeer";
-import { CLI_IDENTITY } from "../liveWebrtc/legTypes";
+import { CLI_IDENTITY, CLI_PARTY_CSV } from "../liveWebrtc/legTypes";
 
 import type {
   CliSftpPartyOutcome,
@@ -57,6 +57,7 @@ import type {
   SFTPConnectionConfig,
 } from "@alcove/core";
 import type {
+  RelayForwardedBytes,
   SshTarget,
   SshTargetOptions,
 } from "../devServer/sshTargetCommands";
@@ -81,6 +82,7 @@ declare module "vitest/internal/browser" {
     sshPasswordTargetAvailable: () => Promise<boolean>;
     startSshTarget: (options: SshTargetOptions) => Promise<SshTarget>;
     authorizeSshKey: (id: number, line: string) => Promise<void>;
+    relayForwardedBytes: (id: number) => Promise<RelayForwardedBytes>;
     stopSshTarget: (id: number) => Promise<void>;
     startCliSftpParty: (
       targetId: number,
@@ -136,8 +138,13 @@ interface BrowserParty {
   key: NonExtractableEcdsaP256KeyPair;
 }
 
-async function browserParty(): Promise<BrowserParty> {
-  const target = await commands.startSshTarget({ origin: location.origin });
+async function browserParty(
+  options: Omit<SshTargetOptions, "origin"> = {},
+): Promise<BrowserParty> {
+  const target = await commands.startSshTarget({
+    origin: location.origin,
+    ...options,
+  });
   cleanups.push(() => commands.stopSshTarget(target.id));
   const key = await NonExtractableEcdsaP256KeyPair.generate();
   await commands.authorizeSshKey(target.id, await key.authorizedKeysLine());
@@ -441,6 +448,69 @@ describe("a browser party and the CLI complete one SFTP exchange", () => {
         target,
         minted.sharedSecret,
       );
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
+});
+
+/** The record values of both parties' input files, minus the header row, of
+ * five characters or more so a chance match in the captured bytes is out of
+ * reach. */
+function recordValues(): Array<string> {
+  return [BROWSER_CSV, CLI_PARTY_CSV]
+    .flatMap((csv) => csv.trim().split("\n").slice(1))
+    .flatMap((row) => row.split(","))
+    .filter((value) => value.length >= 5);
+}
+
+describe("what the SFTP relay forwards during a browser run", () => {
+  sshTest(
+    "holds no plaintext of the exchange's records or files",
+    async () => {
+      const party = await browserParty({ captureRelayBytes: true });
+      const cli = await startCliParty(party.target, { seat: "inviter" });
+      const token = await decodeInvitation(cli.invitation ?? "");
+
+      const browser = await runBrowserParty(party, {
+        sharedSecret: token.sharedSecret,
+        ...(token.expires !== undefined && { expires: token.expires }),
+        prepared: await acceptorPrepared(token),
+      });
+      expectBothPartiesLinked(
+        browser,
+        await commands.cliSftpPartyOutcome(cli.id),
+        party.target,
+        token.sharedSecret,
+      );
+
+      const captured = await commands.relayForwardedBytes(party.target.id);
+      // atob gives one character per byte, so an ASCII plaintext is searched
+      // for as the bytes it encodes.
+      const toServer = atob(captured.towardServer);
+      const fromServer = atob(captured.fromServer);
+
+      // The capture saw the run: both sides' SSH identification strings are
+      // the only plaintext SSH sends, so a capture without them saw nothing.
+      expect(toServer).toContain("SSH-2.0-");
+      expect(fromServer).toContain("SSH-2.0-");
+      expect(toServer.length).toBeGreaterThan(10_000);
+      expect(fromServer.length).toBeGreaterThan(10_000);
+
+      const plaintexts = [
+        ...recordValues(),
+        party.target.remoteRoot,
+        "-hello-",
+      ];
+      for (const plaintext of plaintexts) {
+        expect(
+          toServer.includes(plaintext),
+          `toward the server: ${plaintext}`,
+        ).toBe(false);
+        expect(
+          fromServer.includes(plaintext),
+          `from the server: ${plaintext}`,
+        ).toBe(false);
+      }
     },
     EXCHANGE_TEST_TIMEOUT_MS,
   );

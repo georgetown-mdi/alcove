@@ -217,8 +217,8 @@ The browser signs in one of two ways, so the account must accept the one each ru
 
 ### Limits of the browser path
 
-- **A dropped session ends the exchange.** A browser party opens one SSH session for the whole exchange and does not re-dial it. [`max_reconnect_attempts`](EXCHANGE_REFERENCE.md#setting-max_reconnect_attempts) and [`connection_per_poll`](EXCHANGE_REFERENCE.md#sftp-only-options) have no effect on it, so a server that caps a session's total lifetime below the exchange's length, or a relay restart, ends that party's run. The browser does send the idle heartbeat ([An idle timeout is already handled](#an-idle-timeout-is-already-handled)).
-- **The server sees the relay's address.** Source-based controls act on the relay host as a whole, as described above.
+- **A dropped session ends the exchange.** A browser party opens one SSH session and keeps it for the whole exchange. It does not open a new one if that session drops. A server that closes every session after a fixed time, when that time is shorter than the exchange, or a restart of the relay, ends that party's run. The browser still sends the idle heartbeat ([An idle timeout is already handled](#an-idle-timeout-is-already-handled)). The settings [`max_reconnect_attempts`](EXCHANGE_REFERENCE.md#setting-max_reconnect_attempts) and [`connection_per_poll`](EXCHANGE_REFERENCE.md#sftp-only-options) have no effect on a browser party.
+- **The server sees the relay's address.** Source-based controls on the server act on the relay host as a whole, as [the relay section](#websocket-to-tcp-proxy) says.
 - **One shared directory, files deleted as read.** A browser party runs the default file handling only: one directory, no `retain_files`. An object-store front-end that needs retain mode ([Object-store and managed SFTP front-ends](#object-store-and-managed-sftp-front-ends)) cannot take a browser party.
 
 ## Coordination server
@@ -439,7 +439,7 @@ The remedy is `connection_per_poll` (`--connection-per-poll` on the command line
 
 Setting neither leaves the default held-session mode, where a clean mid-exchange drop is re-dialed and the interrupted operation re-issued, up to the `max_reconnect_attempts` budget over the whole exchange, after which the next drop ends it (see [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#shared-options)). That budget does not answer a server that caps every session.
 
-A browser party has neither the re-dial nor `connection_per_poll`: its first dropped session ends the exchange ([Limits of the browser path](#limits-of-the-browser-path)).
+Neither setting has any effect on a browser party ([Limits of the browser path](#limits-of-the-browser-path)).
 
 ### Object-store and managed SFTP front-ends
 

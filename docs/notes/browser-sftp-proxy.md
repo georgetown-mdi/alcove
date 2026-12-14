@@ -11,6 +11,8 @@ The browser SSH client is `@microsoft/dev-tunnels-ssh`, chosen by the maintainer
 Its session layer is built (`apps/web/src/psi/transport/browserSsh/`), with `diffie-hellman` stubbed and ECDH the only key exchange offered, and completes a session through the relay against OpenSSH's sshd, measured on 2026-11-11 ([What it adds to the browser bundle](#what-it-adds-to-the-browser-bundle)).
 The SFTP client over it is built, and so is the file transport over that, which completes a file-sync exchange through the relay against sshd ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](../spec/TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)); the hosted web app's SFTP runs load all three.
 The transport does not recover a dropped session, a stated limit ([SFTP_SESSION_RECOVERY.md, The browser SFTP transport](../spec/SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)); recovery is a separate stage.
+The path is live on the hosted web app, as inviter or acceptor, one-off or saved: the host-key pin and the per-exchange key are built, and the proxy is operator-run with a fixed target ([DEPLOYMENT.md](../DEPLOYMENT.md#websocket-to-tcp-proxy)).
+The sections below keep the reasoning and the sizing made before the build, so their "would" and "projected" are the plan, not the state.
 The note frames what a browser SFTP path would need, recommends where it can, and lists the choices left open for the maintainer.
 Nothing here is normative: the channel-security rules are in
 [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#which-channels-request-it),
@@ -209,7 +211,8 @@ Both were measured on 2026-10-30.
 
 **Result: the licence check passes, the maintenance check does not.**
 The library passes both; nine of the ten packages it adds to the browser bundle have no release in the last two years, four of them a key-agreement chain.
-Whether to accept them, remove some, or wait is the maintainer's decision, and the client items stay parked until it is made.
+The maintainer ruled on 2026-11-10 to accept them on conditions: `diffie-hellman` aliased to an owned stub that throws on call, ECDH the only key exchange offered, a named error for a server with no common algorithm, a session test against a real sshd, and a check that the built bundle lacks `diffie-hellman`.
+All five are built.
 
 ### What it adds to the browser bundle
 
@@ -294,7 +297,8 @@ Driven on 2026-11-11 by `apps/web/test/browser/browserSftpTransport.test.ts`: tw
 ### Sizing
 
 Projected changed lines count added and removed non-test lines, excluding `package-lock.json`.
-Each figure is an estimate built up from its parts, with the basis given; nothing here has been built.
+Each figure is an estimate built up from its parts, with the basis given, made before the build.
+Everything in the table is built except session recovery, which is a stated limit.
 
 | Item | Part | Lines | Basis |
 | --- | --- | --- | --- |
@@ -349,7 +353,7 @@ The spec rows the implementation would change are changed with it, not by this n
 Each is left open for the maintainer; the linked section carries the argument.
 
 1. **Which application gets a browser SFTP path**: neither, console only, or the public web application too.
-   No recommendation; a product decision ([Two product questions come first](#two-product-questions-come-first)).
+   No recommendation; a product decision ([Two product questions come first](#two-product-questions-come-first)). Built for the public web application; the console keeps running SFTP as a server job.
 2. **Where the proxy runs**: console container, project-hosted, or operator-run.
    Operator-run, if the public app gets the path ([Where the proxy runs](#where-the-proxy-runs)).
 3. **What the proxy speaks**: raw byte relay, framed protocol, or terminating proxy.
@@ -359,8 +363,8 @@ Each is left open for the maintainer; the linked section carries the argument.
 5. **How the browser authenticates to the proxy**: origin check, static token, or per-exchange credential.
    Origin check always; a token is open ([Authentication of the browser to the proxy](#authentication-of-the-browser-to-the-proxy)).
 6. **Where the proxy setting lives**: the exchange file, or a browser-local setting.
-   Browser-local ([Which client reads the proxy setting](#which-client-reads-the-proxy-setting)).
+   Browser-local ([Which client reads the proxy setting](#which-client-reads-the-proxy-setting)). Built with two additions: an invitation can name a relay (`alcove invite --sftp-relay`, or `connection.sftp_relay`) and the browser's own setting overrides it, and a saved exchange keeps the relay its runs dial.
 7. **The browser SSH client**: `ssh2` bundled, a WebAssembly C library, or another JavaScript client.
-   Ruled 2026-10-29: `@microsoft/dev-tunnels-ssh`, on a dependency check and a sizing whose result is open ([The chosen client](#the-chosen-client-dependency-check-and-sizing)).
+   Ruled 2026-10-29: `@microsoft/dev-tunnels-ssh`, on a dependency check and a sizing ([The chosen client](#the-chosen-client-dependency-check-and-sizing)); the check was ruled 2026-11-10 and the client is built.
 8. **SFTP credentials for recurring browser exchanges**: stored in browser storage, or entered each run.
-   No recommendation ([Credentials](#credentials)).
+   No recommendation ([Credentials](#credentials)). Built: a one-off run signs in with a password typed for it and kept in memory for the run; a saved exchange signs in with a non-extractable key the browser makes for it, so no password is stored.
