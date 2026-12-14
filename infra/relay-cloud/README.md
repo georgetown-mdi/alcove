@@ -4,14 +4,14 @@ This root declares the AWS and Cloudflare resources of the project's standing re
 
 It declares no host configuration. coturn, the 443 front, the registrar, the WebSocket relay and its memory limit (`MemoryMax` in [`alcove-relay-websocket.service`](../relay/alcove-relay-websocket.service)), the certificates and the counts publisher are [`infra/relay`](../relay/README.md)'s, installed on the host by `infra/relay/install.sh`; the broker is [`infra/broker`](../broker/README.md)'s, and the host pull [`infra/host-pull`](../host-pull/README.md)'s. Every other record in the zone, and the no-mail and `_acme-challenge` records on the relay's names, are [`infra/hosted`](../hosted/README.md)'s. The instance's role and instance profile, the state bucket and the roles that plan and apply this root are [`infra/account`](../account/README.md)'s; this root creates no IAM resource.
 
-A merge into `staging` applies it through GitHub OIDC, in the GitHub environment `infra-relay-apply`; pull-request plans run in `infra-plan`, and the scheduled drift plan in `infra-drift` ([infra/account/README.md](../account/README.md#credentials)). The workflow that does so is not yet in the repository.
+A merge into `staging` applies it through GitHub OIDC, in the GitHub environment `infra-relay-apply`; pull-request plans run in `infra-plan`, and the scheduled drift plan in `infra-drift` ([infra/account/README.md](../account/README.md#credentials)). The workflow that does so is [`.github/workflows/infra_relay.yaml`](../../.github/workflows/infra_relay.yaml).
 
 ## What it declares
 
 | File | What it holds |
 | --- | --- |
 | `network.tf` | A VPC (`10.0.0.0/16`) with one subnet (`10.0.0.0/24`), an internet gateway, and a route table sending `0.0.0.0/0` to the gateway. The relay's security group, `alcove-relay`, with the inbound ports of provision.md, [Ports](../relay/aws/provision.md#ports): TCP 443 and UDP 49152-49200 from any IPv4 address, TCP 8443 from any IPv4 address for the broker ([infra/broker/README.md, Port 8443, and 443 through the relay's front](../broker/README.md#port-8443-and-443-through-the-relays-front)), TCP 22 from `ssh_source_cidrs`, and `registrar_port` from `registrar_port_source_cidrs`; all outbound. The network has no IPv6, so no rule names `::/0` |
-| `instance.tf` | The instance: `t4g.nano`, the latest Amazon Linux 2023 arm64 AMI from AWS's public SSM parameter, the root volume of the AMI's size as encrypted `gp3`, IMDSv2 required with a hop limit of 1, and the instance profile `alcove-relay-instance`, looked up by name. Its network interface, made before it, and the Elastic IP on that interface (`prevent_destroy`) |
+| `instance.tf` | The instance: `t4g.nano`, the latest Amazon Linux 2023 arm64 AMI from AWS's public SSM parameter, the root volume of the AMI's size, 8 GiB, as encrypted `gp3`, IMDSv2 required with a hop limit of 1, and the instance profile `alcove-relay-instance`, looked up by name. Its network interface, made before it, and the Elastic IP on that interface (`prevent_destroy`) |
 | `alarms.tf` | The SNS topic `alcove-relay-alarms` with an email subscription to `alarm_email`, and the nine relay alarms of provision.md, [Alarms](../relay/aws/provision.md#alarms), each notifying the topic. The billing alarm and its topic are the management account's |
 | `dns.tf` | An unproxied `A` record for each of the relay's four names, `turn`, `signal`, `relay` and `registrar` (`prevent_destroy`), holding `relay_record_address`, and the `import` blocks that adopt the existing records |
 | `variables.tf` | Every account-specific value, with no default ([Variables](#variables)) |
@@ -19,8 +19,8 @@ A merge into `staging` applies it through GitHub OIDC, in the GitHub environment
 | `outputs.tf` | The Elastic IP and the instance id |
 
 - **The tag.** The relay apply role can change or delete only an EC2 resource tagged `alcove:root = relay`, and writes only alarms and topics named `alcove-relay-*` ([infra/account/README.md](../account/README.md#relay-apply-role)).
-- **The user-data** installs `git` and clones `staging` into `/opt/alcove-src`, and nothing else. It holds no credential and no host state, since anything on the box can read it from the instance metadata service; both are copied over SSM at the [cut-over](#the-cut-over).
-- **A new AMI or a user-data edit plans nothing.** The instance ignores changes to `ami` and `user_data` after it is created, so a new Amazon Linux release does not replace the running relay. A relaunch on the current AMI is a deliberate `tofu apply -replace=aws_instance.relay`. It keeps the address: the Elastic IP is on the network interface, which outlives the instance.
+- **The user-data** adds a swapfile, sized as `infra/relay/install.sh` sizes one, and nothing else: on a `t4g.nano` with no swap, `dnf` is killed for lack of memory. `install.sh` keeps an existing swapfile. The user-data holds no credential and no host state, since anything on the box can read it from the instance metadata service; both are copied over SSM ([Bringing up a host](#bringing-up-a-host)).
+- **A new AMI or a user-data edit plans nothing.** The instance ignores changes to `ami` and `user_data` after it is created, so a new Amazon Linux release does not replace the running relay. A relaunch on the current AMI is a deliberate `tofu apply -replace=aws_instance.relay`, followed by [Bringing up a host](#bringing-up-a-host). It keeps the address: the Elastic IP is on the network interface, which outlives the instance.
 
 ## Variables
 
@@ -32,7 +32,7 @@ Every value is in a gitignored `terraform.tfvars` (template: `terraform.tfvars.e
 | `cloudflare_zone_id` | The zone the relay's names are in: `infra/hosted`'s `cloudflare_zone_id` |
 | `relay_names` | The four names, keyed `turn`, `signal`, `relay` and `registrar`: the names in `infra/hosted`'s `dns_only_names` |
 | `relay_record_ids` | Each name's existing record id, keyed the same way: the `id` of `GET https://api.cloudflare.com/client/v4/zones/<zone-id>/dns_records?name=<name>&type=A` |
-| `relay_record_address` | The address the four names resolve to. Until the cut-over, the address the records already hold, so the first apply changes no record |
+| `relay_record_address` | The address the four names resolve to, normally the `relay_address` output |
 | `alarm_email` | The address the alarm topic emails |
 | `ssh_source_cidrs` | The owner's address, as a `/32`, for TCP 22. Empty opens no port 22; the host is administered over SSM |
 | `registrar_port`, `registrar_port_source_cidrs` | `ALCOVE_RELAY_REGISTRAR_PORT` from the host's `relay.env`, and the operator addresses still configured with it. An empty list opens no rule |
@@ -58,16 +58,29 @@ A plan prints the account id, the addresses and the names. Do not paste plan out
 The first apply creates the network, the instance, the Elastic IP, the topic and the alarms, and imports the four records. Since `relay_record_address` holds the address the records already have, the plan lists each record as an import with no change, and no client resolves anything new.
 
 - **The subscription.** AWS emails `alarm_email` a confirmation link, and the topic emails nothing until it is followed.
-- **The host.** The instance boots with a checkout and no relay. It serves nothing until the cut-over installs it.
-- **The heartbeat alarm.** Nothing publishes the relay's metrics until the cut-over's install step, so the heartbeat alarm is in ALARM until then. Following the subscription's confirmation link only after the cut-over avoids those emails.
+- **The host.** A new instance boots with a swapfile and no relay, and serves nothing until [Bringing up a host](#bringing-up-a-host) installs it.
+- **The heartbeat alarm.** Nothing publishes the relay's metrics until the relay's `install.sh` runs, so the heartbeat alarm is in ALARM until then. Following the subscription's confirmation link only after that install avoids those emails.
 
-### The cut-over
+### Bringing up a host
 
-1. **Copy the host state** from the hand-built relay to the new instance over SSM: `/etc/alcove-relay` whole (`relay.env`, `acme.env`, the registrar token, coturn's secret, the certificate) and `/var/lib/alcove-relay` (the secrets table, without which every exchange registered at the relay has to enroll again).
-2. **Admit the new address on the ACME token.** Where `acme.env` holds a Cloudflare token with an IP filter, add the `relay_address` output to the filter, or the next renewal on the new instance fails.
-3. **Install.** Set up the broker and the host pull as [infra/broker/README.md](../broker/README.md) and [infra/host-pull/README.md](../host-pull/README.md) describe, then run `infra/relay/install.sh` as root from the checkout, which ends with `infra/relay/verify.sh`. Read its output.
-4. **Re-point the names.** Change `relay_record_address` to the `relay_address` output, in `terraform.tfvars` and the environment secret that holds it. The plan lists exactly the four records' `content` changing; review and apply it.
-5. **Check on the public names.** Run `infra/relay/verify.sh` again once the names resolve to the new address. Only after that passes, delete the hand-built relay's instance, its Elastic IP, and its `alcove-relay-alarms` topic and alarms in the management account. The billing alarm and its topic stay; they belong to the management account.
+These steps install the relay on a new instance from a previous host's state, as root over SSM, in this order.
+A relaunch (`tofu apply -replace=aws_instance.relay`) keeps the network interface and its address, and an interface belongs to one instance at a time, so the previous instance is gone before the new one boots.
+For a relaunch, take step 5's copy off the previous instance before the apply, and skip the record change in step 10.
+
+1. **Swap.** `swapon --show` lists `/swapfile`, which the user-data adds. If it does not, add one as `infra/relay/install.sh` does before going on: without it, `dnf` runs out of memory on a `t4g.nano`.
+2. **Packages.** `dnf -y install git tar xz libatomic docker`, then `systemctl enable --now docker.service`.
+3. **Node, Cosign and lego**, as [infra/broker/README.md, Install](../broker/README.md#install), steps 1, 4 and 7, describe.
+4. **The broker's tree.** `main`'s tip in `/opt/alcove-broker/src`, with the scoped `npm ci` and core's signed build: the same README, steps 2-6.
+5. **Copy the host state**, before either install script runs: `/etc/alcove-relay` (`relay.env`, `acme.env`, the registrar token, coturn's secret, the certificate), `/var/lib/alcove-relay` (the secrets table, without which every exchange registered at the relay has to enroll again) and `/etc/alcove-broker` (the broker's certificate and ACME account). Copy them as a tar stream with numeric owners and modes kept, then run SQLite's `pragma integrity_check` on the copied `/var/lib/alcove-relay/turndb`. An install script run first issues a new certificate, and the relay's starts coturn on an empty table.
+   - Where `acme.env` holds a Cloudflare token with an IP filter, add the `relay_address` output to the filter, or the next renewal on the new instance fails.
+6. **Install the broker:** `infra/broker/install.sh`, as [infra/broker/README.md, Install](../broker/README.md#install) describes. It renews the copied certificate only within 30 days of its expiry.
+7. **Install the relay from the broker's tree:** `/opt/alcove-broker/src/infra/relay/install.sh`, not from another checkout. [infra/host-pull/README.md, Install](../host-pull/README.md#install), step 1, writes the deployed marker only when the relay's install ran at the broker tree's commit, and that tree is `main`'s, the one commit with a signed core build. The install ends with `infra/relay/verify.sh`; read its output.
+8. **The host pull:** [infra/host-pull/README.md, Install](../host-pull/README.md#install), steps 1-3. Step 1 stops the broker's TLS front, and starts it again with its last line. Then run one pull by hand (`systemctl start alcove-host-pull.service`); `/var/lib/alcove-host-pull/status` reads `outcome=unchanged`.
+9. **Check the host before the re-point.** On the instance, run `infra/relay/verify.sh` with `ALCOVE_RELAY_VERIFY_CONNECT` set to the instance's private address. Every probe then connects to this host while the names still resolve to the previous one.
+10. **Re-point the names.** Change `relay_record_address` to the `relay_address` output, in `terraform.tfvars` and the environment secret that holds it. The plan lists exactly the four records' `content` changing; review and apply it, and the next plan shows no changes. Once the names resolve to the new address, run `infra/relay/verify.sh` with no override.
+11. **Retire the previous host last**, once step 10's check passes: its instance, its address, and any alarms and topic of its own. A relaunch leaves nothing to retire.
+
+The move from the hand-built relay ran by these steps on 2026-12-14, with Node at the hand-built relay's version and lego 5.4.1; both `verify.sh` runs passed every probe. Retired in the management account: the hand-built relay's instance, its Elastic IP, its six `alcove-relay-*` alarms and its `alcove-relay-alarms` topic. The billing alarm and its topic, the `always-on-ssm` instance profile, and the hand-built relay's security group remain there.
 
 ## Credentials
 
@@ -98,7 +111,7 @@ Credentials come from the environment, never from a variable: the AWS provider a
 
 ## Not yet observed
 
-Nothing here has been applied to an AWS account or a Cloudflare zone. On 2026-12-14, with OpenTofu 1.13.2, AWS provider 6.75.0 and Cloudflare provider 5.30.0, against a local AWS emulator (moto) and a stand-in for Cloudflare's DNS records API:
+Before the first apply, on 2026-12-14, with OpenTofu 1.13.2, AWS provider 6.75.0 and Cloudflare provider 5.30.0, against a local AWS emulator (moto) and a stand-in for Cloudflare's DNS records API:
 
 - The first plan imported the four records with no change and created the rest; the apply completed and the next plan showed no changes.
 - A changed AMI parameter and an edited user-data planned no change; `-replace=aws_instance.relay` relaunched the instance on the same interface and address.
@@ -109,4 +122,3 @@ Not yet known:
 - **`ec2:DetachNetworkInterface`.** The relay apply role does not grant it, and the AWS provider called it, against the emulator, while destroying the network interface. Only a change that destroys the interface needs it.
 - **`iam:GetUser`.** The provider called it first to find the account id, and neither role grants it. With role credentials the provider is expected to fall back to `sts:GetCallerIdentity`; the first workflow run observes this.
 - **The live records' TTL, comment and tags.** The root declares automatic TTL and no comment or tag; a record that differs plans a change to that field at import.
-- **The root volume's size.** The root takes the AMI's size; the hand-built relay's is not recorded.

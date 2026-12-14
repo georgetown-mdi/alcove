@@ -51,13 +51,42 @@ resource "aws_instance" "relay" {
     encrypted   = true
   }
 
-  # A checkout for install.sh to run from, and nothing else: no credential, no
-  # host state. Both are copied over SSM at the cut-over (README.md).
+  # A t4g.nano without swap OOM-kills dnf; infra/relay/install.sh keeps this swapfile.
   user_data = <<-EOT
     #!/bin/bash
     set -euo pipefail
-    dnf -y install git
-    git clone --depth 1 --branch staging https://github.com/georgetown-mdi/alcove /opt/alcove-src
+    if [ ! -e /swapfile ] && ! grep -qs '^/swapfile[[:space:]]' /etc/fstab; then
+      ROOT_FREE_MB="$(df -BM --output=avail / | tail -1 | tr -dc 0-9 || true)"
+      SWAPFILE_MB=
+      if [ -z "$ROOT_FREE_MB" ]; then
+        :
+      elif [ "$ROOT_FREE_MB" -ge 4096 ]; then
+        SWAPFILE_MB=2048
+      elif [ "$ROOT_FREE_MB" -ge 2560 ]; then
+        SWAPFILE_MB=1024
+      fi
+      if [ -n "$SWAPFILE_MB" ]; then
+        SWAPFILE_STATUS=0
+        if fallocate -l "$SWAPFILE_MB"M /swapfile && chmod 600 /swapfile && mkswap /swapfile > /dev/null; then
+          if ! swapon -p 10 /swapfile; then
+            rm -f /swapfile
+            { dd if=/dev/zero of=/swapfile bs=1M count="$SWAPFILE_MB" oflag=direct status=none \
+                && chmod 600 /swapfile && mkswap /swapfile > /dev/null && swapon -p 10 /swapfile; } \
+              || SWAPFILE_STATUS=$?
+          fi
+        else
+          SWAPFILE_STATUS=1
+        fi
+        if [ "$SWAPFILE_STATUS" = 0 ]; then
+          if [ -s /etc/fstab ] && [ -n "$(tail -c 1 /etc/fstab)" ]; then
+            printf '\n' >> /etc/fstab
+          fi
+          printf '/swapfile none swap defaults,pri=10 0 0\n' >> /etc/fstab
+        else
+          rm -f /swapfile
+        fi
+      fi
+    fi
   EOT
 
   # A new AMI release or a user-data edit would otherwise replace or stop the

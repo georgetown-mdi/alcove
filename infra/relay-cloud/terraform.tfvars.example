@@ -18,7 +18,7 @@ relay_record_ids = {
   registrar = "<record id of the registrar name's A record>"
 }
 
-# Until the cut-over, the address the four records already hold.
+# The address the four names resolve to, normally the relay_address output.
 relay_record_address = "<IPv4 address>"
 
 alarm_email = "<address the alarms email>"

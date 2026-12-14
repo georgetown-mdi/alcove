@@ -9,7 +9,7 @@ built by hand:
   the security group and its ports, the instance and its user-data, the
   Elastic IP, the relay's alarms and their topic, and the A records of the
   relay's four names, `turn`, `signal`, `relay` and `registrar`. Its README
-  holds the first apply and the cut-over from the hand-built relay.
+  holds the first apply and the steps that bring up a host.
 - **[`infra/account`](../../account/README.md#relay-instance-role)** declares
   the instance's role and instance profile, `alcove-relay-instance`.
 
@@ -83,8 +83,8 @@ through SSM, and `cloudwatch:PutMetricData` only in the namespace
 needs nothing else for the alarms: CloudWatch reads the instance's own metrics
 without it.
 
-The hand-built relay, until the cut-over retires it, runs under the role
-`always-on-ssm`, which the demo box's profile names too.
+Only the demo box's instance profile uses the role `always-on-ssm`; the
+relay does not.
 
 ## Alarms
 
@@ -98,15 +98,15 @@ us-east-1, and no root declares them.
 
 ## User-data
 
-The root's user-data installs `git` and clones `staging` into
-`/opt/alcove-src`, and nothing else
+The root's user-data adds a swapfile, and nothing else
 ([infra/relay-cloud/README.md](../../relay-cloud/README.md#what-it-declares)).
 It holds no credential: anything on the box can read user-data from the
 instance metadata service. `/etc/alcove-relay/relay.env` and
 `/etc/alcove-relay/acme.env`, the latter at mode 600, are written over an SSM
-session after launch, copied from the hand-built relay at
-[the cut-over](../../relay-cloud/README.md#the-cut-over) or, on a new host,
-from their templates ([Order of operations](../README.md#order-of-operations)).
+session after launch, copied from the previous host
+([Bringing up a host](../../relay-cloud/README.md#bringing-up-a-host)) or, on
+a relay with no previous host, from their templates
+([Order of operations](../README.md#order-of-operations)).
 
 Neither `lego` nor `acme.sh` is installed by `install.sh`; install whichever
 `acme.env` names over the same session, before running `install.sh`.

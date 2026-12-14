@@ -42,7 +42,7 @@ variable "relay_record_ids" {
 
 variable "relay_record_address" {
   type        = string
-  description = "The IPv4 address the four relay names resolve to. Until the cut-over, the address the records already hold; the cut-over sets it to this root's relay_address output."
+  description = "The IPv4 address the four relay names resolve to, normally this root's relay_address output."
 
   validation {
     condition     = can(cidrnetmask("${var.relay_record_address}/32"))

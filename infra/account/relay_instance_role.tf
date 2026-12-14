@@ -26,8 +26,8 @@ resource "aws_iam_role_policy_attachment" "relay_instance_ssm" {
 }
 
 # PutMetricData takes no resource, so the namespace condition is its only
-# scope. The role exists before the instance, so unlike the hand-built
-# policy it cannot name the instance's ARN.
+# scope. The role exists before the instance, so it cannot name the
+# instance's ARN.
 data "aws_iam_policy_document" "relay_instance_metrics" {
   statement {
     sid       = "PublishRelayCounts"

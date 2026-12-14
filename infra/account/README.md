@@ -110,7 +110,7 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
 - **Name:** `alcove-relay-instance`, the role and its instance profile.
 - **Provider:** AWS IAM, assumed by EC2 (`ec2.amazonaws.com`) for the instance the relay root launches with the profile.
 - **Permissions:** the AWS managed policy `AmazonSSMManagedInstanceCore`, for administration over SSM, and `cloudwatch:PutMetricData` only where `cloudwatch:namespace` is `Alcove/Relay`, for [the counts publisher](../relay/README.md#monitoring).
-- **Scope:** `PutMetricData` takes no resource, so the namespace is its only limit. The hand-built relay's policy also names that instance's ARN, which this role cannot: it exists before the instance.
+- **Scope:** `PutMetricData` takes no resource, so the namespace is its only limit. The role exists before the instance, so its policy cannot name the instance's ARN.
 - **Expiry:** EC2 issues the instance short-lived credentials and replaces them before they expire.
 - **Storage:** nothing to store: the instance reads them from its instance metadata service.
 
