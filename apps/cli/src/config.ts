@@ -57,6 +57,7 @@ export type { InvitationRelayRefresh } from "./config/persist";
 export {
   acceptedSigningBlock,
   partnerPinReplacement,
+  partnerSignsWhereYouDoNot,
   persistAcceptedPartnerFingerprint,
 } from "./config/acceptedPin";
 export type {

@@ -1580,6 +1580,143 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(exitCalls).toEqual([[64]]);
     expect(stderr).toContain(`refusing to overwrite existing file: ${keyFile}`);
   });
+
+  describe("an invitation whose inviter signs receipts, taken where this party does not", () => {
+    const SIGN_TOO_LINE =
+      "signing.mode: your partner signs receipts, so the " +
+      "exchange is refused until you sign too: set signing.mode to " +
+      "certificate and signing.identity_file to your signing identity file " +
+      "('alcove fingerprint' makes one)";
+    const SIGN_TOO_NOTE =
+      "your partner signs receipts and the exchange is refused until you " +
+      "sign too, but the existing configuration at ";
+    const SIGN_TOO_STEP =
+      " does not sign. In it, set signing.mode to certificate and " +
+      "signing.identity_file to your signing identity file ('alcove " +
+      "fingerprint' makes one), then run 'alcove exchange' with your input " +
+      "file.";
+    const signingToken = (overrides: Partial<InvitationToken> = {}) =>
+      takeToken({
+        inviterSigningFingerprint: INVITER_FINGERPRINT,
+        ...overrides,
+      });
+
+    test.each([
+      {
+        form: "online",
+        webrtc: false,
+        flags: {},
+        run: (input: string) => ({
+          url: "sftp://sftp.example.org/drop",
+          input,
+        }),
+        token: (): InvitationToken => signingToken(),
+      },
+      {
+        form: "online under --consent-to-terms",
+        webrtc: false,
+        flags: { "consent-to-terms": true },
+        run: (input: string) => ({
+          url: "sftp://sftp.example.org/drop",
+          input,
+        }),
+        token: (): InvitationToken => signingToken(),
+      },
+      {
+        form: "offline webrtc",
+        webrtc: true,
+        flags: {},
+        run: (input: string) => ({ input }),
+        token: (): InvitationToken =>
+          signingToken({
+            connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+          }),
+      },
+      {
+        form: "offline webrtc under --consent-to-terms",
+        webrtc: true,
+        flags: { "consent-to-terms": true },
+        run: (input: string) => ({ input }),
+        token: (): InvitationToken =>
+          signingToken({
+            connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+          }),
+      },
+    ])(
+      "a $form take writes the secret and the pin, says so on the confirmation, and stops before the run",
+      async ({ webrtc, flags, run, token: makeToken }) => {
+        const files = keptFiles({ webrtc });
+        const token = makeToken();
+        const { exitCalls, stderr } = await accept(
+          files,
+          token,
+          "yes",
+          run(inputFile()),
+          flags,
+        );
+        expect(exitCalls).toEqual([]);
+        const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
+        expect(surface).toContain(SIGN_TOO_LINE);
+        if (flags["consent-to-terms"] === true)
+          expect(promptConfirmMock).not.toHaveBeenCalled();
+        else expect(promptConfirmMock).toHaveBeenCalledWith(TAKE_QUESTION);
+        expect(runExchangeMock).not.toHaveBeenCalled();
+        expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+        expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+        expect(keptConfig(files)["signing"]).toEqual({
+          mode: "none",
+          partner_fingerprint: INVITER_FINGERPRINT,
+        });
+        expect(stderr).toContain(
+          `this acceptance did not run the exchange: ${SIGN_TOO_NOTE}` +
+            `${files.configFile}${SIGN_TOO_STEP}`,
+        );
+      },
+    );
+
+    test("a take given no input file says the partner signs without claiming a stop", async () => {
+      const files = keptFiles();
+      const { stderr } = await accept(files, signingToken());
+      expect(stderr).toContain(SIGN_TOO_LINE);
+      expect(stderr).toContain(
+        `${SIGN_TOO_NOTE}${files.configFile}${SIGN_TOO_STEP}`,
+      );
+      expect(stderr).not.toContain("did not run the exchange");
+    });
+
+    test("a kept configuration that signs is taken and runs, with no line about signing", async () => {
+      const files = keptFiles({
+        extra: {
+          signing: {
+            mode: "certificate",
+            identityFile: path.join(dir, "identity.json"),
+          },
+        },
+      });
+      const { exitCalls, stderr } = await accept(files, signingToken(), "yes", {
+        url: "sftp://sftp.example.org/drop",
+        input: inputFile(),
+      });
+      expect(exitCalls).toEqual([]);
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+      expect(stderr).not.toContain("signs receipts");
+      expect(keptConfig(files)["signing"]).toMatchObject({
+        mode: "certificate",
+        partner_fingerprint: INVITER_FINGERPRINT,
+      });
+    });
+
+    test("an invitation stating no fingerprint runs from a kept configuration that does not sign", async () => {
+      const files = keptFiles();
+      const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+        url: "sftp://sftp.example.org/drop",
+        input: inputFile(),
+      });
+      expect(exitCalls).toEqual([]);
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+      expect(stderr).not.toContain("signs receipts");
+    });
+  });
 });
 
 describe("alcove accept over a kept configuration naming a key_store", () => {

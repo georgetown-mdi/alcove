@@ -43,6 +43,7 @@ import {
   exchangeRunConfigWrites,
   invitationRelayWrites,
   partnerPinReplacement,
+  partnerSignsWhereYouDoNot,
   persistExpectedPartnerDeduplicate,
   persistAcceptedPartnerFingerprint,
   persistInvitationRelay,
@@ -109,6 +110,7 @@ import {
   displayInvitation,
   KEPT_SETTING_LABEL,
   renderDialedBroker,
+  SIGN_TOO_STEP,
 } from "../invitationDisplay";
 import {
   readConnectionCredentials,
@@ -272,7 +274,9 @@ export function builder(cmd: Argv): Argv {
             "connection, which is a webrtc coordination server the invitation\n" +
             "names (offline) or your URL (online). It stops instead under --no-run,\n" +
             "or when the config does not send a column the invitation requests\n" +
-            "from you: declare it in the config, then run 'alcove exchange'.",
+            "from you: declare it in the config, then run 'alcove exchange'. It\n" +
+            "also stops when your partner signs receipts and the config does not:\n" +
+            "set signing in the config, then run 'alcove exchange'.",
         ),
       // --consent-to-terms records advance consent to this invitation's disclosed
       // terms, skipping the interactive prompt so accept can run unattended. It is
@@ -476,6 +480,12 @@ type AcceptReady = {
    * absent where accepting leaves the pin as it is or writes the first one.
    */
   pinReplacement?: PartnerPinReplacement;
+  /**
+   * The invitation states the inviter's signing fingerprint and the
+   * configuration this acceptance writes or keeps does not sign, so the
+   * exchange is refused on both sides until this party signs too.
+   */
+  partnerSigns?: true;
   /** The kept configuration groups this party's own records
    * (`linkage_terms.deduplicate: true`), which its runs keep. */
   keptOwnDeduplicate?: true;
@@ -576,17 +586,21 @@ type AcceptReady = {
  * Why an acceptance that could run the exchange stops after writing its
  * files: the operator passed `--no-run`, or the configuration the run would
  * use does not send a column the invitation requests, so the inviting party
- * would refuse the run until the operator declares it.
+ * would refuse the run until the operator declares it, or the invitation's
+ * inviter signs receipts and the configuration does not, so both parties
+ * would refuse the run until this one signs too.
  */
-type AcceptStop = "noRun" | "requestedColumns";
+type AcceptStop = "noRun" | "requestedColumns" | "partnerSigns";
 
 /** The stop an acceptance that could run takes, if any. */
 function acceptStop(
   run: boolean,
   unsentRequestedColumns: ReadonlyArray<string>,
+  partnerSigns: boolean,
 ): AcceptStop | undefined {
   if (!run) return "noRun";
-  return unsentRequestedColumns.length > 0 ? "requestedColumns" : undefined;
+  if (unsentRequestedColumns.length > 0) return "requestedColumns";
+  return partnerSigns ? "partnerSigns" : undefined;
 }
 
 /**
@@ -1134,9 +1148,10 @@ export async function validateAccept(params: {
       : undefined;
   // A run from a kept configuration naming a key_store that holds no key
   // saves its key there, and the key file at --key-file is neither read nor
-  // written. Whether the acceptance stops for an unsent column is known only
-  // once its columns are; it is then refused, so no key file is written
-  // beside the store.
+  // written. Whether the acceptance stops, for an unsent column or for a
+  // partner that signs where the configuration does not, is known only once
+  // its columns are; it is then refused, so no key file is written beside
+  // the store.
   const keptKeyStore =
     runsOnline && keptKey === undefined && keptConfig?.keyStore !== undefined
       ? keptStore?.store
@@ -1163,6 +1178,11 @@ export async function validateAccept(params: {
   );
   const keptPinReplacement =
     pinReplacement !== undefined ? { pinReplacement } : {};
+  const partnerSigns = partnerSignsWhereYouDoNot(
+    token.inviterSigningFingerprint,
+    keptConfig?.signing?.mode,
+  );
+  const partnerSignsFact = partnerSigns ? { partnerSigns: true as const } : {};
   const keptOwnDeduplicate =
     keptConfig?.linkageTerms.deduplicate === true
       ? { keptOwnDeduplicate: true as const }
@@ -1360,9 +1380,13 @@ export async function validateAccept(params: {
       requestedColumns,
       dataSpec.metadata,
     );
-    const stop = acceptStop(run, unsentRequestedColumns);
+    const stop = acceptStop(run, unsentRequestedColumns, partnerSigns);
     if (keptKeyStore !== undefined && stop !== undefined)
-      throw keptKeyStoreOnStopRefusal(unsentRequestedColumns);
+      throw keptKeyStoreOnStopRefusal(
+        stop,
+        unsentRequestedColumns,
+        partnerSigns,
+      );
     // Fail closed on a count-only invitation this party's own columns would
     // transmit a column under: the algorithm has no payload in either
     // direction, so the marked columns are not dropped to bring the run into
@@ -1406,6 +1430,7 @@ export async function validateAccept(params: {
         reuseExistingConfig,
         ...keptAllowedRelays,
         ...keptPinReplacement,
+        ...partnerSignsFact,
         ...keptOwnDeduplicate,
         ...keptConfigurationTake,
       };
@@ -1566,7 +1591,7 @@ export async function validateAccept(params: {
     requestedColumns,
     dataSpec.metadata,
   );
-  const stop = acceptStop(run, unsentRequestedColumns);
+  const stop = acceptStop(run, unsentRequestedColumns, partnerSigns);
   // The connection this acceptance can run the exchange on itself, rather than
   // writing a configuration for a later `alcove exchange`: only a webrtc
   // connection is self-contained (the invitation's endpoint is the coordination
@@ -1779,6 +1804,7 @@ export async function validateAccept(params: {
     reuseExistingConfig,
     ...keptAllowedRelays,
     ...keptPinReplacement,
+    ...partnerSignsFact,
     ...keptOwnDeduplicate,
     ...keptConfigurationTake,
     ...(keptRun !== undefined ? { keptRun } : {}),
@@ -1920,15 +1946,27 @@ const RECONCILE_RETRY_REMEDY =
  * `unsentRequestedColumns`, which the invitation requests: the run that
  * saves the key in the store cannot go ahead, and writing the key anywhere
  * else would leave it beside the store. The names are the partner's, so
- * each is delimited ({@link quoteTermsValueList}).
+ * each is delimited ({@link quoteTermsValueList}). For the "partnerSigns"
+ * stop, the refusal is for a partner that signs where the configuration does
+ * not; where the columns stop also has a partner that signs, the one refusal
+ * names both steps.
  */
 function keptKeyStoreOnStopRefusal(
+  stop: AcceptStop,
   unsentRequestedColumns: ReadonlyArray<string>,
+  partnerSigns: boolean,
 ): UsageError {
+  if (stop === "partnerSigns")
+    return new UsageError(
+      `your partner signs receipts and the configuration this acceptance keeps does not, so the exchange is refused until you sign too, and nothing was written. In that configuration, ${SIGN_TOO_STEP}, then run this command again.`,
+    );
   const shown = quoteTermsValueList(unsentRequestedColumns);
-  return new UsageError(
-    compatibilityMessage`the invitation requests columns from you ([${shown}]) that the configuration this acceptance keeps does not send, and your partner's run refuses an exchange without them, so nothing was written. In its metadata block, set is_payload: true on each one you agreed to send, with a role other than ignored, adding an entry with role: payload for one it does not list, then run this command again. If you did not agree to send them, ask your partner for an invitation that does not request them.`,
-  );
+  if (partnerSigns)
+    return new UsageError(
+      `the invitation requests columns from you ([${shown}]) that the configuration this acceptance keeps does not send, and your partner's run refuses an exchange without them. Your partner also signs receipts and that configuration does not, so the exchange is refused until you sign too. Nothing was written. In that configuration's metadata block, set is_payload: true on each one you agreed to send, with a role other than ignored, adding an entry with role: payload for one it does not list. In that configuration also, ${SIGN_TOO_STEP}. Then run this command again. If you did not agree to send them, ask your partner for an invitation that does not request them.`,
+    );
+  const columns = compatibilityMessage`the invitation requests columns from you ([${shown}]) that the configuration this acceptance keeps does not send, and your partner's run refuses an exchange without them, so nothing was written. In its metadata block, set is_payload: true on each one you agreed to send, with a role other than ignored, adding an entry with role: payload for one it does not list, then run this command again. If you did not agree to send them, ask your partner for an invitation that does not request them.`;
+  return new UsageError(columns);
 }
 
 /**
@@ -2270,6 +2308,35 @@ function requestedColumnsNote(params: {
   );
 }
 
+/**
+ * The next step of an acceptance whose configuration -- the one it wrote, or
+ * the one it kept -- does not sign where the invitation's inviter does: the
+ * exchange is refused on both sides until this party signs, so the edit that
+ * signs, then `alcove exchange`. Where that is what stopped an acceptance
+ * that would have run, it says so first.
+ */
+function partnerSignsNote(params: {
+  configPath: string;
+  stoppedForThem: boolean;
+  keptConfiguration: boolean;
+}): string {
+  const configuration =
+    (params.keptConfiguration
+      ? "the existing configuration at "
+      : "the configuration written to ") +
+    redactAndRenderOperatorSuppliedText(
+      operatorSuppliedText(params.configPath),
+    );
+  return (
+    (params.stoppedForThem
+      ? "this acceptance did not run the exchange: "
+      : "") +
+    "your partner signs receipts and the exchange is refused until you sign " +
+    `too, but ${configuration} does not sign. In it, ${SIGN_TOO_STEP}, ` +
+    "then run 'alcove exchange' with your input file."
+  );
+}
+
 const ACCEPT_PROVISIONING_COMMAND: OfflineProvisioningCommand = {
   writingFor: "this acceptance",
   rerun: "accept the invitation again",
@@ -2450,6 +2517,7 @@ export async function handler(argv: Arguments): Promise<void> {
         endpointDirectories,
         allowedRelays: ready.allowedRelays,
         pinReplacement: ready.pinReplacement,
+        partnerSigns: ready.partnerSigns === true,
         ownSideGrouped: ready.keptOwnDeduplicate === true,
         ...(keptConfigurationTake !== undefined
           ? {
@@ -2797,6 +2865,14 @@ export async function handler(argv: Arguments): Promise<void> {
               keptConfiguration: true,
             }),
           );
+        if (ready.partnerSigns === true)
+          log.info(
+            partnerSignsNote({
+              configPath: options.configFile,
+              stoppedForThem: ready.stop === "partnerSigns",
+              keptConfiguration: true,
+            }),
+          );
         if (keptRun !== undefined)
           await runFromKeptConfiguration({
             options,
@@ -2890,6 +2966,14 @@ export async function handler(argv: Arguments): Promise<void> {
             unsentRequestedColumns: ready.unsentRequestedColumns,
             configPath,
             stoppedForThem: ready.stop === "requestedColumns",
+            keptConfiguration: ready.reuseExistingConfig,
+          }),
+        );
+      if (ready.partnerSigns === true)
+        log.info(
+          partnerSignsNote({
+            configPath,
+            stoppedForThem: ready.stop === "partnerSigns",
             keptConfiguration: ready.reuseExistingConfig,
           }),
         );
