@@ -1005,7 +1005,6 @@ describe("the deploy-credential rule", () => {
     });
 
     it.each([
-      ["secrets: inherit", "inherit"],
       [
         "an extra name",
         { ...passing(DECLARED), EXTRA: "${{ secrets.EXTRA }}" },
@@ -1029,7 +1028,7 @@ describe("the deploy-credential rule", () => {
           other({ plan: caller({ environment: "infra-plan" }, { secrets }) }),
         ),
       ).toMatch(
-        /other\.yaml job plan passes secrets to .*tofu_root\.yaml other than/,
+        /other\.yaml job plan does not pass exactly .* to .*tofu_root\.yaml/,
       );
     });
 

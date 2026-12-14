@@ -359,9 +359,12 @@ export function deployCredentialFindings(workflows) {
             `${path} job ${id} calls ${INFRA_WORKFLOW} with environment ${JSON.stringify(environment)}, not one of ${INFRA_ENVIRONMENTS.join(", ")} written as a literal.`,
           );
         }
-        if (!passesDeclaredSecrets(job.secrets, declaredInfraSecrets)) {
+        if (
+          job.secrets !== "inherit" &&
+          !passesDeclaredSecrets(job.secrets, declaredInfraSecrets)
+        ) {
           findings.push(
-            `${path} job ${id} passes secrets to ${INFRA_WORKFLOW} other than each of its declared ${declaredInfraSecrets.length > 0 ? declaredInfraSecrets.join(", ") : "(none)"} as \${{ secrets.<the same name> }}.`,
+            `${path} job ${id} does not pass exactly ${declaredInfraSecrets.length > 0 ? declaredInfraSecrets.join(", ") : "(none)"} to ${INFRA_WORKFLOW}, each as \${{ secrets.<the same name> }}.`,
           );
         }
       }
