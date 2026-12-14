@@ -614,8 +614,25 @@ describe("acceptor launch gates", () => {
       acceptorLaunchBlockedReason(verdict, editorState, deadDobTerms),
     ).toBe(
       "Ask your partner for a corrected invitation before you can start: " +
-        "cleaning declared in the agreed terms drops every record for a key, " +
-        "so it can never match.",
+        "a linkage key's rule drops every record",
+    );
+  });
+
+  test("several dead keys give their count beside the disabled launch", () => {
+    const twoDeadKeys: LinkageTerms = {
+      ...deadDobTerms,
+      linkageKeys: [
+        deadDobTerms.linkageKeys[0],
+        { ...deadDobTerms.linkageKeys[0], name: "d2" },
+      ],
+    };
+    const columns = ["date_of_birth"];
+    const { editorState } = editorFor(columns, twoDeadKeys);
+    const verdict = acceptorVerdict(columns, twoDeadKeys, editorState);
+    expect(verdict.deadKeyCount).toBe(2);
+    expect(acceptorLaunchBlockedReason(verdict, editorState, twoDeadKeys)).toBe(
+      "Ask your partner for a corrected invitation before you can start: " +
+        "2 linkage keys have a rule that drops every record",
     );
   });
 
