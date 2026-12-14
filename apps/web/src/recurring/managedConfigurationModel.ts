@@ -236,7 +236,7 @@ export function sidelessRowLabel(
 
 /** Whether `signing` is a mode-`none` block stating nothing beyond a partner
  * pin: the form signing off leaves on a saved exchange, with the pin kept for
- * signing turned back on, or without it after a re-invite dropped the pin. */
+ * signing turned back on, or without it where the exchange held none. */
 function signingOffKeepingPin(signing: ExchangeSpec["signing"]): boolean {
   return (
     signing?.mode === "none" &&

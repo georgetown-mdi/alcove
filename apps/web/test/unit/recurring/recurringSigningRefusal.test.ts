@@ -278,6 +278,21 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     expect(lastRunMayHaveSentPayload({ lastRun: refused })).toBe(false);
   });
 
+  test("the list row falls back to asking the partner once the pin is neither recorded fingerprint", () => {
+    const other = `${"R".repeat(42)}A`;
+    const stored = signingRecord({
+      lastRun: refusedDivergent,
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "webrtc", host: "signaling.example.org" },
+        linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+        signing: { mode: "certificate", partnerFingerprint: other },
+      }),
+    });
+    expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
+      /^Last run stopped: your partner's signing certificate was refused \(.*\); ask your partner to check how they sign$/,
+    );
+  });
+
   test("a scheduled run's refusal is offered for trust at the next visit, and once trusted the page says to run again", () => {
     const stored = signingRecord({ lastRun: refusedDivergent });
     const recorded = recordedPartnerCertificateRefusal(stored);
@@ -304,7 +319,7 @@ describe("this browser's refusal of the partner's certificate on a recurring run
         "partner. Run this exchange again.",
     );
     expect(savedExchangeRow(trusted, undefined, NOW).status).toMatch(
-      /; ask your partner to check how they sign$/,
+      /^Last run stopped: your partner presented a different signing certificate \(.*\)\. You trusted the presented fingerprint, and this exchange now holds it for your partner\. Run this exchange again\.$/,
     );
   });
 
@@ -331,9 +346,9 @@ describe("this browser's refusal of the partner's certificate on a recurring run
  * re-invite keeps their pin, so the step is their trust at the next run. */
 const ACCEPTOR_ANOTHER_IDENTITY_STEP =
   "run this exchange with your partner. Their run stops and shows them the " +
-  "fingerprint of the identity this exchange signs with now ('Copy " +
-  "fingerprint' under 'Signing identities' on the home page): ask them to " +
-  "check it with you and trust it, then run the exchange again.";
+  "fingerprint of the identity this exchange signs with now: ask them to " +
+  "check it with you and trust it, then run the exchange again. Copy yours " +
+  "with 'Copy fingerprint' under 'Signing identities' on the home page.";
 
 const PINNED_OTHER_REMEDY =
   "Their run stopped too. Ask your partner to check with you that the " +

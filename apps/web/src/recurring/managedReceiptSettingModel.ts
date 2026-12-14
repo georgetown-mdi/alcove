@@ -105,8 +105,9 @@ export function receiptSettingPartnerNote(
         (side === "inviter"
           ? "re-invite your partner so their runs take the new one."
           : "your partner's next run stops and shows them the new " +
-            "fingerprint ('Copy fingerprint' under 'Signing identities' on " +
-            "the home page): ask them to check it with you and trust it.")
+            "fingerprint: ask them to check it with you and trust it. Copy " +
+            "yours with 'Copy fingerprint' under 'Signing identities' on " +
+            "the home page.")
       );
   }
 }

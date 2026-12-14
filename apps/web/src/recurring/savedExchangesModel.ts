@@ -8,6 +8,10 @@
  */
 
 import {
+  TRUSTED_PARTNER_CERTIFICATE_STEP,
+  tooLargeFailureClause,
+} from "@psi/managed/managedFailureCopy";
+import {
   automaticBackupOnMarker,
   deriveManagedBackupState,
 } from "@psi/managed/managedBackupState";
@@ -15,8 +19,8 @@ import {
   channelThisAppDoesNotRun,
   managedSigningFingerprint,
   raisedStandingCondition,
+  recordedPartnerCertificateTrust,
   runnableManagedExchange,
-  trustablePartnerCertificate,
 } from "@psi/managed/managedExchangeRecord";
 import {
   managedStandingConditionTier,
@@ -25,7 +29,6 @@ import {
   storageReach,
 } from "@psi/managed/managedFailureTiers";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
-import { tooLargeFailureClause } from "@psi/managed/managedFailureCopy";
 
 import { dateLabel, dateTimeLabel } from "@psi/formatting";
 
@@ -184,8 +187,9 @@ export function relayRegistrationPendingLine(
  * `termsProposalStored` is whether a terms change waits on this
  * device for the operator's decision; `reach` is what the storage and
  * partner-storage tiers' next run can do; `signs` is whether the exchange
- * signs its receipts; `trustable` is whether the last run refused a partner
- * certificate whose fingerprint the exchange's page offers to trust. */
+ * signs its receipts; `trust` is where the exchange stands on a partner
+ * certificate its last run refused: `trustable` where the exchange's page
+ * offers to trust its fingerprint, `trusted` once the operator has. */
 function tierStatus(
   tier: ManagedFailureTier,
   at: string,
@@ -193,7 +197,7 @@ function tierStatus(
   termsProposalStored: boolean,
   reach: SavedExchangeReach,
   signs: boolean,
-  trustable: boolean,
+  trust: ReturnType<typeof recordedPartnerCertificateTrust>,
 ): string {
   switch (tier) {
     case "expired":
@@ -221,9 +225,11 @@ function tierStatus(
         ? `Last run stopped: your partner has a different fingerprint for you (${at}); ask your partner to check your fingerprint with you and trust it`
         : `Last run stopped: your partner signs receipts and this exchange does not (${at}); ask your partner to stop signing receipts for it`;
     case "refused-partner-certificate":
-      return trustable
-        ? `Last run stopped: your partner presented a different signing certificate (${at}); check its fingerprint with your partner, then trust it on the exchange's page`
-        : `Last run stopped: your partner's signing certificate was refused (${at}); ask your partner to check how they sign`;
+      if (trust === "trustable")
+        return `Last run stopped: your partner presented a different signing certificate (${at}); check its fingerprint with your partner, then trust it on the exchange's page`;
+      if (trust === "trusted")
+        return `Last run stopped: your partner presented a different signing certificate (${at}). ${TRUSTED_PARTNER_CERTIFICATE_STEP}`;
+      return `Last run stopped: your partner's signing certificate was refused (${at}); ask your partner to check how they sign`;
     case "partner-stopped-signing":
       return `Last run stopped: your partner's run did not sign (${at}); ask your partner to sign again, or turn off this exchange's receipt`;
     case "signing-identity-missing":
@@ -369,7 +375,7 @@ function lastRunStatus(
     local?.termsProposal !== undefined,
     reach,
     managedSigningFingerprint(record) !== undefined,
-    trustablePartnerCertificate(record) !== undefined,
+    recordedPartnerCertificateTrust(record),
   );
 }
 

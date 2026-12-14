@@ -130,9 +130,7 @@ included. The console does not show it.
   exchange signed with before, and refuse another. After saving, an inviter
   re-invites the partner, so their runs take the new one. On an acceptor,
   the partner's next run stops and shows them the new fingerprint: ask them
-  to check it with you and trust it. A partner who invited you from the
-  command line instead sets `signing.partner_fingerprint` in their
-  `alcove.yaml` to its fingerprint.
+  to check it with you and trust it.
 - **An identity that is not in this browser.** The setting names its
   fingerprint and says to load it from its file or choose another; its runs
   stop before connecting until you do (see [An exchange that signs
@@ -771,9 +769,7 @@ offers a retry:
   **Signing identities**; without the file, choose another identity in the
   receipt setting, then, on an inviter, re-invite your partner, or, on an
   acceptor, run the exchange with your partner, whose run stops and shows
-  them the new fingerprint to check with you and trust; a partner who invited
-  you from the command line instead sets `signing.partner_fingerprint` in
-  their `alcove.yaml` to its fingerprint.
+  them the new fingerprint to check with you and trust.
   The notification says the same. The saved exchanges list marks an exchange
   whose identity is not in this browser before any run meets it.
 - **Your partner did not sign.** Their run presented no certificate, so

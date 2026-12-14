@@ -2695,11 +2695,22 @@ export function applyManagedExchangeTrustedPartnerCertificate(
 export function trustablePartnerCertificate(
   record: ManagedExchangeRecord,
 ): DivergentPartnerCertificate | undefined {
+  return recordedPartnerCertificateTrust(record) === "trustable"
+    ? record.lastRun?.partnerCertificate
+    : undefined;
+}
+
+/**
+ * Where `record` stands on the divergent refusal its last run recorded
+ * ({@link partnerCertificateTrust}); `undefined` for any other last run.
+ */
+export function recordedPartnerCertificateTrust(
+  record: ManagedExchangeRecord,
+): ReturnType<typeof partnerCertificateTrust> {
   const refused = record.lastRun?.partnerCertificate;
   return refused !== undefined &&
-    record.lastRun?.failureKind === "refused-partner-certificate" &&
-    partnerCertificateTrust(record, refused) === "trustable"
-    ? refused
+    record.lastRun?.failureKind === "refused-partner-certificate"
+    ? partnerCertificateTrust(record, refused)
     : undefined;
 }
 

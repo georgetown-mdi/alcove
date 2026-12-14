@@ -394,9 +394,9 @@ export const SIGNING_IDENTITY_MISSING_TITLE =
  * fingerprint. */
 const ANOTHER_IDENTITY_ACCEPTOR_STEP =
   "run this exchange with your partner. Their run stops and shows them the " +
-  "fingerprint of the identity this exchange signs with now ('Copy " +
-  "fingerprint' under 'Signing identities' on the home page): ask them to " +
-  "check it with you and trust it, then run the exchange again.";
+  "fingerprint of the identity this exchange signs with now: ask them to " +
+  "check it with you and trust it, then run the exchange again. Copy yours " +
+  "with 'Copy fingerprint' under 'Signing identities' on the home page.";
 
 /**
  * Why such a run stopped and what to do, as the run ends. Without the

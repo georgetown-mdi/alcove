@@ -79,8 +79,9 @@ describe("what the setting says of the partner's side", () => {
     );
     expect(receiptSettingPartnerNote("switch", "acceptor", true)).toContain(
       "After saving, your partner's next run stops and shows them the new " +
-        "fingerprint ('Copy fingerprint' under 'Signing identities' on the " +
-        "home page): ask them to check it with you and trust it.",
+        "fingerprint: ask them to check it with you and trust it. Copy yours " +
+        "with 'Copy fingerprint' under 'Signing identities' on the home " +
+        "page.",
     );
     expect(receiptSettingPartnerNote("switch", "acceptor", true)).not.toMatch(
       /invit/,
