@@ -1371,7 +1371,7 @@ export const SIGN_TOO_STEP =
  */
 function logPartnerSigns(emit: ConsentSurfaceSink): void {
   emit(
-    "  signing.partner_fingerprint: your partner signs receipts, so the " +
+    "  signing.mode: your partner signs receipts, so the " +
       "exchange is refused until you sign too: " +
       SIGN_TOO_STEP,
   );

@@ -1382,7 +1382,11 @@ export async function validateAccept(params: {
     );
     const stop = acceptStop(run, unsentRequestedColumns, partnerSigns);
     if (keptKeyStore !== undefined && stop !== undefined)
-      throw keptKeyStoreOnStopRefusal(stop, unsentRequestedColumns);
+      throw keptKeyStoreOnStopRefusal(
+        stop,
+        unsentRequestedColumns,
+        partnerSigns,
+      );
     // Fail closed on a count-only invitation this party's own columns would
     // transmit a column under: the algorithm has no payload in either
     // direction, so the marked columns are not dropped to bring the run into
@@ -1944,19 +1948,24 @@ const RECONCILE_RETRY_REMEDY =
  * else would leave it beside the store. The names are the partner's, so
  * each is delimited ({@link quoteTermsValueList}). For the "partnerSigns"
  * stop, the refusal is for a partner that signs where the configuration does
- * not.
+ * not; where the columns stop also has a partner that signs, the one refusal
+ * names both steps.
  */
 function keptKeyStoreOnStopRefusal(
   stop: AcceptStop,
   unsentRequestedColumns: ReadonlyArray<string>,
+  partnerSigns: boolean,
 ): UsageError {
   if (stop === "partnerSigns")
     return new UsageError(
       `your partner signs receipts and the configuration this acceptance keeps does not, so the exchange is refused until you sign too, and nothing was written. In that configuration, ${SIGN_TOO_STEP}, then run this command again.`,
     );
   const shown = quoteTermsValueList(unsentRequestedColumns);
+  const columns = compatibilityMessage`the invitation requests columns from you ([${shown}]) that the configuration this acceptance keeps does not send, and your partner's run refuses an exchange without them, so nothing was written. In its metadata block, set is_payload: true on each one you agreed to send, with a role other than ignored, adding an entry with role: payload for one it does not list, then run this command again. If you did not agree to send them, ask your partner for an invitation that does not request them.`;
   return new UsageError(
-    compatibilityMessage`the invitation requests columns from you ([${shown}]) that the configuration this acceptance keeps does not send, and your partner's run refuses an exchange without them, so nothing was written. In its metadata block, set is_payload: true on each one you agreed to send, with a role other than ignored, adding an entry with role: payload for one it does not list, then run this command again. If you did not agree to send them, ask your partner for an invitation that does not request them.`,
+    partnerSigns
+      ? `${columns} Your partner also signs receipts and that configuration does not, so the exchange is refused until you sign too. In that configuration, ${SIGN_TOO_STEP}, then run this command again.`
+      : columns,
   );
 }
 

@@ -276,7 +276,7 @@ test(
     ]);
     expect(accept.exitCode, accept.stderr).toBe(0);
     expect(accept.stderr).toContain(
-      "signing.partner_fingerprint: your partner signs receipts, so the " +
+      "signing.mode: your partner signs receipts, so the " +
         "exchange is refused until you sign too: set signing.mode to " +
         "certificate and signing.identity_file to your signing identity " +
         "file ('alcove fingerprint' makes one)",

@@ -1430,7 +1430,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
   const INVITER_SIGNING_FINGERPRINT =
     "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
   const SIGN_TOO_LINE =
-    "signing.partner_fingerprint: your partner signs receipts, so the " +
+    "signing.mode: your partner signs receipts, so the " +
     "exchange is refused until you sign too: set signing.mode to " +
     "certificate and signing.identity_file to your signing identity file " +
     "('alcove fingerprint' makes one)";
@@ -1697,6 +1697,55 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         "nothing was written. In that configuration, set signing.mode to " +
         "certificate and signing.identity_file to your signing identity " +
         "file ('alcove fingerprint' makes one), then run this command again.",
+    );
+    expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
+  });
+
+  test("an empty store is refused once, naming the columns step and the signing step, where both apply", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(false, input);
+    const tokenFile = path.join(dir, `sa-token-${counter++}`);
+    fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+    const kept = YAML.parse(
+      fs.readFileSync(options.configFile, "utf8"),
+    ) as Record<string, unknown>;
+    fs.writeFileSync(
+      options.configFile,
+      YAML.stringify({
+        ...kept,
+        key_store: {
+          backend: "vault",
+          address: "https://vault.example.org:8200",
+          path: "alcove/agency-b",
+          auth: {
+            method: "kubernetes",
+            role: "alcove-agency-b",
+            service_account_token: `@${tokenFile}`,
+          },
+        },
+      }),
+    );
+    fs.writeFileSync(options.keyFile, "stale key file\n");
+    vi.stubGlobal("fetch", fakeVault().fetch);
+    const before = fs.readFileSync(options.configFile, "utf8");
+    const refused: unknown = await accept({
+      token: signingToken(undefined, [REQUESTED]),
+      form: { mode: "online", url: sftpUrl(), input },
+      options,
+    }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(UsageError);
+    expect(exitCodeForError(refused)).toBe(64);
+    const message = (refused as Error).message;
+    expect(message).toContain(
+      "In its metadata block, set is_payload: true on each one you agreed to " +
+        "send",
+    );
+    expect(message).toContain(
+      "Your partner also signs receipts and that configuration does not, so " +
+        "the exchange is refused until you sign too. In that configuration, " +
+        "set signing.mode to certificate and signing.identity_file to your " +
+        "signing identity file ('alcove fingerprint' makes one), then run " +
+        "this command again.",
     );
     expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
   });

@@ -1583,7 +1583,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
 
   describe("an invitation whose inviter signs receipts, taken where this party does not", () => {
     const SIGN_TOO_LINE =
-      "signing.partner_fingerprint: your partner signs receipts, so the " +
+      "signing.mode: your partner signs receipts, so the " +
       "exchange is refused until you sign too: set signing.mode to " +
       "certificate and signing.identity_file to your signing identity file " +
       "('alcove fingerprint' makes one)";
