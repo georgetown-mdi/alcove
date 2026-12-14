@@ -387,6 +387,30 @@ What only a release shows: that ghcr.io and Docker Hub accept the push and the s
 
 If you must build and push by hand -- for a workflow outage or a local test -- follow the multi-platform buildx instructions in `apps/cli/README.md` (creating `multiarch-builder` and running `docker buildx build --push` from the repository root; the variant adds `-f Dockerfile.fips` and the `-fips` tags). A hand-built push bypasses the [image vulnerability scan](#image-vulnerability-scan) and Cosign: scan the image yourself before pushing it, at the threshold the workflow sets, and expect a hand-pushed tag to fail the verification commands below.
 
+#### The ghcr.io push credentials
+
+The release's push and a push by hand use different credentials.
+
+- **The release job's push.** The `publish` job pushes with its own `GITHUB_TOKEN`, under this permissions block in `release.yaml`:
+
+  ```yaml
+  permissions:
+    contents: read
+    id-token: write
+    attestations: write
+    packages: write
+  ```
+
+  - **Provider:** GitHub, the job's `GITHUB_TOKEN`.
+  - **Scope:** this repository's packages, for which the package's "Manage Actions access" setting grants the Write role.
+  - **Expiry:** the end of the job.
+  - **Storage:** none; GitHub issues the token to the job. The `chart` job pushes the Helm chart under its own `GITHUB_TOKEN` the same way.
+- **A push by hand.** The hand build above logs in with a personal access token:
+  - **Provider:** GitHub, a classic personal access token, created on the `vdorie` account.
+  - **Scope:** `write:packages`.
+  - **Expiry:** 2026-12-23. A hand push after that date needs a new token with the same scope, created for that push.
+  - **Storage:** given to `docker login ghcr.io`, which stores it with Docker Desktop's credential helper in the macOS Keychain.
+
 #### The Docker Hub copy
 
 Once the publish job has finished, the `dockerhub` job copies the two Alcove images to `docker.io/gumdi/alcove` and the SFTP relay image to `docker.io/gumdi/alcove-sftp-relay`, and signs and attests each copy there:

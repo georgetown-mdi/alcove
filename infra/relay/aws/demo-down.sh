@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stop the always-on demo box.
+# Stop the demo box.
 #
 # The demo box carries the demo SFTP server and nothing that has to be reachable
 # between demonstrations. It is not the relay: pointing this at the relay's

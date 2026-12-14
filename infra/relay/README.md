@@ -14,9 +14,11 @@ same front for a network that stops TURN, and a verification script that asks
 the deployed relay whether it is doing its job.
 
 The relay runs on a **dedicated instance**, provisioned from this reference
-rather than configured by hand. [`aws/provision.md`](aws/provision.md) is how one
-is launched on AWS; the two `demo-*.sh` scripts beside it stop and start the
-separate always-on demo box, which carries the demo SFTP server and is not this.
+rather than configured by hand. On AWS, the OpenTofu root
+[`infra/relay-cloud`](../relay-cloud/README.md) declares the instance and its
+cloud resources, and [`aws/provision.md`](aws/provision.md) holds the host-side
+steps; the two `demo-*.sh` scripts beside it stop and start the separate demo
+box, which carries the demo SFTP server and is not this.
 
 ## What the relay sees
 
@@ -193,7 +195,9 @@ other repository-level coupling is the docker Dependabot entry for
 
 1. Hold an elastic address, create the DNS A record for the relay's name, and
    one for the registrar's name and the WebSocket relay's where each gets one,
-   and launch the instance -- [`aws/provision.md`](aws/provision.md). A host
+   and launch the instance. On the project's AWS account,
+   [`infra/relay-cloud`](../relay-cloud/README.md) declares all three, and
+   [`aws/provision.md`](aws/provision.md) holds the host-side steps. A host
    that runs the WebSocket relay also needs the Node workspace tree
    [The WebSocket relay](#the-websocket-relay) names.
 2. Put `/etc/alcove-relay/relay.env` on the host from
@@ -500,7 +504,8 @@ below are the host's side.
   the registrar's own name, that is outbound TCP to 443, the port TURNS uses,
   so a network that allows only 443 out both relays and registers. At the
   realm's name and the registrar's port, each machine also needs that port
-  open outbound, and the instance's security group must admit it
+  open outbound, and the instance's security group must admit it: on the
+  project's host, the relay root's `registrar_port_source_cidrs`
   ([aws/provision.md](aws/provision.md), Ports); the CLI's failure names the
   host and port it could not reach
   ([docs/CLI.md](../../docs/CLI.md#registering-the-relay-key-at-your-relay)).
@@ -1253,8 +1258,11 @@ a disk swapfile before it installs anything:
 CloudWatch alarms email the owner when the relay's traffic, the account's
 spend, the registrar's enrollments without a token, its refusals, or the
 WebSocket relay's refusals at its caps rise past a threshold
-derived below, and when the publisher of those counts stops publishing. They are created by hand and recorded, for the relay's
-OpenTofu root to import, in [aws/provision.md](aws/provision.md), Alarms.
+derived below, and when the publisher of those counts stops publishing. The
+relay's alarms and their topic are declared in
+[`infra/relay-cloud`](../relay-cloud/README.md)'s `alarms.tf` and created by
+its apply. The billing alarm and its topic are made by hand in the management
+account ([aws/provision.md](aws/provision.md), Alarms).
 
 ### Publishing the registrar's counts
 
@@ -1280,8 +1288,8 @@ under the instance role, in one call a run.
 
 - **Where.** Only where `relay.env` sets `ALCOVE_RELAY_METRICS_REGION`;
   `install.sh` leaves the timer disabled elsewhere. The instance role needs
-  the permission [aws/provision.md](aws/provision.md), The instance role,
-  names.
+  `cloudwatch:PutMetricData` in the namespace `Alcove/Relay`
+  ([aws/provision.md](aws/provision.md), The instance role).
 - **When.** Every 5 minutes, except in hours 08 to 10 UTC, when the daily
   jobs run ([The daily schedule](#the-daily-schedule)): dnf alone ran this
   instance out of memory before it had disk swap. A rise in those hours is
@@ -1319,7 +1327,12 @@ under the instance role, in one call a run.
 
 Each alarm notifies an SNS topic the owner's email subscribes to:
 `alcove-relay-alarms` in the instance's region, and `alcove-billing-alarms`
-in us-east-1, the one region AWS publishes billing metrics in. For the
+in us-east-1, the one region AWS publishes billing metrics in. The relay root
+declares every alarm below but the billing alarm, with its topic, and takes
+the thresholds that depend on the account and the host from its variables
+([infra/relay-cloud/README.md, Variables](../relay-cloud/README.md#variables)).
+The billing alarm and `alcove-billing-alarms` are made by hand in the
+management account. For the
 alarms in the table, missing data is not breaching: the publisher sends
 nothing on a quiet run.
 
@@ -1524,7 +1537,7 @@ given.
 | `/etc/alcove-relay/certs/` | The certificate and private key the ACME hook deploys. The key is mode 600 and owned by root |
 | `/etc/alcove-relay/relay.env` | The realm, the port range, the quotas, and the external-address helper. Copy [`relay.env.example`](relay.env.example) |
 | `/etc/alcove-relay/acme.env` | The ACME contact, client and challenge, and under DNS-01 the provider, challenge domain, and the provider's credential ([Certificates](#certificates)). Copy [`certs/env.example`](certs/env.example) |
-| `aws/env` | The demo box's instance id, region, profile, and optional zone credential. Copy [`aws/env.example`](aws/env.example) |
+| `aws/env` | The demo box's instance id, region and profile. Copy [`aws/env.example`](aws/env.example) |
 
 Not to be confused with [`hosted/`](../hosted/README.md), the OpenTofu root
 for the project's hosted web application environments.

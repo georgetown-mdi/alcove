@@ -33,7 +33,8 @@ else shared the box, and a demo box is stopped and started on purpose.
 
 **The demo box keeps only its demo duty, and gets stop/start scripts.** Its
 user-space coturn build, its self-signed certificate, and its relay-related
-firewall openings are retired. Nothing on it has to be reachable between
+firewall openings are to be retired; on 2026-10-13 it still listened on TCP
+2222 and 443 ([provision.md, Retiring what the old box carried](../../infra/relay/aws/provision.md#retiring-what-the-old-box-carried)). Nothing on it has to be reachable between
 demonstrations, so it is stopped between them, which is what the two scripts in
 `infra/relay/aws/` are for. The relay is the opposite trade: an address held
 continuously, so its name keeps resolving.

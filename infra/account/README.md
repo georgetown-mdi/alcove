@@ -110,7 +110,7 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
 - **Name:** `alcove-relay-instance`, the role and its instance profile.
 - **Provider:** AWS IAM, assumed by EC2 (`ec2.amazonaws.com`) for the instance the relay root launches with the profile.
 - **Permissions:** the AWS managed policy `AmazonSSMManagedInstanceCore`, for administration over SSM, and `cloudwatch:PutMetricData` only where `cloudwatch:namespace` is `Alcove/Relay`, for [the counts publisher](../relay/README.md#monitoring).
-- **Scope:** `PutMetricData` takes no resource, so the namespace is its only limit. The hand-built policy in [infra/relay/aws/provision.md](../relay/aws/provision.md#the-instance-role) also names the instance's ARN, which this role cannot: it exists before the instance.
+- **Scope:** `PutMetricData` takes no resource, so the namespace is its only limit. The hand-built relay's policy also names that instance's ARN, which this role cannot: it exists before the instance.
 - **Expiry:** EC2 issues the instance short-lived credentials and replaces them before they expire.
 - **Storage:** nothing to store: the instance reads them from its instance metadata service.
 
@@ -271,10 +271,15 @@ None of these workflows has run yet. Not yet seen: a job's environment taken fro
 
 ## Not yet observed
 
-Nothing here has been applied. The policy and trust documents were rendered by a plan against a stand-in provider with no AWS account, and read against the design. Not yet known:
+The maintainer applied this root from his own machine on 2026-12-14:
 
-- **Whether AWS accepts every action, resource type and condition key as written.** IAM does not reject an unknown action name, so a misspelled one is a permission silently missing. IAM Access Analyzer's policy validation, run once the policies exist, reports such a name.
-- **Whether the relay apply role holds every action the relay root needs.** That root does not exist yet. A missing action fails the apply with `AccessDenied` naming it, and the fix is a change here, applied by hand.
-- **Whether every tag-held EC2 action names only tagged resources.** An action whose request also names an untagged resource, such as a VPC's default security group or an instance's primary network interface, fails the tag condition.
-- **What S3 answers a `HEAD` of a state object that does not yet exist** under a `ListBucket` grant held to a prefix: `404`, which the backend reads as no state, or `403`, which fails the run. This arises only for the relay root, before its first apply.
-- **The whole subject GitHub issues.** The trust policies assume the prefix the repository's OIDC customization reports, followed by `:environment:<name>`. If a token carries another form, no role can be assumed; the first workflow run in each environment observes it.
+- **The bootstrap.** The first apply created 18 resources. The state then moved from the local backend into the bucket, and a re-plan showed no changes.
+- **`infra/hosted`'s state** moved into the bucket under `alcove/hosted/`. Its plan was the same before and after the move: one in-place change, already pending and unrelated to the move.
+- **The subject GitHub issues.** GitHub issued OIDC tokens whose `sub` names the owner and the repository each by its immutable numeric id, the form [Credentials](#credentials) gives. The trust policies were changed to that form and applied (3 roles changed), and a re-plan showed no changes.
+- **Policy validation.** IAM Access Analyzer's policy validation reported no finding on the roles' inline policies or the bucket policy.
+- **The environments.** The four GitHub environments exist, and each holds `AWS_ROLE_ARN` and `TF_STATE_BUCKET` as environment secrets.
+
+Not yet known:
+
+- **Whether the relay apply role holds every action the relay root's first apply needs.** [infra/relay-cloud/README.md, Not yet observed](../relay-cloud/README.md#not-yet-observed) lists the candidates. A missing action fails the apply with `AccessDenied` naming it, and the fix is a change here, applied by hand. Among them: whether every tag-held EC2 action names only tagged resources, since an action whose request also names an untagged resource, such as a VPC's default security group or an instance's primary network interface, fails the tag condition.
+- **Everything the workflows' first runs show** ([The infrastructure workflows](#the-infrastructure-workflows)). Among them: what S3 answers the relay root's first plan, a `HEAD` of a state object that does not yet exist under a `ListBucket` grant held to a prefix: `404`, which the backend reads as no state, or `403`, which fails the run.
