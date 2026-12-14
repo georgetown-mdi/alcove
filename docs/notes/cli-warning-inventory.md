@@ -7,7 +7,7 @@ title: "CLI Warning Inventory"
 _Status: applied.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
-L110 to L116 are sites added after the first sweep.
+L110 to L117 are sites added after the first sweep.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
 See [docs/notes/README.md](README.md)._
@@ -20,18 +20,18 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 | Disposition | Rows |
 | --- | --- |
-| keep | 50 |
+| keep | 51 |
 | shorten or reword, stays a warning | 10 |
 | information | 43 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | no line (L114) | 1 |
-| Total | 117 |
+| Total | 118 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 117 for 116 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 118 for 117 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
-- 60 still raise a warning after the dispositions: the 50 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
+- 61 still raise a warning after the dispositions: the 51 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
 - **Rows the console relays.** A console run raises 18 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L13, L14, L15, L16, L17, L20, L21, L22 and L116.
   Of these, 11 stay warnings (L2, L4, L9, L13, L15, L16, L17, L20, L21, L22 and L116) and 7 become information (L1, L3, L5, L6, L8, L10 and L14).
   Two more, L7 and L11, are fd-3 warnings the relay would pass through, but no console run sets the flag that raises them.
@@ -70,8 +70,8 @@ The rows left over from the earlier changes, applied as proposed:
 - Shortened, still warnings: L2, which drops the leading "WARNING:", L21, which drops "the exit code does not reflect this", and L71, which reads as its cell states.
   L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
 - Debug: L31.
-- Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62 and L109.
-- L110 to L116, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
+- Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62, L76 and L109.
+- L110 to L117, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 - The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10 and L14 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
 
@@ -334,6 +334,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 | L114 | `connection/webrtc/weriftPeer.ts`, where the ICE list is read | No line: a webrtc connection whose ICE list holds only `turn` urls uses werift's built-in STUN default without saying so ([WEBRTC_STACK.md](../spec/WEBRTC_STACK.md), the iceServers bullet) | A `turn`-only ICE list | Add a `stun` url to choose the server | The built-in default is used | none | no line: none is added |
 | L115 | `commands/accept.ts:765`, `:1481` | `offlineRetainFilesLine`: "--retain-files has no effect on this acceptance: ..." with the reason for the case: a webrtc exchange has no exchange files to keep; a kept configuration's `connection.options.retain_files` governs (change it with `alcove config set --retain-files`); the invitation keeps its exchange files; or it does not, and the configuration is written without them | `--retain-files` on an offline acceptance | Ask the partner for an invitation that keeps its files, or set the kept configuration's `retain_files` | Nothing; the flag does nothing | terminal | information, as L55 and L110; applied |
 | L116 | `protocol.ts:562`; `run/notices.ts:250` | `PARTNER_ML_DSA_87_NOT_CHECKED_WARNING`: "Your partner signs with ML-DSA-87 as well as ECDSA, and this run cannot verify ML-DSA-87 signatures, so only your partner's ECDSA signatures were checked. ... To check its ML-DSA-87 signatures, verify it where ML-DSA-87 is verified: ..." | A signing run whose partner's certificate has an ML-DSA-87 key, in a process that cannot verify ML-DSA-87 | Verify the written receipt with `alcove verify-receipt` from the standard image, or in the web app in Chromium | The receipt's ML-DSA-87 signatures stay unchecked | both (`partnerMlDsa87NotChecked`) | keep: the receipt was written as received, and only a verify elsewhere checks the rest |
+| L117 | `commands/accept.ts:2757`, raised from `keptConfigurationTake.ts:432` | "could not write the configuration at ... back as it was (...), so it may hold records of this invitation while its key holds the secret it replaced. Accept the invitation again to finish taking it in, before running 'alcove exchange'." | Taking an invitation into a kept configuration failed, and writing the configuration back failed too | Accept the invitation again | The next exchange runs from a configuration its key file does not match | terminal | keep: the take's own error does not say the configuration was left changed, and only this line names the step before the next exchange |
 
 ## The console's relayed-warning frame (row E5a)
 
