@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars, which is gitignored, and replace every <...> value.
+
+account_id        = "<the member account's 12-digit id>"
+state_bucket_name = "<state bucket name>"

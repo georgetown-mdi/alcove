@@ -1,0 +1,11 @@
+# Copy to backend.hcl, which is gitignored, and pass it at init:
+#   tofu init -backend-config=backend.hcl
+# Before the first apply the bucket does not exist: run on a local backend
+# first (README.md, Bootstrap).
+
+bucket               = "<state bucket name>"
+key                  = "alcove/account/terraform.tfstate"
+workspace_key_prefix = "alcove/account/workspaces"
+region               = "us-west-2"
+encrypt              = true
+use_lockfile         = true
