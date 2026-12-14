@@ -6,15 +6,9 @@ import yargs, { type Arguments } from "yargs";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
-import {
-  markNoHealSaveFailure,
-  type ProtocolConnectionConfig,
-} from "../../../src/protocol";
-import { markKeyExchangeAuthenticationFailed } from "../../../src/failureRemedy";
+import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import YAML from "yaml";
 import {
-  AuthenticationError,
-  ConnectionError,
   InternalConsistencyError,
   RoundSetLimitError,
   UsageError,
@@ -25,7 +19,6 @@ import {
   generateSigningIdentity,
   getDefaultLinkageTerms,
   getLogger,
-  markStatesItsOwnNextStep,
   PLACEHOLDER_SSH_USERNAME,
   prepareForExchange,
   sanitizeErrorForDisplay,
@@ -158,14 +151,7 @@ vi.mock("@alcove/core", async (importActual) => {
 // success, reject = failed exchange) deterministically, without opening a real
 // connection. protocol.test.ts covers the real runProtocol. The local checks
 // the handler runs ahead of it (preflightRun) stay real, spy-wrapped.
-vi.mock("../../../src/protocol", async (importActual) => {
-  const actual = await importActual<typeof import("../../../src/protocol")>();
-  return {
-    runProtocol: vi.fn(),
-    markNoHealSaveFailure: actual.markNoHealSaveFailure,
-    isNoHealSaveFailure: actual.isNoHealSaveFailure,
-  };
-});
+vi.mock("../../../src/protocol", () => ({ runProtocol: vi.fn() }));
 vi.mock("../../../src/run/prepare", async (importActual) => {
   const actual =
     await importActual<typeof import("../../../src/run/prepare")>();
@@ -2513,124 +2499,6 @@ test("handler: only an --invitation run tells the run its key file was written b
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   const existing = await runWith({});
   expect(existing?.keyFileWrittenThisRun).toBeUndefined();
-});
-
-async function invitationRunFailing(failure: Error): Promise<void> {
-  fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
-  const input = path.join(dir, "in.csv");
-  fs.writeFileSync(input, "ssn\n123456789\n");
-  vi.mocked(runProtocol).mockReset();
-  vi.mocked(runProtocol).mockRejectedValueOnce(failure);
-  const exitSpy = captureProcessExit();
-  try {
-    await expect(
-      handler({
-        _: [],
-        $0: "alcove",
-        input,
-        "config-file": configFile,
-        "key-file": keyFile,
-        invitation: await encodeInvitation(inviteToken()),
-        "log-level": "silent",
-      } as unknown as Arguments),
-    ).rejects.toThrow(/^exit:/);
-    expect(loadKeyFile(keyFile)?.sharedSecret).toBe(INVITE_SECRET);
-  } finally {
-    exitSpy.mockRestore();
-  }
-}
-
-const WRITTEN_KEY_LINE = (): string =>
-  `This run wrote the key from the invitation to the key file at ${keyFile}. ` +
-  "To try again, run 'alcove exchange' without --invitation, which " +
-  "uses that key.";
-
-test("handler: an --invitation run that fails in a way a retry can pass says what it wrote and to run alcove exchange without --invitation", async () => {
-  await invitationRunFailing(new Error("the run failed"));
-  expect(mockState.errors).toContain(WRITTEN_KEY_LINE());
-});
-
-test.each([
-  [
-    "a host-key mismatch (exit 77)",
-    () =>
-      new AuthenticationError(
-        "the server's host key does not match the pinned one",
-      ),
-  ],
-  [
-    "a transport failure",
-    () => new ConnectionError("the connection was lost", "transport"),
-  ],
-  [
-    "a failure whose own step says to run again",
-    () =>
-      markStatesItsOwnNextStep(
-        new Error("could not reach the server; run again in a few minutes"),
-      ),
-  ],
-  [
-    "an internal fault",
-    () => new InternalConsistencyError("two derivations disagreed"),
-  ],
-])(
-  "handler: an --invitation run that fails with %s says what it wrote and to run alcove exchange without --invitation",
-  async (_name, plant) => {
-    await invitationRunFailing(plant());
-    expect(mockState.errors).toContain(WRITTEN_KEY_LINE());
-  },
-);
-
-test.each([
-  [
-    "the key exchange's authentication failure",
-    () =>
-      markKeyExchangeAuthenticationFailed(
-        withExitCode(new Error("authentication failed"), 77),
-      ),
-  ],
-  [
-    "a store failure the next run cannot heal",
-    () =>
-      markNoHealSaveFailure(
-        withExitCode(new Error("could not save the rotated key"), 77),
-      ),
-  ],
-])(
-  "handler: an --invitation run that fails with %s names no written key",
-  async (_name, plant) => {
-    await invitationRunFailing(plant());
-    expect(
-      mockState.errors.filter((line) => line.includes("wrote the key")),
-    ).toEqual([]);
-  },
-);
-
-test("handler: an --invitation run refused before its key file is written names no written key", async () => {
-  fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
-  const input = path.join(dir, "in.csv");
-  fs.writeFileSync(input, "ssn\n123456789\n");
-  vi.mocked(runProtocol).mockReset();
-  const exitSpy = captureProcessExit();
-  try {
-    await expect(
-      handler({
-        _: [],
-        $0: "alcove",
-        input,
-        "config-file": configFile,
-        "key-file": keyFile,
-        invitation: "not-a-valid-invitation",
-        "log-level": "silent",
-      } as unknown as Arguments),
-    ).rejects.toThrow("exit:64");
-    expect(fs.existsSync(keyFile)).toBe(false);
-    expect(
-      mockState.errors.filter((line) => line.includes("wrote the key")),
-    ).toEqual([]);
-  } finally {
-    exitSpy.mockRestore();
-  }
 });
 
 test("handler: --invitation errors (exit 64) when a key file already exists and leaves it untouched", async () => {

@@ -60,11 +60,6 @@ import {
   type KeyFile,
   type KeyFileExpiryStatus,
 } from "../keyFile";
-import {
-  invitedKeyWrittenStep,
-  isKeyExchangeAuthenticationFailure,
-} from "../failureRemedy";
-import type { KeyStore } from "../keyStore";
 import { keyStoreWords } from "../keyStoreWords";
 import { optionalIdentity } from "../partyIdentity";
 import { loadCertificateModeIdentity } from "../certificateModeIdentity";
@@ -102,7 +97,6 @@ import {
 } from "./linkagePreflight";
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import {
-  isNoHealSaveFailure,
   runProtocol,
   type AuthPersist,
   type ProtocolConnectionConfig,
@@ -683,37 +677,15 @@ export async function handler(argv: Arguments): Promise<void> {
         ),
         log,
       );
-      const invited: { keyStore?: KeyStore } = {};
-      try {
-        await runExchangeFromConfiguration(parsed, {
-          log,
-          writePlainLine,
-          eventStream: openedEventStream,
-          onInvitedKeyWritten: (keyStore) => {
-            invited.keyStore = keyStore;
-          },
-        });
-      } catch (err) {
-        if (
-          invited.keyStore !== undefined &&
-          !retryWithWrittenKeyFailsTheSame(err)
-        )
-          log.error(invitedKeyWrittenStep(invited.keyStore));
-        throw err;
-      }
+      await runExchangeFromConfiguration(parsed, {
+        log,
+        writePlainLine,
+        eventStream: openedEventStream,
+      });
     });
   } finally {
     closeLogging();
   }
-}
-
-/**
- * Whether a retry of the run with the key it wrote from the invitation fails
- * the same way: the key exchange's authentication failed, or the save of the
- * rotated secret failed where the next run cannot heal it.
- */
-function retryWithWrittenKeyFailsTheSame(err: unknown): boolean {
-  return isKeyExchangeAuthenticationFailure(err) || isNoHealSaveFailure(err);
 }
 
 /** What {@link runExchangeFromConfiguration} takes beyond the run's options. */
@@ -734,8 +706,6 @@ export interface ConfiguredExchangeContext {
    * retain-mode, disclosure and write-without-renaming notices for the
    * connection this run uses, so this run does not repeat them. */
   noticesShownBeforeRun?: boolean;
-  /** Called once the run has written the key it took from `--invitation`. */
-  onInvitedKeyWritten?: (keyStore: KeyStore) => void;
 }
 
 /**
@@ -986,7 +956,6 @@ export async function runExchangeFromConfiguration(
   if (invitedKeyFile !== undefined) {
     assertWakeCallFormable(connection);
     await keyStore.saveInvited(invitedKeyFile);
-    context.onInvitedKeyWritten?.(keyStore);
   }
 
   // A rotation an earlier run made that the relay registrar did not confirm

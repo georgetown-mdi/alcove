@@ -246,29 +246,6 @@ export function markKeyStoreKind<E>(err: E, kind: KeyStoreKind): E {
   return err;
 }
 
-const KEY_EXCHANGE_AUTHENTICATION_FAILED = annotationKey<true>(
-  "key exchange authentication failed",
-);
-
-/**
- * Record on `err` that the run's key exchange began and failed to authenticate,
- * so a caller that wrote the key the run used knows a retry with it fails the
- * same way. An error that is not an object is returned unchanged.
- */
-export function markKeyExchangeAuthenticationFailed<E>(err: E): E {
-  if (typeof err === "object" && err !== null)
-    annotate(err, KEY_EXCHANGE_AUTHENTICATION_FAILED, true);
-  return err;
-}
-
-/**
- * Whether `err`, or any link in its cause chain, was marked by
- * {@link markKeyExchangeAuthenticationFailed}.
- */
-export function isKeyExchangeAuthenticationFailure(err: unknown): boolean {
-  return annotationOf(err, KEY_EXCHANGE_AUTHENTICATION_FAILED) === true;
-}
-
 /**
  * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
  * chain, else `undefined`: also for a tagged kind with no row here, since a
@@ -446,23 +423,6 @@ export function keyFileNotSavedRemedy(
   return ending.kind === "failed" && ending.errorStatesItsStep
     ? `${happened} The next run needs a new invitation.`
     : `${happened} ${newInvitationRemedy(kind, "empty")}`;
-}
-
-/**
- * The line a failed `alcove exchange --invitation` run logs once it has
- * written its key from the invitation: what was written, and the command that
- * runs the exchange from it.
- */
-export function invitedKeyWrittenStep(store: KeyStore): string {
-  const { lead } = keyStoreWords(store.kind);
-  const location = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(store.location),
-  );
-  return (
-    `This run wrote the key from the invitation to ${lead}${location}. ` +
-    "To try again, run 'alcove exchange' without --invitation, which uses " +
-    "that key."
-  );
 }
 
 /**

@@ -133,19 +133,6 @@ export function fixedNextStep(err: unknown): string | undefined {
 }
 
 /**
- * Whether the step `err` states or shows rules out a retry with the key the
- * run used: its message states its own next step, it is an authentication
- * failure (exit 77), or the CLI adds a {@link fixedNextStep} beneath it.
- */
-export function failureRulesOutRetry(err: unknown): boolean {
-  return (
-    statesItsOwnNextStep(err) ||
-    exitCodeForError(err) === AUTHENTICATION_FAILED_EXIT_CODE ||
-    fixedNextStep(err) !== undefined
-  );
-}
-
-/**
  * The next step shown beneath `err`: {@link fixedNextStep} when that applies,
  * else the CLI's remedy for a catalog cause the chain holds
  * ({@link failureRemedy}). On an online setup that saved its key file and
