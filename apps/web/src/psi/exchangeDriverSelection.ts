@@ -4,7 +4,8 @@ import type { Transport } from "./transportChooser";
 /**
  * How a chosen channel runs in a given build. `browser` runs the live
  * exchange in this tab, over WebRTC or, on a hosted build, over SFTP through
- * the party's own SFTP relay; `server-job` runs a filedrop, sftp or webrtc exchange
+ * an SFTP relay (this browser's own, the invitation's, or the saved
+ * exchange's); `server-job` runs a filedrop, sftp or webrtc exchange
  * through the console's job API; `save-file` mints an exchange file the
  * operator runs with the command-line tool. The console consumes this at two
  * call sites: the Create branch, which routes `save-file` to the save surface

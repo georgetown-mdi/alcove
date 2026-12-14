@@ -1,3 +1,7 @@
+import {
+  connect as connectTcp,
+  createServer as createTcpServer,
+} from "node:net";
 import { createServer as createHttpsServer } from "node:https";
 import { createServer } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
@@ -20,6 +24,7 @@ import {
 } from "./sftpCliParty.ts";
 import { relayTlsCert } from "./relayTls.ts";
 
+import type { AddressInfo, Server as NetServer, Socket } from "node:net";
 import type {
   CliSftpPartyOutcome,
   CliSftpPartyRequest,
@@ -31,7 +36,6 @@ import type {
   NativeSshdHostKeyType,
   NativeSshdServer,
 } from "@alcove/testkit/nativeSshd";
-import type { AddressInfo } from "node:net";
 import type { SftpRelay } from "@alcove/sftp-relay";
 
 /**
@@ -57,6 +61,17 @@ export interface SshTargetOptions {
    * (./relayTls.ts), as a relay url a page may save or an invitation may
    * name must be. */
   tls?: boolean;
+  /** Record every byte the relay forwards to the server and every byte it
+   * takes back, for {@link relayForwardedBytes}. */
+  captureRelayBytes?: boolean;
+}
+
+/** The bytes one target's relay forwarded, each direction in order. */
+export interface RelayForwardedBytes {
+  /** Base64 of the bytes the relay wrote to the server. */
+  towardServer: string;
+  /** Base64 of the bytes the relay read from the server. */
+  fromServer: string;
 }
 
 /** A started target, as the page sees it. */
@@ -74,10 +89,18 @@ export interface SshTarget {
   serverPort: number;
 }
 
+interface RelayCapture {
+  tap: NetServer;
+  sockets: Set<Socket>;
+  towardServer: Array<Buffer>;
+  fromServer: Array<Buffer>;
+}
+
 interface RunningTarget {
   sshd: NativeSshdServer;
   server: Server;
   relay: SftpRelay;
+  capture?: RelayCapture;
 }
 
 const targets = new Map<number, RunningTarget>();
@@ -90,6 +113,52 @@ let nextId = 1;
  */
 export function sshTargetAvailable(): boolean {
   return findSshd() !== null;
+}
+
+/**
+ * A loopback TCP forwarder to the server that records both directions. The
+ * relay's target is its port, so what it records is what the relay writes to
+ * the server and reads back.
+ */
+async function startCapture(
+  serverHost: string,
+  serverPort: number,
+): Promise<RelayCapture> {
+  const capture: RelayCapture = {
+    tap: createTcpServer(),
+    sockets: new Set(),
+    towardServer: [],
+    fromServer: [],
+  };
+  capture.tap.on("connection", (relaySide) => {
+    const serverSide = connectTcp({ host: serverHost, port: serverPort });
+    capture.sockets.add(relaySide).add(serverSide);
+    relaySide.on("data", (chunk: Buffer) => {
+      capture.towardServer.push(chunk);
+      serverSide.write(chunk);
+    });
+    serverSide.on("data", (chunk: Buffer) => {
+      capture.fromServer.push(chunk);
+      relaySide.write(chunk);
+    });
+    relaySide.on("end", () => serverSide.end());
+    serverSide.on("end", () => relaySide.end());
+    relaySide.on("error", () => serverSide.destroy());
+    serverSide.on("error", () => relaySide.destroy());
+  });
+  capture.tap.listen(0, "127.0.0.1");
+  await once(capture.tap, "listening");
+  return capture;
+}
+
+function relayForwardedBytes(id: number): RelayForwardedBytes {
+  const { capture } = running(id);
+  if (capture === undefined)
+    throw new Error(`target ${id} started without captureRelayBytes`);
+  return {
+    towardServer: Buffer.concat(capture.towardServer).toString("base64"),
+    fromServer: Buffer.concat(capture.fromServer).toString("base64"),
+  };
 }
 
 async function startTarget(options: SshTargetOptions): Promise<SshTarget> {
@@ -114,8 +183,18 @@ async function startTarget(options: SshTargetOptions): Promise<SshTarget> {
     }
     server = createHttpsServer(credentials, notFound);
   } else server = createServer(notFound);
+  const capture =
+    options.captureRelayBytes === true
+      ? await startCapture(sshd.handle.host, sshd.handle.port)
+      : undefined;
   const relay = attachSftpRelay(server, {
-    target: { host: sshd.handle.host, port: sshd.handle.port },
+    target:
+      capture === undefined
+        ? { host: sshd.handle.host, port: sshd.handle.port }
+        : {
+            host: "127.0.0.1",
+            port: (capture.tap.address() as AddressInfo).port,
+          },
     allowedOrigins: [options.origin],
     reportFault: (message) => console.error(`[sftp-relay] ${message}`),
   });
@@ -123,7 +202,12 @@ async function startTarget(options: SshTargetOptions): Promise<SshTarget> {
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
   const id = nextId++;
-  targets.set(id, { sshd, server, relay });
+  targets.set(id, {
+    sshd,
+    server,
+    relay,
+    ...(capture !== undefined && { capture }),
+  });
   return {
     id,
     relayUrl: `${options.tls === true ? "wss" : "ws"}://127.0.0.1:${port}${SFTP_RELAY_PATH}`,
@@ -178,6 +262,10 @@ async function stopTarget(id: number): Promise<void> {
   target.relay.close();
   target.server.closeAllConnections();
   await new Promise((resolve) => target.server.close(resolve));
+  if (target.capture !== undefined) {
+    for (const socket of target.capture.sockets) socket.destroy();
+    await new Promise((resolve) => target.capture?.tap.close(resolve));
+  }
   await target.sshd.stop();
 }
 
@@ -190,6 +278,8 @@ export const sshTargetCommands = {
     _context: unknown,
     options: SshTargetOptions,
   ): Promise<SshTarget> => startTarget(options),
+  relayForwardedBytes: (_context: unknown, id: number): RelayForwardedBytes =>
+    relayForwardedBytes(id),
   authorizeSshKey: (
     _context: unknown,
     id: number,
