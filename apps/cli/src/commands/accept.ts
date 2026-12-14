@@ -1148,9 +1148,10 @@ export async function validateAccept(params: {
       : undefined;
   // A run from a kept configuration naming a key_store that holds no key
   // saves its key there, and the key file at --key-file is neither read nor
-  // written. Whether the acceptance stops for an unsent column is known only
-  // once its columns are; it is then refused, so no key file is written
-  // beside the store.
+  // written. Whether the acceptance stops, for an unsent column or for a
+  // partner that signs where the configuration does not, is known only once
+  // its columns are; it is then refused, so no key file is written beside
+  // the store.
   const keptKeyStore =
     runsOnline && keptKey === undefined && keptConfig?.keyStore !== undefined
       ? keptStore?.store
@@ -1381,7 +1382,7 @@ export async function validateAccept(params: {
     );
     const stop = acceptStop(run, unsentRequestedColumns, partnerSigns);
     if (keptKeyStore !== undefined && stop !== undefined)
-      throw keptKeyStoreOnStopRefusal(unsentRequestedColumns);
+      throw keptKeyStoreOnStopRefusal(stop, unsentRequestedColumns);
     // Fail closed on a count-only invitation this party's own columns would
     // transmit a column under: the algorithm has no payload in either
     // direction, so the marked columns are not dropped to bring the run into
@@ -1941,13 +1942,15 @@ const RECONCILE_RETRY_REMEDY =
  * `unsentRequestedColumns`, which the invitation requests: the run that
  * saves the key in the store cannot go ahead, and writing the key anywhere
  * else would leave it beside the store. The names are the partner's, so
- * each is delimited ({@link quoteTermsValueList}). With no such column, the
- * stop is for a partner that signs where the configuration does not.
+ * each is delimited ({@link quoteTermsValueList}). For the "partnerSigns"
+ * stop, the refusal is for a partner that signs where the configuration does
+ * not.
  */
 function keptKeyStoreOnStopRefusal(
+  stop: AcceptStop,
   unsentRequestedColumns: ReadonlyArray<string>,
 ): UsageError {
-  if (unsentRequestedColumns.length === 0)
+  if (stop === "partnerSigns")
     return new UsageError(
       `your partner signs receipts and the configuration this acceptance keeps does not, so the exchange is refused until you sign too, and nothing was written. In that configuration, ${SIGN_TOO_STEP}, then run this command again.`,
     );

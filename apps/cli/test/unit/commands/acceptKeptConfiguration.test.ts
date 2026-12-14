@@ -1585,14 +1585,16 @@ describe("alcove accept over a kept configuration and its key file", () => {
     const SIGN_TOO_LINE =
       "signing.partner_fingerprint: your partner signs receipts, so the " +
       "exchange is refused until you sign too: set signing.mode to " +
-      "certificate and signing.identity_file ('alcove fingerprint' makes one)";
+      "certificate and signing.identity_file to your signing identity file " +
+      "('alcove fingerprint' makes one)";
     const SIGN_TOO_NOTE =
       "your partner signs receipts and the exchange is refused until you " +
       "sign too, but the existing configuration at ";
     const SIGN_TOO_STEP =
       " does not sign. In it, set signing.mode to certificate and " +
-      "signing.identity_file ('alcove fingerprint' makes one), then run " +
-      "'alcove exchange' with your input file.";
+      "signing.identity_file to your signing identity file ('alcove " +
+      "fingerprint' makes one), then run 'alcove exchange' with your input " +
+      "file.";
     const signingToken = (overrides: Partial<InvitationToken> = {}) =>
       takeToken({
         inviterSigningFingerprint: INVITER_FINGERPRINT,

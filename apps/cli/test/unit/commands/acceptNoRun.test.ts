@@ -1432,10 +1432,12 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
   const SIGN_TOO_LINE =
     "signing.partner_fingerprint: your partner signs receipts, so the " +
     "exchange is refused until you sign too: set signing.mode to " +
-    "certificate and signing.identity_file ('alcove fingerprint' makes one)";
+    "certificate and signing.identity_file to your signing identity file " +
+    "('alcove fingerprint' makes one)";
   const SIGN_TOO_STEP =
-    "set signing.mode to certificate and signing.identity_file ('alcove " +
-    "fingerprint' makes one), then run 'alcove exchange' with your input file.";
+    "set signing.mode to certificate and signing.identity_file to your " +
+    "signing identity file ('alcove fingerprint' makes one), then run " +
+    "'alcove exchange' with your input file.";
   const NOT_RUN = "this acceptance did not run the exchange: ";
 
   let isTTY: PropertyDescriptor | undefined;
@@ -1693,8 +1695,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       "your partner signs receipts and the configuration this acceptance " +
         "keeps does not, so the exchange is refused until you sign too, and " +
         "nothing was written. In that configuration, set signing.mode to " +
-        "certificate and signing.identity_file ('alcove fingerprint' makes " +
-        "one), then run this command again.",
+        "certificate and signing.identity_file to your signing identity " +
+        "file ('alcove fingerprint' makes one), then run this command again.",
     );
     expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
   });
