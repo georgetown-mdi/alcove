@@ -147,6 +147,7 @@ import {
 import {
   assertNoProvisionConflicts,
   assertReusedConfigPresent,
+  namingSecret,
   provisionConfigAndStoredKey,
   provisionOfflineCommandFiles,
   refuseLocalWriteFault,
@@ -3051,7 +3052,8 @@ async function saveAcceptedKeyInStore(
 ): Promise<void> {
   try {
     await store.save(key, { exclusive: true });
-  } catch (err) {
+  } catch (saveError) {
+    const err = namingSecret(saveError, store.location);
     if (!(err instanceof KeyStoreWriteConflictError)) throw err;
     const message = messageWithOperatorText`${operatorSuppliedText(
       store.location,

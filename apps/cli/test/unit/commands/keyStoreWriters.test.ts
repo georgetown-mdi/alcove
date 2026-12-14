@@ -73,6 +73,10 @@ async function run(
   return { exit, stderr: stdio.stderrWrites.join("") };
 }
 
+function occurrences(text: string, part: string): number {
+  return text.split(part).length - 1;
+}
+
 function writtenKeyStore(): unknown {
   return (
     YAML.parse(fs.readFileSync(configFile, "utf8")) as Record<string, unknown>
@@ -226,8 +230,9 @@ describe("alcove invite with the Vault flags", () => {
     expect(exit).toBe("exit:69");
     expect(stderr).toContain(`could not reach Vault at ${vault.address}`);
     expect(stderr).toContain(
-      `while saving the key in the Vault secret secret/${vault.path} at ${vault.address}`,
+      `while saving the key in the Vault secret secret/${vault.path}.`,
     );
+    expect(occurrences(stderr, vault.address)).toBe(1);
     expect(stderr).toContain("Check the Vault address");
     expect(fs.existsSync(configFile)).toBe(false);
   });
@@ -255,8 +260,9 @@ describe("alcove invite with the Vault flags", () => {
     expect(exit).toBe("exit:64");
     expect(stderr).toContain(`refused the sign-in for role ${vault.role}`);
     expect(stderr).toContain(
-      `while saving the key in the Vault secret secret/${vault.path} at ${vault.address}`,
+      `while saving the key in the Vault secret secret/${vault.path}.`,
     );
+    expect(occurrences(stderr, vault.address)).toBe(1);
     expect(stderr).toContain("Check that the Vault role is bound");
     expect(fs.existsSync(configFile)).toBe(false);
   });
@@ -298,5 +304,59 @@ describe("alcove accept with the Vault flags", () => {
     expect(fs.readFileSync(configFile, "utf8")).toBe(before);
     expect(fs.existsSync(keyFile)).toBe(false);
     expect(vault.requests).toEqual([]);
+  });
+
+  describe("into a kept configuration", () => {
+    const isSecretWrite = (url: string | URL, init?: RequestInit): boolean =>
+      init?.method === "POST" &&
+      new URL(String(url)).pathname.includes("/data/");
+
+    beforeEach(async () => {
+      expect((await accept(vaultFlags())).exit).toBe("");
+      vault.deleteCurrent();
+    });
+
+    test("a key save Vault cannot be reached for names the secret, and keeps exit 69", async () => {
+      vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) => {
+        if (isSecretWrite(url, init)) throw new TypeError("fetch failed");
+        return vault.fetch(url, init);
+      }) as typeof fetch);
+      const { exit, stderr, token } = await accept(vaultFlags());
+      expect(exit).toBe("exit:69");
+      expect(stderr).toContain(`could not reach Vault at ${vault.address}`);
+      expect(stderr).toContain(
+        `while saving the key in the Vault secret secret/${vault.path}.`,
+      );
+      expect(occurrences(stderr, vault.address)).toBe(1);
+      expect(stderr).toContain("Check the Vault address");
+      expect(stderr).not.toContain(token.sharedSecret);
+      expect(vault.stored()).toBeUndefined();
+    });
+
+    test("a key save Vault refuses the sign-in for names the secret, and keeps exit 64", async () => {
+      const refused = (): Response =>
+        new Response(JSON.stringify({ errors: ["permission denied"] }), {
+          status: 403,
+        });
+      let signIns = 0;
+      vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) => {
+        if (String(url).includes("/auth/")) {
+          signIns += 1;
+          if (signIns > 1) return refused();
+        }
+        if (isSecretWrite(url, init)) return refused();
+        return vault.fetch(url, init);
+      }) as typeof fetch);
+      const { exit, stderr, token } = await accept(vaultFlags());
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain(`refused the sign-in for role ${vault.role}`);
+      expect(stderr).toContain(
+        `while saving the key in the Vault secret secret/${vault.path}.`,
+      );
+      expect(occurrences(stderr, vault.address)).toBe(1);
+      expect(stderr).toContain("Check that the Vault role is bound");
+      expect(stderr).not.toContain(token.sharedSecret);
+      expect(vault.stored()).toBeUndefined();
+    });
   });
 });

@@ -18,7 +18,11 @@ import { configFileRefusal } from "../config/persist";
 import { KEY_MOVE_DOC_URL } from "../docLinks";
 import { DEFAULT_KEY_PATH, loadKeyFile, type KeyFile } from "../keyFile";
 import { KeyStoreWriteConflictError } from "../keyStore";
-import { keyStoreFailureOf, vaultStep } from "../keyStoreWords";
+import {
+  keyStoreFailureOf,
+  locationBesideFailure,
+  vaultStep,
+} from "../keyStoreWords";
 import {
   addLoggingOptions,
   configFileFlag,
@@ -66,7 +70,7 @@ function storeFailure(
   const cause = failure?.happened ?? err.message.replace(/\.$/, "");
   const happened = cause.includes(location)
     ? cause
-    : `${cause}, while moving the key into ${location}`;
+    : `${cause}, while moving the key into ${locationBesideFailure(cause, location)}`;
   const step =
     failure === undefined
       ? "Fix that, then run this command again."

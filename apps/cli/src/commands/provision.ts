@@ -19,6 +19,7 @@ import { DEFAULT_KEY_PATH, saveKeyFile, type KeyFile } from "../keyFile";
 import { KeyStoreWriteConflictError, type KeyStore } from "../keyStore";
 import {
   keyStoreFailureOf,
+  locationBesideFailure,
   markKeyStoreFailure,
   vaultStep,
 } from "../keyStoreWords";
@@ -308,7 +309,7 @@ export function provisionConfigAndKey(
  * again with the secret's `location` after what happened and the same step,
  * its class (so its exit code) and cause kept; any other error as it is.
  */
-function namingSecret(err: unknown, location: string): unknown {
+export function namingSecret(err: unknown, location: string): unknown {
   const failure = keyStoreFailureOf(err);
   if (
     failure === undefined ||
@@ -317,7 +318,7 @@ function namingSecret(err: unknown, location: string): unknown {
   )
     return err;
   const message = messageWithOperatorText`${failure.happened}, while saving the key in ${operatorSuppliedText(
-    location,
+    locationBesideFailure(failure.happened, location),
   )}. ${vaultStep(failure.cause)}.`;
   const make = err instanceof UsageError ? UsageError : Error;
   return markKeyStoreFailure(

@@ -217,8 +217,9 @@ describe("alcove config move-key", () => {
     expect(exit).toBe("exit:69");
     expect(stderr).toContain(`could not reach Vault at ${vault.address}`);
     expect(stderr).toContain(
-      `while moving the key into the Vault secret secret/${vault.path} at ${vault.address}`,
+      `while moving the key into the Vault secret secret/${vault.path}, and`,
     );
+    expect(stderr.split(vault.address).length - 1).toBe(1);
     expect(stderr).toContain("was left in place");
     expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
     expectNoSecret(stderr);
@@ -243,8 +244,9 @@ describe("alcove config move-key", () => {
     expect(exit).toBe("exit:64");
     expect(stderr).toContain(`refused the sign-in for role ${vault.role}`);
     expect(stderr).toContain(
-      `while moving the key into the Vault secret secret/${vault.path} at ${vault.address}`,
+      `while moving the key into the Vault secret secret/${vault.path}, and`,
     );
+    expect(stderr.split(vault.address).length - 1).toBe(1);
     expect(stderr).toContain("was left in place");
     expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
     expectNoSecret(stderr);

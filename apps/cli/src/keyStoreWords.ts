@@ -138,6 +138,23 @@ export function vaultStep(cause: KeyStoreFailureCause): string {
   return VAULT_STEPS[cause];
 }
 
+/**
+ * `location` as a message appends it to the failure text `happened`: a Vault
+ * secret's location ends in " at <address>", and that ending is dropped where
+ * `happened` already names the address; any other location whole.
+ */
+export function locationBesideFailure(
+  happened: string,
+  location: string,
+): string {
+  const at = location.lastIndexOf(" at ");
+  if (at < 0) return location;
+  const address = location.slice(at + " at ".length);
+  return /^https?:\/\/\S+$/.test(address) && happened.includes(address)
+    ? location.slice(0, at)
+    : location;
+}
+
 /** How messages name a store of one kind. */
 export interface KeyStoreWords {
   /** The store's noun, as in "this key file". */
