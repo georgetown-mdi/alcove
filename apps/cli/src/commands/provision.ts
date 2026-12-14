@@ -57,11 +57,12 @@ function throwIfConflicts(
   // overwrite saveConfig's. Resolve first so `./x` and `x` compare equal.
   // Always runs, even when only one target is checked: a narrowed caller still
   // writes both files.
-  if (path.resolve(configPath) === path.resolve(keyPath))
-    throw new UsageError(
-      `config file and key file must be different paths; both resolve to ` +
-        path.resolve(configPath),
-    );
+  if (path.resolve(configPath) === path.resolve(keyPath)) {
+    const message = messageWithOperatorText`config file and key file must be different paths; both resolve to ${operatorSuppliedText(
+      path.resolve(configPath),
+    )}`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  }
   const paths: string[] = [];
   if (check.includes("config")) paths.push(configPath);
   if (check.includes("key")) paths.push(keyPath);
@@ -71,11 +72,15 @@ function throwIfConflicts(
 
 function conflictError(conflicts: string[]): UsageError {
   const noun = conflicts.length === 1 ? "file" : "files";
-  return new UsageError(
-    `refusing to overwrite existing ${noun}: ${conflicts.join(", ")}; ` +
-      "move or remove it, or pass --config-file / --key-file to write " +
-      "elsewhere",
-  );
+  const named = conflicts
+    .slice(1)
+    .reduce(
+      (listed, conflict) =>
+        messageWithOperatorText`${listed}, ${operatorSuppliedText(conflict)}`,
+      messageWithOperatorText`${operatorSuppliedText(conflicts[0]!)}`,
+    );
+  const message = messageWithOperatorText`refusing to overwrite existing ${noun}: ${named}; move or remove it, or pass --config-file / --key-file to write elsewhere`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
 /**
