@@ -1,9 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  annotate,
-  annotationKey,
-  annotationOf,
   getLogger,
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -13,8 +10,19 @@ import {
 import type { ExchangeSpec } from "@alcove/core";
 
 import { DEFAULT_CONFIG_PATH, saveConfig } from "../config";
+import {
+  configLeftWithoutKeyOf,
+  markConfigLeftWithoutKey,
+} from "../failureRemedy";
 import { detectFileConflicts, FileExistsError } from "../fileUtils";
 import { DEFAULT_KEY_PATH, saveKeyFile, type KeyFile } from "../keyFile";
+import { KeyStoreWriteConflictError, type KeyStore } from "../keyStore";
+import {
+  keyStoreFailureOf,
+  locationBesideFailure,
+  markKeyStoreFailure,
+  vaultStep,
+} from "../keyStoreWords";
 import type { SavedConfigWarningOptions } from "../literalCredentials";
 import { exitCodeForError } from "../util/exit";
 
@@ -178,12 +186,6 @@ export interface ProvisionOptions {
 }
 
 /**
- * Marks a {@link provisionConfigAndKey} failure whose rollback left an
- * already-written config on disk.
- */
-const LEFT_CONFIG_ON_DISK = annotationKey<true>("left config on disk");
-
-/**
  * Whether `error`, or any link in its `cause` chain, is a
  * {@link provisionConfigAndKey} failure whose already-written config is still on
  * disk because the rollback of that write also failed. A caller reporting what
@@ -191,7 +193,7 @@ const LEFT_CONFIG_ON_DISK = annotationKey<true>("left config on disk");
  * a file is equally likely to be one this call never wrote.
  */
 export function provisionLeftConfigOnDisk(error: unknown): boolean {
-  return annotationOf(error, LEFT_CONFIG_ON_DISK) === true;
+  return configLeftWithoutKeyOf(error) !== undefined;
 }
 
 /** What {@link provisionConfigAndKey} states behind a reused config's path. */
@@ -292,7 +294,7 @@ export function provisionConfigAndKey(
         // config as unsaved would misstate what the operator has to clean up
         // before re-provisioning.
         if (typeof err === "object" && err !== null)
-          annotate(err, LEFT_CONFIG_ON_DISK, true);
+          markConfigLeftWithoutKey(err, resolved.configPath);
       }
     }
     throw err;
@@ -300,6 +302,101 @@ export function provisionConfigAndKey(
   const log = options.savedConfigWarning?.log ?? getLogger("config");
   for (const warning of heldWarnings) log.warn(warning);
   return resolved;
+}
+
+/**
+ * `err`, a Vault failure that does not name the secret being written, raised
+ * again with the secret's `location` after what happened and the same step,
+ * its class (so its exit code) and cause kept; any other error as it is.
+ */
+export function namingSecret(err: unknown, location: string): unknown {
+  const failure = keyStoreFailureOf(err);
+  if (
+    failure === undefined ||
+    !(err instanceof Error) ||
+    failure.happened.includes(location)
+  )
+    return err;
+  const message = messageWithOperatorText`${failure.happened}, while saving the key in ${operatorSuppliedText(
+    locationBesideFailure(failure.happened, location),
+  )}. ${vaultStep(failure.cause)}.`;
+  const make = err instanceof UsageError ? UsageError : Error;
+  return markKeyStoreFailure(
+    keepOperatorSuppliedText(new make(message.text), message),
+    failure.cause,
+    failure.happened,
+  );
+}
+
+/**
+ * {@link provisionConfigAndKey} for a key kept in `store`, the opened, empty
+ * store the configuration's `key_store` names: no key file is written. A
+ * fresh configuration is written first and removed again where the key's
+ * exclusive write fails; a reused one runs `config.reuse` before that write.
+ * A local fault writing the configuration is reported as
+ * {@link refuseLocalWriteFault} reports it for `command`.
+ *
+ * @returns the configuration's path.
+ */
+export async function provisionConfigAndStoredKey(
+  command: OfflineProvisioningCommand,
+  config: ProvisionedConfig,
+  keyData: KeyFile,
+  store: KeyStore,
+  configPath: string,
+): Promise<string> {
+  const heldWarnings: string[] = [];
+  refuseLocalWriteFault(
+    command,
+    {
+      what: "the configuration",
+      ...(!("reuse" in config) && { pathFlags: "--config-file" }),
+    },
+    () => {
+      if ("reuse" in config) {
+        assertReusedConfigPresent(configPath);
+        config.reuse(configPath);
+        return;
+      }
+      if (detectFileConflicts([configPath]).length > 0)
+        throw conflictError([configPath]);
+      createIfAbsent(configPath, () =>
+        saveConfig(configPath, config.write, {
+          exclusive: true,
+          log: { warn: (message) => heldWarnings.push(message) },
+        }),
+      );
+    },
+  );
+  try {
+    await store.save(keyData, { exclusive: true });
+  } catch (saveError) {
+    const err = namingSecret(saveError, store.location);
+    let configLeft = false;
+    if (!("reuse" in config))
+      try {
+        fs.rmSync(configPath, { force: true });
+      } catch {
+        configLeft = true;
+        if (typeof err === "object" && err !== null)
+          markConfigLeftWithoutKey(err, configPath);
+      }
+    if (!(err instanceof KeyStoreWriteConflictError)) throw err;
+    // A reused configuration was run through `config.reuse` first, which may
+    // have edited it.
+    const keyUnsaved = configLeft || "reuse" in config;
+    const message = messageWithOperatorText`${operatorSuppliedText(
+      store.location,
+    )} already holds a key, stored after this command read it, so ${keyUnsaved ? "the key was not saved" : "nothing was written"}. Make sure no other command is writing that secret, then run this command again.`;
+    const refusal = keepOperatorSuppliedText(
+      new UsageError(message.text),
+      message,
+    );
+    throw configLeft ? markConfigLeftWithoutKey(refusal, configPath) : refusal;
+  }
+  const log = getLogger("config");
+  for (const warning of heldWarnings) log.warn(warning);
+  return configPath;
 }
 
 /**

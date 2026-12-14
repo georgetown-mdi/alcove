@@ -1334,6 +1334,8 @@ async function authenticateRun(params: {
   /** {@link nextRunCanHeal} for the run. */
   nextRunHeals: boolean;
   channel: ProtocolConnectionConfig["channel"];
+  /** The online invite or accept's configuration, for the steps it names. */
+  onlineSetup: OnlineSetup | undefined;
 }): Promise<void> {
   const {
     build,
@@ -1345,6 +1347,7 @@ async function authenticateRun(params: {
     eventStream,
     nextRunHeals,
     channel,
+    onlineSetup,
   } = params;
   log.info("authenticating");
   // Discard auth's key store, whose key file path may be whitespace-padded;
@@ -1522,6 +1525,7 @@ async function authenticateRun(params: {
             : "responder-store",
         keyStore,
         err,
+        onlineSetup,
       );
       throw responderCannotHeal
         ? markNoHealSaveFailure(
@@ -2315,7 +2319,7 @@ export async function runProtocol(
     const step = keyFileStateStep(
       {
         standing: rotationStanding(run),
-        onlineSetup: onlineSetup !== undefined,
+        onlineSetup,
         keyStoreKind: auth?.keyStore.kind ?? "file",
         keyFileSavedConfigNotWritten: keyFileSavedConfigNotWritten(
           run,
@@ -2445,6 +2449,7 @@ export async function runProtocol(
         eventStream,
         nextRunHeals,
         channel: connection.channel,
+        onlineSetup,
       });
     }
 
@@ -2634,7 +2639,7 @@ export async function runProtocol(
         auth.saveKeyFileExclusively !== true &&
         auth.keyFileWrittenThisRun !== true,
     });
-    if (auth !== null) markKeyStoreKind(err, auth.keyStore.kind);
+    if (auth !== null) markKeyStoreKind(err, auth.keyStore.kind, onlineSetup);
     // Only the online invite and accept pass an online setup.
     markTermsRefusalRun(
       err,
@@ -2786,7 +2791,7 @@ export async function runProtocol(
       const rotationLine = keyFileStateStep(
         {
           standing,
-          onlineSetup: onlineSetup !== undefined,
+          onlineSetup,
           keyStoreKind: auth?.keyStore.kind ?? "file",
         },
         {

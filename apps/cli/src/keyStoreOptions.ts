@@ -1,0 +1,233 @@
+import { isDeepStrictEqual } from "node:util";
+
+import type { Argv, Arguments } from "yargs";
+
+import {
+  DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
+  DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
+  DEFAULT_VAULT_KV_MOUNT,
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+  safeParseKeyStoreConfig,
+  snakeizeKey,
+  UsageError,
+  type KeyStoreConfig,
+} from "@alcove/core";
+
+import type { KeyStore } from "./keyStore";
+import { singleValue } from "./util/flags";
+import { vaultKeyStore } from "./vaultKeyStore";
+
+/** A flag naming one field of the `key_store` block. */
+export interface KeyStoreFlag {
+  flag: string;
+  /** The field's path inside the block, as `alcove.yaml` spells it. */
+  keyPath: readonly string[];
+  describe: string;
+}
+
+/**
+ * The flags naming the fields of the `key_store` block
+ * (docs/EXCHANGE_REFERENCE.md, key_store). The block they build is validated
+ * by core's one schema, `KeyStoreConfigSchema`.
+ */
+export const KEY_STORE_FLAGS: readonly KeyStoreFlag[] = [
+  {
+    flag: "vault-address",
+    keyPath: ["address"],
+    describe:
+      "the Vault or OpenBao server, such as https://vault.example.org:8200 " +
+      "(key_store.address)",
+  },
+  {
+    flag: "vault-mount",
+    keyPath: ["mount"],
+    describe:
+      "where its KV version 2 engine is mounted; secret when absent " +
+      "(key_store.mount)",
+  },
+  {
+    flag: "vault-path",
+    keyPath: ["path"],
+    describe:
+      "the secret's path under that mount, such as alcove/agency-b " +
+      "(key_store.path)",
+  },
+  {
+    flag: "vault-role",
+    keyPath: ["auth", "role"],
+    describe:
+      "the Vault role bound to the pod's service account (key_store.auth.role)",
+  },
+  {
+    flag: "vault-auth-mount",
+    keyPath: ["auth", "mount"],
+    describe:
+      "where the Kubernetes auth method is mounted; kubernetes when absent " +
+      "(key_store.auth.mount)",
+  },
+  {
+    flag: "vault-service-account-token",
+    keyPath: ["auth", "service_account_token"],
+    describe:
+      "the service account token's file as @path; the pod's own token when " +
+      "absent (key_store.auth.service_account_token)",
+  },
+];
+
+/**
+ * The fields a block built from {@link KEY_STORE_FLAGS} states with no flag:
+ * the one backend and the one sign-in method the block takes.
+ */
+export const KEY_STORE_IMPLIED_FIELDS: ReadonlyArray<{
+  keyPath: readonly string[];
+  value: string;
+}> = [
+  { keyPath: ["backend"], value: "vault" },
+  { keyPath: ["auth", "method"], value: "kubernetes" },
+];
+
+/** Add {@link KEY_STORE_FLAGS} to `cmd`, each description after `lead`. */
+export function addKeyStoreOptions(cmd: Argv, lead: string): Argv {
+  return KEY_STORE_FLAGS.reduce(
+    (built, { flag, describe }) =>
+      built.option(flag, { type: "string", describe: `${lead}: ${describe}` }),
+    cmd,
+  );
+}
+
+/** The {@link KEY_STORE_FLAGS} given on the command line, each read once. */
+export function givenKeyStoreFlags(
+  argv: Arguments,
+): Array<{ flag: KeyStoreFlag; value: string }> {
+  return KEY_STORE_FLAGS.flatMap((flag) => {
+    const value = singleValue(argv, flag.flag);
+    return value === undefined ? [] : [{ flag, value: String(value) }];
+  });
+}
+
+function setAt(
+  block: Record<string, unknown>,
+  keyPath: readonly string[],
+  value: string,
+): void {
+  let node = block;
+  for (const segment of keyPath.slice(0, -1)) {
+    node[segment] ??= {};
+    node = node[segment] as Record<string, unknown>;
+  }
+  node[keyPath[keyPath.length - 1]] = value;
+}
+
+/**
+ * The `key_store` block {@link KEY_STORE_FLAGS} name, validated by core's
+ * schema, or `undefined` where none of them is given.
+ *
+ * @throws {UsageError} naming the flag of each field the schema refuses.
+ */
+export function keyStoreFromFlags(argv: Arguments): KeyStoreConfig | undefined {
+  const given = givenKeyStoreFlags(argv);
+  if (given.length === 0) return undefined;
+  const raw: Record<string, unknown> = {};
+  for (const { keyPath, value } of KEY_STORE_IMPLIED_FIELDS)
+    setAt(raw, keyPath, value);
+  for (const { flag, value } of given) setAt(raw, flag.keyPath, value);
+  const parsed = safeParseKeyStoreConfig(raw);
+  if (parsed.success) return parsed.data;
+  const problems = parsed.error.issues.map((issue) => {
+    const path = issue.path.map((segment) => snakeizeKey(String(segment)));
+    const flag = KEY_STORE_FLAGS.find(
+      ({ keyPath }) => keyPath.join(".") === path.join("."),
+    );
+    if (flag === undefined) return issue.message;
+    return given.some((entry) => entry.flag === flag)
+      ? `--${flag.flag}: ${issue.message}`
+      : `--${flag.flag} is required`;
+  });
+  throw new UsageError(
+    `the Vault flags do not name a key store: ${problems.join("; ")}. ` +
+      "Give or correct each flag named, then run the command again.",
+  );
+}
+
+/** `spec` with the `key_store` block a new configuration is written with. */
+export function withKeyStoreConfig<T extends { keyStore?: KeyStoreConfig }>(
+  spec: T,
+  keyStoreConfig: KeyStoreConfig | undefined,
+): T {
+  return keyStoreConfig === undefined
+    ? spec
+    : { ...spec, keyStore: keyStoreConfig };
+}
+
+/** `config` with the defaults its absent mount and token fields stand for. */
+function withKeyStoreDefaults(config: KeyStoreConfig): KeyStoreConfig {
+  return {
+    ...config,
+    mount: config.mount ?? DEFAULT_VAULT_KV_MOUNT,
+    auth: {
+      ...config.auth,
+      mount: config.auth.mount ?? DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
+      serviceAccountToken:
+        config.auth.serviceAccountToken ??
+        DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
+    },
+  };
+}
+
+/**
+ * Refuse a key store the Vault flags name beside a configuration the command
+ * keeps rather than writes, where that configuration's own `key_store`
+ * differs: the command stores the key where the kept configuration says.
+ *
+ * @throws {UsageError} for one that differs.
+ */
+export function refuseKeyStoreFlagsBesideKeptConfig(
+  flagged: KeyStoreConfig | undefined,
+  kept: KeyStoreConfig | undefined,
+  configPath: string,
+): void {
+  if (
+    flagged === undefined ||
+    (kept !== undefined &&
+      isDeepStrictEqual(
+        withKeyStoreDefaults(flagged),
+        withKeyStoreDefaults(kept),
+      ))
+  )
+    return;
+  const message = messageWithOperatorText`the configuration at ${operatorSuppliedText(
+    configPath,
+  )} already exists and ${kept === undefined ? "names no key store" : "names another key store"}, so the Vault flags were refused and nothing was written. Set its key store with 'alcove config set' and the same flags, or name a new configuration with --config-file.`;
+  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+const HELD_KEY_STEPS = {
+  flags:
+    "Name a secret that holds none with --vault-path, then run the command " +
+    "again.",
+  kept:
+    "To start this exchange over with a new invitation, delete the " +
+    "secret's current version in Vault, then run the command again.",
+} as const;
+
+/**
+ * The Vault secret `config` names, signed in to and read, for a command
+ * writing an exchange's first key there: a store the Vault flags name, or
+ * the one a kept configuration names.
+ *
+ * @throws {UsageError} where the secret already holds a key, writing nothing.
+ */
+export async function openEmptyKeyStore(
+  config: KeyStoreConfig,
+  namedBy: keyof typeof HELD_KEY_STEPS = "flags",
+): Promise<KeyStore> {
+  const store = vaultKeyStore(config);
+  await store.open();
+  if (store.startingContents() === undefined) return store;
+  const message = messageWithOperatorText`${operatorSuppliedText(
+    store.location,
+  )} already holds a key, so nothing was written. ${HELD_KEY_STEPS[namedBy]}`;
+  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+}

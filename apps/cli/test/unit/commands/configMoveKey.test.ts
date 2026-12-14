@@ -1,0 +1,286 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import YAML from "yaml";
+import { generateSharedSecret, serializeKeyFile } from "@alcove/core";
+
+import { buildCli } from "../../../src/cliParser";
+import { saveKeyFile, type KeyFile } from "../../../src/keyFile";
+import { captureProcessExit } from "../../exitCapture";
+import { fakeVault, type FakeVault } from "../../fakeVault";
+import { captureStdio } from "../../loggingTestSupport";
+
+const LINKAGE_TERMS = {
+  version: "1.0.0",
+  identity: "Test Party",
+  date: "2025-01-01",
+  algorithm: "psi",
+  linkage_strategy: "cascade",
+  output: { expects_output: true, share_with_partner: false },
+  deduplicate: false,
+  linkage_fields: [{ name: "ssn", type: "ssn" }],
+  linkage_keys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+};
+
+let dir: string;
+let configFile: string;
+let keyFile: string;
+let vault: FakeVault;
+let key: KeyFile;
+
+function writeConfig(withKeyStore: boolean): void {
+  const tokenFile = path.join(dir, "sa-token");
+  fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: { channel: "filedrop", path: "/mnt/share/drop" },
+      linkage_terms: LINKAGE_TERMS,
+      ...(withKeyStore && {
+        key_store: {
+          backend: "vault",
+          address: vault.address,
+          path: vault.path,
+          auth: {
+            method: "kubernetes",
+            role: vault.role,
+            service_account_token: `@${tokenFile}`,
+          },
+        },
+      }),
+    }),
+  );
+}
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-move-key-"));
+  configFile = path.join(dir, "alcove.yaml");
+  keyFile = path.join(dir, ".alcove.key");
+  vault = fakeVault();
+  key = { sharedSecret: generateSharedSecret(), expires: FAR_FUTURE };
+  saveKeyFile(keyFile, key);
+  writeConfig(true);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const FAR_FUTURE = "2099-01-01T00:00:00.000Z";
+const SECRET_URL_PATH = "/v1/secret/data/alcove/agency-b";
+
+/**
+ * The fake server's fetch, with `around` run on each write to the secret:
+ * before it reaches the server, answering in its place where it returns a
+ * response, and `after` once the server has answered.
+ */
+function stubFetch(
+  around: {
+    before?: () => Response | undefined;
+    after?: () => void;
+  } = {},
+): void {
+  vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) => {
+    const writesSecret =
+      init?.method === "POST" &&
+      new URL(String(url)).pathname === SECRET_URL_PATH;
+    if (!writesSecret) return vault.fetch(url, init);
+    const answered = around.before?.();
+    if (answered !== undefined) return answered;
+    const response = await vault.fetch(url, init);
+    around.after?.();
+    return response;
+  }) as typeof fetch);
+}
+
+async function moveKey(): Promise<{ exit: string; stderr: string }> {
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  let exit = "";
+  try {
+    await buildCli([
+      "config",
+      "move-key",
+      "--config-file",
+      configFile,
+      "--key-file",
+      keyFile,
+    ]).parseAsync();
+  } catch (err) {
+    exit = err instanceof Error ? err.message : String(err);
+  } finally {
+    stdio.restore();
+    exitSpy.mockRestore();
+  }
+  return { exit, stderr: stdio.stderrWrites.join("") };
+}
+
+function otherKey(): string {
+  return serializeKeyFile({ sharedSecret: generateSharedSecret() });
+}
+
+/** The stderr of a failed move holds no part of the key. */
+function expectNoSecret(stderr: string): void {
+  expect(stderr).not.toContain(key.sharedSecret);
+  expect(stderr).not.toContain("eyJfake-service-account-token");
+  expect(stderr).not.toContain("fake-vault-client-token");
+}
+
+describe("alcove config move-key", () => {
+  test("writes the key file's contents to the secret, reads them back, and removes the key file", async () => {
+    stubFetch();
+    const { exit, stderr } = await moveKey();
+    expect(exit).toBe("");
+    expect(vault.stored()).toBe(serializeKeyFile(key));
+    expect(fs.existsSync(keyFile)).toBe(false);
+    expect(stderr).toContain("Moved the key file");
+    expect(
+      vault.requests
+        .filter((request) => request.path === SECRET_URL_PATH)
+        .map(({ method, body }) => [
+          method,
+          (body as { options?: unknown } | undefined)?.options,
+        ]),
+    ).toEqual([
+      ["GET", undefined],
+      ["POST", { cas: 0 }],
+      ["GET", undefined],
+    ]);
+    expectNoSecret(stderr);
+  });
+
+  test("a secret already holding the same contents is not written again, and the key file is removed", async () => {
+    vault.seed(serializeKeyFile(key));
+    stubFetch();
+    expect((await moveKey()).exit).toBe("");
+    expect(
+      vault.requests.some(
+        (request) =>
+          request.method === "POST" && request.path === SECRET_URL_PATH,
+      ),
+    ).toBe(false);
+    expect(fs.existsSync(keyFile)).toBe(false);
+  });
+
+  test("a write conflict leaves the key file in place", async () => {
+    stubFetch({ before: () => void vault.seed(otherKey()) });
+    const { exit, stderr } = await moveKey();
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("after this command read it");
+    expect(stderr).toContain("was left in place");
+    expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
+    expectNoSecret(stderr);
+  });
+
+  test("a read-back mismatch leaves the key file in place", async () => {
+    stubFetch({ after: () => void vault.seed(otherKey()) });
+    const { exit, stderr } = await moveKey();
+    expect(exit).not.toBe("");
+    expect(stderr).toContain("did not hold the key file's contents");
+    expect(stderr).toContain("was left in place");
+    expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
+    expectNoSecret(stderr);
+  });
+
+  test("a failed write leaves the key file in place and names the step", async () => {
+    stubFetch({
+      before: () =>
+        new Response(JSON.stringify({ errors: ["internal error"] }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        }),
+    });
+    const { exit, stderr } = await moveKey();
+    expect(exit).not.toBe("");
+    expect(stderr).toContain("could not write the Vault secret");
+    expect(stderr).toContain("was left in place");
+    expect(stderr).toContain("then run this command again");
+    expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
+    expect(vault.stored()).toBeUndefined();
+    expectNoSecret(stderr);
+  });
+
+  test("a write Vault cannot be reached for names the secret and keeps the key file and exit 69", async () => {
+    vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) => {
+      if (
+        init?.method === "POST" &&
+        new URL(String(url)).pathname === SECRET_URL_PATH
+      )
+        throw new TypeError("fetch failed");
+      return vault.fetch(url, init);
+    }) as typeof fetch);
+    const { exit, stderr } = await moveKey();
+    expect(exit).toBe("exit:69");
+    expect(stderr).toContain(`could not reach Vault at ${vault.address}`);
+    expect(stderr).toContain(
+      `while moving the key into the Vault secret secret/${vault.path}, and`,
+    );
+    expect(stderr.split(vault.address).length - 1).toBe(1);
+    expect(stderr).toContain("was left in place");
+    expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
+    expectNoSecret(stderr);
+  });
+
+  test("a write Vault refuses the sign-in for names the secret and keeps the key file and exit 64", async () => {
+    let signIns = 0;
+    const refused = (): Response =>
+      new Response(JSON.stringify({ errors: ["permission denied"] }), {
+        status: 403,
+      });
+    vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path.includes("/auth/")) {
+        signIns += 1;
+        if (signIns > 1) return refused();
+      }
+      if (init?.method === "POST" && path === SECRET_URL_PATH) return refused();
+      return vault.fetch(url, init);
+    }) as typeof fetch);
+    const { exit, stderr } = await moveKey();
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(`refused the sign-in for role ${vault.role}`);
+    expect(stderr).toContain(
+      `while moving the key into the Vault secret secret/${vault.path}, and`,
+    );
+    expect(stderr.split(vault.address).length - 1).toBe(1);
+    expect(stderr).toContain("was left in place");
+    expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
+    expectNoSecret(stderr);
+  });
+
+  test("a secret holding another key is not written, and the key file is left in place", async () => {
+    const held = otherKey();
+    vault.seed(held);
+    stubFetch();
+    const { exit, stderr } = await moveKey();
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("already holds another key");
+    expect(vault.stored()).toBe(held);
+    expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
+    expectNoSecret(stderr);
+  });
+
+  test("a configuration naming no key store is refused, pointing to config set", async () => {
+    writeConfig(false);
+    stubFetch();
+    const { exit, stderr } = await moveKey();
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("names no key store");
+    expect(stderr).toContain("alcove config set --vault-address");
+    expect(vault.requests).toEqual([]);
+    expect(fs.existsSync(keyFile)).toBe(true);
+  });
+
+  test("a missing key file is refused before Vault is reached", async () => {
+    fs.rmSync(keyFile);
+    stubFetch();
+    const { exit, stderr } = await moveKey();
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("no key file is at");
+    expect(vault.requests).toEqual([]);
+  });
+});

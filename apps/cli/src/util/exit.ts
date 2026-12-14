@@ -31,6 +31,8 @@ import {
 import type { FailureClass, OlderVersionSide } from "@alcove/core";
 
 import {
+  configLeftWithoutKeyOf,
+  configLeftWithoutKeyStep,
   failureRemedy,
   keyFileSavedConfigNotWrittenOf,
   keyFileSavedConfigNotWrittenRemedy,
@@ -138,9 +140,20 @@ export function fixedNextStep(err: unknown): string | undefined {
  * ({@link failureRemedy}). On an online setup that saved its key file and
  * stopped before its configuration ({@link keyFileSavedConfigNotWrittenOf}),
  * the step for that state follows a fixed step, or takes the catalog remedy's
- * place, since that remedy's "run again" is refused on the key file.
+ * place, since that remedy's "run again" is refused on the key file. A
+ * configuration a failed key write left on disk
+ * ({@link configLeftWithoutKeyOf}) adds its step last.
  */
 export function nextStepBeneathFailure(err: unknown): string | undefined {
+  const leftConfig = configLeftWithoutKeyOf(err);
+  const steps = [
+    nextStepForRun(err),
+    leftConfig === undefined ? undefined : configLeftWithoutKeyStep(leftConfig),
+  ].filter((step) => step !== undefined);
+  return steps.length === 0 ? undefined : steps.join("\n");
+}
+
+function nextStepForRun(err: unknown): string | undefined {
   const fixed = fixedNextStep(err);
   const setup = keyFileSavedConfigNotWrittenOf(err);
   if (setup === undefined) return fixed ?? failureRemedy(err);

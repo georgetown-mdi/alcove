@@ -15,6 +15,7 @@ import {
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
 import { handler as applyHandler } from "../../../src/commands/apply";
+import { handler as configMoveKeyHandler } from "../../../src/commands/configMoveKey";
 import { handler as configSetHandler } from "../../../src/commands/configSet";
 import {
   keyStoreHandler,
@@ -118,6 +119,7 @@ interface CommandEntryPoint {
 const COMMAND_ENTRY_POINTS: CommandEntryPoint[] = [
   { entryPoint: "accept.ts#handler", run: acceptHandler },
   { entryPoint: "apply.ts#handler", run: applyHandler },
+  { entryPoint: "configMoveKey.ts#handler", run: configMoveKeyHandler },
   { entryPoint: "configSet.ts#handler", run: configSetHandler },
   { entryPoint: "doctor.ts#keyStoreHandler", run: keyStoreHandler },
   { entryPoint: "doctor.ts#mountHandler", run: mountHandler },

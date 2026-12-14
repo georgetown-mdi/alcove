@@ -1058,7 +1058,7 @@ Where a cluster runs Vault or OpenBao, the shared secret can live in one of its 
 
 On the Vault side, with the Kubernetes auth method enabled and configured for your cluster as Vault's own documentation describes:
 
-1. **A policy for the one secret.** Rotation needs `read` and `update`. Add `create` only while a provisioning Job or an `alcove accept` writes the secret's first version, then remove it:
+1. **A policy for the one secret.** Rotation needs `read` and `update`. Add `create` only while a provisioning Job, an `alcove invite` or `alcove accept`, or `alcove config move-key` writes the secret's first version, then remove it:
 
    ```hcl
    path "secret/data/alcove/agency-b" {
@@ -1081,11 +1081,28 @@ On the Vault side, with the Kubernetes auth method enabled and configured for yo
 
    A run can outlast `token_ttl`, since it waits for the partner before it writes the rotated secret. When Vault refuses the run's token because it has expired, the run signs in once more, reading the service account token file again, since the kubelet replaces that token before it expires, and repeats the request, so `token_ttl` can stay short. Each request signs in again at most once. A request refused again after the new sign-in fails with the step to check the Vault policy, since Vault refused a token it had just issued.
 
-3. **The first version of the secret**, written one of two ways. Run the [provisioning Job](#provisioning-the-key-file-once) with the `key_store` configuration: `alcove exchange --invitation` writes the invitation's key into the secret, which needs `create`; over a secret that already holds that invitation's key it runs from the key there rather than writing it again, and over a secret holding another key it refuses to run. An `alcove accept` that keeps that configuration writes it too, with the same `create`: an online one that runs the exchange stores the key its exchange rotates from the invitation's, and any other, such as one offline or under `--no-run`, stores the invitation's own secret (an offline one over a `webrtc` configuration, given an input file, then runs the exchange). Neither writes a key file. Or move a key file you already have into it, then delete the file and stop running the exchange from where it was ([The key file on the scheduling machine](CLI.md#the-key-file-on-the-scheduling-machine)):
+3. **The first version of the secret**, written one of three ways, each needing `create`:
 
-   ```sh
-   vault kv put -mount=secret alcove/agency-b key_file=@.alcove.key
-   ```
+   - **From an invitation.** Run the [provisioning Job](#provisioning-the-key-file-once) with the `key_store` configuration: `alcove exchange --invitation` writes the invitation's key into the secret; over a secret that already holds that invitation's key it runs from the key there rather than writing it again, and over a secret holding another key it refuses to run. An `alcove accept` that keeps that configuration writes it too: an online one that runs the exchange stores the key its exchange rotates from the invitation's, and any other, such as one offline or under `--no-run`, stores the invitation's own secret (an offline one over a `webrtc` configuration, given an input file, then runs the exchange). Neither writes a key file.
+   - **With a new exchange.** `alcove invite` or `alcove accept` given the Vault flags writes a new configuration holding the `key_store` block and the key into the secret, with no key file ([Key store](EXCHANGE_REFERENCE.md#key-store)):
+
+     ```sh
+     alcove accept --vault-address https://vault.example.org:8200 \
+       --vault-path alcove/agency-b --vault-role alcove-agency-b \
+       "@invitation.txt" input.csv
+     ```
+
+   - **From a key file you already have.** Name the secret in the configuration with `alcove config set`, then move the key file into it with `alcove config move-key`, which removes the file only once the secret holds the same contents ([Moving a key file into Vault](CLI.md#moving-a-key-file-into-vault)). Stop running the exchange from where the key file was ([The key file on the scheduling machine](CLI.md#the-key-file-on-the-scheduling-machine)):
+
+     ```sh
+     alcove config set --config-file /config/alcove.yaml \
+       --vault-address https://vault.example.org:8200 \
+       --vault-path alcove/agency-b --vault-role alcove-agency-b
+     alcove config move-key --config-file /config/alcove.yaml \
+       --key-file /key/.alcove.key
+     ```
+
+   Each of these signs in as a run does, so run it in a pod of the bound service account, such as a one-off Job with the CronJob's pod template, with the configuration and, for the move, the key file mounted writable.
 
 4. **Check it before the first scheduled run** with [`alcove doctor key-store`](CLI.md#checking-the-vault-key-store): run a one-off Job with the CronJob's pod template, changed as the list below describes, and its `args` replaced by `["doctor", "key-store", "--config-file", "/config/alcove.yaml"]`, so it signs in as the run's service account. It reports the sign-in, the read, and whether the policy grants the write a run makes, each with what to do, and writes nothing to the secret. Asking Vault about the write needs `update` on `sys/capabilities-self`.
 

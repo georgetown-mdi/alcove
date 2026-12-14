@@ -1199,3 +1199,149 @@ test("a bare `alcove config` names its subcommand and exits 64", async () => {
   expect(exit).toBe("exit:64");
   expect(consoleErrors.join("\n")).toContain("`config set`");
 });
+
+describe("the key_store block", () => {
+  const VAULT_FLAGS = [
+    "--vault-address",
+    "https://vault.example.org:8200",
+    "--vault-path",
+    "alcove/agency-a",
+    "--vault-role",
+    "alcove-agency-a",
+  ];
+
+  function writtenKeyStore(): unknown {
+    return parseExchangeSpec(YAML.parse(fs.readFileSync(configFile, "utf8")))
+      .keyStore;
+  }
+
+  test("the Vault flags write the block with its backend and sign-in method, and point to the move", async () => {
+    seed(FILEDROP);
+    const { exit, stderr } = await runSet(VAULT_FLAGS);
+    expect(exit).toBe("");
+    expect(writtenKeyStore()).toEqual({
+      backend: "vault",
+      address: "https://vault.example.org:8200",
+      path: "alcove/agency-a",
+      auth: { method: "kubernetes", role: "alcove-agency-a" },
+    });
+    expect(stderr).toContain("key_store.backend");
+    expect(stderr).toContain(
+      "the Vault secret secret/alcove/agency-a at https://vault.example.org:8200",
+    );
+    expect(stderr).toContain("alcove config move-key");
+    expect(fs.readFileSync(configFile, "utf8")).toContain(
+      "# Agency A's exchange with Agency B",
+    );
+  });
+
+  test("one flag changes one field of a block the file states", async () => {
+    seed(FILEDROP);
+    expect((await runSet(VAULT_FLAGS)).exit).toBe("");
+    const { exit, stderr } = await runSet(["--vault-mount", "kv"]);
+    expect(exit).toBe("");
+    expect(writtenKeyStore()).toMatchObject({ mount: "kv" });
+    expect(stderr).not.toContain("alcove config move-key");
+  });
+
+  test("a flag pointing the block at another secret warns that the key is still in the old one", async () => {
+    seed(FILEDROP);
+    expect((await runSet(VAULT_FLAGS)).exit).toBe("");
+    const { exit, stderr } = await runSet(["--vault-path", "alcove/agency-c"]);
+    expect(exit).toBe("");
+    expect(writtenKeyStore()).toMatchObject({ path: "alcove/agency-c" });
+    expect(stderr).toContain(
+      "the configuration names the Vault secret secret/alcove/agency-c at " +
+        "https://vault.example.org:8200, so its runs read the key from " +
+        "there, and the shared secret is still in the Vault secret " +
+        "secret/alcove/agency-a at https://vault.example.org:8200. To run " +
+        "from that secret again, set the key store back with the Vault " +
+        "flags; to start over, run 'alcove accept INVITATION' with a new " +
+        "invitation from your partner, which writes the key to the Vault " +
+        "secret secret/alcove/agency-c at https://vault.example.org:8200.",
+    );
+  });
+
+  test.each<[string, string[]]>([
+    ["the same values", VAULT_FLAGS],
+    ["the default mount spelled out", ["--vault-mount", "secret"]],
+    ["another role", ["--vault-role", "alcove-other"]],
+  ])(
+    "%s leave the secret where it was, with no notice",
+    async (_name, args) => {
+      seed(FILEDROP);
+      expect((await runSet(VAULT_FLAGS)).exit).toBe("");
+      const { exit, stderr } = await runSet(args);
+      expect(exit).toBe("");
+      expect(stderr).not.toContain("still in");
+    },
+  );
+
+  test("flags naming no whole block are refused by flag, with nothing written", async () => {
+    seed(FILEDROP);
+    const { exit, stderr } = await runSet([
+      "--vault-address",
+      "https://vault.example.org:8200/v1",
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("--vault-address: address has a path");
+    expect(stderr).toContain("--vault-path is required");
+    expect(stderr).toContain("--vault-role is required");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+
+  test("a field the schema refuses in a stated block leaves the file unchanged", async () => {
+    seed(FILEDROP);
+    expect((await runSet(VAULT_FLAGS)).exit).toBe("");
+    const before = fs.readFileSync(configFile, "utf8");
+    const { exit, stderr } = await runSet(["--vault-path", "../other"]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("path must be segments");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+  });
+
+  test("--unset key_store removes the block and warns that the secret is still in the store", async () => {
+    seed(FILEDROP);
+    expect((await runSet(VAULT_FLAGS)).exit).toBe("");
+    const { exit, stderr } = await runSet(["--unset", "key_store"]);
+    expect(exit).toBe("");
+    expect(writtenKeyStore()).toBeUndefined();
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+    expect(stderr).toContain("key_store: removed");
+    expect(stderr).toContain("names no key store");
+    expect(stderr).toContain(
+      "still in the Vault secret secret/alcove/agency-a at https://vault.example.org:8200",
+    );
+    expect(stderr).toContain("set the key store again with the Vault flags");
+    expect(stderr).toContain("alcove accept INVITATION");
+  });
+
+  test.each<[string, string[], string]>([
+    [
+      "a field as KEY=VALUE",
+      ["key_store.backend=vault"],
+      "key_store.backend is part of the key_store block",
+    ],
+    [
+      "the block as KEY=VALUE",
+      ["key_store=x"],
+      "key_store is part of the key_store block",
+    ],
+    [
+      "a flagged field by its key",
+      ["key_store.address=https://vault.example.org"],
+      "set with --vault-address",
+    ],
+    [
+      "--unset key_store beside a Vault flag",
+      ["--unset", "key_store", "--vault-path", "alcove/agency-a"],
+      "cannot be given together",
+    ],
+  ])("%s is refused, with nothing written", async (_name, args, text) => {
+    seed(FILEDROP);
+    const { exit, stderr } = await runSet(args);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(text);
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+});

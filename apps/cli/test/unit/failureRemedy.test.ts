@@ -18,7 +18,10 @@ import {
 import { createMessagePipe } from "@alcove/core/testing";
 
 import { buildErrorEvent } from "../../src/eventStream";
-import { VAULT_RE_INVITE_EMPTY_CLAUSE } from "../../src/keyStoreWords";
+import {
+  newSetupRemedy,
+  VAULT_RE_INVITE_EMPTY_CLAUSE,
+} from "../../src/keyStoreWords";
 import {
   CLI_FAILURE_REMEDIES,
   configAppearedLateStepShown,
@@ -691,7 +694,9 @@ test("the step for a rotated key saved in Vault names the secret, not a key file
   expect(step).not.toContain("key file");
 });
 
-test("the step for a Vault secret the run is told to delete names exchange --invitation, which writes the key to the emptied secret", () => {
+// The run wrote no configuration, so `alcove exchange` has none to run from:
+// the step is the setup command again, which writes one.
+test("the step for a Vault secret the run is told to delete, with no configuration on disk, names the setup commands with the Vault flags", () => {
   const step = keyFileSavedConfigNotWrittenRemedy(
     {
       keyPath: VAULT_SECRET,
@@ -703,18 +708,27 @@ test("the step for a Vault secret the run is told to delete names exchange --inv
     { kind: "failed", errorStatesItsStep: false },
   );
   expect(step).toContain(
-    `Delete ${VAULT_SECRET} before you start again. Run 'alcove exchange ` +
-      "--invitation INVITATION' with a new invitation from your partner, " +
-      "which writes the key to the secret.",
+    `Delete ${VAULT_SECRET} before you start again. ${newSetupRemedy("vault")}`,
   );
+  expect(step).toContain("'alcove accept' and the same Vault flags");
+  expect(step).not.toContain("alcove exchange");
 });
 
-test("the step for an online setup that stopped before saving in Vault re-invites through the secret", () => {
+test("the step for an online setup that stopped before saving in Vault re-invites through the secret from a kept configuration", () => {
   const step = keyFileNotSavedRemedy({ kind: "interrupted" }, "vault");
   expect(step).toContain("before this side saved its key in the Vault secret");
   expect(step).toContain(VAULT_RE_INVITE_EMPTY_CLAUSE.slice(1));
   expect(step).not.toContain("key file");
   expect(keyFileNotSavedRemedy({ kind: "interrupted" })).toContain(
     "before this side saved its key file",
+  );
+});
+
+test("the step for an online setup that stopped before saving in Vault, with no configuration on disk, names the setup commands", () => {
+  const step = keyFileNotSavedRemedy({ kind: "interrupted" }, "vault", false);
+  expect(step).toContain(newSetupRemedy("vault"));
+  expect(step).not.toContain("alcove exchange");
+  expect(keyFileNotSavedRemedy({ kind: "interrupted" }, "file", false)).toBe(
+    keyFileNotSavedRemedy({ kind: "interrupted" }, "file", true),
   );
 });

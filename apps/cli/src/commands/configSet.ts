@@ -9,7 +9,11 @@ import {
   snakeizeKey,
   UsageError,
 } from "@alcove/core";
-import type { ConnectionConfig, FileSyncOptions } from "@alcove/core";
+import type {
+  ConnectionConfig,
+  FileSyncOptions,
+  KeyStoreConfig,
+} from "@alcove/core";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
 import { configFileRefusal } from "../config/persist";
@@ -23,6 +27,13 @@ import {
   type SettingValue,
 } from "../config/settingsEdit";
 import { OWN_SETTINGS_DOC_URL, TERMS_CHANGE_DOC_URL } from "../docLinks";
+import { DEFAULT_KEY_PATH } from "../keyFile";
+import {
+  addKeyStoreOptions,
+  KEY_STORE_FLAGS,
+  KEY_STORE_IMPLIED_FIELDS,
+  keyStoreFromFlags,
+} from "../keyStoreOptions";
 import {
   addConnectionTuningOptions,
   addCsvDelimiterOption,
@@ -44,6 +55,7 @@ import {
 } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 import { declarePositionals } from "../util/positionals";
+import { vaultKeyStore } from "../vaultKeyStore";
 
 /** The command as an operator types it. */
 const CONFIG_SET_INVOCATION = "alcove config set";
@@ -144,6 +156,22 @@ const IDENTITY_FILE_KEPT =
   "already names a signing identity file (signing.identity_file), which " +
   `${CONFIG_SET_INVOCATION} does not replace or remove. To use another, ` +
   "edit signing.identity_file in the file.";
+
+/** The fields of the `key_store` block, one per Vault flag. */
+const KEY_STORE_SETTINGS: readonly OwnSetting[] = KEY_STORE_FLAGS.map(
+  ({ flag, keyPath }) =>
+    flagged(flag, ["key_store", ...keyPath], EVERY_CHANNEL, text(flag)),
+);
+
+/** The whole `key_store` block, which only `--unset key_store` names. */
+const KEY_STORE_BLOCK: OwnSetting = {
+  name: "key_store",
+  keyPath: ["key_store"],
+  channels: EVERY_CHANNEL,
+};
+
+const isKeyStoreField = (setting: OwnSetting): boolean =>
+  KEY_STORE_SETTINGS.includes(setting);
 
 /**
  * Every setting `alcove config set` writes. An allowlist: a key not here is
@@ -297,9 +325,12 @@ const OWN_SETTINGS: readonly OwnSetting[] = [
     ),
     keepStatedValue: IDENTITY_FILE_KEPT,
   },
+  ...KEY_STORE_SETTINGS,
+  KEY_STORE_BLOCK,
 ];
 
-type RefusalCategory = "credential" | "secret" | "terms" | "path" | "other";
+type RefusalCategory =
+  "credential" | "secret" | "terms" | "path" | "key-store" | "other";
 
 /**
  * The flags other commands take that name a setting this command refuses by
@@ -352,6 +383,7 @@ const FOLDER_PATH_KEYS = new Set([
 /** The category a key this command does not write is refused by. */
 function keyCategory(keyPath: readonly string[]): RefusalCategory {
   const [top, second] = keyPath;
+  if (top === "key_store") return "key-store";
   if (
     top === "authentication" &&
     (second === "shared_secret" || second === "expires")
@@ -412,6 +444,13 @@ function refusalFor(category: RefusalCategory, name: string): UsageError {
         `${name} names a path, which ${CONFIG_SET_INVOCATION} does not ` +
           "change. Edit it in alcove.yaml.",
       );
+    case "key-store":
+      return new UsageError(
+        `${name} is part of the key_store block, which ` +
+          `${CONFIG_SET_INVOCATION} writes only from the Vault flags, such ` +
+          "as --vault-address URL. Give those flags, or --unset key_store " +
+          "to remove the block.",
+      );
     case "other":
       return new UsageError(
         `${name} is not a setting ${CONFIG_SET_INVOCATION} changes. Edit it ` +
@@ -446,6 +485,8 @@ function keyedRequest(token: string): {
   const key = token.slice(0, equals);
   const setting = settingAt(keyPathOf(key));
   if (setting === undefined) throw refusalFor(keyCategory(keyPathOf(key)), key);
+  if (setting.fromText === undefined && setting.fromFlag === undefined)
+    throw refusalFor(keyCategory(setting.keyPath), key);
   if (setting.fromText === undefined)
     throw new UsageError(
       `${key} is set with --${setting.name}, not as KEY=VALUE: for ` +
@@ -511,6 +552,14 @@ function requestedSettings(
       );
     seen.add(setting.name);
   }
+  if (
+    seen.has(KEY_STORE_BLOCK.name) &&
+    requests.some(({ setting }) => isKeyStoreField(setting))
+  )
+    throw new UsageError(
+      "--unset key_store removes the block the Vault flags write, so the " +
+        "two cannot be given together. Give one or the other.",
+    );
   if (requests.length === 0 && !termsGiven)
     throw new UsageError(
       `${CONFIG_SET_INVOCATION} was given no setting to change. Give a ` +
@@ -546,6 +595,13 @@ function shownValue(value: unknown): string {
 }
 
 function changeLine(change: SettingChange): string {
+  const removesBlock =
+    change.after === undefined &&
+    typeof change.before === "object" &&
+    change.before !== null &&
+    !Array.isArray(change.before);
+  if (removesBlock)
+    return sanitizeForDisplay(`  ${change.keyPath.join(".")}: removed`);
   const after =
     change.after === undefined
       ? "(not set; the default applies)"
@@ -560,6 +616,80 @@ const KEY_FORM_HELP = OWN_SETTINGS.filter(
 )
   .map((setting) => `${setting.name} (${setting.textHelp ?? ""})`)
   .join("; ");
+
+/**
+ * The edits writing `backend` and `auth.method` beside the Vault flags.
+ * Where the file states no block yet, flags that do not name a whole one
+ * are refused first, by flag.
+ */
+function impliedKeyStoreEdits(
+  argv: Arguments,
+  requests: readonly SettingRequest[],
+  stated: KeyStoreConfig | undefined,
+): SettingEdit[] {
+  const setsField = requests.some(
+    ({ setting, value }) => isKeyStoreField(setting) && value !== undefined,
+  );
+  if (!setsField) return [];
+  if (stated === undefined) keyStoreFromFlags(argv);
+  return KEY_STORE_IMPLIED_FIELDS.map(({ keyPath, value }) => ({
+    keyPath: ["key_store", ...keyPath],
+    label: ["key_store", ...keyPath].join("."),
+    value,
+  }));
+}
+
+function shownLocation(keyStore: KeyStoreConfig): string {
+  return redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(vaultKeyStore(keyStore).location),
+  );
+}
+
+/**
+ * What the operator is told where the edit sets, removes, or points the
+ * `key_store` block at another secret. A removal or a new secret reads no
+ * store, so it names where the secret was kept.
+ */
+function keyStoreChangeNotice(
+  before: KeyStoreConfig | undefined,
+  after: KeyStoreConfig | undefined,
+): { level: "info" | "warn"; text: string } | undefined {
+  if (
+    before !== undefined &&
+    after !== undefined &&
+    vaultKeyStore(before).location !== vaultKeyStore(after).location
+  )
+    return {
+      level: "warn",
+      text:
+        `the configuration names ${shownLocation(after)}, so its runs read ` +
+        "the key from there, and the shared secret is still in " +
+        `${shownLocation(before)}. To run from that secret again, set the ` +
+        "key store back with the Vault flags; to start over, run 'alcove " +
+        "accept INVITATION' with a new invitation from your partner, which " +
+        `writes the key to ${shownLocation(after)}.`,
+    };
+  if (before !== undefined && after === undefined)
+    return {
+      level: "warn",
+      text:
+        "the configuration names no key store, so its runs read the key " +
+        `file (--key-file, ${DEFAULT_KEY_PATH} by default), and the shared ` +
+        `secret is still in ${shownLocation(before)}. To run from that ` +
+        "secret again, set the key store again with the Vault flags; to " +
+        "start over, run 'alcove accept INVITATION' with a new invitation " +
+        "from your partner.",
+    };
+  if (before === undefined && after !== undefined)
+    return {
+      level: "info",
+      text:
+        "Runs with this configuration keep the shared secret in " +
+        `${shownLocation(after)}. If they used a key file, move it there ` +
+        "with 'alcove config move-key'.",
+    };
+  return undefined;
+}
 
 export function builder(cmd: Argv): Argv {
   const withSettings = addFileHandlingOptions(
@@ -580,8 +710,11 @@ export function builder(cmd: Argv): Argv {
             "--unset NAME removes a setting so its default applies; NAME is\n" +
             "the flag without its dashes, or the KEY. --identity-file is\n" +
             "written only where the file names no signing identity file.\n" +
-            "--terms-file replaces whole terms blocks. Credentials, the\n" +
-            "shared secret, single terms settings, and folder paths are not\n" +
+            "--terms-file replaces whole terms blocks. The --vault flags\n" +
+            "write the key_store block, which keeps the shared secret in\n" +
+            "Vault, and --unset key_store removes it; 'alcove config\n" +
+            "move-key' moves the key file there. Credentials, the shared\n" +
+            "secret, single terms settings, and folder paths are not\n" +
             "changed here: edit them in alcove.yaml.",
         )
         .epilog(`See ${OWN_SETTINGS_DOC_URL}`)
@@ -611,7 +744,10 @@ export function builder(cmd: Argv): Argv {
   );
   return Object.keys(REFUSED_FLAGS).reduce(
     (built, flag) => built.option(flag, { type: "string", hidden: true }),
-    addLoggingOptions(addCsvDelimiterOption(withSettings))
+    addKeyStoreOptions(
+      addLoggingOptions(addCsvDelimiterOption(withSettings)),
+      "keep the shared secret in Vault",
+    )
       .option("include-matching-key", {
         type: "boolean",
         describe:
@@ -653,8 +789,8 @@ export async function handler(argv: Arguments): Promise<void> {
         termsPath === undefined ? undefined : readTermsFile(termsPath);
       const { changes, blockChanges, before, spec } = persistOwnSettings(
         configPath,
-        (loaded) =>
-          requests.map(({ setting, value }): SettingEdit => {
+        (loaded) => [
+          ...requests.map(({ setting, value }): SettingEdit => {
             refuseOffChannel(configPath, setting, loaded.connection.channel);
             return {
               keyPath: setting.keyPath,
@@ -665,6 +801,8 @@ export async function handler(argv: Arguments): Promise<void> {
               }),
             };
           }),
+          ...impliedKeyStoreEdits(argv, requests, loaded.keyStore),
+        ],
         blocks,
       );
       const shownConfig = redactAndRenderOperatorSuppliedText(
@@ -687,6 +825,12 @@ export async function handler(argv: Arguments): Promise<void> {
           ...changes.map(changeLine),
         ].join("\n"),
       );
+      const keyStoreNotice = keyStoreChangeNotice(
+        before.keyStore,
+        spec.keyStore,
+      );
+      if (keyStoreNotice?.level === "warn") log.warn(keyStoreNotice.text);
+      if (keyStoreNotice?.level === "info") log.info(keyStoreNotice.text);
       if (changesPartnerTerms(before, spec))
         log.info(
           "The terms you agree with your partner changed. Run alcove update " +

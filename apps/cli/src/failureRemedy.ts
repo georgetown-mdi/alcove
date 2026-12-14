@@ -40,6 +40,7 @@ import {
   keyStoreFix,
   keyStoreWords,
   newInvitationRemedy,
+  newSetupRemedy,
   type KeyStoreKind,
 } from "./keyStoreWords";
 
@@ -59,6 +60,11 @@ export interface RemedyContext {
   readonly fromKeyFile?: boolean;
   /** The store the run keeps its key in; the key file where absent. */
   readonly keyStoreKind?: KeyStoreKind;
+  /**
+   * The run is an online `alcove invite` or `alcove accept` that kept no
+   * configuration, so a step cannot name `alcove exchange`.
+   */
+  readonly noConfiguration?: boolean;
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
@@ -171,8 +177,10 @@ export const CLI_FAILURE_REMEDIES: {
   "set-over-limit": setOverLimitRemedy,
   "single-pass-over-limit": singlePassOverLimitRemedy,
   "matches-over-limit": () => MATCHES_OVER_LIMIT_REMEDY,
-  "shared-secret-unusable": (_cause, { keyStoreKind }) =>
-    newInvitationRemedy(keyStoreKind),
+  "shared-secret-unusable": (_cause, { keyStoreKind, noConfiguration }) =>
+    noConfiguration === true
+      ? newSetupRemedy(keyStoreKind)
+      : newInvitationRemedy(keyStoreKind),
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   "partner-refused-certificate": ({ certificate }) =>
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate],
@@ -228,20 +236,32 @@ function arrivalWaitOf(err: unknown): ArrivalWait {
 }
 
 const KEY_STORE_KIND = annotationKey<KeyStoreKind>("run's key store kind");
+const NO_CONFIGURATION = annotationKey<true>(
+  "online setup that kept no configuration",
+);
 
 /**
  * Record on `err` the `kind` of store the run keeps its key in, so the
  * command boundary that renders a shared-secret failure names the re-invite
- * step for that store ({@link RemedyContext.keyStoreKind}). Any other error
- * is returned unchanged.
+ * step for that store ({@link RemedyContext.keyStoreKind}), and with the
+ * `onlineSetup` of an online invite or accept, whether it kept no
+ * configuration ({@link RemedyContext.noConfiguration}). Any other error is
+ * returned unchanged.
  */
-export function markKeyStoreKind<E>(err: E, kind: KeyStoreKind): E {
+export function markKeyStoreKind<E>(
+  err: E,
+  kind: KeyStoreKind,
+  onlineSetup?: Pick<OnlineSetupConfiguration, "kept">,
+): E {
   if (
     typeof err === "object" &&
     err !== null &&
     failureCauseOf(err)?.kind === "shared-secret-unusable"
-  )
+  ) {
     annotate(err, KEY_STORE_KIND, kind);
+    if (onlineSetup !== undefined && !onlineSetup.kept)
+      annotate(err, NO_CONFIGURATION, true);
+  }
   return err;
 }
 
@@ -258,6 +278,7 @@ export function failureRemedy(err: unknown): string | undefined {
         arrivalWait: arrivalWaitOf(err),
         fromKeyFile: annotationOf(err, FROM_KEY_FILE) === true,
         keyStoreKind: annotationOf(err, KEY_STORE_KIND),
+        noConfiguration: annotationOf(err, NO_CONFIGURATION) === true,
       });
 }
 
@@ -311,6 +332,40 @@ export function markConfigAppearedLate<E extends object>(err: E): E {
 /** Whether {@link markConfigAppearedLate} marked `err`. */
 export function isConfigAppearedLate(err: unknown): boolean {
   return annotationOf(err, CONFIG_APPEARED_LATE) === true;
+}
+
+const CONFIG_LEFT_WITHOUT_KEY = annotationKey<string>(
+  "configuration left without its key",
+);
+
+/**
+ * Mark `err`, the failed key write after a new configuration at `configPath`,
+ * as having left that configuration on disk because removing it failed too.
+ */
+export function markConfigLeftWithoutKey<E extends object>(
+  err: E,
+  configPath: string,
+): E {
+  return annotate(err, CONFIG_LEFT_WITHOUT_KEY, configPath);
+}
+
+/**
+ * The configuration path {@link markConfigLeftWithoutKey} recorded on `err` or
+ * a link of its cause chain, else `undefined`.
+ */
+export function configLeftWithoutKeyOf(err: unknown): string | undefined {
+  return annotationOf(err, CONFIG_LEFT_WITHOUT_KEY);
+}
+
+/** The step for a configuration a failed key write left on disk. */
+export function configLeftWithoutKeyStep(configPath: string): string {
+  const config = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(configPath),
+  );
+  return (
+    `The configuration ${config} was left on disk with no key, because ` +
+    "removing it failed. Remove it before you run this command again."
+  );
 }
 
 /**
@@ -390,7 +445,7 @@ export function keyFileSavedConfigNotWrittenRemedy(
     const deleteKey = `Delete ${key} before you start again.`;
     return errorStep
       ? `${happened} ${deleteKey}`
-      : `${happened} ${deleteKey} ${newInvitationRemedy(kind, "empty")}`;
+      : `${happened} ${deleteKey} ${newSetupRemedy(kind)}`;
   }
   const happened = `${saved} and the configuration ${config} kept before the run ${stopped}.`;
   return errorStep
@@ -404,14 +459,27 @@ export function keyFileSavedConfigNotWrittenRemedy(
 }
 
 /**
+ * The step to start again on an online setup whose store holds no key:
+ * `alcove exchange --invitation` from a configuration it kept, else the setup
+ * command again.
+ */
+const onlineSetupRemedy = (
+  kind: KeyStoreKind,
+  configurationKept: boolean,
+): string =>
+  configurationKept ? newInvitationRemedy(kind, "empty") : newSetupRemedy(kind);
+
+/**
  * The step for an online invite or accept that ended before this side saved
  * its key file, where its partner may have saved the next secret. Both online
  * commands refuse a key file already there, a setup keeping its configuration
- * included, so the run left none to retry with.
+ * included, so the run left none to retry with. A Vault run that kept no
+ * configuration names {@link newSetupRemedy}.
  */
 export function keyFileNotSavedRemedy(
   ending: RunEnding,
   kind: KeyStoreKind = "file",
+  configurationKept = true,
 ): string {
   const stopped = ending.kind === "interrupted" ? "was interrupted" : "stopped";
   const saved =
@@ -421,7 +489,7 @@ export function keyFileNotSavedRemedy(
   const happened = `The run ${stopped} before this side ${saved}, and your partner may already have saved the next shared secret.`;
   return ending.kind === "failed" && ending.errorStatesItsStep
     ? `${happened} The next run needs a new invitation.`
-    : `${happened} ${newInvitationRemedy(kind, "empty")}`;
+    : `${happened} ${onlineSetupRemedy(kind, configurationKept)}`;
 }
 
 /**
@@ -441,8 +509,11 @@ export type RotationStanding =
 /** What a run left its key file holding when it ended. */
 export interface RunKeyFileState {
   readonly standing: RotationStanding;
-  /** The run is an online `alcove invite` or `alcove accept`. */
-  readonly onlineSetup: boolean;
+  /**
+   * The run is an online `alcove invite` or `alcove accept`, and whether its
+   * configuration was on disk before it; absent on any other run.
+   */
+  readonly onlineSetup?: Pick<OnlineSetupConfiguration, "kept">;
   /** The store the run keeps its key in, which the line names. */
   readonly keyStoreKind: KeyStoreKind;
   /**
@@ -454,10 +525,10 @@ export interface RunKeyFileState {
 
 const authenticationFailedStep = (
   kind: KeyStoreKind,
-  onlineSetup: boolean,
+  onlineSetup: RunKeyFileState["onlineSetup"],
 ): string =>
   `Authentication failed, and a retry with this ${keyStoreWords(kind).noun} ` +
-  `fails the same way. ${newInvitationRemedy(kind, onlineSetup ? "empty" : "holds-key")} If the SFTP server's host key is not the ` +
+  `fails the same way. ${onlineSetup === undefined ? newInvitationRemedy(kind, "holds-key") : onlineSetupRemedy(kind, onlineSetup.kept)} If the SFTP server's host key is not the ` +
   "pinned one, confirm the server's key with its administrator and pin " +
   "that key instead.";
 
@@ -494,8 +565,12 @@ export function keyFileStateStep(
         ? authenticationFailedStep(state.keyStoreKind, state.onlineSetup)
         : undefined;
     case "partner-may-lead":
-      if (state.onlineSetup)
-        return keyFileNotSavedRemedy(ending, state.keyStoreKind);
+      if (state.onlineSetup !== undefined)
+        return keyFileNotSavedRemedy(
+          ending,
+          state.keyStoreKind,
+          state.onlineSetup.kept,
+        );
       return retryRuledOut
         ? `${behind}, so the next run may need a new invitation from your ` +
             "partner."
@@ -641,6 +716,7 @@ export function keyFileWriteFailure(
   kind: KeyFileWriteFailureKind,
   store: KeyStore,
   failure?: unknown,
+  onlineSetup?: Pick<OnlineSetupConfiguration, "kept">,
 ): Error {
   const { noun, lead } = keyStoreWords(store.kind);
   const fix = keyStoreFix(store.kind, failure);
@@ -648,7 +724,10 @@ export function keyFileWriteFailure(
     noun,
     lead,
     fix,
-    newInvitation: newInvitationRemedy(store.kind),
+    newInvitation:
+      onlineSetup !== undefined && !onlineSetup.kept
+        ? newSetupRemedy(store.kind)
+        : newInvitationRemedy(store.kind),
     newInvitationAfterSave: newInvitationRemedy(store.kind, "holds-key"),
   });
   const reason =

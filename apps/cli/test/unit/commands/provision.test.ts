@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   ConnectionError,
   getDefaultLinkageTerms,
@@ -11,6 +11,7 @@ import type { ExchangeSpec } from "@alcove/core";
 import {
   assertNoProvisionConflicts,
   provisionConfigAndKey,
+  provisionConfigAndStoredKey,
   provisionLeftConfigOnDisk,
 } from "../../../src/commands/provision";
 import {
@@ -18,6 +19,11 @@ import {
   saveConfig,
 } from "../../../src/config";
 import { loadKeyFile } from "../../../src/keyFile";
+import {
+  KeyStoreWriteConflictError,
+  type KeyStore,
+} from "../../../src/keyStore";
+import { renderFailureForOperator } from "../../../src/util/exit";
 
 // 43-char base64url token satisfying the sharedSecret format constraint.
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -338,6 +344,91 @@ test("provisionConfigAndKey marks the error when the config rollback also fails"
   } finally {
     rmSpy.mockRestore();
   }
+});
+
+describe("provisionConfigAndStoredKey on a key write another writer won", () => {
+  const conflictingStore = {
+    kind: "vault",
+    location: "the Vault secret secret/alcove/agency-b",
+    save: () =>
+      Promise.reject(new KeyStoreWriteConflictError("check-and-set refused")),
+  } as unknown as KeyStore;
+  const provision = async (): Promise<unknown> => {
+    try {
+      await provisionConfigAndStoredKey(
+        { writingFor: "this invitation", rerun: "run 'alcove invite' again" },
+        { write: sampleSpec() },
+        { sharedSecret: TOKEN },
+        conflictingStore,
+        configPath,
+      );
+    } catch (err) {
+      return err;
+    }
+    throw new Error("the key write did not fail");
+  };
+
+  test("states that nothing was written where the configuration was removed", async () => {
+    const thrown = await provision();
+    expect((thrown as Error).message).toContain("so nothing was written");
+    expect(renderFailureForOperator(thrown)).not.toContain("left on disk");
+    expect(fs.existsSync(configPath)).toBe(false);
+  });
+
+  test("names the configuration left behind where removing it failed", async () => {
+    const realRmSync = fs.rmSync;
+    const rmSpy = vi.spyOn(fs, "rmSync").mockImplementation(((
+      target: fs.PathLike,
+      options?: fs.RmOptions,
+    ) => {
+      if (target === configPath)
+        throw Object.assign(new Error("EACCES: permission denied, unlink"), {
+          code: "EACCES",
+        });
+      return realRmSync(target, options);
+    }) as typeof fs.rmSync);
+    try {
+      const thrown = await provision();
+      expect(thrown).toBeInstanceOf(UsageError);
+      expect((thrown as Error).message).toContain("so the key was not saved");
+      expect(provisionLeftConfigOnDisk(thrown)).toBe(true);
+      expect(renderFailureForOperator(thrown)).toContain(
+        `The configuration ${configPath} was left on disk with no key, ` +
+          "because removing it failed. Remove it before you run this " +
+          "command again.",
+      );
+      expect(fs.existsSync(configPath)).toBe(true);
+    } finally {
+      rmSpy.mockRestore();
+    }
+  });
+});
+
+test("provisionConfigAndStoredKey on a kept configuration says the key was not saved, as reusing it may have edited it", async () => {
+  fs.writeFileSync(configPath, "channel: filedrop\n");
+  const conflictingStore = {
+    kind: "vault",
+    location: "the Vault secret secret/alcove/agency-b",
+    save: () =>
+      Promise.reject(new KeyStoreWriteConflictError("check-and-set refused")),
+  } as unknown as KeyStore;
+  let thrown: unknown;
+  try {
+    await provisionConfigAndStoredKey(
+      { writingFor: "this invitation", rerun: "run 'alcove invite' again" },
+      { reuse: (kept) => fs.appendFileSync(kept, "# edited\n") },
+      { sharedSecret: TOKEN },
+      conflictingStore,
+      configPath,
+    );
+  } catch (err) {
+    thrown = err;
+  }
+  expect(thrown).toBeInstanceOf(UsageError);
+  expect((thrown as Error).message).toContain("so the key was not saved");
+  expect((thrown as Error).message).not.toContain("nothing was written");
+  expect(provisionLeftConfigOnDisk(thrown)).toBe(false);
+  expect(fs.readFileSync(configPath, "utf8")).toContain("# edited");
 });
 
 test.skipIf(process.platform === "win32")(

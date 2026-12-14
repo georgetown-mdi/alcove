@@ -24,6 +24,7 @@ Before a first SFTP exchange against a server you do not administer, work throug
 | Read an SFTP server's host key before a scheduled run | `alcove probe-host-key` | [Reading a host key](#reading-a-host-key-with-probe-host-key) |
 | Check a network folder before the first exchange over it | `alcove doctor` | [Checking a network shared folder](#checking-a-network-shared-folder) |
 | Check that this host reaches a WebRTC exchange's relay | `alcove doctor relay` | [Checking the relay of a WebRTC exchange](#checking-the-relay-of-a-webrtc-exchange) |
+| Keep an exchange's key in Vault in place of the key file | `alcove config set --vault-address ...`, then `alcove config move-key` | [Moving a key file into Vault](#moving-a-key-file-into-vault) |
 | Check the Vault sign-in and policy before a scheduled run that keeps its key there | `alcove doctor key-store` | [Checking the Vault key store](#checking-the-vault-key-store) |
 | Change the agreed terms with an existing partner | `alcove update`, then `alcove apply` | [Changing the terms](#changing-the-terms-of-an-established-partnership) |
 | Check an exchange record or receipt | `alcove verify-receipt` | [Verifying a receipt](#verifying-a-receipt) |
@@ -663,7 +664,9 @@ alcove config set --polling-frequency 30s
 - **Settings with a flag** are set by that flag, with the values `alcove exchange` takes: `--connection-timeout`, `--peer-timeout`, `--inactivity-timeout`, `--polling-frequency`, `--max-reconnect-attempts`, `--retain-files`, `--timestamp-in-filename`, `--lockless-rendezvous`, `--peer-id`, `--ignore-files-older-than`, `--write-without-renaming`, `--connection-per-poll`, `--csv-delimiter`, `--include-matching-key`, `--partner-fingerprint`, and `--identity-file`. The `--no-` form of a yes-or-no flag writes `false`.
 - **Settings with no flag** are given as `KEY=VALUE`: `connection.options.unexpected_files`, `connection.allowed_relays`, `connection.server.secure`, `include_own_columns`, `retention_disposition`, `authentication.token_max_age_days`, and `signing.mode`, for example `retention_disposition="Records office, kept 7 years"`. A setting that has a flag is refused in this form, naming the flag.
 - **`connection.allowed_relays`** takes its relay hosts separated by commas, such as `connection.allowed_relays=relay.example.org,relay.example.org:443`, and an empty value writes an empty list, which keeps no relay ([Using only the relays you choose](#using-only-the-relays-you-choose)). **`connection.server.secure`** takes `true` or `false`; `false` is for a coordination server reached without TLS.
+- **The [`key_store`](EXCHANGE_REFERENCE.md#key-store) block** is set by the Vault flags, one per field: `--vault-address`, `--vault-mount`, `--vault-path`, `--vault-role`, `--vault-auth-mount`, and `--vault-service-account-token`. They write `backend: vault` and `auth.method: kubernetes` with them. Where the file has no `key_store` block, the flags must name a whole one, at least `--vault-address`, `--vault-path`, and `--vault-role`, and a missing or refused field is named by its flag. Where it has one, a flag changes that field alone. A flag that points the block at another secret, by its address, mount, or path, warns that the shared secret is still in the old one, naming both; to start over in the new one, accept a new invitation from your partner with `alcove accept`. A field of the block given as `KEY=VALUE` is refused, naming the flags. Setting the block does not move the key: move it with [`alcove config move-key`](#moving-a-key-file-into-vault).
 - **`--unset NAME`** removes a setting so its default applies. `NAME` is the flag without its dashes (`--unset polling-frequency`) or the key (`--unset retention_disposition`).
+- **`--unset key_store`** removes the whole block, so runs read the key file again. It reads no secret and moves no key, and it warns that the shared secret is still in the Vault secret, naming it. To run from that secret again, set the block again with the Vault flags. To start over, accept a new invitation from your partner with `alcove accept`. It cannot be given with a Vault flag.
 - **`--retain-files`** also sets `lockless_rendezvous: true` and `timestamp_in_filename: true` where the file leaves either absent or `false` (as the template `alcove init` writes it) and the command does not set it, as the flag does for one run. Given with `--no-lockless-rendezvous` or `--no-timestamp-in-filename`, the command is refused (exit 64) and the file is unchanged.
 - **`--identity-file`** is written only where the configuration names no signing identity file. A file it already names is neither replaced nor removed; to use another, edit `signing.identity_file` yourself.
 - **The channel.** `--polling-frequency`, the file handling flags, and `connection.options.unexpected_files` apply only to `sftp` and `filedrop`, `--connection-per-poll` only to `sftp`, and `connection.allowed_relays` and `connection.server.secure` only to `webrtc`. On another channel they are refused, naming the file's channel.
@@ -674,7 +677,7 @@ alcove config set --polling-frequency 30s
 Each of these is refused by name (exit 64), and nothing is written. Change it in `alcove.yaml` yourself:
 
 - **Credentials**: the server password, private key and passphrase, the `server.provision` credentials, a TURN credential or API token, and the `--server-password` family of flags. Put the credential in a file and name it as an `@path` reference.
-- **The shared secret** and its expiry. They are kept in the key file, and Alcove rotates them.
+- **The shared secret** and its expiry. They are kept in the key file or the `key_store` secret, and Alcove rotates them.
 - **The terms** as single settings: a key under `linkage_terms`, `metadata`, or `standardization`, `expected_partner_deduplicate`, and `--identity`. Change them in `alcove.yaml`, or give a whole block with `--terms-file`, then run `alcove update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
 - **Paths**: `connection.path`, the server's `path`, the inbound and outbound pairs, and `--outbound-path`.
 - **Anything else**: the connection's address, channel and role, the relays themselves, and a misspelled key.
@@ -687,6 +690,30 @@ Each of these is refused by name (exit 64), and nothing is written. Change it in
 - Where the file already states every value given, nothing is written and the file keeps its permissions.
 - Where `alcove.yaml` is a link, the command replaces the link with a regular owner-only file and leaves the file the link named unchanged.
 - It lists each setting it changed on stderr, or in the `--log-file`, with the value before and after, and each terms block as `replaced` or `removed`. Nothing goes to stdout.
+
+### Moving a key file into Vault
+
+```sh
+alcove config move-key [--config-file FILE] [--key-file FILE]
+```
+
+`alcove config move-key` moves an exchange's key file into the Vault or OpenBao secret its configuration's [`key_store`](EXCHANGE_REFERENCE.md#key-store) block names, for an exchange that already runs from a key file. Name the secret first, then move the key, while no run of the exchange is in progress, in the pod a run uses and as its service account ([Keeping the key in Vault](DEPLOYMENT.md#keeping-the-key-in-vault)):
+
+```sh
+alcove config set --vault-address https://vault.example.org:8200 \
+  --vault-path alcove/agency-b --vault-role alcove-agency-b
+alcove config move-key
+```
+
+- It removes the key file only once the secret holds the same contents; the order of its steps is in [Vault key store](spec/CREDENTIAL_STORAGE.md#vault-key-store).
+- A secret already holding the same contents is not written again, and the key file is removed.
+- Each failure leaves the key file where it was and says what happened and what to do: a secret holding another key (exit 64), a key stored by another command between the read and the write (exit 64), a write Vault refused or could not take, a read back that does not match, and a key file that changed meanwhile. No message shows the key.
+- A configuration with no `key_store` block, and a missing key file, are refused (exit 64) before Vault is contacted.
+- Until the move succeeds, runs read the empty secret and stop. To run from the key file meanwhile, remove the block with `alcove config set --unset key_store`.
+
+There is no move back from Vault to a key file.
+
+`alcove invite` and `alcove accept` write a new exchange's key straight into Vault, with no key file, when given the same Vault flags ([Key store](EXCHANGE_REFERENCE.md#key-store)).
 
 ## Changing the terms of an established partnership
 
@@ -1156,7 +1183,7 @@ Give the results an `OUTPUT_FOLDER` (`./` above) rather than redirecting `stdout
 
 `.alcove.key` authenticates every run of this exchange. On the scheduling machine it belongs to the account the scheduler runs the job as, readable by nobody else: mode `0600` on Unix, an owner-only ACL on Windows. The CLI writes it that way and warns on load about an over-permissive file, but at `warn` level, so a job at `--log-level error` or `silent` does not see the warning. Required permissions and corrections: [Key file security](SECURITY_DESIGN.md#key-file-security).
 
-A scheduled job with no writable volume, such as a Kubernetes CronJob, can keep the token in Vault or OpenBao instead, through the configuration's [`key_store`](EXCHANGE_REFERENCE.md#key-store) block ([Keeping the key in Vault](DEPLOYMENT.md#keeping-the-key-in-vault)). `alcove exchange`, `alcove update`, `alcove apply`, `alcove doctor relay` and `alcove enroll-relay` then read the token from Vault and not the key file, and an `alcove accept` that keeps such a configuration saves the invitation's token there, on every form ([Key store](EXCHANGE_REFERENCE.md#key-store)). [`alcove doctor key-store`](#checking-the-vault-key-store) checks the Vault sign-in, read, and write permission before the first scheduled run.
+A scheduled job with no writable volume, such as a Kubernetes CronJob, can keep the token in Vault or OpenBao instead, through the configuration's [`key_store`](EXCHANGE_REFERENCE.md#key-store) block ([Keeping the key in Vault](DEPLOYMENT.md#keeping-the-key-in-vault)). `alcove exchange`, `alcove update`, `alcove apply`, `alcove doctor relay` and `alcove enroll-relay` then read the token from Vault and not the key file, and an `alcove accept` that keeps such a configuration saves the invitation's token there, on every form ([Key store](EXCHANGE_REFERENCE.md#key-store)). `alcove invite` and `alcove accept` given the Vault flags write a new exchange's configuration with the block and its token into Vault, and an existing exchange's key file moves there with [`alcove config move-key`](#moving-a-key-file-into-vault). [`alcove doctor key-store`](#checking-the-vault-key-store) checks the Vault sign-in, read, and write permission before the first scheduled run.
 
 From the time an exchange moves onto a scheduling machine -- from another host, or from the [console](CONSOLE.md)'s hand-off -- exactly one machine may run it. Move the key file over an encrypted transfer, take it as it stands after the last run on the old machine, and stop running the exchange there. The secret rotates on each run whose terms are agreed on, so a second copy still running holds a secret the partner has replaced; its next key exchange fails, and both parties must re-invite ([Out-of-sync tokens](#out-of-sync-tokens)).
 

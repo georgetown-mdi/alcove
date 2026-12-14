@@ -1439,16 +1439,26 @@ key_store:
     role: alcove-agency-b
 ```
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `backend` | string | yes | `vault`, for a Vault or OpenBao server |
-| `address` | string | yes | The server, as an `http` or `https` url with a host and an optional port, such as `https://vault.example.org:8200`. A path, a query, or a user name in it is refused. Over `http`, the service account token, the Vault token and the shared secret cross the network unencrypted |
-| `mount` | string | no | Where the KV version 2 engine is mounted; `secret` when absent |
-| `path` | string | yes | The secret's path under that mount, such as `alcove/agency-b`: segments of letters, digits, `_`, `.` and `-` joined by `/`, none of them `.` or `..` |
-| `auth.method` | string | yes | How the run signs in; `kubernetes` is the one method |
-| `auth.role` | string | yes | The Vault role bound to the pod's service account |
-| `auth.mount` | string | no | Where the Kubernetes auth method is mounted; `kubernetes` when absent |
-| `auth.service_account_token` | string (`@path`) | no | The service account token's file, as an [`@`-file reference](#file-references); `@/var/run/secrets/kubernetes.io/serviceaccount/token` when absent. A value not starting with `@` is refused |
+The commands write this block from the Vault flags, one per field (the table's Flag column), and write `backend` and `auth.method` with them. On an existing configuration, followed by moving its key file into the secret ([Moving a key file into Vault](CLI.md#moving-a-key-file-into-vault)):
+
+```sh
+alcove config set --vault-address https://vault.example.org:8200 \
+  --vault-path alcove/agency-b --vault-role alcove-agency-b
+alcove config move-key
+```
+
+For a new exchange, `alcove invite` and `alcove accept` take the same flags and write the block and the key, with no key file (the list below).
+
+| Field | Flag | Type | Required | Description |
+|-------|------|------|----------|-------------|
+| `backend` | | string | yes | `vault`, for a Vault or OpenBao server |
+| `address` | `--vault-address` | string | yes | The server, as an `http` or `https` url with a host and an optional port, such as `https://vault.example.org:8200`. A path, a query, or a user name in it is refused. Over `http`, the service account token, the Vault token and the shared secret cross the network unencrypted |
+| `mount` | `--vault-mount` | string | no | Where the KV version 2 engine is mounted; `secret` when absent |
+| `path` | `--vault-path` | string | yes | The secret's path under that mount, such as `alcove/agency-b`: segments of letters, digits, `_`, `.` and `-` joined by `/`, none of them `.` or `..` |
+| `auth.method` | | string | yes | How the run signs in; `kubernetes` is the one method |
+| `auth.role` | `--vault-role` | string | yes | The Vault role bound to the pod's service account |
+| `auth.mount` | `--vault-auth-mount` | string | no | Where the Kubernetes auth method is mounted; `kubernetes` when absent |
+| `auth.service_account_token` | `--vault-service-account-token` | string (`@path`) | no | The service account token's file, as an [`@`-file reference](#file-references); `@/var/run/secrets/kubernetes.io/serviceaccount/token` when absent. A value not starting with `@` is refused |
 
 The sign-in methods:
 
@@ -1467,7 +1477,10 @@ Which commands use the block:
 - **An online `alcove accept` that keeps a configuration holding the block** writes the secret's first version where the secret holds none: the key its exchange rotates from the invitation's, not the invitation's key itself. Where the secret holds a key, the acceptance [takes the invitation into it](CLI.md#taking-a-new-invitation-into-a-kept-configuration), then runs the exchange from the configuration and the secret. Over a secret holding no key, an acceptance that stops before running, for a column the configuration does not send or a partner that signs where it does not, writes the invitation's secret as the first version, as below.
 - **An offline `alcove accept`, or an online one under `--no-run`, that keeps a configuration holding the block** reads the secret. Where it holds a key, the acceptance [takes the invitation into it](CLI.md#taking-a-new-invitation-into-a-kept-configuration), writing the invitation's secret there. Where it holds none, the acceptance writes the invitation's secret as the secret's first version, refused where a key was stored after the acceptance read the secret; an offline acceptance over a `webrtc` configuration, given an input file, then runs the exchange from the two. Neither writes a key file.
 - **`alcove doctor key-store`** checks the sign-in, the read, and the write permission, and writes nothing ([Checking the Vault key store](CLI.md#checking-the-vault-key-store)).
-- **`alcove invite`, and an `alcove accept` that writes a new configuration,** write a key file whatever an existing configuration says.
+- **`alcove invite`, and an `alcove accept` that writes a new configuration, given the Vault flags,** sign in and read the secret before anything is written, and refuse a secret already holding a key (exit 64). They write the block into the new configuration and the key into the secret as its first version, and no key file. A key that fails to save removes the configuration just written. Without the flags, they write a key file.
+- **An offline `alcove invite` from an existing configuration holding the block** saves the invitation's key in the secret and writes no key file. A secret already holding a key is refused (exit 64): to start the exchange over with a new invitation, delete the secret's current version in Vault first.
+- **The Vault flags beside an existing configuration the command keeps**, on `alcove invite` or `alcove accept`, must state that configuration's own block. Flags that differ, or flags beside a configuration with no block, are refused (exit 64) with nothing written: set the block with `alcove config set`.
+- **`alcove config set`** writes, changes, and removes the block ([Changing your own settings](CLI.md#changing-your-own-settings)), and **`alcove config move-key`** moves an existing key file into the secret ([Moving a key file into Vault](CLI.md#moving-a-key-file-into-vault)).
 - **The console** runs an opened configuration holding the block with no key file beside it, and leaves the secret to the CLI.
 
 ---

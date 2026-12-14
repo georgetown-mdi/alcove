@@ -1,0 +1,141 @@
+import { describe, expect, test } from "vitest";
+import type { Arguments } from "yargs";
+import {
+  DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
+  DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
+  DEFAULT_VAULT_KV_MOUNT,
+  snakeizeKey,
+  type KeyStoreConfig,
+} from "@alcove/core";
+import { KeyStoreConfigSchema } from "@alcove/core/testing";
+
+import {
+  KEY_STORE_FLAGS,
+  KEY_STORE_IMPLIED_FIELDS,
+  keyStoreFromFlags,
+  refuseKeyStoreFlagsBesideKeptConfig,
+} from "../../src/keyStoreOptions";
+
+type SchemaNode = {
+  def?: { type?: string };
+  shape?: Record<string, unknown>;
+  unwrap?: () => unknown;
+};
+
+/** Every leaf field of `schema`, as `alcove.yaml` spells its path. */
+function leafPaths(schema: unknown, prefix: string[] = []): string[] {
+  const node = schema as SchemaNode;
+  if (node.def?.type === "optional" && node.unwrap !== undefined)
+    return leafPaths(node.unwrap(), prefix);
+  if (node.shape !== undefined)
+    return Object.entries(node.shape).flatMap(([key, child]) =>
+      leafPaths(child, [...prefix, snakeizeKey(key)]),
+    );
+  return [prefix.join(".")];
+}
+
+const argv = (flags: Record<string, string>): Arguments =>
+  ({ _: [], $0: "alcove", ...flags }) as Arguments;
+
+describe("the Vault flags", () => {
+  test("name every field of the key_store schema once, with the implied fields", () => {
+    const named = [
+      ...KEY_STORE_FLAGS.map(({ keyPath }) => keyPath.join(".")),
+      ...KEY_STORE_IMPLIED_FIELDS.map(({ keyPath }) => keyPath.join(".")),
+    ];
+    expect(new Set(named).size).toBe(named.length);
+    expect([...named].sort()).toEqual(leafPaths(KeyStoreConfigSchema).sort());
+  });
+
+  test("build the block core's schema validates, with the implied fields", () => {
+    expect(
+      keyStoreFromFlags(
+        argv({
+          "vault-address": "https://vault.example.org:8200",
+          "vault-path": "alcove/agency-b",
+          "vault-role": "alcove-agency-b",
+          "vault-auth-mount": "k8s",
+        }),
+      ),
+    ).toEqual({
+      backend: "vault",
+      address: "https://vault.example.org:8200",
+      path: "alcove/agency-b",
+      auth: { method: "kubernetes", role: "alcove-agency-b", mount: "k8s" },
+    });
+  });
+
+  test("none given is no block", () => {
+    expect(keyStoreFromFlags(argv({}))).toBeUndefined();
+  });
+
+  describe("beside a kept configuration", () => {
+    const kept: KeyStoreConfig = {
+      backend: "vault",
+      address: "https://vault.example.org:8200",
+      path: "alcove/agency-b",
+      auth: { method: "kubernetes", role: "alcove-agency-b" },
+    };
+    const flagged = (extra: Record<string, string>): KeyStoreConfig => {
+      const block = keyStoreFromFlags(
+        argv({
+          "vault-address": "https://vault.example.org:8200",
+          "vault-path": "alcove/agency-b",
+          "vault-role": "alcove-agency-b",
+          ...extra,
+        }),
+      );
+      if (block === undefined) throw new Error("no block built");
+      return block;
+    };
+
+    test("are accepted where they spell the defaults the kept block omits", () => {
+      expect(() =>
+        refuseKeyStoreFlagsBesideKeptConfig(
+          flagged({
+            "vault-mount": DEFAULT_VAULT_KV_MOUNT,
+            "vault-auth-mount": DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
+            "vault-service-account-token":
+              DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
+          }),
+          kept,
+          "alcove.yaml",
+        ),
+      ).not.toThrow();
+    });
+
+    test.each([
+      ["vault-mount", "kv"],
+      ["vault-auth-mount", "k8s"],
+      ["vault-service-account-token", "@/var/run/other-token"],
+    ])("are refused where --%s differs from the kept block", (flag, value) => {
+      expect(() =>
+        refuseKeyStoreFlagsBesideKeptConfig(
+          flagged({ [flag]: value }),
+          kept,
+          "alcove.yaml",
+        ),
+      ).toThrow(/names another key store, so the Vault flags were refused/);
+    });
+
+    test("are refused beside a configuration naming no key store", () => {
+      expect(() =>
+        refuseKeyStoreFlagsBesideKeptConfig(flagged({}), undefined, "a.yaml"),
+      ).toThrow(/names no key store/);
+    });
+  });
+
+  test("a refused field is named by its flag, and a missing one as required", () => {
+    expect(() =>
+      keyStoreFromFlags(
+        argv({
+          "vault-address": "https://vault.example.org:8200",
+          "vault-path": "alcove/agency-b",
+          "vault-service-account-token": "/var/run/token",
+        }),
+      ),
+    ).toThrow(
+      /--vault-role is required; --vault-service-account-token: service_account_token must name/,
+    );
+  });
+});

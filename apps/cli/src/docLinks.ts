@@ -29,6 +29,12 @@ export const OWN_SETTINGS_DOC_URL = docsSectionUrl(
   "changing-your-own-settings",
 );
 
+/** The CLI guide's section on `alcove config move-key`. */
+export const KEY_MOVE_DOC_URL = docsSectionUrl(
+  "CLI",
+  "moving-a-key-file-into-vault",
+);
+
 /** The CLI guide's section on `alcove doctor relay`. */
 export const RELAY_CHECK_DOC_URL = docsSectionUrl(
   "CLI",

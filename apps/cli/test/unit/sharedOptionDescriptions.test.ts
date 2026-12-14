@@ -3,6 +3,7 @@ import type { Argv } from "yargs";
 
 import { builder as acceptBuilder } from "../../src/commands/accept";
 import { builder as applyBuilder } from "../../src/commands/apply";
+import { builder as configMoveKeyBuilder } from "../../src/commands/configMoveKey";
 import { builder as configSetBuilder } from "../../src/commands/configSet";
 import { builder as enrollRelayBuilder } from "../../src/commands/enrollRelay";
 import { builder as exchangeBuilder } from "../../src/commands/exchange";
@@ -13,6 +14,7 @@ import { builder as probeHostKeyBuilder } from "../../src/commands/probeHostKey"
 import { builder as updateBuilder } from "../../src/commands/update";
 import { builder as verifyReceiptBuilder } from "../../src/commands/verifyReceipt";
 import { builder as zeroSetupBuilder } from "../../src/commands/zeroSetup";
+import { KEY_STORE_FLAGS } from "../../src/keyStoreOptions";
 
 // Each builder only chains, so a stand-in for yargs that returns itself from
 // every method collects the help text each option is declared with. A hidden
@@ -51,13 +53,16 @@ const COMMANDS: Record<string, (cmd: Argv) => Argv> = {
   "verify-receipt": verifyReceiptBuilder,
   "probe-host-key": probeHostKeyBuilder,
   "config set": configSetBuilder,
+  "config move-key": configMoveKeyBuilder,
 };
 
 // Options whose help text states what the flag does on that command: the
 // path flags name the file each command reads or writes, and the connection
 // overrides name a URL or a loaded configuration. `--deduplicate` states where
-// the partner's side comes from, which is the invitation only on accept.
+// the partner's side comes from, which is the invitation only on accept. The
+// Vault flags state whether the command writes a new configuration.
 const WORDED_PER_COMMAND = new Set([
+  ...KEY_STORE_FLAGS.map(({ flag }) => flag),
   "deduplicate",
   "config-file",
   "key-file",
