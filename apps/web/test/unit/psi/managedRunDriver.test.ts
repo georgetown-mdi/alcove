@@ -2972,6 +2972,7 @@ describe("a run of an exchange that signs its receipts", () => {
           partnerCertificate: { pinned: PARTNER, presented },
         },
       }),
+      { pinned: PARTNER, presented },
     );
     mockedRunExchange.mockClear();
     await expect(runOnce(trusted)).resolves.toBeDefined();

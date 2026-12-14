@@ -15,13 +15,18 @@ import {
   composeManagedFailureConfirmation,
 } from "@psi/managed/managedFailureConfirmation";
 import {
+  ManagedPartnerCertificateRefusalChangedError,
+  recordedPartnerCertificateTrust,
+} from "@psi/managed/managedExchangeRecord";
+import {
+  REFUSED_PARTNER_CERTIFICATE_CHANGED_STEP,
+  REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE,
   TRUSTED_PARTNER_CERTIFICATE_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   divergentPartnerCertificateRows,
 } from "@psi/managed/managedFailureCopy";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { dateTimeLabel } from "@psi/formatting";
-import { recordedPartnerCertificateTrust } from "@psi/managed/managedExchangeRecord";
 
 import { CopyRow } from "@exchange/RunSurface";
 import { InvitationFileDownload } from "@exchange/InvitationFileDownload";
@@ -39,6 +44,7 @@ import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 import { STANDING_CONDITION_CLEAR_LABEL } from "./managedStandingConditionModel";
 
+import type { DivergentPartnerCertificate } from "@alcove/core";
 import type { Ref } from "react";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -333,9 +339,12 @@ interface PartnerCertificateTrustPanelProps {
    * profile can see; the control waits it out. */
   runInFlight: boolean;
   /** Write the stored refusal's presented fingerprint as the partner pin,
-   * only while the stored record still pins the refusal's pinned one;
-   * rejects where nothing was written. */
-  onTrust: () => Promise<void>;
+   * given the refusal this panel rendered, only while the stored refusal
+   * still holds those two fingerprints and the stored record still pins the
+   * pinned one; rejects where nothing was written, with
+   * {@link ManagedPartnerCertificateRefusalChangedError} where the stored
+   * refusal differs. */
+  onTrust: (shown: DivergentPartnerCertificate) => Promise<void>;
 }
 
 /**
@@ -353,7 +362,7 @@ export function PartnerCertificateTrustPanel({
   onTrust,
 }: PartnerCertificateTrustPanelProps) {
   const [trusting, setTrusting] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<"unwritten" | "changed" | undefined>();
   const trust = recordedPartnerCertificateTrust(record);
   const refused = record.lastRun?.partnerCertificate;
   if (trust === undefined || refused === undefined) return null;
@@ -382,7 +391,7 @@ export function PartnerCertificateTrustPanel({
         Trust it only if your partner confirms it over your usual trusted
         channel. Later runs then accept only the presented fingerprint.
       </p>
-      {failed && (
+      {failure === "unwritten" && (
         <Alert
           role="alert"
           color="error"
@@ -392,15 +401,31 @@ export function PartnerCertificateTrustPanel({
           The fingerprint on file is unchanged. Try again.
         </Alert>
       )}
+      {failure === "changed" && (
+        <Alert
+          role="alert"
+          color="error"
+          title={REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE}
+          mb="sm"
+        >
+          {REFUSED_PARTNER_CERTIFICATE_CHANGED_STEP}
+        </Alert>
+      )}
       <Button
         mt="sm"
         loading={trusting}
         disabled={runInFlight}
         onClick={() => {
           setTrusting(true);
-          setFailed(false);
-          onTrust()
-            .catch(() => setFailed(true))
+          setFailure(undefined);
+          onTrust(refused)
+            .catch((error: unknown) =>
+              setFailure(
+                error instanceof ManagedPartnerCertificateRefusalChangedError
+                  ? "changed"
+                  : "unwritten",
+              ),
+            )
             .finally(() => setTrusting(false));
         }}
       >

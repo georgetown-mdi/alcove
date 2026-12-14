@@ -7,13 +7,16 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
 
 import {
+  ManagedPartnerCertificateRefusalChangedError,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedExchangeRecord";
+import {
   createManagedExchange,
   getManagedExchange,
   persistManagedRunPartnerSigningPin,
   recordManagedExchangeLastRun,
   trustManagedExchangePartnerCertificate,
 } from "@psi/managed/managedExchangeStore";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
@@ -84,6 +87,7 @@ describe("persistManagedRunPartnerSigningPin", () => {
       failureKind: "refused-partner-certificate",
       partnerCertificate: { pinned: PARTNER, presented: PRESENTED },
     } as const;
+    const SHOWN = refusal.partnerCertificate;
 
     async function pinnedExchange(): Promise<string> {
       const id = await unpinnedSigningExchange();
@@ -100,21 +104,57 @@ describe("persistManagedRunPartnerSigningPin", () => {
       const id = await pinnedExchange();
       await recordManagedExchangeLastRun(id, refusal, 0);
 
-      const trusted = await trustManagedExchangePartnerCertificate(id);
+      const trusted = await trustManagedExchangePartnerCertificate(id, SHOWN);
       expect(trusted.exchangeFile.signing?.partnerFingerprint).toBe(PRESENTED);
       expect(await storedPin(id)).toBe(PRESENTED);
 
-      await expect(trustManagedExchangePartnerCertificate(id)).rejects.toThrow(
-        /no refused partner certificate/,
+      await expect(
+        trustManagedExchangePartnerCertificate(id, SHOWN),
+      ).rejects.toThrow(/no refused partner certificate/);
+      expect(await storedPin(id)).toBe(PRESENTED);
+    });
+
+    test("writes nothing when a later run stored another refusal than the one shown", async () => {
+      const id = await pinnedExchange();
+      const replacedPresented = `${"R".repeat(42)}A`;
+      await recordManagedExchangeLastRun(
+        id,
+        {
+          ...refusal,
+          partnerCertificate: {
+            pinned: PARTNER,
+            presented: replacedPresented,
+          },
+        },
+        0,
       );
+      const before = await getManagedExchange(id);
+
+      await expect(
+        trustManagedExchangePartnerCertificate(id, SHOWN),
+      ).rejects.toThrow(ManagedPartnerCertificateRefusalChangedError);
+
+      expect(await getManagedExchange(id)).toEqual(before);
+      expect(await storedPin(id)).toBe(PARTNER);
+    });
+
+    test("writes the stored presented fingerprint when the shown refusal matches the stored one", async () => {
+      const id = await pinnedExchange();
+      await recordManagedExchangeLastRun(id, refusal, 0);
+
+      await trustManagedExchangePartnerCertificate(id, {
+        pinned: SHOWN.pinned,
+        presented: SHOWN.presented,
+      });
+
       expect(await storedPin(id)).toBe(PRESENTED);
     });
 
     test("refuses a record with no last run", async () => {
       const id = await pinnedExchange();
-      await expect(trustManagedExchangePartnerCertificate(id)).rejects.toThrow(
-        /no refused partner certificate/,
-      );
+      await expect(
+        trustManagedExchangePartnerCertificate(id, SHOWN),
+      ).rejects.toThrow(/no refused partner certificate/);
       expect(await storedPin(id)).toBe(PARTNER);
     });
 
@@ -125,9 +165,9 @@ describe("persistManagedRunPartnerSigningPin", () => {
         { at: refusal.at, outcome: "failed", failureKind: "transport" },
         0,
       );
-      await expect(trustManagedExchangePartnerCertificate(id)).rejects.toThrow(
-        /no refused partner certificate/,
-      );
+      await expect(
+        trustManagedExchangePartnerCertificate(id, SHOWN),
+      ).rejects.toThrow(/no refused partner certificate/);
       expect(await storedPin(id)).toBe(PARTNER);
     });
 
@@ -142,9 +182,9 @@ describe("persistManagedRunPartnerSigningPin", () => {
         },
         0,
       );
-      await expect(trustManagedExchangePartnerCertificate(id)).rejects.toThrow(
-        /no refused partner certificate/,
-      );
+      await expect(
+        trustManagedExchangePartnerCertificate(id, SHOWN),
+      ).rejects.toThrow(/no refused partner certificate/);
       expect(await storedPin(id)).toBe(PARTNER);
     });
 
@@ -161,9 +201,12 @@ describe("persistManagedRunPartnerSigningPin", () => {
         },
         0,
       );
-      await expect(trustManagedExchangePartnerCertificate(id)).rejects.toThrow(
-        /no refused partner certificate/,
-      );
+      await expect(
+        trustManagedExchangePartnerCertificate(id, {
+          pinned: `${"R".repeat(42)}A`,
+          presented: PRESENTED,
+        }),
+      ).rejects.toThrow(/no refused partner certificate/);
       expect(await storedPin(id)).toBe(PARTNER);
     });
   });

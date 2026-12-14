@@ -308,6 +308,7 @@ describe("this browser's refusal of the partner's certificate on a recurring run
 
     const trusted = applyManagedExchangeTrustedPartnerCertificate(
       runnableManagedExchangeOrRefuse(stored),
+      { pinned: PARTNER, presented: PRESENTED },
     );
     const after = recordedPartnerCertificateRefusal(trusted);
     expect(after?.failure.recovery).toBe("retry");

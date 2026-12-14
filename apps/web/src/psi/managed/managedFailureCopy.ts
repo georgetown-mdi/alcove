@@ -353,6 +353,18 @@ export const TRUSTED_PARTNER_CERTIFICATE_STEP =
   "You trusted the presented fingerprint, and this exchange now holds it " +
   "for your partner. Run this exchange again.";
 
+/** The title over the message shown when the refused certificate changed
+ * between the page showing it and the operator's trust. */
+export const REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE =
+  "The refused certificate changed";
+
+/** What to do when the refused certificate changed since the page showed it:
+ * nothing was trusted, and the page now shows the refusal on file. */
+export const REFUSED_PARTNER_CERTIFICATE_CHANGED_STEP =
+  "A later run refused a different certificate than the one this page " +
+  "showed, so nothing was trusted. Check the fingerprint now shown with " +
+  "your partner before you trust it.";
+
 /** The two fingerprints of such a run, each with its label, in the order the
  * page lists them. */
 export function divergentPartnerCertificateRows({

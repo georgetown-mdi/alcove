@@ -20,6 +20,7 @@ import {
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE } from "@psi/managed/managedFailureCopy";
 import { SigningChangeAlert } from "@recurring/PartnerReinvite";
 import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
 
@@ -241,6 +242,43 @@ describe("a run that refused a partner certificate other than the pin", () => {
 
     await expect.element(trustButton()).not.toBeInTheDocument();
     expect(await storedPin(created.id)).toBe(PRESENTED);
+  });
+
+  test("a refusal replaced in the store after render writes no pin and shows the refusal now on file", async () => {
+    const replaced = `${"T".repeat(42)}A`;
+    const created = await createManagedExchange(newExchange());
+    await recordManagedExchangeLastRun(
+      created.id,
+      {
+        at: "2026-07-14T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "refused-partner-certificate",
+        partnerCertificate: { pinned: PINNED, presented: PRESENTED },
+      },
+      Date.now(),
+    );
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+    await expect.element(page.getByText(PRESENTED)).toBeInTheDocument();
+
+    await recordManagedExchangeLastRun(
+      created.id,
+      {
+        at: "2026-07-14T10:00:00.000Z",
+        outcome: "failed",
+        failureKind: "refused-partner-certificate",
+        partnerCertificate: { pinned: PINNED, presented: replaced },
+      },
+      Date.now(),
+    );
+    await trustButton().click();
+
+    await expect
+      .element(page.getByText(REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE))
+      .toBeInTheDocument();
+    await expect.element(page.getByText(replaced)).toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(PRESENTED);
+    expect(await storedPin(created.id)).toBe(PINNED);
+    await expect.element(trustButton()).toBeInTheDocument();
   });
 });
 

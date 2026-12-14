@@ -28,6 +28,7 @@ import {
   MAX_LABEL_LENGTH,
   MAX_RECENT_RUNS,
   MAX_SCHEDULE_INTERVAL_DAYS,
+  ManagedPartnerCertificateRefusalChangedError,
   NO_DEFAULT_RELAY_REFUSAL,
   NO_HELD_APP_UPDATE,
   NO_SIGNING_IDENTITY,
@@ -4782,6 +4783,59 @@ describe("an exchange that signs its receipts", () => {
     });
   });
 
+  test("a parsed record whose signing block is none with a partner pin is valid", () => {
+    const record = buildManagedExchangeRecord(signingFields());
+    const read = parseManagedExchangeRecord({
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        signing: { mode: "none", partnerFingerprint: PARTNER_FINGERPRINT },
+      },
+      signingIdentity: NO_SIGNING_IDENTITY,
+    });
+    expect(read.exchangeFile.signing).toEqual({
+      mode: "none",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+  });
+
+  test("a stored record whose signing block is none with no pin reads with the dropped pin restored", () => {
+    const record = buildManagedExchangeRecord(signingFields());
+    const read = parseManagedExchangeRecord({
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        signing: { mode: "none" },
+      },
+      signingIdentity: NO_SIGNING_IDENTITY,
+      partnerFingerprintBeforeReinvite: PARTNER_FINGERPRINT,
+    });
+    expect(read).not.toHaveProperty("partnerFingerprintBeforeReinvite");
+    expect(read.exchangeFile.signing).toEqual({
+      mode: "none",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+  });
+
+  test("a stored record with no signing block reads with the dropped value not restored", () => {
+    const record = buildManagedExchangeRecord(
+      signingFields(null, {
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+        }),
+        signingIdentity: undefined,
+      }),
+    );
+    expect(record.exchangeFile.signing).toBeUndefined();
+    const read = parseManagedExchangeRecord({
+      ...record,
+      partnerFingerprintBeforeReinvite: PARTNER_FINGERPRINT,
+    });
+    expect(read).not.toHaveProperty("partnerFingerprintBeforeReinvite");
+    expect(read.exchangeFile.signing).toBeUndefined();
+  });
+
   test("a stored record that holds a pin keeps it, and the dropped value is not read", () => {
     const read = parseManagedExchangeRecord({
       ...buildManagedExchangeRecord(signingFields()),
@@ -4870,7 +4924,10 @@ describe("an exchange that signs its receipts", () => {
 
     test("replaces the pin with the recorded presented fingerprint, once", () => {
       const pinned = withLastRun(signingFields(), refusal);
-      const trusted = applyManagedExchangeTrustedPartnerCertificate(pinned);
+      const trusted = applyManagedExchangeTrustedPartnerCertificate(
+        pinned,
+        refused,
+      );
       expect(trusted.exchangeFile.signing?.partnerFingerprint).toBe(
         OTHER_FINGERPRINT,
       );
@@ -4879,8 +4936,58 @@ describe("an exchange that signs its receipts", () => {
       expect(trusted.lastRun).toEqual(refusal);
       expect(trustablePartnerCertificate(trusted)).toBeUndefined();
       expect(() =>
-        applyManagedExchangeTrustedPartnerCertificate(trusted),
+        applyManagedExchangeTrustedPartnerCertificate(trusted, refused),
       ).toThrow(/no refused partner certificate/);
+    });
+
+    test("writes the stored presented fingerprint when the shown refusal matches it", () => {
+      const pinned = withLastRun(signingFields(), refusal);
+      const trusted = applyManagedExchangeTrustedPartnerCertificate(pinned, {
+        ...refused,
+      });
+      expect(trusted.exchangeFile.signing?.partnerFingerprint).toBe(
+        refusal.partnerCertificate.presented,
+      );
+    });
+
+    test.each([
+      [
+        "presented",
+        { pinned: PARTNER_FINGERPRINT, presented: `${"T".repeat(42)}A` },
+      ],
+      [
+        "pinned",
+        { pinned: `${"R".repeat(42)}A`, presented: OTHER_FINGERPRINT },
+      ],
+    ] as const)(
+      "refuses a shown refusal whose %s fingerprint differs from the stored one",
+      (_field, shown) => {
+        const pinned = withLastRun(signingFields(), refusal);
+        expect(() =>
+          applyManagedExchangeTrustedPartnerCertificate(pinned, shown),
+        ).toThrow(ManagedPartnerCertificateRefusalChangedError);
+        expect(pinned.exchangeFile.signing?.partnerFingerprint).toBe(
+          PARTNER_FINGERPRINT,
+        );
+      },
+    );
+
+    test("a refusal replaced after it was shown is not trusted", () => {
+      const replaced = {
+        ...refusal,
+        partnerCertificate: {
+          pinned: PARTNER_FINGERPRINT,
+          presented: `${"T".repeat(42)}A`,
+        },
+      };
+      const pinned = withLastRun(signingFields(), replaced);
+      expect(() =>
+        applyManagedExchangeTrustedPartnerCertificate(pinned, refused),
+      ).toThrow(ManagedPartnerCertificateRefusalChangedError);
+      expect(pinned.lastRun).toEqual(replaced);
+      expect(pinned.exchangeFile.signing?.partnerFingerprint).toBe(
+        PARTNER_FINGERPRINT,
+      );
     });
 
     test.each([
@@ -4901,6 +5008,7 @@ describe("an exchange that signs its receipts", () => {
       expect(() =>
         applyManagedExchangeTrustedPartnerCertificate(
           withLastRun(signingFields(), lastRun),
+          refused,
         ),
       ).toThrow(/no refused partner certificate/);
     });
@@ -4909,11 +5017,13 @@ describe("an exchange that signs its receipts", () => {
       expect(() =>
         applyManagedExchangeTrustedPartnerCertificate(
           withLastRun(signingFields(`${"R".repeat(42)}A`), refusal),
+          refused,
         ),
       ).toThrow(/no refused partner certificate/);
       expect(() =>
         applyManagedExchangeTrustedPartnerCertificate(
           withLastRun(signingFields(null), refusal),
+          refused,
         ),
       ).toThrow(/no refused partner certificate/);
       expect(

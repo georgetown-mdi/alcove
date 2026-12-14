@@ -1328,10 +1328,11 @@ export function parseManagedExchangeRecord(
 /**
  * A stored record's `partnerFingerprintBeforeReinvite`, a field only staging
  * preview builds wrote, holds the pin a re-invite removed from the document.
- * The field is no longer kept, so a document that holds no pin takes the
- * well-formed value as `signing.partnerFingerprint`, and the next run refuses a
- * different certificate instead of adopting it. A document that holds a pin
- * keeps it, and a malformed value is dropped.
+ * The field is no longer kept, so a `signing` block of any mode that holds no
+ * pin takes the well-formed value as `signing.partnerFingerprint`, and the next
+ * signed run refuses a different certificate instead of adopting it. A block
+ * that holds a pin keeps it. A document with no `signing` block, and a
+ * malformed value, restore nothing; the record schema then strips the field.
  */
 function restoreReinviteDroppedPin(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value;
@@ -1349,7 +1350,6 @@ function restoreReinviteDroppedPin(value: unknown): unknown {
   if (
     typeof signing !== "object" ||
     signing === null ||
-    (signing as { mode?: unknown }).mode !== "certificate" ||
     (signing as { partnerFingerprint?: unknown }).partnerFingerprint !==
       undefined
   )
@@ -2696,20 +2696,39 @@ export function applyManagedExchangePartnerSigningPin(
 }
 
 /**
+ * Raised when the refusal a trust was shown for is not the refusal the record
+ * stores: a later run stored another one, so nothing is written.
+ */
+export class ManagedPartnerCertificateRefusalChangedError extends Error {
+  constructor() {
+    super(
+      "the refused partner certificate changed since the trust was shown, so " +
+        "nothing was written",
+    );
+    this.name = "ManagedPartnerCertificateRefusalChangedError";
+  }
+}
+
+/**
  * Replace the partner pin with the fingerprint of the certificate the record's
  * last run refused, the operator's trust of it, producing a validated new
- * record. The write takes no fingerprint: it reads the refusal the record
- * stores in `lastRun` and refuses unless that refusal holds both fingerprints
- * and the document still pins its `pinned`, so a trust shown before another
- * write changed the pin, or before the refusal was stored, replaces nothing.
- * Nothing else changes; the input record is not mutated.
+ * record. `shown` is the refusal the operator was shown: the write refuses
+ * unless the refusal the record stores in `lastRun` holds the same two
+ * fingerprints, and the value written is the stored `presented`, never
+ * `shown`'s. It also refuses unless the document still pins the stored
+ * `pinned`, so a trust shown before another write changed the pin, or before
+ * the refusal was stored, replaces nothing. Nothing else changes; the input
+ * record is not mutated.
  *
+ * @throws {ManagedPartnerCertificateRefusalChangedError} if the stored refusal
+ *   differs from `shown` in either fingerprint.
  * @throws {Error} if the last run recorded no divergent partner certificate
  *   refusal, the document does not sign in `certificate` mode, or it pins
  *   anything but the refusal's `pinned`.
  */
 export function applyManagedExchangeTrustedPartnerCertificate(
   record: RunnableManagedExchangeRecord,
+  shown: DivergentPartnerCertificate,
 ): RunnableManagedExchangeRecord {
   const refused = trustablePartnerCertificate(record);
   const { signing } = record.exchangeFile;
@@ -2718,6 +2737,8 @@ export function applyManagedExchangeTrustedPartnerCertificate(
       "this exchange stores no refused partner certificate that it still " +
         "pins the fingerprint of",
     );
+  if (refused.pinned !== shown.pinned || refused.presented !== shown.presented)
+    throw new ManagedPartnerCertificateRefusalChangedError();
   return runnableManagedExchangeOrRefuse(
     parseManagedExchangeRecord({
       ...record,
