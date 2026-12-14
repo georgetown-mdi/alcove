@@ -31,6 +31,7 @@ import {
 } from "../../src/keyFile";
 import { takenKeyContents } from "../../src/keptConfigurationTake";
 import { fileKeyStore } from "../../src/keyStore";
+import { exitCodeForError } from "../../src/util/exit";
 
 // 43-char base64url token satisfying the sharedSecret format constraint.
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -376,6 +377,122 @@ test.skipIf(process.platform === "win32")(
     expect(fs.existsSync(missing)).toBe(false);
   },
 );
+
+/** Run `--invitation` over the entry at `keyPath`, returning its refusal. */
+async function refusalOver(keyPath: string): Promise<Error> {
+  const encoded = await encodeInvitation(inviteToken());
+  const refusal = await keyFileFromInvitation(
+    encoded,
+    fileKeyStore(keyPath),
+  ).catch((err: unknown) => err);
+  expect(refusal).toBeInstanceOf(UsageError);
+  expect(exitCodeForError(refusal)).toBe(64);
+  return refusal as Error;
+}
+
+/** Every file under `target`, with its bytes, so a write shows. */
+function snapshot(target: string): Array<[string, string]> {
+  if (!fs.lstatSync(target).isDirectory())
+    return [[target, fs.readFileSync(target, "utf8")]];
+  return fs
+    .readdirSync(target)
+    .flatMap((name) => snapshot(path.join(target, name)));
+}
+
+const UNREADABLE_FILE_CONTENTS: ReadonlyArray<{
+  name: string;
+  contents: string;
+  says: string;
+}> = [
+  {
+    name: "a malformed field",
+    contents: JSON.stringify({ sharedSecret: TOKEN, expires: "not a date" }),
+    says: "expires",
+  },
+  {
+    name: "a secret that is not a secret",
+    contents: JSON.stringify({ sharedSecret: 7 }),
+    says: "sharedSecret",
+  },
+  {
+    name: "a version from a newer Alcove",
+    contents: JSON.stringify({ version: 99, sharedSecret: TOKEN }),
+    says: "version 99",
+  },
+  {
+    name: "a field this version does not read",
+    contents: JSON.stringify({ sharedSecret: TOKEN, futureField: "x" }),
+    says: "futureField",
+  },
+  {
+    name: "JSON that is cut off",
+    contents: `{"sharedSecret": "${TOKEN}"`,
+    says: "",
+  },
+];
+
+test.each(UNREADABLE_FILE_CONTENTS)(
+  "a key file with $name is refused with exit 64, naming the path and no secret, and is left untouched",
+  async ({ contents, says }) => {
+    const keyPath = path.join(dir, ".alcove.key");
+    fs.writeFileSync(keyPath, contents);
+    const refusal = await refusalOver(keyPath);
+    expect(refusal.message).toContain(keyPath);
+    expect(refusal.message).toContain(says);
+    expect(refusal.message).not.toContain(TOKEN);
+    expect(refusal.message).not.toContain(INVITE_SECRET);
+    expect(refusal.message).not.toContain("[{");
+    expect(fs.readFileSync(keyPath, "utf8")).toBe(contents);
+  },
+);
+
+test("a directory at the key path is refused with exit 64, naming the path and the error code, and is left untouched", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.mkdirSync(keyPath);
+  fs.writeFileSync(path.join(keyPath, "inside"), TOKEN);
+  const before = snapshot(keyPath);
+  const refusal = await refusalOver(keyPath);
+  expect(refusal.message).toBe(
+    `--invitation wrote nothing: the key file at ${keyPath} holds an entry ` +
+      "that is not a key file this run can read. It could not be read " +
+      "(EISDIR). Fix or remove that entry, then run the same command again.",
+  );
+  expect(snapshot(keyPath)).toEqual(before);
+});
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a key file the user cannot read is refused with exit 64, naming the path and the error code, and is left untouched",
+  async () => {
+    const keyPath = path.join(dir, ".alcove.key");
+    fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+    fs.chmodSync(keyPath, 0o000);
+    try {
+      const refusal = await refusalOver(keyPath);
+      expect(refusal.message).toContain(keyPath);
+      expect(refusal.message).toContain("(EACCES)");
+      expect(refusal.message).not.toContain(TOKEN);
+    } finally {
+      fs.chmodSync(keyPath, 0o600);
+    }
+    expect(snapshot(keyPath)).toEqual([
+      [keyPath, JSON.stringify({ sharedSecret: TOKEN })],
+    ]);
+  },
+);
+
+test("a malformed field is refused naming the field and rule, in one sentence for each", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(
+    keyPath,
+    JSON.stringify({ sharedSecret: TOKEN, expires: "not a date" }),
+  );
+  const refusal = await refusalOver(keyPath);
+  expect(refusal.message).toMatch(
+    new RegExp(
+      `^--invitation wrote nothing: the key file at ${keyPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} holds an entry that is not a key file this run can read\\. expires: .+\\. Fix or remove that entry, then run the same command again\\.$`,
+    ),
+  );
+});
 
 test("a take by alcove accept replaces the invitation the key records", async () => {
   const keyPath = path.join(dir, ".alcove.key");

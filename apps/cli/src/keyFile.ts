@@ -456,17 +456,28 @@ export type InvitationKeyRefusal =
  * The refusal of a store holding a key `exchange --invitation` does not run
  * from, stating why: a key from a different invitation, a key that records
  * no invitation, an entry that is not a key file the run can read, or a key
- * saved after the run found the store empty.
+ * saved after the run found the store empty. For an unreadable entry,
+ * `detail` states why the run cannot read it (the field and rule that failed,
+ * or the error code), never a value.
  */
 export function invitationKeyRefusalError(
   store: StoreNamed,
   reason: InvitationKeyRefusal,
+  detail?: string,
 ): UsageError {
+  const refusal =
+    reason === "unreadable-entry" && detail !== undefined
+      ? `holds an entry that is not a key file this run can read. ${detail} ` +
+        UNREADABLE_ENTRY_REMEDY
+      : INVITATION_KEY_REFUSALS[reason];
   const message = messageWithOperatorText`--invitation wrote nothing: ${
     keyStoreWords(store.kind).lead
-  }${operatorSuppliedText(store.location)} ${INVITATION_KEY_REFUSALS[reason]}`;
+  }${operatorSuppliedText(store.location)} ${refusal}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
+
+const UNREADABLE_ENTRY_REMEDY =
+  "Fix or remove that entry, then run the same command again.";
 
 const RUN_WITH_STORED_KEY = "To run with the key it holds, drop --invitation.";
 const REPLACE_WITH_ACCEPT =
@@ -485,8 +496,7 @@ const INVITATION_KEY_REFUSALS: {
     `${RUN_WITH_STORED_KEY} ${REPLACE_WITH_ACCEPT}`,
   "unreadable-entry":
     "holds an entry that is not a key file this run can read, such as a " +
-    "link to a missing file. Fix or remove that entry, then run the same " +
-    "command again.",
+    `link to a missing file. ${UNREADABLE_ENTRY_REMEDY}`,
   "saved-since-check":
     "holds a key saved after this run found it empty. Run the same command " +
     "again.",
@@ -527,9 +537,7 @@ export async function keyFileFromInvitation(
 ): Promise<InvitationProvisioning> {
   const { token } = await readInvitation(invitation);
   const holdsEntry = await keyStore.holdsKey();
-  const stored = holdsEntry
-    ? await keyStore.load({ warnOnPermissive: false })
-    : undefined;
+  const stored = holdsEntry ? await loadStoredKey(keyStore) : undefined;
   if (stored === undefined) {
     if (holdsEntry)
       throw invitationKeyRefusalError(keyStore, "unreadable-entry");
@@ -553,6 +561,56 @@ export async function keyFileFromInvitation(
   )
     throw invitationKeyRefusalError(keyStore, "different-invitation");
   return { kind: "stored" };
+}
+
+/**
+ * The stored key, with a key file the run cannot read refused as an
+ * unreadable entry (exit 64). A `UsageError` or `InternalConsistencyError`
+ * the load raises, and any failure of a secrets manager, which states its own
+ * class and message, pass through.
+ */
+async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
+  try {
+    return await keyStore.load({ warnOnPermissive: false });
+  } catch (err) {
+    if (
+      keyStore.kind !== "file" ||
+      err instanceof UsageError ||
+      err instanceof InternalConsistencyError
+    )
+      throw err;
+    throw invitationKeyRefusalError(
+      keyStore,
+      "unreadable-entry",
+      unreadableEntryDetail(err),
+    );
+  }
+}
+
+/**
+ * Why a key file cannot be read, as its schema issues (field and rule, never
+ * a value) or its error code.
+ */
+function unreadableEntryDetail(err: unknown): string {
+  const issues = (err as { issues?: unknown } | null)?.issues;
+  if (Array.isArray(issues) && issues.length > 0)
+    return (
+      issues
+        .map(
+          (issue: { path?: ReadonlyArray<PropertyKey>; message: string }) => {
+            const field = (issue.path ?? []).map(String).join(".");
+            return `${field === "" ? "" : `${field}: `}${issue.message}`.replace(
+              /\.$/,
+              "",
+            );
+          },
+        )
+        .join("; ") + "."
+    );
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return typeof code === "string"
+    ? `It could not be read (${code}).`
+    : "It could not be read.";
 }
 
 /** The line a run states where it writes the key an invitation provides. */
