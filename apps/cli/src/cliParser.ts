@@ -59,6 +59,7 @@ import {
   unknownLongOptions,
 } from "./usageHints";
 import { joinFingerprintFlagValues } from "./util/fingerprintFlags";
+import { protectBareDashes, restoreBareDashes } from "./util/stdinDash";
 
 /**
  * Read this package's own version from its co-located package.json, resolved
@@ -120,9 +121,10 @@ function failUsage(message: string): never {
  * a test may parse repeatedly.
  */
 export function buildCli(argv: string[]): Argv {
-  const cli = yargs(joinFingerprintFlagValues(argv));
+  const cli = yargs(protectBareDashes(joinFingerprintFlagValues(argv)));
   return (
     cli
+      .middleware(restoreBareDashes, true)
       .scriptName("alcove")
       .version(readCliVersion())
       .usage(QUICK_EXCHANGE_USAGE)
