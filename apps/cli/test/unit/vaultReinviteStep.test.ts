@@ -99,6 +99,24 @@ describe("a Vault run's remedies", () => {
     expect(failureRemedy(unusableError())).toBe(NEW_INVITATION_REMEDY);
   });
 
+  test("the shared-secret-unusable remedy of an online setup with no configuration names the setup commands, not alcove exchange", () => {
+    const remedy =
+      failureRemedy(
+        markKeyStoreKind(unusableError(), "vault", { kept: false }),
+      ) ?? "";
+    expect(remedy).toBe(NO_CONFIGURATION_STEP);
+    expect(remedy).not.toContain("alcove exchange");
+    expect(
+      failureRemedy(markKeyStoreKind(unusableError(), "file", { kept: false })),
+    ).toBe(NEW_INVITATION_REMEDY);
+  });
+
+  test("the shared-secret-unusable remedy of an online setup that kept its configuration is the one without a setup", () => {
+    expect(
+      failureRemedy(markKeyStoreKind(unusableError(), "vault", { kept: true })),
+    ).toBe(EITHER_STEP);
+  });
+
   test("an authentication failure with the secret unchanged names accept, since the run read its key from the secret", () => {
     const step = keyFileStateStep(
       { standing: "unchanged", keyStoreKind: "vault" },
@@ -167,6 +185,27 @@ describe("a Vault run's remedies", () => {
       );
     },
   );
+
+  test("the responder-store-no-heal write failure of an online setup with no configuration names the setup commands, not alcove exchange", () => {
+    const message = keyFileWriteFailure(
+      "responder-store-no-heal",
+      vaultStore,
+      undefined,
+      { kept: false },
+    ).message;
+    expect(message).toContain(NO_CONFIGURATION_STEP);
+    expect(message).not.toContain("alcove exchange");
+    expect(
+      keyFileWriteFailure("responder-store-no-heal", vaultStore, undefined, {
+        kept: true,
+      }).message,
+    ).toContain(EITHER_STEP);
+    expect(
+      keyFileWriteFailure("responder-store-no-heal", fileStore, undefined, {
+        kept: false,
+      }).message,
+    ).toContain(NEW_INVITATION_REMEDY);
+  });
 
   test("an earlier run's rotation marker names no invite step for either store", () => {
     for (const store of [vaultStore, fileStore])

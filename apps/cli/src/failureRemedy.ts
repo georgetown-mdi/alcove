@@ -60,6 +60,11 @@ export interface RemedyContext {
   readonly fromKeyFile?: boolean;
   /** The store the run keeps its key in; the key file where absent. */
   readonly keyStoreKind?: KeyStoreKind;
+  /**
+   * The run is an online `alcove invite` or `alcove accept` that kept no
+   * configuration, so a step cannot name `alcove exchange`.
+   */
+  readonly noConfiguration?: boolean;
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
@@ -172,8 +177,10 @@ export const CLI_FAILURE_REMEDIES: {
   "set-over-limit": setOverLimitRemedy,
   "single-pass-over-limit": singlePassOverLimitRemedy,
   "matches-over-limit": () => MATCHES_OVER_LIMIT_REMEDY,
-  "shared-secret-unusable": (_cause, { keyStoreKind }) =>
-    newInvitationRemedy(keyStoreKind),
+  "shared-secret-unusable": (_cause, { keyStoreKind, noConfiguration }) =>
+    noConfiguration === true
+      ? newSetupRemedy(keyStoreKind)
+      : newInvitationRemedy(keyStoreKind),
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   "partner-refused-certificate": ({ certificate }) =>
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate],
@@ -229,20 +236,32 @@ function arrivalWaitOf(err: unknown): ArrivalWait {
 }
 
 const KEY_STORE_KIND = annotationKey<KeyStoreKind>("run's key store kind");
+const NO_CONFIGURATION = annotationKey<true>(
+  "online setup that kept no configuration",
+);
 
 /**
  * Record on `err` the `kind` of store the run keeps its key in, so the
  * command boundary that renders a shared-secret failure names the re-invite
- * step for that store ({@link RemedyContext.keyStoreKind}). Any other error
- * is returned unchanged.
+ * step for that store ({@link RemedyContext.keyStoreKind}), and with the
+ * `onlineSetup` of an online invite or accept, whether it kept no
+ * configuration ({@link RemedyContext.noConfiguration}). Any other error is
+ * returned unchanged.
  */
-export function markKeyStoreKind<E>(err: E, kind: KeyStoreKind): E {
+export function markKeyStoreKind<E>(
+  err: E,
+  kind: KeyStoreKind,
+  onlineSetup?: Pick<OnlineSetupConfiguration, "kept">,
+): E {
   if (
     typeof err === "object" &&
     err !== null &&
     failureCauseOf(err)?.kind === "shared-secret-unusable"
-  )
+  ) {
     annotate(err, KEY_STORE_KIND, kind);
+    if (onlineSetup !== undefined && !onlineSetup.kept)
+      annotate(err, NO_CONFIGURATION, true);
+  }
   return err;
 }
 
@@ -259,6 +278,7 @@ export function failureRemedy(err: unknown): string | undefined {
         arrivalWait: arrivalWaitOf(err),
         fromKeyFile: annotationOf(err, FROM_KEY_FILE) === true,
         keyStoreKind: annotationOf(err, KEY_STORE_KIND),
+        noConfiguration: annotationOf(err, NO_CONFIGURATION) === true,
       });
 }
 
@@ -696,6 +716,7 @@ export function keyFileWriteFailure(
   kind: KeyFileWriteFailureKind,
   store: KeyStore,
   failure?: unknown,
+  onlineSetup?: Pick<OnlineSetupConfiguration, "kept">,
 ): Error {
   const { noun, lead } = keyStoreWords(store.kind);
   const fix = keyStoreFix(store.kind, failure);
@@ -703,7 +724,10 @@ export function keyFileWriteFailure(
     noun,
     lead,
     fix,
-    newInvitation: newInvitationRemedy(store.kind),
+    newInvitation:
+      onlineSetup !== undefined && !onlineSetup.kept
+        ? newSetupRemedy(store.kind)
+        : newInvitationRemedy(store.kind),
     newInvitationAfterSave: newInvitationRemedy(store.kind, "holds-key"),
   });
   const reason =
