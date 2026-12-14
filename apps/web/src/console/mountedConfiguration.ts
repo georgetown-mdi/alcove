@@ -541,8 +541,8 @@ export function unreadableCredentialPrompt(setting: string): string {
 
 /** What the review step says once a credential is held for a field. */
 export const CREDENTIAL_SUPPLIED_FOR_RUN =
-  "Chosen for this run. Opening or closing the configuration drops it, and " +
-  "so does a change of the SFTP server in alcove.yaml.";
+  "Chosen for this run. It is not used if alcove.yaml names another SFTP " +
+  "server, and opening or closing the configuration drops it.";
 
 /** The title of the failure of a run refused because alcove.yaml names
  * another SFTP server than the one a credential was chosen for. */
@@ -565,8 +565,8 @@ export function sftpServerChangedMessage(
             : ` as ${sanitizeForDisplay(server.username)}`
         }`;
   return (
-    "The SFTP server in alcove.yaml has changed, so your credential was " +
-    `not used. Open alcove.yaml again and choose the credential for ${named}.`
+    "Your credential was not used. Open alcove.yaml again and choose the " +
+    `credential for ${named}.`
   );
 }
 

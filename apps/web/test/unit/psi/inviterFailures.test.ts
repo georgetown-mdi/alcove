@@ -867,9 +867,8 @@ describe("failureFor", () => {
     expect(failure.retry).toBe("withheld");
     expect(failure.reopensConfiguration).toBe(true);
     expect(failure.message).toBe(
-      "The SFTP server in alcove.yaml has changed, so your credential was " +
-        "not used. Open alcove.yaml again and choose the credential for " +
-        "sftp.elsewhere.example:2222 as county.",
+      "Your credential was not used. Open alcove.yaml again and choose the " +
+        "credential for sftp.elsewhere.example:2222 as county.",
     );
   });
 
