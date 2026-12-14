@@ -16,11 +16,11 @@ import {
 
 import {
   ACCEPT_AS_NEW_EXCHANGE_LABEL,
+  SAVED_EXCHANGE_COMPROMISE_REASON,
   SAVED_EXCHANGE_OFFER_TITLE,
   USE_FOR_SAVED_EXCHANGE_LABEL,
 } from "@exchange/savedExchangeOfferModel";
 import {
-  PARTNER_REINVITE_COMPROMISE_REASON,
   PARTNER_REINVITE_KEEPS_PIN_NOTE,
   PARTNER_REINVITE_OPEN_FILE_LABEL,
 } from "@recurring/partnerReinviteModel";
@@ -247,14 +247,14 @@ describe("the accept page's offer of a re-invitation to a saved exchange", () =>
     const lakeside = page.getByRole("radio", { name: "Lakeside monthly" });
     await expect.element(riverbend).toBeChecked();
     await expect
-      .element(page.getByText(/Takes no invitation until you resolve/))
+      .element(page.getByText(/Takes no invitation while your answer/))
       .toBeInTheDocument();
     await expect.element(useButton()).toBeEnabled();
 
     await lakeside.click();
     await expect.element(useButton()).toBeDisabled();
     await expect
-      .element(page.getByText(PARTNER_REINVITE_COMPROMISE_REASON))
+      .element(page.getByText(SAVED_EXCHANGE_COMPROMISE_REASON))
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: ACCEPT_AS_NEW_EXCHANGE_LABEL }))

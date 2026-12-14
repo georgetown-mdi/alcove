@@ -9,7 +9,6 @@ import {
   SigningChangeAlert,
 } from "@recurring/PartnerReinvite";
 import {
-  PARTNER_REINVITE_COMPROMISE_REASON,
   partnerReinviteStopLabel,
   takePartnerReinviteInView,
 } from "@recurring/partnerReinviteModel";
@@ -27,6 +26,7 @@ import styles from "@styles/app.module.css";
 import {
   ACCEPT_AS_NEW_EXCHANGE_LABEL,
   OPEN_SAVED_EXCHANGE_LABEL,
+  SAVED_EXCHANGE_COMPROMISE_REASON,
   SAVED_EXCHANGE_OFFER_TITLE,
   USE_FOR_SAVED_EXCHANGE_LABEL,
   savedExchangeDescription,
@@ -240,7 +240,7 @@ function OfferedSavedExchanges({
           </Button>
         </Group>
         {withheld ? (
-          <p className={styles.small}>{PARTNER_REINVITE_COMPROMISE_REASON}</p>
+          <p className={styles.small}>{SAVED_EXCHANGE_COMPROMISE_REASON}</p>
         ) : (
           <ManagedRunHolderNote
             holder={holder}

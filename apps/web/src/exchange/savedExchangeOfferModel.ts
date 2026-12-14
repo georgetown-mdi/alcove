@@ -45,7 +45,15 @@ const TAKE_EFFECT: Readonly<Record<SavedExchangeOfferChannel, string>> = {
 /** What the line beside a saved exchange states where a compromise response
  * stands on it. */
 export const SAVED_EXCHANGE_COMPROMISE_LABEL =
-  "Takes no invitation until you resolve its possible compromise on its page";
+  "Takes no invitation while your answer that something does not add up stands";
+
+/** Why the take is withheld while the chosen exchange holds a standing
+ * compromise response, and what to do about it. */
+export const SAVED_EXCHANGE_COMPROMISE_REASON =
+  "You answered that something does not add up for this exchange, so it " +
+  "takes no invitation. Reach your partner on a different trusted channel. " +
+  "Once they confirm, clear that answer on the exchange's page and open " +
+  "this invitation again.";
 
 /** The name an exchange is listed by: its label, or a stand-in for none. */
 export function savedExchangeName(match: SavedExchangeForInvitation): string {
@@ -67,12 +75,19 @@ export function savedExchangeDescription(
 }
 
 /** What the offer states for the exchanges an invitation on `channel`
- * matches. */
+ * matches. A single match that holds a compromise response is stated as
+ * taking no invitation, in place of the take. */
 export function savedExchangeOfferText(
   matches: ReadonlyArray<SavedExchangeForInvitation>,
   channel: SavedExchangeOfferChannel,
 ): string {
   const [only] = matches;
+  if (matches.length === 1 && only.compromiseResponse)
+    return (
+      `Its terms match those of "${savedExchangeName(only)}", an exchange ` +
+      "saved in this browser, which takes no invitation while your answer " +
+      "that something does not add up stands."
+    );
   if (matches.length === 1)
     return (
       `Its terms match those of "${savedExchangeName(only)}", an exchange ` +

@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   ACCEPT_AS_NEW_EXCHANGE_LABEL,
   SAVED_EXCHANGE_COMPROMISE_LABEL,
+  SAVED_EXCHANGE_COMPROMISE_REASON,
   savedExchangeDescription,
   savedExchangeName,
   savedExchangeOfferChangeCancelled,
@@ -141,8 +142,28 @@ describe("what the offer states", () => {
   });
 
   test("labels an exchange answering a possible compromise beside its last run", () => {
+    expect(SAVED_EXCHANGE_COMPROMISE_LABEL).toBe(
+      "Takes no invitation while your answer that something does not add up stands",
+    );
     expect(savedExchangeDescription(ANSWERED)).toBe(
       `Not run yet. ${SAVED_EXCHANGE_COMPROMISE_LABEL}.`,
+    );
+  });
+
+  test("for one match answering a possible compromise, says it takes no invitation and offers no use", () => {
+    expect(savedExchangeOfferText([ANSWERED], "sftp")).toBe(
+      'Its terms match those of "Lakeside monthly", an exchange saved in ' +
+        "this browser, which takes no invitation while your answer that " +
+        "something does not add up stands.",
+    );
+  });
+
+  test("gives the reason the take is withheld, naming the clear step on the exchange's page", () => {
+    expect(SAVED_EXCHANGE_COMPROMISE_REASON).toBe(
+      "You answered that something does not add up for this exchange, so it " +
+        "takes no invitation. Reach your partner on a different trusted " +
+        "channel. Once they confirm, clear that answer on the exchange's " +
+        "page and open this invitation again.",
     );
   });
 
