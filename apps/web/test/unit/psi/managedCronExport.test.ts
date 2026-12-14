@@ -238,7 +238,7 @@ describe("the exported key file", () => {
   test("is written the way the CLI writes one: 2-space JSON, trailing newline", () => {
     const record = managedRecord();
     expect(composeManagedCronExport(record).key.text).toBe(
-      `${JSON.stringify({ version: 1, sharedSecret: record.sharedSecret }, null, 2)}\n`,
+      `${JSON.stringify({ version: 2, sharedSecret: record.sharedSecret }, null, 2)}\n`,
     );
   });
 });

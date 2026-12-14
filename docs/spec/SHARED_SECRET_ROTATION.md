@@ -98,6 +98,8 @@ notice_<role>  = HMAC(HKDF(verifier || k_his, "alcove-rotation-history-v2:notice
 
 The key file's `rotationHistory` field holds the list ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history)), and `deriveHistoryVerifier` in `@alcove/core` derives the entry for a secret being retired.
 
+The command line's key file also keeps the verifier of the invitation's secret its key was provisioned from, as `invitationVerifier` ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-invitation-verifier)). It uses the same derivation, so it grants no more than a history entry, and the rotation write keeps it unchanged.
+
 ## `expires` enforcement and the 'expiring soon' advisory
 
 A `.alcove.key` token may hold an `expires` instant written by either of two mechanisms: an invitation setup lifetime or the `token_max_age_days` policy. Enforcement reads only the stored `expires`, never its origin, and the same recovery (re-invite) applies to both, so no consumer branches on origin and no provenance marker is stored ([shared-secret-expiry.md](../notes/shared-secret-expiry.md)). The operator-facing policy is in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#shared-secret-rotation-and-inactivity-limit).

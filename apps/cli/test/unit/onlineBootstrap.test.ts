@@ -10,6 +10,7 @@ import YAML from "yaml";
 import {
   ConnectionError,
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
+  deriveHistoryVerifier,
   getDefaultLinkageTerms,
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   getDiagnosticSink,
@@ -3052,16 +3053,17 @@ function runtimeOptionsArg(callArgs: unknown[]): {
 }
 
 describe("runOnlineBootstrap", () => {
-  test("saves the first rotated key with an exclusive create", async () => {
+  test("saves the first rotated key with an exclusive create, recording the invitation it came from", async () => {
     vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
     try {
-      await runOnlineBootstrap(
-        onlineBootstrapParams(path.join(dir, "alcove.yaml")),
-      ).catch(() => undefined);
-      expect(
-        vi.mocked(runProtocol).mock.lastCall?.[0].auth?.saveKeyFileExclusively,
-      ).toBe(true);
+      const params = onlineBootstrapParams(path.join(dir, "alcove.yaml"));
+      await runOnlineBootstrap(params).catch(() => undefined);
+      const auth = vi.mocked(runProtocol).mock.lastCall?.[0].auth;
+      expect(auth?.saveKeyFileExclusively).toBe(true);
+      expect(auth?.invitationVerifier).toBe(
+        await deriveHistoryVerifier(params.sharedSecret),
+      );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

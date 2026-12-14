@@ -15,7 +15,7 @@ import {
 } from "@alcove/core";
 
 import {
-  alreadyProvisionedError,
+  invitationKeyRefusalError,
   withoutPreviousSecret,
   withoutRelayRegistrationPending,
   withoutRotationInFlight,
@@ -437,7 +437,7 @@ export function vaultKeyStore(
         await save(data, { exclusive: true });
       } catch (err) {
         if (err instanceof KeyStoreWriteConflictError)
-          throw alreadyProvisionedError(store);
+          throw invitationKeyRefusalError(store, "saved-since-check");
         throw err;
       }
     },

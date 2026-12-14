@@ -232,14 +232,14 @@ describe("reading a .alcove.key", () => {
     const error = thrownBy(() =>
       readManagedCommandLineKeyFile(
         commandLineKeyText({
-          version: 2,
+          version: 3,
           sharedSecret: generateSharedSecret(),
         }),
       ),
     );
     expect(error).toBeInstanceOf(ManagedKeyFileRefusedError);
     expect((error as Error).message).toMatch(
-      /^The key file is format version 2, made by a newer version of Alcove/,
+      /^The key file is format version 3, made by a newer version of Alcove/,
     );
   });
 

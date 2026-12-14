@@ -114,7 +114,12 @@ import {
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
 } from "@alcove/core/testing";
 
-import { loadKeyFile, saveKeyFile, type KeyFile } from "../../src/keyFile";
+import {
+  invitedKeyContents,
+  loadKeyFile,
+  saveKeyFile,
+  type KeyFile,
+} from "../../src/keyFile";
 import { runProtocol } from "../../src/protocol";
 import type { EventStreamEmitter } from "../../src/eventStream";
 import { exitCodeForError } from "../../src/util/exit";
@@ -209,6 +214,7 @@ async function runBoth(
         previousSharedSecret: keyFile.previousSharedSecret,
         previousExpires: keyFile.previousExpires,
         rotationHistory: keyFile.rotationHistory,
+        invitationVerifier: keyFile.invitationVerifier,
       },
       prepared: minimalPreparedExchange(),
       output: undefined,
@@ -267,6 +273,25 @@ test("a run cut after the initiator's store leaves it ahead, holding the secret 
   expect(behind?.sharedSecret).toBe(SECRET_X);
   expect(behind?.previousSharedSecret).toBeUndefined();
   expect(behind?.rotationInFlightSince).toBeDefined();
+}, 30_000);
+
+test("both sides keep the invitation their key came from through a cut run and the run that heals it", async () => {
+  const invited = await invitedKeyContents(SECRET_X);
+  saveKeyFile(keyFileA, invited);
+  saveKeyFile(keyFileB, invited);
+  mockState.mode = "cut";
+  await runBoth("a");
+  expectAheadOf(loadKeyFile(keyFileA), SECRET_X);
+  mockState.mode = "complete";
+  const { a, b } = await runBoth("b");
+
+  expect(a.status).toBe("fulfilled");
+  expect(b.status).toBe("fulfilled");
+  for (const keyFilePath of [keyFileA, keyFileB]) {
+    const file = loadKeyFile(keyFilePath)!;
+    expect(file.sharedSecret).not.toBe(SECRET_X);
+    expect(file.invitationVerifier).toBe(invited.invitationVerifier);
+  }
 }, 30_000);
 
 test.each([

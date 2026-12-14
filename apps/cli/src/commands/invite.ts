@@ -71,6 +71,7 @@ import type {
   WebRTCConnectionAwaitingAddress,
 } from "../config";
 import { expandTilde } from "../fileUtils";
+import { invitedKeyContents } from "../keyFile";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import {
@@ -1852,7 +1853,7 @@ export async function handler(argv: Arguments): Promise<void> {
                 );
             },
           },
-          { sharedSecret: ready.sharedSecret, expires: ready.expires },
+          await invitedKeyContents(ready.sharedSecret, ready.expires),
           { configPath: ready.configPath, keyPath: options.keyFile },
         );
 
@@ -1893,7 +1894,7 @@ export async function handler(argv: Arguments): Promise<void> {
       const { configPath, keyPath } = provisionOfflineCommandFiles(
         INVITE_PROVISIONING_COMMAND,
         { write: specWithPlaceholderConnection(ready.dataSpec) },
-        { sharedSecret: ready.sharedSecret, expires: ready.expires },
+        await invitedKeyContents(ready.sharedSecret, ready.expires),
         { configPath: options.configFile, keyPath: options.keyFile },
       );
 

@@ -75,21 +75,44 @@ describe("KeyFileSchema", () => {
       expires: "2030-01-01T00:00:00.000Z",
       previousSharedSecret: SECRET,
       rotationHistory: [{ verifier: SECRET }],
+      invitationVerifier: SECRET,
     };
     expect(KeyFileSchema.parse(JSON.parse(serializeKeyFile(file)))).toEqual(
       file,
     );
   });
 
+  test("reads an invitation verifier at version 1 or 2", () => {
+    for (const version of [1, 2])
+      expect(
+        KeyFileSchema.parse({
+          version,
+          sharedSecret: SECRET,
+          invitationVerifier: SECRET,
+        }),
+      ).toEqual({ sharedSecret: SECRET, invitationVerifier: SECRET });
+  });
+
+  test("refuses a malformed invitation verifier without echoing its value", () => {
+    const nearMiss = SECRET.slice(0, 42);
+    const result = KeyFileSchema.safeParse({
+      sharedSecret: SECRET,
+      invitationVerifier: nearMiss,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["invitationVerifier"]);
+    expect(JSON.stringify(result.error?.issues)).not.toContain(nearMiss);
+  });
+
   test("refuses a newer version, naming it", () => {
     const result = KeyFileSchema.safeParse({
-      version: 2,
+      version: 3,
       sharedSecret: SECRET,
     });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toBe(
-      "The key file is format version 2, made by a newer version of Alcove " +
-        "than this one, which reads up to version 1. Use the version of " +
+      "The key file is format version 3, made by a newer version of Alcove " +
+        "than this one, which reads up to version 2. Use the version of " +
         "Alcove that wrote the key file, or a newer one.",
     );
   });
@@ -108,7 +131,7 @@ describe("KeyFileSchema", () => {
 
   test("refuses a newer version by its version alone, beside broken and unknown fields", () => {
     const result = KeyFileSchema.safeParse({
-      version: 2,
+      version: 3,
       sharedSecret: "short",
       newField: 1,
     });
@@ -116,7 +139,7 @@ describe("KeyFileSchema", () => {
     expect(result.error?.issues).toHaveLength(1);
     expect(result.error?.issues[0]).toMatchObject({
       path: ["version"],
-      message: expect.stringMatching(/^The key file is format version 2,/),
+      message: expect.stringMatching(/^The key file is format version 3,/),
     });
   });
 
@@ -179,7 +202,7 @@ describe("KeyFileSchema", () => {
 
 describe("keyFileRefusedAsNewer", () => {
   test.each([
-    ["a newer version", { version: 2, sharedSecret: SECRET }],
+    ["a newer version", { version: 3, sharedSecret: SECRET }],
     [
       "a version beyond the safe-integer range",
       { version: 1e20, sharedSecret: SECRET },
@@ -188,7 +211,7 @@ describe("keyFileRefusedAsNewer", () => {
       "a version past the finite range",
       { version: 1e400, sharedSecret: SECRET },
     ],
-    ["a fractional version above 1", { version: 1.5, sharedSecret: SECRET }],
+    ["a fractional version above 2", { version: 2.5, sharedSecret: SECRET }],
     ["an unknown field", { sharedSecret: SECRET, newField: 1 }],
     [
       "an unknown field in a history entry",
@@ -201,7 +224,7 @@ describe("keyFileRefusedAsNewer", () => {
   });
 
   test.each([
-    ["a newer version", { version: 2, sharedSecret: SECRET }],
+    ["a newer version", { version: 3, sharedSecret: SECRET }],
     ["an unknown field", { sharedSecret: SECRET, newField: 1 }],
   ])("leaves no marker in the printed message of %s", (_case, document) => {
     const result = KeyFileSchema.safeParse(document);
@@ -292,7 +315,7 @@ describe("serializeKeyFile", () => {
       } as KeyFile),
     ).toBe(
       "{\n" +
-        '  "version": 1,\n' +
+        '  "version": 2,\n' +
         `  "sharedSecret": "${SECRET}",\n` +
         '  "expires": "2030-01-01T00:00:00.000Z"\n' +
         "}\n",
@@ -309,7 +332,7 @@ describe("serializeKeyFile", () => {
       }),
     ).toBe(
       "{\n" +
-        '  "version": 1,\n' +
+        '  "version": 2,\n' +
         `  "sharedSecret": "${SECRET}",\n` +
         '  "relayRegistrationPendingSince": "2026-03-01T12:00:01.000Z",\n' +
         '  "rotationInFlightSince": "2026-03-01T12:00:00.000Z"\n' +
@@ -323,7 +346,7 @@ describe("serializeKeyFile", () => {
       fieldFromALaterBuild: "x",
     };
     expect(serializeKeyFile(withExtra)).toBe(
-      `{\n  "version": 1,\n  "sharedSecret": "${SECRET}"\n}\n`,
+      `{\n  "version": 2,\n  "sharedSecret": "${SECRET}"\n}\n`,
     );
   });
 });

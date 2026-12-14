@@ -336,7 +336,7 @@ The full rule is in [EXCHANGE_FILE.md](EXCHANGE_FILE.md#channel-binding-semantic
 The accepting party's terms are derived from the inviter's by `deriveAcceptedLinkageTerms` (`packages/core/src/linkageTermsNegotiation.ts`), which refuses `psi-c` terms outside the count-only shape (`assertCountOnlyTermsShape`), a `deduplicate` under a strategy that matches no deduplicating cardinality (`assertDeduplicateImplemented`), and an element transform that does not compile (`assertTransformsCompile`).
 `alcove accept` derives the terms through it before its confirmation prompt.
 The web application runs `assertDeduplicateImplemented` and `assertTransformsCompile` in `prepareAcceptedInvitation` before its consent screen, and the derivation itself through `acceptorExchangeDataSpec`.
-`alcove exchange --invitation` takes only `sharedSecret` and `expires` from the token, so it applies the expiry check alone ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#exchange---invitation-fail-closed-ordering)).
+`alcove exchange --invitation` takes only `sharedSecret` and `expires` from the token, so it applies the expiry check alone, and only where it writes the key; a run over the key that token already provided takes nothing from it but the comparison ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#exchange---invitation-fail-closed-ordering)).
 
 **Limits**:
 - Nothing in the token is authenticated.

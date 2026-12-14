@@ -190,6 +190,9 @@ export interface AuthPersist extends Authentication {
   rotationHistory?: ReadonlyArray<RotationHistoryEntry>;
   /** The key file's rotation-in-flight marker, as the run read it. */
   rotationInFlightSince?: string;
+  /** The verifier of the invitation the key came from, which the rotation
+   * write keeps. */
+  invitationVerifier?: string;
 }
 
 /**
@@ -1355,6 +1358,7 @@ async function authenticateRun(params: {
     previousExpires,
     rotationHistory,
     rotationInFlightSince: _marked,
+    invitationVerifier,
     ...authParams
   } = auth;
   if (build.keyStore === undefined)
@@ -1477,6 +1481,7 @@ async function authenticateRun(params: {
           previousSharedSecret,
           previousExpires,
           rotationHistory,
+          invitationVerifier,
         },
       })),
       ...(relayRegistrationFollows === true && {

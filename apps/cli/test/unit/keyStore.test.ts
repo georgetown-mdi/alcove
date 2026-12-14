@@ -1,12 +1,18 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { serializeKeyFile } from "@alcove/core";
+import {
+  deriveHistoryVerifier,
+  encodeInvitation,
+  getDefaultLinkageTerms,
+  serializeKeyFile,
+} from "@alcove/core";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { keyFileWriteFailure } from "../../src/failureRemedy";
 import { FileExistsError } from "../../src/fileUtils";
 import {
+  invitedKeyContents,
   keyFileFromInvitation,
   rotationInFlightNotice,
 } from "../../src/keyFile";
@@ -26,6 +32,23 @@ beforeEach(() => {
 afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+/** An encoded invitation holding `sharedSecret`, valid for an hour. */
+function invitationOf(sharedSecret: string): Promise<string> {
+  return encodeInvitation({
+    version: "1",
+    linkageTerms: getDefaultLinkageTerms("Inviter Org"),
+    sharedSecret,
+    expires: new Date(Date.now() + 3_600_000).toISOString(),
+  });
+}
+
+/** The writes to the secret `server` has been sent so far. */
+function writeCount(server: FakeVault): number {
+  return server.requests.filter(
+    (request) => request.method !== "GET" && request.path.includes("/data/"),
+  ).length;
+}
 
 /** A store over a fake server holding a seeded key; `cutOff` makes it unreachable. */
 function seededVault() {
@@ -100,17 +123,54 @@ describe("the key file behind the key store interface", () => {
 });
 
 describe("a key store other than the key file", () => {
-  test("--invitation refuses a store that already holds a key, before decoding", async () => {
-    const { store } = seededVault();
-    await expect(keyFileFromInvitation("not-decoded", store)).rejects.toThrow(
-      /^--invitation cannot provision the Vault secret secret\/alcove\/agency-b at https:\/\/vault\.example\.org:8200 because it already holds a key\./,
+  test("--invitation refuses a store holding a key that records no invitation", async () => {
+    const { server, store } = seededVault();
+    await store.open();
+    const writesBefore = writeCount(server);
+    await expect(
+      keyFileFromInvitation(await invitationOf(SECRET_A), store),
+    ).rejects.toThrow(
+      /^--invitation wrote nothing: the Vault secret secret\/alcove\/agency-b at https:\/\/vault\.example\.org:8200 holds a key that does not record which invitation it came from, so this run cannot tell/,
     );
+    expect(writeCount(server)).toBe(writesBefore);
+  });
+
+  test("--invitation runs from a stored key from the same invitation, after a rotation, and writes nothing", async () => {
+    const { server, store } = seededVault();
+    const invitation = await invitationOf(SECRET_A);
+    server.seed(
+      serializeKeyFile({
+        sharedSecret: SECRET_B,
+        rotationHistory: [{ verifier: await deriveHistoryVerifier(SECRET_A) }],
+        invitationVerifier: await deriveHistoryVerifier(SECRET_A),
+      }),
+    );
+    await store.open();
+    const writesBefore = writeCount(server);
+    expect(await keyFileFromInvitation(invitation, store)).toEqual({
+      kind: "stored",
+    });
+    expect(writeCount(server)).toBe(writesBefore);
+  });
+
+  test("--invitation refuses a stored key from a different invitation", async () => {
+    const { server, store } = seededVault();
+    server.seed(serializeKeyFile(await invitedKeyContents(SECRET_B)));
+    await store.open();
+    const writesBefore = writeCount(server);
+    await expect(
+      keyFileFromInvitation(await invitationOf(SECRET_A), store),
+    ).rejects.toThrow(
+      "holds a key from a different invitation. To replace that key with " +
+        "this invitation's, run 'alcove accept' with this invitation.",
+    );
+    expect(writeCount(server)).toBe(writesBefore);
   });
 
   test("an invitation's key written exclusively is refused where one was stored first", async () => {
     const { store } = seededVault();
     await expect(store.saveInvited({ sharedSecret: SECRET_B })).rejects.toThrow(
-      /because it already holds a key\. .*run 'alcove accept' with it/,
+      /holds a key saved after this run found it empty\. Run the same command again\.$/,
     );
   });
 

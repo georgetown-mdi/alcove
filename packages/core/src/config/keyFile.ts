@@ -21,19 +21,26 @@ import type { RotationHistoryEntry } from "../rotationHistory";
  * `version` field, which {@link serializeKeyFile} always writes and
  * {@link KeyFileSchema} reads as 1 when absent.
  */
-export const KEY_FILE_FORMAT_VERSION = 1;
+export const KEY_FILE_FORMAT_VERSION = 2;
 
 /**
  * The key file's migrations: an earlier version is read into the current one
  * in memory, and the file is written at the current version at its next
- * write, a rotation or a run's own bookkeeping, never on load.
+ * write, a rotation or a run's own bookkeeping, never on load. Version 2 adds
+ * the optional `invitationVerifier`, so a version 1 file reads unchanged.
  */
 export const KEY_FILE_MIGRATIONS: FormatMigrations<number> = Object.freeze({
   fileName: "The key file",
   versionField: "version",
   absentVersion: 1,
   current: KEY_FILE_FORMAT_VERSION,
-  steps: Object.freeze([]),
+  steps: Object.freeze([
+    Object.freeze({
+      from: 1,
+      to: 2,
+      migrate: (document: Record<string, unknown>) => document,
+    }),
+  ]),
   failureRemedy:
     "Use the version of Alcove that wrote the key file, or report the " +
     "failure to the Alcove maintainers.",
@@ -73,6 +80,13 @@ export interface KeyFile {
   previousExpires?: string;
   /** The verifiers of the secrets this file retired, newest first. */
   rotationHistory?: RotationHistoryEntry[];
+  /**
+   * The history verifier of the secret of the invitation this key was
+   * provisioned from, kept by every rotation and replaced when a new
+   * invitation is taken in, so `exchange --invitation` can tell that the
+   * stored key came from the invitation it was given.
+   */
+  invitationVerifier?: string;
 }
 
 /** The rule a key file's `sharedSecret` is held to, stated without its value. */
@@ -116,6 +130,13 @@ export const KEY_FILE_FIELD_SCHEMAS = {
           expires: z.iso.datetime().optional(),
         })
         .strict(),
+    )
+    .optional(),
+  invitationVerifier: z
+    .string()
+    .regex(
+      SHARED_SECRET_REGEX,
+      "invitationVerifier must be a base64url-encoded 32-byte value",
     )
     .optional(),
 } as const;

@@ -65,7 +65,10 @@ saves at its first terms exchange; a configuration those commands and an online
 `invite` or `accept` write fresh; and an `alcove init` config the operator asked
 to create rather than replace. Each of those commands checks the paths before
 it starts, and the create-if-absent write refuses a file that appeared after
-the check the same way. The rename is what a rotating key file, a regenerated
+the check the same way. An `exchange --invitation` run that finds the key
+store already holding that invitation's key writes no key at all
+([EXCHANGE_FILE.md](EXCHANGE_FILE.md#exchange---invitation-fail-closed-ordering)).
+The rename is what a rotating key file, a regenerated
 signing identity, a rewritten config, an exchange record, and a receipt take,
 each overwriting by design.
 

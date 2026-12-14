@@ -20,7 +20,7 @@ import {
   type KeyFileWriteFailureKind,
 } from "../../src/failureRemedy";
 import {
-  alreadyProvisionedError,
+  invitationKeyRefusalError,
   rotationInFlightNotice,
 } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
@@ -139,14 +139,19 @@ describe("a Vault run's remedies", () => {
       ).not.toContain("alcove invite");
   });
 
-  test("the already-provisioned refusal names alcove accept, which takes a new invitation into the secret", () => {
-    const message = alreadyProvisionedError(vaultStore).message;
-    expect(message).not.toContain("alcove invite");
-    expect(message).not.toContain("delete the secret");
-    expect(message).toContain(
-      "To take a new invitation into this secret, run 'alcove accept' with " +
-        "it, which replaces the secret in place. Or drop --invitation to run " +
-        "with the stored key.",
-    );
-  });
+  test.each(["different-invitation", "no-invitation-record"] as const)(
+    "the %s refusal of --invitation names alcove accept, which replaces the key in the secret",
+    (reason) => {
+      const message = invitationKeyRefusalError(vaultStore, reason).message;
+      expect(message).not.toContain("alcove invite");
+      expect(message).not.toContain("delete the secret");
+      expect(message).toContain(
+        "To replace that key with this invitation's, run 'alcove accept' " +
+          "with this invitation.",
+      );
+      expect(message).toContain(
+        "To run with the key it holds, drop --invitation.",
+      );
+    },
+  );
 });

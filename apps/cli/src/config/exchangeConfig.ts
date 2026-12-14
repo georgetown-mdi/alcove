@@ -606,6 +606,9 @@ function readExchangeConfig(
     ...(keyData.rotationInFlightSince !== undefined && {
       rotationInFlightSince: keyData.rotationInFlightSince,
     }),
+    ...(keyData.invitationVerifier !== undefined && {
+      invitationVerifier: keyData.invitationVerifier,
+    }),
   };
   // The channel guard above throws on any channel runProtocol cannot run, so
   // the discriminated union narrows `connection` to ProtocolConnectionConfig

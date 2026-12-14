@@ -2,6 +2,7 @@ import fs from "node:fs";
 import {
   deriveHistoryVerifier,
   InternalConsistencyError,
+  isHistoryVerifierOf,
   KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
   KeyFileSchema,
   keepOperatorSuppliedText,
@@ -22,7 +23,7 @@ import {
   warnIfFileOverPermissive,
   writeFileOwnerOnly,
 } from "./fileUtils";
-import { decodeAndValidateInvitation } from "./invitationDecode";
+import { readInvitation, refuseExpiredInvitation } from "./invitationDecode";
 import { parseSensitiveJson } from "./sensitiveFile";
 
 import type {
@@ -32,11 +33,7 @@ import type {
 } from "@alcove/core";
 
 import type { KeyStore } from "./keyStore";
-import {
-  keyStoreWords,
-  sentenceStart,
-  type KeyStoreKind,
-} from "./keyStoreWords";
+import { keyStoreWords, sentenceStart } from "./keyStoreWords";
 
 export type { KeyFile } from "@alcove/core";
 
@@ -114,7 +111,11 @@ export function buildRotatedKeyFile(
 /** What a key file held at the start of the run whose rotation replaces it. */
 export type KeyFileAtRunStart = Pick<
   KeyFile,
-  "sharedSecret" | "expires" | "previousSharedSecret" | "previousExpires"
+  | "sharedSecret"
+  | "expires"
+  | "previousSharedSecret"
+  | "previousExpires"
+  | "invitationVerifier"
 > & { rotationHistory?: ReadonlyArray<RotationHistoryEntry> };
 
 /**
@@ -130,7 +131,8 @@ export type KeyFileAtRunStart = Pick<
  *   newest end, then pruned ({@link pruneRotationHistory}). A handshake
  *   completed under the previous secret adds nothing: that secret's verifier
  *   was added when it was retired, and the current secret it replaces was
- *   never shared.
+ *   never shared;
+ * - the verifier of the invitation the key was provisioned from, unchanged.
  *
  * @throws {UsageError} as {@link buildRotatedKeyFile} does.
  */
@@ -179,6 +181,9 @@ export async function rotationWriteContents(params: {
       ...(used.expires !== undefined && { previousExpires: used.expires }),
     }),
     ...(rotationHistory.length > 0 && { rotationHistory }),
+    ...(atRunStart.invitationVerifier !== undefined && {
+      invitationVerifier: atRunStart.invitationVerifier,
+    }),
   };
 }
 
@@ -426,52 +431,126 @@ export function rotationInFlightNotice(
 }
 
 /**
- * The already-provisioned refusal, shared by the pre-check in
- * {@link keyFileFromInvitation} and the write-side guard in
- * {@link saveInvitedKeyFile} so both refuse with the identical message
- * regardless of which one catches the conflict.
+ * The key a store keeps for an invitation's secret and `expires`: the two,
+ * and the verifier that records which invitation the key came from.
  */
-export function alreadyProvisionedError(store: StoreNamed): UsageError {
-  const message = messageWithOperatorText`--invitation cannot provision ${
+export async function invitedKeyContents(
+  sharedSecret: string,
+  expires?: string,
+): Promise<KeyFile> {
+  return {
+    sharedSecret,
+    ...(expires !== undefined && { expires }),
+    invitationVerifier: await deriveHistoryVerifier(sharedSecret),
+  };
+}
+
+/** Why `exchange --invitation` refuses a store that holds a key. */
+export type InvitationKeyRefusal =
+  "different-invitation" | "no-invitation-record" | "saved-since-check";
+
+/**
+ * The refusal of a store holding a key `exchange --invitation` does not run
+ * from, stating why: a key from a different invitation, a key that records
+ * no invitation, or a key saved after the run found the store empty.
+ */
+export function invitationKeyRefusalError(
+  store: StoreNamed,
+  reason: InvitationKeyRefusal,
+): UsageError {
+  const message = messageWithOperatorText`--invitation wrote nothing: ${
     keyStoreWords(store.kind).lead
-  }${operatorSuppliedText(store.location)} ${ALREADY_PROVISIONED_REMEDY[store.kind]}`;
+  }${operatorSuppliedText(store.location)} ${INVITATION_KEY_REFUSALS[reason]}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
-/** What {@link alreadyProvisionedError} states behind the store's location. */
-const ALREADY_PROVISIONED_REMEDY: { readonly [K in KeyStoreKind]: string } = {
-  file:
-    "because one already exists: it is already provisioned. After the first " +
-    "exchange the shared secret rotates, so the original invitation " +
-    "can no longer establish a valid key. To take a new invitation into " +
-    "this key file, run 'alcove accept' with it, which replaces the secret " +
-    "in place. Or drop --invitation to run with the existing key.",
-  vault:
-    "because it already holds a key. After the first exchange the shared " +
-    "secret rotates, so the original invitation can no longer establish a " +
-    "valid key. To take a new invitation into this secret, run 'alcove " +
-    "accept' with it, which replaces the secret in place. Or drop " +
-    "--invitation to run with the stored key.",
+const RUN_WITH_STORED_KEY = "To run with the key it holds, drop --invitation.";
+const REPLACE_WITH_ACCEPT =
+  "To replace that key with this invitation's, run 'alcove accept' with " +
+  "this invitation.";
+
+const INVITATION_KEY_REFUSALS: {
+  readonly [R in InvitationKeyRefusal]: string;
+} = {
+  "different-invitation":
+    "holds a key from a different invitation. " +
+    `${REPLACE_WITH_ACCEPT} ${RUN_WITH_STORED_KEY}`,
+  "no-invitation-record":
+    "holds a key that does not record which invitation it came from, so " +
+    "this run cannot tell whether it came from this one. " +
+    `${RUN_WITH_STORED_KEY} ${REPLACE_WITH_ACCEPT}`,
+  "saved-since-check":
+    "holds a key saved after this run found it empty. Run the same command " +
+    "again.",
 };
 
 /**
+ * What `exchange --invitation` does with the store it was given: write the
+ * key the invitation provides, or run from the key the store holds from that
+ * same invitation, writing nothing.
+ */
+export type InvitationProvisioning =
+  | { readonly kind: "write"; readonly keyFile: KeyFile }
+  | { readonly kind: "stored" };
+
+/**
  * Decode an invitation code (the same encoded token `alcove accept` takes;
- * `@path`-capable) into the key this party stores in `keyStore`, for the
- * party that composed an exchange in the web app and downloaded a config
- * that never held the secret. Writes nothing: the store's `saveInvited`
- * writes the result. The fail-closed ordering (already-provisioned refusal
- * before decode, decode-and-validate before any write, exclusive write closing
- * the check-then-write race) and the expiry contrast with `accept`'s acceptor
- * copy: docs/spec/EXCHANGE_FILE.md, "exchange --invitation fail-closed
- * ordering" and "The secret's path".
+ * `@path`-capable) and decide what `exchange --invitation` does with
+ * `keyStore`. Writes nothing: the store's `saveInvited` writes a key to write.
+ *
+ * - An empty store: the invitation's expiry is checked, and the key it
+ *   provides ({@link invitedKeyContents}) is returned to write.
+ * - A store whose `invitationVerifier` is the verifier of this invitation's
+ *   secret, compared in constant time: `stored`, and nothing of the
+ *   invitation is used past that comparison, its expiry included.
+ * - Any other store holding a key: refused ({@link invitationKeyRefusalError}).
+ *
+ * The ordering and the expiry contrast with `accept`'s acceptor copy:
+ * docs/spec/EXCHANGE_FILE.md, "exchange --invitation fail-closed ordering"
+ * and "The secret's path".
  */
 export async function keyFileFromInvitation(
   invitation: string,
   keyStore: KeyStore,
-): Promise<KeyFile> {
-  if (await keyStore.holdsKey()) throw alreadyProvisionedError(keyStore);
-  const token = await decodeAndValidateInvitation(invitation);
-  return { sharedSecret: token.sharedSecret, expires: token.expires };
+): Promise<InvitationProvisioning> {
+  const { token } = await readInvitation(invitation);
+  const stored = (await keyStore.holdsKey())
+    ? await keyStore.load({ warnOnPermissive: false })
+    : undefined;
+  if (stored === undefined) {
+    refuseExpiredInvitation(token);
+    return {
+      kind: "write",
+      keyFile: await invitedKeyContents(token.sharedSecret, token.expires),
+    };
+  }
+  if (stored.invitationVerifier === undefined)
+    throw invitationKeyRefusalError(keyStore, "no-invitation-record");
+  if (
+    !(await isHistoryVerifierOf(stored.invitationVerifier, token.sharedSecret))
+  )
+    throw invitationKeyRefusalError(keyStore, "different-invitation");
+  return { kind: "stored" };
+}
+
+/** The line a run states where it writes the key an invitation provides. */
+export function invitedKeySavedNotice(store: StoreNamed): string {
+  return `saved the key from the invitation to ${storeForDisplay(store)}`;
+}
+
+/** The line a run states where it runs from the key an invitation provided
+ * an earlier run. */
+export function storedInvitationKeyNotice(store: StoreNamed): string {
+  return (
+    `using the key already saved in ${storeForDisplay(store)}, which came ` +
+    "from this invitation, rather than writing it again"
+  );
+}
+
+function storeForDisplay(store: StoreNamed): string {
+  return `${keyStoreWords(store.kind).lead}${redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(store.location),
+  )}`;
 }
 
 /**
@@ -486,7 +565,10 @@ export function saveInvitedKeyFile(
     saveKeyFile(keyFilePath, keyFile, { exclusive: true });
   } catch (err) {
     if (err instanceof FileExistsError)
-      throw alreadyProvisionedError({ kind: "file", location: keyFilePath });
+      throw invitationKeyRefusalError(
+        { kind: "file", location: keyFilePath },
+        "saved-since-check",
+      );
     throw err;
   }
 }

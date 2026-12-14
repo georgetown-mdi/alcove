@@ -56,7 +56,9 @@ import {
 import {
   loadKeyFile,
   checkKeyFileExpiry,
+  invitedKeySavedNotice,
   keyFileFromInvitation,
+  storedInvitationKeyNotice,
   type KeyFile,
   type KeyFileExpiryStatus,
 } from "../keyFile";
@@ -189,9 +191,9 @@ export function builder(cmd: Argv): Argv {
       "this completes local provisioning from the invitation and runs the " +
       "exchange in one command. The code is decoded and validated (checksum, " +
       "schema, expiry) before anything is written; a malformed or expired code " +
-      "fails with nothing written. Errors if a key file already exists at the " +
-      "key path. After the first exchange the secret rotates, so the original " +
-      "code must not resurrect a stale secret",
+      "fails with nothing written. Where the key file already holds the key " +
+      "this invitation provided, the run uses it and writes nothing; a key " +
+      "from any other invitation is refused",
   });
 }
 
@@ -733,16 +735,18 @@ export async function runExchangeFromConfiguration(
   const { log, writePlainLine, eventStream: openedEventStream } = context;
   const loggerName = context.loggerName ?? "exchange";
   // The party that composed the exchange in the web app has a config with
-  // no secret, so --invitation supplies it: the code is decoded here
-  // (fail-closed on checksum, schema, or expiry; an existing key file is
-  // refused) and the run uses the decoded key from memory. Its key file is
-  // written only once every local refusal below has passed. A
+  // no secret, so --invitation supplies it: the code is decoded here and the
+  // run uses the decoded key from memory, written only once every local
+  // refusal below has passed. A store already holding the key this
+  // invitation provided runs as a run without --invitation does. A
   // configuration naming a key_store keeps the key there, and the key file
   // at --key-file is not read.
   const keyStore = await openExchangeKeyStore(options);
   let invitedKeyFile: KeyFile | undefined;
   if (invitation !== undefined) {
-    invitedKeyFile = await keyFileFromInvitation(invitation, keyStore);
+    const provisioning = await keyFileFromInvitation(invitation, keyStore);
+    if (provisioning.kind === "write") invitedKeyFile = provisioning.keyFile;
+    else log.info(storedInvitationKeyNotice(keyStore));
   }
 
   const {
@@ -955,6 +959,7 @@ export async function runExchangeFromConfiguration(
   if (invitedKeyFile !== undefined) {
     assertWakeCallFormable(connection);
     await keyStore.saveInvited(invitedKeyFile);
+    log.info(invitedKeySavedNotice(keyStore));
   }
 
   // A rotation an earlier run made that the relay registrar did not confirm

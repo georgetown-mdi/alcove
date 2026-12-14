@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import {
+  deriveHistoryVerifier,
   disclosedColumnNames,
   encodeInvitation,
   getLogger,
@@ -96,7 +97,7 @@ import {
 import { connectToBroker } from "../../../src/connection/webrtc/brokerClient";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";
 import { enrollAtInvitationRelay } from "../../../src/invitationRelayEnrollment";
-import { loadKeyFile } from "../../../src/keyFile";
+import { keyFileFromInvitation, loadKeyFile } from "../../../src/keyFile";
 import { openEventStream } from "../../../src/eventStream";
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
@@ -1763,7 +1764,10 @@ describe("handler: a write-only acceptance over a kept configuration whose key_s
       );
       expect(fs.existsSync(options.keyFile)).toBe(false);
       const stored = KeyFileSchema.parse(JSON.parse(vault.stored() ?? "null"));
-      expect(stored).toEqual({ sharedSecret: token.sharedSecret });
+      expect(stored).toEqual({
+        sharedSecret: token.sharedSecret,
+        invitationVerifier: await deriveHistoryVerifier(token.sharedSecret),
+      });
       expect(stderr).toContain(
         "saved the shared secret in the Vault secret secret/alcove/agency-b " +
           "at https://vault.example.org:8200.",
@@ -1780,6 +1784,40 @@ describe("handler: a write-only acceptance over a kept configuration whose key_s
       expect(next.authentication.sharedSecret).toBe(token.sharedSecret);
     },
   );
+
+  test("the stored key is the one alcove exchange --invitation runs from with the same invitation, writing nothing", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(true, input);
+    const vault = emptyVaultStore(options);
+    const token = requestingToken([REQUESTED], undefined);
+    const encoded = await encodeInvitation(token);
+    await runHandler(
+      handlerArgv([encoded], {
+        "consent-to-terms": true,
+        run: false,
+        "config-file": options.configFile,
+        "key-file": options.keyFile,
+      }),
+    );
+    const savedKey = vault.stored();
+    expect(savedKey).toBeDefined();
+    const requestsBefore = vault.requests.length;
+
+    expect(
+      await keyFileFromInvitation(encoded, await openExchangeKeyStore(options)),
+    ).toEqual({ kind: "stored" });
+
+    expect(vault.stored()).toBe(savedKey);
+    expect(
+      vault.requests
+        .slice(requestsBefore)
+        .filter(
+          (request) =>
+            request.method !== "GET" && request.path.includes("/data/"),
+        ),
+    ).toEqual([]);
+    expect(fs.existsSync(options.keyFile)).toBe(false);
+  });
 
   test("a key file already at --key-file is left as it is and does not stop the acceptance", async () => {
     const input = writeInput();

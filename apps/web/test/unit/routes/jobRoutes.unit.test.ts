@@ -3082,7 +3082,7 @@ describe("POST /api/jobs and the key file beside the opened configuration", () =
     ["not a key file", "{}", "mounted-key-file-invalid"],
     [
       "from a newer Alcove",
-      JSON.stringify({ version: 2, sharedSecret: "A".repeat(43) }),
+      JSON.stringify({ version: 3, sharedSecret: "A".repeat(43) }),
       "mounted-key-file-newer",
     ],
   ] as const)(

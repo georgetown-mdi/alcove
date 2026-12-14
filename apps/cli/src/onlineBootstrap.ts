@@ -4,6 +4,7 @@ import type { Arguments } from "yargs";
 
 import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
+  deriveHistoryVerifier,
   endpointRequiresRetainedFiles,
   failureCauseOf,
   firstLinkBehindTransportWraps,
@@ -1375,6 +1376,7 @@ export async function runOnlineBootstrap(params: {
     expires: params.expires,
     keyStore,
     saveKeyFileExclusively: true,
+    invitationVerifier: await deriveHistoryVerifier(params.sharedSecret),
   };
 
   // Read the files any `@path` credential ref names, holding the values aside
