@@ -76,6 +76,7 @@ import {
   TERMS_SHORTFALL_FAILURE_TITLE,
   TOO_LARGE_REMEDY,
   TOO_LARGE_SET_SOURCE,
+  TRUSTED_PARTNER_CERTIFICATE_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE,
   UNEXPLAINED_FAILURE_TITLE,
@@ -86,8 +87,8 @@ import {
 import {
   managedSigningFingerprint,
   parseStoredInstant,
+  recordedPartnerCertificateTrust,
   standingCompromiseResponse,
-  trustablePartnerCertificate,
 } from "./managedExchangeRecord";
 
 import type {
@@ -475,7 +476,17 @@ function failureNotice(
   if (tier === "refused-partner-certificate") {
     // A scheduled run never trusts the certificate: the notice sends the
     // operator to the page, which shows both fingerprints and the control.
-    const trustable = trustablePartnerCertificate(record) !== undefined;
+    const trust = recordedPartnerCertificateTrust(record);
+    if (trust === "trusted")
+      return {
+        kind: "refused-partner-certificate",
+        title: DIVERGENT_PARTNER_CERTIFICATE_TITLE,
+        body:
+          `${name} stopped because ${DIVERGENT_PARTNER_CERTIFICATE_PROBLEM}. ` +
+          TRUSTED_PARTNER_CERTIFICATE_STEP,
+        tag: noticeTag(record.id, "refused-partner-certificate"),
+      };
+    const trustable = trust === "trustable";
     return {
       kind: "refused-partner-certificate",
       title: trustable

@@ -452,6 +452,48 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     expect(stored.exchangeFile.signing?.partnerFingerprint).toBe(pinned);
   });
 
+  test("once the operator trusts the presented fingerprint, the notice says it is trusted and to run again", () => {
+    const pinned = `${"P".repeat(42)}A`;
+    const presented = `${"Q".repeat(42)}A`;
+    const noticeAtPin = (pin: string) =>
+      betweenVisitNotice({
+        record: record({
+          exchangeFile: composeManagedExchangeFile({
+            connection: { channel: "webrtc", host: "signaling.example.org" },
+            linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+            signing: { mode: "certificate", partnerFingerprint: pin },
+          }),
+          signingIdentity: {
+            kind: "browser",
+            fingerprint: `${"S".repeat(42)}A`,
+          },
+          lastRun: {
+            ...failed("refused-partner-certificate"),
+            partnerCertificate: { pinned, presented },
+          },
+        }),
+        local: undefined,
+        caughtUpMisses: 0,
+        disposition: "failed",
+        now: NOW,
+      });
+    const trusted = noticeAtPin(presented);
+    expect(trusted?.title).toBe(
+      "Your partner presented a different signing certificate",
+    );
+    expect(trusted?.body).toBe(
+      "Riverbend quarterly stopped because your partner presented a signing " +
+        "certificate other than the one this exchange holds for them. You " +
+        "trusted the presented fingerprint, and this exchange now holds it " +
+        "for your partner. Run this exchange again.",
+    );
+    const neither = noticeAtPin(`${"R".repeat(42)}A`);
+    expect(neither?.title).toBe(
+      "Your partner's signing certificate was refused",
+    );
+    expect(neither?.body).toContain("Ask your partner to check how they sign");
+  });
+
   test("a scheduled run that could not mint from its Cloudflare TURN key names the token and the setting, under the alert's title", () => {
     const notice = betweenVisitNotice({
       record: record({
