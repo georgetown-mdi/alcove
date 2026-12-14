@@ -548,6 +548,7 @@ import { LocalFSClient } from "../../src/connection/localFSClient";
 import {
   BOTH_SWEPT_GUIDANCE,
   configAppearedLateStepShown,
+  isKeyExchangeAuthenticationFailure,
   markConfigAppearedLate,
 } from "../../src/failureRemedy";
 import { captureProcessExit, recordProcessExit } from "../exitCapture";
@@ -6977,6 +6978,7 @@ test.each([
     const reason = (resultA as PromiseRejectedResult).reason;
     expect(exitCodeForError(reason)).toBe(code);
     expect(fixedNextStep(reason)).toBe(nextStep);
+    expect(isKeyExchangeAuthenticationFailure(reason)).toBe(code === 77);
     if (advisory !== undefined)
       expect(mockState.errors.filter((m) => m.includes(advisory))).toHaveLength(
         2,

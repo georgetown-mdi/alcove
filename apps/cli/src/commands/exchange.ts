@@ -60,7 +60,10 @@ import {
   type KeyFile,
   type KeyFileExpiryStatus,
 } from "../keyFile";
-import { invitedKeyWrittenStep } from "../failureRemedy";
+import {
+  invitedKeyWrittenStep,
+  isKeyExchangeAuthenticationFailure,
+} from "../failureRemedy";
 import type { KeyStore } from "../keyStore";
 import { keyStoreWords } from "../keyStoreWords";
 import { optionalIdentity } from "../partyIdentity";
@@ -72,7 +75,7 @@ import {
   termsChangeHandler,
 } from "../termsChange";
 import { resolveAtSignRefs } from "../util/atSignRefs";
-import { failureRulesOutRetry, runOrExit } from "../util/exit";
+import { runOrExit } from "../util/exit";
 import { declarePositionals } from "../util/positionals";
 import { csvDelimiterFlag, parseOrExit, singleValue } from "../util/flags";
 import { configureLogging } from "../util/logging";
@@ -99,6 +102,7 @@ import {
 } from "./linkagePreflight";
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import {
+  isNoHealSaveFailure,
   runProtocol,
   type AuthPersist,
   type ProtocolConnectionConfig,
@@ -690,7 +694,10 @@ export async function handler(argv: Arguments): Promise<void> {
           },
         });
       } catch (err) {
-        if (invited.keyStore !== undefined && !failureRulesOutRetry(err))
+        if (
+          invited.keyStore !== undefined &&
+          !retryWithWrittenKeyFailsTheSame(err)
+        )
           log.error(invitedKeyWrittenStep(invited.keyStore));
         throw err;
       }
@@ -698,6 +705,15 @@ export async function handler(argv: Arguments): Promise<void> {
   } finally {
     closeLogging();
   }
+}
+
+/**
+ * Whether a retry of the run with the key it wrote from the invitation fails
+ * the same way: the key exchange's authentication failed, or the save of the
+ * rotated secret failed where the next run cannot heal it.
+ */
+function retryWithWrittenKeyFailsTheSame(err: unknown): boolean {
+  return isKeyExchangeAuthenticationFailure(err) || isNoHealSaveFailure(err);
 }
 
 /** What {@link runExchangeFromConfiguration} takes beyond the run's options. */

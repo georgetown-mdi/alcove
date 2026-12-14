@@ -6,9 +6,15 @@ import yargs, { type Arguments } from "yargs";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
-import type { ProtocolConnectionConfig } from "../../../src/protocol";
+import {
+  markNoHealSaveFailure,
+  type ProtocolConnectionConfig,
+} from "../../../src/protocol";
+import { markKeyExchangeAuthenticationFailed } from "../../../src/failureRemedy";
 import YAML from "yaml";
 import {
+  AuthenticationError,
+  ConnectionError,
   InternalConsistencyError,
   RoundSetLimitError,
   UsageError,
@@ -152,7 +158,14 @@ vi.mock("@alcove/core", async (importActual) => {
 // success, reject = failed exchange) deterministically, without opening a real
 // connection. protocol.test.ts covers the real runProtocol. The local checks
 // the handler runs ahead of it (preflightRun) stay real, spy-wrapped.
-vi.mock("../../../src/protocol", () => ({ runProtocol: vi.fn() }));
+vi.mock("../../../src/protocol", async (importActual) => {
+  const actual = await importActual<typeof import("../../../src/protocol")>();
+  return {
+    runProtocol: vi.fn(),
+    markNoHealSaveFailure: actual.markNoHealSaveFailure,
+    isNoHealSaveFailure: actual.isNoHealSaveFailure,
+  };
+});
 vi.mock("../../../src/run/prepare", async (importActual) => {
   const actual =
     await importActual<typeof import("../../../src/run/prepare")>();
@@ -2539,22 +2552,54 @@ test("handler: an --invitation run that fails in a way a retry can pass says wha
 
 test.each([
   [
-    "a key-exchange authentication failure (exit 77)",
-    () => withExitCode(new Error("authentication failed"), 77),
+    "a host-key mismatch (exit 77)",
+    () =>
+      new AuthenticationError(
+        "the server's host key does not match the pinned one",
+      ),
   ],
   [
-    "a failure that states its own next step",
-    () => markStatesItsOwnNextStep(new Error("could not save the key")),
+    "a transport failure",
+    () => new ConnectionError("the connection was lost", "transport"),
   ],
   [
-    "an internal fault, which shows a fixed step that rules out a retry",
+    "a failure whose own step says to run again",
+    () =>
+      markStatesItsOwnNextStep(
+        new Error("could not reach the server; run again in a few minutes"),
+      ),
+  ],
+  [
+    "an internal fault",
     () => new InternalConsistencyError("two derivations disagreed"),
+  ],
+])(
+  "handler: an --invitation run that fails with %s says what it wrote and to run alcove exchange without --invitation",
+  async (_name, plant) => {
+    await invitationRunFailing(plant());
+    expect(mockState.errors).toContain(WRITTEN_KEY_LINE());
+  },
+);
+
+test.each([
+  [
+    "the key exchange's authentication failure",
+    () =>
+      markKeyExchangeAuthenticationFailed(
+        withExitCode(new Error("authentication failed"), 77),
+      ),
+  ],
+  [
+    "a store failure the next run cannot heal",
+    () =>
+      markNoHealSaveFailure(
+        withExitCode(new Error("could not save the rotated key"), 77),
+      ),
   ],
 ])(
   "handler: an --invitation run that fails with %s names no written key",
   async (_name, plant) => {
     await invitationRunFailing(plant());
-    expect(mockState.errors).not.toContain(WRITTEN_KEY_LINE());
     expect(
       mockState.errors.filter((line) => line.includes("wrote the key")),
     ).toEqual([]);

@@ -77,6 +77,7 @@ import {
   keyFileStateStep,
   keyFileWriteFailure,
   markArrivalWait,
+  markKeyExchangeAuthenticationFailed,
   markKeyFileSavedConfigNotWritten,
   markKeyStoreKind,
   missingReceiptWarning,
@@ -2754,6 +2755,8 @@ export async function runProtocol(
     const authenticationFailed =
       exitCodeForError(reported) === AUTHENTICATION_FAILED_EXIT_CODE;
     const retryRuledOut = failureRulesOutRetry(reported);
+    if (run.authStarted && authenticationFailed)
+      markKeyExchangeAuthenticationFailed(reported);
     run.rotation?.release();
     const standing = rotationStanding(run);
     // A responder that wrote its marker and then reached the terms exchange,

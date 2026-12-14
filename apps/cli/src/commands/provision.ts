@@ -50,19 +50,29 @@ export type ConflictTarget = "config" | "key";
 
 /**
  * Which command's refusal of an existing file {@link assertNoProvisionConflicts}
- * writes, so it names the command that uses or replaces what is there. Each
- * route's step needs the configuration and the key file both, so the refusal
- * adds it only where both exist.
+ * writes, so it names the command that uses or replaces what is there. The
+ * quick exchange's step needs the configuration and the key file both. The
+ * online invite's step needs the configuration, and adds the key file's removal
+ * where one exists.
  */
 export type ConflictRoute = "quick-exchange-save" | "online-invite";
 
-const CONFLICT_ROUTE_STEP: { readonly [R in ConflictRoute]: string } = {
-  "quick-exchange-save":
-    ". To run the exchange the existing files set up, run 'alcove exchange'",
-  "online-invite":
-    ". To make a new invitation from the existing configuration, run " +
-    "'alcove invite' without a URL, after removing its key file",
-};
+const OFFLINE_INVITE_STEP =
+  ". To make a new invitation from the existing configuration, run " +
+  "'alcove invite' without a URL";
+
+function conflictRouteStep(
+  route: ConflictRoute | undefined,
+  existing: { readonly config: boolean; readonly key: boolean },
+): string {
+  if (route === "quick-exchange-save" && existing.config && existing.key)
+    return ". To run the exchange the existing files set up, run 'alcove exchange'";
+  if (route === "online-invite" && existing.config)
+    return existing.key
+      ? `${OFFLINE_INVITE_STEP}, after removing its key file`
+      : OFFLINE_INVITE_STEP;
+  return "";
+}
 
 function throwIfConflicts(
   configPath: string,
@@ -84,14 +94,17 @@ function throwIfConflicts(
   if (check.includes("config")) paths.push(configPath);
   if (check.includes("key")) paths.push(keyPath);
   const conflicts = detectFileConflicts(paths);
-  if (conflicts.length > 0) {
-    const bothExist =
-      conflicts.includes(configPath) && conflicts.includes(keyPath);
-    throw conflictError(conflicts, bothExist ? route : undefined);
-  }
+  if (conflicts.length > 0)
+    throw conflictError(
+      conflicts,
+      conflictRouteStep(route, {
+        config: conflicts.includes(configPath),
+        key: conflicts.includes(keyPath),
+      }),
+    );
 }
 
-function conflictError(conflicts: string[], route?: ConflictRoute): UsageError {
+function conflictError(conflicts: string[], step = ""): UsageError {
   const noun = conflicts.length === 1 ? "file" : "files";
   const named = conflicts
     .slice(1)
@@ -100,7 +113,7 @@ function conflictError(conflicts: string[], route?: ConflictRoute): UsageError {
         messageWithOperatorText`${listed}, ${operatorSuppliedText(conflict)}`,
       messageWithOperatorText`${operatorSuppliedText(conflicts[0]!)}`,
     );
-  const message = messageWithOperatorText`refusing to overwrite existing ${noun}: ${named}; move or remove it, or pass --config-file / --key-file to write elsewhere${route === undefined ? "" : CONFLICT_ROUTE_STEP[route]}`;
+  const message = messageWithOperatorText`refusing to overwrite existing ${noun}: ${named}; move or remove it, or pass --config-file / --key-file to write elsewhere${step}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 

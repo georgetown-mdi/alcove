@@ -87,6 +87,10 @@ const ROUTE_STEPS: { readonly [R in Route]: string } = {
     "'alcove invite' without a URL, after removing its key file",
 };
 
+const OFFLINE_INVITE_STEP_WITHOUT_KEY_FILE =
+  ". To make a new invitation from the existing configuration, run " +
+  "'alcove invite' without a URL";
+
 const ELSEWHERE = "or pass --config-file / --key-file to write elsewhere";
 
 function refusalFor(route?: Route): string {
@@ -98,15 +102,21 @@ function refusalFor(route?: Route): string {
   return "";
 }
 
-test.each<Route>(["quick-exchange-save", "online-invite"])(
-  "the %s refusal of an existing configuration alone leaves the refusal without a step",
-  (route) => {
-    fs.writeFileSync(configPath, "channel: filedrop\n");
-    const generic = `refusing to overwrite existing file: ${configPath}; move or remove it, ${ELSEWHERE}`;
-    expect(refusalFor(route)).toBe(generic);
-    expect(refusalFor()).toBe(generic);
-  },
-);
+test("the quick exchange's refusal of an existing configuration alone leaves the refusal without a step", () => {
+  fs.writeFileSync(configPath, "channel: filedrop\n");
+  const generic = `refusing to overwrite existing file: ${configPath}; move or remove it, ${ELSEWHERE}`;
+  expect(refusalFor("quick-exchange-save")).toBe(generic);
+  expect(refusalFor()).toBe(generic);
+});
+
+test("the online invite's refusal of an existing configuration alone names the offline invite without the key file's removal", () => {
+  fs.writeFileSync(configPath, "channel: filedrop\n");
+  const generic = `refusing to overwrite existing file: ${configPath}; move or remove it, ${ELSEWHERE}`;
+  expect(refusalFor("online-invite")).toBe(
+    `${generic}${OFFLINE_INVITE_STEP_WITHOUT_KEY_FILE}`,
+  );
+  expect(refusalFor()).toBe(generic);
+});
 
 test.each<Route>(["quick-exchange-save", "online-invite"])(
   "the %s refusal of an existing key file alone leaves the refusal without a step",
