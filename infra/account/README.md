@@ -45,8 +45,9 @@ A plan prints the account id and the bucket name. Do not paste plan output anywh
 
 ## Credentials
 
-Each workflow role is assumed with `sts:AssumeRoleWithWebIdentity` through GitHub's OIDC provider, by a job whose token has the audience `sts.amazonaws.com` and the subject `repo:georgetown-mdi/alcove:environment:<environment>`.
-A job's token names its environment only when the job runs in one, and only under GitHub's default subject format for the repository.
+Each workflow role is assumed with `sts:AssumeRoleWithWebIdentity` through GitHub's OIDC provider, by a job whose token has the audience `sts.amazonaws.com` and the subject `repo:georgetown-mdi@50965319/alcove@1011394533:environment:<environment>`.
+The repository issues GitHub's immutable subject format, which follows the owner and the repository each with its numeric id; `gh api repos/georgetown-mdi/alcove/actions/oidc/customization/sub` prints the prefix.
+A job's token names its environment only when the job runs in one.
 So the environment's protection rules decide which jobs reach a role.
 A role's ARN is not a secret and storing it gates nothing: once a role exists, a job whose workflow names its environment gets a token the role trusts, unless that environment already has protection rules.
 GitHub creates an environment with no protection rules when a workflow names one that does not exist, and anyone who can edit workflows can trigger that.
@@ -57,7 +58,7 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
 
 - **Name:** `alcove-infra-plan`.
 - **Provider:** AWS IAM, through GitHub's OIDC provider.
-- **Trust:** subject `repo:georgetown-mdi/alcove:environment:infra-plan`, for pull-request plans, or `repo:georgetown-mdi/alcove:environment:infra-drift`, for the scheduled drift plan.
+- **Trust:** subject `repo:georgetown-mdi@50965319/alcove@1011394533:environment:infra-plan`, for pull-request plans, or `repo:georgetown-mdi@50965319/alcove@1011394533:environment:infra-drift`, for the scheduled drift plan.
 - **Permissions:**
   - `s3:GetObject` on `alcove/relay/terraform.tfstate` and `alcove/hosted/terraform.tfstate`.
   - `s3:ListBucket` on the bucket, only where `s3:prefix` matches `alcove/relay/*` or `alcove/hosted/*`.
@@ -74,7 +75,7 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
 
 - **Name:** `alcove-relay-apply`.
 - **Provider:** AWS IAM, through GitHub's OIDC provider.
-- **Trust:** subject `repo:georgetown-mdi/alcove:environment:infra-relay-apply` alone.
+- **Trust:** subject `repo:georgetown-mdi@50965319/alcove@1011394533:environment:infra-relay-apply` alone.
 - **Permissions:**
   - Every read the plan role holds, except the hosted state.
   - `s3:GetObject` and `s3:PutObject` on `alcove/relay/terraform.tfstate`; `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on `alcove/relay/terraform.tfstate.tflock`; `s3:ListBucket` only where `s3:prefix` matches `alcove/relay/*`.
@@ -98,7 +99,7 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
 
 - **Name:** `alcove-hosted-apply`.
 - **Provider:** AWS IAM, through GitHub's OIDC provider.
-- **Trust:** subject `repo:georgetown-mdi/alcove:environment:infra-hosted-apply` alone.
+- **Trust:** subject `repo:georgetown-mdi@50965319/alcove@1011394533:environment:infra-hosted-apply` alone.
 - **Permissions:** `s3:GetObject` and `s3:PutObject` on `alcove/hosted/terraform.tfstate`; `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on `alcove/hosted/terraform.tfstate.tflock`; `s3:ListBucket` only where `s3:prefix` matches `alcove/hosted/*`.
 - **Scope:** that root's state and nothing else in AWS. Its Cloudflare resources are reached through Cloudflare's own tokens ([infra/hosted/README.md](../hosted/README.md#state-and-credentials)).
 - **Expiry:** at most one hour a session.
@@ -235,4 +236,4 @@ Nothing here has been applied. The policy and trust documents were rendered by a
 - **Whether the relay apply role holds every action the relay root needs.** That root does not exist yet. A missing action fails the apply with `AccessDenied` naming it, and the fix is a change here, applied by hand.
 - **Whether every tag-held EC2 action names only tagged resources.** An action whose request also names an untagged resource, such as a VPC's default security group or an instance's primary network interface, fails the tag condition.
 - **What S3 answers a `HEAD` of a state object that does not yet exist** under a `ListBucket` grant held to a prefix: `404`, which the backend reads as no state, or `403`, which fails the run. This arises only for the relay root, before its first apply.
-- **The subject GitHub issues.** The trust policies assume GitHub's default subject format, `repo:<owner>/<repo>:environment:<name>`. A repository that customizes its OIDC subject template issues another form, and no role can be assumed.
+- **The whole subject GitHub issues.** The trust policies assume the prefix the repository's OIDC customization reports, followed by `:environment:<name>`. If a token carries another form, no role can be assumed; the first workflow run in each environment observes it.
