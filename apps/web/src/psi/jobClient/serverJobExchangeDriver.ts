@@ -12,6 +12,7 @@ import {
 } from "@alcove/core";
 import {
   UNREADABLE_EVENT,
+  isErrorEventPartnerCertificate,
   isEventType,
   isOlderVersionSide,
   isProgressPercent,
@@ -50,6 +51,7 @@ import {
 } from "../relayErrorChain";
 
 import type {
+  DivergentPartnerCertificate,
   EntityClusterShape,
   EntityClusterSummary,
   FailureCause,
@@ -435,6 +437,9 @@ export class RelayedTerminalError extends Error {
   /** On a refusal over a version mismatch, which party the CLI found runs the
    * older version, where the event states one of the values it emits. */
   olderVersion: OlderVersionSide | undefined = undefined;
+  /** On a refusal of a partner certificate other than the pin, the pin and
+   * the presented fingerprint, where the event states two canonical ones. */
+  partnerCertificate: DivergentPartnerCertificate | undefined = undefined;
 
   constructor(
     message: string,
@@ -1429,6 +1434,11 @@ export function relayedTerminalErrorOf(
   error.failureCause = failureCauseFromUntrusted(event.cause);
   if (isOlderVersionSide(event.olderVersion))
     error.olderVersion = event.olderVersion;
+  if (isErrorEventPartnerCertificate(event.partnerCertificate))
+    error.partnerCertificate = {
+      pinned: event.partnerCertificate.pinned,
+      presented: event.partnerCertificate.presented,
+    };
   if (Number.isSafeInteger(event.exitCode))
     error.exitCode = event.exitCode as number;
   return error;

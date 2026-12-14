@@ -266,7 +266,8 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.title).not.toBe("Exchange failed");
     expect(failure.retry).toBe(
       cause.kind === "partner-stopped-at-matching" ||
-        cause.kind === "partner-refused-certificate" ||
+        (cause.kind === "partner-refused-certificate" &&
+          cause.certificate === "absent") ||
         cause.kind === "shared-secret-unusable" ||
         cause.kind === "message-write-unconfirmed"
         ? "withheld"
@@ -339,10 +340,11 @@ describe("a console run that failed on a catalog cause", () => {
       "Your partner has a different fingerprint for you",
       "If you still have the identity they pinned, start over, copy its " +
         "file into your secrets folder and choose it under 'Where your " +
-        "signing identity is kept', and run the exchange again. If you do " +
-        "not, start over, create a new invitation, and send it to your " +
-        "partner: a new invitation replaces the fingerprint your partner " +
-        "holds for you.",
+        "signing identity is kept', and run the exchange again. If you " +
+        "changed signing identity, their run stopped too and shows them the " +
+        "fingerprint you presented: check it with them (it is under 'Your " +
+        "fingerprint'), and once they trust it on their side, choose Try " +
+        "again.",
     ],
     [
       "acceptor",
@@ -351,12 +353,11 @@ describe("a console run that failed on a catalog cause", () => {
       "If you still have the identity they pinned, ask your partner for a " +
         "new invitation, choose Start over with a fresh invitation, and copy " +
         "its file into your secrets folder and choose it under 'Where your " +
-        "signing identity is kept' when you accept it. If you do not, ask " +
-        "your partner for a new invitation and choose Start over with a " +
-        "fresh invitation: a new invitation replaces the fingerprint your " +
-        "partner holds for you. A partner who invited you from the command " +
-        "line instead sets signing.partner_fingerprint to the fingerprint " +
-        "under 'Your fingerprint'.",
+        "signing identity is kept' when you accept it. If you changed " +
+        "signing identity, their run stopped too and shows them the " +
+        "fingerprint you presented: check it with them (it is under 'Your " +
+        "fingerprint'), and once they trust it on their side, choose Try " +
+        "again.",
     ],
   ] as const)(
     "a partner's refusal of this side's certificate names the %s's way back (%#)",
@@ -373,13 +374,26 @@ describe("a console run that failed on a catalog cause", () => {
         }),
         { seat },
       );
-      expect(failure).toMatchObject({
-        title,
-        message: `${failureCauseSentence(cause)} ${remedy}`,
-        category: "config",
-        settingsCannotResolve: true,
-        retry: "withheld",
-      });
+      // A partner holding another fingerprint for this side trusts the
+      // presented one on their side, and this run is then tried again.
+      expect(failure).toMatchObject(
+        cause.certificate === "absent"
+          ? {
+              title,
+              message: `${failureCauseSentence(cause)} ${remedy}`,
+              category: "config",
+              settingsCannotResolve: true,
+              retry: "withheld",
+            }
+          : {
+              title,
+              message: `${failureCauseSentence(cause)} ${remedy}`,
+              category: "exchange",
+              retry: "offered",
+            },
+      );
+      if (cause.certificate !== "absent")
+        expect(failure.settingsCannotResolve).toBeUndefined();
     },
   );
 

@@ -33,6 +33,7 @@ import { route as SigningFingerprintRoute } from "./routes/signing/fingerprint";
 import { route as SlotRoute } from "./routes/slot";
 import { route as TermsRoute } from "./routes/$jobId/terms";
 import { route as TermsUpdateRoute } from "./routes/config/terms-update";
+import { route as TrustPartnerCertificateRoute } from "./routes/$jobId/trust-partner-certificate";
 import { route as VerifyRoute } from "./routes/verify";
 import { route as WebrtcRoute } from "./routes/webrtc";
 
@@ -81,6 +82,7 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   RecordRoute,
   ResultRoute,
   TermsRoute,
+  TrustPartnerCertificateRoute,
 ];
 
 type PathSegment =

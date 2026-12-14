@@ -54,7 +54,11 @@ import {
   runWithFailure,
   stagesFor,
 } from "./exchangeRun";
-import { failureFor, jobCreateRefusalFailure } from "./useInviterExchange";
+import {
+  failureFor,
+  jobCreateRefusalFailure,
+  withPartnerCertificateAnswered,
+} from "./useInviterExchange";
 import { buildRunEvents } from "./runEvents";
 import { openHostedSftpRun } from "./hostedSftpRun";
 import { prepareAcceptorExchange } from "./acceptorExchange";
@@ -379,6 +383,9 @@ export function useAcceptorExchange({
    * recovery view (`reattached`) or falls back to the run's alert. */
   reattaching: boolean;
   tryAgain: () => void;
+  /** Record the console's answer to trusting the presented partner
+   * certificate, which offers the retry. */
+  partnerCertificateAnswered: (outcome: "trusted" | "pin-changed") => void;
   abandonRun: () => void;
 } {
   const [run, setRun] = useState<ExchangeRun>(() => initialRun("acceptor"));
@@ -907,6 +914,8 @@ export function useAcceptorExchange({
     reattached,
     reattaching,
     tryAgain,
+    partnerCertificateAnswered: (outcome) =>
+      setFailure((current) => withPartnerCertificateAnswered(current, outcome)),
     abandonRun,
   };
 }

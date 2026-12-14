@@ -1082,6 +1082,7 @@ function AcceptorInvitationScreen({
     reattached,
     reattaching,
     tryAgain,
+    partnerCertificateAnswered,
     abandonRun,
   } = useAcceptorExchange({
     launch,
@@ -2232,6 +2233,7 @@ function AcceptorInvitationScreen({
                 : {})}
               onTryAgain={tryAgain}
               onFixColumns={backToColumns}
+              onPartnerCertificateAnswered={partnerCertificateAnswered}
               onAbandon={abandonRun}
             />
             {/* The manage offer is for a run in this tab, over the

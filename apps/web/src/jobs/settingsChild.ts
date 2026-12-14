@@ -40,13 +40,15 @@ const CONFIG_SET_STDERR_TAIL_CAP = 8192;
 
 /**
  * The settings one `alcove config set` run writes: those a save request
- * carries, and the webrtc connection settings only the console states, which
- * an acceptance and a run over the console's pair write. `allowedRelays` set
- * to null removes the list.
+ * carries, the webrtc connection settings only the console states, which an
+ * acceptance and a run over the console's pair write, and the partner pin a
+ * trust of a refused certificate writes from the value the run recorded.
+ * `allowedRelays` set to null removes the list.
  */
 export interface ConfigSetSettings extends JobConfigurationSettings {
   allowedRelays?: ReadonlyArray<string> | null;
   serverSecure?: boolean;
+  partnerFingerprint?: string;
 }
 
 type SettingValue = NonNullable<ConfigSetSettings[keyof ConfigSetSettings]>;
@@ -116,6 +118,7 @@ const SETTING_SPELLINGS: {
   signingMode: key("signing.mode"),
   allowedRelays: key("connection.allowed_relays", commaListText),
   serverSecure: key("connection.server.secure"),
+  partnerFingerprint: flag("partner-fingerprint"),
 };
 
 /** The command-line tokens `settings` asks for, in the allowlist's order. */

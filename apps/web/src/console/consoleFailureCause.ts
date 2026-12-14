@@ -36,11 +36,7 @@ import {
   PEER_TIMEOUT_LABEL,
 } from "./connectionTuningModel";
 import { EXCHANGE_FILES_HEADING, PEER_ID_LABEL } from "./exchangeFilesModel";
-import {
-  RUN_SIGNED,
-  consoleNewInvitationStep,
-  consoleStartOverStep,
-} from "./partnerCertificateRefusal";
+import { RUN_SIGNED, consoleStartOverStep } from "./partnerCertificateRefusal";
 
 import type {
   FailureCause,
@@ -65,12 +61,6 @@ interface ConsoleRunContext {
   /** The screen that ran the exchange; the inviter's where unset. */
   readonly seat?: ExchangeSeat;
 }
-
-/** An acceptor's route where its partner invited from the command line,
- * whose new invitation leaves its own pin in place. */
-const COMMAND_LINE_INVITER_SETS_PIN =
-  " A partner who invited you from the command line instead sets " +
-  "signing.partner_fingerprint to the fingerprint under 'Your fingerprint'.";
 
 const PICK_PINNED_IDENTITY = `copy its file into your secrets folder and choose it under '${SIGNING_IDENTITY_LOCATION_HEADING}'`;
 
@@ -244,10 +234,11 @@ const CONSOLE_FAILURE_REMEDIES: {
           title: "Your partner has a different fingerprint for you",
           remedy:
             "If you still have the identity they pinned, " +
-            `${consoleStartOverStep(seat, PICK_PINNED_IDENTITY)}. If you do ` +
-            `not, ${consoleNewInvitationStep(seat)}: a new invitation ` +
-            "replaces the fingerprint your partner holds for you." +
-            (seat === "acceptor" ? COMMAND_LINE_INVITER_SETS_PIN : ""),
+            `${consoleStartOverStep(seat, PICK_PINNED_IDENTITY)}. If you ` +
+            "changed signing identity, their run stopped too and shows them " +
+            "the fingerprint you presented: check it with them (it is under " +
+            "'Your fingerprint'), and once they trust it on their side, " +
+            "choose Try again.",
         },
   "message-write-unconfirmed": () => ({
     title: "A message may or may not have reached your partner",

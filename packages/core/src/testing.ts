@@ -295,6 +295,7 @@ export type { RunExchangeOptions } from "./exchange.js";
 export {
   assertLocalCertificateAuthorizesAgreedIdentity,
   assertSigningModeImplemented,
+  resolvePartnerCertificateOrAbort,
 } from "./exchange/signingChecks.js";
 export type { ResolvedRunShape } from "./pairTableProjection.js";
 export { AGREED_TERMS_VERSION } from "./records/agreedTerms.js";

@@ -7,6 +7,7 @@ import { describeResolvedMatching } from "@alcove/core";
 
 import { dateTimeLabel, invitationUsable } from "@psi/formatting";
 import { OPENED_EXCHANGE_CONTINUES } from "@console/mountedConfiguration";
+import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
 import { mintedInvitation } from "@psi/invitation";
@@ -111,6 +112,7 @@ export function InviterExchangeSection({
   onStartOver,
   onReplaceInvitation,
   onReviewAppliedTerms,
+  onPartnerCertificateAnswered,
   onAbandon,
 }: {
   invitation: InviterRunBasis;
@@ -207,6 +209,9 @@ export function InviterExchangeSection({
    * configuration for Review & create, with that configuration opened again
    * so the next run is composed from the terms it now holds. */
   onReviewAppliedTerms: () => void;
+  /** Record the console's answer to trusting the presented partner certificate of a
+   * refused run: it pinned it, or found another pin, and the retry is offered. */
+  onPartnerCertificateAnswered: (outcome: "trusted" | "pin-changed") => void;
   /** Discard the current server-job exchange (cancel-if-running + DELETE), fired
    * as the operator leaves for a fresh exchange from the completion workfoot, so
    * the console's single slot frees for the next one. A no-op on a browser run
@@ -344,6 +349,17 @@ export function InviterExchangeSection({
               onReviewApplied={onReviewAppliedTerms}
             />
           )}
+          {serverJob &&
+            jobId !== undefined &&
+            failure.partnerCertificate !== undefined && (
+              <PartnerCertificateTrust
+                jobId={jobId}
+                refused={failure.partnerCertificate}
+                trusted={failure.partnerCertificateTrusted === true}
+                pinChanged={failure.partnerCertificatePinChanged === true}
+                onAnswered={onPartnerCertificateAnswered}
+              />
+            )}
           {failure.partnerNoShow === true && (
             <p>
               {retryable

@@ -379,6 +379,7 @@ describe("the share screen's invitation file", () => {
         onTryAgain: () => {},
         onStartOver: () => {},
         onReviewAppliedTerms: () => {},
+        onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
       }),
     );

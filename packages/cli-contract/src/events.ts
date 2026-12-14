@@ -1,6 +1,8 @@
 // The schema of the CLI's fd-3 event stream. The contract a supervisor reads,
 // field by field: docs/spec/CLI_EVENTS.md.
 
+import { FINGERPRINT_REGEX } from "@alcove/core";
+
 import type {
   EntityClusterSummary,
   FailureCause,
@@ -262,6 +264,44 @@ export interface ErrorEvent extends EventBase {
    * version, as this party sees it. Absent on every other failure.
    */
   olderVersion?: OlderVersionSide;
+  /**
+   * On a refusal of a partner certificate other than the pinned one, the pin
+   * and the presented certificate's fingerprint. Absent on every other
+   * failure.
+   */
+  partnerCertificate?: ErrorEventPartnerCertificate;
+}
+
+/** The `error` event's {@link ErrorEvent.partnerCertificate}. */
+export interface ErrorEventPartnerCertificate {
+  pinned: string;
+  presented: string;
+}
+
+/**
+ * Whether `value` is an {@link ErrorEvent.partnerCertificate}: exactly the two
+ * fields, each a fingerprint in core's canonical form, and not equal.
+ */
+export function isErrorEventPartnerCertificate(
+  value: unknown,
+): value is ErrorEventPartnerCertificate {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return false;
+  const keys = Object.keys(value);
+  if (
+    keys.length !== 2 ||
+    !keys.includes("pinned") ||
+    !keys.includes("presented")
+  )
+    return false;
+  const { pinned, presented } = value as Record<string, unknown>;
+  return (
+    typeof pinned === "string" &&
+    typeof presented === "string" &&
+    FINGERPRINT_REGEX.test(pinned) &&
+    FINGERPRINT_REGEX.test(presented) &&
+    pinned !== presented
+  );
 }
 
 // Keyed by the type, so a side core adds fails to compile here.
