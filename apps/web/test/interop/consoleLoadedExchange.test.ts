@@ -459,7 +459,7 @@ describe("an opened configuration's maximum age, held by the real Alcove", () =>
     expect(record.terminal.outcome).not.toBe("succeeded");
     expect(record.terminal.exitCode).toBe(64);
     expect(JSON.stringify(record.events)).toContain(
-      "remove the expired key file on both sides",
+      "one party removes its expired key file",
     );
     expect(readdirSync(workspace.dropDir)).toEqual([]);
     expect(

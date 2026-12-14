@@ -102,6 +102,8 @@ import {
   PLACEHOLDER_IDENTITY,
 } from "../../../src/partyIdentity";
 import { saveConfig } from "../../../src/config";
+import { loadConfig } from "../../../src/config/exchangeConfig";
+import { loadKeyFile } from "../../../src/keyFile";
 import { webRtcDialFrom } from "../../../src/run/prepare";
 import { exitCodeForError, InputNotFoundError } from "../../../src/util/exit";
 import {
@@ -1790,6 +1792,40 @@ describe("an sftp invitation naming its SFTP relay", () => {
         sftpRelay: "wss://sftp.example.org/sftp",
       });
     } finally {
+      exit.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: a fresh offline acceptance writes a key file without the invitation's expiry, so a run after it lapses is not refused at load", async () => {
+    const { dir, input, configFile, keyFile } = offlineAcceptFixture();
+    const exit = captureProcessExit();
+    try {
+      const expires = FUTURE();
+      await acceptHandler({
+        _: [],
+        $0: "alcove",
+        identity: "Agency B",
+        args: [
+          await encodeInvitation(sampleToken(expires, RELAY_ENDPOINT)),
+          input,
+        ],
+        "server-username": "alice",
+        "consent-to-terms": true,
+        "config-file": configFile,
+        "key-file": keyFile,
+        "log-level": "silent",
+        record: false,
+      } as unknown as Arguments);
+      expect(exit).not.toHaveBeenCalled();
+      expect(loadKeyFile(keyFile)?.expires).toBeUndefined();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(Date.parse(expires) + 60_000));
+      expect(() =>
+        loadConfig({ configFile, keyFile } as Parameters<typeof loadConfig>[0]),
+      ).not.toThrow();
+    } finally {
+      vi.useRealTimers();
       exit.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }

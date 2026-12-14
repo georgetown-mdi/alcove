@@ -25,7 +25,11 @@ import {
 import { writeFileOwnerOnly } from "./fileUtils";
 import { checkKeyFileExpiry, type KeyFile } from "./keyFile";
 import type { KeyStore } from "./keyStore";
-import { keyStoreFailureOf, type KeyStoreKind } from "./keyStoreWords";
+import {
+  keyStoreFailureOf,
+  VAULT_RE_INVITE_CLAUSE,
+  type KeyStoreKind,
+} from "./keyStoreWords";
 import { parseSensitiveYaml } from "./sensitiveFile";
 
 /** A refusal naming an operator's file, the path marked as theirs. */
@@ -122,17 +126,16 @@ const UNUSABLE_KEY: {
     missingLead: "no key file at ",
     missing: "." + ESTABLISHED_PARTNERSHIP_REMEDY,
     reestablish:
-      "remove the key file on both sides, then one party runs 'alcove " +
-      "invite' and the other 'alcove accept'.",
+      "one party removes its key file and runs 'alcove invite', and the " +
+      "other runs 'alcove accept' with the invitation, which replaces its " +
+      "key file in place.",
   },
   vault: {
     missingLead: "",
     missing:
       " holds no key to authenticate a terms update. Store the " +
       "partnership's key there, then run the command again.",
-    reestablish:
-      "delete the secret, then run 'alcove exchange --invitation " +
-      "INVITATION' with a new invitation from your partner.",
+    reestablish: `${VAULT_RE_INVITE_CLAUSE}.`,
   },
 };
 

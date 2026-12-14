@@ -8620,7 +8620,7 @@ const KEPT_NEXT_RUN = (k: string, c: string) =>
   `deduplicate differs from the one ${c} records, run the 'alcove apply' ` +
   `command it prints, then 'alcove exchange' again. If it fails to ` +
   `authenticate or never meets your partner, ask your partner for a new ` +
-  `invitation, and delete ${k} before you accept it.`;
+  `invitation and accept it with 'alcove accept', which replaces ${k} in place.`;
 
 /** The step each cell states, for key file `k` and configuration `c`. */
 const CUT_STEPS = {
@@ -8636,7 +8636,7 @@ const CUT_STEPS = {
     `run stopped. ${KEPT_NEXT_RUN(k, c)}`,
   keptFailedOwnStep: (k: string, c: string) =>
     `The key file ${k} was saved and the configuration ${c} kept before the ` +
-    `run stopped. If you accept a new invitation, delete ${k} first.`,
+    `run stopped. If you accept a new invitation, 'alcove accept' replaces ${k} in place.`,
   freshInterrupted: (k: string, c: string) =>
     `The key file ${k} was saved, but the run was interrupted before it ` +
     `wrote the configuration ${c}. Delete ${k} before you start again. ` +

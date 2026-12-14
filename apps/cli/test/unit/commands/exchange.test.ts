@@ -1401,18 +1401,20 @@ test("loadConfig hard-stops an expired token before any exchange", () => {
   }
   expect(message).toContain("expired at 2020-01-01T00:00:00.000Z");
   expect(message).toContain("no exchange was attempted");
-  // The recovery named is the one that runs from the state this failure leaves:
-  // the key file goes first (both offline commands refuse to overwrite one), and
-  // the offline invite/accept pair keeps each side's configuration. The online
+  // The inviting party's key file goes first (the offline invite refuses to
+  // overwrite one); the acceptor's is replaced in place by accept. The online
   // forms are not a recovery route -- they abort on a pre-existing configuration
   // file, which is exactly what this recovery reuses.
-  expect(message).toContain("remove the expired key file on both sides");
+  expect(message).toContain("one party removes its expired key file and runs");
   expect(message).toContain("'alcove invite'");
-  expect(message).toContain("'alcove accept INVITATION [INPUT_FILE]'");
+  expect(message).toContain(
+    "the other runs 'alcove accept INVITATION [INPUT_FILE]', which replaces " +
+      "its key file in place",
+  );
   expect(message).not.toContain("alcove invite URL");
   expect(message).not.toContain("alcove accept URL");
   expect(message).toContain("Each side's configuration is reused");
-  expect(message).toContain("only the key file is recreated");
+  expect(message).toContain("only the secret is replaced");
   // The remedy is stated in full above, so the message needs no reference to a
   // repository path the shipped image does not contain.
   expect(message).not.toContain("docs/CLI.md");

@@ -65,7 +65,7 @@ Two invitation flows are supported: an offline flow where no server is involved 
 | Accept a server-coordinated invitation and exchange | `alcove accept --identity IDENTITY URL INVITATION input.csv` |
 | Recurring exchange | `alcove exchange input.csv` |
 | Quick exchange, establish recurring relationship (both parties) | `alcove --save URL input.csv` |
-| Re-establish after lost secret | Delete key file on both sides; re-run `alcove invite` and `alcove accept` |
+| Re-establish after lost secret | The inviting party removes its key file and runs `alcove invite`; the other runs `alcove accept`, which replaces its key in place |
 
 If only one party uses `--save` during a quick exchange, no shared secret is established; see [Bootstrapping a shared secret](SECURITY_DESIGN.md#bootstrapping-a-shared-secret) for the full set of outcomes.
 
