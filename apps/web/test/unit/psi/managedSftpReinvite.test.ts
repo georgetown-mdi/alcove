@@ -820,8 +820,8 @@ describe("the driver taking a pasted invitation", () => {
 
     for (const origin of [
       DEMO_SITE_ORIGIN,
-      "http://demo.data-bridge.org",
-      "alcove://DEMO.data-bridge.org.",
+      "http://demo.alcoveproject.org",
+      "alcove://DEMO.alcoveproject.org.",
     ]) {
       const refusing = {
         ...deps(stored),

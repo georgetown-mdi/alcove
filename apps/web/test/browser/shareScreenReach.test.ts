@@ -132,7 +132,7 @@ describe("share screen reach warning", () => {
   });
 
   test("a shared link comes with one line on mail that rewrites links", async () => {
-    renderShareScreen("https://psi.data-bridge.org");
+    renderShareScreen("https://psi.alcoveproject.org");
     await expect
       .element(page.getByText(LINK_REWRITING_MAIL_NOTE, { exact: true }))
       .toBeInTheDocument();

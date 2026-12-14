@@ -37,12 +37,12 @@ describe("the CLI's documentation links are full URLs", () => {
     ],
     [
       TERMS_CHANGE_DOC_URL,
-      "https://data-bridge.org/docs/CLI#changing-the-terms-of-an-established-partnership",
+      "https://alcoveproject.org/docs/CLI#changing-the-terms-of-an-established-partnership",
       "Changing the terms of an established partnership",
     ],
     [
       OWN_SETTINGS_DOC_URL,
-      "https://data-bridge.org/docs/CLI#changing-your-own-settings",
+      "https://alcoveproject.org/docs/CLI#changing-your-own-settings",
       "Changing your own settings",
     ],
     [
