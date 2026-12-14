@@ -42,8 +42,9 @@ inline constexpr std::size_t kMaxElements =
     static_cast<std::size_t>(std::numeric_limits<int32_t>::max());
 
 struct MaskingOptions {
-  // A caller-owned 32-bit slot, reset to zero when the call starts and raised
-  // by each finished batch; null for none (progress.h).
+  // A caller-owned 32-bit slot, reset to zero once the call's arguments are
+  // accepted and raised by each finished batch; a call refused on its
+  // arguments leaves it unchanged. Null for none (progress.h).
   int32_t* progress = nullptr;
   // The most threads one call uses, 0 for the machine's hardware threads. A
   // WebAssembly build uses one. The output does not depend on it.

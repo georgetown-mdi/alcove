@@ -319,7 +319,9 @@ TEST_F(MaskingTest, EitherParityOfAValidXIsAccepted) {
 // One thread and many write the same bytes, and a refusal names the same
 // element, the lowest bad one, whatever the thread count.
 TEST_F(MaskingTest, OutputIsTheSameOnOneThreadAndMany) {
-  // 11 batches, so up to 11 threads each get a full batch and a short one.
+  // 11 batches, the last short: one thread runs all 11, and 2, 3 or 8 threads
+  // each run full batches and a short one. 11 threads each run one short
+  // batch of 236 or 237 elements.
   const std::vector<std::string> values = Values(10 * kBatchSize + 41);
   MaskingOptions one_thread;
   one_thread.max_threads = 1;

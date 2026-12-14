@@ -402,7 +402,7 @@ Nothing here was measured, and Alcove claims no constant-time property beyond th
   - `crypto/fipsmodule/ec/internal.h:264`: `ec_point_mul_scalar`, which it calls, treats both the point and the scalar as secret.
   - P-384 runs on the generic Montgomery method (`ec.cc.inc:137`).
     Its multiply, `ec_GFp_mont_mul`, uses unsigned windows so that the doubling case of point addition is unreachable (`crypto/fipsmodule/ec/simple_mul.cc.inc:26`), and selects each table entry "in constant-time" (`simple_mul.cc.inc:58`).
-  - Converting the key to the library's scalar leaks only whether it is below the group order (`crypto/fipsmodule/ec/scalar.cc.inc:26`), which every loaded key is.
+  - Converting the key to the library's scalar compares it with the group order, and the library states that a scalar not below the order "will be discarded, so leaking the result of the comparison is safe" (`crypto/fipsmodule/ec/scalar.cc.inc:26`); every loaded key is below the order.
     The path for a scalar at or above the order does "not guarantee constant-time processing" (`ec.cc.inc:657`), and the core never reaches it.
 - **The hash, `EC_hash_to_curve_p384_xmd_sha384_sswu`.**
   - `crypto/ec/hash_to_curve.cc:263`: the map is "the straight-line implementation in appendix F.2" of RFC 9380.
@@ -415,6 +415,14 @@ Nothing here was measured, and Alcove claims no constant-time property beyond th
   The conversion to affine coordinates "leaks whether |p| was the point at infinity, but otherwise treats |p| as secret" (`crypto/fipsmodule/ec/internal.h:433`), and its field inversion "runs in time independent of |a|" (`crypto/fipsmodule/bn/internal.h:697`).
 - **The decode, `EC_POINT_oct2point`**, of the points a partner sends for re-masking, takes a square root through `BN_mod_sqrt`, with no statement about timing.
   Its input is the partner's point, not a secret of the party decoding it.
+- **The key generation, `BN_rand_range_ex`**, in `MaskingKey::Generate`.
+  Its entry in `include/openssl/bn.h:548` states nothing about timing.
+  The function it calls, `bn_rand_range_words`, "runs in time independent of the result, but |min_inclusive| and |max_exclusive| are public data" (`crypto/fipsmodule/bn/internal.h:236`).
+- **The key load, `BN_bin2bn`**, in `MaskingKey::FromBytes`.
+  Neither its entry in `include/openssl/bn.h:138` nor its implementation states anything about timing or secret input.
+- **The key export, `BN_bn2bin_padded`**, in `MaskingKey::ExportBytes`.
+  Its own entry (`include/openssl/bn.h:162`) states nothing about timing.
+  The entry for `BN_bn2bin` notes that function "leaks the magnitude of |in|. If |in| is secret, use |BN_bn2bin_padded| instead" (`include/openssl/bn.h:146-147`).
 - **The key checks**, `BN_is_zero` and `BN_ucmp` on a loaded key, have no statement about timing in `include/openssl/bn.h`.
 
 ## Decisions
