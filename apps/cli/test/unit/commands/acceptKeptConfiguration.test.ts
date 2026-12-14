@@ -1829,28 +1829,37 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     expect(fs.existsSync(files.keyFile)).toBe(false);
   });
 
-  test("an offline webrtc acceptance with an input over an empty store says why it does not run, and runs nothing", async () => {
+  test("an offline webrtc acceptance with an input over an empty store saves the secret there, then runs the exchange from it", async () => {
     const files = keptFiles({ keyFile: false, webrtc: true });
-    keyInVault(files, fakeVault());
+    const vault = fakeVault();
+    keyInVault(files, vault);
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
       "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
     );
-    const { exitCalls, stderr } = await accept(
-      files,
-      takeToken({ connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER } }),
-      "yes",
-      { input },
-    );
+    const token = takeToken({
+      connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+    });
+    let storedAtRun: string | undefined;
+    runExchangeMock.mockImplementation(async () => {
+      storedAtRun = vault.stored();
+    });
+    const { exitCalls, stderr } = await accept(files, token, "yes", { input });
     expect(exitCalls).toEqual([]);
-    expect(stderr).toContain(
-      "this acceptance keeps the existing configuration, whose key store " +
-        "holds no key yet, so it does not run the exchange. To save the " +
-        "invitation's key in that store and run the exchange, run 'alcove " +
-        "exchange --invitation' with this invitation and your input file.",
+    expect(promptConfirmMock).toHaveBeenCalledWith(
+      "Accept this invitation and run the exchange now?",
     );
-    expect(runExchangeMock).not.toHaveBeenCalled();
+    expect(runExchangeMock).toHaveBeenCalledTimes(1);
+    expect(
+      KeyFileSchema.parse(JSON.parse(storedAtRun ?? "null")).sharedSecret,
+    ).toBe(token.sharedSecret);
+    expect(fs.existsSync(files.keyFile)).toBe(false);
+    expect(stderr).toContain(
+      "saved the shared secret in the Vault secret secret/alcove/agency-b " +
+        "at https://vault.example.org:8200.",
+    );
+    expect(stderr).not.toContain("holds no key yet");
   });
 
   test("a replayed invitation is refused and writes nothing to the store", async () => {

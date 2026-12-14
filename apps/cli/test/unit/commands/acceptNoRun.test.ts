@@ -10,6 +10,7 @@ import {
   disclosedColumnNames,
   encodeInvitation,
   getLogger,
+  KeyFileSchema,
   parseExchangeSpec,
   sanitizeForDisplay,
   UsageError,
@@ -88,6 +89,10 @@ import {
 } from "../../../src/commands/accept";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { saveConfig } from "../../../src/config";
+import {
+  loadConfig,
+  openExchangeKeyStore,
+} from "../../../src/config/exchangeConfig";
 import { connectToBroker } from "../../../src/connection/webrtc/brokerClient";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";
 import { enrollAtInvitationRelay } from "../../../src/invitationRelayEnrollment";
@@ -657,51 +662,33 @@ describe("validateAccept: a kept configuration naming a key_store", () => {
     vi.stubGlobal("fetch", vault.fetch);
   }
 
-  test("an empty store is refused for an unsent requested column, naming is_payload and a new invitation, and writing nothing", async () => {
-    const input = writeInput();
-    const options = await keptConfiguration(false, input);
-    const vault = fakeVault();
-    keyInVault(options, vault);
-    const attempt = accept({
-      token: requestingToken([REQUESTED], undefined),
-      form: { mode: "online", url: sftpUrl(), input },
-      options,
-    });
-    await expect(attempt).rejects.toThrow(
-      "your partner's run refuses an exchange without them, so nothing was " +
-        "written. In its metadata block, set is_payload: true on each one " +
-        "you agreed to send, with a role other than ignored, adding an " +
-        "entry with role: payload for one it does not list, then run this " +
-        "command again. If you did not agree to send them, ask your partner " +
-        "for an invitation that does not request them.",
-    );
-    await expect(attempt).rejects.not.toThrow(
-      /--no-run|declare the column|key store/,
-    );
-    expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
-      "POST /v1/auth/kubernetes/login",
-      "GET /v1/secret/data/alcove/agency-b",
-    ]);
-  });
-
-  test("--no-run reads the store without writing to it, keeping the key file check", async () => {
-    const input = writeInput();
-    const options = await keptConfiguration(true, input);
-    const vault = fakeVault();
-    keyInVault(options, vault);
-    await expect(
-      accept({
+  test.each([
+    { stop: "requestedColumns", sendsRequested: false, run: undefined },
+    { stop: "noRun", sendsRequested: true, run: false },
+  ])(
+    "an empty store is kept for the $stop stop to save the secret in, whatever key file sits at the path, with nothing written yet",
+    async ({ stop, sendsRequested, run }) => {
+      const input = writeInput();
+      const options = await keptConfiguration(sendsRequested, input);
+      const vault = fakeVault();
+      keyInVault(options, vault);
+      const ready = await accept({
         token: requestingToken([REQUESTED], undefined),
         form: { mode: "online", url: sftpUrl(), input },
-        run: false,
+        run,
         options,
-      }),
-    ).rejects.toThrow(/refusing to overwrite/);
-    expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
-      "POST /v1/auth/kubernetes/login",
-      "GET /v1/secret/data/alcove/agency-b",
-    ]);
-  });
+      });
+      expect(ready.mode).toBe("offline");
+      if (ready.mode !== "offline") return;
+      expect(ready.stop).toBe(stop);
+      expect(ready.keyStore?.kind).toBe("vault");
+      expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+        "POST /v1/auth/kubernetes/login",
+        "GET /v1/secret/data/alcove/agency-b",
+      ]);
+      expect(fs.readFileSync(options.keyFile, "utf8")).toBe("stale key file\n");
+    },
+  );
 
   test("runs by opening the store, whatever key file sits at the path", async () => {
     const input = writeInput();
@@ -1449,6 +1436,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     });
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     if (isTTY !== undefined)
       Object.defineProperty(process.stdin, "isTTY", isTTY);
     else delete (process.stdin as { isTTY?: boolean }).isTTY;
@@ -1658,52 +1646,77 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     });
   });
 
-  test("an empty store is refused, since the stop would leave the key beside it, and nothing is written", async () => {
-    const input = writeInput();
-    const options = await keptConfiguration(true, input);
-    const tokenFile = path.join(dir, `sa-token-${counter++}`);
-    fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
-    const kept = YAML.parse(
-      fs.readFileSync(options.configFile, "utf8"),
-    ) as Record<string, unknown>;
-    fs.writeFileSync(
-      options.configFile,
-      YAML.stringify({
-        ...kept,
-        key_store: {
-          backend: "vault",
-          address: "https://vault.example.org:8200",
-          path: "alcove/agency-b",
-          auth: {
-            method: "kubernetes",
-            role: "alcove-agency-b",
-            service_account_token: `@${tokenFile}`,
+  test.each([
+    { stops: "for the signing step", sendsRequested: true },
+    {
+      stops: "for the columns step and the signing step",
+      sendsRequested: false,
+    },
+  ])(
+    "over an empty store, an acceptance that stops $stops saves the secret in the store and pins the partner",
+    async ({ sendsRequested }) => {
+      const input = writeInput();
+      const options = await keptConfiguration(sendsRequested, input);
+      const tokenFile = path.join(dir, `sa-token-${counter++}`);
+      fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+      const kept = YAML.parse(
+        fs.readFileSync(options.configFile, "utf8"),
+      ) as Record<string, unknown>;
+      fs.writeFileSync(
+        options.configFile,
+        YAML.stringify({
+          ...kept,
+          key_store: {
+            backend: "vault",
+            address: "https://vault.example.org:8200",
+            path: "alcove/agency-b",
+            auth: {
+              method: "kubernetes",
+              role: "alcove-agency-b",
+              service_account_token: `@${tokenFile}`,
+            },
           },
-        },
-      }),
-    );
-    fs.writeFileSync(options.keyFile, "stale key file\n");
-    vi.stubGlobal("fetch", fakeVault().fetch);
-    const before = fs.readFileSync(options.configFile, "utf8");
-    await expect(
-      accept({
-        token: signingToken(undefined, [REQUESTED]),
-        form: { mode: "online", url: sftpUrl(), input },
-        options,
-      }),
-    ).rejects.toThrow(
-      "your partner signs receipts and the configuration this acceptance " +
-        "keeps does not, so the exchange is refused until you sign too, and " +
-        "nothing was written. In that configuration, set signing.mode to " +
-        "certificate and signing.identity_file to your signing identity " +
-        "file ('alcove fingerprint' makes one), then run this command again.",
-    );
-    expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
+        }),
+      );
+      fs.writeFileSync(options.keyFile, "stale key file\n");
+      const vault = fakeVault();
+      vi.stubGlobal("fetch", vault.fetch);
+      const token = signingToken(undefined, [REQUESTED]);
+      const stderr = await runHandler(
+        handlerArgv(
+          ["sftp://host/drop", await encodeInvitation(token), input],
+          {
+            "consent-to-terms": true,
+            "config-file": options.configFile,
+            "key-file": options.keyFile,
+          },
+        ),
+      );
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(stderr).toContain(` does not sign. In it, ${SIGN_TOO_STEP}`);
+      expect(stderr.includes("does not send")).toBe(!sendsRequested);
+      expect(
+        YAML.parse(fs.readFileSync(options.configFile, "utf8")).signing,
+      ).toEqual({
+        mode: "none",
+        partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
+      });
+      expect(
+        KeyFileSchema.parse(JSON.parse(vault.stored() ?? "null")).sharedSecret,
+      ).toBe(token.sharedSecret);
+      expect(fs.readFileSync(options.keyFile, "utf8")).toBe("stale key file\n");
+    },
+  );
+});
+
+describe("handler: a write-only acceptance over a kept configuration whose key_store holds no key", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  test("an empty store is refused once, naming the columns step and the signing step, where both apply", async () => {
-    const input = writeInput();
-    const options = await keptConfiguration(false, input);
+  /** Name a fake Vault, holding no key, in the kept configuration at `options`. */
+  function emptyVaultStore(options: CommonBootstrapOptions): FakeVault {
+    const vault = fakeVault();
     const tokenFile = path.join(dir, `sa-token-${counter++}`);
     fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
     const kept = YAML.parse(
@@ -1715,41 +1728,119 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         ...kept,
         key_store: {
           backend: "vault",
-          address: "https://vault.example.org:8200",
-          path: "alcove/agency-b",
+          address: vault.address,
+          path: vault.path,
           auth: {
             method: "kubernetes",
-            role: "alcove-agency-b",
+            role: vault.role,
             service_account_token: `@${tokenFile}`,
           },
         },
       }),
     );
-    fs.writeFileSync(options.keyFile, "stale key file\n");
-    vi.stubGlobal("fetch", fakeVault().fetch);
-    const before = fs.readFileSync(options.configFile, "utf8");
-    const refused: unknown = await accept({
-      token: signingToken(undefined, [REQUESTED]),
-      form: { mode: "online", url: sftpUrl(), input },
-      options,
-    }).catch((error: unknown) => error);
-    expect(refused).toBeInstanceOf(UsageError);
-    expect(exitCodeForError(refused)).toBe(64);
-    const message = (refused as Error).message;
-    expect(message).toContain(
-      "In that configuration's metadata block, set is_payload: true on each " +
-        "one you agreed to send",
+    vi.stubGlobal("fetch", vault.fetch);
+    return vault;
+  }
+
+  test.each([
+    { form: "offline", url: undefined },
+    { form: "online --no-run", url: "sftp://host/drop" },
+  ])(
+    "the $form form saves the secret in the store, writes no key file, and the next exchange reads it",
+    async ({ url }) => {
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      const vault = emptyVaultStore(options);
+      const token = requestingToken([REQUESTED], undefined);
+      const encoded = await encodeInvitation(token);
+      const stderr = await runHandler(
+        handlerArgv(url === undefined ? [encoded] : [url, encoded, input], {
+          "consent-to-terms": true,
+          run: false,
+          "config-file": options.configFile,
+          "key-file": options.keyFile,
+        }),
+      );
+      expect(fs.existsSync(options.keyFile)).toBe(false);
+      const stored = KeyFileSchema.parse(JSON.parse(vault.stored() ?? "null"));
+      expect(stored).toEqual({ sharedSecret: token.sharedSecret });
+      expect(stderr).toContain(
+        "saved the shared secret in the Vault secret secret/alcove/agency-b " +
+          "at https://vault.example.org:8200.",
+      );
+      expect(stderr).not.toContain("wrote key file");
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(runExchangeFromConfiguration).not.toHaveBeenCalled();
+
+      const next = loadConfig(
+        { ...options, identity: undefined },
+        undefined,
+        await openExchangeKeyStore(options),
+      );
+      expect(next.authentication.sharedSecret).toBe(token.sharedSecret);
+    },
+  );
+
+  test("a key file already at --key-file is left as it is and does not stop the acceptance", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(true, input);
+    const vault = emptyVaultStore(options);
+    fs.writeFileSync(options.keyFile, "a key file of another exchange\n");
+    const token = requestingToken([REQUESTED], undefined);
+    await runHandler(
+      handlerArgv([await encodeInvitation(token)], {
+        "consent-to-terms": true,
+        "config-file": options.configFile,
+        "key-file": options.keyFile,
+      }),
     );
-    expect(message).toContain(
-      "Your partner also signs receipts and that configuration does not, so " +
-        "the exchange is refused until you sign too. Nothing was written.",
+    expect(fs.readFileSync(options.keyFile, "utf8")).toBe(
+      "a key file of another exchange\n",
     );
-    expect(message).toContain(
-      "In that configuration also, set signing.mode to certificate and " +
-        "signing.identity_file to your signing identity file ('alcove " +
-        "fingerprint' makes one). Then run this command again.",
+    expect(
+      KeyFileSchema.parse(JSON.parse(vault.stored() ?? "null")).sharedSecret,
+    ).toBe(token.sharedSecret);
+  });
+
+  test("a key stored after the acceptance read the store is not replaced, and the step names accepting again", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(true, input);
+    const vault = emptyVaultStore(options);
+    const raced = JSON.stringify({ shared_secret: "A".repeat(43) });
+    const fetchFn = vault.fetch;
+    vi.stubGlobal("fetch", (async (...args: Parameters<typeof fetch>) => {
+      if (
+        args[1]?.method === "POST" &&
+        String(args[0]).includes("/v1/secret/data/") &&
+        vault.stored() === undefined
+      )
+        vault.seed(raced);
+      return fetchFn(...args);
+    }) as typeof fetch);
+    const argv = handlerArgv(
+      [await encodeInvitation(requestingToken([REQUESTED], undefined))],
+      {
+        "consent-to-terms": true,
+        "config-file": options.configFile,
+        "key-file": options.keyFile,
+      },
     );
-    expect(message.match(/run this command again/gi)).toHaveLength(1);
-    expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    let exitCalls: unknown[][];
+    try {
+      await runToExit(() => acceptHandler(argv));
+    } finally {
+      exitCalls = [...exit.mock.calls];
+      stdio.restore();
+      exit.mockRestore();
+    }
+    expect(exitCalls).toEqual([[64]]);
+    expect(vault.stored()).toBe(raced);
+    expect(fs.existsSync(options.keyFile)).toBe(false);
+    expect(stdio.stderrWrites.join("")).toContain(
+      "already holds a key, stored after this acceptance read it, so the " +
+        "invitation's secret was not saved there.",
+    );
   });
 });
