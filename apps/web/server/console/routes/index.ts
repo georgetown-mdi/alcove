@@ -4,6 +4,7 @@ import {
   ConfigurationSaveBusyError,
   ConsoleShuttingDownError,
   ExchangeBusyError,
+  HeldCredentialServerChangedError,
   InvitationMintBusyError,
   InvitationNotHeldError,
   JobIntentUncomposableError,
@@ -33,6 +34,7 @@ import {
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
+  SFTP_SERVER_CHANGED_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
@@ -155,6 +157,17 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(JobSftpCredentialConsoleOwnedError, () =>
     refusalAnswer(SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL),
   ),
+  // The opened sftp configuration names another server than the one the held
+  // credential was supplied for: the token and the server the file names now,
+  // which carries no credential.
+  answering(HeldCredentialServerChangedError, (error) => ({
+    status: 400,
+    body: {
+      reason: SFTP_SERVER_CHANGED_REFUSAL,
+      ...(error.server !== undefined ? { server: error.server } : {}),
+    },
+    reason: SFTP_SERVER_CHANGED_REFUSAL,
+  })),
   // The key file beside the opened configuration is missing, is not a key
   // file, or a newer Alcove wrote it. The token says which, and nothing read
   // from the file.

@@ -25,6 +25,7 @@ import {
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
+  SFTP_SERVER_CHANGED_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
@@ -847,6 +848,45 @@ describe("failureFor", () => {
     expect(failure.message).toContain("command line");
     expect(failure.message).toContain(
       "choose that file under Where your signing identity is kept",
+    );
+  });
+
+  test("a run refused over a changed SFTP server names the server, offers no retry, and offers alcove.yaml again", () => {
+    const failure = failureFor(
+      "config",
+      new JobApiRequestError(
+        400,
+        "POST /api/jobs failed with status 400",
+        undefined,
+        SFTP_SERVER_CHANGED_REFUSAL,
+        { host: "sftp.elsewhere.example", port: 2222, username: "county" },
+      ),
+      { inputSource: WORK_FILE, channel: "sftp" },
+    );
+    expect(failure.category).toBe("config");
+    expect(failure.retry).toBe("withheld");
+    expect(failure.reopensConfiguration).toBe(true);
+    expect(failure.message).toBe(
+      "The SFTP server in alcove.yaml has changed, so your credential was " +
+        "not used. Open alcove.yaml again and choose the credential for " +
+        "sftp.elsewhere.example:2222 as county.",
+    );
+  });
+
+  test("a changed-server refusal that names no server still says what to do", () => {
+    const failure = failureFor(
+      "config",
+      new JobApiRequestError(
+        400,
+        "refused",
+        undefined,
+        SFTP_SERVER_CHANGED_REFUSAL,
+      ),
+      { inputSource: WORK_FILE, channel: "sftp" },
+    );
+    expect(failure.reopensConfiguration).toBe(true);
+    expect(failure.message).toContain(
+      "choose the credential for the new server.",
     );
   });
 

@@ -378,7 +378,7 @@ describe("the share screen's invitation file", () => {
         shareLink,
         onTryAgain: () => {},
         onStartOver: () => {},
-        onReviewAppliedTerms: () => {},
+        onReopenConfiguration: () => {},
         onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
       }),

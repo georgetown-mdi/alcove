@@ -250,6 +250,7 @@ import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@jobContract/jobFolderContents";
 import type { JobHandoff } from "@jobContract/jobHandoff";
 import type { RecordUnavailableReason } from "@jobContract/recordUnavailableReason";
+import type { RefusedSftpServer } from "@jobContract/jobCreateRefusal";
 import type { RelayEvent } from "@jobContract/relayEvent";
 import type { RendezvousLeg } from "./jobRendezvous";
 import type { RunArtifactPaths } from "./runArtifacts";
@@ -334,6 +335,21 @@ export class OpenedConfigurationChannelError extends Error {
   constructor() {
     super("the run names another channel than the opened configuration");
     this.name = "OpenedConfigurationChannelError";
+  }
+}
+
+/**
+ * Thrown by {@link JobManager.createJob} for a run in place of an opened sftp
+ * configuration whose file names another server than the one a held
+ * credential was supplied for. `server` is the server the file names now. The
+ * credential stays held until the configuration is opened again, so each run
+ * of the file is refused while it names that server. The route maps it to a
+ * 400 naming the refusal and the server.
+ */
+export class HeldCredentialServerChangedError extends Error {
+  constructor(readonly server: RefusedSftpServer | undefined) {
+    super("the file names another SFTP server than the held credential's");
+    this.name = "HeldCredentialServerChangedError";
   }
 }
 
@@ -1329,8 +1345,8 @@ export class JobManager {
    * cannot read, with the server the file named when it was supplied. Held in
    * memory only and never written to `alcove.yaml`; set by
    * {@link supplyServerCredential} and dropped by
-   * {@link clearSuppliedServerCredentials}, or by a run of a file naming
-   * another server ({@link suppliedCredentialArgv}).
+   * {@link clearSuppliedServerCredentials}, or by opening a file naming
+   * another server ({@link openMountedConfiguration}).
    */
   private readonly suppliedServerCredentials = new Map<
     CredentialFileField,
@@ -1446,6 +1462,7 @@ export class JobManager {
     let inPlaceServerCredentials: Partial<Record<CredentialFileField, string>> =
       {};
     let inPlaceServerIdentity: string | undefined;
+    let inPlaceServer: RefusedSftpServer | undefined;
     // A run of an opened webrtc or sftp configuration runs the working
     // folder's own files in place, over the server the file names, so it
     // reads neither the console's server or connection nor a pair of the
@@ -1466,6 +1483,7 @@ export class JobManager {
       inPlaceNamesKeyStore = mounted.namesKeyStore;
       inPlaceServerCredentials = mounted.serverCredentials;
       inPlaceServerIdentity = mounted.serverIdentity;
+      inPlaceServer = mounted.server;
     } else if (isAcceptanceIntent(intent)) {
       // `alcove accept` writes the acceptance's pair, whose webrtc server is
       // held against the console's once it is written; a retry, or an
@@ -1530,6 +1548,7 @@ export class JobManager {
         credentialArgs = this.suppliedCredentialArgv(
           runCredentials,
           inPlaceServerIdentity,
+          inPlaceServer,
         );
     } else if (intent.channel === "sftp") {
       if (this.authoredSftpServer === undefined)
@@ -2766,20 +2785,22 @@ export class JobManager {
    * now and for which a credential is held. A field the run can read, or one
    * the file does not set, takes none, so the run's sign-in method is always
    * the file's. A credential belongs to the server the file named when it was
-   * supplied: where the file names another now, every held credential is
-   * dropped and the run takes none, as for an unreadable file with none held.
+   * supplied: where the file names another now, the run is refused and the
+   * credential stays held, so the refusal holds until the operator opens the
+   * configuration again, which drops it ({@link openMountedConfiguration}).
+   *
+   * @throws {HeldCredentialServerChangedError} as above.
    */
   private suppliedCredentialArgv(
     credentials: Partial<Record<CredentialFileField, string>>,
     serverIdentity: string | undefined,
+    server: RefusedSftpServer | undefined,
   ): Array<string> {
     const suppliedForAnotherServer = [
       ...this.suppliedServerCredentials.values(),
     ].some((held) => held.serverIdentity !== serverIdentity);
-    if (suppliedForAnotherServer) {
-      this.clearSuppliedServerCredentials();
-      return [];
-    }
+    if (suppliedForAnotherServer)
+      throw new HeldCredentialServerChangedError(server);
     return unreadableCredentialFields(credentials, this.dataRoot).flatMap(
       (field) => {
         const held = this.suppliedServerCredentials.get(field);

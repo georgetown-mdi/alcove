@@ -27,13 +27,15 @@ import {
   readJsonOrNull,
 } from "@psi/jobClient/jobApiBody";
 import {
+  SFTP_SERVER_CHANGED_REFUSAL,
+  isJobCreateRefusalReason,
+  isZeroSetupSftpRefusalReason,
+  refusedSftpServerOf,
+} from "@jobContract/jobCreateRefusal";
+import {
   acceptanceFilesLeftOf,
   acceptanceRefusalOf,
 } from "@psi/jobClient/consoleInvitationClient";
-import {
-  isJobCreateRefusalReason,
-  isZeroSetupSftpRefusalReason,
-} from "@jobContract/jobCreateRefusal";
 import {
   runArtifactNames,
   stampOfResultPath,
@@ -78,7 +80,10 @@ import type {
   JobZeroSetupIntent,
   JobZeroSetupLinkageStrategy,
 } from "@jobContract/intentSchemas";
-import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
+import type {
+  JobCreateRefusalReason,
+  RefusedSftpServer,
+} from "@jobContract/jobCreateRefusal";
 import type { ReceiptsIntentFields } from "../receiptsModel";
 import type { RefusedColumnName } from "@psi/columnNames";
 import type { RelayEvent } from "@jobContract/relayEvent";
@@ -344,13 +349,16 @@ export type JobStatusProbe =
  * {@link JobApiRequestError.refusalReason} is the counterpart on a refused (400)
  * or failed (500) create: the fixed token naming a refusal about the console's
  * own mounts, which the intent this browser holds cannot explain. Present only
- * on a 400 or 500 whose body held one this bundle knows. */
+ * on a 400 or 500 whose body held one this bundle knows.
+ * {@link JobApiRequestError.refusedSftpServer} is the server a
+ * `sftp-server-changed` refusal names. */
 export class JobApiRequestError extends Error {
   constructor(
     readonly status: number,
     message: string,
     readonly activeJobId?: string,
     readonly refusalReason?: JobCreateRefusalReason,
+    readonly refusedSftpServer?: RefusedSftpServer,
   ) {
     super(message);
     this.name = "JobApiRequestError";
@@ -592,6 +600,9 @@ export function createFetchJobApiClient(
           undefined,
           isRecord(body) && isJobCreateRefusalReason(body.reason)
             ? body.reason
+            : undefined,
+          isRecord(body) && body.reason === SFTP_SERVER_CHANGED_REFUSAL
+            ? refusedSftpServerOf(body.server)
             : undefined,
         );
       }

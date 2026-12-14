@@ -5,8 +5,11 @@ import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
 import { describeResolvedMatching } from "@alcove/core";
 
+import {
+  OPENED_EXCHANGE_CONTINUES,
+  REOPEN_CONFIGURATION_LABEL,
+} from "@console/mountedConfiguration";
 import { dateTimeLabel, invitationUsable } from "@psi/formatting";
-import { OPENED_EXCHANGE_CONTINUES } from "@console/mountedConfiguration";
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
@@ -117,7 +120,7 @@ export function InviterExchangeSection({
   onTryAgain,
   onStartOver,
   onReplaceInvitation,
-  onReviewAppliedTerms,
+  onReopenConfiguration,
   onPartnerCertificateAnswered,
   onAbandon,
 }: {
@@ -212,9 +215,10 @@ export function InviterExchangeSection({
    * then offers no replace control. */
   onReplaceInvitation?: () => void;
   /** Leave a run whose partner's changed terms were applied to the mounted
-   * configuration for Review & create, with that configuration opened again
-   * so the next run is composed from the terms it now holds. */
-  onReviewAppliedTerms: () => void;
+   * configuration, or which was refused over a file naming another SFTP
+   * server, for Review & create, with that configuration opened again so the
+   * next run is composed from what it now holds. */
+  onReopenConfiguration: () => void;
   /** Record the console's answer to trusting the presented partner certificate of a
    * refused run: it pinned it, or found another pin, and the retry is offered. */
   onPartnerCertificateAnswered: (outcome: "trusted" | "pin-changed") => void;
@@ -305,6 +309,7 @@ export function InviterExchangeSection({
       failure.defaultRelayOff === true ||
       failure.sharedName === true) &&
     !termsApplied &&
+    failure.reopensConfiguration !== true &&
     failure.category !== "output";
 
   // The console host moves focus to the h1 when the section mounts. Focus
@@ -352,7 +357,7 @@ export function InviterExchangeSection({
               canApply={serverJob && continuesOpenedExchange}
               inWorkingFolder={runsInWorkingFolder}
               onApplied={() => setTermsApplied(true)}
-              onReviewApplied={onReviewAppliedTerms}
+              onReviewApplied={onReopenConfiguration}
             />
           )}
           {serverJob &&
@@ -415,6 +420,14 @@ export function InviterExchangeSection({
             />
           )}
           {retryable && relayCheckOffered && <RelayCheckPanel />}
+          {failure.reopensConfiguration === true && (
+            <FailureRecoveryButton
+              label={REOPEN_CONFIGURATION_LABEL}
+              onAct={onReopenConfiguration}
+              recordConfirm={recordConfirm}
+              folder={discardFolder}
+            />
+          )}
           {offersStartOver && (
             <FailureRecoveryButton
               label={

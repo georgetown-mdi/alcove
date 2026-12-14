@@ -1461,10 +1461,11 @@ export function InviterScreen() {
   }
 
   // After the partner's changed terms were applied to the mounted
-  // configuration: start over, then open the configuration again, so the
-  // draft takes the terms the file now holds and the next run is composed
-  // from them rather than from the terms this run was refused under.
-  function reviewAppliedTerms() {
+  // configuration, or a run was refused over a file that names another SFTP
+  // server: start over, then open the configuration again, so the draft takes
+  // what the file now holds and the next run is composed from it rather than
+  // from the file this run was refused under.
+  function reopenConfiguration() {
     leaveRun();
     void rereadMountedConfiguration();
   }
@@ -3245,7 +3246,7 @@ export function InviterScreen() {
               onTryAgain={tryAgain}
               onStartOver={startOver}
               onReplaceInvitation={startOver}
-              onReviewAppliedTerms={reviewAppliedTerms}
+              onReopenConfiguration={reopenConfiguration}
               onPartnerCertificateAnswered={partnerCertificateAnswered}
               onAbandon={abandonRun}
             />

@@ -6,9 +6,9 @@ import { stringify as stringifyYaml } from "yaml";
 
 import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
 
+import { HeldCredentialServerChangedError, JobManager } from "@jobs/jobManager";
 import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 import { JobApiConfigError } from "@jobs/gate";
-import { JobManager } from "@jobs/jobManager";
 
 import {
   STUB_CLI_PATH,
@@ -397,7 +397,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     ).toBeUndefined();
   });
 
-  test("is passed while the file names the server it was supplied for, and dropped with its paste once the file names another", async () => {
+  test("is passed while the file names the server it was supplied for, and a run of a file naming another is refused before the CLI starts, the credential kept until the file is opened again", async () => {
     const { manager, dataRoot, argvFile, credentialScratchDir } = opened({
       password: "@/no/such/sftp-password",
     });
@@ -417,11 +417,27 @@ describe("a credential supplied for an opened sftp configuration", () => {
         host: "sftp.elsewhere.example",
       }),
     );
-    expect(await runCredentialTokens(manager, argvFile)).toEqual([]);
-    expect(fs.readdirSync(credentialScratchDir)).toEqual([]);
+    fs.rmSync(argvFile);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const refusal = await manager.createJob(openedRun).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(refusal).toBeInstanceOf(HeldCredentialServerChangedError);
+      expect((refusal as HeldCredentialServerChangedError).server).toEqual({
+        host: "sftp.elsewhere.example",
+        username: "county",
+      });
+      expect(manager.occupiedSlotId()).toBeNull();
+    }
+    expect(fs.existsSync(argvFile)).toBe(false);
+    expect(fs.readdirSync(credentialScratchDir)).toHaveLength(1);
+
     expect(
       manager.openMountedConfiguration().suppliedCredentials,
     ).toBeUndefined();
+    expect(fs.readdirSync(credentialScratchDir)).toEqual([]);
+    expect(await runCredentialTokens(manager, argvFile)).toEqual([]);
   });
 
   test("is dropped at open, with its paste, once the file names another server, so the browser asks again", () => {
@@ -458,9 +474,18 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(fs.readdirSync(credentialScratchDir)).toEqual([]);
   });
 
-  test("is dropped once the file names another port or username", async () => {
-    for (const change of [{ port: 2222 }, { username: "other" }]) {
-      const { manager, dataRoot, argvFile } = opened({
+  test("a run of a file naming another port or username is refused with that server", async () => {
+    for (const [change, server] of [
+      [
+        { port: 2222 },
+        { host: "sftp.partner.example", port: 2222, username: "county" },
+      ],
+      [
+        { username: "other" },
+        { host: "sftp.partner.example", username: "other" },
+      ],
+    ] as const) {
+      const { manager, dataRoot } = opened({
         password: "@/no/such/sftp-password",
       });
       manager.supplyServerCredential({
@@ -471,7 +496,10 @@ describe("a credential supplied for an opened sftp configuration", () => {
         path.join(dataRoot, JOB_FILE_NAMES.config),
         configuration({ password: "@/no/such/sftp-password", ...change }),
       );
-      expect(await runCredentialTokens(manager, argvFile)).toEqual([]);
+      await expect(manager.createJob(openedRun)).rejects.toMatchObject({
+        name: "HeldCredentialServerChangedError",
+        server,
+      });
       expect(
         manager.openMountedConfiguration().suppliedCredentials,
       ).toBeUndefined();

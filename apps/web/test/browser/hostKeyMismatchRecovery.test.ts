@@ -120,7 +120,7 @@ function renderInviter(failure: RunFailure, { runPassword = false } = {}) {
       },
       onStartOver,
       onReplaceInvitation: onStartOver,
-      onReviewAppliedTerms: () => {},
+      onReopenConfiguration: () => {},
       onPartnerCertificateAnswered: () => {},
       onAbandon: () => {},
     });
