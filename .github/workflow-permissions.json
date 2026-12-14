@@ -37,6 +37,14 @@
     "sftp_relay": "contents: read",
     "smoke": "contents: read, security-events: write"
   },
+  "infra_drift.yaml": {
+    "hosted": "contents: read, id-token: write",
+    "relay": "contents: read, id-token: write"
+  },
+  "infra_relay.yaml": {
+    "apply": "contents: read, id-token: write",
+    "plan": "contents: read, id-token: write"
+  },
   "main_target_guard.yaml": {
     "promotion-only": "contents: read"
   },
@@ -125,6 +133,9 @@
   "static_checks.yaml": {
     "repo-guards": "contents: read",
     "static-checks": "contents: read"
+  },
+  "tofu_root.yaml": {
+    "tofu": "contents: read, id-token: write"
   },
   "verify-release.yaml": {
     "report": "issues: write",

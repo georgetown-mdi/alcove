@@ -1,0 +1,43 @@
+name: Infrastructure Drift
+
+# Weekly plan of the relay and hosted OpenTofu roots against the live
+# resources, through tofu_root.yaml in infra-drift, which admits only main and
+# has no reviewer. A schedule runs from main, so each plan checks out staging,
+# the branch applies run from. A difference or an error fails the run, and
+# GitHub's notice of a failed scheduled run is the alert. Operator notes:
+# infra/account/README.md, The infrastructure workflows.
+
+on:
+  schedule:
+    # Mondays 12:37 UTC, off the hour and clear of the nightlies and the
+    # weekly scans. A schedule fires only from the workflow on main.
+    - cron: "37 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  relay:
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/tofu_root.yaml
+    with:
+      directory: infra/relay-cloud
+      root: relay
+      environment: infra-drift
+      mode: drift
+      ref: staging
+
+  hosted:
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/tofu_root.yaml
+    with:
+      directory: infra/hosted
+      root: hosted
+      environment: infra-drift
+      mode: drift
+      ref: staging

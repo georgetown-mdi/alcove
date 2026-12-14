@@ -305,7 +305,8 @@ updates:
 
   # Tool versions a workflow input or a Dockerfile ARG names: the Cosign
   # release the cosign-installer steps pass, the Python the re2js reference
-  # comparison sets up, and the development container's AWS CLI.
+  # comparison sets up, the development container's AWS CLI, and the OpenTofu
+  # the infrastructure workflows install.
   # .github/tool-versions/Dockerfile holds each as an image tag, since no
   # Dependabot block reads those consumers; a bump here fails
   # scripts/tool-versions.test.mjs until the same pull request moves the

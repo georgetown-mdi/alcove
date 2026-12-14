@@ -13,3 +13,5 @@ FROM docker.io/library/python:3.12.10 AS python
 # aws-cli: AWSCLI_VERSION in .devcontainer/Dockerfile. Its two archive digests
 # move by hand, re-verified as .devcontainer/README.md describes.
 FROM docker.io/amazon/aws-cli:2.36.38 AS aws-cli
+# opentofu: the tofu_version input of tofu_root.yaml's setup-opentofu step.
+FROM ghcr.io/opentofu/opentofu:1.13.11 AS opentofu

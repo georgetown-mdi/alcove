@@ -15,6 +15,12 @@
 //     and calls no workflow. Any other form of its `environment` (a mapping, an
 //     expression, another name) leaves it a holder, so its `run` steps fail it;
 //     a job other than that one whose `environment` mentions it fails.
+//   - One more job is not such a holder: INFRA_JOB, whose `environment` is
+//     exactly INFRA_JOB.environment, the environment its caller names. It runs
+//     repository code, since an OpenTofu root is repository code, but never
+//     uploads with DEPLOY_ACTION. Every job calling INFRA_WORKFLOW passes
+//     `environment` one of INFRA_ENVIRONMENTS, written as a literal, and no
+//     `secrets`; no other job's `environment` names one of them.
 //   - Every tracked source the hosted static build reads matches a push filter of
 //     pages_deploy.yaml; release.yaml's production redeploy has no path
 //     filter. The graph is the module ids
@@ -76,6 +82,30 @@ export const RELEASE_ENVIRONMENT = "Release";
 
 /** The one job that may run in RELEASE_ENVIRONMENT without holding the deploy credentials. */
 export const RELEASE_JOB = { path: RELEASE_WORKFLOW, id: "dockerhub" };
+
+/** The reusable workflow that plans and applies an OpenTofu root under infra/. */
+export const INFRA_WORKFLOW = `${WORKFLOW_DIR}/tofu_root.yaml`;
+
+/** The one job of INFRA_WORKFLOW, which runs in the environment its caller names. */
+export const INFRA_JOB = {
+  path: INFRA_WORKFLOW,
+  id: "tofu",
+  environment: "${{ inputs.environment }}",
+};
+
+/**
+ * The environments holding the infrastructure credentials: an AWS role and a
+ * Cloudflare token of their own, never the deploy token
+ * (infra/account/README.md, The infrastructure workflows).
+ */
+export const INFRA_ENVIRONMENTS = [
+  "infra-plan",
+  "infra-drift",
+  "infra-relay-apply",
+  "infra-hosted-apply",
+];
+
+const INFRA_CALL = `./${INFRA_WORKFLOW}`;
 
 /** The module that installs the recorder this check reads. */
 export const RECORDER_MODULE = "apps/web/hosted/deployGraphRecorder.ts";
@@ -194,6 +224,14 @@ export function isDeployToolCheckout(step) {
 const DEPLOY_SECRET = /\bsecrets\.CLOUDFLARE_/;
 const ALL_SECRETS = /\btoJSON\(\s*secrets\s*\)/;
 
+const usesDeployAction = (step) =>
+  String(step?.uses ?? "").startsWith(DEPLOY_ACTION);
+
+const namesInfraEnvironment = (environment) => {
+  const text = JSON.stringify(environment ?? null).toLowerCase();
+  return INFRA_ENVIRONMENTS.some((name) => text.includes(name));
+};
+
 /**
  * Findings against the deploy-credential rule (see the header), as strings, over
  * `[{path, document}]` parsed workflows. Empty when the rule holds.
@@ -224,6 +262,34 @@ export function deployCredentialFindings(workflows) {
         path === RELEASE_JOB.path &&
         id === RELEASE_JOB.id &&
         job?.environment === RELEASE_ENVIRONMENT;
+      const isInfraJob =
+        path === INFRA_JOB.path &&
+        id === INFRA_JOB.id &&
+        job?.environment === INFRA_JOB.environment;
+      if (isInfraJob) {
+        if (steps.some((step) => usesDeployAction(step))) {
+          findings.push(
+            `${path} job ${id} uploads with ${DEPLOY_ACTION}, which no infrastructure job may.`,
+          );
+        }
+      } else if (namesInfraEnvironment(job?.environment)) {
+        findings.push(
+          `${path} job ${id} runs in an infrastructure environment, which only ${INFRA_JOB.path} job ${INFRA_JOB.id} may, through its caller.`,
+        );
+      }
+      if (job?.uses === INFRA_CALL) {
+        const environment = job.with?.environment;
+        if (!INFRA_ENVIRONMENTS.includes(environment)) {
+          findings.push(
+            `${path} job ${id} calls ${INFRA_WORKFLOW} with environment ${JSON.stringify(environment)}, not one of ${INFRA_ENVIRONMENTS.join(", ")} written as a literal.`,
+          );
+        }
+        if (job.secrets !== undefined) {
+          findings.push(
+            `${path} job ${id} passes secrets to ${INFRA_WORKFLOW}, which reads its credentials from its environment alone.`,
+          );
+        }
+      }
       if (isReleaseJob) releaseJobs.push({ path, id, job, steps });
       else if (
         JSON.stringify(job?.environment ?? null)
@@ -235,11 +301,10 @@ export function deployCredentialFindings(workflows) {
         );
       }
       const holds =
-        (job?.environment !== undefined && !isReleaseJob) ||
-        DEPLOY_SECRET.test(JSON.stringify(job ?? null)) ||
-        steps.some((step) =>
-          String(step?.uses ?? "").startsWith(DEPLOY_ACTION),
-        );
+        !isInfraJob &&
+        ((job?.environment !== undefined && !isReleaseJob) ||
+          DEPLOY_SECRET.test(JSON.stringify(job ?? null)) ||
+          steps.some((step) => usesDeployAction(step)));
       if (holds) holders.push({ path, id, job, steps });
     }
   }

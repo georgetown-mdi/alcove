@@ -1,0 +1,63 @@
+name: Relay Infrastructure
+
+# Plans the relay's OpenTofu root, infra/relay-cloud, on a pull request into
+# staging, and plans and applies it on a push to staging, through
+# tofu_root.yaml. Operator notes: infra/account/README.md, The infrastructure
+# workflows.
+#
+# A pull-request plan runs in infra-plan, whose required reviewer approves each
+# run before it gets credentials, since a plan runs the branch's code. A
+# pull request from a fork gets no OIDC token, so its plan is skipped.
+#
+# An apply runs in infra-relay-apply, which admits only staging and requires
+# the same reviewer. Applies queue rather than cancel one another; GitHub keeps
+# one pending run per concurrency group, so a newer push replaces a waiting
+# one, and its plan covers both.
+
+on:
+  pull_request:
+    branches: [staging]
+    paths:
+      - "infra/relay-cloud/**"
+      - ".github/workflows/infra_relay.yaml"
+      - ".github/workflows/tofu_root.yaml"
+      - "scripts/tofu-log-masks.mjs"
+  push:
+    branches: [staging]
+    paths:
+      - "infra/relay-cloud/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: infra-relay-plan-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/tofu_root.yaml
+    with:
+      directory: infra/relay-cloud
+      root: relay
+      environment: infra-plan
+      mode: plan
+
+  apply:
+    if: github.event_name != 'pull_request'
+    concurrency:
+      group: infra-relay-apply
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/tofu_root.yaml
+    with:
+      directory: infra/relay-cloud
+      root: relay
+      environment: infra-relay-apply
+      mode: apply
