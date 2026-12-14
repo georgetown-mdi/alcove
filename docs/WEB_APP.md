@@ -125,12 +125,12 @@ To exchange with the same partner on a schedule, choose **Save as a recurring ex
 
 ### Exchanges saved at psi.data-bridge.org
 
-The web app's earlier address, `https://psi.data-bridge.org`, redirects to `https://psi.alcoveproject.org`. Your browser keeps what the web app stores separately for each address, so what you saved at the earlier address stays with that address and does not appear at this one. Since the earlier address redirects, what is saved there cannot be reached. It comes across only in a file taken from it before the redirect:
+The web app's earlier address, `https://psi.data-bridge.org`, redirects to `https://psi.alcoveproject.org`. Your browser keeps what the web app stores separately for each address, so what you saved at the earlier address does not appear at this one, and the redirect leaves no way to reach it. To bring it over:
 
-- **A recurring exchange** comes across only as a backup file taken at the earlier address before it redirected, downloaded from the exchange's page or written to its working folder by a scheduled run, and imported here ([Moving the exchange to another device](MANAGED_EXCHANGE.md#moving-the-exchange-to-another-device)). One with no such backup is set up again here with your partner.
-- **The installed app** is installed again from this address, with its start at sign-in and its folder permission ([Installing the app](MANAGED_EXCHANGE.md#installing-the-app)).
-- **A signing identity** is loaded again from the identity file you kept when you created it. One whose file you did not keep stays with the earlier address.
-- **An exchange over an SFTP server** authenticates with a browser key that no backup includes, so the key made here is authorized on the server as the first one was.
+- **A recurring exchange:** import the backup file you took at the earlier address, downloaded from the exchange's page or written to its working folder by a scheduled run ([Moving the exchange to another device](MANAGED_EXCHANGE.md#moving-the-exchange-to-another-device)). With no such backup, set the exchange up again here with your partner.
+- **The installed app:** install it again from this address, and set its start at sign-in and its folder permission again ([Installing the app](MANAGED_EXCHANGE.md#installing-the-app)).
+- **A signing identity:** load the identity file you kept when you created it. An identity whose file you did not keep stays with the earlier address.
+- **An exchange over an SFTP server:** no backup includes its browser key. Authorize the key made here on the server, as you did the first one.
 
 ## Connection settings
 

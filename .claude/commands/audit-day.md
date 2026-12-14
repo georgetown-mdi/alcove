@@ -13,7 +13,7 @@ Agents are the testers: no human usability session is run, and no partner is ask
 
 1. If `.claude/orchestration/ruleset.md` is not already in your context, read it before proceeding -- it holds the session rules this command's steps assume.
 2. Run in a Claude Code session on the host, the owner's machine, from the repository root.
-   The dev container cannot run an audit day: from it the staging site does not answer, `signal.data-bridge.org` is outside its egress allowlist (`.devcontainer/init-firewall.sh`), and it has no browser and cannot download one (measured 2026-11-02).
+   The dev container cannot run an audit day: from it `staging.alcoveproject.org` does not answer (measured 2026-12-14), `signal.data-bridge.org` is outside its egress allowlist (`.devcontainer/init-firewall.sh`), and it has no browser and cannot download one (measured 2026-11-02).
    A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is this command and whose result file is the day's summary.
 3. Read `.claude/audit/paired-web-exchange/journey.md`: the journey, the planted mismatch, the correct outcome and the critical errors. No tester sees it.
 

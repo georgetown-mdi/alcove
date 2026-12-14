@@ -81,10 +81,9 @@ no-parallel-format contract in [EXCHANGE_FILE.md](EXCHANGE_FILE.md) exists to
 prevent. `camelCase` on the TypeScript side; the persisted key names below are
 the normative field names.
 
-Stated limit: browser storage is per origin, so what was saved at
-`https://psi.data-bridge.org` stays with that origin once it redirects, and a
-recurring exchange comes across only as a backup taken there before the
-redirect.
+Stated limit: browser storage is per origin, so a record saved at an origin
+that later redirects elsewhere stays with that origin, and a recurring exchange
+comes across only as a backup taken there before the redirect.
 
 The nine bookkeeping fields, `schedule`, `lastRun`, `recentRuns`,
 `standingCondition`, `heldAppUpdate`, `defaultRelayRefusal`, `rotationInFlightSince`, `relayRegistrationPendingSince`,
