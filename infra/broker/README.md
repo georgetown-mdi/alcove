@@ -102,6 +102,9 @@ On a host the size of the relay's, a full-workspace `npm ci` OOM-killed coturn, 
    The prerelease holds the latest commit on `main` only.
    For any other commit, build core on another machine at that commit (`npm run build -w packages/core`), pack it with `node scripts/pack-broker-core.mjs packages/core/dist <out-dir>`, and copy the files `<out-dir>` holds into the clone's `packages/core/dist/`, checking the manifest on arrival.
 6. Leave the tree owned by root and readable by all, so the broker's account cannot rewrite the code it runs: `chown -R root:root /opt/alcove-broker && chmod -R u=rwX,go=rX /opt/alcove-broker`.
+7. Install docker and lego, which `install.sh` refuses to run without.
+   On Amazon Linux 2023, `dnf -y install docker` and `systemctl enable --now docker.service`.
+   Take lego v5 from its release binary for the host's architecture, checked against the checksums file the same release publishes, and install it as `/usr/local/bin/lego` ([`infra/relay/README.md`, Certificates](../relay/README.md#certificates)).
 
 Then the host's configuration, and the install:
 

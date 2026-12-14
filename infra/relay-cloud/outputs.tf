@@ -1,5 +1,5 @@
 output "relay_address" {
-  description = "The relay's Elastic IP: the value the cut-over sets relay_record_address to."
+  description = "The relay's Elastic IP: the value relay_record_address normally holds."
   value       = aws_eip.relay.public_ip
 }
 

@@ -61,6 +61,17 @@ const alarmedCounts = (path) => {
   return names;
 };
 
+// The Alcove/Relay metric names the relay root's alarms declare, other than
+// the heartbeat.
+const declaredAlarmCounts = () =>
+  [
+    ...read("infra/relay-cloud/alarms.tf").matchAll(
+      /namespace\s*=\s*"Alcove\/Relay"\s*\n\s*metric(?:_name)?\s*=\s*"([a-z_]+)"/g,
+    ),
+  ]
+    .map((match) => match[1])
+    .filter((name) => name !== "publisher_heartbeat");
+
 const tmpDirs = [];
 
 afterEach(() => {
@@ -406,14 +417,12 @@ describe("publish-metrics.sh", () => {
     );
   });
 
-  it("is alarmed on exactly the counts the registrar and the WebSocket relay write, in the README and provision.md", () => {
+  it("is alarmed on exactly the counts the registrar and the WebSocket relay write, in the README and the relay root", () => {
     const written = sortedNames([...COUNTS, ...WEBSOCKET_COUNTS]);
     expect(sortedNames(alarmedCounts("infra/relay/README.md"))).toEqual(
       written,
     );
-    expect(sortedNames(alarmedCounts("infra/relay/aws/provision.md"))).toEqual(
-      written,
-    );
+    expect(sortedNames(declaredAlarmCounts())).toEqual(written);
   });
 
   describe("the WebSocket relay's counts", () => {
@@ -647,9 +656,15 @@ describe("the instance role's permission", () => {
     const namespace = read("infra/relay/aws/publish-metrics.sh").match(
       /^NAMESPACE=(.+)$/m,
     )[1];
-    const provision = read("infra/relay/aws/provision.md");
-    expect(provision).toContain(`"cloudwatch:namespace": "${namespace}"`);
-    expect(provision).toContain('"Action": "cloudwatch:PutMetricData"');
+    const role = read("infra/account/relay_instance_role.tf");
+    const grant = role.match(
+      /actions\s*=\s*\["cloudwatch:PutMetricData"\][\s\S]*variable\s*=\s*"cloudwatch:namespace"\s*\n\s*values\s*=\s*\["([^"]+)"\]/,
+    );
+    expect(
+      grant,
+      "the role grants PutMetricData in one namespace",
+    ).not.toBeNull();
+    expect(grant[1]).toBe(namespace);
   });
 });
 
@@ -768,12 +783,15 @@ const longestGap = () => {
   );
 };
 
+// The period of an alarm the relay root declares: the first `period` after
+// its quoted name in alarms.tf.
 const alarmPeriodMinutes = (alarm) => {
-  const row = read("infra/relay/aws/provision.md").match(
-    new RegExp(`^\\| \`${alarm}\` \\|.*\`Sum\`, (\\d+) \\|$`, "m"),
-  );
-  expect(row, `provision.md has a Sum row for ${alarm}`).not.toBeNull();
-  return Number(row[1]) / 60;
+  const alarms = read("infra/relay-cloud/alarms.tf");
+  const at = alarms.indexOf(`"${alarm}"`);
+  expect(at, `alarms.tf declares ${alarm}`).toBeGreaterThan(-1);
+  const period = alarms.slice(at).match(/\bperiod\s*=\s*(\d+)/);
+  expect(period, `alarms.tf gives ${alarm} a period`).not.toBeNull();
+  return Number(period[1]) / 60;
 };
 
 describe("the alarms on the publisher's datapoints", () => {

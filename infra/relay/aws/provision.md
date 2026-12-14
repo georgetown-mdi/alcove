@@ -2,44 +2,43 @@
 
 The relay runs on a dedicated instance of its own, provisioned from the reference
 in [the parent directory](../README.md) rather than configured by hand. This
-file is the AWS half: what to launch, what to open, and what the owner does once.
+file is the AWS half's host-side steps. The cloud resources are declared, not
+built by hand:
 
-The standing relay runs on an instance launched from this document, on the
-stock Amazon Linux 2023 arm64 AMI on the docker path, and carries a relayed
-exchange (see
+- **[`infra/relay-cloud`](../../relay-cloud/README.md)** declares the network,
+  the security group and its ports, the instance and its user-data, the
+  Elastic IP, the relay's alarms and their topic, and the A records of the
+  relay's four names, `turn`, `signal`, `relay` and `registrar`. Its README
+  holds the first apply and the steps that bring up a host.
+- **[`infra/account`](../../account/README.md#relay-instance-role)** declares
+  the instance's role and instance profile, `alcove-relay-instance`.
+
+The standing relay runs on an instance on the stock Amazon Linux 2023 arm64 AMI
+on the docker path, and carries a relayed exchange (see
 [the deployment record](../../../docs/notes/webrtc-relay-deployment.md#what-the-standing-deployment-carried)).
 The podman/Quadlet path has been driven only on a stand-in Fedora host.
 
 ## The instance
 
-A stock Amazon Linux 2023 AMI, arm64, at the smallest size that carries the
-traffic, moved up one size if allocations are dropped under load. A standing
-relay is paid for while it idles -- roughly ten dollars a month at the smallest
-sizes with an address held -- and that idle cost, not the per-exchange cent, is
-the figure this shape turns on (see [the deployment record](../../../docs/notes/webrtc-relay-deployment.md)).
+The root launches it ([infra/relay-cloud/README.md, What it declares](../../relay-cloud/README.md#what-it-declares)).
+What the install depends on:
 
-Nothing about the reference is AL2023-specific except `dnf` in `install.sh`. The
-AMI is stock: no image is baked, and the instance is reproduced by relaunching it
-against the same user-data.
-
-**On this AMI the relay runs under docker.** AL2023 publishes no `podman` package
-and carries no EPEL, so `install.sh` installs Docker Engine from `dnf` and
-supervises the container with `alcove-relay-docker.service` rather than the
-Quadlet unit. Nothing else about the install changes; see
-[Supervision and the container runtime](../README.md#supervision-and-the-container-runtime).
-
-**An elastic address, held.** The relay's name has to keep resolving between
-exchanges, and a partner has no channel to be handed a new address out of band.
-The address is what makes the name stable; the demo box, which is stopped and
-started, is the opposite trade and takes a short-TTL record instead.
-
-**A DNS A record**, created before the first install, with no proxy in front:
-the ACME TLS-ALPN-01 challenge is answered on 443 at the name's address, and
-the certificate is issued for this name. One name serves as the TURN realm,
-the certificate subject, and the host in the `turns:` URL a partner is given.
-Each name [the 443 front](../README.md#the-443-front) routes -- the
-registrar's, the broker's -- gets an A record for the same address. The host
-holds no DNS credential ([Certificates](../README.md#certificates)).
+- **The AMI.** Nothing about the reference is AL2023-specific except `dnf` in
+  `install.sh`. The AMI is stock: no image is baked.
+- **On this AMI the relay runs under docker.** AL2023 publishes no `podman`
+  package and carries no EPEL, so `install.sh` installs Docker Engine from
+  `dnf` and supervises the container with `alcove-relay-docker.service` rather
+  than the Quadlet unit. Nothing else about the install changes; see
+  [Supervision and the container runtime](../README.md#supervision-and-the-container-runtime).
+- **The size.** Move the root's instance type up one size if allocations are
+  dropped under load. A standing relay is paid for while it idles, and that
+  idle cost, not the per-exchange cent, is the figure this shape turns on (see
+  [the deployment record](../../../docs/notes/webrtc-relay-deployment.md)).
+- **The names are unproxied.** The ACME TLS-ALPN-01 challenge is answered on
+  443 at the name's address, and the certificate is issued for the name. One
+  name serves as the TURN realm, the certificate subject, and the host in the
+  `turns:` URL a partner is given. The host holds no DNS credential
+  ([Certificates](../README.md#certificates)).
 
 **Under DNS-01 only, an `_acme-challenge` CNAME for each of those names**,
 into a challenge-only zone on a domain registered for nothing else, so the
@@ -52,17 +51,20 @@ them, the token needs the zone that holds the names.
 
 ## Ports
 
-Inbound, in the instance's security group:
+The root's security group, `alcove-relay`, declared in `network.tf`
+([infra/relay-cloud/README.md](../../relay-cloud/README.md#what-it-declares)),
+admits inbound:
 
 | Port | Protocol | Source | Why |
 | --- | --- | --- | --- |
-| 443 | TCP | 0.0.0.0/0, ::/0 | [The 443 front](../README.md#the-443-front): TURNS, and, where the host runs a registrar, the registrar, and each other service it routes by name, and the certificate authority's TLS-ALPN-01 validations. The whole client-facing surface, and the one port a restrictive network leaves open |
-| 49152-49200 | UDP | 0.0.0.0/0, ::/0 | The relay range. A peer's traffic leaves here whatever transport the client arrived on |
-| 22 | TCP | the owner's address only | Administration. Not open to the internet |
-| `ALCOVE_RELAY_REGISTRAR_PORT` | TCP | the operator's addresses | The registrar's own port, 8443 where unset, only for an exchange still configured with it ([README.md, The registrar](../README.md#the-registrar)); one configured with the registrar's name reaches it on 443. Each machine that uses this port needs it open outbound on its own network as well |
+| 443 | TCP | any IPv4 address | [The 443 front](../README.md#the-443-front): TURNS, and, where the host runs a registrar, the registrar, and each other service it routes by name, and the certificate authority's TLS-ALPN-01 validations. The whole client-facing surface, and the one port a restrictive network leaves open |
+| 8443 | TCP | any IPv4 address | The broker's front, for clients that still name 8443 ([infra/broker/README.md](../../broker/README.md#port-8443-and-443-through-the-relays-front)) |
+| 49152-49200 | UDP | any IPv4 address | The relay range. A peer's traffic leaves here whatever transport the client arrived on |
+| 22 | TCP | only the CIDRs in `ssh_source_cidrs` | Administration. The template's list is empty, which opens no port 22: the host is administered over SSM |
+| `registrar_port`, the host's `ALCOVE_RELAY_REGISTRAR_PORT` | TCP | only the CIDRs in `registrar_port_source_cidrs` | The registrar's own port, only for an exchange still configured with it ([README.md, The registrar](../README.md#the-registrar)); one configured with the registrar's name reaches it on 443. The template's list is empty, which opens no rule. Each machine that uses this port needs it open outbound on its own network as well |
 
-Outbound: unrestricted, or at minimum UDP to the relay range and TCP/443 to the
-ACME authority, and under DNS-01 the DNS provider's API.
+The root's network has no IPv6, so no rule admits an IPv6 address. Outbound is
+unrestricted.
 
 No other port is opened, 3478 among them. coturn listens on `127.0.0.1` only
 (`listening-ip` in `turnserver.conf.tmpl`), on the plain TURN over TCP port
@@ -73,107 +75,41 @@ added.
 
 ## The instance role
 
-The project's host is administered through SSM, so its instance profile's
-role holds the AWS managed policy `AmazonSSMManagedInstanceCore`. On that
-host the role is `always-on-ssm`, which the demo box's profile names too.
+The role and instance profile `alcove-relay-instance` are
+[`infra/account`](../../account/README.md#relay-instance-role)'s: the AWS
+managed policy `AmazonSSMManagedInstanceCore`, since the host is administered
+through SSM, and `cloudwatch:PutMetricData` only in the namespace
+`Alcove/Relay`, for [the counts publisher](../README.md#monitoring). The role
+needs nothing else for the alarms: CloudWatch reads the instance's own metrics
+without it.
 
-Where [the counts publisher](../README.md#monitoring) runs, the role also
-needs `cloudwatch:PutMetricData`, which takes no resource, so it is held to
-the publisher's namespace and to the relay instance:
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Sid": "PublishRelayCounts",
-      "Effect": "Allow",
-      "Action": "cloudwatch:PutMetricData",
-      "Resource": "*",
-      "Condition": {
-        "StringEquals": { "cloudwatch:namespace": "Alcove/Relay" },
-        "ArnEquals": {
-          "ec2:SourceInstanceARN": "arn:aws:ec2:<region>:<account>:instance/<instance-id>"
-        }
-      }
-    }
-  ]
-}
-```
-
-The role needs nothing else for the alarms: CloudWatch reads the instance's
-own metrics and the billing metric without it.
+Only the demo box's instance profile uses the role `always-on-ssm`; the
+relay does not.
 
 ## Alarms
 
-The alarms and their topics are created by hand; the relay's OpenTofu root
-imports them once it exists. Their thresholds are derived as
-[the README](../README.md#the-alarms) states, and the values set on the
-project's account are read back with
-`aws cloudwatch describe-alarms --alarm-name-prefix alcove-` in each region.
-
-- **Topics.** SNS `alcove-relay-alarms` in the instance's region and
-  `alcove-billing-alarms` in us-east-1, each with the owner's email address
-  subscribed and confirmed. An alarm notifies only a topic in its own region.
-- **Billing metrics.** `EstimatedCharges` is published only once billing
-  alerts are on in the account's billing preferences.
-- **Every alarm.** The topic as its alarm action and no OK action.
-- **Every alarm but the heartbeat's.** One evaluation period of one
-  datapoint, `GreaterThanThreshold`, missing data `notBreaching`.
-- **The heartbeat's.** Two evaluation periods, both needed to alarm,
-  `LessThanThreshold` 1, missing data `breaching`.
-
-| alarm | region | namespace, metric, dimensions | statistic, period |
-| --- | --- | --- | --- |
-| `alcove-account-estimated-charges` | us-east-1 | `AWS/Billing`, `EstimatedCharges`, `Currency=USD` | `Maximum`, 21600 |
-| `alcove-relay-network-out` | the instance's | `AWS/EC2`, `NetworkOut`, `InstanceId=<instance-id>` | `Sum`, 3600 |
-| `alcove-relay-tokenless-enrollments` | the instance's | `Alcove/Relay`, `tokenless_enrollments`, none | `Sum`, 21600 |
-| `alcove-relay-publisher-heartbeat` | the instance's | `Alcove/Relay`, `publisher_heartbeat`, none | `Sum`, 86400 |
-| `alcove-relay-rate-limit-refusals` | the instance's | `Alcove/Relay`, `rate_limit_refusals`, none | `Sum`, 3600 |
-| `alcove-relay-client-cap-refusals` | the instance's | `Alcove/Relay`, `client_cap_refusals`, none | `Sum`, 3600 |
-| `alcove-relay-tokenless-ceiling-refusals` | the instance's | `Alcove/Relay`, `tokenless_ceiling_refusals`, none | `Sum`, 3600 |
-| `alcove-relay-busy-refusals` | the instance's | `Alcove/Relay`, `busy_refusals`, none | `Sum`, 3600 |
-| `alcove-relay-websocket-pairing-cap-refusals` | the instance's | `Alcove/Relay`, `websocket_pairing_cap_refusals`, none | `Sum`, 3600 |
-| `alcove-relay-websocket-upgrade-cap-refusals` | the instance's | `Alcove/Relay`, `websocket_upgrade_cap_refusals`, none | `Sum`, 3600 |
+The relay's alarms and their topic, `alcove-relay-alarms`, are declared in the
+root's `alarms.tf` and created by its apply
+([infra/relay-cloud/README.md](../../relay-cloud/README.md#what-it-declares)).
+Their thresholds are derived as [the README](../README.md#the-alarms) states.
+The billing alarm `alcove-account-estimated-charges` and its topic
+`alcove-billing-alarms` are made by hand in the management account, in
+us-east-1, and no root declares them.
 
 ## User-data
 
-Cloud-init fetches this directory and runs `install.sh`. The realm is the one
-value that cannot be derived on the box, so the user-data writes it before
-installing.
+The root's user-data adds a swapfile, and nothing else
+([infra/relay-cloud/README.md](../../relay-cloud/README.md#what-it-declares)).
+It holds no credential: anything on the box can read user-data from the
+instance metadata service. `/etc/alcove-relay/relay.env` and
+`/etc/alcove-relay/acme.env`, the latter at mode 600, are written over an SSM
+session after launch, copied from the previous host
+([Bringing up a host](../../relay-cloud/README.md#bringing-up-a-host)) or, on
+a relay with no previous host, from their templates
+([Order of operations](../README.md#order-of-operations)).
 
-```sh
-#!/bin/bash
-set -euo pipefail
-# The ref to install from, named rather than defaulted. The repository's default
-# branch trails staging by hundreds of commits and predates infra/relay, so a
-# clone of it has nothing here to install. This becomes main once the pending
-# staging release lands.
-ALCOVE_RELAY_SRC_REF=staging
-dnf -y install git
-git clone --depth 1 --branch "$ALCOVE_RELAY_SRC_REF" \
-  https://github.com/georgetown-mdi/alcove /opt/alcove-src
-install -d -m 700 /etc/alcove-relay
-install -m 600 /opt/alcove-src/infra/relay/relay.env.example /etc/alcove-relay/relay.env
-sed -i 's/^ALCOVE_RELAY_REALM=.*/ALCOVE_RELAY_REALM=relay.example.org/' /etc/alcove-relay/relay.env
-# The ACME contact and challenge. TLS-ALPN-01 needs no credential, so nothing
-# here is secret; a DNS-01 credential would not belong in user-data, which is
-# readable from the instance metadata service by anything running on the box.
-install -m 600 /dev/stdin /etc/alcove-relay/acme.env <<'ACME'
-ALCOVE_RELAY_ACME_EMAIL=relay-admin@example.org
-ALCOVE_RELAY_ACME_CLIENT=lego
-ALCOVE_RELAY_ACME_CHALLENGE=tls-alpn-01
-ACME
-/opt/alcove-src/infra/relay/install.sh
-```
-
-**`ALCOVE_RELAY_SRC_REF` is not optional.** A clone with no `--branch` takes the
-repository's default branch, which trails `staging` by hundreds of commits and
-does not carry `infra/relay` at all -- the install fails at the
-`relay.env.example` copy two lines later, before anything has been installed, and
-that is the failure this variable exists to prevent. Name the ref that carries
-the reference being installed: `staging` today, `main` once the pending release
-lands.
+Neither `lego` nor `acme.sh` is installed by `install.sh`; install whichever
+`acme.env` names over the same session, before running `install.sh`.
 
 **The metadata hop limit stays at 1 and IMDSv2 stays required.** `external-ip.sh`
 reads IMDSv2 and needs no more than one hop. A relay is the box where an
@@ -181,13 +117,11 @@ unauthenticated metadata read matters most: an allocation toward
 `169.254.169.254` is exactly what the configuration's `denied-peer-ip` rules
 refuse, and admitting IMDSv1 would restore the surface those rules close.
 
-Neither `lego` nor `acme.sh` is installed by `install.sh`; add whichever the
-user-data installs to the block above, before the install line.
-
 ## Retiring what the old box carried
 
-The relay measurement's coturn ran as a user-space build on the always-on demo
-box, behind a self-signed certificate. Once this instance is serving:
+The relay measurement's coturn ran as a user-space build on the demo box,
+behind a self-signed certificate. On 2026-10-13 that box still listened on TCP
+2222 and 443. To retire it:
 
 - Stop and remove that user-space coturn build and its unit or launch script.
 - Delete its self-signed certificate and key. Nothing should be able to start a
@@ -195,7 +129,7 @@ box, behind a self-signed certificate. Once this instance is serving:
   one an Alcove party refuses to gather a relay candidate against anyway.
 - Close 443/tcp, 3478, and the old relay range in that box's security group. Its
   remaining duty is the demo SFTP server.
-- Leave the box itself: it keeps its demo duty, and
+- Leave the box itself: it keeps its demo duty, the demo SFTP server, and
   [`demo-up.sh`](demo-up.sh) and [`demo-down.sh`](demo-down.sh) stop and start
   it around a demonstration so it is not paid for between them.
 

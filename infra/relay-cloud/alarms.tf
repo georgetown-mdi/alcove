@@ -1,5 +1,5 @@
-# The relay's alarms and their topic (infra/relay/aws/provision.md, Alarms;
-# thresholds: infra/relay/README.md, The alarms). The billing alarm and its
+# The relay's alarms and their topic (thresholds: infra/relay/README.md, The
+# alarms). The billing alarm and its
 # topic are the management account's, outside this root. The relay apply role
 # writes only alarms and topics named alcove-relay-*.
 

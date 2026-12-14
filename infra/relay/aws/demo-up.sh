@@ -1,6 +1,6 @@
 #!/bin/bash
-# Start the always-on demo box, wait for it, print the address it came back on,
-# and re-point its DNS record if a zone is configured.
+# Start the demo box, wait for it, and print the address it came back on. It has
+# no DNS name, and the address changes on every start.
 #
 # The demo box carries the demo SFTP server. It is not the relay: the relay has a
 # dedicated instance provisioned from this directory's reference (../README.md),
@@ -63,41 +63,4 @@ PUBLIC_IP="$(aws_demo ec2 describe-instances --instance-ids "$ALCOVE_DEMO_INSTAN
 [ -n "$PUBLIC_IP" ] && [ "$PUBLIC_IP" != "None" ] \
   || die "the instance is running but has no public address"
 log "$ALCOVE_DEMO_INSTANCE_ID is running on $PUBLIC_IP"
-
-if [ -z "${ALCOVE_DEMO_DNS_NAME:-}" ] || [ -z "${CF_ZONE_NAME:-}" ] || [ -z "${CF_DNS_API_TOKEN:-}" ]; then
-  printf '%s\n' "$PUBLIC_IP"
-  log "no zone configured; DNS was not touched"
-  exit 0
-fi
-
-CF_API=https://api.cloudflare.com/client/v4
-ZONE_ID="$(curl -fsS -H "Authorization: Bearer $CF_DNS_API_TOKEN" \
-  "$CF_API/zones?name=$CF_ZONE_NAME" | jq -r '.result[0].id // empty')"
-[ -n "$ZONE_ID" ] || die "could not resolve the zone id for $CF_ZONE_NAME"
-
-RECORD_ID="$(curl -fsS -H "Authorization: Bearer $CF_DNS_API_TOKEN" \
-  "$CF_API/zones/$ZONE_ID/dns_records?type=A&name=$ALCOVE_DEMO_DNS_NAME" \
-  | jq -r '.result[0].id // empty')"
-
-# A 60 s TTL, because the address changes on every start and a partner's resolver
-# holding the last one is exactly the shape that made a per-exchange name
-# unworkable in the relay measurement.
-BODY="$(jq -nc --arg name "$ALCOVE_DEMO_DNS_NAME" --arg ip "$PUBLIC_IP" \
-  '{type:"A", name:$name, content:$ip, ttl:60, proxied:false}')"
-
-# Upsert: a PUT when the record exists, a POST when it does not, so a demo box
-# whose record was deleted comes back with one rather than failing.
-if [ -n "$RECORD_ID" ]; then
-  RESP="$(curl -fsS -X PUT -H "Authorization: Bearer $CF_DNS_API_TOKEN" \
-    -H 'Content-Type: application/json' --data "$BODY" \
-    "$CF_API/zones/$ZONE_ID/dns_records/$RECORD_ID")"
-else
-  RESP="$(curl -fsS -X POST -H "Authorization: Bearer $CF_DNS_API_TOKEN" \
-    -H 'Content-Type: application/json' --data "$BODY" \
-    "$CF_API/zones/$ZONE_ID/dns_records")"
-fi
-[ "$(printf '%s' "$RESP" | jq -r '.success')" = "true" ] \
-  || die "the DNS update failed: $(printf '%s' "$RESP" | jq -c '.errors')"
-
-log "$ALCOVE_DEMO_DNS_NAME now points at $PUBLIC_IP (TTL 60)"
 printf '%s\n' "$PUBLIC_IP"

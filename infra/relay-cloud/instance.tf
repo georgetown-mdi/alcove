@@ -51,13 +51,15 @@ resource "aws_instance" "relay" {
     encrypted   = true
   }
 
-  # A checkout for install.sh to run from, and nothing else: no credential, no
-  # host state. Both are copied over SSM at the cut-over (README.md).
+  # A t4g.nano without swap OOM-kills dnf; infra/relay/install.sh keeps this swapfile.
   user_data = <<-EOT
     #!/bin/bash
     set -euo pipefail
-    dnf -y install git
-    git clone --depth 1 --branch staging https://github.com/georgetown-mdi/alcove /opt/alcove-src
+    fallocate -l 2048M /swapfile
+    chmod 600 /swapfile
+    mkswap /swapfile > /dev/null
+    swapon -p 10 /swapfile
+    printf '/swapfile none swap defaults,pri=10 0 0\n' >> /etc/fstab
   EOT
 
   # A new AMI release or a user-data edit would otherwise replace or stop the

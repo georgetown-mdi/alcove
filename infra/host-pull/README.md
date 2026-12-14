@@ -91,7 +91,10 @@ On a host already set up as [`infra/broker/README.md`, Install](../broker/README
    mv /opt/alcove-broker/src "/opt/alcove-broker/trees/${commit}"
    ln -s "trees/${commit}" /opt/alcove-broker/src
    systemctl start alcove-broker.service
+   systemctl start alcove-broker-tls.service
    ```
+
+   The last line restarts the broker's TLS front, whose unit requires the broker's: stopping the broker stops it, and starting the broker leaves it stopped.
 
    `pull.sh` refuses to run while `/opt/alcove-broker/src` is a directory, or a link to anything but a tree under `/opt/alcove-broker/trees`.
    The broker unit's `WorkingDirectory=` has not yet been measured through the link on a host.
