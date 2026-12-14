@@ -1092,7 +1092,7 @@ On the Vault side, with the Kubernetes auth method enabled and configured for yo
        "@invitation.txt" input.csv
      ```
 
-   - **From a key file you already have.** Name the secret in the configuration with `alcove config set`, then move the key file into it with `alcove config move-key`, which writes it with check-and-set, reads it back, and only then removes the file ([Moving a key file into Vault](CLI.md#moving-a-key-file-into-vault)). Stop running the exchange from where the key file was ([The key file on the scheduling machine](CLI.md#the-key-file-on-the-scheduling-machine)):
+   - **From a key file you already have.** Name the secret in the configuration with `alcove config set`, then move the key file into it with `alcove config move-key`, which removes the file only once the secret holds the same contents ([Moving a key file into Vault](CLI.md#moving-a-key-file-into-vault)). Stop running the exchange from where the key file was ([The key file on the scheduling machine](CLI.md#the-key-file-on-the-scheduling-machine)):
 
      ```sh
      alcove config set --config-file /config/alcove.yaml \

@@ -705,7 +705,7 @@ alcove config set --vault-address https://vault.example.org:8200 \
 alcove config move-key
 ```
 
-- It writes the key file's contents to the secret with a check-and-set write that stores only where the secret holds no key, reads the secret back, and compares the two. Only then does it read the key file again and remove it.
+- It removes the key file only once the secret holds the same contents; the order of its steps is in [Vault key store](spec/CREDENTIAL_STORAGE.md#vault-key-store).
 - A secret already holding the same contents is not written again, and the key file is removed.
 - Each failure leaves the key file where it was and says what happened and what to do: a secret holding another key (exit 64), a key stored by another command between the read and the write (exit 64), a write Vault refused or could not take, a read back that does not match, and a key file that changed meanwhile. No message shows the key.
 - A configuration with no `key_store` block, and a missing key file, are refused (exit 64) before Vault is contacted.

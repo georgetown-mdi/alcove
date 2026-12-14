@@ -3,6 +3,9 @@ import { isDeepStrictEqual } from "node:util";
 import type { Argv, Arguments } from "yargs";
 
 import {
+  DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
+  DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
+  DEFAULT_VAULT_KV_MOUNT,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
@@ -158,6 +161,21 @@ export function withKeyStoreConfig<T extends { keyStore?: KeyStoreConfig }>(
     : { ...spec, keyStore: keyStoreConfig };
 }
 
+/** `config` with the defaults its absent mount and token fields stand for. */
+function withKeyStoreDefaults(config: KeyStoreConfig): KeyStoreConfig {
+  return {
+    ...config,
+    mount: config.mount ?? DEFAULT_VAULT_KV_MOUNT,
+    auth: {
+      ...config.auth,
+      mount: config.auth.mount ?? DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
+      serviceAccountToken:
+        config.auth.serviceAccountToken ??
+        DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
+    },
+  };
+}
+
 /**
  * Refuse a key store the Vault flags name beside a configuration the command
  * keeps rather than writes, where that configuration's own `key_store`
@@ -170,10 +188,18 @@ export function refuseKeyStoreFlagsBesideKeptConfig(
   kept: KeyStoreConfig | undefined,
   configPath: string,
 ): void {
-  if (flagged === undefined || isDeepStrictEqual(flagged, kept)) return;
+  if (
+    flagged === undefined ||
+    (kept !== undefined &&
+      isDeepStrictEqual(
+        withKeyStoreDefaults(flagged),
+        withKeyStoreDefaults(kept),
+      ))
+  )
+    return;
   const message = messageWithOperatorText`the configuration at ${operatorSuppliedText(
     configPath,
-  )} already exists and ${kept === undefined ? "names no key store" : "names another key store"}, and the Vault flags name the key store of a configuration this command writes, so nothing was written. Set its key store with 'alcove config set' and the same flags, or name a new configuration with --config-file.`;
+  )} already exists and ${kept === undefined ? "names no key store" : "names another key store"}, so the Vault flags were refused and nothing was written. Set its key store with 'alcove config set' and the same flags, or name a new configuration with --config-file.`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
