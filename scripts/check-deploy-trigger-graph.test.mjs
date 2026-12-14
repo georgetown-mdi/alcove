@@ -902,9 +902,9 @@ describe("the deploy-credential rule", () => {
       ],
       ...overrides,
     });
-    const infraWorkflow = (job = infraJob()) => ({
+    const infraWorkflow = (job = infraJob(), on = { workflow_call: {} }) => ({
       path: INFRA_WORKFLOW,
-      document: { jobs: { [INFRA_JOB.id]: job } },
+      document: { on, jobs: { [INFRA_JOB.id]: job } },
     });
     const caller = (inputs, extra = {}) => ({
       uses: `./${INFRA_WORKFLOW}`,
@@ -938,6 +938,48 @@ describe("the deploy-credential rule", () => {
         /other\.yaml job plan calls .*tofu_root\.yaml with environment/,
       );
     });
+
+    it.each([
+      ["a remote path", `owner/repo/${INFRA_WORKFLOW}@main`],
+      ["a ref-qualified local path", `./${INFRA_WORKFLOW}@v1`],
+      ["a path with a trailing space", `./${INFRA_WORKFLOW} `],
+    ])("refuses a call by %s", (_label, uses) => {
+      expect(
+        findingsWith(
+          infraWorkflow(),
+          other({
+            plan: { ...caller({ environment: "infra-plan" }), uses },
+          }),
+        ),
+      ).toMatch(/other\.yaml job plan calls tofu_root\.yaml as /);
+    });
+
+    it.each([
+      ["a push trigger", { workflow_call: {}, push: {} }],
+      [
+        "a workflow_dispatch trigger",
+        { workflow_call: {}, workflow_dispatch: {} },
+      ],
+      ["a trigger beside it in a list", ["workflow_call", "push"]],
+      ["a string trigger", "push"],
+      ["no workflow_call", { push: {} }],
+      ["no triggers", null],
+    ])("refuses tofu_root.yaml with %s", (_label, on) => {
+      expect(findingsWith(infraWorkflow(infraJob(), on))).toMatch(
+        /tofu_root\.yaml is triggered by .*not by workflow_call alone/,
+      );
+    });
+
+    it.each([
+      ["a mapping", { workflow_call: { inputs: {} } }],
+      ["a string", "workflow_call"],
+      ["a list", ["workflow_call"]],
+    ])(
+      "admits tofu_root.yaml triggered by workflow_call as %s",
+      (_label, on) => {
+        expect(findingsWith(infraWorkflow(infraJob(), on))).toBe("");
+      },
+    );
 
     it("refuses a call passing secrets", () => {
       expect(

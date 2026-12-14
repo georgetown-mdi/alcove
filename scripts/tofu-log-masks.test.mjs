@@ -22,6 +22,21 @@ describe("finding identifiers in OpenTofu output", () => {
       "i-0e2d3c839a4736dc8",
     ],
     ["a VPC", 'vpc_id = "vpc-0a1b2c3d4e5f60718"', "vpc-0a1b2c3d4e5f60718"],
+    [
+      "a VPC CIDR association",
+      'ipv6_association_id = "vpc-cidr-assoc-0123456789abcdef0"',
+      "vpc-cidr-assoc-0123456789abcdef0",
+    ],
+    [
+      "a subnet CIDR association",
+      'ipv6_cidr_block_association_id = "subnet-cidr-assoc-0123456789abcdef0"',
+      "subnet-cidr-assoc-0123456789abcdef0",
+    ],
+    [
+      "a network interface attachment",
+      'attachment_id = "eni-attach-0123456789abcdef0"',
+      "eni-attach-0123456789abcdef0",
+    ],
     ["a security group", 'id = "sg-0123abcd"', "sg-0123abcd"],
     [
       "an Elastic IP allocation",

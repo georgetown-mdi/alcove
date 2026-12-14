@@ -18,9 +18,11 @@
 //   - One more job is not such a holder: INFRA_JOB, whose `environment` is
 //     exactly INFRA_JOB.environment, the environment its caller names. It runs
 //     repository code, since an OpenTofu root is repository code, but never
-//     uploads with DEPLOY_ACTION. Every job calling INFRA_WORKFLOW passes
-//     `environment` one of INFRA_ENVIRONMENTS, written as a literal, and no
-//     `secrets`; no other job's `environment` names one of them.
+//     uploads with DEPLOY_ACTION. INFRA_WORKFLOW is triggered by
+//     `workflow_call` alone. Every job calling it by its exact local path
+//     passes `environment` one of INFRA_ENVIRONMENTS, written as a literal, and
+//     no `secrets`; a job naming it in any other form (a remote or ref-qualified
+//     path) fails; no other job's `environment` names one of the four.
 //   - Every tracked source the hosted static build reads matches a push filter of
 //     pages_deploy.yaml; release.yaml's production redeploy has no path
 //     filter. The graph is the module ids
@@ -106,6 +108,14 @@ export const INFRA_ENVIRONMENTS = [
 ];
 
 const INFRA_CALL = `./${INFRA_WORKFLOW}`;
+const INFRA_FILE = INFRA_WORKFLOW.split("/").at(-1);
+
+const triggerNames = (on) => {
+  if (typeof on === "string") return [on];
+  if (Array.isArray(on)) return on.map(String);
+  if (on !== null && typeof on === "object") return Object.keys(on);
+  return [];
+};
 
 /** The module that installs the recorder this check reads. */
 export const RECORDER_MODULE = "apps/web/hosted/deployGraphRecorder.ts";
@@ -251,6 +261,14 @@ export function deployCredentialFindings(workflows) {
         `${path} names a Cloudflare secret in its workflow-level env, which every job of the workflow inherits.`,
       );
     }
+    if (path === INFRA_WORKFLOW) {
+      const triggers = triggerNames(document?.on);
+      if (triggers.length !== 1 || triggers[0] !== "workflow_call") {
+        findings.push(
+          `${path} is triggered by ${triggers.length > 0 ? triggers.join(", ") : "nothing"}, not by workflow_call alone, which its job's environment exemption depends on.`,
+        );
+      }
+    }
     for (const [id, job] of Object.entries(document?.jobs ?? {})) {
       if (job?.secrets === "inherit") {
         findings.push(
@@ -277,7 +295,13 @@ export function deployCredentialFindings(workflows) {
           `${path} job ${id} runs in an infrastructure environment, which only ${INFRA_JOB.path} job ${INFRA_JOB.id} may, through its caller.`,
         );
       }
-      if (job?.uses === INFRA_CALL) {
+      const uses = typeof job?.uses === "string" ? job.uses : "";
+      if (uses !== INFRA_CALL && uses.toLowerCase().includes(INFRA_FILE)) {
+        findings.push(
+          `${path} job ${id} calls ${INFRA_FILE} as ${JSON.stringify(uses)}, not as ${INFRA_CALL}, the one form whose environment this check reads.`,
+        );
+      }
+      if (uses === INFRA_CALL) {
         const environment = job.with?.environment;
         if (!INFRA_ENVIRONMENTS.includes(environment)) {
           findings.push(

@@ -30,6 +30,7 @@ export const AWS_ID_PREFIXES = [
   "eipalloc",
   "eipassoc",
   "eni",
+  "eni-attach",
   "i",
   "igw",
   "lt",
@@ -42,8 +43,10 @@ export const AWS_ID_PREFIXES = [
   "sgr",
   "snap",
   "subnet",
+  "subnet-cidr-assoc",
   "vol",
   "vpc",
+  "vpc-cidr-assoc",
   "vpce",
 ];
 

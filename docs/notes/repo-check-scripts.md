@@ -961,7 +961,7 @@ The script's header names the one job the check exempts from the holder rule and
 Its inline `run` steps are admitted because the token is not a deploy credential, and the steps run in an environment only a `v*.*.*` tag can use; a checkout, a local action or a called workflow in it still fails, since each would run repository code beside the token.
 The environment's protection is its tag-only deployment rule and the tag ruleset limiting who can push such a tag, which the check does not read.
 The one job of `tofu_root.yaml` is exempt too: it plans and applies an OpenTofu root, which is repository code, with an AWS role and a Cloudflare token held in the infrastructure environments, never the deploy token.
-The check holds it to the environment its caller names, holds every caller to one of the four infrastructure environments written out, with no secrets passed, and refuses those environments to any other job.
+The check holds it to the environment its caller names, requires the workflow to be triggered by `workflow_call` alone, holds every caller by its exact local path to one of the four infrastructure environments written out, with no secrets passed, refuses a call naming it in any other form, and refuses those environments to any other job.
 Their protection is their reviewers and branch rules ([infra/account/README.md](../../infra/account/README.md#the-infrastructure-workflows)), which the check does not read.
 
 ### Why the graph is read from a real build

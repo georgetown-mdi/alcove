@@ -2,15 +2,14 @@ name: OpenTofu Root
 
 # Plans, or plans and applies, one OpenTofu root under infra/, called by the
 # root's own workflow (infra_relay.yaml) and by the weekly drift plan
-# (infra_drift.yaml). Operator notes -- the environments, their secrets and the
-# repository variable each run reads: infra/account/README.md, The
-# infrastructure workflows.
+# (infra_drift.yaml). Operator notes -- the environments and the secrets each
+# run reads: infra/account/README.md, The infrastructure workflows.
 #
 # The job runs in the environment its caller names, and takes every credential
 # from that environment: the role in AWS_ROLE_ARN, the Cloudflare token in
-# CLOUDFLARE_API_TOKEN and the root's terraform.tfvars in TFVARS_<ROOT>. An
-# environment holds the TFVARS secret of each root it serves, since infra-plan
-# and infra-drift serve both.
+# CLOUDFLARE_API_TOKEN, the state bucket's name in TF_STATE_BUCKET and the
+# root's terraform.tfvars in TFVARS_<ROOT>. An environment holds the TFVARS
+# secret of each root it serves, since infra-plan and infra-drift serve both.
 #
 # This repository is public, and so is this job's log and summary. No tofu
 # output is printed until the identifiers in it are masked
@@ -97,19 +96,16 @@ jobs:
           aws-region: us-west-2
           mask-aws-account-id: true
 
-      # The bucket name is a repository variable, not a secret, so it shows in
-      # this step's env once; every later line has it masked.
-      - name: Mask the account id and the state bucket
+      - name: Mask the account id and check the state bucket
         env:
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
         run: |
           account_id=$(aws sts get-caller-identity --query Account --output text)
           echo "::add-mask::$account_id"
           if [ -z "$TF_STATE_BUCKET" ]; then
-            echo "::error::The repository variable TF_STATE_BUCKET is not set."
+            echo "::error::The environment has no TF_STATE_BUCKET secret."
             exit 1
           fi
-          echo "::add-mask::$TF_STATE_BUCKET"
 
       - name: Write terraform.tfvars
         env:
@@ -125,7 +121,7 @@ jobs:
 
       - name: Initialize
         env:
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
         working-directory: ${{ inputs.directory }}
         run: |
           tofu init -input=false -no-color \
