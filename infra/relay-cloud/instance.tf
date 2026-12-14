@@ -57,7 +57,7 @@ resource "aws_instance" "relay" {
     #!/bin/bash
     set -euo pipefail
     dnf -y install git
-    git clone --depth 1 --branch staginghttps://github.com/georgetown-mdi/alcove /opt/alcove-src
+    git clone --depth 1 --branch staging https://github.com/georgetown-mdi/alcove /opt/alcove-src
   EOT
 
   # A new AMI release or a user-data edit would otherwise replace or stop the
