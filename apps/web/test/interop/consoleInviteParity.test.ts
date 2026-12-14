@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 
 import {
   decodeInvitation,
+  deriveHistoryVerifier,
   parseExchangeSpec,
   parseSensitiveJson,
   parseSensitiveYaml,
@@ -61,11 +62,26 @@ afterEach(async () => {
   cleanup();
 });
 
+/** The verifier a key file stores derives from the shared secret it holds, so
+ * it differs between two mints as the secret does. */
 function withoutMintDraws(
   record: Record<string, unknown>,
 ): Record<string, unknown> {
-  const { sharedSecret: _secret, expires: _expires, ...rest } = record;
+  const {
+    sharedSecret: _secret,
+    expires: _expires,
+    invitationVerifier: _verifier,
+    ...rest
+  } = record;
   return rest;
+}
+
+async function expectVerifierOfOwnSecret(
+  keyFile: Record<string, unknown>,
+): Promise<void> {
+  expect(keyFile.invitationVerifier).toBe(
+    await deriveHistoryVerifier(String(keyFile.sharedSecret)),
+  );
 }
 
 function keyFileOf(folder: string): Record<string, unknown> {
@@ -199,6 +215,8 @@ async function expectCommandLineParity({
 
   const consoleKey = keyFileOf(consoleFolder);
   const operatorKey = keyFileOf(operatorFolder);
+  await expectVerifierOfOwnSecret(consoleKey);
+  await expectVerifierOfOwnSecret(operatorKey);
   expect(withoutMintDraws(consoleKey)).toEqual(withoutMintDraws(operatorKey));
   expect(
     fs.statSync(path.join(consoleFolder, JOB_FILE_NAMES.key)).mode & 0o777,
