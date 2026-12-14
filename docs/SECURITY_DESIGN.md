@@ -182,6 +182,9 @@ Holding the secret also grants relay access: a party's relay credential is deriv
 
 Forward invitations only over a trusted channel such as secure email, and treat a leaked invitation as a compromise by generating a fresh one (see [Recovery](CLI.md#recovery)) rather than reusing it.
 
+Email that rewrites or scans links, as Microsoft Defender Safe Links does, is a channel of its own. A scanning service receives every link in a message whole, and the invitation is in an accept link's fragment, so the service receives the whole invitation, its setup secret included. A rewritten link can also reach the partner changed, and the link reader then reports it as cut off or not found.
+To keep the link from being rewritten, send the invitation file, or the invitation code in the message text, in place of the link. The file and the code still travel in the message, so the channel must be one both parties trust. Whoever holds the invitation before the partner's first run can take the partner's place. Once that run rotates the secret, the invitation no longer authenticates an exchange ([Recurring exchange authentication](#recurring-exchange-authentication)), but the connection details and terms it carries stay disclosed, and a relay key derived from its secret stays usable at a relay until that key's registration lapses or a later run replaces it ([RELAY_CREDENTIALS.md](spec/RELAY_CREDENTIALS.md#relay-credential-derivation)).
+
 #### Recurring web exchanges: single-use vs managed
 
 The web application supports the same rotating shared secret the CLI does, and its two flows persist it differently.

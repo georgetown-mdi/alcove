@@ -162,9 +162,10 @@ export const INVITATION_FILE_NOT_READ_TEXT = {
     "That file is no longer in your working folder. Refresh the list and " +
     "choose it again.",
   "not-invitation":
-    "No invitation was found in this file. If it has other text around the " +
-    "invitation link or code, copy just the link or code and paste it, or " +
-    "choose the file your partner sent.",
+    "No invitation was found in this file. Its link may have been changed " +
+    "in transit, as some email programs do, or other text may be around " +
+    "it. Paste just the invitation code or link, or choose the invitation " +
+    "file your partner sent.",
   "cut-off-link":
     "The invitation link in this file is cut off, changed, or runs into text " +
     "after it on the same line or the next. Copy just the whole link from " +

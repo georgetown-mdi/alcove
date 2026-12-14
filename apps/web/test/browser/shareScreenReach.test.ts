@@ -10,6 +10,7 @@ import "@mantine/core/styles.css";
 
 import {
   InviterExchangeSection,
+  LINK_REWRITING_MAIL_NOTE,
   REPLACE_INVITATION_BODY,
   REPLACE_INVITATION_LABEL,
 } from "@exchange/InviterExchangeSection";
@@ -128,6 +129,16 @@ describe("share screen reach warning", () => {
       "The link opens only on this computer.",
     );
     expect(app.container.textContent).not.toContain("only works on");
+  });
+
+  test("a shared link comes with one line on mail that rewrites links", async () => {
+    renderShareScreen("https://psi.data-bridge.org");
+    await expect
+      .element(page.getByText(LINK_REWRITING_MAIL_NOTE, { exact: true }))
+      .toBeInTheDocument();
+    expect(
+      app.container.textContent.split(LINK_REWRITING_MAIL_NOTE),
+    ).toHaveLength(2);
   });
 
   test("an invitation created on a public address shows no warning", async () => {

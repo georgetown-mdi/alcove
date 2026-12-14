@@ -17,8 +17,9 @@ export const INVITATION_TEXT_REFUSAL_TEXT = {
     "be an invitation; use just the invitation link from your partner's " +
     "message",
   noLink:
-    "no invitation was found; if the invitation came with other text " +
-    "around it, use just the invitation link or code",
+    "no invitation was found; the link may have been changed in transit, " +
+    "as some email programs do, or other text may be around it; use just " +
+    "the invitation code or link, or the invitation file",
   cutOffLink:
     "the invitation link is cut off; copy the whole link from your " +
     "partner's message again, or ask your partner to send it again",

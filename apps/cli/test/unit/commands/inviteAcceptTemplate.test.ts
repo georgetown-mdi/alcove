@@ -93,6 +93,17 @@ test.each(TEMPLATES)(
   },
 );
 
+test.each(TEMPLATES)(
+  "the $name accept template says mail may rewrite links only where it prints a link",
+  ({ name, online }) => {
+    const note =
+      "Some email programs rewrite links. If yours does, send a file";
+    expect(partnerAcceptInstructions(online).includes(note)).toBe(
+      name === "web app link",
+    );
+  },
+);
+
 test.skipIf(process.platform === "win32")(
   "a split shared-folder accept template has the partner give a path for each named folder",
   () => {
