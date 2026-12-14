@@ -1,0 +1,225 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import YAML from "yaml";
+import { encodeInvitation, parseExchangeSpec } from "@alcove/core";
+
+import { buildCli } from "../../../src/cliParser";
+import { captureProcessExit } from "../../exitCapture";
+import { fakeVault, type FakeVault } from "../../fakeVault";
+import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
+import { captureStdio } from "../../loggingTestSupport";
+
+let dir: string;
+let configFile: string;
+let keyFile: string;
+let input: string;
+let tokenFile: string;
+let vault: FakeVault;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-key-store-writers-"));
+  configFile = path.join(dir, "alcove.yaml");
+  keyFile = path.join(dir, ".alcove.key");
+  input = path.join(dir, "input.csv");
+  fs.writeFileSync(
+    input,
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+  );
+  tokenFile = path.join(dir, "sa-token");
+  fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+  vault = fakeVault();
+  vi.stubGlobal("fetch", vault.fetch);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function vaultFlags(vaultPath = vault.path): string[] {
+  return [
+    "--vault-address",
+    vault.address,
+    "--vault-path",
+    vaultPath,
+    "--vault-role",
+    vault.role,
+    "--vault-service-account-token",
+    `@${tokenFile}`,
+  ];
+}
+
+/** Run `alcove ARGS`, returning how it exited ("" for no exit) and stderr. */
+async function run(
+  args: readonly string[],
+): Promise<{ exit: string; stderr: string }> {
+  // The printed invitation.
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  let exit = "";
+  try {
+    await buildCli([...args]).parseAsync();
+  } catch (err) {
+    exit = err instanceof Error ? err.message : String(err);
+  } finally {
+    stdio.restore();
+    exitSpy.mockRestore();
+  }
+  return { exit, stderr: stdio.stderrWrites.join("") };
+}
+
+function writtenKeyStore(): unknown {
+  return (
+    YAML.parse(fs.readFileSync(configFile, "utf8")) as Record<string, unknown>
+  )["key_store"];
+}
+
+function storedKey(): Record<string, unknown> {
+  const stored = vault.stored();
+  if (stored === undefined) throw new Error("the secret holds no key");
+  return JSON.parse(stored) as Record<string, unknown>;
+}
+
+const EXPECTED_BLOCK = () => ({
+  backend: "vault",
+  address: vault.address,
+  path: vault.path,
+  auth: {
+    method: "kubernetes",
+    role: vault.role,
+    service_account_token: `@${tokenFile}`,
+  },
+});
+
+function invite(extra: readonly string[] = []) {
+  return run([
+    "invite",
+    "--identity",
+    "Agency A",
+    "--config-file",
+    configFile,
+    "--key-file",
+    keyFile,
+    "--log-level",
+    "info",
+    "--no-record",
+    ...extra,
+  ]);
+}
+
+async function accept(extra: readonly string[] = []) {
+  const token = sampleToken(FUTURE());
+  const outcome = await run([
+    "accept",
+    await encodeInvitation(token),
+    input,
+    "--identity",
+    "Agency B",
+    "--consent-to-terms",
+    "--config-file",
+    configFile,
+    "--key-file",
+    keyFile,
+    "--log-level",
+    "info",
+    "--no-record",
+    ...extra,
+  ]);
+  return { ...outcome, token };
+}
+
+describe("alcove invite with the Vault flags", () => {
+  test("writes key_store into the new configuration and the key into the secret, with no key file", async () => {
+    const { exit } = await invite([input, ...vaultFlags()]);
+    expect(exit).toBe("");
+    expect(writtenKeyStore()).toEqual(EXPECTED_BLOCK());
+    expect(
+      parseExchangeSpec(YAML.parse(fs.readFileSync(configFile, "utf8")))
+        .keyStore?.path,
+    ).toBe(vault.path);
+    expect(fs.existsSync(keyFile)).toBe(false);
+    expect(storedKey()).toMatchObject({
+      sharedSecret: expect.any(String),
+      invitationVerifier: expect.any(String),
+    });
+  });
+
+  test("an invite from a configuration naming key_store saves its key there", async () => {
+    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+    const first = storedKey()["sharedSecret"];
+    vault.deleteCurrent();
+    const { exit } = await invite();
+    expect(exit).toBe("");
+    expect(fs.existsSync(keyFile)).toBe(false);
+    expect(storedKey()["sharedSecret"]).not.toBe(first);
+  });
+
+  test("an invite from a configuration naming key_store refuses a secret already holding a key", async () => {
+    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+    const held = vault.stored();
+    const { exit, stderr } = await invite();
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("already holds a key");
+    expect(vault.stored()).toBe(held);
+    expect(fs.existsSync(keyFile)).toBe(false);
+  });
+
+  test("a failed key save removes the configuration it wrote", async () => {
+    vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) =>
+      init?.method === "POST" && !String(url).includes("/auth/")
+        ? new Response(JSON.stringify({ errors: ["internal error"] }), {
+            status: 500,
+          })
+        : vault.fetch(url, init)) as typeof fetch);
+    const { exit, stderr } = await invite([input, ...vaultFlags()]);
+    expect(exit).not.toBe("");
+    expect(stderr).toContain("could not write");
+    expect(fs.existsSync(configFile)).toBe(false);
+    expect(fs.existsSync(keyFile)).toBe(false);
+    expect(vault.stored()).toBeUndefined();
+  });
+
+  test("a flag the schema refuses is named, and nothing is written", async () => {
+    const { exit, stderr } = await invite([
+      input,
+      ...vaultFlags(),
+      "--vault-mount",
+      "../secret",
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("--vault-mount:");
+    expect(fs.existsSync(configFile)).toBe(false);
+    expect(vault.requests).toEqual([]);
+  });
+});
+
+describe("alcove accept with the Vault flags", () => {
+  test("writes key_store into the new configuration and the invitation's secret into the store, with no key file", async () => {
+    const { exit, token } = await accept(vaultFlags());
+    expect(exit).toBe("");
+    expect(writtenKeyStore()).toEqual(EXPECTED_BLOCK());
+    expect(fs.existsSync(keyFile)).toBe(false);
+    expect(storedKey()).toMatchObject({
+      sharedSecret: token.sharedSecret,
+      invitationVerifier: expect.any(String),
+    });
+  });
+
+  test("refuses flags that differ from a kept configuration's key_store, writing nothing", async () => {
+    expect((await accept()).exit).toBe("");
+    fs.rmSync(keyFile);
+    const before = fs.readFileSync(configFile, "utf8");
+    const { exit, stderr } = await accept(vaultFlags());
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("names no key store");
+    expect(stderr).toContain("alcove config set");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+    expect(fs.existsSync(keyFile)).toBe(false);
+    expect(vault.requests).toEqual([]);
+  });
+});

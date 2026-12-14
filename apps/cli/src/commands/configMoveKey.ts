@@ -1,0 +1,222 @@
+import fs from "node:fs";
+
+import type { Argv, Arguments } from "yargs";
+
+import {
+  bytesEqual,
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+  redactAndRenderOperatorSuppliedText,
+  serializeKeyFile,
+  UsageError,
+} from "@alcove/core";
+
+import { DEFAULT_CONFIG_PATH } from "../config";
+import { loadConfigKeyStore, readConfigDocument } from "../config/loaders";
+import { configFileRefusal } from "../config/persist";
+import { KEY_MOVE_DOC_URL } from "../docLinks";
+import { DEFAULT_KEY_PATH, loadKeyFile, type KeyFile } from "../keyFile";
+import { KeyStoreWriteConflictError } from "../keyStore";
+import { keyStoreFailureOf, vaultStep } from "../keyStoreWords";
+import {
+  addLoggingOptions,
+  configFileFlag,
+  keyFileFlag,
+} from "../optionDefinitions";
+import { runOrExit } from "../util/exit";
+import { singleValue } from "../util/flags";
+import { configureLogging, logLevelFlag } from "../util/logging";
+import { vaultKeyStore } from "../vaultKeyStore";
+
+/**
+ * Whether `a` and `b` are the same key file contents, their serialized bytes
+ * compared in constant time over the longer one's length.
+ */
+function sameKeyContents(a: KeyFile, b: KeyFile): boolean {
+  const bytes = (keyFile: KeyFile) =>
+    new TextEncoder().encode(serializeKeyFile(keyFile));
+  return bytesEqual(bytes(a), bytes(b));
+}
+
+/**
+ * A failure of the move, naming the key file it left in place: what
+ * happened, then `step`. Raised as `make`, so its exit code is the cause's.
+ */
+function leftInPlace(
+  make: new (message: string) => Error,
+  happened: string,
+  keyFilePath: string,
+  step: string,
+): Error {
+  const message = messageWithOperatorText`${happened}, and the key file at ${operatorSuppliedText(
+    keyFilePath,
+  )} was left in place. ${step}`;
+  return keepOperatorSuppliedText(new make(message.text), message);
+}
+
+/** {@link leftInPlace} for a failed write or read of the store. */
+function storeFailure(err: unknown, keyFilePath: string): Error {
+  if (!(err instanceof Error)) return new Error(String(err));
+  const failure = keyStoreFailureOf(err);
+  const happened = failure?.happened ?? err.message.replace(/\.$/, "");
+  const step =
+    failure === undefined
+      ? "Fix that, then run this command again."
+      : `${vaultStep(failure.cause)}, then run this command again.`;
+  return leftInPlace(
+    err instanceof UsageError ? UsageError : Error,
+    happened,
+    keyFilePath,
+    step,
+  );
+}
+
+/**
+ * Copy the key file into the store the configuration's `key_store` names
+ * and remove it: an exclusive (check-and-set) write, a read back compared in
+ * constant time, and a second read of the key file, so a key file a run
+ * rewrote meanwhile is kept. Every failure before the removal leaves the key
+ * file in place. No message repeats any part of the key.
+ *
+ * @returns where the key was stored.
+ */
+export async function moveKeyFileToStore(
+  configPath: string,
+  keyFilePath: string,
+): Promise<string> {
+  readConfigDocument(configPath, { whenMissing: "refuse" });
+  const keyStoreConfig = loadConfigKeyStore(configPath);
+  if (keyStoreConfig === undefined)
+    throw configFileRefusal(
+      configPath,
+      "names no key store, so there is nowhere to move the key file. Set " +
+        "one with 'alcove config set --vault-address URL --vault-path PATH " +
+        "--vault-role ROLE', then run this command again.",
+    );
+  const keyFile = loadKeyFile(keyFilePath);
+  if (keyFile === undefined) {
+    const message = messageWithOperatorText`no key file is at ${operatorSuppliedText(
+      keyFilePath,
+    )}, so nothing was moved. Name the key file with --key-file.`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  }
+  const store = vaultKeyStore(keyStoreConfig);
+  try {
+    await store.open();
+  } catch (err) {
+    throw storeFailure(err, keyFilePath);
+  }
+  const held = store.startingContents();
+  if (held !== undefined && !sameKeyContents(held, keyFile))
+    throw leftInPlace(
+      UsageError,
+      `${store.location} already holds another key, so nothing was written`,
+      keyFilePath,
+      "Name a secret that holds no key with 'alcove config set " +
+        "--vault-path PATH', or delete the secret's current version in " +
+        "Vault, then run this command again.",
+    );
+  if (held === undefined)
+    try {
+      await store.save(keyFile, { exclusive: true });
+    } catch (err) {
+      if (err instanceof KeyStoreWriteConflictError)
+        throw leftInPlace(
+          UsageError,
+          `a key was stored in ${store.location} after this command read ` +
+            "it, so nothing was written",
+          keyFilePath,
+          "Make sure no exchange or other command is writing that secret, " +
+            "then run this command again.",
+        );
+      throw storeFailure(err, keyFilePath);
+    }
+  let readBack: KeyFile | undefined;
+  try {
+    readBack = await store.load();
+  } catch (err) {
+    throw storeFailure(err, keyFilePath);
+  }
+  if (readBack === undefined || !sameKeyContents(readBack, keyFile))
+    throw leftInPlace(
+      Error,
+      `${store.location} did not hold the key file's contents when read ` +
+        "back after the write",
+      keyFilePath,
+      "Make sure no exchange or other command is writing that secret, " +
+        "then run this command again.",
+    );
+  const current = loadKeyFile(keyFilePath, { warnOnPermissive: false });
+  if (current === undefined || !sameKeyContents(current, keyFile))
+    throw leftInPlace(
+      Error,
+      `the key file changed while this command copied it to ${store.location}`,
+      keyFilePath,
+      "Make sure no exchange runs with this key file, delete the secret's " +
+        "current version in Vault, then run this command again.",
+    );
+  try {
+    fs.rmSync(keyFilePath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    const message = messageWithOperatorText`the key is stored in ${operatorSuppliedText(
+      store.location,
+    )}, but the key file at ${operatorSuppliedText(keyFilePath)} could not be removed${
+      code === undefined ? "" : ` (${code})`
+    }. Remove the key file yourself.`;
+    throw keepOperatorSuppliedText(new Error(message.text), message);
+  }
+  return store.location;
+}
+
+export function builder(cmd: Argv): Argv {
+  return addLoggingOptions(
+    cmd
+      .usage(
+        "Usage: $0 config move-key [--config-file FILE] [--key-file FILE]\n\n" +
+          "Move the key file into the Vault secret the configuration's\n" +
+          "key_store names: write it there, read it back, and only then\n" +
+          "remove the key file. Any failure leaves the key file in place.\n" +
+          "Name the secret first with 'alcove config set --vault-address\n" +
+          "URL --vault-path PATH --vault-role ROLE'.",
+      )
+      .epilog(`See ${KEY_MOVE_DOC_URL}`)
+      .option("config-file", {
+        type: "string",
+        describe:
+          "the configuration whose key_store names the secret (default: " +
+          `${DEFAULT_CONFIG_PATH})`,
+      })
+      .option("key-file", {
+        type: "string",
+        describe: `the key file to move (default: ${DEFAULT_KEY_PATH})`,
+      }),
+  );
+}
+
+export async function handler(argv: Arguments): Promise<void> {
+  let closeLogging: (() => void) | undefined;
+  try {
+    await runOrExit("config-move-key", async () => {
+      const { log, close } = configureLogging({
+        logLevel: logLevelFlag(argv),
+        logFile: singleValue(argv, "log-file") as string | undefined,
+        name: "config-move-key",
+      });
+      closeLogging = close;
+      const configPath = configFileFlag(argv);
+      const keyFilePath = keyFileFlag(argv);
+      const location = await moveKeyFileToStore(configPath, keyFilePath);
+      const shown = (text: string): string =>
+        redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
+      log.info(
+        `Moved the key file at ${shown(keyFilePath)} into ${shown(location)} ` +
+          "and removed the file. Runs with this configuration read and " +
+          "write the shared secret there.",
+      );
+    });
+  } finally {
+    closeLogging?.();
+  }
+}

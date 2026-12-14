@@ -38,6 +38,10 @@ export {
 
 export { keyFileSchemaFor } from "./config/keyFile.js";
 
+// The one key_store schema, so the CLI's test can check that a Vault flag
+// names each of its fields.
+export { KeyStoreConfigSchema } from "./config/keyStore.js";
+
 // The key-schedule core, so the browser cross-implementation suite can run the
 // checked-in known-answer vectors through the browser build the way the Node
 // suite runs them through the Node build. It stays out of the main entry point:

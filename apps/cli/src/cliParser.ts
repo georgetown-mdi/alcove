@@ -175,7 +175,8 @@ export function buildCli(argv: string[]): Argv {
       // builder demands a subcommand.
       .command(
         "config",
-        "Change this party's own settings in alcove.yaml (config set)",
+        "Change this party's own settings in alcove.yaml (config set), or " +
+          "move the key file into Vault (config move-key)",
         configBuilder,
       )
       .command(

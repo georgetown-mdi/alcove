@@ -24,6 +24,7 @@ import type {
   ExchangeSpec,
   FileDropConnectionConfig,
   InvitationToken,
+  KeyStoreConfig,
   LinkageTerms,
   Metadata,
   PreparedExchange,
@@ -61,6 +62,13 @@ import {
 } from "../acceptedTermsRecords";
 import { detectFileConflicts } from "../fileUtils";
 import { KeyStoreWriteConflictError, type KeyStore } from "../keyStore";
+import {
+  addKeyStoreOptions,
+  keyStoreFromFlags,
+  openEmptyKeyStore,
+  refuseKeyStoreFlagsBesideKeptConfig,
+  withKeyStoreConfig,
+} from "../keyStoreOptions";
 import {
   ACCEPT_IDENTITY_QUESTION,
   askIdentityAtPrompt,
@@ -139,6 +147,7 @@ import {
 import {
   assertNoProvisionConflicts,
   assertReusedConfigPresent,
+  provisionConfigAndStoredKey,
   provisionOfflineCommandFiles,
   refuseLocalWriteFault,
   type OfflineProvisioningCommand,
@@ -239,6 +248,14 @@ const ACCEPT_USAGE = [
 ];
 
 export function builder(cmd: Argv): Argv {
+  return addKeyStoreOptions(
+    builderWithoutKeyStore(cmd),
+    "keep the shared secret in Vault, not a key file, and write key_store " +
+      "into the new configuration",
+  );
+}
+
+function builderWithoutKeyStore(cmd: Argv): Argv {
   return addSweepOptions(
     addCommonBootstrapOptions(
       addCsvDelimiterOption(
@@ -508,8 +525,9 @@ type AcceptReady = {
       /** The values behind `connection`'s `@path` credential references. */
       credentials: ResolvedConnectionCredentials;
       /**
-       * The opened, empty store the kept configuration's `key_store` names,
-       * which the run saves its key in; absent, the key file at --key-file.
+       * The opened, empty store the kept configuration's `key_store` or the
+       * Vault flags name, which the run saves its key in; absent, the key
+       * file at --key-file.
        */
       keyStore?: KeyStore;
     }
@@ -534,6 +552,11 @@ type AcceptReady = {
       brokerAuthority: DialedBrokerHostAndPort;
       dataSpec: ResolvedDataSpec;
       prepared: PreparedExchange;
+      /**
+       * The opened, empty store the Vault flags name, which the run saves its
+       * key in; absent, the key file at --key-file.
+       */
+      keyStore?: KeyStore;
     }
   | {
       /**
@@ -581,9 +604,9 @@ type AcceptReady = {
        * has written into it; absent where it stops. */
       keptRun?: KeptRun;
       /**
-       * The opened, empty store the kept configuration's `key_store` names,
-       * which this acceptance saves the invitation's secret in; absent, the
-       * key file at --key-file.
+       * The opened, empty store the kept configuration's `key_store` or the
+       * Vault flags name, which this acceptance saves the invitation's
+       * secret in; absent, the key file at --key-file.
        */
       keyStore?: KeyStore;
     }
@@ -1073,6 +1096,8 @@ export async function validateAccept(params: {
   /** The flags `alcove exchange` takes for its run alone, applied to any run
    * this acceptance makes. */
   exchangeOnly?: ExchangeOnlyFlags;
+  /** The `key_store` block the Vault flags name, for a new configuration. */
+  keyStoreConfig?: KeyStoreConfig;
 }): Promise<AcceptReady> {
   const {
     resolved,
@@ -1086,6 +1111,7 @@ export async function validateAccept(params: {
     folderPath,
     keepUrlFolder = false,
     exchangeOnly = { sweepExchangeFiles: false, forceRetainSweep: false },
+    keyStoreConfig,
   } = params;
   // The checks `alcove exchange` makes on these flags, on the run they apply
   // to, and the line naming them on an acceptance that makes none.
@@ -1127,7 +1153,7 @@ export async function validateAccept(params: {
     keyPath: options.keyFile,
   };
   const configAtPath = detectFileConflicts([options.configFile]).length > 0;
-  if (!runsOnline && !configAtPath)
+  if (!runsOnline && !configAtPath && keyStoreConfig === undefined)
     assertNoProvisionConflicts(keyFileConflicts, ["key"]);
 
   // A configuration already at the path either aborts the acceptance below or
@@ -1143,8 +1169,14 @@ export async function validateAccept(params: {
   );
   // The same-path guard alone, ahead of reading a key at a path the
   // configuration may share.
-  if (keptConfig !== undefined)
+  if (keptConfig !== undefined) {
     assertNoProvisionConflicts(keyFileConflicts, []);
+    refuseKeyStoreFlagsBesideKeptConfig(
+      keyStoreConfig,
+      keptConfig.keyStore,
+      options.configFile,
+    );
+  }
   const keptStore =
     keptConfig !== undefined
       ? await openKeptKey(keptConfig, options.keyFile)
@@ -1154,12 +1186,15 @@ export async function validateAccept(params: {
       ? { store: keptStore.store, current: keptStore.current }
       : undefined;
   // An acceptance over a kept configuration naming a key_store that holds no
-  // key saves the invitation's secret there, whether it runs or stops, and
-  // the key file at --key-file is neither read nor written.
+  // key, or writing a new configuration with the key_store the Vault flags
+  // name, saves the secret there, whether it runs or stops, and the key file
+  // at --key-file is neither read nor written.
   const keptKeyStore =
     keptKey === undefined && keptConfig?.keyStore !== undefined
       ? keptStore?.store
-      : undefined;
+      : keptConfig === undefined && keyStoreConfig !== undefined
+        ? await openEmptyKeyStore(keyStoreConfig)
+        : undefined;
   const keptKeyStoreField =
     keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {};
   if (keptKeyStore === undefined && keptKey === undefined)
@@ -1755,6 +1790,7 @@ export async function validateAccept(params: {
       dataSpec,
       prepared,
       reuseExistingConfig,
+      ...keptKeyStoreField,
       ...keptAllowedRelays,
       ...keptPinReplacement,
       ...keptOwnDeduplicate,
@@ -2379,6 +2415,7 @@ export async function handler(argv: Arguments): Promise<void> {
         );
       }
       const csvDelimiter = csvDelimiterFlag(argv);
+      const keyStoreConfig = keyStoreFromFlags(argv);
       const exchangeOnly: ExchangeOnlyFlags = {
         includeMatchingKey: argv["include-matching-key"] as boolean | undefined,
         sweepExchangeFiles: argv["sweep-exchange-files"] === true,
@@ -2394,6 +2431,7 @@ export async function handler(argv: Arguments): Promise<void> {
         options,
         consentToTerms,
         csvDelimiter,
+        ...(keyStoreConfig !== undefined && { keyStoreConfig }),
         // A hand-built argv without the key is the default, a run.
         run: argv["run"] !== false,
         ...(typeof argv["deduplicate"] === "boolean"
@@ -2615,11 +2653,12 @@ export async function handler(argv: Arguments): Promise<void> {
           );
           if (keptPinNotice !== undefined) log.info(keptPinNotice);
         }
-        const keptKeyStore =
-          ready.mode === "online" ? ready.keyStore : undefined;
+        const keptKeyStore = ready.keyStore;
         const { outcome, configWriteError } = await runOnlineBootstrap({
           connection: ready.connection,
-          dataSpec: ready.dataSpec,
+          dataSpec: ready.reuseExistingConfig
+            ? ready.dataSpec
+            : withKeyStoreConfig(ready.dataSpec, keyStoreConfig),
           prepared: ready.prepared,
           sharedSecret: ready.token.sharedSecret,
           // Pass the invitation's expiry through unchanged; authenticateConnection
@@ -2680,7 +2719,7 @@ export async function handler(argv: Arguments): Promise<void> {
           : undefined;
       const spec: ExchangeSpec = {
         connection: ready.connection,
-        ...ready.dataSpec,
+        ...withKeyStoreConfig(ready.dataSpec, keyStoreConfig),
         // Persist the invitation's declared cardinality side so the later
         // `alcove exchange` holds the partner's presented value to it
         // (assertPresentedDeduplicateMatchesInvitation): offline accept's
@@ -2855,11 +2894,16 @@ export async function handler(argv: Arguments): Promise<void> {
       const keyStore = ready.keyStore;
       let configPath: string;
       let keyLocation: string;
-      if (keyStore !== undefined) {
-        if (!ready.reuseExistingConfig)
-          throw new InternalConsistencyError(
-            "internal error: a key store was opened for an acceptance that keeps no configuration",
-          );
+      if (keyStore !== undefined && !ready.reuseExistingConfig) {
+        configPath = await provisionConfigAndStoredKey(
+          ACCEPT_PROVISIONING_COMMAND,
+          { write: spec },
+          acceptedKey,
+          keyStore,
+          options.configFile,
+        );
+        keyLocation = keyStore.location;
+      } else if (keyStore !== undefined) {
         configPath = options.configFile;
         assertReusedConfigPresent(configPath);
         // The records first and the key last, as for the key file, so a

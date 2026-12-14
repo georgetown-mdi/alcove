@@ -1256,8 +1256,8 @@ export async function runOnlineBootstrap(params: {
   keyPath: string;
   /**
    * The store the rotated secret is saved in, holding nothing before the run:
-   * the Vault secret a kept configuration's `key_store` names, opened. Absent,
-   * the key file at `keyPath`.
+   * the Vault secret the `key_store` of the kept configuration, or of the one
+   * `dataSpec` writes, names, opened. Absent, the key file at `keyPath`.
    */
   keyStore?: KeyStore;
   configPath: string;
@@ -1716,23 +1716,27 @@ export function logOnlineBootstrapOutcome(
   },
 ): void {
   if (params.outcome === "interrupted") return;
+  const inStore =
+    params.keyStore !== undefined && params.keyStore.kind !== "file";
+  // " to PATH" or " in LOCATION", after "saved".
+  const keyPlace = `${inStore ? " in" : " to"} ${redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(
+      inStore && params.keyStore !== undefined
+        ? params.keyStore.location
+        : params.keyFile,
+    ),
+  )}`;
+  const keepPrivate = inStore ? "" : " Keep the key file private.";
   if (params.reuseExistingConfig && params.configWriteError === undefined) {
     // Reuse skips the config write, so there is normally no configWriteError; the
     // existing config stands and only the rotated key was saved. The
     // `configWriteError === undefined` guard makes that invariant explicit: a
     // contradictory error here is not swallowed as success but falls through to
     // the error branch below.
-    const reused = `exchange complete; reused the existing configuration at ${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(params.configFile),
-    )} and saved the rotated key`;
     log.info(
-      params.keyStore !== undefined && params.keyStore.kind !== "file"
-        ? `${reused} in ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(params.keyStore.location),
-          )}.`
-        : `${reused} to ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(params.keyFile),
-          )}. Keep the key file private.`,
+      `exchange complete; reused the existing configuration at ${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(params.configFile),
+      )} and saved the rotated key${keyPlace}.${keepPrivate}`,
     );
     return;
   }
@@ -1740,10 +1744,7 @@ export function logOnlineBootstrapOutcome(
     log.info(
       `exchange complete; saved config to ${redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(params.configFile),
-      )} and the ` +
-        `rotated key to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(params.keyFile),
-        )}. Keep the key file private.`,
+      )} and the rotated key${keyPlace}.${keepPrivate}`,
     );
     return;
   }
@@ -1754,23 +1755,19 @@ export function logOnlineBootstrapOutcome(
   );
   if (isConfigAppearedLate(params.configWriteError)) {
     log.error(
-      `exchange complete and the rotated key was saved to ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(params.keyFile),
-      )}, but a file appeared at ${configFileDisplay} after the initial ` +
+      `exchange complete and the rotated key was saved${keyPlace}, but a ` +
+        `file appeared at ${configFileDisplay} after the initial ` +
         `conflict check, so the configuration was not written. ` +
-        `${configAppearedLateStepShown(params.configFile)} Keep the key ` +
-        `file private.`,
+        `${configAppearedLateStepShown(params.configFile)}${keepPrivate}`,
     );
     return;
   }
   log.error(
-    `exchange complete and the rotated key was saved to ${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(params.keyFile),
-    )}, ` +
+    `exchange complete and the rotated key was saved${keyPlace}, ` +
       `but the configuration could not be written to ${configFileDisplay} ` +
       `(its cause was logged when the write failed). The rotated key is saved, ` +
       `so you do not need to re-invite: recreate ${configFileDisplay} to ` +
       `match your connection and linkage settings before running a recurring ` +
-      `'alcove exchange'. Keep the key file private.`,
+      `'alcove exchange'.${keepPrivate}`,
   );
 }

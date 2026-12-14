@@ -42,6 +42,7 @@ import type {
   InvitationToken,
   ExchangeSpec,
   FileDropConnectionConfig,
+  KeyStoreConfig,
   LinkageStrategy,
   LinkageTerms,
   Payload,
@@ -72,6 +73,15 @@ import type {
 } from "../config";
 import { expandTilde } from "../fileUtils";
 import { invitedKeyContents } from "../keyFile";
+import type { KeyStore } from "../keyStore";
+import {
+  addKeyStoreOptions,
+  keyStoreFromFlags,
+  withKeyStoreConfig,
+  openEmptyKeyStore,
+  refuseKeyStoreFlagsBesideKeptConfig,
+} from "../keyStoreOptions";
+import { loadConfigKeyStore } from "../config/loaders";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import {
@@ -105,6 +115,7 @@ import {
 } from "./linkagePreflight";
 import {
   assertNoProvisionConflicts,
+  provisionConfigAndStoredKey,
   provisionOfflineCommandFiles,
   type OfflineProvisioningCommand,
 } from "./provision";
@@ -177,6 +188,14 @@ const INVITE_USAGE = [
 ];
 
 export function builder(cmd: Argv): Argv {
+  return addKeyStoreOptions(
+    builderWithoutKeyStore(cmd),
+    "keep the shared secret in Vault, not a key file, and write key_store " +
+      "into the new configuration",
+  );
+}
+
+function builderWithoutKeyStore(cmd: Argv): Argv {
   return addLinkageStrategyOption(
     addCommonBootstrapOptions(
       addCsvDelimiterOption(
@@ -859,6 +878,7 @@ type InviteReady =
       invitation: string;
       expires: string;
       sharedSecret: string;
+      keyStore?: KeyStore;
     }
   | {
       // Offline with no pre-existing config: terms are inferred from the input
@@ -868,6 +888,7 @@ type InviteReady =
       invitation: string;
       expires: string;
       sharedSecret: string;
+      keyStore?: KeyStore;
     }
   | {
       // Offline sourcing terms from a pre-existing config: the config supplies
@@ -891,6 +912,9 @@ type InviteReady =
       invitation: string;
       expires: string;
       sharedSecret: string;
+      // The opened, empty store the config's key_store names, which takes
+      // the key in place of the key file.
+      keyStore?: KeyStore;
     };
 
 /**
@@ -981,6 +1005,8 @@ interface ValidateInviteParams {
   folderNames?: InvitationFolderNames;
   /** The SFTP relay url `--sftp-relay` gives, named on an sftp invitation. */
   sftpRelay?: string;
+  /** The `key_store` block the Vault flags name, for a new configuration. */
+  keyStoreConfig?: KeyStoreConfig;
   log: ReturnType<typeof getLogger>;
 }
 
@@ -1023,7 +1049,7 @@ async function validateOnlineInvite(
   // limitation (see docs/CLI.md "Online invitation").
   assertNoProvisionConflicts(
     { configPath: options.configFile, keyPath: options.keyFile },
-    undefined,
+    params.keyStoreConfig !== undefined ? ["config"] : undefined,
     "online-invite",
   );
   // Refuse an unusable output folder here, before the invitation is printed,
@@ -1194,6 +1220,10 @@ async function validateOnlineInvite(
     csvDelimiter,
     log,
   });
+  const keyStore =
+    params.keyStoreConfig !== undefined
+      ? await openEmptyKeyStore(params.keyStoreConfig)
+      : undefined;
 
   const { invitation, expires, sharedSecret } = await mintInvitation(
     lifetimeSeconds,
@@ -1223,11 +1253,12 @@ async function validateOnlineInvite(
     connection,
     connectionEndpoint,
     credentials,
-    dataSpec,
+    dataSpec: withKeyStoreConfig(dataSpec, params.keyStoreConfig),
     prepared,
     invitation,
     expires,
     sharedSecret,
+    ...(keyStore !== undefined && { keyStore }),
   };
 }
 
@@ -1298,11 +1329,23 @@ async function validateInviteFromConfig(
   // config existing is expected), so gate just the key path -- the same
   // primitive accept uses when reusing a reconciled config -- before the input
   // is read or the token is minted, mirroring the online path's
-  // conflicts-first order.
-  assertNoProvisionConflicts(
-    { configPath: options.configFile, keyPath: options.keyFile },
-    ["key"],
+  // conflicts-first order. Where the config names a key_store, its secret
+  // takes the key and must hold none.
+  const configKeyStore = loadConfigKeyStore(options.configFile);
+  refuseKeyStoreFlagsBesideKeptConfig(
+    params.keyStoreConfig,
+    configKeyStore,
+    options.configFile,
   );
+  if (configKeyStore === undefined)
+    assertNoProvisionConflicts(
+      { configPath: options.configFile, keyPath: options.keyFile },
+      ["key"],
+    );
+  const keyStore =
+    configKeyStore !== undefined
+      ? await openEmptyKeyStore(configKeyStore, "kept")
+      : undefined;
 
   if (resolved.input !== undefined) {
     const rows = await loadInputRows(resolved.input, {
@@ -1494,6 +1537,7 @@ async function validateInviteFromConfig(
     invitation,
     expires,
     sharedSecret,
+    ...(keyStore !== undefined && { keyStore }),
   };
 }
 
@@ -1555,10 +1599,14 @@ async function validateInviteFromInput(
       "generating an invitation requires an input file or a pre-existing " +
         `configuration file; usage: alcove invite ${INVITE_OFFLINE_USAGE}`,
     );
-  assertNoProvisionConflicts({
-    configPath: options.configFile,
-    keyPath: options.keyFile,
-  });
+  assertNoProvisionConflicts(
+    { configPath: options.configFile, keyPath: options.keyFile },
+    params.keyStoreConfig !== undefined ? ["config"] : undefined,
+  );
+  const keyStore =
+    params.keyStoreConfig !== undefined
+      ? await openEmptyKeyStore(params.keyStoreConfig)
+      : undefined;
 
   const rows = await loadInputRows(resolved.input, {
     allowStdin: true,
@@ -1583,7 +1631,14 @@ async function validateInviteFromInput(
     { linkageTerms: dataSpec.linkageTerms },
   );
 
-  return { mode: "offline", dataSpec, invitation, expires, sharedSecret };
+  return {
+    mode: "offline",
+    dataSpec: withKeyStoreConfig(dataSpec, params.keyStoreConfig),
+    invitation,
+    expires,
+    sharedSecret,
+    ...(keyStore !== undefined && { keyStore }),
+  };
 }
 
 /**
@@ -1719,6 +1774,7 @@ export async function handler(argv: Arguments): Promise<void> {
         outboundFolderName: folderNameFlag(argv, "outbound-folder-name"),
       };
       const sftpRelay = sftpRelayFlag(argv);
+      const keyStoreConfig = keyStoreFromFlags(argv);
       const positionals = (argv["args"] as Array<string> | undefined) ?? [];
       // This command sets unknown-options-as-args, so a mistyped `--flag` lands
       // in the positionals rather than being rejected by the top-level
@@ -1748,6 +1804,7 @@ export async function handler(argv: Arguments): Promise<void> {
         ownRelay,
         folderNames,
         ...(sftpRelay !== undefined && { sftpRelay }),
+        ...(keyStoreConfig !== undefined && { keyStoreConfig }),
         log,
       });
 
@@ -1778,6 +1835,7 @@ export async function handler(argv: Arguments): Promise<void> {
           sharedSecret: ready.sharedSecret,
           expires: ready.expires,
           keyPath: options.keyFile,
+          ...(ready.keyStore !== undefined && { keyStore: ready.keyStore }),
           configPath: options.configFile,
           output: ready.output,
           csvDelimiter,
@@ -1805,6 +1863,7 @@ export async function handler(argv: Arguments): Promise<void> {
           outcome,
           configFile: options.configFile,
           keyFile: options.keyFile,
+          ...(ready.keyStore !== undefined && { keyStore: ready.keyStore }),
           configWriteError,
         });
         // State the peer budget that configuration holds, only once it is
@@ -1827,48 +1886,67 @@ export async function handler(argv: Arguments): Promise<void> {
         // write only the key file (refusing to clobber an existing one), after
         // the records below. The operator-authored config content is otherwise
         // left untouched.
-        const { keyPath } = provisionOfflineCommandFiles(
+        const command =
           ready.provisionedAddress !== undefined
             ? inviteProvisioningCommandAfterCreate(ready.provisionedAddress)
-            : INVITE_PROVISIONING_COMMAND,
-          {
-            reuse: (keptConfigPath) => {
-              // Before the token print, so a failure never follows disclosure.
-              if (ready.statedPayloadSend !== undefined) {
-                if (ready.payloadSendReplaced === true)
-                  log.warn(
-                    replacedPayloadSendWarning(keptConfigPath, "invitation"),
-                  );
-                persistStatedPayloadSend(
-                  keptConfigPath,
-                  ready.statedPayloadSend,
+            : INVITE_PROVISIONING_COMMAND;
+        const reused = {
+          reuse: (keptConfigPath: string) => {
+            // Before the token print, so a failure never follows disclosure.
+            if (ready.statedPayloadSend !== undefined) {
+              if (ready.payloadSendReplaced === true)
+                log.warn(
+                  replacedPayloadSendWarning(keptConfigPath, "invitation"),
                 );
-              }
-              // The server this invitation names is the one later runs of
-              // this config connect to.
-              if (ready.provisionedAddress !== undefined)
-                persistProvisionedServerAddress(
-                  keptConfigPath,
-                  ready.provisionedAddress,
-                );
-            },
+              persistStatedPayloadSend(keptConfigPath, ready.statedPayloadSend);
+            }
+            // The server this invitation names is the one later runs of
+            // this config connect to.
+            if (ready.provisionedAddress !== undefined)
+              persistProvisionedServerAddress(
+                keptConfigPath,
+                ready.provisionedAddress,
+              );
           },
-          await invitedKeyContents(ready.sharedSecret, ready.expires),
-          { configPath: ready.configPath, keyPath: options.keyFile },
+        };
+        const keyData = await invitedKeyContents(
+          ready.sharedSecret,
+          ready.expires,
         );
+        const keyStore = ready.keyStore;
+        let keyLocation: string;
+        if (keyStore !== undefined) {
+          await provisionConfigAndStoredKey(
+            command,
+            reused,
+            keyData,
+            keyStore,
+            ready.configPath,
+          );
+          keyLocation = keyStore.location;
+        } else
+          ({ keyPath: keyLocation } = provisionOfflineCommandFiles(
+            command,
+            reused,
+            keyData,
+            { configPath: ready.configPath, keyPath: options.keyFile },
+          ));
 
         printInvitation(ready.invitation, undefined);
         log.info(
           `derived the invitation's linkage terms from ${redactAndRenderOperatorSuppliedText(
             operatorSuppliedText(ready.configPath),
           )} and ` +
-            `wrote the key file to ${redactAndRenderOperatorSuppliedText(
-              operatorSuppliedText(keyPath),
+            (keyStore !== undefined
+              ? "saved the key in "
+              : "wrote the key file to ") +
+            `${redactAndRenderOperatorSuppliedText(
+              operatorSuppliedText(keyLocation),
             )} (${invitationExpiryNotice(ready.expires, {
               expiresInGiven: expiresInSeconds !== undefined,
-            })}). Keep the key file private.`,
+            })}).${keyStore === undefined ? " Keep the key file private." : ""}`,
         );
-        log.info(offlineAbandonNotice(keyPath));
+        log.info(offlineAbandonNotice(keyLocation, keyStore !== undefined));
         if (ready.provisionedAddress !== undefined)
           log.info(
             "wrote the address of the server the provisioning endpoint " +
@@ -1891,24 +1969,43 @@ export async function handler(argv: Arguments): Promise<void> {
         return;
       }
 
-      const { configPath, keyPath } = provisionOfflineCommandFiles(
-        INVITE_PROVISIONING_COMMAND,
-        { write: specWithPlaceholderConnection(ready.dataSpec) },
-        await invitedKeyContents(ready.sharedSecret, ready.expires),
-        { configPath: options.configFile, keyPath: options.keyFile },
+      const spec = specWithPlaceholderConnection(ready.dataSpec);
+      const keyData = await invitedKeyContents(
+        ready.sharedSecret,
+        ready.expires,
       );
+      const keyStore = ready.keyStore;
+      const { configPath, keyPath } =
+        keyStore !== undefined
+          ? {
+              configPath: await provisionConfigAndStoredKey(
+                INVITE_PROVISIONING_COMMAND,
+                { write: spec },
+                keyData,
+                keyStore,
+                options.configFile,
+              ),
+              keyPath: keyStore.location,
+            }
+          : provisionOfflineCommandFiles(
+              INVITE_PROVISIONING_COMMAND,
+              { write: spec },
+              keyData,
+              { configPath: options.configFile, keyPath: options.keyFile },
+            );
 
       printInvitation(ready.invitation, undefined);
       log.info(
         `wrote config to ${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(configPath),
-        )} and key file to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(keyPath),
-        )} (${invitationExpiryNotice(ready.expires, {
-          expiresInGiven: expiresInSeconds !== undefined,
-        })}). Keep the key file private.`,
+        )} and ${keyStore !== undefined ? "the key to" : "key file to"} ` +
+          `${redactAndRenderOperatorSuppliedText(
+            operatorSuppliedText(keyPath),
+          )} (${invitationExpiryNotice(ready.expires, {
+            expiresInGiven: expiresInSeconds !== undefined,
+          })}).${keyStore === undefined ? " Keep the key file private." : ""}`,
       );
-      log.info(offlineAbandonNotice(keyPath));
+      log.info(offlineAbandonNotice(keyPath, keyStore !== undefined));
       log.info(
         `fill in the connection block in ${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(configPath),
@@ -2060,7 +2157,18 @@ export function onlineWaitInvalidationNotice(
  *
  * @internal exported for testing
  */
-export function offlineAbandonNotice(keyPath: string): string {
+export function offlineAbandonNotice(
+  keyPath: string,
+  inKeyStore = false,
+): string {
+  if (inKeyStore)
+    return (
+      "To withdraw this invitation before it expires, delete the current " +
+      `version of ${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(keyPath),
+      )} in Vault; without it the invitation can no longer complete a ` +
+      "handshake. Leave the configuration file in place."
+    );
   return (
     "To withdraw this invitation before it expires, delete the key file " +
     `(${redactAndRenderOperatorSuppliedText(

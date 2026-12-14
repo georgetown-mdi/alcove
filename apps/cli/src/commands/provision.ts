@@ -15,6 +15,7 @@ import type { ExchangeSpec } from "@alcove/core";
 import { DEFAULT_CONFIG_PATH, saveConfig } from "../config";
 import { detectFileConflicts, FileExistsError } from "../fileUtils";
 import { DEFAULT_KEY_PATH, saveKeyFile, type KeyFile } from "../keyFile";
+import { KeyStoreWriteConflictError, type KeyStore } from "../keyStore";
 import type { SavedConfigWarningOptions } from "../literalCredentials";
 import { exitCodeForError } from "../util/exit";
 
@@ -300,6 +301,67 @@ export function provisionConfigAndKey(
   const log = options.savedConfigWarning?.log ?? getLogger("config");
   for (const warning of heldWarnings) log.warn(warning);
   return resolved;
+}
+
+/**
+ * {@link provisionConfigAndKey} for a key kept in `store`, the opened, empty
+ * store the configuration's `key_store` names: no key file is written. A
+ * fresh configuration is written first and removed again where the key's
+ * exclusive write fails; a reused one runs `config.reuse` before that write.
+ * A local fault writing the configuration is reported as
+ * {@link refuseLocalWriteFault} reports it for `command`.
+ *
+ * @returns the configuration's path.
+ */
+export async function provisionConfigAndStoredKey(
+  command: OfflineProvisioningCommand,
+  config: ProvisionedConfig,
+  keyData: KeyFile,
+  store: KeyStore,
+  configPath: string,
+): Promise<string> {
+  const heldWarnings: string[] = [];
+  refuseLocalWriteFault(
+    command,
+    {
+      what: "the configuration",
+      ...(!("reuse" in config) && { pathFlags: "--config-file" }),
+    },
+    () => {
+      if ("reuse" in config) {
+        assertReusedConfigPresent(configPath);
+        config.reuse(configPath);
+        return;
+      }
+      if (detectFileConflicts([configPath]).length > 0)
+        throw conflictError([configPath]);
+      createIfAbsent(configPath, () =>
+        saveConfig(configPath, config.write, {
+          exclusive: true,
+          log: { warn: (message) => heldWarnings.push(message) },
+        }),
+      );
+    },
+  );
+  try {
+    await store.save(keyData, { exclusive: true });
+  } catch (err) {
+    if (!("reuse" in config))
+      try {
+        fs.rmSync(configPath, { force: true });
+      } catch {
+        if (typeof err === "object" && err !== null)
+          annotate(err, LEFT_CONFIG_ON_DISK, true);
+      }
+    if (!(err instanceof KeyStoreWriteConflictError)) throw err;
+    const message = messageWithOperatorText`${operatorSuppliedText(
+      store.location,
+    )} already holds a key, stored after this command read it, so nothing was written. Make sure no other command is writing that secret, then run this command again.`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  }
+  const log = getLogger("config");
+  for (const warning of heldWarnings) log.warn(warning);
+  return configPath;
 }
 
 /**

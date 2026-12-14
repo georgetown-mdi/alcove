@@ -807,6 +807,7 @@ export type {
   VaultKeyStoreConfig,
   VaultKubernetesAuth,
 } from "./config/keyStore";
+export { bytesEqual } from "./utils/crypto";
 export {
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
   MlDsa87SigningUnavailableError,
