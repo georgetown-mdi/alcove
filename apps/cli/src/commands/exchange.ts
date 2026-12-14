@@ -190,10 +190,11 @@ export function builder(cmd: Argv): Argv {
       "exchange in the web app and downloaded a config that has no secret: " +
       "this completes local provisioning from the invitation and runs the " +
       "exchange in one command. The code is decoded and validated (checksum, " +
-      "schema, expiry) before anything is written; a malformed or expired code " +
-      "fails with nothing written. Where the key file already holds the key " +
-      "this invitation provided, the run uses it and writes nothing; a key " +
-      "from any other invitation is refused",
+      "schema) before anything is written, and a malformed code fails with " +
+      "nothing written; so does an expired one where no key is stored yet. " +
+      "Where the key store already holds the key this invitation provided, " +
+      "the run uses it rather than writing it again; any other stored key is " +
+      "refused",
   });
 }
 
@@ -233,7 +234,7 @@ export function parseArgs(argv: Arguments): ExchangeArgs {
   const csvDelimiter = csvDelimiterFlag(argv);
   // Kept verbatim: unlike the server-* credential flags below, the invitation is
   // NOT @-resolved here. Its @-file form is read at decode time by
-  // decodeAndValidateInvitation (via keyFileFromInvitation), so the
+  // readInvitation (via keyFileFromInvitation), so the
   // code stays out of process argv even when supplied as `"@code.txt"`.
   const invitation = singleValue(argv, "invitation") as string | undefined;
   // Parse the common options through the shared parser (the same singleValue
