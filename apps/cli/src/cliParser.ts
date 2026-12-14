@@ -124,7 +124,7 @@ export function buildCli(argv: string[]): Argv {
   const cli = yargs(protectBareDashes(joinFingerprintFlagValues(argv)));
   return (
     cli
-      .middleware((parsedArgv) => restoreBareDashes(parsedArgv, cli), true)
+      .middleware(restoreBareDashes, true)
       .scriptName("alcove")
       .version(readCliVersion())
       .usage(QUICK_EXCHANGE_USAGE)
