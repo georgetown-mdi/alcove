@@ -60,6 +60,8 @@ import {
   type KeyFile,
   type KeyFileExpiryStatus,
 } from "../keyFile";
+import { invitedKeyWrittenStep } from "../failureRemedy";
+import type { KeyStore } from "../keyStore";
 import { keyStoreWords } from "../keyStoreWords";
 import { optionalIdentity } from "../partyIdentity";
 import { loadCertificateModeIdentity } from "../certificateModeIdentity";
@@ -677,11 +679,21 @@ export async function handler(argv: Arguments): Promise<void> {
         ),
         log,
       );
-      await runExchangeFromConfiguration(parsed, {
-        log,
-        writePlainLine,
-        eventStream: openedEventStream,
-      });
+      const invited: { keyStore?: KeyStore } = {};
+      try {
+        await runExchangeFromConfiguration(parsed, {
+          log,
+          writePlainLine,
+          eventStream: openedEventStream,
+          onInvitedKeyWritten: (keyStore) => {
+            invited.keyStore = keyStore;
+          },
+        });
+      } catch (err) {
+        if (invited.keyStore !== undefined)
+          log.error(invitedKeyWrittenStep(invited.keyStore));
+        throw err;
+      }
     });
   } finally {
     closeLogging();
@@ -706,6 +718,8 @@ export interface ConfiguredExchangeContext {
    * retain-mode, disclosure and write-without-renaming notices for the
    * connection this run uses, so this run does not repeat them. */
   noticesShownBeforeRun?: boolean;
+  /** Called once the run has written the key it took from `--invitation`. */
+  onInvitedKeyWritten?: (keyStore: KeyStore) => void;
 }
 
 /**
@@ -956,6 +970,7 @@ export async function runExchangeFromConfiguration(
   if (invitedKeyFile !== undefined) {
     assertWakeCallFormable(connection);
     await keyStore.saveInvited(invitedKeyFile);
+    context.onInvitedKeyWritten?.(keyStore);
   }
 
   // A rotation an earlier run made that the relay registrar did not confirm

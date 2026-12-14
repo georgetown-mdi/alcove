@@ -395,12 +395,13 @@ export function keyFileSavedConfigNotWrittenRemedy(
   }
   const happened = `${saved} and the configuration ${config} kept before the run ${stopped}.`;
   return errorStep
-    ? `${happened} If you accept a new invitation, delete ${key} first.`
+    ? `${happened} If you accept a new invitation, 'alcove accept' replaces ${key} in place.`
     : `${happened} Run 'alcove exchange' again. If it stops because your ` +
         `partner's deduplicate differs from the one ${config} records, run ` +
         "the 'alcove apply' command it prints, then 'alcove exchange' again. " +
         "If it fails to authenticate or never meets your partner, ask your " +
-        `partner for a new invitation, and delete ${key} before you accept it.`;
+        "partner for a new invitation and accept it with 'alcove accept', " +
+        `which replaces ${key} in place.`;
 }
 
 /**
@@ -422,6 +423,23 @@ export function keyFileNotSavedRemedy(
   return ending.kind === "failed" && ending.errorStatesItsStep
     ? `${happened} The next run needs a new invitation.`
     : `${happened} ${newInvitationRemedy(kind)}`;
+}
+
+/**
+ * The line a failed `alcove exchange --invitation` run logs once it has
+ * written its key from the invitation: what was written, and the command that
+ * runs the exchange from it.
+ */
+export function invitedKeyWrittenStep(store: KeyStore): string {
+  const { lead } = keyStoreWords(store.kind);
+  const location = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(store.location),
+  );
+  return (
+    `This run wrote the key from the invitation to ${lead}${location}. ` +
+    "To try again, run 'alcove exchange' without --invitation, which uses " +
+    "that key."
+  );
 }
 
 /**

@@ -399,6 +399,49 @@ function inviteArgv(dir: string): Arguments {
   } as unknown as Arguments;
 }
 
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "handler: a key file the filesystem refuses, after the endpoint created a server, names that server and says a re-run creates another",
+  async () => {
+    const dir = scratch();
+    writeConfig(dir, sftpCreate);
+    const readOnlyDir = path.join(dir, "read-only");
+    fs.mkdirSync(readOnlyDir);
+    fs.chmodSync(readOnlyDir, 0o555);
+    const fetch = stubFetch(
+      JSON.stringify({ host: "sftp-7.example.org", path: "/drop" }),
+    );
+    const stderr: string[] = [];
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(((
+      chunk: string | Uint8Array,
+    ) => {
+      stderr.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write);
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const exitSpy = captureProcessExit();
+    try {
+      await expect(
+        inviteHandler({
+          ...inviteArgv(dir),
+          "key-file": path.join(readOnlyDir, ".alcove.key"),
+          "log-level": "error",
+        } as unknown as Arguments),
+      ).rejects.toThrow("exit:64");
+    } finally {
+      stderrSpy.mockRestore();
+      logSpy.mockRestore();
+      exitSpy.mockRestore();
+      fs.chmodSync(readOnlyDir, 0o755);
+    }
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(stderr.join("")).toContain(
+      "then generate the invitation again. The provisioning endpoint already " +
+        "created a server at sftp-7.example.org, and generating the " +
+        "invitation again creates another.",
+    );
+  },
+);
+
 test("handler: the returned address is written into the configuration in place, its provision block kept", async () => {
   const dir = scratch();
   const configPath = writeConfig(dir, sftpCreate);

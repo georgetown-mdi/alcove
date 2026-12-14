@@ -32,12 +32,13 @@ const vaultStore = { kind: "vault", location: VAULT_LOCATION } as KeyStore;
 const fileStore = { kind: "file", location: "/k/.alcove.key" } as KeyStore;
 
 const VAULT_STEP =
-  "Delete the secret, then run 'alcove exchange --invitation INVITATION' " +
-  "with a new invitation from your partner to store its key there.";
+  "Run 'alcove accept INVITATION' with a new invitation from your partner, " +
+  "which replaces the key in the secret.";
 
 function expectsVaultStep(text: string): void {
   expect(text).toContain(VAULT_STEP);
   expect(text).not.toContain("alcove invite");
+  expect(text).not.toMatch(/delete/i);
 }
 
 describe("the new-invitation step", () => {

@@ -172,10 +172,9 @@ test("an online acceptor whose partner ended the run after its configuration ste
   expect(online.exitCode).toBe(76);
   expect(fs.existsSync(configFile)).toBe(true);
   expect(partnerEndedNote(online.stderr)).toContain(
-    `delete ${keyFile}, then run 'alcove accept' on the new invitation your partner sends.`,
+    `run 'alcove accept' on the new invitation your partner sends, which replaces the key at ${keyFile} in place.`,
   );
 
-  fs.rmSync(keyFile);
   const accepted = await runCommand(acceptHandler, {
     args: [await partnerInvitation("partner-again")],
     "consent-to-terms": true,

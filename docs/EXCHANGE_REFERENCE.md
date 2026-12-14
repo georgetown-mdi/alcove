@@ -781,6 +781,7 @@ An invitation over SFTP names no host-key fingerprint, so the accepting party co
 An invite that stops after the call may leave a server the endpoint created and no configuration names; Alcove does not delete it:
 
 - When the endpoint's answer is a usable address that this configuration's `server` block cannot hold -- a returned `path` beside `inbound_path`, for example -- the refusal names the created server's host (never the returned path, which may hold a token).
+- When the invite then cannot write the key file or the configuration -- a path it may not write, say -- the failure names the created server's host and says that generating the invitation again creates another server.
 - When the answer itself is refused -- by its status, or as too large, not JSON, or holding a field out of range or any other field -- or does not arrive in time, Alcove has no address it can show. The endpoint's own logs are the lead for finding the server and removing it.
 
 ### `connection.sftp_relay`

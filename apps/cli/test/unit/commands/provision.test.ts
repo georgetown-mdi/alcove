@@ -77,6 +77,29 @@ test("assertNoProvisionConflicts reports the conflicting path before any write",
   );
 });
 
+test("assertNoProvisionConflicts adds the step for the command that asked", () => {
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+  const refusal = (route?: "quick-exchange-save" | "online-invite"): string => {
+    try {
+      assertNoProvisionConflicts({ configPath, keyPath }, undefined, route);
+    } catch (err) {
+      return (err as Error).message;
+    }
+    return "";
+  };
+  const generic =
+    `refusing to overwrite existing file: ${keyPath}; move or remove it, ` +
+    "or pass --config-file / --key-file to write elsewhere";
+  expect(refusal()).toBe(generic);
+  expect(refusal("quick-exchange-save")).toBe(
+    `${generic}. To run the exchange the existing files set up, run 'alcove exchange'`,
+  );
+  expect(refusal("online-invite")).toBe(
+    `${generic}. To make a new invitation from the existing configuration, ` +
+      "run 'alcove invite' without a URL, after removing its key file",
+  );
+});
+
 test("assertNoProvisionConflicts passes when neither target exists", () => {
   expect(() =>
     assertNoProvisionConflicts({ configPath, keyPath }),

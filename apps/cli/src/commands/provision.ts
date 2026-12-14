@@ -48,10 +48,25 @@ function resolveTargets(targets: ProvisionTargets): {
  */
 export type ConflictTarget = "config" | "key";
 
+/**
+ * Which command's refusal of an existing file {@link assertNoProvisionConflicts}
+ * writes, so it names the command that uses or replaces what is there.
+ */
+export type ConflictRoute = "quick-exchange-save" | "online-invite";
+
+const CONFLICT_ROUTE_STEP: { readonly [R in ConflictRoute]: string } = {
+  "quick-exchange-save":
+    ". To run the exchange the existing files set up, run 'alcove exchange'",
+  "online-invite":
+    ". To make a new invitation from the existing configuration, run " +
+    "'alcove invite' without a URL, after removing its key file",
+};
+
 function throwIfConflicts(
   configPath: string,
   keyPath: string,
   check: ConflictTarget[] = ["config", "key"],
+  route?: ConflictRoute,
 ): void {
   // Config and key paths must differ, or saveKeyFile's write would silently
   // overwrite saveConfig's. Resolve first so `./x` and `x` compare equal.
@@ -67,10 +82,10 @@ function throwIfConflicts(
   if (check.includes("config")) paths.push(configPath);
   if (check.includes("key")) paths.push(keyPath);
   const conflicts = detectFileConflicts(paths);
-  if (conflicts.length > 0) throw conflictError(conflicts);
+  if (conflicts.length > 0) throw conflictError(conflicts, route);
 }
 
-function conflictError(conflicts: string[]): UsageError {
+function conflictError(conflicts: string[], route?: ConflictRoute): UsageError {
   const noun = conflicts.length === 1 ? "file" : "files";
   const named = conflicts
     .slice(1)
@@ -79,7 +94,7 @@ function conflictError(conflicts: string[]): UsageError {
         messageWithOperatorText`${listed}, ${operatorSuppliedText(conflict)}`,
       messageWithOperatorText`${operatorSuppliedText(conflicts[0]!)}`,
     );
-  const message = messageWithOperatorText`refusing to overwrite existing ${noun}: ${named}; move or remove it, or pass --config-file / --key-file to write elsewhere`;
+  const message = messageWithOperatorText`refusing to overwrite existing ${noun}: ${named}; move or remove it, or pass --config-file / --key-file to write elsewhere${route === undefined ? "" : CONFLICT_ROUTE_STEP[route]}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
@@ -109,9 +124,10 @@ function createIfAbsent(target: string, write: () => void): void {
 export function assertNoProvisionConflicts(
   targets: ProvisionTargets = {},
   check: ConflictTarget[] = ["config", "key"],
+  route?: ConflictRoute,
 ): void {
   const { configPath, keyPath } = resolveTargets(targets);
-  throwIfConflicts(configPath, keyPath, check);
+  throwIfConflicts(configPath, keyPath, check, route);
 }
 
 /**
@@ -269,6 +285,8 @@ export interface OfflineProvisioningCommand {
   writingFor: string;
   /** The step to repeat, e.g. `"accept the invitation again"`. */
   rerun: string;
+  /** What the failure adds after that step, e.g. what the repeat redoes. */
+  afterRerun?: string;
 }
 
 /**
@@ -297,7 +315,9 @@ export function refuseLocalWriteFault<T>(
       `could not write ${written.what} for ${command.writingFor}: ` +
         (err instanceof Error ? err.message : String(err)) +
         `. Fix the permissions or the fault on that path${otherFlagsClause}, ` +
-        `then ${command.rerun}.`,
+        `then ${command.rerun}.${
+          command.afterRerun === undefined ? "" : ` ${command.afterRerun}`
+        }`,
     );
   }
 }

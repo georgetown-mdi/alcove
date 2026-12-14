@@ -177,11 +177,11 @@ const MISSING_KEY: {
 const EXPIRED_SECRET_REMEDY: { readonly [K in KeyStoreKind]: string } = {
   file:
     " and cannot be used; no exchange was attempted. Both parties must " +
-    "re-invite to establish a new shared secret: remove the expired key " +
-    "file on both sides, then one party runs 'alcove invite' (the offline " +
-    "form, with no URL) and the other runs 'alcove accept INVITATION " +
-    "[INPUT_FILE]'. Each side's configuration is reused; only the key file " +
-    "is recreated.",
+    "re-invite to establish a new shared secret: one party removes its " +
+    "expired key file and runs 'alcove invite' (the offline form, with no " +
+    "URL), and the other runs 'alcove accept INVITATION [INPUT_FILE]', " +
+    "which replaces its key file in place. Each side's configuration is " +
+    "reused; only the secret is replaced.",
   vault:
     " and cannot be used; no exchange was attempted. Both parties must " +
     `re-invite to establish a new shared secret: ${VAULT_RE_INVITE_CLAUSE}.`,

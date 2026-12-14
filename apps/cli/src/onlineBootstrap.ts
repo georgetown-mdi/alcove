@@ -1161,8 +1161,8 @@ function partnerEndedAfterConfigurationNote(params: {
 }): string {
   const { config, key, accepting } = params;
   const startOver = accepting
-    ? `delete ${key.location}, then run 'alcove accept' on the new ` +
-      `invitation your partner sends`
+    ? `run 'alcove accept' on the new invitation your partner sends, ` +
+      `which replaces the key ${key.place} in place`
     : `delete ${key.location}, then run 'alcove invite' without a URL to ` +
       `make a new invitation from ${config}`;
   return (

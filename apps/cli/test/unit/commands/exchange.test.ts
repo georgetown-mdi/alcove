@@ -1401,18 +1401,20 @@ test("loadConfig hard-stops an expired token before any exchange", () => {
   }
   expect(message).toContain("expired at 2020-01-01T00:00:00.000Z");
   expect(message).toContain("no exchange was attempted");
-  // The recovery named is the one that runs from the state this failure leaves:
-  // the key file goes first (both offline commands refuse to overwrite one), and
-  // the offline invite/accept pair keeps each side's configuration. The online
+  // The inviting party's key file goes first (the offline invite refuses to
+  // overwrite one); the acceptor's is replaced in place by accept. The online
   // forms are not a recovery route -- they abort on a pre-existing configuration
   // file, which is exactly what this recovery reuses.
-  expect(message).toContain("remove the expired key file on both sides");
+  expect(message).toContain("one party removes its expired key file and runs");
   expect(message).toContain("'alcove invite'");
-  expect(message).toContain("'alcove accept INVITATION [INPUT_FILE]'");
+  expect(message).toContain(
+    "the other runs 'alcove accept INVITATION [INPUT_FILE]', which replaces " +
+      "its key file in place",
+  );
   expect(message).not.toContain("alcove invite URL");
   expect(message).not.toContain("alcove accept URL");
   expect(message).toContain("Each side's configuration is reused");
-  expect(message).toContain("only the key file is recreated");
+  expect(message).toContain("only the secret is replaced");
   // The remedy is stated in full above, so the message needs no reference to a
   // repository path the shipped image does not contain.
   expect(message).not.toContain("docs/CLI.md");
@@ -2497,6 +2499,63 @@ test("handler: only an --invitation run tells the run its key file was written b
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   const existing = await runWith({});
   expect(existing?.keyFileWrittenThisRun).toBeUndefined();
+});
+
+test("handler: an --invitation run that fails after writing its key file says what it wrote and to run alcove exchange without --invitation", async () => {
+  fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
+  const input = path.join(dir, "in.csv");
+  fs.writeFileSync(input, "ssn\n123456789\n");
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(runProtocol).mockRejectedValueOnce(new Error("the run failed"));
+  const exitSpy = captureProcessExit();
+  try {
+    await expect(
+      handler({
+        _: [],
+        $0: "alcove",
+        input,
+        "config-file": configFile,
+        "key-file": keyFile,
+        invitation: await encodeInvitation(inviteToken()),
+        "log-level": "silent",
+      } as unknown as Arguments),
+    ).rejects.toThrow(/^exit:/);
+    expect(loadKeyFile(keyFile)?.sharedSecret).toBe(INVITE_SECRET);
+    expect(mockState.errors).toContain(
+      `This run wrote the key from the invitation to the key file at ${keyFile}. ` +
+        "To try again, run 'alcove exchange' without --invitation, which " +
+        "uses that key.",
+    );
+  } finally {
+    exitSpy.mockRestore();
+  }
+});
+
+test("handler: an --invitation run refused before its key file is written names no written key", async () => {
+  fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
+  const input = path.join(dir, "in.csv");
+  fs.writeFileSync(input, "ssn\n123456789\n");
+  vi.mocked(runProtocol).mockReset();
+  const exitSpy = captureProcessExit();
+  try {
+    await expect(
+      handler({
+        _: [],
+        $0: "alcove",
+        input,
+        "config-file": configFile,
+        "key-file": keyFile,
+        invitation: "not-a-valid-invitation",
+        "log-level": "silent",
+      } as unknown as Arguments),
+    ).rejects.toThrow("exit:64");
+    expect(fs.existsSync(keyFile)).toBe(false);
+    expect(
+      mockState.errors.filter((line) => line.includes("wrote the key")),
+    ).toEqual([]);
+  } finally {
+    exitSpy.mockRestore();
+  }
 });
 
 test("handler: --invitation errors (exit 64) when a key file already exists and leaves it untouched", async () => {

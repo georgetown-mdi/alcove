@@ -1020,10 +1020,11 @@ async function validateOnlineInvite(
   // bootstrap never clobbers either partway through an exchange. Reusing a
   // pre-existing config as the linkage-terms source is a documented remaining
   // limitation (see docs/CLI.md "Online invitation").
-  assertNoProvisionConflicts({
-    configPath: options.configFile,
-    keyPath: options.keyFile,
-  });
+  assertNoProvisionConflicts(
+    { configPath: options.configFile, keyPath: options.keyFile },
+    undefined,
+    "online-invite",
+  );
   // Refuse an unusable output folder here, before the invitation is printed,
   // so no token goes out for an inviter that is about to exit.
   if (output !== undefined) preflightOutputFolder(output, log);
@@ -1658,6 +1659,22 @@ const INVITE_PROVISIONING_COMMAND: OfflineProvisioningCommand = {
   rerun: "generate the invitation again",
 };
 
+/**
+ * {@link INVITE_PROVISIONING_COMMAND} for an invitation made after a
+ * create-mode endpoint created a server at `address`: the failure names that
+ * server, since another run calls the endpoint again.
+ */
+function inviteProvisioningCommandAfterCreate(
+  address: ProvisionedServerAddress,
+): OfflineProvisioningCommand {
+  return {
+    ...INVITE_PROVISIONING_COMMAND,
+    afterRerun:
+      `The provisioning endpoint already created a server at ${hostForAuthority(address.host)}, ` +
+      "and generating the invitation again creates another.",
+  };
+}
+
 // --- Handler -----------------------------------------------------------------
 
 export async function handler(argv: Arguments): Promise<void> {
@@ -1810,7 +1827,9 @@ export async function handler(argv: Arguments): Promise<void> {
         // the records below. The operator-authored config content is otherwise
         // left untouched.
         const { keyPath } = provisionOfflineCommandFiles(
-          INVITE_PROVISIONING_COMMAND,
+          ready.provisionedAddress !== undefined
+            ? inviteProvisioningCommandAfterCreate(ready.provisionedAddress)
+            : INVITE_PROVISIONING_COMMAND,
           {
             reuse: (keptConfigPath) => {
               // Before the token print, so a failure never follows disclosure.

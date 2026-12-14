@@ -3397,7 +3397,7 @@ describe("runOnlineBootstrap", () => {
       const startOver =
         expectedPartnerDeduplicate === undefined
           ? `delete ${params.keyPath}, then run 'alcove invite' without a URL to make a new invitation from ${configPath}.`
-          : `delete ${params.keyPath}, then run 'alcove accept' on the new invitation your partner sends.`;
+          : `run 'alcove accept' on the new invitation your partner sends, which replaces the key at ${params.keyPath} in place.`;
       try {
         await expect(runOnlineBootstrap(params)).rejects.toBeInstanceOf(
           shape === "bare" ? PeerAbortError : ConnectionError,

@@ -2345,6 +2345,34 @@ function saveFailureFixture(): {
   };
 }
 
+test("handler --save: an existing configuration is refused up front, naming alcove exchange as the command that uses it", async () => {
+  const f = saveFailureFixture();
+  getLogger("alcove").setLevel("error");
+  fs.writeFileSync(f.configFile, "preexisting: true\n");
+  try {
+    await expect(
+      handler({
+        _: ["sftp://userb@localhost:2222/drop", f.input],
+        $0: "alcove",
+        save: true,
+        "config-file": f.configFile,
+        "key-file": f.keyFile,
+        identity: "Tester",
+        record: false,
+        "log-level": "error",
+      } as unknown as Arguments),
+    ).rejects.toThrow("exit:64");
+    expect(f.stderr()).toContain(
+      "or pass --config-file / --key-file to write elsewhere. To run the " +
+        "exchange the existing files set up, run 'alcove exchange'",
+    );
+    expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
+    expect(fs.readFileSync(f.configFile, "utf8")).toBe("preexisting: true\n");
+  } finally {
+    f.restore();
+  }
+});
+
 test("handler --save: a save that cannot reach disk warns on fd 3 and exits 73, not 69", async () => {
   // The exchange completed and its results are written; only the local
   // config/key write failed. That is the persistence-loss class, and a

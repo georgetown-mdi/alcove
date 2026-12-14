@@ -850,10 +850,11 @@ export async function handler(argv: Arguments): Promise<void> {
       // intent, unknown until after the terms round-trip, and a key-file conflict
       // found post-exchange would find the secret already on the wire.
       if (options.save) {
-        assertNoProvisionConflicts({
-          configPath: options.configFile,
-          keyPath: options.keyFile,
-        });
+        assertNoProvisionConflicts(
+          { configPath: options.configFile, keyPath: options.keyFile },
+          undefined,
+          "quick-exchange-save",
+        );
       } else {
         const existing = detectFileConflicts([
           options.configFile,

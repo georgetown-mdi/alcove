@@ -73,12 +73,12 @@ const VAULT_STEPS: { readonly [C in KeyStoreFailureCause]: string } = {
 
 /**
  * The step to start again on a Vault run, as a clause after a colon: the
- * secret holds the run's key, so a new invitation is stored there by
- * `alcove exchange`, not written to a key file by `alcove invite`.
+ * secret holds the run's key, so `alcove accept` takes a new invitation into
+ * it in place, which needs no delete the run's Vault policy does not grant.
  */
 export const VAULT_RE_INVITE_CLAUSE =
-  "delete the secret, then run 'alcove exchange --invitation INVITATION' " +
-  "with a new invitation from your partner to store its key there";
+  "run 'alcove accept INVITATION' with a new invitation from your partner, " +
+  "which replaces the key in the secret";
 
 /**
  * The step for a shared secret no exchange can use, on a run whose key is in a
