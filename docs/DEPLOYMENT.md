@@ -1058,7 +1058,7 @@ Where a cluster runs Vault or OpenBao, the shared secret can live in one of its 
 
 On the Vault side, with the Kubernetes auth method enabled and configured for your cluster as Vault's own documentation describes:
 
-1. **A policy for the one secret.** Rotation needs `read` and `update`. Add `create` only while a provisioning Job writes the secret's first version, then remove it:
+1. **A policy for the one secret.** Rotation needs `read` and `update`. Add `create` only while a provisioning Job or an `alcove accept` writes the secret's first version, then remove it:
 
    ```hcl
    path "secret/data/alcove/agency-b" {
@@ -1081,7 +1081,7 @@ On the Vault side, with the Kubernetes auth method enabled and configured for yo
 
    A run can outlast `token_ttl`, since it waits for the partner before it writes the rotated secret. When Vault refuses the run's token because it has expired, the run signs in once more, reading the service account token file again, since the kubelet replaces that token before it expires, and repeats the request, so `token_ttl` can stay short. Each request signs in again at most once. A request refused again after the new sign-in fails with the step to check the Vault policy, since Vault refused a token it had just issued.
 
-3. **The first version of the secret**, written one of two ways. Run the [provisioning Job](#provisioning-the-key-file-once) with the `key_store` configuration: `alcove exchange --invitation` writes the invitation's key into the secret, which needs `create`, and refuses a secret that already holds one. An online `alcove accept` that keeps that configuration writes it too, storing the key its exchange rotates from the invitation's. Or move a key file you already have into it, then delete the file and stop running the exchange from where it was ([The key file on the scheduling machine](CLI.md#the-key-file-on-the-scheduling-machine)):
+3. **The first version of the secret**, written one of two ways. Run the [provisioning Job](#provisioning-the-key-file-once) with the `key_store` configuration: `alcove exchange --invitation` writes the invitation's key into the secret, which needs `create`, and refuses a secret that already holds one. An `alcove accept` that keeps that configuration writes it too, with the same `create`: an online one that runs the exchange stores the key its exchange rotates from the invitation's, and any other, such as one offline or under `--no-run`, stores the invitation's own secret (an offline one over a `webrtc` configuration, given an input file, then runs the exchange). Neither writes a key file. Or move a key file you already have into it, then delete the file and stop running the exchange from where it was ([The key file on the scheduling machine](CLI.md#the-key-file-on-the-scheduling-machine)):
 
    ```sh
    vault kv put -mount=secret alcove/agency-b key_file=@.alcove.key

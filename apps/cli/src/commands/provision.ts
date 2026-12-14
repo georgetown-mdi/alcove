@@ -201,6 +201,18 @@ const REUSED_CONFIG_REMOVED_REMEDY =
   "restore the file.";
 
 /**
+ * Refuse, with nothing written, a reused config that was removed since the
+ * caller reconciled it, rather than write a key that would be orphaned.
+ */
+export function assertReusedConfigPresent(configPath: string): void {
+  if (detectFileConflicts([configPath]).length > 0) return;
+  const message = messageWithOperatorText`the configuration file at ${operatorSuppliedText(
+    configPath,
+  )}${REUSED_CONFIG_REMOVED_REMEDY}`;
+  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
  * Provision a config and key pair, refusing to clobber existing files.
  * Re-runs the conflict gate (safe to call even if the caller skipped
  * {@link assertNoProvisionConflicts}) and writes nothing if a gated target
@@ -254,12 +266,7 @@ export function provisionConfigAndKey(
     // written yet, so aborting here leaves no residue. Mirrors the online
     // hook's pre-write re-gate; the same-path guard already ran in
     // throwIfConflicts above.
-    if (detectFileConflicts([resolved.configPath]).length === 0) {
-      const message = messageWithOperatorText`the configuration file at ${operatorSuppliedText(
-        resolved.configPath,
-      )}${REUSED_CONFIG_REMOVED_REMEDY}`;
-      throw keepOperatorSuppliedText(new UsageError(message.text), message);
-    }
+    assertReusedConfigPresent(resolved.configPath);
     config.reuse(resolved.configPath);
   } else {
     createIfAbsent(resolved.configPath, () =>
