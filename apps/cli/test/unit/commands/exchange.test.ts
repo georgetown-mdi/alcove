@@ -19,6 +19,7 @@ import {
   generateSigningIdentity,
   getDefaultLinkageTerms,
   getLogger,
+  markStatesItsOwnNextStep,
   PLACEHOLDER_SSH_USERNAME,
   prepareForExchange,
   sanitizeErrorForDisplay,
@@ -2501,12 +2502,12 @@ test("handler: only an --invitation run tells the run its key file was written b
   expect(existing?.keyFileWrittenThisRun).toBeUndefined();
 });
 
-test("handler: an --invitation run that fails after writing its key file says what it wrote and to run alcove exchange without --invitation", async () => {
+async function invitationRunFailing(failure: Error): Promise<void> {
   fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
   const input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n123456789\n");
   vi.mocked(runProtocol).mockReset();
-  vi.mocked(runProtocol).mockRejectedValueOnce(new Error("the run failed"));
+  vi.mocked(runProtocol).mockRejectedValueOnce(failure);
   const exitSpy = captureProcessExit();
   try {
     await expect(
@@ -2521,15 +2522,44 @@ test("handler: an --invitation run that fails after writing its key file says wh
       } as unknown as Arguments),
     ).rejects.toThrow(/^exit:/);
     expect(loadKeyFile(keyFile)?.sharedSecret).toBe(INVITE_SECRET);
-    expect(mockState.errors).toContain(
-      `This run wrote the key from the invitation to the key file at ${keyFile}. ` +
-        "To try again, run 'alcove exchange' without --invitation, which " +
-        "uses that key.",
-    );
   } finally {
     exitSpy.mockRestore();
   }
+}
+
+const WRITTEN_KEY_LINE = (): string =>
+  `This run wrote the key from the invitation to the key file at ${keyFile}. ` +
+  "To try again, run 'alcove exchange' without --invitation, which " +
+  "uses that key.";
+
+test("handler: an --invitation run that fails in a way a retry can pass says what it wrote and to run alcove exchange without --invitation", async () => {
+  await invitationRunFailing(new Error("the run failed"));
+  expect(mockState.errors).toContain(WRITTEN_KEY_LINE());
 });
+
+test.each([
+  [
+    "a key-exchange authentication failure (exit 77)",
+    () => withExitCode(new Error("authentication failed"), 77),
+  ],
+  [
+    "a failure that states its own next step",
+    () => markStatesItsOwnNextStep(new Error("could not save the key")),
+  ],
+  [
+    "an internal fault, which shows a fixed step that rules out a retry",
+    () => new InternalConsistencyError("two derivations disagreed"),
+  ],
+])(
+  "handler: an --invitation run that fails with %s names no written key",
+  async (_name, plant) => {
+    await invitationRunFailing(plant());
+    expect(mockState.errors).not.toContain(WRITTEN_KEY_LINE());
+    expect(
+      mockState.errors.filter((line) => line.includes("wrote the key")),
+    ).toEqual([]);
+  },
+);
 
 test("handler: an --invitation run refused before its key file is written names no written key", async () => {
   fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));

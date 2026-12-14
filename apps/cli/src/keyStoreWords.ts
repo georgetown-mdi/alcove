@@ -72,22 +72,50 @@ const VAULT_STEPS: { readonly [C in KeyStoreFailureCause]: string } = {
 };
 
 /**
- * The step to start again on a Vault run, as a clause after a colon: the
- * secret holds the run's key, so `alcove accept` takes a new invitation into
- * it in place, which needs no delete the run's Vault policy does not grant.
+ * The step to start again on a Vault run, as a clause after a colon, where the
+ * secret holds a key: `alcove accept` takes a new invitation into it in
+ * place, which needs no delete the run's Vault policy does not grant.
  */
 export const VAULT_RE_INVITE_CLAUSE =
   "run 'alcove accept INVITATION' with a new invitation from your partner, " +
   "which replaces the key in the secret";
 
 /**
+ * The same step where the secret holds no key: an offline `alcove accept`
+ * writes a key file there, so the new invitation goes through
+ * `alcove exchange --invitation`, which writes the key into the secret.
+ */
+export const VAULT_RE_INVITE_EMPTY_CLAUSE =
+  "run 'alcove exchange --invitation INVITATION' with a new invitation from " +
+  "your partner, which writes the key to the secret";
+
+/** The same step where the run cannot tell whether the secret holds a key. */
+export const VAULT_RE_INVITE_EITHER_CLAUSE =
+  "run 'alcove accept INVITATION' with a new invitation from your partner if " +
+  "the secret holds a key, which replaces it, or 'alcove exchange " +
+  "--invitation INVITATION' with that invitation if the secret holds none, " +
+  "which writes the key to it";
+
+/** What a run knows of a Vault secret when it names the step to start again. */
+export type VaultSecretState = "holds-key" | "empty" | "unknown";
+
+const VAULT_RE_INVITE_CLAUSES: { readonly [S in VaultSecretState]: string } = {
+  "holds-key": VAULT_RE_INVITE_CLAUSE,
+  empty: VAULT_RE_INVITE_EMPTY_CLAUSE,
+  unknown: VAULT_RE_INVITE_EITHER_CLAUSE,
+};
+
+/**
  * The step for a shared secret no exchange can use, on a run whose key is in a
  * store of `kind`: {@link NEW_INVITATION_REMEDY} for the key file, and for
- * Vault the step {@link VAULT_RE_INVITE_CLAUSE} gives.
+ * Vault the clause for what the run knows of the `secret`.
  */
-export function newInvitationRemedy(kind: KeyStoreKind = "file"): string {
+export function newInvitationRemedy(
+  kind: KeyStoreKind = "file",
+  secret: VaultSecretState = "unknown",
+): string {
   return kind === "vault"
-    ? `${sentenceStart(VAULT_RE_INVITE_CLAUSE)}.`
+    ? `${sentenceStart(VAULT_RE_INVITE_CLAUSES[secret])}.`
     : NEW_INVITATION_REMEDY;
 }
 

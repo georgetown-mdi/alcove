@@ -2345,10 +2345,11 @@ function saveFailureFixture(): {
   };
 }
 
-test("handler --save: an existing configuration is refused up front, naming alcove exchange as the command that uses it", async () => {
+test("handler --save: an existing configuration and key file are refused up front, naming alcove exchange as the command that uses it", async () => {
   const f = saveFailureFixture();
   getLogger("alcove").setLevel("error");
   fs.writeFileSync(f.configFile, "preexisting: true\n");
+  fs.writeFileSync(f.keyFile, "preexisting key\n");
   try {
     await expect(
       handler({

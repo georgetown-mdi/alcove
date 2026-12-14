@@ -50,7 +50,9 @@ export type ConflictTarget = "config" | "key";
 
 /**
  * Which command's refusal of an existing file {@link assertNoProvisionConflicts}
- * writes, so it names the command that uses or replaces what is there.
+ * writes, so it names the command that uses or replaces what is there. Each
+ * route's step needs the configuration and the key file both, so the refusal
+ * adds it only where both exist.
  */
 export type ConflictRoute = "quick-exchange-save" | "online-invite";
 
@@ -82,7 +84,11 @@ function throwIfConflicts(
   if (check.includes("config")) paths.push(configPath);
   if (check.includes("key")) paths.push(keyPath);
   const conflicts = detectFileConflicts(paths);
-  if (conflicts.length > 0) throw conflictError(conflicts, route);
+  if (conflicts.length > 0) {
+    const bothExist =
+      conflicts.includes(configPath) && conflicts.includes(keyPath);
+    throw conflictError(conflicts, bothExist ? route : undefined);
+  }
 }
 
 function conflictError(conflicts: string[], route?: ConflictRoute): UsageError {

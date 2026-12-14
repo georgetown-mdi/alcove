@@ -132,7 +132,11 @@ import {
   transportTeardownCeilingMs,
   type TeardownOutcome,
 } from "./transportTeardown";
-import { exitCodeForError, fixedNextStep, withExitCode } from "./util/exit";
+import {
+  exitCodeForError,
+  failureRulesOutRetry,
+  withExitCode,
+} from "./util/exit";
 import { noteSignalOwnsExit } from "./util/exitGate";
 import { runBeforeEachLogLine } from "./util/logging";
 import { logRuntimeEnv } from "./util/runtimeEnv";
@@ -2749,10 +2753,7 @@ export async function runProtocol(
     const hintAlreadyEmitted = statesItsOwnNextStep(reported);
     const authenticationFailed =
       exitCodeForError(reported) === AUTHENTICATION_FAILED_EXIT_CODE;
-    const retryRuledOut =
-      hintAlreadyEmitted ||
-      authenticationFailed ||
-      fixedNextStep(reported) !== undefined;
+    const retryRuledOut = failureRulesOutRetry(reported);
     run.rotation?.release();
     const standing = rotationStanding(run);
     // A responder that wrote its marker and then reached the terms exchange,

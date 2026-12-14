@@ -428,9 +428,13 @@ test("validateInvite: online still aborts on a pre-existing config file", async 
   ).rejects.toThrow(options.configFile);
 });
 
-test("validateInvite: the online refusal of an existing file names the offline invite that makes a new invitation from the configuration", async () => {
+test("validateInvite: the online refusal of an existing configuration and key file names the offline invite that makes a new invitation from the configuration", async () => {
   const { input, options } = onlineFixture();
   fs.writeFileSync(options.configFile, "channel: filedrop\npath: /mnt/share\n");
+  fs.writeFileSync(
+    options.keyFile,
+    JSON.stringify({ sharedSecret: KEY_TOKEN }),
+  );
   await expect(
     validateInvite({
       resolved: { mode: "online", url: new URL("sftp://host/drop"), input },

@@ -72,7 +72,7 @@ import {
   termsChangeHandler,
 } from "../termsChange";
 import { resolveAtSignRefs } from "../util/atSignRefs";
-import { runOrExit } from "../util/exit";
+import { failureRulesOutRetry, runOrExit } from "../util/exit";
 import { declarePositionals } from "../util/positionals";
 import { csvDelimiterFlag, parseOrExit, singleValue } from "../util/flags";
 import { configureLogging } from "../util/logging";
@@ -690,7 +690,7 @@ export async function handler(argv: Arguments): Promise<void> {
           },
         });
       } catch (err) {
-        if (invited.keyStore !== undefined)
+        if (invited.keyStore !== undefined && !failureRulesOutRetry(err))
           log.error(invitedKeyWrittenStep(invited.keyStore));
         throw err;
       }

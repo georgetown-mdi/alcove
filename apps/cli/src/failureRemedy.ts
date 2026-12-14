@@ -391,7 +391,7 @@ export function keyFileSavedConfigNotWrittenRemedy(
     const deleteKey = `Delete ${key} before you start again.`;
     return errorStep
       ? `${happened} ${deleteKey}`
-      : `${happened} ${deleteKey} ${newInvitationRemedy(kind)}`;
+      : `${happened} ${deleteKey} ${newInvitationRemedy(kind, "empty")}`;
   }
   const happened = `${saved} and the configuration ${config} kept before the run ${stopped}.`;
   return errorStep
@@ -422,7 +422,7 @@ export function keyFileNotSavedRemedy(
   const happened = `The run ${stopped} before this side ${saved}, and your partner may already have saved the next shared secret.`;
   return ending.kind === "failed" && ending.errorStatesItsStep
     ? `${happened} The next run needs a new invitation.`
-    : `${happened} ${newInvitationRemedy(kind)}`;
+    : `${happened} ${newInvitationRemedy(kind, "empty")}`;
 }
 
 /**
@@ -470,9 +470,12 @@ export interface RunKeyFileState {
   readonly keyFileSavedConfigNotWritten?: KeyFileSavedConfigNotWritten;
 }
 
-const authenticationFailedStep = (kind: KeyStoreKind): string =>
+const authenticationFailedStep = (
+  kind: KeyStoreKind,
+  onlineSetup: boolean,
+): string =>
   `Authentication failed, and a retry with this ${keyStoreWords(kind).noun} ` +
-  `fails the same way. ${newInvitationRemedy(kind)} If the SFTP server's host key is not the ` +
+  `fails the same way. ${newInvitationRemedy(kind, onlineSetup ? "empty" : "holds-key")} If the SFTP server's host key is not the ` +
   "pinned one, confirm the server's key with its administrator and pin " +
   "that key instead.";
 
@@ -506,7 +509,7 @@ export function keyFileStateStep(
   switch (state.standing) {
     case "unchanged":
       return ending.kind === "failed" && ending.authenticationFailed === true
-        ? authenticationFailedStep(state.keyStoreKind)
+        ? authenticationFailedStep(state.keyStoreKind, state.onlineSetup)
         : undefined;
     case "partner-may-lead":
       if (state.onlineSetup)
@@ -575,8 +578,13 @@ interface WriteFailureWords {
   readonly lead: string;
   /** The step for the write's cause, starting a sentence. */
   readonly fix: string;
-  /** The step to start again with a new invitation ({@link newInvitationRemedy}). */
+  /**
+   * The step to start again with a new invitation ({@link newInvitationRemedy})
+   * where the write failed on a store this run may not have written a key to.
+   */
   readonly newInvitation: string;
+  /** The same step where this side had already saved a key to the store. */
+  readonly newInvitationAfterSave: string;
 }
 
 // The text ahead of the store's location, and the text after it and after
@@ -623,20 +631,20 @@ const KEY_FILE_WRITE_FAILURES: {
       "before it failed in ",
     step: `. The exchange stopped. ${fix}, then run the same command again.`,
   }),
-  "partner-store": ({ newInvitation }) => ({
+  "partner-store": ({ newInvitationAfterSave }) => ({
     preamble: PARTNER_STORE_PREAMBLE,
     step:
       ", and kept the secret this run used, so the next run can use that " +
       "one. Run the exchange again once your partner has fixed what stopped " +
       "their save. If authentication then fails, or the run never meets " +
       "your partner, you and your partner hold different secrets. " +
-      `${newInvitation} See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how.`,
+      `${newInvitationAfterSave} See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how.`,
   }),
-  "partner-store-no-heal": ({ newInvitation }) => ({
+  "partner-store-no-heal": ({ newInvitationAfterSave }) => ({
     preamble: PARTNER_STORE_PREAMBLE,
     step:
       ", so you and your partner now hold different secrets, and running " +
-      `the exchange again cannot reconnect you. ${newInvitation} ` +
+      `the exchange again cannot reconnect you. ${newInvitationAfterSave} ` +
       `See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how.`,
   }),
 };
@@ -659,6 +667,7 @@ export function keyFileWriteFailure(
     lead,
     fix,
     newInvitation: newInvitationRemedy(store.kind),
+    newInvitationAfterSave: newInvitationRemedy(store.kind, "holds-key"),
   });
   const reason =
     failure === undefined

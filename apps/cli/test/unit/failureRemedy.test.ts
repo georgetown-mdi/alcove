@@ -18,7 +18,7 @@ import {
 import { createMessagePipe } from "@alcove/core/testing";
 
 import { buildErrorEvent } from "../../src/eventStream";
-import { VAULT_RE_INVITE_CLAUSE } from "../../src/keyStoreWords";
+import { VAULT_RE_INVITE_EMPTY_CLAUSE } from "../../src/keyStoreWords";
 import {
   CLI_FAILURE_REMEDIES,
   configAppearedLateStepShown,
@@ -692,10 +692,28 @@ test("the step for a rotated key saved in Vault names the secret, not a key file
   expect(step).not.toContain("key file");
 });
 
+test("the step for a Vault secret the run is told to delete names exchange --invitation, which writes the key to the emptied secret", () => {
+  const step = keyFileSavedConfigNotWrittenRemedy(
+    {
+      keyPath: VAULT_SECRET,
+      keyStoreKind: "vault",
+      configPath: "/k/alcove.yaml",
+      kept: false,
+      configWriteFailed: false,
+    },
+    { kind: "failed", errorStatesItsStep: false },
+  );
+  expect(step).toContain(
+    `Delete ${VAULT_SECRET} before you start again. Run 'alcove exchange ` +
+      "--invitation INVITATION' with a new invitation from your partner, " +
+      "which writes the key to the secret.",
+  );
+});
+
 test("the step for an online setup that stopped before saving in Vault re-invites through the secret", () => {
   const step = keyFileNotSavedRemedy({ kind: "interrupted" }, "vault");
   expect(step).toContain("before this side saved its key in the Vault secret");
-  expect(step).toContain(VAULT_RE_INVITE_CLAUSE.slice(1));
+  expect(step).toContain(VAULT_RE_INVITE_EMPTY_CLAUSE.slice(1));
   expect(step).not.toContain("key file");
   expect(keyFileNotSavedRemedy({ kind: "interrupted" })).toContain(
     "before this side saved its key file",
