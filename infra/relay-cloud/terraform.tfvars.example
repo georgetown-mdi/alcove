@@ -1,0 +1,32 @@
+# Copy to terraform.tfvars, which is gitignored, and replace every <...> value.
+# A workflow writes the whole file from one environment secret instead.
+
+account_id         = "<the member account's 12-digit id>"
+cloudflare_zone_id = "<Cloudflare zone id>"
+
+relay_names = {
+  turn      = "<turn name>"
+  signal    = "<signal name>"
+  relay     = "<relay name>"
+  registrar = "<registrar name>"
+}
+
+relay_record_ids = {
+  turn      = "<record id of the turn name's A record>"
+  signal    = "<record id of the signal name's A record>"
+  relay     = "<record id of the relay name's A record>"
+  registrar = "<record id of the registrar name's A record>"
+}
+
+# Until the cut-over, the address the four records already hold.
+relay_record_address = "<IPv4 address>"
+
+alarm_email = "<address the alarms email>"
+
+# Empty opens no rule.
+ssh_source_cidrs            = []
+registrar_port              = 8444
+registrar_port_source_cidrs = []
+
+network_out_alarm_bytes = "<the largest hourly NetworkOut sum in the last full month, in bytes>"
+relay_total_quota       = 40

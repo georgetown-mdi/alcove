@@ -1,0 +1,12 @@
+# Copy to backend.hcl, which is gitignored, and pass it at init:
+#   tofu init -backend-config=backend.hcl
+# The bucket is the one infra/account declares. The relay apply role reads and
+# writes only keys under alcove/relay/, so the workspace prefix stays there too
+# (infra/account/README.md, State layout).
+
+bucket               = "<state bucket name>"
+key                  = "alcove/relay/terraform.tfstate"
+workspace_key_prefix = "alcove/relay/workspaces"
+region               = "us-west-2"
+encrypt              = true
+use_lockfile         = true
