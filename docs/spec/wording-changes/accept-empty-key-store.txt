@@ -1,3 +1,5 @@
 - - -> An `alcove accept` over a kept configuration whose secret holds no key, other than an online one that runs the exchange, writes the configuration's records first and the secret last, as a check-and-set naming the version its opening read found (`saveAcceptedKeyInStore`, `apps/cli/src/commands/accept.ts`).
 - - -> A secret written in between refuses that write, exit 64.
-- - -> A failed secret write leaves the records written and the secret empty, so accepting the same invitation again writes both.
+- - -> A failed secret write leaves the records written.
+- - -> After any failure but that refusal the secret stays empty, and accepting the same invitation again writes both.
+- - -> After the refusal the secret holds the other key beside this invitation's records, and accepting again is an acceptance over a store that holds a key, which takes a matching invitation in place and replaces the stored secret.
