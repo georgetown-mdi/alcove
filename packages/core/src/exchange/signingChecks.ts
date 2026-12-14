@@ -554,8 +554,8 @@ export function partnerCertificateMoveUnrecordedMessage({
   return (
     "your partner's signing certificate changed, and their pinned " +
     "certificate signed a statement naming the new one, so this run " +
-    "continues with it. The pin on file is unchanged, so the next run checks " +
-    `the statement again. Pinned fingerprint: ${predecessor}. New ` +
+    "continues with it. The pin on file is unchanged. " +
+    `Pinned fingerprint: ${predecessor}. New ` +
     `fingerprint: ${successor}. To record the change, run 'alcove config ` +
     `set --partner-fingerprint=${successor}', giving it the same ` +
     "--config-file if this run was given one."
