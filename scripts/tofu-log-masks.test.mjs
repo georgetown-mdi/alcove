@@ -1,3 +1,9 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -116,5 +122,27 @@ describe("finding identifiers in OpenTofu output", () => {
         "again i-0123456789abcdef0 203.0.113.9",
       ]),
     ).toEqual(["::add-mask::i-0123456789abcdef0", "::add-mask::203.0.113.9"]);
+  });
+});
+
+describe("the command line", () => {
+  it("prints the masks when run through a symlink to the script", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tofu-log-masks-"));
+    try {
+      const link = join(dir, "masks.mjs");
+      symlinkSync(
+        fileURLToPath(new URL("./tofu-log-masks.mjs", import.meta.url)),
+        link,
+      );
+      const output = join(dir, "plan.log");
+      writeFileSync(output, "id=i-0123456789abcdef0\n");
+      const run = spawnSync(process.execPath, [link, output], {
+        encoding: "utf8",
+      });
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain("::add-mask::i-0123456789abcdef0");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

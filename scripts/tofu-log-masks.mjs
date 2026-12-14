@@ -16,7 +16,7 @@
 // what a reviewer of a plan needs; anything sensitive in another shape is not
 // masked.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -100,7 +100,7 @@ export function maskCommands(texts) {
   return [...identifiers].map((identifier) => `::add-mask::${identifier}`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const files = process.argv.slice(2);
   if (files.length === 0) {
     console.error("Usage: node scripts/tofu-log-masks.mjs <output file>...");
