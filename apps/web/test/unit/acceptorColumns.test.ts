@@ -614,7 +614,7 @@ describe("acceptor launch gates", () => {
       acceptorLaunchBlockedReason(verdict, editorState, deadDobTerms),
     ).toBe(
       "Ask your partner for a corrected invitation before you can start: " +
-        "a linkage key's rule drops every record",
+        "a linkage key's rule drops every record.",
     );
   });
 
@@ -632,7 +632,7 @@ describe("acceptor launch gates", () => {
     expect(verdict.deadKeyCount).toBe(2);
     expect(acceptorLaunchBlockedReason(verdict, editorState, twoDeadKeys)).toBe(
       "Ask your partner for a corrected invitation before you can start: " +
-        "2 linkage keys have a rule that drops every record",
+        "2 linkage keys have a rule that drops every record.",
     );
   });
 

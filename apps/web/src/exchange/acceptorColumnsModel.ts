@@ -479,8 +479,8 @@ export function acceptorLaunchBlockedReason(
     return (
       "Ask your partner for a corrected invitation before you can start: " +
       (verdict.deadKeyCount > 1
-        ? `${verdict.deadKeyCount} linkage keys have a rule that drops every record`
-        : "a linkage key's rule drops every record")
+        ? `${verdict.deadKeyCount} linkage keys have a rule that drops every record.`
+        : "a linkage key's rule drops every record.")
     );
   }
   // A count-only exchange holds no data column in either direction whichever
