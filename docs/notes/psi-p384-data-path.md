@@ -4,8 +4,8 @@ title: "The P-384 PSI Data Path"
 
 # The P-384 PSI data path: measured profile, plan and decisions
 
-_Status: decided on 2026-12-11, not built.
-The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); the stages ([Build stages](#build-stages)) are not built.
+_Status: decided on 2026-12-11; stages F1, A1 and F2 built.
+The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); of the stages ([Build stages](#build-stages)), F1, A1 and F2 are built and the rest are not.
 The measurements, the plan and this record are agent-written.
 Nothing here is normative: the masking Alcove runs is specified in [PROTOCOL.md](../spec/PROTOCOL.md#the-masking-map), and each stage that changes it changes the spec.
 It follows the curve measurement in [psi-masking-curve-spike.md](psi-masking-curve-spike.md).
@@ -375,7 +375,7 @@ That move lands before F7, the stage that publishes the tarball; until then an `
 
 | Not known | What decides it |
 | --- | --- |
-| Whether BoringSSL's P-384 multiply and hash run in constant time. Not measured; the generic path uses fixed-width Montgomery field elements with constant-time table selection, read from the code only | F2's security review reads the library's statement for that code path, or states the limit |
+| Whether BoringSSL's P-384 multiply and hash run in constant time. Not measured. The library's statements for the calls F2's core makes are [below](#what-boringssl-states-about-constant-time); it states nothing for either call as a whole | No stage. A timing measurement, or a statement from the library, would decide it |
 | Whether the batched conversion runs in constant time on masked points. Not read or measured | F3's security review reads the code path, or states the limit |
 | The batched gain inside the engine. Measured on the primitive bench only, one thread, x86_64 and WebAssembly | F3 measures the engine's batched floor; A5 measures it threaded and on arm64 |
 | Whether F3's patch applies to later BoringSSL releases, which may change or remove the internal conversion | F3's upgrade step: the patch applies unchanged and the batched-against-unbatched test passes, or the upgrade stops |
@@ -388,6 +388,34 @@ That move lands before F7, the stage that publishes the tarball; until then an `
 | What 0.9.0-beta.1 shows against a version-2 partner. Read from its code, not run: the update message on every surface, the older side named by the web application only | A4 runs the released image against the new build, in both hello orders and on a run with no key exchange |
 | What a build older than the version hello reports to a version-2 partner | None needed: no such build is supported ([PROTOCOL.md](../spec/PROTOCOL.md#protocol-version-reconcile-at-the-terms-exchange)) |
 | Stage sizes, estimated from the files each stage replaces, not from a prototype | Each stage's own report |
+
+#### What BoringSSL states about constant time
+
+Read from BoringSSL 0.20250514.0, the version `engine/MODULE.bazel` pins, for the calls the packed core makes (`engine/private_set_intersection/cpp/packed/`).
+Line numbers are those of that version.
+Nothing here was measured, and Alcove claims no constant-time property beyond these statements.
+
+- **The public header states nothing.**
+  `include/openssl/ec.h` documents `EC_POINT_mul` and `EC_hash_to_curve_p384_xmd_sha384_sswu` with no statement about timing.
+- **The multiply, `EC_POINT_mul`.**
+  - `crypto/fipsmodule/ec/ec.cc.inc:692`: the function "conservatively assume[s] the caller needs a constant-time operation".
+  - `crypto/fipsmodule/ec/internal.h:264`: `ec_point_mul_scalar`, which it calls, treats both the point and the scalar as secret.
+  - P-384 runs on the generic Montgomery method (`ec.cc.inc:137`).
+    Its multiply, `ec_GFp_mont_mul`, uses unsigned windows so that the doubling case of point addition is unreachable (`crypto/fipsmodule/ec/simple_mul.cc.inc:26`), and selects each table entry "in constant-time" (`simple_mul.cc.inc:58`).
+  - Converting the key to the library's scalar leaks only whether it is below the group order (`crypto/fipsmodule/ec/scalar.cc.inc:26`), which every loaded key is.
+    The path for a scalar at or above the order does "not guarantee constant-time processing" (`ec.cc.inc:657`), and the core never reaches it.
+- **The hash, `EC_hash_to_curve_p384_xmd_sha384_sswu`.**
+  - `crypto/ec/hash_to_curve.cc:263`: the map is "the straight-line implementation in appendix F.2" of RFC 9380.
+    Its conditional moves are `ec_felem_select`, which works "in constant time" (`crypto/fipsmodule/ec/internal.h:190`).
+  - The square root's exponentiation "runs in time independent of |a|" (`crypto/fipsmodule/bn/internal.h:682`), and the reduction of the hashed bytes into the field "treats |words| as secret" (`crypto/fipsmodule/ec/internal.h:503`).
+  - Nothing is stated for `expand_message_xmd`, the SHA-384 step over the value.
+  - The two mapped points are summed by the general point addition (`hash_to_curve.cc:356`), which branches when its inputs are equal.
+    The library says that branch is never taken in `ec_GFp_mont_mul` (`crypto/fipsmodule/ec/ec_montgomery.cc.inc:235`), and says nothing of it for the hash's sum.
+- **The encode, `EC_POINT_point2oct`.**
+  The conversion to affine coordinates "leaks whether |p| was the point at infinity, but otherwise treats |p| as secret" (`crypto/fipsmodule/ec/internal.h:433`), and its field inversion "runs in time independent of |a|" (`crypto/fipsmodule/bn/internal.h:697`).
+- **The decode, `EC_POINT_oct2point`**, of the points a partner sends for re-masking, takes a square root through `BN_mod_sqrt`, with no statement about timing.
+  Its input is the partner's point, not a secret of the party decoding it.
+- **The key checks**, `BN_is_zero` and `BN_ucmp` on a loaded key, have no statement about timing in `include/openssl/bn.h`.
 
 ## Decisions
 

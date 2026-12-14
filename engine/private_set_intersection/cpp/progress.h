@@ -94,6 +94,15 @@ inline void ResetProgress(int32_t* slot) {
   }
 }
 
+// Adds a finished batch's element count to a progress slot shared by the
+// threads of one operation. No-op when `slot` is null.
+inline void AddProgress(int32_t* slot, int32_t count) {
+  if (slot != nullptr) {
+    reinterpret_cast<std::atomic<int32_t>*>(slot)->fetch_add(
+        count, std::memory_order_relaxed);
+  }
+}
+
 }  // namespace private_set_intersection
 
 #endif  // PRIVATE_SET_INTERSECTION_CPP_PROGRESS_H_

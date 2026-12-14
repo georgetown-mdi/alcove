@@ -303,6 +303,7 @@ describe("the script tests against the shared paths", () => {
     "scripts/broker-core-reach.test.mjs",
     "scripts/check-protocol-version-bump.test.mjs",
     "scripts/check-vectors-generators.test.mjs",
+    "scripts/engine-masking-vectors.test.mjs",
     "scripts/pack-broker-core.test.mjs",
     "scripts/relay-websocket.test.mjs",
   ];
