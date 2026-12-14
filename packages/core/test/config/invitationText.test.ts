@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  MAX_ACCEPT_LINK_QUERY_LENGTH,
   MAX_RAW_INVITATION_LENGTH,
   readInvitationText,
 } from "../../src/config/invitation";
@@ -178,15 +177,31 @@ describe("readInvitationText: an accept link with a query", () => {
     );
   });
 
-  test("a query of the longest length is read and one character longer is not", () => {
-    const longest = `?${"q".repeat(MAX_ACCEPT_LINK_QUERY_LENGTH - 1)}`;
-    expect(longest).toHaveLength(MAX_ACCEPT_LINK_QUERY_LENGTH);
-    expect(readInvitationText(`${ORIGIN}/accept${longest}#${CODE}`)).toEqual(
+  test("a query far longer than a mail program's is read as the same link with no query", () => {
+    const query = `?${"q".repeat(100_000)}`;
+    expect(readInvitationText(`${ORIGIN}/accept${query}#${CODE}`)).toEqual(
+      readInvitationText(LINK),
+    );
+    expect(readInvitationText(`${ORIGIN}/accept${query}#${CODE}`)).toEqual(
       read(CODE, ORIGIN),
     );
-    expect(readInvitationText(`${ORIGIN}/accept${longest}q#${CODE}`)).toEqual(
-      refused("noLink"),
-    );
+  });
+
+  test("a query holding a scheme, an /accept or a second origin is read as the same link with no query", () => {
+    const filler = "q".repeat(3000);
+    for (const query of [
+      "?next=http://other.example.org/page",
+      "?next=https://other.example.org/page",
+      "?next=https://other.example.org/accept",
+      "?next=/accept&also=/accept",
+      `?${filler}&next=http://other.example.org/accept&${filler}`,
+    ]) {
+      const link = `${ORIGIN}/accept${query}#${CODE}`;
+      expect(readInvitationText(link), link).toEqual(read(CODE, ORIGIN));
+      expect(readInvitationText(`${link}\n\n${LINK}`), link).toEqual(
+        read(CODE, ORIGIN),
+      );
+    }
   });
 
   test("ordinary prose that mentions /accept is not read as a link", () => {
@@ -220,8 +235,12 @@ describe("readInvitationText: bounds", () => {
   });
 
   test("a link with a query is read at the length limit", () => {
-    const query = `?${"q".repeat(MAX_ACCEPT_LINK_QUERY_LENGTH - 1)}`;
-    const link = `${ORIGIN}/accept${query}#${CODE}`;
+    const head = `${ORIGIN}/accept?`;
+    const tail = `#${CODE}`;
+    const link = `${head}${"q".repeat(MAX_RAW_INVITATION_LENGTH - head.length - tail.length)}${tail}`;
+    expect(link).toHaveLength(MAX_RAW_INVITATION_LENGTH);
+    expect(readInvitationText(link)).toEqual(read(CODE, ORIGIN));
+    expect(readInvitationText(`${link} `)).toEqual(refused("tooLong"));
     expect(
       readInvitationText(link.padEnd(MAX_RAW_INVITATION_LENGTH, " ")),
     ).toEqual(read(CODE, ORIGIN));
@@ -233,36 +252,47 @@ describe("readInvitationText: bounds", () => {
     ).toEqual(read(CODE, ORIGIN));
   });
 
-  test.each([
+  const linearTexts: Array<[string, string, object]> = [
     [
       "queries that never reach a #",
       "/accept?".repeat(MAX_RAW_INVITATION_LENGTH / 8),
+      { kind: "refused" },
     ],
     [
-      "queries cut off just past the longest",
-      `/accept?${"q".repeat(MAX_ACCEPT_LINK_QUERY_LENGTH)}`.repeat(
-        Math.floor(
-          MAX_RAW_INVITATION_LENGTH / (MAX_ACCEPT_LINK_QUERY_LENGTH + 8),
-        ),
-      ),
+      "one query that runs to the end of the text",
+      `/accept?${"q".repeat(MAX_RAW_INVITATION_LENGTH - 8)}`,
+      { kind: "refused" },
+    ],
+    [
+      "markers packed inside one long query ending in a #",
+      `${"/accept?".repeat((MAX_RAW_INVITATION_LENGTH - CODE.length - 1) / 8 - 1)}#${CODE}`,
+      read(CODE, ""),
     ],
     [
       "markers broken by whitespace",
       "/ a c c e p t ".repeat(MAX_RAW_INVITATION_LENGTH / 14),
+      { kind: "refused" },
     ],
     [
       "a marker followed by whitespace only",
       `/accept${" ".repeat(MAX_RAW_INVITATION_LENGTH - 7)}`,
+      { kind: "refused" },
     ],
     [
       "queries with a # after each",
       "/accept?q#".repeat(MAX_RAW_INVITATION_LENGTH / 10),
+      { kind: "refused" },
     ],
-  ])("text of %s is read in time linear in its length", (_name, text) => {
-    expect(text.length).toBeLessThanOrEqual(MAX_RAW_INVITATION_LENGTH);
-    const started = performance.now();
-    const reading = readInvitationText(text);
-    expect(reading.kind).toBe("refused");
-    expect(performance.now() - started).toBeLessThan(1000);
-  });
+  ];
+
+  test.each(linearTexts)(
+    "text of %s is read in time linear in its length",
+    (_name, text, expected) => {
+      expect(text.length).toBeLessThanOrEqual(MAX_RAW_INVITATION_LENGTH);
+      const started = performance.now();
+      const reading = readInvitationText(text);
+      expect(performance.now() - started).toBeLessThan(1000);
+      expect(reading).toMatchObject(expected);
+    },
+  );
 });

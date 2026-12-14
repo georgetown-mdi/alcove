@@ -758,27 +758,53 @@ export type InvitationTextReading =
   | { kind: "invitation"; invitation: string; linkOrigin?: string }
   | { kind: "refused"; refusal: InvitationTextRefusal };
 
-/**
- * The longest query, in characters, a link may have between its `/accept` and
- * its `#`. The query is read and ignored, so a mail client's tracking
- * parameters do not hide a link; the bound keeps the work of reading a text
- * in proportion to its length.
- */
-export const MAX_ACCEPT_LINK_QUERY_LENGTH = 2048;
-
-// `/accept`, an optional query and `#`, with the whitespace a hard wrap can
-// leave between the marker's characters. The query holds no whitespace, so a
-// wrapped query is a link changed in transit.
-const ACCEPT_LINK_MARKER = new RegExp(
-  [...INVITATION_ACCEPT_ROUTE_PATH].join("\\s*") +
-    `(?:\\s*\\?[^\\s#]{0,${MAX_ACCEPT_LINK_QUERY_LENGTH - 1}})?\\s*#`,
+// `/accept`, with the whitespace a hard wrap can leave between its characters.
+// What follows it is an optional query and the `#`, found by `markerEnd`.
+const ACCEPT_ROUTE = new RegExp(
+  [...INVITATION_ACCEPT_ROUTE_PATH].join("\\s*"),
   "g",
 );
+const QUERY_START = /\s*\?/y;
+const HASH_AFTER_WHITESPACE = /\s*#/y;
+const QUERY_STOP = /[\s#]/g;
 const BARE_INVITATION = /^[A-Za-z0-9_-]+$/;
 const INVITATION_RUN_OR_WHITESPACE = /([A-Za-z0-9_-]+)|(\s+)/y;
 const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/g;
 const LINK_SCHEME = /https?:\/\//gi;
 const NOT_WHITESPACE = /\S/;
+
+// Where the run of query characters (any but whitespace and `#`) that
+// `from` falls in ends, and what follows it. Markers are tried in text order,
+// so the runs scanned are disjoint and a run shared by many markers is
+// scanned once: the work stays in proportion to the text's length.
+type QueryRun = { from: number; stop: number; markerEnd: number };
+
+function queryRunMarkerEnd(text: string, from: number, run: QueryRun): number {
+  if (from < run.from || from > run.stop) {
+    QUERY_STOP.lastIndex = from;
+    run.from = from;
+    run.stop = QUERY_STOP.exec(text)?.index ?? text.length;
+    HASH_AFTER_WHITESPACE.lastIndex = run.stop;
+    run.markerEnd = HASH_AFTER_WHITESPACE.test(text)
+      ? HASH_AFTER_WHITESPACE.lastIndex
+      : -1;
+  }
+  return run.markerEnd;
+}
+
+// The index just past the `#` of the marker whose `/accept` ends at
+// `routeEnd`, or -1 where no `#` follows it. A query between them is a `?`
+// and any run of characters but whitespace and `#`. The query holds no
+// whitespace, so a wrapped query is a link changed in transit.
+function markerEnd(text: string, routeEnd: number, run: QueryRun): number {
+  QUERY_START.lastIndex = routeEnd;
+  if (QUERY_START.test(text))
+    return queryRunMarkerEnd(text, QUERY_START.lastIndex, run);
+  HASH_AFTER_WHITESPACE.lastIndex = routeEnd;
+  return HASH_AFTER_WHITESPACE.test(text)
+    ? HASH_AFTER_WHITESPACE.lastIndex
+    : -1;
+}
 
 // The invitation after an accept link's marker at `start`: its characters up
 // to the first blank line or character an invitation cannot hold, with the
@@ -815,34 +841,33 @@ function linkOriginBefore(text: string, marker: number, floor: number): string {
 
 /**
  * Read the invitation in `text`, a paste or a file's contents. An accept link
- * is found by its `/accept#` anywhere in the text, with a query of up to
- * {@link MAX_ACCEPT_LINK_QUERY_LENGTH} characters allowed between the `/accept`
- * and the `#` and ignored, and its invitation is the
- * invitation characters after that, up to the first blank line or the first
- * character an invitation cannot hold; the whitespace a hard wrap leaves in
- * the marker or the invitation is ignored. The same link appearing more than
- * once is read once. A text with no link is read as a bare invitation only
- * when nothing but the invitation and whitespace is in it. Nothing is
- * decoded. Never throws.
+ * is found by its `/accept#` anywhere in the text, with a query of any length
+ * allowed between the `/accept` and the `#` and ignored, and its invitation is
+ * the invitation characters after that, up to the first blank line or the
+ * first character an invitation cannot hold; the whitespace a hard wrap
+ * leaves in the marker or the invitation is ignored. The same link appearing
+ * more than once is read once. A text with no link is read as a bare
+ * invitation only when nothing but the invitation and whitespace is in it.
+ * Nothing is decoded. Never throws.
  */
 export function readInvitationText(text: string): InvitationTextReading {
   if (text.length > MAX_RAW_INVITATION_LENGTH)
     return { kind: "refused", refusal: "tooLong" };
   const links = new Map<string, { invitation: string; linkOrigin: string }>();
   let floor = 0;
-  ACCEPT_LINK_MARKER.lastIndex = 0;
+  const run: QueryRun = { from: 0, stop: -1, markerEnd: -1 };
+  ACCEPT_ROUTE.lastIndex = 0;
   for (
-    let marker = ACCEPT_LINK_MARKER.exec(text);
-    marker !== null;
-    marker = ACCEPT_LINK_MARKER.exec(text)
+    let route = ACCEPT_ROUTE.exec(text);
+    route !== null;
+    route = ACCEPT_ROUTE.exec(text)
   ) {
-    const linkOrigin = linkOriginBefore(text, marker.index, floor);
-    const { invitation, end } = invitationAfterMarker(
-      text,
-      marker.index + marker[0].length,
-    );
+    const start = markerEnd(text, route.index + route[0].length, run);
+    if (start < 0) continue;
+    const linkOrigin = linkOriginBefore(text, route.index, floor);
+    const { invitation, end } = invitationAfterMarker(text, start);
     links.set(`${linkOrigin}#${invitation}`, { invitation, linkOrigin });
-    floor = ACCEPT_LINK_MARKER.lastIndex = end;
+    floor = ACCEPT_ROUTE.lastIndex = end;
   }
   if (links.size > 1) return { kind: "refused", refusal: "differentLinks" };
   const [link] = links.values();
