@@ -1737,16 +1737,19 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     expect(exitCodeForError(refused)).toBe(64);
     const message = (refused as Error).message;
     expect(message).toContain(
-      "In its metadata block, set is_payload: true on each one you agreed to " +
-        "send",
+      "In that configuration's metadata block, set is_payload: true on each " +
+        "one you agreed to send",
     );
     expect(message).toContain(
       "Your partner also signs receipts and that configuration does not, so " +
-        "the exchange is refused until you sign too. In that configuration, " +
-        "set signing.mode to certificate and signing.identity_file to your " +
-        "signing identity file ('alcove fingerprint' makes one), then run " +
-        "this command again.",
+        "the exchange is refused until you sign too. Nothing was written.",
     );
+    expect(message).toContain(
+      "In that configuration also, set signing.mode to certificate and " +
+        "signing.identity_file to your signing identity file ('alcove " +
+        "fingerprint' makes one). Then run this command again.",
+    );
+    expect(message.match(/run this command again/gi)).toHaveLength(1);
     expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
   });
 });

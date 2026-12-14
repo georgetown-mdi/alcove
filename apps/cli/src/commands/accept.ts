@@ -1961,12 +1961,12 @@ function keptKeyStoreOnStopRefusal(
       `your partner signs receipts and the configuration this acceptance keeps does not, so the exchange is refused until you sign too, and nothing was written. In that configuration, ${SIGN_TOO_STEP}, then run this command again.`,
     );
   const shown = quoteTermsValueList(unsentRequestedColumns);
+  if (partnerSigns)
+    return new UsageError(
+      `the invitation requests columns from you ([${shown}]) that the configuration this acceptance keeps does not send, and your partner's run refuses an exchange without them. Your partner also signs receipts and that configuration does not, so the exchange is refused until you sign too. Nothing was written. In that configuration's metadata block, set is_payload: true on each one you agreed to send, with a role other than ignored, adding an entry with role: payload for one it does not list. In that configuration also, ${SIGN_TOO_STEP}. Then run this command again. If you did not agree to send them, ask your partner for an invitation that does not request them.`,
+    );
   const columns = compatibilityMessage`the invitation requests columns from you ([${shown}]) that the configuration this acceptance keeps does not send, and your partner's run refuses an exchange without them, so nothing was written. In its metadata block, set is_payload: true on each one you agreed to send, with a role other than ignored, adding an entry with role: payload for one it does not list, then run this command again. If you did not agree to send them, ask your partner for an invitation that does not request them.`;
-  return new UsageError(
-    partnerSigns
-      ? `${columns} Your partner also signs receipts and that configuration does not, so the exchange is refused until you sign too. In that configuration, ${SIGN_TOO_STEP}, then run this command again.`
-      : columns,
-  );
+  return new UsageError(columns);
 }
 
 /**
