@@ -19,6 +19,7 @@ Filling it (the commands a step copies, and the traps of the host build, are und
 - Live values. The brief asserts no state that can change before the run -- a token's permissions, a deploy run in flight, a branch's distance from `main`, a unit's state on the relay host. Step 0 reads each with a command and records it, the value the steps assume being that line's Expected, so a difference stops the run before its first change. A GitHub token's scopes are in `gh auth status`; runs in flight in `gh run list --workflow <file> --branch <branch> --limit 3 --json databaseId,status,headSha`; a branch's distance under Branch installs. A permission no read shows -- a Cloudflare token's, for which `/user/tokens/verify` says only `active` -- is written as the refusal the step would get and how the step resumes once the owner fixes it.
 - Reused steps. A brief that copies steps from an earlier brief first reads that run's result file: its Harness repairs and Frictions observed name the commands it corrected and the assumptions it found wrong, and the copy takes the corrected form.
 - Platform. Name the `linux/<arch>` every image is built and run for, and put `--platform` on every `docker build` and `docker run`: the owner's shell has exported `DOCKER_DEFAULT_PLATFORM=linux/amd64` on an arm64 Mac.
+- Clean up. The last step before the result file is one end-of-run step that removes what a later step does not need: build cache, pulled images, containers, clones and every other artifact the run created, except what the Result file line names. Name them in the brief up front, so the owner approves them when he approves the brief, and keep nothing the brief does not name; the step runs however the run ends (Contract, End state).
 - Long commands. Write each as the bounded form the Host rules give, with the timeout sized to the step.
 - Times. Every time the brief shows the owner -- its "For the owner" section and any message the host session sends him -- is in US Eastern time, never UTC. UTC stays only in commands and machine settings.
 - Relay host. A brief that acts on the relay host holds its maintenance lock for the whole run, so no daily job runs beside it (`infra/relay/README.md`, The daily schedule); Recipes, Relay host lock, gives the steps.
@@ -76,11 +77,12 @@ Agent-written, a proposal until the owner ratifies it. Read `CLAUDE.md` first; y
 
 ## Contract
 
-- Execute only. Carry out the steps below as written; do not re-plan, review, or widen them. Repair a defect in the brief's own harness -- a script, path, flag, or fixture -- yourself, record what you changed in the result file, and continue. Stop and write back only on a product defect or a result outside the brief's question -- never to ask the owner.
+- Execute only. Carry out the steps below as written; do not re-plan, review, or widen them. Repair a defect in the brief's own harness -- a script, path, flag, or fixture -- yourself, record what you changed in the result file, and continue. Stop and write back only on a product defect or a result outside the brief's question -- never to ask the owner, apart from the Preflight rule below.
 - No report. Do not summarize the work in the conversation.
 - Write the result file named below: for each step, what ran and its outcome, and any value the orchestrator needs. The orchestrator reads that file; the owner does not carry context back.
 - End state. However the run ends -- its last step, a stop on a product defect, a failed check -- run the Clean up step, then write the result file in one write, as the last action: the orchestrator is waiting on that file and reads it as soon as it appears. Then send the one line `Hand-off done: <result file path>` and nothing more.
 - Ask the owner only for the actions Owner actions lists and those the Host rules name. Send each one per message, naming its number when it has one and what he should see after it, and wait for him to finish it before the next; an action with several parts goes one part per message the same way. Take every other step yourself.
+- Preflight. A shortfall in Step 0 or a step's own precondition that the owner can clear -- disk space, a stopped service -- is asked in one message naming what is short and what to clear, and the run waits for his answer, then re-checks. Never skip a step or run a degraded one for it; an owner who cannot clear it ends the run as the End state says.
 - Never use the question tool (AskUserQuestion). Anything the owner must answer goes in prose, one step at a time.
 
 ## Host rules
@@ -119,7 +121,7 @@ Expected: <...>. Record: <...>.
 
 <... one block per step ...>
 
-**Step N. Clean up.** <containers and temporary files to remove, and `rm -rf ~/alcove-<slug>`; what to leave>
+**Step N. Clean up.** <the build cache, pulled images, containers and temporary files to remove, each named, and `rm -rf ~/alcove-<slug>`; what to leave and why>
 
 **Step N+1. Write the result file** with exactly these sections:
 
