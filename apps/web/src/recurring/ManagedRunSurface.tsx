@@ -42,6 +42,7 @@ import styles from "@styles/app.module.css";
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
+  recordedPartnerCertificateRefusal,
 } from "./managedRunLaunchModel";
 import { TermsChangeQuestion, TermsProposalPanel } from "./ManagedTermsChange";
 import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
@@ -55,6 +56,7 @@ import {
 import {
   CompromiseResponsePanel,
   FailureRecovery,
+  PartnerCertificateTrustPanel,
   ReinvitePanel,
   StandingConditionSection,
 } from "./ManagedRunRecovery";
@@ -113,6 +115,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
     resolveConfirmation,
     clearStanding,
     resolveStanding,
+    trustPartnerCertificate,
     grantWorkingFolder,
     settleTermsProposal,
     rereadRecord,
@@ -224,6 +227,14 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // its clear control and adds no button of its own -- neither a second copy of the
   // offer, whose failed mint would alert twice, nor a way around the gate.
   const failureHoldsReinvite = managedFailureHoldsReinvite(failure);
+
+  // A scheduled run's refusal of a changed partner certificate is trusted here,
+  // at the next visit, and never by the run, so the page shows it from the
+  // record where no live failure speaks for a run.
+  const recordedCertificateRefusal =
+    failure === undefined && record !== undefined
+      ? recordedPartnerCertificateRefusal(record)
+      : undefined;
 
   // Which of the surface's views the main column shows, in the order the render
   // below chooses them. A change replaces the whole column, so focus moves to the
@@ -369,6 +380,14 @@ export function ManagedRunSurface({ id }: { id: string }) {
                       withholds: every branch of it either mints or asks a gate
                       the operator has answered. The failure's own account of
                       what happened stays above it. */}
+                  {!compromiseResponse &&
+                    failure.partnerCertificate !== undefined && (
+                      <PartnerCertificateTrustPanel
+                        record={load.record}
+                        runInFlight={runInFlight || running}
+                        onTrust={trustPartnerCertificate}
+                      />
+                    )}
                   {!compromiseResponse && (
                     <FailureRecovery
                       failure={failure}
@@ -393,6 +412,27 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 </>
               )
             )}
+            {reinvite === undefined &&
+              recordedCertificateRefusal !== undefined &&
+              !compromiseResponse && (
+                <>
+                  <Alert
+                    color="warn"
+                    title={recordedCertificateRefusal.failure.title}
+                    mb="md"
+                  >
+                    {recordedCertificateRefusal.failure.message}
+                  </Alert>
+                  {recordedCertificateRefusal.failure.recovery ===
+                    "trust-certificate" && (
+                    <PartnerCertificateTrustPanel
+                      record={load.record}
+                      runInFlight={runInFlight || running}
+                      onTrust={trustPartnerCertificate}
+                    />
+                  )}
+                </>
+              )}
             {compromiseResponse && (
               <CompromiseResponsePanel
                 unsaved={compromiseWriteFailed}

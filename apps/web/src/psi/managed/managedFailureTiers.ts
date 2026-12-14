@@ -49,8 +49,9 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  *   did not pin (the partner stops signing for this exchange or replaces its
  *   pin, or a signing exchange is set up).
  * - `"refused-partner-certificate"` -- this exchange signs and refused the
- *   certificate the partner presented, before any key or data moved (a
- *   re-invite, whose first run pins the partner's certificate again).
+ *   certificate the partner presented, before any key or data moved (the
+ *   operator trusts the presented fingerprint, or the partner signs as
+ *   pinned).
  * - `"partner-stopped-signing"` -- this exchange signs and the partner
  *   presented no certificate, before any key or data moved (the partner signs
  *   again, or this exchange stops signing).

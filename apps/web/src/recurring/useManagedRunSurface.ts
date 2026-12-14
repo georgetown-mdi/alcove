@@ -12,6 +12,7 @@ import {
   persistManagedExchangeWorkingDirectory,
   readRecordAndMarkBackedUp,
   recordManagedExchangeCompromiseResponse,
+  trustManagedExchangePartnerCertificate,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import { clearParkedResults } from "@psi/parkedResultsStore";
@@ -21,6 +22,7 @@ import { resetDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { routeConfirmationReply } from "@psi/managed/managedFailureConfirmation";
 
 import {
+  ManagedPartnerCertificateRefusalChangedError,
   matchingKeyTurnedOffBy,
   matchingKeyTurnedOffByWrite,
   runnableManagedExchange,
@@ -85,6 +87,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import type { DivergentPartnerCertificate } from "@alcove/core";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedCompromiseGate } from "./managedRunRecoveryModel";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
@@ -156,6 +159,16 @@ export interface ManagedRunSurfaceHost {
   clearStanding: (pastResponse: boolean) => void;
   /** Route the reply to the standing condition's confirmation gate. */
   resolveStanding: (outcome: ConfirmationReply) => void;
+  /** Make the fingerprint the stored record's last run refused the
+   * exchange's partner pin, only while the stored refusal holds the two
+   * fingerprints of `shown`, the refusal the page displayed, and the stored
+   * record still pins the fingerprint that refusal was checked against;
+   * rejects where nothing was written. Where the stored refusal differs, it
+   * adopts the stored record first and rejects with
+   * {@link ManagedPartnerCertificateRefusalChangedError}. */
+  trustPartnerCertificate: (
+    shown: DivergentPartnerCertificate,
+  ) => Promise<void>;
   /** Persist an edit to the record's local fields, and with it any API token
    * of its provider TURN key; rejects when it did not save. */
   saveLocalFields: (
@@ -532,6 +545,10 @@ export function useManagedRunSurface(
           });
           return;
         }
+        // The controls a stored refusal offers read the surface's record, so it
+        // takes the reload the failure was classified against.
+        if (reloaded !== undefined && runnableManagedExchange(reloaded))
+          dispatchSurface({ type: "record-adopted", record: reloaded });
         const failed = classifyManagedRunFailure(
           error,
           { atLaunch: launched, afterRun: reloaded ?? launched },
@@ -772,6 +789,30 @@ export function useManagedRunSurface(
     clearStanding(false);
   }
 
+  // A refusal replaced in the store after the page showed it writes nothing:
+  // the page adopts the stored record, so the panel shows the refusal on file,
+  // and the rejection still reaches the panel to say the refusal changed.
+  async function trustPartnerCertificate(
+    shown: DivergentPartnerCertificate,
+  ): Promise<void> {
+    if (record === undefined) return;
+    try {
+      adoptRecord(
+        await trustManagedExchangePartnerCertificate(record.id, shown),
+      );
+    } catch (error) {
+      if (error instanceof ManagedPartnerCertificateRefusalChangedError) {
+        const stored = await getManagedExchange(record.id);
+        if (stored === undefined || !runnableManagedExchange(stored))
+          throw new Error(
+            `managed exchange ${record.id} could not be read after its refusal changed`,
+          );
+        adoptRecord(stored);
+      }
+      throw error;
+    }
+  }
+
   // Persist an in-place edit to the local fields (label, max-token-age policy)
   // through the single-transaction store path, then adopt the returned record so
   // the surface reflects the edit -- including the conservatively re-derived
@@ -906,6 +947,7 @@ export function useManagedRunSurface(
     resolveConfirmation,
     clearStanding,
     resolveStanding,
+    trustPartnerCertificate,
     saveLocalFields,
     grantWorkingFolder,
     stopUsingWorkingFolder,

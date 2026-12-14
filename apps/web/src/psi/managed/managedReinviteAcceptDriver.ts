@@ -54,7 +54,6 @@ import type {
   PartnerReinviteNewExchangeReason,
   PartnerReinviteTakenSetting,
   PartnerSigningChange,
-  PartnerSigningChangeToConfirm,
 } from "./managedReinviteAccept";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
 
@@ -126,7 +125,7 @@ export type PartnerReinviteResult =
   | ({
       kind: "signing-change";
       encoded: string;
-    } & PartnerSigningChangeToConfirm)
+    } & PartnerSigningChange)
   | { kind: "expired" }
   | { kind: "retained-files" }
   | { kind: PartnerReinviteUsedSecret }
@@ -248,7 +247,6 @@ export async function takePartnerReinvite(
           kind: "signing-change",
           held: reading.held,
           stated: reading.stated,
-          storesPin: reading.storesPin,
           encoded,
         };
       const persisted = await deps.persist(

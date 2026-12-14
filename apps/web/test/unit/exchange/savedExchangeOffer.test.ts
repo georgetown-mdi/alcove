@@ -24,7 +24,6 @@ import {
   PARTNER_REINVITE_HELD_BY_RUN_TEXT,
   STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL,
   STOP_RUN_AND_TAKE_REINVITE_LABEL,
-  STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL,
   managedRunHolderCanBeStopped,
 } from "@recurring/managedRunHolder";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
@@ -59,7 +58,6 @@ const CHANGE = {
   encoded: "the-invitation",
   held: "held-fingerprint",
   stated: "stated-fingerprint",
-  storesPin: true,
 };
 
 const HELD_PIN = `${"H".repeat(42)}A`;
@@ -314,18 +312,12 @@ describe("what the offer says of the run that holds the exchange", () => {
     },
   );
 
-  test("the stop control names the fingerprint a pending change replaces or updates", () => {
+  test("the stop control names the fingerprint a pending change replaces", () => {
     expect(partnerReinviteStopLabel(NO_PARTNER_REINVITE_VIEW)).toBe(
       STOP_RUN_AND_TAKE_REINVITE_LABEL,
     );
     expect(
       partnerReinviteStopLabel({ pending: CHANGE, notice: undefined }),
     ).toBe(STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL);
-    expect(
-      partnerReinviteStopLabel({
-        pending: { ...CHANGE, storesPin: false },
-        notice: undefined,
-      }),
-    ).toBe(STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL);
   });
 });

@@ -73,16 +73,18 @@ describe("how a choice differs from the stored setting", () => {
 });
 
 describe("what the setting says of the partner's side", () => {
-  test("a switched identity needs a re-invite, which only the inviter sends", () => {
+  test("a switched identity reaches the partner in the inviter's re-invite, and otherwise in their trust at the next run", () => {
     expect(receiptSettingPartnerNote("switch", "inviter", true)).toContain(
       "After saving, re-invite your partner so their runs take the new one.",
     );
     expect(receiptSettingPartnerNote("switch", "acceptor", true)).toContain(
-      "After saving, ask your partner to re-invite you so their runs take " +
-        "the new one, or, if they invited you from the command line, to set " +
-        "signing.partner_fingerprint in their alcove.yaml to the " +
-        "fingerprint of the identity this exchange signs with ('Copy " +
-        "fingerprint' under 'Signing identities' on the home page).",
+      "After saving, your partner's next run stops and shows them the new " +
+        "fingerprint: ask them to check it with you and trust it. Copy yours " +
+        "with 'Copy fingerprint' under 'Signing identities' on the home " +
+        "page.",
+    );
+    expect(receiptSettingPartnerNote("switch", "acceptor", true)).not.toMatch(
+      /invit/,
     );
   });
 
@@ -94,17 +96,16 @@ describe("what the setting says of the partner's side", () => {
     );
   });
 
-  test("turning signing on again checks the certificate recorded earlier, and a changed one needs a re-invite", () => {
-    expect(receiptSettingPartnerNote("turn-on", "inviter", true)).toBe(
-      "Your partner has to sign receipts for this exchange too: each run " +
-        "stops if they do not. Runs check your partner's certificate " +
-        "against the one recorded earlier and refuse any other. If your " +
-        "partner has changed browsers or signing identity since, re-invite them.",
-    );
-    expect(receiptSettingPartnerNote("turn-on", "acceptor", true)).toContain(
-      "If your partner has changed browsers or signing identity since, ask them to " +
-        "re-invite you.",
-    );
+  test("turning signing on again checks the certificate recorded earlier, and a changed one is trusted at the run it stops", () => {
+    for (const side of ["inviter", "acceptor"] as const)
+      expect(receiptSettingPartnerNote("turn-on", side, true)).toBe(
+        "Your partner has to sign receipts for this exchange too: each run " +
+          "stops if they do not. Runs check your partner's certificate " +
+          "against the one recorded earlier and refuse any other. If your " +
+          "partner has changed browsers or signing identity since, the next " +
+          "run stops and shows both fingerprints: check the new one with " +
+          "your partner, then trust it there.",
+      );
   });
 
   test("turning signing off asks the partner to match it, and says nothing of their certificate", () => {

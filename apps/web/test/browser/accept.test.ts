@@ -3019,14 +3019,13 @@ describe("acceptor screen: run and completion", () => {
       message:
         "The exchange stopped because your partner has a different signing " +
         "fingerprint on file for you. If this browser holds the identity " +
-        "they pinned, ask your partner for a new invitation, choose Start " +
-        "over with a fresh invitation, and choose it under 'Sign as' when you " +
-        "accept it. If it does not, ask your partner for a new invitation " +
-        "and choose Start over with a fresh invitation: a new invitation " +
-        "replaces the fingerprint your partner holds for you. A partner who " +
-        "invited you from the command line instead sets " +
-        "signing.partner_fingerprint to your fingerprint ('Copy fingerprint' " +
-        "under 'Signing identities' on the home page).",
+        "they have on file, ask your partner for a new invitation, choose " +
+        "Start over with a fresh invitation, and choose it under 'Sign as' " +
+        "when you accept it. If it does not, ask your partner to check your " +
+        "fingerprint with you ('Copy fingerprint' under 'Signing " +
+        "identities' on the home page) and to trust it on their side, then " +
+        "ask your partner for a new invitation and choose Start over with a " +
+        "fresh invitation.",
     },
   ])(
     "$label: its own copy, a fresh invitation, no retry",

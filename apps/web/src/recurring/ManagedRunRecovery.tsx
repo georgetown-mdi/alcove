@@ -1,4 +1,5 @@
 import { Alert, Button, CopyButton } from "@mantine/core";
+import { useState } from "react";
 
 import { alertRoleFor } from "@theme";
 
@@ -13,6 +14,17 @@ import {
   COMPROMISE_RESPONSE_UNSAVED_TITLE,
   composeManagedFailureConfirmation,
 } from "@psi/managed/managedFailureConfirmation";
+import {
+  ManagedPartnerCertificateRefusalChangedError,
+  recordedPartnerCertificateTrust,
+} from "@psi/managed/managedExchangeRecord";
+import {
+  REFUSED_PARTNER_CERTIFICATE_CHANGED_STEP,
+  REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE,
+  TRUSTED_PARTNER_CERTIFICATE_STEP,
+  TRUST_PRESENTED_FINGERPRINT_LABEL,
+  divergentPartnerCertificateRows,
+} from "@psi/managed/managedFailureCopy";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { dateTimeLabel } from "@psi/formatting";
 
@@ -32,6 +44,7 @@ import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 import { STANDING_CONDITION_CLEAR_LABEL } from "./managedStandingConditionModel";
 
+import type { DivergentPartnerCertificate } from "@alcove/core";
 import type { Ref } from "react";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -317,6 +330,108 @@ export function StandingConditionSection({
         </>
       )}
     </>
+  );
+}
+
+interface PartnerCertificateTrustPanelProps {
+  record: ManagedExchangeRecord;
+  /** Whether a run of this exchange is under way anywhere this browser
+   * profile can see; the control waits it out. */
+  runInFlight: boolean;
+  /** Write the stored refusal's presented fingerprint as the partner pin,
+   * given the refusal this panel rendered, only while the stored refusal
+   * still holds those two fingerprints and the stored record still pins the
+   * pinned one; rejects where nothing was written, with
+   * {@link ManagedPartnerCertificateRefusalChangedError} where the stored
+   * refusal differs. */
+  onTrust: (shown: DivergentPartnerCertificate) => Promise<void>;
+}
+
+/**
+ * The trust step of a run that refused a partner certificate other than the
+ * pin, read from the refusal `record` stores in its last run and nowhere
+ * else: both fingerprints, and one control bound to the presented one, while
+ * `record` still pins the refused one. Once it pins the presented one, the
+ * panel says to run again; under any other pin, or while `record` stores no
+ * such refusal, it renders nothing. The operator runs the exchange again by
+ * hand: nothing here starts a run.
+ */
+export function PartnerCertificateTrustPanel({
+  record,
+  runInFlight,
+  onTrust,
+}: PartnerCertificateTrustPanelProps) {
+  const [trusting, setTrusting] = useState(false);
+  const [failure, setFailure] = useState<"unwritten" | "changed" | undefined>();
+  const trust = recordedPartnerCertificateTrust(record);
+  const refused = record.lastRun?.partnerCertificate;
+  if (trust === undefined || refused === undefined) return null;
+  if (trust === "trusted")
+    return (
+      <div className={styles.callout}>
+        <p className={styles.calloutLead}>{TRUSTED_PARTNER_CERTIFICATE_STEP}</p>
+      </div>
+    );
+  return (
+    <div className={styles.callout}>
+      <p className={styles.calloutLead}>
+        Check the presented fingerprint with your partner.
+      </p>
+      <dl className={styles.small}>
+        {divergentPartnerCertificateRows(refused).map(({ label, value }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <code>{value}</code>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className={styles.small}>
+        Trust it only if your partner confirms it over your usual trusted
+        channel. Later runs then accept only the presented fingerprint.
+      </p>
+      {failure === "unwritten" && (
+        <Alert
+          role="alert"
+          color="error"
+          title="Could not trust the fingerprint"
+          mb="sm"
+        >
+          The fingerprint on file is unchanged. Try again.
+        </Alert>
+      )}
+      {failure === "changed" && (
+        <Alert
+          role="alert"
+          color="error"
+          title={REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE}
+          mb="sm"
+        >
+          {REFUSED_PARTNER_CERTIFICATE_CHANGED_STEP}
+        </Alert>
+      )}
+      <Button
+        mt="sm"
+        loading={trusting}
+        disabled={runInFlight}
+        onClick={() => {
+          setTrusting(true);
+          setFailure(undefined);
+          onTrust(refused)
+            .catch((error: unknown) =>
+              setFailure(
+                error instanceof ManagedPartnerCertificateRefusalChangedError
+                  ? "changed"
+                  : "unwritten",
+              ),
+            )
+            .finally(() => setTrusting(false));
+        }}
+      >
+        {TRUST_PRESENTED_FINGERPRINT_LABEL}
+      </Button>
+    </div>
   );
 }
 

@@ -10,6 +10,7 @@ import {
   SINGLE_COLUMN_DELIMITER_REMEDY,
 } from "@psi/managed/managedFailureCopy";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
+import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
 import { dateTimeLabel } from "@psi/formatting";
 
 import { managedRunTierFailure } from "@recurring/managedRunLaunchModel";
@@ -392,9 +393,9 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     );
   });
 
-  test("a refused partner certificate tells a webrtc acceptor to open the invitation link, and an inviter to re-invite", () => {
-    const noticeFor = (side: "inviter" | "acceptor") =>
-      betweenVisitNotice({
+  test("a refused partner certificate sends neither side to a new invitation", () => {
+    for (const side of ["inviter", "acceptor"] as const) {
+      const notice = betweenVisitNotice({
         record: record({
           side,
           lastRun: failed("refused-partner-certificate"),
@@ -404,14 +405,93 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
         disposition: "failed",
         now: NOW,
       });
+      expect(notice?.body).toBe(
+        "Riverbend quarterly stopped because the signing certificate your " +
+          "partner presented is damaged, for another name, or not the one " +
+          "this exchange holds for them, and every later window stops the " +
+          "same way. Ask your partner to check how they sign. If they now " +
+          "sign with another identity, the next run that meets it shows both " +
+          "fingerprints and offers to trust theirs.",
+      );
+      expect(notice?.body).not.toMatch(/invit/);
+    }
+  });
 
-    expect(noticeFor("acceptor")?.body).toContain(
-      "ask your partner to re-invite you and open their invitation link in " +
-        "this browser, which offers to take it into this exchange.",
+  test("a scheduled run's refusal of a changed certificate sends the operator to the page to trust it, and never trusts it itself", () => {
+    const pinned = `${"P".repeat(42)}A`;
+    const presented = `${"Q".repeat(42)}A`;
+    const stored = record({
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "webrtc", host: "signaling.example.org" },
+        linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+        signing: { mode: "certificate", partnerFingerprint: pinned },
+      }),
+      signingIdentity: { kind: "browser", fingerprint: `${"S".repeat(42)}A` },
+      lastRun: {
+        ...failed("refused-partner-certificate"),
+        partnerCertificate: { pinned, presented },
+      },
+    });
+    const notice = betweenVisitNotice({
+      record: stored,
+      local: undefined,
+      caughtUpMisses: 0,
+      disposition: "failed",
+      now: NOW,
+    });
+    expect(notice?.title).toBe(
+      "Your partner presented a different signing certificate",
     );
-    expect(noticeFor("inviter")?.body).toContain(
-      "re-invite your partner: the first run on the new invitation",
+    expect(notice?.body).toBe(
+      "Riverbend quarterly stopped because your partner presented a signing " +
+        "certificate other than the one this exchange holds for them, and " +
+        "every later window stops the same way. If your partner changed " +
+        "signing identity, open this exchange's page to check the presented " +
+        "fingerprint with them and choose 'Trust the presented fingerprint'.",
     );
+    expect(stored.exchangeFile.signing?.partnerFingerprint).toBe(pinned);
+  });
+
+  test("once the operator trusts the presented fingerprint, the notice says it is trusted and to run again", () => {
+    const pinned = `${"P".repeat(42)}A`;
+    const presented = `${"Q".repeat(42)}A`;
+    const noticeAtPin = (pin: string) =>
+      betweenVisitNotice({
+        record: record({
+          exchangeFile: composeManagedExchangeFile({
+            connection: { channel: "webrtc", host: "signaling.example.org" },
+            linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+            signing: { mode: "certificate", partnerFingerprint: pin },
+          }),
+          signingIdentity: {
+            kind: "browser",
+            fingerprint: `${"S".repeat(42)}A`,
+          },
+          lastRun: {
+            ...failed("refused-partner-certificate"),
+            partnerCertificate: { pinned, presented },
+          },
+        }),
+        local: undefined,
+        caughtUpMisses: 0,
+        disposition: "failed",
+        now: NOW,
+      });
+    const trusted = noticeAtPin(presented);
+    expect(trusted?.title).toBe(
+      "Your partner presented a different signing certificate",
+    );
+    expect(trusted?.body).toBe(
+      "Riverbend quarterly stopped because your partner presented a signing " +
+        "certificate other than the one this exchange holds for them. You " +
+        "trusted the presented fingerprint, and this exchange now holds it " +
+        "for your partner. Run this exchange again.",
+    );
+    const neither = noticeAtPin(`${"R".repeat(42)}A`);
+    expect(neither?.title).toBe(
+      "Your partner's signing certificate was refused",
+    );
+    expect(neither?.body).toContain("Ask your partner to check how they sign");
   });
 
   test("a scheduled run that could not mint from its Cloudflare TURN key names the token and the setting, under the alert's title", () => {

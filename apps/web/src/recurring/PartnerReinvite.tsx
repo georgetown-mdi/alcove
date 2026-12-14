@@ -19,15 +19,15 @@ import {
   PARTNER_REINVITE_EXPIRED,
   PARTNER_REINVITE_IN_USE,
   PARTNER_REINVITE_RETAINED_FILES,
+  PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM,
+  PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
   PARTNER_REINVITE_SIGNING_CHANGE_TITLE,
   PARTNER_REINVITE_TEXT,
   PARTNER_REINVITE_TITLE,
   PARTNER_REINVITE_USED_BEFORE,
   partnerReinviteKeepsPinNote,
   partnerReinviteNewExchangeMessage,
-  partnerReinviteSigningChangeConfirmLabel,
   partnerReinviteSigningChangeRows,
-  partnerReinviteSigningChangeText,
   partnerReinviteStopLabel,
   partnerReinviteUnreadableParagraphs,
   partnerReinviteViewAfterCancel,
@@ -212,7 +212,7 @@ export function SigningChangeAlert({
   if (pending === undefined) return null;
   return (
     <Alert color="warn" title={PARTNER_REINVITE_SIGNING_CHANGE_TITLE}>
-      <p>{partnerReinviteSigningChangeText(pending.storesPin)}</p>
+      <p>{PARTNER_REINVITE_SIGNING_CHANGE_TEXT}</p>
       <dl className={styles.small}>
         {partnerReinviteSigningChangeRows(pending).map(({ label, value }) => (
           <div key={label}>
@@ -230,7 +230,7 @@ export function SigningChangeAlert({
           disabled={confirmBlocked}
           onClick={() => onConfirm(pending)}
         >
-          {partnerReinviteSigningChangeConfirmLabel(pending.storesPin)}
+          {PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM}
         </Button>
         <Button variant="subtle" disabled={busy} onClick={onCancel}>
           Cancel

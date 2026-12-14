@@ -46,6 +46,7 @@ import {
   applyManagedExchangeSentColumns,
   applyManagedExchangeStandingConditionCleared,
   applyManagedExchangeTermsChange,
+  applyManagedExchangeTrustedPartnerCertificate,
   applyManagedExchangeWorkingDirectory,
   buildManagedExchangeRecord,
   diagnoseManagedExchangeRecord,
@@ -73,7 +74,12 @@ import {
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { foldElapsedWindowsUnderResponse } from "./managedSchedule";
 
-import type { ExchangeSpec, LinkageTerms, RelayRegistrar } from "@alcove/core";
+import type {
+  DivergentPartnerCertificate,
+  ExchangeSpec,
+  LinkageTerms,
+  RelayRegistrar,
+} from "@alcove/core";
 
 import type {
   ManagedBackupLocation,
@@ -1599,9 +1605,8 @@ export async function persistManagedRunPayloadReceiveFill(
 
 /**
  * Record the partner certificate fingerprint a run adopted at its first
- * authenticated contact as the stored exchange's partner pin, removing the
- * pin a re-invite dropped ({@link applyManagedExchangePartnerSigningPin}),
- * inside one
+ * authenticated contact as the stored exchange's partner pin
+ * ({@link applyManagedExchangePartnerSigningPin}), inside one
  * strict-durability readwrite transaction, so every later run checks the
  * partner's certificate against it. Awaited at the terms exchange, before any
  * key or payload moves: a rejection stops the run, so a run never goes on
@@ -1619,6 +1624,33 @@ export async function persistManagedRunPartnerSigningPin(
   return modifyStoredRecord(
     id,
     (existing) => applyManagedExchangePartnerSigningPin(existing, fingerprint),
+    { runnable: true },
+  );
+}
+
+/**
+ * The operator's trust of the certificate the stored exchange's last run
+ * refused: its partner pin becomes the refusal's `presented`, read from the
+ * record inside one strict-durability readwrite transaction, and only while
+ * that stored refusal holds the two fingerprints of `shown`, the refusal the
+ * operator was shown, and the record still pins its `pinned`
+ * ({@link applyManagedExchangeTrustedPartnerCertificate}). No run calls it.
+ *
+ * @throws {ManagedPartnerCertificateRefusalChangedError} if the stored refusal
+ *   differs from `shown`.
+ * @throws {Error} if no record with `id` exists, it holds a configuration
+ *   only, its last run stored no divergent partner certificate refusal, or
+ *   its pin is no longer the refusal's `pinned`.
+ * @throws {ZodError} if the stored value or the resulting record is invalid.
+ */
+export async function trustManagedExchangePartnerCertificate(
+  id: string,
+  shown: DivergentPartnerCertificate,
+): Promise<RunnableManagedExchangeRecord> {
+  return modifyStoredRecord(
+    id,
+    (existing) =>
+      applyManagedExchangeTrustedPartnerCertificate(existing, shown),
     { runnable: true },
   );
 }

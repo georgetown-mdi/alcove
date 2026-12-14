@@ -83,7 +83,6 @@ import {
   managedRunRelayPlan,
 } from "./managedRendezvous";
 import { managedHealNote } from "./managedHealNote";
-import { partnerFingerprintChangedNote } from "./managedPartnerPinNote";
 
 import {
   managedRelayRegistrarForRun,
@@ -180,9 +179,6 @@ interface ManagedRerunCarried {
   /** The partner certificate fingerprint the record pinned when the run took
    * the lock, absent where none is pinned yet. */
   partnerFingerprint?: string;
-  /** The pin a re-invite dropped, which a fingerprint this run adopts is
-   * compared with; never verified against. */
-  partnerFingerprintBeforeReinvite?: string;
 }
 
 /** How a re-run reads its input this run, and how it is attended. `source` is the
@@ -474,10 +470,6 @@ export function runManagedExchangeInBrowser(
               partnerFingerprint:
                 current.exchangeFile.signing.partnerFingerprint,
             }),
-            ...(current.partnerFingerprintBeforeReinvite !== undefined && {
-              partnerFingerprintBeforeReinvite:
-                current.partnerFingerprintBeforeReinvite,
-            }),
             ...(runRegistrar !== undefined && {
               relayRegistration: {
                 registrar: runRegistrar,
@@ -560,8 +552,7 @@ export function runManagedExchangeInBrowser(
               }),
               // A signing run checks the partner's certificate against the
               // stored pin, or on a first contact stores the one it adopts
-              // before going on, saying where it differs from the pin a
-              // re-invite dropped; a failed write stops the run.
+              // before going on; a failed write stops the run.
               ...(carried.signing !== undefined && {
                 ...carried.signing,
                 ...(carried.partnerFingerprint !== undefined && {
@@ -572,11 +563,6 @@ export function runManagedExchangeInBrowser(
                     record.id,
                     fingerprint,
                   );
-                  const changed = partnerFingerprintChangedNote(
-                    carried.partnerFingerprintBeforeReinvite,
-                    fingerprint,
-                  );
-                  if (changed !== undefined) emitRunNotice(changed);
                 },
               }),
               // What the agreed terms resolved to, reported here as for every

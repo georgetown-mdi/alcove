@@ -35,11 +35,14 @@ import { isConsoleBuild } from "@utils/clientConfig";
 
 import { BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS } from "../workers/psiShardPolicy";
 
-import type { OlderVersionSide, TermsDifferenceRefusedBy } from "@alcove/core";
+import type {
+  DivergentPartnerCertificate,
+  OlderVersionSide,
+  TermsDifferenceRefusedBy,
+} from "@alcove/core";
 
 import type {
   ManagedExchangeSchedule,
-  PartnerReinviteIntake,
   TooLargeReading,
 } from "./managedExchangeRecord";
 
@@ -284,14 +287,16 @@ export const PARTNER_PINNED_OTHER_FINGERPRINT_TITLE =
 export const PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM =
   "your partner has a different signing fingerprint on file for you";
 
-/** The remedy for such a run, live or recorded. */
+/** The remedy for such a run, live or recorded. A new invitation leaves the
+ * partner's pin as it is, so it names the partner's trust of this party's
+ * fingerprint instead. */
 export const PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY =
-  "A new invitation replaces the fingerprint your partner holds for you: " +
-  "re-invite your partner, or, if they invited you, ask them to re-invite " +
-  "you. A partner who invited you from the command line instead sets " +
-  "signing.partner_fingerprint to the fingerprint of the identity this " +
-  "exchange signs with ('Copy fingerprint' under 'Signing identities' on " +
-  "the home page).";
+  "Their run stopped too. Ask your partner to check with you that the " +
+  "fingerprint this exchange signs with ('Copy fingerprint' under 'Signing " +
+  "identities' on the home page) is yours and to trust it on their side, " +
+  "then run this exchange again. If this browser still holds the identity " +
+  "they have on file for you, choose it under 'Signed receipt' on this " +
+  "exchange's page instead.";
 
 /** The title over a run of an exchange that signs, stopped because this
  * browser refused the certificate the partner presented. */
@@ -305,52 +310,74 @@ export const REFUSED_PARTNER_CERTIFICATE_PROBLEM =
   "name, or not the one this exchange holds for them";
 
 /** The heading of the section where an acceptor's exchange that runs over
- * SFTP takes its partner's fresh invitation, which its remedies name. */
+ * SFTP takes its partner's fresh invitation. */
 export const PARTNER_REINVITE_SECTION_TITLE =
   "Fresh invitation from your partner";
 
-/** The remedy for such a run, live or recorded, for this party's side. An
- * inviter's re-invite drops the partner's pin, so the first run on the new
- * invitation takes the certificate the partner presents then. An acceptor
- * whose exchange takes the partner's invitation in place, pasted on its page
- * or opened from the accept page (`intake`), takes the fingerprint the
- * invitation names once the operator confirms the change, and keeps the pin
- * where it names none. */
-export function refusedPartnerCertificateRemedy(
-  side: "inviter" | "acceptor",
-  intake: PartnerReinviteIntake = "none",
-): string {
-  const opening =
-    "Ask your partner whether they changed how they sign. If they now sign " +
-    "with another identity, ";
-  const confirmation =
-    " Where it names their new signing fingerprint, confirm the change " +
-    "there. Where it names none, this exchange keeps the fingerprint on " +
-    "file and the next run stops again: ask your partner to invite you " +
-    "from an exchange that signs, or accept their invitation as a new " +
-    "exchange.";
-  if (side === "acceptor" && intake === "pasted")
-    return (
-      opening +
-      "ask your partner to re-invite you and paste their invitation under " +
-      `'${PARTNER_REINVITE_SECTION_TITLE}' on this exchange's page.` +
-      confirmation
-    );
-  if (side === "acceptor" && intake === "opened")
-    return (
-      opening +
-      "ask your partner to re-invite you and open their invitation link in " +
-      "this browser, which offers to take it into this exchange." +
-      confirmation
-    );
-  return (
-    opening +
-    (side === "inviter"
-      ? "re-invite your partner"
-      : "ask your partner to re-invite you") +
-    ": the first run on the new invitation takes the certificate they " +
-    "present then."
-  );
+/** The remedy for such a run where the record holds no fingerprint it can
+ * offer to trust: the certificate was damaged or for another name, or the
+ * pin has changed since. A run that meets another certificate offers the
+ * trust step itself, so this names no new invitation. */
+export const REFUSED_PARTNER_CERTIFICATE_REMEDY =
+  "Ask your partner to check how they sign. If they now sign with another " +
+  "identity, the next run that meets it shows both fingerprints and offers " +
+  "to trust theirs.";
+
+/** The title over a run of an exchange that signs, stopped because the
+ * partner presented a certificate other than the one pinned for them. */
+export const DIVERGENT_PARTNER_CERTIFICATE_TITLE =
+  "Your partner presented a different signing certificate";
+
+/** What stopped such a run, completing a sentence that ends "stopped
+ * because". */
+export const DIVERGENT_PARTNER_CERTIFICATE_PROBLEM =
+  "your partner presented a signing certificate other than the one this " +
+  "exchange holds for them";
+
+/** The label of the control that makes the presented fingerprint the
+ * exchange's partner pin. */
+export const TRUST_PRESENTED_FINGERPRINT_LABEL =
+  "Trust the presented fingerprint";
+
+/** The step after such a run, bound to the fingerprint the partner presented:
+ * a new invitation leaves the pin as it is, so it is never the route. */
+export const TRUST_PRESENTED_FINGERPRINT_STEP =
+  "If your partner changed signing identity, check with them that the " +
+  "presented fingerprint is theirs (the command line prints it with " +
+  "'alcove fingerprint', and the web app shows it under 'Signed receipt'), " +
+  `then choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this exchange's ` +
+  "page and run it again. If they did not, keep the fingerprint on file.";
+
+/** The step once the operator has trusted the presented fingerprint. */
+export const TRUSTED_PARTNER_CERTIFICATE_STEP =
+  "You trusted the presented fingerprint, and this exchange now holds it " +
+  "for your partner. Run this exchange again.";
+
+/** The title over the message shown when the refused certificate changed
+ * between the page showing it and the operator's trust. */
+export const REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE =
+  "The refused certificate changed";
+
+/** What to do when the refused certificate changed since the page showed it:
+ * nothing was trusted, and the page now shows the refusal on file. */
+export const REFUSED_PARTNER_CERTIFICATE_CHANGED_STEP =
+  "A later run refused a different certificate than the one this page " +
+  "showed, so nothing was trusted. Check the fingerprint now shown with " +
+  "your partner before you trust it.";
+
+/** The two fingerprints of such a run, each with its label, in the order the
+ * page lists them. */
+export function divergentPartnerCertificateRows({
+  pinned,
+  presented,
+}: DivergentPartnerCertificate): ReadonlyArray<{
+  label: string;
+  value: string;
+}> {
+  return [
+    { label: "Fingerprint on file", value: pinned },
+    { label: "Presented fingerprint", value: presented },
+  ];
 }
 
 /** The title over a run of an exchange that signs, stopped because the
@@ -374,19 +401,20 @@ export const PARTNER_STOPPED_SIGNING_REMEDY =
 export const SIGNING_IDENTITY_MISSING_TITLE =
   "This browser does not hold this exchange's signing identity";
 
-/** How an acceptor's partner takes another identity: a re-invite, or, where
- * the partner invited from the command line, a hand edit, since `alcove
- * invite` leaves its own pin in place. */
+/** How an acceptor's partner takes another identity: their re-invite keeps
+ * the pin they hold, so their next run stops and offers to trust the new
+ * fingerprint. */
 const ANOTHER_IDENTITY_ACCEPTOR_STEP =
-  "ask your partner to re-invite you, or, if they invited you from the " +
-  "command line, to set signing.partner_fingerprint in their alcove.yaml " +
-  "to the fingerprint of the identity this exchange signs with ('Copy " +
-  "fingerprint' under 'Signing identities' on the home page).";
+  "run this exchange with your partner. Their run stops and shows them the " +
+  "fingerprint of the identity this exchange signs with now: ask them to " +
+  "check it with you and trust it, then run the exchange again. Copy yours " +
+  "with 'Copy fingerprint' under 'Signing identities' on the home page.";
 
 /**
  * Why such a run stopped and what to do, as the run ends. Without the
- * identity's file, another identity is a new fingerprint for the partner,
- * which a re-invite gives them.
+ * identity's file, another identity is a new fingerprint for the partner:
+ * an inviter's re-invite states it to the partner's take, and an acceptor's
+ * partner trusts it at the run it stops.
  */
 export function signingIdentityMissingMessage(
   fingerprint: string,

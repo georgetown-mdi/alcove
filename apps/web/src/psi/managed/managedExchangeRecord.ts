@@ -62,6 +62,7 @@ import { deriveEditedExpiry } from "./managedTokenAgeEdit";
 import type {
   ColumnMetadata,
   ConnectionConfig,
+  DivergentPartnerCertificate,
   ExchangeSpec,
   FormatMigrations,
   KeyFile,
@@ -499,9 +500,9 @@ export type ManagedExchangeFailureKind =
 export type TooLargeBound = "partner-ceiling" | "webrtc-message";
 
 /** Run bookkeeping the backup state and the desync UX read. Every field is a
- * timestamp, a closed enum, or a marker present only as `true` -- no free-text
- * field, so the record structurally cannot hold a match result, a count, or a
- * row value. */
+ * timestamp, a closed enum, a marker present only as `true`, or a signing
+ * certificate fingerprint -- no free-text field, so the record structurally
+ * cannot hold a match result, a count, or a row value. */
 export interface ManagedExchangeLastRun {
   /** ISO 8601 UTC instant of the run. */
   at: string;
@@ -542,6 +543,12 @@ export interface ManagedExchangeLastRun {
    * under the secret this run used. The standing condition and the list read
    * it at later visits; where it is absent they name the re-invite. */
   nextRunHeals?: true;
+  /** Present only on a `"refused-partner-certificate"` failure where the
+   * partner presented a certificate other than the pin: the pin the run
+   * checked and the fingerprint presented, both digests this browser holds or
+   * derived. The page shows both and offers to trust the presented one while
+   * the pin is still `pinned` ({@link trustablePartnerCertificate}). */
+  partnerCertificate?: DivergentPartnerCertificate;
 }
 
 /** What a `"too-large"` failure records about the set it refused. */
@@ -821,11 +828,6 @@ export interface ManagedExchangeRecord {
    * mode; {@link NO_SIGNING_IDENTITY} where it signs nothing. The partner pin
    * is the document's own `signing.partnerFingerprint`. */
   signingIdentity: ManagedSigningIdentityField;
-  /** The partner signing pin a re-invite dropped, held while the document
-   * pins none, so the run that next adopts the partner's certificate can say
-   * whether it differs. Removed by that adoption and by any write that pins
-   * again. No run verifies against it. Never in an export. */
-  partnerFingerprintBeforeReinvite?: string;
 }
 
 /**
@@ -905,6 +907,12 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   refusedInRound: z.literal(true).optional(),
   healedCutRotation: z.literal(true).optional(),
   nextRunHeals: z.literal(true).optional(),
+  partnerCertificate: z
+    .strictObject({
+      pinned: z.string().regex(FINGERPRINT_REGEX),
+      presented: z.string().regex(FINGERPRINT_REGEX),
+    })
+    .optional(),
 });
 
 /** The canonical validator for the operator's answer. Strict, so a member a
@@ -1058,10 +1066,6 @@ const SECRET_BOUND_FIELDS = [
   { field: "heldAppUpdate", named: "held app update" },
   { field: "defaultRelayRefusal", named: "default relay refusal" },
   { field: "signingIdentity", named: "signing identity" },
-  {
-    field: "partnerFingerprintBeforeReinvite",
-    named: "partnerFingerprintBeforeReinvite",
-  },
   { field: "workingDirectoryHandle", named: "platform handle" },
 ] as const satisfies ReadonlyArray<{
   field: keyof ManagedExchangeRecord;
@@ -1200,21 +1204,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
       ...NO_DEFAULT_RELAY_REFUSAL,
     })),
     signingIdentity: signingIdentityFieldSchema,
-    partnerFingerprintBeforeReinvite: z
-      .string()
-      .regex(FINGERPRINT_REGEX)
-      .optional(),
   })
-  .refine(
-    (record) =>
-      record.partnerFingerprintBeforeReinvite === undefined ||
-      record.exchangeFile.signing?.partnerFingerprint === undefined,
-    {
-      message:
-        "partnerFingerprintBeforeReinvite is held only while the document " +
-        "pins no partner signing fingerprint",
-    },
-  )
   .refine(
     (record) =>
       record.previousExpires === undefined ||
@@ -1330,7 +1320,47 @@ export function parseManagedExchangeRecord(
   raw: unknown,
   migrations: FormatMigrations<string> = MANAGED_EXCHANGE_MIGRATIONS,
 ): ManagedExchangeRecord {
-  return ManagedExchangeRecordSchema.parse(migrateOnRead(raw, migrations));
+  return ManagedExchangeRecordSchema.parse(
+    restoreReinviteDroppedPin(migrateOnRead(raw, migrations)),
+  );
+}
+
+/**
+ * A stored record's `partnerFingerprintBeforeReinvite`, a field only staging
+ * preview builds wrote, holds the pin a re-invite removed from the document.
+ * The field is no longer kept, so a `signing` block of any mode that holds no
+ * pin takes the well-formed value as `signing.partnerFingerprint`, and the next
+ * signed run refuses a different certificate instead of adopting it. A block
+ * that holds a pin keeps it. A document with no `signing` block, and a
+ * malformed value, restore nothing; the record schema then strips the field.
+ */
+function restoreReinviteDroppedPin(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const { partnerFingerprintBeforeReinvite: dropped, ...record } =
+    value as Record<string, unknown>;
+  const { exchangeFile } = record;
+  if (
+    typeof dropped !== "string" ||
+    !FINGERPRINT_REGEX.test(dropped) ||
+    typeof exchangeFile !== "object" ||
+    exchangeFile === null
+  )
+    return value;
+  const { signing } = exchangeFile as { signing?: unknown };
+  if (
+    typeof signing !== "object" ||
+    signing === null ||
+    (signing as { partnerFingerprint?: unknown }).partnerFingerprint !==
+      undefined
+  )
+    return value;
+  return {
+    ...record,
+    exchangeFile: {
+      ...exchangeFile,
+      signing: { ...signing, partnerFingerprint: dropped },
+    },
+  };
 }
 
 /** Non-throwing {@link parseManagedExchangeRecord}. */
@@ -1856,9 +1886,8 @@ export interface ManagedExchangeAcceptedReinviteRotation extends ManagedExchange
   /** The inviter signing fingerprint the invitation states, to store as the
    * document's partner signing pin. */
   partnerSigningFingerprint?: string;
-  /** The fingerprint the record holds ({@link heldPartnerFingerprint}) that
-   * the write replaces with {@link partnerSigningFingerprint}, which it
-   * requires alongside. Absent, the write replaces no fingerprint. */
+  /** The document's partner pin that the write replaces with
+   * {@link partnerSigningFingerprint}, which it requires alongside. Absent, the write replaces no fingerprint. */
   replacesPartnerSigningFingerprint?: string;
   /** The invitation's webrtc endpoint, whose coordination server and relay
    * replace the connection's `server` and `invitationRelay` as an accept of
@@ -2385,11 +2414,12 @@ export function applyManagedExchangeHostKeyPin(
  * exchange the document's `server` becomes the rotation's `signalingServer`,
  * the coordination server the re-invite named, holding only its host, port
  * and path as a fresh invitation's expanded locator does; an sftp exchange's
- * connection is kept as stored. A signing block's partner pin is
- * dropped, so the first run on the new invitation pins the certificate the
- * partner presents then, as a fresh exchange's first run does. The rest of
- * the document, the label, the schedule, and the handle remain untouched; the
- * input record is not mutated.
+ * connection is kept as stored. The signing block, its partner pin included,
+ * is kept: a run that meets another partner certificate stops, and only the
+ * operator's trust of the presented fingerprint
+ * ({@link applyManagedExchangeTrustedPartnerCertificate}) replaces the pin. The
+ * rest of the document, the label, the schedule, and the handle remain
+ * untouched; the input record is not mutated.
  *
  * @throws {Error} if the record's connection is neither webrtc nor sftp, or
  *   the rotation names a coordination server on sftp or none on webrtc.
@@ -2418,40 +2448,15 @@ export function applyManagedExchangeReinviteRotation(
     );
   const next: ManagedExchangeRecord = {
     ...record,
-    exchangeFile: {
-      ...record.exchangeFile,
-      connection: reinvitedConnection,
-      ...signingWithoutPartnerPin(record.exchangeFile.signing),
-    },
+    exchangeFile: { ...record.exchangeFile, connection: reinvitedConnection },
   };
-  setOrDelete(
-    next,
-    "partnerFingerprintBeforeReinvite",
-    heldPartnerFingerprint(record) ?? null,
-  );
   return withFreshSetupSecret(next, record, rotation, retired);
-}
-
-/**
- * The partner signing fingerprint `record` holds: the document's pin, or,
- * where a re-invite dropped it and no run has adopted one since, the pin it
- * dropped. Only a comparison reads the second; a run verifies against the
- * pin alone.
- */
-export function heldPartnerFingerprint(
-  record: ManagedExchangeRecord,
-): string | undefined {
-  return (
-    record.exchangeFile.signing?.partnerFingerprint ??
-    record.partnerFingerprintBeforeReinvite
-  );
 }
 
 /**
  * Whether a document with `signing` stores a partner signing fingerprint an
  * accepted re-invite states as its pin: it signs in certificate mode, or
- * already holds a pin. Any other document signs nothing, and the fingerprint
- * is kept only in `partnerFingerprintBeforeReinvite`, for comparison.
+ * already holds a pin. Any other document signs nothing and stores none.
  */
 export function storesPartnerPin(signing: ExchangeSpec["signing"]): boolean {
   return (
@@ -2554,11 +2559,9 @@ function connectionAfterTake(
  * `partnerSigningFingerprint` where the document signs in certificate mode
  * and holds no pin, and a document that signs nothing stores none, as a saved
  * unsigned run does. A rotation naming `replacesPartnerSigningFingerprint`,
- * which must be the fingerprint the record holds
- * ({@link heldPartnerFingerprint}), stores its `partnerSigningFingerprint` in
+ * which must be the document's pin, stores its `partnerSigningFingerprint` in
  * the pin's place; naming it without a `partnerSigningFingerprint` is
- * refused, so no take removes a pin. Storing a pin removes
- * `partnerFingerprintBeforeReinvite`. The rest of the document, including an sftp
+ * refused, so no take removes a pin. The rest of the document, including an sftp
  * connection and its host-key pin, a webrtc connection's allowed relays and
  * the record's own relays, the SFTP relay, the label, the schedule and the
  * max-age policy are kept as stored; nothing else of the invitation reaches
@@ -2590,7 +2593,7 @@ export function applyManagedExchangeAcceptedReinvite(
   const { signing } = record.exchangeFile;
   const stated = rotation.partnerSigningFingerprint;
   const replaced = rotation.replacesPartnerSigningFingerprint;
-  const held = heldPartnerFingerprint(record);
+  const held = signing?.partnerFingerprint;
   if (replaced !== undefined && replaced !== held)
     throw new Error(
       "this exchange no longer holds the partner signing fingerprint the " +
@@ -2615,16 +2618,16 @@ export function applyManagedExchangeAcceptedReinvite(
     ...record,
     exchangeFile: { ...record.exchangeFile, connection },
   };
-  if (stated !== undefined && stated !== signing?.partnerFingerprint) {
-    if (signing !== undefined && storesPartnerPin(signing)) {
-      next.exchangeFile = {
-        ...next.exchangeFile,
-        signing: { ...signing, partnerFingerprint: stated },
-      };
-      delete next.partnerFingerprintBeforeReinvite;
-    } else if (record.partnerFingerprintBeforeReinvite !== undefined)
-      next.partnerFingerprintBeforeReinvite = stated;
-  }
+  if (
+    stated !== undefined &&
+    stated !== signing?.partnerFingerprint &&
+    signing !== undefined &&
+    storesPartnerPin(signing)
+  )
+    next.exchangeFile = {
+      ...next.exchangeFile,
+      signing: { ...signing, partnerFingerprint: stated },
+    };
   return withFreshSetupSecret(next, record, rotation, retired);
 }
 
@@ -2654,21 +2657,10 @@ function withFreshSetupSecret(
   return runnableManagedExchangeOrRefuse(parseManagedExchangeRecord(next));
 }
 
-/** `signing` with its partner pin removed, as the document's spread member,
- * or no member where the document has no signing block. */
-function signingWithoutPartnerPin(
-  signing: ExchangeSpec["signing"],
-): Pick<ExchangeSpec, "signing"> {
-  if (signing === undefined) return {};
-  const { partnerFingerprint: _dropped, ...rest } = signing;
-  return { signing: rest };
-}
-
 /**
  * Record the partner certificate fingerprint a run adopted at its first
  * authenticated contact as the signing block's partner pin, producing a
- * validated new record, and remove `partnerFingerprintBeforeReinvite`, which
- * the run compared it with. A pin equal to it leaves the record as it is.
+ * validated new record. A pin equal to it leaves the record as it is.
  * Nothing else changes; the input record is not mutated.
  *
  * @throws {Error} if the document does not sign in `certificate` mode, or
@@ -2692,16 +2684,113 @@ export function applyManagedExchangePartnerSigningPin(
       "this exchange already pins another partner signing fingerprint, " +
         "which a run never replaces",
     );
-  const { partnerFingerprintBeforeReinvite: _compared, ...rest } = record;
   return runnableManagedExchangeOrRefuse(
     parseManagedExchangeRecord({
-      ...rest,
+      ...record,
       exchangeFile: {
         ...record.exchangeFile,
         signing: { ...signing, partnerFingerprint: fingerprint },
       },
     }),
   );
+}
+
+/**
+ * Raised when the refusal a trust was shown for is not the refusal the record
+ * stores: a later run stored another one, so nothing is written.
+ */
+export class ManagedPartnerCertificateRefusalChangedError extends Error {
+  constructor() {
+    super(
+      "the refused partner certificate changed since the trust was shown, so " +
+        "nothing was written",
+    );
+    this.name = "ManagedPartnerCertificateRefusalChangedError";
+  }
+}
+
+/**
+ * Replace the partner pin with the fingerprint of the certificate the record's
+ * last run refused, the operator's trust of it, producing a validated new
+ * record. `shown` is the refusal the operator was shown: the write refuses
+ * unless the refusal the record stores in `lastRun` holds the same two
+ * fingerprints, and the value written is the stored `presented`, never
+ * `shown`'s. It also refuses unless the document still pins the stored
+ * `pinned`, so a trust shown before another write changed the pin, or before
+ * the refusal was stored, replaces nothing. Nothing else changes; the input
+ * record is not mutated.
+ *
+ * @throws {ManagedPartnerCertificateRefusalChangedError} if the stored refusal
+ *   differs from `shown` in either fingerprint.
+ * @throws {Error} if the last run recorded no divergent partner certificate
+ *   refusal, the document does not sign in `certificate` mode, or it pins
+ *   anything but the refusal's `pinned`.
+ */
+export function applyManagedExchangeTrustedPartnerCertificate(
+  record: RunnableManagedExchangeRecord,
+  shown: DivergentPartnerCertificate,
+): RunnableManagedExchangeRecord {
+  const refused = trustablePartnerCertificate(record);
+  const { signing } = record.exchangeFile;
+  if (refused === undefined || signing?.mode !== "certificate")
+    throw new Error(
+      "this exchange stores no refused partner certificate that it still " +
+        "pins the fingerprint of",
+    );
+  if (refused.pinned !== shown.pinned || refused.presented !== shown.presented)
+    throw new ManagedPartnerCertificateRefusalChangedError();
+  return runnableManagedExchangeOrRefuse(
+    parseManagedExchangeRecord({
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        signing: { ...signing, partnerFingerprint: refused.presented },
+      },
+    }),
+  );
+}
+
+/**
+ * The divergent refusal `record`'s last run recorded that the operator can
+ * still trust: its pinned fingerprint is the document's pin. `undefined` for
+ * any other last run, or once the pin has changed.
+ */
+export function trustablePartnerCertificate(
+  record: ManagedExchangeRecord,
+): DivergentPartnerCertificate | undefined {
+  return recordedPartnerCertificateTrust(record) === "trustable"
+    ? record.lastRun?.partnerCertificate
+    : undefined;
+}
+
+/**
+ * Where `record` stands on the divergent refusal its last run recorded
+ * ({@link partnerCertificateTrust}); `undefined` for any other last run.
+ */
+export function recordedPartnerCertificateTrust(
+  record: ManagedExchangeRecord,
+): ReturnType<typeof partnerCertificateTrust> {
+  const refused = record.lastRun?.partnerCertificate;
+  return refused !== undefined &&
+    record.lastRun?.failureKind === "refused-partner-certificate"
+    ? partnerCertificateTrust(record, refused)
+    : undefined;
+}
+
+/**
+ * Where `record` stands on the divergent refusal `refused`: `"trustable"`
+ * while it signs in certificate mode and still pins `refused.pinned`,
+ * `"trusted"` once it pins `refused.presented`, and `undefined` otherwise.
+ */
+export function partnerCertificateTrust(
+  record: ManagedExchangeRecord,
+  refused: DivergentPartnerCertificate,
+): "trustable" | "trusted" | undefined {
+  const { signing } = record.exchangeFile;
+  if (signing?.mode !== "certificate") return undefined;
+  if (signing.partnerFingerprint === refused.pinned) return "trustable";
+  if (signing.partnerFingerprint === refused.presented) return "trusted";
+  return undefined;
 }
 
 /**
@@ -3543,8 +3632,7 @@ export interface ManagedExchangeLocalEdits {
  * `certificate` signing block, or, for `null`, no identity and a `none` block.
  * Either keeps the partner pin the signing block holds in any mode, so turning
  * signing off and on again checks the partner against it; a `none` block with
- * no pin to keep is left out. A re-invite removes the pin
- * ({@link signingWithoutPartnerPin}); this edit never does.
+ * no pin to keep is left out.
  */
 function signingWithIdentity(
   exchangeFile: ExchangeSpec,

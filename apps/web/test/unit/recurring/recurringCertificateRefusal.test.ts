@@ -100,12 +100,12 @@ const REMEDY =
   "'Signed receipt' on this exchange's page.";
 
 const DIVERGENT_REMEDY =
-  "A new invitation replaces the fingerprint your partner holds for you: " +
-  "re-invite your partner, or, if they invited you, ask them to re-invite " +
-  "you. A partner who invited you from the command line instead sets " +
-  "signing.partner_fingerprint to the fingerprint of the identity this " +
-  "exchange signs with ('Copy fingerprint' under 'Signing identities' on " +
-  "the home page).";
+  "Their run stopped too. Ask your partner to check with you that the " +
+  "fingerprint this exchange signs with ('Copy fingerprint' under 'Signing " +
+  "identities' on the home page) is yours and to trust it on their side, " +
+  "then run this exchange again. If this browser still holds the identity " +
+  "they have on file for you, choose it under 'Signed receipt' on this " +
+  "exchange's page instead.";
 
 describe("a partner that stops a recurring run over this party's certificate", () => {
   test.each(["absent", "divergent"] as const)(
@@ -155,7 +155,8 @@ describe("a partner that stops a recurring run over this party's certificate", (
     );
   });
 
-  test("a partner holding another fingerprint is answered with a re-invite", () => {
+  test("a partner holding another fingerprint is answered with their trust of this one, never a re-invite", () => {
+    expect(DIVERGENT_REMEDY).not.toMatch(/invit/);
     expect(RECURRING_CERTIFICATE_REMEDY).toBe(REMEDY);
     expect(PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY).toBe(DIVERGENT_REMEDY);
     expect(

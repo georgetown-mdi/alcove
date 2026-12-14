@@ -12,6 +12,7 @@
 import {
   RoundCapacityError,
   TURN_PROVIDER_NAMES,
+  divergentPartnerCertificate,
   failureCauseOf,
   failureCauseSentence,
   isPartnerStopAtMatchingStart,
@@ -22,6 +23,8 @@ import {
 
 import {
   CHANGE_SAVED_SERVER_REMEDY,
+  DIVERGENT_PARTNER_CERTIFICATE_PROBLEM,
+  DIVERGENT_PARTNER_CERTIFICATE_TITLE,
   IMPORTED_FAILURE_REMEDY,
   IMPORTED_FAILURE_TITLE,
   INPUT_FAILURE_TITLE,
@@ -56,6 +59,7 @@ import {
   RECORDED_SIGNING_IDENTITY_MISSING_TITLE,
   RECURRING_CERTIFICATE_REMEDY,
   REFUSED_PARTNER_CERTIFICATE_PROBLEM,
+  REFUSED_PARTNER_CERTIFICATE_REMEDY,
   REFUSED_PARTNER_CERTIFICATE_TITLE,
   REINVITE_IF_RUNS_KEEP_FAILING,
   SHARD_STALLED_MESSAGE,
@@ -69,13 +73,14 @@ import {
   TERMS_SHORTFALL_FAILURE_TITLE,
   TOO_LARGE_REMEDY,
   TOO_LARGE_SET_SOURCE,
+  TRUSTED_PARTNER_CERTIFICATE_STEP,
+  TRUST_PRESENTED_FINGERPRINT_STEP,
   TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE,
   UNEXPLAINED_FAILURE_TITLE,
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
   partnerStoppedRespondingCopy,
   recordedSigningIdentityMissingMessage,
-  refusedPartnerCertificateRemedy,
   signingIdentityMissingMessage,
   tooLargeFailureTitle,
   tooLargeSetProblem,
@@ -98,7 +103,7 @@ import {
 } from "@psi/managed/managedFailureTiers";
 import {
   managedSigningFingerprint,
-  partnerReinviteIntake,
+  partnerCertificateTrust,
 } from "@psi/managed/managedExchangeRecord";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
@@ -119,6 +124,7 @@ import { webFailureMessage } from "@exchange/webFailureRemedy";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 
 import type {
+  DivergentPartnerCertificate,
   FailureCauseOfKind,
   MatchingKeyUnavailableReason,
 } from "@alcove/core";
@@ -161,6 +167,10 @@ export {
  *   their run refused to send its set and reported why, or refused this run
  *   over the signing certificate, or this party refused what their run sent,
  *   and it fails identically every time. Not `"retry"`.
+ * - `"trust-certificate"` -- the partner presented a certificate other than
+ *   the pin: the operator checks the presented fingerprint with them and
+ *   trusts it ({@link ManagedRunFailure.partnerCertificate}), then runs again.
+ *   Not `"retry"`.
  * - `"none"` -- nothing to recover (informational; e.g. a missed window). */
 type ManagedRunRecovery =
   | "reinvite"
@@ -170,6 +180,7 @@ type ManagedRunRecovery =
   | "restate"
   | "split"
   | "ask-partner"
+  | "trust-certificate"
   | "none";
 
 /** The two readings of a record a live launch failure is classified against. They
@@ -214,6 +225,8 @@ export interface ManagedRunFailure {
   /** Set where the message names the next run as the step, so the re-invite
    * recovery is for runs that keep failing. */
   reinvite?: "if-runs-keep-failing";
+  /** The two fingerprints a `"trust-certificate"` recovery is bound to. */
+  partnerCertificate?: DivergentPartnerCertificate;
 }
 
 /** The benign expiry state's copy: a lapsed stored secret, plain re-invite
@@ -741,23 +754,79 @@ function recordedPartnerRefusedCertificateFailure(
 /** The state of a run of an exchange that signs, stopped because this browser
  * refused the certificate the partner presented, live or recorded. Raised at
  * the terms exchange, before any linkage key or data moves, and not the retry
- * state: the same certificate refuses identically until a re-invite drops the
- * pin or the partner signs as before. */
+ * state: the same certificate refuses identically until the pin or the
+ * partner's signing changes. Where the partner presented a certificate other
+ * than the pin (`refused`) and `record` still pins `refused.pinned`, the
+ * state names both fingerprints and the trust step bound to the presented
+ * one; once `record` pins that one, it is the retry state. No state here
+ * names a new invitation, which leaves the pin as it is. */
 function refusedPartnerCertificateFailure(
   record: ManagedExchangeRecord,
+  refused: DivergentPartnerCertificate | undefined,
 ): ManagedRunFailure {
+  const stopped =
+    "It stopped before any linkage key or data was sent. Running it again " +
+    "stops the same way. ";
+  const trust =
+    refused === undefined
+      ? undefined
+      : partnerCertificateTrust(record, refused);
+  if (refused !== undefined && trust === "trustable")
+    return {
+      kind: "refused-partner-certificate",
+      title: DIVERGENT_PARTNER_CERTIFICATE_TITLE,
+      message:
+        `The run stopped because ${DIVERGENT_PARTNER_CERTIFICATE_PROBLEM}. ` +
+        stopped +
+        TRUST_PRESENTED_FINGERPRINT_STEP,
+      recovery: "trust-certificate",
+      partnerCertificate: refused,
+    };
+  if (trust === "trusted")
+    return {
+      kind: "refused-partner-certificate",
+      title: DIVERGENT_PARTNER_CERTIFICATE_TITLE,
+      message:
+        `The run stopped because ${DIVERGENT_PARTNER_CERTIFICATE_PROBLEM}. ` +
+        TRUSTED_PARTNER_CERTIFICATE_STEP,
+      recovery: "retry",
+    };
   return {
     kind: "refused-partner-certificate",
     title: REFUSED_PARTNER_CERTIFICATE_TITLE,
     message:
-      `The run stopped because ${REFUSED_PARTNER_CERTIFICATE_PROBLEM}. It ` +
-      "stopped before any linkage key or data was sent. Running it again " +
-      "stops the same way. " +
-      refusedPartnerCertificateRemedy(
-        record.side ?? "inviter",
-        partnerReinviteIntake(record),
-      ),
-    recovery: "reinvite",
+      `The run stopped because ${REFUSED_PARTNER_CERTIFICATE_PROBLEM}. ` +
+      stopped +
+      REFUSED_PARTNER_CERTIFICATE_REMEDY,
+    recovery: "ask-partner",
+  };
+}
+
+/**
+ * The refusal of a partner certificate other than the pin that `record`'s
+ * last run recorded, for a visit with no live failure to show it, since a
+ * scheduled run's refusal is trusted here and never by the run: its state and
+ * the two fingerprints. `undefined` for any other last run, or once the pin
+ * is neither fingerprint.
+ */
+export function recordedPartnerCertificateRefusal(
+  record: ManagedExchangeRecord,
+):
+  | { failure: ManagedRunFailure; refused: DivergentPartnerCertificate }
+  | undefined {
+  const { lastRun } = record;
+  const refused =
+    lastRun?.failureKind === "refused-partner-certificate"
+      ? lastRun.partnerCertificate
+      : undefined;
+  if (
+    refused === undefined ||
+    partnerCertificateTrust(record, refused) === undefined
+  )
+    return undefined;
+  return {
+    failure: refusedPartnerCertificateFailure(record, refused),
+    refused,
   };
 }
 
@@ -1072,7 +1141,10 @@ export function managedRunTierFailure(
     case "partner-refused-certificate":
       return recordedPartnerRefusedCertificateFailure(record);
     case "refused-partner-certificate":
-      return refusedPartnerCertificateFailure(record);
+      return refusedPartnerCertificateFailure(
+        record,
+        record.lastRun?.partnerCertificate,
+      );
     case "partner-stopped-signing":
       return partnerStoppedSigningFailure("The last run");
     case "signing-identity-missing":
@@ -1448,7 +1520,10 @@ function classifyLaunchState(
     case "partner-stopped-signing":
       return partnerStoppedSigningFailure("The run");
     case "refused-partner-certificate":
-      return refusedPartnerCertificateFailure(records.afterRun);
+      return refusedPartnerCertificateFailure(
+        records.afterRun,
+        divergentPartnerCertificate(error),
+      );
     case "signing-identity-missing":
       if (error instanceof ManagedSigningIdentityMissingError)
         return signingIdentityMissingFailure(

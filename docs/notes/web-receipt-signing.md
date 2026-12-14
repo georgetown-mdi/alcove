@@ -7,7 +7,7 @@ title: "Signing Receipts in the Web App"
 _Status: built, for the core signer (section 5), the browser's store of signing identities (parts 2 and 3), the exchange screens' signed-receipt setting (stage 3b), the certificate-refusal and re-pin copy (stage 3c), the identity file load on a resumed invitation and the certificate file the Verify page takes (stage 3d), and the saved exchange that signs (stages 4a, 4b, and 4c).
 The maintainer ruled that the hosted web app signs exchange receipts, one-off and recurring, as the CLI and console do under `signing.mode: certificate`.
 Every part states the maintainer's choice (owner ruling, 2026-12-01): parts 1 and 4 as a design review settled them and the maintainer ratified them, parts 2 and 3 as the maintainer ruled them.
-The saved exchange's record (stage 4a) names the identity by fingerprint and keeps the partner pin. Stage 4b runs such an exchange on a schedule, files each scheduled run's receipt with its results, and adds the exchange page's receipt setting; it has no partner fingerprint setting, since a re-invite is the way to pin again. A command-line exchange that signs imports with its key file and the identity the operator chooses for it, and the command-line export writes its signing block back with the pin and an `identity_file` (stage 4c); such an exchange runs on a schedule as one saved from a signed run does.
+The saved exchange's record (stage 4a) names the identity by fingerprint and keeps the partner pin. Stage 4b runs such an exchange on a schedule, files each scheduled run's receipt with its results, and adds the exchange page's receipt setting; it has no partner fingerprint setting, since the pin comes from the invitation and a different certificate is trusted only from the refusal that shows its fingerprint. A command-line exchange that signs imports with its key file and the identity the operator chooses for it, and the command-line export writes its signing block back with the pin and an `identity_file` (stage 4c); such an exchange runs on a schedule as one saved from a signed run does.
 The normative rows are in [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning), [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt) and [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-signing-identities); this note does not restate them.
 See [docs/notes/README.md](README.md)._
 
@@ -241,7 +241,7 @@ Why A:
 ### Amended: the invitation carries the inviter's fingerprint
 
 The maintainer adopted C after this choice (owner ruling, 2026-12-04: "OK, let's use the new design then, with the caveats you noted.").
-An invitation states the inviter's signing fingerprint, and the acceptance pins it, so the pin is fixed when the invitation is accepted rather than at the first signed run, and a re-invite is the way to pin again.
+An invitation states the inviter's signing fingerprint, and the acceptance pins it, so the pin is fixed when the invitation is accepted rather than at the first signed run, and a re-invite keeps it.
 The core, CLI, web and console sides are built (`INVITATION_TOKEN.md`, The inviter's signing fingerprint).
 A web acceptance of an invitation that states no fingerprint, such as one minted unsigned, pins at first contact, as under A.
 
@@ -311,7 +311,7 @@ Projected non-test changed lines, estimated from the call sites above and the si
   - **3d, not sized:** the identity file load on a resumed invitation, and the certificate file the Verify page takes.
 - **Stage 4, the saved exchange: about 1,150 as first sized, split in three.**
   - **4a, about 950:** the record's signing identity and partner pin under `alcove-managed-exchange/v7` with a step from v4, the backup under `alcove-managed-exchange-backup/v4` with a step from v3, a signed run saved to run again keeping its signing, and a run the operator starts that loads the identity before connecting, adopts or checks the pin, and offers its receipt. An exchange that signs cannot run on a schedule until 4b.
-  - **4b, about 450:** a scheduled run that signs and files its receipt, a recurring exchange's receipt setting, the list's state for a missing identity, and the docs the item names. The partner fingerprint setting first sized here was dropped after the owner's ruling of 2026-12-04 that the invitation carries the inviter's fingerprint: no normal screen shows a pin field, and a re-invite is the way to pin again.
+  - **4b, about 450:** a scheduled run that signs and files its receipt, a recurring exchange's receipt setting, the list's state for a missing identity, and the docs the item names. The partner fingerprint setting first sized here was dropped after the owner's ruling of 2026-12-04 that the invitation carries the inviter's fingerprint: no normal screen shows a pin field, and a re-invite keeps the pin.
   - **4c, about 400:** a signing command-line exchange imported with its identity, and the command-line exports writing the signing block back.
 
 The recurring exchange's receipt setting is in 4b rather than 3: offering it before the record can keep it would ship a setting that does nothing.
