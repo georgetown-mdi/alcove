@@ -6,6 +6,7 @@ import {
   encodeInvitation,
   getDefaultLinkageTerms,
   serializeKeyFile,
+  UsageError,
 } from "@alcove/core";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
@@ -17,6 +18,8 @@ import {
   rotationInFlightNotice,
 } from "../../src/keyFile";
 import { fileKeyStore, type KeyStore } from "../../src/keyStore";
+import { keyStoreFailureOf } from "../../src/keyStoreWords";
+import { exitCodeForError } from "../../src/util/exit";
 import { vaultKeyStore } from "../../src/vaultKeyStore";
 import { fakeVault, type FakeVault } from "../fakeVault";
 
@@ -174,6 +177,37 @@ describe("a key store other than the key file", () => {
       "holds a key from a different invitation. To replace that key with " +
         "this invitation's, run 'alcove accept' with this invitation.",
     );
+    expect(writeCount(server)).toBe(writesBefore);
+  });
+
+  test("--invitation over a stored key that is malformed exits 64, naming the secret and no value, and writes nothing", async () => {
+    const { server, store } = seededVault();
+    server.seed(
+      JSON.stringify({ sharedSecret: SECRET_A, expires: "not a date" }),
+    );
+    const writesBefore = writeCount(server);
+    const refusal = await keyFileFromInvitation(
+      await invitationOf(SECRET_B),
+      store,
+    ).catch((err: unknown) => err);
+    expect(refusal).toBeInstanceOf(UsageError);
+    expect(exitCodeForError(refusal)).toBe(64);
+    expect((refusal as Error).message).toContain(store.location);
+    expect((refusal as Error).message).not.toContain(SECRET_A);
+    expect(writeCount(server)).toBe(writesBefore);
+  });
+
+  test("--invitation keeps the class of a failure to reach the server, and writes nothing", async () => {
+    const { server, store, cutOff } = seededVault();
+    cutOff();
+    const writesBefore = writeCount(server);
+    const failure = await keyFileFromInvitation(
+      await invitationOf(SECRET_B),
+      store,
+    ).catch((err: unknown) => err);
+    expect(failure).not.toBeInstanceOf(UsageError);
+    expect(keyStoreFailureOf(failure)?.cause).toBe("unreachable");
+    expect(exitCodeForError(failure)).toBe(69);
     expect(writeCount(server)).toBe(writesBefore);
   });
 

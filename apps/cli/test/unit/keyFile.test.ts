@@ -6,6 +6,9 @@ import {
   deriveHistoryVerifier,
   encodeInvitation,
   getDefaultLinkageTerms,
+  InternalConsistencyError,
+  KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
+  NEW_INVITATION_REMEDY,
   UsageError,
 } from "@alcove/core";
 import type { InvitationToken } from "@alcove/core";
@@ -30,7 +33,11 @@ import {
   type KeyFile,
 } from "../../src/keyFile";
 import { takenKeyContents } from "../../src/keptConfigurationTake";
-import { fileKeyStore } from "../../src/keyStore";
+import { fileKeyStore, type KeyStore } from "../../src/keyStore";
+import {
+  exitCodeForError,
+  renderFailureForOperator,
+} from "../../src/util/exit";
 
 // 43-char base64url token satisfying the sharedSecret format constraint.
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -376,6 +383,341 @@ test.skipIf(process.platform === "win32")(
     expect(fs.existsSync(missing)).toBe(false);
   },
 );
+
+/** Run `--invitation` over the entry at `keyPath`, returning its refusal. */
+async function refusalOver(keyPath: string): Promise<Error> {
+  const encoded = await encodeInvitation(inviteToken());
+  const refusal = await keyFileFromInvitation(
+    encoded,
+    fileKeyStore(keyPath),
+  ).catch((err: unknown) => err);
+  expect(refusal).toBeInstanceOf(UsageError);
+  expect(exitCodeForError(refusal)).toBe(64);
+  return refusal as Error;
+}
+
+/** Every file under `target`, with its bytes, so a write shows. */
+function snapshot(target: string): Array<[string, string]> {
+  if (!fs.lstatSync(target).isDirectory())
+    return [[target, fs.readFileSync(target, "utf8")]];
+  return fs
+    .readdirSync(target)
+    .flatMap((name) => snapshot(path.join(target, name)));
+}
+
+const FIX_OR_REMOVE =
+  "Fix or remove that entry, then run the same command again.";
+const NEWER_REMEDY =
+  "Use the version of Alcove that wrote the key file, or a newer one.";
+
+const UNREADABLE_FILE_CONTENTS: ReadonlyArray<{
+  name: string;
+  contents: string;
+  says: string;
+  /** The refusal's own remedy, where it is not to fix or remove the entry. */
+  remedy?: string;
+}> = [
+  {
+    name: "a malformed field",
+    contents: JSON.stringify({ sharedSecret: TOKEN, expires: "not a date" }),
+    says: "expires",
+  },
+  {
+    name: "a secret that is not a secret",
+    contents: JSON.stringify({ sharedSecret: 7 }),
+    says: "sharedSecret",
+  },
+  {
+    name: "a version from a newer Alcove",
+    contents: JSON.stringify({ version: 99, sharedSecret: TOKEN }),
+    says: "version 99",
+    remedy: NEWER_REMEDY,
+  },
+  {
+    name: "a field this version does not read",
+    contents: JSON.stringify({ sharedSecret: TOKEN, futureField: "x" }),
+    says: "futureField",
+    remedy: NEWER_REMEDY,
+  },
+  {
+    name: "JSON that is cut off",
+    contents: `{"sharedSecret": "${TOKEN}"`,
+    says: "It could not be parsed as JSON.",
+  },
+  {
+    name: "no contents",
+    contents: "",
+    says: "It could not be parsed as JSON.",
+  },
+];
+
+test.each(UNREADABLE_FILE_CONTENTS)(
+  "a key file with $name is refused with exit 64, naming the path and no secret, and is left untouched",
+  async ({ contents, says, remedy }) => {
+    const keyPath = path.join(dir, ".alcove.key");
+    fs.writeFileSync(keyPath, contents);
+    const refusal = await refusalOver(keyPath);
+    expect(refusal.message).toMatch(/^--invitation wrote nothing: /);
+    expect(refusal.message).toContain(keyPath);
+    expect(refusal.message).toContain(says);
+    expect(refusal.message).not.toContain(TOKEN);
+    expect(refusal.message).not.toContain(INVITE_SECRET);
+    expect(refusal.message).not.toContain("[{");
+    if (remedy === undefined) {
+      expect(refusal.message).toMatch(
+        new RegExp(`${escapeRegExp(FIX_OR_REMOVE)}$`),
+      );
+    } else {
+      expect(refusal.message).toMatch(new RegExp(`${escapeRegExp(remedy)}$`));
+      expect(refusal.message).not.toContain("remove");
+    }
+    expect(fs.readFileSync(keyPath, "utf8")).toBe(contents);
+  },
+);
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+test("a version from a newer Alcove is refused with core's remedy alone, never advice to remove the key", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(
+    keyPath,
+    JSON.stringify({ version: 99, sharedSecret: TOKEN }),
+  );
+  const refusal = await refusalOver(keyPath);
+  expect(refusal.message).toBe(
+    `--invitation wrote nothing: the key file at ${keyPath} holds an entry ` +
+      "that is not a key file this run can read. version: The key file is " +
+      "format version 99, made by a newer version of Alcove than this one, " +
+      `which reads up to version 2. ${NEWER_REMEDY}`,
+  );
+  expect(refusal.message).not.toContain("remove");
+});
+
+test("a secret that is malformed names its field once", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: "too-short" }));
+  const refusal = await refusalOver(keyPath);
+  expect(refusal.message).toContain(
+    "entry that is not a key file this run can read. sharedSecret must be a base64url-encoded 32-byte value",
+  );
+  expect(refusal.message).not.toContain("sharedSecret: sharedSecret");
+  expect(refusal.message).not.toContain("too-short");
+});
+
+/** A key store over `keyPath` whose load raises `err`. */
+function keyStoreFailingWith(keyPath: string, err: Error): KeyStore {
+  return {
+    ...fileKeyStore(keyPath),
+    load: async () => {
+      throw err;
+    },
+  };
+}
+
+test("a failure the key file's unreadability does not explain passes through unchanged", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+  const encoded = await encodeInvitation(inviteToken());
+  const typeError = new TypeError("a defect in the load");
+  await expect(
+    keyFileFromInvitation(encoded, keyStoreFailingWith(keyPath, typeError)),
+  ).rejects.toBe(typeError);
+  const otherUsage = new UsageError("some other usage failure");
+  await expect(
+    keyFileFromInvitation(encoded, keyStoreFailingWith(keyPath, otherUsage)),
+  ).rejects.toBe(otherUsage);
+  const inconsistent = new InternalConsistencyError("inconsistent");
+  await expect(
+    keyFileFromInvitation(encoded, keyStoreFailingWith(keyPath, inconsistent)),
+  ).rejects.toBe(inconsistent);
+});
+
+/** A coded error of the kind Node raises for a call it refuses, not a read. */
+function codedError<E extends Error>(err: E, code: string): E {
+  return Object.assign(err, { code });
+}
+
+test("a key file too large to read is refused as an unreadable entry", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+  const encoded = await encodeInvitation(inviteToken());
+  for (const code of ["ERR_STRING_TOO_LONG", "ERR_FS_FILE_TOO_LARGE"]) {
+    const tooLarge = codedError(new Error("too large"), code);
+    const caught = await keyFileFromInvitation(
+      encoded,
+      keyStoreFailingWith(keyPath, tooLarge),
+    ).catch((err: unknown) => err);
+    expect(caught).toBeInstanceOf(UsageError);
+    expect(exitCodeForError(caught)).toBe(64);
+    expect(String((caught as Error).message)).toContain(
+      "It is too large to be a key file. Fix or remove that entry",
+    );
+  }
+});
+
+test("a coded TypeError or RangeError of the load keeps its class and is not refused as unreadable", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+  const encoded = await encodeInvitation(inviteToken());
+  const typeError = codedError(
+    new TypeError("bad argument"),
+    "ERR_INVALID_ARG_TYPE",
+  );
+  await expect(
+    keyFileFromInvitation(encoded, keyStoreFailingWith(keyPath, typeError)),
+  ).rejects.toBe(typeError);
+  const rangeError = codedError(
+    new RangeError("out of range"),
+    "ERR_OUT_OF_RANGE",
+  );
+  await expect(
+    keyFileFromInvitation(encoded, keyStoreFailingWith(keyPath, rangeError)),
+  ).rejects.toBe(rangeError);
+  expect(exitCodeForError(typeError)).toBe(69);
+});
+
+test("a key path holding a NUL byte is not refused as an unreadable entry", async () => {
+  const keyPath = path.join(dir, ".alcove\0.key");
+  const encoded = await encodeInvitation(inviteToken());
+  const outcome = await keyFileFromInvitation(
+    encoded,
+    fileKeyStore(keyPath),
+  ).catch((err: unknown) => err);
+  expect(String(outcome)).not.toContain("It could not be read");
+  expect(String(outcome)).not.toContain("wrote nothing");
+});
+
+test("an object with an issues array that is not core's schema failure passes through", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+  const encoded = await encodeInvitation(inviteToken());
+  const lookalike = Object.assign(new Error("not a schema failure"), {
+    issues: [{ path: ["sharedSecret"], message: "looks like an issue" }],
+  });
+  await expect(
+    keyFileFromInvitation(encoded, keyStoreFailingWith(keyPath, lookalike)),
+  ).rejects.toBe(lookalike);
+  const plain = { issues: [{ path: ["sharedSecret"], message: "x" }] };
+  const plainStore = {
+    ...fileKeyStore(keyPath),
+    load: async () => {
+      throw plain;
+    },
+  };
+  await expect(keyFileFromInvitation(encoded, plainStore)).rejects.toBe(plain);
+});
+
+test.each(["EACCES", "EPERM"])(
+  "a %s on the key file is refused to make it readable, never to remove it",
+  async (code) => {
+    const keyPath = path.join(dir, ".alcove.key");
+    fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+    const encoded = await encodeInvitation(inviteToken());
+    const systemError = Object.assign(new Error(`${code}: denied, open`), {
+      code,
+      errno: -13,
+      syscall: "open",
+    });
+    const refusal = await keyFileFromInvitation(
+      encoded,
+      keyStoreFailingWith(keyPath, systemError),
+    ).catch((err: unknown) => err as Error);
+    expect(exitCodeForError(refusal)).toBe(64);
+    expect((refusal as Error).message).toBe(
+      `--invitation wrote nothing: the key file at ${keyPath} holds an ` +
+        "entry that is not a key file this run can read. It could not be " +
+        `read (${code}). Make the key file readable by the account this ` +
+        "run uses, then run the same command again.",
+    );
+    expect((refusal as Error).message).not.toContain("remove");
+    expect((refusal as Error).cause).toBe(systemError);
+  },
+);
+
+test.each(UNREADABLE_FILE_CONTENTS)(
+  "a key file with $name is refused with no cause and no dump of the failure",
+  async ({ contents }) => {
+    const keyPath = path.join(dir, ".alcove.key");
+    fs.writeFileSync(keyPath, contents);
+    const refusal = await refusalOver(keyPath);
+    expect(refusal.cause).toBeUndefined();
+    const rendered = renderFailureForOperator(refusal);
+    expect(rendered).not.toContain("caused by");
+    expect(rendered).not.toMatch(/[[{]/);
+  },
+);
+
+test("a malformed secret is refused with the fix-or-remove remedy alone, not core's request for a new invitation", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: "too-short" }));
+  const refusal = await refusalOver(keyPath);
+  expect(refusal.message).not.toContain(NEW_INVITATION_REMEDY);
+  expect(refusal.message).not.toContain("new invitation");
+  expect(refusal.message).toBe(
+    `--invitation wrote nothing: the key file at ${keyPath} holds an entry ` +
+      "that is not a key file this run can read. " +
+      `${KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE}. ${FIX_OR_REMOVE}`,
+  );
+});
+
+test("the refusal of an unreadable key file carries the error that caused it", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.mkdirSync(keyPath);
+  const refusal = await refusalOver(keyPath);
+  expect((refusal.cause as NodeJS.ErrnoException).code).toBe("EISDIR");
+});
+
+test("a directory at the key path is refused with exit 64, naming the path and the error code, and is left untouched", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.mkdirSync(keyPath);
+  fs.writeFileSync(path.join(keyPath, "inside"), TOKEN);
+  const before = snapshot(keyPath);
+  const refusal = await refusalOver(keyPath);
+  expect(refusal.message).toBe(
+    `--invitation wrote nothing: the key file at ${keyPath} holds an entry ` +
+      "that is not a key file this run can read. It could not be read " +
+      "(EISDIR). Fix or remove that entry, then run the same command again.",
+  );
+  expect(snapshot(keyPath)).toEqual(before);
+});
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a key file the user cannot read is refused with exit 64, naming the path and the error code, and is left untouched",
+  async () => {
+    const keyPath = path.join(dir, ".alcove.key");
+    fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+    fs.chmodSync(keyPath, 0o000);
+    try {
+      const refusal = await refusalOver(keyPath);
+      expect(refusal.message).toContain(keyPath);
+      expect(refusal.message).toContain("(EACCES)");
+      expect(refusal.message).toContain("Make the key file readable");
+      expect(refusal.message).not.toContain("remove");
+      expect(refusal.message).not.toContain(TOKEN);
+    } finally {
+      fs.chmodSync(keyPath, 0o600);
+    }
+    expect(snapshot(keyPath)).toEqual([
+      [keyPath, JSON.stringify({ sharedSecret: TOKEN })],
+    ]);
+  },
+);
+
+test("a malformed field is refused naming the field and rule, in one sentence for each", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(
+    keyPath,
+    JSON.stringify({ sharedSecret: TOKEN, expires: "not a date" }),
+  );
+  const refusal = await refusalOver(keyPath);
+  expect(refusal.message).toMatch(
+    new RegExp(
+      `^--invitation wrote nothing: the key file at ${keyPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} holds an entry that is not a key file this run can read\\. expires: .+\\. Fix or remove that entry, then run the same command again\\.$`,
+    ),
+  );
+});
 
 test("a take by alcove accept replaces the invitation the key records", async () => {
   const keyPath = path.join(dir, ".alcove.key");

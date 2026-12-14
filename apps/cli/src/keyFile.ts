@@ -1,13 +1,16 @@
 import fs from "node:fs";
+import { ZodError } from "zod";
 import {
   deriveHistoryVerifier,
   InternalConsistencyError,
   isHistoryVerifierOf,
+  keyFileRefusedAsNewer,
   KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
   KeyFileSchema,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   MS_PER_DAY,
+  NEW_INVITATION_REMEDY,
   operatorSuppliedText,
   pruneRotationHistory,
   redactAndRenderOperatorSuppliedText,
@@ -456,17 +459,44 @@ export type InvitationKeyRefusal =
  * The refusal of a store holding a key `exchange --invitation` does not run
  * from, stating why: a key from a different invitation, a key that records
  * no invitation, an entry that is not a key file the run can read, or a key
- * saved after the run found the store empty.
+ * saved after the run found the store empty. For an unreadable entry,
+ * `detail` states why the run cannot read it (the field and rule that failed,
+ * or the error code), never a value, and the refusal then ends with the
+ * remedy for an entry to fix or remove, unless the detail states its own.
+ * `cause` is the error the refusal reports.
  */
 export function invitationKeyRefusalError(
   store: StoreNamed,
   reason: InvitationKeyRefusal,
+  detail?: UnreadableEntryDetail,
+  cause?: unknown,
 ): UsageError {
+  const refusal =
+    reason === "unreadable-entry" && detail !== undefined
+      ? `holds an entry that is not a key file this run can read. ${detail.text}` +
+        (detail.statesRemedy === true ? "" : ` ${UNREADABLE_ENTRY_REMEDY}`)
+      : INVITATION_KEY_REFUSALS[reason];
   const message = messageWithOperatorText`--invitation wrote nothing: ${
     keyStoreWords(store.kind).lead
-  }${operatorSuppliedText(store.location)} ${INVITATION_KEY_REFUSALS[reason]}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  }${operatorSuppliedText(store.location)} ${refusal}`;
+  return keepOperatorSuppliedText(
+    new UsageError(message.text, cause === undefined ? undefined : { cause }),
+    message,
+  );
 }
+
+/**
+ * Why a key file cannot be read, as {@link invitationKeyRefusalError} states
+ * it. `statesRemedy` is set where `text` ends with its own remedy, which a
+ * remedy to fix or remove the entry would contradict.
+ */
+export interface UnreadableEntryDetail {
+  readonly text: string;
+  readonly statesRemedy?: boolean;
+}
+
+const UNREADABLE_ENTRY_REMEDY =
+  "Fix or remove that entry, then run the same command again.";
 
 const RUN_WITH_STORED_KEY = "To run with the key it holds, drop --invitation.";
 const REPLACE_WITH_ACCEPT =
@@ -485,8 +515,7 @@ const INVITATION_KEY_REFUSALS: {
     `${RUN_WITH_STORED_KEY} ${REPLACE_WITH_ACCEPT}`,
   "unreadable-entry":
     "holds an entry that is not a key file this run can read, such as a " +
-    "link to a missing file. Fix or remove that entry, then run the same " +
-    "command again.",
+    `link to a missing file. ${UNREADABLE_ENTRY_REMEDY}`,
   "saved-since-check":
     "holds a key saved after this run found it empty. Run the same command " +
     "again.",
@@ -527,9 +556,7 @@ export async function keyFileFromInvitation(
 ): Promise<InvitationProvisioning> {
   const { token } = await readInvitation(invitation);
   const holdsEntry = await keyStore.holdsKey();
-  const stored = holdsEntry
-    ? await keyStore.load({ warnOnPermissive: false })
-    : undefined;
+  const stored = holdsEntry ? await loadStoredKey(keyStore) : undefined;
   if (stored === undefined) {
     if (holdsEntry)
       throw invitationKeyRefusalError(keyStore, "unreadable-entry");
@@ -553,6 +580,104 @@ export async function keyFileFromInvitation(
   )
     throw invitationKeyRefusalError(keyStore, "different-invitation");
   return { kind: "stored" };
+}
+
+const KEY_FILE_PARSE_FAILURE_SUFFIX = "could not be parsed as JSON";
+
+/**
+ * The stored key, with a key file the run cannot read refused as an
+ * unreadable entry (exit 64): a file that does not parse as JSON, a failure of
+ * core's key-file schema (a newer format included), or a system error of the
+ * read. The refusal carries a cause only for the system error; the others'
+ * text is already the detail. Any other error the load raises, and any
+ * failure of a secrets manager, which states its own class and message, pass
+ * through.
+ */
+async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
+  try {
+    return await keyStore.load({ warnOnPermissive: false });
+  } catch (err) {
+    const detail =
+      keyStore.kind === "file" ? unreadableEntryDetail(err) : undefined;
+    if (detail === undefined) throw err;
+    throw invitationKeyRefusalError(
+      keyStore,
+      "unreadable-entry",
+      detail,
+      isSystemError(err) ? err : undefined,
+    );
+  }
+}
+
+/** Node's codes for a file too large to read into one string. */
+const OVERSIZED_READ_CODES: ReadonlySet<string> = new Set([
+  "ERR_STRING_TOO_LONG",
+  "ERR_FS_FILE_TOO_LARGE",
+]);
+
+/** A Node system error, as `fs` raises it: a numeric `errno` and a string
+ * `syscall` beside the string `code`. */
+function isSystemError(err: unknown): err is NodeJS.ErrnoException & {
+  code: string;
+} {
+  if (typeof err !== "object" || err === null) return false;
+  const { errno, syscall, code } = err as NodeJS.ErrnoException;
+  return (
+    typeof errno === "number" &&
+    typeof syscall === "string" &&
+    typeof code === "string"
+  );
+}
+
+const PERMISSION_ERROR_CODES: ReadonlySet<string> = new Set([
+  "EACCES",
+  "EPERM",
+]);
+
+const MAKE_KEY_FILE_READABLE =
+  "Make the key file readable by the account this run uses, then run the " +
+  "same command again.";
+
+/**
+ * Why a key file cannot be read, as its schema issues (field and rule, never
+ * a value), its parse failure or its system error code; `undefined` for an
+ * error that is not the file's own unreadability.
+ */
+function unreadableEntryDetail(
+  err: unknown,
+): UnreadableEntryDetail | undefined {
+  if (err instanceof InternalConsistencyError) return undefined;
+  if (err instanceof UsageError)
+    return err.message.endsWith(KEY_FILE_PARSE_FAILURE_SUFFIX)
+      ? { text: "It could not be parsed as JSON." }
+      : undefined;
+  if (err instanceof ZodError)
+    return {
+      text:
+        err.issues
+          .map((issue) => {
+            const field = issue.path.map(String).join(".");
+            const message = issue.message.endsWith(NEW_INVITATION_REMEDY)
+              ? issue.message.slice(0, -NEW_INVITATION_REMEDY.length).trimEnd()
+              : issue.message;
+            const named = field === "" || message.startsWith(field);
+            return `${named ? "" : `${field}: `}${message}`.replace(/\.$/, "");
+          })
+          .join("; ") + ".",
+      statesRemedy: keyFileRefusedAsNewer(err),
+    };
+  if (
+    err instanceof Error &&
+    OVERSIZED_READ_CODES.has(String((err as NodeJS.ErrnoException).code))
+  )
+    return { text: "It is too large to be a key file." };
+  if (!isSystemError(err)) return undefined;
+  return PERMISSION_ERROR_CODES.has(err.code)
+    ? {
+        text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_READABLE}`,
+        statesRemedy: true,
+      }
+    : { text: `It could not be read (${err.code}).` };
 }
 
 /** The line a run states where it writes the key an invitation provides. */
