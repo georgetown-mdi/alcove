@@ -1,10 +1,12 @@
 # Copy to backend.hcl, which is gitignored, and pass it at init:
 #   tofu init -backend-config=backend.hcl
-# The bucket is the operator's own: private, versioned, and encrypted at rest,
-# because the state holds every value in terraform.tfvars.
+# The bucket is the AWS member account's state bucket, which infra/account
+# declares. Moving a state from the management account's bucket:
+# infra/account/README.md, Moving infra/hosted's state.
 
-bucket       = "<state bucket name>"
-key          = "alcove/hosted/terraform.tfstate"
-region       = "us-west-2"
-encrypt      = true
-use_lockfile = true
+bucket               = "<state bucket name>"
+key                  = "alcove/hosted/terraform.tfstate"
+workspace_key_prefix = "alcove/hosted/workspaces"
+region               = "us-west-2"
+encrypt              = true
+use_lockfile         = true
