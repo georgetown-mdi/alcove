@@ -15,6 +15,7 @@ import {
   assertFirstRoundWithinSetMaximum,
   assertSharedSecretReadyForHandshake,
   csvDelimiterRefusal,
+  deriveHistoryVerifier,
   encodeInvitation,
   generateSigningIdentity,
   getDefaultLinkageTerms,
@@ -2426,6 +2427,61 @@ test("handler: --invitation provisions the key file when none exists and the exc
     const key = loadKeyFile(keyFile);
     expect(key?.sharedSecret).toBe(INVITE_SECRET);
     expect(key?.expires).toBe(expires);
+    expect(mockState.infos).toContain(
+      `saved the key from the invitation to the key file at ${keyFile}`,
+    );
+  } finally {
+    exitSpy.mockRestore();
+  }
+});
+
+test("handler: a retry of --invitation over the key it saved runs from the stored key and configuration, writing nothing", async () => {
+  const encoded = await encodeInvitation(inviteToken());
+  fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
+  // The key a failed first run left past its rotation: the next secret, the
+  // invitation's verifier in the history, and the invitation it came from.
+  const verifier = await deriveHistoryVerifier(INVITE_SECRET);
+  saveKeyFile(keyFile, {
+    sharedSecret: TOKEN_A,
+    rotationHistory: [{ verifier }],
+    invitationVerifier: verifier,
+  });
+  const stored = fs.readFileSync(keyFile, "utf8");
+  const input = path.join(dir, "in.csv");
+  fs.writeFileSync(input, "ssn\n123456789\n");
+
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(runProtocol).mockImplementationOnce(async () => {
+    expect(fs.readFileSync(keyFile, "utf8")).toBe(stored);
+    return { outcome: "completed" };
+  });
+  vi.mocked(saveInvitedKeyFile).mockClear();
+  const exitSpy = captureProcessExit();
+  try {
+    await handler({
+      _: [],
+      $0: "alcove",
+      input,
+      "config-file": configFile,
+      "key-file": keyFile,
+      invitation: encoded,
+      "log-level": "silent",
+    } as unknown as Arguments);
+    expect(exitSpy).not.toHaveBeenCalled();
+    expect(vi.mocked(saveInvitedKeyFile)).not.toHaveBeenCalled();
+    const { auth } = vi.mocked(runProtocol).mock.calls[0][0];
+    expect(auth?.sharedSecret).toBe(TOKEN_A);
+    expect(auth?.invitationVerifier).toBe(verifier);
+    expect(auth?.keyFileWrittenThisRun).toBeUndefined();
+    expect(
+      mockState.infos.filter((line) => line.includes("this invitation")),
+    ).toEqual([
+      `using the key already saved in the key file at ${keyFile}, which ` +
+        "came from this invitation, rather than writing it again",
+    ]);
+    expect(
+      mockState.infos.some((line) => line.startsWith("saved the key")),
+    ).toBe(false);
   } finally {
     exitSpy.mockRestore();
   }
@@ -2501,10 +2557,9 @@ test("handler: only an --invitation run tells the run its key file was written b
   expect(existing?.keyFileWrittenThisRun).toBeUndefined();
 });
 
-test("handler: --invitation errors (exit 64) when a key file already exists and leaves it untouched", async () => {
-  // A pre-existing key file is a clean usage error, never an overwrite: the
-  // secret rotates after the first exchange, so re-supplying the original code
-  // must not resurrect a stale secret. runProtocol must not run.
+test("handler: --invitation errors (exit 64) over a key file that records no invitation and leaves it untouched", async () => {
+  // A key file this run cannot tie to the invitation is a usage error, never
+  // an overwrite. runProtocol must not run.
   const encoded = await encodeInvitation(inviteToken());
   fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
   const existing = JSON.stringify({ sharedSecret: TOKEN_A }) + "\n";
@@ -2797,7 +2852,11 @@ test("handler: --invitation writes the key file owner-only, after every local ch
     } as Arguments);
     expect(exitSpy).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(atWake?.key).toEqual({ sharedSecret: INVITE_SECRET, expires });
+    expect(atWake?.key).toEqual({
+      sharedSecret: INVITE_SECRET,
+      expires,
+      invitationVerifier: await deriveHistoryVerifier(INVITE_SECRET),
+    });
     if (process.platform !== "win32") expect(atWake?.mode).toBe(0o600);
     const [preflighted] = vi.mocked(preflightRun).mock.invocationCallOrder;
     const [hostKeyChecked] = vi.mocked(assertHostKeyTrustCanBeEstablished).mock

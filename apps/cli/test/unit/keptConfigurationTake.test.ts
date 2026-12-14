@@ -91,7 +91,7 @@ describe("takenSecretExpires", () => {
 });
 
 describe("takenKeyContents", () => {
-  test("keeps the new secret and expiry, adds the retired secret's verifier first, and drops the rest", async () => {
+  test("keeps the new secret and expiry, adds the retired secret's verifier first, records the new invitation, and drops the rest", async () => {
     const retired = generateSharedSecret();
     const older = await deriveHistoryVerifier(generateSharedSecret());
     const taken = generateSharedSecret();
@@ -105,6 +105,7 @@ describe("takenKeyContents", () => {
         rotationInFlightSince: new Date(NOW).toISOString(),
         relayRegistrationPendingSince: new Date(NOW).toISOString(),
         rotationHistory: [{ verifier: older }],
+        invitationVerifier: await deriveHistoryVerifier(generateSharedSecret()),
       },
       sharedSecret: taken,
       expires,
@@ -120,6 +121,7 @@ describe("takenKeyContents", () => {
         },
         { verifier: older },
       ],
+      invitationVerifier: await deriveHistoryVerifier(taken),
     });
   });
 

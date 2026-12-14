@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Applies the Kubernetes manifests docs/DEPLOYMENT.md hands the operator to a
-// kind cluster and runs two exchanges and `alcove doctor mount` through them,
+// kind cluster and runs three exchanges and `alcove doctor mount` through them,
 // under the Pod Security "restricted" profile: once as the image's own user
 // (no runAsUser) and once as a random uid with gid 0, the way OpenShift's
 // restricted-v2 SCC starts a pod. Every pod, the fixtures' included, takes the
@@ -462,22 +462,6 @@ async function waitForJobs(kubectl, namespace, names) {
   return outcome;
 }
 
-function exitCodeOf(kubectl, namespace, jobName) {
-  const pods = JSON.parse(
-    kubectl([
-      "-n",
-      namespace,
-      "get",
-      "pods",
-      "-l",
-      `job-name=${jobName}`,
-      "-o",
-      "json",
-    ]).stdout,
-  ).items;
-  return pods[0]?.status.containerStatuses?.[0]?.state.terminated?.exitCode;
-}
-
 function logsOf(kubectl, namespace, jobName) {
   return kubectl(["-n", namespace, "logs", `job/${jobName}`], {
     allowFailure: true,
@@ -752,7 +736,7 @@ function expectKeySaved(kubectl, namespace, jobName) {
   }
 }
 
-/** One pass: the doc's manifests under one pod identity, two exchanges through them. */
+/** One pass: the doc's manifests under one pod identity, three exchanges through them. */
 async function runPass(kubectl, image, docObjects, pass) {
   const { namespace, identity, node } = pass;
   console.log(`=== ${namespace}: ${identity.describe} ===`);
@@ -864,20 +848,22 @@ async function runPass(kubectl, image, docObjects, pass) {
         `the key volume's reclaim policy is ${policy} after the doc's patch`,
       );
 
-    // Applying the provisioning Job again must not overwrite the rotated key.
+    // Applying the provisioning Job again, with a partner for its run, runs from
+    // the stored key and must not overwrite the rotated one.
     const again = structuredClone(docJob);
     again.metadata.name = "alcove-provision-again";
-    apply([again]);
-    const againOutcome = (
-      await waitForJobs(kubectl, namespace, ["alcove-provision-again"])
-    ).get("alcove-provision-again");
-    const againCode = exitCodeOf(kubectl, namespace, "alcove-provision-again");
-    console.log(
-      `provisioning again: ${againOutcome.type} (${againOutcome.reason}), exit ${againCode}`,
-    );
-    if (againOutcome.type !== "Failed" || againCode !== 64) {
+    apply([again, partner("partner-again")]);
+    await expectJobsComplete(kubectl, namespace, [
+      "alcove-provision-again",
+      "partner-again",
+    ]);
+    if (
+      !logsOf(kubectl, namespace, "alcove-provision-again").includes(
+        "rather than writing it again",
+      )
+    ) {
       throw new Error(
-        "provisioning over an existing key file did not fail with exit 64",
+        "provisioning over the key from the same invitation did not report running from the stored key",
       );
     }
 
@@ -910,7 +896,7 @@ async function runPass(kubectl, image, docObjects, pass) {
     ]);
     await expectJobsComplete(kubectl, namespace, ["alcove-doctor"]);
 
-    // What the two runs left, read under the same identity.
+    // What the runs left, read under the same identity.
     kubectl([
       "-n",
       namespace,
@@ -924,10 +910,10 @@ async function runPass(kubectl, image, docObjects, pass) {
     expectReadBack(
       await readBack(kubectl, namespace, image, docPod, "inspect"),
       identity.uid,
-      2,
+      3,
     );
     console.log(
-      `${namespace}: two exchanges and doctor mount on a read-only root, key file mode 600 owned by uid ${identity.uid}, two results of ${EXPECTED_RESULT_LINES} lines`,
+      `${namespace}: three exchanges and doctor mount on a read-only root, key file mode 600 owned by uid ${identity.uid}, three results of ${EXPECTED_RESULT_LINES} lines`,
     );
   } catch (error) {
     diagnose(kubectl, namespace);

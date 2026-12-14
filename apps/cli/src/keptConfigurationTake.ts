@@ -298,10 +298,11 @@ export function takenSecretExpires(
 
 /**
  * The key a take stores over `current`: the invitation's secret and
- * `expires`, and the rotation history with the verifier of the secret it
- * retires added at its newest end, then pruned. Nothing else of `current`
- * is kept: a previous secret, a rotation-in-flight marker and a pending
- * relay registration all concern the secret it replaces.
+ * `expires`, the verifier recording that invitation, and the rotation
+ * history with the verifier of the secret it retires added at its newest
+ * end, then pruned. Nothing else of `current` is kept: a previous secret, a
+ * rotation-in-flight marker, a pending relay registration and the earlier
+ * invitation's verifier all concern the secret it replaces.
  */
 export async function takenKeyContents(params: {
   current: KeyFile;
@@ -325,6 +326,7 @@ export async function takenKeyContents(params: {
     sharedSecret,
     ...(expires !== undefined && { expires }),
     ...(rotationHistory.length > 0 && { rotationHistory }),
+    invitationVerifier: await deriveHistoryVerifier(sharedSecret),
   };
 }
 

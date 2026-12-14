@@ -20,6 +20,7 @@ import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
+  deriveHistoryVerifier,
   DISPLAY_TRUNCATION_MARKER,
   encodeInvitation,
   getDiagnosticSink,
@@ -1819,6 +1820,9 @@ describe("an sftp invitation naming its SFTP relay", () => {
       } as unknown as Arguments);
       expect(exit).not.toHaveBeenCalled();
       expect(loadKeyFile(keyFile)?.expires).toBeUndefined();
+      expect(loadKeyFile(keyFile)?.invitationVerifier).toBe(
+        await deriveHistoryVerifier(loadKeyFile(keyFile)!.sharedSecret),
+      );
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date(Date.parse(expires) + 60_000));
       expect(() =>

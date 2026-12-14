@@ -42,7 +42,7 @@ export interface KeyStore {
   startingContents(): KeyFile | undefined;
   /** The stored contents, or `undefined` where none are stored. */
   load(options?: { warnOnPermissive?: boolean }): Promise<KeyFile | undefined>;
-  /** Whether a key is stored, so `--invitation` must not provision one. */
+  /** Whether a key is stored, so `--invitation` writes none over it. */
   holdsKey(): Promise<boolean>;
   /**
    * Store `data`. `exclusive` refuses where contents are already stored: the

@@ -232,14 +232,14 @@ describe("reading a .alcove.key", () => {
     const error = thrownBy(() =>
       readManagedCommandLineKeyFile(
         commandLineKeyText({
-          version: 2,
+          version: 3,
           sharedSecret: generateSharedSecret(),
         }),
       ),
     );
     expect(error).toBeInstanceOf(ManagedKeyFileRefusedError);
     expect((error as Error).message).toMatch(
-      /^The key file is format version 2, made by a newer version of Alcove/,
+      /^The key file is format version 3, made by a newer version of Alcove/,
     );
   });
 
@@ -493,6 +493,31 @@ describe("reading a .alcove.key of an earlier version", () => {
     });
     expect(read.unreadFieldNames).toEqual(["previousSharedSecret"]);
     expect(JSON.stringify(read.unreadFieldNames)).not.toContain(previous);
+  });
+});
+
+describe("a key file that holds the command line's invitation record", () => {
+  test("names no unread field where invitationVerifier is the only one", () => {
+    const read = readManagedCommandLineKeyFileFields(
+      commandLineKeyText({
+        version: 2,
+        sharedSecret: generateSharedSecret(),
+        invitationVerifier: generateSharedSecret(),
+      }),
+    );
+    expect(read.unreadFieldNames).toEqual([]);
+  });
+
+  test("still names another unread field beside invitationVerifier, and never the verifier", () => {
+    const read = readManagedCommandLineKeyFileFields(
+      commandLineKeyText({
+        version: 2,
+        sharedSecret: generateSharedSecret(),
+        previousSharedSecret: generateSharedSecret(),
+        invitationVerifier: generateSharedSecret(),
+      }),
+    );
+    expect(read.unreadFieldNames).toEqual(["previousSharedSecret"]);
   });
 });
 

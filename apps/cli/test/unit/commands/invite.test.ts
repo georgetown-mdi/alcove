@@ -12,6 +12,7 @@ import {
   ConnectionError,
   decodeInvitation,
   DEFAULT_PEER_TIMEOUT_MS,
+  deriveHistoryVerifier,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   deriveAcceptedLinkageTerms,
   disclosedColumnNames,
@@ -1851,6 +1852,9 @@ test("handler: --folder-name reaches the invitation an offline invite prints", a
       channel: "filedrop",
       path: "Agency exchange",
     });
+    expect(
+      JSON.parse(fs.readFileSync(keyPath, "utf8")).invitationVerifier,
+    ).toBe(await deriveHistoryVerifier(token.sharedSecret));
   } finally {
     stdio.restore();
     logSpy.mockRestore();

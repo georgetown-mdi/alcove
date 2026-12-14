@@ -76,6 +76,18 @@ export async function decodeAndValidateInvitation(
 export async function readAndValidateInvitation(
   rawArg: string,
 ): Promise<{ token: InvitationToken; linkOrigin?: string }> {
+  const read = await readInvitation(rawArg);
+  refuseExpiredInvitation(read.token);
+  return read;
+}
+
+/**
+ * {@link readAndValidateInvitation} without the expiry check, for a caller
+ * that takes nothing from the invitation the expiry bounds.
+ */
+export async function readInvitation(
+  rawArg: string,
+): Promise<{ token: InvitationToken; linkOrigin?: string }> {
   let encoded: unknown;
   try {
     encoded = resolveAtSignRefs(rawArg);
@@ -102,12 +114,15 @@ export async function readAndValidateInvitation(
     );
   }
 
-  if (isInvitationExpired(read.token.expires))
+  return read;
+}
+
+/** Refuse `token` by name where its expiry has passed. */
+export function refuseExpiredInvitation(token: InvitationToken): void {
+  if (isInvitationExpired(token.expires))
     throw new InvitationRefusedError(
       "expired",
-      `invitation expired at ${read.token.expires}; ask your partner for a ` +
+      `invitation expired at ${token.expires}; ask your partner for a ` +
         "new invitation",
     );
-
-  return read;
 }

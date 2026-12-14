@@ -9,6 +9,7 @@ import { encodeHello } from "../src/versionHello";
 import {
   ROTATION_HISTORY_MAX_ENTRIES,
   deriveHistoryVerifier,
+  isHistoryVerifierOf,
 } from "../src/rotationHistory";
 import type { RotationHistoryEntry } from "../src/rotationHistory";
 import { createMessagePipe } from "../src/connection/messageConnection";
@@ -605,5 +606,22 @@ describe("the work of a completed handshake does not depend on the previous secr
     ] as const) {
       expect(await workPerSide(initiator, responder)).toEqual(baseline);
     }
+  });
+});
+
+describe("isHistoryVerifierOf", () => {
+  test("is true only of the verifier of the secret it is given", async () => {
+    const own = secret();
+    const other = secret();
+    const verifier = await deriveHistoryVerifier(own);
+    expect(await isHistoryVerifierOf(verifier, own)).toBe(true);
+    expect(await isHistoryVerifierOf(verifier, other)).toBe(false);
+    expect(await isHistoryVerifierOf(own, own)).toBe(false);
+  });
+
+  test("is false of a stored value of another length", async () => {
+    const own = secret();
+    const verifier = await deriveHistoryVerifier(own);
+    expect(await isHistoryVerifierOf(verifier.slice(0, 40), own)).toBe(false);
   });
 });

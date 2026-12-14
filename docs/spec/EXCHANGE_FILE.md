@@ -817,11 +817,11 @@ file, and each party provisions its own `.alcove.key` from the code:
 
 ### The key file schema
 
-`KeyFileSchema` and `serializeKeyFile` (`packages/core/src/config/keyFile.ts`) define the `.alcove.key` fields for every reader and writer: the CLI, the console's check of a mounted key file, and the web application's import and command-line export. The serializer writes the format version first, as `"version": 1` (`KEY_FILE_FORMAT_VERSION`), then the known fields, as pretty-printed JSON with a trailing newline. Version 1 includes every field this section describes, the previous secret and the rotation history among them. A reader takes a file without `version` as version 1.
+`KeyFileSchema` and `serializeKeyFile` (`packages/core/src/config/keyFile.ts`) define the `.alcove.key` fields for every reader and writer: the CLI, the console's check of a mounted key file, and the web application's import and command-line export. The serializer writes the format version first, then the known fields, as pretty-printed JSON with a trailing newline. It writes the lowest version the content needs: `"version": 2` (`KEY_FILE_FORMAT_VERSION`) for a file that holds `invitationVerifier`, and `"version": 1` for any other. Version 1 includes every field this section describes except `invitationVerifier`, which version 2 adds ([The invitation verifier](#the-invitation-verifier)). A reader takes a file without `version` as version 1.
 
-A reader migrates a key file of an earlier version into memory through the steps of `KEY_FILE_MIGRATIONS`, and the file is written at the current version only at its next write: a rotation, or a run's own marker writes. Loading never rewrites it. A failed migration is refused naming the version and its cause, never a value, and the file is unchanged. Version 1 is the only version so far, so the table has no step.
+A reader migrates a key file of an earlier version into memory through the steps of `KEY_FILE_MIGRATIONS`, and the file is written at the version its content needs only at its next write: a rotation, or a run's own marker writes. Loading never rewrites it. A failed migration is refused naming the version and its cause, never a value, and the file is unchanged. The step from version 1 to version 2 changes nothing, since the field version 2 adds is optional. A reader also takes `invitationVerifier` in a file stating version 1.
 
-A reader refuses a `version` above 1, and a field it does not know, as written by a newer Alcove. The CLI's read and the web application's import name the version or the field and never a value, and a field name containing a secret-shaped run of base64url characters is replaced by a placeholder. A field it does not know inside a rotation history entry is named under the same rule. The rule matches an unbroken run of 32 or more base64url characters only, so a field name holding a secret broken up by other characters is shown as the file spells it, cut to the display length. The console's check of a mounted key file states a fixed reason and remedy for either, and nothing read from the file. The parse result holds the fields without `version`. The web application's import keeps some known fields only, and its notice names each known field it did not keep, under the same naming rule.
+A reader refuses a `version` above 2, and a field it does not know, as written by a newer Alcove. The CLI's read and the web application's import name the version or the field and never a value, and a field name containing a secret-shaped run of base64url characters is replaced by a placeholder. A field it does not know inside a rotation history entry is named under the same rule. The rule matches an unbroken run of 32 or more base64url characters only, so a field name holding a secret broken up by other characters is shown as the file spells it, cut to the display length. The console's check of a mounted key file states a fixed reason and remedy for either, and nothing read from the file. The parse result holds the fields without `version`. The web application's import keeps some known fields only, and its notice names each known field it did not keep except `invitationVerifier`, under the same naming rule.
 
 ### The rotation-in-flight marker
 
@@ -960,21 +960,61 @@ the fields it drops, and its command-line export writes the record's history as
 the key file's `rotationHistory`
 ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)).
 
+### The invitation verifier
+
+The key file schema admits one more optional field, `invitationVerifier`: the
+history verifier
+([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md#the-rotation-history))
+of the secret of the invitation the key was provisioned from, 32 bytes as 43
+base64url characters. It records which invitation the key came from, so a
+retry of `exchange --invitation` can run from the key an earlier run stored.
+
+- **Written.** Every command-line write of a key from an invitation sets it:
+  `exchange --invitation`, an offline `invite` or `accept`, and the rotation
+  write of an online `invite` or `accept`, from the invitation's secret.
+- **Kept.** The rotation write (`rotationWriteContents`) keeps the value the
+  file held at the start of the run, and each marker, confirmation and
+  registration write keeps the rest of the file as it is.
+- **Replaced.** `alcove accept` taking a new invitation into a kept
+  configuration (`takenKeyContents` in `apps/cli/src/keptConfigurationTake.ts`)
+  sets it to the new invitation's verifier.
+- **Absent.** A key file written before version 2, by a quick exchange's
+  `--save`, or by the web application's command-line export holds none.
+
+A served build that reads only version 1 refuses a key file that holds the
+field, by its version, so a return to such a build needs a new invitation; it
+reads every other key file this build writes. The web application's import
+drops `invitationVerifier` and does not name it among the fields it did not
+import.
+
 ### `exchange --invitation` fail-closed ordering
 
 `keyFileFromInvitation` and `saveInvitedKeyFile` (`apps/cli/src/keyFile.ts`)
 are the ordering authority for that path, and it is fail-closed at each step:
 
-1. **Refuse if a key file already exists.** A key file present at the key path is
-   a `UsageError` (exit 64), never an overwrite. After the first exchange the
-   secret rotates, so re-supplying the original code must not resurrect a stale
-   secret; provisioning is a first-time step, re-established only by re-inviting.
-   This check runs first, before the code is even decoded.
-2. **Decode and validate before the configuration loads.** The code is decoded
-   and validated for checksum, schema, and expiry
-   (`decodeAndValidateInvitation`), so a malformed or expired code raises its
+1. **Decode before the configuration loads.** The code is decoded and checked
+   for checksum and schema (`readInvitation`), so a malformed code raises its
    `UsageError` with nothing written and no connection attempted.
-3. **Run on the decoded key, then write it.** The decoded shared secret and
+2. **Compare with a stored key.** Where the key store holds a key, nothing is
+   ever written over it. A key whose `invitationVerifier` is the verifier of
+   the decoded secret, compared in constant time over the 32 derived bytes
+   (`isHistoryVerifierOf` in `packages/core/src/rotationHistory.ts`), is the
+   key this invitation provided: the run states that it uses the key already
+   saved, then runs from the stored key and configuration as a run without
+   `--invitation` does, and takes nothing else from the invitation, its
+   expiry included. So is a key with no `invitationVerifier` whose
+   `sharedSecret` is the decoded secret, compared the same way through the
+   verifier of the stored secret. Any other stored key is a `UsageError`
+   (exit 64) stating that it came from a different invitation, or that it
+   records no invitation and holds another secret, so the run cannot
+   tell, and naming `alcove accept` and a run without `--invitation`. An
+   entry at the key path that is not a key file the run can read, such as a
+   link to a missing file, is a `UsageError` (exit 64) that says so and asks
+   the operator to fix or remove it and run the same command again, and
+   nothing is written.
+3. **Check the expiry before a write.** Where the store holds no key, an
+   expired code raises its `UsageError` with nothing written.
+4. **Run on the decoded key, then write it.** The decoded shared secret and
    expiry are held in memory, and the run takes them in place of the key file
    it would otherwise read. The key file is written (the token's shared secret
    and expiry) only once every check the CLI makes before connecting has
@@ -982,8 +1022,12 @@ are the ordering authority for that path, and it is fail-closed at each step:
    configuration load, the dataset preparation, the signing identity load, the
    run's local pre-flight, and the wake call's own validation, and before the
    wake call, the host-key probe, or the dial. A run refused before then leaves
-   no key file. The write is an exclusive create, so a key file that appeared
-   at the key path meanwhile is refused as in step 1 rather than overwritten.
+   no key file. The write is an exclusive create, so a key saved meanwhile is
+   refused rather than overwritten, with a message saying it was saved after
+   the check and to run the same command again. Once the write succeeds the
+   run states where it saved the key, so a run failing after it tells the
+   operator a retry runs from that key. The written key file holds the
+   invitation verifier.
    Limits: an SFTP private key the transport cannot parse is refused only at
    the dial, after the key file is written; a refused run can also leave the
    key file's parent directory and the output folder the pre-flight created;

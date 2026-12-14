@@ -1150,6 +1150,7 @@ export type {
 // that keeps a previous secret and a history.
 export {
   deriveHistoryVerifier,
+  isHistoryVerifierOf,
   pruneRotationHistory,
   ROTATION_HISTORY_MAX_ENTRIES,
 } from "./rotationHistory";

@@ -17,23 +17,30 @@ import type { FormatMigrations } from "./formatMigration";
 import type { RotationHistoryEntry } from "../rotationHistory";
 
 /**
- * The key file format version this build reads and writes: the file's
- * `version` field, which {@link serializeKeyFile} always writes and
- * {@link KeyFileSchema} reads as 1 when absent.
+ * The highest key file format version this build reads: the file's `version`
+ * field, which {@link KeyFileSchema} reads as 1 when absent. Version 2 is
+ * the one a file holding `invitationVerifier` states;
+ * {@link serializeKeyFile} writes version 1 for any other file.
  */
-export const KEY_FILE_FORMAT_VERSION = 1;
+export const KEY_FILE_FORMAT_VERSION = 2;
 
 /**
  * The key file's migrations: an earlier version is read into the current one
- * in memory, and the file is written at the current version at its next
- * write, a rotation or a run's own bookkeeping, never on load.
+ * in memory, never rewritten on load. Version 2 adds the optional
+ * `invitationVerifier`, so a version 1 file reads unchanged.
  */
 export const KEY_FILE_MIGRATIONS: FormatMigrations<number> = Object.freeze({
   fileName: "The key file",
   versionField: "version",
   absentVersion: 1,
   current: KEY_FILE_FORMAT_VERSION,
-  steps: Object.freeze([]),
+  steps: Object.freeze([
+    Object.freeze({
+      from: 1,
+      to: 2,
+      migrate: (document: Record<string, unknown>) => document,
+    }),
+  ]),
   failureRemedy:
     "Use the version of Alcove that wrote the key file, or report the " +
     "failure to the Alcove maintainers.",
@@ -73,6 +80,13 @@ export interface KeyFile {
   previousExpires?: string;
   /** The verifiers of the secrets this file retired, newest first. */
   rotationHistory?: RotationHistoryEntry[];
+  /**
+   * The history verifier of the secret of the invitation this key was
+   * provisioned from, kept by every rotation and replaced when a new
+   * invitation is taken in, so `exchange --invitation` can tell that the
+   * stored key came from the invitation it was given.
+   */
+  invitationVerifier?: string;
 }
 
 /** The rule a key file's `sharedSecret` is held to, stated without its value. */
@@ -116,6 +130,13 @@ export const KEY_FILE_FIELD_SCHEMAS = {
           expires: z.iso.datetime().optional(),
         })
         .strict(),
+    )
+    .optional(),
+  invitationVerifier: z
+    .string()
+    .regex(
+      SHARED_SECRET_REGEX,
+      "invitationVerifier must be a base64url-encoded 32-byte value",
     )
     .optional(),
 } as const;
@@ -284,22 +305,21 @@ export function keyFileUnreadFieldNames(
 /**
  * The bytes of a `.alcove.key` holding `data`: pretty-printed JSON with a
  * trailing newline, the format version first, holding only the
- * {@link KeyFile} fields `data` sets. Always the current version, whatever
- * version the file `data` was read from had. Validates nothing; a writer
- * checks the secret's shape itself.
- *
- * @param migrations the format's migrations; this build's by default.
+ * {@link KeyFile} fields `data` sets. The lowest version its content needs,
+ * whatever version the file `data` was read from had: 2 where `data` holds
+ * `invitationVerifier`, 1 otherwise, so a build that reads only version 1
+ * still reads a file without the field. Validates nothing; a writer checks
+ * the secret's shape itself.
  */
-export function serializeKeyFile(
-  data: KeyFile,
-  migrations: FormatMigrations<number> = KEY_FILE_MIGRATIONS,
-): string {
+export function serializeKeyFile(data: KeyFile): string {
   const known = Object.fromEntries(
     Object.entries(data).filter(([name]) => KEY_FILE_FIELD_NAMES.has(name)),
   );
-  return (
-    JSON.stringify({ version: migrations.current, ...known }, null, 2) + "\n"
-  );
+  const version =
+    known["invitationVerifier"] === undefined
+      ? KEY_FILE_MIGRATIONS.absentVersion
+      : KEY_FILE_MIGRATIONS.current;
+  return JSON.stringify({ version, ...known }, null, 2) + "\n";
 }
 
 /**

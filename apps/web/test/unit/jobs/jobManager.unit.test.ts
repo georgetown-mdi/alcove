@@ -3335,7 +3335,7 @@ describe("the key file beside the opened configuration", () => {
     ],
     [
       "newer",
-      JSON.stringify({ version: 2, sharedSecret: MOUNTED_SHARED_SECRET }),
+      JSON.stringify({ version: 3, sharedSecret: MOUNTED_SHARED_SECRET }),
     ],
   ] as const)(
     "refuses the run, before anything is written, when the key file is %s",

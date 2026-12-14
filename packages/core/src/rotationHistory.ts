@@ -91,6 +91,21 @@ export async function deriveHistoryVerifier(
   return toBase64Url(await historyVerifierBytes(fromBase64Url(sharedSecret)));
 }
 
+/**
+ * Whether `verifier`, a stored base64url history verifier, is the verifier of
+ * the base64url `sharedSecret`. The 32 derived bytes are compared in constant
+ * time; the base64url decoding of either value is not.
+ */
+export async function isHistoryVerifierOf(
+  verifier: string,
+  sharedSecret: string,
+): Promise<boolean> {
+  return bytesEqual(
+    fromBase64Url(verifier),
+    await historyVerifierBytes(fromBase64Url(sharedSecret)),
+  );
+}
+
 /** The two ephemeral shares of one handshake, as sent, and the key-agreement
  * derivation's history block. */
 export interface HandshakeShares {

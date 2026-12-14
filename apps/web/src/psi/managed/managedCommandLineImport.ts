@@ -151,6 +151,17 @@ const KEY_FILE_FIELDS_IMPORTED: ReadonlySet<string> = new Set([
   "rotationHistory",
 ] satisfies Array<keyof ManagedExchangeKeyFields>);
 
+/** The key-file fields an import neither reads nor names: the command line's
+ * record of which invitation a key came from, which the operator never sees. */
+const KEY_FILE_FIELDS_DROPPED_UNNAMED: ReadonlyArray<string> = [
+  "invitationVerifier",
+];
+
+const KEY_FILE_FIELDS_NOT_NAMED: ReadonlySet<string> = new Set([
+  ...KEY_FILE_FIELDS_IMPORTED,
+  ...KEY_FILE_FIELDS_DROPPED_UNNAMED,
+]);
+
 /** The label a file-name-free import starts the record at. The operator names
  * the exchange in the settings editor; an empty label is what every surface
  * already renders as an unnamed exchange. */
@@ -857,7 +868,7 @@ export function readManagedCommandLineKeyFileFields(
       fields: result.data,
       unreadFieldNames: keyFileUnreadFieldNames(
         result.data,
-        KEY_FILE_FIELDS_IMPORTED,
+        KEY_FILE_FIELDS_NOT_NAMED,
       ),
     };
   const newer = newerKeyFileRefusal(result.error);

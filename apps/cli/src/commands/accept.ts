@@ -102,7 +102,7 @@ import {
   type ExchangeOnlyFlags,
   type KeptRun,
 } from "./acceptKeptRun";
-import { saveKeyFile, type KeyFile } from "../keyFile";
+import { invitedKeyContents, saveKeyFile, type KeyFile } from "../keyFile";
 import { decodeAndValidateInvitation } from "../invitationDecode";
 import { reviewInvitationOnly } from "../invitationReview";
 import {
@@ -2849,7 +2849,9 @@ export async function handler(argv: Arguments): Promise<void> {
       }
       // The acceptor's key holds the invitation token without an expiry; the
       // inviter's copy has the expiry. The token rotates on first exchange.
-      const acceptedKey: KeyFile = { sharedSecret: ready.token.sharedSecret };
+      const acceptedKey: KeyFile = await invitedKeyContents(
+        ready.token.sharedSecret,
+      );
       const keyStore = ready.keyStore;
       let configPath: string;
       let keyLocation: string;
