@@ -7,6 +7,8 @@ import {
   encodeInvitation,
   getDefaultLinkageTerms,
   InternalConsistencyError,
+  KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
+  NEW_INVITATION_REMEDY,
   UsageError,
 } from "@alcove/core";
 import type { InvitationToken } from "@alcove/core";
@@ -32,7 +34,10 @@ import {
 } from "../../src/keyFile";
 import { takenKeyContents } from "../../src/keptConfigurationTake";
 import { fileKeyStore, type KeyStore } from "../../src/keyStore";
-import { exitCodeForError } from "../../src/util/exit";
+import {
+  exitCodeForError,
+  renderFailureForOperator,
+} from "../../src/util/exit";
 
 // 43-char base64url token satisfying the sharedSecret format constraint.
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -529,6 +534,116 @@ test("a failure the key file's unreadability does not explain passes through unc
   ).rejects.toBe(inconsistent);
 });
 
+/** A coded error of the kind Node raises for a call it refuses, not a read. */
+function codedError<E extends Error>(err: E, code: string): E {
+  return Object.assign(err, { code });
+}
+
+test("a coded TypeError or RangeError of the load keeps its class and is not refused as unreadable", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+  const encoded = await encodeInvitation(inviteToken());
+  const typeError = codedError(
+    new TypeError("bad argument"),
+    "ERR_INVALID_ARG_TYPE",
+  );
+  await expect(
+    keyFileFromInvitation(encoded, keyStoreFailingWith(keyPath, typeError)),
+  ).rejects.toBe(typeError);
+  const rangeError = codedError(
+    new RangeError("out of range"),
+    "ERR_OUT_OF_RANGE",
+  );
+  await expect(
+    keyFileFromInvitation(encoded, keyStoreFailingWith(keyPath, rangeError)),
+  ).rejects.toBe(rangeError);
+  expect(exitCodeForError(typeError)).toBe(69);
+});
+
+test("a key path holding a NUL byte is not refused as an unreadable entry", async () => {
+  const keyPath = path.join(dir, ".alcove\0.key");
+  const encoded = await encodeInvitation(inviteToken());
+  const outcome = await keyFileFromInvitation(
+    encoded,
+    fileKeyStore(keyPath),
+  ).catch((err: unknown) => err);
+  expect(String(outcome)).not.toContain("It could not be read");
+  expect(String(outcome)).not.toContain("wrote nothing");
+});
+
+test("an object with an issues array that is not core's schema failure passes through", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+  const encoded = await encodeInvitation(inviteToken());
+  const lookalike = Object.assign(new Error("not a schema failure"), {
+    issues: [{ path: ["sharedSecret"], message: "looks like an issue" }],
+  });
+  await expect(
+    keyFileFromInvitation(encoded, keyStoreFailingWith(keyPath, lookalike)),
+  ).rejects.toBe(lookalike);
+  const plain = { issues: [{ path: ["sharedSecret"], message: "x" }] };
+  const plainStore = {
+    ...fileKeyStore(keyPath),
+    load: async () => {
+      throw plain;
+    },
+  };
+  await expect(keyFileFromInvitation(encoded, plainStore)).rejects.toBe(plain);
+});
+
+test.each(["EACCES", "EPERM"])(
+  "a %s on the key file is refused to make it readable, never to remove it",
+  async (code) => {
+    const keyPath = path.join(dir, ".alcove.key");
+    fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+    const encoded = await encodeInvitation(inviteToken());
+    const systemError = Object.assign(new Error(`${code}: denied, open`), {
+      code,
+      errno: -13,
+      syscall: "open",
+    });
+    const refusal = await keyFileFromInvitation(
+      encoded,
+      keyStoreFailingWith(keyPath, systemError),
+    ).catch((err: unknown) => err as Error);
+    expect(exitCodeForError(refusal)).toBe(64);
+    expect((refusal as Error).message).toBe(
+      `--invitation wrote nothing: the key file at ${keyPath} holds an ` +
+        "entry that is not a key file this run can read. It could not be " +
+        `read (${code}). Make the key file readable by the account this ` +
+        "run uses, then run the same command again.",
+    );
+    expect((refusal as Error).message).not.toContain("remove");
+    expect((refusal as Error).cause).toBe(systemError);
+  },
+);
+
+test.each(UNREADABLE_FILE_CONTENTS)(
+  "a key file with $name is refused with no cause and no dump of the failure",
+  async ({ contents }) => {
+    const keyPath = path.join(dir, ".alcove.key");
+    fs.writeFileSync(keyPath, contents);
+    const refusal = await refusalOver(keyPath);
+    expect(refusal.cause).toBeUndefined();
+    const rendered = renderFailureForOperator(refusal);
+    expect(rendered).not.toContain("caused by");
+    expect(rendered).not.toMatch(/[[{]/);
+  },
+);
+
+test("a malformed secret is refused with the fix-or-remove remedy alone, not core's request for a new invitation", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: "too-short" }));
+  const refusal = await refusalOver(keyPath);
+  expect(refusal.message).not.toContain(NEW_INVITATION_REMEDY);
+  expect(refusal.message).not.toContain("new invitation");
+  expect(refusal.message).toBe(
+    `--invitation wrote nothing: the key file at ${keyPath} holds an entry ` +
+      "that is not a key file this run can read. " +
+      `${KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE}. ${FIX_OR_REMOVE}`,
+  );
+});
+
 test("the refusal of an unreadable key file carries the error that caused it", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.mkdirSync(keyPath);
@@ -560,6 +675,8 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       const refusal = await refusalOver(keyPath);
       expect(refusal.message).toContain(keyPath);
       expect(refusal.message).toContain("(EACCES)");
+      expect(refusal.message).toContain("Make the key file readable");
+      expect(refusal.message).not.toContain("remove");
       expect(refusal.message).not.toContain(TOKEN);
     } finally {
       fs.chmodSync(keyPath, 0o600);

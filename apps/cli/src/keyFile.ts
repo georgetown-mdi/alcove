@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { ZodError } from "zod";
 import {
   deriveHistoryVerifier,
   InternalConsistencyError,
@@ -9,6 +10,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   MS_PER_DAY,
+  NEW_INVITATION_REMEDY,
   operatorSuppliedText,
   pruneRotationHistory,
   redactAndRenderOperatorSuppliedText,
@@ -584,10 +586,12 @@ const KEY_FILE_PARSE_FAILURE_SUFFIX = "could not be parsed as JSON";
 
 /**
  * The stored key, with a key file the run cannot read refused as an
- * unreadable entry (exit 64): a file that does not parse as JSON, a schema
- * failure, core's refusal of a newer format, or an error with a code. Any
- * other error the load raises, and any failure of a secrets manager, which
- * states its own class and message, pass through.
+ * unreadable entry (exit 64): a file that does not parse as JSON, a failure of
+ * core's key-file schema (a newer format included), or a system error of the
+ * read. The refusal carries a cause only for the system error; the others'
+ * text is already the detail. Any other error the load raises, and any
+ * failure of a secrets manager, which states its own class and message, pass
+ * through.
  */
 async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
   try {
@@ -596,14 +600,42 @@ async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
     const detail =
       keyStore.kind === "file" ? unreadableEntryDetail(err) : undefined;
     if (detail === undefined) throw err;
-    throw invitationKeyRefusalError(keyStore, "unreadable-entry", detail, err);
+    throw invitationKeyRefusalError(
+      keyStore,
+      "unreadable-entry",
+      detail,
+      isSystemError(err) ? err : undefined,
+    );
   }
 }
 
+/** A Node system error, as `fs` raises it: a numeric `errno` and a string
+ * `syscall` beside the string `code`. */
+function isSystemError(err: unknown): err is NodeJS.ErrnoException & {
+  code: string;
+} {
+  if (typeof err !== "object" || err === null) return false;
+  const { errno, syscall, code } = err as NodeJS.ErrnoException;
+  return (
+    typeof errno === "number" &&
+    typeof syscall === "string" &&
+    typeof code === "string"
+  );
+}
+
+const PERMISSION_ERROR_CODES: ReadonlySet<string> = new Set([
+  "EACCES",
+  "EPERM",
+]);
+
+const MAKE_KEY_FILE_READABLE =
+  "Make the key file readable by the account this run uses, then run the " +
+  "same command again.";
+
 /**
  * Why a key file cannot be read, as its schema issues (field and rule, never
- * a value), its parse failure or its error code; `undefined` for an error that
- * is not the file's own unreadability.
+ * a value), its parse failure or its system error code; `undefined` for an
+ * error that is not the file's own unreadability.
  */
 function unreadableEntryDetail(
   err: unknown,
@@ -613,30 +645,28 @@ function unreadableEntryDetail(
     return err.message.endsWith(KEY_FILE_PARSE_FAILURE_SUFFIX)
       ? { text: "It could not be parsed as JSON." }
       : undefined;
-  const issues = (err as { issues?: unknown } | null)?.issues;
-  if (Array.isArray(issues) && issues.length > 0)
+  if (err instanceof ZodError)
     return {
       text:
-        issues
-          .map(
-            (issue: { path?: ReadonlyArray<PropertyKey>; message: string }) => {
-              const field = (issue.path ?? []).map(String).join(".");
-              const named = field === "" || issue.message.startsWith(field);
-              return `${named ? "" : `${field}: `}${issue.message}`.replace(
-                /\.$/,
-                "",
-              );
-            },
-          )
+        err.issues
+          .map((issue) => {
+            const field = issue.path.map(String).join(".");
+            const message = issue.message.endsWith(NEW_INVITATION_REMEDY)
+              ? issue.message.slice(0, -NEW_INVITATION_REMEDY.length).trimEnd()
+              : issue.message;
+            const named = field === "" || message.startsWith(field);
+            return `${named ? "" : `${field}: `}${message}`.replace(/\.$/, "");
+          })
           .join("; ") + ".",
-      statesRemedy: keyFileRefusedAsNewer(
-        err as Parameters<typeof keyFileRefusedAsNewer>[0],
-      ),
+      statesRemedy: keyFileRefusedAsNewer(err),
     };
-  const code = (err as NodeJS.ErrnoException | null)?.code;
-  return typeof code === "string"
-    ? { text: `It could not be read (${code}).` }
-    : undefined;
+  if (!isSystemError(err)) return undefined;
+  return PERMISSION_ERROR_CODES.has(err.code)
+    ? {
+        text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_READABLE}`,
+        statesRemedy: true,
+      }
+    : { text: `It could not be read (${err.code}).` };
 }
 
 /** The line a run states where it writes the key an invitation provides. */
