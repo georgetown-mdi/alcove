@@ -43,8 +43,10 @@ namespace {
 using test_util::FromHex;
 using test_util::KeyFromHex;
 using test_util::MaskAll;
+using test_util::MaskOneAtATime;
 using test_util::P384;
 using test_util::ReMaskAll;
+using test_util::ReMaskOneAtATime;
 using test_util::ToHex;
 
 // The scalar 1, so that masking a value yields H(value) itself.
@@ -109,6 +111,13 @@ TEST(Rfc9380, MatchesAppendixJ21) {
     EXPECT_EQ(ToHex(point), Compressed(vectors[i].x, vectors[i].y))
         << "msg of " << vectors[i].msg.size() << " bytes";
   }
+  EXPECT_EQ(hashed, MaskOneAtATime(one, msgs));
+  PSI_ASSERT_OK_AND_ASSIGN(MaskingKey key, MaskingKey::Generate(suite));
+  PSI_ASSERT_OK_AND_ASSIGN(std::vector<uint8_t> masked, MaskAll(key, msgs));
+  EXPECT_EQ(masked, MaskOneAtATime(key, msgs));
+  PSI_ASSERT_OK_AND_ASSIGN(std::vector<uint8_t> re_masked,
+                           ReMaskAll(key, hashed));
+  EXPECT_EQ(re_masked, ReMaskOneAtATime(key, hashed));
 }
 
 // OPRF(P-384, SHA-384), mode 0: BlindedElement is Blind x HashToGroup(Input)
@@ -146,27 +155,39 @@ TEST(Rfc9497, MatchesOprfP384Sha384Vectors) {
   };
   for (const Vector& v : vectors) {
     const std::vector<uint8_t> input = FromHex(v.input);
-    PSI_ASSERT_OK_AND_ASSIGN(
-        std::vector<uint8_t> blinded,
-        MaskAll(blind, {std::string(input.begin(), input.end())}));
+    const std::vector<std::string> values = {
+        std::string(input.begin(), input.end())};
+    PSI_ASSERT_OK_AND_ASSIGN(std::vector<uint8_t> blinded,
+                             MaskAll(blind, values));
     EXPECT_EQ(ToHex(blinded), v.blinded);
+    EXPECT_EQ(blinded, MaskOneAtATime(blind, values));
     PSI_ASSERT_OK_AND_ASSIGN(std::vector<uint8_t> evaluated,
                              ReMaskAll(server, FromHex(v.blinded)));
     EXPECT_EQ(ToHex(evaluated), v.evaluated);
+    EXPECT_EQ(evaluated, ReMaskOneAtATime(server, FromHex(v.blinded)));
   }
 }
 
-std::string ReadVectorsFile() {
+std::string VectorsFilePath() {
+#if defined(__EMSCRIPTEN__)
+  // The WebAssembly build embeds the file at this path
+  // (private_set_intersection/javascript/cpp/BUILD, packed_tests.js).
+  return "/testdata/psi-p384-masking-vectors.json";
+#else
   const char* runfiles = std::getenv("TEST_SRCDIR");
   const char* workspace = std::getenv("TEST_WORKSPACE");
   EXPECT_NE(runfiles, nullptr);
   EXPECT_NE(workspace, nullptr);
   if (runfiles == nullptr || workspace == nullptr) return "";
-  std::ifstream file(
-      absl::StrCat(runfiles, "/", workspace,
-                   "/private_set_intersection/cpp/packed/testdata/"
-                   "psi-p384-masking-vectors.json"),
-      std::ios::binary);
+  return absl::StrCat(runfiles, "/", workspace,
+                      "/private_set_intersection/cpp/packed/testdata/"
+                      "psi-p384-masking-vectors.json");
+#endif
+}
+
+std::string ReadVectorsFile() {
+  std::ifstream file(VectorsFilePath(), std::ios::binary);
+  EXPECT_TRUE(file.is_open());
   std::stringstream contents;
   contents << file.rdbuf();
   return contents.str();
@@ -240,6 +261,9 @@ TEST_F(VectorsFile, MaskReMaskAndUnmaskMatch) {
     PSI_ASSERT_OK_AND_ASSIGN(std::vector<uint8_t> re_masked,
                              ReMaskAll(k2, masked));
     EXPECT_EQ(ToHex(re_masked), v.at("reMaskedHex"));
+    EXPECT_EQ(hashed, MaskOneAtATime(one, input));
+    EXPECT_EQ(masked, MaskOneAtATime(k1, input));
+    EXPECT_EQ(re_masked, ReMaskOneAtATime(k2, masked));
 
     // Unmasking is re-masking by k1^-1 mod n.
     bssl::UniquePtr<BIGNUM> inverse(BN_mod_inverse(
@@ -253,6 +277,7 @@ TEST_F(VectorsFile, MaskReMaskAndUnmaskMatch) {
     PSI_ASSERT_OK_AND_ASSIGN(std::vector<uint8_t> unmasked,
                              ReMaskAll(k1_inverse, re_masked));
     EXPECT_EQ(ToHex(unmasked), v.at("unmaskedHex"));
+    EXPECT_EQ(unmasked, ReMaskOneAtATime(k1_inverse, re_masked));
   }
 }
 
@@ -273,6 +298,10 @@ TEST_F(VectorsFile, OnePackedCallMatchesEachVector) {
     }
     PSI_ASSERT_OK_AND_ASSIGN(std::vector<uint8_t> masked, MaskAll(key, inputs));
     EXPECT_EQ(ToHex(masked), expected);
+    EXPECT_EQ(masked, MaskOneAtATime(key, inputs));
+    PSI_ASSERT_OK_AND_ASSIGN(std::vector<uint8_t> re_masked,
+                             ReMaskAll(key, masked));
+    EXPECT_EQ(re_masked, ReMaskOneAtATime(key, masked));
   }
 }
 

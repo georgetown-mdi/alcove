@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
@@ -77,4 +78,57 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+# The batched encode (patches/boringssl_point2oct_batch.patch) against the
+# one-at-a-time encode. A BoringSSL upgrade stops unless this and vectors_test
+# pass, native and WebAssembly (engine/DEPENDENCY_PINS.md, Bazel modules).
+cc_test(
+    name = "batched_encode_test",
+    srcs = [
+        "batched_encode_test.cpp",
+        "test_util.h",
+    ],
+    deps = [
+        ":masking",
+        "//private_set_intersection/cpp/util:status_matchers",
+        "@abseil-cpp//absl/strings",
+        "@boringssl//:crypto",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The engine's batched floor, one thread: the library's primitives (hash,
+# decode, multiply, and encode one at a time and batched) beside the core's
+# mask and re-mask, per element. Its WebAssembly build is
+# //private_set_intersection/javascript/cpp:packed_benchmark_wasm. Native:
+#   bazel run -c opt //private_set_intersection/cpp/packed:masking_benchmark -- \
+#     --benchmark_repetitions=11 --benchmark_min_time=0.25s \
+#     --benchmark_report_aggregates_only=true
+cc_binary(
+    name = "masking_benchmark",
+    srcs = ["masking_benchmark.cpp"],
+    deps = [
+        ":masking",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+        "@boringssl//:crypto",
+        "@google_benchmark//:benchmark_main",
+    ],
+)
+
+# For the WebAssembly builds of the tests and the benchmark in
+# //private_set_intersection/javascript/cpp, which hold every target built with
+# emscripten.
+exports_files(
+    [
+        "batched_encode_test.cpp",
+        "masking_benchmark.cpp",
+        "test_util.h",
+        "testdata/psi-p384-masking-vectors.json",
+        "vectors_test.cpp",
+    ],
+    visibility = ["//private_set_intersection/javascript/cpp:__pkg__"],
 )

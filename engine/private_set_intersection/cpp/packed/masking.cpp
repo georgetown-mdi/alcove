@@ -36,25 +36,33 @@
 namespace private_set_intersection::packed {
 namespace {
 
-// One thread's scratch for a whole call: the library's context and two
-// points, made once and reused for every element of the thread's slice.
+// One thread's scratch for a whole call: the library's context, an input
+// point and one product point a batch slot, made once and reused for every
+// batch of the thread's slice. EC_POINT_free clears each point it frees.
 class Worker {
  public:
-  static absl::StatusOr<Worker> Create(const MaskingKey& key) {
+  static absl::StatusOr<Worker> Create(const MaskingKey& key,
+                                       std::size_t batch_size) {
     const EC_GROUP* group = key.suite().group();
     Worker worker(key, group);
     worker.ctx_.reset(BN_CTX_new());
     worker.input_.reset(EC_POINT_new(group));
-    worker.product_.reset(EC_POINT_new(group));
-    if (worker.ctx_ == nullptr || worker.input_ == nullptr ||
-        worker.product_ == nullptr) {
+    bool allocated = worker.ctx_ != nullptr && worker.input_ != nullptr;
+    for (std::size_t i = 0; allocated && i < batch_size; ++i) {
+      worker.products_.emplace_back(EC_POINT_new(group));
+      worker.batch_.push_back(worker.products_.back().get());
+      allocated = worker.batch_.back() != nullptr;
+    }
+    if (!allocated) {
       return absl::ResourceExhaustedError(
           "could not allocate the masking scratch");
     }
     return worker;
   }
 
-  absl::Status Mask(const uint8_t* value, std::size_t length, uint8_t* out) {
+  // Sets batch slot `slot` to k x H(value).
+  absl::Status Mask(const uint8_t* value, std::size_t length,
+                    std::size_t slot) {
     static const uint8_t kEmpty[1] = {0};
     const Suite& suite = key_->suite();
     const auto* tag =
@@ -64,10 +72,12 @@ class Worker {
                              length == 0 ? kEmpty : value, length)) {
       return absl::InternalError("could not hash a value to the curve");
     }
-    return MultiplyAndEncode(out);
+    return Multiply(slot);
   }
 
-  absl::Status ReMask(const uint8_t* point, std::size_t index, uint8_t* out) {
+  // Sets batch slot `slot` to k x the point, which is input element `index`.
+  absl::Status ReMask(const uint8_t* point, std::size_t index,
+                      std::size_t slot) {
     const Suite& suite = key_->suite();
     // SEC 1 compressed form only: oct2point also takes the uncompressed form.
     if ((point[0] != 0x02 && point[0] != 0x03) ||
@@ -77,20 +87,30 @@ class Worker {
           "re-mask input element ", index, " is not a canonical compressed ",
           suite.curve_name, " point"));
     }
-    return MultiplyAndEncode(out);
+    return Multiply(slot);
+  }
+
+  // Writes slots 0 to count-1 to `out` as compressed points, with one field
+  // inversion for them all (patches/boringssl_point2oct_batch.patch). The
+  // library refuses the batch if any slot is the point at infinity.
+  absl::Status EncodeBatch(std::size_t count, uint8_t* out) {
+    const std::size_t point_bytes = key_->suite().point_bytes;
+    if (!EC_POINT_point2oct_batch(group_, batch_.data(), count,
+                                  POINT_CONVERSION_COMPRESSED, out,
+                                  count * point_bytes)) {
+      return absl::InternalError("could not encode a batch of points");
+    }
+    return absl::OkStatus();
   }
 
  private:
   Worker(const MaskingKey& key, const EC_GROUP* group)
       : key_(&key), group_(group) {}
 
-  absl::Status MultiplyAndEncode(uint8_t* out) {
-    const std::size_t point_bytes = key_->suite().point_bytes;
-    if (!EC_POINT_mul(group_, product_.get(), nullptr, input_.get(),
-                      key_->scalar(), ctx_.get()) ||
-        EC_POINT_point2oct(group_, product_.get(), POINT_CONVERSION_COMPRESSED,
-                           out, point_bytes, ctx_.get()) != point_bytes) {
-      return absl::InternalError("could not multiply and encode a point");
+  absl::Status Multiply(std::size_t slot) {
+    if (!EC_POINT_mul(group_, products_[slot].get(), nullptr, input_.get(),
+                      key_->scalar(), ctx_.get())) {
+      return absl::InternalError("could not multiply a point");
     }
     return absl::OkStatus();
   }
@@ -99,16 +119,18 @@ class Worker {
   const EC_GROUP* group_;
   bssl::UniquePtr<BN_CTX> ctx_;
   bssl::UniquePtr<EC_POINT> input_;
-  bssl::UniquePtr<EC_POINT> product_;
+  std::vector<bssl::UniquePtr<EC_POINT>> products_;
+  std::vector<const EC_POINT*> batch_;
 };
 
 // Applies `element` to indices 0 to n-1, splitting the range into one
-// contiguous slice a thread. A thread whose next batch starts past the lowest
-// failure so far stops, and every thread before the one holding that failure
-// runs its slice to the end, so the status returned is always the one for the
-// lowest failing index.
+// contiguous slice a thread, and encodes each finished batch into its points
+// of `out`. A thread whose next batch starts past the lowest failure so far
+// stops, and every thread before the one holding that failure runs its slice
+// to the end, so the status returned is always the one for the lowest failing
+// index; a batch the encode refuses fails at the batch's first index.
 template <typename ElementFn>
-absl::Status RunInBatches(const MaskingKey& key, std::size_t n,
+absl::Status RunInBatches(const MaskingKey& key, std::size_t n, uint8_t* out,
                           const MaskingOptions& options,
                           const ElementFn& element) {
   ResetProgress(options.progress);
@@ -136,8 +158,10 @@ absl::Status RunInBatches(const MaskingKey& key, std::size_t n,
     }
   };
 
+  const std::size_t point_bytes = key.suite().point_bytes;
   const auto work_slice = [&](std::size_t t, std::size_t& index) {
-    absl::StatusOr<Worker> worker = Worker::Create(key);
+    absl::StatusOr<Worker> worker = Worker::Create(
+        key, std::min(kBatchSize, slices[t].second - slices[t].first));
     if (!worker.ok()) {
       fail(t, index, worker.status());
       return;
@@ -147,11 +171,17 @@ absl::Status RunInBatches(const MaskingKey& key, std::size_t n,
       if (lowest_failure.load(std::memory_order_relaxed) < begin) return;
       const std::size_t end = std::min(begin + kBatchSize, slices[t].second);
       for (index = begin; index < end; ++index) {
-        absl::Status status = element(*worker, index);
+        absl::Status status = element(*worker, index, index - begin);
         if (!status.ok()) {
           fail(t, index, std::move(status));
           return;
         }
+      }
+      absl::Status status =
+          worker->EncodeBatch(end - begin, out + begin * point_bytes);
+      if (!status.ok()) {
+        fail(t, begin, std::move(status));
+        return;
       }
       AddProgress(options.progress, static_cast<int32_t>(end - begin));
     }
@@ -237,10 +267,11 @@ absl::Status MaskValues(const MaskingKey& key, absl::Span<const uint8_t> values,
         absl::StrCat("masking ", n, " values writes ", n, " points of ",
                      point_bytes, " bytes, not ", out.size(), " bytes"));
   }
-  return RunInBatches(key, n, options, [&](Worker& worker, std::size_t i) {
-    return worker.Mask(values.data() + offsets[i], offsets[i + 1] - offsets[i],
-                       out.data() + i * point_bytes);
-  });
+  return RunInBatches(key, n, out.data(), options,
+                      [&](Worker& worker, std::size_t i, std::size_t slot) {
+                        return worker.Mask(values.data() + offsets[i],
+                                           offsets[i + 1] - offsets[i], slot);
+                      });
 }
 
 absl::Status ReMaskPoints(const MaskingKey& key,
@@ -264,10 +295,11 @@ absl::Status ReMaskPoints(const MaskingKey& key,
         absl::StrCat("re-masking ", n, " points writes ", points.size(),
                      " bytes, not ", out.size()));
   }
-  return RunInBatches(key, n, options, [&](Worker& worker, std::size_t i) {
-    return worker.ReMask(points.data() + i * point_bytes, i,
-                         out.data() + i * point_bytes);
-  });
+  return RunInBatches(key, n, out.data(), options,
+                      [&](Worker& worker, std::size_t i, std::size_t slot) {
+                        return worker.ReMask(points.data() + i * point_bytes, i,
+                                             slot);
+                      });
 }
 
 absl::Status SortPoints(const Suite& suite, absl::Span<uint8_t> points,
