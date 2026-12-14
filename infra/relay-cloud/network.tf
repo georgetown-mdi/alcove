@@ -56,7 +56,7 @@ resource "aws_vpc_security_group_ingress_rule" "relay_range" {
 
 resource "aws_vpc_security_group_ingress_rule" "broker" {
   security_group_id = aws_security_group.relay.id
-  description       = "The broker's front, for clients that still name 8443"
+  description       = "The broker front, for clients that still name 8443"
   ip_protocol       = "tcp"
   from_port         = 8443
   to_port           = 8443
@@ -78,7 +78,7 @@ resource "aws_vpc_security_group_ingress_rule" "registrar_port" {
   for_each = toset(var.registrar_port_source_cidrs)
 
   security_group_id = aws_security_group.relay.id
-  description       = "The registrar's own port"
+  description       = "The registrar port"
   ip_protocol       = "tcp"
   from_port         = var.registrar_port
   to_port           = var.registrar_port
