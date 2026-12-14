@@ -208,13 +208,17 @@ export function coreUpstream(chunks) {
 /**
  * The third-party package directories the container images install for the
  * CLI, workspace links left out: `npm ls` with the Dockerfile's production
- * `npm ci` flags.
+ * `npm ci` flags, read from package-lock.json, which `npm ci` installs
+ * verbatim. The listing does not walk node_modules: a worktree's node_modules
+ * of symlinks into the primary checkout's (.claude/scripts/worktree-init.sh)
+ * reads to npm as missing and extraneous packages.
  */
 export function cliRuntimePackageDirs(root = repoRoot) {
   const listing = execFileSync(
     "npm",
     [
       "ls",
+      "--package-lock-only",
       "--omit=dev",
       "--omit=optional",
       "-w",
