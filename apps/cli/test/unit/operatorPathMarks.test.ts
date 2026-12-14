@@ -11,6 +11,7 @@ import type {
   VerificationKeys,
 } from "@alcove/core";
 
+import { assertNoProvisionConflicts } from "../../src/commands/provision";
 import { logOnlineBootstrapOutcome } from "../../src/onlineBootstrap";
 import {
   receiptFilePathIn,
@@ -24,6 +25,9 @@ import { openInputSource } from "../../src/util/dataIo";
 // path, so the display sink shows it as they typed it instead of escaping every
 // separator and handing back a path they cannot copy into a command
 // (packages/core/src/utils/operatorSuppliedText.ts).
+//
+// The provisioning gate that every command writing a configuration and key
+// pair shares (invite, accept, init, the zero-setup run) is one of those sinks.
 //
 // Each case below drives one converted sink and reads what it produced: the
 // marked spans on the error for a refusal, the rendered line for a log sink.
@@ -224,6 +228,52 @@ const DUAL_SIGNED_RECORD: DualSignedRecord = {
 // --- refusals ----------------------------------------------------------------
 
 const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
+  {
+    name: "provisioning gate: a key file already at the target",
+    says: ["refusing to overwrite existing file"],
+    drive: async () => {
+      const keyPath = backslashedPath(".alcove.key");
+      fs.writeFileSync(keyPath, "kept");
+      return {
+        filePath: keyPath,
+        thrown: await raised(() =>
+          assertNoProvisionConflicts({ keyPath }, ["key"]),
+        ),
+      };
+    },
+  },
+  {
+    name: "provisioning gate: a configuration and a key file already there",
+    says: ["refusing to overwrite existing files"],
+    drive: async () => {
+      const configPath = backslashedPath("alcove.yaml");
+      const keyPath = backslashedPath(".alcove.key");
+      fs.writeFileSync(configPath, "kept");
+      fs.writeFileSync(keyPath, "kept");
+      return {
+        filePath: configPath,
+        thrown: await raised(() =>
+          assertNoProvisionConflicts({ configPath, keyPath }),
+        ),
+      };
+    },
+  },
+  {
+    name: "provisioning gate: one path named for both files",
+    says: ["config file and key file must be different paths"],
+    drive: async () => {
+      const filePath = backslashedPath("alcove.yaml");
+      return {
+        filePath,
+        thrown: await raised(() =>
+          assertNoProvisionConflicts({
+            configPath: filePath,
+            keyPath: filePath,
+          }),
+        ),
+      };
+    },
+  },
   {
     name: "input CSV: a positional naming a file that is not there",
     says: ["does not exist"],

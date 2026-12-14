@@ -1562,6 +1562,24 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(fs.readFileSync(files.keyFile, "utf8")).toBe(files.key);
     expect(fs.existsSync(files.configFile)).toBe(false);
   });
+
+  test("the refusal names a key file in a folder spelled with backslashes as it was given", async () => {
+    const files = keptFiles();
+    fs.rmSync(files.configFile);
+    const folder =
+      process.platform === "win32"
+        ? path.join(dir, "keys")
+        : path.join(dir, "C:\\keys");
+    fs.mkdirSync(folder, { recursive: true });
+    const keyFile = path.join(folder, ".alcove.key");
+    fs.writeFileSync(keyFile, files.key!, { mode: 0o600 });
+    const { exitCalls, stderr } = await accept(
+      { ...files, keyFile },
+      takeToken(),
+    );
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain(`refusing to overwrite existing file: ${keyFile}`);
+  });
 });
 
 describe("alcove accept over a kept configuration naming a key_store", () => {
