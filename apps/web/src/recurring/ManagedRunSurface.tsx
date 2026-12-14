@@ -384,7 +384,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
                     failure.partnerCertificate !== undefined && (
                       <PartnerCertificateTrustPanel
                         record={load.record}
-                        refused={failure.partnerCertificate}
                         runInFlight={runInFlight || running}
                         onTrust={trustPartnerCertificate}
                       />
@@ -428,7 +427,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
                     "trust-certificate" && (
                     <PartnerCertificateTrustPanel
                       record={load.record}
-                      refused={recordedCertificateRefusal.refused}
                       runInFlight={runInFlight || running}
                       onTrust={trustPartnerCertificate}
                     />

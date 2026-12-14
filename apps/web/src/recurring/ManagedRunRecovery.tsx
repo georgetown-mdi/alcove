@@ -21,7 +21,7 @@ import {
 } from "@psi/managed/managedFailureCopy";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { dateTimeLabel } from "@psi/formatting";
-import { partnerCertificateTrust } from "@psi/managed/managedExchangeRecord";
+import { recordedPartnerCertificateTrust } from "@psi/managed/managedExchangeRecord";
 
 import { CopyRow } from "@exchange/RunSurface";
 import { InvitationFileDownload } from "@exchange/InvitationFileDownload";
@@ -40,8 +40,6 @@ import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 import { STANDING_CONDITION_CLEAR_LABEL } from "./managedStandingConditionModel";
 
 import type { Ref } from "react";
-
-import type { DivergentPartnerCertificate } from "@alcove/core";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
@@ -331,33 +329,34 @@ export function StandingConditionSection({
 
 interface PartnerCertificateTrustPanelProps {
   record: ManagedExchangeRecord;
-  /** The two fingerprints of the refusal the control is bound to. */
-  refused: DivergentPartnerCertificate;
   /** Whether a run of this exchange is under way anywhere this browser
    * profile can see; the control waits it out. */
   runInFlight: boolean;
-  /** Write `refused.presented` as the partner pin, only while the stored
-   * record still pins `refused.pinned`; rejects where nothing was written. */
-  onTrust: (refused: DivergentPartnerCertificate) => Promise<void>;
+  /** Write the stored refusal's presented fingerprint as the partner pin,
+   * only while the stored record still pins the refusal's pinned one;
+   * rejects where nothing was written. */
+  onTrust: () => Promise<void>;
 }
 
 /**
  * The trust step of a run that refused a partner certificate other than the
- * pin: both fingerprints, and one control bound to the presented one, while
+ * pin, read from the refusal `record` stores in its last run and nowhere
+ * else: both fingerprints, and one control bound to the presented one, while
  * `record` still pins the refused one. Once it pins the presented one, the
- * panel says to run again; under any other pin it renders nothing. The
- * operator runs the exchange again by hand: nothing here starts a run.
+ * panel says to run again; under any other pin, or while `record` stores no
+ * such refusal, it renders nothing. The operator runs the exchange again by
+ * hand: nothing here starts a run.
  */
 export function PartnerCertificateTrustPanel({
   record,
-  refused,
   runInFlight,
   onTrust,
 }: PartnerCertificateTrustPanelProps) {
   const [trusting, setTrusting] = useState(false);
   const [failed, setFailed] = useState(false);
-  const trust = partnerCertificateTrust(record, refused);
-  if (trust === undefined) return null;
+  const trust = recordedPartnerCertificateTrust(record);
+  const refused = record.lastRun?.partnerCertificate;
+  if (trust === undefined || refused === undefined) return null;
   if (trust === "trusted")
     return (
       <div className={styles.callout}>
@@ -400,7 +399,7 @@ export function PartnerCertificateTrustPanel({
         onClick={() => {
           setTrusting(true);
           setFailed(false);
-          onTrust(refused)
+          onTrust()
             .catch(() => setFailed(true))
             .finally(() => setTrusting(false));
         }}

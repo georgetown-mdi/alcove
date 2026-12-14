@@ -4769,12 +4769,36 @@ describe("an exchange that signs its receipts", () => {
     ).toThrow(/never replaces/);
   });
 
-  test("a stored record holding the pin a re-invite once dropped reads with that value dropped", () => {
+  test("a stored record holding the pin a re-invite once dropped reads with it restored as the pin", () => {
     const stored = {
       ...buildManagedExchangeRecord(signingFields(null)),
       partnerFingerprintBeforeReinvite: PARTNER_FINGERPRINT,
     };
     const read = parseManagedExchangeRecord(stored);
+    expect(read).not.toHaveProperty("partnerFingerprintBeforeReinvite");
+    expect(read.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+  });
+
+  test("a stored record that holds a pin keeps it, and the dropped value is not read", () => {
+    const read = parseManagedExchangeRecord({
+      ...buildManagedExchangeRecord(signingFields()),
+      partnerFingerprintBeforeReinvite: OTHER_FINGERPRINT,
+    });
+    expect(read).not.toHaveProperty("partnerFingerprintBeforeReinvite");
+    expect(read.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+  });
+
+  test("a malformed dropped value restores nothing", () => {
+    const read = parseManagedExchangeRecord({
+      ...buildManagedExchangeRecord(signingFields(null)),
+      partnerFingerprintBeforeReinvite: "not a fingerprint",
+    });
     expect(read).not.toHaveProperty("partnerFingerprintBeforeReinvite");
     expect(read.exchangeFile.signing).toEqual({ mode: "certificate" });
   });
@@ -4824,60 +4848,80 @@ describe("an exchange that signs its receipts", () => {
     ).toThrow();
   });
 
-  test("trusting the presented fingerprint replaces the pin only while it is the refused one", () => {
-    const pinned = runnableManagedExchangeOrRefuse(
-      buildManagedExchangeRecord(signingFields()),
-    );
+  describe("trusting the stored refusal", () => {
     const refused = {
       pinned: PARTNER_FINGERPRINT,
       presented: OTHER_FINGERPRINT,
     };
-
-    const trusted = applyManagedExchangeTrustedPartnerCertificate(
-      pinned,
-      refused,
-    );
-    expect(trusted.exchangeFile.signing?.partnerFingerprint).toBe(
-      OTHER_FINGERPRINT,
-    );
-    expect(partnerCertificateTrust(trusted, refused)).toBe("trusted");
-    expect(partnerCertificateTrust(pinned, refused)).toBe("trustable");
-
-    expect(() =>
-      applyManagedExchangeTrustedPartnerCertificate(trusted, refused),
-    ).toThrow(/no longer pins/);
-    expect(() =>
-      applyManagedExchangeTrustedPartnerCertificate(
-        runnableManagedExchangeOrRefuse(
-          buildManagedExchangeRecord(signingFields(null)),
-        ),
-        refused,
-      ),
-    ).toThrow(/no longer pins/);
-    expect(
-      partnerCertificateTrust(
-        buildManagedExchangeRecord(signingFields(`${"R".repeat(42)}A`)),
-        refused,
-      ),
-    ).toBeUndefined();
-  });
-
-  test("a refusal stops offering its trust once the pin changes", () => {
-    const record = buildManagedExchangeRecord(signingFields());
-    const lastRun = {
+    const refusal = {
       at: "2026-01-06T14:30:00.000Z",
       outcome: "failed",
       failureKind: "refused-partner-certificate",
-      partnerCertificate: {
-        pinned: PARTNER_FINGERPRINT,
-        presented: OTHER_FINGERPRINT,
-      },
+      partnerCertificate: refused,
     } as const;
-    const trusted = applyManagedExchangeTrustedPartnerCertificate(
-      runnableManagedExchangeOrRefuse({ ...record, lastRun }),
-      lastRun.partnerCertificate,
-    );
-    expect(trustablePartnerCertificate(trusted)).toBeUndefined();
-    expect(trusted.lastRun).toEqual(lastRun);
+    const withLastRun = (
+      fields: ReturnType<typeof signingFields>,
+      lastRun?: ManagedExchangeLastRun,
+    ) =>
+      runnableManagedExchangeOrRefuse({
+        ...buildManagedExchangeRecord(fields),
+        ...(lastRun !== undefined && { lastRun }),
+      });
+
+    test("replaces the pin with the recorded presented fingerprint, once", () => {
+      const pinned = withLastRun(signingFields(), refusal);
+      const trusted = applyManagedExchangeTrustedPartnerCertificate(pinned);
+      expect(trusted.exchangeFile.signing?.partnerFingerprint).toBe(
+        OTHER_FINGERPRINT,
+      );
+      expect(partnerCertificateTrust(trusted, refused)).toBe("trusted");
+      expect(partnerCertificateTrust(pinned, refused)).toBe("trustable");
+      expect(trusted.lastRun).toEqual(refusal);
+      expect(trustablePartnerCertificate(trusted)).toBeUndefined();
+      expect(() =>
+        applyManagedExchangeTrustedPartnerCertificate(trusted),
+      ).toThrow(/no refused partner certificate/);
+    });
+
+    test.each([
+      ["no last run", undefined],
+      [
+        "a last run of another failure kind",
+        { at: refusal.at, outcome: "failed", failureKind: "transport" },
+      ],
+      [
+        "a refusal that stored no fingerprints",
+        {
+          at: refusal.at,
+          outcome: "failed",
+          failureKind: "refused-partner-certificate",
+        },
+      ],
+    ] as const)("refuses a record with %s", (_name, lastRun) => {
+      expect(() =>
+        applyManagedExchangeTrustedPartnerCertificate(
+          withLastRun(signingFields(), lastRun),
+        ),
+      ).toThrow(/no refused partner certificate/);
+    });
+
+    test("refuses once the pin has moved from the refused one", () => {
+      expect(() =>
+        applyManagedExchangeTrustedPartnerCertificate(
+          withLastRun(signingFields(`${"R".repeat(42)}A`), refusal),
+        ),
+      ).toThrow(/no refused partner certificate/);
+      expect(() =>
+        applyManagedExchangeTrustedPartnerCertificate(
+          withLastRun(signingFields(null), refusal),
+        ),
+      ).toThrow(/no refused partner certificate/);
+      expect(
+        partnerCertificateTrust(
+          buildManagedExchangeRecord(signingFields(`${"R".repeat(42)}A`)),
+          refused,
+        ),
+      ).toBeUndefined();
+    });
   });
 });

@@ -10,6 +10,7 @@ import {
   createManagedExchange,
   getManagedExchange,
   persistManagedRunPartnerSigningPin,
+  recordManagedExchangeLastRun,
   trustManagedExchangePartnerCertificate,
 } from "@psi/managed/managedExchangeStore";
 import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
@@ -75,28 +76,96 @@ describe("persistManagedRunPartnerSigningPin", () => {
     ).toBe(PARTNER);
   });
 
-  test("the operator's trust of a refused certificate replaces the pin, once, and only while it is the refused one", async () => {
-    const id = await unpinnedSigningExchange();
-    await persistManagedRunPartnerSigningPin(id, PARTNER);
-    const refused = { pinned: PARTNER, presented: `${"Q".repeat(42)}A` };
+  describe("the operator's trust of a refused certificate", () => {
+    const PRESENTED = `${"Q".repeat(42)}A`;
+    const refusal = {
+      at: "2026-01-06T14:30:00.000Z",
+      outcome: "failed",
+      failureKind: "refused-partner-certificate",
+      partnerCertificate: { pinned: PARTNER, presented: PRESENTED },
+    } as const;
 
-    const trusted = await trustManagedExchangePartnerCertificate(id, refused);
-    expect(trusted.exchangeFile.signing?.partnerFingerprint).toBe(
-      refused.presented,
-    );
-    expect(
-      (await getManagedExchange(id))?.exchangeFile.signing?.partnerFingerprint,
-    ).toBe(refused.presented);
+    async function pinnedExchange(): Promise<string> {
+      const id = await unpinnedSigningExchange();
+      await persistManagedRunPartnerSigningPin(id, PARTNER);
+      return id;
+    }
 
-    await expect(
-      trustManagedExchangePartnerCertificate(id, {
-        pinned: PARTNER,
-        presented: `${"R".repeat(42)}A`,
-      }),
-    ).rejects.toThrow(/no longer pins/);
-    expect(
-      (await getManagedExchange(id))?.exchangeFile.signing?.partnerFingerprint,
-    ).toBe(refused.presented);
+    async function storedPin(id: string): Promise<string | undefined> {
+      return (await getManagedExchange(id))?.exchangeFile.signing
+        ?.partnerFingerprint;
+    }
+
+    test("writes exactly the stored refusal's presented fingerprint, once", async () => {
+      const id = await pinnedExchange();
+      await recordManagedExchangeLastRun(id, refusal, 0);
+
+      const trusted = await trustManagedExchangePartnerCertificate(id);
+      expect(trusted.exchangeFile.signing?.partnerFingerprint).toBe(PRESENTED);
+      expect(await storedPin(id)).toBe(PRESENTED);
+
+      await expect(trustManagedExchangePartnerCertificate(id)).rejects.toThrow(
+        /no refused partner certificate/,
+      );
+      expect(await storedPin(id)).toBe(PRESENTED);
+    });
+
+    test("refuses a record with no last run", async () => {
+      const id = await pinnedExchange();
+      await expect(trustManagedExchangePartnerCertificate(id)).rejects.toThrow(
+        /no refused partner certificate/,
+      );
+      expect(await storedPin(id)).toBe(PARTNER);
+    });
+
+    test("refuses a last run of another failure kind", async () => {
+      const id = await pinnedExchange();
+      await recordManagedExchangeLastRun(
+        id,
+        { at: refusal.at, outcome: "failed", failureKind: "transport" },
+        0,
+      );
+      await expect(trustManagedExchangePartnerCertificate(id)).rejects.toThrow(
+        /no refused partner certificate/,
+      );
+      expect(await storedPin(id)).toBe(PARTNER);
+    });
+
+    test("refuses a refusal that stored no fingerprints", async () => {
+      const id = await pinnedExchange();
+      await recordManagedExchangeLastRun(
+        id,
+        {
+          at: refusal.at,
+          outcome: "failed",
+          failureKind: "refused-partner-certificate",
+        },
+        0,
+      );
+      await expect(trustManagedExchangePartnerCertificate(id)).rejects.toThrow(
+        /no refused partner certificate/,
+      );
+      expect(await storedPin(id)).toBe(PARTNER);
+    });
+
+    test("refuses once the pin has moved", async () => {
+      const id = await pinnedExchange();
+      await recordManagedExchangeLastRun(
+        id,
+        {
+          ...refusal,
+          partnerCertificate: {
+            pinned: `${"R".repeat(42)}A`,
+            presented: PRESENTED,
+          },
+        },
+        0,
+      );
+      await expect(trustManagedExchangePartnerCertificate(id)).rejects.toThrow(
+        /no refused partner certificate/,
+      );
+      expect(await storedPin(id)).toBe(PARTNER);
+    });
   });
 
   test("only the exchange page trusts a refused certificate, so no scheduled run replaces a pin", () => {

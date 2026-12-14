@@ -308,7 +308,6 @@ describe("this browser's refusal of the partner's certificate on a recurring run
 
     const trusted = applyManagedExchangeTrustedPartnerCertificate(
       runnableManagedExchangeOrRefuse(stored),
-      { pinned: PARTNER, presented: PRESENTED },
     );
     const after = recordedPartnerCertificateRefusal(trusted);
     expect(after?.failure.recovery).toBe("retry");
@@ -319,7 +318,7 @@ describe("this browser's refusal of the partner's certificate on a recurring run
         "partner. Run this exchange again.",
     );
     expect(savedExchangeRow(trusted, undefined, NOW).status).toMatch(
-      /^Last run stopped: your partner presented a different signing certificate \(.*\)\. You trusted the presented fingerprint, and this exchange now holds it for your partner\. Run this exchange again\.$/,
+      /^Last run stopped: your partner presented a different signing certificate \(.*\); you trusted its fingerprint, so run this exchange again$/,
     );
   });
 

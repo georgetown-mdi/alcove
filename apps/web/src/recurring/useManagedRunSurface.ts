@@ -80,8 +80,6 @@ import {
 } from "./managedRunRecoveryModel";
 import { useManagedSurfaceReads } from "./useManagedSurfaceReads";
 
-import type { DivergentPartnerCertificate } from "@alcove/core";
-
 import type {
   ManagedExchangeLocalEdits,
   ManagedExchangeRecord,
@@ -159,12 +157,11 @@ export interface ManagedRunSurfaceHost {
   clearStanding: (pastResponse: boolean) => void;
   /** Route the reply to the standing condition's confirmation gate. */
   resolveStanding: (outcome: ConfirmationReply) => void;
-  /** Make the fingerprint a refused partner certificate presented the
+  /** Make the fingerprint the stored record's last run refused the
    * exchange's partner pin, only while the stored record still pins the
-   * refused one; rejects where nothing was written. */
-  trustPartnerCertificate: (
-    refused: DivergentPartnerCertificate,
-  ) => Promise<void>;
+   * fingerprint that refusal was checked against; rejects where nothing was
+   * written. */
+  trustPartnerCertificate: () => Promise<void>;
   /** Persist an edit to the record's local fields, and with it any API token
    * of its provider TURN key; rejects when it did not save. */
   saveLocalFields: (
@@ -541,6 +538,10 @@ export function useManagedRunSurface(
           });
           return;
         }
+        // The controls a stored refusal offers read the surface's record, so it
+        // takes the reload the failure was classified against.
+        if (reloaded !== undefined && runnableManagedExchange(reloaded))
+          dispatchSurface({ type: "record-adopted", record: reloaded });
         const failed = classifyManagedRunFailure(
           error,
           { atLaunch: launched, afterRun: reloaded ?? launched },
@@ -781,13 +782,9 @@ export function useManagedRunSurface(
     clearStanding(false);
   }
 
-  async function trustPartnerCertificate(
-    refused: DivergentPartnerCertificate,
-  ): Promise<void> {
+  async function trustPartnerCertificate(): Promise<void> {
     if (record === undefined) return;
-    adoptRecord(
-      await trustManagedExchangePartnerCertificate(record.id, refused),
-    );
+    adoptRecord(await trustManagedExchangePartnerCertificate(record.id));
   }
 
   // Persist an in-place edit to the local fields (label, max-token-age policy)

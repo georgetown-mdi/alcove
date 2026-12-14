@@ -1320,7 +1320,47 @@ export function parseManagedExchangeRecord(
   raw: unknown,
   migrations: FormatMigrations<string> = MANAGED_EXCHANGE_MIGRATIONS,
 ): ManagedExchangeRecord {
-  return ManagedExchangeRecordSchema.parse(migrateOnRead(raw, migrations));
+  return ManagedExchangeRecordSchema.parse(
+    restoreReinviteDroppedPin(migrateOnRead(raw, migrations)),
+  );
+}
+
+/**
+ * A stored record's `partnerFingerprintBeforeReinvite`, a field only staging
+ * preview builds wrote, holds the pin a re-invite removed from the document.
+ * The field is no longer kept, so a document that holds no pin takes the
+ * well-formed value as `signing.partnerFingerprint`, and the next run refuses a
+ * different certificate instead of adopting it. A document that holds a pin
+ * keeps it, and a malformed value is dropped.
+ */
+function restoreReinviteDroppedPin(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const { partnerFingerprintBeforeReinvite: dropped, ...record } =
+    value as Record<string, unknown>;
+  const { exchangeFile } = record;
+  if (
+    typeof dropped !== "string" ||
+    !FINGERPRINT_REGEX.test(dropped) ||
+    typeof exchangeFile !== "object" ||
+    exchangeFile === null
+  )
+    return value;
+  const { signing } = exchangeFile as { signing?: unknown };
+  if (
+    typeof signing !== "object" ||
+    signing === null ||
+    (signing as { mode?: unknown }).mode !== "certificate" ||
+    (signing as { partnerFingerprint?: unknown }).partnerFingerprint !==
+      undefined
+  )
+    return value;
+  return {
+    ...record,
+    exchangeFile: {
+      ...exchangeFile,
+      signing: { ...signing, partnerFingerprint: dropped },
+    },
+  };
 }
 
 /** Non-throwing {@link parseManagedExchangeRecord}. */
@@ -2656,32 +2696,34 @@ export function applyManagedExchangePartnerSigningPin(
 }
 
 /**
- * Replace the partner pin with the fingerprint of the certificate a run
- * refused, the operator's trust of it, producing a validated new record. The
- * write is bound to that refusal: it refuses unless the document still pins
- * `pinned`, so a trust shown before another write changed the pin replaces
- * nothing. Nothing else changes; the input record is not mutated.
+ * Replace the partner pin with the fingerprint of the certificate the record's
+ * last run refused, the operator's trust of it, producing a validated new
+ * record. The write takes no fingerprint: it reads the refusal the record
+ * stores in `lastRun` and refuses unless that refusal holds both fingerprints
+ * and the document still pins its `pinned`, so a trust shown before another
+ * write changed the pin, or before the refusal was stored, replaces nothing.
+ * Nothing else changes; the input record is not mutated.
  *
- * @throws {Error} if the document does not sign in `certificate` mode, or
- *   pins anything but `pinned`.
- * @throws {ZodError} if `presented` is malformed.
+ * @throws {Error} if the last run recorded no divergent partner certificate
+ *   refusal, the document does not sign in `certificate` mode, or it pins
+ *   anything but the refusal's `pinned`.
  */
 export function applyManagedExchangeTrustedPartnerCertificate(
   record: RunnableManagedExchangeRecord,
-  { pinned, presented }: DivergentPartnerCertificate,
 ): RunnableManagedExchangeRecord {
+  const refused = trustablePartnerCertificate(record);
   const { signing } = record.exchangeFile;
-  if (signing?.mode !== "certificate" || signing.partnerFingerprint !== pinned)
+  if (refused === undefined || signing?.mode !== "certificate")
     throw new Error(
-      "this exchange no longer pins the fingerprint the refused run was " +
-        "checked against",
+      "this exchange stores no refused partner certificate that it still " +
+        "pins the fingerprint of",
     );
   return runnableManagedExchangeOrRefuse(
     parseManagedExchangeRecord({
       ...record,
       exchangeFile: {
         ...record.exchangeFile,
-        signing: { ...signing, partnerFingerprint: presented },
+        signing: { ...signing, partnerFingerprint: refused.presented },
       },
     }),
   );

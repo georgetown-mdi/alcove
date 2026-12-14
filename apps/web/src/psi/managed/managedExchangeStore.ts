@@ -74,12 +74,7 @@ import {
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { foldElapsedWindowsUnderResponse } from "./managedSchedule";
 
-import type {
-  DivergentPartnerCertificate,
-  ExchangeSpec,
-  LinkageTerms,
-  RelayRegistrar,
-} from "@alcove/core";
+import type { ExchangeSpec, LinkageTerms, RelayRegistrar } from "@alcove/core";
 
 import type {
   ManagedBackupLocation,
@@ -1629,24 +1624,23 @@ export async function persistManagedRunPartnerSigningPin(
 }
 
 /**
- * The operator's trust of the certificate a run refused: the stored
- * exchange's partner pin becomes `refused.presented`, inside one
- * strict-durability readwrite transaction, and only while the record the
- * store holds still pins `refused.pinned`
+ * The operator's trust of the certificate the stored exchange's last run
+ * refused: its partner pin becomes the refusal's `presented`, read from the
+ * record inside one strict-durability readwrite transaction, and only while
+ * that record still pins the refusal's `pinned`
  * ({@link applyManagedExchangeTrustedPartnerCertificate}). No run calls it.
  *
  * @throws {Error} if no record with `id` exists, it holds a configuration
- *   only, or its pin is no longer `refused.pinned`.
+ *   only, its last run stored no divergent partner certificate refusal, or
+ *   its pin is no longer the refusal's `pinned`.
  * @throws {ZodError} if the stored value or the resulting record is invalid.
  */
 export async function trustManagedExchangePartnerCertificate(
   id: string,
-  refused: DivergentPartnerCertificate,
 ): Promise<RunnableManagedExchangeRecord> {
   return modifyStoredRecord(
     id,
-    (existing) =>
-      applyManagedExchangeTrustedPartnerCertificate(existing, refused),
+    (existing) => applyManagedExchangeTrustedPartnerCertificate(existing),
     { runnable: true },
   );
 }

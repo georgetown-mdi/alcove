@@ -2962,10 +2962,17 @@ describe("a run of an exchange that signs its receipts", () => {
       PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
     );
 
-    const trusted = applyManagedExchangeTrustedPartnerCertificate(saved, {
-      pinned: PARTNER,
-      presented,
-    });
+    const trusted = applyManagedExchangeTrustedPartnerCertificate(
+      runnableManagedExchangeOrRefuse({
+        ...saved,
+        lastRun: {
+          at: "2026-01-06T14:30:00.000Z",
+          outcome: "failed",
+          failureKind: "refused-partner-certificate",
+          partnerCertificate: { pinned: PARTNER, presented },
+        },
+      }),
+    );
     mockedRunExchange.mockClear();
     await expect(runOnce(trusted)).resolves.toBeDefined();
     expect(runOptions().partnerFingerprint).toBe(presented);

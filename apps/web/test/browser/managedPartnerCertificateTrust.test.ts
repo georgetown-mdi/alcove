@@ -40,7 +40,12 @@ const PINNED = `${"P".repeat(42)}A`;
 const PRESENTED = `${"Q".repeat(42)}A`;
 const OWN = `${"S".repeat(42)}A`;
 
-const divergence = vi.hoisted(() => ({ errors: new WeakSet<object>() }));
+const divergence = vi.hoisted(() => ({
+  errors: new WeakSet<object>(),
+  /** Whether the stubbed run stores its refusal, as the real run does after
+   * its lock releases, before it rejects. */
+  storesRefusal: true,
+}));
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -69,9 +74,24 @@ vi.mock("@alcove/core", async (importOriginal) => {
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const core = await import("@alcove/core");
+  const store = await import("@psi/managed/managedExchangeStore");
   return {
     ...actual,
-    runManagedExchangeInBrowser: () => {
+    runManagedExchangeInBrowser: async (config: { record: { id: string } }) => {
+      if (divergence.storesRefusal)
+        await store.recordManagedExchangeLastRun(
+          config.record.id,
+          {
+            at: "2026-07-14T09:00:00.000Z",
+            outcome: "failed",
+            failureKind: "refused-partner-certificate",
+            partnerCertificate: {
+              pinned: `${"P".repeat(42)}A`,
+              presented: `${"Q".repeat(42)}A`,
+            },
+          },
+          0,
+        );
       const error = new core.ReceiptVerificationError(
         core.divergentPartnerCertificateMessage({
           pinned: `${"P".repeat(42)}A`,
@@ -79,7 +99,7 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
         }),
       );
       divergence.errors.add(error);
-      return Promise.reject(error);
+      throw error;
     },
   };
 });
@@ -119,6 +139,7 @@ async function storedPin(id: string): Promise<string | undefined> {
 }
 
 beforeEach(async () => {
+  divergence.storesRefusal = true;
   await clearManagedExchanges();
 });
 
@@ -170,6 +191,35 @@ describe("a run that refused a partner certificate other than the pin", () => {
       .toBeInTheDocument();
     await expect.element(trustButton()).not.toBeInTheDocument();
     expect(await storedPin(created.id)).toBe(PRESENTED);
+  });
+
+  test("offers no trust control while the refusal is not stored, and changes no pin", async () => {
+    divergence.storesRefusal = false;
+    expectConsole(
+      "error",
+      `ReceiptVerificationError: ${divergentPartnerCertificateMessage({
+        pinned: PINNED,
+        presented: PRESENTED,
+      })}`,
+    );
+    const created = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: await workingFolder() }),
+    );
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+    const runButton = page.getByRole("button", { name: "Run exchange" });
+    await expect.element(runButton).toBeEnabled();
+    await runButton.click();
+
+    await expect
+      .element(
+        page.getByText(
+          "Your partner presented a different signing certificate",
+        ),
+      )
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    await expect.element(trustButton()).not.toBeInTheDocument();
+    expect(await storedPin(created.id)).toBe(PINNED);
   });
 
   test("a scheduled run's refusal is shown at the next visit with its trust control", async () => {

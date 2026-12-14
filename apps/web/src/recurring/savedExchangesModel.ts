@@ -8,10 +8,6 @@
  */
 
 import {
-  TRUSTED_PARTNER_CERTIFICATE_STEP,
-  tooLargeFailureClause,
-} from "@psi/managed/managedFailureCopy";
-import {
   automaticBackupOnMarker,
   deriveManagedBackupState,
 } from "@psi/managed/managedBackupState";
@@ -29,6 +25,7 @@ import {
   storageReach,
 } from "@psi/managed/managedFailureTiers";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
+import { tooLargeFailureClause } from "@psi/managed/managedFailureCopy";
 
 import { dateLabel, dateTimeLabel } from "@psi/formatting";
 
@@ -228,7 +225,7 @@ function tierStatus(
       if (trust === "trustable")
         return `Last run stopped: your partner presented a different signing certificate (${at}); check its fingerprint with your partner, then trust it on the exchange's page`;
       if (trust === "trusted")
-        return `Last run stopped: your partner presented a different signing certificate (${at}). ${TRUSTED_PARTNER_CERTIFICATE_STEP}`;
+        return `Last run stopped: your partner presented a different signing certificate (${at}); you trusted its fingerprint, so run this exchange again`;
       return `Last run stopped: your partner's signing certificate was refused (${at}); ask your partner to check how they sign`;
     case "partner-stopped-signing":
       return `Last run stopped: your partner's run did not sign (${at}); ask your partner to sign again, or turn off this exchange's receipt`;
