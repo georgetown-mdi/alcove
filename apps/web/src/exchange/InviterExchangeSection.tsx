@@ -57,7 +57,7 @@ export const REPLACE_INVITATION_LABEL = "Replace this invitation";
  * mail may rewrite it. */
 export const LINK_REWRITING_MAIL_NOTE =
   "Some email programs rewrite links. If yours does, send the invitation " +
-  "file instead, which they do not rewrite.";
+  "file instead.";
 
 /** What the share screen says beside {@link REPLACE_INVITATION_LABEL}. */
 export const REPLACE_INVITATION_BODY =
