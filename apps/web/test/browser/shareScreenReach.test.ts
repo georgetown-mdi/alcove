@@ -132,7 +132,7 @@ describe("share screen reach warning", () => {
   });
 
   test("a shared link comes with one line on mail that rewrites links", async () => {
-    renderShareScreen("https://psi.data-bridge.org");
+    renderShareScreen("https://psi.alcoveproject.org");
     await expect
       .element(page.getByText(LINK_REWRITING_MAIL_NOTE, { exact: true }))
       .toBeInTheDocument();
@@ -142,7 +142,7 @@ describe("share screen reach warning", () => {
   });
 
   test("an invitation created on a public address shows no warning", async () => {
-    renderShareScreen("https://psi.data-bridge.org");
+    renderShareScreen("https://psi.alcoveproject.org");
     await expect
       .element(page.getByRole("heading", { name: "Share this invitation" }))
       .toBeInTheDocument();
@@ -152,7 +152,7 @@ describe("share screen reach warning", () => {
 
 describe("share screen message", () => {
   test("a browser partner's invitation offers a message holding the link", async () => {
-    renderShareScreen("https://psi.data-bridge.org");
+    renderShareScreen("https://psi.alcoveproject.org");
     await expect
       .element(page.getByText("A message to send"))
       .toBeInTheDocument();
@@ -164,13 +164,13 @@ describe("share screen message", () => {
         .getByRole("textbox", { name: "A message to send" })
         .element() as HTMLTextAreaElement
     ).value;
-    expect(message).toContain("https://psi.data-bridge.org/accept#TOKEN");
-    expect(message).toContain("https://psi.data-bridge.org/quick");
+    expect(message).toContain("https://psi.alcoveproject.org/accept#TOKEN");
+    expect(message).toContain("https://psi.alcoveproject.org/quick");
     expect(message).toContain("County Health Department");
   });
 
   test("a command-line partner's invitation offers no browser message", async () => {
-    renderShareScreen("https://psi.data-bridge.org", true);
+    renderShareScreen("https://psi.alcoveproject.org", true);
     await expect
       .element(page.getByRole("heading", { name: "Share this invitation" }))
       .toBeInTheDocument();
@@ -206,7 +206,7 @@ describe("share screen for a console WebRTC invitation", () => {
   }
 
   test("set up through a web app, it offers that app's link and the text", async () => {
-    renderWebrtcShare("https://psi.data-bridge.org", true);
+    renderWebrtcShare("https://psi.alcoveproject.org", true);
     await expect
       .element(page.getByText("Invitation as a link"))
       .toBeInTheDocument();
@@ -239,7 +239,7 @@ describe("an unanswered coordination server the invitation names", () => {
   test("offers a fresh invitation beside Try again", async () => {
     app.render(
       createElement(InviterExchangeSection, {
-        invitation: invitationAt("https://psi.data-bridge.org"),
+        invitation: invitationAt("https://psi.alcoveproject.org"),
         inviterName: "County Health Department",
         run: initialRun("inviter"),
         outputs: undefined,
@@ -287,7 +287,7 @@ describe("replacing a waiting invitation", () => {
   ): void {
     app.render(
       createElement(InviterExchangeSection, {
-        invitation: invitationAt("https://psi.data-bridge.org"),
+        invitation: invitationAt("https://psi.alcoveproject.org"),
         inviterName: "County Health Department",
         run: initialRun("inviter"),
         outputs: undefined,

@@ -69,7 +69,7 @@ docker run --rm --mount type=bind,src=/Users/me/psi-exchange,dst=/work docker.io
   [clients.csv]
   [matches/]
 
-docker run -it --rm --mount type=bind,src="$PWD",dst=/work docker.io/gumdi/alcove:latest invite --identity "Agency A" https://psi.data-bridge.org/ clients.csv matches/
+docker run -it --rm --mount type=bind,src="$PWD",dst=/work docker.io/gumdi/alcove:latest invite --identity "Agency A" https://psi.alcoveproject.org/ clients.csv matches/
   [run]
   [-it]
   [--rm]
@@ -79,7 +79,7 @@ docker run -it --rm --mount type=bind,src="$PWD",dst=/work docker.io/gumdi/alcov
   [invite]
   [--identity]
   [Agency A]
-  [https://psi.data-bridge.org/]
+  [https://psi.alcoveproject.org/]
   [clients.csv]
   [matches/]
 

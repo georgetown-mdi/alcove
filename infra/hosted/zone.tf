@@ -13,6 +13,50 @@ locals {
   # missing one in use fails that name's next renewal, and nothing reports it
   # until the certificate expires.
   caa_issuers = toset(["letsencrypt.org", "pki.goog"])
+
+  www_redirect = [
+    {
+      ref         = "www_to_apex"
+      description = "www to the project site, same path and query"
+      host        = local.www_name
+      target      = var.site_name
+    },
+  ]
+
+  # Each site name redirects to its counterpart in the second zone, www
+  # straight to the second zone's apex.
+  second_zone_redirects = [
+    {
+      ref         = "apex_to_second_zone"
+      description = "The project site to the second zone's apex, same path and query"
+      host        = var.site_name
+      target      = var.second_zone_apex
+    },
+    {
+      ref         = "www_to_second_zone"
+      description = "www to the second zone's apex, same path and query"
+      host        = local.www_name
+      target      = var.second_zone_apex
+    },
+    {
+      ref         = "production_to_second_zone"
+      description = "The production public name to its second-zone name, same path and query"
+      host        = var.public_names["production"]
+      target      = lookup(var.second_zone_public_names, "production", "")
+    },
+    {
+      ref         = "staging_to_second_zone"
+      description = "The staging public name to its second-zone name, same path and query"
+      host        = var.public_names["staging"]
+      target      = lookup(var.second_zone_public_names, "staging", "")
+    },
+    {
+      ref         = "demo_to_second_zone"
+      description = "The demo site to its second-zone name, same path and query"
+      host        = var.demo_name
+      target      = var.second_zone_demo_name
+    },
+  ]
 }
 
 # www has no site of its own: the edge answers every request on it with the
@@ -40,21 +84,21 @@ resource "cloudflare_ruleset" "redirects" {
   phase   = "http_request_dynamic_redirect"
 
   rules = [
-    {
-      ref         = "www_to_apex"
-      description = "www to the project site, same path and query"
-      expression  = "(http.host eq \"${local.www_name}\")"
+    for redirect in (local.second_zone_enabled ? local.second_zone_redirects : local.www_redirect) : {
+      ref         = redirect.ref
+      description = redirect.description
+      expression  = "(http.host eq \"${redirect.host}\")"
       action      = "redirect"
       action_parameters = {
         from_value = {
           status_code           = 301
           preserve_query_string = true
           target_url = {
-            expression = "concat(\"https://${var.site_name}\", http.request.uri.path)"
+            expression = "concat(\"https://${redirect.target}\", http.request.uri.path)"
           }
         }
       }
-    },
+    }
   ]
 }
 

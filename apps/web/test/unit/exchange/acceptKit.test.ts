@@ -449,7 +449,7 @@ describe("accept kit, the two registries", () => {
 
   test("the sheet ends on the command-line reference alone", () => {
     expect(section(sheet(FILEDROP), "Command-line reference")).toBe(
-      "Command-line reference: https://data-bridge.org/docs/CLI\n",
+      "Command-line reference: https://alcoveproject.org/docs/CLI\n",
     );
   });
 });
@@ -878,7 +878,7 @@ describe("accept kit invariants", () => {
     "closes on the command-line reference on the project site (%o)",
     (endpoint) => {
       expect(sheet(endpoint)).toContain(
-        "\nCommand-line reference: https://data-bridge.org/docs/CLI\n",
+        "\nCommand-line reference: https://alcoveproject.org/docs/CLI\n",
       );
     },
   );

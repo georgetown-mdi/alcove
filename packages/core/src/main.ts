@@ -677,7 +677,11 @@ export {
   stripInvitationWhitespace,
   WebRTCEndpointSchema,
 } from "./config/invitation";
-export { DEMO_SITE_ORIGIN, isDemoSiteLinkOrigin } from "./config/demoSiteLink";
+export {
+  DEMO_SITE_ORIGIN,
+  REDIRECTED_DEMO_SITE_ORIGIN,
+  isDemoSiteLinkOrigin,
+} from "./config/demoSiteLink";
 export {
   MAX_SFTP_RELAY_URL_LENGTH,
   SftpRelayUrlError,

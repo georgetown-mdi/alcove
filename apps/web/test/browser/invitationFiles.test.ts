@@ -354,7 +354,7 @@ describe("the share screen's invitation file", () => {
       "encoded" | "deepLink" | "expires"
     > = {
       encoded: "TOKEN",
-      deepLink: "https://psi.data-bridge.org/accept#TOKEN",
+      deepLink: "https://psi.alcoveproject.org/accept#TOKEN",
       expires: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     };
     return shared as GeneratedInvitation;
@@ -390,7 +390,7 @@ describe("the share screen's invitation file", () => {
       "the link, where the screen offers one",
       false,
       true,
-      "https://psi.data-bridge.org/accept#TOKEN\n",
+      "https://psi.alcoveproject.org/accept#TOKEN\n",
     ],
     ["the text, where it offers no link", false, false, "TOKEN\n"],
     [
@@ -432,7 +432,7 @@ describe("the re-invite panel's invitation file", () => {
     } as unknown as ManagedExchangeRecord;
     const reinvite = {
       encoded: "TOKEN",
-      deepLink: "https://psi.data-bridge.org/accept#TOKEN",
+      deepLink: "https://psi.alcoveproject.org/accept#TOKEN",
       tokenExpires: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     } as unknown as ManagedReinvite;
     app.render(
@@ -457,7 +457,7 @@ describe("the re-invite panel's invitation file", () => {
       expect(downloads.captured).toEqual([
         {
           fileName: INVITATION_FILE_NAME,
-          text: "https://psi.data-bridge.org/accept#TOKEN\n",
+          text: "https://psi.alcoveproject.org/accept#TOKEN\n",
         },
       ]);
     } finally {

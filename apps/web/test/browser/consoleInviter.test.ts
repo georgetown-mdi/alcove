@@ -539,7 +539,7 @@ describe("console inviter file picker states", () => {
     const help = page.getByRole("link", { name: "Help" });
     await expect
       .element(help)
-      .toHaveAttribute("href", "https://data-bridge.org/console-start");
+      .toHaveAttribute("href", "https://alcoveproject.org/console-start");
     await expect.element(help).toHaveAttribute("target", "_blank");
   });
 
@@ -1164,7 +1164,7 @@ describe("console inviter over WebRTC", () => {
         port: 8443,
         path: "/api/",
         secure: true,
-        webAppOrigin: "https://psi.data-bridge.org",
+        webAppOrigin: "https://psi.alcoveproject.org",
         warnings: [],
       },
     });
@@ -1186,7 +1186,7 @@ describe("console inviter over WebRTC", () => {
     await page
       .getByRole("button", { name: "Use the Alcove web app's server" })
       .click();
-    await expect.element(field).toHaveValue("https://psi.data-bridge.org");
+    await expect.element(field).toHaveValue("https://psi.alcoveproject.org");
     await page.getByRole("button", { name: "Set address and relay" }).click();
     await expect
       .element(page.getByText("wss://signal.example.org:8443/api/"))
@@ -1196,7 +1196,7 @@ describe("console inviter over WebRTC", () => {
         request.url === "/api/jobs/webrtc" && request.method === "PUT",
     );
     expect(JSON.parse(put?.body ?? "{}")).toEqual({
-      address: "https://psi.data-bridge.org",
+      address: "https://psi.alcoveproject.org",
     });
     // A WebRTC run handles no files, so the file-handling settings are not
     // offered.

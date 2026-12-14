@@ -446,7 +446,7 @@ describe("parseCoordinationServerUrl", () => {
     });
   });
 
-  test.each(["https://psi.data-bridge.org", "http://psi.data-bridge.org/"])(
+  test.each(["https://psi.alcoveproject.org", "http://psi.alcoveproject.org/"])(
     "refuses %j as a web page's address, saying who gives the server's",
     (text) => {
       expect(parseCoordinationServerUrl(text, "https:")).toEqual({

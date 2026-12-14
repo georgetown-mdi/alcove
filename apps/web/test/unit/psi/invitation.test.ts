@@ -3,11 +3,13 @@ import { Readable } from "node:stream";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
+  DEMO_SITE_ORIGIN,
   FAN_OUT_FUNCTION_NAMES,
   INVITATION_LIFETIME_SECONDS,
   MAX_INVITATION_LIFETIME_SECONDS,
   MAX_NAME_LENGTH,
   MAX_RELAY_LOCATOR_URLS,
+  REDIRECTED_DEMO_SITE_ORIGIN,
   assertPayloadSendDisclosed,
   decodeInvitation,
   deriveAcceptedLinkageTerms,
@@ -2149,34 +2151,48 @@ describe("isDemoSiteLinkOrigin", () => {
     return read.kind === "invitation" ? read.linkOrigin : undefined;
   };
 
-  test.each([
-    "https://demo.data-bridge.org/accept#CODE",
-    "  https://DEMO.data-bridge.org:443/accept#CODE\n",
-    "https://demo.data-bridge.org./accept#CODE",
-    "Hello,\n\nOpen https://demo.data-bridge.org/accept#CODE\n\nThanks",
-    "http://demo.data-bridge.org/accept#CODE",
-    "http://DEMO.data-bridge.org./accept#CODE",
-    "https://demo.data-bridge.org:8443/accept#CODE",
-    "alcove://demo.data-bridge.org/accept#CODE",
-    "alcove://DEMO.Data-Bridge.org/accept#CODE",
-    "alcove://demo.data-bridge.org./accept#CODE",
-    "alcove://demo.data-bridge.org:9000/accept#CODE",
-  ])("%j is a demo-site link", (input) => {
-    expect(isDemoSiteLinkOrigin(linkOriginOf(input))).toBe(true);
+  describe.each([
+    ["the demo site's origin", DEMO_SITE_ORIGIN],
+    ["the demo site's redirected origin", REDIRECTED_DEMO_SITE_ORIGIN],
+  ])("on %s", (_label, origin) => {
+    const host = new URL(origin).hostname;
+    const upperHost = host.replace(/^demo\./, "DEMO.");
+
+    test.each([
+      `https://${host}/accept#CODE`,
+      `  https://${upperHost}:443/accept#CODE\n`,
+      `https://${host}./accept#CODE`,
+      `Hello,\n\nOpen https://${host}/accept#CODE\n\nThanks`,
+      `http://${host}/accept#CODE`,
+      `http://${upperHost}./accept#CODE`,
+      `https://${host}:8443/accept#CODE`,
+      `alcove://${host}/accept#CODE`,
+      `alcove://${host.toUpperCase()}/accept#CODE`,
+      `alcove://${host}./accept#CODE`,
+      `alcove://${host}:9000/accept#CODE`,
+    ])("%j is a demo-site link", (input) => {
+      expect(isDemoSiteLinkOrigin(linkOriginOf(input))).toBe(true);
+    });
+
+    test.each([
+      `https://${host}/accept`,
+      `https://${host}../accept#CODE`,
+      `alcove://${host}../accept#CODE`,
+      `alcove://${host}.example.org/accept#CODE`,
+      `https://${host}.example.org/accept#CODE`,
+      `https://x${host}/accept#CODE`,
+    ])("%j is not", (input) => {
+      expect(isDemoSiteLinkOrigin(linkOriginOf(input))).toBe(false);
+    });
   });
 
   test.each([
     "CODE",
-    "https://demo.data-bridge.org/accept",
-    "https://demo.data-bridge.org../accept#CODE",
     "http://example.org/accept#CODE",
     "alcove://example.org/accept#CODE",
-    "alcove://demo.data-bridge.org../accept#CODE",
-    "alcove://demo.data-bridge.org.example.org/accept#CODE",
-    "https://demo.data-bridge.org.example.org/accept#CODE",
-    "https://xdemo.data-bridge.org/accept#CODE",
     "not a url/accept#CODE",
-  ])("%j is not", (input) => {
+    "https://psi.alcoveproject.org/accept#CODE",
+  ])("%j is not a demo-site link", (input) => {
     expect(isDemoSiteLinkOrigin(linkOriginOf(input))).toBe(false);
   });
 });

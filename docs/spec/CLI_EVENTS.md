@@ -507,7 +507,7 @@ A failure outside these checks, such as a bad flag, prints nothing on stdout and
 | `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
 | `status` | string | `review` or `refused`. |
 | `invitation` | object | Present only on `review`. The members of the invitation listed below, each copied by name. |
-| `demoSiteLink` | boolean | Present only on `review`. `true` where the invitation was read from an accept link whose origin is the demo site's (`DEMO_SITE_ORIGIN` in `packages/core/src/config/demoSiteLink.ts`), which a supervisor that offers its default relay switched off refuses. |
+| `demoSiteLink` | boolean | Present only on `review`. `true` where the invitation was read from an accept link whose origin is the demo site's, or its earlier one that redirects there (`DEMO_SITE_ORIGIN` and `REDIRECTED_DEMO_SITE_ORIGIN` in `packages/core/src/config/demoSiteLink.ts`), which a supervisor that offers its default relay switched off refuses. |
 | `reason` | string | Present only on `refused`. |
 
 `invitation` holds these members of the [invitation token](INVITATION_TOKEN.md), each where the token has it, under the token's own camelCase names:
