@@ -12,14 +12,14 @@ A merge into `staging` applies it through GitHub OIDC, in the GitHub environment
 | --- | --- |
 | `network.tf` | A VPC (`10.0.0.0/16`) with one subnet (`10.0.0.0/24`), an internet gateway, and a route table sending `0.0.0.0/0` to the gateway. The relay's security group, `alcove-relay`, with the inbound ports of provision.md, [Ports](../relay/aws/provision.md#ports): TCP 443 and UDP 49152-49200 from any IPv4 address, TCP 8443 from any IPv4 address for the broker ([infra/broker/README.md, Port 8443, and 443 through the relay's front](../broker/README.md#port-8443-and-443-through-the-relays-front)), TCP 22 from `ssh_source_cidrs`, and `registrar_port` from `registrar_port_source_cidrs`; all outbound. The network has no IPv6, so no rule names `::/0` |
 | `instance.tf` | The instance: `t4g.nano`, the latest Amazon Linux 2023 arm64 AMI from AWS's public SSM parameter, the root volume of the AMI's size, 8 GiB, as encrypted `gp3`, IMDSv2 required with a hop limit of 1, and the instance profile `alcove-relay-instance`, looked up by name. Its network interface, made before it, and the Elastic IP on that interface (`prevent_destroy`) |
-| `alarms.tf` | The SNS topic `alcove-relay-alarms` with an email subscription to `alarm_email`, and the nine relay alarms of provision.md, [Alarms](../relay/aws/provision.md#alarms), each notifying the topic. The billing alarm and its topic are the management account's |
+| `alarms.tf` | The SNS topic `alcove-relay-alarms` with an email subscription to `alarm_email`, and the nine relay alarms, each notifying the topic; their thresholds are derived in [infra/relay/README.md, The alarms](../relay/README.md#the-alarms). The billing alarm and its topic are the management account's |
 | `dns.tf` | An unproxied `A` record for each of the relay's four names, `turn`, `signal`, `relay` and `registrar` (`prevent_destroy`), holding `relay_record_address`, and the `import` blocks that adopt the existing records |
 | `variables.tf` | Every account-specific value, with no default ([Variables](#variables)) |
 | `providers.tf` | The AWS provider, in `us-west-2`, refusing any account but `account_id` and tagging every resource `alcove:root = relay`; the Cloudflare provider |
 | `outputs.tf` | The Elastic IP and the instance id |
 
 - **The tag.** The relay apply role can change or delete only an EC2 resource tagged `alcove:root = relay`, and writes only alarms and topics named `alcove-relay-*` ([infra/account/README.md](../account/README.md#relay-apply-role)).
-- **The user-data** adds a swapfile, sized as `infra/relay/install.sh` sizes one, and nothing else: on a `t4g.nano` with no swap, `dnf` is killed for lack of memory. `install.sh` keeps an existing swapfile. The user-data holds no credential and no host state, since anything on the box can read it from the instance metadata service; both are copied over SSM ([Bringing up a host](#bringing-up-a-host)).
+- **The user-data** adds a 2048 MB swapfile and nothing else: on a `t4g.nano` with no swap, `dnf` is killed for lack of memory. `install.sh` keeps an existing swapfile. The user-data holds no credential and no host state, since anything on the box can read it from the instance metadata service; both are copied over SSM ([Bringing up a host](#bringing-up-a-host)).
 - **A new AMI or a user-data edit plans nothing.** The instance ignores changes to `ami` and `user_data` after it is created, so a new Amazon Linux release does not replace the running relay. A relaunch on the current AMI is a deliberate `tofu apply -replace=aws_instance.relay`, followed by [Bringing up a host](#bringing-up-a-host). It keeps the address: the Elastic IP is on the network interface, which outlives the instance.
 
 ## Variables
@@ -117,8 +117,11 @@ Before the first apply, on 2026-12-14, with OpenTofu 1.13.2, AWS provider 6.75.0
 - A changed AMI parameter and an edited user-data planned no change; `-replace=aws_instance.relay` relaunched the instance on the same interface and address.
 - A changed `relay_record_address` planned an in-place change of the four records' `content` alone.
 
+Against the live account and zone on 2026-12-14, through the workflows:
+
+- The first apply imported the four records and changed one, `signal`: it dropped the record's comment and set its TTL from 300 to automatic. The other three matched the root.
+- The runs completed under the plan and relay apply roles' credentials with no authorization error, so neither role needs `iam:GetUser`.
+
 Not yet known:
 
 - **`ec2:DetachNetworkInterface`.** The relay apply role does not grant it, and the AWS provider called it, against the emulator, while destroying the network interface. Only a change that destroys the interface needs it.
-- **`iam:GetUser`.** The provider called it first to find the account id, and neither role grants it. With role credentials the provider is expected to fall back to `sts:GetCallerIdentity`; the first workflow run observes this.
-- **The live records' TTL, comment and tags.** The root declares automatic TTL and no comment or tag; a record that differs plans a change to that field at import.

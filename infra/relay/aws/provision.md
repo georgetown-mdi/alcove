@@ -127,6 +127,8 @@ behind a self-signed certificate. On 2026-10-13 that box still listened on TCP
 - Delete its self-signed certificate and key. Nothing should be able to start a
   second TURN server on that box by accident, and a self-signed certificate is
   one an Alcove party refuses to gather a relay candidate against anyway.
+- Close 443/tcp, 3478, and the old relay range in that box's security group. Its
+  remaining duty is the demo SFTP server.
 - Leave the box itself: it keeps its demo duty, the demo SFTP server, and
   [`demo-up.sh`](demo-up.sh) and [`demo-down.sh`](demo-down.sh) stop and start
   it around a demonstration so it is not paid for between them.
