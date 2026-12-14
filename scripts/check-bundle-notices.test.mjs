@@ -4,6 +4,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -230,6 +231,90 @@ describe("coreUpstream", () => {
     expect(coreUpstream([{ path, moduleIds: [id] }]).upstream).toEqual(
       new Map([[path, [join(root, "node_modules/licensed")]]]),
     );
+  });
+});
+
+describe("cliRuntimePackageDirs", () => {
+  it("lists the production packages of an install mirrored by symlink from another checkout", () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "mirrored-install-")));
+    try {
+      const write = (path, value) => {
+        mkdirSync(dirname(join(base, path)), { recursive: true });
+        writeFileSync(join(base, path), JSON.stringify(value));
+      };
+      const lockEntry = (version, extra = {}) => ({ version, ...extra });
+      write("primary/node_modules/prod-dep/package.json", {
+        name: "prod-dep",
+        version: "1.0.0",
+        dependencies: { "prod-sub": "1.0.0" },
+      });
+      write("primary/node_modules/prod-sub/package.json", {
+        name: "prod-sub",
+        version: "1.0.0",
+      });
+      write("primary/node_modules/dev-dep/package.json", {
+        name: "dev-dep",
+        version: "1.0.0",
+      });
+      write("tree/package.json", {
+        name: "mirrored",
+        private: true,
+        workspaces: ["packages/core", "apps/cli"],
+      });
+      write("tree/packages/core/package.json", {
+        name: "@alcove/core",
+        version: "1.0.0",
+      });
+      write("tree/apps/cli/package.json", {
+        name: "alcove",
+        version: "1.0.0",
+        dependencies: { "prod-dep": "1.0.0" },
+        devDependencies: { "dev-dep": "1.0.0" },
+      });
+      write("tree/package-lock.json", {
+        name: "mirrored",
+        lockfileVersion: 3,
+        requires: true,
+        packages: {
+          "": { name: "mirrored", workspaces: ["packages/core", "apps/cli"] },
+          "apps/cli": {
+            name: "alcove",
+            version: "1.0.0",
+            dependencies: { "prod-dep": "1.0.0" },
+            devDependencies: { "dev-dep": "1.0.0" },
+          },
+          "packages/core": { name: "@alcove/core", version: "1.0.0" },
+          "node_modules/@alcove/core": {
+            resolved: "packages/core",
+            link: true,
+          },
+          "node_modules/alcove": { resolved: "apps/cli", link: true },
+          "node_modules/prod-dep": lockEntry("1.0.0", {
+            dependencies: { "prod-sub": "1.0.0" },
+          }),
+          "node_modules/prod-sub": lockEntry("1.0.0"),
+          "node_modules/dev-dep": lockEntry("1.0.0", { dev: true }),
+        },
+      });
+      mkdirSync(join(base, "tree/node_modules/@alcove"), { recursive: true });
+      symlinkSync(
+        "../../packages/core",
+        join(base, "tree/node_modules/@alcove/core"),
+      );
+      symlinkSync("../apps/cli", join(base, "tree/node_modules/alcove"));
+      for (const name of ["prod-dep", "prod-sub", "dev-dep"]) {
+        symlinkSync(
+          join(base, "primary/node_modules", name),
+          join(base, "tree/node_modules", name),
+        );
+      }
+      expect(cliRuntimePackageDirs(join(base, "tree"))).toEqual([
+        join(base, "tree/node_modules/prod-dep"),
+        join(base, "tree/node_modules/prod-sub"),
+      ]);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 });
 
