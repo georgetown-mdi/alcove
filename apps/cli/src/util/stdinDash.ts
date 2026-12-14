@@ -5,7 +5,8 @@
 // for a placeholder no operating system lets into an argument, which yargs
 // takes as an ordinary value, and swapped back once the positionals are placed.
 
-import type { Arguments } from "yargs";
+import { UsageError } from "@alcove/core";
+import type { Argv, Arguments } from "yargs";
 
 const SEPARATOR = "--";
 const BARE_DASH = "-";
@@ -37,12 +38,11 @@ const INPUT_KEYS: ReadonlySet<string> = new Set([
 ]);
 const POSITIONAL_ARRAY_KEYS: ReadonlySet<string> = new Set(["_", "args"]);
 
-// An option, or a positional that is not an input, reads the placeholder as it
-// read a bare `-` before the swap: the empty string, and nothing in an array.
-function stripValue(value: unknown): unknown {
-  if (value === PLACEHOLDER) return "";
-  if (Array.isArray(value)) return value.filter((item) => item !== PLACEHOLDER);
-  return value;
+function holdsPlaceholder(value: unknown): boolean {
+  return (
+    value === PLACEHOLDER ||
+    (Array.isArray(value) && value.includes(PLACEHOLDER))
+  );
 }
 
 function restoreValue(value: unknown): unknown {
@@ -51,13 +51,48 @@ function restoreValue(value: unknown): unknown {
   return value;
 }
 
+function kebabCase(key: string): string {
+  return key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+}
+
+// yargs types hide the option table and the group a positional is filed under.
+function isOption(parser: Argv, key: string): boolean {
+  const internals = parser as unknown as {
+    getOptions(): { key: Record<string, unknown> };
+    getGroups(): Record<string, string[]>;
+    getInternalMethods(): {
+      getUsageInstance(): { getPositionalGroupName(): string };
+    };
+  };
+  const positionalGroup = internals
+    .getInternalMethods()
+    .getUsageInstance()
+    .getPositionalGroupName();
+  const positionals = internals.getGroups()[positionalGroup] ?? [];
+  return key in internals.getOptions().key && !positionals.includes(key);
+}
+
+function refusal(parser: Argv, key: string): UsageError {
+  const name = kebabCase(key);
+  const stdin = "`-` stands for standard input, which only the input CSV reads";
+  if (isOption(parser, key))
+    return new UsageError(
+      `${stdin}, so --${name} cannot take it. ` +
+        `To pass a literal dash, write --${name}=-.`,
+    );
+  return new UsageError(
+    `${stdin}, so ${name} cannot take it. Give a path or value instead.`,
+  );
+}
+
 /**
- * Put the bare `-` back where a command reads its input CSV, and give every
- * other value that holds the placeholder what yargs made of a bare `-` there.
+ * Put the bare `-` back where a command reads its input CSV. A bare `-` in
+ * any other argument is refused with a {@link UsageError}.
  */
-export function restoreBareDashes(argv: Arguments): void {
+export function restoreBareDashes(argv: Arguments, parser: Argv): void {
   for (const key of Object.keys(argv)) {
     const takesStdin = INPUT_KEYS.has(key) || POSITIONAL_ARRAY_KEYS.has(key);
-    argv[key] = takesStdin ? restoreValue(argv[key]) : stripValue(argv[key]);
+    if (takesStdin) argv[key] = restoreValue(argv[key]);
+    else if (holdsPlaceholder(argv[key])) throw refusal(parser, key);
   }
 }
