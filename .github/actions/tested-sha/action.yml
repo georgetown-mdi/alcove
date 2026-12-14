@@ -9,7 +9,7 @@ description: "Write the ref and commit this job checked out to the job summary"
 
 inputs:
   ref:
-    description: "The ref the job's checkout step was given."
+    description: "The ref the tested commit was taken from: the ref the job checked out, or the one a commit it checked out was listed from."
     required: true
 
 runs:
