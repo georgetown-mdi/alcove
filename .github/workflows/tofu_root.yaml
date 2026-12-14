@@ -39,6 +39,17 @@ on:
         description: The ref to check out; empty for the event's own.
         type: string
         default: ""
+    secrets:
+      AWS_ROLE_ARN:
+        required: false
+      TF_STATE_BUCKET:
+        required: false
+      TFVARS_RELAY:
+        required: false
+      TFVARS_HOSTED:
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        required: false
 
 permissions:
   contents: read

@@ -257,6 +257,7 @@ Both call `.github/workflows/tofu_root.yaml`, which runs one root in the environ
 
 The tfvars secrets are named for their root because `infra-plan` and `infra-drift` serve both roots.
 No secret is set at the repository level: a job reads an environment's own, and a repository secret of the same name would reach any job naming it.
+Each caller passes the five names by name to `tofu_root.yaml`, which declares them: a called workflow sees no secret unless the caller passes it, and the called job's environment supplies each value.
 
 ### What a run's log shows
 

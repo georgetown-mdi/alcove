@@ -902,13 +902,26 @@ describe("the deploy-credential rule", () => {
       ],
       ...overrides,
     });
-    const infraWorkflow = (job = infraJob(), on = { workflow_call: {} }) => ({
+    const DECLARED = ["AWS_ROLE_ARN", "CLOUDFLARE_API_TOKEN", "TFVARS_RELAY"];
+    const declaring = (names) => ({
+      workflow_call: {
+        secrets: Object.fromEntries(
+          names.map((name) => [name, { required: false }]),
+        ),
+      },
+    });
+    const passing = (names) =>
+      Object.fromEntries(
+        names.map((name) => [name, `\${{ secrets.${name} }}`]),
+      );
+    const infraWorkflow = (job = infraJob(), on = declaring(DECLARED)) => ({
       path: INFRA_WORKFLOW,
       document: { on, jobs: { [INFRA_JOB.id]: job } },
     });
     const caller = (inputs, extra = {}) => ({
       uses: `./${INFRA_WORKFLOW}`,
       with: { directory: "infra/relay-cloud", root: "relay", ...inputs },
+      secrets: passing(DECLARED),
       ...extra,
     });
     const findingsWith = (...workflows) =>
@@ -981,18 +994,60 @@ describe("the deploy-credential rule", () => {
       },
     );
 
-    it("refuses a call passing secrets", () => {
+    it("admits a call passing each declared secret by its own name", () => {
+      expect(
+        deployCredentialFindings([
+          ...deployWorkflows(),
+          infraWorkflow(),
+          other({ plan: caller({ environment: "infra-plan" }) }),
+        ]),
+      ).toEqual([]);
+    });
+
+    it.each([
+      ["secrets: inherit", "inherit"],
+      [
+        "an extra name",
+        { ...passing(DECLARED), EXTRA: "${{ secrets.EXTRA }}" },
+      ],
+      ["a missing name", passing(DECLARED.slice(1))],
+      [
+        "a mismatched value",
+        { ...passing(DECLARED), TFVARS_RELAY: "${{ secrets.AWS_ROLE_ARN }}" },
+      ],
+      [
+        "a composed value",
+        { ...passing(DECLARED), TFVARS_RELAY: "x${{ secrets.TFVARS_RELAY }}" },
+      ],
+      ["a literal value", { ...passing(DECLARED), TFVARS_RELAY: "literal" }],
+      ["a mapping of nothing", {}],
+      ["no secrets", undefined],
+    ])("refuses a call passing %s", (_label, secrets) => {
+      expect(
+        findingsWith(
+          infraWorkflow(),
+          other({ plan: caller({ environment: "infra-plan" }, { secrets }) }),
+        ),
+      ).toMatch(
+        /other\.yaml job plan passes secrets to .*tofu_root\.yaml other than/,
+      );
+    });
+
+    it("still counts a Cloudflare secret named elsewhere in a call as held", () => {
       expect(
         findingsWith(
           infraWorkflow(),
           other({
             plan: caller(
-              { environment: "infra-plan" },
-              { secrets: { T: "${{ secrets.CLOUDFLARE_API_TOKEN }}" } },
+              {
+                environment: "infra-plan",
+                token: "${{ secrets.CLOUDFLARE_X }}",
+              },
+              {},
             ),
           }),
         ),
-      ).toMatch(/other\.yaml job plan passes secrets to/);
+      ).toMatch(/No job outside .*other\.yaml job plan/);
     });
 
     it("refuses the job uploading with the deploy action", () => {

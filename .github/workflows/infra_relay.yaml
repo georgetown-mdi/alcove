@@ -46,6 +46,14 @@ jobs:
       root: relay
       environment: infra-plan
       mode: plan
+    # This job has no environment, so each value is empty here; the called
+    # job's environment supplies it, and passing the name is what admits it.
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+      TFVARS_RELAY: ${{ secrets.TFVARS_RELAY }}
+      TFVARS_HOSTED: ${{ secrets.TFVARS_HOSTED }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
   apply:
     if: github.event_name != 'pull_request'
@@ -61,3 +69,9 @@ jobs:
       root: relay
       environment: infra-relay-apply
       mode: apply
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+      TFVARS_RELAY: ${{ secrets.TFVARS_RELAY }}
+      TFVARS_HOSTED: ${{ secrets.TFVARS_HOSTED }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

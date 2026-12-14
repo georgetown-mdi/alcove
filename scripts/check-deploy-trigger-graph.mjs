@@ -21,8 +21,13 @@
 //     uploads with DEPLOY_ACTION. INFRA_WORKFLOW is triggered by
 //     `workflow_call` alone. Every job calling it by its exact local path
 //     passes `environment` one of INFRA_ENVIRONMENTS, written as a literal, and
-//     no `secrets`; a job naming it in any other form (a remote or ref-qualified
-//     path) fails; no other job's `environment` names one of the four.
+//     a `secrets` mapping of exactly the names INFRA_WORKFLOW declares under
+//     `workflow_call.secrets`, each valued `${{ secrets.<that name> }}` (the
+//     called job's environment supplies the value; naming it admits it), never
+//     `inherit`. A caller's own `CLOUDFLARE_API_TOKEN` pass in that form does not
+//     make it a holder. A job naming INFRA_WORKFLOW in any other form (a remote
+//     or ref-qualified path) fails; no other job's `environment` names one of
+//     the four.
 //   - Every tracked source the hosted static build reads matches a push filter of
 //     pages_deploy.yaml; release.yaml's production redeploy has no path
 //     filter. The graph is the module ids
@@ -237,6 +242,49 @@ const ALL_SECRETS = /\btoJSON\(\s*secrets\s*\)/;
 const usesDeployAction = (step) =>
   String(step?.uses ?? "").startsWith(DEPLOY_ACTION);
 
+const SECRET_REFERENCE = /^\$\{\{\s*secrets\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/;
+
+/** The secret names a workflow's `workflow_call` trigger declares, sorted. */
+const declaredSecrets = (document) => {
+  const secrets = document?.on?.workflow_call?.secrets;
+  return secrets !== null && typeof secrets === "object"
+    ? Object.keys(secrets).sort()
+    : [];
+};
+
+/**
+ * Whether a caller's `secrets` is a mapping whose keys are exactly `declared`
+ * and whose every value is `${{ secrets.<its own key> }}`.
+ */
+const passesDeclaredSecrets = (secrets, declared) => {
+  if (secrets === undefined) return declared.length === 0;
+  if (secrets === null || typeof secrets !== "object") return false;
+  if (Array.isArray(secrets)) return false;
+  const keys = Object.keys(secrets).sort();
+  return (
+    keys.join("\n") === declared.join("\n") &&
+    keys.every(
+      (key) => SECRET_REFERENCE.exec(String(secrets[key]))?.[1] === key,
+    )
+  );
+};
+
+/** The job without its `CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}` pass. */
+const withoutOwnSecrets = (job) => {
+  const secrets = job?.secrets;
+  if (
+    secrets === null ||
+    typeof secrets !== "object" ||
+    Array.isArray(secrets) ||
+    SECRET_REFERENCE.exec(String(secrets.CLOUDFLARE_API_TOKEN))?.[1] !==
+      "CLOUDFLARE_API_TOKEN"
+  ) {
+    return job;
+  }
+  const { CLOUDFLARE_API_TOKEN: _passed, ...rest } = secrets;
+  return { ...job, secrets: rest };
+};
+
 const namesInfraEnvironment = (environment) => {
   const text = JSON.stringify(environment ?? null).toLowerCase();
   return INFRA_ENVIRONMENTS.some((name) => text.includes(name));
@@ -250,6 +298,9 @@ export function deployCredentialFindings(workflows) {
   const findings = [];
   const holders = [];
   const releaseJobs = [];
+  const declaredInfraSecrets = declaredSecrets(
+    workflows.find(({ path }) => path === INFRA_WORKFLOW)?.document,
+  );
   for (const { path, document } of workflows) {
     if (ALL_SECRETS.test(JSON.stringify(document ?? null))) {
       findings.push(
@@ -308,9 +359,9 @@ export function deployCredentialFindings(workflows) {
             `${path} job ${id} calls ${INFRA_WORKFLOW} with environment ${JSON.stringify(environment)}, not one of ${INFRA_ENVIRONMENTS.join(", ")} written as a literal.`,
           );
         }
-        if (job.secrets !== undefined) {
+        if (!passesDeclaredSecrets(job.secrets, declaredInfraSecrets)) {
           findings.push(
-            `${path} job ${id} passes secrets to ${INFRA_WORKFLOW}, which reads its credentials from its environment alone.`,
+            `${path} job ${id} passes secrets to ${INFRA_WORKFLOW} other than each of its declared ${declaredInfraSecrets.length > 0 ? declaredInfraSecrets.join(", ") : "(none)"} as \${{ secrets.<the same name> }}.`,
           );
         }
       }
@@ -327,7 +378,9 @@ export function deployCredentialFindings(workflows) {
       const holds =
         !isInfraJob &&
         ((job?.environment !== undefined && !isReleaseJob) ||
-          DEPLOY_SECRET.test(JSON.stringify(job ?? null)) ||
+          DEPLOY_SECRET.test(
+            JSON.stringify(uses === INFRA_CALL ? withoutOwnSecrets(job) : job),
+          ) ||
           steps.some((step) => usesDeployAction(step)));
       if (holds) holders.push({ path, id, job, steps });
     }

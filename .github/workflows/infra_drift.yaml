@@ -29,6 +29,12 @@ jobs:
       environment: infra-drift
       mode: drift
       ref: staging
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+      TFVARS_RELAY: ${{ secrets.TFVARS_RELAY }}
+      TFVARS_HOSTED: ${{ secrets.TFVARS_HOSTED }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
   hosted:
     permissions:
@@ -41,3 +47,9 @@ jobs:
       environment: infra-drift
       mode: drift
       ref: staging
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+      TFVARS_RELAY: ${{ secrets.TFVARS_RELAY }}
+      TFVARS_HOSTED: ${{ secrets.TFVARS_HOSTED }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
