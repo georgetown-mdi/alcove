@@ -120,17 +120,33 @@ jobs:
           printf '%s\n' "$TFVARS" > terraform.tfvars
 
       - name: Initialize
+        id: init
         env:
           TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
         working-directory: ${{ inputs.directory }}
         run: |
+          set +e
           tofu init -input=false -no-color \
             -backend-config="bucket=$TF_STATE_BUCKET" \
             -backend-config="key=alcove/$ROOT_NAME/terraform.tfstate" \
             -backend-config="workspace_key_prefix=alcove/$ROOT_NAME/workspaces" \
             -backend-config="region=$AWS_REGION" \
             -backend-config="encrypt=true" \
-            -backend-config="use_lockfile=true"
+            -backend-config="use_lockfile=true" > "$RUNNER_TEMP/init.log" 2>&1
+          echo "exitcode=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Mask the initialization's identifiers
+        run: node scripts/tofu-log-masks.mjs "$RUNNER_TEMP/init.log"
+
+      - name: Show the initialization
+        env:
+          EXIT_CODE: ${{ steps.init.outputs.exitcode }}
+        run: |
+          cat "$RUNNER_TEMP/init.log"
+          if [ "$EXIT_CODE" != 0 ]; then
+            echo "::error::tofu init failed (exit $EXIT_CODE)."
+            exit 1
+          fi
 
       # The plan role writes nothing, the lock object included, so a plan that
       # is not applied runs with -lock=false. Its output goes to a file, printed

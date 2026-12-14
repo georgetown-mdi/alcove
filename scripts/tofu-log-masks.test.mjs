@@ -64,6 +64,11 @@ describe("finding identifiers in OpenTofu output", () => {
       'ipv6_cidr_block = "2600:1f14:abc:de00::/56"',
       "2600:1f14:abc:de00::/56",
     ],
+    [
+      "a global IPv6 address",
+      'ipv6_address = "2600:1f14:abc:de00:8a2f:4b1c:9d3e:7f60"',
+      "2600:1f14:abc:de00:8a2f:4b1c:9d3e:7f60",
+    ],
   ])("masks %s", (_label, line, identifier) => {
     expect(identifiersIn(line)).toContain(identifier);
   });
