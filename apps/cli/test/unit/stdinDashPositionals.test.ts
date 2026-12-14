@@ -37,7 +37,7 @@ async function parsedArgv(
   return { parsed, exit, stderr: stderr.join("\n") };
 }
 
-test("exchange takes `-` as its INPUT, where it read an empty string", async () => {
+test("exchange takes `-` as its INPUT", async () => {
   const { parsed, exit } = await parsedArgv(["exchange", "-", "out"]);
   expect(exit).toBe("");
   expect(parsed?.["input"]).toBe("-");
@@ -59,14 +59,14 @@ test("exchange takes `-` as its INPUT with options on either side of it", async 
   expect(parsed?.["config-file"]).toBe("alcove.yaml");
 });
 
-test("exchange still takes `-` as its INPUT after `--`", async () => {
+test("exchange takes `-` as its INPUT after `--`", async () => {
   const { parsed, exit } = await parsedArgv(["exchange", "--", "-", "out"]);
   expect(exit).toBe("");
   expect(parsed?.["input"]).toBe("-");
   expect(parsed?.["output"]).toBe("out");
 });
 
-test("exchange still takes an empty INPUT as an empty string", async () => {
+test("exchange takes an empty INPUT as an empty string", async () => {
   const { parsed } = await parsedArgv(["exchange", "", "out"]);
   expect(parsed?.["input"]).toBe("");
 });
@@ -108,7 +108,7 @@ test("verify-receipt takes `-` as its INPUT_FILE", async () => {
   expect(parsed?.["result-file"]).toBe("result.csv");
 });
 
-test("a `-` past the command's last positional is still refused, exit 64", async () => {
+test("a `-` past the command's last positional is refused, exit 64", async () => {
   const { parsed, exit, stderr } = await parsedArgv([
     "exchange",
     "in.csv",
@@ -118,6 +118,63 @@ test("a `-` past the command's last positional is still refused, exit 64", async
   expect(parsed).toBeUndefined();
   expect(exit).toBe("exit:64");
   expect(stderr).toContain("too many arguments for alcove exchange");
+});
+
+test.each([
+  ["--key-file", "key-file", "keyFile"],
+  ["--log-file", "log-file", "logFile"],
+  ["--log-level", "log-level", "logLevel"],
+  ["--config-file", "config-file", "configFile"],
+])(
+  "%s takes no `-`: its value is the empty string",
+  async (flag, key, camel) => {
+    const { parsed, exit } = await parsedArgv([
+      "exchange",
+      "in.csv",
+      flag,
+      "-",
+    ]);
+    expect(exit).toBe("");
+    expect(parsed?.["input"]).toBe("in.csv");
+    expect(parsed?.[key]).toBe("");
+    expect(parsed?.[camel]).toBe("");
+  },
+);
+
+test("invite's --key-file takes no `-`: its value is the empty string", async () => {
+  const { parsed, exit } = await parsedArgv([
+    "invite",
+    "sftp://h/p",
+    "--key-file",
+    "-",
+  ]);
+  expect(exit).toBe("");
+  expect(parsed?.["key-file"]).toBe("");
+});
+
+test("exchange's OUTPUT_FOLDER takes no `-`: it is the empty string", async () => {
+  const { parsed, exit } = await parsedArgv(["exchange", "-", "-"]);
+  expect(exit).toBe("");
+  expect(parsed?.["input"]).toBe("-");
+  expect(parsed?.["output"]).toBe("");
+});
+
+test("verify-receipt's RESULT_FILE takes no `-`: it is the empty string", async () => {
+  const { parsed, exit } = await parsedArgv([
+    "verify-receipt",
+    "record.json",
+    "in.csv",
+    "-",
+  ]);
+  expect(exit).toBe("");
+  expect(parsed?.["input-file"]).toBe("in.csv");
+  expect(parsed?.["result-file"]).toBe("");
+});
+
+test("a command with no input takes no `-` among its positionals", async () => {
+  const { parsed, exit } = await parsedArgv(["config", "set", "-"]);
+  expect(exit).toBe("");
+  expect(parsed?.["settings"]).toEqual([]);
 });
 
 test("no placeholder reaches a parse error", async () => {

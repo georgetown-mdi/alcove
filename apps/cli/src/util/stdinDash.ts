@@ -26,13 +26,38 @@ export function protectBareDashes(args: readonly string[]): string[] {
   ];
 }
 
+// Where a command reads its input CSV: the named INPUT_FILE positional of
+// `exchange` and of `verify-receipt` (whose RESULT_FILE must be a path), and
+// the positional arrays the quick exchange (`_`), `invite`, `init` and
+// `accept` (`args`) take.
+const INPUT_KEYS: ReadonlySet<string> = new Set([
+  "input",
+  "input-file",
+  "inputFile",
+]);
+const POSITIONAL_ARRAY_KEYS: ReadonlySet<string> = new Set(["_", "args"]);
+
+// An option, or a positional that is not an input, reads the placeholder as it
+// read a bare `-` before the swap: the empty string, and nothing in an array.
+function stripValue(value: unknown): unknown {
+  if (value === PLACEHOLDER) return "";
+  if (Array.isArray(value)) return value.filter((item) => item !== PLACEHOLDER);
+  return value;
+}
+
 function restoreValue(value: unknown): unknown {
   if (value === PLACEHOLDER) return BARE_DASH;
   if (Array.isArray(value)) return value.map(restoreValue);
   return value;
 }
 
-/** Put the bare `-` back in every value of `argv` that holds the placeholder. */
+/**
+ * Put the bare `-` back where a command reads its input CSV, and give every
+ * other value that holds the placeholder what yargs made of a bare `-` there.
+ */
 export function restoreBareDashes(argv: Arguments): void {
-  for (const key of Object.keys(argv)) argv[key] = restoreValue(argv[key]);
+  for (const key of Object.keys(argv)) {
+    const takesStdin = INPUT_KEYS.has(key) || POSITIONAL_ARRAY_KEYS.has(key);
+    argv[key] = takesStdin ? restoreValue(argv[key]) : stripValue(argv[key]);
+  }
 }
