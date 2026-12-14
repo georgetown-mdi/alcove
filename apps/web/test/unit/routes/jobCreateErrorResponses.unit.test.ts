@@ -6,6 +6,7 @@ import {
   ConfigurationSaveBusyError,
   ConsoleShuttingDownError,
   ExchangeBusyError,
+  HeldCredentialServerChangedError,
   InvitationMintBusyError,
   JobIntentUncomposableError,
   JobRendezvousRetainRequiredError,
@@ -121,6 +122,23 @@ describe("POST /api/jobs maps each create error to its answer", () => {
       new MountedSigningPathsUnconvertedError(),
       400,
       reason("mounted-signing-paths-unconverted"),
+    ],
+    [
+      "held credential for another server",
+      new HeldCredentialServerChangedError({
+        host: "sftp.elsewhere.example",
+        port: 2222,
+        username: "county",
+      }),
+      400,
+      JSON.stringify({
+        reason: "sftp-server-changed",
+        server: {
+          host: "sftp.elsewhere.example",
+          port: 2222,
+          username: "county",
+        },
+      }),
     ],
     [
       "signing identity mismatch",

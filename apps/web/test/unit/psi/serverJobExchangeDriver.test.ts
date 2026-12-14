@@ -1806,6 +1806,47 @@ describe("createFetchJobApiClient over an injected fetch", () => {
     expect(error.refusalReason).toBe("signing-identity-in-rendezvous");
   });
 
+  test("a changed-server refusal takes the server the file names off the body", async () => {
+    const refused = async (server: unknown) => {
+      const fetchImpl = (() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({ reason: "sftp-server-changed", server }),
+            { status: 400 },
+          ),
+        )) as typeof fetch;
+      return (await createFetchJobApiClient(fetchImpl)
+        .createJob(
+          {
+            channel: "filedrop",
+            linkageTerms: validLinkageTerms(),
+            sharedSecret: VALID_SHARED_SECRET,
+            inputCsv: "x\n",
+            eventStream: true,
+          },
+          new AbortController().signal,
+        )
+        .catch((thrown: unknown) => thrown)) as JobApiRequestError;
+    };
+    const named = await refused({
+      host: "sftp.elsewhere.example",
+      port: 2222,
+      username: "county",
+      password: "not-read",
+    });
+    expect(named.refusalReason).toBe("sftp-server-changed");
+    expect(named.refusedSftpServer).toEqual({
+      host: "sftp.elsewhere.example",
+      port: 2222,
+      username: "county",
+    });
+    for (const unreadable of [undefined, "host", { host: 4 }, { host: "" }]) {
+      const error = await refused(unreadable);
+      expect(error.refusalReason).toBe("sftp-server-changed");
+      expect(error.refusedSftpServer).toBeUndefined();
+    }
+  });
+
   test("an unknown or absent 400 reason leaves refusalReason undefined", async () => {
     // Every other create rejection is empty-bodied, and a token this bundle does
     // not know is treated as none: the seat falls back to its generic copy rather

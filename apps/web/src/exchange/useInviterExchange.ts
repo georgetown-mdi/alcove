@@ -52,6 +52,7 @@ import {
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
+  SFTP_SERVER_CHANGED_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
@@ -76,6 +77,8 @@ import {
 import {
   NEWER_KEY_FILE_REMEDY,
   NEWER_KEY_FILE_TITLE,
+  SFTP_SERVER_CHANGED_TITLE,
+  sftpServerChangedMessage,
 } from "@console/mountedConfiguration";
 import {
   SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY,
@@ -209,7 +212,10 @@ import type {
   JobInvitationRequest,
 } from "@jobContract/intentSchemas";
 
-import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
+import type {
+  JobCreateRefusalReason,
+  RefusedSftpServer,
+} from "@jobContract/jobCreateRefusal";
 import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
@@ -284,6 +290,9 @@ export interface RunFailure {
    * arrived, so both sides likely set the same name. The seat offers its way
    * back to the settings, where that name is set, beside its retry. */
   sharedName?: true;
+  /** Set on a refusal whose way on is opening alcove.yaml again, which the
+   * inviter's seat offers in place of its retry and start-over. */
+  reopensConfiguration?: true;
   /** Whether the alert offers "Try again" and the seat's retry runs
    * ({@link retryDispositionFor}). Every retry control reads this rather than
    * {@link category}. */
@@ -310,7 +319,9 @@ function retryDispositionFor(
     error instanceof InternalConsistencyError ||
     (error instanceof RelayedTerminalError && error.internalFault);
   const replacedByOwnStep =
-    content.changeSftpConnection === true || content.stepOutsideApp === true;
+    content.changeSftpConnection === true ||
+    content.stepOutsideApp === true ||
+    content.reopensConfiguration === true;
   return content.category === "exchange" && !internalFault && !replacedByOwnStep
     ? "offered"
     : "withheld";
@@ -553,6 +564,8 @@ type JobCreateRefusalFailure = Omit<RunFailure, "retry" | "category"> & {
 export interface JobCreateRefusalContext {
   seat: ExchangeSeat;
   identityLocationPicked: boolean;
+  /** The server a changed-server refusal names. */
+  sftpServer?: RefusedSftpServer;
 }
 
 /**
@@ -718,6 +731,15 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "and start again. If this console cannot run that channel, choose " +
       "Close this configuration to set up a new exchange.",
   }),
+  // A run of an opened SFTP configuration whose file names another server than
+  // the credential held for it: the credential was not used, and opening the
+  // file again asks for the one the new server needs.
+  [SFTP_SERVER_CHANGED_REFUSAL]: ({ sftpServer }) => ({
+    category: "config",
+    title: SFTP_SERVER_CHANGED_TITLE,
+    message: sftpServerChangedMessage(sftpServer),
+    reopensConfiguration: true,
+  }),
   // A run of the opened configuration refused over the key file beside it:
   // the folder has to be fixed.
   [MOUNTED_KEY_FILE_ABSENT_REFUSAL]: () => ({
@@ -838,6 +860,9 @@ function failureContentFor(
     return JOB_CREATE_REFUSAL_FAILURES[error.refusalReason]({
       seat,
       identityLocationPicked,
+      ...(error.refusedSftpServer !== undefined
+        ? { sftpServer: error.refusedSftpServer }
+        : {}),
     });
   // A console WebRTC accept that did not set the console to the invitation's
   // coordination server. A refused address is refused again on a retry; a

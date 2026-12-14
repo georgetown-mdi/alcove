@@ -28,6 +28,7 @@ import type {
 } from "@psi/receiptsModel";
 import type { JobChannel } from "@jobContract/intentSchemas";
 import type { LoadedAuthoringState } from "./loadedConfig";
+import type { RefusedSftpServer } from "@jobContract/jobCreateRefusal";
 import type { WebRTCEndpoint } from "@alcove/core";
 
 /**
@@ -540,7 +541,34 @@ export function unreadableCredentialPrompt(setting: string): string {
 
 /** What the review step says once a credential is held for a field. */
 export const CREDENTIAL_SUPPLIED_FOR_RUN =
-  "Chosen for this run. Opening or closing the configuration drops it.";
+  "Chosen for this run. It is not used if alcove.yaml names another SFTP " +
+  "server, and opening or closing the configuration drops it.";
+
+/** The title of the failure of a run refused because alcove.yaml names
+ * another SFTP server than the one a credential was chosen for. */
+export const SFTP_SERVER_CHANGED_TITLE =
+  "The SFTP server in alcove.yaml has changed";
+
+/** What a run refused over a changed SFTP server says, naming the server
+ * alcove.yaml now names where the console was told it. */
+export function sftpServerChangedMessage(
+  server: RefusedSftpServer | undefined,
+): string {
+  const named =
+    server === undefined
+      ? "the new server"
+      : `${sanitizeForDisplay(server.host)}${
+          server.port === undefined ? "" : `:${server.port}`
+        }${
+          server.username === undefined
+            ? ""
+            : ` as ${sanitizeForDisplay(server.username)}`
+        }`;
+  return (
+    "Your credential was not used. Open alcove.yaml again and choose the " +
+    `credential for ${named}.`
+  );
+}
 
 /** The label of the control that holds a credential for the run. */
 export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";

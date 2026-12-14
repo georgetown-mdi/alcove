@@ -100,6 +100,48 @@ export const RENDEZVOUS_RETAIN_REQUIRED_REFUSAL = "rendezvous-retain-required";
  * invitation under the reference it names, as after a restart. */
 export const INVITATION_NOT_HELD_REFUSAL = "invitation-not-held";
 
+/** The token for a run of an opened sftp configuration refused because the
+ * file names another SFTP server than the one the console holds a credential
+ * for. The body also names the file's server ({@link RefusedSftpServer}). */
+export const SFTP_SERVER_CHANGED_REFUSAL = "sftp-server-changed";
+
+/** The SFTP server a {@link SFTP_SERVER_CHANGED_REFUSAL} body names, as the
+ * file states it: the fields that identify a server, and no credential. */
+export interface RefusedSftpServer {
+  host: string;
+  port?: number;
+  username?: string;
+}
+
+/** The longest host or username a refusal body's server may state, which a
+ * body holding more is read as naming no server. */
+const REFUSED_SFTP_SERVER_FIELD_MAX_CODE_UNITS = 512;
+
+/** The server a refusal body's `server` field names, or undefined where it
+ * names none this can read. */
+export function refusedSftpServerOf(
+  value: unknown,
+): RefusedSftpServer | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return undefined;
+  const { host, port, username } = value as Record<string, unknown>;
+  if (
+    typeof host !== "string" ||
+    host.length === 0 ||
+    host.length > REFUSED_SFTP_SERVER_FIELD_MAX_CODE_UNITS
+  )
+    return undefined;
+  return {
+    host,
+    ...(typeof port === "number" && Number.isInteger(port) ? { port } : {}),
+    ...(typeof username === "string" &&
+    username.length > 0 &&
+    username.length <= REFUSED_SFTP_SERVER_FIELD_MAX_CODE_UNITS
+      ? { username }
+      : {}),
+  };
+}
+
 /** Every refusal token a create rejection can name. The union, the allowlist
  * over a rejection's body, and the browser's copy table all derive from it, so
  * a token added here does not compile until that table gives it copy. */
@@ -121,6 +163,7 @@ const JOB_CREATE_REFUSAL_REASONS = [
   WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   INVITATION_NOT_HELD_REFUSAL,
+  SFTP_SERVER_CHANGED_REFUSAL,
 ] as const;
 
 /** The refusal tokens a create rejection can name. */

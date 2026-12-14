@@ -439,7 +439,7 @@ export function ResumedInvitationRun({
         resumed
         onTryAgain={tryAgain}
         onStartOver={onLeave}
-        onReviewAppliedTerms={onLeave}
+        onReopenConfiguration={onLeave}
         onPartnerCertificateAnswered={partnerCertificateAnswered}
         onAbandon={() => undefined}
       />

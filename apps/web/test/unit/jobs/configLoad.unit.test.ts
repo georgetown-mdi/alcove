@@ -619,6 +619,7 @@ describe("a webrtc configuration", () => {
       namesKeyStore: false,
       serverCredentials: { password: "@/run/secrets/sftp-password" },
       serverIdentity: JSON.stringify(["sftp.partner.example", 2222, "county"]),
+      server: { host: "sftp.partner.example", port: 2222, username: "county" },
     });
     expect(
       mountedInPlaceConfiguration(mountHolding(webrtcDocument()), "sftp"),

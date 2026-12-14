@@ -110,6 +110,7 @@ import type { ExchangeSpec, FileSyncOptions } from "@alcove/core";
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 import type { MountedKeyFileFault } from "./mountedKeyFile";
+import type { RefusedSftpServer } from "@jobContract/jobCreateRefusal";
 
 /**
  * Upper bound, in bytes, on the configuration file this load will read, applied
@@ -1189,6 +1190,7 @@ export function mountedInPlaceConfiguration(
       namesKeyStore: boolean;
       serverCredentials: Partial<Record<CredentialFileField, string>>;
       serverIdentity?: string;
+      server?: RefusedSftpServer;
     }
   | undefined {
   let source: string | null;
@@ -1205,7 +1207,9 @@ export function mountedInPlaceConfiguration(
   const { signing } = document;
   const namesKeyStore = document.keyStore !== undefined;
   const serverCredentials = documentServerCredentials(document);
-  const serverIdentity = sftpServerIdentity(document);
+  const server = sftpServerOf(document);
+  const serverIdentity =
+    server === undefined ? undefined : sftpServerIdentity(server);
   return {
     source,
     ...(signing?.mode === "certificate" && signing.identityFile !== undefined
@@ -1214,15 +1218,29 @@ export function mountedInPlaceConfiguration(
     namesKeyStore,
     serverCredentials,
     ...(serverIdentity !== undefined ? { serverIdentity } : {}),
+    ...(server !== undefined ? { server } : {}),
   };
 }
 
-/** The server an sftp document connects to, as one comparable string of its
- * host, port, and username; undefined for any other channel. */
-function sftpServerIdentity(document: ExchangeSpec): string | undefined {
+/** The server an sftp document connects to, as its host, port, and username;
+ * undefined for any other channel. */
+function sftpServerOf(document: ExchangeSpec): RefusedSftpServer | undefined {
   const { connection } = document;
   if (connection.channel !== "sftp") return undefined;
   const { host, port, username } = connection.server;
+  return {
+    host,
+    ...(port !== undefined ? { port } : {}),
+    ...(username !== undefined ? { username } : {}),
+  };
+}
+
+/** `server` as one comparable string of its host, port, and username. */
+function sftpServerIdentity({
+  host,
+  port,
+  username,
+}: RefusedSftpServer): string {
   return JSON.stringify([host, port ?? null, username ?? null]);
 }
 
