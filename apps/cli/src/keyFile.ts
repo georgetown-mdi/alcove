@@ -609,6 +609,12 @@ async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
   }
 }
 
+/** Node's codes for a file too large to read into one string. */
+const OVERSIZED_READ_CODES: ReadonlySet<string> = new Set([
+  "ERR_STRING_TOO_LONG",
+  "ERR_FS_FILE_TOO_LARGE",
+]);
+
 /** A Node system error, as `fs` raises it: a numeric `errno` and a string
  * `syscall` beside the string `code`. */
 function isSystemError(err: unknown): err is NodeJS.ErrnoException & {
@@ -660,6 +666,11 @@ function unreadableEntryDetail(
           .join("; ") + ".",
       statesRemedy: keyFileRefusedAsNewer(err),
     };
+  if (
+    err instanceof Error &&
+    OVERSIZED_READ_CODES.has(String((err as NodeJS.ErrnoException).code))
+  )
+    return { text: "It is too large to be a key file." };
   if (!isSystemError(err)) return undefined;
   return PERMISSION_ERROR_CODES.has(err.code)
     ? {

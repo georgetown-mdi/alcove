@@ -539,6 +539,24 @@ function codedError<E extends Error>(err: E, code: string): E {
   return Object.assign(err, { code });
 }
 
+test("a key file too large to read is refused as an unreadable entry", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
+  const encoded = await encodeInvitation(inviteToken());
+  for (const code of ["ERR_STRING_TOO_LONG", "ERR_FS_FILE_TOO_LARGE"]) {
+    const tooLarge = codedError(new Error("too large"), code);
+    const caught = await keyFileFromInvitation(
+      encoded,
+      keyStoreFailingWith(keyPath, tooLarge),
+    ).catch((err: unknown) => err);
+    expect(caught).toBeInstanceOf(UsageError);
+    expect(exitCodeForError(caught)).toBe(64);
+    expect(String((caught as Error).message)).toContain(
+      "It is too large to be a key file. Fix or remove that entry",
+    );
+  }
+});
+
 test("a coded TypeError or RangeError of the load keeps its class and is not refused as unreadable", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
