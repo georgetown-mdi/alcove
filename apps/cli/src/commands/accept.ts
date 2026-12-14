@@ -138,6 +138,7 @@ import {
 } from "./linkagePreflight";
 import {
   assertNoProvisionConflicts,
+  assertReusedConfigPresent,
   provisionOfflineCommandFiles,
   refuseLocalWriteFault,
   type OfflineProvisioningCommand,
@@ -220,12 +221,12 @@ export const ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS =
  */
 export const NO_RUN_NO_EFFECT =
   "--no-run has no effect on this acceptance: it writes the configuration " +
-  "and key file and runs no exchange either way.";
+  "and the key and runs no exchange either way.";
 
 /** The notice that an acceptance running no exchange has no result to write. */
 const OUTPUT_FOLDER_UNUSED =
   "the OUTPUT_FOLDER positional has no effect on this acceptance: it " +
-  "writes the configuration and key file and runs no exchange, so there " +
+  "writes the configuration and the key and runs no exchange, so there " +
   "is no result to write. Pass the folder to 'alcove exchange' instead.";
 
 const ACCEPT_OFFLINE_USAGE =
@@ -2858,6 +2859,7 @@ export async function handler(argv: Arguments): Promise<void> {
             "internal error: a key store was opened for an acceptance that keeps no configuration",
           );
         configPath = options.configFile;
+        assertReusedConfigPresent(configPath);
         // The records first and the key last, as for the key file, so a
         // failed record write leaves the store empty and this command can be
         // run again.

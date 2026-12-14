@@ -1843,4 +1843,46 @@ describe("handler: a write-only acceptance over a kept configuration whose key_s
         "invitation's secret was not saved there.",
     );
   });
+
+  test("a configuration removed after the store was read is refused, and the store stays empty", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(true, input);
+    const vault = emptyVaultStore(options);
+    const fetchFn = vault.fetch;
+    vi.stubGlobal("fetch", (async (...args: Parameters<typeof fetch>) => {
+      const response = await fetchFn(...args);
+      if (
+        (args[1]?.method ?? "GET") === "GET" &&
+        String(args[0]).includes("/v1/secret/data/")
+      )
+        fs.rmSync(options.configFile);
+      return response;
+    }) as typeof fetch);
+    const argv = handlerArgv(
+      [await encodeInvitation(requestingToken([REQUESTED], undefined))],
+      {
+        "consent-to-terms": true,
+        "config-file": options.configFile,
+        "key-file": options.keyFile,
+      },
+    );
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    let exitCalls: unknown[][];
+    try {
+      await runToExit(() => acceptHandler(argv));
+    } finally {
+      exitCalls = [...exit.mock.calls];
+      stdio.restore();
+      exit.mockRestore();
+    }
+    expect(exitCalls).toEqual([[64]]);
+    expect(stdio.stderrWrites.join("")).toContain(
+      "no longer exists; it was reconciled for reuse but has since been " +
+        "removed. Re-run the command so a fresh configuration is written, or " +
+        "restore the file.",
+    );
+    expect(vault.stored()).toBeUndefined();
+    expect(fs.existsSync(options.keyFile)).toBe(false);
+  });
 });
