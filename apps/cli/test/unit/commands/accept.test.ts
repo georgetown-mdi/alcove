@@ -4582,7 +4582,7 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
       expect(promptConfirmMock).toHaveBeenCalledTimes(1);
       expect(exit).toHaveBeenCalledWith(64);
       expect(stderrWrites.join("")).toContain("refusing to overwrite");
-      expect(stderrWrites.join("")).toContain(pathAsDisplayed(configFile));
+      expect(stderrWrites.join("")).toContain(configFile);
       expect(fs.readFileSync(configFile, "utf8")).toBe(planted);
       expect(fs.existsSync(keyFile)).toBe(false);
     } finally {
