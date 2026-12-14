@@ -145,7 +145,7 @@ jobs:
       # script is dependency-free, so a plain pinned Node suffices -- no npm ci
       # or @alcove/core build (the ./.github/actions/setup prologue) needed.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
@@ -1116,7 +1116,7 @@ jobs:
 
       # The smoke's client is Node's own WebSocket, so no install is needed.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
@@ -1668,7 +1668,7 @@ jobs:
 
       # The check is dependency-free, so a plain pinned Node suffices.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
@@ -1734,7 +1734,7 @@ jobs:
       # Pinned for the same reason as the smoke job above: the assertion runs on
       # the runner's Node, and the script it runs is dependency-free.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
@@ -1839,7 +1839,7 @@ jobs:
       # Pinned for the same reason as the published-image job above: the
       # decision runs on the runner's Node, and its script is dependency-free.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
