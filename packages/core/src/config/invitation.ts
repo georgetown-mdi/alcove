@@ -761,8 +761,8 @@ export type InvitationTextReading =
 /**
  * The longest query, in characters, a link may have between its `/accept` and
  * its `#`. The query is read and ignored, so a mail client's tracking
- * parameters do not hide a link; the bound keeps the scan from each `/accept`
- * in a text to at most this many characters.
+ * parameters do not hide a link; the bound keeps the work of reading a text
+ * in proportion to its length.
  */
 export const MAX_ACCEPT_LINK_QUERY_LENGTH = 2048;
 

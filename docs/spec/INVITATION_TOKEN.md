@@ -48,7 +48,7 @@ Every reader of one -- the web paste field, the CLI's invitation argument or `@`
    Its invitation is the characters from `A-Z`, `a-z`, `0-9`, `-` and `_` after the marker, with the whitespace between them removed, up to the first blank line (two line breaks with only whitespace between them) or the first other character.
    The link's origin is the text before the marker back to the nearest whitespace, from the last `http://` or `https://` in it; it is used only for the web application's demo-site refusal.
    A query may stand between the `/accept` and the `#`, as a mail program's tracking parameters do: a question mark and then at most `MAX_ACCEPT_LINK_QUERY_LENGTH` (**2,048**) characters in all, none of them whitespace or `#`.
-   The query is ignored and is not part of the link's origin, and at most that many characters are scanned from each `/accept`, so the work grows in proportion to the text's length.
+   Such a query is ignored and is not part of the link's origin, and the work stays in proportion to the text's length.
 3. **One link**: the same link, origin and invitation, appearing more than once, as in a quoted reply, is read once, whatever each copy's query.
    Two different links are refused (`differentLinks`), and a link with no invitation after its marker is refused (`cutOffLink`).
 4. **A bare invitation**: a text with no link is read whole, every ECMAScript `\s` character removed, where nothing but invitation characters remains.
@@ -60,6 +60,7 @@ The CLI and the console report an invitation read from a link that the decode re
 **Limits**:
 - Nothing searches for the invitation's end: text after a link on the same line, or on the next line with no blank line between them, is read as part of the invitation, and the checksum then refuses it.
 - A demo-site link whose origin does not parse as a URL with the demo site's host is not refused: for example whitespace inside the origin (a line break, a tab or a space), a second `http://` or `https://` before `/accept#`, no scheme, or a non-web scheme with text directly before it.
+- A query over the bound, or holding whitespace, does not belong to its `/accept`. Where a later `/accept` and `#` follow inside it, that later marker is read as the link, its origin taken from the text before it, as for any `/accept#` in a text: the origin can then differ from the link's, which moves the demo-site refusal, and two copies of one link can read as different links.
 
 **Held by**: `packages/core/test/config/invitationText.test.ts`; `apps/web/test/unit/exchange/invitationMessage.test.ts` ("the link stands alone on its line with a blank line after it, so a reader finds where it ends", "the whole message reads as the link it holds, pasted on the start page or in a console file"); `apps/cli/test/unit/invitationText.test.ts` ("the web app's whole message reads, as an argument and as an @-file").
 
