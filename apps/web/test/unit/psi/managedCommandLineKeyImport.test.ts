@@ -496,6 +496,31 @@ describe("reading a .alcove.key of an earlier version", () => {
   });
 });
 
+describe("a key file that holds the command line's invitation record", () => {
+  test("names no unread field where invitationVerifier is the only one", () => {
+    const read = readManagedCommandLineKeyFileFields(
+      commandLineKeyText({
+        version: 2,
+        sharedSecret: generateSharedSecret(),
+        invitationVerifier: generateSharedSecret(),
+      }),
+    );
+    expect(read.unreadFieldNames).toEqual([]);
+  });
+
+  test("still names another unread field beside invitationVerifier, and never the verifier", () => {
+    const read = readManagedCommandLineKeyFileFields(
+      commandLineKeyText({
+        version: 2,
+        sharedSecret: generateSharedSecret(),
+        previousSharedSecret: generateSharedSecret(),
+        invitationVerifier: generateSharedSecret(),
+      }),
+    );
+    expect(read.unreadFieldNames).toEqual(["previousSharedSecret"]);
+  });
+});
+
 describe("reading a configuration with its key file", () => {
   test("the pair builds a runnable record holding the key file's secret", () => {
     const { record, configuration, key } = exportedPair({

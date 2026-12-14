@@ -330,7 +330,7 @@ test("a key from a different invitation is refused, saying so and naming alcove 
 test("a key that records no invitation is refused, saying the run cannot tell", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   const encoded = await encodeInvitation(inviteToken());
-  saveKeyFile(keyPath, { sharedSecret: INVITE_SECRET });
+  saveKeyFile(keyPath, { sharedSecret: TOKEN });
   await expectKeyFileUnchanged(keyPath, () =>
     expect(
       keyFileFromInvitation(encoded, fileKeyStore(keyPath)),
@@ -341,6 +341,41 @@ test("a key that records no invitation is refused, saying the run cannot tell", 
     ),
   );
 });
+
+test("a key that records no invitation but holds this invitation's secret runs from the stored key and writes nothing", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  const encoded = await encodeInvitation(inviteToken());
+  saveKeyFile(keyPath, { sharedSecret: INVITE_SECRET });
+  expect(JSON.parse(fs.readFileSync(keyPath, "utf8")).version).toBe(1);
+  await expectKeyFileUnchanged(keyPath, async () =>
+    expect(await keyFileFromInvitation(encoded, fileKeyStore(keyPath))).toEqual(
+      { kind: "stored" },
+    ),
+  );
+});
+
+test.skipIf(process.platform === "win32")(
+  "a link to a missing file at the key path is refused as an unreadable entry, and nothing is written",
+  async () => {
+    const keyPath = path.join(dir, ".alcove.key");
+    const missing = path.join(dir, "missing.key");
+    fs.symlinkSync(missing, keyPath);
+    const encoded = await encodeInvitation(inviteToken());
+    const refusal = await keyFileFromInvitation(
+      encoded,
+      fileKeyStore(keyPath),
+    ).catch((err: unknown) => err);
+    expect(refusal).toBeInstanceOf(UsageError);
+    expect((refusal as Error).message).toBe(
+      `--invitation wrote nothing: the key file at ${keyPath} holds an ` +
+        "entry that is not a key file this run can read, such as a link to " +
+        "a missing file. Fix or remove that entry, then run the same " +
+        "command again.",
+    );
+    expect(fs.lstatSync(keyPath).isSymbolicLink()).toBe(true);
+    expect(fs.existsSync(missing)).toBe(false);
+  },
+);
 
 test("a take by alcove accept replaces the invitation the key records", async () => {
   const keyPath = path.join(dir, ".alcove.key");
@@ -381,11 +416,12 @@ test("no refusal or notice holds the secret or the verifier", async () => {
       [
         "different-invitation",
         "no-invitation-record",
+        "unreadable-entry",
         "saved-since-check",
       ] as const
     ).map((reason) => invitationKeyRefusalError(store, reason).message),
   ];
-  saveKeyFile(keyPath, { sharedSecret: INVITE_SECRET });
+  saveKeyFile(keyPath, { sharedSecret: TOKEN });
   texts.push(
     String(
       await keyFileFromInvitation(encoded, fileKeyStore(keyPath)).catch(
@@ -705,7 +741,7 @@ const PENDING_FILE_BYTES =
   '  "relayRegistrationPendingSince": "2026-02-01T00:00:00.000Z"\n' +
   "}\n";
 
-test("a key file without a version reads, and each write states version 2 first", () => {
+test("a key file without a version reads, and each write states version 1 first", () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.writeFileSync(keyPath, PENDING_FILE_BYTES, { mode: 0o600 });
   expect(loadKeyFile(keyPath)).toEqual({
@@ -717,7 +753,7 @@ test("a key file without a version reads, and each write states version 2 first"
   markRotationInFlight(keyPath, TOKEN, Date.parse("2026-03-01T12:00:00Z"));
   expect(fs.readFileSync(keyPath, "utf8")).toBe(
     "{\n" +
-      '  "version": 2,\n' +
+      '  "version": 1,\n' +
       `  "sharedSecret": "${TOKEN}",\n` +
       '  "expires": "2030-01-01T00:00:00.000Z",\n' +
       '  "relayRegistrationPendingSince": "2026-02-01T00:00:00.000Z",\n' +
@@ -727,12 +763,12 @@ test("a key file without a version reads, and each write states version 2 first"
 
   clearRotationInFlight(keyPath, TOKEN);
   expect(fs.readFileSync(keyPath, "utf8")).toBe(
-    PENDING_FILE_BYTES.replace("{\n", '{\n  "version": 2,\n'),
+    PENDING_FILE_BYTES.replace("{\n", '{\n  "version": 1,\n'),
   );
 
   saveKeyFile(keyPath, buildRotatedKeyFile(TOKEN, undefined, 0));
   expect(fs.readFileSync(keyPath, "utf8")).toBe(
-    `{\n  "version": 2,\n  "sharedSecret": "${TOKEN}"\n}\n`,
+    `{\n  "version": 1,\n  "sharedSecret": "${TOKEN}"\n}\n`,
   );
 });
 

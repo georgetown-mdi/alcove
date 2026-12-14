@@ -447,12 +447,16 @@ export async function invitedKeyContents(
 
 /** Why `exchange --invitation` refuses a store that holds a key. */
 export type InvitationKeyRefusal =
-  "different-invitation" | "no-invitation-record" | "saved-since-check";
+  | "different-invitation"
+  | "no-invitation-record"
+  | "unreadable-entry"
+  | "saved-since-check";
 
 /**
  * The refusal of a store holding a key `exchange --invitation` does not run
  * from, stating why: a key from a different invitation, a key that records
- * no invitation, or a key saved after the run found the store empty.
+ * no invitation, an entry that is not a key file the run can read, or a key
+ * saved after the run found the store empty.
  */
 export function invitationKeyRefusalError(
   store: StoreNamed,
@@ -479,6 +483,10 @@ const INVITATION_KEY_REFUSALS: {
     "holds a key that does not record which invitation it came from, so " +
     "this run cannot tell whether it came from this one. " +
     `${RUN_WITH_STORED_KEY} ${REPLACE_WITH_ACCEPT}`,
+  "unreadable-entry":
+    "holds an entry that is not a key file this run can read, such as a " +
+    "link to a missing file. Fix or remove that entry, then run the same " +
+    "command again.",
   "saved-since-check":
     "holds a key saved after this run found it empty. Run the same command " +
     "again.",
@@ -502,8 +510,12 @@ export type InvitationProvisioning =
  *   provides ({@link invitedKeyContents}) is returned to write.
  * - A store whose `invitationVerifier` is the verifier of this invitation's
  *   secret, compared in constant time: `stored`, and nothing of the
- *   invitation is used past that comparison, its expiry included.
- * - Any other store holding a key: refused ({@link invitationKeyRefusalError}).
+ *   invitation is used past that comparison, its expiry included. So is a
+ *   store whose key records no invitation but holds this invitation's secret,
+ *   compared the same way through its verifier.
+ * - A store with an entry that is not a readable key, such as a link to a
+ *   missing file, and any other store holding a key: refused
+ *   ({@link invitationKeyRefusalError}).
  *
  * The ordering and the expiry contrast with `accept`'s acceptor copy:
  * docs/spec/EXCHANGE_FILE.md, "exchange --invitation fail-closed ordering"
@@ -514,18 +526,28 @@ export async function keyFileFromInvitation(
   keyStore: KeyStore,
 ): Promise<InvitationProvisioning> {
   const { token } = await readInvitation(invitation);
-  const stored = (await keyStore.holdsKey())
+  const holdsEntry = await keyStore.holdsKey();
+  const stored = holdsEntry
     ? await keyStore.load({ warnOnPermissive: false })
     : undefined;
   if (stored === undefined) {
+    if (holdsEntry)
+      throw invitationKeyRefusalError(keyStore, "unreadable-entry");
     refuseExpiredInvitation(token);
     return {
       kind: "write",
       keyFile: await invitedKeyContents(token.sharedSecret, token.expires),
     };
   }
-  if (stored.invitationVerifier === undefined)
-    throw invitationKeyRefusalError(keyStore, "no-invitation-record");
+  if (stored.invitationVerifier === undefined) {
+    const holdsInvitationSecret = await isHistoryVerifierOf(
+      await deriveHistoryVerifier(stored.sharedSecret),
+      token.sharedSecret,
+    );
+    if (!holdsInvitationSecret)
+      throw invitationKeyRefusalError(keyStore, "no-invitation-record");
+    return { kind: "stored" };
+  }
   if (
     !(await isHistoryVerifierOf(stored.invitationVerifier, token.sharedSecret))
   )

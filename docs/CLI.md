@@ -784,8 +784,8 @@ Topics this command shares with the rest of the CLI have a section apiece below:
 
 - **Refused before then**, the run leaves no key file; fix what it names and run the same command again.
 - **Failed after then** -- the server wake call, the host-key check, or the connection, including an SFTP private key the connection cannot read -- the key file is written; run the same command again, with or without `--invitation`.
-- **A key file already holding the key this invitation provided**, or a [`key_store`](EXCHANGE_REFERENCE.md#key-store) secret holding it, is used as it is: the run says it uses the key already saved, writes nothing, and runs as it would without `--invitation`. This holds after any number of exchanges have replaced the key, so a scheduled command that keeps `--invitation` keeps working, and the invitation's expiry no longer applies.
-- **Any other key** at the path or in the secret is an error, not an overwrite. The message says whether that key came from a different invitation or records no invitation at all, as a key saved by an Alcove before this one does not. It names `alcove accept`, which [takes a new invitation into the key file or the secret](#taking-a-new-invitation-into-a-kept-configuration) in place, and running without `--invitation`, which uses the key already there.
+- **A key file already holding the key this invitation provided**, whether or not it records the invitation, or a [`key_store`](EXCHANGE_REFERENCE.md#key-store) secret holding it, is used as it is: the run says it uses the key already saved, writes nothing, and runs as it would without `--invitation`. This holds after any number of exchanges have replaced the key, so a scheduled command that keeps `--invitation` keeps working, and the invitation's expiry no longer applies.
+- **Any other key** at the path or in the secret is an error, not an overwrite. The message says whether that key came from a different invitation or records no invitation and holds another secret, as a key saved by an Alcove before this one does not. It names `alcove accept`, which [takes a new invitation into the key file or the secret](#taking-a-new-invitation-into-a-kept-configuration) in place, and running without `--invitation`, which uses the key already there. An entry at the key path that is not a key file the run can read, such as a link to a missing file, is refused with a message to fix or remove it.
 
 A key file that records its invitation states `version` 2, which Alcove 0.9.0-beta.1 and earlier refuse; going back to such a version needs a new invitation.
 
@@ -1525,7 +1525,7 @@ Each side's configuration is reused, and only the secret is replaced. Neither co
 
 The [online invitation](#online-invitation) is not a recovery route: it refuses the existing configuration that recovery keeps.
 
-A party that holds its configuration but no key file can instead re-provision with [`alcove exchange --invitation`](#provisioning-the-key-file-from-an-invitation), which replaces its step 3 and its run in step 4. Over a key file still in place that holds the key from another invitation, or that records no invitation, `--invitation` is refused, and the message names `alcove accept`, which takes the invitation into that key file as in step 3. Over the key this invitation provided, it runs from that key and writes nothing.
+A party that holds its configuration but no key file can instead re-provision with [`alcove exchange --invitation`](#provisioning-the-key-file-from-an-invitation), which replaces its step 3 and its run in step 4. Over a key file still in place that holds the key from another invitation, or that records no invitation and holds another secret, `--invitation` is refused, and the message names `alcove accept`, which takes the invitation into that key file as in step 3. Over the key this invitation provided, it runs from that key and writes nothing.
 
 #### A key exchange that stopped partway
 

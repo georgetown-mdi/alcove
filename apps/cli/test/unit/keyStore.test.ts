@@ -128,10 +128,20 @@ describe("a key store other than the key file", () => {
     await store.open();
     const writesBefore = writeCount(server);
     await expect(
-      keyFileFromInvitation(await invitationOf(SECRET_A), store),
+      keyFileFromInvitation(await invitationOf(SECRET_B), store),
     ).rejects.toThrow(
       /^--invitation wrote nothing: the Vault secret secret\/alcove\/agency-b at https:\/\/vault\.example\.org:8200 holds a key that does not record which invitation it came from, so this run cannot tell/,
     );
+    expect(writeCount(server)).toBe(writesBefore);
+  });
+
+  test("--invitation runs from a stored key that records no invitation but holds the invitation's secret, and writes nothing", async () => {
+    const { server, store } = seededVault();
+    await store.open();
+    const writesBefore = writeCount(server);
+    expect(
+      await keyFileFromInvitation(await invitationOf(SECRET_A), store),
+    ).toEqual({ kind: "stored" });
     expect(writeCount(server)).toBe(writesBefore);
   });
 

@@ -315,11 +315,26 @@ describe("serializeKeyFile", () => {
       } as KeyFile),
     ).toBe(
       "{\n" +
-        '  "version": 2,\n' +
+        '  "version": 1,\n' +
         `  "sharedSecret": "${SECRET}",\n` +
         '  "expires": "2030-01-01T00:00:00.000Z"\n' +
         "}\n",
     );
+  });
+
+  test("writes version 2 only for a file that holds invitationVerifier", () => {
+    const withVerifier = JSON.parse(
+      serializeKeyFile({ sharedSecret: SECRET, invitationVerifier: SECRET }),
+    ) as { version: number };
+    const without = JSON.parse(serializeKeyFile({ sharedSecret: SECRET })) as {
+      version: number;
+    };
+    const undefinedVerifier = JSON.parse(
+      serializeKeyFile({ sharedSecret: SECRET, invitationVerifier: undefined }),
+    ) as { version: number };
+    expect(withVerifier.version).toBe(2);
+    expect(without.version).toBe(1);
+    expect(undefinedVerifier.version).toBe(1);
   });
 
   test("keeps the caller's field order and omits an undefined field", () => {
@@ -332,7 +347,7 @@ describe("serializeKeyFile", () => {
       }),
     ).toBe(
       "{\n" +
-        '  "version": 2,\n' +
+        '  "version": 1,\n' +
         `  "sharedSecret": "${SECRET}",\n` +
         '  "relayRegistrationPendingSince": "2026-03-01T12:00:01.000Z",\n' +
         '  "rotationInFlightSince": "2026-03-01T12:00:00.000Z"\n' +
@@ -346,7 +361,7 @@ describe("serializeKeyFile", () => {
       fieldFromALaterBuild: "x",
     };
     expect(serializeKeyFile(withExtra)).toBe(
-      `{\n  "version": 2,\n  "sharedSecret": "${SECRET}"\n}\n`,
+      `{\n  "version": 1,\n  "sharedSecret": "${SECRET}"\n}\n`,
     );
   });
 });
@@ -381,15 +396,6 @@ describe("key file migration on read", () => {
       expires: "2026-06-01T00:00:00.000Z",
     });
     expect(JSON.stringify(raw)).toBe(before);
-  });
-
-  test("writes the current version at the next write", () => {
-    const read = schema.parse(parseSensitiveJson(source, "key file"));
-    expect(JSON.parse(serializeKeyFile(read, SYNTHETIC))).toEqual({
-      version: 2,
-      sharedSecret: SECRET,
-      expires: "2026-06-01T00:00:00.000Z",
-    });
   });
 
   test("refuses a failed migration naming the cause and no secret, the document unchanged", () => {

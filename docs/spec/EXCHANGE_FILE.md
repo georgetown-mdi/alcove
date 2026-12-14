@@ -817,11 +817,11 @@ file, and each party provisions its own `.alcove.key` from the code:
 
 ### The key file schema
 
-`KeyFileSchema` and `serializeKeyFile` (`packages/core/src/config/keyFile.ts`) define the `.alcove.key` fields for every reader and writer: the CLI, the console's check of a mounted key file, and the web application's import and command-line export. The serializer writes the format version first, as `"version": 2` (`KEY_FILE_FORMAT_VERSION`), then the known fields, as pretty-printed JSON with a trailing newline. Version 1 includes every field this section describes except `invitationVerifier`, which version 2 adds ([The invitation verifier](#the-invitation-verifier)). A reader takes a file without `version` as version 1.
+`KeyFileSchema` and `serializeKeyFile` (`packages/core/src/config/keyFile.ts`) define the `.alcove.key` fields for every reader and writer: the CLI, the console's check of a mounted key file, and the web application's import and command-line export. The serializer writes the format version first, then the known fields, as pretty-printed JSON with a trailing newline. It writes the lowest version the content needs: `"version": 2` (`KEY_FILE_FORMAT_VERSION`) for a file that holds `invitationVerifier`, and `"version": 1` for any other. Version 1 includes every field this section describes except `invitationVerifier`, which version 2 adds ([The invitation verifier](#the-invitation-verifier)). A reader takes a file without `version` as version 1.
 
-A reader migrates a key file of an earlier version into memory through the steps of `KEY_FILE_MIGRATIONS`, and the file is written at the current version only at its next write: a rotation, or a run's own marker writes. Loading never rewrites it. A failed migration is refused naming the version and its cause, never a value, and the file is unchanged. The step from version 1 to version 2 changes nothing, since the field version 2 adds is optional. A reader also takes `invitationVerifier` in a file stating version 1.
+A reader migrates a key file of an earlier version into memory through the steps of `KEY_FILE_MIGRATIONS`, and the file is written at the version its content needs only at its next write: a rotation, or a run's own marker writes. Loading never rewrites it. A failed migration is refused naming the version and its cause, never a value, and the file is unchanged. The step from version 1 to version 2 changes nothing, since the field version 2 adds is optional. A reader also takes `invitationVerifier` in a file stating version 1.
 
-A reader refuses a `version` above 2, and a field it does not know, as written by a newer Alcove. The CLI's read and the web application's import name the version or the field and never a value, and a field name containing a secret-shaped run of base64url characters is replaced by a placeholder. A field it does not know inside a rotation history entry is named under the same rule. The rule matches an unbroken run of 32 or more base64url characters only, so a field name holding a secret broken up by other characters is shown as the file spells it, cut to the display length. The console's check of a mounted key file states a fixed reason and remedy for either, and nothing read from the file. The parse result holds the fields without `version`. The web application's import keeps some known fields only, and its notice names each known field it did not keep, under the same naming rule.
+A reader refuses a `version` above 2, and a field it does not know, as written by a newer Alcove. The CLI's read and the web application's import name the version or the field and never a value, and a field name containing a secret-shaped run of base64url characters is replaced by a placeholder. A field it does not know inside a rotation history entry is named under the same rule. The rule matches an unbroken run of 32 or more base64url characters only, so a field name holding a secret broken up by other characters is shown as the file spells it, cut to the display length. The console's check of a mounted key file states a fixed reason and remedy for either, and nothing read from the file. The parse result holds the fields without `version`. The web application's import keeps some known fields only, and its notice names each known field it did not keep except `invitationVerifier`, under the same naming rule.
 
 ### The rotation-in-flight marker
 
@@ -981,9 +981,11 @@ retry of `exchange --invitation` can run from the key an earlier run stored.
 - **Absent.** A key file written before version 2, by a quick exchange's
   `--save`, or by the web application's command-line export holds none.
 
-A served build that reads only version 1 refuses a key file this build writes
-by its version, so a return to such a build needs a new invitation. The web
-application's import names `invitationVerifier` among the fields it drops.
+A served build that reads only version 1 refuses a key file that holds the
+field, by its version, so a return to such a build needs a new invitation; it
+reads every other key file this build writes. The web application's import
+drops `invitationVerifier` and does not name it among the fields it did not
+import.
 
 ### `exchange --invitation` fail-closed ordering
 
@@ -1000,10 +1002,16 @@ are the ordering authority for that path, and it is fail-closed at each step:
    key this invitation provided: the run states that it uses the key already
    saved, then runs from the stored key and configuration as a run without
    `--invitation` does, and takes nothing else from the invitation, its
-   expiry included. Any other stored key is a `UsageError` (exit 64) stating
-   that it came from a different invitation, or that it records no invitation
-   so the run cannot tell, and naming `alcove accept` and a run without
-   `--invitation`.
+   expiry included. So is a key with no `invitationVerifier` whose
+   `sharedSecret` is the decoded secret, compared the same way through the
+   verifier of the stored secret. Any other stored key is a `UsageError`
+   (exit 64) stating that it came from a different invitation, or that it
+   records no invitation and holds another secret, so the run cannot
+   tell, and naming `alcove accept` and a run without `--invitation`. An
+   entry at the key path that is not a key file the run can read, such as a
+   link to a missing file, is a `UsageError` (exit 64) that says so and asks
+   the operator to fix or remove it and run the same command again, and
+   nothing is written.
 3. **Check the expiry before a write.** Where the store holds no key, an
    expired code raises its `UsageError` with nothing written.
 4. **Run on the decoded key, then write it.** The decoded shared secret and
