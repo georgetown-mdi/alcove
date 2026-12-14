@@ -21,6 +21,7 @@ import {
 import {
   PERSISTENCE_LOSS_EXIT_CODE,
   failureCauseStreamField,
+  isErrorEventPartnerCertificate,
   isEventType,
   isOlderVersionSide,
   isProgressPercent,
@@ -608,7 +609,8 @@ function unknownCliEventNotice(value: unknown): string {
  * and dropped whole where they are not the shape the CLI emits -- a cause whose
  * kind has no row in the contract's `FAILURE_CAUSE_STREAM_FIELDS` among them --
  * so the event is still relayed and the seat reads its message instead. Its
- * `olderVersion` is kept only as one of the values the CLI emits.
+ * `olderVersion` is kept only as one of the values the CLI emits, and its
+ * `partnerCertificate` only as two distinct canonical fingerprints.
  *
  * A `payloadReceiveTaken` warning's `columns` is the other field left unescaped
  * ({@link relayedTakenColumnNames}): the console composes its notice from those
@@ -642,6 +644,14 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
     }
     if (type === "error" && key === "olderVersion") {
       if (isOlderVersionSide(field)) sanitized[outKey] = field;
+      continue;
+    }
+    if (type === "error" && key === "partnerCertificate") {
+      if (isErrorEventPartnerCertificate(field))
+        sanitized[outKey] = {
+          pinned: field.pinned,
+          presented: field.presented,
+        };
       continue;
     }
     if (

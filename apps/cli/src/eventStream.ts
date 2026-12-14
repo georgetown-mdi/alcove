@@ -8,6 +8,7 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   FAILURE_CAUSE_PATH_MAX_LENGTH,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  divergentPartnerCertificate,
   failureCauseOf,
   olderVersionOf,
   getLogger,
@@ -371,6 +372,7 @@ export function buildErrorEvent(
     ...termsChangeFieldOf(error),
     ...causeFieldOf(error),
     ...olderVersionFieldOf(error),
+    ...partnerCertificateFieldOf(error),
   };
 }
 
@@ -387,6 +389,22 @@ function causeFieldOf(error: unknown): Pick<ErrorEvent, "cause"> {
 function olderVersionFieldOf(error: unknown): Pick<ErrorEvent, "olderVersion"> {
   const olderVersion = olderVersionOf(error);
   return olderVersion === undefined ? {} : { olderVersion };
+}
+
+/** The {@link ErrorEvent.partnerCertificate} field for `error`: the two
+ * fingerprints of a refusal of a partner certificate other than the pin. */
+function partnerCertificateFieldOf(
+  error: unknown,
+): Pick<ErrorEvent, "partnerCertificate"> {
+  const divergence = divergentPartnerCertificate(error);
+  return divergence === undefined
+    ? {}
+    : {
+        partnerCertificate: {
+          pinned: divergence.pinned,
+          presented: divergence.presented,
+        },
+      };
 }
 
 /**

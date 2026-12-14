@@ -121,6 +121,7 @@ function renderInviter(failure: RunFailure, { runPassword = false } = {}) {
       onStartOver,
       onReplaceInvitation: onStartOver,
       onReviewAppliedTerms: () => {},
+      onPartnerCertificateTrusted: () => {},
       onAbandon: () => {},
     });
   }
@@ -154,6 +155,7 @@ function renderAcceptor(failure: RunFailure) {
       reattaching: false,
       onTryAgain,
       onFixColumns,
+      onPartnerCertificateTrusted: () => {},
       onAbandon,
     }),
   );

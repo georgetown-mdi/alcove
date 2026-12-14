@@ -306,11 +306,7 @@ describe("the stamps of the failures beside the certificate refusal", () => {
 describe("a recurring run whose receipt swap refuses the partner's certificate", () => {
   test.each([
     ["unpinned", "or, on the command line, set signing.partner_fingerprint"],
-    [
-      "divergent",
-      "or, if you invited them from the command line, set " +
-        "signing.partner_fingerprint",
-    ],
+    ["divergent", "on the command line, set signing.partner_fingerprint"],
   ] as const)(
     "the %s refusal is shown with the hand edit as the command-line route",
     async (condition, commandLineRoute) => {

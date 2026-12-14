@@ -61,6 +61,10 @@ import {
   isJobCreateRefusalReason,
 } from "@jobContract/jobCreateRefusal";
 import {
+  DIVERGENT_CERTIFICATE_TITLE,
+  consolePartnerCertificateRefusal,
+} from "@console/partnerCertificateRefusal";
+import {
   JobApiRequestError,
   JobIntentColumnNameError,
   RelayedSelfExplainingError,
@@ -93,7 +97,6 @@ import { RunRelayWatch } from "@psi/transport/runRelayWatch";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
 import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
-import { consolePartnerCertificateRefusal } from "@console/partnerCertificateRefusal";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { hasRecoveryHint } from "@psi/authenticateExchange";
@@ -173,8 +176,11 @@ import type { DataConnection } from "peerjs";
 import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 import type Peer from "peerjs";
 
+import type {
+  DivergentPartnerCertificate,
+  SigningKeyHandle,
+} from "@alcove/core";
 import type { HostedSftpRun } from "./hostedSftpRun";
-import type { SigningKeyHandle } from "@alcove/core";
 
 import type {
   Acquire,
@@ -230,6 +236,13 @@ export interface RunFailure {
   /** The partner terms change a console run stopped on, shown beside the
    * alert's copy; absent on every other failure. */
   termsChange?: RelayedTermsChange;
+  /** The pin and the presented fingerprint of a console run that refused a
+   * partner certificate other than the pin, which the alert's trust control
+   * is bound to; absent on every other failure. */
+  partnerCertificate?: DivergentPartnerCertificate;
+  /** Set once the console's working folder pins the presented fingerprint of
+   * {@link partnerCertificate}, which offers the retry. */
+  partnerCertificateTrusted?: true;
   /** Set on a `config` failure that no change to this party's exchange
    * settings resolves: the partner's refusal, or a set over a size ceiling. A
    * seat whose config recovery returns to its settings offers a fresh start
@@ -409,6 +422,17 @@ export function failureFor(
     ...content,
     retry: retryDispositionFor(content, args[1]),
   };
+}
+
+/** `failure` once the console's working folder pins the presented fingerprint
+ * of its {@link RunFailure.partnerCertificate}: the next run holds that pin,
+ * so the retry is offered. Any other failure is returned as it is. */
+export function withPartnerCertificateTrusted(
+  failure: RunFailure | undefined,
+): RunFailure | undefined {
+  return failure?.partnerCertificate === undefined
+    ? failure
+    : { ...failure, partnerCertificateTrusted: true, retry: "offered" };
 }
 
 /** The alert a job create refused with `reason` shows: fixed copy the token
@@ -1029,15 +1053,19 @@ function failureContentFor(
     const cause = error.failureCause;
     return {
       // The partner's run stopped, the partner refused this side's
-      // certificate, the shared secret is unusable, or the folder needs
-      // cleaning: neither a retry nor a settings change on this run gets past
-      // it.
+      // certificate for presenting none, the shared secret is unusable, or
+      // the folder needs cleaning: neither a retry nor a settings change on
+      // this run gets past it. A partner holding another fingerprint for this
+      // side trusts the presented one on their side, then this run is retried.
       ...(cause.kind === "partner-stopped-at-matching" ||
-      cause.kind === "partner-refused-certificate" ||
+      (cause.kind === "partner-refused-certificate" &&
+        cause.certificate === "absent") ||
       cause.kind === "shared-secret-unusable" ||
       cause.kind === "message-write-unconfirmed"
         ? { category: "config" as const, settingsCannotResolve: true as const }
-        : { category }),
+        : cause.kind === "partner-refused-certificate"
+          ? { category: "exchange" as const }
+          : { category }),
       ...causeCopy,
       ...((cause.kind === "partner-never-arrived" &&
         cause.sharedName === true) ||
@@ -1174,10 +1202,19 @@ function failureContentFor(
     // as it arrived.
     if (error instanceof RelayedSelfExplainingError) {
       const relayed = sanitizedFailureMessage(error);
+      const divergence = error.partnerCertificate;
+      const copy = consolePartnerCertificateRefusal(relayed, seat, divergence);
+      if (copy !== undefined && divergence !== undefined)
+        return {
+          category,
+          title: DIVERGENT_CERTIFICATE_TITLE,
+          message: copy,
+          partnerCertificate: divergence,
+        };
       return {
         category,
         title: "The exchange stopped on a trust check",
-        message: consolePartnerCertificateRefusal(relayed, seat) ?? relayed,
+        message: copy ?? relayed,
       };
     }
     // The same refusals raised in this browser take its own copy, which names
@@ -1756,6 +1793,8 @@ export function useInviterExchange({
    * undefined before then and on a server-job run. */
   relayWatch: RunRelayWatch | undefined;
   tryAgain: () => void;
+  /** Record that the console trusted the presented partner certificate. */
+  partnerCertificateTrusted: () => void;
   abandonRun: () => void;
 } {
   const [run, setRun] = useState<ExchangeRun>(initialRun);
@@ -2251,6 +2290,7 @@ export function useInviterExchange({
     listeningUntil,
     relayWatch,
     tryAgain,
+    partnerCertificateTrusted: () => setFailure(withPartnerCertificateTrusted),
     abandonRun,
   };
 }

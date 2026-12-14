@@ -117,9 +117,9 @@ export function builder(cmd: Argv): Argv {
       describe:
         "regenerate the signing identity even if one exists. This creates a " +
         "NEW key with a NEW fingerprint and INVALIDATES any fingerprint a " +
-        "partner has already pinned. A new invitation replaces their pin; a " +
-        "partner who invited you from the command line sets " +
-        "signing.partner_fingerprint instead",
+        "partner has already pinned. A partner who pinned the old one " +
+        "refuses the new one until they check it with you and trust it on " +
+        "their side",
     })
     .option("export-certificate", {
       type: "string",
@@ -423,9 +423,9 @@ function report(
   if (action === "Regenerated")
     log.warn(
       "This is a new identity with a new fingerprint. A partner who pinned " +
-        "the previous one refuses it until they pin this one: re-invite them, " +
-        "or, if they invited you from the command line, have them set " +
-        "signing.partner_fingerprint to this fingerprint.",
+        "the previous one refuses it until they trust this one: their run " +
+        "stops and shows both fingerprints, so check this fingerprint with " +
+        "them.",
     );
   log.info(
     "An invitation you create states this fingerprint, and a partner who " +

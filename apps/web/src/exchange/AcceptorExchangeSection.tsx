@@ -3,6 +3,7 @@ import { useState } from "react";
 import { PasswordInput } from "@mantine/core";
 import { describeResolvedMatching } from "@alcove/core";
 
+import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import styles from "@styles/app.module.css";
 
 import {
@@ -85,6 +86,7 @@ export function AcceptorExchangeSection({
   runPassword,
   onTryAgain,
   onFixColumns,
+  onPartnerCertificateTrusted,
   onAbandon,
 }: {
   invitation: AcceptableInvitation;
@@ -134,6 +136,9 @@ export function AcceptorExchangeSection({
    * connection, since the acceptor sets its own settings and its SFTP
    * connection there. */
   onFixColumns: () => void;
+  /** Record that the console pinned the presented partner certificate of a
+   * refused run, which offers the retry. */
+  onPartnerCertificateTrusted: () => void;
   /** Discard the current server-job exchange (cancel-if-running + DELETE), fired as
    * the operator leaves for a fresh invitation (the start-over link) or a new
    * exchange (the completion workfoot), so the console's single slot frees. A
@@ -237,6 +242,16 @@ export function AcceptorExchangeSection({
       />
       {failure !== undefined && (
         <FailureAlert failure={failure}>
+          {serverJob &&
+            jobId !== undefined &&
+            failure.partnerCertificate !== undefined && (
+              <PartnerCertificateTrust
+                jobId={jobId}
+                refused={failure.partnerCertificate}
+                trusted={failure.partnerCertificateTrusted === true}
+                onTrusted={onPartnerCertificateTrusted}
+              />
+            )}
           {failure.partnerNoShow === true && retryable && (
             <p>
               Ask your partner to open their invitation page again, then choose

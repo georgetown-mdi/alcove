@@ -1,0 +1,106 @@
+/// <reference types="@vitest/browser-playwright/context" />
+
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { page } from "vitest/browser";
+
+import { createElement, useState } from "react";
+
+import "@mantine/core/styles.css";
+
+import {
+  PARTNER_CERTIFICATE_TRUST_FAILURE,
+  TRUSTED_PRESENTED_FINGERPRINT_STEP,
+  TRUST_PRESENTED_FINGERPRINT_LABEL,
+} from "@console/partnerCertificateRefusal";
+import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
+
+import { createAppMount } from "./renderApp";
+
+const JOB_ID = "job-1";
+
+const REFUSED = {
+  pinned: `${"A".repeat(42)}A`,
+  presented: `${"B".repeat(42)}E`,
+};
+
+const app = createAppMount();
+
+afterEach(() => {
+  app.unmount();
+  vi.unstubAllGlobals();
+});
+
+/** The console's trust endpoint answering `status`, recording each request. */
+function stubTrust(status: string): Array<RequestInit | undefined> {
+  const requests: Array<RequestInit | undefined> = [];
+  vi.stubGlobal(
+    "fetch",
+    (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      if (String(input) !== `/api/jobs/${JOB_ID}/trust-partner-certificate`)
+        return Promise.reject(new Error(`unexpected request ${String(input)}`));
+      requests.push(init);
+      return Promise.resolve(
+        new Response(JSON.stringify({ status }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    },
+  );
+  return requests;
+}
+
+/** The control as a seat holds it: trusted once its callback has run. */
+function Seat() {
+  const [trusted, setTrusted] = useState(false);
+  return createElement(PartnerCertificateTrust, {
+    jobId: JOB_ID,
+    refused: REFUSED,
+    trusted,
+    onTrusted: () => setTrusted(true),
+  });
+}
+
+describe("PartnerCertificateTrust", () => {
+  test("shows both fingerprints and one control, then the trusted step", async () => {
+    const requests = stubTrust("trusted");
+    app.render(createElement(Seat));
+
+    await expect.element(page.getByText(REFUSED.pinned)).toBeInTheDocument();
+    await expect.element(page.getByText(REFUSED.presented)).toBeInTheDocument();
+    const control = page.getByRole("button", {
+      name: TRUST_PRESENTED_FINGERPRINT_LABEL,
+    });
+    await control.click();
+
+    await expect
+      .element(page.getByRole("status"))
+      .toHaveTextContent(TRUSTED_PRESENTED_FINGERPRINT_STEP);
+    expect(
+      app.container.querySelector("button"),
+      "the control is gone once trusted",
+    ).toBeNull();
+    // The request names no fingerprint: the console writes the one it
+    // recorded for the run.
+    expect(requests).toEqual([{ method: "POST" }]);
+  });
+
+  test("a pin that moved since the run says so and keeps the control", async () => {
+    stubTrust("pin-changed");
+    app.render(createElement(Seat));
+
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+
+    await expect
+      .element(page.getByRole("status"))
+      .toHaveTextContent(PARTNER_CERTIFICATE_TRUST_FAILURE["pin-changed"]);
+    await expect
+      .element(
+        page.getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL }),
+      )
+      .toBeInTheDocument();
+  });
+});

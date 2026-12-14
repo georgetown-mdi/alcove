@@ -6,6 +6,10 @@ import path from "node:path";
 import { ZodError } from "zod";
 
 import {
+  INTERNAL_FAULT_EXIT_CODE,
+  isErrorEventPartnerCertificate,
+} from "@alcove/cli-contract";
+import {
   MAX_ERROR_CAUSE_DEPTH,
   NestingDepthExceededError,
   NodeCountExceededError,
@@ -21,7 +25,6 @@ import {
   serializeExchangeDocument,
   sftpUrlDirectoryFault,
 } from "@alcove/core";
-import { INTERNAL_FAULT_EXIT_CODE } from "@alcove/cli-contract";
 
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
@@ -1105,7 +1108,30 @@ export interface JobRecord {
    * null before then, or where no readable proposal file was there.
    */
   termsProposalDigest: string | null;
+  /**
+   * The pin and the presented fingerprint the run's terminal `error` event
+   * stated for a refusal of a partner certificate other than the pin, which
+   * {@link JobManager.trustPresentedPartnerCertificate} writes from, with
+   * `trusted` set once it has; null for every other run.
+   */
+  partnerCertificateRefusal: {
+    pinned: string;
+    presented: string;
+    trusted: boolean;
+  } | null;
 }
+
+/**
+ * How trusting the partner certificate a run refused ended
+ * ({@link JobManager.trustPresentedPartnerCertificate}): `trusted` once the
+ * working folder's `alcove.yaml` pins the presented fingerprint; `refused`
+ * where `alcove config set` exited non-zero; `failed` where it could not be
+ * run; or why nothing ran -- `unavailable`, `busy`, or `pin-changed`.
+ */
+export type PartnerCertificateTrustResult = {
+  kind:
+    "trusted" | "refused" | "failed" | "unavailable" | "busy" | "pin-changed";
+};
 
 /**
  * The single-exchange slot. `starting` is claimed synchronously at the top of
@@ -3226,6 +3252,7 @@ export class JobManager {
           : null,
       termsProposal: "none",
       termsProposalDigest: null,
+      partnerCertificateRefusal: null,
     };
     this.slot = {
       phase: "active",
@@ -4020,6 +4047,15 @@ export class JobManager {
         this.termsProposalWorkdir(record),
       );
     }
+    if (
+      event.type === "error" &&
+      isErrorEventPartnerCertificate(event.partnerCertificate)
+    )
+      record.partnerCertificateRefusal = {
+        pinned: event.partnerCertificate.pinned,
+        presented: event.partnerCertificate.presented,
+        trusted: false,
+      };
     if (event.type === "result") {
       const stamp = stampOfResultPath(event.resultPath);
       if (stamp !== null) {
@@ -4092,6 +4128,68 @@ export class JobManager {
       });
       if (result.kind === "applied") record.termsProposal = "applied";
       return result;
+    });
+  }
+
+  /**
+   * Trust the partner certificate a run refused as other than the pin, as an
+   * operator does on the command line: run `alcove config set
+   * --partner-fingerprint=<presented>` on the working folder's `alcove.yaml`
+   * ({@link runConfigSetChild}). The fingerprint is the one the run's
+   * terminal event stated ({@link JobRecord.partnerCertificateRefusal}); a
+   * request carries none.
+   *
+   * `unavailable` where no live job has the id or its run ended on no such
+   * refusal; `busy` while a child holds the working folder's files or the
+   * run's child has not exited; `pin-changed` where that `alcove.yaml` does
+   * not pin the fingerprint the run was refused against, so a pin set since
+   * is never replaced. Once written, the configuration is opened again where
+   * it was the opened one, and a held pair takes the new bytes as its latest,
+   * so the next run of either holds the presented fingerprint.
+   */
+  async trustPresentedPartnerCertificate(
+    id: string,
+  ): Promise<PartnerCertificateTrustResult> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    const record = this.getJob(id);
+    const refusal = record?.partnerCertificateRefusal ?? null;
+    if (record === undefined || refusal === null)
+      return { kind: "unavailable" };
+    if (refusal.trusted) return { kind: "trusted" };
+    if (
+      this.workingFolderFilesHolder() !== undefined ||
+      record.terminal === null
+    )
+      return { kind: "busy" };
+    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
+    if (configPath === null) return { kind: "failed" };
+    if (recordedPartnerFingerprint(configPath) !== refusal.pinned)
+      return { kind: "pin-changed" };
+    const opened = this.openedConfiguration;
+    const openedCurrent =
+      opened !== undefined &&
+      mountedConfigurationUnchanged(this.dataRoot, opened.source);
+    const pair = this.workingFolderPair;
+    const pairCurrent =
+      pair?.latest !== undefined &&
+      workingFolderExchangeFileDigests(this.dataRoot)?.config ===
+        pair.latest.config;
+    return this.runSingleFlight("configSave", async (stop) => {
+      const result = await runConfigSetChild({
+        binaryPath: this.binaryPath,
+        configPath,
+        settings: { partnerFingerprint: refusal.presented },
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      });
+      if (result.kind !== "set") return { kind: result.kind };
+      refusal.trusted = true;
+      const written = workingFolderExchangeFileDigests(this.dataRoot);
+      if (pairCurrent && pair.latest !== undefined && written !== undefined)
+        pair.latest = { ...pair.latest, config: written.config };
+      if (openedCurrent) this.reopenWhereWritten(opened.source);
+      return { kind: "trusted" };
     });
   }
 

@@ -6,8 +6,11 @@ import {
   sanitizeForDisplay,
 } from "@alcove/core";
 
+import {
+  TRUST_PRESENTED_FINGERPRINT_LABEL,
+  consolePartnerCertificateRefusal,
+} from "@console/partnerCertificateRefusal";
 import { RelayedSelfExplainingError } from "@psi/jobClient/serverJobExchangeDriver";
-import { consolePartnerCertificateRefusal } from "@console/partnerCertificateRefusal";
 import { failureFor } from "@exchange/useInviterExchange";
 
 // What the console tells an operator about each of core's five terms-time pin
@@ -19,8 +22,14 @@ import { failureFor } from "@exchange/useInviterExchange";
 
 const REFUSALS = Object.entries(PARTNER_CERTIFICATE_REFUSAL_MESSAGES);
 
+/** The two fingerprints a divergent refusal's terminal event states. */
+const DIVERGENCE = {
+  pinned: `${"A".repeat(42)}A`,
+  presented: `${"B".repeat(42)}E`,
+};
+
 const inviterCopy = (failureText: string) =>
-  consolePartnerCertificateRefusal(failureText, "inviter");
+  consolePartnerCertificateRefusal(failureText, "inviter", DIVERGENCE);
 
 /** The configuration keys core's messages prescribe an edit of, none of which
  * names anything a console operator holds. */
@@ -101,8 +110,9 @@ describe("the console's copy states the cause and a step the operator holds", ()
   });
 
   test("each copy names the control or the request that answers it", () => {
-    // The two remedies a console operator holds: the receipts card's own
-    // controls, and a new invitation, which replaces the partner pin.
+    // The remedies a console operator holds: the receipts card's own
+    // controls, a new invitation, and the control that trusts the presented
+    // fingerprint.
     const byKind = Object.fromEntries(
       REFUSALS.map(([kind, message]) => [kind, inviterCopy(message)!]),
     );
@@ -118,15 +128,16 @@ describe("the console's copy states the cause and a step the operator holds", ()
     expect(byKind.unverified).toContain(newInvitation);
     expect(byKind.unauthorizedIdentity).toMatch(/agree on terms under/);
     expect(byKind.divergent).toBe(
-      "Your partner signs with a different identity from the one pinned for " +
-        "this exchange, so the exchange stopped and sent none of your data. " +
-        "If they changed signing identity, start over, create a new " +
-        "invitation, and send it to your partner. The new invitation " +
-        "replaces the pin.",
+      "Your partner presented a signing certificate other than the one " +
+        "pinned for this exchange, so the exchange stopped and sent none of " +
+        "your data. The pin on file is unchanged. If your partner changed " +
+        "signing identity, check with them that the presented fingerprint is " +
+        `theirs, then choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' and run ` +
+        "the exchange again. If they did not, keep the pin on file.",
     );
   });
 
-  test.each(REFUSALS)(
+  test.each(REFUSALS.filter(([kind]) => kind !== "divergent"))(
     "the %s copy asks no one for a fingerprint and names no field to type one in",
     (_kind, message) => {
       for (const seat of ["inviter", "acceptor"] as const) {
@@ -140,19 +151,28 @@ describe("the console's copy states the cause and a step the operator holds", ()
     },
   );
 
-  test("the acceptor's divergent copy asks the partner for a new invitation", () => {
-    expect(
-      consolePartnerCertificateRefusal(
-        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
-        "acceptor",
-      ),
-    ).toBe(
-      "Your partner signs with a different identity from the one pinned for " +
-        "this exchange, so the exchange stopped and sent none of your data. " +
-        "If they changed signing identity, ask your partner for a new " +
-        "invitation and choose Start over with a fresh invitation. The new " +
-        "invitation replaces the pin.",
+  test("the divergent copy names the trust control on both seats, and no new invitation", () => {
+    const divergent = PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent;
+    const acceptor = consolePartnerCertificateRefusal(
+      divergent,
+      "acceptor",
+      DIVERGENCE,
     );
+    expect(acceptor).toBe(inviterCopy(divergent));
+    expect(acceptor).toContain(TRUST_PRESENTED_FINGERPRINT_LABEL);
+    expect(acceptor).not.toMatch(/invitation|re-invite/i);
+  });
+
+  test("a divergent refusal stating no fingerprints takes no console copy", () => {
+    // The seat then shows the CLI's own message, which states both
+    // fingerprints and its own trust step.
+    for (const seat of ["inviter", "acceptor"] as const)
+      expect(
+        consolePartnerCertificateRefusal(
+          PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+          seat,
+        ),
+      ).toBeUndefined();
   });
 
   test("the unreadable copy asks for a version check before a new identity", () => {
@@ -169,36 +189,40 @@ describe("the console's copy states the cause and a step the operator holds", ()
 
 describe("each seat's copy names that seat's way back", () => {
   // A refusal offers no retry: the inviter starts over, with a new invitation
-  // where the partner's identity is what changed, and the acceptor's failure
-  // drops the invitation, so it needs a new one from its partner.
-  test.each(REFUSALS)("the %s copy", (kind, message) => {
-    const inviter = consolePartnerCertificateRefusal(message, "inviter")!;
-    const acceptor = consolePartnerCertificateRefusal(message, "acceptor")!;
-    expect(inviter).toMatch(/start over\b/);
-    if (kind === "absent" || kind === "unauthorizedIdentity") {
-      expect(inviter).toMatch(/run the exchange again\.$/);
-      expect(inviter).not.toContain("new invitation");
-    } else
-      expect(inviter).toContain(
-        "start over, create a new invitation, and send it to your partner",
+  // where the partner's certificate cannot be checked, and the acceptor's
+  // failure drops the invitation, so it needs a new one from its partner. A
+  // certificate other than the pin is trusted and run again instead.
+  test.each(REFUSALS.filter(([kind]) => kind !== "divergent"))(
+    "the %s copy",
+    (kind, message) => {
+      const inviter = consolePartnerCertificateRefusal(message, "inviter")!;
+      const acceptor = consolePartnerCertificateRefusal(message, "acceptor")!;
+      expect(inviter).toMatch(/start over\b/);
+      if (kind === "absent" || kind === "unauthorizedIdentity") {
+        expect(inviter).toMatch(/run the exchange again\.$/);
+        expect(inviter).not.toContain("new invitation");
+      } else
+        expect(inviter).toContain(
+          "start over, create a new invitation, and send it to your partner",
+        );
+      expect(acceptor).toMatch(
+        /ask your partner for a new invitation(,| and) choose Start over with a fresh invitation/,
       );
-    expect(acceptor).toMatch(
-      /ask your partner for a new invitation(,| and) choose Start over with a fresh invitation/,
-    );
-    expect(acceptor).not.toContain("run the exchange again");
-  });
+      expect(acceptor).not.toContain("run the exchange again");
+    },
+  );
 
   test("the acceptor seat shows its own copy for a relayed refusal", () => {
     const failure = failureFor(
       "security",
       new RelayedSelfExplainingError(
-        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.unverified,
       ),
       { seat: "acceptor" },
     );
     expect(failure.message).toBe(
       consolePartnerCertificateRefusal(
-        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.unverified,
         "acceptor",
       ),
     );
@@ -211,12 +235,12 @@ describe("the seat shows the console's copy", () => {
     const failure = failureFor(
       "security",
       new RelayedSelfExplainingError(
-        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.unverified,
       ),
     );
     expect(failure.title).toBe("The exchange stopped on a trust check");
     expect(failure.message).toBe(
-      inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent),
+      inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.unverified),
     );
     expect(failure.message).not.toContain("signing.partner_fingerprint");
   });

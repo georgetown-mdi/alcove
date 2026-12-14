@@ -596,7 +596,7 @@ describe("partner certificate pinning", () => {
     );
   });
 
-  test("the divergent refusal names the hand edit for a command-line inviter only", async () => {
+  test("the divergent refusal names the pin's edit, and no new invitation", async () => {
     const a = await freshIdentity();
     const b = await freshIdentity();
     const pinnedB = await computeCertificateFingerprint(b.certificate);
@@ -605,9 +605,8 @@ describe("partner certificate pinning", () => {
     ).rejects.toThrow(
       "partner certificate fingerprint does not match the pinned value; the " +
         "certificate is not the partner's pinned identity; if the partner " +
-        "made a new identity, a new invitation replaces the pin, or, if " +
-        "you invited them from the command line, set " +
-        "signing.partner_fingerprint to their new fingerprint",
+        "made a new identity, check its fingerprint with them and trust " +
+        "it: on the command line, set signing.partner_fingerprint to it",
     );
   });
 
