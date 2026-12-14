@@ -10,6 +10,7 @@ import { JobApiConfigError } from "@jobs/gate";
 import { jobApiRequestTimeoutMs } from "@jobs/routeSupport";
 import { loadServerConfig } from "@utils/serverConfig";
 import { warnConsoleImage } from "@jobs/consoleImage";
+import { warnConsoleMounts } from "@jobs/consoleMounts";
 
 import {
   DEFAULT_BIND_HOST,
@@ -91,6 +92,7 @@ export async function startConsoleServer(options: {
   warnJobApiProfileMismatch();
   warnJobRendezvousProvisioning();
   warnConsoleImage();
+  warnConsoleMounts();
   logUncaughtErrors();
 
   const server = createConsoleServer(createConsoleHandler(options), {

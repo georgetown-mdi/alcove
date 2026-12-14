@@ -16,7 +16,6 @@ import {
   dockerRunCommand,
   dockerTaskSchedulerLine,
   dockerWindowsRunCommand,
-  handoffInputName,
   podmanCronLine,
   podmanRunCommand,
   runLines,
@@ -24,13 +23,19 @@ import {
 } from "@recurring/scheduledRunCommand";
 import {
   dockerRunArgv,
+  handoffInputName,
   unmountableBindPaths,
   workingFolderCommand,
 } from "@psi/dockerRunCommand";
+import {
+  sameMachineRunLines,
+  sameMachineWindowsArgv,
+} from "@jobs/sameMachineCommand";
 import { HANDOFF_PATH_PLACEHOLDERS } from "@jobContract/handoffBindPaths";
 import { parseHandoff } from "@psi/managed/recurringHandoff";
-import { runScheduleFor } from "@recurring/scheduleTemplates";
+import { runScheduleFor } from "@psi/scheduleTemplates";
 
+import type { ConsoleMount } from "@jobs/consoleMounts";
 import type { ScheduledRunSource } from "@psi/dockerRunCommand";
 
 // The lines the console's hand-off shows, as the operator pastes them. The
@@ -785,6 +790,18 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
   });
 });
 
+/** The console's mounts for a same-machine command whose host paths hold
+ * `$`, a backtick, `'`, `&` and spaces. */
+const SAME_MACHINE_MOUNTS: ReadonlyArray<ConsoleMount> = [
+  {
+    folder: "working",
+    path: "/data",
+    hostPath: "C:\\Users\\O'Brien & Co\\$work `x",
+  },
+  { folder: "input", path: "/input", hostPath: "C:\\in put\\$(dir)" },
+  { folder: "secrets", path: "/run/secrets" },
+];
+
 describe("the Windows run commands the Windows CI suite runs", () => {
   // support/maintainer-notes/DockerLines.Tests.ps1 runs each line under
   // Windows PowerShell 5.1 against a docker stand-in and compares the
@@ -831,8 +848,25 @@ describe("the Windows run commands the Windows CI suite runs", () => {
     ].join("\n");
   }
 
+  /** The console's same-machine command over {@link SAME_MACHINE_MOUNTS}. */
+  function sameMachineEntry(args: ReadonlyArray<string>): string {
+    const argv = ["alcove", "exchange", ...args, "input.csv", "./"];
+    const command = sameMachineRunLines(argv, SAME_MACHINE_MOUNTS, IMAGE)
+      .windows?.runCommand;
+    return [
+      command ?? "",
+      ...sameMachineWindowsArgv(argv, SAME_MACHINE_MOUNTS, IMAGE)
+        .slice(1)
+        .map((token) => `  [${token}]`),
+    ].join("\n");
+  }
+
   test("match the file the suite reads", async () => {
-    const entries = FIXTURES.map(entry);
+    const entries = [
+      ...FIXTURES.map(entry),
+      sameMachineEntry(["--log-file=exchange.log"]),
+      sameMachineEntry(["--identity=O'Brien & Co", "--log-file=exchange.log"]),
+    ];
     await expect(`${entries.join("\n\n")}\n`).toMatchFileSnapshot(LINES_FILE);
   });
 });

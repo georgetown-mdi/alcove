@@ -12,8 +12,8 @@ import { DisclosureSection } from "@components/DisclosureSection";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import styles from "@styles/app.module.css";
 
+import { buildImageReference, handoffInputName } from "@psi/dockerRunCommand";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@jobContract/handoffBindPaths";
-import { buildImageReference } from "@psi/dockerRunCommand";
 import { useConsoleImage } from "@utils/useConsoleImage";
 
 import {
@@ -23,11 +23,12 @@ import {
   FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE,
   PASTED_TEXT_ESCAPING_NOTE,
   bindPathsCaveat,
-  handoffInputName,
   runLines,
 } from "@recurring/scheduledRunCommand";
 import { PodmanLines } from "@recurring/PodmanLines";
 import { RunCommandLines } from "@recurring/RunCommandLines";
+
+import { SameMachineLines } from "./SameMachineLines";
 
 import type { ImageRegistry } from "@utils/alcoveImage";
 import type { JobHandoff } from "@jobContract/jobHandoff";
@@ -174,6 +175,10 @@ function HandoffBody({
 
       {shown !== undefined && <ScheduleLines lines={shown} />}
       {shown !== undefined && <PodmanLines lines={shown} />}
+
+      {handoff.sameMachine !== undefined && (
+        <SameMachineLines lines={handoff.sameMachine} inputName={inputName} />
+      )}
 
       <Caveats
         handoff={handoff}

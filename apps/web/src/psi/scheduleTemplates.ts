@@ -121,6 +121,17 @@ export function cronIntervalGuard(schedule: RunSchedule | undefined): string {
   );
 }
 
+/** A crontab line running `command` on `schedule` (daily at 2am without
+ * one). cron ends a command at an unescaped `%` and passes the rest as its
+ * input, so each one the command holds is escaped. */
+export function cronLine(
+  command: string,
+  schedule: RunSchedule | undefined,
+): string {
+  const guarded = cronIntervalGuard(schedule) + command;
+  return `${cronScheduleFields(schedule)} ${guarded.replaceAll("%", "\\%")}`;
+}
+
 /** Today at `hour`:`minute`, as a PowerShell expression. A daily or weekly
  * trigger fires on the same days whatever its start date. */
 function powerShellToday(hour: number, minute: number): string {
@@ -150,16 +161,17 @@ function powerShellTrigger(schedule: RunSchedule | undefined): string {
 
 /**
  * The PowerShell command that registers a Windows Task Scheduler task running
- * `command` under cmd on `schedule` (daily at 2am without one), from the
- * folder holding the exchange's files. `command` is already quoted for cmd.
- * Not a schtasks line, for the reasons docs/spec/MANAGED_EXCHANGE_SCHEDULE.md
- * gives under "The Task Scheduler line".
+ * `command` under cmd on `schedule` (daily at 2am without one), from
+ * `folder`, the folder holding the exchange's files unless given. `command` is
+ * already quoted for cmd. Not a schtasks line, for the reasons
+ * docs/spec/MANAGED_EXCHANGE_SCHEDULE.md gives under "The Task Scheduler line".
  */
 export function taskSchedulerLine(
   command: string,
   schedule?: RunSchedule,
+  folder: string = WINDOWS_FOLDER_PLACEHOLDER,
 ): string {
-  const action = `/c cd /d "${WINDOWS_FOLDER_PLACEHOLDER}" && ${command}`;
+  const action = `/c cd /d "${folder}" && ${command}`;
   return (
     "Register-ScheduledTask -TaskName 'alcove exchange' -Trigger " +
     `(New-ScheduledTaskTrigger ${powerShellTrigger(schedule)}) ` +

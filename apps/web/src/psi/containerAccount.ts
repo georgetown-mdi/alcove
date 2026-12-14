@@ -9,6 +9,12 @@
 /** The container engines the commands name. */
 export type ContainerEngine = "docker" | "podman";
 
+/** Where each engine's client is installed on Linux. */
+export const POSIX_ENGINE_PROGRAMS: Record<ContainerEngine, string> = {
+  docker: "/usr/bin/docker",
+  podman: "/usr/bin/podman",
+};
+
 /** The account the published image runs as unless told otherwise. */
 export const IMAGE_ACCOUNT_ID = 1000;
 

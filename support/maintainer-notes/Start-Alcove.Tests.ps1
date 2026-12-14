@@ -642,6 +642,33 @@ Describe 'The console argument vector' {
         ($engineArgs -join ' ') | Should -Not -Match 'JOB_RENDEZVOUS_OUTBOUND_NAME'
     }
 
+    It 'passes the drive path of each folder it mounts from one' {
+        $engineArgs = Get-ConsoleEngineArgs -ContainerName 'alcove-console-1' -ConsolePort 3000 `
+            -DataMount 'C:\Users\dana\County Exchange' -InputMount 'C:\input' `
+            -RendezvousMount 'D:\drops\from-clinic' -RendezvousName 'from-clinic' `
+            -OutboundMount 'D:\drops\to-clinic' -OutboundName 'to-clinic'
+
+        $engineArgs | Should -Contain 'JOB_DATA_ROOT_HOST_PATH=C:\Users\dana\County Exchange'
+        $engineArgs | Should -Contain 'JOB_INPUT_DIR_HOST_PATH=C:\input'
+        $engineArgs | Should -Contain 'JOB_RENDEZVOUS_DIR_HOST_PATH=D:\drops\from-clinic'
+        $engineArgs | Should -Contain 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH=D:\drops\to-clinic'
+    }
+
+    It 'passes no host path for a named volume or a pair reached through one mount' {
+        $volume = Get-ConsoleEngineArgs -ContainerName 'alcove-console-1' -ConsolePort 3000 `
+            -DataMount 'C:\work' -RendezvousMount 'alcove-sync' -RendezvousName 'from-clinic'
+        $pair = Get-ConsoleEngineArgs -ContainerName 'alcove-console-1' -ConsolePort 3000 `
+            -DataMount 'C:\work' -RendezvousMount 'D:\drops' `
+            -RendezvousName 'from-clinic' -InboundLeg 'from-clinic' `
+            -OutboundLeg 'to-clinic' -OutboundName 'to-clinic'
+
+        foreach ($engineArgs in @(, $volume) + @(, $pair)) {
+            $engineArgs | Should -Contain 'JOB_DATA_ROOT_HOST_PATH=C:\work'
+            ($engineArgs -join ' ') | Should -Not -Match 'JOB_RENDEZVOUS_DIR_HOST_PATH'
+            ($engineArgs -join ' ') | Should -Not -Match 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH'
+        }
+    }
+
     It 'passes an empty name for a drive root, through the name it derives' {
         # The whole path the launcher takes for a folder it cannot name, driven
         # end to end: the drive root reduces to no name, and that is what reaches

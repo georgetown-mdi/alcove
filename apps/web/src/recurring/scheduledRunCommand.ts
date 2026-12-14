@@ -13,15 +13,14 @@ import {
   shellJoinRunArgv,
   unmountableBindPaths,
 } from "@psi/dockerRunCommand";
-
-import { IMAGE_ACCOUNT_ID, OPERATOR_USER_FLAG } from "@psi/containerAccount";
-import { HANDOFF_PATH_PLACEHOLDERS } from "@jobContract/handoffBindPaths";
-
 import {
-  cronIntervalGuard,
-  cronScheduleFields,
-  taskSchedulerLine,
-} from "./scheduleTemplates";
+  IMAGE_ACCOUNT_ID,
+  OPERATOR_USER_FLAG,
+  POSIX_ENGINE_PROGRAMS,
+} from "@psi/containerAccount";
+import { cronLine, taskSchedulerLine } from "@psi/scheduleTemplates";
+
+import { HANDOFF_PATH_PLACEHOLDERS } from "@jobContract/handoffBindPaths";
 
 import type {
   ScheduledRunSource,
@@ -30,7 +29,7 @@ import type {
 } from "@psi/dockerRunCommand";
 import type { ContainerEngine } from "@psi/containerAccount";
 import type { HandoffBindPath } from "@jobContract/handoffBindPaths";
-import type { RunSchedule } from "./scheduleTemplates";
+import type { RunSchedule } from "@psi/scheduleTemplates";
 
 /**
  * The command lines the recurring-run hand-offs show -- the console's and the
@@ -85,12 +84,6 @@ export const FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE =
   `${IMAGE_ACCOUNT_ID}:${IMAGE_ACCOUNT_ID} on it), leave out ` +
   `${OPERATOR_USER_FLAG} from the Docker command and cron line.`;
 
-/** Where each engine's client is installed on Linux. */
-const POSIX_ENGINE_PROGRAMS: Record<ContainerEngine, string> = {
-  docker: "/usr/bin/docker",
-  podman: "/usr/bin/podman",
-};
-
 /** The installed program's placeholder, for the line that runs it directly. */
 export const INSTALLED_ALCOVE_PLACEHOLDER = "/path/to/alcove";
 
@@ -108,14 +101,6 @@ function holdsPathPlaceholder(token: string): boolean {
   return POSIX_PATH_PLACEHOLDERS.some((placeholder) =>
     token.includes(placeholder),
   );
-}
-
-/** A crontab line running `command` on `schedule` (daily at 2am without
- * one). cron ends a command at an unescaped `%` and passes the rest as its
- * input, so each one the command holds is escaped. */
-function cronLine(command: string, schedule: RunSchedule | undefined): string {
-  const guarded = cronIntervalGuard(schedule) + command;
-  return `${cronScheduleFields(schedule)} ${guarded.replaceAll("%", "\\%")}`;
 }
 
 /** The command a person runs once by hand under `engine`: the image over the
@@ -324,14 +309,6 @@ export function runLines(
         ? unmountableBindPathsNotice(unmountable)
         : undefined,
   };
-}
-
-/** The input file the hand-off's command reads, which the panel asks the
- * operator to put in the exchange folder: the positional before the output,
- * less the `./` a name starting with `-` is given. */
-export function handoffInputName(argv: ReadonlyArray<string>): string {
-  const positional = argv.at(-2) ?? "";
-  return positional.startsWith("./-") ? positional.slice(2) : positional;
 }
 
 /** What stops the Docker lines mounting a path, as the panel words it. */

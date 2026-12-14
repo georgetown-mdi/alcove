@@ -392,6 +392,46 @@ describe("the shared folder's name passed to the console", () => {
   });
 });
 
+describe("the folders' host paths passed to the console", () => {
+  it("passes the host path of each folder it mounts, a space kept in one argument", () => {
+    const args = consoleArguments(makeWorkspace(), {
+      ALCOVE_DATA_ROOT: "/home/dana/Shared Drive/work",
+      ALCOVE_INPUT_DIR: "/home/dana/input",
+      ALCOVE_RENDEZVOUS_DIR: "/home/dana/Egnyte/agency-a-agency-b",
+    });
+
+    expect(args).toContain(
+      "JOB_DATA_ROOT_HOST_PATH=/home/dana/Shared Drive/work",
+    );
+    expect(args).toContain("JOB_INPUT_DIR_HOST_PATH=/home/dana/input");
+    expect(args).toContain(
+      "JOB_RENDEZVOUS_DIR_HOST_PATH=/home/dana/Egnyte/agency-a-agency-b",
+    );
+  });
+
+  it("passes none for a folder it does not mount", () => {
+    const args = consoleArguments(makeWorkspace(), {
+      ALCOVE_DATA_ROOT: "/home/dana/county-exchange",
+    });
+
+    expect(args).toContain(
+      "JOB_DATA_ROOT_HOST_PATH=/home/dana/county-exchange",
+    );
+    expect(args.join(" ")).not.toContain("JOB_INPUT_DIR_HOST_PATH");
+    expect(args.join(" ")).not.toContain("JOB_RENDEZVOUS_DIR_HOST_PATH");
+  });
+
+  it("makes a relative folder absolute", () => {
+    const args = consoleArguments(makeWorkspace(), {
+      ALCOVE_DATA_ROOT: "county-exchange",
+    });
+
+    expect(
+      args.find((value) => value.startsWith("JOB_DATA_ROOT_HOST_PATH=")),
+    ).toMatch(/^JOB_DATA_ROOT_HOST_PATH=\/.*\/county-exchange$/);
+  });
+});
+
 describe("where the image is downloaded from", () => {
   const DOCKERHUB = `docker.io/gumdi/alcove@${TEST_DIGEST}`;
   const GHCR = `ghcr.io/georgetown-mdi/alcove@${TEST_DIGEST}`;

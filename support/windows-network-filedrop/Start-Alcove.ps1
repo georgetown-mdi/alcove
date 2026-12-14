@@ -1119,7 +1119,12 @@ function Get-ConsoleEngineArgs {
         that cannot share a mount arrive as two mounts, -RendezvousMount and
         -OutboundMount, with neither leg set. The outbound directory variable is
         set only for a pair: it is the console's only signal that one is
-        provisioned, so it never travels empty the way the name does. #>
+        provisioned, so it never travels empty the way the name does.
+
+        Each folder mounted from a drive path has that path passed beside it,
+        which the console names in the commands that run the exchange on this
+        PC on a schedule. A named volume, or a pair reached through one mount,
+        has none, and the console names a placeholder for it. #>
     param(
         [Parameter(Mandatory = $true)][string] $ContainerName,
         [Parameter(Mandatory = $true)][int] $ConsolePort,
@@ -1133,22 +1138,34 @@ function Get-ConsoleEngineArgs {
         [string] $OutboundName = ''
     )
 
+    $hostPathArgs = {
+        param([string] $Variable, [string] $Mount)
+        if ($Mount -match '^[A-Za-z]:[\\/]') { return @('--env', "${Variable}=$Mount") }
+        return @()
+    }
+
     $engineArgs = @(
         'run', '--rm', '--detach', '--name', $ContainerName,
         '--publish', "127.0.0.1:${ConsolePort}:3000",
         '--env', 'JOB_DATA_ROOT=/data', '--volume', "${DataMount}:/data")
+    $engineArgs += & $hostPathArgs 'JOB_DATA_ROOT_HOST_PATH' $DataMount
     if ($InputMount) {
         $engineArgs += @('--env', 'JOB_INPUT_DIR=/input', '--volume', "${InputMount}:/input")
+        $engineArgs += & $hostPathArgs 'JOB_INPUT_DIR_HOST_PATH' $InputMount
     }
     if ($RendezvousMount) {
         $inboundDirectory = '/rendezvous'
         if ($InboundLeg) { $inboundDirectory = "/rendezvous/$InboundLeg" }
         $engineArgs += @('--env', "JOB_RENDEZVOUS_DIR=$inboundDirectory",
             '--volume', "${RendezvousMount}:/rendezvous")
+        if (-not $InboundLeg) {
+            $engineArgs += & $hostPathArgs 'JOB_RENDEZVOUS_DIR_HOST_PATH' $RendezvousMount
+        }
     }
     if ($OutboundMount) {
         $engineArgs += @('--env', 'JOB_RENDEZVOUS_OUTBOUND_DIR=/rendezvous-out',
             '--volume', "${OutboundMount}:/rendezvous-out")
+        $engineArgs += & $hostPathArgs 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH' $OutboundMount
     } elseif ($OutboundLeg) {
         $engineArgs += @('--env', "JOB_RENDEZVOUS_OUTBOUND_DIR=/rendezvous/$OutboundLeg")
     }

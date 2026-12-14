@@ -9,7 +9,7 @@ import {
   scheduleDescription,
   scheduleNote,
   taskSchedulerLine,
-} from "@recurring/scheduleTemplates";
+} from "@psi/scheduleTemplates";
 
 // The schedule half of the lines both hand-off surfaces show. An operator copies
 // these verbatim into cron or PowerShell, so what is checked here is the text they

@@ -34,14 +34,14 @@ import {
   managedSftpRunTarget,
   sftpDocumentNamesCredential,
 } from "@psi/managed/managedExchangeRecord";
-import { buildImageReference } from "@psi/dockerRunCommand";
-
-import { bindPathsCaveat, runLines } from "./scheduledRunCommand";
 import {
   runScheduleFor,
   scheduleDescription,
   scheduleNote,
-} from "./scheduleTemplates";
+} from "@psi/scheduleTemplates";
+import { buildImageReference } from "@psi/dockerRunCommand";
+
+import { bindPathsCaveat, runLines } from "./scheduledRunCommand";
 
 import type {
   ManagedCommandLineConfig,
@@ -58,7 +58,7 @@ import type {
   WithheldRunLines,
 } from "./scheduledRunCommand";
 import type { ConnectionConfig } from "@alcove/core";
-import type { RunSchedule } from "./scheduleTemplates";
+import type { RunSchedule } from "@psi/scheduleTemplates";
 
 /**
  * The STUN server the exported invocation falls back to, disclosed on the panel

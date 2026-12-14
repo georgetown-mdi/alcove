@@ -60,6 +60,14 @@ export function alcoveArgs(argv: ReadonlyArray<string>): Array<string> {
   return argv.slice(1);
 }
 
+/** The input file the hand-off's command reads, which the panel asks the
+ * operator to put in the exchange folder: the positional before the output,
+ * less the `./` a name starting with `-` is given. */
+export function handoffInputName(argv: ReadonlyArray<string>): string {
+  const positional = argv.at(-2) ?? "";
+  return positional.startsWith("./-") ? positional.slice(2) : positional;
+}
+
 /** Whether a bind path is written plainly: no `.` or `..` segment, no
  * repeated slash, and no trailing slash other than the root itself. */
 function isPlainBindPath(bindPath: string): boolean {
@@ -117,7 +125,7 @@ export function unmountableBindPaths(
 }
 
 /** The `--mount` option binding `source` on the host at `target`. */
-function mountOption(
+export function mountOption(
   source: string,
   target: string,
   readOnly: boolean,
@@ -199,7 +207,8 @@ interface WorkingFolderBindPath extends HandoffBindPath {
 }
 
 /** The console's working folder placeholder on Windows. */
-const WINDOWS_WORKING_FOLDER_PLACEHOLDER = "C:\\path\\to\\your\\working-folder";
+export const WINDOWS_WORKING_FOLDER_PLACEHOLDER =
+  "C:\\path\\to\\your\\working-folder";
 
 /** The console's secrets folder placeholder on Windows. */
 export const WINDOWS_SECRETS_FOLDER_PLACEHOLDER =

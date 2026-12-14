@@ -18,14 +18,13 @@ import {
   EXCHANGE_FOLDER_PLACEHOLDER,
   INSTALLED_ALCOVE_PLACEHOLDER,
   dockerCronLine,
-  handoffInputName,
   runLines,
 } from "@recurring/scheduledRunCommand";
+import { dockerRunArgv, handoffInputName } from "@psi/dockerRunCommand";
 import { HANDOFF_SHARED_DIRECTORY_PLACEHOLDER } from "@jobs/handoff";
 import { JobManager } from "@jobs/jobManager";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { connectionTuningOptions } from "@console/connectionTuningModel";
-import { dockerRunArgv } from "@psi/dockerRunCommand";
 
 import { awaitJobSucceeded } from "../utils/jobFixtures";
 

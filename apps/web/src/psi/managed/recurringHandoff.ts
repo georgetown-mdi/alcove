@@ -5,6 +5,7 @@ import {
 
 import type {
   HandoffPathsAsRead,
+  HandoffSameMachineLines,
   HandoffSigningSetting,
   JobHandoff,
   JobHandoffTemplate,
@@ -61,6 +62,7 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     pathsAsRead,
     bindPaths,
     template,
+    sameMachine,
   } = body as Record<string, unknown>;
   if (mode !== "exchange" && mode !== "zeroSetup") return null;
   if (channel !== "sftp" && channel !== "filedrop" && channel !== "webrtc")
@@ -77,6 +79,9 @@ export function parseHandoff(body: unknown): JobHandoff | null {
   if (parsedBindPaths === null) return null;
   const parsedTemplate = parseTemplate(template);
   if (parsedTemplate === null) return null;
+  const parsedSameMachine =
+    sameMachine === undefined ? undefined : parseSameMachineLines(sameMachine);
+  if (parsedSameMachine === null) return null;
   return {
     mode,
     channel,
@@ -90,6 +95,66 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     pathsAsRead: parsedPathsAsRead,
     bindPaths: parsedBindPaths,
     template: parsedTemplate,
+    ...(parsedSameMachine !== undefined
+      ? { sameMachine: parsedSameMachine }
+      : {}),
+  };
+}
+
+/** `value`'s string fields named in `keys`, or null unless it is an object
+ * holding a string at each. */
+function stringFields<TKey extends string>(
+  value: unknown,
+  keys: ReadonlyArray<TKey>,
+): Record<TKey, string> | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return null;
+  const record = value as Record<string, unknown>;
+  const fields: Partial<Record<TKey, string>> = {};
+  for (const key of keys) {
+    const field = record[key];
+    if (typeof field !== "string") return null;
+    fields[key] = field;
+  }
+  return fields as Record<TKey, string>;
+}
+
+/** The same-machine lines, or null unless each platform's lines present are
+ * strings, at least one platform is present, and the placeholders are
+ * strings. */
+function parseSameMachineLines(value: unknown): HandoffSameMachineLines | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return null;
+  const { posix, windows, placeholders, inputFolder } = value as Record<
+    string,
+    unknown
+  >;
+  const parsedPosix =
+    posix === undefined
+      ? undefined
+      : stringFields(posix, [
+          "runCommand",
+          "cronLine",
+          "podmanRunCommand",
+          "podmanCronLine",
+        ]);
+  const parsedWindows =
+    windows === undefined
+      ? undefined
+      : stringFields(windows, ["runCommand", "taskSchedulerLine"]);
+  if (parsedPosix === null || parsedWindows === null) return null;
+  if (parsedPosix === undefined && parsedWindows === undefined) return null;
+  if (
+    !Array.isArray(placeholders) ||
+    !placeholders.every((entry) => typeof entry === "string")
+  )
+    return null;
+  if (typeof inputFolder !== "boolean") return null;
+  return {
+    ...(parsedPosix !== undefined ? { posix: parsedPosix } : {}),
+    ...(parsedWindows !== undefined ? { windows: parsedWindows } : {}),
+    placeholders: placeholders,
+    inputFolder,
   };
 }
 

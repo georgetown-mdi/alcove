@@ -43,6 +43,43 @@ export interface JobHandoff {
   bindPaths: Array<HandoffBindPath>;
   /** The template itself. */
   template: JobHandoffTemplate;
+  /**
+   * The commands running a `workingFolder` template on the console's own
+   * machine over the folders the console mounts. Absent on any other
+   * template.
+   */
+  sameMachine?: HandoffSameMachineLines;
+}
+
+/**
+ * The commands that run the working folder's files on the console's own
+ * machine: the published image with each folder the console mounts mounted at
+ * the same path inside the container, each named on the host by the path its
+ * launcher passed or by a placeholder. Composed by the server, which alone
+ * holds those paths. Contract: docs/spec/SERVER_JOB_API.md, "Running it on
+ * the console's machine".
+ */
+export interface HandoffSameMachineLines {
+  /** The lines for Linux and macOS; absent where the launcher's host paths
+   * are Windows paths. */
+  posix?: {
+    runCommand: string;
+    cronLine: string;
+    podmanRunCommand: string;
+    podmanCronLine: string;
+  };
+  /** The lines for Windows, in PowerShell; absent where the launcher's host
+   * paths are POSIX paths. */
+  windows?: {
+    runCommand: string;
+    taskSchedulerLine: string;
+  };
+  /** Each placeholder the lines name for a folder the launcher passed no
+   * host path for. */
+  placeholders: Array<string>;
+  /** Whether the run reads its input from a mounted input folder rather than
+   * from the working folder. */
+  inputFolder: boolean;
 }
 
 /**
