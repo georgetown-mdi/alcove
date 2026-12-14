@@ -27,10 +27,10 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
-    "@rollup/plugin-commonjs": "^29.0.3",
+    "@rollup/plugin-commonjs": "^29.1.0",
     "@rollup/plugin-node-resolve": "^16.0.1",
     "@types/ws": "^8.18.2",
-    "rollup": "^4.69.1",
+    "rollup": "^4.70.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   }
