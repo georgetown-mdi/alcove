@@ -398,7 +398,7 @@ Nothing here was measured, and Alcove claims no constant-time property beyond th
 - **The public header states nothing.**
   `include/openssl/ec.h` documents `EC_POINT_mul` and `EC_hash_to_curve_p384_xmd_sha384_sswu` with no statement about timing.
 - **The multiply, `EC_POINT_mul`.**
-  - `crypto/fipsmodule/ec/ec.cc.inc:692`: the function "conservatively assume[s] the caller needs a constant-time operation".
+  - `crypto/fipsmodule/ec/ec.cc.inc:693`: the function "conservatively assume[s] the caller needs a constant-time operation".
   - `crypto/fipsmodule/ec/internal.h:264`: `ec_point_mul_scalar`, which it calls, treats both the point and the scalar as secret.
   - P-384 runs on the generic Montgomery method (`ec.cc.inc:137`).
     Its multiply, `ec_GFp_mont_mul`, uses unsigned windows so that the doubling case of point addition is unreachable (`crypto/fipsmodule/ec/simple_mul.cc.inc:26`), and selects each table entry "in constant-time" (`simple_mul.cc.inc:58`).
@@ -424,6 +424,7 @@ Nothing here was measured, and Alcove claims no constant-time property beyond th
   Its own entry (`include/openssl/bn.h:162`) states nothing about timing.
   The entry for `BN_bn2bin` notes that function "leaks the magnitude of |in|. If |in| is secret, use |BN_bn2bin_padded| instead" (`include/openssl/bn.h:146-147`).
 - **The key checks**, `BN_is_zero` and `BN_ucmp` on a loaded key, have no statement about timing in `include/openssl/bn.h`.
+- **The key free, `BN_clear_free`**, which releases the key's scalar, has no statement about timing in its entry (`include/openssl/bn.h:81-83`).
 
 ## Decisions
 
