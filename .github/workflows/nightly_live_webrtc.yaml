@@ -61,6 +61,9 @@ jobs:
           # A manual dispatch instead takes the ref it was dispatched on, so a
           # fix can be confirmed on its own branch before it lands.
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
+      - uses: ./.github/actions/tested-sha
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
       # Pins Node, installs from the lockfile, and builds @alcove/core.
       - uses: ./.github/actions/setup
       # The party on the CLI side of this leg is the real command-line program,

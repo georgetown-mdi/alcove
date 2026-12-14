@@ -73,6 +73,9 @@ jobs:
           # last fifty landed commit messages. static_checks.yaml, which runs
           # the same suites through check:all, also takes the full history.
           fetch-depth: 0
+      - uses: ./.github/actions/tested-sha
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
       # Pins Node, installs from the lockfile, and builds @alcove/core so the
       # unit tests run against the compiled fork in dist/.
       - uses: ./.github/actions/setup
@@ -94,6 +97,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # See the macOS job's identical step above.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
+      - uses: ./.github/actions/tested-sha
+        with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
       # Pins Node, installs from the lockfile, and builds @alcove/core so the
       # unit tests run against the compiled fork in dist/.

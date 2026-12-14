@@ -72,6 +72,9 @@ jobs:
           # regression late. staging is the branch this nightly exists to watch.
           # A manual dispatch runs the branch it is dispatched on.
           ref: ${{ github.event_name == 'schedule' && 'staging' || github.ref }}
+      - uses: ./.github/actions/tested-sha
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'staging' || github.ref }}
       - uses: ./.github/actions/setup
       # Vitest lists the files, so the jobs below run exactly what the `stress`
       # project includes. Each job's limit is above the longest per-test limit
@@ -116,6 +119,9 @@ jobs:
           # The commit the files job listed from, so staging moving between the
           # jobs cannot split the list from the runs.
           ref: ${{ needs.files.outputs.sha }}
+      - uses: ./.github/actions/tested-sha
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'staging' || github.ref }}
       # Pins Node, installs from the lockfile, and builds @alcove/core so the
       # stress tests run against the compiled fork in dist/.
       - uses: ./.github/actions/setup
