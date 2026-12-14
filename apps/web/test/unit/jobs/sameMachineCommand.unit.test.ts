@@ -11,12 +11,23 @@ import {
   INPUT_FOLDER_PLACEHOLDER,
   sameMachineRunLines,
   sameMachineWindowsArgv,
+  withSameMachineLines,
 } from "@jobs/sameMachineCommand";
 import { resolveConsoleMounts, warnConsoleMounts } from "@jobs/consoleMounts";
+import { sameMachineCredentialStep } from "@psi/managed/recurringHandoff";
 
-import type { ConsoleMount } from "@jobs/consoleMounts";
+import type { ConsoleMount, ConsoleMounts } from "@jobs/consoleMounts";
+import type { JobHandoff } from "@jobContract/jobHandoff";
 
 const IMAGE = "docker.io/gumdi/alcove:1.2.3";
+
+/** `mounts`, with the input read from the input mount where there is one. */
+function over(mounts: ReadonlyArray<ConsoleMount>): ConsoleMounts {
+  const input = mounts.find(({ folder }) => folder === "input");
+  return input !== undefined
+    ? { mounts: [...mounts], inputPath: input.path }
+    : { mounts: [...mounts] };
+}
 const ARGV = [
   "alcove",
   "exchange",
@@ -35,11 +46,11 @@ describe("the same-machine commands", () => {
   test("name the host paths the launcher passed, for Linux and macOS alone", () => {
     const lines = sameMachineRunLines(
       ARGV,
-      [
+      over([
         { folder: "working", path: "/data", hostPath: "/home/op/work" },
         { folder: "input", path: "/input", hostPath: "/home/op/in" },
         { folder: "shared", path: "/rendezvous", hostPath: "/home/op/share" },
-      ],
+      ]),
       IMAGE,
     );
     const run =
@@ -59,17 +70,68 @@ describe("the same-machine commands", () => {
         podmanCronLine: `0 2 * * * /usr/bin/${podmanRun}`,
       },
       placeholders: [],
+      volumes: [],
       inputFolder: true,
     });
+  });
+
+  test("mount a named volume by name where the console mounts it, with no placeholder for it", () => {
+    const lines = sameMachineRunLines(
+      ARGV,
+      over([
+        { folder: "working", path: "/data", hostPath: "C:\\Users\\op\\work" },
+        { folder: "shared", path: "/rendezvous", hostVolume: "alcove-sync" },
+      ]),
+      IMAGE,
+    );
+    expect(lines.posix).toBeUndefined();
+    expect(lines.windows?.runCommand).toBe(
+      "docker run --rm --workdir /data " +
+        '--mount "type=bind,src=C:\\Users\\op\\work,dst=/data" ' +
+        '--mount "type=volume,src=alcove-sync,dst=/rendezvous" ' +
+        `${IMAGE} exchange "--log-file=exchange.log" clients.csv ./`,
+    );
+    expect(lines.placeholders).toEqual([]);
+    expect(lines.volumes).toEqual(["alcove-sync"]);
+  });
+
+  test("start the Task Scheduler line in the profile folder where the working folder is a volume", () => {
+    const lines = sameMachineRunLines(
+      ARGV,
+      over([{ folder: "working", path: "/data", hostVolume: "work" }]),
+      IMAGE,
+    );
+    expect(lines.posix?.runCommand).toContain(
+      "--mount type=volume,src=work,dst=/data ",
+    );
+    expect(lines.windows?.taskSchedulerLine).toContain("cd /d ");
+    expect(lines.windows?.taskSchedulerLine).toContain("%USERPROFILE%");
+    expect(lines.placeholders).toEqual([]);
+  });
+
+  test("read the input from an input folder inside the working folder's mount", () => {
+    const lines = sameMachineRunLines(
+      ARGV,
+      {
+        mounts: [{ folder: "working", path: "/data/jobs" }],
+        inputPath: "/data/jobs/input",
+      },
+      IMAGE,
+    );
+    expect(lines.posix?.runCommand).toMatch(
+      / exchange --log-file=exchange.log \/data\/jobs\/input\/clients.csv \.\/$/,
+    );
+    expect(lines.posix?.runCommand).not.toContain("dst=/data/jobs/input");
+    expect(lines.inputFolder).toBe(true);
   });
 
   test("name a placeholder for each folder with no host path, in both platforms' lines", () => {
     const lines = sameMachineRunLines(
       ARGV,
-      [
+      over([
         { folder: "working", path: "/data" },
         { folder: "secrets", path: "/run/secrets" },
-      ],
+      ]),
       IMAGE,
     );
     expect(lines.posix?.runCommand).toContain(
@@ -99,10 +161,10 @@ describe("the same-machine commands", () => {
   test("name a placeholder only for the folders the launcher passed no host path for", () => {
     const lines = sameMachineRunLines(
       ARGV,
-      [
+      over([
         { folder: "working", path: "/data", hostPath: "/home/op/work" },
         { folder: "input", path: "/input" },
-      ],
+      ]),
       IMAGE,
     );
     expect(lines.windows).toBeUndefined();
@@ -116,11 +178,11 @@ describe("the same-machine commands", () => {
   test("are for Windows alone where the launcher passed a drive path", () => {
     const lines = sameMachineRunLines(
       ARGV,
-      [
+      over([
         { folder: "working", path: "/data", hostPath: "C:\\Users\\op\\work" },
         { folder: "shared", path: "/rendezvous" },
         { folder: "outbound", path: "/rendezvous-out" },
-      ],
+      ]),
       IMAGE,
     );
     expect(lines.posix).toBeUndefined();
@@ -151,10 +213,10 @@ describe("the same-machine commands", () => {
     expect(
       sameMachineWindowsArgv(
         argv,
-        [
+        over([
           { folder: "working", path: "/data" },
           { folder: "input", path: "/input" },
-        ],
+        ]),
         IMAGE,
       ).slice(-2),
     ).toEqual(["/input/-x.csv", "./"]);
@@ -219,7 +281,7 @@ describe("a host path with a space, $, ', ! and % in it", () => {
     "reaches docker and podman as one argument from each line under %s",
     (shell) => {
       const folder = standIns();
-      const lines = sameMachineRunLines(ARGV, MOUNTS, IMAGE);
+      const lines = sameMachineRunLines(ARGV, over(MOUNTS), IMAGE);
       const mounts = [
         "--workdir",
         "/data",
@@ -264,7 +326,7 @@ describe("a host path with a space, $, ', ! and % in it", () => {
   );
 
   test("is escaped for cron in the cron lines", () => {
-    const lines = sameMachineRunLines(ARGV, MOUNTS, IMAGE);
+    const lines = sameMachineRunLines(ARGV, over(MOUNTS), IMAGE);
     expect(lines.posix?.cronLine).toContain("100\\%d");
     expect(lines.posix?.runCommand).not.toContain("\\%");
   });
@@ -274,9 +336,9 @@ describe("the console's mounts, read from its launch settings", () => {
   const BASE = { JOB_DATA_ROOT: "/data" };
 
   test("list the working folder alone where nothing else is set", () => {
-    expect(resolveConsoleMounts(BASE)).toEqual([
-      { folder: "working", path: "/data" },
-    ]);
+    expect(resolveConsoleMounts(BASE)).toEqual({
+      mounts: [{ folder: "working", path: "/data" }],
+    });
   });
 
   test("list each folder set by its own variable, with the host path passed for it, trimmed", () => {
@@ -293,16 +355,27 @@ describe("the console's mounts, read from its launch settings", () => {
         JOB_SECRETS_DIR: "/run/secrets",
         JOB_SECRETS_DIR_HOST_PATH: "/home/op/secrets",
       }),
-    ).toEqual([
-      { folder: "working", path: "/data", hostPath: "/home/op/work" },
-      { folder: "input", path: "/input", hostPath: "/home/op/in" },
-      { folder: "shared", path: "/rendezvous", hostPath: "/home/op/share" },
-      { folder: "outbound", path: "/rendezvous-out", hostPath: "/home/op/out" },
-      { folder: "secrets", path: "/run/secrets", hostPath: "/home/op/secrets" },
-    ]);
+    ).toEqual({
+      mounts: [
+        { folder: "working", path: "/data", hostPath: "/home/op/work" },
+        { folder: "input", path: "/input", hostPath: "/home/op/in" },
+        { folder: "shared", path: "/rendezvous", hostPath: "/home/op/share" },
+        {
+          folder: "outbound",
+          path: "/rendezvous-out",
+          hostPath: "/home/op/out",
+        },
+        {
+          folder: "secrets",
+          path: "/run/secrets",
+          hostPath: "/home/op/secrets",
+        },
+      ],
+      inputPath: "/input",
+    });
   });
 
-  test("leave out a folder inside a listed one unless it has a host path of its own", () => {
+  test("leave out a folder inside a listed one unless it has a host path of its own, and still read the input from it", () => {
     expect(
       resolveConsoleMounts({
         JOB_DATA_ROOT: "/data/jobs",
@@ -310,14 +383,84 @@ describe("the console's mounts, read from its launch settings", () => {
         JOB_RENDEZVOUS_DIR: "/data/jobs/share",
         JOB_RENDEZVOUS_DIR_HOST_PATH: "/home/op/share",
       }),
+    ).toEqual({
+      mounts: [
+        { folder: "working", path: "/data/jobs" },
+        {
+          folder: "shared",
+          path: "/data/jobs/share",
+          hostPath: "/home/op/share",
+        },
+      ],
+      inputPath: "/data/jobs/input",
+    });
+  });
+
+  test("read no input folder where it is the working folder", () => {
+    expect(resolveConsoleMounts({ ...BASE, JOB_INPUT_DIR: "/data" })).toEqual({
+      mounts: [{ folder: "working", path: "/data" }],
+    });
+  });
+
+  test("mount a volume passed for a folder at that folder, and a host path in its place where both are passed", () => {
+    expect(
+      resolveConsoleMounts({
+        ...BASE,
+        JOB_DATA_ROOT_HOST_PATH: "/home/op/work",
+        JOB_DATA_ROOT_HOST_VOLUME: "work",
+        JOB_RENDEZVOUS_DIR: "/rendezvous",
+        JOB_RENDEZVOUS_DIR_HOST_VOLUME: " alcove-sync ",
+      })?.mounts,
     ).toEqual([
-      { folder: "working", path: "/data/jobs" },
-      {
-        folder: "shared",
-        path: "/data/jobs/share",
-        hostPath: "/home/op/share",
-      },
+      { folder: "working", path: "/data", hostPath: "/home/op/work" },
+      { folder: "shared", path: "/rendezvous", hostVolume: "alcove-sync" },
     ]);
+  });
+
+  test("mount a pair's one volume once, where the folders within it end their container paths", () => {
+    expect(
+      resolveConsoleMounts({
+        ...BASE,
+        JOB_RENDEZVOUS_DIR: "/rendezvous/shares/from-clinic",
+        JOB_RENDEZVOUS_DIR_HOST_VOLUME: "alcove-sync/shares/from-clinic",
+        JOB_RENDEZVOUS_OUTBOUND_DIR: "/rendezvous/shares/to-clinic",
+        JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_VOLUME: "alcove-sync/shares/to-clinic",
+      })?.mounts,
+    ).toEqual([
+      { folder: "working", path: "/data" },
+      { folder: "shared", path: "/rendezvous", hostVolume: "alcove-sync" },
+    ]);
+  });
+
+  test("read a volume it cannot mount as unset, and warn naming the variable alone", () => {
+    const env = {
+      ...BASE,
+      VITE_DEPLOYMENT_PROFILE: "console",
+      JOB_INPUT_DIR: "/input",
+      JOB_INPUT_DIR_HOST_VOLUME: "-not-a-volume",
+      JOB_RENDEZVOUS_DIR: "/rendezvous/from-clinic",
+      JOB_RENDEZVOUS_DIR_HOST_VOLUME: "alcove-sync/to-clinic",
+      JOB_SECRETS_DIR: "/run/secrets",
+      JOB_SECRETS_DIR_HOST_VOLUME: "keys/../secrets",
+    };
+    expect(resolveConsoleMounts(env)?.mounts).toEqual([
+      { folder: "working", path: "/data" },
+      { folder: "input", path: "/input" },
+      { folder: "shared", path: "/rendezvous/from-clinic" },
+      { folder: "secrets", path: "/run/secrets" },
+    ]);
+    const warn = vi
+      .spyOn(getLogger("job-api"), "warn")
+      .mockImplementation(() => undefined);
+    warnConsoleMounts(env);
+    const warnings = warn.mock.calls.map(([message]) => String(message));
+    expect(warnings).toHaveLength(3);
+    expect(warnings[0]).toMatch(/^JOB_INPUT_DIR_HOST_VOLUME is not a volume/);
+    expect(warnings[1]).toMatch(
+      /^JOB_RENDEZVOUS_DIR_HOST_VOLUME names a path within the volume/,
+    );
+    expect(warnings[2]).toMatch(/^JOB_SECRETS_DIR_HOST_VOLUME is not a volume/);
+    for (const message of warnings) expect(message).not.toContain("clinic");
   });
 
   test("read a host path a --mount option cannot name as unset, and warn naming the variable alone", () => {
@@ -330,7 +473,7 @@ describe("the console's mounts, read from its launch settings", () => {
       JOB_SECRETS_DIR: "/run/secrets",
       JOB_SECRETS_DIR_HOST_PATH: "/home/op/line\nbreak",
     };
-    expect(resolveConsoleMounts(env)).toEqual([
+    expect(resolveConsoleMounts(env)?.mounts).toEqual([
       { folder: "working", path: "/data" },
       { folder: "input", path: "/input" },
       { folder: "secrets", path: "/run/secrets" },
@@ -366,5 +509,81 @@ describe("the console's mounts, read from its launch settings", () => {
   test("name no command where the working folder's container path cannot be mounted", () => {
     expect(resolveConsoleMounts({ JOB_DATA_ROOT: "/data,x" })).toBeUndefined();
     expect(resolveConsoleMounts({})).toBeUndefined();
+  });
+});
+
+describe("an SFTP credential in no folder the commands mount", () => {
+  const SFTP_HANDOFF: JobHandoff = {
+    mode: "exchange",
+    channel: "sftp",
+    usedKeyFile: true,
+    keyFileBesideConfiguration: true,
+    credentialPasted: false,
+    usedSigningIdentity: false,
+    pathsAsRead: { credential: false, sharedDirectory: false, signing: false },
+    bindPaths: [],
+    template: { kind: "workingFolder", argv: ARGV },
+  };
+  const ENV = {
+    JOB_DATA_ROOT: "/data",
+    JOB_SECRETS_DIR: "/run/secrets",
+    JOB_DATA_ROOT_HOST_PATH: "/home/op/work",
+  };
+
+  test("is named, with the setting and the secrets folder, where the file is outside every mount", () => {
+    const lines = withSameMachineLines(
+      SFTP_HANDOFF,
+      [
+        { field: "privateKey", path: "/home/node/.ssh/id_ed25519" },
+        { field: "privateKeyPassphrase", path: "/run/secrets/passphrase" },
+      ],
+      ENV,
+    ).sameMachine;
+    expect(lines?.posix?.runCommand).toContain("dst=/run/secrets,readonly");
+    expect(lines?.credential).toEqual({
+      settings: ["connection.server.private_key"],
+      secretsFolder: "/run/secrets",
+    });
+    expect(sameMachineCredentialStep(lines!.credential!)).toBe(
+      "The SFTP credential this run used is not in a folder these commands " +
+        "mount, so a scheduled run cannot read it. Save it as a file in your " +
+        "secrets folder and set connection.server.private_key in alcove.yaml " +
+        "to @/run/secrets/ followed by the file's name.",
+    );
+  });
+
+  test("is named where it was pasted, with no secrets folder mounted", () => {
+    const lines = withSameMachineLines(
+      { ...SFTP_HANDOFF, credentialPasted: true },
+      [{ field: "password", path: "/run/alcove/sftp-credentials/password" }],
+      { JOB_DATA_ROOT: "/data" },
+    ).sameMachine;
+    expect(lines?.credential).toEqual({
+      settings: ["connection.server.password"],
+    });
+    expect(sameMachineCredentialStep(lines!.credential!)).toContain(
+      "start the console with that folder mounted read-only as its secrets " +
+        "folder",
+    );
+  });
+
+  test("is not named where every file is in a mount, or the run is not over SFTP", () => {
+    expect(
+      withSameMachineLines(
+        SFTP_HANDOFF,
+        [
+          { field: "privateKey", path: "/run/secrets/id_ed25519" },
+          { field: "privateKeyPassphrase", path: "/data/passphrase" },
+        ],
+        ENV,
+      ).sameMachine?.credential,
+    ).toBeUndefined();
+    expect(
+      withSameMachineLines(
+        { ...SFTP_HANDOFF, channel: "webrtc" },
+        [{ field: "privateKey", path: "/elsewhere/key" }],
+        ENV,
+      ).sameMachine?.credential,
+    ).toBeUndefined();
   });
 });

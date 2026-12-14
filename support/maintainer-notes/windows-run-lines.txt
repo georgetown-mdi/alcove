@@ -48,7 +48,7 @@ docker run --rm --mount "type=bind,src=C:\path\to\your\exchange-folder,dst=/work
   [input.csv]
   [./]
 
-docker run --rm --workdir /data --mount "type=bind,src=C:\Users\O'Brien & Co\`$work ``x,dst=/data" --mount "type=bind,src=C:\in put\`$(dir),dst=/input,readonly" --mount "type=bind,src=C:\path\to\your\secrets-folder,dst=/run/secrets,readonly" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange "--log-file=exchange.log" /input/input.csv ./
+docker run --rm --workdir /data --mount "type=bind,src=C:\Users\O'Brien & Co\`$work ``x,dst=/data" --mount "type=bind,src=C:\in put\`$(dir),dst=/input,readonly" --mount "type=volume,src=alcove-sync,dst=/rendezvous" --mount "type=bind,src=C:\path\to\your\secrets-folder,dst=/run/secrets,readonly" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange "--log-file=exchange.log" /input/input.csv ./
   [run]
   [--rm]
   [--workdir]
@@ -57,6 +57,8 @@ docker run --rm --workdir /data --mount "type=bind,src=C:\Users\O'Brien & Co\`$w
   [type=bind,src=C:\Users\O'Brien & Co\$work `x,dst=/data]
   [--mount]
   [type=bind,src=C:\in put\$(dir),dst=/input,readonly]
+  [--mount]
+  [type=volume,src=alcove-sync,dst=/rendezvous]
   [--mount]
   [type=bind,src=C:\path\to\your\secrets-folder,dst=/run/secrets,readonly]
   [ghcr.io/georgetown-mdi/alcove:1.2.3]
@@ -65,7 +67,7 @@ docker run --rm --workdir /data --mount "type=bind,src=C:\Users\O'Brien & Co\`$w
   [/input/input.csv]
   [./]
 
-docker run --rm --workdir /data --mount "type=bind,src=C:\Users\O'Brien & Co\`$work ``x,dst=/data" --mount "type=bind,src=C:\in put\`$(dir),dst=/input,readonly" --mount "type=bind,src=C:\path\to\your\secrets-folder,dst=/run/secrets,readonly" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange "--identity=O'Brien & Co" "--log-file=exchange.log" /input/input.csv ./
+docker run --rm --workdir /data --mount "type=bind,src=C:\Users\O'Brien & Co\`$work ``x,dst=/data" --mount "type=bind,src=C:\in put\`$(dir),dst=/input,readonly" --mount "type=volume,src=alcove-sync,dst=/rendezvous" --mount "type=bind,src=C:\path\to\your\secrets-folder,dst=/run/secrets,readonly" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange "--identity=O'Brien & Co" "--log-file=exchange.log" /input/input.csv ./
   [run]
   [--rm]
   [--workdir]
@@ -74,6 +76,8 @@ docker run --rm --workdir /data --mount "type=bind,src=C:\Users\O'Brien & Co\`$w
   [type=bind,src=C:\Users\O'Brien & Co\$work `x,dst=/data]
   [--mount]
   [type=bind,src=C:\in put\$(dir),dst=/input,readonly]
+  [--mount]
+  [type=volume,src=alcove-sync,dst=/rendezvous]
   [--mount]
   [type=bind,src=C:\path\to\your\secrets-folder,dst=/run/secrets,readonly]
   [ghcr.io/georgetown-mdi/alcove:1.2.3]

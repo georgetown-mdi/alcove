@@ -174,22 +174,57 @@ describe("the hand-off's same-machine commands", () => {
         podmanCronLine: "0 2 * * * podman run",
       },
       placeholders: [],
+      volumes: ["alcove-sync"],
       inputFolder: false,
+    };
+    const withCredential = {
+      ...lines,
+      credential: {
+        settings: ["connection.server.password"],
+        secretsFolder: "/run/secrets",
+      },
     };
     expect(
       parseHandoff({ ...WORKING_FOLDER_HANDOFF, sameMachine: lines })
         ?.sameMachine,
     ).toEqual(lines);
+    expect(
+      parseHandoff({ ...WORKING_FOLDER_HANDOFF, sameMachine: withCredential })
+        ?.sameMachine,
+    ).toEqual(withCredential);
     for (const sameMachine of [
       { ...lines, posix: { ...lines.posix, cronLine: 1 } },
-      { placeholders: [], inputFolder: false },
+      { placeholders: [], volumes: [], inputFolder: false },
       { ...lines, placeholders: [1] },
+      { ...lines, volumes: undefined },
+      { ...lines, volumes: [1] },
       { ...lines, inputFolder: "yes" },
+      { ...lines, credential: { settings: "connection.server.password" } },
+      { ...lines, credential: { settings: [], secretsFolder: 1 } },
       null,
     ])
       expect(
         parseHandoff({ ...WORKING_FOLDER_HANDOFF, sameMachine }),
       ).toBeNull();
+  });
+
+  test("name the step a credential outside every mount needs, keeping the lines", async () => {
+    seedConsole({ ...WORKING_FOLDER_HANDOFF, channel: "sftp" });
+    setHostPaths();
+    const manager = (globalThis as { jobManagerInstance?: JobManager })
+      .jobManagerInstance!;
+    vi.spyOn(manager, "getJobHandoffCredentialFiles").mockImplementation(
+      (id) =>
+        id === JOB_ID
+          ? [{ field: "privateKey", path: "/elsewhere/id_ed25519" }]
+          : [],
+    );
+    const lines = parseHandoff(await (await getHandoff()).json())?.sameMachine;
+    expect(lines?.posix?.runCommand).toContain("src=/host-only/work,");
+    expect(lines?.credential?.settings).toEqual([
+      "connection.server.private_key",
+    ]);
+    expect(lines?.credential?.secretsFolder).toBeDefined();
   });
 
   test("are absent from any other template", async () => {

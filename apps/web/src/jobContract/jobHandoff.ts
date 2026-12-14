@@ -75,11 +75,27 @@ export interface HandoffSameMachineLines {
     taskSchedulerLine: string;
   };
   /** Each placeholder the lines name for a folder the launcher passed no
-   * host path for. */
+   * host path or volume for. */
   placeholders: Array<string>;
-  /** Whether the run reads its input from a mounted input folder rather than
-   * from the working folder. */
+  /** Each named volume the lines mount, as the console mounts it. */
+  volumes: Array<string>;
+  /** Whether the run reads its input from an input folder rather than from
+   * the working folder. */
   inputFolder: boolean;
+  /** Present where the run's SFTP credential is in no folder the lines
+   * mount: pasted into the console, or a file outside every mount. */
+  credential?: HandoffSameMachineCredential;
+}
+
+/** Where a scheduled run on the console's machine needs its SFTP credential
+ * that the console's own run read from outside every mount. */
+export interface HandoffSameMachineCredential {
+  /** Each `alcove.yaml` setting naming a credential file the lines do not
+   * mount, as the file spells it. */
+  settings: Array<string>;
+  /** The secrets folder's path inside the container, where the console
+   * mounts one. */
+  secretsFolder?: string;
 }
 
 /**

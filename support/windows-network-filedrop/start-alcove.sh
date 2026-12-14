@@ -631,13 +631,18 @@ alcove_rendezvous_folder_name() {
   printf '%s' "$name"
 }
 
-# A folder's path on this machine as the console names it in the commands that
-# run the exchange here on a schedule: absolute, a relative one taken from the
-# folder this script runs in.
-alcove_host_path() {
-  case "$1" in
-    /*) printf '%s' "$1" ;;
-    *) printf '%s/%s' "$PWD" "$1" ;;
+# The variable naming a folder's host side, as the console names it in the
+# commands that run the exchange here on a schedule, for the folder whose
+# JOB_* variable is $1 and whose --volume source is $2. The engine reads a
+# bare name as a named volume, so that is passed as one; any other path is
+# passed absolute, a relative one taken from the folder this script runs in.
+alcove_host_folder_variable() {
+  case "$2" in
+    /*) printf '%s_HOST_PATH=%s' "$1" "$2" ;;
+    [!A-Za-z0-9]* | *[!A-Za-z0-9_.-]*)
+      printf '%s_HOST_PATH=%s/%s' "$1" "$PWD" "${2#./}"
+      ;;
+    *) printf '%s_HOST_VOLUME=%s' "$1" "$2" ;;
   esac
 }
 
@@ -710,7 +715,7 @@ alcove_build_console_arguments() {
     run --rm --name "$ALCOVE_CONTAINER_NAME"
     --publish "127.0.0.1:$ALCOVE_PORT:3000"
     --env JOB_DATA_ROOT=/data --volume "$ALCOVE_DATA_ROOT:/data"
-    --env "JOB_DATA_ROOT_HOST_PATH=$(alcove_host_path "$ALCOVE_DATA_ROOT")"
+    --env "$(alcove_host_folder_variable JOB_DATA_ROOT "$ALCOVE_DATA_ROOT")"
   )
   # The two travel together: running as the operator is what makes the mounted
   # folders writable, and the scratch override is what gives the console
@@ -730,14 +735,14 @@ alcove_build_console_arguments() {
   if [ -n "$ALCOVE_INPUT_DIR" ]; then
     ALCOVE_CONSOLE_ARGUMENTS+=(
       --env JOB_INPUT_DIR=/input --volume "$ALCOVE_INPUT_DIR:/input:ro"
-      --env "JOB_INPUT_DIR_HOST_PATH=$(alcove_host_path "$ALCOVE_INPUT_DIR")"
+      --env "$(alcove_host_folder_variable JOB_INPUT_DIR "$ALCOVE_INPUT_DIR")"
     )
   fi
   if [ -n "$ALCOVE_RENDEZVOUS_DIR" ]; then
     ALCOVE_CONSOLE_ARGUMENTS+=(
       --env JOB_RENDEZVOUS_DIR=/rendezvous
       --volume "$ALCOVE_RENDEZVOUS_DIR:/rendezvous"
-      --env "JOB_RENDEZVOUS_DIR_HOST_PATH=$(alcove_host_path "$ALCOVE_RENDEZVOUS_DIR")"
+      --env "$(alcove_host_folder_variable JOB_RENDEZVOUS_DIR "$ALCOVE_RENDEZVOUS_DIR")"
     )
   fi
   # Passed whether or not a rendezvous mount is, and whether or not a name could

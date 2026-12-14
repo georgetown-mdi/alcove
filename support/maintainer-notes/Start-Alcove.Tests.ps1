@@ -654,19 +654,28 @@ Describe 'The console argument vector' {
         $engineArgs | Should -Contain 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH=D:\drops\to-clinic'
     }
 
-    It 'passes no host path for a named volume or a pair reached through one mount' {
-        $volume = Get-ConsoleEngineArgs -ContainerName 'alcove-console-1' -ConsolePort 3000 `
-            -DataMount 'C:\work' -RendezvousMount 'alcove-sync' -RendezvousName 'from-clinic'
-        $pair = Get-ConsoleEngineArgs -ContainerName 'alcove-console-1' -ConsolePort 3000 `
-            -DataMount 'C:\work' -RendezvousMount 'D:\drops' `
-            -RendezvousName 'from-clinic' -InboundLeg 'from-clinic' `
-            -OutboundLeg 'to-clinic' -OutboundName 'to-clinic'
+    It 'passes the name of each network-share volume it mounts, and no host path for it' {
+        $engineArgs = Get-ConsoleEngineArgs -ContainerName 'alcove-console-1' -ConsolePort 3000 `
+            -DataMount 'C:\work' -RendezvousMount 'alcove-sync' -RendezvousName 'from-clinic' `
+            -OutboundMount 'alcove-sync-outbound' -OutboundName 'to-clinic'
 
-        foreach ($engineArgs in @(, $volume) + @(, $pair)) {
-            $engineArgs | Should -Contain 'JOB_DATA_ROOT_HOST_PATH=C:\work'
-            ($engineArgs -join ' ') | Should -Not -Match 'JOB_RENDEZVOUS_DIR_HOST_PATH'
-            ($engineArgs -join ' ') | Should -Not -Match 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH'
-        }
+        $engineArgs | Should -Contain 'JOB_DATA_ROOT_HOST_PATH=C:\work'
+        $engineArgs | Should -Contain 'JOB_RENDEZVOUS_DIR_HOST_VOLUME=alcove-sync'
+        $engineArgs | Should -Contain 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_VOLUME=alcove-sync-outbound'
+        ($engineArgs -join ' ') | Should -Not -Match 'JOB_RENDEZVOUS_DIR_HOST_PATH'
+        ($engineArgs -join ' ') | Should -Not -Match 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH'
+    }
+
+    It 'passes a pair reached through one volume as that volume with each folder within it' {
+        $engineArgs = Get-ConsoleEngineArgs -ContainerName 'alcove-console-1' -ConsolePort 3000 `
+            -DataMount 'C:\work' -RendezvousMount 'alcove-sync' `
+            -RendezvousName 'from-clinic' -InboundLeg 'drops/from-clinic' `
+            -OutboundLeg 'drops/to-clinic' -OutboundName 'to-clinic'
+
+        $engineArgs | Should -Contain 'JOB_RENDEZVOUS_DIR=/rendezvous/drops/from-clinic'
+        $engineArgs | Should -Contain 'JOB_RENDEZVOUS_DIR_HOST_VOLUME=alcove-sync/drops/from-clinic'
+        $engineArgs | Should -Contain 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_VOLUME=alcove-sync/drops/to-clinic'
+        ($engineArgs -join ' ') | Should -Not -Match '_HOST_PATH=alcove-sync'
     }
 
     It 'passes an empty name for a drive root, through the name it derives' {

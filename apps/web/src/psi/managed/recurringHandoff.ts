@@ -5,6 +5,7 @@ import {
 
 import type {
   HandoffPathsAsRead,
+  HandoffSameMachineCredential,
   HandoffSameMachineLines,
   HandoffSigningSetting,
   JobHandoff,
@@ -119,16 +120,38 @@ function stringFields<TKey extends string>(
   return fields as Record<TKey, string>;
 }
 
+/** Whether `value` is an array of strings. */
+function isStringArray(value: unknown): value is Array<string> {
+  return (
+    Array.isArray(value) && value.every((entry) => typeof entry === "string")
+  );
+}
+
+/** The same-machine credential step, or null unless its settings are strings
+ * and its secrets folder, where present, is one. */
+function parseSameMachineCredential(
+  value: unknown,
+): HandoffSameMachineCredential | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return null;
+  const { settings, secretsFolder } = value as Record<string, unknown>;
+  if (!isStringArray(settings)) return null;
+  if (secretsFolder !== undefined && typeof secretsFolder !== "string")
+    return null;
+  return {
+    settings,
+    ...(secretsFolder !== undefined ? { secretsFolder } : {}),
+  };
+}
+
 /** The same-machine lines, or null unless each platform's lines present are
- * strings, at least one platform is present, and the placeholders are
- * strings. */
+ * strings, at least one platform is present, the placeholders and volumes
+ * are strings, and the credential step, where present, is well formed. */
 function parseSameMachineLines(value: unknown): HandoffSameMachineLines | null {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     return null;
-  const { posix, windows, placeholders, inputFolder } = value as Record<
-    string,
-    unknown
-  >;
+  const { posix, windows, placeholders, volumes, inputFolder, credential } =
+    value as Record<string, unknown>;
   const parsedPosix =
     posix === undefined
       ? undefined
@@ -144,17 +167,20 @@ function parseSameMachineLines(value: unknown): HandoffSameMachineLines | null {
       : stringFields(windows, ["runCommand", "taskSchedulerLine"]);
   if (parsedPosix === null || parsedWindows === null) return null;
   if (parsedPosix === undefined && parsedWindows === undefined) return null;
-  if (
-    !Array.isArray(placeholders) ||
-    !placeholders.every((entry) => typeof entry === "string")
-  )
-    return null;
+  if (!isStringArray(placeholders) || !isStringArray(volumes)) return null;
   if (typeof inputFolder !== "boolean") return null;
+  const parsedCredential =
+    credential === undefined
+      ? undefined
+      : parseSameMachineCredential(credential);
+  if (parsedCredential === null) return null;
   return {
     ...(parsedPosix !== undefined ? { posix: parsedPosix } : {}),
     ...(parsedWindows !== undefined ? { windows: parsedWindows } : {}),
-    placeholders: placeholders,
+    placeholders,
+    volumes,
     inputFolder,
+    ...(parsedCredential !== undefined ? { credential: parsedCredential } : {}),
   };
 }
 
@@ -229,6 +255,34 @@ export function unsetSigningSettingsCaveat(
     "refuses to run it. Set " +
     settings.map((setting) => SIGNING_SETTING_REMEDY[setting]).join(" and ") +
     ", or set signing.mode to none to run unsigned."
+  );
+}
+
+/**
+ * The step a scheduled run on the console's machine needs where the run's
+ * SFTP credential is in no folder the same-machine commands mount.
+ */
+export function sameMachineCredentialStep({
+  settings,
+  secretsFolder,
+}: HandoffSameMachineCredential): string {
+  const setting =
+    settings.length > 0
+      ? settings.join(" and ")
+      : "the credential setting under connection.server";
+  const first =
+    "The SFTP credential this run used is not in a folder these commands " +
+    "mount, so a scheduled run cannot read it.";
+  if (secretsFolder !== undefined)
+    return (
+      `${first} Save it as a file in your secrets folder and set ${setting} ` +
+      `in alcove.yaml to @${secretsFolder}/ followed by the file's name.`
+    );
+  return (
+    `${first} Save it as a file in a folder of its own and start the ` +
+    "console with that folder mounted read-only as its secrets folder, so " +
+    `these commands mount it too. Then set ${setting} in alcove.yaml to @ ` +
+    "followed by the file's path in the secrets folder as the console sees it."
   );
 }
 

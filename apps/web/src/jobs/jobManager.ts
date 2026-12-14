@@ -246,6 +246,7 @@ import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigSetTerms } from "./settingsChild";
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
+import type { HandoffCredentialFile } from "./sameMachineCommand";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@jobContract/jobFolderContents";
 import type { JobHandoff } from "@jobContract/jobHandoff";
@@ -1100,6 +1101,10 @@ export interface JobRecord {
    * metadata), composed at creation from this run's intent and resources. Served
    * verbatim by `GET /api/jobs/:jobId/handoff`. */
   handoff: JobHandoff;
+  /** For a run of the working folder's `alcove.yaml`, each credential file it
+   * names, resolved as the run resolved it; empty for every other run. Read
+   * by the hand-off route alone and never sent. */
+  handoffCredentialFiles: Array<HandoffCredentialFile>;
   /**
    * For a run of the opened configuration, what applying the terms proposal
    * it may end on is checked against: the key file beside the configuration,
@@ -3267,6 +3272,15 @@ export class JobManager {
       listeners: new Set(),
       cancelTimers: [],
       handoff,
+      handoffCredentialFiles: runsInWorkingFolder
+        ? CREDENTIAL_FILE_FIELDS.flatMap((field) => {
+            const filePath = credentialReferencePath(
+              credential.fields[field],
+              runsFileInPlace ? this.dataRoot : workdir,
+            );
+            return filePath !== undefined ? [{ field, path: filePath }] : [];
+          })
+        : [],
       termsProposalBasis:
         mountedKeyPath !== undefined
           ? { keyPath: mountedKeyPath, openedSource: opened?.source }
@@ -4033,6 +4047,12 @@ export class JobManager {
   getJobHandoff(id: string): JobHandoff | null {
     const record = this.getJob(id);
     return record !== undefined ? record.handoff : null;
+  }
+
+  /** The credential files a job's working-folder run named
+   * ({@link JobRecord.handoffCredentialFiles}); empty for an unknown job. */
+  getJobHandoffCredentialFiles(id: string): Array<HandoffCredentialFile> {
+    return this.getJob(id)?.handoffCredentialFiles ?? [];
   }
 
   /**

@@ -8,6 +8,7 @@ import {
 } from "@recurring/scheduledRunCommand";
 import { OPERATOR_USER_FLAG } from "@psi/containerAccount";
 import { PodmanLines } from "@recurring/PodmanLines";
+import { sameMachineCredentialStep } from "@psi/managed/recurringHandoff";
 
 import type { HandoffSameMachineLines } from "@jobContract/jobHandoff";
 
@@ -23,7 +24,8 @@ export function SameMachineLines({
   lines: HandoffSameMachineLines;
   inputName: string;
 }) {
-  const { posix, windows, placeholders, inputFolder } = lines;
+  const { posix, windows, placeholders, volumes, inputFolder, credential } =
+    lines;
   return (
     <>
       <h3 className={styles.handoffHeading}>Or schedule it on this machine</h3>
@@ -31,15 +33,25 @@ export function SameMachineLines({
         To run the schedule on the machine the console runs on, use these
         commands instead of copying the files. They mount your folders where the
         console mounts them, so alcove.yaml and .alcove.key run from your
-        working folder as they are, with no path to change. Each run reads{" "}
-        {inputName} from{" "}
+        working folder
+        {credential === undefined
+          ? " as they are, with no path to change."
+          : "."}{" "}
+        Each run reads {inputName} from{" "}
         {inputFolder ? "your input folder" : "your working folder"} and writes
         its result and exchange.log to your working folder.
         {placeholders.length > 0 &&
           " The console was started without the location of some folders on " +
             `this machine, so the commands show ${placeholders.join(", ")} ` +
             "in their place. Replace each with that folder's path."}
+        {volumes.length > 0 &&
+          ` The commands mount the ${volumes.length > 1 ? "volumes" : "volume"} ` +
+            `${volumes.join(", ")} as the console does. Keep ` +
+            `${volumes.length > 1 ? "them" : "it"} while the schedule runs.`}
       </p>
+      {credential !== undefined && (
+        <p className={styles.small}>{sameMachineCredentialStep(credential)}</p>
+      )}
       {posix !== undefined && (
         <>
           <p className={styles.small}>Linux or macOS, with Docker:</p>

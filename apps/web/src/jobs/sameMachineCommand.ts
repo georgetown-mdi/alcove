@@ -23,26 +23,27 @@ import {
   powerShellJoinCommand,
   windowsJoinCommand,
 } from "@psi/managed/recurringHandoff";
+import { CREDENTIAL_FILE_FIELD_SPELLINGS } from "@jobContract/connectionPathFields";
 
-import { isWindowsHostPath, resolveConsoleMounts } from "./consoleMounts";
+import {
+  isWindowsHostPath,
+  isWithin,
+  resolveConsoleMounts,
+} from "./consoleMounts";
 import { resolveConsoleImage } from "./consoleImage";
 
-import type { ConsoleMount, ConsoleMountFolder } from "./consoleMounts";
 import type {
+  ConsoleMount,
+  ConsoleMountFolder,
+  ConsoleMounts,
+} from "./consoleMounts";
+import type {
+  HandoffSameMachineCredential,
   HandoffSameMachineLines,
   JobHandoff,
 } from "@jobContract/jobHandoff";
 import type { ContainerEngine } from "@psi/containerAccount";
-
-/**
- * The commands that run a working-folder exchange on the console's own machine:
- * the published image with each folder the console mounts mounted again at the
- * same path inside the container, so the working folder's `alcove.yaml` and
- * `.alcove.key` run as they stand. Each folder is named on the host by the path
- * the launcher passed, or by a placeholder where it passed none. Composed here
- * rather than in the browser, so the console's mount paths reach the browser
- * only inside these lines.
- */
+import type { CredentialFileField } from "@jobContract/connectionPathFields";
 
 /** The input folder's placeholder on a POSIX host. */
 export const INPUT_FOLDER_PLACEHOLDER = "/path/to/your/input-folder";
@@ -72,11 +73,22 @@ const INBOUND_PLACEHOLDERS = {
   windows: "C:\\path\\to\\your\\inbound-directory",
 };
 
+/** The folder the Task Scheduler line starts in where the working folder is
+ * a named volume, which has no folder on the host. */
+const WINDOWS_VOLUME_START_FOLDER = "%USERPROFILE%";
+
 /** The folders a run only reads, mounted read-only. */
 const READ_ONLY_FOLDERS: ReadonlySet<ConsoleMountFolder> = new Set([
   "input",
   "secrets",
 ]);
+
+/** A credential file a working folder's `alcove.yaml` names, by the setting
+ * naming it and its path inside the container. */
+export interface HandoffCredentialFile {
+  field: CredentialFileField;
+  path: string;
+}
 
 /** Which host the launcher's paths are on: Windows where any is a drive
  * path, POSIX where any other was passed, and unknown where none was. */
@@ -90,7 +102,8 @@ function hostPlatform(
   return hostPaths.length > 0 ? "posix" : "unknown";
 }
 
-/** The host side of each mount for one platform's lines. */
+/** The host side of each mount for one platform's lines: its host path, its
+ * volume's name, or a placeholder. */
 function sourcesFor(
   mounts: ReadonlyArray<ConsoleMount>,
   platform: "posix" | "windows",
@@ -99,8 +112,9 @@ function sourcesFor(
   const placeholders =
     platform === "windows" ? WINDOWS_PLACEHOLDERS : POSIX_PLACEHOLDERS;
   return new Map(
-    mounts.map(({ folder, hostPath }) => {
+    mounts.map(({ folder, hostPath, hostVolume }) => {
       if (hostPath !== undefined) return [folder, hostPath];
+      if (hostVolume !== undefined) return [folder, hostVolume];
       if (folder === "shared" && split)
         return [folder, INBOUND_PLACEHOLDERS[platform]];
       return [folder, placeholders[folder]];
@@ -109,17 +123,30 @@ function sourcesFor(
 }
 
 /** The `alcove` arguments, with the input read from the input folder where
- * the console mounts one apart from the working folder. */
+ * the console reads it from one apart from the working folder. */
 function containerArgs(
   argv: ReadonlyArray<string>,
-  mounts: ReadonlyArray<ConsoleMount>,
+  inputPath: string | undefined,
 ): Array<string> {
   const args = alcoveArgs(argv);
-  const input = mounts.find(({ folder }) => folder === "input");
-  if (input === undefined) return args;
-  const folder = input.path.endsWith("/") ? input.path : `${input.path}/`;
+  if (inputPath === undefined) return args;
+  const folder = inputPath.endsWith("/") ? inputPath : `${inputPath}/`;
   args[args.length - 2] = `${folder}${handoffInputName(argv)}`;
   return args;
+}
+
+/** The `--mount` option for one mount: a named volume by name, any other
+ * folder as a bind mount of its host side. */
+function consoleMountOption(
+  { folder, path, hostVolume }: ConsoleMount,
+  source: string,
+): Array<string> {
+  const readOnly = READ_ONLY_FOLDERS.has(folder);
+  if (hostVolume === undefined) return mountOption(source, path, readOnly);
+  return [
+    "--mount",
+    `type=volume,src=${hostVolume},dst=${path}${readOnly ? ",readonly" : ""}`,
+  ];
 }
 
 /** The `run` argv over the console's mounts, in the working folder. */
@@ -140,12 +167,8 @@ function runArgv(
     ...(engine !== undefined ? operatorAccountOption(engine) : []),
     "--workdir",
     working.path,
-    ...mounts.flatMap(({ folder, path }) =>
-      mountOption(
-        sources.get(folder) ?? "",
-        path,
-        READ_ONLY_FOLDERS.has(folder),
-      ),
+    ...mounts.flatMap((mount) =>
+      consoleMountOption(mount, sources.get(mount.folder) ?? ""),
     ),
     image,
     ...args,
@@ -158,7 +181,7 @@ function runArgv(
  * @internal */
 export function sameMachineWindowsArgv(
   argv: ReadonlyArray<string>,
-  mounts: ReadonlyArray<ConsoleMount>,
+  { mounts, inputPath }: ConsoleMounts,
   image: string,
 ): Array<string> {
   return runArgv(
@@ -167,31 +190,35 @@ export function sameMachineWindowsArgv(
     mounts,
     sourcesFor(mounts, "windows"),
     image,
-    containerArgs(argv, mounts),
+    containerArgs(argv, inputPath),
   );
 }
 
 /**
  * The commands running `argv` (the hand-off's `alcove exchange` argv) on this
- * machine over `mounts`, the working folder first, for the host the
- * launcher's paths are on, or both where it passed none. A token holding a
- * placeholder is double-quoted, so the path put in its place may hold a
- * space; a token holding a host path is quoted as the shell needs.
+ * machine over `consoleMounts`, for the host the launcher's paths are on, or
+ * both where it passed none. A token holding a placeholder is double-quoted,
+ * so the path put in its place may hold a space; a token holding a host path
+ * is quoted as the shell needs.
  */
 export function sameMachineRunLines(
   argv: ReadonlyArray<string>,
-  mounts: ReadonlyArray<ConsoleMount>,
+  { mounts, inputPath }: ConsoleMounts,
   image: string,
 ): HandoffSameMachineLines {
   const platform = hostPlatform(mounts);
-  const args = containerArgs(argv, mounts);
+  const args = containerArgs(argv, inputPath);
   const placeholders: Array<string> = [];
   const holdsPlaceholder = (token: string) =>
     placeholders.some((placeholder) => token.includes(placeholder));
   const notePlaceholders = (sources: Map<ConsoleMountFolder, string>) => {
-    for (const { folder, hostPath } of mounts) {
+    for (const { folder, hostPath, hostVolume } of mounts) {
       const source = sources.get(folder);
-      if (hostPath === undefined && source !== undefined)
+      if (
+        hostPath === undefined &&
+        hostVolume === undefined &&
+        source !== undefined
+      )
         placeholders.push(source);
     }
   };
@@ -231,12 +258,15 @@ export function sameMachineRunLines(
       image,
       args,
     );
+    const working = mounts.find(({ folder }) => folder === "working");
     windows = {
       runCommand: powerShellJoinCommand(windowsArgv, holdsPlaceholder),
       taskSchedulerLine: taskSchedulerLine(
         windowsJoinCommand(windowsArgv, holdsPlaceholder),
         undefined,
-        sources.get("working"),
+        working?.hostVolume !== undefined
+          ? WINDOWS_VOLUME_START_FOLDER
+          : sources.get("working"),
       ),
     };
   }
@@ -245,29 +275,78 @@ export function sameMachineRunLines(
     ...(posix !== undefined ? { posix } : {}),
     ...(windows !== undefined ? { windows } : {}),
     placeholders,
-    inputFolder: mounts.some(({ folder }) => folder === "input"),
+    volumes: [
+      ...new Set(
+        mounts.flatMap(({ hostVolume }) =>
+          hostVolume === undefined ? [] : [hostVolume],
+        ),
+      ),
+    ],
+    inputFolder: inputPath !== undefined,
+  };
+}
+
+/**
+ * Where a scheduled run needs the SFTP credential `credentialFiles` name,
+ * where it is in no mount: pasted into the console (`credentialPasted`), or
+ * a file outside every mount. Undefined where every file is in a mount.
+ */
+function credentialOutsideMounts(
+  credentialPasted: boolean,
+  credentialFiles: ReadonlyArray<HandoffCredentialFile>,
+  mounts: ReadonlyArray<ConsoleMount>,
+): HandoffSameMachineCredential | undefined {
+  const outside = credentialFiles.filter(
+    ({ path }) => !mounts.some((mount) => isWithin(path, mount.path)),
+  );
+  if (!credentialPasted && outside.length === 0) return undefined;
+  const secrets = mounts.find(({ folder }) => folder === "secrets");
+  return {
+    settings: [
+      ...new Set(
+        outside.map(
+          ({ field }) => CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath,
+        ),
+      ),
+    ],
+    ...(secrets !== undefined ? { secretsFolder: secrets.path } : {}),
   };
 }
 
 /**
  * `handoff` as the hand-off route answers it: a `workingFolder` template with
  * the commands that run it on this machine over the console's mounts, as
- * `env` states them at the time of the request. Any other template, or a
- * console whose mounts cannot be named in a command, is answered unchanged.
+ * `env` states them at the time of the request, and, where the SFTP
+ * credential the run used is in none of them, where the scheduled run needs
+ * it. `credentialFiles` are the credential files the run's `alcove.yaml`
+ * names. Any other template, or a console whose mounts cannot be named in a
+ * command, is answered unchanged.
  */
 export function withSameMachineLines(
   handoff: JobHandoff,
+  credentialFiles: ReadonlyArray<HandoffCredentialFile>,
   env: NodeJS.ProcessEnv = process.env,
 ): JobHandoff {
   if (handoff.template.kind !== "workingFolder") return handoff;
-  const mounts = resolveConsoleMounts(env);
-  if (mounts === undefined) return handoff;
+  const consoleMounts = resolveConsoleMounts(env);
+  if (consoleMounts === undefined) return handoff;
+  const credential =
+    handoff.channel === "sftp"
+      ? credentialOutsideMounts(
+          handoff.credentialPasted,
+          credentialFiles,
+          consoleMounts.mounts,
+        )
+      : undefined;
   return {
     ...handoff,
-    sameMachine: sameMachineRunLines(
-      handoff.template.argv,
-      mounts,
-      buildImageReference(resolveConsoleImage(env).registry),
-    ),
+    sameMachine: {
+      ...sameMachineRunLines(
+        handoff.template.argv,
+        consoleMounts,
+        buildImageReference(resolveConsoleImage(env).registry),
+      ),
+      ...(credential !== undefined ? { credential } : {}),
+    },
   };
 }

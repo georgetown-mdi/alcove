@@ -1122,9 +1122,11 @@ function Get-ConsoleEngineArgs {
         provisioned, so it never travels empty the way the name does.
 
         Each folder mounted from a drive path has that path passed beside it,
-        which the console names in the commands that run the exchange on this
-        PC on a schedule. A named volume, or a pair reached through one mount,
-        has none, and the console names a placeholder for it. #>
+        and each mounted from a network-share volume has the volume's name,
+        with the folder's path within it for a pair reached through one
+        volume. The console names them in the commands that run the exchange
+        on this PC on a schedule; those commands use the volume, which outlives
+        the console until the operator removes it. #>
     param(
         [Parameter(Mandatory = $true)][string] $ContainerName,
         [Parameter(Mandatory = $true)][int] $ConsolePort,
@@ -1138,9 +1140,19 @@ function Get-ConsoleEngineArgs {
         [string] $OutboundName = ''
     )
 
-    $hostPathArgs = {
-        param([string] $Variable, [string] $Mount)
-        if ($Mount -match '^[A-Za-z]:[\\/]') { return @('--env', "${Variable}=$Mount") }
+    # $Variable is the folder's JOB_* variable. A named volume's value names
+    # the folder within it after a slash, where $Leg gives one.
+    $hostFolderArgs = {
+        param([string] $Variable, [string] $Mount, [string] $Leg = '')
+        if ($Mount -match '^[A-Za-z]:[\\/]') {
+            if ($Leg) { return @() }
+            return @('--env', "${Variable}_HOST_PATH=$Mount")
+        }
+        if ($Mount -match '^[A-Za-z0-9][A-Za-z0-9_.-]*$') {
+            $volume = $Mount
+            if ($Leg) { $volume = "$Mount/$Leg" }
+            return @('--env', "${Variable}_HOST_VOLUME=$volume")
+        }
         return @()
     }
 
@@ -1148,26 +1160,25 @@ function Get-ConsoleEngineArgs {
         'run', '--rm', '--detach', '--name', $ContainerName,
         '--publish', "127.0.0.1:${ConsolePort}:3000",
         '--env', 'JOB_DATA_ROOT=/data', '--volume', "${DataMount}:/data")
-    $engineArgs += & $hostPathArgs 'JOB_DATA_ROOT_HOST_PATH' $DataMount
+    $engineArgs += & $hostFolderArgs 'JOB_DATA_ROOT' $DataMount
     if ($InputMount) {
         $engineArgs += @('--env', 'JOB_INPUT_DIR=/input', '--volume', "${InputMount}:/input")
-        $engineArgs += & $hostPathArgs 'JOB_INPUT_DIR_HOST_PATH' $InputMount
+        $engineArgs += & $hostFolderArgs 'JOB_INPUT_DIR' $InputMount
     }
     if ($RendezvousMount) {
         $inboundDirectory = '/rendezvous'
         if ($InboundLeg) { $inboundDirectory = "/rendezvous/$InboundLeg" }
         $engineArgs += @('--env', "JOB_RENDEZVOUS_DIR=$inboundDirectory",
             '--volume', "${RendezvousMount}:/rendezvous")
-        if (-not $InboundLeg) {
-            $engineArgs += & $hostPathArgs 'JOB_RENDEZVOUS_DIR_HOST_PATH' $RendezvousMount
-        }
+        $engineArgs += & $hostFolderArgs 'JOB_RENDEZVOUS_DIR' $RendezvousMount $InboundLeg
     }
     if ($OutboundMount) {
         $engineArgs += @('--env', 'JOB_RENDEZVOUS_OUTBOUND_DIR=/rendezvous-out',
             '--volume', "${OutboundMount}:/rendezvous-out")
-        $engineArgs += & $hostPathArgs 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH' $OutboundMount
+        $engineArgs += & $hostFolderArgs 'JOB_RENDEZVOUS_OUTBOUND_DIR' $OutboundMount
     } elseif ($OutboundLeg) {
         $engineArgs += @('--env', "JOB_RENDEZVOUS_OUTBOUND_DIR=/rendezvous/$OutboundLeg")
+        $engineArgs += & $hostFolderArgs 'JOB_RENDEZVOUS_OUTBOUND_DIR' $RendezvousMount $OutboundLeg
     }
     $engineArgs += @('--env', "JOB_RENDEZVOUS_NAME=$RendezvousName")
     if ($OutboundMount -or $OutboundLeg) {

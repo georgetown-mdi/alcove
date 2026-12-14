@@ -421,14 +421,32 @@ describe("the folders' host paths passed to the console", () => {
     expect(args.join(" ")).not.toContain("JOB_RENDEZVOUS_DIR_HOST_PATH");
   });
 
-  it("makes a relative folder absolute", () => {
+  it("makes a relative path absolute", () => {
     const args = consoleArguments(makeWorkspace(), {
-      ALCOVE_DATA_ROOT: "county-exchange",
+      ALCOVE_DATA_ROOT: "./county-exchange",
+      ALCOVE_INPUT_DIR: "exchanges/input",
     });
 
+    const dataRoot = args.find((value) =>
+      value.startsWith("JOB_DATA_ROOT_HOST_PATH="),
+    );
+    expect(dataRoot).toMatch(/^JOB_DATA_ROOT_HOST_PATH=\/.*\/county-exchange$/);
+    expect(dataRoot).not.toContain("/./");
     expect(
-      args.find((value) => value.startsWith("JOB_DATA_ROOT_HOST_PATH=")),
-    ).toMatch(/^JOB_DATA_ROOT_HOST_PATH=\/.*\/county-exchange$/);
+      args.find((value) => value.startsWith("JOB_INPUT_DIR_HOST_PATH=")),
+    ).toMatch(/^JOB_INPUT_DIR_HOST_PATH=\/.*\/exchanges\/input$/);
+  });
+
+  it("passes a bare name, which the engine mounts as a named volume, as that volume", () => {
+    const args = consoleArguments(makeWorkspace(), {
+      ALCOVE_DATA_ROOT: "county-exchange",
+      ALCOVE_RENDEZVOUS_DIR: "alcove_sync.1",
+    });
+
+    expect(volumeSpecs(args)).toContain("county-exchange:/data");
+    expect(args).toContain("JOB_DATA_ROOT_HOST_VOLUME=county-exchange");
+    expect(args).toContain("JOB_RENDEZVOUS_DIR_HOST_VOLUME=alcove_sync.1");
+    expect(args.join(" ")).not.toContain("_HOST_PATH");
   });
 });
 

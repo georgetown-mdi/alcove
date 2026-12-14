@@ -35,7 +35,7 @@ import { HANDOFF_PATH_PLACEHOLDERS } from "@jobContract/handoffBindPaths";
 import { parseHandoff } from "@psi/managed/recurringHandoff";
 import { runScheduleFor } from "@psi/scheduleTemplates";
 
-import type { ConsoleMount } from "@jobs/consoleMounts";
+import type { ConsoleMounts } from "@jobs/consoleMounts";
 import type { ScheduledRunSource } from "@psi/dockerRunCommand";
 
 // The lines the console's hand-off shows, as the operator pastes them. The
@@ -791,16 +791,20 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
 });
 
 /** The console's mounts for a same-machine command whose host paths hold
- * `$`, a backtick, `'`, `&` and spaces. */
-const SAME_MACHINE_MOUNTS: ReadonlyArray<ConsoleMount> = [
-  {
-    folder: "working",
-    path: "/data",
-    hostPath: "C:\\Users\\O'Brien & Co\\$work `x",
-  },
-  { folder: "input", path: "/input", hostPath: "C:\\in put\\$(dir)" },
-  { folder: "secrets", path: "/run/secrets" },
-];
+ * `$`, a backtick, `'`, `&` and spaces, with a network-share volume. */
+const SAME_MACHINE_MOUNTS: ConsoleMounts = {
+  mounts: [
+    {
+      folder: "working",
+      path: "/data",
+      hostPath: "C:\\Users\\O'Brien & Co\\$work `x",
+    },
+    { folder: "input", path: "/input", hostPath: "C:\\in put\\$(dir)" },
+    { folder: "shared", path: "/rendezvous", hostVolume: "alcove-sync" },
+    { folder: "secrets", path: "/run/secrets" },
+  ],
+  inputPath: "/input",
+};
 
 describe("the Windows run commands the Windows CI suite runs", () => {
   // support/maintainer-notes/DockerLines.Tests.ps1 runs each line under

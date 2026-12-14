@@ -716,6 +716,9 @@ describe("an sftp inviter's run", () => {
     const id = await manager.createJob(runIntent());
     await exited(manager, id);
     expect(manager.getJobHandoff(id)?.credentialPasted).toBe(true);
+    expect(manager.getJobHandoffCredentialFiles(id)).toEqual([
+      { field: "password", path: pastedPath },
+    ]);
   });
 });
 
