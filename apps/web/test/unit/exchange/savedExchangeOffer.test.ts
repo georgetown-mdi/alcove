@@ -2,6 +2,8 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   ACCEPT_AS_NEW_EXCHANGE_LABEL,
+  SAVED_EXCHANGE_COMPROMISE_LABEL,
+  SAVED_EXCHANGE_COMPROMISE_REASON,
   savedExchangeDescription,
   savedExchangeName,
   savedExchangeOfferChangeCancelled,
@@ -11,6 +13,7 @@ import {
   savedExchangeOfferTakeEnded,
   savedExchangeOfferTakeStarted,
   savedExchangeOfferText,
+  savedExchangeOfferWithheld,
   savedExchangeTakenTitle,
 } from "@exchange/savedExchangeOfferModel";
 import {
@@ -37,22 +40,30 @@ import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDr
 import type { SavedExchangeOfferState } from "@exchange/savedExchangeOfferModel";
 
 /**
- * The accept page's offer to take an opened webrtc invitation into a saved
- * exchange: what it offers for one match and for several, which exchange a
- * take goes to, the one confirmation a signing change takes, and the end of
- * a take.
+ * The accept page's offer to take an opened webrtc or sftp invitation into a
+ * saved exchange: what it offers for one match and for several, which
+ * exchange a take goes to, an exchange answering a possible compromise, the
+ * one confirmation a signing change takes, and the end of a take.
  */
 
 const FIRST = {
   id: "first",
   label: "Riverbend quarterly",
   holdsPartnerPin: true,
+  compromiseResponse: false,
 };
 const SECOND = {
   id: "second",
   label: "",
   holdsPartnerPin: false,
+  compromiseResponse: false,
   lastRunAt: "2026-07-01T09:00:00.000Z",
+};
+const ANSWERED = {
+  id: "answered",
+  label: "Lakeside monthly",
+  holdsPartnerPin: true,
+  compromiseResponse: true,
 };
 const CHANGE = {
   encoded: "the-invitation",
@@ -108,7 +119,7 @@ async function ended(
 
 describe("what the offer states", () => {
   test("for one match, names it and leaves accepting a new exchange as the other choice", () => {
-    const text = savedExchangeOfferText([FIRST]);
+    const text = savedExchangeOfferText([FIRST], "webrtc");
     expect(text).toContain(
       'Its terms match those of "Riverbend quarterly", an exchange saved in this browser.',
     );
@@ -120,8 +131,44 @@ describe("what the offer states", () => {
     expect(ACCEPT_AS_NEW_EXCHANGE_LABEL).toBe("Accept it as a new exchange");
   });
 
+  test("for an SFTP invitation, says the exchange keeps its own connection", () => {
+    const text = savedExchangeOfferText([FIRST], "sftp");
+    expect(text).toContain(
+      "takes the invitation's new secret, and keeps its SFTP server, folder, " +
+        "relay, sign-in, schedule, and other settings",
+    );
+    expect(text).not.toContain("coordination server");
+    expect(text).toMatch(/Otherwise, accept it as a new exchange\.$/);
+  });
+
+  test("labels an exchange answering a possible compromise beside its last run", () => {
+    expect(SAVED_EXCHANGE_COMPROMISE_LABEL).toBe(
+      "Takes no invitation while your answer that something does not add up stands",
+    );
+    expect(savedExchangeDescription(ANSWERED)).toBe(
+      `Not run yet. ${SAVED_EXCHANGE_COMPROMISE_LABEL}.`,
+    );
+  });
+
+  test("for one match answering a possible compromise, says it takes no invitation and offers no use", () => {
+    expect(savedExchangeOfferText([ANSWERED], "sftp")).toBe(
+      'Its terms match those of "Lakeside monthly", an exchange saved in ' +
+        "this browser, which takes no invitation while your answer that " +
+        "something does not add up stands.",
+    );
+  });
+
+  test("gives the reason the take is withheld, naming the clear step on the exchange's page", () => {
+    expect(SAVED_EXCHANGE_COMPROMISE_REASON).toBe(
+      "You answered that something does not add up for this exchange, so it " +
+        "takes no invitation. Reach your partner on a different trusted " +
+        "channel. Once they confirm, clear that answer on the exchange's " +
+        "page and open this invitation again.",
+    );
+  });
+
   test("for several, counts them and asks for a choice, each named by label and last run", () => {
-    expect(savedExchangeOfferText([FIRST, SECOND])).toContain(
+    expect(savedExchangeOfferText([FIRST, SECOND], "webrtc")).toContain(
       "Its terms match those of 2 exchanges saved in this browser. If your " +
         "partner sent it to set one of them up again, choose that one",
     );
@@ -160,6 +207,7 @@ describe("the note before the take of an invitation naming no signing fingerprin
         id: "none-mode",
         label: "",
         holdsPartnerPin: holdsPartnerSigningPin(record),
+        compromiseResponse: false,
       },
     ]);
     if (state.kind !== "offered") throw new Error(state.kind);
@@ -274,6 +322,21 @@ describe("the offer's state", () => {
       view: { notice: { kind: "failed", message: PARTNER_REINVITE_FAILED } },
       busy: false,
     });
+  });
+
+  test("an exchange answering a possible compromise is listed, chosen last, and withholds the take and the pin note", () => {
+    const state = savedExchangeOfferRead([ANSWERED, FIRST]);
+    expect(state).toMatchObject({ kind: "offered", chosenId: "first" });
+    expect(savedExchangeOfferWithheld(state)).toBe(false);
+
+    const answered = savedExchangeOfferChosen(state, "answered");
+    expect(answered).toMatchObject({ chosenId: "answered" });
+    expect(savedExchangeOfferWithheld(answered)).toBe(true);
+    expect(savedExchangeOfferKeepsPinNote(answered, {})).toBeUndefined();
+
+    const only = savedExchangeOfferRead([ANSWERED]);
+    expect(only).toMatchObject({ kind: "offered", chosenId: "answered" });
+    expect(savedExchangeOfferWithheld(only)).toBe(true);
   });
 
   test("a busy offer does not change the chosen exchange", () => {

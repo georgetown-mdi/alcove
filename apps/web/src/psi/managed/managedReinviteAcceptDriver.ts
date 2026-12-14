@@ -1,7 +1,7 @@
 /**
  * The platform wiring for taking a fresh invitation from the partner into an
- * acceptor-side record: it decodes the invitation, pasted on an SFTP
- * exchange's page or opened on the accept page for a webrtc one, with core's
+ * acceptor-side record: it decodes the invitation, pasted or read from a
+ * file on an SFTP exchange's page, or opened on the accept page, with core's
  * decoder and, under the record's run+rotate lock, refuses a secret the
  * record already used, reads the invitation against the record
  * ({@link readPartnerReinvite}), persists the invitation's secret onto the
@@ -38,6 +38,7 @@ import {
 } from "./managedReinviteAccept";
 import {
   runnableManagedExchangeOrRefuse,
+  standingCompromiseResponse,
   takesPartnerInvitationInPlace,
 } from "./managedExchangeRecord";
 import { registerReinvitedManagedRelayKey } from "./managedRelayRegistration";
@@ -295,13 +296,15 @@ export async function pastedInvitationSigning(
 }
 
 /** A saved exchange an opened invitation is offered to: its id, and the
- * label and last run the page names it by, and whether it holds a partner
- * signing pin. */
+ * label and last run the page names it by, whether it holds a partner
+ * signing pin, and whether a compromise response stands on it, which the
+ * take refuses. */
 export interface SavedExchangeForInvitation {
   id: string;
   label: string;
   lastRunAt?: string;
   holdsPartnerPin: boolean;
+  compromiseResponse: boolean;
 }
 
 /** The dependencies {@link savedExchangesForInvitation} injects. */
@@ -319,18 +322,24 @@ const defaultScanDeps: SavedExchangesForInvitationDeps = {
  * whose channel and terms the invitation matches
  * ({@link partnerReinviteMatchesRecord}) and whose current or retired
  * secrets do not include the invitation's, since taking it there writes
- * nothing. An entry this build cannot read is skipped, and a store that
- * cannot be read yields none, so the accept flow goes on as for any other
- * invitation. Nothing is written; the take reads each record again under its
- * lock.
+ * nothing. An invitation whose inviter keeps the exchange files yields none,
+ * since every take refuses it. An entry this build cannot read is skipped,
+ * and a store that cannot be read yields none, so the accept flow goes on as
+ * for any other invitation. A record with a standing compromise response is
+ * returned marked, for the page to say why it takes nothing. Nothing is
+ * written; the take reads each record again under its lock.
  */
 export async function savedExchangesForInvitation(
   token: Pick<
     InvitationToken,
-    "connectionEndpoint" | "linkageTerms" | "sharedSecret"
+    | "connectionEndpoint"
+    | "linkageTerms"
+    | "sharedSecret"
+    | "inviterRetainsFiles"
   >,
   deps: SavedExchangesForInvitationDeps = defaultScanDeps,
 ): Promise<Array<SavedExchangeForInvitation>> {
+  if (token.inviterRetainsFiles === true) return [];
   let records: ReadonlyArray<ManagedExchangeRecord>;
   try {
     records = await deps.list();
@@ -350,6 +359,7 @@ export async function savedExchangesForInvitation(
       id: record.id,
       label: record.label,
       holdsPartnerPin: holdsPartnerSigningPin(record),
+      compromiseResponse: standingCompromiseResponse(record) !== undefined,
       ...(record.lastRun !== undefined ? { lastRunAt: record.lastRun.at } : {}),
     });
   }

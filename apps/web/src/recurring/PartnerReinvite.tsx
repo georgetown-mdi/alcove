@@ -1,6 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { Alert, Button, Group, Stack, Textarea } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  FileButton,
+  Group,
+  Stack,
+  Text,
+  Textarea,
+} from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
 import {
@@ -8,6 +16,7 @@ import {
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
 import { holdsPartnerSigningPin } from "@psi/managed/managedReinviteAccept";
+import { readInvitationFile } from "@exchange/invitationFile";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
@@ -18,6 +27,7 @@ import {
   PARTNER_REINVITE_COMPROMISE_REASON,
   PARTNER_REINVITE_EXPIRED,
   PARTNER_REINVITE_IN_USE,
+  PARTNER_REINVITE_OPEN_FILE_LABEL,
   PARTNER_REINVITE_RETAINED_FILES,
   PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM,
   PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
@@ -25,6 +35,7 @@ import {
   PARTNER_REINVITE_TEXT,
   PARTNER_REINVITE_TITLE,
   PARTNER_REINVITE_USED_BEFORE,
+  partnerReinviteFileRead,
   partnerReinviteKeepsPinNote,
   partnerReinviteNewExchangeMessage,
   partnerReinviteSigningChangeRows,
@@ -47,8 +58,9 @@ import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchange
 
 /**
  * Where an acceptor-side exchange that runs over SFTP takes its partner's
- * fresh invitation in place ({@link takePartnerReinvite}). The pasted text
- * is component state until it is taken, found to be a new exchange, or found
+ * fresh invitation in place ({@link takePartnerReinvite}). The pasted text,
+ * or the text of an invitation file opened into the field
+ * ({@link readInvitationFile}), is component state until it is taken, found to be a new exchange, or found
  * to name another signing fingerprint for the partner, then cleared; after
  * a new exchange the extracted invitation stays in the view for its accept
  * link, and after a signing change it stays as the pending signing change
@@ -106,6 +118,23 @@ export function PartnerReinvite({
         )
       : undefined;
 
+  const [fileError, setFileError] = useState<string>();
+  const [readingFile, setReadingFile] = useState(false);
+  const resetFileChoice = useRef<() => void>(null);
+  const edit = (text: string) => {
+    setInput(text);
+    setView(partnerReinviteViewAfterEdit(view));
+    setFileError(undefined);
+  };
+  const openFile = async (file: File) => {
+    setFileError(undefined);
+    setReadingFile(true);
+    const read = partnerReinviteFileRead(await readInvitationFile(file));
+    setReadingFile(false);
+    if (read.kind === "refused") setFileError(read.message);
+    else edit(read.contents);
+  };
+
   const take = async (afterStop: boolean, confirmed?: PendingSigningChange) => {
     setView(partnerReinviteViewAtTakeStart(view));
     setBusy(true);
@@ -142,12 +171,30 @@ export function PartnerReinvite({
           rows={2}
           autoComplete="off"
           value={input}
-          onChange={(event) => {
-            setInput(event.currentTarget.value);
-            setView(partnerReinviteViewAfterEdit(view));
-          }}
-          disabled={busy || compromiseResponse}
+          onChange={(event) => edit(event.currentTarget.value)}
+          disabled={busy || readingFile || compromiseResponse}
         />
+        <div>
+          <FileButton
+            resetRef={resetFileChoice}
+            disabled={busy || compromiseResponse}
+            onChange={(file) => {
+              resetFileChoice.current?.();
+              if (file !== null) void openFile(file);
+            }}
+          >
+            {(props) => (
+              <Button {...props} variant="subtle" loading={readingFile}>
+                {PARTNER_REINVITE_OPEN_FILE_LABEL}
+              </Button>
+            )}
+          </FileButton>
+          {fileError !== undefined && (
+            <Text role="alert" c="error" size="sm">
+              {fileError}
+            </Text>
+          )}
+        </div>
         <SigningChangeAlert
           pending={view.pending}
           busy={busy}

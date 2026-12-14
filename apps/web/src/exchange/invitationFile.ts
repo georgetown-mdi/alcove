@@ -277,6 +277,12 @@ export function invitationPasteReview(
   }
 }
 
+/** What reading an invitation file in the browser finds: its text, or why
+ * it was not read. */
+export type BrowserInvitationFileRead =
+  | { kind: "text"; contents: string }
+  | { kind: "file-too-large" | "file-unreadable" };
+
 /**
  * Read `file`, an invitation file the user chose in the browser, under
  * {@link MAX_INVITATION_FILE_BYTES}, the bound a pasted invitation is taken
@@ -285,7 +291,7 @@ export function invitationPasteReview(
  */
 export async function readInvitationFile(
   file: Blob,
-): Promise<InvitationFileRead> {
+): Promise<BrowserInvitationFileRead> {
   if (file.size > MAX_INVITATION_FILE_BYTES) return { kind: "file-too-large" };
   try {
     return { kind: "text", contents: await file.text() };

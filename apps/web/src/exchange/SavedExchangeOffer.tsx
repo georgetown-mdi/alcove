@@ -26,6 +26,7 @@ import styles from "@styles/app.module.css";
 import {
   ACCEPT_AS_NEW_EXCHANGE_LABEL,
   OPEN_SAVED_EXCHANGE_LABEL,
+  SAVED_EXCHANGE_COMPROMISE_REASON,
   SAVED_EXCHANGE_OFFER_TITLE,
   USE_FOR_SAVED_EXCHANGE_LABEL,
   savedExchangeDescription,
@@ -37,31 +38,40 @@ import {
   savedExchangeOfferTakeEnded,
   savedExchangeOfferTakeStarted,
   savedExchangeOfferText,
+  savedExchangeOfferWithheld,
   savedExchangeTakenTitle,
 } from "./savedExchangeOfferModel";
 import { forgetAcceptedInvitation } from "./acceptedInvitation";
 
+import type {
+  SavedExchangeOfferChannel,
+  SavedExchangeOfferState,
+} from "./savedExchangeOfferModel";
 import type { InvitationToken } from "@alcove/core";
 import type { PendingSigningChange } from "@recurring/partnerReinviteModel";
-import type { SavedExchangeOfferState } from "./savedExchangeOfferModel";
 
 /**
- * The accept page's offer to take an opened webrtc invitation into a saved
- * exchange whose terms it matches ({@link savedExchangesForInvitation}), in
- * place of accepting it as a new exchange. Renders nothing while the saved
+ * The accept page's offer to take an opened webrtc or sftp invitation into
+ * a saved exchange whose terms it matches ({@link savedExchangesForInvitation}),
+ * in place of accepting it as a new exchange. Renders nothing while the saved
  * exchanges are read, where none matches, or once the operator chooses to
- * accept a new exchange. The take is the saved-exchange page's
- * ({@link takePartnerReinvite}), with its confirmation of a changed signing
- * fingerprint. Once taken, the page forgets the invitation and `onTaken`
- * tells the accept screen to stop offering the accept flow for it.
+ * accept a new exchange. A saved exchange with a standing compromise
+ * response is listed with why it takes nothing, and the take is withheld
+ * while it is chosen, as its own page withholds a pasted invitation. The take
+ * is the saved-exchange page's ({@link takePartnerReinvite}), with its
+ * confirmation of a changed signing fingerprint. Once taken, the page
+ * forgets the invitation and `onTaken` tells the accept screen to stop
+ * offering the accept flow for it.
  */
 export function SavedExchangeOffer({
   encoded,
   token,
+  channel,
   onTaken,
 }: {
   encoded: string;
   token: InvitationToken;
+  channel: SavedExchangeOfferChannel;
   onTaken: () => void;
 }) {
   const navigate = useNavigate();
@@ -110,6 +120,7 @@ export function SavedExchangeOffer({
       offered={state}
       encoded={encoded}
       token={token}
+      channel={channel}
       setState={setState}
       onTaken={onTaken}
     />
@@ -123,15 +134,18 @@ function OfferedSavedExchanges({
   offered,
   encoded,
   token,
+  channel,
   setState,
   onTaken,
 }: {
   offered: Extract<SavedExchangeOfferState, { kind: "offered" }>;
   encoded: string;
   token: InvitationToken;
+  channel: SavedExchangeOfferChannel;
   setState: (state: SavedExchangeOfferState) => void;
   onTaken: () => void;
 }) {
+  const withheld = savedExchangeOfferWithheld(offered);
   const {
     inFlight,
     holder,
@@ -172,7 +186,9 @@ function OfferedSavedExchanges({
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>{SAVED_EXCHANGE_OFFER_TITLE}</h2>
-      <p className={styles.small}>{savedExchangeOfferText(offered.matches)}</p>
+      <p className={styles.small}>
+        {savedExchangeOfferText(offered.matches, channel)}
+      </p>
       <Stack gap="xs">
         {offered.matches.length > 1 && (
           <Radio.Group
@@ -197,7 +213,7 @@ function OfferedSavedExchanges({
         <SigningChangeAlert
           pending={offered.view.pending}
           busy={offered.busy}
-          confirmBlocked={inFlight}
+          confirmBlocked={inFlight || withheld}
           onConfirm={(change) => void take(false, change)}
           onCancel={() => setState(savedExchangeOfferChangeCancelled(offered))}
         />
@@ -209,7 +225,9 @@ function OfferedSavedExchanges({
           <Button
             onClick={() => void take(false)}
             loading={offered.busy}
-            disabled={offered.view.pending !== undefined || inFlight}
+            disabled={
+              offered.view.pending !== undefined || inFlight || withheld
+            }
           >
             {USE_FOR_SAVED_EXCHANGE_LABEL}
           </Button>
@@ -221,13 +239,17 @@ function OfferedSavedExchanges({
             {ACCEPT_AS_NEW_EXCHANGE_LABEL}
           </Button>
         </Group>
-        <ManagedRunHolderNote
-          holder={holder}
-          text={PARTNER_REINVITE_HELD_BY_RUN_TEXT}
-          stopLabel={partnerReinviteStopLabel(offered.view)}
-          busy={offered.busy}
-          onStop={stopRunAndTake}
-        />
+        {withheld ? (
+          <p className={styles.small}>{SAVED_EXCHANGE_COMPROMISE_REASON}</p>
+        ) : (
+          <ManagedRunHolderNote
+            holder={holder}
+            text={PARTNER_REINVITE_HELD_BY_RUN_TEXT}
+            stopLabel={partnerReinviteStopLabel(offered.view)}
+            busy={offered.busy}
+            onStop={stopRunAndTake}
+          />
+        )}
       </Stack>
     </div>
   );

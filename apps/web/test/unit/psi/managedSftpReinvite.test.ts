@@ -12,6 +12,7 @@ import {
 
 import {
   PARTNER_REINVITE_DEMO_SITE_LINK,
+  savedExchangesForInvitation,
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
 import {
@@ -262,7 +263,9 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     expect(managedReinviteRecoveryCopy(sftpRecord("acceptor"))).toEqual({
       lead: "Ask your partner to re-invite.",
       body: [
-        expect.stringContaining(`paste it under ${PARTNER_REINVITE_TITLE}`),
+        expect.stringContaining(
+          `open the file they sent, under ${PARTNER_REINVITE_TITLE}`,
+        ),
       ],
     });
   });
@@ -1027,5 +1030,46 @@ describe("the driver taking a pasted invitation", () => {
       takePartnerReinvite(stored.id, encoded, undefined, driver),
     ).rejects.toThrow(/only an acceptor-side exchange/);
     expect(driver.persist).not.toHaveBeenCalled();
+  });
+});
+
+describe("the saved exchanges an opened SFTP invitation is offered to", () => {
+  test("are the acceptor-side exchanges that run over SFTP here whose terms match", async () => {
+    const { token } = await inviterReinvite();
+    const acceptor = sftpRecord("acceptor", { id: "acceptor" });
+    const inviter = sftpRecord("inviter", { id: "inviter" });
+    const webrtc = runnableManagedExchangeOrRefuse(
+      managedRecordFixture({
+        id: "webrtc",
+        side: "acceptor",
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms: acceptor.exchangeFile.linkageTerms,
+        }),
+      }),
+    );
+
+    expect(
+      await savedExchangesForInvitation(token, {
+        list: () => Promise.resolve([acceptor, inviter, webrtc]),
+      }),
+    ).toEqual([
+      {
+        id: "acceptor",
+        label: acceptor.label,
+        holdsPartnerPin: false,
+        compromiseResponse: false,
+      },
+    ]);
+  });
+
+  test("are none for an invitation whose inviter keeps the exchange files", async () => {
+    const { token } = await inviterReinvite(directoryPairInviterRecord());
+    expect(token.inviterRetainsFiles).toBe(true);
+    expect(
+      await savedExchangesForInvitation(token, {
+        list: () => Promise.resolve([sftpRecord("acceptor")]),
+      }),
+    ).toEqual([]);
   });
 });

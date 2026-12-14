@@ -1,6 +1,6 @@
 /**
- * The copy and state of the accept page's offer to take an opened webrtc
- * invitation into a saved exchange whose terms it matches
+ * The copy and state of the accept page's offer to take an opened webrtc or
+ * sftp invitation into a saved exchange whose terms it matches
  * ({@link ./SavedExchangeOffer.tsx}): which exchange is chosen, what the
  * last take came to, and what each state states. The take itself is the
  * saved-exchange page's ({@link takePartnerReinviteInView}). No rendering
@@ -26,56 +26,109 @@ import type { SavedExchangeForInvitation } from "@psi/managed/managedReinviteAcc
 export const SAVED_EXCHANGE_OFFER_TITLE =
   "This invitation matches a saved exchange";
 
-/** What the take does to the chosen exchange, as the offer states it. */
-const TAKE_EFFECT =
-  "the exchange takes the invitation's new secret, coordination server, and " +
-  "relay, and keeps its label, schedule, and other settings. Otherwise, " +
-  "accept it as a new exchange.";
+/** The channel of an invitation the offer is made for. */
+export type SavedExchangeOfferChannel = "webrtc" | "sftp";
+
+/** What the take does to the chosen exchange, as the offer states it, by
+ * the invitation's channel. */
+const TAKE_EFFECT: Readonly<Record<SavedExchangeOfferChannel, string>> = {
+  webrtc:
+    "the exchange takes the invitation's new secret, coordination server, " +
+    "and relay, and keeps its label, schedule, and other settings. " +
+    "Otherwise, accept it as a new exchange.",
+  sftp:
+    "the exchange takes the invitation's new secret, and keeps its SFTP " +
+    "server, folder, relay, sign-in, schedule, and other settings. " +
+    "Otherwise, accept it as a new exchange.",
+};
+
+/** What the line beside a saved exchange states where a compromise response
+ * stands on it. */
+export const SAVED_EXCHANGE_COMPROMISE_LABEL =
+  "Takes no invitation while your answer that something does not add up stands";
+
+/** Why the take is withheld while the chosen exchange holds a standing
+ * compromise response, and what to do about it. */
+export const SAVED_EXCHANGE_COMPROMISE_REASON =
+  "You answered that something does not add up for this exchange, so it " +
+  "takes no invitation. Reach your partner on a different trusted channel. " +
+  "Once they confirm, clear that answer on the exchange's page and open " +
+  "this invitation again.";
 
 /** The name an exchange is listed by: its label, or a stand-in for none. */
 export function savedExchangeName(match: SavedExchangeForInvitation): string {
   return match.label === "" ? "(unnamed exchange)" : match.label;
 }
 
-/** The line beside an exchange's name that tells two apart: its last run. */
+/** The line beside an exchange's name that tells two apart: its last run,
+ * and, where a compromise response stands on it, that it takes nothing. */
 export function savedExchangeDescription(
   match: SavedExchangeForInvitation,
 ): string {
-  return match.lastRunAt === undefined
-    ? "Not run yet"
-    : `Last run ${dateTimeLabel(new Date(match.lastRunAt))}`;
+  const lastRun =
+    match.lastRunAt === undefined
+      ? "Not run yet"
+      : `Last run ${dateTimeLabel(new Date(match.lastRunAt))}`;
+  return match.compromiseResponse
+    ? `${lastRun}. ${SAVED_EXCHANGE_COMPROMISE_LABEL}.`
+    : lastRun;
 }
 
-/** What the offer states for the exchanges the invitation matches. */
+/** What the offer states for the exchanges an invitation on `channel`
+ * matches. A single match that holds a compromise response is stated as
+ * taking no invitation, in place of the take. */
 export function savedExchangeOfferText(
   matches: ReadonlyArray<SavedExchangeForInvitation>,
+  channel: SavedExchangeOfferChannel,
 ): string {
   const [only] = matches;
+  if (matches.length === 1 && only.compromiseResponse)
+    return (
+      `Its terms match those of "${savedExchangeName(only)}", an exchange ` +
+      "saved in this browser, which takes no invitation while your answer " +
+      "that something does not add up stands."
+    );
   if (matches.length === 1)
     return (
       `Its terms match those of "${savedExchangeName(only)}", an exchange ` +
       "saved in this browser. If your partner sent it to set that exchange " +
-      `up again, use it for that exchange: ${TAKE_EFFECT}`
+      `up again, use it for that exchange: ${TAKE_EFFECT[channel]}`
     );
   return (
     `Its terms match those of ${matches.length} exchanges saved in this ` +
     "browser. If your partner sent it to set one of them up again, choose " +
-    `that one and use it for that exchange: ${TAKE_EFFECT}`
+    `that one and use it for that exchange: ${TAKE_EFFECT[channel]}`
   );
+}
+
+/** The exchange chosen in `state`, or `undefined` where none is offered. */
+function chosenMatch(
+  state: SavedExchangeOfferState,
+): SavedExchangeForInvitation | undefined {
+  if (state.kind !== "offered") return undefined;
+  return state.matches.find((match) => match.id === state.chosenId);
+}
+
+/** Whether the chosen exchange holds a standing compromise response, so the
+ * offer withholds the take and says why. */
+export function savedExchangeOfferWithheld(
+  state: SavedExchangeOfferState,
+): boolean {
+  return chosenMatch(state)?.compromiseResponse === true;
 }
 
 /**
  * The note before the take of `token` into the chosen exchange: that the
  * exchange keeps its partner pin where the invitation names no signing
- * fingerprint and the exchange holds one, and nothing otherwise.
+ * fingerprint and the exchange holds one, and nothing otherwise, nor where
+ * the take is withheld.
  */
 export function savedExchangeOfferKeepsPinNote(
   state: SavedExchangeOfferState,
   token: Pick<InvitationToken, "inviterSigningFingerprint">,
 ): string | undefined {
-  if (state.kind !== "offered") return undefined;
-  const chosen = state.matches.find((match) => match.id === state.chosenId);
-  return chosen === undefined
+  const chosen = chosenMatch(state);
+  return chosen === undefined || chosen.compromiseResponse
     ? undefined
     : partnerReinviteKeepsPinNote(
         token.inviterSigningFingerprint,
@@ -115,17 +168,19 @@ export type SavedExchangeOfferState =
   | { kind: "taken"; match: SavedExchangeForInvitation; message: string };
 
 /** The state once the saved exchanges are read: offered, the first one
- * chosen, or none. */
+ * that can take the invitation chosen, or the first where none can, or
+ * none. */
 export function savedExchangeOfferRead(
   matches: ReadonlyArray<SavedExchangeForInvitation>,
 ): SavedExchangeOfferState {
   const [first] = matches;
+  const chosen = matches.find((match) => !match.compromiseResponse) ?? first;
   return matches.length === 0
     ? { kind: "none" }
     : {
         kind: "offered",
         matches,
-        chosenId: first.id,
+        chosenId: chosen.id,
         view: NO_PARTNER_REINVITE_VIEW,
         busy: false,
       };

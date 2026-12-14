@@ -608,7 +608,12 @@ run+rotate lock.
 
 **The partner's take.** An acceptor-side record that runs over SFTP here
 (`takesPartnerReinvite`) takes a fresh invitation from its partner in place.
-The pasted text is decoded as an invitation; under the run+rotate lock, taken
+The invitation reaches it three ways: pasted on the record's page, read on that page from an invitation file the operator chooses (`readInvitationFile`, under `MAX_INVITATION_FILE_BYTES`) into the same field, or opened on the accept page, which offers it as for [a webrtc record](#a-webrtc-record-taking-its-partners-invitation).
+A file the browser cannot read, one past that bound, and one holding only whitespace are refused with the start page's text, and the field is left as it was.
+The take is not held while a file is read, or while the pin note shown before a take is worked out.
+A take started while a file is read uses the field's text from before the file, and the file's text then replaces the take's message.
+A take started before the pin note shows keeps the pin as any take does, and its message states the pin.
+The text is decoded as an invitation; under the run+rotate lock, taken
 with `ifAvailable`, the stored record is read and narrowed.
 The driver (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`) then
 compares the invitation's `sharedSecret` with that record: the record's
@@ -705,9 +710,11 @@ An acceptor-side record on a webrtc connection that holds a secret (`takesPartne
 It goes through the driver, the reading, the refusals, the pin handling and the write of [the partner's take](#a-record-that-runs-over-sftp), with these differences.
 
 - **Where it is offered.** The invitation is not pasted on the record's page.
-  Once the accept page has decoded a webrtc invitation, on a build other than the console, it reads the stored records and offers the invitation to each one that `savedExchangesForInvitation` (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`) returns.
+  Once the accept page has decoded a webrtc or sftp invitation, on a build other than the console, it reads the stored records and offers the invitation to each one that `savedExchangesForInvitation` (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`) returns.
   That is a record that takes an invitation in place, whose connection is on the invitation's channel and whose terms `compareTerms` finds no difference in, as the take reads them (`partnerReinviteMatchesRecord`), and whose current secret and `rotationHistory` do not hold the invitation's secret.
+  An invitation whose `inviterRetainsFiles` is true is offered to no record, since every take refuses it.
   An entry that does not parse is skipped, and a store that cannot be read offers nothing.
+  A record with a standing compromise response is returned marked: the offer lists it with the reason, and while it is chosen withholds the take and the pre-take pin note, as the record's own page withholds its field. The first record without one is chosen first. The write still refuses such a record, so a response recorded after the offer read the store writes nothing.
 - **How a record is found.** The invitation states no record id, so the match is on terms alone. Where several records match, the operator chooses one; the operator may also accept the invitation as a new exchange.
   The take reads the chosen record again under the run+rotate lock, taken with `ifAvailable`, or queued once the offer's stop control has stopped this window's waiting run, and the in-use and used-before refusals are made there, whatever the offer read.
 - **The connection.** The rotation states the invitation's endpoint as `webrtcEndpoint`. `applyManagedExchangeAcceptedReinvite` requires one on a webrtc record and refuses one on an sftp record.
