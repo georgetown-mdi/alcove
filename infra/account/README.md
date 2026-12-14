@@ -83,8 +83,9 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
   - `sns:CreateTopic`, `sns:DeleteTopic`, `sns:SetTopicAttributes`, `sns:Subscribe`, `sns:Unsubscribe`, `sns:SetSubscriptionAttributes`, `sns:TagResource` and `sns:UntagResource`.
 - **Scope:** the member account holds only the project's workloads, and `infra/hosted` holds no AWS resource, so the account, no IAM write and no state but the relay's are the main limit.
   - **Held to the tag:** changing, stopping or deleting an existing EC2 resource, opening or closing a rule in an existing security group, and tagging an existing resource. A resource can be tagged `alcove:root = relay` only as this role creates it, so no existing resource can be tagged into its reach.
-  - **Not held to the tag:** creating any of the EC2 resources above, anywhere in the account; moving an Elastic IP between instances, since the request can name the instance's primary network interface, which may be untagged; every CloudWatch alarm and SNS topic in the account, in any region.
-  - **The relay root must tag everything it creates `alcove:root = relay`**, its provider's `default_tags` the simplest way, or this role can neither change nor delete it.
+  - **Not held to the tag:** creating any of the EC2 resources above, anywhere in the account; moving an Elastic IP between instances, since the request can name the instance's primary network interface, which may be untagged.
+  - **Held to a name, not the tag:** CloudWatch alarms and SNS topics, in any region of the account, whose names begin `alcove-relay-`. No action is left on every resource.
+  - **The relay root must tag everything it creates `alcove:root = relay`**, its provider's `default_tags` the simplest way, or this role can neither change nor delete it. It must also name its alarms and topics `alcove-relay-*`.
 - **Expiry:** at most one hour a session.
 - **Storage:** its ARN is the secret `AWS_ROLE_ARN` of the GitHub environment `infra-relay-apply`.
 

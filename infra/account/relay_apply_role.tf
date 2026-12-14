@@ -116,8 +116,9 @@ data "aws_iam_policy_document" "relay_apply" {
     }
   }
 
-  # Creating a resource is not held to a tag: the resource does not exist yet.
-  # AssociateAddress and DisassociateAddress can name the instance's primary
+  # Creation is held to the account boundary, not a tag: a request-tag
+  # condition would only require the label and would not narrow what the role
+  # can create. AssociateAddress and DisassociateAddress can name the instance's primary
   # network interface, which RunInstances creates and may leave untagged.
   statement {
     sid       = "CreateRelayEC2Resources"
@@ -226,7 +227,7 @@ data "aws_iam_policy_document" "relay_apply" {
       "cloudwatch:TagResource",
       "cloudwatch:UntagResource",
     ]
-    resources = ["*"]
+    resources = ["arn:aws:cloudwatch:*:${var.account_id}:alarm:alcove-relay-*"]
   }
 
   statement {
@@ -242,7 +243,7 @@ data "aws_iam_policy_document" "relay_apply" {
       "sns:Unsubscribe",
       "sns:UntagResource",
     ]
-    resources = ["*"]
+    resources = ["arn:aws:sns:*:${var.account_id}:alcove-relay-*"]
   }
 }
 
