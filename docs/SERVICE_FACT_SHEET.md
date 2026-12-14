@@ -27,4 +27,4 @@ Besides Cloudflare, two other third parties are involved: AWS, which hosts the p
 A repository check guards these statements against new hosts in the shipped source, within stated limits ([PRIVACY.md, The project's role](../PRIVACY.md#the-projects-role)).
 
 The `data-bridge.org` names of these sites, and of the project site at `alcoveproject.org`, serve no page: each answers with a permanent redirect to its `alcoveproject.org` counterpart ([PRIVACY.md](../PRIVACY.md#hosted-web-application)).
-Whether the `alcoveproject.org` zone has a Logpush job or Cloudflare Web Analytics in the project's account, and which certificate authority issued the certificate each of its names serves, has not yet been checked.
+The `alcoveproject.org` zone is on the Free plan with DNSSEC on, and Google Trust Services issued the certificates its apex and site names serve, Let's Encrypt the one `www` serves (measured 2026-12-14). Whether it has a Logpush job or Cloudflare Web Analytics in the project's account has not yet been checked (2026-12-14).
