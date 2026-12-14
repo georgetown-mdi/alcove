@@ -64,7 +64,10 @@ import {
   parseOrProtocolError,
   type MessageConnection,
 } from "./connection/messageConnection";
-import { boundedWireCertificateSchema } from "./records/signingIdentity";
+import {
+  boundedWireCertificateSchema,
+  boundedWireSuccessionSchema,
+} from "./records/signingIdentity";
 import {
   connectionAndInners,
   decisionOnlyAbortFrame,
@@ -74,7 +77,10 @@ import {
   type AbortReasonAfterTerms,
 } from "./partnerAbortFrame";
 
-import type { SigningCertificate } from "./records/signingIdentity";
+import type {
+  SigningCertificate,
+  SuccessionStatement,
+} from "./records/signingIdentity";
 
 // --- Message schemas ---------------------------------------------------------
 
@@ -165,6 +171,30 @@ const certificateField = z
       : { value: undefined, malformed: true };
   });
 
+/** Classification of the partner's `succession` statement after the bounded
+ * wire parse, on the pattern of {@link CertificateAdvertisementParse}. */
+interface SuccessionAdvertisementParse {
+  value: SuccessionStatement | undefined;
+  malformed: boolean;
+}
+
+// The partner's succession statement, bounded at this parse as the
+// certificate is. A malformed one is reported rather than refused here: it is
+// read only where the presented certificate diverges from the pin, and there
+// it is refused as that divergence (docs/spec/SIGNED_RECEIPT.md, "The
+// succession statement").
+const successionField = z
+  .unknown()
+  .optional()
+  .transform((raw): SuccessionAdvertisementParse => {
+    if (raw === undefined || raw === null)
+      return { value: undefined, malformed: false };
+    const parsed = boundedWireSuccessionSchema.safeParse(raw);
+    return parsed.success
+      ? { value: parsed.data, malformed: false }
+      : { value: undefined, malformed: true };
+  });
+
 // Each party's declared record count, which rides the terms-exchange envelope
 // and feeds the role decision and every derived single-pass bound
 // (docs/spec/PROTOCOL.md, "The counts ride the terms exchange"). The
@@ -232,6 +262,7 @@ const termsMessage = z.object({
   disclosesPayload: z.boolean().optional(),
   hostKey: hostKeyField,
   certificate: certificateField,
+  succession: successionField,
 });
 
 /**
@@ -298,6 +329,7 @@ const termsWithDecisionMessage = z.object({
   disclosesPayload: z.boolean().optional(), // per-party payload-intent; see termsMessage
   hostKey: hostKeyField,
   certificate: certificateField,
+  succession: successionField,
   // Read as unknown so a missing or malformed value is answered with an abort
   // rather than failing the parse (see nextSecretFromTermsReply).
   responderValue: z.unknown().optional(),
@@ -710,6 +742,16 @@ export interface TermsExchangeResult {
    * the trust anchor the receipt rests on.
    */
   partnerCertificateMalformed: boolean;
+  /**
+   * The succession statement the partner presented beside its certificate,
+   * shape-validated against the bounded wire schema, or `undefined` when it
+   * presented none or one that failed that parse. Read only where the
+   * certificate diverges from the pin on file.
+   */
+  partnerSuccession: SuccessionStatement | undefined;
+  /** Whether the partner's succession statement was present on the wire and
+   * failed the bounded wire parse, as distinct from being absent. */
+  partnerSuccessionMalformed: boolean;
 }
 
 /** What the responder's abort in the message-2 slot states beside its reasons:
@@ -1120,7 +1162,9 @@ async function responderNextSecret(
  * reported via {@link TermsExchangeResult.partnerCertificateMalformed}, which
  * a caller that will sign refuses on. `localCertificate` is passed only by a
  * party that will sign a receipt on this run, so a party that will not sign
- * puts no certificate on the wire.
+ * puts no certificate on the wire. `localSuccession` goes beside it, and only
+ * beside it; the partner's is reported as the certificate is, through
+ * {@link TermsExchangeResult.partnerSuccessionMalformed}.
  *
  * `rotation` is passed on an authenticated run, and only there: the responder
  * then sends its wrapped value on a proceeding message 2, and each side stores
@@ -1146,6 +1190,7 @@ export async function exchangeTerms(
   localReceiveCeiling: number = MAX_PSI_DECODE_ELEMENTS,
   rotation?: TermsRotation,
   unkeyedProtocolVersion?: number,
+  localSuccession?: SuccessionStatement,
 ): Promise<TermsExchangeResult> {
   const protocolVersion =
     rotation === undefined
@@ -1177,7 +1222,12 @@ export async function exchangeTerms(
   // will sign a receipt, so an unsigned exchange -- and every path holding no
   // session key -- sends no `certificate` field at all.
   const certificateFieldSpread =
-    localCertificate !== undefined ? { certificate: localCertificate } : {};
+    localCertificate === undefined
+      ? {}
+      : {
+          certificate: localCertificate,
+          ...(localSuccession !== undefined && { succession: localSuccession }),
+        };
 
   if (handshakeRole === "initiator") {
     await conn.send({
@@ -1321,6 +1371,8 @@ export async function exchangeTerms(
       partnerHostKeyMalformed: msg.hostKey.malformed,
       partnerCertificate: msg.certificate.value,
       partnerCertificateMalformed: msg.certificate.malformed,
+      partnerSuccession: msg.succession.value,
+      partnerSuccessionMalformed: msg.succession.malformed,
     };
   } else {
     // Message 1: receive partner's terms. Raw receive + inline parse (rather
@@ -1341,6 +1393,8 @@ export async function exchangeTerms(
     let partnerHostKeyMalformed = false;
     let partnerCertificate: SigningCertificate | undefined;
     let partnerCertificateMalformed = false;
+    let partnerSuccession: SuccessionStatement | undefined;
+    let partnerSuccessionMalformed = false;
     // Read the version from the lenient probe before the strict parse, so
     // the check below runs on the peer's version even when
     // `termsMessage.parse` throws -- whether on the linkage terms (a
@@ -1358,6 +1412,8 @@ export async function exchangeTerms(
       partnerHostKeyMalformed = parsed.hostKey.malformed;
       partnerCertificate = parsed.certificate.value;
       partnerCertificateMalformed = parsed.certificate.malformed;
+      partnerSuccession = parsed.succession.value;
+      partnerSuccessionMalformed = parsed.succession.malformed;
       partnerTerms = parseLinkageTerms(parsed.linkageTerms);
     } catch (parseErr) {
       // The description holds the partner-controlled Zod issue path (the
@@ -1453,6 +1509,8 @@ export async function exchangeTerms(
       partnerHostKeyMalformed,
       partnerCertificate,
       partnerCertificateMalformed,
+      partnerSuccession,
+      partnerSuccessionMalformed,
     };
   }
 }

@@ -49,6 +49,10 @@ import {
   migrateOnRead,
   readableFormatVersions,
 } from "../config/formatMigration.js";
+import {
+  signSuccessionStatement,
+  verifySuccessionSignature,
+} from "./signingSuccession.js";
 
 import type { CanonicalValue } from "../utils/canonical.js";
 import type { FormatMigrations } from "../config/formatMigration.js";
@@ -244,6 +248,17 @@ export interface SigningIdentityV1 {
 }
 
 /**
+ * A succession statement: the predecessor certificate, whole, and its P-256
+ * key's signature naming the successor, the certificate beside the statement.
+ * The predecessor is a v1 or ECDSA-only v2 certificate, the successor a dual
+ * one, and both state the same `identity`.
+ */
+export interface SuccessionStatement {
+  certificate: SigningCertificate;
+  signature: string;
+}
+
+/**
  * A v2 signing identity: a v2 certificate, dual or ECDSA-only, or the v1
  * certificate of an identity migrated from v1, with the private keys it
  * calls for. Persisted and shared as {@link SigningIdentityV1} is.
@@ -254,6 +269,9 @@ export interface SigningIdentityV2 {
   /** Present exactly when the certificate is dual. */
   mlDsaPrivateKey?: MlDsa87PrivateJwk;
   certificate: SigningCertificate;
+  /** The statement by which the identity's earlier certificate vouches for
+   * this one, kept until every partner has moved its pin. */
+  succession?: SuccessionStatement;
 }
 
 /** A signing identity of either version. A load always yields
@@ -269,6 +287,9 @@ export interface SigningKeyHandle {
   /** ML-DSA-87 private key with the "sign" usage, present exactly when the
    * certificate is dual. */
   mlDsaPrivateKey?: CryptoKey;
+  /** The identity's succession statement, presented beside the certificate
+   * at the terms exchange. */
+  succession?: SuccessionStatement;
 }
 
 /**
@@ -404,11 +425,18 @@ const boundedWireIdentitySchema = z
     message: "must not contain an unpaired UTF-16 surrogate",
   });
 
+const SuccessionStatementSchema: z.ZodType<SuccessionStatement> =
+  z.strictObject({
+    certificate: SigningCertificateSchema,
+    signature: base64UrlSchema,
+  });
+
 const SigningIdentityV2Schema: z.ZodType<SigningIdentityV2> = z.strictObject({
   version: z.literal(SIGNING_IDENTITY_V2_VERSION),
   privateKey: P256PrivateJwkSchema,
   mlDsaPrivateKey: MlDsa87PrivateJwkSchema.optional(),
   certificate: SigningCertificateSchema,
+  succession: SuccessionStatementSchema.optional(),
 });
 
 /**
@@ -478,6 +506,22 @@ export const boundedWireCertificateSchema: z.ZodType<SigningCertificate> =
           });
       }),
   ]);
+
+/**
+ * A succession statement parsed from the terms exchange's `succession` field,
+ * partner-controlled: its certificate under {@link boundedWireCertificateSchema}
+ * and its signature under the 256-character bound, so an oversized statement
+ * is refused at parse, before any fingerprint or signature work. A member
+ * outside the two is refused. Shape only; {@link verifyPartnerSuccession}
+ * runs the checks.
+ *
+ * @internal exported for the terms exchange's envelope parse.
+ */
+export const boundedWireSuccessionSchema: z.ZodType<SuccessionStatement> =
+  z.strictObject({
+    certificate: boundedWireCertificateSchema,
+    signature: boundedBase64UrlSchema,
+  });
 
 // --- Canonical inputs --------------------------------------------------------
 
@@ -769,17 +813,17 @@ export async function signingKeyHandleFromIdentity(
     options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT,
   );
   const privateKey = await importPrivateSigningKey(identity.privateKey);
-  const mlDsaJwk =
-    identity.version === SIGNING_IDENTITY_V2_VERSION
-      ? identity.mlDsaPrivateKey
-      : undefined;
+  const v2 = identity.version === SIGNING_IDENTITY_V2_VERSION;
+  const mlDsaJwk = v2 ? identity.mlDsaPrivateKey : undefined;
+  const succession = v2 ? identity.succession : undefined;
   assertMlDsaKeyPresence(identity.certificate, mlDsaJwk);
-  if (mlDsaJwk === undefined)
-    return { certificate: identity.certificate, privateKey };
   return {
     certificate: identity.certificate,
     privateKey,
-    mlDsaPrivateKey: await importMlDsa87PrivateKey(mlDsaJwk),
+    ...(mlDsaJwk !== undefined && {
+      mlDsaPrivateKey: await importMlDsa87PrivateKey(mlDsaJwk),
+    }),
+    ...(succession !== undefined && { succession }),
   };
 }
 
@@ -1043,7 +1087,10 @@ export async function certificateFromIdentityDocument(
  * makes verifies under the certificate's ML-DSA-87 key.
  *
  * A dual identity is refused where `mlDsa87` cannot sign with ML-DSA-87,
- * before any of its ML-DSA-87 keys is used.
+ * before any of its ML-DSA-87 keys is used. A `succession` is held to the
+ * checks that need neither a pin nor agreed terms: checks 2, 3 and 5, and the
+ * half of check 4 that compares the two certificates' identities
+ * (docs/spec/SIGNED_RECEIPT.md, "The v2 signing identity").
  *
  * @throws {FormatMigrationError} if a v1 document's certificate is not v1.
  * @throws {ZodError} if the shape is invalid.
@@ -1084,6 +1131,18 @@ export async function parseSigningIdentity(
       id.certificate,
       mismatch,
     );
+  }
+  if (id.succession !== undefined) {
+    const check = await checkSuccessionStatement(
+      id.succession,
+      id.certificate,
+      mlDsa87,
+    );
+    if (!check.verified)
+      throw new SigningError(
+        "signing identity is inconsistent: its succession statement " +
+          IDENTITY_SUCCESSION_FAILURES[check.failedCheck],
+      );
   }
   return id;
 }
@@ -1389,4 +1448,173 @@ export async function verifyPresentedCertificate(
     check.assertedIdentity,
   );
   return selfSignature;
+}
+
+// --- Succession statement ----------------------------------------------------
+
+/**
+ * The checks a verifier runs on a succession statement, numbered as
+ * docs/spec/SIGNED_RECEIPT.md ("The succession statement") numbers them:
+ * 1, the predecessor's fingerprint is the pin on file; 2, the predecessor is a
+ * v1 or ECDSA-only v2 certificate that self-verifies; 3, the successor is a
+ * dual certificate that self-verifies; 4, both state the same identity, and
+ * the successor authorizes the partner's agreed identity; 5, the statement's
+ * signature verifies under the predecessor's key.
+ */
+export type SuccessionCheckNumber = 1 | 2 | 3 | 4 | 5;
+
+/** What a succession check found: both fingerprints where every check held,
+ * else the first check that failed. */
+export type SuccessionCheck<Failed extends SuccessionCheckNumber> =
+  | { verified: true; predecessor: string; successor: string }
+  | { verified: false; failedCheck: Failed };
+
+/** How a loaded identity's `succession` fails each check a load runs,
+ * completing "its succession statement". */
+const IDENTITY_SUCCESSION_FAILURES: Record<2 | 3 | 4 | 5, string> = {
+  2:
+    "names a predecessor certificate that has an ML-DSA-87 key or does not " +
+    "verify under its own key. Remove the succession member from the " +
+    "identity file, which changes no fingerprint.",
+  3:
+    "is beside a certificate that has no ML-DSA-87 key. Remove the " +
+    "succession member from the identity file, which changes no fingerprint.",
+  4:
+    "names a predecessor certificate bound to another identity. Remove the " +
+    "succession member from the identity file, which changes no fingerprint.",
+  5:
+    "has a signature that does not verify under the predecessor " +
+    "certificate's key. Remove the succession member from the identity " +
+    "file, which changes no fingerprint.",
+};
+
+/**
+ * Run the checks on `statement` that need neither a pin nor agreed terms,
+ * with `successor` as the certificate beside it: 2, 3, the half of 4 that
+ * compares the two certificates' identities, and 5. A dual successor's
+ * ML-DSA-87 self-signature is checked where `mlDsa87` verifies ML-DSA-87.
+ */
+async function checkSuccessionStatement(
+  statement: SuccessionStatement,
+  successor: SigningCertificate,
+  mlDsa87: MlDsa87Support,
+): Promise<SuccessionCheck<2 | 3 | 4 | 5>> {
+  const predecessor = statement.certificate;
+  if (
+    isDualCertificate(predecessor) ||
+    (await checkCertificateSelfSignature(predecessor, mlDsa87)) !== "verified"
+  )
+    return { verified: false, failedCheck: 2 };
+  if (
+    !isDualCertificate(successor) ||
+    (await checkCertificateSelfSignature(successor, mlDsa87)) === "failed"
+  )
+    return { verified: false, failedCheck: 3 };
+  if (!certificateAuthorizesIdentity(successor, predecessor.identity))
+    return { verified: false, failedCheck: 4 };
+  const predecessorFingerprint =
+    await computeCertificateFingerprint(predecessor);
+  const successorFingerprint = await computeCertificateFingerprint(successor);
+  if (
+    !(await verifySuccessionSignature(
+      predecessor.publicKey,
+      statement.signature,
+      predecessorFingerprint,
+      successorFingerprint,
+    ))
+  )
+    return { verified: false, failedCheck: 5 };
+  return {
+    verified: true,
+    predecessor: predecessorFingerprint,
+    successor: successorFingerprint,
+  };
+}
+
+/** Inputs to {@link verifyPartnerSuccession}. */
+interface PartnerSuccessionCheck {
+  /** The statement the partner's terms envelope presented. */
+  statement: SuccessionStatement;
+  /** The certificate the partner presented beside it. */
+  presented: SigningCertificate;
+  /** The partner fingerprint pinned on file, which the presented
+   * certificate's does not match. */
+  pinnedFingerprint: string;
+  /** The identity under which the partner agreed on the terms. */
+  partnerAgreedIdentity: string;
+  /** What this runtime does with ML-DSA-87; the process's probes by default. */
+  mlDsa87?: MlDsa87Support;
+}
+
+/**
+ * Run all five checks on a partner's succession statement at the terms
+ * exchange. Check 1 runs first, so a statement whose predecessor is not the
+ * pin costs no signature work. Where the runtime cannot verify ML-DSA-87, the
+ * successor's ML-DSA-87 self-signature is left unchecked
+ * (docs/spec/SIGNED_RECEIPT.md, "Limits").
+ */
+export async function verifyPartnerSuccession(
+  check: PartnerSuccessionCheck,
+): Promise<SuccessionCheck<SuccessionCheckNumber>> {
+  if (
+    !(await matchesPinnedFingerprint(
+      check.statement.certificate,
+      check.pinnedFingerprint,
+    ))
+  )
+    return { verified: false, failedCheck: 1 };
+  const result = await checkSuccessionStatement(
+    check.statement,
+    check.presented,
+    check.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT,
+  );
+  if (!result.verified) return result;
+  if (
+    !certificateAuthorizesIdentity(check.presented, check.partnerAgreedIdentity)
+  )
+    return { verified: false, failedCheck: 4 };
+  return result;
+}
+
+/**
+ * Make the statement by which `predecessor`'s certificate vouches for
+ * `successor`, signed with the predecessor's P-256 key. Refuses a pair the
+ * statement does not admit: a predecessor with an ML-DSA-87 key, a successor
+ * without one, or two certificates bound to different identities.
+ *
+ * @throws {SigningError} for a pair the statement does not admit, or a
+ *   predecessor key that does not sign for its certificate.
+ */
+export async function createSuccessionStatement(
+  predecessor: { certificate: SigningCertificate; privateKey: CryptoKey },
+  successor: SigningCertificate,
+): Promise<SuccessionStatement> {
+  if (isDualCertificate(predecessor.certificate))
+    throw new SigningError(
+      "a certificate with an ML-DSA-87 key cannot be a succession's " +
+        "predecessor",
+    );
+  if (!isDualCertificate(successor))
+    throw new SigningError(
+      "a succession's successor must be a certificate with an ML-DSA-87 key",
+    );
+  if (
+    !certificateAuthorizesIdentity(successor, predecessor.certificate.identity)
+  )
+    throw new SigningError(
+      "a succession's two certificates must be bound to the same identity",
+    );
+  await assertSigningKeyMatchesPublic(
+    predecessor.privateKey,
+    predecessor.certificate.publicKey,
+    "the predecessor's signing key does not match its certificate's public key",
+  );
+  return {
+    certificate: predecessor.certificate,
+    signature: await signSuccessionStatement(
+      predecessor.privateKey,
+      await computeCertificateFingerprint(predecessor.certificate),
+      await computeCertificateFingerprint(successor),
+    ),
+  };
 }

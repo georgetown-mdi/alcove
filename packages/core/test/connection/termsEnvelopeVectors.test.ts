@@ -14,7 +14,10 @@ import { recordingConnection } from "../utils/recordingConnection";
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
 import type { MessageConnection } from "../../src/connection/messageConnection";
 import type { PresentedHostKey } from "../../src/connection/fileSyncConnection";
-import type { SigningCertificate } from "../../src/records/signingIdentity";
+import type {
+  SigningCertificate,
+  SuccessionStatement,
+} from "../../src/records/signingIdentity";
 import type {
   TermsExchangeResult,
   TermsRotation,
@@ -51,6 +54,9 @@ interface PartyInputs {
   /** Index into the file's `signingCertificates`, absent for a party that will
    * not sign and so presents none. */
   certificate?: number;
+  /** Index into the file's `successionStatements`, absent for a party that
+   * presents none. */
+  succession?: number;
   /** Whether the party passes the file's fixed `rotation`, as an
    * authenticated run does. */
   rotates?: boolean;
@@ -73,6 +79,8 @@ interface ReadBack {
   partnerHostKeyMalformed: boolean;
   partnerCertificate: SigningCertificate | null;
   partnerCertificateMalformed: boolean;
+  partnerSuccession: SuccessionStatement | null;
+  partnerSuccessionMalformed: boolean;
 }
 
 interface EnvelopeVectors {
@@ -81,6 +89,9 @@ interface EnvelopeVectors {
    * than generated: ECDSA signing is randomized, so a fresh one would move the
    * file on every regeneration. */
   signingCertificates: Array<SigningCertificate>;
+  /** The statements the succession scenario presents: shape only, with a
+   * fixed placeholder signature, since the terms exchange only parses them. */
+  successionStatements: Array<SuccessionStatement>;
   /** Every field each slot's schema admits, whether or not a frame sends it. */
   envelopeFields: Record<string, Array<string>>;
   linkageTerms: Record<LinkageTermsFixture, LinkageTerms>;
@@ -142,6 +153,8 @@ function readBack(result: TermsExchangeResult): ReadBack {
     partnerHostKeyMalformed: result.partnerHostKeyMalformed,
     partnerCertificate: result.partnerCertificate ?? null,
     partnerCertificateMalformed: result.partnerCertificateMalformed,
+    partnerSuccession: result.partnerSuccession ?? null,
+    partnerSuccessionMalformed: result.partnerSuccessionMalformed,
   };
 }
 
@@ -184,6 +197,10 @@ function drive(
     undefined,
     side.receiveCeiling,
     rotationFor(side),
+    undefined,
+    side.succession === undefined
+      ? undefined
+      : vectors.successionStatements[side.succession],
   );
 }
 
@@ -277,11 +294,17 @@ describe("terms-exchange envelope vectors", () => {
 
   test("some pinned frame advertises no optional field at all", () => {
     // A party with nothing to advertise omits `save`, `disclosesPayload`,
-    // `hostKey`, and `certificate` rather than sending false or null (which a
-    // partner's schema would also accept). The frame comparison above is
-    // exact on keys, so a build that starts sending them fails there, but
-    // only while some pinned frame omits all four.
-    const optional = ["save", "disclosesPayload", "hostKey", "certificate"];
+    // `hostKey`, `certificate`, and `succession` rather than sending false or
+    // null (which a partner's schema would also accept). The frame comparison
+    // above is exact on keys, so a build that starts sending them fails there,
+    // but only while some pinned frame omits all five.
+    const optional = [
+      "save",
+      "disclosesPayload",
+      "hostKey",
+      "certificate",
+      "succession",
+    ];
     const narrow = allFrames.filter(
       (frame) => !frame.fields.some((field) => optional.includes(field)),
     );
