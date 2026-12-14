@@ -17,6 +17,11 @@ import {
 import { detectFileConflicts, FileExistsError } from "../fileUtils";
 import { DEFAULT_KEY_PATH, saveKeyFile, type KeyFile } from "../keyFile";
 import { KeyStoreWriteConflictError, type KeyStore } from "../keyStore";
+import {
+  keyStoreFailureOf,
+  markKeyStoreFailure,
+  vaultStep,
+} from "../keyStoreWords";
 import type { SavedConfigWarningOptions } from "../literalCredentials";
 import { exitCodeForError } from "../util/exit";
 
@@ -299,6 +304,30 @@ export function provisionConfigAndKey(
 }
 
 /**
+ * `err`, a Vault failure that does not name the secret being written, raised
+ * again with the secret's `location` after what happened and the same step,
+ * its class (so its exit code) and cause kept; any other error as it is.
+ */
+function namingSecret(err: unknown, location: string): unknown {
+  const failure = keyStoreFailureOf(err);
+  if (
+    failure === undefined ||
+    !(err instanceof Error) ||
+    failure.happened.includes(location)
+  )
+    return err;
+  const message = messageWithOperatorText`${failure.happened}, while saving the key in ${operatorSuppliedText(
+    location,
+  )}. ${vaultStep(failure.cause)}.`;
+  const make = err instanceof UsageError ? UsageError : Error;
+  return markKeyStoreFailure(
+    keepOperatorSuppliedText(new make(message.text), message),
+    failure.cause,
+    failure.happened,
+  );
+}
+
+/**
  * {@link provisionConfigAndKey} for a key kept in `store`, the opened, empty
  * store the configuration's `key_store` names: no key file is written. A
  * fresh configuration is written first and removed again where the key's
@@ -340,7 +369,8 @@ export async function provisionConfigAndStoredKey(
   );
   try {
     await store.save(keyData, { exclusive: true });
-  } catch (err) {
+  } catch (saveError) {
+    const err = namingSecret(saveError, store.location);
     let configLeft = false;
     if (!("reuse" in config))
       try {
@@ -351,9 +381,12 @@ export async function provisionConfigAndStoredKey(
           markConfigLeftWithoutKey(err, configPath);
       }
     if (!(err instanceof KeyStoreWriteConflictError)) throw err;
+    // A reused configuration was run through `config.reuse` first, which may
+    // have edited it.
+    const keyUnsaved = configLeft || "reuse" in config;
     const message = messageWithOperatorText`${operatorSuppliedText(
       store.location,
-    )} already holds a key, stored after this command read it, so ${configLeft ? "the key was not saved" : "nothing was written"}. Make sure no other command is writing that secret, then run this command again.`;
+    )} already holds a key, stored after this command read it, so ${keyUnsaved ? "the key was not saved" : "nothing was written"}. Make sure no other command is writing that secret, then run this command again.`;
     const refusal = keepOperatorSuppliedText(
       new UsageError(message.text),
       message,

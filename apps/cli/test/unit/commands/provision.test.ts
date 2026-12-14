@@ -404,6 +404,33 @@ describe("provisionConfigAndStoredKey on a key write another writer won", () => 
   });
 });
 
+test("provisionConfigAndStoredKey on a kept configuration says the key was not saved, as reusing it may have edited it", async () => {
+  fs.writeFileSync(configPath, "channel: filedrop\n");
+  const conflictingStore = {
+    kind: "vault",
+    location: "the Vault secret secret/alcove/agency-b",
+    save: () =>
+      Promise.reject(new KeyStoreWriteConflictError("check-and-set refused")),
+  } as unknown as KeyStore;
+  let thrown: unknown;
+  try {
+    await provisionConfigAndStoredKey(
+      { writingFor: "this invitation", rerun: "run 'alcove invite' again" },
+      { reuse: (kept) => fs.appendFileSync(kept, "# edited\n") },
+      { sharedSecret: TOKEN },
+      conflictingStore,
+      configPath,
+    );
+  } catch (err) {
+    thrown = err;
+  }
+  expect(thrown).toBeInstanceOf(UsageError);
+  expect((thrown as Error).message).toContain("so the key was not saved");
+  expect((thrown as Error).message).not.toContain("nothing was written");
+  expect(provisionLeftConfigOnDisk(thrown)).toBe(false);
+  expect(fs.readFileSync(configPath, "utf8")).toContain("# edited");
+});
+
 test.skipIf(process.platform === "win32")(
   "provisionConfigAndKey writes no key file when the config write fails",
   () => {

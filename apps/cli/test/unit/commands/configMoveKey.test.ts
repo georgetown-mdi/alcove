@@ -204,6 +204,52 @@ describe("alcove config move-key", () => {
     expectNoSecret(stderr);
   });
 
+  test("a write Vault cannot be reached for names the secret and keeps the key file and exit 69", async () => {
+    vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) => {
+      if (
+        init?.method === "POST" &&
+        new URL(String(url)).pathname === SECRET_URL_PATH
+      )
+        throw new TypeError("fetch failed");
+      return vault.fetch(url, init);
+    }) as typeof fetch);
+    const { exit, stderr } = await moveKey();
+    expect(exit).toBe("exit:69");
+    expect(stderr).toContain(`could not reach Vault at ${vault.address}`);
+    expect(stderr).toContain(
+      `while moving the key into the Vault secret secret/${vault.path} at ${vault.address}`,
+    );
+    expect(stderr).toContain("was left in place");
+    expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
+    expectNoSecret(stderr);
+  });
+
+  test("a write Vault refuses the sign-in for names the secret and keeps the key file and exit 64", async () => {
+    let signIns = 0;
+    const refused = (): Response =>
+      new Response(JSON.stringify({ errors: ["permission denied"] }), {
+        status: 403,
+      });
+    vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path.includes("/auth/")) {
+        signIns += 1;
+        if (signIns > 1) return refused();
+      }
+      if (init?.method === "POST" && path === SECRET_URL_PATH) return refused();
+      return vault.fetch(url, init);
+    }) as typeof fetch);
+    const { exit, stderr } = await moveKey();
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(`refused the sign-in for role ${vault.role}`);
+    expect(stderr).toContain(
+      `while moving the key into the Vault secret secret/${vault.path} at ${vault.address}`,
+    );
+    expect(stderr).toContain("was left in place");
+    expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
+    expectNoSecret(stderr);
+  });
+
   test("a secret holding another key is not written, and the key file is left in place", async () => {
     const held = otherKey();
     vault.seed(held);

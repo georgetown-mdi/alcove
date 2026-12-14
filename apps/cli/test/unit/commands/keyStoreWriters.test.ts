@@ -214,6 +214,53 @@ describe("alcove invite with the Vault flags", () => {
     expect(vault.stored()).toBeUndefined();
   });
 
+  const isSecretWrite = (url: string | URL, init?: RequestInit): boolean =>
+    init?.method === "POST" && new URL(String(url)).pathname.includes("/data/");
+
+  test("a key save Vault cannot be reached for names the secret, and keeps exit 69", async () => {
+    vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) => {
+      if (isSecretWrite(url, init)) throw new TypeError("fetch failed");
+      return vault.fetch(url, init);
+    }) as typeof fetch);
+    const { exit, stderr } = await invite([input, ...vaultFlags()]);
+    expect(exit).toBe("exit:69");
+    expect(stderr).toContain(`could not reach Vault at ${vault.address}`);
+    expect(stderr).toContain(
+      `while saving the key in the Vault secret secret/${vault.path} at ${vault.address}`,
+    );
+    expect(stderr).toContain("Check the Vault address");
+    expect(fs.existsSync(configFile)).toBe(false);
+  });
+
+  test("a key save Vault refuses the sign-in for names the secret, and keeps exit 64", async () => {
+    let signIns = 0;
+    vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) => {
+      if (String(url).includes("/auth/")) {
+        signIns += 1;
+        if (signIns > 1)
+          return new Response(
+            JSON.stringify({ errors: ["permission denied"] }),
+            {
+              status: 403,
+            },
+          );
+      }
+      if (isSecretWrite(url, init))
+        return new Response(JSON.stringify({ errors: ["permission denied"] }), {
+          status: 403,
+        });
+      return vault.fetch(url, init);
+    }) as typeof fetch);
+    const { exit, stderr } = await invite([input, ...vaultFlags()]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(`refused the sign-in for role ${vault.role}`);
+    expect(stderr).toContain(
+      `while saving the key in the Vault secret secret/${vault.path} at ${vault.address}`,
+    );
+    expect(stderr).toContain("Check that the Vault role is bound");
+    expect(fs.existsSync(configFile)).toBe(false);
+  });
+
   test("a flag the schema refuses is named, and nothing is written", async () => {
     const { exit, stderr } = await invite([
       input,

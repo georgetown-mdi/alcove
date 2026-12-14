@@ -56,10 +56,17 @@ function leftInPlace(
 }
 
 /** {@link leftInPlace} for a failed write or read of the store. */
-function storeFailure(err: unknown, keyFilePath: string): Error {
+function storeFailure(
+  err: unknown,
+  keyFilePath: string,
+  location: string,
+): Error {
   if (!(err instanceof Error)) return new Error(String(err));
   const failure = keyStoreFailureOf(err);
-  const happened = failure?.happened ?? err.message.replace(/\.$/, "");
+  const cause = failure?.happened ?? err.message.replace(/\.$/, "");
+  const happened = cause.includes(location)
+    ? cause
+    : `${cause}, while moving the key into ${location}`;
   const step =
     failure === undefined
       ? "Fix that, then run this command again."
@@ -105,7 +112,7 @@ export async function moveKeyFileToStore(
   try {
     await store.open();
   } catch (err) {
-    throw storeFailure(err, keyFilePath);
+    throw storeFailure(err, keyFilePath, store.location);
   }
   const held = store.startingContents();
   if (held !== undefined && !sameKeyContents(held, keyFile))
@@ -130,13 +137,13 @@ export async function moveKeyFileToStore(
           "Make sure no exchange or other command is writing that secret, " +
             "then run this command again.",
         );
-      throw storeFailure(err, keyFilePath);
+      throw storeFailure(err, keyFilePath, store.location);
     }
   let readBack: KeyFile | undefined;
   try {
     readBack = await store.load();
   } catch (err) {
-    throw storeFailure(err, keyFilePath);
+    throw storeFailure(err, keyFilePath, store.location);
   }
   if (readBack === undefined || !sameKeyContents(readBack, keyFile))
     throw leftInPlace(
