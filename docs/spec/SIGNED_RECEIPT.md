@@ -77,6 +77,28 @@ Two checks gate accepting a certificate-backed receipt, and both must pass befor
 - **Pinning.** A presented partner certificate is trusted only if its self-signature verifies and its fingerprint matches the fingerprint the terms exchange resolved: the configured `signing.partner_fingerprint`, or the one a first authenticated contact adopted there, as stated above. A certificate presented at a swap reached with no fingerprint resolved, one whose self-signature does not verify, and one whose fingerprint does not match the resolved one are each rejected with a clear error. The fingerprint comparison is constant-time.
 - **Identity binding.** A receipt is accepted only if the identity asserted for the presenting party is the one the certificate authorizes. In the signed-receipt step the asserted identity is the partner's *agreed-terms* identity (`partnerTerms.identity`), so the pinned certificate must authorize the identity the partner used in the terms it agreed on -- not merely restate the certificate's own stated identity, which would make the check a tautology. Because `identity` is self-asserted free text (`Consistency: none`, and single-line by the schema rule that refuses a control character -- a line break included -- when the terms are parsed), the rule is an exact match of the full identity. It is compared over the same canonical `identity` bytes the record commits to and the receipt signs, so the certificate check and the signed record agree on what "identity" is. A party that uses a different identity string needs a different certificate (a deliberate regeneration); the certificate authorizes exactly the identity it states. A pair either side of which states no identity in its agreed terms is refused at terms agreement, before any linkage key, payload row, certificate, or signature crosses the channel: there is no asserted identity for the binding rule to compare, and substituting one would make the check vacuous. The same condition is held again at the swap itself, so the binding rule is never reached with a side unnamed.
 
+### How long a run can hold at the certificate check
+
+A run that stops at the terms exchange to ask its operator a question leaves its partner waiting for its next message. How long that wait can last was measured on 2026-12-14, between two command-line parties on one machine over loopback, each on its channel's defaults and the `sftp` one against a real OpenSSH server.
+
+One party held at two points, each before any linkage key or record was sent:
+
+- after the terms exchange, where the partner's certificate is resolved against the pin;
+- inside the terms exchange, before its decision message, where a changed-terms question is asked.
+
+The partner's wait ends at its own `inactivity_timeout_ms`, an hour by default, on every channel and at both points:
+
+| Channel | Partner at 1 min | at 5 min | at 15 min | First timeout |
+|---|---|---|---|---|
+| `sftp` | waited; completed | waited; completed | waited; completed | 60 min, `inactivity_timeout_ms` |
+| `filedrop` | waited; completed | waited; completed | waited; completed | 60 min, `inactivity_timeout_ms` |
+| `webrtc` | waited; completed | waited; completed | waited; completed | 60 min, `inactivity_timeout_ms` |
+
+- **No other bound ends it first.** On `webrtc` a held party sends no still-working frame, so its partner's two-minute silence bound during matching is never armed ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)). The 15-minute `sftp` hold also completed against a server set to close a session channel idle for two minutes (`ChannelTimeout session=120`).
+- **A shorter limit ends it sooner.** With the partner's `inactivity_timeout_ms` set to two minutes, the partner failed at two minutes on every channel, with its inactivity error.
+- **The held party learns of it only when it goes on.** It then fails at once: on `sftp` and `filedrop` with the partner's abort, and on `webrtc` with the connection closed.
+- **What was not driven.** A web application party, in either seat, and the WebSocket relay, which closes a pairing idle for about 2 hours 26 minutes ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#quotas)). Nor a network other than loopback, or a hosted SFTP server's own idle limit.
+
 ## The signed-receipt step
 
 The step runs at the conclusion of a successful exchange, after the payload exchange, and only when a signer (the key handle above) and the session key are both present. An exchange missing either takes the unsigned-record path alone: one with no key exchange, one with no signer, and a web app exchange whose operator did not turn on a signed receipt, which runs the key exchange but passes neither to the step. A web app exchange that signs passes the partner fingerprint its accepted invitation states, refusing a partner certificate that differs from it at the terms exchange; with none stated, it adopts the certificate the partner presents there. Both parties sign one set of canonical **receipt-content** bytes and swap signatures over the live channel, producing a single **signed receipt** that holds both parties' certificates and signatures. The step is evidence collection over the completed exchange, not a gate: the result and payloads already exist on both sides, so it neither withholds nor conditions the result. The signed receipt's byte layout and file format are in [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#signed-receipt).

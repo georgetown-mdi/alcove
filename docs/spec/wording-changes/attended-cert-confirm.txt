@@ -1,0 +1,21 @@
+- - -> How long a run can hold at the certificate check
+- - -> A run that stops at the terms exchange to ask its operator a question leaves its partner waiting for its next message.
+- - -> How long that wait can last was measured on 2026-12-14, between two command-line parties on one machine over loopback, each on its channel's defaults and the `sftp` one against a real OpenSSH server.
+- - -> One party held at two points, each before any linkage key or record was sent:
+- - -> after the terms exchange, where the partner's certificate is resolved against the pin;
+- - -> inside the terms exchange, before its decision message, where a changed-terms question is asked.
+- - -> The partner's wait ends at its own `inactivity_timeout_ms`, an hour by default, on every channel and at both points:
+- - -> Channel | Partner at 1 min | at 5 min | at 15 min | First timeout
+- - -> `sftp` | waited; completed | waited; completed | waited; completed | 60 min, `inactivity_timeout_ms`
+- - -> `filedrop` | waited; completed | waited; completed | waited; completed | 60 min, `inactivity_timeout_ms`
+- - -> `webrtc` | waited; completed | waited; completed | waited; completed | 60 min, `inactivity_timeout_ms`
+- - -> **No other bound ends it first.**
+- - -> On `webrtc` a held party sends no still-working frame, so its partner's two-minute silence bound during matching is never armed ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)).
+- - -> The 15-minute `sftp` hold also completed against a server set to close a session channel idle for two minutes (`ChannelTimeout session=120`).
+- - -> **A shorter limit ends it sooner.**
+- - -> With the partner's `inactivity_timeout_ms` set to two minutes, the partner failed at two minutes on every channel, with its inactivity error.
+- - -> **The held party learns of it only when it goes on.**
+- - -> It then fails at once: on `sftp` and `filedrop` with the partner's abort, and on `webrtc` with the connection closed.
+- - -> **What was not driven.**
+- - -> A web application party, in either seat, and the WebSocket relay, which closes a pairing idle for about 2 hours 26 minutes ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#quotas)).
+- - -> Nor a network other than loopback, or a hosted SFTP server's own idle limit.
