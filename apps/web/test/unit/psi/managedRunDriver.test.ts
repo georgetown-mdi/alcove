@@ -45,8 +45,10 @@ import {
 } from "../../../src/psi/transport/waitForConnection.js";
 import {
   applyManagedExchangeLocalEdits,
+  applyManagedExchangeTrustedPartnerCertificate,
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
+  runnableManagedExchangeOrRefuse,
 } from "../../../src/psi/managed/managedExchangeRecord.js";
 import {
   assertManagedRendezvousPossible,
@@ -2779,69 +2781,6 @@ describe("a run of an exchange that signs its receipts", () => {
     expect(mockedPersistPin).toHaveBeenCalledWith(RECORD.id, PARTNER);
   });
 
-  describe("the first run after a re-invite dropped the pin", () => {
-    const BEFORE = `${"B".repeat(42)}A`;
-
-    async function adoptAfterReinvite(presented: string) {
-      mockedGetSigningIdentity.mockResolvedValueOnce({
-        fingerprint: OWN,
-        name: "County",
-        handle: SIGNER,
-      });
-      const { mc } = makeParkedCloseMc();
-      mockedOpen.mockResolvedValue(mc);
-      acquireResources();
-      mockedRunExchange.mockImplementationOnce(
-        async (_mc, _role, _p, options) => {
-          if (options.partnerFingerprint !== undefined)
-            throw new ReceiptVerificationError(
-              PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
-            );
-          await options.onPartnerCertificatePinned?.(presented);
-          return minimalExchangeResult({
-            partnerTerms: getDefaultLinkageTerms(
-              "Managed re-run partner fixture",
-            ),
-          });
-        },
-      );
-      const onWarning = vi.fn();
-      await runDriver(new AbortController().signal, onWarning, {
-        ...signingRecord(),
-        partnerFingerprintBeforeReinvite: BEFORE,
-      });
-      return onWarning;
-    }
-
-    test("verifies against no pin, stores the one it adopts, and says the fingerprint changed, naming both", async () => {
-      const onWarning = await adoptAfterReinvite(PARTNER);
-
-      expect(runOptions().partnerFingerprint).toBeUndefined();
-      expect(mockedPersistPin).toHaveBeenCalledWith(RECORD.id, PARTNER);
-      const changed = onWarning.mock.calls
-        .map(([message]) => message as string)
-        .filter((message) => message.includes("different certificate"));
-      expect(changed).toEqual([
-        "Your partner signed this run with a different certificate from the " +
-          "one this exchange had on file before the last invitation: " +
-          `fingerprint ${PARTNER}, where it had ${BEFORE}. Later runs accept ` +
-          "only the new one. Check with your partner that they changed how " +
-          "they sign.",
-      ]);
-    });
-
-    test("says nothing where the adopted fingerprint is the one held before", async () => {
-      const onWarning = await adoptAfterReinvite(BEFORE);
-
-      expect(mockedPersistPin).toHaveBeenCalledWith(RECORD.id, BEFORE);
-      expect(
-        onWarning.mock.calls.some(([message]) =>
-          (message as string).includes("different certificate"),
-        ),
-      ).toBe(false);
-    });
-  });
-
   test("a pin that could not be stored stops the run", async () => {
     mockedGetSigningIdentity.mockResolvedValueOnce({
       fingerprint: OWN,
@@ -2967,6 +2906,69 @@ describe("a run of an exchange that signs its receipts", () => {
     const options = runOptions();
     expect(options.signer).toBe(SIGNER);
     expect(options.partnerFingerprint).toBe(PARTNER);
+    expect(mockedPersistPin).not.toHaveBeenCalled();
+  });
+
+  test("a refused certificate the operator trusted is the pin the next run checks, and that run goes on", async () => {
+    const presented = `${"Q".repeat(42)}A`;
+    const saved = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord({
+        label: "",
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms: getDefaultLinkageTerms("County"),
+          signing: { mode: "certificate", partnerFingerprint: PARTNER },
+        }),
+        side: "acceptor",
+        sharedSecret: generateSharedSecret(),
+        signingIdentity: { kind: "browser", fingerprint: OWN },
+      }),
+    );
+    // Core's terms-exchange outcome: only a pin equal to the certificate the
+    // partner presents goes on.
+    const presents = (
+      _mc: unknown,
+      _role: unknown,
+      _p: unknown,
+      options: RunExchangeOptions,
+    ) =>
+      options.partnerFingerprint === presented
+        ? Promise.resolve(
+            minimalExchangeResult({
+              partnerTerms: getDefaultLinkageTerms(
+                "Managed re-run partner fixture",
+              ),
+            }),
+          )
+        : Promise.reject(
+            new ReceiptVerificationError(
+              PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+            ),
+          );
+    const runOnce = async (record: RunnableManagedExchangeRecord) => {
+      mockedGetSigningIdentity.mockResolvedValueOnce({
+        fingerprint: OWN,
+        name: "County",
+        handle: SIGNER,
+      });
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources();
+      mockedRunExchange.mockImplementationOnce(presents);
+      return runDriver(new AbortController().signal, undefined, record);
+    };
+
+    await expect(runOnce(saved)).rejects.toThrow(
+      PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+    );
+
+    const trusted = applyManagedExchangeTrustedPartnerCertificate(saved, {
+      pinned: PARTNER,
+      presented,
+    });
+    mockedRunExchange.mockClear();
+    await expect(runOnce(trusted)).resolves.toBeDefined();
+    expect(runOptions().partnerFingerprint).toBe(presented);
     expect(mockedPersistPin).not.toHaveBeenCalled();
   });
 

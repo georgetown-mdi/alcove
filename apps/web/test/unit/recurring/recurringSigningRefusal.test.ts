@@ -5,10 +5,17 @@ import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PeerAbortError,
   ReceiptVerificationError,
+  divergentPartnerCertificateMessage,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core";
 
+import {
+  applyManagedExchangeTrustedPartnerCertificate,
+  composeManagedExchangeFile,
+  lastRunSchema,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
 import {
   benignRerunOutcome,
   rerunFailureLastRun,
@@ -16,20 +23,16 @@ import {
 import {
   classifyManagedRunFailure,
   managedRunFailureFromRecord,
+  managedRunReinvites,
   managedRunRetryable,
+  recordedPartnerCertificateRefusal,
 } from "@recurring/managedRunLaunchModel";
-import {
-  composeManagedExchangeFile,
-  lastRunSchema,
-  partnerReinviteIntake,
-} from "@psi/managed/managedExchangeRecord";
 import {
   lastRunMayHaveSentPayload,
   runHistoryEntries,
 } from "@recurring/managedDetailModel";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
-import { refusedPartnerCertificateRemedy } from "@psi/managed/managedFailureCopy";
 
 import {
   SIGNING_IDENTITY_MISSING_LINE,
@@ -39,10 +42,39 @@ import {
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
+  DivergentPartnerCertificate,
+  PartnerCertificateRefusalKind,
+} from "@alcove/core";
+import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { PartnerCertificateRefusalKind } from "@alcove/core";
+
+const { DIVERGENCES } = vi.hoisted(() => ({
+  DIVERGENCES: new WeakMap<object, DivergentPartnerCertificate>(),
+}));
+
+// Core attaches the two fingerprints to the error it raises; a test error
+// takes them from this map instead.
+vi.mock("@alcove/core", async (importOriginal) => {
+  const core = await importOriginal<{
+    divergentPartnerCertificate: (
+      error: unknown,
+    ) => DivergentPartnerCertificate | undefined;
+  }>();
+  return {
+    ...core,
+    divergentPartnerCertificate: (error: unknown) => {
+      let link: unknown = error;
+      while (link instanceof Error) {
+        const held = DIVERGENCES.get(link);
+        if (held !== undefined) return held;
+        link = link.cause;
+      }
+      return core.divergentPartnerCertificate(error);
+    },
+  };
+});
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>
   (await import("../../utils/clientConfigMock")).clientConfigMock(
@@ -55,6 +87,7 @@ const NOW = Date.parse("2026-07-14T12:00:00.000Z");
 const RUN_AT = Date.parse("2026-07-14T09:00:00.000Z");
 const OWN = `${"S".repeat(42)}A`;
 const PARTNER = `${"P".repeat(42)}A`;
+const PRESENTED = `${"Q".repeat(42)}A`;
 
 /** A stored exchange that signs with this browser's identity and pins its
  * partner, on `side`. */
@@ -80,14 +113,15 @@ function ownRefusal(kind: PartnerCertificateRefusalKind): Error {
   );
 }
 
-/** The step an acceptor over webrtc is told, after the shared opening. */
-const WEBRTC_ACCEPTOR_REMEDY =
-  "ask your partner to re-invite you and open their invitation link in " +
-  "this browser, which offers to take it into this exchange. Where it names " +
-  "their new signing fingerprint, confirm the change there. Where it names " +
-  "none, this exchange keeps the fingerprint on file and the next run stops " +
-  "again: ask your partner to invite you from an exchange that signs, or " +
-  "accept their invitation as a new exchange.";
+/** A divergent refusal as core raises it, with both fingerprints. */
+function divergentRefusal(presented = PRESENTED): Error {
+  const divergence = { pinned: PARTNER, presented };
+  const error = new ReceiptVerificationError(
+    divergentPartnerCertificateMessage(divergence),
+  );
+  DIVERGENCES.set(error, divergence);
+  return error;
+}
 
 const refused: ManagedExchangeLastRun = {
   at: new Date(RUN_AT).toISOString(),
@@ -95,12 +129,28 @@ const refused: ManagedExchangeLastRun = {
   failureKind: "refused-partner-certificate",
 };
 
+const refusedDivergent: ManagedExchangeLastRun = {
+  ...refused,
+  partnerCertificate: { pinned: PARTNER, presented: PRESENTED },
+};
+
 const REFUSED_MESSAGE =
   "The run stopped because the signing certificate your partner presented " +
   "is damaged, for another name, or not the one this exchange holds for " +
   "them. It stopped before any linkage key or data was sent. Running it " +
-  "again stops the same way. Ask your partner whether they changed how they " +
-  "sign. If they now sign with another identity, ";
+  "again stops the same way. Ask your partner to check how they sign. If " +
+  "they now sign with another identity, the next run that meets it shows " +
+  "both fingerprints and offers to trust theirs.";
+
+const DIVERGENT_MESSAGE =
+  "The run stopped because your partner presented a signing certificate " +
+  "other than the one this exchange holds for them. It stopped before any " +
+  "linkage key or data was sent. Running it again stops the same way. If " +
+  "your partner changed signing identity, check with them that the " +
+  "presented fingerprint is theirs (the command line prints it with " +
+  "'alcove fingerprint', and the web app shows it under 'Signed receipt'), " +
+  "then choose 'Trust the presented fingerprint' on this exchange's page " +
+  "and run it again. If they did not, keep the fingerprint on file.";
 
 /** The refusals of a certificate the partner presented; the refusal of none
  * at all is the partner that stopped signing, below. */
@@ -129,11 +179,20 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     },
   );
 
-  test("a refusal kept as the cause of another error is read through it", () => {
-    const error = new Error("the run stopped", {
-      cause: ownRefusal("divergent"),
-    });
-    expect(rerunFailureLastRun(error, RUN_AT, false, true)).toEqual(refused);
+  test("a divergent refusal records both fingerprints, read through a cause too", () => {
+    const error = divergentRefusal();
+    expect(rerunFailureLastRun(error, RUN_AT, false, false)).toEqual(
+      refusedDivergent,
+    );
+    expect(
+      rerunFailureLastRun(
+        new Error("the run stopped", { cause: error }),
+        RUN_AT,
+        false,
+        true,
+      ),
+    ).toEqual(refusedDivergent);
+    expect(lastRunSchema.safeParse(refusedDivergent).success).toBe(true);
   });
 
   test("a receipt that did not verify is not this refusal", () => {
@@ -144,17 +203,10 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     ).not.toBe("refused-partner-certificate");
   });
 
-  test.each([
-    [
-      "inviter",
-      "re-invite your partner: the first run on the new invitation takes " +
-        "the certificate they present then.",
-    ],
-    ["acceptor", WEBRTC_ACCEPTOR_REMEDY],
-  ] as const)(
-    "the live alert names the refusal for the %s, offers a re-invite and no retry",
-    (side, remedy) => {
-      const error = ownRefusal("divergent");
+  test.each(["inviter", "acceptor"] as const)(
+    "the %s's live alert states the condition, then the trust step bound to the presented fingerprint, and never a re-invite",
+    (side) => {
+      const error = divergentRefusal();
       const atLaunch = signingRecord({ side });
       const failure = classifyManagedRunFailure(
         error,
@@ -162,23 +214,47 @@ describe("this browser's refusal of the partner's certificate on a recurring run
           atLaunch,
           afterRun: {
             ...atLaunch,
-            lastRun: rerunFailureLastRun(error, RUN_AT, false, true),
+            lastRun: rerunFailureLastRun(error, RUN_AT, false, false),
           },
         },
         undefined,
         NOW,
-        true,
+        false,
       );
       expect(failure.kind).toBe("refused-partner-certificate");
       expect(failure.title).toBe(
-        "Your partner's signing certificate was refused",
+        "Your partner presented a different signing certificate",
       );
-      expect(failure.message).toBe(`${REFUSED_MESSAGE}${remedy}`);
-      expect(failure.recovery).toBe("reinvite");
+      expect(failure.message).toBe(DIVERGENT_MESSAGE);
+      expect(failure.message).not.toMatch(/invit/);
+      expect(failure.recovery).toBe("trust-certificate");
+      expect(failure.partnerCertificate).toEqual({
+        pinned: PARTNER,
+        presented: PRESENTED,
+      });
       expect(managedRunRetryable(failure)).toBe(false);
+      expect(managedRunReinvites(failure)).toBe(false);
       expect(failure.reportedCause).toBeUndefined();
     },
   );
+
+  test("a refusal holding no fingerprints asks the partner and offers neither a trust nor a re-invite", () => {
+    const error = ownRefusal("unverified");
+    const atLaunch = signingRecord();
+    const failure = classifyManagedRunFailure(
+      error,
+      { atLaunch, afterRun: { ...atLaunch, lastRun: refused } },
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure.title).toBe(
+      "Your partner's signing certificate was refused",
+    );
+    expect(failure.message).toBe(REFUSED_MESSAGE);
+    expect(failure.recovery).toBe("ask-partner");
+    expect(failure.partnerCertificate).toBeUndefined();
+  });
 
   test("the next visit, the list row, and the history name the state, and no payload was sent", () => {
     const stored = signingRecord({ lastRun: refused });
@@ -187,9 +263,10 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     );
     const failure = managedRunFailureFromRecord(stored, undefined, NOW);
     expect(failure?.kind).toBe("refused-partner-certificate");
-    expect(failure?.message.startsWith(REFUSED_MESSAGE)).toBe(true);
+    expect(failure?.message).toBe(REFUSED_MESSAGE);
+    expect(recordedPartnerCertificateRefusal(stored)).toBeUndefined();
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: your partner's signing certificate was refused \(.*\); ask your partner whether they changed how they sign$/,
+      /^Last run stopped: your partner's signing certificate was refused \(.*\); ask your partner to check how they sign$/,
     );
     const [entry] = runHistoryEntries({
       exchangeFile: stored.exchangeFile,
@@ -201,92 +278,73 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     expect(lastRunMayHaveSentPayload({ lastRun: refused })).toBe(false);
   });
 
-  test("an acceptor over SFTP is told to take the invitation on this page and confirm a new fingerprint there", () => {
-    const sftpAcceptor = signingRecord({
-      side: "acceptor",
+  test("a scheduled run's refusal is offered for trust at the next visit, and once trusted the page says to run again", () => {
+    const stored = signingRecord({ lastRun: refusedDivergent });
+    const recorded = recordedPartnerCertificateRefusal(stored);
+    expect(recorded?.refused).toEqual(refusedDivergent.partnerCertificate);
+    expect(recorded?.failure.recovery).toBe("trust-certificate");
+    expect(recorded?.failure.message).toBe(DIVERGENT_MESSAGE);
+    expect(managedRunFailureFromRecord(stored, undefined, NOW)).toEqual(
+      recorded?.failure,
+    );
+    expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
+      /^Last run stopped: your partner presented a different signing certificate \(.*\); check its fingerprint with your partner, then trust it on the exchange's page$/,
+    );
+
+    const trusted = applyManagedExchangeTrustedPartnerCertificate(
+      runnableManagedExchangeOrRefuse(stored),
+      { pinned: PARTNER, presented: PRESENTED },
+    );
+    const after = recordedPartnerCertificateRefusal(trusted);
+    expect(after?.failure.recovery).toBe("retry");
+    expect(after?.failure.message).toBe(
+      "The run stopped because your partner presented a signing certificate " +
+        "other than the one this exchange holds for them. You trusted the " +
+        "presented fingerprint, and this exchange now holds it for your " +
+        "partner. Run this exchange again.",
+    );
+    expect(savedExchangeRow(trusted, undefined, NOW).status).toMatch(
+      /; ask your partner to check how they sign$/,
+    );
+  });
+
+  test("a refusal whose pin has changed since offers no trust", () => {
+    const stored = signingRecord({
       exchangeFile: composeManagedExchangeFile({
-        connection: {
-          channel: "sftp",
-          server: {
-            host: "sftp.example.org",
-            port: 22,
-            path: "/exchange",
-            username: "riverbend",
-          },
-        },
+        connection: { channel: "webrtc", host: "signaling.example.org" },
         linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
-        signing: { mode: "certificate", partnerFingerprint: PARTNER },
+        signing: {
+          mode: "certificate",
+          partnerFingerprint: `${"R".repeat(42)}A`,
+        },
       }),
-      sftpRelayUrl: "wss://relay.example.org/sftp",
-      lastRun: refused,
+      lastRun: refusedDivergent,
     });
-    const remedy =
-      "ask your partner to re-invite you and paste their invitation under " +
-      "'Fresh invitation from your partner' on this exchange's page. Where " +
-      "it names their new signing fingerprint, confirm the change there. " +
-      "Where it names none, this exchange keeps the fingerprint on file and " +
-      "the next run stops again: ask your partner to invite you from an " +
-      "exchange that signs, or accept their invitation as a new exchange.";
-
-    expect(
-      managedRunFailureFromRecord(sftpAcceptor, undefined, NOW)?.message,
-    ).toBe(`${REFUSED_MESSAGE}${remedy}`);
-    expect(
-      managedRunFailureFromRecord(
-        signingRecord({
-          side: "acceptor",
-          sharedSecret: undefined,
-          lastRun: refused,
-        }),
-        undefined,
-        NOW,
-      )?.message,
-    ).toBe(
-      `${REFUSED_MESSAGE}ask your partner to re-invite you: the first run ` +
-        "on the new invitation takes the certificate they present then.",
+    expect(recordedPartnerCertificateRefusal(stored)).toBeUndefined();
+    expect(managedRunFailureFromRecord(stored, undefined, NOW)?.message).toBe(
+      REFUSED_MESSAGE,
     );
-  });
-
-  test("an acceptor over webrtc is told to open the invitation link in this browser, which offers to take it into the exchange", () => {
-    const webrtcAcceptor = signingRecord({
-      side: "acceptor",
-      lastRun: refused,
-    });
-    expect(partnerReinviteIntake(webrtcAcceptor)).toBe("opened");
-    expect(
-      managedRunFailureFromRecord(webrtcAcceptor, undefined, NOW)?.message,
-    ).toBe(`${REFUSED_MESSAGE}${WEBRTC_ACCEPTOR_REMEDY}`);
-  });
-
-  test("the remedy is the paste, open or generic one by how the exchange takes an invitation, and the inviter's is the same for all", () => {
-    expect(refusedPartnerCertificateRemedy("acceptor", "opened")).toBe(
-      "Ask your partner whether they changed how they sign. If they now sign " +
-        "with another identity, " +
-        WEBRTC_ACCEPTOR_REMEDY,
-    );
-    expect(refusedPartnerCertificateRemedy("acceptor", "pasted")).toContain(
-      "paste their invitation under 'Fresh invitation from your partner'",
-    );
-    expect(refusedPartnerCertificateRemedy("acceptor", "none")).toContain(
-      "ask your partner to re-invite you: the first run on the new invitation",
-    );
-    for (const intake of ["pasted", "opened", "none"] as const)
-      expect(refusedPartnerCertificateRemedy("inviter", intake)).toBe(
-        refusedPartnerCertificateRemedy("inviter"),
-      );
   });
 });
 
+/** An acceptor's step after choosing another identity: the partner's
+ * re-invite keeps their pin, so the step is their trust at the next run. */
+const ACCEPTOR_ANOTHER_IDENTITY_STEP =
+  "run this exchange with your partner. Their run stops and shows them the " +
+  "fingerprint of the identity this exchange signs with now ('Copy " +
+  "fingerprint' under 'Signing identities' on the home page): ask them to " +
+  "check it with you and trust it, then run the exchange again.";
+
 const PINNED_OTHER_REMEDY =
-  "A new invitation replaces the fingerprint your partner holds for you: " +
-  "re-invite your partner, or, if they invited you, ask them to re-invite " +
-  "you. A partner who invited you from the command line instead sets " +
-  "signing.partner_fingerprint to the fingerprint of the identity this " +
-  "exchange signs with ('Copy fingerprint' under 'Signing identities' on " +
-  "the home page).";
+  "Their run stopped too. Ask your partner to check with you that the " +
+  "fingerprint this exchange signs with ('Copy fingerprint' under 'Signing " +
+  "identities' on the home page) is yours and to trust it on their side, " +
+  "then run this exchange again. If this browser still holds the identity " +
+  "they have on file for you, choose it under 'Signed receipt' on this " +
+  "exchange's page instead.";
 
 describe("a partner holding another fingerprint for a signing exchange, live", () => {
-  test("the alert states the re-invite that replaces the fingerprint the partner holds", () => {
+  test("the alert states the condition first, then the partner's trust of this fingerprint, and never a re-invite", () => {
     const cause = {
       kind: "partner-refused-certificate",
       certificate: "divergent",
@@ -318,6 +376,7 @@ describe("a partner holding another fingerprint for a signing exchange, live", (
       `${failureCauseSentence(cause)} Running it again stops the same way. ` +
         PINNED_OTHER_REMEDY,
     );
+    expect(failure.message).not.toMatch(/invit/);
   });
 });
 
@@ -341,7 +400,7 @@ describe("a partner refusing a signing exchange's certificate, read back from th
     );
     expect(failure?.message).not.toContain("does not");
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: your partner has a different fingerprint for you \(.*\); re-invite your partner, or ask them to re-invite you, or, if they invited you from the command line, to set signing\.partner_fingerprint in their alcove\.yaml to your fingerprint$/,
+      /^Last run stopped: your partner has a different fingerprint for you \(.*\); ask your partner to check your fingerprint with you and trust it$/,
     );
   });
 });
@@ -431,14 +490,7 @@ describe("a signing identity this browser does not hold", () => {
 
   test.each([
     ["inviter", "re-invite your partner."],
-    [
-      "acceptor",
-      "ask your partner to re-invite you, or, if they invited you from the " +
-        "command line, to set signing.partner_fingerprint in their " +
-        "alcove.yaml to the fingerprint of the identity this exchange " +
-        "signs with ('Copy fingerprint' under 'Signing identities' on the " +
-        "home page).",
-    ],
+    ["acceptor", ACCEPTOR_ANOTHER_IDENTITY_STEP],
   ] as const)(
     "is named before the run for the %s, records why, and is not retried",
     (side, step) => {
@@ -516,9 +568,10 @@ describe("a signing identity this browser does not hold", () => {
         "this browser did not hold the signing identity this exchange " +
           "signed with then.",
       );
-      expect(failure?.message).toMatch(
-        /ask your partner to re-invite you, or, if they invited you from the command line, to set signing\.partner_fingerprint in their alcove\.yaml to the fingerprint of the identity this exchange signs with \('Copy fingerprint' under 'Signing identities' on the home page\)\.$/,
-      );
+      expect(
+        failure?.message.endsWith(` then ${ACCEPTOR_ANOTHER_IDENTITY_STEP}`),
+      ).toBe(true);
+      expect(failure?.message).not.toMatch(/invit/);
     },
   );
 

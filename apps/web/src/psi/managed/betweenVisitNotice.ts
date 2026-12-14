@@ -35,6 +35,8 @@ import {
   DOES_NOT_ADD_UP_OPTION,
 } from "./managedFailureConfirmation";
 import {
+  DIVERGENT_PARTNER_CERTIFICATE_PROBLEM,
+  DIVERGENT_PARTNER_CERTIFICATE_TITLE,
   IMPORTED_FAILURE_REMEDY,
   IMPORTED_FAILURE_TITLE,
   INPUT_FAILURE_TITLE,
@@ -65,6 +67,7 @@ import {
   RECORDED_SIGNING_IDENTITY_MISSING_TITLE,
   RECURRING_CERTIFICATE_REMEDY,
   REFUSED_PARTNER_CERTIFICATE_PROBLEM,
+  REFUSED_PARTNER_CERTIFICATE_REMEDY,
   REFUSED_PARTNER_CERTIFICATE_TITLE,
   REPEATED_MISS_TITLE,
   SINGLE_COLUMN_DELIMITER_REMEDY,
@@ -73,9 +76,9 @@ import {
   TERMS_SHORTFALL_FAILURE_TITLE,
   TOO_LARGE_REMEDY,
   TOO_LARGE_SET_SOURCE,
+  TRUST_PRESENTED_FINGERPRINT_LABEL,
   TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE,
   UNEXPLAINED_FAILURE_TITLE,
-  refusedPartnerCertificateRemedy,
   repeatedMissCoordination,
   tooLargeFailureTitle,
   tooLargeSetProblem,
@@ -83,8 +86,8 @@ import {
 import {
   managedSigningFingerprint,
   parseStoredInstant,
-  partnerReinviteIntake,
   standingCompromiseResponse,
+  trustablePartnerCertificate,
 } from "./managedExchangeRecord";
 
 import type {
@@ -469,19 +472,29 @@ function failureNotice(
       tag: noticeTag(record.id, "partner-refused-certificate"),
     };
   }
-  if (tier === "refused-partner-certificate")
+  if (tier === "refused-partner-certificate") {
+    // A scheduled run never trusts the certificate: the notice sends the
+    // operator to the page, which shows both fingerprints and the control.
+    const trustable = trustablePartnerCertificate(record) !== undefined;
     return {
       kind: "refused-partner-certificate",
-      title: NOTICE_TITLES["refused-partner-certificate"],
+      title: trustable
+        ? DIVERGENT_PARTNER_CERTIFICATE_TITLE
+        : NOTICE_TITLES["refused-partner-certificate"],
       body:
-        `${name} stopped because ${REFUSED_PARTNER_CERTIFICATE_PROBLEM}, and ` +
-        "every later window stops the same way. " +
-        refusedPartnerCertificateRemedy(
-          record.side ?? "inviter",
-          partnerReinviteIntake(record),
-        ),
+        `${name} stopped because ` +
+        (trustable
+          ? DIVERGENT_PARTNER_CERTIFICATE_PROBLEM
+          : REFUSED_PARTNER_CERTIFICATE_PROBLEM) +
+        ", and every later window stops the same way. " +
+        (trustable
+          ? "If your partner changed signing identity, open this " +
+            "exchange's page to check the presented fingerprint with them " +
+            `and choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}'.`
+          : REFUSED_PARTNER_CERTIFICATE_REMEDY),
       tag: noticeTag(record.id, "refused-partner-certificate"),
     };
+  }
   if (tier === "partner-stopped-signing")
     return {
       kind: "partner-stopped-signing",

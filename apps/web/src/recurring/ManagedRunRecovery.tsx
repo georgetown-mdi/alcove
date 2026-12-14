@@ -1,4 +1,5 @@
 import { Alert, Button, CopyButton } from "@mantine/core";
+import { useState } from "react";
 
 import { alertRoleFor } from "@theme";
 
@@ -13,8 +14,14 @@ import {
   COMPROMISE_RESPONSE_UNSAVED_TITLE,
   composeManagedFailureConfirmation,
 } from "@psi/managed/managedFailureConfirmation";
+import {
+  TRUSTED_PARTNER_CERTIFICATE_STEP,
+  TRUST_PRESENTED_FINGERPRINT_LABEL,
+  divergentPartnerCertificateRows,
+} from "@psi/managed/managedFailureCopy";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { dateTimeLabel } from "@psi/formatting";
+import { partnerCertificateTrust } from "@psi/managed/managedExchangeRecord";
 
 import { CopyRow } from "@exchange/RunSurface";
 import { InvitationFileDownload } from "@exchange/InvitationFileDownload";
@@ -33,6 +40,8 @@ import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 import { STANDING_CONDITION_CLEAR_LABEL } from "./managedStandingConditionModel";
 
 import type { Ref } from "react";
+
+import type { DivergentPartnerCertificate } from "@alcove/core";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
@@ -317,6 +326,88 @@ export function StandingConditionSection({
         </>
       )}
     </>
+  );
+}
+
+interface PartnerCertificateTrustPanelProps {
+  record: ManagedExchangeRecord;
+  /** The two fingerprints of the refusal the control is bound to. */
+  refused: DivergentPartnerCertificate;
+  /** Whether a run of this exchange is under way anywhere this browser
+   * profile can see; the control waits it out. */
+  runInFlight: boolean;
+  /** Write `refused.presented` as the partner pin, only while the stored
+   * record still pins `refused.pinned`; rejects where nothing was written. */
+  onTrust: (refused: DivergentPartnerCertificate) => Promise<void>;
+}
+
+/**
+ * The trust step of a run that refused a partner certificate other than the
+ * pin: both fingerprints, and one control bound to the presented one, while
+ * `record` still pins the refused one. Once it pins the presented one, the
+ * panel says to run again; under any other pin it renders nothing. The
+ * operator runs the exchange again by hand: nothing here starts a run.
+ */
+export function PartnerCertificateTrustPanel({
+  record,
+  refused,
+  runInFlight,
+  onTrust,
+}: PartnerCertificateTrustPanelProps) {
+  const [trusting, setTrusting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const trust = partnerCertificateTrust(record, refused);
+  if (trust === undefined) return null;
+  if (trust === "trusted")
+    return (
+      <div className={styles.callout}>
+        <p className={styles.calloutLead}>{TRUSTED_PARTNER_CERTIFICATE_STEP}</p>
+      </div>
+    );
+  return (
+    <div className={styles.callout}>
+      <p className={styles.calloutLead}>
+        Check the presented fingerprint with your partner.
+      </p>
+      <dl className={styles.small}>
+        {divergentPartnerCertificateRows(refused).map(({ label, value }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <code>{value}</code>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className={styles.small}>
+        Trust it only if your partner confirms it over your usual trusted
+        channel. Later runs then accept only the presented fingerprint.
+      </p>
+      {failed && (
+        <Alert
+          role="alert"
+          color="error"
+          title="Could not trust the fingerprint"
+          mb="sm"
+        >
+          The fingerprint on file is unchanged. Try again.
+        </Alert>
+      )}
+      <Button
+        mt="sm"
+        loading={trusting}
+        disabled={runInFlight}
+        onClick={() => {
+          setTrusting(true);
+          setFailed(false);
+          onTrust(refused)
+            .catch(() => setFailed(true))
+            .finally(() => setTrusting(false));
+        }}
+      >
+        {TRUST_PRESENTED_FINGERPRINT_LABEL}
+      </Button>
+    </div>
   );
 }
 

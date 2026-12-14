@@ -69,9 +69,11 @@ export function receiptSettingEdit(
 
 /** What the page says about the partner's runs after a change, or `undefined`
  * where it changes nothing on their side worth saying. `side` is this party's:
- * only the inviter can re-invite. `partnerPinned` is whether the exchange
- * holds the partner's certificate fingerprint, which turning signing off
- * keeps. */
+ * only the inviter's invitation states its new fingerprint to the partner's
+ * take. `partnerPinned` is whether the exchange holds the partner's
+ * certificate fingerprint, which turning signing off keeps. A changed
+ * certificate is otherwise trusted at the run it stops, never by a new
+ * invitation, which leaves the pin as it is. */
 export function receiptSettingPartnerNote(
   change: ReceiptSettingChange,
   side: "inviter" | "acceptor",
@@ -85,10 +87,9 @@ export function receiptSettingPartnerNote(
         ? "Your partner has to sign receipts for this exchange too: each run " +
             "stops if they do not. Runs check your partner's certificate " +
             "against the one recorded earlier and refuse any other. If your " +
-            "partner has changed browsers or signing identity since, " +
-            (side === "inviter"
-              ? "re-invite them."
-              : "ask them to re-invite you.")
+            "partner has changed browsers or signing identity since, the " +
+            "next run stops and shows both fingerprints: check the new one " +
+            "with your partner, then trust it there."
         : "Your partner has to sign receipts for this exchange too: each run " +
             "stops if they do not. The first run accepts the certificate " +
             "your partner signs with, and later runs refuse any other.";
@@ -103,11 +104,9 @@ export function receiptSettingPartnerNote(
         "before, and refuse another. After saving, " +
         (side === "inviter"
           ? "re-invite your partner so their runs take the new one."
-          : "ask your partner to re-invite you so their runs take the new " +
-            "one, or, if they invited you from the command line, to set " +
-            "signing.partner_fingerprint in their alcove.yaml to the " +
-            "fingerprint of the identity this exchange signs with ('Copy " +
-            "fingerprint' under 'Signing identities' on the home page).")
+          : "your partner's next run stops and shows them the new " +
+            "fingerprint ('Copy fingerprint' under 'Signing identities' on " +
+            "the home page): ask them to check it with you and trust it.")
       );
   }
 }

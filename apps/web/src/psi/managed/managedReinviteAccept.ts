@@ -9,11 +9,10 @@
  * too; any other invitation is a new exchange, accepted on the accept page.
  *
  * Its signing fingerprint becomes the record's partner signing pin where the
- * record holds none ({@link heldPartnerFingerprint}). One other than the
- * fingerprint the record holds replaces it only once the operator confirmed
- * that change; until then the reading asks for the confirmation and nothing
- * is written. An invitation stating no fingerprint leaves the pin as it is,
- * so a run still refuses a partner signing with another identity. On sftp
+ * record holds none. One other than the pin replaces it only once the
+ * operator confirmed that very change, both fingerprints shown; until then
+ * the reading asks for the confirmation and nothing is written. An
+ * invitation stating no fingerprint leaves the pin as it is, so a run still refuses a partner signing with another identity. On sftp
  * nothing else of the invitation reaches the record: the record's own
  * connection, host-key pin, SFTP relay, client key and schedule are kept, and
  * where the invitation names another server, directory or relay the reading
@@ -28,12 +27,8 @@
 
 import { compareTerms, isInvitationExpired } from "@alcove/core";
 
-import {
-  heldPartnerFingerprint,
-  managedSftpRunTarget,
-  storesPartnerPin,
-} from "./managedExchangeRecord";
 import { freshSetupSecretRotation } from "./managedReinvite";
+import { managedSftpRunTarget } from "./managedExchangeRecord";
 
 import type {
   InvitationToken,
@@ -59,20 +54,11 @@ export interface PartnerSigningChange {
   stated: string;
 }
 
-/** A change of the partner's signing fingerprint to confirm, with whether
- * taking it stores a pin: `false` where the document signs nothing, so the
- * stated fingerprint is only kept for comparison. */
-export type PartnerSigningChangeToConfirm = PartnerSigningChange & {
-  storesPin: boolean;
-};
-
 /** What becomes of the partner signing pin when an invitation is taken:
- * replaced by the invitation's after a confirmed change, kept because
- * the invitation states none, or, after a confirmed change on a document
- * that signs nothing, compared: no pin is stored and the stated fingerprint
- * is only kept to compare. Absent, the invitation states the pin already on
- * file, or the record held none. */
-export type PartnerPinOutcome = "replaced" | "kept" | "compared";
+ * replaced by the invitation's after a confirmed change, or kept because
+ * the invitation states none. Absent, the invitation states the pin already
+ * on file, or the record held none. */
+export type PartnerPinOutcome = "replaced" | "kept";
 
 /**
  * Whether `record`'s runs check a partner signing pin: it signs in
@@ -118,7 +104,7 @@ export type PartnerReinviteReading =
        * takes from it. */
       takenSettings: ReadonlyArray<PartnerReinviteTakenSetting>;
     }
-  | ({ kind: "signing-change" } & PartnerSigningChangeToConfirm)
+  | ({ kind: "signing-change" } & PartnerSigningChange)
   | { kind: "new-exchange"; reason: PartnerReinviteNewExchangeReason }
   | { kind: "retained-files" }
   | { kind: "expired" };
@@ -244,26 +230,23 @@ function partnerPinRotation(
       >;
       outcome?: PartnerPinOutcome;
     }
-  | { change: PartnerSigningChangeToConfirm } {
-  const pinned = record.exchangeFile.signing?.partnerFingerprint;
-  const held = heldPartnerFingerprint(record);
+  | { change: PartnerSigningChange } {
+  const held = record.exchangeFile.signing?.partnerFingerprint;
   if (stated === undefined)
-    return pinned === undefined
+    return held === undefined
       ? { fields: {} }
       : { fields: {}, outcome: "kept" };
-  if (held === undefined || held === stated)
-    return {
-      fields: stated === pinned ? {} : { partnerSigningFingerprint: stated },
-    };
-  const storesPin = storesPartnerPin(record.exchangeFile.signing);
+  if (held === stated) return { fields: {} };
+  if (held === undefined)
+    return { fields: { partnerSigningFingerprint: stated } };
   if (confirmed?.held !== held || confirmed.stated !== stated)
-    return { change: { held, stated, storesPin } };
+    return { change: { held, stated } };
   return {
     fields: {
       partnerSigningFingerprint: stated,
       replacesPartnerSigningFingerprint: held,
     },
-    outcome: storesPin ? "replaced" : "compared",
+    outcome: "replaced",
   };
 }
 

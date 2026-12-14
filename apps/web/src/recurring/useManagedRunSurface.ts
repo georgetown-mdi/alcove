@@ -12,6 +12,7 @@ import {
   persistManagedExchangeWorkingDirectory,
   readRecordAndMarkBackedUp,
   recordManagedExchangeCompromiseResponse,
+  trustManagedExchangePartnerCertificate,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import { clearParkedResults } from "@psi/parkedResultsStore";
@@ -78,6 +79,8 @@ import {
   managedReinviteInFlight,
 } from "./managedRunRecoveryModel";
 import { useManagedSurfaceReads } from "./useManagedSurfaceReads";
+
+import type { DivergentPartnerCertificate } from "@alcove/core";
 
 import type {
   ManagedExchangeLocalEdits,
@@ -156,6 +159,12 @@ export interface ManagedRunSurfaceHost {
   clearStanding: (pastResponse: boolean) => void;
   /** Route the reply to the standing condition's confirmation gate. */
   resolveStanding: (outcome: ConfirmationReply) => void;
+  /** Make the fingerprint a refused partner certificate presented the
+   * exchange's partner pin, only while the stored record still pins the
+   * refused one; rejects where nothing was written. */
+  trustPartnerCertificate: (
+    refused: DivergentPartnerCertificate,
+  ) => Promise<void>;
   /** Persist an edit to the record's local fields, and with it any API token
    * of its provider TURN key; rejects when it did not save. */
   saveLocalFields: (
@@ -772,6 +781,15 @@ export function useManagedRunSurface(
     clearStanding(false);
   }
 
+  async function trustPartnerCertificate(
+    refused: DivergentPartnerCertificate,
+  ): Promise<void> {
+    if (record === undefined) return;
+    adoptRecord(
+      await trustManagedExchangePartnerCertificate(record.id, refused),
+    );
+  }
+
   // Persist an in-place edit to the local fields (label, max-token-age policy)
   // through the single-transaction store path, then adopt the returned record so
   // the surface reflects the edit -- including the conservatively re-derived
@@ -906,6 +924,7 @@ export function useManagedRunSurface(
     resolveConfirmation,
     clearStanding,
     resolveStanding,
+    trustPartnerCertificate,
     saveLocalFields,
     grantWorkingFolder,
     stopUsingWorkingFolder,

@@ -4,7 +4,10 @@ import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
 } from "@alcove/core";
 
-import type { PartnerCertificateRefusalKind } from "@alcove/core";
+import type {
+  DivergentPartnerCertificate,
+  PartnerCertificateRefusalKind,
+} from "@alcove/core";
 
 import type { ExchangeSeat } from "./exchangeRun";
 
@@ -30,13 +33,6 @@ const FRESH_INVITATION_STEP: Record<ExchangeSeat, string> = {
     "ask your partner for a new invitation and choose Start over with a " +
     "fresh invitation",
 };
-
-/** An acceptor's route where its partner invited from the command line,
- * whose new invitation leaves its own pin in place. */
-const COMMAND_LINE_INVITER_SETS_PIN =
-  " A partner who invited you from the command line instead sets " +
-  "signing.partner_fingerprint to your fingerprint ('Copy fingerprint' " +
-  "under 'Signing identities' on the home page).";
 
 /** How a seat starts over, doing `action` on the setup screens first. */
 function startOverStep(seat: ExchangeSeat, action: string): string {
@@ -84,19 +80,21 @@ export function partnerCertificateStopCopy(
       message:
         "The exchange stopped because your partner has a different signing " +
         "fingerprint on file for you. If this browser holds the identity " +
-        `they pinned, ${startOverStep(seat, "choose it under 'Sign as'")}. ` +
-        `If it does not, ${FRESH_INVITATION_STEP[seat]}: a new invitation ` +
-        "replaces the fingerprint your partner holds for you." +
-        (seat === "acceptor" ? COMMAND_LINE_INVITER_SETS_PIN : ""),
+        "they have on file, " +
+        `${startOverStep(seat, "choose it under 'Sign as'")}. If it does ` +
+        "not, ask your partner to check your fingerprint with you ('Copy " +
+        "fingerprint' under 'Signing identities' on the home page) and to " +
+        `trust it on their side, then ${FRESH_INVITATION_STEP[seat]}.`,
     };
   return undefined;
 }
 
 /** This browser's own copy for each refusal of the partner's certificate a
- * run here raises, by seat. */
+ * run here raises, by seat, and for `divergent`, by the two fingerprints the
+ * refusal met where the error has them. */
 const OWN_REFUSAL_COPY: Record<
   PartnerCertificateRefusalKind,
-  (seat: ExchangeSeat) => string
+  (seat: ExchangeSeat, divergence?: DivergentPartnerCertificate) => string
 > = {
   unreadable: (seat) =>
     "Your partner presented a signing certificate this version of Alcove " +
@@ -120,25 +118,47 @@ const OWN_REFUSAL_COPY: Record<
     "their terms, so the exchange stopped before any of your data was " +
     "sent. Ask your partner to sign as the name in their terms, then " +
     `${FRESH_INVITATION_STEP[seat]}.`,
-  divergent: (seat) =>
-    "Your partner signs with a different identity from the one this " +
-    "exchange expects, so the exchange stopped before any of your data " +
-    `was sent. If they changed signing identity, ${FRESH_INVITATION_STEP[seat]}.`,
+  divergent: oneOffDivergentRefusalCopy,
 };
+
+/**
+ * The one-off exchange's own refusal of a partner certificate other than the
+ * one it expects: the condition, both fingerprints where the error has them,
+ * then the fresh invitation, which is the one-off exchange's only source of
+ * the fingerprint it expects.
+ */
+function oneOffDivergentRefusalCopy(
+  seat: ExchangeSeat,
+  divergence?: DivergentPartnerCertificate,
+): string {
+  return (
+    "Your partner presented a signing certificate other than the one this " +
+    "exchange expects, so the exchange stopped before any of your data was " +
+    "sent. " +
+    (divergence === undefined
+      ? ""
+      : `Expected fingerprint: ${divergence.pinned}. Presented ` +
+        `fingerprint: ${divergence.presented}. `) +
+    "If your partner changed signing identity, check with them that the " +
+    `presented fingerprint is theirs, then ${FRESH_INVITATION_STEP[seat]}.`
+  );
+}
 
 /**
  * This browser's copy for its own terms-time refusal of the partner's
  * certificate, identified by the literal core raised, or `undefined` for any
- * other failure.
+ * other failure. `divergence` is the divergent refusal's two fingerprints
+ * (core's `divergentPartnerCertificate` of the error).
  */
 export function ownCertificateRefusalCopy(
   failureText: string,
   seat: ExchangeSeat,
+  divergence?: DivergentPartnerCertificate,
 ): string | undefined {
   for (const kind of Object.keys(
     OWN_REFUSAL_COPY,
   ) as Array<PartnerCertificateRefusalKind>)
     if (failureText.includes(PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]))
-      return OWN_REFUSAL_COPY[kind](seat);
+      return OWN_REFUSAL_COPY[kind](seat, divergence);
   return undefined;
 }

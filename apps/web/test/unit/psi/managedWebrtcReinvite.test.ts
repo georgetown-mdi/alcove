@@ -370,7 +370,6 @@ describe("a webrtc acceptor's saved exchange taking the fresh invitation", () =>
       kind: "signing-change",
       held: PARTNER_PIN,
       stated: NEW_PIN,
-      storesPin: true,
     });
     expect(
       readPartnerReinvite(record, signed, NOW, {
@@ -415,7 +414,6 @@ describe("a webrtc acceptor's saved exchange taking the fresh invitation", () =>
       RETIRED,
     );
     expect(taken.exchangeFile.signing).toEqual(pinned.exchangeFile.signing);
-    expect(taken.partnerFingerprintBeforeReinvite).toBeUndefined();
     expect(taken.sharedSecret).toBe(token.sharedSecret);
 
     const unpinned = webrtcRecord(

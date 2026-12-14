@@ -29,6 +29,7 @@ import {
   RoundCapacityError,
   TermsChangeRefusedError,
   classifyFailure,
+  divergentPartnerCertificate,
   failureCauseOf,
   isPartnerProtocolRefusal,
   isPartnerStopAtMatchingStart,
@@ -544,8 +545,10 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * certificate the partner presented ({@link isRefusedPartnerCertificate})
  * records `refused-partner-certificate`: it is raised at the terms exchange,
  * before any linkage key or data moves, and refuses identically until the pin
- * or the partner's signing changes. Where the partner presented no certificate
- * at all ({@link isPartnerStoppedSigning}) it records
+ * or the partner's signing changes. Where that certificate is not the pin, it
+ * also records both fingerprints ({@link divergentPartnerCertificate}), which
+ * the operator's trust of the presented one is bound to. Where the partner
+ * presented no certificate at all ({@link isPartnerStoppedSigning}) it records
  * `partner-stopped-signing` instead. `aborted` then records
  * `cancelled`, before this party's refusal of what the partner sent
  * ({@link isPartnerProtocolRefusal}): a stopped run's teardown can cut a frame
@@ -621,8 +624,18 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "partner-refused-certificate");
   if (isPartnerStoppedSigning(error))
     return failedRun(at, "failed", "partner-stopped-signing");
-  if (isRefusedPartnerCertificate(error))
-    return failedRun(at, "failed", "refused-partner-certificate");
+  if (isRefusedPartnerCertificate(error)) {
+    const partnerCertificate = divergentPartnerCertificate(error);
+    return {
+      ...failedRun(at, "failed", "refused-partner-certificate"),
+      ...(partnerCertificate !== undefined && {
+        partnerCertificate: {
+          pinned: partnerCertificate.pinned,
+          presented: partnerCertificate.presented,
+        },
+      }),
+    };
+  }
   if (aborted) return failedRun(at, "failed", "cancelled");
   if (isPartnerStopAtMatchingStart(error))
     return failedRun(at, "failed", "partner-stop-at-matching-start");

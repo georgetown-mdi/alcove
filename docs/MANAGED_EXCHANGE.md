@@ -119,18 +119,20 @@ included. The console does not show it.
   or each run stops. The first signed run takes the certificate your partner
   presents and checks every later run against it. Where the exchange already
   holds your partner's fingerprint, from before signing was turned off, runs
-  check against that one instead, and a partner who has changed browsers or
-  signing identity since needs a re-invite.
+  check against that one instead. If your partner has changed browsers or
+  signing identity since, the next run stops and shows both fingerprints:
+  check the new one with your partner, then trust it there.
 - **Turning it off.** Each run stops until your partner turns off receipts for
   this exchange too. The exchange keeps the fingerprint it holds for your
   partner, so turning signing back on checks the same certificate. A
-  re-invite drops it, and accepting an invitation that states the inviter's
-  fingerprint pins that fingerprint.
+  re-invite keeps it too.
 - **Choosing another identity.** Your partner's runs check the identity this
-  exchange signed with before, and refuse another. After saving, re-invite
-  your partner, or ask them to re-invite you, so their runs take the new one.
-  A partner who invited you from the command line instead sets
-  `signing.partner_fingerprint` in their `alcove.yaml` to its fingerprint.
+  exchange signed with before, and refuse another. After saving, an inviter
+  re-invites the partner, so their runs take the new one. On an acceptor,
+  the partner's next run stops and shows them the new fingerprint: ask them
+  to check it with you and trust it. A partner who invited you from the
+  command line instead sets `signing.partner_fingerprint` in their
+  `alcove.yaml` to its fingerprint.
 - **An identity that is not in this browser.** The setting names its
   fingerprint and says to load it from its file or choose another; its runs
   stop before connecting until you do (see [An exchange that signs
@@ -767,9 +769,11 @@ offers a retry:
   connecting and nothing leaves the device. The run screen and the next visit
   name the identity's fingerprint and say to load it from its file under
   **Signing identities**; without the file, choose another identity in the
-  receipt setting and re-invite your partner, or ask them to re-invite you;
-  a partner who invited you from the command line instead sets
-  `signing.partner_fingerprint` in their `alcove.yaml` to its fingerprint.
+  receipt setting, then, on an inviter, re-invite your partner, or, on an
+  acceptor, run the exchange with your partner, whose run stops and shows
+  them the new fingerprint to check with you and trust; a partner who invited
+  you from the command line instead sets `signing.partner_fingerprint` in
+  their `alcove.yaml` to its fingerprint.
   The notification says the same. The saved exchanges list marks an exchange
   whose identity is not in this browser before any run meets it.
 - **Your partner did not sign.** Their run presented no certificate, so
@@ -780,28 +784,28 @@ offers a retry:
   page.
 - **Your partner's certificate is refused.** Their certificate is
   damaged, for another name, or not the one this exchange holds for them. The
-  run stops at the terms exchange, before any linkage key or data was sent.
-  The run screen, the next visit, the list, and the notification say to ask
-  your partner whether they changed how they sign. If they now sign with
-  another identity, an inviter's re-invite drops the fingerprint the exchange
-  holds for them, and the first
-  run on the new invitation takes the certificate they present then and says
-  if it differs from the one held before. Over SFTP, an acceptor pastes the
-  partner's invitation on the exchange's page instead, and confirms there a
-  new fingerprint it names. Over WebRTC, an acceptor opens the partner's
-  invitation link in the browser, and the accept page offers to take it into
-  the exchange and confirm a new fingerprint. Where an invitation names none,
-  the exchange keeps the fingerprint on file and the next run stops again:
-  ask your partner to invite you from an exchange that signs, or accept their
-  invitation as a new exchange
-  ([Recovery: fast re-invite](#recovery-fast-re-invite)).
+  run stops at the terms exchange, before any linkage key or data was sent,
+  and a scheduled run never takes a different certificate. Where it is not
+  the one held, the run screen and the exchange's page at the next visit show
+  both fingerprints, the one on file and the presented one, with **Trust the
+  presented fingerprint**: check with your partner that the presented one is
+  theirs, choose it, then run the exchange again. It changes the fingerprint
+  only while the exchange still holds the one the run was refused against.
+  The list and the notification say to open the exchange's page for it. A
+  re-invite keeps the fingerprint on file. For any other refusal, the run
+  screen, the next visit, the list, and the notification say to ask your
+  partner to check how they sign. An acceptor can also take a partner's
+  invitation that names a new fingerprint, over SFTP by pasting it on the
+  exchange's page, over WebRTC by opening its link in the browser, and
+  confirm the change there ([Recovery: fast
+  re-invite](#recovery-fast-re-invite)).
 - **Your partner has a different fingerprint for you.** Their run stops yours
   after the terms exchange, which can be after this party's first set was
-  sent. The run screen, the next visit, the list, and the notification say to
-  re-invite your partner, or to ask them to re-invite you: a new invitation
-  replaces the fingerprint they hold for you. A partner who invited you from
-  the command line instead sets `signing.partner_fingerprint` to your
-  identity's fingerprint.
+  sent. The run screen, the next visit, the list, and the notification say
+  that their run stopped too: ask your partner to check with you that the
+  fingerprint this exchange signs with is yours and to trust it on their
+  side, then run the exchange again, or, if this browser still holds the
+  identity they have on file for you, choose it under **Signed receipt**.
 
 #### Partner data that does not follow the protocol
 

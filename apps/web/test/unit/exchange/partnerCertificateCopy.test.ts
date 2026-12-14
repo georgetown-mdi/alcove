@@ -11,6 +11,7 @@ import {
 } from "@alcove/core";
 
 import { failureFor } from "@exchange/useInviterExchange";
+import { ownCertificateRefusalCopy } from "@exchange/partnerCertificateCopy";
 
 import type { PartnerCertificateRefusalKind } from "@alcove/core";
 
@@ -19,8 +20,11 @@ import type { PartnerCertificateRefusalKind } from "@alcove/core";
 // by the fixed reason its abort states, and this browser's own refusal of the
 // partner's.
 
-const NEW_INVITATION_REPLACES =
-  ": a new invitation replaces the fingerprint your partner holds for you.";
+/** What a partner holding another fingerprint is asked, by either seat. */
+const PARTNER_TRUSTS_YOURS =
+  "If it does not, ask your partner to check your fingerprint with you " +
+  "('Copy fingerprint' under 'Signing identities' on the home page) and to " +
+  "trust it on their side, then ";
 
 const STOPS = [
   {
@@ -43,22 +47,20 @@ const STOPS = [
     inviter:
       "The exchange stopped because your partner has a different signing " +
       "fingerprint on file for you. If this browser holds the identity they " +
-      "pinned, choose Start over with a fresh invitation, choose it under " +
-      "'Sign as', and send your partner the new invitation. If it does not, " +
+      "have on file, choose Start over with a fresh invitation, choose it " +
+      "under 'Sign as', and send your partner the new invitation. " +
+      PARTNER_TRUSTS_YOURS +
       "choose Start over with a fresh invitation and send your partner the " +
-      "new invitation" +
-      NEW_INVITATION_REPLACES,
+      "new invitation.",
     acceptor:
       "The exchange stopped because your partner has a different signing " +
       "fingerprint on file for you. If this browser holds the identity they " +
-      "pinned, ask your partner for a new invitation, choose Start over with " +
-      "a fresh invitation, and choose it under 'Sign as' when you accept it. " +
-      "If it does not, ask your partner for a new invitation and choose " +
-      "Start over with a fresh invitation" +
-      NEW_INVITATION_REPLACES +
-      " A partner who invited you from the command line instead sets " +
-      "signing.partner_fingerprint to your fingerprint ('Copy fingerprint' " +
-      "under 'Signing identities' on the home page).",
+      "have on file, ask your partner for a new invitation, choose Start " +
+      "over with a fresh invitation, and choose it under 'Sign as' when you " +
+      "accept it. " +
+      PARTNER_TRUSTS_YOURS +
+      "ask your partner for a new invitation and choose Start over with a " +
+      "fresh invitation.",
   },
 ];
 
@@ -129,9 +131,10 @@ const OWN_REFUSALS: Array<{
     "their terms, so the exchange stopped before any of your data was sent. " +
     "Ask your partner to sign as the name in their terms, then ";
   const divergent =
-    "Your partner signs with a different identity from the one this exchange " +
-    "expects, so the exchange stopped before any of your data was sent. If " +
-    "they changed signing identity, ";
+    "Your partner presented a signing certificate other than the one this " +
+    "exchange expects, so the exchange stopped before any of your data was " +
+    "sent. If your partner changed signing identity, check with them that " +
+    "the presented fingerprint is theirs, then ";
   return [
     {
       kind: "unreadable",
@@ -220,7 +223,25 @@ describe("this browser's own refusal of the partner's certificate", () => {
       { seat: "acceptor" },
     );
     expect(message).toContain("ask your partner for a new invitation");
-    expect(message).not.toMatch(/fingerprint/i);
+  });
+
+  test("the divergent refusal states the condition first, then both fingerprints, then the fresh invitation", () => {
+    const pinned = `${"P".repeat(42)}A`;
+    const presented = `${"Q".repeat(42)}A`;
+    expect(
+      ownCertificateRefusalCopy(
+        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+        "inviter",
+        { pinned, presented },
+      ),
+    ).toBe(
+      "Your partner presented a signing certificate other than the one this " +
+        "exchange expects, so the exchange stopped before any of your data " +
+        `was sent. Expected fingerprint: ${pinned}. Presented fingerprint: ` +
+        `${presented}. If your partner changed signing identity, check with ` +
+        "them that the presented fingerprint is theirs, then " +
+        INVITER_FRESH,
+    );
   });
 
   test("every control the certificate copy names is labelled so in its source", () => {

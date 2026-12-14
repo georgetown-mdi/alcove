@@ -14,6 +14,7 @@ import {
   RoundCapacityError,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   assertFirstRoundWithinSetMaximum,
+  divergentPartnerCertificate,
   failureCauseOf,
   failureCauseSentence,
   getLogger,
@@ -1184,7 +1185,11 @@ function failureContentFor(
     const ownCertificateRefusal =
       error instanceof RelayedTerminalError
         ? undefined
-        : ownCertificateRefusalCopy(sanitizedFailureMessage(error), seat);
+        : ownCertificateRefusalCopy(
+            sanitizedFailureMessage(error),
+            seat,
+            divergentPartnerCertificate(error),
+          );
     if (ownCertificateRefusal !== undefined)
       return {
         category,

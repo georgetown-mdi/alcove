@@ -1,3 +1,7 @@
+import { join, relative } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
@@ -6,6 +10,7 @@ import {
   createManagedExchange,
   getManagedExchange,
   persistManagedRunPartnerSigningPin,
+  trustManagedExchangePartnerCertificate,
 } from "@psi/managed/managedExchangeStore";
 import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
 
@@ -68,5 +73,56 @@ describe("persistManagedRunPartnerSigningPin", () => {
     expect(
       (await getManagedExchange(id))?.exchangeFile.signing?.partnerFingerprint,
     ).toBe(PARTNER);
+  });
+
+  test("the operator's trust of a refused certificate replaces the pin, once, and only while it is the refused one", async () => {
+    const id = await unpinnedSigningExchange();
+    await persistManagedRunPartnerSigningPin(id, PARTNER);
+    const refused = { pinned: PARTNER, presented: `${"Q".repeat(42)}A` };
+
+    const trusted = await trustManagedExchangePartnerCertificate(id, refused);
+    expect(trusted.exchangeFile.signing?.partnerFingerprint).toBe(
+      refused.presented,
+    );
+    expect(
+      (await getManagedExchange(id))?.exchangeFile.signing?.partnerFingerprint,
+    ).toBe(refused.presented);
+
+    await expect(
+      trustManagedExchangePartnerCertificate(id, {
+        pinned: PARTNER,
+        presented: `${"R".repeat(42)}A`,
+      }),
+    ).rejects.toThrow(/no longer pins/);
+    expect(
+      (await getManagedExchange(id))?.exchangeFile.signing?.partnerFingerprint,
+    ).toBe(refused.presented);
+  });
+
+  test("only the exchange page trusts a refused certificate, so no scheduled run replaces a pin", () => {
+    // A run stores a pin only where none is on file (the refusal above); the
+    // one write that replaces a pin is the operator's trust, which only the
+    // attended page's host command calls.
+    const src = fileURLToPath(new URL("../../../src", import.meta.url));
+    const files = (dir: string): Array<string> =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory()
+          ? files(join(dir, entry.name))
+          : /\.tsx?$/.test(entry.name)
+            ? [join(dir, entry.name)]
+            : [],
+      );
+    const callers = files(src)
+      .filter((file) =>
+        readFileSync(file, "utf8").includes(
+          "trustManagedExchangePartnerCertificate(",
+        ),
+      )
+      .map((file) => relative(src, file).replaceAll("\\", "/"))
+      .sort();
+    expect(callers).toEqual([
+      "psi/managed/managedExchangeStore.ts",
+      "recurring/useManagedRunSurface.ts",
+    ]);
   });
 });
