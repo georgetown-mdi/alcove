@@ -1265,7 +1265,7 @@ describe("handler: an acceptance that stops", () => {
   test("an online acceptance keeping a configuration with an anchor on the signing path refuses before any connection, writing nothing", async () => {
     const input = writeInput();
     const options = await keptConfiguration(true, input);
-    const before = `${fs.readFileSync(options.configFile, "utf8")}signing: &s\n  mode: none\nabout:\n  copy: *s\n`;
+    const before = `${fs.readFileSync(options.configFile, "utf8")}signing: &s\n  mode: certificate\n  identity_file: /run/signing/id.json\nabout:\n  copy: *s\n`;
     fs.writeFileSync(options.configFile, before);
     const encoded = await encodeInvitation({
       ...requestingToken([REQUESTED], undefined),
@@ -1423,5 +1423,279 @@ describe("handler: an acceptance that stops", () => {
         vi.mocked(openEventStream).mock.invocationCallOrder[index],
       ).toBeLessThan(runOnlineBootstrapMock.mock.invocationCallOrder[index]);
     });
+  });
+});
+
+describe("an invitation whose inviter signs receipts, accepted where this party does not", () => {
+  const INVITER_SIGNING_FINGERPRINT =
+    "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
+  const SIGN_TOO_LINE =
+    "signing.partner_fingerprint: your partner signs receipts, so the " +
+    "exchange is refused until you sign too: set signing.mode to " +
+    "certificate and signing.identity_file ('alcove fingerprint' makes one)";
+  const SIGN_TOO_STEP =
+    "set signing.mode to certificate and signing.identity_file ('alcove " +
+    "fingerprint' makes one), then run 'alcove exchange' with your input file.";
+  const NOT_RUN = "this acceptance did not run the exchange: ";
+
+  let isTTY: PropertyDescriptor | undefined;
+  beforeEach(() => {
+    isTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    Object.defineProperty(process.stdin, "isTTY", {
+      value: true,
+      configurable: true,
+    });
+  });
+  afterEach(() => {
+    if (isTTY !== undefined)
+      Object.defineProperty(process.stdin, "isTTY", isTTY);
+    else delete (process.stdin as { isTTY?: boolean }).isTTY;
+  });
+
+  function signingToken(
+    endpoint: ConnectionEndpoint | undefined,
+    receive: string[] = [],
+  ): InvitationToken {
+    return {
+      ...requestingToken(receive, endpoint),
+      inviterSigningFingerprint: INVITER_SIGNING_FINGERPRINT,
+    };
+  }
+
+  /** A kept configuration that signs, from the one an sftp acceptance writes. */
+  async function keptSigningConfiguration(
+    input: string,
+  ): Promise<CommonBootstrapOptions> {
+    const options = await keptConfiguration(true, input);
+    fs.appendFileSync(
+      options.configFile,
+      "signing:\n  mode: certificate\n  identity_file: /run/signing/id.json\n",
+    );
+    return options;
+  }
+
+  test.each([
+    {
+      form: "webrtc",
+      args: (encoded: string, input: string) => [encoded, input],
+    },
+    {
+      form: "URL",
+      args: (encoded: string, input: string) => [
+        "sftp://host/drop",
+        encoded,
+        input,
+      ],
+    },
+  ])(
+    "a fresh $form acceptance writes its files with the pin, says so on the confirmation, and stops before the run",
+    async ({ form, args }) => {
+      promptConfirmMock.mockResolvedValue("yes");
+      const encoded = await encodeInvitation(
+        signingToken(form === "webrtc" ? WEBRTC_ENDPOINT : undefined),
+      );
+      const argv = handlerArgv(args(encoded, writeInput()), {});
+      const stderr = await runHandler(argv);
+      expect(stderr).toContain(SIGN_TOO_LINE);
+      expect(stderr.indexOf(SIGN_TOO_LINE)).toBeLessThan(
+        stderr.indexOf(NOT_RUN),
+      );
+      expect(promptConfirmMock).toHaveBeenCalledWith(
+        "Accept this invitation and write configuration?",
+      );
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(connectToBroker).not.toHaveBeenCalled();
+      expect(stderr).toContain(
+        `${NOT_RUN}your partner signs receipts and the exchange is refused ` +
+          "until you sign too, but the configuration written to ",
+      );
+      expect(stderr).toContain(` does not sign. In it, ${SIGN_TOO_STEP}`);
+      expect(writtenSpec(argv).signing).toEqual({
+        mode: "none",
+        partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
+      });
+      expect(fs.existsSync(argv["key-file"] as string)).toBe(true);
+    },
+  );
+
+  test("--consent-to-terms stops the same way, with the line on the surface it logs", async () => {
+    const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+    const argv = handlerArgv([encoded, writeInput()], {
+      "consent-to-terms": true,
+    });
+    const stderr = await runHandler(argv);
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(stderr).toContain(SIGN_TOO_LINE);
+    expect(stderr).toContain(`${NOT_RUN}your partner signs receipts`);
+    expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    expect(fs.existsSync(argv["key-file"] as string)).toBe(true);
+  });
+
+  test("an acceptance given no input file says the partner signs without claiming a stop", async () => {
+    const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+    const stderr = await runHandler(
+      handlerArgv([encoded], { "consent-to-terms": true }),
+    );
+    expect(stderr).toContain(SIGN_TOO_LINE);
+    expect(stderr).toContain(
+      "your partner signs receipts and the exchange is refused until you " +
+        "sign too, but the configuration written to ",
+    );
+    expect(stderr).not.toContain("did not run the exchange");
+  });
+
+  test("--no-run states the line and the step without a second reason to stop", async () => {
+    const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+    const stderr = await runHandler(
+      handlerArgv([encoded, writeInput()], {
+        "consent-to-terms": true,
+        run: false,
+      }),
+    );
+    expect(stderr).toContain(SIGN_TOO_LINE);
+    expect(stderr).toContain(` does not sign. In it, ${SIGN_TOO_STEP}`);
+    expect(stderr).not.toContain("did not run the exchange");
+  });
+
+  test("an invitation stating no fingerprint runs as before and names nothing to sign", async () => {
+    runOnlineBootstrapMock.mockResolvedValue({
+      outcome: "completed",
+      configWriteError: undefined,
+    });
+    const encoded = await encodeInvitation(requestingToken([]));
+    const stderr = await runHandler(
+      handlerArgv([encoded, writeInput()], { "consent-to-terms": true }),
+    );
+    expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+    expect(stderr).not.toContain("signs receipts");
+  });
+
+  test("an unsent requested column is the reason named first, and the signing step still follows", async () => {
+    const encoded = await encodeInvitation(
+      signingToken(WEBRTC_ENDPOINT, [REQUESTED]),
+    );
+    const options = testOptions();
+    const ready = await accept({
+      token: signingToken(WEBRTC_ENDPOINT, [REQUESTED]),
+      input: writeInput(),
+      options,
+    });
+    expect(ready.mode).toBe("offline");
+    if (ready.mode !== "offline") return;
+    expect(ready.stop).toBe("requestedColumns");
+    expect(ready.partnerSigns).toBe(true);
+    const stderr = await runHandler(
+      handlerArgv([encoded, writeInput()], { "consent-to-terms": true }),
+    );
+    expect(stderr).toContain("did not run the exchange: your partner's run");
+    expect(stderr).toContain(SIGN_TOO_LINE);
+    expect(stderr).toContain(
+      "your partner signs receipts and the exchange is refused until you " +
+        "sign too, but the configuration written to ",
+    );
+  });
+
+  test("a kept configuration that signs runs, and its confirmation names nothing to sign", async () => {
+    runOnlineBootstrapMock.mockResolvedValue({
+      outcome: "completed",
+      configWriteError: undefined,
+    });
+    const input = writeInput();
+    const options = await keptSigningConfiguration(input);
+    const stderr = await runHandler(
+      handlerArgv(
+        [
+          "sftp://host/drop",
+          await encodeInvitation(signingToken(undefined, [REQUESTED])),
+          input,
+        ],
+        {
+          "consent-to-terms": true,
+          "config-file": options.configFile,
+          "key-file": options.keyFile,
+        },
+      ),
+    );
+    expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+    expect(stderr).not.toContain("signs receipts");
+    expect(
+      YAML.parse(fs.readFileSync(options.configFile, "utf8")),
+    ).toMatchObject({
+      signing: {
+        mode: "certificate",
+        identity_file: "/run/signing/id.json",
+        partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
+      },
+    });
+  });
+
+  test("a kept configuration that does not sign is kept as it is and stops, naming that file", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(true, input);
+    const encoded = await encodeInvitation(
+      signingToken(undefined, [REQUESTED]),
+    );
+    const stderr = await runHandler(
+      handlerArgv(["sftp://host/drop", encoded, input], {
+        "consent-to-terms": true,
+        "config-file": options.configFile,
+        "key-file": options.keyFile,
+      }),
+    );
+    expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    expect(stderr).toContain(SIGN_TOO_LINE);
+    expect(stderr).toContain(
+      `${NOT_RUN}your partner signs receipts and the exchange is refused ` +
+        `until you sign too, but the existing configuration at ${options.configFile} does not sign. In it, ${SIGN_TOO_STEP}`,
+    );
+    expect(
+      YAML.parse(fs.readFileSync(options.configFile, "utf8")).signing,
+    ).toEqual({
+      mode: "none",
+      partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
+    });
+  });
+
+  test("an empty store is refused, since the stop would leave the key beside it, and nothing is written", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(true, input);
+    const tokenFile = path.join(dir, `sa-token-${counter++}`);
+    fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+    const kept = YAML.parse(
+      fs.readFileSync(options.configFile, "utf8"),
+    ) as Record<string, unknown>;
+    fs.writeFileSync(
+      options.configFile,
+      YAML.stringify({
+        ...kept,
+        key_store: {
+          backend: "vault",
+          address: "https://vault.example.org:8200",
+          path: "alcove/agency-b",
+          auth: {
+            method: "kubernetes",
+            role: "alcove-agency-b",
+            service_account_token: `@${tokenFile}`,
+          },
+        },
+      }),
+    );
+    fs.writeFileSync(options.keyFile, "stale key file\n");
+    vi.stubGlobal("fetch", fakeVault().fetch);
+    const before = fs.readFileSync(options.configFile, "utf8");
+    await expect(
+      accept({
+        token: signingToken(undefined, [REQUESTED]),
+        form: { mode: "online", url: sftpUrl(), input },
+        options,
+      }),
+    ).rejects.toThrow(
+      "your partner signs receipts and the configuration this acceptance " +
+        "keeps does not, so the exchange is refused until you sign too, and " +
+        "nothing was written. In that configuration, set signing.mode to " +
+        "certificate and signing.identity_file ('alcove fingerprint' makes " +
+        "one), then run this command again.",
+    );
+    expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
   });
 });

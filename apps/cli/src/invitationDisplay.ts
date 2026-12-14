@@ -891,6 +891,10 @@ export function logDecisionFacts(
  * the different one the invitation states, present only when accepting
  * replaces the first with the second ({@link logPartnerPinReplacement}).
  *
+ * `partnerSigns` is set where the invitation states the inviter's signing
+ * fingerprint and the configuration the acceptance writes or keeps does not
+ * sign ({@link logPartnerSigns}).
+ *
  * `keptConfigurationTake` is what taking the invitation into a kept
  * configuration and its stored key writes, present only on such a take
  * ({@link logKeptConfigurationTake}).
@@ -912,6 +916,7 @@ export function displayInvitation(params: {
   surface?: ConsentSurfaceKind;
   allowedRelays?: ReadonlyArray<string>;
   pinReplacement?: PartnerPinReplacement;
+  partnerSigns?: boolean;
   keptConfigurationTake?: KeptConfigurationTakeOnSurface;
   keptRunWrites?: KeptRunWritesOnSurface;
   ownSideGrouped?: boolean;
@@ -927,6 +932,7 @@ export function displayInvitation(params: {
     surface = "invitation",
     allowedRelays,
     pinReplacement,
+    partnerSigns = false,
     keptConfigurationTake,
     keptRunWrites,
     ownSideGrouped = false,
@@ -1196,6 +1202,7 @@ export function displayInvitation(params: {
   logDecisionFacts(emit, summary, ownOutboundSend);
   if (endpointDirectories !== undefined)
     logEndpointDirectoryLines(emit, endpointDirectories.directories);
+  if (partnerSigns) logPartnerSigns(emit);
   if (pinReplacement !== undefined)
     logPartnerPinReplacement(emit, pinReplacement, promptFollows);
   if (keptConfigurationTake !== undefined)
@@ -1346,6 +1353,27 @@ function logKeptConfigurationTake(
         ? " Decline to leave the configuration and its key as they are" +
           (runsExchange ? " and connect to nothing." : ".")
         : ""),
+  );
+}
+
+/**
+ * What this party sets to sign receipts, so a partner that signs does not
+ * refuse the exchange ({@link SIGN_TOO_STEP}), for the lines that say so.
+ */
+export const SIGN_TOO_STEP =
+  "set signing.mode to certificate and signing.identity_file ('alcove " +
+  "fingerprint' makes one)";
+
+/**
+ * The line saying the partner signs receipts where the configuration the
+ * acceptance writes or keeps does not, so the exchange is refused until this
+ * party signs too.
+ */
+function logPartnerSigns(emit: ConsentSurfaceSink): void {
+  emit(
+    "  signing.partner_fingerprint: your partner signs receipts, so the " +
+      "exchange is refused until you sign too: " +
+      SIGN_TOO_STEP,
   );
 }
 

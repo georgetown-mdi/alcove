@@ -253,6 +253,72 @@ test(
 );
 
 test(
+  "an acceptance that would run stops before the run when the inviter signs and the acceptor does not, and the exchange runs once the acceptor signs",
+  async () => {
+    const { inviterFingerprint, invitationFile } =
+      await mintSigningInvitation();
+
+    const accept = await runCli([
+      "accept",
+      pathToFileURL(dropDir).href,
+      `@${invitationFile}`,
+      path.join(work, "b-input.csv"),
+      path.join(work, "b-out"),
+      "--identity",
+      "party-b",
+      "--consent-to-terms",
+      "--config-file",
+      path.join(work, "b.yaml"),
+      "--key-file",
+      path.join(work, "b.key"),
+      "--peer-timeout",
+      PEER_TIMEOUT,
+    ]);
+    expect(accept.exitCode, accept.stderr).toBe(0);
+    expect(accept.stderr).toContain(
+      "signing.partner_fingerprint: your partner signs receipts, so the " +
+        "exchange is refused until you sign too: set signing.mode to " +
+        "certificate and signing.identity_file ('alcove fingerprint' makes " +
+        "one)",
+    );
+    expect(accept.stderr).toContain(
+      "this acceptance did not run the exchange: your partner signs " +
+        "receipts and the exchange is refused until you sign too",
+    );
+    expect(accept.stderr).toContain(
+      "then run 'alcove exchange' with your input file.",
+    );
+    expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
+    expect(fs.existsSync(path.join(work, "b.key"))).toBe(true);
+    expect(signingOf(path.join(work, "b.yaml"))).toEqual({
+      mode: "none",
+      partner_fingerprint: inviterFingerprint,
+    });
+
+    const acceptorIdentityFile = path.join(work, "b-identity.json");
+    saveSigningIdentity(
+      acceptorIdentityFile,
+      await generateSigningIdentity("party-b"),
+    );
+    const acceptorConfig = YAML.parseDocument(
+      fs.readFileSync(path.join(work, "b.yaml"), "utf8"),
+    );
+    acceptorConfig.setIn(["signing", "mode"], "certificate");
+    acceptorConfig.setIn(["signing", "identity_file"], acceptorIdentityFile);
+    fs.writeFileSync(path.join(work, "b.yaml"), acceptorConfig.toString());
+
+    const [signedA, signedB] = await Promise.all([
+      runCli(exchangeArgs("a")),
+      runCli(exchangeArgs("b")),
+    ]);
+    expect(signedB.exitCode, signedB.stderr).toBe(0);
+    expect(signedA.exitCode, signedA.stderr).toBe(0);
+    expect(resultFilesIn(path.join(work, "b-out"))).toHaveLength(1);
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test(
   "an inviter's re-invite keeps its pin: the next run refuses the partner's new identity with both fingerprints, and runs once it is trusted",
   async () => {
     const { invitationFile } = await mintSigningInvitation();
@@ -375,7 +441,10 @@ test(
     const { inviterFingerprint, invitationFile } =
       await mintSigningInvitation();
 
-    // A configuration kept from an earlier acceptance that pinned nothing.
+    // A configuration kept from an earlier acceptance that pinned nothing,
+    // which signs, so the acceptance runs instead of stopping.
+    const acceptor = path.join(work, "b-identity.json");
+    saveSigningIdentity(acceptor, await generateSigningIdentity("party-b"));
     const accept = await runCli([
       "accept",
       `@${invitationFile}`,
@@ -395,9 +464,15 @@ test(
       fs.readFileSync(path.join(work, "b.yaml"), "utf8"),
     );
     kept.setIn(["connection", "path"], dropDir);
-    kept.delete("signing");
+    kept.set(
+      "signing",
+      kept.createNode({ mode: "certificate", identity_file: acceptor }),
+    );
     fs.writeFileSync(path.join(work, "b.yaml"), kept.toString());
-    expect(signingOf(path.join(work, "b.yaml"))).toBeUndefined();
+    expect(signingOf(path.join(work, "b.yaml"))).toEqual({
+      mode: "certificate",
+      identity_file: acceptor,
+    });
 
     // The inviter never runs, so the acceptance's run ends at the rendezvous,
     // before any terms exchange.
@@ -421,7 +496,8 @@ test(
     expect(online.exitCode, online.stderr).not.toBe(0);
     expect(fs.existsSync(path.join(work, "b.key"))).toBe(false);
     expect(signingOf(path.join(work, "b.yaml"))).toEqual({
-      mode: "none",
+      mode: "certificate",
+      identity_file: acceptor,
       partner_fingerprint: inviterFingerprint,
     });
   },
