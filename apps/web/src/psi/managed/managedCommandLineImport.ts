@@ -555,6 +555,27 @@ export function refuseDocumentNotHeld(
   refuseFieldsOutsideComposableDocument(document, "backup");
 }
 
+/** The refusal of a configuration holding a replaced partner fingerprint. */
+export const PARTNER_PREDECESSOR_NOT_HELD_REFUSAL =
+  "This configuration holds signing.partner_predecessor, the partner " +
+  "fingerprint a change of your partner's signing certificate replaced, " +
+  "which this app does not keep. Run this exchange with Alcove.";
+
+/**
+ * Refuse a document holding `signing.partner_predecessor`: a saved exchange
+ * has no place for it, and dropping it would lose the anchor of receipts
+ * signed under the replaced certificate (docs/spec/EXCHANGE_FILE.md, "The
+ * three outcomes").
+ *
+ * @throws {ManagedConfigurationRefusedError}
+ */
+function refusePartnerPredecessor(document: ExchangeSpec): void {
+  if (document.signing?.partnerPredecessor !== undefined)
+    throw new ManagedConfigurationRefusedError(
+      PARTNER_PREDECESSOR_NOT_HELD_REFUSAL,
+    );
+}
+
 /**
  * The record fields a command-line `alcove.yaml` supplies: parsed, and refused
  * where this app cannot hold it. Holds no secret; one is added only from a key
@@ -563,6 +584,7 @@ export function refuseDocumentNotHeld(
 function commandLineExchange(source: string): { fields: NewManagedExchange } {
   const raw = parseSensitiveYaml(source, "command-line exchange configuration");
   const document = importedDocument(raw);
+  refusePartnerPredecessor(document);
   const connection = importedConnection(document, raw, "command line");
   const side = importedSide(connection);
   const tokenMaxAgeDays = importedTokenMaxAgeDays(document);

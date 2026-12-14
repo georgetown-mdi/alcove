@@ -5,7 +5,8 @@ import { FINGERPRINT_REGEX, parseSensitiveYaml } from "@alcove/core";
 /**
  * What the console says about a first authenticated contact with a partner:
  * the notice a run that pinned the certificate raises, and the failure a run
- * that could not record the pin stops on.
+ * that could not record the pin stops on; and about a pin the partner's
+ * certificate moved.
  *
  * The CLI's own messages name the configuration file the pin goes into, which
  * on a console run is a path inside the container the browser must never learn,
@@ -113,3 +114,66 @@ export const PARTNER_PIN_UNRECORDABLE_FAILURE =
   "working folder is writable, then run the exchange again. If you accepted " +
   "an invitation, a new one from your partner also works: accepting an " +
   "invitation that states their fingerprint pins it before the run.";
+
+/** The CLI warning source of a moved pin the run recorded
+ * (docs/spec/CLI_EVENTS.md). */
+export const PARTNER_CERTIFICATE_MOVED_SOURCE = "partnerCertificateMoved";
+
+/** The CLI warning source of a moved pin the run could not record. */
+export const PARTNER_CERTIFICATE_MOVE_UNRECORDED_SOURCE =
+  "partnerCertificateMoveUnrecorded";
+
+/** The fingerprints of a moved pin, as the relayed event states them. */
+export interface PartnerCertificateMoveFingerprints {
+  predecessor: string;
+  successor: string;
+  dropped?: string;
+}
+
+/** What both console notices of a moved pin open with. */
+const PARTNER_CERTIFICATE_MOVED_LEAD =
+  "Your partner's signing certificate changed, and their pinned certificate " +
+  "signed a statement naming the new one, so this run continues with it.";
+
+/**
+ * The console's own notice of a pin a verified succession moved. Where the
+ * CLI recorded the move in the working folder's `alcove.yaml`
+ * (`savedToWorkingFolder`), it states the two values saved there. Otherwise
+ * the run's configuration was composed into the run's own folder, or the CLI
+ * could not write it, and the notice states the two settings, with
+ * `replacedOn` as the date, that record the move in `alcove.yaml`. `move` is
+ * absent where the relayed event held no valid fingerprints.
+ *
+ * Names no path, as {@link partnerCertificatePinnedNotice} does not.
+ */
+export function partnerCertificateMoveNotice(
+  move: PartnerCertificateMoveFingerprints | undefined,
+  savedToWorkingFolder: boolean,
+  replacedOn: string,
+): string {
+  if (savedToWorkingFolder)
+    return (
+      `${PARTNER_CERTIFICATE_MOVED_LEAD} ` +
+      (move !== undefined
+        ? `The new fingerprint, ${move.successor}, is saved to alcove.yaml ` +
+          "in your working folder as signing.partner_fingerprint, and the " +
+          `replaced one, ${move.predecessor}, as signing.partner_predecessor` +
+          (move.dropped !== undefined
+            ? `, in place of ${move.dropped}. `
+            : ". ")
+        : "The change is saved to alcove.yaml in your working folder. ") +
+      "The next exchange from that folder checks your partner against the " +
+      "new fingerprint."
+    );
+  return (
+    `${PARTNER_CERTIFICATE_MOVED_LEAD} The change is not saved to your ` +
+    "alcove.yaml. " +
+    (move !== undefined
+      ? `Pinned fingerprint: ${move.predecessor}. New fingerprint: ` +
+        `${move.successor}. To save it, set signing.partner_fingerprint in ` +
+        `alcove.yaml to ${move.successor}, and signing.partner_predecessor ` +
+        `to fingerprint: ${move.predecessor} and replaced_on: ${replacedOn}.`
+      : "To save it, get the new fingerprint from your partner and set it " +
+        "in alcove.yaml as signing.partner_fingerprint.")
+  );
+}

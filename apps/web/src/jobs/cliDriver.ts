@@ -25,6 +25,7 @@ import {
   isEventType,
   isOlderVersionSide,
   isProgressPercent,
+  isWarningEventPartnerCertificateMove,
   unknownEventNotice,
 } from "@alcove/cli-contract";
 
@@ -610,7 +611,9 @@ function unknownCliEventNotice(value: unknown): string {
  * kind has no row in the contract's `FAILURE_CAUSE_STREAM_FIELDS` among them --
  * so the event is still relayed and the seat reads its message instead. Its
  * `olderVersion` is kept only as one of the values the CLI emits, and its
- * `partnerCertificate` only as two distinct canonical fingerprints.
+ * `partnerCertificate` only as two distinct canonical fingerprints. A
+ * `warning` event's `partnerCertificateMove` is kept, rebuilt, only as the
+ * canonical fingerprints the CLI emits there, and dropped otherwise.
  *
  * A `payloadReceiveTaken` warning's `columns` is the other field left unescaped
  * ({@link relayedTakenColumnNames}): the console composes its notice from those
@@ -651,6 +654,15 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
         sanitized[outKey] = {
           pinned: field.pinned,
           presented: field.presented,
+        };
+      continue;
+    }
+    if (type === "warning" && key === "partnerCertificateMove") {
+      if (isWarningEventPartnerCertificateMove(field))
+        sanitized[outKey] = {
+          predecessor: field.predecessor,
+          successor: field.successor,
+          ...(field.dropped !== undefined && { dropped: field.dropped }),
         };
       continue;
     }

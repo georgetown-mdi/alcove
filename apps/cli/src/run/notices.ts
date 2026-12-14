@@ -221,6 +221,59 @@ export function partnerCertificatePinnedNotice(
   );
 }
 
+/** What both notices of a moved partner pin open with. */
+const PARTNER_CERTIFICATE_MOVED_LEAD =
+  "Your partner's signing certificate changed, and their pinned certificate " +
+  "signed a statement naming the new one, so this run continues with it.";
+
+/**
+ * The notice for a run that recorded the pin a verified succession moved:
+ * docs/CLI.md#when-your-partners-certificate-moves. Each fingerprint is a
+ * digest this party derived or read from its own configuration, so the text
+ * contains no partner-authored text.
+ */
+export function partnerCertificateMovedNotice(
+  move: { predecessor: string; successor: string },
+  configPath: string,
+  dropped: string | undefined,
+): string {
+  return (
+    `${PARTNER_CERTIFICATE_MOVED_LEAD} Recorded the new fingerprint ` +
+    `${move.successor} as signing.partner_fingerprint in ${configPath}, and ` +
+    `the replaced one, ${move.predecessor}, as signing.partner_predecessor` +
+    (dropped === undefined
+      ? ". "
+      : `, in place of ${dropped}, the fingerprint it held before. `) +
+    "Every later exchange refuses a certificate that does not match the new " +
+    "fingerprint."
+  );
+}
+
+/**
+ * The warning for a run that could not record the pin a verified succession
+ * moved, and goes on with the new certificate: the file no longer pinned the
+ * replaced fingerprint (`pinChanged`), or could not be written. States both
+ * fingerprints and the two settings that record the move.
+ */
+export function partnerCertificateMoveUnrecordedNotice(
+  move: { predecessor: string; successor: string },
+  configPath: string,
+  reason: "pinChanged" | "writeFailed",
+  replacedOn: string,
+): string {
+  return (
+    `${PARTNER_CERTIFICATE_MOVED_LEAD} ` +
+    (reason === "pinChanged"
+      ? `The change was not recorded, because signing.partner_fingerprint in ${configPath} changed during this run. `
+      : `The change could not be recorded in ${configPath}, so its pin is unchanged. `) +
+    `Pinned fingerprint: ${move.predecessor}. New fingerprint: ` +
+    `${move.successor}. To record the change, set ` +
+    `signing.partner_fingerprint in that file to ${move.successor}, and ` +
+    `signing.partner_predecessor to fingerprint: ${move.predecessor} and ` +
+    `replaced_on: ${replacedOn}.`
+  );
+}
+
 /**
  * The warning for a signing run whose partner signs with ML-DSA-87 where this
  * process cannot verify it: docs/spec/SIGNED_RECEIPT.md, "The live step".

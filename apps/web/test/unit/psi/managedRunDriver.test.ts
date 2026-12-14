@@ -80,6 +80,7 @@ import { noteUnfiledDisclosureRun } from "../../../src/psi/unfiledDisclosureStor
 import { openManagedSftpRunConnection } from "../../../src/psi/managed/managedSftpRun.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
+import { partnerCertificateMovedRunNotice } from "../../../src/psi/runWarnings.js";
 import { runManagedRerun } from "../../../src/psi/managed/managedRun.js";
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
 
@@ -2808,6 +2809,44 @@ describe("a run of an exchange that signs its receipts", () => {
     expect(mockedBuildRunOutputs).not.toHaveBeenCalled();
   });
 
+  test("a moved pin is told with both fingerprints and leaves the stored pin as it is", async () => {
+    const successor = `${"N".repeat(42)}A`;
+    mockedGetSigningIdentity.mockResolvedValueOnce({
+      fingerprint: OWN,
+      name: "County",
+      handle: SIGNER,
+    });
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    mockedRunExchange.mockImplementationOnce((_mc, _role, _p, options) => {
+      options.onPartnerCertificateMoveUnrecorded?.({
+        predecessor: PARTNER,
+        successor,
+      });
+      return Promise.resolve(
+        minimalExchangeResult({
+          partnerTerms: getDefaultLinkageTerms(
+            "Managed re-run partner fixture",
+          ),
+        }),
+      );
+    });
+    const onWarning = vi.fn();
+
+    await runDriver(
+      new AbortController().signal,
+      onWarning,
+      signingRecord(PARTNER),
+    );
+
+    expect(runOptions().onPartnerCertificateMoved).toBeUndefined();
+    expect(onWarning).toHaveBeenCalledWith(
+      partnerCertificateMovedRunNotice({ predecessor: PARTNER, successor }),
+    );
+    expect(mockedPersistPin).not.toHaveBeenCalled();
+  });
+
   test("offers the receipt the run signed, with both fingerprints", async () => {
     mockedGetSigningIdentity.mockResolvedValueOnce({
       fingerprint: OWN,
@@ -2992,5 +3031,6 @@ describe("a run of an exchange that signs its receipts", () => {
     expect(options.signer).toBeUndefined();
     expect(options.sessionKey).toBeUndefined();
     expect(options.onPartnerCertificatePinned).toBeUndefined();
+    expect(options.onPartnerCertificateMoveUnrecorded).toBeUndefined();
   });
 });

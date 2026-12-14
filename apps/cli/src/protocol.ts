@@ -51,6 +51,7 @@ import type {
   ConnectionConfig,
   HandshakeRole,
   MessageConnection,
+  PartnerCertificateMove,
   PayloadReceiveFillAnswer,
   PreparedExchange,
   ExchangeBootstrapResult,
@@ -91,7 +92,10 @@ import { dialedBrokerAuthority } from "./connection/webrtc/brokerClient";
 import { openWebRtcWithRelayFallback } from "./connection/webrtc/relayFallback";
 import { webSocketRelayDialsFor } from "./connection/webrtc/websocketRelayDial";
 import { FinalFrameUnconfirmedError } from "./connection/webrtc/webrtcMessageConnection";
-import { persistPartnerFingerprint } from "./config";
+import {
+  persistPartnerCertificateMove,
+  persistPartnerFingerprint,
+} from "./config";
 import {
   enrollAtInvitationRelay,
   reportInvitationRelayEnrollment,
@@ -145,6 +149,8 @@ import {
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
+  partnerCertificateMovedNotice,
+  partnerCertificateMoveUnrecordedNotice,
   partnerCertificatePinnedNotice,
   TERMINATED_RECORD_UNBUILT_WARNING,
   UNNAMED_PARTNER_ACCOUNTING_NOTE,
@@ -405,6 +411,74 @@ const SINGLE_PASS_STAGE_DEFINITIONS: ExchangeStageDefinition[] = [
 const SINGLE_PASS_END_MARKER = "done";
 
 /**
+ * The two callbacks a signing run gives core for a pin a verified succession
+ * moves: record it into `configPath` by compare-and-set, stating both
+ * fingerprints, or, where that write did not happen, warn with the two
+ * settings that record it (docs/spec/SIGNED_RECEIPT.md, "Where the moved pin
+ * is recorded"). Each goes to stderr and to the event stream under a source of
+ * its own.
+ * @internal exported for testing
+ */
+export function partnerCertificateMoveHandlers(
+  configPath: string,
+  log: Pick<ReturnType<typeof getLogger>, "info" | "warn">,
+  emit: (fn: (e: EventStreamEmitter) => void) => void,
+  now: () => Date = () => new Date(),
+): {
+  onPartnerCertificateMoved: (move: PartnerCertificateMove) => boolean;
+  onPartnerCertificateMoveUnrecorded: (move: PartnerCertificateMove) => void;
+} {
+  const replacedOn = (): string => now().toISOString().slice(0, 10);
+  let unrecordedReason: "pinChanged" | "writeFailed" = "writeFailed";
+  const shown = (message: string) =>
+    redactAndSanitizeForDisplay(message, {
+      maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+    });
+  return {
+    onPartnerCertificateMoved: (move) => {
+      const write = persistPartnerCertificateMove(
+        configPath,
+        move,
+        replacedOn(),
+      );
+      if (!write.recorded) {
+        unrecordedReason = write.reason;
+        return false;
+      }
+      const message = partnerCertificateMovedNotice(
+        move,
+        configPath,
+        write.dropped,
+      );
+      log.info(shown(message));
+      emit((e) =>
+        e.partnerCertificateMove("partnerCertificateMoved", message, {
+          ...move,
+          ...(write.dropped !== undefined && { dropped: write.dropped }),
+        }),
+      );
+      return true;
+    },
+    onPartnerCertificateMoveUnrecorded: (move) => {
+      const message = partnerCertificateMoveUnrecordedNotice(
+        move,
+        configPath,
+        unrecordedReason,
+        replacedOn(),
+      );
+      log.warn(shown(message));
+      emit((e) =>
+        e.partnerCertificateMove(
+          "partnerCertificateMoveUnrecorded",
+          message,
+          move,
+        ),
+      );
+    },
+  };
+}
+
+/**
  * The run's exchange stage: announce the PSI stages, then run the two-party
  * exchange over the negotiated transport, reporting each stage transition,
  * warning and confirmation as it arrives. Returns what the exchange produced,
@@ -551,6 +625,8 @@ async function runExchangeStage(params: {
               );
               emit((e) => e.warning("partnerCertificatePinned", message));
             },
+      ...(signing !== null &&
+        partnerCertificateMoveHandlers(signing.configPath, log, emit)),
       onPartnerMlDsa87NotChecked: () => {
         log.warn(PARTNER_ML_DSA_87_NOT_CHECKED_WARNING);
         emit((e) =>

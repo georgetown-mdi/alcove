@@ -535,13 +535,13 @@ test("a file using no newer field is minted at version 1 and read by this build"
 });
 
 test("a file using a newer field is minted at that version, refused by this build by version", () => {
-  const fieldsAtVersion3: FormatVersionPolicy = {
-    current: 3,
+  const fieldsAtVersion4: FormatVersionPolicy = {
+    current: 4,
     features: [
       {
         path: ["retentionDisposition"],
         name: "retention_disposition",
-        version: 3,
+        version: 4,
       },
     ],
   };
@@ -552,17 +552,17 @@ test("a file using a newer field is minted at that version, refused by this buil
         linkageTerms: baseTerms,
         retentionDisposition: "kept seven years",
       },
-      fieldsAtVersion3,
+      fieldsAtVersion4,
     ),
   ) as Record<string, unknown>;
-  expect(minted["format_version"]).toBe(3);
-  expect(() => parseExchangeSpec(minted, fieldsAtVersion3)).not.toThrow();
+  expect(minted["format_version"]).toBe(4);
+  expect(() => parseExchangeSpec(minted, fieldsAtVersion4)).not.toThrow();
   expect(firstIssue(() => parseExchangeSpec(minted))).toEqual({
     code: "custom",
     path: ["format_version"],
     message:
-      "The exchange file is format version 3, made by a newer version of " +
-      "Alcove than this one, which reads up to version 2. Use the version " +
+      "The exchange file is format version 4, made by a newer version of " +
+      "Alcove than this one, which reads up to version 3. Use the version " +
       "of Alcove that made the file, or a newer one.",
   });
 });
@@ -626,6 +626,25 @@ describe("format version 2: connection.sftp_relay and key_store", () => {
       expect(parsed.connection).toEqual(spec.connection);
     },
   );
+});
+
+test("format version 3: a written file holding signing.partner_predecessor states version 3", () => {
+  const spec = {
+    connection: connectionFromLocator(sftpLocator),
+    linkageTerms: baseTerms,
+    signing: {
+      mode: "certificate",
+      partnerFingerprint: "B".repeat(42) + "A",
+      partnerPredecessor: {
+        fingerprint: "C".repeat(42) + "A",
+        replacedOn: "2026-12-14",
+      },
+    },
+  } as ExchangeSpec;
+  expect(atLowestExchangeFileVersion(spec).formatVersion).toBe(3);
+  const yaml = serializeExchangeDocument({ ...spec, formatVersion: 1 });
+  expect(yaml.startsWith("format_version: 3\n")).toBe(true);
+  expect(parseExchangeSpec(parseYaml(yaml)).signing).toEqual(spec.signing);
 });
 
 test("a declared format_version below what the fields need is refused naming the field and the version", () => {

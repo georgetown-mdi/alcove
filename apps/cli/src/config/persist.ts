@@ -9,6 +9,7 @@ import type {
   SigningConfig,
 } from "@alcove/core";
 import {
+  FINGERPRINT_REGEX,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   OperatorConfigError,
@@ -568,9 +569,10 @@ const UNRECORDABLE_PIN_REMEDY =
  * Two refusals stand ahead of the write, both raised as a {@link UsageError}
  * before anything reaches disk. A document whose `signing.mode` is not
  * `certificate` is not one this pin belongs in. And a document that already
- * pins a partner fingerprint is never rewritten: changing a pin is a
+ * pins a partner fingerprint is never rewritten here: changing a pin is a
  * deliberate act, as changing a host-key pin is, so a value already on file is
- * left exactly as it stands.
+ * left unchanged. A succession verified against the pin on file is the one
+ * exception, written by {@link persistPartnerCertificateMove}.
  *
  * A read or replace this party's own filesystem refuses -- a mount that turned
  * read-only after {@link assertPartnerFingerprintRecordable} passed -- becomes
@@ -651,6 +653,86 @@ function recordPartnerFingerprint(
         "signing must be a mapping.",
     );
   }
+}
+
+const PARTNER_PIN_WRITE: readonly string[] = ["signing", "partner_fingerprint"];
+const PARTNER_PREDECESSOR_WRITE: readonly string[] = [
+  "signing",
+  "partner_predecessor",
+];
+
+/**
+ * What {@link persistPartnerCertificateMove} did: recorded the move, with the
+ * replaced fingerprint its write dropped where the file kept a different one,
+ * or recorded nothing, because the file no longer pinned the predecessor or
+ * could not be read or written.
+ */
+export type PartnerCertificateMoveWrite =
+  | { recorded: true; dropped?: string }
+  | { recorded: false; reason: "pinChanged" | "writeFailed" };
+
+/** Thrown inside the edit where the file no longer pins the predecessor. */
+class PinNoLongerPredecessor extends Error {}
+
+/**
+ * Record a pin a verified succession moved (docs/spec/SIGNED_RECEIPT.md,
+ * "Where the moved pin is recorded"): `signing.partner_fingerprint` set to
+ * `move.successor` and `signing.partner_predecessor` to `move.predecessor`
+ * with `replacedOn`, in one write through {@link editConfigInPlace}.
+ *
+ * A compare-and-set: the write is made only where the file, read at the
+ * write, pins `move.predecessor` under `signing.mode: certificate`, so a pin
+ * changed during the run is not overwritten. Nothing throws: every failure
+ * writes nothing and is answered, since the statement has authenticated the
+ * successor and the run goes on with it.
+ */
+export function persistPartnerCertificateMove(
+  configPath: string,
+  move: { predecessor: string; successor: string },
+  replacedOn: string,
+): PartnerCertificateMoveWrite {
+  let dropped: string | undefined;
+  try {
+    editConfigInPlace(
+      configPath,
+      (doc) => {
+        normalizeKeyPathSpelling(configPath, doc, ["signing", "mode"]);
+        if (
+          resolvedValueAt(doc, ["signing", "mode"]) !== "certificate" ||
+          resolvedValueAt(doc, PARTNER_PIN_WRITE) !== move.predecessor
+        )
+          throw new PinNoLongerPredecessor();
+        const kept = resolvedValueAt(doc, [
+          ...PARTNER_PREDECESSOR_WRITE,
+          "fingerprint",
+        ]);
+        if (
+          typeof kept === "string" &&
+          FINGERPRINT_REGEX.test(kept) &&
+          kept !== move.predecessor
+        )
+          dropped = kept;
+        doc.setIn(PARTNER_PIN_WRITE, move.successor);
+        doc.setIn(
+          PARTNER_PREDECESSOR_WRITE,
+          doc.createNode({
+            fingerprint: move.predecessor,
+            replaced_on: replacedOn,
+          }),
+        );
+      },
+      { writes: [PARTNER_PIN_WRITE, PARTNER_PREDECESSOR_WRITE] },
+    );
+  } catch (err) {
+    return {
+      recorded: false,
+      reason:
+        err instanceof PinNoLongerPredecessor ? "pinChanged" : "writeFailed",
+    };
+  }
+  return dropped === undefined
+    ? { recorded: true }
+    : { recorded: true, dropped };
 }
 
 /**

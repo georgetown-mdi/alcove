@@ -10,6 +10,7 @@ import type { WarningSource } from "@alcove/cli-contract";
 const RELAYED_INFORMATION_SOURCES = [
   "termsExchange",
   "partnerCertificatePinned",
+  "partnerCertificateMoved",
   "resolvedCardinality",
   "pairTableAdvisory",
   "undeclaredColumns",

@@ -17,6 +17,7 @@ import { authenticateExchange } from "./authenticateExchange";
 import { browserPsiEngineFactory } from "./workers/psiCryptoWorkerClient";
 import { browserRunSigningOptions } from "./browserSigning";
 import { openPeerRunConnection } from "./transport/runConnection";
+import { partnerCertificateMovedRunNotice } from "./runWarnings";
 import { signedRunReceipt } from "./signedRunReceipt";
 import { withPartnerSecretNotSaved } from "./partnerSecretNotSaved";
 
@@ -33,6 +34,7 @@ import type {
   HandshakeRole,
   ImplementedKexSuite,
   MessageConnection,
+  PartnerCertificateMove,
   PreparedExchange,
   ProcessState,
   PsiProgress,
@@ -693,6 +695,11 @@ export async function runExchangeLifecycle<
         authenticated.sessionKey,
         partnerFingerprint,
       ),
+      // A one-off run keeps no pin, so a moved one is told, never recorded.
+      ...(signer !== undefined && {
+        onPartnerCertificateMoveUnrecorded: (move: PartnerCertificateMove) =>
+          emitRunNotice(partnerCertificateMovedRunNotice(move)),
+      }),
       // Run the PSI masking in Web Workers off the UI thread, so the tab stays
       // responsive and the WebRTC peer keepalives keep firing during a round.
       // runExchange disposes this engine on every exchange-end path

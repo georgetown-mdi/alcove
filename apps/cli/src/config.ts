@@ -48,12 +48,16 @@ export {
   persistFilledPayloadReceive,
   persistHostKeyFingerprint,
   persistInvitationRelay,
+  persistPartnerCertificateMove,
   persistPartnerFingerprint,
   persistStatedPayloadSend,
   replacedPayloadSendWarning,
   TERMS_UPDATE_PAYLOAD_SEND_ANCHOR_REFUSAL,
 } from "./config/persist";
-export type { InvitationRelayRefresh } from "./config/persist";
+export type {
+  InvitationRelayRefresh,
+  PartnerCertificateMoveWrite,
+} from "./config/persist";
 export {
   acceptedSigningBlock,
   partnerPinReplacement,

@@ -105,6 +105,7 @@ function isDecisionFrame(frame: unknown): frame is { decision: unknown } {
 interface PinnerOptions {
   pinnedFingerprint?: string;
   onPartnerCertificateMoved?: PartnerCertificateMoveRecorder;
+  onPartnerCertificateMoveUnrecorded?: RunExchangeOptions["onPartnerCertificateMoveUnrecorded"];
   onPartnerCertificatePinned?: RunExchangeOptions["onPartnerCertificatePinned"];
   /** Rewrites the upgrader's outbound frames. */
   upgraderConn?: (conn: MessageConnection) => MessageConnection;
@@ -137,6 +138,10 @@ async function run(pinnerRole: HandshakeRole, options: PinnerOptions = {}) {
         onWarning: (message) => warnings.push(message),
         ...(options.onPartnerCertificateMoved !== undefined && {
           onPartnerCertificateMoved: options.onPartnerCertificateMoved,
+        }),
+        ...(options.onPartnerCertificateMoveUnrecorded !== undefined && {
+          onPartnerCertificateMoveUnrecorded:
+            options.onPartnerCertificateMoveUnrecorded,
         }),
         ...(options.onPartnerCertificatePinned !== undefined && {
           onPartnerCertificatePinned: options.onPartnerCertificatePinned,
@@ -236,6 +241,22 @@ describe("a move no caller recorded continues the run and tells the operator", (
       expect(outcome.warnings).toEqual([told]);
     },
   );
+
+  test("a caller's own handler takes the move in place of the warning", async () => {
+    const unrecorded: Array<unknown> = [];
+    const outcome = await run("responder", {
+      pinnedFingerprint: beforeFingerprint,
+      onPartnerCertificateMoved: () => false,
+      onPartnerCertificateMoveUnrecorded: (move) => {
+        unrecorded.push(move);
+      },
+    });
+    expect(outcome.pinnerResult.status).toBe("fulfilled");
+    expect(unrecorded).toEqual([
+      { predecessor: beforeFingerprint, successor: afterFingerprint },
+    ]);
+    expect(outcome.warnings).toEqual([]);
+  });
 
   test("the message names both fingerprints and the step bound to the new one", () => {
     expect(told).toContain(`Pinned fingerprint: ${beforeFingerprint}.`);

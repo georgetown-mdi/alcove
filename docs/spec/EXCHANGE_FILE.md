@@ -183,7 +183,7 @@ kept as written and never compared
 ([`linkage_terms.version`](../EXCHANGE_REFERENCE.md#linkage_termsversion)).
 It is optional in a hand-authored file, where its
 absence means 1, and every file Alcove writes states it. This build reads
-versions 1 and 2 (`EXCHANGE_FILE_VERSION_POLICY`,
+versions 1, 2 and 3 (`EXCHANGE_FILE_VERSION_POLICY`,
 `packages/core/src/config/exchangeSpec.ts`).
 
 The format's version table (`FormatVersionPolicy`,
@@ -196,6 +196,7 @@ declaring an earlier version may hold it.
 | --- | --- | --- |
 | `connection.sftp_relay` | 2 | yes |
 | `key_store` | 2 | yes |
+| `signing.partner_predecessor` | 3 | yes |
 
 Version 2 is the version a file holding either field is written at.
 `0.9.0-beta.1` refuses both fields, and its `alcove exchange` refuses a
@@ -205,6 +206,15 @@ operator who adds `key_store` to a file `alcove init` wrote, or
 `connection.sftp_relay` to a connection block, need not change its version.
 So a version-1 file may hold either field, both or neither, and its
 version does not tell a reader which.
+
+Version 3 is the version a file holding `signing.partner_predecessor` is
+written at ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement),
+The replaced fingerprint). Every build before it refuses the key. The run
+that moves a pin writes the key into the operator's file in place, which
+leaves `format_version` as the file states it
+([What a written file targets](#what-a-written-file-targets)), so this build
+reads the key under versions 1 and 2 too. An earlier build refuses that file
+by the key rather than by its version.
 
 `parseExchangeSpec` and `safeParseExchangeSpec` check the version in two places:
 
