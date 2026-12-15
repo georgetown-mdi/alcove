@@ -34,8 +34,9 @@
 
 namespace private_set_intersection::packed {
 
-// Response points unmasked by one call into the masking core: 16 batches, so
-// up to 16 threads share them and the output scratch stays fixed.
+// Response points unmasked by one call into the masking core: up to 16
+// batches. Only a piece's whole points are unmasked, so a piece of fewer
+// points gets one thread per batch it holds; the output scratch stays fixed.
 inline constexpr std::size_t kUnmaskChunkPoints = 16 * kBatchSize;
 
 struct MatchResult {

@@ -48,6 +48,8 @@ using ::testing::HasSubstr;
 using ::testing::IsEmpty;
 
 constexpr std::size_t kPointBytes = 49;
+// The points the match stores per setup block: 2^14, as in match.cpp.
+constexpr std::size_t kSetupBlockPoints = 16384;
 
 // One exchange: the partner masks and sorts its setup values, this party
 // masks its request values, and the partner re-masks the request into the
@@ -166,6 +168,46 @@ std::vector<uint8_t> Concatenated(
   return bytes;
 }
 
+// `point` plus `delta` as a big-endian integer, `delta` negative to subtract.
+// The caller keeps the result from carrying out of the point.
+std::vector<uint8_t> OffsetPoint(std::vector<uint8_t> point,
+                                 std::int64_t delta) {
+  const bool subtract = delta < 0;
+  std::uint64_t rest = subtract ? -static_cast<std::uint64_t>(delta)
+                                : static_cast<std::uint64_t>(delta);
+  int carry = 0;
+  for (std::size_t i = point.size(); i-- > 0 && (rest != 0 || carry != 0);) {
+    const int step = static_cast<int>(rest & 0xff);
+    rest >>= 8;
+    const int value =
+        subtract ? point[i] - step - carry : point[i] + step + carry;
+    carry = value < 0 || value > 0xff ? 1 : 0;
+    point[i] = static_cast<uint8_t>(value & 0xff);
+  }
+  return point;
+}
+
+// A setup of `total` points that holds `real` (ascending) at the indexes
+// `at`, the rest synthetic points ascending between them. The match checks
+// setup points only for order, so the filler need not lie on the curve.
+std::vector<std::vector<uint8_t>> PaddedSetup(
+    const std::vector<std::vector<uint8_t>>& real,
+    const std::vector<std::size_t>& at, std::size_t total) {
+  std::vector<std::vector<uint8_t>> points(total);
+  std::size_t next_real = 0;
+  for (std::size_t i = 0; i < total; ++i) {
+    if (next_real < at.size() && i == at[next_real]) {
+      points[i] = real[next_real++];
+    } else if (next_real == 0) {
+      points[i] = OffsetPoint(real[0], -static_cast<std::int64_t>(at[0] - i));
+    } else {
+      points[i] = OffsetPoint(real[next_real - 1],
+                              static_cast<std::int64_t>(i - at[next_real - 1]));
+    }
+  }
+  return points;
+}
+
 TEST(MatchTest, SuiteIsThePointWidthTheTestsCut) {
   ASSERT_EQ(P384().point_bytes, kPointBytes);
 }
@@ -281,6 +323,46 @@ TEST(MatchTest, PieceBoundaryInsideAPoint) {
   }
 }
 
+// A setup of two full blocks and 37 points, with the four real points at
+// indexes 100, 16383, 16384 and the last, so matches sit in the first block,
+// on each side of the first block boundary, and in the third block. The setup
+// arrives in pieces cut inside the points on both sides of each boundary.
+TEST(MatchTest, SetupOfSeveralBlocksMatchesTheReferenceIntersection) {
+  const std::size_t total = 2 * kSetupBlockPoints + 37;
+  const std::vector<std::size_t> at = {100, kSetupBlockPoints - 1,
+                                       kSetupBlockPoints, total - 1};
+  const std::vector<std::string> request_values = {
+      "value-3", "other", "value-0", "value-1", "value-2", "value-0"};
+  const Exchange exchange = MakeExchange(Numbered(0, 4), request_values);
+  ASSERT_EQ(exchange.response_indices.size(), 5u);
+  const std::vector<std::vector<uint8_t>> points =
+      PaddedSetup(PointsOf(exchange.setup), at, total);
+  for (std::size_t i = 1; i < points.size(); ++i) {
+    ASSERT_LT(points[i - 1], points[i]) << "filler point " << i;
+  }
+  const std::vector<uint8_t> setup = Concatenated(points);
+  std::vector<uint32_t> expected_setup_indices;
+  for (const uint32_t index : exchange.setup_indices) {
+    expected_setup_indices.push_back(static_cast<uint32_t>(at[index]));
+  }
+
+  const std::size_t block_bytes = kSetupBlockPoints * kPointBytes;
+  const std::vector<std::vector<std::size_t>> cut_patterns = {
+      {},
+      {block_bytes - 20, 40, block_bytes - 40, 40, std::size_t{1} << 30},
+      {kPointBytes + 7}};
+  for (const auto& cuts : cut_patterns) {
+    SCOPED_TRACE(testing::PrintToString(cuts));
+    PSI_ASSERT_OK_AND_ASSIGN(
+        MatchResult result,
+        RunMatch(*exchange.request_key, setup, exchange.response, cuts));
+    EXPECT_EQ(result.setup_count, total);
+    EXPECT_EQ(result.response_count, request_values.size());
+    EXPECT_EQ(result.response_indices, exchange.response_indices);
+    EXPECT_EQ(result.setup_indices, expected_setup_indices);
+  }
+}
+
 class RefusedSetupTest : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -331,6 +413,21 @@ TEST_F(RefusedSetupTest, DuplicatedSetupPointRefused) {
   duplicated = points_;
   duplicated.insert(duplicated.begin(), points_[0]);
   ExpectRefusedAt(Concatenated(duplicated), kPointBytes, 1);
+}
+
+// The first point of the second setup block equals the last of the first.
+TEST_F(RefusedSetupTest, DuplicateAcrossASetupBlockBoundaryRefused) {
+  std::vector<std::vector<uint8_t>> points =
+      PaddedSetup({points_[0], points_[1]}, {100, kSetupBlockPoints - 1},
+                  kSetupBlockPoints);
+  points.push_back(points.back());
+  const std::vector<uint8_t> setup = Concatenated(points);
+  for (const std::size_t cut :
+       {kSetupBlockPoints * kPointBytes - 20, kSetupBlockPoints * kPointBytes,
+        kSetupBlockPoints * kPointBytes + 1}) {
+    SCOPED_TRACE(cut);
+    ExpectRefusedAt(setup, cut, kSetupBlockPoints);
+  }
 }
 
 TEST(MatchTest, EmptySets) {
