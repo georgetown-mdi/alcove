@@ -36,12 +36,11 @@ import type {
   RelayLocator,
 } from "@alcove/core";
 
-import { resolveKeyStorePaths } from "./config/configFilePaths";
 import { writeFileOwnerOnly } from "./fileUtils";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import { loadKeyFile, type KeyFile } from "./keyFile";
 import { connectionFromEndpoint } from "./onlineBootstrap";
-import { vaultKeyStore } from "./vaultKeyStore";
+import { configFileVaultKeyStore } from "./vaultKeyStore";
 
 /** The key a kept configuration's runs read, opened, and what it holds. */
 export interface KeptKey {
@@ -62,9 +61,7 @@ export async function openKeptKey(
   keyPath: string,
 ): Promise<{ store: KeyStore; current: KeyFile | undefined }> {
   if (kept.keyStore !== undefined) {
-    const store = vaultKeyStore(
-      resolveKeyStorePaths(kept.keyStore, configPath),
-    );
+    const store = configFileVaultKeyStore(kept.keyStore, configPath);
     await store.open();
     return { store, current: store.startingContents() };
   }

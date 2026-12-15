@@ -135,6 +135,8 @@ export function builder(cmd: Argv): Argv {
 
 interface ConfigHints {
   identityFile?: string;
+  /** `identityFile` as the config writes it. */
+  identityFileAsWritten?: string;
   identity?: string;
 }
 
@@ -165,11 +167,12 @@ export function readConfigHints(
     {}) as Record<string, unknown>;
   const identityFile = signing["identity_file"] ?? signing["identityFile"];
   const identity = linkageTerms["identity"];
+  const read = typeof identityFile === "string" && !identityFileReplaced;
   return {
-    identityFile:
-      typeof identityFile === "string" && !identityFileReplaced
-        ? resolveConfigFilePath(target, "signing.identity_file", identityFile)
-        : undefined,
+    identityFile: read
+      ? resolveConfigFilePath(target, "signing.identity_file", identityFile)
+      : undefined,
+    ...(read && { identityFileAsWritten: identityFile }),
     identity: typeof identity === "string" ? identity : undefined,
   };
 }
@@ -240,6 +243,8 @@ export type SigningIdentityAction = "Created" | "Regenerated" | "Loaded";
  * resolved from CLI flags and config hints. */
 export interface ResolveSigningIdentityInput {
   identityPath: string;
+  /** `identityPath` as the config's `signing.identity_file` writes it. */
+  identityFileAsWritten?: string;
   /** `--identity`; binds a new identity, or (with no existing file) names it. */
   identityArg?: string;
   /** `linkage_terms.identity` from the config, used when no `--identity`, and
@@ -290,7 +295,10 @@ export async function resolveSigningIdentity(
     existing =
       input.onDisk !== undefined
         ? input.onDisk.identity
-        : await loadSigningIdentity(input.identityPath);
+        : await loadSigningIdentity(
+            input.identityPath,
+            input.identityFileAsWritten,
+          );
   } catch (err) {
     if (!input.force) throw err;
     // The operator asked for this --force run, so the refusal's remedy is not
@@ -376,7 +384,10 @@ export async function resolveSigningIdentity(
         return { identity, action: "Created" };
       } catch (err) {
         if (!(err instanceof FileExistsError)) throw err;
-        const winner = await loadSigningIdentity(input.identityPath);
+        const winner = await loadSigningIdentity(
+          input.identityPath,
+          input.identityFileAsWritten,
+        );
         if (winner !== undefined) {
           input.log.info(
             "another process created the signing identity concurrently; " +
@@ -552,6 +563,7 @@ export async function handler(argv: Arguments): Promise<void> {
         identityFileArg !== undefined
           ? expandTilde(identityFileArg)
           : hints.identityFile;
+      const { identityFileAsWritten } = hints;
       if (identityPath === undefined)
         throw new UsageError(NO_IDENTITY_PATH_REFUSAL);
       const exportPath =
@@ -576,7 +588,12 @@ export async function handler(argv: Arguments): Promise<void> {
       // identity.
       let onDisk: { identity: SigningIdentity | undefined } | undefined;
       if (exportPath !== undefined && !force) {
-        onDisk = { identity: await loadSigningIdentity(identityPath) };
+        onDisk = {
+          identity: await loadSigningIdentity(
+            identityPath,
+            identityFileAsWritten,
+          ),
+        };
         const existing = readExistingExport(exportPath);
         if (existing !== undefined) {
           if (
@@ -589,6 +606,7 @@ export async function handler(argv: Arguments): Promise<void> {
 
       const { identity, action } = await resolveSigningIdentity({
         identityPath,
+        ...(identityFileAsWritten !== undefined && { identityFileAsWritten }),
         identityArg,
         configIdentity: hints.identity,
         force,

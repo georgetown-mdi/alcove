@@ -82,7 +82,6 @@ import {
 } from "../keyStoreOptions";
 import {
   resolveConfigFilePath,
-  resolveKeyStorePaths,
   resolveProvisionPaths,
 } from "../config/configFilePaths";
 import { loadConfigKeyStore } from "../config/loaders";
@@ -1349,10 +1348,7 @@ async function validateInviteFromConfig(
   assertInvitePathsAgree(options.configFile);
   const keyStore =
     configKeyStore !== undefined
-      ? await openEmptyKeyStore(
-          resolveKeyStorePaths(configKeyStore, options.configFile),
-          "kept",
-        )
+      ? await openEmptyKeyStore(configKeyStore, "kept", options.configFile)
       : undefined;
 
   if (resolved.input !== undefined) {
@@ -1578,14 +1574,19 @@ async function configuredSigningFingerprint(
   const identity = await loadExistingCertificateModeIdentity(
     identityPath,
     termsIdentity,
+    signing.identityFile,
   );
   if (identity === undefined) {
+    const asWritten =
+      signing.identityFile === identityPath
+        ? ""
+        : ` '${redactAndRenderOperatorSuppliedText(operatorSuppliedText(signing.identityFile))}'`;
     log.info(
       "no signing identity was found at " +
         `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(identityPath))}, ` +
-        "the path signing.identity_file names, so the invitation carries no " +
-        "signing fingerprint and your partner's first exchange pins your " +
-        "certificate instead.",
+        `the path signing.identity_file${asWritten} names, so the invitation ` +
+        "carries no signing fingerprint and your partner's first exchange " +
+        "pins your certificate instead.",
     );
     return undefined;
   }

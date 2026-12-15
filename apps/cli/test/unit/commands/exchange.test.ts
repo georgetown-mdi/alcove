@@ -556,8 +556,11 @@ test.each([
       }),
     );
     saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+    const absolute = path.resolve(dir, reference.slice(1));
     expect(() => loadConfig(baseOptions())).toThrow(
-      `cannot read the @-file reference @${path.resolve(dir, reference.slice(1))}`,
+      absolute === reference.slice(1)
+        ? `cannot read the @-file reference ${reference} in`
+        : `cannot read the @-file reference ${reference} (${absolute}) in`,
     );
     const result = loadConfig({ ...baseOptions(), [option]: "replaced" });
     if (result.connection.channel !== "sftp") throw new Error("not sftp");
@@ -899,12 +902,29 @@ test("loadConfig reads a relative @path credential from the configuration's fold
   expect(keyed.connection.server.privateKey).toBe("folder-private-key");
 });
 
-test("loadConfig names the setting and the absolute path of a missing relative credential file", () => {
+test("loadConfig names the setting, the path as written, and the absolute path of a missing relative credential file", () => {
   writeSftpServerConfig({ password: "@secrets/pw" });
   const run = () => inOtherWorkingDirectory(() => loadConfig(baseOptions()));
   expect(run).toThrow(UsageError);
   expect(run).toThrow(
-    `@${path.join(dir, "secrets", "pw")} in connection.server.password`,
+    `cannot read the @-file reference @secrets/pw (${path.join(dir, "secrets", "pw")}) in connection.server.password`,
+  );
+});
+
+test("loadConfig names a relative reference with .. as written and as joined, uncollapsed", () => {
+  writeSftpServerConfig({ password: "@gone/../pw" });
+  const run = () => inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  expect(run).toThrow(
+    `cannot read the @-file reference @gone/../pw (${dir}${path.sep}gone/../pw) in connection.server.password`,
+  );
+});
+
+test("loadConfig names an empty relative credential file as written and as read", () => {
+  fs.writeFileSync(path.join(dir, "pw"), "\n");
+  writeSftpServerConfig({ password: "@pw" });
+  const run = () => inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  expect(run).toThrow(
+    `the @-file reference @pw (${path.join(dir, "pw")}) in connection.server.password resolved to an empty file`,
   );
 });
 

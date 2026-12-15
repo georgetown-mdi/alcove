@@ -1131,17 +1131,20 @@ export function pinnedFingerprintFrom(
 function signingIdentityPathFrom(
   signing: ConfigSigningBlock | undefined,
   log: { warn: (message: string) => void },
-): string | undefined {
+): { identityPath: string; asWritten: string } | undefined {
   if (signing === undefined) return undefined;
   const fields = configSigningFields(signing.configFile, signing.fields);
   const identityFile = fields["identity_file"] ?? fields["identityFile"];
   if (typeof identityFile !== "string") return undefined;
   try {
-    return resolveConfigFilePath(
-      signing.configFile,
-      "signing.identity_file",
-      identityFile,
-    );
+    return {
+      identityPath: resolveConfigFilePath(
+        signing.configFile,
+        "signing.identity_file",
+        identityFile,
+      ),
+      asWritten: identityFile,
+    };
   } catch (err) {
     if (!(err instanceof UsageError)) throw err;
     log.warn(
@@ -1217,8 +1220,9 @@ function resolvePartnerAnchors(
 async function identityAnchorAt(
   identityPath: string,
   source: LocalIdentitySource,
+  asWritten?: string,
 ): Promise<LocalIdentityAnchor | undefined> {
-  const own = await loadOwnCertificateFingerprints(identityPath);
+  const own = await loadOwnCertificateFingerprints(identityPath, asWritten);
   if (own === undefined) return undefined;
   return {
     fingerprint: own.certificate,
@@ -1254,9 +1258,11 @@ async function namedLocalIdentity(
  * exchange or another partner as easily as to this one, so an unreadable or
  * absent one degrades to a logged warning and leaves the slot unanchored, where
  * the same file named with `--identity-file` would be a usage error.
+ * `asWritten` is the path as the configuration writes it.
  */
 async function foundLocalIdentity(
   identityPath: string,
+  asWritten: string,
   log: { warn: (message: string) => void },
 ): Promise<LocalIdentityAnchor | undefined> {
   const target = expandTilde(identityPath);
@@ -1265,9 +1271,13 @@ async function foundLocalIdentity(
   const identityFileDisplay = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(target),
   );
+  const asWrittenDisplay =
+    asWritten === target
+      ? ""
+      : ` '${redactAndRenderOperatorSuppliedText(operatorSuppliedText(asWritten))}'`;
   let resolved: LocalIdentityAnchor | undefined;
   try {
-    resolved = await identityAnchorAt(target, "resolved");
+    resolved = await identityAnchorAt(target, "resolved", asWritten);
   } catch (err) {
     log.warn(
       `the signing identity at ${identityFileDisplay} could not be read, so ` +
@@ -1278,7 +1288,8 @@ async function foundLocalIdentity(
   if (resolved === undefined)
     log.warn(
       `the signing identity at ${identityFileDisplay}, named by the ` +
-        `configuration's signing.identity_file, does not exist, so it ` +
+        `configuration's signing.identity_file${asWrittenDisplay}, does not ` +
+        `exist, so it ` +
         `anchors no certificate in this record`,
     );
   return resolved;
@@ -1300,7 +1311,11 @@ async function chosenLocalIdentity(
     return await namedLocalIdentity(identityFileArg);
   const configured = signingIdentityPathFrom(signing, log);
   if (configured === undefined) return undefined;
-  return await foundLocalIdentity(configured, log);
+  return await foundLocalIdentity(
+    configured.identityPath,
+    configured.asWritten,
+    log,
+  );
 }
 
 /** What the --signed-record refusal states behind the record path. */

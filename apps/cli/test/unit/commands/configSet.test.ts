@@ -802,6 +802,7 @@ describe("signing.identity_file", () => {
     seed(`${FILEDROP}signing:\n  mode: certificate\n`);
     const below = path.join(dir, "below");
     fs.mkdirSync(below);
+    fs.mkdirSync(path.join(dir, "keys"));
     const previous = process.cwd();
     process.chdir(below);
     try {

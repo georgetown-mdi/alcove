@@ -29,6 +29,7 @@ import {
   vaultStep,
   type KeyStoreFailureCause,
 } from "./keyStoreWords";
+import { resolveKeyStorePaths } from "./config/configFilePaths";
 import { parseSensitiveJson } from "./sensitiveFile";
 import { resolveAtSignRef } from "./util/atSignRefs";
 
@@ -54,6 +55,24 @@ const CAS_MISMATCH_TEXT = "check-and-set parameter did not match";
 // token HTTP 403, as it answers one its policy denies, so a 403 on a token
 // signed in earlier is retried once on a new sign-in.
 const TOKEN_REFUSED_STATUS = 403;
+
+const SERVICE_ACCOUNT_TOKEN_SETTING = "key_store.auth.service_account_token";
+
+/**
+ * The {@link vaultKeyStore} the `key_store` block of the configuration file
+ * `configFile` names, its token reference resolved against the file's folder
+ * and named in a refusal as the file writes it.
+ */
+export function configFileVaultKeyStore(
+  keyStore: VaultKeyStoreConfig,
+  configFile: string,
+): VaultKeyStore {
+  const asWritten = keyStore.auth.serviceAccountToken;
+  return vaultKeyStore(resolveKeyStorePaths(keyStore, configFile), {
+    readServiceAccountToken: (reference) =>
+      resolveAtSignRef(reference, SERVICE_ACCOUNT_TOKEN_SETTING, asWritten),
+  });
+}
 
 /** What a {@link vaultKeyStore} reaches the network and the token file with. */
 export interface VaultKeyStoreDependencies {

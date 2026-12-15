@@ -1,20 +1,27 @@
 // How a local path written in an exchange configuration file resolves, for
 // the CLI that reads the file and the console that checks the same paths
-// before it runs the CLI: a relative path written in the file resolves
-// against the folder holding the file, and a path given on the command line
-// against the working directory. Node-only, so it is a subpath of its own and
-// not part of the package's browser-safe index.
+// before it runs the CLI: a relative path written in the file is joined to
+// the folder holding the file, and a path given on the command line to the
+// working directory. A path is joined as text and handed to the system
+// unchanged: only the system resolves a `..`, since it follows a link before
+// it applies one. Node-only, so it is a subpath of its own and not part of
+// the package's browser-safe index.
 
-import { lstatSync, realpathSync, statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 
-/** `written` with a leading `~` expanded to the home directory. */
+/**
+ * `written` with a leading `~` expanded to the home directory, the rest
+ * joined to it as {@link joinAsWritten} joins it.
+ */
 export function expandHomePrefix(written: string): string {
   if (written === "~") return homedir();
-  if (written.startsWith("~/")) return path.join(homedir(), written.slice(2));
-  if (process.platform === "win32" && written.startsWith("~\\"))
-    return path.join(homedir(), written.slice(2));
+  if (
+    written.startsWith("~/") ||
+    (process.platform === "win32" && written.startsWith("~\\"))
+  )
+    return joinAsWritten(homedir(), written.slice(2));
   return written;
 }
 
@@ -30,141 +37,126 @@ function hasParentSegment(text: string): boolean {
 }
 
 /**
- * `relative` placed under `base`. Where either holds a `..` segment the two
- * are joined as text, and the result is left as joined where a `..` follows a
- * link, because the system follows a link before it applies a `..` and
- * collapsing the `..` first names another file. Otherwise the text and the
- * system agree, and the result is normalized.
+ * `relative` placed under `base`: resolved where neither holds a `..`
+ * segment, which is exact there, else the two joined as text with nothing
+ * collapsed.
  */
 function joinAsWritten(base: string, relative: string): string {
   if (!hasParentSegment(base) && !hasParentSegment(relative))
     return path.resolve(base, relative);
   const separated = base.endsWith("/") || base.endsWith(path.sep);
-  const joined = separated
-    ? `${base}${relative}`
-    : `${base}${path.sep}${relative}`;
-  return path.isAbsolute(joined) && parentSegmentsFollowNoLink(joined)
-    ? path.resolve(joined)
-    : joined;
+  return separated ? `${base}${relative}` : `${base}${path.sep}${relative}`;
 }
 
 /**
- * `filePath` with its `..` segments settled by the system: the real path of
- * its folder joined to its name, so a path that text collapsing would turn into
- * another file names the file the system opens. A path with no `..` segment is
- * resolved as text, and one whose folder is not there is too.
+ * `filePath` made absolute against `workingDirectory` as {@link
+ * joinAsWritten} joins it: a path with a `..` segment keeps it, for the
+ * system to resolve.
  */
-export function settledPath(filePath: string): string {
-  if (!hasParentSegment(filePath)) return path.resolve(filePath);
+export function anchoredPath(
+  filePath: string,
+  workingDirectory: string = process.cwd(),
+): string {
+  if (!path.isAbsolute(filePath))
+    return joinAsWritten(workingDirectory, filePath);
+  return hasParentSegment(filePath) ? filePath : path.resolve(filePath);
+}
+
+/** The real path of `filePath`'s folder joined to its name, if the folder is there. */
+function folderRealPathAndName(filePath: string): string | undefined {
   try {
     return path.join(
       realpathSync.native(path.dirname(filePath)),
       path.basename(filePath),
     );
   } catch {
-    return path.resolve(filePath);
+    return undefined;
   }
 }
 
 /**
- * Whether no `..` segment of the absolute path `absolute` follows a link, so
- * collapsing it as text names the file the system opens.
+ * `filePath` with its `..` segments settled by the system: the real path of
+ * its folder joined to its name. A path with no `..` segment is resolved as
+ * text, and one whose folder is not there is left as {@link anchoredPath}
+ * makes it.
  */
-function parentSegmentsFollowNoLink(absolute: string): boolean {
-  const { root } = path.parse(absolute);
-  const separators = process.platform === "win32" ? /[\\/]/ : /\//;
-  const segments = absolute
-    .slice(root.length)
-    .split(separators)
-    .filter((segment) => segment !== "" && segment !== ".");
-  let current = root;
-  for (const [index, segment] of segments.entries()) {
-    if (segment === "..") {
-      current = path.dirname(current);
-      continue;
-    }
-    current = path.join(current, segment);
-    if (segments[index + 1] !== "..") continue;
-    try {
-      if (lstatSync(current).isSymbolicLink()) return false;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
-    }
-  }
-  return true;
+export function settledPath(filePath: string): string {
+  if (!hasParentSegment(filePath)) return path.resolve(filePath);
+  return folderRealPathAndName(filePath) ?? anchoredPath(filePath);
 }
 
 /**
  * The folder a relative path written in the configuration file `configFile`
  * resolves against: the folder holding the file as `configFile` names it, a
- * link to the file not followed, and a relative `configFile` taken from
- * `workingDirectory`. A `..` in `configFile` that follows a link is left for the
- * system to follow.
+ * link to the file not followed, and a relative `configFile` joined to
+ * `workingDirectory` ({@link anchoredPath}).
  */
 export function configFileFolder(
   configFile: string,
   workingDirectory: string = process.cwd(),
 ): string {
-  const expanded = expandHomePrefix(configFile);
   return path.dirname(
-    path.isAbsolute(expanded)
-      ? hasParentSegment(expanded) && !parentSegmentsFollowNoLink(expanded)
-        ? expanded
-        : path.resolve(expanded)
-      : joinAsWritten(workingDirectory, expanded),
+    anchoredPath(expandHomePrefix(configFile), workingDirectory),
   );
 }
 
 /**
  * The absolute path a local path written in a configuration file names: an
- * absolute path, or a `~` path once its `~` is expanded, as written and not
- * normalized, so a `..` after a link is followed by the system as it is for
- * a path given anywhere else; a relative one against `folder`, the folder
- * holding the file ({@link configFileFolder}), joined to it as written.
+ * absolute path, or a `~` path once its `~` is expanded, as written; a
+ * relative one joined to `folder`, the folder holding the file
+ * ({@link configFileFolder}). Nothing is collapsed: the system resolves
+ * each `..` as it opens the path.
  */
 export function resolveWrittenPath(folder: string, written: string): string {
   const expanded = expandHomePrefix(written);
   return path.isAbsolute(expanded) ? expanded : joinAsWritten(folder, expanded);
 }
 
-/**
- * A path given on the command line, relative to `workingDirectory`, as it is
- * written into the configuration file in `folder` so it names the same file:
- * unchanged where it is absolute or `~`-relative or the two folders are one,
- * relative to `folder` where the file lies inside it, else absolute. A path
- * whose `..` segment follows a link is written absolute and not normalized,
- * so the system follows its links the same way from any folder. A `folder`
- * with a `..` segment is taken as its real path.
- */
-export function pathToWrite(
-  folder: string,
-  given: string,
-  workingDirectory: string = process.cwd(),
-): string {
-  if (!isFolderRelative(given)) return given;
-  let base = path.resolve(folder);
-  if (hasParentSegment(folder)) {
-    try {
-      base = realpathSync.native(folder);
-    } catch {
-      return joinAsWritten(workingDirectory, given);
-    }
-  }
-  if (base === path.resolve(workingDirectory)) return given;
-  if (hasParentSegment(given)) {
-    const joined = joinAsWritten(workingDirectory, given);
-    if (!parentSegmentsFollowNoLink(joined)) return joined;
-  }
-  const absolute = path.resolve(workingDirectory, given);
-  const relative = path.relative(base, absolute);
+/** `file` relative to `folder` where it lies inside it, else undefined. */
+function relativeInside(folder: string, file: string): string | undefined {
+  const relative = path.relative(folder, file);
   if (
     relative === "" ||
     relative === ".." ||
     relative.startsWith(`..${path.sep}`) ||
     path.isAbsolute(relative)
   )
-    return absolute;
+    return undefined;
   return relative;
+}
+
+/**
+ * A path given on the command line, relative to `workingDirectory`, as it is
+ * written into the configuration file in `folder` so it names the same file,
+ * with no `..` segment: relative to `folder` where the file lies inside it,
+ * else absolute. An absolute or `~` path is kept as given. Where the path or
+ * `folder` has a `..` segment, both are settled by the system first
+ * ({@link settledPath}); where its folder is not there to settle, the path is
+ * written absolute as given.
+ */
+export function pathToWrite(
+  folder: string,
+  given: string,
+  workingDirectory: string = process.cwd(),
+): string {
+  if (!isFolderRelative(given)) {
+    const expanded = expandHomePrefix(given);
+    return hasParentSegment(expanded) ? settledPath(expanded) : given;
+  }
+  const joined = joinAsWritten(workingDirectory, given);
+  if (!hasParentSegment(folder) && !hasParentSegment(joined)) {
+    if (path.resolve(folder) === path.resolve(workingDirectory)) return given;
+    return relativeInside(path.resolve(folder), joined) ?? joined;
+  }
+  const file = folderRealPathAndName(joined);
+  if (file === undefined) return joined;
+  let base: string;
+  try {
+    base = realpathSync.native(folder);
+  } catch {
+    return file;
+  }
+  return relativeInside(base, file) ?? file;
 }
 
 /** The two files a relative path names under the two rules. */
@@ -186,22 +178,10 @@ function fileIdentity(
   }
 }
 
-/** The real path of `filePath`'s folder joined to its name, if the folder is there. */
-function folderRealPathAndName(filePath: string): string | undefined {
-  try {
-    return path.join(
-      realpathSync.native(path.dirname(filePath)),
-      path.basename(filePath),
-    );
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Whether `first` and `second` name one file: the same device and inode where
  * both are there; else the same real folder and name; else, where a folder is
- * not there either, the same resolved text.
+ * not there either, the same path as {@link anchoredPath} makes each.
  */
 export function namesSameFile(first: string, second: string): boolean {
   const firstIdentity = fileIdentity(first);
@@ -214,7 +194,7 @@ export function namesSameFile(first: string, second: string): boolean {
   const firstReal = folderRealPathAndName(first);
   const secondReal = folderRealPathAndName(second);
   if (firstReal === undefined || secondReal === undefined)
-    return path.resolve(first) === path.resolve(second);
+    return anchoredPath(first) === anchoredPath(second);
   return firstReal === secondReal;
 }
 

@@ -6,6 +6,7 @@ import {
   parseSensitiveJson,
 } from "@alcove/core";
 import {
+  anchoredPath,
   resolveWrittenPath,
   settledPath,
 } from "@alcove/cli-contract/config-paths";
@@ -175,12 +176,13 @@ export function consoleOwnedMountPath(
   return consoleOwnedEntryUnder(mount, realRoot, resolvedPath);
 }
 
-/** `filePath`'s realpath, or the path resolved when it has none. */
+/** `filePath`'s realpath, or the path as written ({@link anchoredPath}) when
+ * it has none. */
 function realpathOrResolved(filePath: string): string {
   try {
-    return fs.realpathSync(path.resolve(filePath));
+    return fs.realpathSync.native(filePath);
   } catch {
-    return path.resolve(filePath);
+    return anchoredPath(filePath);
   }
 }
 

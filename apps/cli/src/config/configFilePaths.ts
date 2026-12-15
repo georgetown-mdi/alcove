@@ -216,6 +216,39 @@ function mapSpecPaths(spec: ExchangeSpec, map: PathMap): ExchangeSpec {
   };
 }
 
+/** A map that records each local path as written, by setting. */
+function recordingMap(record: Map<string, string>): PathMap {
+  return (setting, written, shown) => {
+    record.set(setting, shown ?? written);
+    return written;
+  };
+}
+
+/**
+ * Each local path `spec` writes, by setting, as the configuration file writes
+ * it: an `@path` reference with its `@`.
+ */
+export function pathsAsWritten(
+  spec: ExchangeSpec,
+): ReadonlyMap<string, string> {
+  const record = new Map<string, string>();
+  mapSpecPaths(spec, recordingMap(record));
+  return record;
+}
+
+/** {@link pathsAsWritten} for a `server.provision` block's auth. */
+export function provisionPathsAsWritten(
+  provision: ServerProvision,
+): ReadonlyMap<string, string> {
+  const record = new Map<string, string>();
+  mapHttpAuth(
+    recordingMap(record),
+    PROVISION_AUTH_SETTING,
+    structuredClone(provision.auth),
+  );
+  return record;
+}
+
 /**
  * The absolute path the local path `written` at `setting` of the
  * configuration file `configFile` names: a relative one against the folder

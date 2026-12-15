@@ -454,3 +454,15 @@ test("the module resolves no identity path of its own", () => {
     exported.filter((name) => /default|dir|path/i.test(name)),
   ).toHaveLength(0);
 });
+
+test("a read refusal names the setting and the path as written beside the path tried", async () => {
+  fs.writeFileSync(path.join(dir, "plain"), "x");
+  const identityPath = `${dir}${path.sep}plain/../id.json`;
+  for (const load of [loadSigningIdentity, loadSigningCertificate])
+    await expect(load(identityPath, "plain/../id.json")).rejects.toThrow(
+      `signing.identity_file 'plain/../id.json': signing identity at ${identityPath} could not be read: ENOTDIR`,
+    );
+  await expect(loadSigningIdentity(identityPath)).rejects.toThrow(
+    /^signing identity at /,
+  );
+});

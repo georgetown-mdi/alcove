@@ -18,7 +18,7 @@ import {
 import { referencesNameOneFile } from "./config/configFilePaths";
 import type { KeyStore } from "./keyStore";
 import { singleValue } from "./util/flags";
-import { vaultKeyStore } from "./vaultKeyStore";
+import { configFileVaultKeyStore, vaultKeyStore } from "./vaultKeyStore";
 
 /** A flag naming one field of the `key_store` block. */
 export interface KeyStoreFlag {
@@ -231,15 +231,19 @@ const HELD_KEY_STEPS = {
 /**
  * The Vault secret `config` names, signed in to and read, for a command
  * writing an exchange's first key there: a store the Vault flags name, or
- * the one a kept configuration names.
+ * the one a kept configuration names, read from `configFile`.
  *
  * @throws {UsageError} where the secret already holds a key, writing nothing.
  */
 export async function openEmptyKeyStore(
   config: KeyStoreConfig,
   namedBy: keyof typeof HELD_KEY_STEPS = "flags",
+  configFile?: string,
 ): Promise<KeyStore> {
-  const store = vaultKeyStore(config);
+  const store =
+    configFile === undefined
+      ? vaultKeyStore(config)
+      : configFileVaultKeyStore(config, configFile);
   await store.open();
   if (store.startingContents() === undefined) return store;
   const message = messageWithOperatorText`${operatorSuppliedText(

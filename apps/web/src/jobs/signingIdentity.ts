@@ -7,6 +7,7 @@ import {
   parseSensitiveJson,
 } from "@alcove/core";
 import {
+  anchoredPath,
   resolveWrittenPath,
   settledPath,
 } from "@alcove/cli-contract/config-paths";
@@ -74,20 +75,20 @@ export function signingIdentityPath(dataRoot: string): string {
 
 /**
  * `filePath` with its links resolved: the real path of what is there, else the
- * real path of its directory joined with its name, else the lexical absolute
- * path where neither is there.
+ * real path of its directory joined with its name, else the absolute path as
+ * written where neither is there ({@link anchoredPath}).
  */
 function realOrLexicalPath(filePath: string): string {
   try {
-    return fs.realpathSync(filePath);
+    return fs.realpathSync.native(filePath);
   } catch {
     try {
       return path.join(
-        fs.realpathSync(path.dirname(filePath)),
+        fs.realpathSync.native(path.dirname(filePath)),
         path.basename(filePath),
       );
     } catch {
-      return path.resolve(filePath);
+      return anchoredPath(filePath);
     }
   }
 }
@@ -107,9 +108,8 @@ export function namesSigningIdentity(
   configFolder: string,
 ): boolean {
   return (
-    realOrLexicalPath(
-      settledPath(resolveWrittenPath(configFolder, identityFile)),
-    ) === realOrLexicalPath(identityPath)
+    realOrLexicalPath(resolveWrittenPath(configFolder, identityFile)) ===
+    realOrLexicalPath(identityPath)
   );
 }
 

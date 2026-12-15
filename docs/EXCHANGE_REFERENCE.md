@@ -33,6 +33,8 @@ connection:
     password: "@sftp.key"
 ```
 
+A file that cannot be read stops the load with an error naming the setting, the reference as written, and the absolute path tried; a `..` in a relative reference is kept in that path and resolved by the system.
+
 Only the fields marked "`@`-file recommended" in their descriptions, together with the opaque `connection.provider_options` map, support this convention. Any other field is not treated as an `@`-file reference: a free-text field such as `linkage_terms.identity` or `retention_disposition`, or a local-path field such as `signing.identity_file`, keeps a leading `@` as a literal character rather than reading it as a file path.
 
 ---
@@ -1379,7 +1381,7 @@ signing:
   identity_file: /run/signing/alcove-signing-identity.json
 ```
 
-This is a local path, not an [`@`-file reference](#file-references). A leading `~` (or `~/`) is expanded to the home directory, and a relative path is resolved against the folder holding the configuration.
+This is a local path, not an [`@`-file reference](#file-references). A leading `~` (or `~/`) is expanded to the home directory, and a relative path is resolved against the folder holding the configuration. Where the file cannot be read or is not there, the error names `signing.identity_file`, the path as written, and the absolute path tried.
 
 [`alcove fingerprint --identity-file`](CLI.md#where-the-signing-identity-lives) is the one command that writes the file, owner-read-only. An exchange and [`alcove verify-receipt`](CLI.md#a-verified-verdict-needs-both-certificates-anchored) only read it, so the directory can be mounted read-only for every run but the creating one. `alcove fingerprint --force` regenerates the identity and invalidates any fingerprint a partner has pinned.
 

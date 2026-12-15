@@ -13,7 +13,6 @@ import {
 } from "@alcove/core";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
-import { resolveKeyStorePaths } from "../config/configFilePaths";
 import { loadConfigKeyStore, readConfigDocument } from "../config/loaders";
 import { configFileRefusal } from "../config/persist";
 import { KEY_MOVE_DOC_URL } from "../docLinks";
@@ -32,7 +31,7 @@ import {
 import { runOrExit } from "../util/exit";
 import { singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
-import { vaultKeyStore } from "../vaultKeyStore";
+import { configFileVaultKeyStore } from "../vaultKeyStore";
 
 /**
  * Whether `a` and `b` are the same key file contents, their serialized bytes
@@ -113,7 +112,7 @@ export async function moveKeyFileToStore(
     )}, so nothing was moved. Name the key file with --key-file.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
-  const store = vaultKeyStore(resolveKeyStorePaths(keyStoreConfig, configPath));
+  const store = configFileVaultKeyStore(keyStoreConfig, configPath);
   try {
     await store.open();
   } catch (err) {

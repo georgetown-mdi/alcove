@@ -15,7 +15,10 @@ import type {
   ServerProvision,
 } from "@alcove/core";
 
-import { resolveProvisionPaths } from "./config/configFilePaths";
+import {
+  provisionPathsAsWritten,
+  resolveProvisionPaths,
+} from "./config/configFilePaths";
 import {
   PROVISION_AUTH_SETTING_NAMES,
   resolveServerProvisionAtSignRefs,
@@ -134,6 +137,7 @@ export async function createProvisionedServer(
   const provision = resolveServerProvisionAtSignRefs(
     resolveProvisionPaths(stated, configFile),
     PROVISION_AUTH_SETTING_NAMES,
+    provisionPathsAsWritten(stated),
   );
   provisionRequest(provision);
   log.info(

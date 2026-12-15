@@ -7,6 +7,7 @@ import { UsageError } from "@alcove/core";
 
 import {
   credentialSettingsReplacedBy,
+  pathsAsWritten,
   pathToWriteInConfigFile,
   rebaseConfigFilePaths,
   referencesNameOneFile,
@@ -145,6 +146,20 @@ describe("resolveConfigFilePaths", () => {
     expect(run).toThrow(path.join(elsewhere, "secrets", "pw"));
   });
 
+  test("names the joined path uncollapsed in the refusal where the written path has a ..", () => {
+    fs.mkdirSync(path.join(elsewhere, "sub"));
+    fs.writeFileSync(path.join(elsewhere, "pw"), "old");
+    const run = () =>
+      resolveConfigFilePath(
+        configFile,
+        "connection.server.password",
+        "sub/../pw",
+      );
+    expect(run).toThrow(
+      `connection.server.password in ${configFile} names sub/../pw, which resolves to ${folder}${path.sep}sub/../pw against the configuration file's folder`,
+    );
+  });
+
   test("names a reference in the refusal as the file writes it, with its @", () => {
     fs.mkdirSync(path.join(elsewhere, "secrets"));
     fs.writeFileSync(path.join(elsewhere, "secrets", "pw"), "old");
@@ -192,6 +207,23 @@ describe("resolveConfigFilePaths", () => {
     expect(
       resolveConfigFilePath(configFile, "signing.identity_file", "id.json"),
     ).toBe(path.join(folder, "id.json"));
+  });
+});
+
+describe("pathsAsWritten", () => {
+  test("records each local path by setting as the file writes it", () => {
+    const written = pathsAsWritten(
+      sftpSpec({ password: "@../secrets/pw", hostKeyFingerprint: ["@pin"] }),
+    );
+    expect(written.get("connection.server.password")).toBe("@../secrets/pw");
+    expect(written.get("connection.server.host_key_fingerprint[0]")).toBe(
+      "@pin",
+    );
+    expect(written.get("signing.identity_file")).toBe("id.json");
+    expect(written.get("key_store.auth.service_account_token")).toBe("@sa");
+    expect(written.get("connection.provider_options.nested.key")).toBe(
+      "@opt/key",
+    );
   });
 });
 

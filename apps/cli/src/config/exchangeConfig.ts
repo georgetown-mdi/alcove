@@ -30,7 +30,7 @@ import {
   VAULT_RE_INVITE_CLAUSE,
   type KeyStoreKind,
 } from "../keyStoreWords";
-import { vaultKeyStore, type VaultKeyStore } from "../vaultKeyStore";
+import { configFileVaultKeyStore, type VaultKeyStore } from "../vaultKeyStore";
 import {
   connectionOverridesFrom,
   warnConnectionPerPollShortInterval,
@@ -47,8 +47,8 @@ import {
 } from "../util/atSignRefs";
 
 import {
+  pathsAsWritten,
   resolveConfigFilePaths,
-  resolveKeyStorePaths,
   settingsUnreadBy,
 } from "./configFilePaths";
 import {
@@ -259,6 +259,8 @@ function configReadRefusal(
 type LoadedExchangeConfig = {
   connection: ProtocolConnectionConfig;
   authentication: AuthPersist;
+  /** `signing.identity_file` as the file writes it, for a refusal to name. */
+  identityFileAsWritten?: string;
 } & ExchangeDataSpec;
 
 /**
@@ -383,7 +385,7 @@ export function configuredVaultKeyStore(
   );
   return config === undefined
     ? undefined
-    : vaultKeyStore(resolveKeyStorePaths(config, configFile));
+    : configFileVaultKeyStore(config, configFile);
 }
 
 /**
@@ -534,6 +536,7 @@ function readExchangeConfig(
     ),
     replacedServerCredentials(options),
     options.serverProvision !== undefined,
+    pathsAsWritten(parsedSpec),
   );
   const {
     connection: baseConn,
@@ -673,5 +676,8 @@ function readExchangeConfig(
     connection,
     authentication: authPersist,
     ...exchangeDataSpec,
+    ...(parsedSpec.signing?.identityFile !== undefined && {
+      identityFileAsWritten: parsedSpec.signing.identityFile,
+    }),
   };
 }

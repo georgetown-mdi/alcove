@@ -643,6 +643,9 @@ function assertSigningIdentityNamed(signing: SigningConfig | undefined): void {
  * refusal at the terms exchange, which spares this party's data but not the
  * connection, the credentials it presents, or the terms it puts on the wire.
  *
+ * `identityFileAsWritten` is the path as the configuration file writes it,
+ * which a refusal names beside the absolute path read.
+ *
  * @throws {UsageError} when `mode: certificate` is set but no signing identity
  *   exists at the named path, or the file is malformed/unreadable.
  * @throws {OperatorConfigError} when `mode: certificate` is set and
@@ -653,12 +656,14 @@ export async function resolveSigningPersist(
   signing: SigningConfig | undefined,
   termsIdentity: string | undefined,
   configPath: string,
+  identityFileAsWritten?: string,
 ): Promise<SigningPersist | null> {
   if (signing === undefined || signing.mode !== "certificate") return null;
   const identityPath = certificateModeIdentityPath(signing.identityFile);
   const identity = await loadCertificateModeIdentity(
     identityPath,
     termsIdentity,
+    identityFileAsWritten,
   );
   return {
     signer: await signingKeyHandleFromIdentity(identity),
@@ -786,6 +791,7 @@ export async function runExchangeFromConfiguration(
   const {
     connection,
     authentication: loadedAuthentication,
+    identityFileAsWritten,
     ...exchangeDataSpec
   } = loadConfig(options, invitedKeyFile, keyStore, {
     flagsReported: context.noticesShownBeforeRun,
@@ -959,6 +965,7 @@ export async function runExchangeFromConfiguration(
     exchangeDataSpec.signing,
     termsIdentity,
     options.configFile,
+    identityFileAsWritten,
   );
 
   // The run that writes the key an invitation provides checks the invitation

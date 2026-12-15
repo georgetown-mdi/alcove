@@ -4,10 +4,7 @@ import {
   CREDENTIAL_FILE_FIELDS,
   credentialFileReference,
 } from "@jobContract/connectionPathFields";
-import {
-  resolveWrittenPath,
-  settledPath,
-} from "@alcove/cli-contract/config-paths";
+import { resolveWrittenPath } from "@alcove/cli-contract/config-paths";
 
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core";
@@ -21,9 +18,9 @@ import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
  * as a file to profile.
  *
  * A credential `@path` that is relative is taken against `dataRoot`, the folder
- * the configuration sits in, which is where a command-line run of it starts. A
- * reference that names no file, or is an inline value rather than a path, adds
- * nothing.
+ * the configuration sits in, joined to it as the CLI joins it and resolved by
+ * the system, so each is the file the CLI opens. A reference that names no
+ * file, or is an inline value rather than a path, adds nothing.
  */
 export function referencedCredentialPaths(
   dataRoot: string,
@@ -51,7 +48,7 @@ export function referencedCredentialPaths(
     if (reference === "") continue;
     try {
       realpaths.add(
-        fs.realpathSync(settledPath(resolveWrittenPath(dataRoot, reference))),
+        fs.realpathSync.native(resolveWrittenPath(dataRoot, reference)),
       );
     } catch {
       continue;

@@ -1839,5 +1839,6 @@ test("readConfigHints reads identity and identity_file from YAML", () => {
   expect(readConfigHints(cfg, true)).toEqual({
     identity: "Party From Config",
     identityFile: "/keys/id.json",
+    identityFileAsWritten: "/keys/id.json",
   });
 });

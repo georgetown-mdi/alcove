@@ -2164,6 +2164,7 @@ async function acceptSigningIdentity(params: {
   const identity = await loadExistingCertificateModeIdentity(
     identityPath,
     termsIdentity,
+    undefined,
     (certificate) => {
       if (certificateAuthorizesIdentity(certificate, termsIdentity)) return;
       throw acceptWrongNameRefusal({
