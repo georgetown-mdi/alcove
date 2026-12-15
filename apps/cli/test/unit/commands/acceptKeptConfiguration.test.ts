@@ -10,6 +10,7 @@ import {
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   deriveHistoryVerifier,
   encodeInvitation,
+  generateSigningIdentity,
   KeyFileSchema,
   serializeKeyFile,
   UsageError,
@@ -77,6 +78,7 @@ import { handler as acceptHandler } from "../../../src/commands/accept";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { saveConfig } from "../../../src/config";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
+import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { promptConfirm, promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import { fakeVault } from "../../fakeVault";
@@ -1590,11 +1592,15 @@ describe("alcove accept over a kept configuration and its key file", () => {
     const SIGN_TOO_NOTE =
       "your partner signs receipts and the exchange is refused until you " +
       "sign too, but the existing configuration at ";
-    const SIGN_TOO_STEP =
-      " does not sign. In it, set signing.mode to certificate and " +
-      "signing.identity_file to your signing identity file ('alcove " +
-      "fingerprint' makes one), then run 'alcove exchange' with your input " +
-      "file.";
+    const signTooCommands = (files: KeptFiles): string =>
+      `${files.configFile} does not sign. To sign, choose a path for your ` +
+      "signing identity file and run, with PATH replaced by it:\n" +
+      `  alcove fingerprint --config-file ${files.configFile} ` +
+      "--identity-file PATH\n" +
+      `  alcove config set --config-file ${files.configFile} ` +
+      "--identity-file PATH signing.mode=certificate\n" +
+      `  alcove exchange --config-file ${files.configFile} ` +
+      `--key-file ${files.keyFile} INPUT_FILE`;
     const signingToken = (overrides: Partial<InvitationToken> = {}) =>
       takeToken({
         inviterSigningFingerprint: INVITER_FINGERPRINT,
@@ -1669,7 +1675,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         });
         expect(stderr).toContain(
           `this acceptance did not run the exchange: ${SIGN_TOO_NOTE}` +
-            `${files.configFile}${SIGN_TOO_STEP}`,
+            signTooCommands(files),
         );
       },
     );
@@ -1678,9 +1684,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       const files = keptFiles();
       const { stderr } = await accept(files, signingToken());
       expect(stderr).toContain(SIGN_TOO_LINE);
-      expect(stderr).toContain(
-        `${SIGN_TOO_NOTE}${files.configFile}${SIGN_TOO_STEP}`,
-      );
+      expect(stderr).toContain(`${SIGN_TOO_NOTE}${signTooCommands(files)}`);
       expect(stderr).not.toContain("did not run the exchange");
     });
 
@@ -1703,6 +1707,35 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(keptConfig(files)["signing"]).toMatchObject({
         mode: "certificate",
         partner_fingerprint: INVITER_FINGERPRINT,
+      });
+    });
+
+    test("--identity-file turns signing on in the take, names it on the confirmation, and runs", async () => {
+      const identityFile = path.join(dir, "signing-identity.json");
+      saveSigningIdentity(
+        identityFile,
+        await generateSigningIdentity("Agency B"),
+      );
+      const files = keptFiles();
+      const { exitCalls, stderr } = await accept(
+        files,
+        signingToken(),
+        "yes",
+        { url: "sftp://sftp.example.org/drop", input: inputFile() },
+        { "identity-file": identityFile },
+      );
+      expect(exitCalls).toEqual([]);
+      const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
+      expect(surface).toContain(
+        "  signing.mode: set to certificate, with signing.identity_file " +
+          identityFile,
+      );
+      expect(surface).not.toContain("signs receipts");
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+      expect(keptConfig(files)["signing"]).toEqual({
+        mode: "certificate",
+        partner_fingerprint: INVITER_FINGERPRINT,
+        identity_file: identityFile,
       });
     });
 

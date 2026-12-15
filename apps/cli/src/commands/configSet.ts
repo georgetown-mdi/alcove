@@ -2,6 +2,7 @@ import type { Argv, Arguments } from "yargs";
 
 import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
+  InternalConsistencyError,
   MAX_RECONNECT_ATTEMPTS,
   operatorSuppliedText,
   redactAndRenderOperatorSuppliedText,
@@ -573,6 +574,42 @@ function settingLabel(setting: OwnSetting): string {
   return setting.fromFlag === undefined ? setting.name : `--${setting.name}`;
 }
 
+/** The edit that writes `value` to `setting`, as this command makes it. */
+function settingEdit(
+  setting: OwnSetting,
+  value: SettingValue | undefined,
+): SettingEdit {
+  return {
+    keyPath: setting.keyPath,
+    label: settingLabel(setting),
+    value,
+    ...(setting.keepStatedValue !== undefined && {
+      keepStatedValue: setting.keepStatedValue,
+    }),
+  };
+}
+
+/**
+ * The edits `alcove config set --identity-file IDENTITY_FILE
+ * signing.mode=certificate` makes, for another command that turns signing on
+ * through the same write ({@link persistOwnSettings}).
+ */
+export function signingIdentityEdits(identityFile: string): SettingEdit[] {
+  const edit = (keyPath: readonly string[], value: string): SettingEdit => {
+    const setting = settingAt(keyPath);
+    if (setting === undefined)
+      throw new InternalConsistencyError(
+        `internal error: ${CONFIG_SET_INVOCATION} has no setting at ` +
+          keyPath.join("."),
+      );
+    return settingEdit(setting, value);
+  };
+  return [
+    edit(["signing", "identity_file"], identityFile),
+    edit(["signing", "mode"], "certificate"),
+  ];
+}
+
 function refuseOffChannel(
   configPath: string,
   setting: OwnSetting,
@@ -792,14 +829,7 @@ export async function handler(argv: Arguments): Promise<void> {
         (loaded) => [
           ...requests.map(({ setting, value }): SettingEdit => {
             refuseOffChannel(configPath, setting, loaded.connection.channel);
-            return {
-              keyPath: setting.keyPath,
-              label: settingLabel(setting),
-              value,
-              ...(setting.keepStatedValue !== undefined && {
-                keepStatedValue: setting.keepStatedValue,
-              }),
-            };
+            return settingEdit(setting, value);
           }),
           ...impliedKeyStoreEdits(argv, requests, loaded.keyStore),
         ],

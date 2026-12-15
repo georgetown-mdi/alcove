@@ -96,6 +96,7 @@ import {
   type AuthPersist,
   type ProtocolConnectionConfig,
   type RunProtocolResult,
+  type SigningPersist,
 } from "./protocol";
 import { preflightRun } from "./run/prepare";
 import {
@@ -1329,6 +1330,12 @@ export async function runOnlineBootstrap(params: {
    */
   inviterSigningFingerprint?: string;
   /**
+   * The online ACCEPTOR's own signing identity, from `accept --identity-file`:
+   * the run signs with `persist`, and a fresh configuration is written
+   * signing with `identityFile`, as given. Absent, the run does not sign.
+   */
+  acceptorSigning?: { persist: SigningPersist; identityFile: string };
+  /**
    * The arrival wait THIS run alone is bounded by, in seconds: the online
    * inviter's `--accept-timeout`, which bounds its wait for the partner at the
    * rendezvous. Applied to the live connection here and to nothing that is
@@ -1404,19 +1411,25 @@ export async function runOnlineBootstrap(params: {
   const hostKeyPersistence: HostKeyPersistence = params.reuseExistingConfig
     ? { mode: "write-now", configPath: params.configPath }
     : { mode: "save-with-config", configPath: params.configPath };
-  const { eventStream, undeclaredColumnsWarned, memoryBudgetReported } =
-    await preflightRun({
-      connection: params.connection,
-      auth,
-      prepared: params.prepared,
-      output: params.output,
-      writeRecord: params.writeRecord,
-      verbosity: params.verbosity,
-      loggerName: params.loggerName,
-      logFile: params.logFile,
-      eventStream: params.eventStream,
-      allowMemoryShortfall: params.allowMemoryShortfall,
-    });
+  const signing = params.acceptorSigning?.persist ?? null;
+  const {
+    eventStream,
+    signingWithoutRecordWarned,
+    undeclaredColumnsWarned,
+    memoryBudgetReported,
+  } = await preflightRun({
+    connection: params.connection,
+    auth,
+    prepared: params.prepared,
+    output: params.output,
+    signing,
+    writeRecord: params.writeRecord,
+    verbosity: params.verbosity,
+    loggerName: params.loggerName,
+    logFile: params.logFile,
+    eventStream: params.eventStream,
+    allowMemoryShortfall: params.allowMemoryShortfall,
+  });
   assertHostKeyTrustCanBeEstablished(params.connection, hostKeyPersistence);
 
   await wakeServerThrough(provision, getLogger(params.loggerName));
@@ -1496,6 +1509,8 @@ export async function runOnlineBootstrap(params: {
       loggerName: params.loggerName,
       logFile: params.logFile,
       writeRecord: params.writeRecord,
+      signing,
+      signingWithoutRecordWarned,
       undeclaredColumnsWarned,
       memoryBudgetReported,
       arrivalWait:
@@ -1599,6 +1614,7 @@ export async function runOnlineBootstrap(params: {
               ? {
                   signing: acceptedSigningBlock(
                     params.inviterSigningFingerprint,
+                    params.acceptorSigning?.identityFile,
                   ),
                 }
               : {}),
