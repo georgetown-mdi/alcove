@@ -1405,6 +1405,7 @@ function signedReport(
     initiator: signedParty("initiator"),
     responder: signedParty("responder"),
     pinnedFingerprints: "matched",
+    pinnedMatchedRoles: [],
     localIdentity: "matched",
     termsHash: "verified",
     runBinding: "verified",

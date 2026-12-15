@@ -13,6 +13,7 @@ import type {
 import {
   CSV_DELIMITER_DETECT,
   csvDelimiterRefusal,
+  InternalConsistencyError,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
   operatorSuppliedText,
@@ -647,6 +648,25 @@ export function loadConfigSigning(
 }
 
 /**
+ * The keys of the raw signing `block` of the config at `configPath`, for a
+ * reader that takes single keys from it. A block that is not a mapping -- a
+ * list, a string, a number, or an empty `signing:` -- is the
+ * {@link UsageError} {@link loadConfigSigning} throws for it.
+ */
+export function configSigningFields(
+  configPath: string,
+  block: unknown,
+): Record<string, unknown> {
+  if (block !== null && typeof block === "object" && !Array.isArray(block))
+    return block as Record<string, unknown>;
+  const result = safeParseSigningConfig(block);
+  if (!result.success) throw signingKeyRefusal(configPath, result.error);
+  throw new InternalConsistencyError(
+    "the signing schema accepted a value that is not a mapping",
+  );
+}
+
+/**
  * `signing.partner_predecessor` from the raw signing `block` of the config at
  * `configPath`, for a reader that takes that one key from the block, held to
  * the rules {@link loadConfigSigning} holds it to: a value that fails them,
@@ -655,9 +675,11 @@ export function loadConfigSigning(
  */
 export function configPartnerPredecessor(
   configPath: string,
-  block: Record<string, unknown>,
+  block: unknown,
 ): PartnerPredecessor | undefined {
-  const result = safeParsePartnerPredecessor(block);
+  const result = safeParsePartnerPredecessor(
+    configSigningFields(configPath, block),
+  );
   if (!result.success) throw signingKeyRefusal(configPath, result.error);
   return result.data.partnerPredecessor;
 }
@@ -670,10 +692,12 @@ export function configPartnerPredecessor(
  */
 export function configPartnerFingerprint(
   configPath: string,
-  block: Record<string, unknown>,
+  block: unknown,
   malformedString?: () => Error,
 ): string | undefined {
-  const result = safeParsePartnerFingerprint(block);
+  const result = safeParsePartnerFingerprint(
+    configSigningFields(configPath, block),
+  );
   if (!result.success) {
     const [only, ...rest] = result.error.issues;
     if (

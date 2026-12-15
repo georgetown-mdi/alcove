@@ -75,6 +75,7 @@ import {
   configLinkageSourceFrom,
   configPartnerFingerprint,
   configPartnerPredecessor,
+  configSigningFields,
   readConfigDocument,
   readConfigLinkageSource,
   type ConfigLinkageSource,
@@ -907,10 +908,11 @@ export function readVerificationConfig(
   }
   // Refuses a document that is not a mapping, so `raw` is one below.
   const terms = configLinkageSourceFrom(raw, target);
-  const signing = (raw as Record<string, unknown>)["signing"] ?? {};
+  const written = (raw as Record<string, unknown>)["signing"];
+  const signing: unknown = written === undefined ? {} : written;
   return {
     source: terms.status === "loaded" ? terms.source : undefined,
-    signing: { configFile, fields: signing as Record<string, unknown> },
+    signing: { configFile, fields: signing },
   };
 }
 
@@ -1084,7 +1086,9 @@ function agreedTermsBesideRecord(
  */
 export interface ConfigSigningBlock {
   configFile: string;
-  fields: Record<string, unknown>;
+  /** The block as written, any shape: each reader refuses one that is not a
+   * mapping. */
+  fields: unknown;
 }
 
 /** What {@link pinnedFingerprintFrom} states behind the config path. */
@@ -1118,14 +1122,14 @@ export function pinnedFingerprintFrom(
  * the exchange anchors its own slot from the same config the exchange used. A
  * non-string value leaves the slot unanchored rather than being refused: unlike
  * the pin, nothing about this run turns on it, and the identity that is found is
- * reported by what it anchors.
+ * reported by what it anchors. A block that is not a mapping is refused.
  */
 function signingIdentityPathFrom(
   signing: ConfigSigningBlock | undefined,
 ): string | undefined {
   if (signing === undefined) return undefined;
-  const identityFile =
-    signing.fields["identity_file"] ?? signing.fields["identityFile"];
+  const fields = configSigningFields(signing.configFile, signing.fields);
+  const identityFile = fields["identity_file"] ?? fields["identityFile"];
   return typeof identityFile === "string" ? identityFile : undefined;
 }
 

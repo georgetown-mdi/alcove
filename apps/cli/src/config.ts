@@ -78,6 +78,7 @@ export {
   configLinkageSourceFrom,
   configPartnerFingerprint,
   configPartnerPredecessor,
+  configSigningFields,
   csvDelimiterForRun,
   describeConfigSchemaError,
   loadConfigCompleteFileSyncConnection,

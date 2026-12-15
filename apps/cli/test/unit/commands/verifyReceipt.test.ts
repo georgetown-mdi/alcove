@@ -29,6 +29,7 @@ import {
   AGREED_TERMS_VERSION,
   buildExchangeRecord,
   firstPartyNote,
+  signReceiptBlock,
   signReceiptContent,
 } from "@alcove/core/testing";
 import type {
@@ -510,6 +511,7 @@ describe("formatSignedRecordReport", () => {
     initiator: party("initiator"),
     responder: party("responder"),
     pinnedFingerprints: "matched",
+    pinnedMatchedRoles: [],
     localIdentity: "matched",
     termsHash: "verified",
     runBinding: "verified",
@@ -659,6 +661,7 @@ describe("formatSignedRecordReport", () => {
         initiator: party("initiator", { certificateAnchor: "unanchored" }),
         responder: party("responder", { certificateAnchor: "unanchored" }),
         pinnedFingerprints: "unmatched",
+        pinnedMatchedRoles: [],
         localIdentity: "not-supplied",
       }),
     );
@@ -680,6 +683,7 @@ describe("formatSignedRecordReport", () => {
         initiator: party("initiator", { certificateAnchor: "unanchored" }),
         responder: party("responder", { certificateAnchor: "unanchored" }),
         pinnedFingerprints: "unmatched",
+        pinnedMatchedRoles: [],
         partnerPredecessor: { replacedOn: "2026-12-01", matchedRoles: [] },
         localIdentity: "not-supplied",
       }),
@@ -802,6 +806,7 @@ describe("formatSignedRecordReport", () => {
         initiator: party("initiator", { certificateAnchor: "unanchored" }),
         responder: party("responder", { certificateAnchor: "unanchored" }),
         pinnedFingerprints: "not-supplied",
+        pinnedMatchedRoles: [],
         localIdentity: "not-supplied",
         termsHash: "not-checked",
       }),
@@ -827,6 +832,7 @@ describe("formatSignedRecordReport", () => {
           assertedIdentity: "mismatch",
         }),
         pinnedFingerprints: "unmatched",
+        pinnedMatchedRoles: [],
         termsHash: "mismatch",
       }),
     );
@@ -3034,6 +3040,162 @@ describe("handler", () => {
       expect(exits).toEqual([64]);
       expect(stderr).toContain("not a certificate fingerprint");
       expect(stdout).toBe("");
+    });
+  });
+
+  describe("a receipt holding the verifier's own two certificates", () => {
+    // The identity moved from a v1 to a v2 certificate, and both certificates
+    // sit in the receipt, so the identity and a pin equal to either of its
+    // fingerprints are one party: one slot is anchored, the other is not.
+    async function ownTwoCertificates(): Promise<{
+      signedPath: string;
+      identityPath: string;
+      predecessorFingerprint: string;
+      currentFingerprint: string;
+    }> {
+      const dir = tmp();
+      const before = await generateSigningIdentity("Party A", {
+        privateKey: {
+          kty: "EC",
+          crv: "P-256",
+          x: "TGM247iz3ncbYTocehc0g0zWnBpPX_7LJAxjvA3bFXQ",
+          y: "9olsXRTKROADd5HCMAMzJZpxuQHlJYV10QfluKxItCQ",
+          d: "ERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzA",
+        },
+      });
+      const current = await generateSigningIdentity("Party A", {
+        format: "v2",
+      });
+      const [beforeHandle, currentHandle] = await Promise.all([
+        signingKeyHandleFromIdentity(before),
+        signingKeyHandleFromIdentity(current),
+      ]);
+      const record: DualSignedRecord = {
+        version: SIGNED_RECEIPT_V2_VERSION,
+        content: receiptContent,
+        initiator: await signReceiptBlock(
+          beforeHandle,
+          receiptContent,
+          "initiator",
+        ),
+        responder: await signReceiptBlock(
+          currentHandle,
+          receiptContent,
+          "responder",
+        ),
+      };
+      const signedPath = join(dir, "receipt.json");
+      writeFileSync(signedPath, serializeDualSignedRecord(record));
+      const identityPath = join(dir, "identity.json");
+      writeFileSync(
+        identityPath,
+        serializeSigningIdentity({
+          ...current,
+          succession: await createSuccessionStatement(
+            beforeHandle,
+            current.certificate,
+          ),
+        }),
+      );
+      return {
+        signedPath,
+        identityPath,
+        predecessorFingerprint: await computeCertificateFingerprint(
+          before.certificate,
+        ),
+        currentFingerprint: await computeCertificateFingerprint(
+          current.certificate,
+        ),
+      };
+    }
+
+    test("both fingerprints supplied: the unanchored line does not say none matches", async () => {
+      const {
+        signedPath,
+        identityPath,
+        predecessorFingerprint,
+        currentFingerprint,
+      } = await ownTwoCertificates();
+      const { stdout, exits, exitCode } = await runVerify({
+        record: signedPath,
+        "partner-fingerprint": [predecessorFingerprint, currentFingerprint],
+        "identity-file": identityPath,
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("not anchored");
+      expect(stdout).not.toContain("no fingerprint you supplied matches it");
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+    });
+
+    test("a fingerprint matching neither certificate still leaves the unanchored line saying so", async () => {
+      const { signedPath, identityPath, currentFingerprint } =
+        await ownTwoCertificates();
+      const { stdout, exits } = await runVerify({
+        record: signedPath,
+        "partner-fingerprint": [currentFingerprint, `${"D".repeat(42)}A`],
+        "identity-file": identityPath,
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("no fingerprint you supplied matches it");
+    });
+  });
+
+  describe("a signing block in --config-file that is not a mapping", () => {
+    test.each([
+      ["a list", "signing:\n  - partner_fingerprint: garbage\n"],
+      ["a string", "signing: certificate\n"],
+      ["a number", "signing: 5\n"],
+      ["empty", "signing:\n"],
+    ])(
+      "%s is refused with exit 64, no verdict and the loader's message",
+      async (_case, yaml) => {
+        const { recordPath, signedPath } = await exchangeArtifacts();
+        const configPath = writeYaml(yaml);
+        let loaderMessage: string | undefined;
+        try {
+          loadConfigSigning(configPath);
+        } catch (err) {
+          loaderMessage = (err as Error).message;
+        }
+        expect(loaderMessage).toContain("has an invalid signing block");
+        const { stdout, stderr, exits } = await runVerify({
+          record: recordPath,
+          "signed-record": signedPath,
+          "config-file": configPath,
+        });
+        expect(exits).toEqual([64]);
+        expect(stderr).toContain(loaderMessage);
+        expect(stdout).toBe("");
+      },
+    );
+
+    test("a run that reads no signing key refuses nothing", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const { stdout, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": writeYaml("signing:\n  - not-a-mapping\n"),
+        "partner-fingerprint": pin,
+        "identity-file": identityPath,
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
+    });
+
+    test("a mapping block is read as before", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const { stdout, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": writeYaml(
+          `signing:\n  mode: certificate\n  partner_fingerprint: ${pin}\n` +
+            `  identity_file: ${identityPath}\n`,
+        ),
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
     });
   });
 

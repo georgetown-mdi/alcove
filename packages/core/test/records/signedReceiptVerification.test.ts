@@ -1321,6 +1321,7 @@ function handBuiltReport(
     initiator: handBuiltParty("initiator"),
     responder: handBuiltParty("responder"),
     pinnedFingerprints: "matched",
+    pinnedMatchedRoles: [],
     localIdentity: "matched",
     termsHash: "verified",
     runBinding: "verified",
@@ -1784,6 +1785,55 @@ describe("the verifier's own succession predecessor", async () => {
       expect(report.outcome).toBe("incomplete");
     },
   );
+
+  describe("the unanchored slot's explanation", () => {
+    const ownTwoCertificates = async () =>
+      await signedV2Record(
+        signerA,
+        await signingKeyHandleFromIdentity(successorA),
+      );
+    const unanchoredClausesFor = async (
+      pinnedFingerprints: readonly string[],
+    ) => {
+      const report = await verifyDualSignedRecord(await ownTwoCertificates(), {
+        pinnedFingerprints,
+        localIdentity: upgraded,
+        expectedIdentities: ["Party A", "Party A"],
+        expectedTermsHash: TERMS_HASH,
+        recordReceiptBinder: BINDER,
+      });
+      const verdict = decideSignedReceiptVerdict(report);
+      const anchored = verdict.parties.filter(
+        (party) => party.certificateAnchor.status !== "unanchored",
+      );
+      const unanchored = verdict.parties.filter(
+        (party) => party.certificateAnchor.status === "unanchored",
+      );
+      return {
+        anchoredCount: anchored.length,
+        clauses: unanchored.map(
+          (party) => party.certificateAnchor.unanchoredClauses,
+        ),
+      };
+    };
+
+    test("does not say no pinned value matches a certificate whose fingerprint was pinned", async () => {
+      const { anchoredCount, clauses } = await unanchoredClausesFor([
+        fingerprintA,
+        successorFingerprintA,
+      ]);
+      expect(anchoredCount).toBe(1);
+      expect(clauses).toEqual([[]]);
+    });
+
+    test("still says it when a pinned value matches neither certificate", async () => {
+      const { anchoredCount, clauses } = await unanchoredClausesFor([
+        fingerprintC,
+      ]);
+      expect(anchoredCount).toBe(1);
+      expect(clauses).toEqual([["no-pinned-value-matches"]]);
+    });
+  });
 
   // Every small combination of the verifier's own two certificates, the
   // partner's, and an outsider's, in both slots, against 0-2 pins and a

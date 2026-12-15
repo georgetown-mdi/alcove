@@ -203,6 +203,9 @@ export interface DualSignedRecordVerificationReport {
    * `matched` when either of the two matches.
    */
   pinnedFingerprints: AnchorMatchStatus;
+  /** The slots whose certificate fingerprint equals a pinned value, whether or
+   * not that pin anchored the slot. */
+  pinnedMatchedRoles: readonly HandshakeRole[];
   /** The partner's replaced fingerprint, when the verifier supplied one. */
   partnerPredecessor?: PartnerPredecessorReport;
   /**
@@ -504,6 +507,7 @@ const SLOT_ROLES: readonly [HandshakeRole, HandshakeRole] = [
 interface AnchorAssignment {
   anchors: [CertificateAnchorStatus, CertificateAnchorStatus];
   pinnedFingerprints: AnchorMatchStatus;
+  pinnedMatchedRoles: readonly HandshakeRole[];
   partnerPredecessor?: PartnerPredecessorReport;
   localIdentity: AnchorMatchStatus;
 }
@@ -653,6 +657,9 @@ async function assignAnchors(
         : partnerValues.every(valueReached)
           ? "matched"
           : "unmatched",
+    pinnedMatchedRoles: SLOT_ROLES.filter((_, slot) =>
+      pinMatches.some((matches) => matches[slot]),
+    ),
     ...(predecessor !== undefined &&
       predecessorMatches !== undefined && {
         partnerPredecessor: {
@@ -815,6 +822,7 @@ export async function verifyDualSignedRecord(
     initiator,
     responder,
     pinnedFingerprints: anchoring.pinnedFingerprints,
+    pinnedMatchedRoles: anchoring.pinnedMatchedRoles,
     ...(anchoring.partnerPredecessor !== undefined && {
       partnerPredecessor: anchoring.partnerPredecessor,
     }),
@@ -867,7 +875,9 @@ export type AnchoredCertificateStatus = Exclude<
  *   certificate, where the value anchoring the other slot matches this one too
  *   and what left this slot unanchored is that each value claims a single slot,
  *   and while the partner's replaced fingerprint matches this certificate, the
- *   pin beside it having anchored the other.
+ *   pin beside it having anchored the other, and while a pinned value equals
+ *   this slot's fingerprint, as when it equals the verifier's own certificate
+ *   that anchored the other slot.
  * - `not-your-own-certificate`: the verifier's own certificate was compared
  *   against the record and reached neither slot.
  */
@@ -1035,6 +1045,7 @@ function unanchoredClauses(
   if (
     report.pinnedFingerprints !== "not-supplied" &&
     other.fingerprint !== party.fingerprint &&
+    !report.pinnedMatchedRoles.includes(party.role) &&
     !(report.partnerPredecessor?.matchedRoles.includes(party.role) ?? false)
   )
     clauses.push("no-pinned-value-matches");
