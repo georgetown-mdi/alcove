@@ -680,15 +680,6 @@ with the secret, so neither is stored without the other:
 
 The page states the replaced or kept pin with the taken invitation.
 
-A record that an earlier build's inviter re-invite stored with
-`partnerFingerprintBeforeReinvite`, the pin that re-invite removed from the
-document, reads with that value as `signing.partnerFingerprint` where the
-document's `signing` block holds no pin and the value is a well-formed
-fingerprint, and the field itself is not kept.
-Where the document holds a pin, the pin stays and the value is dropped.
-Its next signed run then refuses a different certificate with both
-fingerprints and offers the trust step, as for any pinned record.
-
 A limit: the used-before check reads the history as stored, and a write prunes an entry once its `expires` has passed.
 A taken invitation's entry holds the bound the record held for its secret, the earlier of the invitation's `expires` and the `tokenMaxAgeDays` stamp.
 So an invitation whose own lifetime outlasts the exchange's `tokenMaxAgeDays` is recognized as used only until that entry's bound, and taking it again after that replaces the working secret with one the partner no longer holds; the next run fails, and the recovery is another re-invite.
