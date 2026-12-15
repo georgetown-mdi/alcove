@@ -86,6 +86,29 @@ test("loads the identity and pin for certificate mode", async () => {
   expect(resolved!.partnerFingerprint).toBe(fingerprint);
 });
 
+test("a live run resolves the pin alone, leaving the replaced fingerprint unread", async () => {
+  // The replaced fingerprint anchors stored receipts only
+  // (docs/spec/SIGNED_RECEIPT.md, "Anchoring a stored receipt with it").
+  const identityPath = path.join(dir, "signing-identity.json");
+  saveSigningIdentity(identityPath, identity, { exclusive: true });
+  const pin = `${"B".repeat(42)}A`;
+  const resolved = await resolveSigningPersist(
+    {
+      mode: "certificate",
+      identityFile: identityPath,
+      partnerFingerprint: pin,
+      partnerPredecessor: {
+        fingerprint: await computeCertificateFingerprint(identity.certificate),
+        replacedOn: "2026-12-01",
+      },
+    },
+    "Party A",
+    configPath(),
+  );
+  expect(resolved!.partnerFingerprint).toBe(pin);
+  expect(JSON.stringify(Object.keys(resolved!))).not.toMatch(/predecessor/i);
+});
+
 test("the identity file's signer signs a receipt that verifies under its certificate", async () => {
   const identityPath = path.join(dir, "signing-identity.json");
   saveSigningIdentity(identityPath, identity, { exclusive: true });

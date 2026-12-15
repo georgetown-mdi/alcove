@@ -76,6 +76,7 @@ export {
 export type { TermsUpdateWrite } from "./config/termsUpdate";
 export {
   configLinkageSourceFrom,
+  configPartnerPredecessor,
   csvDelimiterForRun,
   describeConfigSchemaError,
   loadConfigCompleteFileSyncConnection,

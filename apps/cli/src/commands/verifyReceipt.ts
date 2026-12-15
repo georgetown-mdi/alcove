@@ -3,7 +3,6 @@ import fs from "node:fs";
 
 import {
   anchorsPhrase,
-  computeCertificateFingerprint,
   decideSignedReceiptVerdict,
   deriveOurIdColumn,
   EXCHANGE_KEYS_MIGRATIONS,
@@ -54,6 +53,7 @@ import type {
   LinkageTerms,
   LocalIdentityAnchor,
   LocalIdentitySource,
+  PartnerPredecessor,
   ReceiptSignatureStatus,
   RecordVerificationReport,
   ResultSizeStatus,
@@ -73,6 +73,7 @@ import {
 
 import {
   configLinkageSourceFrom,
+  configPartnerPredecessor,
   readConfigDocument,
   readConfigLinkageSource,
   type ConfigLinkageSource,
@@ -86,7 +87,7 @@ import {
 } from "../optionDefinitions";
 import { agreedTermsPathFor, keysPathFor } from "../recordFile";
 import { parseSensitiveJson } from "../sensitiveFile";
-import { loadSigningCertificate } from "../signingIdentityFile";
+import { loadOwnCertificateFingerprints } from "../signingIdentityFile";
 import { openInputSource } from "../util/dataIo";
 import { runOrExit, worseReceiptVerdictExitCode } from "../util/exit";
 import { firstIssue } from "../util/firstIssue";
@@ -148,7 +149,8 @@ export function builder(cmd: Argv): Argv {
       type: "string",
       describe:
         "the partner's certificate fingerprint, for checking a signed " +
-        "receipt; overrides signing.partner_fingerprint in --config-file. Repeat " +
+        "receipt; overrides signing.partner_fingerprint and " +
+        "signing.partner_predecessor in --config-file. Repeat " +
         "it to give both signers' fingerprints when you were not a party to the " +
         "exchange: a verified verdict needs both certificates anchored",
     })
@@ -614,10 +616,24 @@ const SIGNATURE_ALGORITHMS_WORD: Record<SignatureAlgorithms, string> = {
   "ecdsa-p256": "ECDSA P-256 alone",
   "ecdsa-p256-and-ml-dsa-87": "ECDSA P-256 and ML-DSA-87",
 };
-const ANCHORED_CERTIFICATE_WORD: Record<AnchoredCertificateStatus, string> = {
+const ANCHORED_CERTIFICATE_WORD: Record<
+  Exclude<AnchoredCertificateStatus, "partner-predecessor">,
+  string
+> = {
   "partner-pin": "matches a fingerprint you supplied",
   "local-identity": "is your own signing identity's certificate",
 };
+
+function replacedCertificateWord(replacedOn: string): string {
+  return (
+    "matches your partner's replaced fingerprint " +
+    "(signing.partner_predecessor), so this is your partner's replaced " +
+    `certificate, P-256-only. Your configuration records it as replaced on ` +
+    `${sanitizeForDisplay(replacedOn)}; that date is the configuration's own ` +
+    "record, not evidence of when this receipt was signed. What this " +
+    "certificate's signature shows is only as strong as P-256"
+  );
+}
 
 // What an unanchored certificate says, one clause per finding the verdict
 // states. Which of them a run supports is core's decision: a check that did
@@ -644,6 +660,8 @@ function unanchoredCertificateWord(
 // `anchorsPhrase` assembles them into.
 const ANCHOR_SOURCE_PHRASE: Record<AnchoredCertificateStatus, string> = {
   "partner-pin": "a fingerprint you supplied",
+  "partner-predecessor":
+    "your partner's replaced fingerprint, a P-256-only certificate",
   "local-identity": "your own signing identity",
 };
 const ASSERTED_IDENTITY_WORD: Record<AssertedIdentityStatus, string> = {
@@ -711,7 +729,9 @@ function signedPartyLines(
   const anchorWord =
     anchor.status === "unanchored"
       ? unanchoredCertificateWord(anchor.unanchoredClauses)
-      : ANCHORED_CERTIFICATE_WORD[anchor.status];
+      : anchor.status === "partner-predecessor"
+        ? replacedCertificateWord(anchor.replacedOn)
+        : ANCHORED_CERTIFICATE_WORD[anchor.status];
   // A certificate whose canonical bytes cannot be produced has no fingerprint to
   // print, so the line says so rather than leaving a blank where one belongs.
   const fingerprintWord =
@@ -1112,20 +1132,47 @@ function signingIdentityPathFrom(
 }
 
 /**
+ * `signing.partner_predecessor` from the config's signing block, refused
+ * when malformed as `alcove exchange` refuses it.
+ * @internal exported for testing
+ */
+export function partnerPredecessorFrom(
+  signing: ConfigSigningBlock | undefined,
+): PartnerPredecessor | undefined {
+  if (signing === undefined) return undefined;
+  const value =
+    signing.fields["partner_predecessor"] ??
+    signing.fields["partnerPredecessor"];
+  if (value === undefined) return undefined;
+  return configPartnerPredecessor(signing.configFile, value);
+}
+
+/** The partner's values the signed-record check anchors certificates with. */
+interface PartnerAnchors {
+  pinnedFingerprints: string[];
+  partnerPredecessor?: PartnerPredecessor;
+}
+
+/**
  * The fingerprints pinned out-of-band for the signed-record check: every
  * `--partner-fingerprint` value, or (when none are given) the config's
- * `signing.partner_fingerprint`. The flag takes precedence, so a
+ * `signing.partner_fingerprint` with its `signing.partner_predecessor`. The
+ * flag takes precedence and leaves both config values unread, so a
  * third-party verifier without the config can still supply it directly;
  * repeat it to pin both signers. A third value cannot anchor anything (the
  * record holds two certificates) and is refused rather than dropped.
  */
-function resolvePinnedFingerprints(
+function resolvePartnerAnchors(
   flagValues: string[],
   signing: ConfigSigningBlock | undefined,
-): string[] {
+): PartnerAnchors {
   if (flagValues.length === 0) {
     const configured = pinnedFingerprintFrom(signing);
-    return configured === undefined ? [] : [configured];
+    const partnerPredecessor = partnerPredecessorFrom(signing);
+    return {
+      pinnedFingerprints: configured === undefined ? [] : [configured],
+      ...(partnerPredecessor !== undefined && { partnerPredecessor }),
+    };
   }
   if (flagValues.length > 2)
     throw new UsageError(
@@ -1138,26 +1185,29 @@ function resolvePinnedFingerprints(
         "--partner-fingerprint must be a certificate fingerprint (an unpadded " +
           "base64url SHA-256 digest, 43 characters); copy the whole value",
       );
-  return flagValues;
+  return { pinnedFingerprints: flagValues };
 }
 
 /**
  * The certificate fingerprint of the signing identity stored at `identityPath`,
- * as an anchor for the slot holding that certificate. Only the CERTIFICATE half
- * of the file is used: the anchor says whose certificate occupies a slot, which
- * the public half states on its own, and what refuses a slot its holder did not
- * sign is the receipt signature there. This command is read-only and signs
- * nothing, so the private key stored beside the certificate is neither imported
- * nor compared against it.
+ * and its `succession` predecessor's, as an anchor for the slot holding either
+ * certificate. Only the public half of the file is used: the anchor says whose
+ * certificate occupies a slot, which the public half states on its own, and
+ * what refuses a slot its holder did not sign is the receipt signature there.
+ * This command is read-only and signs nothing, so the private key stored
+ * beside the certificate is neither imported nor compared against it.
  */
 async function identityAnchorAt(
   identityPath: string,
   source: LocalIdentitySource,
 ): Promise<LocalIdentityAnchor | undefined> {
-  const certificate = await loadSigningCertificate(identityPath);
-  if (certificate === undefined) return undefined;
+  const own = await loadOwnCertificateFingerprints(identityPath);
+  if (own === undefined) return undefined;
   return {
-    fingerprint: await computeCertificateFingerprint(certificate),
+    fingerprint: own.certificate,
+    ...(own.predecessor !== undefined && {
+      predecessorFingerprint: own.predecessor,
+    }),
     source,
   };
 }
@@ -1430,10 +1480,7 @@ export async function handler(argv: Arguments): Promise<void> {
           partnerTerms,
         });
         const report = await verifyDualSignedRecord(signedRecord, {
-          pinnedFingerprints: resolvePinnedFingerprints(
-            partnerFingerprintArgs,
-            signing,
-          ),
+          ...resolvePartnerAnchors(partnerFingerprintArgs, signing),
           ...expectations,
           localIdentity: await chosenLocalIdentity(
             identityFileArg,

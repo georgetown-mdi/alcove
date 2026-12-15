@@ -5,6 +5,7 @@ import type {
   KeyStoreConfig,
   LinkageTerms,
   Metadata,
+  PartnerPredecessor,
   ProvisionedServerAddress,
   SigningConfig,
   Standardization,
@@ -19,6 +20,7 @@ import {
   redactAndRenderOperatorSuppliedText,
   safeParseConnectionConfigAwaitingAddress,
   safeParseKeyStoreConfig,
+  safeParsePartnerPredecessor,
   safeParseSigningConfig,
   safeParseLinkageTermsTheReaderWrote,
   safeParseMetadataTheReaderWrote,
@@ -636,6 +638,32 @@ export function loadConfigSigning(
           result.error.issues.map((issue) => ({
             ...issue,
             path: ["signing", ...issue.path],
+          })),
+          "camelized",
+        ),
+    );
+  return result.data;
+}
+
+/**
+ * The value of `signing.partner_predecessor` in the config at `configPath`,
+ * for a reader that takes that one key from the signing block, held to the
+ * rules {@link loadConfigSigning} holds it to: a value that fails them is a
+ * {@link UsageError} naming the key as the file spells it.
+ */
+export function configPartnerPredecessor(
+  configPath: string,
+  value: unknown,
+): PartnerPredecessor {
+  const result = safeParsePartnerPredecessor(value);
+  if (!result.success)
+    throw configFileRefusal(
+      configPath,
+      "has an invalid signing block: " +
+        describeSchemaIssues(
+          result.error.issues.map((issue) => ({
+            ...issue,
+            path: ["signing", "partnerPredecessor", ...issue.path],
           })),
           "camelized",
         ),

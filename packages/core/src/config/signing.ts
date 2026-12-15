@@ -137,3 +137,12 @@ export function parseSigningConfig(raw: unknown): SigningConfig {
 export function safeParseSigningConfig(raw: unknown) {
   return safeParseCamelized(SigningConfigSchema, raw);
 }
+
+/**
+ * Parse the value of `signing.partner_predecessor` alone, for a reader that
+ * takes that one key from the block rather than the whole block, with the
+ * rules {@link SigningConfigSchema} holds it to.
+ */
+export function safeParsePartnerPredecessor(raw: unknown) {
+  return safeParseCamelized(PartnerPredecessorSchema, raw);
+}

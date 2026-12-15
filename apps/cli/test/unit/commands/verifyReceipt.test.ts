@@ -9,6 +9,7 @@ import YAML from "yaml";
 
 import {
   computeCertificateFingerprint,
+  createSuccessionStatement,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   EXCHANGE_RECORD_VERSION,
@@ -54,6 +55,7 @@ import {
   formatSignedRecordReport,
   formatVerificationReport,
   handler,
+  partnerPredecessorFrom,
   pinnedFingerprintFrom,
   readVerificationConfig,
   readExchangeRecordFile,
@@ -1044,6 +1046,59 @@ describe("the config's signing block", () => {
     expect(() => pinIn(path)).toThrow(UsageError);
     expect(() => pinIn(path)).toThrow(/not a certificate fingerprint/);
   });
+
+  const predecessorIn = (configFile: string) =>
+    partnerPredecessorFrom(readVerificationConfig(configFile)?.signing);
+
+  test("reads signing.partner_predecessor", () => {
+    const fingerprint = `${"C".repeat(42)}A`;
+    const path = writeConfig(
+      tmp(),
+      "signing:\n  mode: certificate\n  partner_predecessor:\n" +
+        `    fingerprint: ${fingerprint}\n    replaced_on: 2026-12-01\n`,
+    );
+    expect(predecessorIn(path)).toEqual({
+      fingerprint,
+      replacedOn: "2026-12-01",
+    });
+    expect(
+      predecessorIn(writeConfig(tmp(), "signing:\n  mode: certificate\n")),
+    ).toBeUndefined();
+  });
+
+  test.each([
+    [
+      "a fingerprint that is not one",
+      "    fingerprint: too-short\n    replaced_on: 2026-12-01\n",
+      /signing\.partner_predecessor\.fingerprint/,
+    ],
+    [
+      "a date not written YYYY-MM-DD",
+      `    fingerprint: ${"C".repeat(42)}A\n    replaced_on: 12/01/2026\n`,
+      /signing\.partner_predecessor\.replaced_on/,
+    ],
+    [
+      "a member missing",
+      `    fingerprint: ${"C".repeat(42)}A\n`,
+      /signing\.partner_predecessor\.replaced_on/,
+    ],
+    [
+      "a member beyond the two",
+      `    fingerprint: ${"C".repeat(42)}A\n    replaced_on: 2026-12-01\n` +
+        "    note: kept\n",
+      /signing\.partner_predecessor.*note/,
+    ],
+  ])(
+    "a replaced fingerprint with %s is a usage error naming the key",
+    (_case, lines, message) => {
+      const path = writeConfig(
+        tmp(),
+        `signing:\n  mode: certificate\n  partner_predecessor:\n${lines}`,
+      );
+      expect(() => predecessorIn(path)).toThrow(UsageError);
+      expect(() => predecessorIn(path)).toThrow(message);
+    },
+  );
 });
 
 describe("readExchangeRecordFile / readVerificationKeysFile", () => {
@@ -2724,6 +2779,125 @@ describe("handler", () => {
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     },
   );
+
+  describe("the partner's replaced fingerprint in --config-file", () => {
+    // The pin the partner's certificate moved to; the receipt was signed
+    // under the one it moved from.
+    const movedPin = `${"D".repeat(42)}A`;
+    const replacedConfig = (
+      replaced: string,
+      identityPath: string,
+      replacedOn = "2026-12-01",
+    ): string =>
+      writeYaml(
+        `signing:\n  mode: certificate\n  partner_fingerprint: ${movedPin}\n` +
+          `  identity_file: ${identityPath}\n  partner_predecessor:\n` +
+          `    fingerprint: ${replaced}\n    replaced_on: ${replacedOn}\n`,
+      );
+
+    test("anchors the partner's certificate on a receipt signed before the move, named as replaced and P-256-only with its date", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const { stdout, exits, exitCode } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": replacedConfig(pin, identityPath),
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
+      expect(stdout).toContain(
+        "the responder's by your partner's replaced fingerprint, a " +
+          "P-256-only certificate",
+      );
+      expect(stdout).toContain(
+        `certificate fingerprint ${pin}: matches your partner's replaced ` +
+          "fingerprint (signing.partner_predecessor), so this is your " +
+          "partner's replaced certificate, P-256-only. Your configuration " +
+          "records it as replaced on 2026-12-01; that date is the " +
+          "configuration's own record, not evidence of when this receipt " +
+          "was signed.",
+      );
+      // The exchange record's commitments, opened with no input files,
+      // hold the combined exit at incomplete.
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+    });
+
+    test("is left unread beside --partner-fingerprint", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const unread = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "partner-fingerprint": movedPin,
+        "config-file": replacedConfig(pin, identityPath),
+      });
+      expect(unread.exits).toEqual([]);
+      expect(unread.stdout).toContain("SIGNED RECEIPT VERIFICATION FAILED");
+      expect(unread.stdout).not.toContain("replaced");
+      expect(unread.exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+
+      const malformed = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "partner-fingerprint": pin,
+        "config-file": replacedConfig(pin, identityPath, "yesterday"),
+      });
+      expect(malformed.exits).toEqual([]);
+      expect(malformed.stdout).toContain("SIGNED RECEIPT VERIFIED");
+    });
+
+    test("a malformed value is refused with exit 64, naming the key", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const { stdout, stderr, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": replacedConfig(pin, identityPath, "yesterday"),
+      });
+      expect(exits).toEqual([64]);
+      expect(stderr).toContain(
+        "has an invalid signing block: signing.partner_predecessor.replaced_on",
+      );
+      expect(stdout).toBe("");
+    });
+  });
+
+  test("an identity's succession predecessor anchors a receipt its holder signed before the upgrade", async () => {
+    const { recordPath, signedPath, pin } = await exchangeArtifacts();
+    const before = await generateSigningIdentity("Party A", {
+      privateKey: {
+        kty: "EC",
+        crv: "P-256",
+        x: "TGM247iz3ncbYTocehc0g0zWnBpPX_7LJAxjvA3bFXQ",
+        y: "9olsXRTKROADd5HCMAMzJZpxuQHlJYV10QfluKxItCQ",
+        d: "ERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzA",
+      },
+    });
+    const upgraded = await generateSigningIdentity("Party A", {
+      format: "v2",
+    });
+    const identityPath = join(tmp(), "upgraded.json");
+    writeFileSync(
+      identityPath,
+      serializeSigningIdentity({
+        ...upgraded,
+        succession: await createSuccessionStatement(
+          await signingKeyHandleFromIdentity(before),
+          upgraded.certificate,
+        ),
+      }),
+    );
+    const { stdout, exits, exitCode } = await runVerify({
+      record: recordPath,
+      "signed-record": signedPath,
+      "partner-fingerprint": pin,
+      "identity-file": identityPath,
+    });
+    expect(exits).toEqual([]);
+    expect(stdout).toContain("is your own signing identity's certificate");
+    expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
+    expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+  });
 
   test("the config is read once per invocation", async () => {
     // A secret-bearing document, so the run parses it once for its

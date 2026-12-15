@@ -6,6 +6,7 @@ import {
   EXCHANGE_RECORD_VERSION,
   FINGERPRINT_REGEX,
   FormatMigrationError,
+  InternalConsistencyError,
   OWN_IDENTITY_UNMATCHED_SENTENCE,
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_VERSION,
@@ -1019,7 +1020,27 @@ const PAIR_BY_STAMP =
   "An exchange writes both files together, under one timestamp by default, " +
   "so pair them by that timestamp.";
 
-const ANCHORED_CERTIFICATE_COPY: Record<AnchoredCertificateStatus, RowCopy> = {
+/** The anchors this page's verification reaches: it supplies no replaced
+ * fingerprint, which a verifier here gives as the partner fingerprint
+ * instead (docs/spec/SIGNED_RECEIPT.md, "Anchoring a stored receipt with
+ * it"). */
+type PageAnchoredStatus = Exclude<
+  AnchoredCertificateStatus,
+  "partner-predecessor"
+>;
+
+function pageAnchoredStatus(
+  status: AnchoredCertificateStatus,
+): PageAnchoredStatus {
+  if (status === "partner-predecessor")
+    throw new InternalConsistencyError(
+      "a certificate is reported as anchored by the partner's replaced " +
+        "fingerprint, which this page never supplies",
+    );
+  return status;
+}
+
+const ANCHORED_CERTIFICATE_COPY: Record<PageAnchoredStatus, RowCopy> = {
   "partner-pin": {
     status: "Matches the fingerprint you entered",
     explanation:
@@ -1047,7 +1068,7 @@ const UNANCHORED_CLAUSE_COPY: Record<UnanchoredCertificateClause, string> = {
 
 // This page's words for each anchoring source, for the sentence `anchorsPhrase`
 // assembles them into.
-const ANCHOR_SOURCE_PHRASES: Record<AnchoredCertificateStatus, string> = {
+const ANCHOR_SOURCE_PHRASES: Record<PageAnchoredStatus, string> = {
   "partner-pin": "a fingerprint you entered",
   "local-identity": "the certificate you supplied as your own",
 };
@@ -1066,7 +1087,7 @@ function anchorRow(anchor: SignedReceiptVerdictAnchor): VerdictRow {
     return {
       label,
       tone: anchor.tone,
-      ...ANCHORED_CERTIFICATE_COPY[anchor.status],
+      ...ANCHORED_CERTIFICATE_COPY[pageAnchoredStatus(anchor.status)],
     };
   const supported =
     anchor.unanchoredClauses.length === 0
@@ -1137,7 +1158,13 @@ function signedHeadline(
     detail:
       "Every check below passed. Both signatures verify, and something " +
       "outside the receipt anchors each certificate: " +
-      `${anchorsPhrase(headline.anchoredSlots, ANCHOR_SOURCE_PHRASES)}.`,
+      `${anchorsPhrase(
+        headline.anchoredSlots.map((slot) => ({
+          role: slot.role,
+          anchor: pageAnchoredStatus(slot.anchor),
+        })),
+        ANCHOR_SOURCE_PHRASES,
+      )}.`,
   };
 }
 

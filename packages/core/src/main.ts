@@ -797,6 +797,7 @@ export type {
 export {
   FINGERPRINT_REGEX,
   partnerPinIsPresent,
+  safeParsePartnerPredecessor,
   safeParseSigningConfig,
 } from "./config/signing";
 export type { PartnerPredecessor, SigningConfig } from "./config/signing";
@@ -830,6 +831,7 @@ export {
   createSuccessionStatement,
   generateSigningIdentity,
   isDualCertificate,
+  ownCertificateFingerprints,
   parseCertificate,
   parseSigningIdentity,
   serializeCertificate,
@@ -842,6 +844,7 @@ export type {
   DualSigningCertificate,
   MlDsa87PrivateJwk,
   MlDsa87PublicJwk,
+  OwnCertificateFingerprints,
   SigningCertificate,
   SigningCertificateV1,
   SigningCertificateV2,
@@ -1104,6 +1107,7 @@ export type {
   DualSignedRecordVerificationReport,
   LocalIdentityAnchor,
   LocalIdentitySource,
+  PartnerPredecessorReport,
   ReceiptSignatureStatus,
   RunBindingStatus,
   SignedReceiptVerdictAnchor,
