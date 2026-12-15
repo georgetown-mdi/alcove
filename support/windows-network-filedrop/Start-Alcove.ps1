@@ -75,8 +75,10 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # Whether -Exchange was given, and this script's own path, read before the
-# setup script's dot-source below runs in this scope.
-$script:AlcoveRunMode = $PSBoundParameters.ContainsKey('Exchange')
+# setup script's dot-source below runs in this scope. The key is looked up with
+# an operator, since constrained language mode allows no method call on the
+# bound-parameter dictionary.
+$script:AlcoveRunMode = @($PSBoundParameters.Keys) -contains 'Exchange'
 $script:AlcoveLauncherPath = $PSCommandPath
 
 # --- Release stamp ---------------------------------------------------------
@@ -1485,15 +1487,23 @@ if (-not $DataRoot) {
 # and stay on this PC. Only the folder shared with the partner may be a network
 # share, which is the one the volume below exists for.
 #
-# Each folder is settled here, once: from here on the mounts, the checks and
-# the hand-off read one full path. The engine reads a bare name in --volume as
-# a named volume, so a relative folder has to reach it by its full path.
+# Each folder is settled here, once, before it is classified: from here on the
+# classification, the mounts, the checks and the hand-off read one full path.
+# Resolve-DropPath classes a relative folder as Unknown, and the engine reads a
+# bare name in --volume as a named volume, so a relative folder reaches both by
+# its full path.
 $settledFolders = @{}
 foreach ($pair in @(@{ Label = 'working folder'; Path = $DataRoot },
         @{ Label = 'input folder'; Path = $InputDir })) {
     if (-not $pair.Path) { continue }
+    $settled = Get-HostFolderPath -Path $pair.Path
+    if (-not $settled) {
+        Show-Fail "There is no folder at $($pair.Path) (the $($pair.Label))."
+        Show-Note 'Create it first, then run this again.'
+        exit 1
+    }
     $resolvedKind = 'Local'
-    if ($canResolveNetworkPaths) { $resolvedKind = (Resolve-DropPath -Raw $pair.Path).Kind }
+    if ($canResolveNetworkPaths) { $resolvedKind = (Resolve-DropPath -Raw $settled).Kind }
     if ($resolvedKind -ne 'Local') {
         Show-Fail "The $($pair.Label) is not a folder on this PC."
         Show-Note 'It holds your own files -- the key file, your input CSV, and the'
@@ -1501,19 +1511,28 @@ foreach ($pair in @(@{ Label = 'working folder'; Path = $DataRoot },
         Show-Note 'your partner can be a network share.'
         exit 1
     }
-    if (-not (Test-Path -LiteralPath $pair.Path)) {
+    if (-not (Test-Path -LiteralPath $settled)) {
         Show-Fail "There is no folder at $($pair.Path) (the $($pair.Label))."
         Show-Note 'Create it first, then run this again.'
         exit 1
     }
-    $settledFolders[$pair.Label] = Get-HostFolderPath -Path $pair.Path
-    if (-not $settledFolders[$pair.Label]) {
-        Show-Fail "The folder at $($pair.Path) (the $($pair.Label)) cannot be opened."
-        exit 1
-    }
+    $settledFolders[$pair.Label] = $settled
 }
 $DataRoot = $settledFolders['working folder']
 if ($InputDir) { $InputDir = $settledFolders['input folder'] }
+
+# A shared folder typed relative to the current folder is settled to its full
+# path before it is classified, for the same reason. One typed as a drive or
+# network path is classified as typed, since one on a network share is mounted
+# as a volume and the hand-off names it as the operator typed it.
+if ($RendezvousDir -and $RendezvousDir -notmatch '^([A-Za-z]:\\|\\\\[^\\])') {
+    $settled = Get-HostFolderPath -Path $RendezvousDir
+    if ($settled) { $RendezvousDir = $settled }
+}
+if ($RendezvousOutboundDir -and $RendezvousOutboundDir -notmatch '^([A-Za-z]:\\|\\\\[^\\])') {
+    $settled = Get-HostFolderPath -Path $RendezvousOutboundDir
+    if ($settled) { $RendezvousOutboundDir = $settled }
+}
 
 # The rendezvous folder is the one the partner writes into and the one the
 # exchange's own rendezvous semantics have to hold over, so it is the folder the

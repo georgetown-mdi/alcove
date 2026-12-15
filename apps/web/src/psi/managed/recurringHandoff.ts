@@ -342,10 +342,12 @@ function shellDoubleQuoteToken(token: string): string {
  * Windows Task Scheduler action, which runs under `cmd /c`. cmd.exe does not
  * honor the POSIX single quotes {@link shellJoinCommand} emits, so a token with
  * a space or a cmd metacharacter is wrapped in double quotes (any internal `"`
- * doubled) and a token with none is emitted bare, unless `alwaysQuote` holds
- * for it: a token holding a placeholder the operator replaces with a path that
- * may contain a space. Display shaping for the same server-composed,
- * secret-free tokens, not a security boundary.
+ * doubled, and the backslashes before a quote doubled, so the program reading
+ * the line under the Microsoft argument rules keeps each backslash) and a
+ * token with none is emitted bare, unless `alwaysQuote` holds for it: a token
+ * holding a placeholder the operator replaces with a path that may contain a
+ * space. Display shaping for the same server-composed, secret-free tokens, not
+ * a security boundary.
  */
 export function windowsJoinCommand(
   argv: ReadonlyArray<string>,
@@ -361,7 +363,8 @@ const CMD_NEEDS_QUOTING = /[\s"&|<>^()%!]/;
 function windowsQuoteToken(token: string, alwaysQuote: boolean): string {
   if (!alwaysQuote && token.length > 0 && !CMD_NEEDS_QUOTING.test(token))
     return token;
-  return `"${token.replace(/"/g, '""')}"`;
+  const escaped = token.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, "$1$1");
+  return `"${escaped}"`;
 }
 
 /** `text` as a PowerShell double-quoted string: each double quote doubled,
@@ -401,7 +404,15 @@ export function powerShellJoinCommand(
       !alwaysQuote(token) &&
       (POWERSHELL_BARE_WORD.test(token) || POWERSHELL_BARE_OPTION.test(token))
         ? token
-        : powerShellString(token),
+        : powerShellString(powerShellNativeArgument(token)),
     )
     .join(" ");
+}
+
+/** `token` with the backslashes ending it doubled where it holds whitespace:
+ * Windows PowerShell 5.1 passes such an argument to a program inside double
+ * quotes without escaping them, and a backslash before the closing quote
+ * would escape it. */
+function powerShellNativeArgument(token: string): string {
+  return /\s/.test(token) ? token.replace(/(\\+)$/, "$1$1") : token;
 }

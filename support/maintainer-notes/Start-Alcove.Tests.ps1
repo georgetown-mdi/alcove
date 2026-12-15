@@ -1639,10 +1639,14 @@ Describe 'The launcher flow, driven against a stub engine' {
         $script:RunStub = Join-Path $script:FlowRoot 'run-stub'
         $script:ExchangeFailStub = Join-Path $script:FlowRoot 'exchange-fail-stub'
         $script:ExchangeFailBin = Join-Path $script:FlowRoot 'exchange-fail-bin'
+        # Relative folders typed with the setup script beside the launcher.
+        $script:RelativeSetupConsoleStub = Join-Path $script:FlowRoot 'relative-setup-console-stub'
+        $script:RelativeSetupRunStub = Join-Path $script:FlowRoot 'relative-setup-run-stub'
         foreach ($directory in @($script:FlowRoot, $script:FlowBin, $script:FlowStub, $script:FlowData,
                 $script:SplitStub, $script:LocalStub, $script:RefusalStub, $script:TwoVolumeStub,
                 $script:MountFailStub, $script:MountFailBin,
                 $script:RunStub, $script:ExchangeFailStub, $script:ExchangeFailBin,
+                $script:RelativeSetupConsoleStub, $script:RelativeSetupRunStub,
                 $script:LocalInbound, $script:LocalOutbound)) {
             New-Item -ItemType Directory -Path $directory -Force | Out-Null
         }
@@ -1764,6 +1768,66 @@ Describe 'The launcher flow, driven against a stub engine' {
 
             return @($Calls -split '\r?\n' | ForEach-Object { $_.Trim() } |
                     Where-Object { $_ -and (($_ -split '\s+')[-1] -eq './') })
+        }
+
+        function Assert-RelativeFoldersSettled {
+            <#  Run $Launcher on folders typed relative to $WorkingDirectory,
+                once for the console and once with -Exchange, and check that
+                each folder's mount and hand-off variable name one full path,
+                and that it is the folder meant. That path is read back from
+                the mount and the folder recognised by a marker file put in it:
+                Windows names a folder by a long and a short (8.3) path alike,
+                and which one the launcher's resolution gives is not this
+                check's to fix. Each of $Folders is a hashtable of Flag, Typed,
+                Folder, Mount and HostVariable. #>
+            param(
+                [Parameter(Mandatory = $true)][string] $Launcher,
+                [Parameter(Mandatory = $true)][string] $WorkingDirectory,
+                [Parameter(Mandatory = $true)][string] $ConsoleStub,
+                [Parameter(Mandatory = $true)][string] $RunStub,
+                [Parameter(Mandatory = $true)][hashtable[]] $Folders,
+                [switch] $SetupScriptBeside
+            )
+
+            $arguments = @()
+            foreach ($folder in $Folders) {
+                $arguments += @($folder.Flag, $folder.Typed)
+                $folder['Marker'] = 'alcove-marker-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+                New-Item -ItemType File -Path (Join-Path $folder.Folder $folder.Marker) -Force | Out-Null
+            }
+
+            $console = Invoke-LauncherFlow -Launcher $Launcher -StubDir $ConsoleStub `
+                -WorkingDirectory $WorkingDirectory `
+                -Arguments ($arguments + @('-Port', $script:FlowPort, '-NoBrowser')) -InputLines @('', '')
+            $consoleShape = Get-FlowShape -Run $console
+            $console.TimedOut | Should -BeFalse -Because $consoleShape
+            ([string] $console.Output) | Should -Match 'The console is at' -Because $consoleShape
+            $absent = '*Setup-AlcoveFileDrop.ps1 is not in this folder*'
+            if ($SetupScriptBeside) {
+                ([string] $console.Output) | Should -Not -BeLike $absent -Because $consoleShape
+            } else {
+                ([string] $console.Output) | Should -BeLike $absent -Because $consoleShape
+            }
+            $served = @(Get-ConsoleCalls -Calls ([string] $console.Calls)) -join ' :: '
+
+            $run = Invoke-LauncherFlow -Launcher $Launcher -StubDir $RunStub `
+                -WorkingDirectory $WorkingDirectory -Arguments ($arguments + @('-Exchange', 'clients.csv'))
+            $runShape = Get-FlowShape -Run $run
+            $run.TimedOut | Should -BeFalse -Because $runShape
+            $run.Exit | Should -Be 0 -Because $runShape
+            $ran = @(Get-ExchangeCalls -Calls ([string] $run.Calls))
+            $ran.Count | Should -Be 1 -Because $runShape
+
+            foreach ($folder in $Folders) {
+                $mountPattern = '--volume ([^\s"]+):' + [regex]::Escape($folder.Mount) + ' '
+                $mounted = [regex]::Match($served, $mountPattern).Groups[1].Value
+                $because = "$($folder.Flag) $($folder.Typed) mounted as '$mounted'; $consoleShape"
+                $mounted | Should -Not -BeNullOrEmpty -Because $because
+                [IO.Path]::IsPathRooted($mounted) | Should -BeTrue -Because $because
+                Test-Path -LiteralPath (Join-Path $mounted $folder.Marker) | Should -BeTrue -Because $because
+                $served | Should -BeLike "*$($folder.HostVariable)=$mounted *" -Because $because
+                $ran[0] | Should -BeLike "*--volume ${mounted}:$($folder.Mount) *" -Because $runShape
+            }
         }
 
         # The launcher refuses to run unstamped, so the copy under test carries
@@ -2168,30 +2232,24 @@ Describe 'The launcher flow, driven against a stub engine' {
         # Without the setup script a relative folder is accepted as typed. The
         # mounts, the doctor's check and the hand-off variables must all name
         # the folder the working directory makes of it.
-        $data = $script:AloneData
-        $inputDir = $script:AloneInput
-        $arguments = @('-DataRoot', 'agency-a-agency-b', '-InputDir', 'agency-a-input')
+        Assert-RelativeFoldersSettled -Launcher $script:AloneLauncher -WorkingDirectory $script:AloneRoot `
+            -ConsoleStub $script:RelativeConsoleStub -RunStub $script:RelativeRunStub `
+            -Folders @(
+                @{ Flag = '-DataRoot'; Typed = 'agency-a-agency-b'; Folder = $script:AloneData; Mount = '/data'; HostVariable = 'JOB_DATA_ROOT_HOST_PATH' },
+                @{ Flag = '-InputDir'; Typed = 'agency-a-input'; Folder = $script:AloneInput; Mount = '/input'; HostVariable = 'JOB_INPUT_DIR_HOST_PATH' }) `
+            -SetupScriptBeside:$false
+    }
 
-        $console = Invoke-LauncherFlow -Launcher $script:AloneLauncher -StubDir $script:RelativeConsoleStub `
-            -WorkingDirectory $script:AloneRoot `
-            -Arguments ($arguments + @('-Port', $script:FlowPort, '-NoBrowser')) -InputLines @('', '')
-        $consoleShape = Get-FlowShape -Run $console
-        $console.TimedOut | Should -BeFalse -Because $consoleShape
-        $console.Output | Should -Match 'The console is at' -Because $consoleShape
-        $served = @(Get-ConsoleCalls -Calls ([string] $console.Calls)) -join ' :: '
-        $served | Should -BeLike "*--volume ${data}:/data*" -Because $consoleShape
-        $served | Should -BeLike "*--volume ${inputDir}:/input*" -Because $consoleShape
-        $served | Should -BeLike "*JOB_DATA_ROOT_HOST_PATH=${data} *" -Because $consoleShape
-        $served | Should -BeLike "*JOB_INPUT_DIR_HOST_PATH=${inputDir} *" -Because $consoleShape
-
-        $run = Invoke-LauncherFlow -Launcher $script:AloneLauncher -StubDir $script:RelativeRunStub `
-            -WorkingDirectory $script:AloneRoot -Arguments ($arguments + @('-Exchange', 'clients.csv'))
-        $runShape = Get-FlowShape -Run $run
-        $run.Exit | Should -Be 0 -Because $runShape
-        $ran = @(Get-ExchangeCalls -Calls ([string] $run.Calls))
-        $ran.Count | Should -Be 1 -Because $runShape
-        $ran[0] | Should -BeLike "*--volume ${data}:/data*" -Because $runShape
-        $ran[0] | Should -BeLike "*--volume ${inputDir}:/input*" -Because $runShape
+    It 'mounts and hands off a relative folder as the one full path, with the setup script beside it' {
+        # The shipped layout: the setup script classifies each folder, and a
+        # relative one reaches it settled to its full path rather than refused
+        # as not on this PC.
+        Assert-RelativeFoldersSettled -Launcher $script:FlowLauncher -WorkingDirectory $script:FlowRoot `
+            -ConsoleStub $script:RelativeSetupConsoleStub -RunStub $script:RelativeSetupRunStub `
+            -Folders @(
+                @{ Flag = '-DataRoot'; Typed = 'data'; Folder = $script:FlowData; Mount = '/data'; HostVariable = 'JOB_DATA_ROOT_HOST_PATH' },
+                @{ Flag = '-RendezvousDir'; Typed = 'from-clinic'; Folder = $script:LocalInbound; Mount = '/rendezvous'; HostVariable = 'JOB_RENDEZVOUS_DIR_HOST_PATH' }) `
+            -SetupScriptBeside:$true
     }
 
     It 'explains nothing about folder layout when -DataRoot named the folder' {

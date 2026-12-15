@@ -890,6 +890,28 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
     expect(windowsJoinCommand(['a"b'])).toBe('"a""b"');
   });
 
+  test("windowsJoinCommand doubles the backslashes before a quote it closes or keeps", () => {
+    expect(windowsJoinCommand(["\\\\fs-04\\ex in\\"])).toBe(
+      '"\\\\fs-04\\ex in\\\\"',
+    );
+    expect(windowsJoinCommand(["C:\\ex in\\\\"])).toBe('"C:\\ex in\\\\\\\\"');
+    expect(windowsJoinCommand(['a\\"b c'])).toBe('"a\\\\""b c"');
+    expect(windowsJoinCommand(["C:\\ex\\in"], () => true)).toBe('"C:\\ex\\in"');
+    expect(windowsJoinCommand(["C:\\ex\\"])).toBe("C:\\ex\\");
+  });
+
+  test("powerShellJoinCommand doubles the backslashes ending a token Windows PowerShell 5.1 quotes", () => {
+    expect(powerShellJoinCommand(["docker", "C:\\ex in\\"])).toBe(
+      'docker "C:\\ex in\\\\"',
+    );
+    expect(powerShellJoinCommand(["docker", "C:\\ex\\"])).toBe(
+      'docker "C:\\ex\\"',
+    );
+    expect(powerShellJoinCommand(["docker", "C:\\ex in\\b"])).toBe(
+      'docker "C:\\ex in\\b"',
+    );
+  });
+
   test("powerShellJoinCommand leaves plain words and options bare", () => {
     expect(
       powerShellJoinCommand([

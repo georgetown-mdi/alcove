@@ -13,7 +13,7 @@
 - - -> `networkShare` is true only on `windows`, and only when the launcher made a network-share volume for a folder.
 - - -> The values come only from the launcher's environment variables ([Environment variables](#environment-variables)), never from a request or from the job's intent.
 - - -> Each folder variable that is set must be an absolute path for the launcher's platform: a path from `/` on `posix`, and a drive letter and backslash or a `\\` network path on `windows`.
-- - -> The launcher and the data root must both be set, and no value may hold a control or text-direction character.
+- - -> The launcher and the data root must both be set, and no value may hold a C0 control character (U+0000-U+001F), DEL (U+007F), or a text-direction override or isolate (U+202A-U+202E, U+2066-U+2069).
 - - -> A single value that fails any of these leaves the whole `launcher` out, rather than part of it.
 - - -> A body whose `launcher` is present but malformed is malformed as a whole and shows no panel.
 - - -> The panel composes the lines from this data.
@@ -22,8 +22,15 @@
 - - -> -Exchange NAME` command, with `-RendezvousOutboundDir` where there is one, and a Task Scheduler line that runs it under `cmd.exe`, so the `%` and `!`
 - - -> limit above applies to it as well.
 - - -> `NAME` is the input file the run read.
+- - -> On `windows` each folder is passed without the backslashes ending it, except a drive root such as `C:\`, so no folder's backslash comes before the closing quote of a quoted argument.
 - - -> Where `networkShare` is true the panel shows no Task Scheduler line and says there is none because a scheduled run needs every folder on a drive of this PC, and that the line above runs the exchange again by hand.
-- - -> An input name holding a control or text-direction character shows no launcher line.
-- - -> `JOB_LAUNCHER_PATH` | The release launcher's own absolute path on the host, passed each time it starts the console. It reaches the browser only inside the hand-off's `launcher` ([Running it on the console's machine](#running-it-on-the-consoles-machine)). Unset, or any value that is not an absolute path or holds a control or text-direction character, leaves the hand-off with no `launcher`. Set only server-side, never derived from a request.
+- - -> An input name holding any character the paragraph above excludes from a value shows no launcher line.
+- - -> **Limit: a `"` in a Windows launcher line.**
+- - -> Windows PowerShell 5.1 does not pass a `"` inside an argument to a program intact.
+- - -> A Windows file or folder name cannot hold a `"`, so the launcher's folders and the input file's name never do.
+- - -> **Limit: a shared folder on a network share runs attended.**
+- - -> A `-Exchange` run whose shared folder is on a network share confirms the share and asks for its password, so it needs someone at the PC.
+- - -> The panel offers only the line to run by hand for it.
+- - -> `JOB_LAUNCHER_PATH` | The release launcher's own absolute path on the host, passed each time it starts the console. It reaches the browser only inside the hand-off's `launcher` ([Running it on the console's machine](#running-it-on-the-consoles-machine)). Unset, or any value that is not an absolute path or holds a character that section excludes, leaves the hand-off with no `launcher`. Set only server-side, never derived from a request.
 - - -> `JOB_DATA_ROOT_HOST_PATH`, `JOB_INPUT_DIR_HOST_PATH`, `JOB_RENDEZVOUS_DIR_HOST_PATH`, `JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH` | Each folder's path on the host, beside the container path its unsuffixed variable names. The launcher sets one for each folder it was started with, and `JOB_DATA_ROOT_HOST_PATH` is required for a `launcher`. Each must be an absolute path for the launcher's platform, the same one as `JOB_LAUNCHER_PATH`; one that is not leaves the hand-off with no `launcher`. The outbound variable is the Windows launcher's, and the POSIX platform refuses it. Set only server-side, never derived from a request.
 - - -> `JOB_LAUNCHER_NETWORK_SHARE` | Set to `1` by the Windows launcher when it made a network-share volume for a folder. Any other value, and any value on the POSIX platform, reads as false. The hand-off then shows no Task Scheduler line. Set only server-side, never derived from a request.

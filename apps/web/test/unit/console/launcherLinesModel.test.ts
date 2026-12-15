@@ -109,6 +109,35 @@ describe("the launcher lines on Windows", () => {
     );
     expect(lines).not.toHaveProperty("taskSchedulerLine");
   });
+
+  test("pass each folder without the backslashes ending it, except a drive root", () => {
+    const lines = launcherLines(
+      {
+        ...WINDOWS,
+        dataRoot: "C:\\",
+        inputDir: "D:\\Exchange Input\\\\",
+        rendezvousDir: "\\\\fs-04\\ex in\\",
+      },
+      "clients.csv",
+    );
+    expect(lines?.runCommand).toBe(
+      'powershell -ExecutionPolicy Bypass -File "C:\\alcove\\Start-Alcove.ps1" ' +
+        '-DataRoot "C:\\" -InputDir "D:\\Exchange Input" ' +
+        '-RendezvousDir "\\\\fs-04\\ex in" -Exchange clients.csv',
+    );
+    expect(lines?.platform === "windows" && lines.taskSchedulerLine).toContain(
+      "-File C:\\alcove\\Start-Alcove.ps1 -DataRoot C:\\ -InputDir " +
+        '""D:\\Exchange Input"" -RendezvousDir ""\\\\fs-04\\ex in"" ' +
+        "-Exchange clients.csv",
+    );
+  });
+
+  test("keep a POSIX folder as it is", () => {
+    expect(
+      launcherLines({ ...POSIX, dataRoot: "/home/dana/work\\" }, "clients.csv")
+        ?.runCommand,
+    ).toContain("--data-root '/home/dana/work\\'");
+  });
 });
 
 describe("the launcher lines' text", () => {

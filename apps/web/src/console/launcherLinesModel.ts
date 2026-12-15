@@ -18,6 +18,15 @@ export type LauncherLines =
   | { platform: "posix"; runCommand: string; cronLine: string }
   | { platform: "windows"; runCommand: string; taskSchedulerLine?: string };
 
+/** A Windows folder without the backslashes ending it, which would escape the
+ * closing quote of a quoted argument; a drive root keeps its one backslash,
+ * since `C:` names the drive's current folder rather than its root. */
+function windowsFolder(folder: string): string {
+  const trimmed = folder.replace(/\\+$/, "");
+  if (trimmed === "") return folder;
+  return /^[A-Za-z]:$/.test(trimmed) ? `${trimmed}\\` : trimmed;
+}
+
 /** The launcher's own arguments: each folder it was started with, then the
  * input file to run the exchange on. */
 function launcherArguments(
@@ -25,8 +34,13 @@ function launcherArguments(
   inputName: string,
 ): Array<string> {
   const { dataRoot, inputDir, rendezvousDir, rendezvousOutboundDir } = launcher;
-  const named = (flag: string, folder: string | undefined) =>
-    folder === undefined ? [] : [flag, folder];
+  const named = (flag: string, folder: string | undefined) => {
+    if (folder === undefined) return [];
+    return [
+      flag,
+      launcher.platform === "windows" ? windowsFolder(folder) : folder,
+    ];
+  };
   return launcher.platform === "posix"
     ? [
         ...named("--data-root", dataRoot),
@@ -128,5 +142,8 @@ export function launcherHeading(lines: LauncherLines): string {
 /** What a run whose SFTP credential was pasted needs before it is scheduled. */
 export const LAUNCHER_PASTED_CREDENTIAL_NOTE =
   "The SFTP credential you pasted into the console is not saved as a file, " +
-  "and a scheduled run needs one: save it as a file in your working folder " +
-  "and set the credential path in alcove.yaml to that file's name.";
+  "and a scheduled run needs one. The launcher mounts only the folders you " +
+  "started it with, so save the credential as a file in your working folder " +
+  "and set the credential path in alcove.yaml to that file's name. The " +
+  "console then warns that the credential is in your working folder, which " +
+  "each run writes to; keep that folder out of any sync.";
