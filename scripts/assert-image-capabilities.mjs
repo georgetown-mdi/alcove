@@ -87,6 +87,7 @@ export const GENERATED_ENVIRONMENT = ["SMB_SERVER", "SMB_TOKEN"];
 export const CLI_RECIPES = {
   "doctor probe": exerciseDoctorProbe,
   "doctor mount": exerciseDoctorMount,
+  "exchange --config-file": exerciseExchangeConfigFile,
   serve: exerciseServe,
 };
 
@@ -291,6 +292,42 @@ function exerciseDoctorMount(context, argv) {
     return verdict(false, `overall ${document.overall}, expected ok`);
   const ids = (document.checks ?? []).map((check) => check.id).join(", ");
   return verdict(true, `overall ok over ${ids}`);
+}
+
+/**
+ * The launchers' run mode names the configuration file with `--config-file`.
+ * Pointed at a file that is not there, an image whose `exchange` takes the
+ * option refuses by naming that file, where one that does not take it refuses
+ * the option itself, so the message is the evidence the option was read.
+ */
+function exerciseExchangeConfigFile(context) {
+  const missing = `${RENDEZVOUS}/alcove-gate-missing.yaml`;
+  const result = context.docker([
+    "run",
+    "--rm",
+    "--volume",
+    `${context.rendezvous}:${RENDEZVOUS}`,
+    "--workdir",
+    RENDEZVOUS,
+    context.image,
+    "exchange",
+    "--config-file",
+    missing,
+    "--log-file=exchange.log",
+    `${RENDEZVOUS}/input.csv`,
+    "./",
+  ]);
+  const output = `${result.stdout}${result.stderr}`;
+  if (
+    result.status === 0 ||
+    !output.includes(missing) ||
+    !output.includes("does not exist")
+  )
+    return verdict(
+      false,
+      `exited ${result.status} without refusing ${missing} as a configuration file that does not exist: ${output.trim()}`,
+    );
+  return verdict(true, "refused a missing configuration file by its name");
 }
 
 async function exerciseServe(context, argv) {

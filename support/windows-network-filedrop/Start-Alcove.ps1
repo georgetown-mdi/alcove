@@ -33,6 +33,12 @@
     Docker needs. A folder on this PC needs none of that and is mounted as it
     stands.
 
+    With -Exchange it runs the exchange once over the same folders instead of
+    starting the console, which is the line a scheduler runs: alcove exchange
+    on the alcove.yaml in the working folder, on the input file -Exchange
+    names. It needs -DataRoot, and the -InputDir, -RendezvousDir and
+    -RendezvousOutboundDir the console was started with.
+
 .LINK
     https://github.com/georgetown-mdi/alcove/blob/main/support/windows-network-filedrop/troubleshooting.md
 
@@ -41,6 +47,9 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\Start-Alcove.ps1 -DataRoot 'C:\alcove\work'
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File .\Start-Alcove.ps1 -DataRoot 'C:\alcove\work' -Exchange clients.csv
 #>
 
 [CmdletBinding()]
@@ -53,6 +62,9 @@ param(
     [int] $Port = 3000,
     [string] $VolumeName = 'alcove-sync',
     [switch] $NoBrowser,
+    # The input file to run the exchange on once, instead of starting the
+    # console: a file name in the input folder, or the working folder without one.
+    [string] $Exchange,
     # Dot-source the script with this switch to define its functions and stop
     # before the launcher runs; it is how the Pester suite in
     # support/maintainer-notes drives the pure ones. Not for operators, and the
@@ -61,6 +73,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Whether -Exchange was given, and this script's own path, read before the
+# setup script's dot-source below runs in this scope. The key is looked up with
+# an operator, since constrained language mode allows no method call on the
+# bound-parameter dictionary.
+$script:AlcoveRunMode = @($PSBoundParameters.Keys) -contains 'Exchange'
+$script:AlcoveLauncherPath = $PSCommandPath
 
 # --- Release stamp ---------------------------------------------------------
 # The release workflow rewrites the digest line below, whole, to the digest it
@@ -589,6 +608,12 @@ function Invoke-DoctorLoop {
         if ($exitCode -ne 78) { return $false }
 
         Write-Host ''
+        # A run with -Exchange is the one a scheduler starts, where a prompt
+        # would wait for an answer nobody gives.
+        if ($script:AlcoveRunMode) {
+            Show-Note 'Stopping without running the exchange.'
+            return $false
+        }
         if (-not (Read-YesNo -Prompt 'Run the checks again? [Y/n]' -DefaultYes)) {
             Write-Host ''
             Show-Note 'Stopping without starting the console.'
@@ -1119,7 +1144,9 @@ function Get-ConsoleEngineArgs {
         that cannot share a mount arrive as two mounts, -RendezvousMount and
         -OutboundMount, with neither leg set. The outbound directory variable is
         set only for a pair: it is the console's only signal that one is
-        provisioned, so it never travels empty the way the name does. #>
+        provisioned, so it never travels empty the way the name does.
+
+        -LauncherEnvArgs are Get-LauncherEnvArgs's, passed as they stand. #>
     param(
         [Parameter(Mandatory = $true)][string] $ContainerName,
         [Parameter(Mandatory = $true)][int] $ConsolePort,
@@ -1130,7 +1157,8 @@ function Get-ConsoleEngineArgs {
         [string] $InboundLeg = '',
         [string] $OutboundMount = '',
         [string] $OutboundLeg = '',
-        [string] $OutboundName = ''
+        [string] $OutboundName = '',
+        [string[]] $LauncherEnvArgs = @()
     )
 
     $engineArgs = @(
@@ -1160,7 +1188,116 @@ function Get-ConsoleEngineArgs {
     # console hands the operator name an image this PC can download.
     $engineArgs += @('--env', "JOB_IMAGE_REGISTRY=$(Get-RegistryOf)",
         '--env', "JOB_IMAGE_DIGEST=$AlcoveImageDigest")
+    if (@($LauncherEnvArgs).Count -gt 0) { $engineArgs += $LauncherEnvArgs }
     return $engineArgs + @((Get-AlcoveImage), 'serve')
+}
+
+function Get-HostFolderPath {
+    <#  A folder's full path on this PC: resolved where this session can open
+        it, a drive or network path as typed where it cannot, and nothing
+        otherwise. The one value each folder is mounted and handed off by. #>
+    param([string] $Path = '')
+
+    if (-not $Path) { return '' }
+    try { return [string] (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath } catch { }
+    if ($Path -match '^([A-Za-z]:\\|\\\\[^\\])') { return $Path }
+    return ''
+}
+
+function Get-LauncherEnvArgs {
+    <#  Where this launcher and each folder it was started with are on this PC,
+        as the console's environment, for the line its hand-off shows to run
+        the exchange again with -Exchange. The folders are passed as they are,
+        already settled to full paths. Nothing at all where a folder given is
+        not a drive or network path, since the line would then leave that
+        folder out.
+        -NetworkShare is set when a shared folder is on a network share, whose
+        scheduled run the hand-off does not show. #>
+    param(
+        [string] $LauncherPath = '',
+        [string] $DataRoot = '',
+        [string] $InputDir = '',
+        [string] $RendezvousDir = '',
+        [string] $RendezvousOutboundDir = '',
+        [switch] $NetworkShare
+    )
+
+    if (-not $LauncherPath -or -not $DataRoot) { return @() }
+    $engineArgs = @('--env', "JOB_LAUNCHER_PATH=$LauncherPath")
+    foreach ($folder in @(
+            @{ Name = 'JOB_DATA_ROOT_HOST_PATH'; Path = $DataRoot },
+            @{ Name = 'JOB_INPUT_DIR_HOST_PATH'; Path = $InputDir },
+            @{ Name = 'JOB_RENDEZVOUS_DIR_HOST_PATH'; Path = $RendezvousDir },
+            @{ Name = 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH'; Path = $RendezvousOutboundDir })) {
+        if (-not $folder.Path) { continue }
+        if ($folder.Path -notmatch '^([A-Za-z]:\\|\\\\[^\\])') { return @() }
+        $engineArgs += @('--env', "$($folder.Name)=$($folder.Path)")
+    }
+    if ($NetworkShare) { $engineArgs += @('--env', 'JOB_LAUNCHER_NETWORK_SHARE=1') }
+    return $engineArgs
+}
+
+# ==========================================================================
+# Run mode: the exchange, once
+# ==========================================================================
+
+function Test-ExchangeName {
+    <#  Whether -Exchange names a file in a folder, rather than a path. #>
+    param([string] $Name = '')
+
+    return [bool]($Name -and $Name -notmatch '[\\/]')
+}
+
+function Get-ExchangeEngineArgs {
+    <#  The engine's argument vector for one alcove exchange over the working
+        folder: the console's image and mounts, run in /data on the alcove.yaml
+        there, so a relative path the file names resolves to the same file
+        whether it is read from the working directory or from the file's own
+        folder. The mounts take the same values Get-ConsoleEngineArgs takes,
+        so the exchange sees each folder where the console's run saw it. The
+        input file is named by its absolute path in the container, so a name
+        starting with - is not read as an option. #>
+    param(
+        [Parameter(Mandatory = $true)][string] $DataMount,
+        [Parameter(Mandatory = $true)][string] $InputName,
+        [string] $InputMount = '',
+        [string] $RendezvousMount = '',
+        [string] $OutboundMount = ''
+    )
+
+    $engineArgs = @('run', '--rm', '--volume', "${DataMount}:/data")
+    $inputPath = "/data/$InputName"
+    if ($InputMount) {
+        $engineArgs += @('--volume', "${InputMount}:/input")
+        $inputPath = "/input/$InputName"
+    }
+    if ($RendezvousMount) { $engineArgs += @('--volume', "${RendezvousMount}:/rendezvous") }
+    if ($OutboundMount) { $engineArgs += @('--volume', "${OutboundMount}:/rendezvous-out") }
+    return $engineArgs + @('--workdir', '/data', (Get-AlcoveImage),
+        'exchange', '--config-file', '/data/alcove.yaml', '--log-file=exchange.log', $inputPath, './')
+}
+
+function Invoke-ExchangeRun {
+    <#  Run the exchange, showing its output as it arrives with the share
+        password removed, and return its exit code. The stderr redirect runs
+        with the preference relaxed, for the reason Invoke-EngineQuiet gives. #>
+    param(
+        [Parameter(Mandatory = $true)][string[]] $EngineArgs,
+        [string] $Engine = $script:AlcoveEngine
+    )
+
+    if (-not (Test-EngineCommand -Engine $Engine)) { return 127 }
+
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Engine @EngineArgs 2>&1 | ForEach-Object {
+            $line = "$_"
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { $line = [string] $_.Exception.Message }
+            Show-FromContainer (Hide-ShareSecrets $line)
+        }
+        return $LASTEXITCODE
+    } finally { $ErrorActionPreference = $previous }
 }
 
 # ==========================================================================
@@ -1186,7 +1323,19 @@ if ($LoadFunctionsOnly) { return }
 # ==========================================================================
 # Preflight
 # ==========================================================================
-Show-Head 'Alcove console'
+if ($script:AlcoveRunMode) {
+    if (-not (Test-ExchangeName -Name $Exchange)) {
+        Show-Fail "-Exchange takes the name of a file in the input folder, not '$($Exchange -replace '[\x00-\x1f\x7f]', ' ')'."
+        exit 64
+    }
+    if (-not $DataRoot) {
+        Show-Fail '-Exchange needs -DataRoot, the working folder holding alcove.yaml.'
+        exit 64
+    }
+    Show-Head 'Alcove exchange'
+} else {
+    Show-Head 'Alcove console'
+}
 
 if (-not (Assert-AlcoveImageStamp)) { exit 1 }
 $repositoryCandidates = Get-RepositoryCandidates
@@ -1337,11 +1486,24 @@ if (-not $DataRoot) {
 # back, and the input folder holds data the CLI reads in place: both are yours
 # and stay on this PC. Only the folder shared with the partner may be a network
 # share, which is the one the volume below exists for.
+#
+# Each folder is settled here, once, before it is classified: from here on the
+# classification, the mounts, the checks and the hand-off read one full path.
+# Resolve-DropPath classes a relative folder as Unknown, and the engine reads a
+# bare name in --volume as a named volume, so a relative folder reaches both by
+# its full path.
+$settledFolders = @{}
 foreach ($pair in @(@{ Label = 'working folder'; Path = $DataRoot },
         @{ Label = 'input folder'; Path = $InputDir })) {
     if (-not $pair.Path) { continue }
+    $settled = Get-HostFolderPath -Path $pair.Path
+    if (-not $settled) {
+        Show-Fail "There is no folder at $($pair.Path) (the $($pair.Label))."
+        Show-Note 'Create it first, then run this again.'
+        exit 1
+    }
     $resolvedKind = 'Local'
-    if ($canResolveNetworkPaths) { $resolvedKind = (Resolve-DropPath -Raw $pair.Path).Kind }
+    if ($canResolveNetworkPaths) { $resolvedKind = (Resolve-DropPath -Raw $settled).Kind }
     if ($resolvedKind -ne 'Local') {
         Show-Fail "The $($pair.Label) is not a folder on this PC."
         Show-Note 'It holds your own files -- the key file, your input CSV, and the'
@@ -1349,11 +1511,27 @@ foreach ($pair in @(@{ Label = 'working folder'; Path = $DataRoot },
         Show-Note 'your partner can be a network share.'
         exit 1
     }
-    if (-not (Test-Path -LiteralPath $pair.Path)) {
+    if (-not (Test-Path -LiteralPath $settled)) {
         Show-Fail "There is no folder at $($pair.Path) (the $($pair.Label))."
         Show-Note 'Create it first, then run this again.'
         exit 1
     }
+    $settledFolders[$pair.Label] = $settled
+}
+$DataRoot = $settledFolders['working folder']
+if ($InputDir) { $InputDir = $settledFolders['input folder'] }
+
+# A shared folder typed relative to the current folder is settled to its full
+# path before it is classified, for the same reason. One typed as a drive or
+# network path is classified as typed, since one on a network share is mounted
+# as a volume and the hand-off names it as the operator typed it.
+if ($RendezvousDir -and $RendezvousDir -notmatch '^([A-Za-z]:\\|\\\\[^\\])') {
+    $settled = Get-HostFolderPath -Path $RendezvousDir
+    if ($settled) { $RendezvousDir = $settled }
+}
+if ($RendezvousOutboundDir -and $RendezvousOutboundDir -notmatch '^([A-Za-z]:\\|\\\\[^\\])') {
+    $settled = Get-HostFolderPath -Path $RendezvousOutboundDir
+    if ($settled) { $RendezvousOutboundDir = $settled }
 }
 
 # The rendezvous folder is the one the partner writes into and the one the
@@ -1378,6 +1556,25 @@ foreach ($leg in @(@{ Path = $rendezvousPath; Resolved = $rendezvousResolved },
     Write-Host ''
     foreach ($line in (Split-TextToWidth -Text "$($leg.Resolved.Reason).")) { Show-Note $line }
     exit 1
+}
+
+# A rendezvous folder on this PC is settled the same way where it can be
+# opened. One on a network share stays as typed: it is mounted as a volume, not
+# by path, and the hand-off names it as the operator typed it.
+if ($RendezvousDir -and $rendezvousResolved.Kind -eq 'Local') {
+    $settled = Get-HostFolderPath -Path $RendezvousDir
+    if ($settled) {
+        $RendezvousDir = $settled
+        $rendezvousPath = $settled
+        $rendezvousResolved.LocalPath = $settled
+    }
+}
+if ($RendezvousOutboundDir -and $outboundResolved.Kind -eq 'Local') {
+    $settled = Get-HostFolderPath -Path $RendezvousOutboundDir
+    if ($settled) {
+        $RendezvousOutboundDir = $settled
+        $outboundResolved.LocalPath = $settled
+    }
 }
 
 # The name each folder goes by, which is what the console mints into the
@@ -1526,6 +1723,24 @@ try {
     Clear-ShareCredential
 }
 
+# A rendezvous mount is passed only when the operator gave the partner-shared
+# folder its own home; with one folder for everything the console falls back to
+# JOB_DATA_ROOT, which is the shape docs/DEPLOYMENT.md calls the simplest one.
+$rendezvousMountArgument = ''
+if ($volumesMade.Count -gt 0 -or $RendezvousDir) { $rendezvousMountArgument = $rendezvousMount }
+
+# ==========================================================================
+# Part 3, with -Exchange: the exchange, once
+# ==========================================================================
+if ($script:AlcoveRunMode) {
+    Show-Head "Part 3: running the exchange on $Exchange"
+    $exchangeArgs = Get-ExchangeEngineArgs -DataMount $DataRoot -InputName $Exchange `
+        -InputMount $InputDir -RendezvousMount $rendezvousMountArgument -OutboundMount $outboundMount
+    $exchangeExit = Invoke-ExchangeRun -EngineArgs $exchangeArgs
+    Show-VolumeRemoval -VolumeNames $volumesMade
+    exit $exchangeExit
+}
+
 # ==========================================================================
 # Part 3: the console
 # ==========================================================================
@@ -1536,16 +1751,15 @@ Write-Host 'and everything the exchange produces is in your own folders.'
 Write-Host ''
 
 $containerName = "alcove-console-$PID"
-# A rendezvous mount is passed only when the operator gave the partner-shared
-# folder its own home; with one folder for everything the console falls back to
-# JOB_DATA_ROOT, which is the shape docs/DEPLOYMENT.md calls the simplest one.
-$rendezvousMountArgument = ''
-if ($volumesMade.Count -gt 0 -or $RendezvousDir) { $rendezvousMountArgument = $rendezvousMount }
+$launcherEnvArgs = @(Get-LauncherEnvArgs -LauncherPath $script:AlcoveLauncherPath -DataRoot $DataRoot `
+        -InputDir $InputDir -RendezvousDir $RendezvousDir -RendezvousOutboundDir $RendezvousOutboundDir `
+        -NetworkShare:($volumesMade.Count -gt 0))
 
 $consoleArgs = Get-ConsoleEngineArgs -ContainerName $containerName -ConsolePort $Port `
     -DataMount $DataRoot -InputMount $InputDir -RendezvousMount $rendezvousMountArgument `
     -RendezvousName $rendezvousFolderName -InboundLeg $inboundLeg `
-    -OutboundMount $outboundMount -OutboundLeg $outboundLeg -OutboundName $outboundFolderName
+    -OutboundMount $outboundMount -OutboundLeg $outboundLeg -OutboundName $outboundFolderName `
+    -LauncherEnvArgs $launcherEnvArgs
 
 $started = Invoke-EngineQuiet -EngineArgs $consoleArgs
 if ($started.ExitCode -ne 0) {

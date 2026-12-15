@@ -76,6 +76,11 @@ if (args.includes("doctor")) {
   process.exit(code);
 }
 
+if (args.includes("exchange")) {
+  const exit = path.join(dir, "exchange-exit");
+  process.exit(fs.existsSync(exit) ? Number(fs.readFileSync(exit, "utf8")) : 0);
+}
+
 if (args.includes("serve")) {
   const publish = args[args.indexOf("--publish") + 1];
   const port = Number(publish.split(":")[1]);
@@ -1430,4 +1435,193 @@ describe("starting the console", () => {
       `--env JOB_RENDEZVOUS_NAME=${basename(workspace.dataDir)}`,
     );
   }, 45_000);
+});
+
+/** A working folder holding alcove.yaml, with an input folder and a shared
+ * folder beside it. */
+function runModeLayout(workspace) {
+  const inputDir = join(workspace.root, "input");
+  const shared = join(workspace.root, "shared");
+  mkdirSync(inputDir);
+  mkdirSync(shared);
+  writeFileSync(join(workspace.dataDir, "alcove.yaml"), "channel: filedrop\n");
+  return { inputDir, shared };
+}
+
+const exchangeRuns = (workspace) =>
+  engineCalls(workspace)
+    .split("\n")
+    .filter((line) => line.split(" ").includes("exchange"));
+
+const doctorCalls = (workspace) =>
+  engineCalls(workspace)
+    .split("\n")
+    .filter((line) => line.includes(" doctor "));
+
+/** Shell assignments for the launcher's folder variables. */
+function folderAssignments(folders) {
+  return Object.entries(folders)
+    .map(([name, value]) => `${name}='${value}'`)
+    .join("\n");
+}
+
+describe("telling the console where the launcher and its folders are", () => {
+  it("passes the launcher and every folder it was started with", () => {
+    const workspace = makeWorkspace();
+    const args = consoleArguments(workspace, {
+      ALCOVE_DATA_ROOT: "/home/dana/work",
+      ALCOVE_INPUT_DIR: "/home/dana/input",
+      ALCOVE_RENDEZVOUS_DIR: "/home/dana/shared",
+    });
+    expect(args).toContain(`JOB_LAUNCHER_PATH=${realpathSync(LAUNCHER)}`);
+    expect(args).toContain("JOB_DATA_ROOT_HOST_PATH=/home/dana/work");
+    expect(args).toContain("JOB_INPUT_DIR_HOST_PATH=/home/dana/input");
+    expect(args).toContain("JOB_RENDEZVOUS_DIR_HOST_PATH=/home/dana/shared");
+  });
+
+  it("passes no folder the launcher was not started with", () => {
+    const workspace = makeWorkspace();
+    const args = consoleArguments(workspace, {
+      ALCOVE_DATA_ROOT: "/home/dana/work",
+    }).join(" ");
+    expect(args).toContain("JOB_DATA_ROOT_HOST_PATH=/home/dana/work");
+    expect(args).not.toContain("JOB_INPUT_DIR_HOST_PATH");
+    expect(args).not.toContain("JOB_RENDEZVOUS_DIR_HOST_PATH");
+  });
+});
+
+describe("the run mode", () => {
+  it("runs the exchange over the console's own mounts and account", () => {
+    for (const withInput of [true, false]) {
+      const workspace = makeWorkspace();
+      stubUname(workspace, "Linux");
+      const { inputDir, shared } = runModeLayout(workspace);
+      const folders = {
+        ALCOVE_DATA_ROOT: workspace.dataDir,
+        ALCOVE_RENDEZVOUS_DIR: shared,
+        ...(withInput ? { ALCOVE_INPUT_DIR: inputDir } : {}),
+        ALCOVE_CONTAINER_NAME: "alcove-console-1",
+        ALCOVE_EXCHANGE_INPUT: "clients.csv",
+      };
+
+      const run = sourced(
+        workspace,
+        `${folderAssignments(folders)}\n` +
+          'alcove_build_console_arguments\nprintf "console %s\\n" "${ALCOVE_CONSOLE_ARGUMENTS[@]}"\n' +
+          'alcove_build_exchange_arguments\nprintf "exchange %s\\n" "${ALCOVE_EXCHANGE_ARGUMENTS[@]}"',
+      );
+      expect(run.status).toBe(0);
+      const lines = run.stdout.trim().split("\n");
+      const vector = (prefix) =>
+        lines
+          .filter((line) => line.startsWith(`${prefix} `))
+          .map((line) => line.slice(prefix.length + 1));
+      const consoleVector = vector("console");
+      const exchange = vector("exchange");
+
+      expect(volumeSpecs(exchange)).toEqual(volumeSpecs(consoleVector));
+      expect(exchange).toContain(OPERATOR_IDENTITY);
+      expect(consoleVector).toContain(OPERATOR_IDENTITY);
+      expect(exchange.slice(-7)).toEqual([
+        "docker.io/gumdi/alcove@@@ALCOVE_IMAGE_DIGEST@@",
+        "exchange",
+        "--config-file",
+        "/data/alcove.yaml",
+        "--log-file=exchange.log",
+        withInput ? "/input/clients.csv" : "/data/clients.csv",
+        "./",
+      ]);
+      expect(exchange[exchange.indexOf("--workdir") + 1]).toBe("/data");
+      expect(exchange.join(" ")).not.toMatch(/--publish|--name|serve/);
+    }
+  });
+
+  it("mounts the folders it is given, checks each, and runs the exchange once", () => {
+    const workspace = makeWorkspace();
+    stubUname(workspace, "Linux");
+    installEngine(workspace, "docker");
+    const { inputDir, shared } = runModeLayout(workspace);
+    stageVerdict(workspace, 1, 0, ALL_PASSED);
+
+    const run = runLauncher(workspace, stampedLauncher(workspace), [
+      "--data-root",
+      workspace.dataDir,
+      "--input-dir",
+      inputDir,
+      "--rendezvous-dir",
+      shared,
+      "--exchange",
+      "clients.csv",
+    ]);
+
+    expect(run.status).toBe(0);
+    expect(doctorCalls(workspace)).toHaveLength(3);
+    const runs = exchangeRuns(workspace);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toContain(
+      `--volume ${workspace.dataDir}:/data --volume ${inputDir}:/input:ro ` +
+        `--volume ${shared}:/rendezvous --workdir /data ` +
+        `docker.io/gumdi/alcove@${TEST_DIGEST} exchange --config-file ` +
+        "/data/alcove.yaml --log-file=exchange.log /input/clients.csv ./",
+    );
+    expect(engineCalls(workspace)).not.toMatch(/serve/);
+  });
+
+  it("refuses --exchange without --data-root, or with a path, before touching the engine", () => {
+    const workspace = makeWorkspace();
+    installEngine(workspace, "docker");
+    const launcher = stampedLauncher(workspace);
+
+    const noRoot = runLauncher(workspace, launcher, ["--exchange", "a.csv"]);
+    expect(noRoot.status).toBe(64);
+    expect(noRoot.stdout).toMatch(/--exchange needs --data-root/);
+
+    const withPath = runLauncher(workspace, launcher, [
+      "--data-root",
+      workspace.dataDir,
+      "--exchange",
+      "../a.csv",
+    ]);
+    expect(withPath.status).toBe(64);
+    expect(withPath.stdout).toMatch(/the name of a file in the input folder/);
+    expect(engineCalls(workspace)).toBe("");
+  });
+
+  it("stops on a finding without asking to run the checks again", () => {
+    const workspace = makeWorkspace();
+    installEngine(workspace, "docker");
+    runModeLayout(workspace);
+    stageVerdict(workspace, 1, 78, NOT_READY);
+
+    const run = runLauncher(
+      workspace,
+      stampedLauncher(workspace),
+      ["--data-root", workspace.dataDir, "--exchange", "clients.csv"],
+      "y\ny\n",
+    );
+
+    expect(run.status).toBe(1);
+    expect(run.stdout).toMatch(/Stopping without running the exchange/);
+    expect(run.stdout).not.toMatch(/Run the checks again/);
+    expect(doctorCalls(workspace)).toHaveLength(1);
+    expect(exchangeRuns(workspace)).toHaveLength(0);
+  });
+
+  it("ends with the exchange's own exit code", () => {
+    const workspace = makeWorkspace();
+    installEngine(workspace, "docker");
+    runModeLayout(workspace);
+    stageVerdict(workspace, 1, 0, ALL_PASSED);
+    writeFileSync(join(workspace.stubDir, "exchange-exit"), "3");
+
+    const run = runLauncher(workspace, stampedLauncher(workspace), [
+      "--data-root",
+      workspace.dataDir,
+      "--exchange",
+      "clients.csv",
+    ]);
+
+    expect(run.status).toBe(3);
+    expect(exchangeRuns(workspace)).toHaveLength(1);
+  });
 });

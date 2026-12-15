@@ -518,6 +518,8 @@ The path must sit outside every folder you mounted -- the data root, the input d
 
 **On Windows, `Start-Alcove.ps1` fills the same variables from folders the operator picks.** It asks whether the partner named one shared folder or a pair and sets `JOB_RENDEZVOUS_DIR` alone, or with `JOB_RENDEZVOUS_OUTBOUND_DIR`, and `JOB_RENDEZVOUS_NAME` and `JOB_RENDEZVOUS_OUTBOUND_NAME` beside them ([CONSOLE.md](CONSOLE.md#turning-the-job-api-on)). One folder of a pair given without the other is refused.
 
+**Both launchers also run one exchange without the console.** `start-alcove.sh --exchange FILE` and `Start-Alcove.ps1 -Exchange FILE` run the same image, account, and folder mounts as the console, with `alcove exchange` on the working folder's `alcove.yaml` and the named input file in place of the console, then exit with the exchange's code. They need `--data-root` (`-DataRoot`) and the other folders the console was started with, run the same folder checks, and stop without a prompt where one fails. The console's scheduled-run hand-off shows this line and the cron or Task Scheduler entry for it ([CONSOLE.md](CONSOLE.md#graduating-to-a-scheduled-run)).
+
 Two folders on one share take **one** network-share volume, over the folder that holds them both. That folder is the share root when the two sit far apart, and the container then reaches the whole share, so keep the pair side by side inside one exchange folder. Two folders on different shares or servers take a volume each.
 
 **What a mis-owned mount looks like.** The failure names `EACCES` and the path it could not write. The key file and config default to `./.alcove.key` and `./alcove.yaml`, resolved against the container's working directory:

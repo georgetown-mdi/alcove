@@ -1,5 +1,6 @@
 import { gateJobRoute, validateJobIdParam } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import { withLauncher } from "@jobs/launcherHandoff";
 
 import { defineJobRoute } from "../../jobRoute";
 
@@ -17,7 +18,10 @@ import { defineJobRoute } from "../../jobRoute";
  * credential value, and NO container-internal path: the credential `@path` (sftp)
  * and the filedrop rendezvous directory are shown as fixed placeholders, while
  * the portable host/port/username, host-key fingerprint, and linkage terms are
- * the values the run used.
+ * the values the run used. A working-folder hand-off on a console a launcher
+ * started adds where that launcher and its folders are on this machine, for
+ * the lines that run it again there ({@link withLauncher}): the one place the
+ * host paths the launcher passed are sent.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/$jobId/handoff",
@@ -31,7 +35,7 @@ export const route = defineJobRoute({
       const handoff = gate.manager.getJobHandoff(jobId);
       if (handoff === null) return jobEmptyResponse(404);
 
-      return jobJsonResponse(handoff);
+      return jobJsonResponse(withLauncher(handoff));
     },
   },
 });

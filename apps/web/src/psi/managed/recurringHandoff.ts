@@ -4,6 +4,7 @@ import {
 } from "@psi/jobClient/jobApiBody";
 
 import type {
+  HandoffLauncher,
   HandoffPathsAsRead,
   HandoffSigningSetting,
   JobHandoff,
@@ -61,6 +62,7 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     pathsAsRead,
     bindPaths,
     template,
+    launcher,
   } = body as Record<string, unknown>;
   if (mode !== "exchange" && mode !== "zeroSetup") return null;
   if (channel !== "sftp" && channel !== "filedrop" && channel !== "webrtc")
@@ -77,6 +79,8 @@ export function parseHandoff(body: unknown): JobHandoff | null {
   if (parsedBindPaths === null) return null;
   const parsedTemplate = parseTemplate(template);
   if (parsedTemplate === null) return null;
+  const parsedLauncher = parseLauncher(launcher);
+  if (parsedLauncher === null) return null;
   return {
     mode,
     channel,
@@ -90,7 +94,39 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     pathsAsRead: parsedPathsAsRead,
     bindPaths: parsedBindPaths,
     template: parsedTemplate,
+    ...(parsedLauncher === undefined ? {} : { launcher: parsedLauncher }),
   };
+}
+
+/** The launcher a hand-off may hold: undefined when absent, null when
+ * malformed. */
+function parseLauncher(value: unknown): HandoffLauncher | undefined | null {
+  if (value === undefined) return undefined;
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return null;
+  const {
+    platform,
+    launcherPath,
+    dataRoot,
+    inputDir,
+    rendezvousDir,
+    rendezvousOutboundDir,
+    networkShare,
+  } = value as Record<string, unknown>;
+  if (platform !== "posix" && platform !== "windows") return null;
+  if (typeof launcherPath !== "string" || typeof dataRoot !== "string")
+    return null;
+  if (typeof networkShare !== "boolean") return null;
+  const optional = { inputDir, rendezvousDir, rendezvousOutboundDir };
+  const folders: Partial<Record<keyof typeof optional, string>> = {};
+  for (const [key, folder] of Object.entries(optional) as Array<
+    [keyof typeof optional, unknown]
+  >) {
+    if (folder === undefined) continue;
+    if (typeof folder !== "string") return null;
+    folders[key] = folder;
+  }
+  return { platform, launcherPath, dataRoot, ...folders, networkShare };
 }
 
 /** The bind paths, or null unless each is an absolute path and a boolean. */
@@ -306,10 +342,12 @@ function shellDoubleQuoteToken(token: string): string {
  * Windows Task Scheduler action, which runs under `cmd /c`. cmd.exe does not
  * honor the POSIX single quotes {@link shellJoinCommand} emits, so a token with
  * a space or a cmd metacharacter is wrapped in double quotes (any internal `"`
- * doubled) and a token with none is emitted bare, unless `alwaysQuote` holds
- * for it: a token holding a placeholder the operator replaces with a path that
- * may contain a space. Display shaping for the same server-composed,
- * secret-free tokens, not a security boundary.
+ * doubled, and the backslashes before a quote doubled, so the program reading
+ * the line under the Microsoft argument rules keeps each backslash) and a
+ * token with none is emitted bare, unless `alwaysQuote` holds for it: a token
+ * holding a placeholder the operator replaces with a path that may contain a
+ * space. Display shaping for the same server-composed, secret-free tokens, not
+ * a security boundary.
  */
 export function windowsJoinCommand(
   argv: ReadonlyArray<string>,
@@ -325,7 +363,8 @@ const CMD_NEEDS_QUOTING = /[\s"&|<>^()%!]/;
 function windowsQuoteToken(token: string, alwaysQuote: boolean): string {
   if (!alwaysQuote && token.length > 0 && !CMD_NEEDS_QUOTING.test(token))
     return token;
-  return `"${token.replace(/"/g, '""')}"`;
+  const escaped = token.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, "$1$1");
+  return `"${escaped}"`;
 }
 
 /** `text` as a PowerShell double-quoted string: each double quote doubled,
@@ -365,7 +404,15 @@ export function powerShellJoinCommand(
       !alwaysQuote(token) &&
       (POWERSHELL_BARE_WORD.test(token) || POWERSHELL_BARE_OPTION.test(token))
         ? token
-        : powerShellString(token),
+        : powerShellString(powerShellNativeArgument(token)),
     )
     .join(" ");
+}
+
+/** `token` with the backslashes ending it doubled where it holds whitespace:
+ * Windows PowerShell 5.1 passes such an argument to a program inside double
+ * quotes without escaping them, and a backslash before the closing quote
+ * would escape it. */
+function powerShellNativeArgument(token: string): string {
+  return /\s/.test(token) ? token.replace(/(\\+)$/, "$1$1") : token;
 }

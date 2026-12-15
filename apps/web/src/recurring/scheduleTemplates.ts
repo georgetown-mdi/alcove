@@ -159,12 +159,26 @@ export function taskSchedulerLine(
   command: string,
   schedule?: RunSchedule,
 ): string {
-  const action = `/c cd /d "${WINDOWS_FOLDER_PLACEHOLDER}" && ${command}`;
+  return cmdTaskSchedulerLine(
+    `cd /d "${WINDOWS_FOLDER_PLACEHOLDER}" && ${command}`,
+    schedule,
+  );
+}
+
+/**
+ * The PowerShell command that registers a Windows Task Scheduler task running
+ * `command` under `cmd /c` on `schedule` (daily at 2am without one), from
+ * whatever folder the task starts in. `command` is already quoted for cmd.
+ */
+export function cmdTaskSchedulerLine(
+  command: string,
+  schedule?: RunSchedule,
+): string {
   return (
     "Register-ScheduledTask -TaskName 'alcove exchange' -Trigger " +
     `(New-ScheduledTaskTrigger ${powerShellTrigger(schedule)}) ` +
     "-Action (New-ScheduledTaskAction -Execute 'cmd.exe' " +
-    `-Argument ${powerShellString(action)})`
+    `-Argument ${powerShellString(`/c ${command}`)})`
   );
 }
 

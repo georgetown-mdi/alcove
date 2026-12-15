@@ -655,6 +655,47 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
     });
   });
 
+  test("a launcher is read when present, omitted when absent, and a malformed one nulls the body", () => {
+    const body = {
+      mode: "exchange",
+      channel: "filedrop",
+      usedKeyFile: true,
+      keyFileBesideConfiguration: true,
+      credentialPasted: false,
+      usedSigningIdentity: false,
+      pathsAsRead: NO_PATHS_AS_READ,
+      bindPaths: [],
+      template: {
+        kind: "workingFolder",
+        argv: ["alcove", "exchange", "clients.csv", "./"],
+      },
+    };
+    const launcher = {
+      platform: "windows",
+      launcherPath: "C:\\alcove\\Start-Alcove.ps1",
+      dataRoot: "C:\\alcove\\work",
+      inputDir: "C:\\alcove\\input",
+      rendezvousDir: "\\\\fs-04\\exchange\\in",
+      rendezvousOutboundDir: "\\\\fs-04\\exchange\\out",
+      networkShare: true,
+    };
+    expect(parseHandoff({ ...body, launcher })?.launcher).toEqual(launcher);
+    const parsed = parseHandoff(body);
+    expect(parsed).not.toBeNull();
+    expect(parsed !== null && "launcher" in parsed).toBe(false);
+    for (const malformed of [
+      null,
+      "start-alcove.sh",
+      { ...launcher, platform: "macos" },
+      { ...launcher, launcherPath: 1 },
+      { ...launcher, dataRoot: undefined },
+      { ...launcher, inputDir: null },
+      { ...launcher, rendezvousOutboundDir: ["\\\\fs-04"] },
+      { ...launcher, networkShare: "1" },
+    ])
+      expect(parseHandoff({ ...body, launcher: malformed })).toBeNull();
+  });
+
   test("a malformed hand-off is null (fail-safe)", () => {
     expect(parseHandoff(null)).toBeNull();
     expect(parseHandoff({ mode: "bogus" })).toBeNull();
@@ -847,6 +888,28 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
     ).toBe('alcove "--identity=Agency A" input.csv');
     // A token bearing a literal double quote is wrapped with the inner quote doubled.
     expect(windowsJoinCommand(['a"b'])).toBe('"a""b"');
+  });
+
+  test("windowsJoinCommand doubles the backslashes before a quote it closes or keeps", () => {
+    expect(windowsJoinCommand(["\\\\fs-04\\ex in\\"])).toBe(
+      '"\\\\fs-04\\ex in\\\\"',
+    );
+    expect(windowsJoinCommand(["C:\\ex in\\\\"])).toBe('"C:\\ex in\\\\\\\\"');
+    expect(windowsJoinCommand(['a\\"b c'])).toBe('"a\\\\""b c"');
+    expect(windowsJoinCommand(["C:\\ex\\in"], () => true)).toBe('"C:\\ex\\in"');
+    expect(windowsJoinCommand(["C:\\ex\\"])).toBe("C:\\ex\\");
+  });
+
+  test("powerShellJoinCommand doubles the backslashes ending a token Windows PowerShell 5.1 quotes", () => {
+    expect(powerShellJoinCommand(["docker", "C:\\ex in\\"])).toBe(
+      'docker "C:\\ex in\\\\"',
+    );
+    expect(powerShellJoinCommand(["docker", "C:\\ex\\"])).toBe(
+      'docker "C:\\ex\\"',
+    );
+    expect(powerShellJoinCommand(["docker", "C:\\ex in\\b"])).toBe(
+      'docker "C:\\ex in\\b"',
+    );
   });
 
   test("powerShellJoinCommand leaves plain words and options bare", () => {

@@ -195,6 +195,8 @@ case "$*" in
     printf '%s\\n' "$STUB_PROBE_VERDICT"; exit "$STUB_PROBE_STATUS" ;;
   *"doctor mount /rz --json")
     printf '%s\\n' "$STUB_MOUNT_VERDICT"; exit "$STUB_MOUNT_STATUS" ;;
+  *"exchange --config-file"*)
+    printf 'config file /rz/alcove-gate-missing.yaml does not exist\\n' >&2; exit 64 ;;
   *serve)
     node -e 'const s = require("http").createServer((q, r) => r.end("ok")); s.listen(3111, "127.0.0.1"); setTimeout(() => process.exit(0), 60000);' >/dev/null 2>&1 &
     printf '%s\\n' "$!" >"$STUB_SERVE_PID"

@@ -751,6 +751,13 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
       intervalDays: 2,
       trigger: "interval=2 time=14:30 weekday=- start=2026-10-06",
     },
+    // A quoted token ending in a backslash, which would escape its closing
+    // quote unless the line doubles it.
+    {
+      args: ["--identity=Agency A\\"],
+      intervalDays: 1,
+      trigger: "interval=1 time=14:30 weekday=- start=-",
+    },
   ];
 
   function entry({
@@ -800,6 +807,8 @@ describe("the Windows run commands the Windows CI suite runs", () => {
     image?: string;
   }> = [
     { args: ["--log-file=exchange.log"] },
+    // A token Windows PowerShell 5.1 quotes for docker, ending in a backslash.
+    { args: ["--identity=Agency A\\", "--log-file=C:\\exchange.log\\"] },
     {
       args: [
         "--csv-delimiter=;",

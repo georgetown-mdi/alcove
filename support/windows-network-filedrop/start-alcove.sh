@@ -2,7 +2,8 @@
 #
 # start-alcove.sh -- open the Alcove console in your browser, on macOS or
 # Linux. It picks the folders, checks them with the container's own doctor, then
-# starts the console and opens it.
+# starts the console and opens it. With --exchange it runs the exchange once
+# over the same folders instead, which is the line a scheduler runs.
 #
 # It is plaintext on purpose, so that whoever has to approve it can read all of
 # it: it downloads nothing but the container image it names, keeps nothing
@@ -60,6 +61,13 @@ ALCOVE_CONSOLE_PID=''
 ALCOVE_ANSWER=''
 ALCOVE_DIRECTORY=''
 ALCOVE_CONSOLE_ARGUMENTS=()
+ALCOVE_MOUNT_ARGUMENTS=()
+# Run mode: --exchange names the input file, and the launcher runs
+# `alcove exchange` once over the working folder instead of starting the
+# console.
+ALCOVE_RUN_MODE='no'
+ALCOVE_EXCHANGE_INPUT=''
+ALCOVE_EXCHANGE_ARGUMENTS=()
 
 # ===========================================================================
 # Output
@@ -441,6 +449,12 @@ alcove_doctor_loop() {
     [ "$status" -eq 0 ] && return 0
     [ "$status" -eq 78 ] || return 1
     alcove_say ''
+    # A run with --exchange is the one a scheduler starts, where a prompt
+    # would wait for an answer nobody gives.
+    if [ "$ALCOVE_RUN_MODE" = 'yes' ]; then
+      alcove_note 'Stopping without running the exchange.'
+      return 1
+    fi
     if ! alcove_confirm 'Run the checks again? [Y/n] ' yes; then
       alcove_say ''
       alcove_note 'Stopping without starting the console.'
@@ -705,21 +719,50 @@ alcove_stop_console() {
   return 0
 }
 
-# The engine's argument vector for the console, built into an array so a folder
-# path is one argument whatever it holds.
+# The folder mounts the console and a run with --exchange share, so the run
+# sees each folder where the console's own run of the exchange saw it. Built
+# into an array so a folder path is one argument whatever it holds.
+#
+# The input folder is read-only, which is the whole of what the exchange asks
+# of it: the mount is what holds that to the folder rather than the prose. One
+# folder given as both input and rendezvous is bound again, writable, at
+# /rendezvous -- the rendezvous is what writes it.
+alcove_build_mount_arguments() {
+  ALCOVE_MOUNT_ARGUMENTS=(--volume "$ALCOVE_DATA_ROOT:/data")
+  if [ -n "$ALCOVE_INPUT_DIR" ]; then
+    ALCOVE_MOUNT_ARGUMENTS+=(--volume "$ALCOVE_INPUT_DIR:/input:ro")
+  fi
+  if [ -n "$ALCOVE_RENDEZVOUS_DIR" ]; then
+    ALCOVE_MOUNT_ARGUMENTS+=(--volume "$ALCOVE_RENDEZVOUS_DIR:/rendezvous")
+  fi
+}
+
+# This script's absolute path, symlinks in its folder resolved, or nothing
+# where its folder cannot be opened.
+alcove_launcher_path() {
+  local source="${BASH_SOURCE[0]}" directory
+  directory="$(CDPATH='' cd -P -- "$(dirname -- "$source")" 2>/dev/null && pwd -P)" || return 0
+  printf '%s/%s' "${directory%/}" "$(basename -- "$source")"
+}
+
+# The engine's argument vector for the console.
 #
 # The publish binding carries the whole of the console's reachability: the job
 # API has no authentication, and the 127.0.0.1: prefix is what keeps it on this
 # machine. --rm is the other half of the posture -- the container keeps nothing,
 # and everything the exchange produces is in the operator's own folders.
 alcove_build_console_arguments() {
-  local rendezvous_name
+  local rendezvous_name launcher_path
   alcove_resolve_container_identity
+  alcove_build_mount_arguments
   ALCOVE_CONSOLE_ARGUMENTS=(
     run --rm --name "$ALCOVE_CONTAINER_NAME"
     --publish "127.0.0.1:$ALCOVE_PORT:3000"
-    --env JOB_DATA_ROOT=/data --volume "$ALCOVE_DATA_ROOT:/data"
+    --env JOB_DATA_ROOT=/data
   )
+  [ -z "$ALCOVE_INPUT_DIR" ] || ALCOVE_CONSOLE_ARGUMENTS+=(--env JOB_INPUT_DIR=/input)
+  [ -z "$ALCOVE_RENDEZVOUS_DIR" ] || ALCOVE_CONSOLE_ARGUMENTS+=(--env JOB_RENDEZVOUS_DIR=/rendezvous)
+  ALCOVE_CONSOLE_ARGUMENTS+=("${ALCOVE_MOUNT_ARGUMENTS[@]}")
   # The two travel together: running as the operator is what makes the mounted
   # folders writable, and the scratch override is what gives the console
   # somewhere to put a pasted SFTP credential once it is no longer the account
@@ -730,21 +773,21 @@ alcove_build_console_arguments() {
       --env "JOB_SFTP_CREDENTIAL_DIR=$ALCOVE_CREDENTIAL_SCRATCH_DIR"
     )
   fi
-  # Read-only, which is the whole of what the console asks of this folder: it
-  # lists the CSVs there and the exchange reads the chosen one in place. The
-  # mount is what holds that to the folder rather than the prose. One folder
-  # given as both input and rendezvous is bound again below, writable, at
-  # /rendezvous -- the rendezvous is what writes it.
-  if [ -n "$ALCOVE_INPUT_DIR" ]; then
+  # Where this launcher and each folder are on this machine, for the line the
+  # console's hand-off shows to run the exchange again with --exchange over the
+  # same folders.
+  launcher_path="$(alcove_launcher_path)"
+  if [ -n "$launcher_path" ]; then
     ALCOVE_CONSOLE_ARGUMENTS+=(
-      --env JOB_INPUT_DIR=/input --volume "$ALCOVE_INPUT_DIR:/input:ro"
+      --env "JOB_LAUNCHER_PATH=$launcher_path"
+      --env "JOB_DATA_ROOT_HOST_PATH=$ALCOVE_DATA_ROOT"
     )
-  fi
-  if [ -n "$ALCOVE_RENDEZVOUS_DIR" ]; then
-    ALCOVE_CONSOLE_ARGUMENTS+=(
-      --env JOB_RENDEZVOUS_DIR=/rendezvous
-      --volume "$ALCOVE_RENDEZVOUS_DIR:/rendezvous"
-    )
+    if [ -n "$ALCOVE_INPUT_DIR" ]; then
+      ALCOVE_CONSOLE_ARGUMENTS+=(--env "JOB_INPUT_DIR_HOST_PATH=$ALCOVE_INPUT_DIR")
+    fi
+    if [ -n "$ALCOVE_RENDEZVOUS_DIR" ]; then
+      ALCOVE_CONSOLE_ARGUMENTS+=(--env "JOB_RENDEZVOUS_DIR_HOST_PATH=$ALCOVE_RENDEZVOUS_DIR")
+    fi
   fi
   # Passed whether or not a rendezvous mount is, and whether or not a name could
   # be derived. A single-folder console rendezvouses out of the data mount, and
@@ -804,6 +847,44 @@ alcove_start_console() {
 }
 
 # ===========================================================================
+# Run mode: the exchange, once
+# ===========================================================================
+
+# The engine's argument vector for one `alcove exchange` over the working
+# folder: the console's image, account and mounts, run in /data on the
+# alcove.yaml there, so a relative path the file names resolves to the same
+# file whether it is read from the working directory or from the file's own
+# folder. The input file is named by its absolute path in the container, so a
+# name starting with `-` is not read as an option.
+alcove_build_exchange_arguments() {
+  local input
+  alcove_resolve_container_identity
+  alcove_build_mount_arguments
+  if [ -n "$ALCOVE_INPUT_DIR" ]; then
+    input="/input/$ALCOVE_EXCHANGE_INPUT"
+  else
+    input="/data/$ALCOVE_EXCHANGE_INPUT"
+  fi
+  ALCOVE_EXCHANGE_ARGUMENTS=(run --rm)
+  if [ -n "$ALCOVE_CONTAINER_IDENTITY" ]; then
+    ALCOVE_EXCHANGE_ARGUMENTS+=(--user "$ALCOVE_CONTAINER_IDENTITY")
+  fi
+  ALCOVE_EXCHANGE_ARGUMENTS+=(
+    "${ALCOVE_MOUNT_ARGUMENTS[@]}"
+    --workdir /data
+    "$(alcove_image)"
+    exchange --config-file /data/alcove.yaml --log-file=exchange.log "$input" ./
+  )
+}
+
+# Run the exchange and return its exit code.
+alcove_run_exchange() {
+  alcove_build_exchange_arguments
+  alcove_head "Running the exchange on $ALCOVE_EXCHANGE_INPUT"
+  "$ALCOVE_ENGINE" "${ALCOVE_EXCHANGE_ARGUMENTS[@]}"
+}
+
+# ===========================================================================
 # Options and flow
 # ===========================================================================
 
@@ -816,6 +897,10 @@ Usage: start-alcove.sh [options]
   --rendezvous-dir DIR   folder shared with your partner (defaults to --data-root)
   --port PORT            host loopback port for the console (default 3000)
   --no-browser           do not open a browser; print the address instead
+  --exchange FILE        run the exchange once on FILE, a file in the input
+                         folder, instead of starting the console; needs
+                         --data-root, and the --input-dir and --rendezvous-dir
+                         the console was started with
   --help                 this text
 
 With no options it asks for the folders it needs.
@@ -829,12 +914,22 @@ ALCOVE_USAGE
 alcove_parse_options() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      --data-root | --input-dir | --rendezvous-dir | --port)
+      --data-root | --input-dir | --rendezvous-dir | --port | --exchange)
         if [ "$#" -lt 2 ]; then
           alcove_bad "$1 needs a value."
           return 1
         fi
         case "$1" in
+          --exchange)
+            case "$2" in
+              '' | */*)
+                alcove_bad "--exchange takes the name of a file in the input folder, not '$2'."
+                return 1
+                ;;
+            esac
+            ALCOVE_RUN_MODE='yes'
+            ALCOVE_EXCHANGE_INPUT="$2"
+            ;;
           --data-root) ALCOVE_DATA_ROOT="$2" ;;
           --input-dir) ALCOVE_INPUT_DIR="$2" ;;
           --rendezvous-dir) ALCOVE_RENDEZVOUS_DIR="$2" ;;
@@ -880,7 +975,16 @@ alcove_main() {
     return 0
   fi
 
-  alcove_head 'Alcove console'
+  if [ "$ALCOVE_RUN_MODE" = 'yes' ] && [ -z "$ALCOVE_DATA_ROOT" ]; then
+    alcove_bad '--exchange needs --data-root, the working folder holding alcove.yaml.'
+    return 64
+  fi
+
+  if [ "$ALCOVE_RUN_MODE" = 'yes' ]; then
+    alcove_head 'Alcove exchange'
+  else
+    alcove_head 'Alcove console'
+  fi
   alcove_require_release_stamp || return 1
   alcove_resolve_registry_choice || return 1
   alcove_select_engine || return 1
@@ -890,6 +994,10 @@ alcove_main() {
   alcove_head 'Checking the folders'
   alcove_check_console_directories || return 1
 
+  if [ "$ALCOVE_RUN_MODE" = 'yes' ]; then
+    alcove_run_exchange
+    return $?
+  fi
   alcove_start_console
 }
 
