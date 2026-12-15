@@ -50,8 +50,9 @@ without the console: `Start-Alcove.ps1 -Exchange input.csv`, or
 started the console with. It checks the folders, runs the exchange once on that
 file from your input folder (or your working folder if you gave none), and exits
 with the exchange's code. The console's scheduled-run panel shows the line,
-and a cron or Task Scheduler entry for it. A folder on a network share has
-no scheduled entry yet: a scheduled run needs a drive path on this PC for now.
+and a cron or Task Scheduler entry for it. A folder on a network share gets no
+Task Scheduler entry, because a scheduled run needs every folder on a drive of
+this PC. Run the line by hand to run the exchange again.
 
 The rest of this page is the setup script on its own, which makes the volume and
 stops there. That is what you want if you run your exchanges from the command

@@ -49,7 +49,12 @@ BeforeAll {
             the flow reach a prompt ends the run rather than blocking it.
             -InputLines fills that file for a run that is meant to reach the
             prompts; a run given none still ends at the first one it reaches. #>
-        param([string[]] $Arguments, [string[]] $InputLines = @(), [int] $TimeoutSeconds = 60)
+        param(
+            [string[]] $Arguments,
+            [string[]] $InputLines = @(),
+            [int] $TimeoutSeconds = 60,
+            [string] $WorkingDirectory = ''
+        )
 
         $outFile = [IO.Path]::GetTempFileName()
         $errFile = [IO.Path]::GetTempFileName()
@@ -58,8 +63,10 @@ BeforeAll {
             if (@($InputLines).Count -gt 0) {
                 Set-Content -LiteralPath $inFile -Value $InputLines -Encoding Ascii
             }
+            $where = @{}
+            if ($WorkingDirectory) { $where['WorkingDirectory'] = $WorkingDirectory }
             $process = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') `
-                -ArgumentList $Arguments -NoNewWindow -PassThru `
+                -ArgumentList $Arguments -NoNewWindow -PassThru @where `
                 -RedirectStandardInput $inFile `
                 -RedirectStandardOutput $outFile -RedirectStandardError $errFile
             # Touch the handle before the wait: without it the Start-Process
@@ -707,6 +714,16 @@ Describe 'Where the launcher and its folders are, for the hand-off' {
 
         ($engineArgs -join ' ') | Should -Not -Match 'JOB_INPUT_DIR_HOST_PATH|JOB_RENDEZVOUS_DIR_HOST_PATH|OUTBOUND'
         $engineArgs | Should -Contain 'JOB_LAUNCHER_NETWORK_SHARE=1'
+    }
+
+    It 'passes the folders as they stand, so a relative one is never made into a different path' {
+        Push-Location -LiteralPath $script:HostRoot
+        try {
+            @(Get-LauncherEnvArgs -LauncherPath 'C:\alcove\Start-Alcove.ps1' -DataRoot 'work').Count | Should -Be 0
+            $settled = Get-HostFolderPath -Path 'work'
+        } finally { Pop-Location }
+        $engineArgs = @(Get-LauncherEnvArgs -LauncherPath 'C:\alcove\Start-Alcove.ps1' -DataRoot $settled)
+        $engineArgs | Should -Contain "JOB_DATA_ROOT_HOST_PATH=$(Join-Path $script:HostRoot 'work')"
     }
 
     It 'passes nothing where the launcher, the working folder, or a folder''s full path is missing' {
@@ -1643,7 +1660,8 @@ Describe 'The launcher flow, driven against a stub engine' {
                 [string] $BinDir = '',
                 [string[]] $Arguments = @(),
                 [string[]] $InputLines = @(),
-                [int] $TimeoutSeconds = 150
+                [int] $TimeoutSeconds = 150,
+                [string] $WorkingDirectory = ''
             )
 
             $engineDir = $BinDir
@@ -1659,7 +1677,7 @@ Describe 'The launcher flow, driven against a stub engine' {
                 $env:ALCOVE_STUB_DIR = $StubDir
                 $run = Start-LauncherChild -Arguments (@(
                         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$Launcher`"") + $Arguments) `
-                    -InputLines $InputLines -TimeoutSeconds $TimeoutSeconds
+                    -InputLines $InputLines -TimeoutSeconds $TimeoutSeconds -WorkingDirectory $WorkingDirectory
             } finally {
                 $env:PATH = $originalPath
                 if ($null -eq $originalStubDir) {
@@ -1770,6 +1788,14 @@ Describe 'The launcher flow, driven against a stub engine' {
             New-Item -ItemType Directory -Path $directory -Force | Out-Null
         }
         $script:AloneCalls = Join-Path $script:AloneStub 'calls.log'
+        # Relative folders are taken from the alone copy's own folder, and its
+        # stub logs are kept apart from the case that names a folder absolutely.
+        $script:AloneInput = Join-Path $script:AloneRoot 'agency-a-input'
+        $script:RelativeConsoleStub = Join-Path $script:AloneRoot 'relative-console-stub'
+        $script:RelativeRunStub = Join-Path $script:AloneRoot 'relative-run-stub'
+        foreach ($directory in @($script:AloneInput, $script:RelativeConsoleStub, $script:RelativeRunStub)) {
+            New-Item -ItemType Directory -Path $directory -Force | Out-Null
+        }
         $script:AloneLauncher = Join-Path $script:AloneRoot 'Start-Alcove.ps1'
         [IO.File]::WriteAllText($script:AloneLauncher, $stamped)
 
@@ -2136,6 +2162,36 @@ Describe 'The launcher flow, driven against a stub engine' {
 
         $served = @(Get-ConsoleCalls -Calls $calls) -join ' :: '
         $served | Should -BeLike '*JOB_RENDEZVOUS_NAME=agency-a-agency-b*' -Because $shape
+    }
+
+    It 'mounts and hands off a relative folder as the one full path, with no setup script beside it' {
+        # Without the setup script a relative folder is accepted as typed. The
+        # mounts, the doctor's check and the hand-off variables must all name
+        # the folder the working directory makes of it.
+        $data = $script:AloneData
+        $inputDir = $script:AloneInput
+        $arguments = @('-DataRoot', 'agency-a-agency-b', '-InputDir', 'agency-a-input')
+
+        $console = Invoke-LauncherFlow -Launcher $script:AloneLauncher -StubDir $script:RelativeConsoleStub `
+            -WorkingDirectory $script:AloneRoot `
+            -Arguments ($arguments + @('-Port', $script:FlowPort, '-NoBrowser')) -InputLines @('', '')
+        $consoleShape = Get-FlowShape -Run $console
+        $console.TimedOut | Should -BeFalse -Because $consoleShape
+        $console.Output | Should -Match 'The console is at' -Because $consoleShape
+        $served = @(Get-ConsoleCalls -Calls ([string] $console.Calls)) -join ' :: '
+        $served | Should -BeLike "*--volume ${data}:/data*" -Because $consoleShape
+        $served | Should -BeLike "*--volume ${inputDir}:/input*" -Because $consoleShape
+        $served | Should -BeLike "*JOB_DATA_ROOT_HOST_PATH=${data} *" -Because $consoleShape
+        $served | Should -BeLike "*JOB_INPUT_DIR_HOST_PATH=${inputDir} *" -Because $consoleShape
+
+        $run = Invoke-LauncherFlow -Launcher $script:AloneLauncher -StubDir $script:RelativeRunStub `
+            -WorkingDirectory $script:AloneRoot -Arguments ($arguments + @('-Exchange', 'clients.csv'))
+        $runShape = Get-FlowShape -Run $run
+        $run.Exit | Should -Be 0 -Because $runShape
+        $ran = @(Get-ExchangeCalls -Calls ([string] $run.Calls))
+        $ran.Count | Should -Be 1 -Because $runShape
+        $ran[0] | Should -BeLike "*--volume ${data}:/data*" -Because $runShape
+        $ran[0] | Should -BeLike "*--volume ${inputDir}:/input*" -Because $runShape
     }
 
     It 'explains nothing about folder layout when -DataRoot named the folder' {

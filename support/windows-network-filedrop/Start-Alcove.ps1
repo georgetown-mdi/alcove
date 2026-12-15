@@ -1191,9 +1191,9 @@ function Get-ConsoleEngineArgs {
 }
 
 function Get-HostFolderPath {
-    <#  A folder's full path on this PC, for the line the console's hand-off
-        shows: resolved where this session can open it, a drive or network
-        path as typed where it cannot, and nothing otherwise. #>
+    <#  A folder's full path on this PC: resolved where this session can open
+        it, a drive or network path as typed where it cannot, and nothing
+        otherwise. The one value each folder is mounted and handed off by. #>
     param([string] $Path = '')
 
     if (-not $Path) { return '' }
@@ -1205,8 +1205,10 @@ function Get-HostFolderPath {
 function Get-LauncherEnvArgs {
     <#  Where this launcher and each folder it was started with are on this PC,
         as the console's environment, for the line its hand-off shows to run
-        the exchange again with -Exchange. Nothing at all where a folder given
-        has no full path, since the line would then leave that folder out.
+        the exchange again with -Exchange. The folders are passed as they are,
+        already settled to full paths. Nothing at all where a folder given is
+        not a drive or network path, since the line would then leave that
+        folder out.
         -NetworkShare is set when a shared folder is on a network share, whose
         scheduled run the hand-off does not show. #>
     param(
@@ -1226,9 +1228,8 @@ function Get-LauncherEnvArgs {
             @{ Name = 'JOB_RENDEZVOUS_DIR_HOST_PATH'; Path = $RendezvousDir },
             @{ Name = 'JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH'; Path = $RendezvousOutboundDir })) {
         if (-not $folder.Path) { continue }
-        $hostPath = Get-HostFolderPath -Path $folder.Path
-        if (-not $hostPath) { return @() }
-        $engineArgs += @('--env', "$($folder.Name)=$hostPath")
+        if ($folder.Path -notmatch '^([A-Za-z]:\\|\\\\[^\\])') { return @() }
+        $engineArgs += @('--env', "$($folder.Name)=$($folder.Path)")
     }
     if ($NetworkShare) { $engineArgs += @('--env', 'JOB_LAUNCHER_NETWORK_SHARE=1') }
     return $engineArgs
@@ -1483,6 +1484,11 @@ if (-not $DataRoot) {
 # back, and the input folder holds data the CLI reads in place: both are yours
 # and stay on this PC. Only the folder shared with the partner may be a network
 # share, which is the one the volume below exists for.
+#
+# Each folder is settled here, once: from here on the mounts, the checks and
+# the hand-off read one full path. The engine reads a bare name in --volume as
+# a named volume, so a relative folder has to reach it by its full path.
+$settledFolders = @{}
 foreach ($pair in @(@{ Label = 'working folder'; Path = $DataRoot },
         @{ Label = 'input folder'; Path = $InputDir })) {
     if (-not $pair.Path) { continue }
@@ -1500,7 +1506,14 @@ foreach ($pair in @(@{ Label = 'working folder'; Path = $DataRoot },
         Show-Note 'Create it first, then run this again.'
         exit 1
     }
+    $settledFolders[$pair.Label] = Get-HostFolderPath -Path $pair.Path
+    if (-not $settledFolders[$pair.Label]) {
+        Show-Fail "The folder at $($pair.Path) (the $($pair.Label)) cannot be opened."
+        exit 1
+    }
 }
+$DataRoot = $settledFolders['working folder']
+if ($InputDir) { $InputDir = $settledFolders['input folder'] }
 
 # The rendezvous folder is the one the partner writes into and the one the
 # exchange's own rendezvous semantics have to hold over, so it is the folder the
@@ -1524,6 +1537,25 @@ foreach ($leg in @(@{ Path = $rendezvousPath; Resolved = $rendezvousResolved },
     Write-Host ''
     foreach ($line in (Split-TextToWidth -Text "$($leg.Resolved.Reason).")) { Show-Note $line }
     exit 1
+}
+
+# A rendezvous folder on this PC is settled the same way where it can be
+# opened. One on a network share stays as typed: it is mounted as a volume, not
+# by path, and the hand-off names it as the operator typed it.
+if ($RendezvousDir -and $rendezvousResolved.Kind -eq 'Local') {
+    $settled = Get-HostFolderPath -Path $RendezvousDir
+    if ($settled) {
+        $RendezvousDir = $settled
+        $rendezvousPath = $settled
+        $rendezvousResolved.LocalPath = $settled
+    }
+}
+if ($RendezvousOutboundDir -and $outboundResolved.Kind -eq 'Local') {
+    $settled = Get-HostFolderPath -Path $RendezvousOutboundDir
+    if ($settled) {
+        $RendezvousOutboundDir = $settled
+        $outboundResolved.LocalPath = $settled
+    }
 }
 
 # The name each folder goes by, which is what the console mints into the

@@ -111,10 +111,19 @@ export const LAUNCHER_CRON_NOTE =
   "if command -v docker names a folder other than /usr/bin or /bin, add a " +
   "PATH= line naming that folder above this line in the crontab.";
 
-/** Why there is no Task Scheduler entry for a folder on a network share. */
+/** What happened where there is no Task Scheduler entry, and what to do. */
 export const LAUNCHER_NETWORK_SHARE_NOTE =
-  "A scheduled run needs a drive path on this PC for now, so there is no " +
-  "Task Scheduler entry for a folder on a network share.";
+  "There is no Task Scheduler entry for a folder on a network share, because " +
+  "a scheduled run needs every folder on a drive of this PC. Run the line " +
+  "above by hand to run the exchange again.";
+
+/** The heading over the launcher lines: a schedule is promised only where a
+ * schedule line is shown. */
+export function launcherHeading(lines: LauncherLines): string {
+  return lines.platform === "windows" && lines.taskSchedulerLine === undefined
+    ? "Run it again on this machine"
+    : "Schedule it on this machine";
+}
 
 /** What a run whose SFTP credential was pasted needs before it is scheduled. */
 export const LAUNCHER_PASTED_CREDENTIAL_NOTE =

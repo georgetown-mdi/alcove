@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   LAUNCHER_CRON_NOTE,
   LAUNCHER_NETWORK_SHARE_NOTE,
+  launcherHeading,
   launcherIntro,
   launcherLines,
 } from "@console/launcherLinesModel";
@@ -122,6 +123,22 @@ describe("the launcher lines' text", () => {
     );
     expect(LAUNCHER_CRON_NOTE.startsWith(CRONTAB_ACCOUNT_NOTE)).toBe(true);
     expect(LAUNCHER_CRON_NOTE).toMatch(/PATH= line/);
-    expect(LAUNCHER_NETWORK_SHARE_NOTE).toMatch(/drive path/);
+    expect(LAUNCHER_NETWORK_SHARE_NOTE).toBe(
+      "There is no Task Scheduler entry for a folder on a network share, " +
+        "because a scheduled run needs every folder on a drive of this PC. " +
+        "Run the line above by hand to run the exchange again.",
+    );
+  });
+
+  test("promise a schedule only where a schedule line is shown", () => {
+    const heading = (launcher: HandoffLauncher) => {
+      const lines = launcherLines(launcher, "clients.csv");
+      return lines === undefined ? undefined : launcherHeading(lines);
+    };
+    expect(heading(POSIX)).toBe("Schedule it on this machine");
+    expect(heading(WINDOWS)).toBe("Schedule it on this machine");
+    expect(heading({ ...WINDOWS, networkShare: true })).toBe(
+      "Run it again on this machine",
+    );
   });
 });
