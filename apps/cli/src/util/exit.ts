@@ -134,8 +134,29 @@ export function fixedNextStep(err: unknown): string | undefined {
   );
 }
 
+const COMMANDS_TO_COPY = annotationKey<readonly string[]>(
+  "command lines to copy",
+);
+
 /**
- * The next step shown beneath `err`: {@link fixedNextStep} when that applies,
+ * `err`, with the command lines its message tells the operator to run, each
+ * shown on a line of its own beneath the rendered message
+ * ({@link nextStepBeneathFailure}). They are outside the per-link budget
+ * `sanitizeErrorForDisplay` cuts a message at, so no cut falls inside one.
+ * Each line is display-safe as given: every operator-supplied argument
+ * rendered, then quoted for a shell, and nothing renders it again.
+ */
+export function withCommandsToCopy<E extends object>(
+  err: E,
+  commands: readonly string[],
+): E {
+  return annotate(err, COMMANDS_TO_COPY, commands);
+}
+
+/**
+ * The next step shown beneath `err`: the command lines
+ * {@link withCommandsToCopy} attached, one per line, then
+ * {@link fixedNextStep} when that applies,
  * else the CLI's remedy for a catalog cause the chain holds
  * ({@link failureRemedy}). On an online setup that saved its key file and
  * stopped before its configuration ({@link keyFileSavedConfigNotWrittenOf}),
@@ -146,7 +167,9 @@ export function fixedNextStep(err: unknown): string | undefined {
  */
 export function nextStepBeneathFailure(err: unknown): string | undefined {
   const leftConfig = configLeftWithoutKeyOf(err);
+  const commands = annotationOf(err, COMMANDS_TO_COPY);
   const steps = [
+    commands?.map((command) => `  ${command}`).join("\n"),
     nextStepForRun(err),
     leftConfig === undefined ? undefined : configLeftWithoutKeyStep(leftConfig),
   ].filter((step) => step !== undefined);

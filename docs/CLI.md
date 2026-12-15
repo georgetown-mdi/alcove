@@ -495,7 +495,7 @@ An invitation your partner made with `alcove invite` from a configuration that s
 - **Where the invitation states no fingerprint**, the flag has no effect: a line says so and names the `alcove config set` command to sign later, and the acceptance goes on unsigned.
 - **Where a kept configuration names another `signing.identity_file`**, the configuration keeps it, a warning says the flag has no effect, and, where that configuration does not already sign, the acceptance stops before the run with the commands that sign with the file it names.
 
-The file is checked before anything is written, as [`alcove invite`](#offline-invitation) checks it: a malformed or unreadable file, or one bound to a name other than yours, is refused with exit code 64. A missing file is refused the same way, naming the `alcove fingerprint --identity-file` command that creates it.
+Where the flag takes effect, that is where the invitation states your partner's signing fingerprint and no kept configuration names another identity file, the file is checked before anything is written, as [`alcove invite`](#offline-invitation) checks it: a malformed or unreadable file, or one bound to a name other than yours, is refused with exit code 64. A missing file is refused the same way, and the refusal prints the `alcove fingerprint --identity-file` command that creates it on a line of its own. Where the flag has no effect, the file is not read.
 
 ### Checking your input against the terms
 

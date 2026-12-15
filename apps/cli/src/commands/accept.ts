@@ -139,7 +139,7 @@ import {
   readConnectionCredentials,
   type ResolvedConnectionCredentials,
 } from "../util/atSignRefs";
-import { runOrExit } from "../util/exit";
+import { runOrExit, withCommandsToCopy } from "../util/exit";
 import { openEventStream } from "../eventStream";
 import {
   assertNoUnknownOptions,
@@ -2018,32 +2018,25 @@ function shownPath(filePath: string): string {
 }
 
 /**
- * One argument of a command line a message prints for copying, as a POSIX
- * shell reads it back to `raw`: bare where every character is one a shell
- * leaves alone, and single-quoted otherwise, a `'` written as `'\''`.
+ * One argument of a command line printed for copying, as a POSIX shell reads
+ * it back to `shown`: bare where every character is one a shell leaves alone,
+ * and single-quoted otherwise, a `'` written as `'\''`.
  */
-function posixShellWord(raw: string): string {
-  return /^[\w@+:,./-]+$/.test(raw) ? raw : `'${raw.replace(/'/g, "'\\''")}'`;
+function posixShellWord(shown: string): string {
+  return /^[\w@+:,./-]+$/.test(shown)
+    ? shown
+    : `'${shown.replace(/'/g, "'\\''")}'`;
 }
 
 /**
- * The marked, quoted argument for a command line an error message prints, which
- * the error route renders as typed.
- */
-function commandArgumentText(
-  raw: string,
-): ReturnType<typeof operatorSuppliedText> {
-  return operatorSuppliedText(posixShellWord(raw));
-}
-
-/**
- * An operator's own argument -- a path or an identity name -- as a command line
- * a log or consent-surface message prints for copying shows it: quoted
- * ({@link posixShellWord}) from the raw text, then rendered as any operator
- * text is, so a control character shows as its marker.
+ * An operator's own argument -- a path or an identity name -- in a command line
+ * printed for copying: rendered as any operator text is (markers, redaction,
+ * the length cap), then quoted ({@link posixShellWord}), so a cut or marked
+ * argument pastes back whole as the text shown. Every such command stands on
+ * a line of its own that nothing renders or cuts again.
  */
 function shownCommandArgument(raw: string): string {
-  return redactAndRenderOperatorSuppliedText(commandArgumentText(raw));
+  return posixShellWord(shownPath(raw));
 }
 
 /** Whether two signing identity paths, as written, name the same file. */
@@ -2065,14 +2058,12 @@ function acceptWrongNameRefusal(params: {
   configPath: string;
 }): UsageError {
   const { identityFile, boundName, termsIdentity, configPath } = params;
-  const create = messageWithOperatorText`create an identity for "${termsIdentity}" at another path with 'alcove fingerprint --identity-file PATH --identity ${commandArgumentText(
-    termsIdentity,
-  )}' and name that path in --identity-file`;
+  const create = `create an identity for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, and name that path in --identity-file`;
   const stateName = params.keptConfiguration
     ? messageWithOperatorText`set linkage_terms.identity in ${operatorSuppliedText(
         configPath,
       )} to that name`
-    : messageWithOperatorText`give --identity ${commandArgumentText(boundName)}`;
+    : "give --identity that name";
   const unstatable = reasonTermsCannotStateIdentity(boundName);
   const message =
     unstatable === undefined
@@ -2082,7 +2073,13 @@ function acceptWrongNameRefusal(params: {
       : messageWithOperatorText`the signing identity file ${operatorSuppliedText(
           identityFile,
         )}, the path --identity-file names, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse its certificate and nothing was written. To proceed, ${create}.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return withCommandsToCopy(
+    keepOperatorSuppliedText(new UsageError(message.text), message),
+    [
+      "alcove fingerprint --identity-file PATH --identity " +
+        shownCommandArgument(termsIdentity),
+    ],
+  );
 }
 
 /**
@@ -2129,13 +2126,13 @@ async function acceptSigningIdentity(params: {
       "--identity-file has no effect on this acceptance: the invitation " +
         "does not state your partner's signing fingerprint, so the " +
         "acceptance does not turn signing on. If you and your partner agree " +
-        "to sign receipts, run " +
-        `'alcove config set${configFileArgument(configPath)}${identityArgument} ` +
-        "signing.mode=certificate' once it finishes" +
+        "to sign receipts, run this once it finishes" +
         (keptIdentityFile === undefined
-          ? "."
+          ? ":\n"
           : `, to sign with the identity file ${shownPath(keptIdentityFile)}, ` +
-            "which the existing configuration names."),
+            "which the existing configuration names:\n") +
+        `  alcove config set${configFileArgument(configPath)}${identityArgument} ` +
+        "signing.mode=certificate",
     );
     return undefined;
   }
@@ -2169,10 +2166,15 @@ async function acceptSigningIdentity(params: {
   if (identity === undefined) {
     const message = messageWithOperatorText`no signing identity file is at ${operatorSuppliedText(
       identityFile,
-    )}, the path --identity-file names, so nothing was written. Create one there with 'alcove fingerprint --identity-file ${commandArgumentText(
-      identityFile,
-    )} --identity ${commandArgumentText(termsIdentity)}', then run this command again.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    )}, the path --identity-file names, so nothing was written. Create one there with the command below, then run this command again.`;
+    throw withCommandsToCopy(
+      keepOperatorSuppliedText(new UsageError(message.text), message),
+      [
+        `alcove fingerprint --identity-file ${shownCommandArgument(
+          identityFile,
+        )} --identity ${shownCommandArgument(termsIdentity)}`,
+      ],
+    );
   }
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
   // Where the kept configuration already names this file, its spelling is the

@@ -9,7 +9,9 @@ import type { Arguments } from "yargs";
 import YAML from "yaml";
 import {
   computeCertificateFingerprint,
+  DEFAULT_MAX_DISPLAY_LENGTH,
   deriveHistoryVerifier,
+  DISPLAY_TRUNCATION_MARKER,
   disclosedColumnNames,
   encodeInvitation,
   generateSigningIdentity,
@@ -1922,8 +1924,10 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           "does not state your partner's signing fingerprint",
       );
       expect(stderr).toContain(
-        `'alcove config set --config-file ${argv["config-file"] as string} ` +
-          `--identity-file ${file} signing.mode=certificate'`,
+        "If you and your partner agree to sign receipts, run this once it " +
+          "finishes:\n" +
+          `  alcove config set --config-file ${argv["config-file"] as string} ` +
+          `--identity-file ${file} signing.mode=certificate\n`,
       );
       expect(stderr).not.toContain(SIGNS_LINE);
       expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
@@ -1945,8 +1949,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       const stderr = await runHandler(argv);
       expect(stderr).toContain(
-        `'alcove config set --config-file ${argv["config-file"] as string} ` +
-          `--identity-file '${file}' signing.mode=certificate'`,
+        `\n  alcove config set --config-file ${argv["config-file"] as string} ` +
+          `--identity-file '${file}' signing.mode=certificate\n`,
       );
     });
 
@@ -1979,9 +1983,10 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         ),
       );
       expect(stderr).toContain(
-        `'alcove config set --config-file ${options.configFile} ` +
-          "signing.mode=certificate' once it finishes, to sign with the " +
-          `identity file ${named}, which the existing configuration names.`,
+        "run this once it finishes, to sign with the identity file " +
+          `${named}, which the existing configuration names:\n` +
+          `  alcove config set --config-file ${options.configFile} ` +
+          "signing.mode=certificate\n",
       );
       expect(stderr).not.toContain(`--identity-file ${file}`);
     });
@@ -1992,7 +1997,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         write: (_file: string) => undefined,
         says:
           "the path --identity-file names, so nothing was written. Create " +
-          "one there with 'alcove fingerprint --identity-file",
+          "one there with the command below, then run this command again.\n" +
+          "  alcove fingerprint --identity-file ",
       },
       {
         file: "malformed",
@@ -2046,10 +2052,11 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(stderr).toContain(
         `If "Someone Else" is your name in these terms, give --identity ` +
-          "'Someone Else' and run this command again; otherwise create an " +
-          `identity for "Agency B" at another path with 'alcove fingerprint ` +
-          "--identity-file PATH --identity 'Agency B'' and name that path " +
-          "in --identity-file",
+          "that name and run this command again; otherwise create an " +
+          `identity for "Agency B" at another path with the command below, ` +
+          "with PATH replaced by that path, and name that path in " +
+          "--identity-file.\n" +
+          "  alcove fingerprint --identity-file PATH --identity 'Agency B'\n",
       );
       expect(stderr).not.toContain("signs receipts");
       expect(stderr).not.toContain("Set linkage_terms.identity");
@@ -2110,7 +2117,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
     });
 
-    describe("the commands it prints paste back to the arguments they name", () => {
+    describe("the commands it prints paste into a shell as the arguments shown", () => {
       const AWKWARD = [
         "a b",
         "it's",
@@ -2121,15 +2128,77 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         "sub\\$(echo X)",
         'all: it\'s "q" $x `b` \\ \\$(echo X)',
       ];
+      /** A folder name holding single quotes, spaces, and a backtick and a
+       * `$(...)` substitution, each leaving a marker file in `dir` if run. */
+      const SUBSTITUTIONS =
+        "it's q'u'o't'e tick`touch PWNED-tick` sub$(touch PWNED-sub)";
+      /** An identity name holding a single quote and a backtick substitution. */
+      const AWKWARD_NAME = "Agency B's `touch PWNED-name`";
+      const MARKERS = ["PWNED-tick", "PWNED-sub", "PWNED-name"];
+      const CALL = "--- alcove called ---";
 
-      /** What a POSIX shell passes `command` as arguments, `alcove` being a printf. */
-      function pastedArguments(command: string): string[] {
+      /** Each line of `stderr` that is a command to copy, standing alone. */
+      function commandLines(stderr: string): string[] {
+        return (stderr.match(/^ {2}alcove .*$/gm) ?? []).map((line) =>
+          line.slice(2),
+        );
+      }
+
+      /**
+       * `commands` pasted together into `sh` in `dir`, with `alcove` a shell
+       * function printing its arguments one per line: the arguments of each
+       * call, once no substitution has left its marker file.
+       */
+      function pastedCalls(commands: string[]): string[][] {
         const printed = execFileSync(
           "sh",
-          ["-c", command.replace(/^alcove\b/, "printf '%s\\n'")],
-          { encoding: "utf8" },
+          [
+            "-c",
+            [
+              `alcove() { echo '${CALL}'; printf '%s\\n' "$@"; }`,
+              ...commands,
+            ].join("\n"),
+          ],
+          { encoding: "utf8", cwd: dir },
         );
-        return printed.split("\n").slice(0, -1);
+        for (const marker of MARKERS)
+          expect(fs.existsSync(path.join(dir, marker))).toBe(false);
+        return printed
+          .split(`${CALL}\n`)
+          .slice(1)
+          .map((call) => call.split("\n").slice(0, -1));
+      }
+
+      /** `raw` as a command printed for copying shows it: whole up to the
+       * per-value display length, cut there and marked past it. */
+      function shown(raw: string): string {
+        return raw.length <= DEFAULT_MAX_DISPLAY_LENGTH
+          ? raw
+          : raw.slice(0, DEFAULT_MAX_DISPLAY_LENGTH) +
+              DISPLAY_TRUNCATION_MARKER;
+      }
+
+      /** A folder under `dir`, created, whose path opens with SUBSTITUTIONS
+       * and is `length` characters long. */
+      function folderOfLength(length: number): string {
+        let folder = path.join(dir, SUBSTITUTIONS);
+        for (
+          let room = length - folder.length - 1;
+          room > 0;
+          room = length - folder.length - 1
+        )
+          folder = path.join(folder, "d".repeat(Math.min(200, room)));
+        fs.mkdirSync(folder, { recursive: true });
+        return folder;
+      }
+
+      /** Bind the kept configuration at `configFile` to `identity`. */
+      function keepIdentity(configFile: string, identity: string): void {
+        const kept = YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+          linkage_terms: Record<string, unknown>;
+        };
+        kept.linkage_terms.identity = identity;
+        fs.writeFileSync(configFile, YAML.stringify(kept));
       }
 
       test.skipIf(process.platform === "win32").each(AWKWARD)(
@@ -2151,10 +2220,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             },
           );
           const stderr = await runHandler(argv);
-          const commands = stderr.match(/^ {2}alcove .*$/gm) ?? [];
-          expect(
-            commands.map((command) => pastedArguments(command.trim())),
-          ).toEqual([
+          expect(pastedCalls(commandLines(stderr))).toEqual([
             [
               "fingerprint",
               "--config-file",
@@ -2201,19 +2267,16 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             },
           );
           const stderr = await runHandler(argv);
-          const command =
-            /run '(alcove config set.*signing\.mode=certificate)' once/.exec(
-              stderr,
-            )?.[1];
-          expect(command).toBeDefined();
-          expect(pastedArguments(command ?? "")).toEqual([
-            "config",
-            "set",
-            "--config-file",
-            configFile,
-            "--identity-file",
-            identityPath,
-            "signing.mode=certificate",
+          expect(pastedCalls(commandLines(stderr))).toEqual([
+            [
+              "config",
+              "set",
+              "--config-file",
+              configFile,
+              "--identity-file",
+              identityPath,
+              "signing.mode=certificate",
+            ],
           ]);
         },
       );
@@ -2234,20 +2297,235 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             },
           );
           const { stderr } = await refusedHandler(argv);
-          const command =
-            /with '(alcove fingerprint .*)', then run this command/.exec(
-              stderr,
-            )?.[1];
-          expect(command).toBeDefined();
-          expect(pastedArguments(command ?? "")).toEqual([
-            "fingerprint",
-            "--identity-file",
-            identityPath,
-            "--identity",
-            awkward,
+          expect(pastedCalls(commandLines(stderr))).toEqual([
+            [
+              "fingerprint",
+              "--identity-file",
+              identityPath,
+              "--identity",
+              awkward,
+            ],
           ]);
         },
       );
+
+      // Linux admits a path of every length here (PATH_MAX 4096); the long
+      // case is not run elsewhere.
+      describe.each([
+        {
+          label: "about 240 characters",
+          length: 236,
+          runs: process.platform !== "win32",
+        },
+        {
+          label: "over 1,024 characters",
+          length: 1100,
+          runs: process.platform === "linux",
+        },
+      ])("for a folder path of $label", ({ length, runs }) => {
+        const shellTest = test.skipIf(!runs);
+        const FORMS = ["fresh webrtc", "fresh URL", "kept URL"] as const;
+
+        shellTest.each(FORMS)(
+          "the signing stop's three commands, on the %s form",
+          async (form) => {
+            const folder = folderOfLength(length);
+            const configFile = path.join(folder, "alcove.yaml");
+            const keyFile = path.join(folder, "alcove.key");
+            const input = writeInput();
+            if (form === "kept URL")
+              fs.renameSync(
+                (await keptConfiguration(true, input)).configFile,
+                configFile,
+              );
+            const encoded = await encodeInvitation(
+              form === "fresh webrtc"
+                ? signingToken(WEBRTC_ENDPOINT)
+                : signingToken(undefined, [REQUESTED]),
+            );
+            const stderr = await runHandler(
+              handlerArgv(
+                form === "fresh webrtc"
+                  ? [encoded, input]
+                  : ["sftp://host/drop", encoded, input],
+                {
+                  "consent-to-terms": true,
+                  "config-file": configFile,
+                  "key-file": keyFile,
+                },
+              ),
+            );
+            expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+            expect(pastedCalls(commandLines(stderr))).toEqual([
+              [
+                "fingerprint",
+                "--config-file",
+                shown(configFile),
+                "--identity-file",
+                "PATH",
+              ],
+              [
+                "config",
+                "set",
+                "--config-file",
+                shown(configFile),
+                "--identity-file",
+                "PATH",
+                "signing.mode=certificate",
+              ],
+              [
+                "exchange",
+                "--config-file",
+                shown(configFile),
+                "--key-file",
+                shown(keyFile),
+                "INPUT_FILE",
+              ],
+            ]);
+          },
+        );
+
+        shellTest.each(FORMS)(
+          "the no-fingerprint line, on the %s form",
+          async (form) => {
+            runOnlineBootstrapMock.mockResolvedValue({
+              outcome: "completed",
+              configWriteError: undefined,
+            });
+            const folder = folderOfLength(length);
+            const configFile = path.join(folder, "alcove.yaml");
+            const identityPath = path.join(folder, "identity.json");
+            const input = writeInput();
+            if (form === "kept URL") {
+              fs.renameSync(
+                (await keptConfiguration(true, input)).configFile,
+                configFile,
+              );
+              fs.appendFileSync(
+                configFile,
+                "signing:\n  mode: none\n  identity_file: " +
+                  `${path.join(dir, "named-identity.json")}\n`,
+              );
+            }
+            const encoded = await encodeInvitation(
+              form === "fresh webrtc"
+                ? requestingToken([])
+                : requestingToken([REQUESTED], undefined),
+            );
+            const stderr = await runHandler(
+              handlerArgv(
+                form === "fresh webrtc"
+                  ? [encoded, input]
+                  : ["sftp://host/drop", encoded, input],
+                {
+                  "consent-to-terms": true,
+                  "config-file": configFile,
+                  "identity-file": identityPath,
+                },
+              ),
+            );
+            expect(pastedCalls(commandLines(stderr))).toEqual([
+              [
+                "config",
+                "set",
+                "--config-file",
+                shown(configFile),
+                ...(form === "kept URL"
+                  ? []
+                  : ["--identity-file", shown(identityPath)]),
+                "signing.mode=certificate",
+              ],
+            ]);
+          },
+        );
+
+        shellTest.each(["fresh webrtc", "fresh URL"] as const)(
+          "the missing-file refusal's command, on the %s form",
+          async (form) => {
+            const identityPath = path.join(
+              folderOfLength(length),
+              "identity.json",
+            );
+            const encoded = await encodeInvitation(
+              form === "fresh webrtc"
+                ? signingToken(WEBRTC_ENDPOINT)
+                : signingToken(undefined),
+            );
+            const input = writeInput();
+            const { exitCalls, stderr } = await refusedHandler(
+              handlerArgv(
+                form === "fresh webrtc"
+                  ? [encoded, input]
+                  : ["sftp://host/drop", encoded, input],
+                {
+                  "consent-to-terms": true,
+                  "identity-file": identityPath,
+                  identity: AWKWARD_NAME,
+                },
+              ),
+            );
+            expect(exitCalls).toEqual([[64]]);
+            expect(pastedCalls(commandLines(stderr))).toEqual([
+              [
+                "fingerprint",
+                "--identity-file",
+                shown(identityPath),
+                "--identity",
+                AWKWARD_NAME,
+              ],
+            ]);
+          },
+        );
+
+        shellTest.each(["fresh webrtc", "kept URL"] as const)(
+          "the wrong-name refusal's command, on the %s form",
+          async (form) => {
+            const { file } = await identityFile("Someone Else");
+            const configFile = path.join(folderOfLength(length), "alcove.yaml");
+            const input = writeInput();
+            if (form === "kept URL") {
+              fs.renameSync(
+                (await keptConfiguration(true, input)).configFile,
+                configFile,
+              );
+              keepIdentity(configFile, AWKWARD_NAME);
+            }
+            const encoded = await encodeInvitation(
+              form === "fresh webrtc"
+                ? signingToken(WEBRTC_ENDPOINT)
+                : signingToken(undefined, [REQUESTED]),
+            );
+            const { exitCalls, stderr } = await refusedHandler(
+              handlerArgv(
+                form === "fresh webrtc"
+                  ? [encoded, input]
+                  : ["sftp://host/drop", encoded, input],
+                {
+                  "consent-to-terms": true,
+                  "config-file": configFile,
+                  "identity-file": file,
+                  ...(form === "fresh webrtc" && { identity: AWKWARD_NAME }),
+                },
+              ),
+            );
+            expect(exitCalls).toEqual([[64]]);
+            expect(stderr).toContain(
+              form === "kept URL"
+                ? "set linkage_terms.identity in "
+                : "give --identity that name",
+            );
+            expect(pastedCalls(commandLines(stderr))).toEqual([
+              [
+                "fingerprint",
+                "--identity-file",
+                "PATH",
+                "--identity",
+                AWKWARD_NAME,
+              ],
+            ]);
+          },
+        );
+      });
     });
   });
 });
