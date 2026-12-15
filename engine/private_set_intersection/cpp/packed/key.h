@@ -48,6 +48,9 @@ class MaskingKey {
   // must be exactly that long.
   absl::Status ExportBytes(absl::Span<uint8_t> out) const;
 
+  // The key for k^-1 mod n, which unmasks what this key masked.
+  absl::StatusOr<MaskingKey> Inverse() const;
+
   const Suite& suite() const { return *suite_; }
   const BIGNUM* scalar() const { return scalar_.get(); }
 

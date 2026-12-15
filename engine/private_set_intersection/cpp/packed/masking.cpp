@@ -75,16 +75,17 @@ class Worker {
     return Multiply(slot);
   }
 
-  // Sets batch slot `slot` to k x the point, which is input element `index`.
-  absl::Status ReMask(const uint8_t* point, std::size_t index,
-                      std::size_t slot) {
+  // Sets batch slot `slot` to k x the point, which is element `index` of the
+  // input named `input_name`.
+  absl::Status ReMask(const uint8_t* point, absl::string_view input_name,
+                      std::size_t index, std::size_t slot) {
     const Suite& suite = key_->suite();
     // SEC 1 compressed form only: oct2point also takes the uncompressed form.
     if ((point[0] != 0x02 && point[0] != 0x03) ||
         !EC_POINT_oct2point(group_, input_.get(), point, suite.point_bytes,
                             ctx_.get())) {
       return absl::InvalidArgumentError(absl::StrCat(
-          "re-mask input element ", index, " is not a canonical compressed ",
+          input_name, " element ", index, " is not a canonical compressed ",
           suite.curve_name, " point"));
     }
     return Multiply(slot);
@@ -128,12 +129,12 @@ class Worker {
 // of `out`. A thread whose next batch starts past the lowest failure so far
 // stops, and every thread before the one holding that failure runs its slice
 // to the end, so the status returned is always the one for the lowest failing
-// index; a batch the encode refuses fails at the batch's first index.
+// index; a batch the encode refuses fails at the batch's first index. Each
+// finished batch adds to options.progress, which the caller resets.
 template <typename ElementFn>
 absl::Status RunInBatches(const MaskingKey& key, std::size_t n, uint8_t* out,
                           const MaskingOptions& options,
                           const ElementFn& element) {
-  ResetProgress(options.progress);
   if (n == 0) return absl::OkStatus();
 
   const std::size_t threads = ThreadCountFor(n, options.max_threads);
@@ -267,6 +268,7 @@ absl::Status MaskValues(const MaskingKey& key, absl::Span<const uint8_t> values,
         absl::StrCat("masking ", n, " values writes ", n, " points of ",
                      point_bytes, " bytes, not ", out.size(), " bytes"));
   }
+  ResetProgress(options.progress);
   return RunInBatches(key, n, out.data(), options,
                       [&](Worker& worker, std::size_t i, std::size_t slot) {
                         return worker.Mask(values.data() + offsets[i],
@@ -274,10 +276,13 @@ absl::Status MaskValues(const MaskingKey& key, absl::Span<const uint8_t> values,
                       });
 }
 
-absl::Status ReMaskPoints(const MaskingKey& key,
-                          absl::Span<const uint8_t> points,
-                          absl::Span<uint8_t> out,
-                          const MaskingOptions& options) {
+namespace {
+
+absl::Status ReMaskRange(const MaskingKey& key,
+                         absl::Span<const uint8_t> points,
+                         absl::Span<uint8_t> out, std::size_t first_index,
+                         absl::string_view input_name,
+                         const MaskingOptions& options, bool reset_progress) {
   const Suite& suite = key.suite();
   const std::size_t point_bytes = suite.point_bytes;
   if (points.size() % point_bytes != 0) {
@@ -295,11 +300,32 @@ absl::Status ReMaskPoints(const MaskingKey& key,
         absl::StrCat("re-masking ", n, " points writes ", points.size(),
                      " bytes, not ", out.size()));
   }
+  if (reset_progress) ResetProgress(options.progress);
   return RunInBatches(key, n, out.data(), options,
                       [&](Worker& worker, std::size_t i, std::size_t slot) {
-                        return worker.ReMask(points.data() + i * point_bytes, i,
-                                             slot);
+                        return worker.ReMask(points.data() + i * point_bytes,
+                                             input_name, first_index + i, slot);
                       });
+}
+
+}  // namespace
+
+absl::Status ReMaskPoints(const MaskingKey& key,
+                          absl::Span<const uint8_t> points,
+                          absl::Span<uint8_t> out,
+                          const MaskingOptions& options) {
+  return ReMaskRange(key, points, out, 0, "re-mask input", options,
+                     /*reset_progress=*/true);
+}
+
+absl::Status ReMaskPointsOfStream(const MaskingKey& key,
+                                  absl::Span<const uint8_t> points,
+                                  absl::Span<uint8_t> out,
+                                  std::size_t first_index,
+                                  absl::string_view input_name,
+                                  const MaskingOptions& options) {
+  return ReMaskRange(key, points, out, first_index, input_name, options,
+                     /*reset_progress=*/false);
 }
 
 absl::Status SortPoints(const Suite& suite, absl::Span<uint8_t> points,

@@ -66,4 +66,28 @@ absl::Status MaskingKey::ExportBytes(absl::Span<uint8_t> out) const {
   return absl::OkStatus();
 }
 
+// k^(n-2) mod n, by Fermat's little theorem as n is prime: the way
+// include/openssl/bn.h gives to invert a secret value, through the
+// exponentiation that treats its base as secret.
+absl::StatusOr<MaskingKey> MaskingKey::Inverse() const {
+  const BIGNUM* order = EC_GROUP_get0_order(suite_->group());
+  bssl::UniquePtr<BN_CTX> ctx(BN_CTX_new());
+  bssl::UniquePtr<BIGNUM> exponent(BN_dup(order));
+  ScalarPtr inverse(BN_new());
+  if (ctx == nullptr || exponent == nullptr || inverse == nullptr ||
+      !BN_sub_word(exponent.get(), 2)) {
+    ERR_clear_error();
+    return absl::ResourceExhaustedError("could not invert the masking key");
+  }
+  bssl::UniquePtr<BN_MONT_CTX> montgomery(
+      BN_MONT_CTX_new_for_modulus(order, ctx.get()));
+  if (montgomery == nullptr ||
+      !BN_mod_exp_mont_consttime(inverse.get(), scalar_.get(), exponent.get(),
+                                 order, ctx.get(), montgomery.get())) {
+    ERR_clear_error();
+    return absl::InternalError("could not invert the masking key");
+  }
+  return MaskingKey(*suite_, std::move(inverse));
+}
+
 }  // namespace private_set_intersection::packed

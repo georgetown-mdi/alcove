@@ -147,7 +147,7 @@ PACKED_NODE_LINKOPTS = [
 
 PACKED_VECTORS = "//private_set_intersection/cpp/packed:testdata/psi-p384-masking-vectors.json"
 
-# batched_encode_test and vectors_test in one binary:
+# batched_encode_test, match_test and vectors_test in one binary:
 #   bazel build --config=wasm -c opt //private_set_intersection/javascript/cpp:packed_tests_wasm
 #   node bazel-bin/private_set_intersection/javascript/cpp/packed_tests_wasm/packed_tests.js
 cc_binary(
@@ -155,6 +155,7 @@ cc_binary(
     testonly = True,
     srcs = [
         "//private_set_intersection/cpp/packed:batched_encode_test.cpp",
+        "//private_set_intersection/cpp/packed:match_test.cpp",
         "//private_set_intersection/cpp/packed:test_util.h",
         "//private_set_intersection/cpp/packed:vectors_test.cpp",
     ],
@@ -166,6 +167,7 @@ cc_binary(
     visibility = ["//visibility:private"],
     deps = [
         "//private_set_intersection/cpp/packed:masking",
+        "//private_set_intersection/cpp/packed:match",
         "//private_set_intersection/cpp/util:status_matchers",
         "@abseil-cpp//absl/strings",
         "@boringssl//:crypto",
