@@ -1786,12 +1786,12 @@ describe("alcove accept over a kept configuration and its key file", () => {
         signingToken(),
       );
       expect(stderr).toContain(
-        `  alcove fingerprint --config-file "${configFile}" ` +
+        `  alcove fingerprint --config-file '${configFile}' ` +
           "--identity-file PATH\n" +
-          `  alcove config set --config-file "${configFile}" ` +
+          `  alcove config set --config-file '${configFile}' ` +
           "--identity-file PATH signing.mode=certificate\n" +
-          `  alcove exchange --config-file "${configFile}" ` +
-          `--key-file "${keyFile}" INPUT_FILE`,
+          `  alcove exchange --config-file '${configFile}' ` +
+          `--key-file '${keyFile}' INPUT_FILE`,
       );
     });
 

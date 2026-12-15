@@ -4,6 +4,7 @@ import path from "node:path";
 
 import {
   assertCountOnlyTransmitsNoColumn,
+  certificateAuthorizesIdentity,
   compatibilityMessage,
   computeCertificateFingerprint,
   CONNECTION_BLOCK_NOTICE,
@@ -16,6 +17,7 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
   quoteTermsValueList,
+  reasonTermsCannotStateIdentity,
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
@@ -1303,6 +1305,7 @@ export async function validateAccept(params: {
           identityFile,
           inviterSigningFingerprint: token.inviterSigningFingerprint,
           keptIdentityFile: keptConfig?.signing?.identityFile,
+          keptConfiguration: keptConfig !== undefined,
           termsIdentity: myIdentity,
           configPath: options.configFile,
           emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
@@ -2015,19 +2018,71 @@ function shownPath(filePath: string): string {
 }
 
 /**
- * An operator's own path as a command line a message prints for copying shows
- * it: double-quoted where a shell would split or expand it, as typed otherwise.
+ * One argument of a command line a message prints for copying, as a POSIX
+ * shell reads it back to `raw`: bare where every character is one a shell
+ * leaves alone, and single-quoted otherwise, a `'` written as `'\''`.
  */
-function shownCommandPath(filePath: string): string {
-  const shown = shownPath(filePath);
-  return /[^\w@%+=:,./~\\-]/.test(shown)
-    ? `"${shown.replace(/["$`]/g, "\\$&")}"`
-    : shown;
+function posixShellWord(raw: string): string {
+  return /^[\w@+:,./-]+$/.test(raw) ? raw : `'${raw.replace(/'/g, "'\\''")}'`;
+}
+
+/**
+ * The marked, quoted argument for a command line an error message prints, which
+ * the error route renders as typed.
+ */
+function commandArgumentText(
+  raw: string,
+): ReturnType<typeof operatorSuppliedText> {
+  return operatorSuppliedText(posixShellWord(raw));
+}
+
+/**
+ * An operator's own argument -- a path or an identity name -- as a command line
+ * a log or consent-surface message prints for copying shows it: quoted
+ * ({@link posixShellWord}) from the raw text, then rendered as any operator
+ * text is, so a control character shows as its marker.
+ */
+function shownCommandArgument(raw: string): string {
+  return redactAndRenderOperatorSuppliedText(commandArgumentText(raw));
 }
 
 /** Whether two signing identity paths, as written, name the same file. */
 function sameIdentityPath(a: string, b: string): boolean {
   return path.resolve(expandTilde(a)) === path.resolve(expandTilde(b));
+}
+
+/**
+ * The refusal of a signing identity file bound to a name other than the one
+ * this acceptance's terms carry for you, with the remedy an acceptance has: no
+ * configuration yet to edit unless one is kept, and `--identity` to state the
+ * name, or an identity created for it.
+ */
+function acceptWrongNameRefusal(params: {
+  identityFile: string;
+  boundName: string;
+  termsIdentity: string;
+  keptConfiguration: boolean;
+  configPath: string;
+}): UsageError {
+  const { identityFile, boundName, termsIdentity, configPath } = params;
+  const create = messageWithOperatorText`create an identity for "${termsIdentity}" at another path with 'alcove fingerprint --identity-file PATH --identity ${commandArgumentText(
+    termsIdentity,
+  )}' and name that path in --identity-file`;
+  const stateName = params.keptConfiguration
+    ? messageWithOperatorText`set linkage_terms.identity in ${operatorSuppliedText(
+        configPath,
+      )} to that name`
+    : messageWithOperatorText`give --identity ${commandArgumentText(boundName)}`;
+  const unstatable = reasonTermsCannotStateIdentity(boundName);
+  const message =
+    unstatable === undefined
+      ? messageWithOperatorText`the signing identity file ${operatorSuppliedText(
+          identityFile,
+        )}, the path --identity-file names, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse its certificate and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
+      : messageWithOperatorText`the signing identity file ${operatorSuppliedText(
+          identityFile,
+        )}, the path --identity-file names, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse its certificate and nothing was written. To proceed, ${create}.`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
 /**
@@ -2043,13 +2098,15 @@ function sameIdentityPath(a: string, b: string): boolean {
  * missing one is refused too, naming the `alcove fingerprint` command that
  * creates it.
  *
- * @throws {UsageError} for a missing, malformed, or unreadable file.
- * @throws {OperatorConfigError} for a file bound to another name.
+ * @throws {UsageError} for a missing, malformed, unreadable, or wrongly named
+ *   file.
  */
 async function acceptSigningIdentity(params: {
   identityFile: string;
   inviterSigningFingerprint: string | undefined;
   keptIdentityFile: string | undefined;
+  /** The acceptance keeps a configuration already at `configPath`. */
+  keptConfiguration: boolean;
   termsIdentity: string;
   configPath: string;
   emit: ConsentSurfaceSink;
@@ -2066,7 +2123,7 @@ async function acceptSigningIdentity(params: {
   if (inviterSigningFingerprint === undefined) {
     const identityArgument =
       keptIdentityFile === undefined
-        ? ` --identity-file ${shownCommandPath(identityFile)}`
+        ? ` --identity-file ${shownCommandArgument(identityFile)}`
         : "";
     log.info(
       "--identity-file has no effect on this acceptance: the invitation " +
@@ -2098,13 +2155,23 @@ async function acceptSigningIdentity(params: {
   const identity = await loadExistingCertificateModeIdentity(
     identityPath,
     termsIdentity,
+    (certificate) => {
+      if (certificateAuthorizesIdentity(certificate, termsIdentity)) return;
+      throw acceptWrongNameRefusal({
+        identityFile,
+        boundName: certificate.identity,
+        termsIdentity,
+        keptConfiguration: params.keptConfiguration,
+        configPath,
+      });
+    },
   );
   if (identity === undefined) {
     const message = messageWithOperatorText`no signing identity file is at ${operatorSuppliedText(
       identityFile,
-    )}, the path --identity-file names, so nothing was written. Create one there with 'alcove fingerprint --identity-file "${operatorSuppliedText(
+    )}, the path --identity-file names, so nothing was written. Create one there with 'alcove fingerprint --identity-file ${commandArgumentText(
       identityFile,
-    )}" --identity "${operatorSuppliedText(termsIdentity)}"', then run this command again.`;
+    )} --identity ${commandArgumentText(termsIdentity)}', then run this command again.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
@@ -2115,7 +2182,10 @@ async function acceptSigningIdentity(params: {
     "signing: accepting sets signing.mode to certificate and " +
       `signing.identity_file to ${shownPath(writtenIdentityFile)} in ` +
       `${shownPath(configPath)}, so your exchanges sign receipts with that ` +
-      `identity, fingerprint ${fingerprint}.`,
+      `identity, fingerprint ${fingerprint}. It also pins your partner's ` +
+      "signing fingerprint, " +
+      `${redactAndSanitizeForDisplay(inviterSigningFingerprint)}, from the ` +
+      "invitation.",
   );
   return {
     identityFile: writtenIdentityFile,
@@ -2502,7 +2572,7 @@ function requestedColumnsNote(params: {
 function configFileArgument(configPath: string): string {
   return configPath === DEFAULT_CONFIG_PATH
     ? ""
-    : ` --config-file ${shownCommandPath(configPath)}`;
+    : ` --config-file ${shownCommandArgument(configPath)}`;
 }
 
 /**
@@ -2530,7 +2600,7 @@ function partnerSignsNote(params: {
   const keyFile =
     params.keyPath === undefined || params.keyPath === DEFAULT_KEY_PATH
       ? ""
-      : ` --key-file ${shownCommandPath(params.keyPath)}`;
+      : ` --key-file ${shownCommandArgument(params.keyPath)}`;
   const identityFile = params.namesIdentityFile ? "" : " --identity-file PATH";
   return (
     (params.stoppedForThem

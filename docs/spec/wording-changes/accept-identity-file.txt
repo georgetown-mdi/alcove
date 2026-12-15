@@ -1,0 +1,1 @@
+- - -> A command line `alcove accept` prints for copying quotes each operator-supplied argument for a POSIX shell before it takes this rendering, so a path holding a control character or text the redaction rewrites pastes back as the marker or the redaction in place of its own bytes, and that limit stays.

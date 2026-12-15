@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -1945,7 +1946,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       const stderr = await runHandler(argv);
       expect(stderr).toContain(
         `'alcove config set --config-file ${argv["config-file"] as string} ` +
-          `--identity-file "${file}" signing.mode=certificate'`,
+          `--identity-file '${file}' signing.mode=certificate'`,
       );
     });
 
@@ -2029,6 +2030,224 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
       expect(fs.existsSync(argv["config-file"] as string)).toBe(false);
       expect(fs.existsSync(argv["key-file"] as string)).toBe(false);
+    });
+
+    test("the refusal of a file bound to another name gives accept's remedy, not the exchange's", async () => {
+      const { file } = await identityFile("Someone Else");
+      const argv = handlerArgv(
+        [await encodeInvitation(signingToken(WEBRTC_ENDPOINT)), writeInput()],
+        { "consent-to-terms": true, "identity-file": file },
+      );
+      const { exitCalls, stderr } = await refusedHandler(argv);
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        `is bound to the name "Someone Else", but your name in these terms ` +
+          `is "Agency B"`,
+      );
+      expect(stderr).toContain(
+        `If "Someone Else" is your name in these terms, give --identity ` +
+          "'Someone Else' and run this command again; otherwise create an " +
+          `identity for "Agency B" at another path with 'alcove fingerprint ` +
+          "--identity-file PATH --identity 'Agency B'' and name that path " +
+          "in --identity-file",
+      );
+      expect(stderr).not.toContain("signs receipts");
+      expect(stderr).not.toContain("Set linkage_terms.identity");
+    });
+
+    test("over a kept configuration the same refusal says to set linkage_terms.identity there", async () => {
+      const { file } = await identityFile("Someone Else");
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      const { exitCalls, stderr } = await refusedHandler(
+        handlerArgv(
+          [
+            "sftp://host/drop",
+            await encodeInvitation(signingToken(undefined, [REQUESTED])),
+            input,
+          ],
+          {
+            "consent-to-terms": true,
+            "config-file": options.configFile,
+            "key-file": options.keyFile,
+            "identity-file": file,
+          },
+        ),
+      );
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        `If "Someone Else" is your name in these terms, set ` +
+          `linkage_terms.identity in ${options.configFile} to that name and ` +
+          "run this command again",
+      );
+      expect(stderr).not.toContain("give --identity");
+    });
+
+    test("the consent surface names the partner's signing fingerprint it pins, before the prompt", async () => {
+      const { file, fingerprint } = await identityFile();
+      const argv = handlerArgv(
+        [await encodeInvitation(signingToken(WEBRTC_ENDPOINT)), writeInput()],
+        { "identity-file": file, run: false },
+      );
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      let beforePrompt = "";
+      promptConfirmMock.mockImplementation(() => {
+        beforePrompt = stdio.stderrWrites.join("");
+        return Promise.resolve("yes");
+      });
+      try {
+        await acceptHandler(argv);
+      } finally {
+        stdio.restore();
+        exit.mockRestore();
+      }
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(beforePrompt).toContain(
+        `identity, fingerprint ${fingerprint}. It also pins your ` +
+          `partner's signing fingerprint, ${INVITER_SIGNING_FINGERPRINT}, ` +
+          "from the invitation.",
+      );
+    });
+
+    describe("the commands it prints paste back to the arguments they name", () => {
+      const AWKWARD = [
+        "a b",
+        "it's",
+        'say "hi"',
+        "cost $5",
+        "tick`echo X`",
+        "back\\slash",
+        "sub\\$(echo X)",
+        'all: it\'s "q" $x `b` \\ \\$(echo X)',
+      ];
+
+      /** What a POSIX shell passes `command` as arguments, `alcove` being a printf. */
+      function pastedArguments(command: string): string[] {
+        const printed = execFileSync(
+          "sh",
+          ["-c", command.replace(/^alcove\b/, "printf '%s\\n'")],
+          { encoding: "utf8" },
+        );
+        return printed.split("\n").slice(0, -1);
+      }
+
+      test.skipIf(process.platform === "win32").each(AWKWARD)(
+        "the signing stop's commands, for a configuration and key path %j",
+        async (awkward) => {
+          const folder = path.join(dir, awkward);
+          fs.mkdirSync(folder);
+          const configFile = path.join(folder, "alcove.yaml");
+          const keyFile = path.join(folder, "alcove.key");
+          const argv = handlerArgv(
+            [
+              await encodeInvitation(signingToken(WEBRTC_ENDPOINT)),
+              writeInput(),
+            ],
+            {
+              "consent-to-terms": true,
+              "config-file": configFile,
+              "key-file": keyFile,
+            },
+          );
+          const stderr = await runHandler(argv);
+          const commands = stderr.match(/^ {2}alcove .*$/gm) ?? [];
+          expect(
+            commands.map((command) => pastedArguments(command.trim())),
+          ).toEqual([
+            [
+              "fingerprint",
+              "--config-file",
+              configFile,
+              "--identity-file",
+              "PATH",
+            ],
+            [
+              "config",
+              "set",
+              "--config-file",
+              configFile,
+              "--identity-file",
+              "PATH",
+              "signing.mode=certificate",
+            ],
+            [
+              "exchange",
+              "--config-file",
+              configFile,
+              "--key-file",
+              keyFile,
+              "INPUT_FILE",
+            ],
+          ]);
+        },
+      );
+
+      test.skipIf(process.platform === "win32").each(AWKWARD)(
+        "the no-fingerprint line, for a configuration and identity path %j",
+        async (awkward) => {
+          runOnlineBootstrapMock.mockResolvedValue({
+            outcome: "completed",
+            configWriteError: undefined,
+          });
+          const configFile = path.join(dir, `config ${awkward}.yaml`);
+          const identityPath = path.join(dir, `identity ${awkward}.json`);
+          const argv = handlerArgv(
+            [await encodeInvitation(requestingToken([])), writeInput()],
+            {
+              "consent-to-terms": true,
+              "config-file": configFile,
+              "identity-file": identityPath,
+            },
+          );
+          const stderr = await runHandler(argv);
+          const command =
+            /run '(alcove config set.*signing\.mode=certificate)' once/.exec(
+              stderr,
+            )?.[1];
+          expect(command).toBeDefined();
+          expect(pastedArguments(command ?? "")).toEqual([
+            "config",
+            "set",
+            "--config-file",
+            configFile,
+            "--identity-file",
+            identityPath,
+            "signing.mode=certificate",
+          ]);
+        },
+      );
+
+      test.skipIf(process.platform === "win32").each(AWKWARD)(
+        "the missing-file refusal's command, for an identity path and name %j",
+        async (awkward) => {
+          const identityPath = path.join(dir, `identity ${awkward}.json`);
+          const argv = handlerArgv(
+            [
+              await encodeInvitation(signingToken(WEBRTC_ENDPOINT)),
+              writeInput(),
+            ],
+            {
+              "consent-to-terms": true,
+              "identity-file": identityPath,
+              identity: awkward,
+            },
+          );
+          const { stderr } = await refusedHandler(argv);
+          const command =
+            /with '(alcove fingerprint .*)', then run this command/.exec(
+              stderr,
+            )?.[1];
+          expect(command).toBeDefined();
+          expect(pastedArguments(command ?? "")).toEqual([
+            "fingerprint",
+            "--identity-file",
+            identityPath,
+            "--identity",
+            awkward,
+          ]);
+        },
+      );
     });
   });
 });

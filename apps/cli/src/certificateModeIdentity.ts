@@ -4,7 +4,7 @@ import {
   operatorSuppliedText,
   UsageError,
 } from "@alcove/core";
-import type { SigningIdentity } from "@alcove/core";
+import type { CertificateBody, SigningIdentity } from "@alcove/core";
 
 import { assertIdentityMatchesAgreedTerms } from "./signingIdentityDivergence";
 import { loadSigningIdentity } from "./signingIdentityFile";
@@ -57,13 +57,19 @@ export async function loadCertificateModeIdentity(
  * {@link loadCertificateModeIdentity} for a caller that does not need the file
  * yet: `undefined` when no file is at `identityPath`, and the same refusals
  * for a file that is malformed, unreadable, or bound to another name.
+ * `assertMatchesTerms` is the check of the bound name, which a caller whose
+ * remedy differs from the shared refusal's passes its own.
  */
 export async function loadExistingCertificateModeIdentity(
   identityPath: string,
   termsIdentity: string | undefined,
+  assertMatchesTerms: (
+    certificate: CertificateBody,
+    termsIdentity: string | undefined,
+  ) => void = assertIdentityMatchesAgreedTerms,
 ): Promise<SigningIdentity | undefined> {
   const identity = await loadSigningIdentity(identityPath);
   if (identity === undefined) return undefined;
-  assertIdentityMatchesAgreedTerms(identity.certificate, termsIdentity);
+  assertMatchesTerms(identity.certificate, termsIdentity);
   return identity;
 }
