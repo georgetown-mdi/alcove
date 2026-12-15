@@ -26,6 +26,7 @@
 #include <limits>
 
 #include "absl/status/status.h"
+#include "absl/strings/string_view.h"
 #include "absl/types/span.h"
 #include "private_set_intersection/cpp/packed/key.h"
 #include "private_set_intersection/cpp/packed/suite.h"
@@ -83,6 +84,17 @@ absl::Status ReMaskPoints(const MaskingKey& key,
                           absl::Span<const uint8_t> points,
                           absl::Span<uint8_t> out,
                           const MaskingOptions& options = {});
+
+// ReMaskPoints over the points of a longer input that start at its element
+// `first_index`, for an input that arrives in parts. A refusal names the
+// element by its index in that input, as "<input_name> element <index>", and
+// options.progress is not reset: each finished batch adds to it.
+absl::Status ReMaskPointsOfStream(const MaskingKey& key,
+                                  absl::Span<const uint8_t> points,
+                                  absl::Span<uint8_t> out,
+                                  std::size_t first_index,
+                                  absl::string_view input_name,
+                                  const MaskingOptions& options = {});
 
 // Sorts N points in place into ascending byte order and writes the
 // permutation: sorted point j is input point permutation[j]. Equal points keep

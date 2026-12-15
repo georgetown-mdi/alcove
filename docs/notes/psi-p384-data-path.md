@@ -4,8 +4,8 @@ title: "The P-384 PSI Data Path"
 
 # The P-384 PSI data path: measured profile, plan and decisions
 
-_Status: decided on 2026-12-11; stages F1, A1 and F2 built.
-The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); of the stages ([Build stages](#build-stages)), F1, A1 and F2 are built and the rest are not.
+_Status: decided on 2026-12-11; stages F1, A1, F2, F3 and F4 built.
+The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); of the stages ([Build stages](#build-stages)), F1, A1, F2, F3 and F4 are built and the rest are not.
 The measurements, the plan and this record are agent-written.
 Nothing here is normative: the masking Alcove runs is specified in [PROTOCOL.md](../spec/PROTOCOL.md#the-masking-map), and each stage that changes it changes the spec.
 It follows the curve measurement in [psi-masking-curve-spike.md](psi-masking-curve-spike.md).
@@ -429,8 +429,11 @@ Nothing here was measured, and Alcove claims no constant-time property beyond th
     The patch zeroes its two scratch arrays, the copied coordinates and the affine outputs that hold the running products of Z, with `OPENSSL_cleanse` (`include/openssl/mem.h:64`), then frees them with `OPENSSL_free`, which "zeros out the memory" as well (`mem.h:59`).
     The core's per-thread product points, one a batch slot, are freed when the call ends by `EC_POINT_free`, which releases them through `OPENSSL_free` (`crypto/fipsmodule/ec/ec.cc.inc:428`); its own entry states nothing about clearing (`include/openssl/ec.h:148`).
     Not cleared: the stack temporaries inside the library's conversion (the running inverse, and each point's Z^-1 and Z^-2), as in the one-at-a-time conversion.
-- **The decode, `EC_POINT_oct2point`**, of the points a partner sends for re-masking, takes a square root through `BN_mod_sqrt`, with no statement about timing.
+- **The decode, `EC_POINT_oct2point`**, of the points a partner sends for re-masking and of the response points the match unmasks, takes a square root through `BN_mod_sqrt`, with no statement about timing.
   Its input is the partner's point, not a secret of the party decoding it.
+- **The key inverse, `BN_mod_exp_mont_consttime`**, in `MaskingKey::Inverse`, which gives the match its unmasking key as k^(n-2) mod n.
+  Its entry states that it "treats |a|, |p|, and |m| as secret" (`include/openssl/bn.h:817-818`); the key is |a|, and the exponent and the group order are public.
+  The order's Montgomery context comes from `BN_MONT_CTX_new_for_modulus`, which "assumes |mod| is public" (`include/openssl/bn.h:756`).
 - **The key generation, `BN_rand_range_ex`**, in `MaskingKey::Generate`.
   Its entry in `include/openssl/bn.h:548` states nothing about timing.
   The function it calls, `bn_rand_range_words`, "runs in time independent of the result, but |min_inclusive| and |max_exclusive| are public data" (`crypto/fipsmodule/bn/internal.h:236`).
