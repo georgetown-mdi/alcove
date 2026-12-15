@@ -92,8 +92,8 @@ function realOrLexicalPath(filePath: string): string {
  * Whether a configuration's `signing.identity_file`, as the file spells it,
  * names the identity at `identityPath`. Both sides are compared as real paths
  * ({@link realOrLexicalPath}), so a file naming the identity through a linked
- * mount names it. A relative or `~` path resolves against the CLI's own working
- * directory or home, so it is never taken to name the console's identity.
+ * mount names it. A relative or `~` path is never taken to name the console's
+ * identity.
  */
 export function namesSigningIdentity(
   identityFile: string,

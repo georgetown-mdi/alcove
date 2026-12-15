@@ -1,0 +1,183 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import type { ExchangeSpec } from "@alcove/core";
+import { UsageError } from "@alcove/core";
+
+import {
+  credentialSettingsReplacedBy,
+  pathToWriteInConfigFile,
+  rebaseConfigFilePaths,
+  resolveConfigFilePath,
+  resolveConfigFilePaths,
+  resolveKeyStorePaths,
+} from "../../../src/config/configFilePaths";
+
+let root: string;
+let folder: string;
+let elsewhere: string;
+let configFile: string;
+let cwd: string;
+
+beforeEach(() => {
+  root = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "alcove-config-paths-")),
+  );
+  folder = path.join(root, "exchange");
+  elsewhere = path.join(root, "elsewhere");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(elsewhere);
+  configFile = path.join(folder, "alcove.yaml");
+  cwd = process.cwd();
+  process.chdir(elsewhere);
+});
+
+afterEach(() => {
+  process.chdir(cwd);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+const sftpSpec = (server: Record<string, unknown>): ExchangeSpec =>
+  ({
+    connection: {
+      channel: "sftp",
+      server: { host: "sftp.example.org", ...server },
+      providerOptions: { nested: { key: "@opt/key" }, plain: "value" },
+    },
+    signing: { mode: "certificate", identityFile: "id.json" },
+    keyStore: {
+      backend: "vault",
+      address: "https://vault.example.org",
+      path: "alcove/x",
+      auth: { method: "kubernetes", role: "r", serviceAccountToken: "@sa" },
+    },
+  }) as unknown as ExchangeSpec;
+
+describe("resolveConfigFilePaths", () => {
+  test("makes each relative path in the file absolute against its folder", () => {
+    const resolved = resolveConfigFilePaths(
+      sftpSpec({
+        password: "@secrets/pw",
+        privateKey: "@/abs/id_ed25519",
+        privateKeyPassphrase: "inline",
+        hostKeyFingerprint: ["@pins/a", "SHA256:literal"],
+        provision: { url: "https://p.example.org", auth: { bearer: "@b" } },
+      }),
+      configFile,
+    );
+    if (resolved.connection.channel !== "sftp") throw new Error("not sftp");
+    const { server, providerOptions } = resolved.connection;
+    expect(server.password).toBe(`@${path.join(folder, "secrets", "pw")}`);
+    expect(server.privateKey).toBe("@/abs/id_ed25519");
+    expect(server.privateKeyPassphrase).toBe("inline");
+    expect(server.hostKeyFingerprint).toEqual([
+      `@${path.join(folder, "pins", "a")}`,
+      "SHA256:literal",
+    ]);
+    expect(server.provision?.auth?.bearer).toBe(`@${path.join(folder, "b")}`);
+    expect(providerOptions).toEqual({
+      nested: { key: `@${path.join(folder, "opt", "key")}` },
+      plain: "value",
+    });
+    expect(resolved.signing?.identityFile).toBe(path.join(folder, "id.json"));
+    expect(resolved.keyStore?.auth.serviceAccountToken).toBe(
+      `@${path.join(folder, "sa")}`,
+    );
+  });
+
+  test("resolves the turn credentials", () => {
+    const webrtc = resolveConfigFilePaths(
+      {
+        connection: {
+          channel: "webrtc",
+          server: { host: "peer.example.org" },
+          turn: [
+            { urls: ["turn:t.example.org"], credential: "@turn/pw" },
+            { provider: "cloudflare", keyId: "k", apiToken: "@turn/token" },
+          ],
+        },
+      } as unknown as ExchangeSpec,
+      configFile,
+    );
+    expect(webrtc.connection).toMatchObject({
+      turn: [
+        { credential: `@${path.join(folder, "turn", "pw")}` },
+        { apiToken: `@${path.join(folder, "turn", "token")}` },
+      ],
+    });
+  });
+
+  test("leaves a credential a flag replaces as written", () => {
+    fs.mkdirSync(path.join(elsewhere, "secrets"));
+    fs.writeFileSync(path.join(elsewhere, "secrets", "pw"), "old");
+    const resolved = resolveConfigFilePaths(
+      sftpSpec({ password: "@secrets/pw" }),
+      configFile,
+      credentialSettingsReplacedBy({ serverPassword: "x" }),
+    );
+    if (resolved.connection.channel !== "sftp") throw new Error("not sftp");
+    expect(resolved.connection.server.password).toBe("@secrets/pw");
+  });
+
+  test("stops naming both paths where the working directory holds a different file", () => {
+    fs.mkdirSync(path.join(elsewhere, "secrets"));
+    fs.writeFileSync(path.join(elsewhere, "secrets", "pw"), "old");
+    const run = () =>
+      resolveConfigFilePaths(sftpSpec({ password: "@secrets/pw" }), configFile);
+    expect(run).toThrow(UsageError);
+    expect(run).toThrow("connection.server.password");
+    expect(run).toThrow(path.join(folder, "secrets", "pw"));
+    expect(run).toThrow(path.join(elsewhere, "secrets", "pw"));
+  });
+
+  test("runs where the file sits in the configuration's folder too", () => {
+    fs.writeFileSync(path.join(elsewhere, "id.json"), "{}");
+    fs.writeFileSync(path.join(folder, "id.json"), "{}");
+    expect(() =>
+      resolveConfigFilePath(configFile, "signing.identity_file", "id.json"),
+    ).toThrow("signing.identity_file");
+    fs.rmSync(path.join(elsewhere, "id.json"));
+    expect(
+      resolveConfigFilePath(configFile, "signing.identity_file", "id.json"),
+    ).toBe(path.join(folder, "id.json"));
+  });
+});
+
+describe("resolveKeyStorePaths", () => {
+  test("resolves the service account token and keeps its absence", () => {
+    const keyStore = sftpSpec({}).keyStore;
+    if (keyStore === undefined) throw new Error("no key store");
+    expect(
+      resolveKeyStorePaths(keyStore, configFile).auth.serviceAccountToken,
+    ).toBe(`@${path.join(folder, "sa")}`);
+    const absent = { ...keyStore, auth: { method: "kubernetes", role: "r" } };
+    expect(
+      resolveKeyStorePaths(absent as typeof keyStore, configFile).auth
+        .serviceAccountToken,
+    ).toBeUndefined();
+  });
+});
+
+describe("rebaseConfigFilePaths", () => {
+  test("rewrites a command-line path to name the same file from the file's folder", () => {
+    const rebased = rebaseConfigFilePaths(
+      sftpSpec({ password: "@../exchange/pw", privateKey: "@~/id" }),
+      configFile,
+    );
+    if (rebased.connection.channel !== "sftp") throw new Error("not sftp");
+    expect(rebased.connection.server.password).toBe("@pw");
+    expect(rebased.connection.server.privateKey).toBe("@~/id");
+    expect(rebased.signing?.identityFile).toBe(path.join(elsewhere, "id.json"));
+    expect(rebased.keyStore?.auth.serviceAccountToken).toBe(
+      `@${path.join(elsewhere, "sa")}`,
+    );
+  });
+
+  test("keeps a path as given when the working directory is the file's folder", () => {
+    process.chdir(folder);
+    expect(pathToWriteInConfigFile("alcove.yaml", "./secrets/pw")).toBe(
+      "./secrets/pw",
+    );
+  });
+});

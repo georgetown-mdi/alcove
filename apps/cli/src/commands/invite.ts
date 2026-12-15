@@ -71,7 +71,6 @@ import type {
   SFTPConnectionAwaitingAddress,
   WebRTCConnectionAwaitingAddress,
 } from "../config";
-import { expandTilde } from "../fileUtils";
 import { invitedKeyContents } from "../keyFile";
 import type { KeyStore } from "../keyStore";
 import {
@@ -81,6 +80,10 @@ import {
   openEmptyKeyStore,
   refuseKeyStoreFlagsBesideKeptConfig,
 } from "../keyStoreOptions";
+import {
+  resolveConfigFilePath,
+  resolveKeyStorePaths,
+} from "../config/configFilePaths";
 import { loadConfigKeyStore } from "../config/loaders";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
@@ -1344,7 +1347,10 @@ async function validateInviteFromConfig(
     );
   const keyStore =
     configKeyStore !== undefined
-      ? await openEmptyKeyStore(configKeyStore, "kept")
+      ? await openEmptyKeyStore(
+          resolveKeyStorePaths(configKeyStore, options.configFile),
+          "kept",
+        )
       : undefined;
 
   if (resolved.input !== undefined) {
@@ -1443,7 +1449,7 @@ async function validateInviteFromConfig(
   // call leaves no token printed and no key file written.
   const provisionedAddress =
     configConnection !== undefined
-      ? await createProvisionedServer(configConnection, log)
+      ? await createProvisionedServer(configConnection, options.configFile, log)
       : undefined;
   const connection =
     configConnection === undefined
@@ -1562,7 +1568,11 @@ async function configuredSigningFingerprint(
   const signing = loadConfigSigning(configPath);
   if (signing?.mode !== "certificate" || signing.identityFile === undefined)
     return undefined;
-  const identityPath = expandTilde(signing.identityFile);
+  const identityPath = resolveConfigFilePath(
+    configPath,
+    "signing.identity_file",
+    signing.identityFile,
+  );
   const identity = await loadExistingCertificateModeIdentity(
     identityPath,
     termsIdentity,

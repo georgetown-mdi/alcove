@@ -1523,8 +1523,9 @@ export class JobManager {
     const runWorkdir = resolveWorkdir(this.dataRoot, id);
     if (runWorkdir === null)
       throw new Error("job id did not resolve to a path under the data root");
-    // A relative credential reference is judged from the directory the child
-    // runs in: the working folder for a run in place, else the job's folder.
+    // A relative credential reference is judged from the folder holding the
+    // configuration the run reads: the working folder for a run in place,
+    // else the job's folder.
     const referenceBase = inPlace !== undefined ? this.dataRoot : runWorkdir;
     // A run over a minted pair or of the opened configuration runs the
     // connection its alcove.yaml names, whatever the console holds now; every

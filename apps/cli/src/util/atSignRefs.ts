@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 
 import type {
   ConnectionConfig,
@@ -15,14 +16,22 @@ import {
   UsageError,
 } from "@alcove/core";
 
+import { SFTP_CREDENTIAL_SETTING_NAMES } from "../config/configFilePaths";
 import { expandTilde } from "../fileUtils";
 
 /** The refusal of an `@path` reference whose file holds only whitespace. */
 export class EmptyAtSignRefError extends UsageError {
-  constructor(reference: string) {
-    super(`the @-file reference ${reference} resolved to an empty file`);
+  constructor(reference: string, setting?: string) {
+    super(
+      `the @-file reference ${reference}${inSetting(setting)} resolved to ` +
+        "an empty file",
+    );
     this.name = "EmptyAtSignRefError";
   }
+}
+
+function inSetting(setting: string | undefined): string {
+  return setting === undefined ? "" : ` in ${setting}`;
 }
 
 /**
@@ -39,16 +48,25 @@ export class EmptyAtSignRefError extends UsageError {
  * "Configuration"). An empty (or whitespace-only) referenced file is the same
  * class of error: an `@`-file names a file holding a credential or key, and an
  * empty one holds none.
+ *
+ * `setting` names the configuration setting, or the flag, the reference was
+ * given at, for the refusal to name; a relative reference is opened against the
+ * working directory, so one read from a configuration file is made absolute
+ * first (`resolveConfigFilePaths`).
  */
-export function resolveAtSignRef(value: string): string {
+export function resolveAtSignRef(value: string, setting?: string): string {
   if (!value.startsWith("@")) return value;
   const refPath = expandTilde(value.slice(1));
   let content: string;
   try {
     content = fs.readFileSync(refPath, "utf8").trim();
   } catch (err) {
+    const resolved = path.isAbsolute(refPath)
+      ? ""
+      : ` (${path.resolve(refPath)})`;
     throw new UsageError(
-      `cannot read the @-file reference ${value}: ` +
+      `cannot read the @-file reference ${value}${resolved}` +
+        `${inSetting(setting)}: ` +
         (err instanceof Error ? err.message : String(err)),
     );
   }
@@ -57,7 +75,7 @@ export function resolveAtSignRef(value: string): string {
   // parse, so e.g. turn.credential's min(1) has validated the literal "@path",
   // not the file contents) and show up only later as an opaque network-layer
   // auth failure with no reference to the offending field.
-  if (content === "") throw new EmptyAtSignRefError(value);
+  if (content === "") throw new EmptyAtSignRefError(value, setting);
   return content;
 }
 
@@ -142,6 +160,7 @@ function resolveConnectionAtSignRefs(
         if (!replaced.has(field))
           resolved.server[field] = resolveOptionalAtSignRef(
             resolved.server[field],
+            SFTP_CREDENTIAL_SETTING_NAMES[field],
           );
       // The fingerprint is non-secret but supports @-file for operators who
       // manage it alongside other server config in a read-only secrets mount.
@@ -152,18 +171,32 @@ function resolveConnectionAtSignRefs(
       resolved.server.hostKeyFingerprint = resolveHostKeyFingerprintRefs(
         resolved.server.hostKeyFingerprint,
       );
-      resolveHttpAuthAtSignRefs(resolved.server.provision?.auth);
+      resolveHttpAuthAtSignRefs(
+        resolved.server.provision?.auth,
+        PROVISION_AUTH_SETTING_NAMES,
+      );
       resolveProviderOptionsAtSignRefs(resolved);
       break;
     case "webrtc":
       // A WebRTC server has no password/privateKey -- only the provisioning
       // endpoint's HTTP auth, the TURN credentials, and providerOptions.
-      resolveHttpAuthAtSignRefs(resolved.server.provision?.auth);
-      if (resolved.turn !== undefined)
-        for (const turn of resolved.turn)
-          if (isTurnProviderEntry(turn))
-            turn.apiToken = resolveTurnProviderToken(turn);
-          else turn.credential = resolveOptionalAtSignRef(turn.credential);
+      resolveHttpAuthAtSignRefs(
+        resolved.server.provision?.auth,
+        PROVISION_AUTH_SETTING_NAMES,
+      );
+      resolved.turn?.forEach((turn, index) => {
+        const setting = `connection.turn[${index}]`;
+        if (isTurnProviderEntry(turn))
+          turn.apiToken = resolveTurnProviderToken(
+            turn,
+            `${setting}.api_token`,
+          );
+        else
+          turn.credential = resolveOptionalAtSignRef(
+            turn.credential,
+            `${setting}.credential`,
+          );
+      });
       resolveProviderOptionsAtSignRefs(resolved);
       break;
     case "filedrop":
@@ -201,12 +234,15 @@ export function turnProviderTokenCharacterRefusal(
 
 // A token written in the configuration is accepted; the loader warns of it
 // (`literalTurnProviderTokenWarning`).
-function resolveTurnProviderToken(entry: TurnProviderEntry): string {
+function resolveTurnProviderToken(
+  entry: TurnProviderEntry,
+  setting: string,
+): string {
   const reference = entry.apiToken.startsWith("@") ? entry.apiToken : undefined;
   const token =
     reference === undefined
       ? entry.apiToken.trim()
-      : resolveAtSignRef(reference);
+      : resolveAtSignRef(reference, setting);
   if (!SENDABLE_API_TOKEN.test(token))
     throw new UsageError(
       turnProviderTokenCharacterRefusal(entry.provider, reference),
@@ -214,11 +250,27 @@ function resolveTurnProviderToken(entry: TurnProviderEntry): string {
   return token;
 }
 
-function resolveOptionalAtSignRef(
+/** {@link resolveAtSignRef} of `value`, which may be absent. */
+export function resolveOptionalAtSignRef(
   value: string | undefined,
+  setting?: string,
 ): string | undefined {
-  return value === undefined ? value : resolveAtSignRef(value);
+  return value === undefined ? value : resolveAtSignRef(value, setting);
 }
+
+/** The setting or flag each field of an HTTP-auth block was given at. */
+export interface HttpAuthReferenceNames {
+  bearer: string;
+  password: string;
+}
+
+/** Where a configuration file writes the provisioning endpoint's auth. */
+export const PROVISION_AUTH_SETTING_NAMES: HttpAuthReferenceNames = {
+  bearer: "connection.server.provision.auth.bearer",
+  password: "connection.server.provision.auth.password",
+};
+
+const HOST_KEY_FINGERPRINT_SETTING = "connection.server.host_key_fingerprint";
 
 /**
  * Resolve `@path` references in a host-key fingerprint field -- a single
@@ -229,8 +281,14 @@ function resolveHostKeyFingerprintRefs(
   value: string | string[] | undefined,
 ): string | string[] | undefined {
   if (value === undefined) return value;
-  if (Array.isArray(value)) return value.map(resolveHostKeyFingerprintRef);
-  return resolveHostKeyFingerprintRef(value);
+  if (Array.isArray(value))
+    return value.map((entry, index) =>
+      resolveHostKeyFingerprintRef(
+        entry,
+        `${HOST_KEY_FINGERPRINT_SETTING}[${index}]`,
+      ),
+    );
+  return resolveHostKeyFingerprintRef(value, HOST_KEY_FINGERPRINT_SETTING);
 }
 
 /**
@@ -246,9 +304,12 @@ function resolveHostKeyFingerprintRefs(
  * (`hostKeyFingerprintFlag` in optionDefinitions.ts), so the @-file read and
  * re-validation live once.
  */
-export function resolveHostKeyFingerprintRef(ref: string): string {
+export function resolveHostKeyFingerprintRef(
+  ref: string,
+  setting?: string,
+): string {
   if (!ref.startsWith("@")) return ref;
-  const resolved = resolveAtSignRef(ref);
+  const resolved = resolveAtSignRef(ref, setting);
   if (!HOST_KEY_FINGERPRINT_REGEX.test(resolved))
     throw new UsageError(
       `the @-file reference ${ref} resolved to a value that is not a valid ` +
@@ -260,21 +321,26 @@ export function resolveHostKeyFingerprintRef(ref: string): string {
 /**
  * A `server.provision` block with its auth `@path` references read, for a
  * command that sends the call from a connection block it did not load through
- * {@link resolveExchangeSpecRefs}. The input is not mutated.
+ * {@link resolveExchangeSpecRefs}, its auth given at `names`. The input is not
+ * mutated.
  */
 export function resolveServerProvisionAtSignRefs(
   provision: ServerProvision,
+  names: HttpAuthReferenceNames,
 ): ServerProvision {
   const resolved = structuredClone(provision);
-  resolveHttpAuthAtSignRefs(resolved.auth);
+  resolveHttpAuthAtSignRefs(resolved.auth, names);
   return resolved;
 }
 
 /** Resolve the two `@`-eligible fields of an HTTP-auth block in place. */
-function resolveHttpAuthAtSignRefs(auth: HttpAuth | undefined): void {
+function resolveHttpAuthAtSignRefs(
+  auth: HttpAuth | undefined,
+  names: HttpAuthReferenceNames,
+): void {
   if (auth === undefined) return;
-  auth.bearer = resolveOptionalAtSignRef(auth.bearer);
-  auth.password = resolveOptionalAtSignRef(auth.password);
+  auth.bearer = resolveOptionalAtSignRef(auth.bearer, names.bearer);
+  auth.password = resolveOptionalAtSignRef(auth.password, names.password);
 }
 
 /**

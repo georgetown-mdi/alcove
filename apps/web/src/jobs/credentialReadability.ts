@@ -30,9 +30,9 @@ function credentialFileReadable(filePath: string): boolean {
 
 /**
  * The credential fields among `credentials` whose `@path` reference the run
- * cannot read, the reference resolved from `referenceBase`, the directory the
- * CLI child runs in. A value written inline is the credential itself and is
- * never among them.
+ * cannot read, the reference resolved from `referenceBase`, the folder holding
+ * the configuration file the run reads. A value written inline is the
+ * credential itself and is never among them.
  */
 export function unreadableCredentialFields(
   credentials: Partial<Record<CredentialFileField, string>>,

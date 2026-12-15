@@ -36,6 +36,7 @@ import type {
   RelayLocator,
 } from "@alcove/core";
 
+import { resolveKeyStorePaths } from "./config/configFilePaths";
 import { writeFileOwnerOnly } from "./fileUtils";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import { loadKeyFile, type KeyFile } from "./keyFile";
@@ -49,18 +50,21 @@ export interface KeptKey {
 }
 
 /**
- * The store the configuration `kept` runs read their key from, opened: the
- * secret its `key_store` names, or else the key file at `keyPath`; and the
- * key it holds, `undefined` where it holds none.
+ * The store the configuration `kept`, read from `configPath`, runs read their
+ * key from, opened: the secret its `key_store` names, or else the key file at
+ * `keyPath`; and the key it holds, `undefined` where it holds none.
  *
  * @throws {UsageError} where the key file is there but cannot be read.
  */
 export async function openKeptKey(
   kept: ExchangeSpec,
+  configPath: string,
   keyPath: string,
 ): Promise<{ store: KeyStore; current: KeyFile | undefined }> {
   if (kept.keyStore !== undefined) {
-    const store = vaultKeyStore(kept.keyStore);
+    const store = vaultKeyStore(
+      resolveKeyStorePaths(kept.keyStore, configPath),
+    );
     await store.open();
     return { store, current: store.startingContents() };
   }

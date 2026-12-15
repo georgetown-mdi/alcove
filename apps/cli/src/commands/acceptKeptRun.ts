@@ -12,6 +12,10 @@ import type {
 } from "@alcove/core";
 
 import { announceRetainMode, applyConnectionOverrides } from "../config";
+import {
+  credentialSettingsReplacedBy,
+  resolveConfigFilePaths,
+} from "../config/configFilePaths";
 import { reportConnectionFlags } from "../config/exchangeConfig";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import { assertHostKeyTrustCanBeEstablished } from "../hostKeyTrust";
@@ -23,7 +27,7 @@ import {
 } from "../optionDefinitions";
 import { optionalIdentity } from "../partyIdentity";
 import { WRITE_WITHOUT_RENAMING_NOTICE } from "../run/notices";
-import { resolveAtSignRef } from "../util/atSignRefs";
+import { resolveOptionalAtSignRef } from "../util/atSignRefs";
 import { stdinAnswersPrompts } from "../util/prompt";
 
 import type { ExchangeArgs, InputRows } from "./exchange";
@@ -76,16 +80,27 @@ export function keptRunFor(params: {
   exchangeOnly: ExchangeOnlyFlags;
   log: ReturnType<typeof getLogger>;
 }): KeptRun {
-  const { kept, token, options, rows, csvDelimiter, exchangeOnly, log } =
-    params;
-  const read = (value: string | undefined): string | undefined =>
-    value === undefined ? undefined : resolveAtSignRef(value);
+  const { token, options, rows, csvDelimiter, exchangeOnly, log } = params;
+  const kept = resolveConfigFilePaths(
+    params.kept,
+    options.configFile,
+    credentialSettingsReplacedBy(options),
+  );
   const webrtc = kept.connection.channel === "webrtc";
   const args: ExchangeArgs = {
     ...options,
-    serverPassword: read(options.serverPassword),
-    serverPrivateKey: read(options.serverPrivateKey),
-    serverPrivateKeyPassphrase: read(options.serverPrivateKeyPassphrase),
+    serverPassword: resolveOptionalAtSignRef(
+      options.serverPassword,
+      "--server-password",
+    ),
+    serverPrivateKey: resolveOptionalAtSignRef(
+      options.serverPrivateKey,
+      "--server-private-key",
+    ),
+    serverPrivateKeyPassphrase: resolveOptionalAtSignRef(
+      options.serverPrivateKeyPassphrase,
+      "--server-private-key-passphrase",
+    ),
     serverProvision: options.serverProvisionRead,
     ...(webrtc && { outboundPath: undefined }),
     input: params.input,

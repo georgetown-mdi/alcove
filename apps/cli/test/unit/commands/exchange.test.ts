@@ -78,7 +78,7 @@ import { renderConfigTemplate } from "../../../src/configTemplate";
 import { streamOf, ttyStream, withStdin } from "../../stdinStream";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
-import { withExitCode } from "../../../src/util/exit";
+import { exitCodeForError, withExitCode } from "../../../src/util/exit";
 import { ERROR_CLASS_EXIT_CODES } from "../../exitCodeCases";
 
 const TEST_CONNECTION: ProtocolConnectionConfig = {
@@ -315,6 +315,26 @@ test("parseArgs passes a literal server-password through unchanged", () => {
   expect(args.serverPassword).toBe("inline-password");
 });
 
+test.each([
+  "server-password",
+  "server-private-key",
+  "server-private-key-passphrase",
+  "server-host-key-fingerprint",
+])(
+  "parseArgs names --%s and the absolute path of an @path it cannot read",
+  (flag) => {
+    const argv = {
+      _: [],
+      $0: "alcove",
+      input: "data.csv",
+      [flag]: "@no-such-credential-file",
+    } as unknown as Arguments;
+    expect(() => parseArgs(argv)).toThrow(
+      `@no-such-credential-file (${path.resolve("no-such-credential-file")}) in --${flag}`,
+    );
+  },
+);
+
 test("parseArgs resolves an @path server-private-key-passphrase and private key to the file contents", () => {
   const keyRef = path.join(dir, "id_ed25519");
   const passRef = path.join(dir, "passphrase");
@@ -537,7 +557,7 @@ test.each([
     );
     saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
     expect(() => loadConfig(baseOptions())).toThrow(
-      `cannot read the @-file reference ${reference}`,
+      `cannot read the @-file reference @${path.resolve(dir, reference.slice(1))}`,
     );
     const result = loadConfig({ ...baseOptions(), [option]: "replaced" });
     if (result.connection.channel !== "sftp") throw new Error("not sftp");
@@ -834,6 +854,109 @@ test("throws a UsageError at config load when a preserved @path credential file 
     message = (err as Error).message;
   }
   expect(message).not.toContain("is not a valid exchange spec");
+});
+
+// --- relative paths in the configuration file ---------------------------------
+
+function writeSftpServerConfig(server: Record<string, unknown>): void {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org", ...server },
+      },
+      linkage_terms: minimalLinkageTerms,
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+}
+
+/** Run `body` with the working directory set to a new empty folder. */
+function inOtherWorkingDirectory<T>(body: (cwd: string) => T): T {
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-exchange-cwd-"));
+  const previous = process.cwd();
+  process.chdir(other);
+  try {
+    return body(other);
+  } finally {
+    process.chdir(previous);
+    fs.rmSync(other, { recursive: true, force: true });
+  }
+}
+
+test("loadConfig reads a relative @path credential from the configuration's folder", () => {
+  fs.mkdirSync(path.join(dir, "secrets"));
+  fs.writeFileSync(path.join(dir, "secrets", "pw"), "folder-password\n");
+  fs.writeFileSync(path.join(dir, "id_ed25519"), "folder-private-key\n");
+  writeSftpServerConfig({ password: "@secrets/pw" });
+  const result = inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  if (result.connection.channel !== "sftp") throw new Error("not sftp");
+  expect(result.connection.server.password).toBe("folder-password");
+  writeSftpServerConfig({ private_key: "@id_ed25519" });
+  const keyed = inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  if (keyed.connection.channel !== "sftp") throw new Error("not sftp");
+  expect(keyed.connection.server.privateKey).toBe("folder-private-key");
+});
+
+test("loadConfig names the setting and the absolute path of a missing relative credential file", () => {
+  writeSftpServerConfig({ password: "@secrets/pw" });
+  const run = () => inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  expect(run).toThrow(UsageError);
+  expect(run).toThrow(
+    `@${path.join(dir, "secrets", "pw")} in connection.server.password`,
+  );
+});
+
+test("loadConfig stops with exit 64 where the working directory holds a different file at a relative path", () => {
+  fs.mkdirSync(path.join(dir, "secrets"));
+  fs.writeFileSync(path.join(dir, "secrets", "pw"), "folder-password\n");
+  writeSftpServerConfig({ password: "@secrets/pw" });
+  let thrown: unknown;
+  let earlier = "";
+  inOtherWorkingDirectory((cwd) => {
+    fs.mkdirSync(path.join(cwd, "secrets"));
+    fs.writeFileSync(path.join(cwd, "secrets", "pw"), "cwd-password\n");
+    earlier = path.join(fs.realpathSync(cwd), "secrets", "pw");
+    try {
+      loadConfig(baseOptions());
+    } catch (err) {
+      thrown = err;
+    }
+  });
+  expect(thrown).toBeInstanceOf(UsageError);
+  expect(exitCodeForError(thrown)).toBe(64);
+  const message = (thrown as Error).message;
+  expect(message).toContain("connection.server.password");
+  expect(message).toContain(path.join(dir, "secrets", "pw"));
+  expect(message).toContain(earlier);
+});
+
+test("loadConfig resolves a relative signing identity against the configuration's folder", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalFiledropConfig,
+      signing: { mode: "certificate", identity_file: "identity.json" },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  const result = inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  expect(result.signing?.identityFile).toBe(path.join(dir, "identity.json"));
+});
+
+test("loadConfig refuses a relative shared-folder path", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalFiledropConfig,
+      connection: { channel: "filedrop", path: "drop" },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  expect(() => loadConfig(baseOptions())).toThrow(
+    "path must be an absolute path",
+  );
 });
 
 // --- key file errors ---------------------------------------------------------
@@ -4400,6 +4523,8 @@ test("handler: --server-provision replaces the config's block, its @path bearer 
 });
 
 // --- key_store: the shared secret kept in Vault ----------------------------
+// The service account token is written relative to the configuration's
+// folder, which is not the working directory of these runs.
 
 function keyStoreRun(): { argv: Arguments; vault: FakeVault } {
   const tokenFile = path.join(dir, "sa-token");
@@ -4415,7 +4540,7 @@ function keyStoreRun(): { argv: Arguments; vault: FakeVault } {
         auth: {
           method: "kubernetes",
           role: "alcove-agency-b",
-          service_account_token: `@${tokenFile}`,
+          service_account_token: "@sa-token",
         },
       },
     }),

@@ -8,6 +8,7 @@ import {
   UsageError,
 } from "@alcove/core";
 
+import { rebaseConfigFilePaths } from "./config/configFilePaths";
 import { writeFileOwnerOnly } from "./fileUtils";
 import {
   type ConnectionCredentialFields,
@@ -238,7 +239,10 @@ export function writeConfigFile(
 /**
  * Write an {@link ExchangeSpec} to `configPath` as the snake_case YAML document
  * {@link serializeExchangeDocument} renders -- guidance comments and the
- * shared-secret strip included -- through {@link writeConfigFile}.
+ * shared-secret strip included -- through {@link writeConfigFile}. Each local
+ * path in `spec` is one given on the command line, relative to the working
+ * directory, and is written to name the same file from `configPath`'s folder
+ * ({@link rebaseConfigFilePaths}).
  *
  * Does not guard against overwriting an existing file; callers provision
  * through `provisionConfigAndKey`, which runs the conflict gate first.
@@ -250,7 +254,7 @@ export function saveConfig(
 ): void {
   writeConfigFile(
     configPath,
-    serializeExchangeDocument(spec),
+    serializeExchangeDocument(rebaseConfigFilePaths(spec, configPath)),
     spec.connection,
     options,
   );

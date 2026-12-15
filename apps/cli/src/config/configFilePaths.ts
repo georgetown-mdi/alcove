@@ -1,0 +1,294 @@
+import {
+  configFileFolder,
+  pathToWrite,
+  resolveWrittenPath,
+  workingDirectoryConflict,
+} from "@alcove/cli-contract/config-paths";
+import {
+  isTurnProviderEntry,
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+  UsageError,
+} from "@alcove/core";
+import type {
+  ConnectionConfig,
+  ExchangeSpec,
+  HttpAuth,
+  KeyStoreConfig,
+  ServerProvision,
+} from "@alcove/core";
+
+// The local paths an exchange configuration file names: each `@path`
+// reference, `signing.identity_file`, and the Vault service account token. A
+// relative one resolves against the folder holding the file
+// (`@alcove/cli-contract/config-paths`); a writer copying a command-line path
+// into a file rebases it there.
+
+const PROVISION_AUTH_SETTING = "connection.server.provision.auth";
+
+/** The setting each SFTP credential field is written at. */
+export const SFTP_CREDENTIAL_SETTING_NAMES = {
+  password: "connection.server.password",
+  privateKey: "connection.server.private_key",
+  privateKeyPassphrase: "connection.server.private_key_passphrase",
+} as const;
+
+/**
+ * The settings of the SFTP credentials a `--server-*` flag in `flags`
+ * replaces for a run, which the run does not read.
+ */
+export function credentialSettingsReplacedBy(flags: {
+  serverPassword?: unknown;
+  serverPrivateKey?: unknown;
+  serverPrivateKeyPassphrase?: unknown;
+}): ReadonlySet<string> {
+  const replaced = new Set<string>();
+  if (flags.serverPassword !== undefined)
+    replaced.add(SFTP_CREDENTIAL_SETTING_NAMES.password);
+  if (flags.serverPrivateKey !== undefined)
+    replaced.add(SFTP_CREDENTIAL_SETTING_NAMES.privateKey);
+  if (flags.serverPrivateKeyPassphrase !== undefined)
+    replaced.add(SFTP_CREDENTIAL_SETTING_NAMES.privateKeyPassphrase);
+  return replaced;
+}
+
+/** Maps the local path `written` at `setting` to the path to use. */
+type PathMap = (setting: string, written: string) => string;
+
+function mappedReference(
+  map: PathMap,
+  setting: string,
+  value: string | undefined,
+): string | undefined {
+  if (value === undefined || !value.startsWith("@") || value.length === 1)
+    return value;
+  return `@${map(setting, value.slice(1))}`;
+}
+
+function mappedPath(
+  map: PathMap,
+  setting: string,
+  value: string | undefined,
+): string | undefined {
+  return value === undefined ? value : map(setting, value);
+}
+
+function mapHttpAuth(
+  map: PathMap,
+  setting: string,
+  auth: HttpAuth | undefined,
+): void {
+  if (auth === undefined) return;
+  auth.bearer = mappedReference(map, `${setting}.bearer`, auth.bearer);
+  auth.password = mappedReference(map, `${setting}.password`, auth.password);
+}
+
+function mapProviderOptions(
+  map: PathMap,
+  setting: string,
+  value: unknown,
+): unknown {
+  if (typeof value === "string") return mappedReference(map, setting, value);
+  if (Array.isArray(value))
+    return value.map((entry, index) =>
+      mapProviderOptions(map, `${setting}[${index}]`, entry),
+    );
+  if (value !== null && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
+        key,
+        mapProviderOptions(map, `${setting}.${key}`, entry),
+      ]),
+    );
+  return value;
+}
+
+function mapConnectionPaths(
+  connection: ConnectionConfig,
+  map: PathMap,
+): ConnectionConfig {
+  const mapped = structuredClone(connection);
+  switch (mapped.channel) {
+    case "sftp": {
+      const { server } = mapped;
+      for (const [field, setting] of Object.entries(
+        SFTP_CREDENTIAL_SETTING_NAMES,
+      ) as Array<[keyof typeof SFTP_CREDENTIAL_SETTING_NAMES, string]>)
+        server[field] = mappedReference(map, setting, server[field]);
+      const pin = server.hostKeyFingerprint;
+      const pinSetting = "connection.server.host_key_fingerprint";
+      if (Array.isArray(pin))
+        server.hostKeyFingerprint = pin.map(
+          (entry, index) =>
+            mappedReference(map, `${pinSetting}[${index}]`, entry) ?? entry,
+        );
+      else server.hostKeyFingerprint = mappedReference(map, pinSetting, pin);
+      mapHttpAuth(map, PROVISION_AUTH_SETTING, server.provision?.auth);
+      break;
+    }
+    case "webrtc":
+      mapHttpAuth(map, PROVISION_AUTH_SETTING, mapped.server.provision?.auth);
+      mapped.turn?.forEach((turn, index) => {
+        const setting = `connection.turn[${index}]`;
+        if (isTurnProviderEntry(turn))
+          turn.apiToken =
+            mappedReference(map, `${setting}.api_token`, turn.apiToken) ??
+            turn.apiToken;
+        else
+          turn.credential = mappedReference(
+            map,
+            `${setting}.credential`,
+            turn.credential,
+          );
+      });
+      break;
+    case "filedrop":
+      // Its shared-folder paths are absolute: the schema refuses a relative one.
+      break;
+  }
+  if ("providerOptions" in mapped && mapped.providerOptions !== undefined)
+    mapped.providerOptions = mapProviderOptions(
+      map,
+      "connection.provider_options",
+      mapped.providerOptions,
+    ) as Record<string, unknown>;
+  return mapped;
+}
+
+function mapKeyStorePaths(
+  keyStore: KeyStoreConfig,
+  map: PathMap,
+): KeyStoreConfig {
+  return {
+    ...keyStore,
+    auth: {
+      ...keyStore.auth,
+      serviceAccountToken: mappedReference(
+        map,
+        "key_store.auth.service_account_token",
+        keyStore.auth.serviceAccountToken,
+      ),
+    },
+  };
+}
+
+function mapSpecPaths(spec: ExchangeSpec, map: PathMap): ExchangeSpec {
+  return {
+    ...spec,
+    connection: mapConnectionPaths(spec.connection, map),
+    ...(spec.signing !== undefined && {
+      signing: {
+        ...spec.signing,
+        identityFile: mappedPath(
+          map,
+          "signing.identity_file",
+          spec.signing.identityFile,
+        ),
+      },
+    }),
+    ...(spec.keyStore !== undefined && {
+      keyStore: mapKeyStorePaths(spec.keyStore, map),
+    }),
+  };
+}
+
+/**
+ * The absolute path the local path `written` at `setting` of the
+ * configuration file `configFile` names: a relative one against the folder
+ * holding the file.
+ *
+ * @throws {UsageError} (exit 64) where `written` is relative and the working
+ *   directory holds a different file at it, which earlier releases read.
+ */
+export function resolveConfigFilePath(
+  configFile: string,
+  setting: string,
+  written: string,
+): string {
+  const folder = configFileFolder(configFile);
+  const conflict = workingDirectoryConflict(folder, written);
+  if (conflict !== undefined) {
+    const message = messageWithOperatorText`${setting} in ${operatorSuppliedText(
+      configFile,
+    )} names ${operatorSuppliedText(written)}, which resolves to ${operatorSuppliedText(
+      conflict.inFolder,
+    )} against the configuration file's folder; earlier releases read ${operatorSuppliedText(
+      conflict.inWorkingDirectory,
+    )} against the working directory, and the two are not the same file. Write the path you mean in ${setting} as an absolute path, then run the command again.`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  }
+  return resolveWrittenPath(folder, written);
+}
+
+/**
+ * `spec`, read from the configuration file `configFile`, with each local path
+ * it names made absolute ({@link resolveConfigFilePath}), except a setting in
+ * `unread`, which the run does not read and which is left as written.
+ */
+export function resolveConfigFilePaths(
+  spec: ExchangeSpec,
+  configFile: string,
+  unread: ReadonlySet<string> = new Set(),
+): ExchangeSpec {
+  return mapSpecPaths(spec, (setting, written) =>
+    unread.has(setting)
+      ? written
+      : resolveConfigFilePath(configFile, setting, written),
+  );
+}
+
+/**
+ * The `key_store` block of the configuration file `configFile` with its
+ * service account token reference made absolute.
+ */
+export function resolveKeyStorePaths(
+  keyStore: KeyStoreConfig,
+  configFile: string,
+): KeyStoreConfig {
+  return mapKeyStorePaths(keyStore, (setting, written) =>
+    resolveConfigFilePath(configFile, setting, written),
+  );
+}
+
+/**
+ * The `server.provision` block of the configuration file `configFile` with
+ * its auth `@path` references made absolute.
+ */
+export function resolveProvisionPaths(
+  provision: ServerProvision,
+  configFile: string,
+): ServerProvision {
+  const resolved = structuredClone(provision);
+  mapHttpAuth(
+    (setting, written) => resolveConfigFilePath(configFile, setting, written),
+    PROVISION_AUTH_SETTING,
+    resolved.auth,
+  );
+  return resolved;
+}
+
+/**
+ * The path `given` on the command line as it is written into the
+ * configuration file `configFile`, naming the same file once read back.
+ */
+export function pathToWriteInConfigFile(
+  configFile: string,
+  given: string,
+): string {
+  return pathToWrite(configFileFolder(configFile), given);
+}
+
+/**
+ * `spec`, built from command-line values for a new configuration file at
+ * `configFile`, with each local path it names rewritten to name the same file
+ * once read back from that file.
+ */
+export function rebaseConfigFilePaths(
+  spec: ExchangeSpec,
+  configFile: string,
+): ExchangeSpec {
+  return mapSpecPaths(spec, (_setting, given) =>
+    pathToWriteInConfigFile(configFile, given),
+  );
+}

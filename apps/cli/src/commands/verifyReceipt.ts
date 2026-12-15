@@ -80,6 +80,7 @@ import {
   readConfigLinkageSource,
   type ConfigLinkageSource,
 } from "../config";
+import { resolveConfigFilePath } from "../config/configFilePaths";
 import { expandTilde } from "../fileUtils";
 import { checkInputFitsMainThreadHeap } from "../inputHeapCheck";
 import {
@@ -1122,7 +1123,8 @@ export function pinnedFingerprintFrom(
  * the exchange anchors its own slot from the same config the exchange used. A
  * non-string value leaves the slot unanchored rather than being refused: unlike
  * the pin, nothing about this run turns on it, and the identity that is found is
- * reported by what it anchors. A block that is not a mapping is refused.
+ * reported by what it anchors. A block that is not a mapping is refused. A
+ * relative path resolves against the config's folder.
  */
 function signingIdentityPathFrom(
   signing: ConfigSigningBlock | undefined,
@@ -1130,7 +1132,13 @@ function signingIdentityPathFrom(
   if (signing === undefined) return undefined;
   const fields = configSigningFields(signing.configFile, signing.fields);
   const identityFile = fields["identity_file"] ?? fields["identityFile"];
-  return typeof identityFile === "string" ? identityFile : undefined;
+  return typeof identityFile === "string"
+    ? resolveConfigFilePath(
+        signing.configFile,
+        "signing.identity_file",
+        identityFile,
+      )
+    : undefined;
 }
 
 /**

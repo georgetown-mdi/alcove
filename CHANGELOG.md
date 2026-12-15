@@ -24,6 +24,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Changed
 
 - BREAKING: the hosted web app is at `https://psi.alcoveproject.org`, the demo site at `demo.alcoveproject.org`, and the guides and documentation at `alcoveproject.org`; each `data-bridge.org` name redirects to its counterpart. `alcove invite https://psi.data-bridge.org` stops, since the CLI does not follow the redirect: give it the new address. A browser keeps the web app's saved exchanges, signing identities, and installed app per address, so what was saved at the earlier address stays with it and, since it redirects, cannot be reached; a recurring exchange comes across only as a backup taken there before the redirect. An SFTP relay started with `--allowed-origin https://psi.data-bridge.org` refuses the hosted web app from its new address: add `--allowed-origin https://psi.alcoveproject.org`. See `docs/WEB_APP.md`.
+- BREAKING: a relative path written in `alcove.yaml` -- an `@path` credential, `signing.identity_file`, or the Vault service account token -- resolves against the folder holding the file rather than the directory the CLI runs in; a path given on the command line still resolves against the working directory. Where the two rules name different files, the CLI stops with exit 64 and names both paths. See `docs/CLI.md`.
 
 ## [0.9.0-beta.1] - 2026-11-11
 

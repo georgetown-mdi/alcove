@@ -787,13 +787,39 @@ describe("signing.identity_file", () => {
     const fromCommand = fs.readFileSync(configFile, "utf8");
     seed(text);
     persistOwnSettings(configFile, () =>
-      signingIdentityEdits("/run/signing/identity.json"),
+      signingIdentityEdits(configFile, "/run/signing/identity.json"),
     );
     expect(fs.readFileSync(configFile, "utf8")).toBe(fromCommand);
     expect(loaded().signing).toMatchObject({
       mode: "certificate",
       identityFile: "/run/signing/identity.json",
     });
+  });
+
+  test("a relative path given from another folder is written to name the same file from the file's folder", async () => {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    seed(`${FILEDROP}signing:\n  mode: certificate\n`);
+    const below = path.join(dir, "below");
+    fs.mkdirSync(below);
+    const previous = process.cwd();
+    process.chdir(below);
+    try {
+      expect(
+        (await runSet(["--identity-file", "../keys/identity.json"])).exit,
+      ).toBe("");
+    } finally {
+      process.chdir(previous);
+    }
+    const written = YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+      signing: { identity_file: string };
+    };
+    expect(written.signing.identity_file).toBe(
+      path.join("keys", "identity.json"),
+    );
+    expect(loaded().signing?.identityFile).toBe(
+      path.join(dir, "keys", "identity.json"),
+    );
   });
 });
 
@@ -1262,6 +1288,32 @@ describe("the key_store block", () => {
     expect(fs.readFileSync(configFile, "utf8")).toContain(
       "# Agency A's exchange with Agency B",
     );
+  });
+
+  test("a relative token reference given from outside the file's folder is written absolute", async () => {
+    seed(FILEDROP);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-set-cwd-"));
+    const previous = process.cwd();
+    process.chdir(outside);
+    try {
+      expect(
+        (
+          await runSet([
+            ...VAULT_FLAGS,
+            "--vault-service-account-token",
+            "@sa-token",
+          ])
+        ).exit,
+      ).toBe("");
+    } finally {
+      process.chdir(previous);
+    }
+    expect(writtenKeyStore()).toMatchObject({
+      auth: {
+        serviceAccountToken: `@${path.join(fs.realpathSync(outside), "sa-token")}`,
+      },
+    });
+    fs.rmSync(outside, { recursive: true, force: true });
   });
 
   test("one flag changes one field of a block the file states", async () => {

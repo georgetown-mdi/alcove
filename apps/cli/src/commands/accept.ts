@@ -1223,7 +1223,7 @@ export async function validateAccept(params: {
   }
   const keptStore =
     keptConfig !== undefined
-      ? await openKeptKey(keptConfig, options.keyFile)
+      ? await openKeptKey(keptConfig, options.configFile, options.keyFile)
       : undefined;
   const keptKey: KeptKey | undefined =
     keptStore?.current !== undefined
@@ -2905,14 +2905,14 @@ export async function handler(argv: Arguments): Promise<void> {
       // `alcove config set`'s own write.
       const signingWrites =
         signing !== undefined
-          ? signingIdentityEdits(signing.identityFile).map(
+          ? signingIdentityEdits(options.configFile, signing.identityFile).map(
               ({ keyPath }) => keyPath,
             )
           : [];
       const writeSigning = (keptConfigPath: string): void => {
         if (signing !== undefined)
           persistOwnSettings(keptConfigPath, () =>
-            signingIdentityEdits(signing.identityFile),
+            signingIdentityEdits(keptConfigPath, signing.identityFile),
           );
       };
       if (ready.mode === "online" || ready.mode === "endpointRun") {

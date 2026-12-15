@@ -11,6 +11,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./config-paths": {
+      "types": "./dist/configPaths.d.ts",
+      "default": "./dist/configPaths.js"
+    },
     "./test-support": {
       "types": "./dist/testSupport.d.ts",
       "default": "./dist/testSupport.js"

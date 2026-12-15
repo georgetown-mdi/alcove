@@ -86,7 +86,7 @@ import {
   reportPayloadReceiveFill,
   termsChangeHandler,
 } from "../termsChange";
-import { resolveAtSignRefs } from "../util/atSignRefs";
+import { resolveOptionalAtSignRef } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
 import { declarePositionals } from "../util/positionals";
 import { csvDelimiterFlag, parseOrExit, singleValue } from "../util/flags";
@@ -262,16 +262,21 @@ export function parseArgs(argv: Arguments): ExchangeArgs {
     // persistence commands (--save, invite/accept), which defer resolution to
     // preserve the reference in a saved config; exchange only reads a config, so
     // there is nothing to preserve.
-    serverPassword: resolveAtSignRefs(common.serverPassword) as
-      string | undefined,
-    serverPrivateKey: resolveAtSignRefs(common.serverPrivateKey) as
-      string | undefined,
+    serverPassword: resolveOptionalAtSignRef(
+      common.serverPassword,
+      "--server-password",
+    ),
+    serverPrivateKey: resolveOptionalAtSignRef(
+      common.serverPrivateKey,
+      "--server-private-key",
+    ),
     // Resolved here for the same reason as the sibling credentials above: the
     // override is layered on after resolveExchangeSpecRefs, so a @path passphrase
     // would otherwise reach the live connection unresolved.
-    serverPrivateKeyPassphrase: resolveAtSignRefs(
+    serverPrivateKeyPassphrase: resolveOptionalAtSignRef(
       common.serverPrivateKeyPassphrase,
-    ) as string | undefined,
+      "--server-private-key-passphrase",
+    ),
     serverProvision: common.serverProvisionRead,
     csvDelimiter,
     // exchange-specific positionals; not repeatable flags, so they stay plain.

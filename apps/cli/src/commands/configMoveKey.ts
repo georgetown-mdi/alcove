@@ -13,6 +13,7 @@ import {
 } from "@alcove/core";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
+import { resolveKeyStorePaths } from "../config/configFilePaths";
 import { loadConfigKeyStore, readConfigDocument } from "../config/loaders";
 import { configFileRefusal } from "../config/persist";
 import { KEY_MOVE_DOC_URL } from "../docLinks";
@@ -112,7 +113,7 @@ export async function moveKeyFileToStore(
     )}, so nothing was moved. Name the key file with --key-file.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
-  const store = vaultKeyStore(keyStoreConfig);
+  const store = vaultKeyStore(resolveKeyStorePaths(keyStoreConfig, configPath));
   try {
     await store.open();
   } catch (err) {

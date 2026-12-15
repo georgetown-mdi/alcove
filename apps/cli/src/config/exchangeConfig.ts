@@ -47,6 +47,11 @@ import {
 } from "../util/atSignRefs";
 
 import {
+  credentialSettingsReplacedBy,
+  resolveConfigFilePaths,
+  resolveKeyStorePaths,
+} from "./configFilePaths";
+import {
   describeConfigSchemaError,
   loadConfigKeyStore,
   readConfigDocument,
@@ -318,7 +323,9 @@ export function configuredVaultKeyStore(
   const config = loadConfigKeyStore(configFile, (failure) =>
     configReadRefusal(configFile, failure),
   );
-  return config === undefined ? undefined : vaultKeyStore(config);
+  return config === undefined
+    ? undefined
+    : vaultKeyStore(resolveKeyStorePaths(config, configFile));
 }
 
 /**
@@ -476,7 +483,11 @@ function readExchangeConfig(
   );
   if (typedTokenWarning !== undefined) log.warn(typedTokenWarning);
   const resolvedSpec = resolveExchangeSpecRefs(
-    parsedSpec,
+    resolveConfigFilePaths(
+      parsedSpec,
+      options.configFile,
+      credentialSettingsReplacedBy(options),
+    ),
     replacedServerCredentials(options),
   );
   const {

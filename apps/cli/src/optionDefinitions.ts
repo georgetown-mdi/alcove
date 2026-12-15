@@ -141,7 +141,10 @@ function hostKeyFingerprintValue(raw: unknown): string {
     throw new UsageError(
       "--server-host-key-fingerprint must be a string; got " + String(raw),
     );
-  const resolved = resolveHostKeyFingerprintRef(raw);
+  const resolved = resolveHostKeyFingerprintRef(
+    raw,
+    "--server-host-key-fingerprint",
+  );
   // Only a literal can still be malformed here: an @-resolved value already
   // passed the same regex inside the shared resolver, with a reference-naming
   // error on failure.
@@ -855,7 +858,10 @@ export function parseCommonBootstrapArgs(
     serverProvisionRead:
       serverProvision === undefined
         ? undefined
-        : resolveServerProvisionAtSignRefs(serverProvision),
+        : resolveServerProvisionAtSignRefs(serverProvision, {
+            bearer: "--server-provision-bearer",
+            password: "--server-provision-password",
+          }),
     connectionTimeout: durationFlagSeconds(
       argv,
       "connection-timeout",

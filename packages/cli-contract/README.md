@@ -10,6 +10,9 @@ That table is the exit-code reference: it states what each code means and what a
 The `cause` field is built from one row per kind of core's failure-cause catalog (`FAILURE_CAUSE_STREAM_FIELDS`).
 The kinds the stream states are that record's keys, and a cause whose kind has no row is dropped rather than built.
 
+The `@alcove/cli-contract/config-paths` subpath is the rule for a local path written in an exchange configuration file, which the CLI applies when it reads the file and the console when it checks the same paths: a relative path resolves against the folder holding the file.
+It uses Node's `path` and `fs`, so it is kept out of the main entry, which a browser bundle imports.
+
 This is a workspace-internal package.
 It imports `@alcove/core` and nothing from an application.
 

@@ -25,7 +25,7 @@ Beside them sit the optional top-level blocks [`authentication`](#authentication
 
 ## File references
 
-Credential and opaque string fields in `alcove.yaml` support `@`-file references: a value beginning with `@` is read from the file at the given path rather than used literally. A relative path is resolved against the directory `alcove` runs in, not the directory holding the configuration. For example:
+Credential and opaque string fields in `alcove.yaml` support `@`-file references: a value beginning with `@` is read from the file at the given path rather than used literally. A relative path is resolved against the folder holding the configuration, not the directory `alcove` runs in ([The working directory](CLI.md#the-working-directory) sets out both rules). For example, this reads `sftp.key` beside `alcove.yaml`:
 
 ```yaml
 connection:
@@ -1379,7 +1379,7 @@ signing:
   identity_file: /run/signing/alcove-signing-identity.json
 ```
 
-This is a local path, not an [`@`-file reference](#file-references). A leading `~` (or `~/`) is expanded to the home directory.
+This is a local path, not an [`@`-file reference](#file-references). A leading `~` (or `~/`) is expanded to the home directory, and a relative path is resolved against the folder holding the configuration.
 
 [`alcove fingerprint --identity-file`](CLI.md#where-the-signing-identity-lives) is the one command that writes the file, owner-read-only. An exchange and [`alcove verify-receipt`](CLI.md#a-verified-verdict-needs-both-certificates-anchored) only read it, so the directory can be mounted read-only for every run but the creating one. `alcove fingerprint --force` regenerates the identity and invalidates any fingerprint a partner has pinned.
 

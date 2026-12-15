@@ -27,6 +27,7 @@ import {
 import type { SigningIdentity } from "@alcove/core";
 
 import { DEFAULT_CONFIG_PATH, readConfigDocument } from "../config";
+import { resolveConfigFilePath } from "../config/configFilePaths";
 import { expandTilde, FileExistsError, writeFileAtomic } from "../fileUtils";
 import {
   addLoggingOptions,
@@ -142,10 +143,9 @@ interface ConfigHints {
 // the config exists. A missing default config is silently ignored; a missing
 // EXPLICIT --config-file, or malformed YAML, is a usage error.
 //
-// Tilde handling is split by design: the config-file path READ here is
-// tilde-expanded, but the returned `identityFile`/`identity` hints are NOT --
-// the handler expands the resolved identity path itself (it may instead come
-// from --identity-file or the default). Keep that contract if refactoring.
+// The returned `identityFile` is absolute, a relative one resolved against the
+// config's folder, while `--identity-file` resolves against the working
+// directory, so the handler expands only the flag's value.
 /** @internal exported for testing */
 export function readConfigHints(
   configFile: string | undefined,
@@ -163,7 +163,10 @@ export function readConfigHints(
   const identityFile = signing["identity_file"] ?? signing["identityFile"];
   const identity = linkageTerms["identity"];
   return {
-    identityFile: typeof identityFile === "string" ? identityFile : undefined,
+    identityFile:
+      typeof identityFile === "string"
+        ? resolveConfigFilePath(target, "signing.identity_file", identityFile)
+        : undefined,
     identity: typeof identity === "string" ? identity : undefined,
   };
 }
@@ -538,10 +541,12 @@ export async function handler(argv: Arguments): Promise<void> {
       const exportCertificate = singleValue(argv, "export-certificate") as
         string | undefined;
       const hints = readConfigHints(configFileArg, configFileArg !== undefined);
-      const namedIdentityFile = identityFileArg ?? hints.identityFile;
-      if (namedIdentityFile === undefined)
+      const identityPath =
+        identityFileArg !== undefined
+          ? expandTilde(identityFileArg)
+          : hints.identityFile;
+      if (identityPath === undefined)
         throw new UsageError(NO_IDENTITY_PATH_REFUSAL);
-      const identityPath = expandTilde(namedIdentityFile);
       const exportPath =
         exportCertificate !== undefined
           ? expandTilde(exportCertificate)

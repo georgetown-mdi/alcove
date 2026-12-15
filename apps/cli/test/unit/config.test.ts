@@ -953,6 +953,39 @@ describe("saveConfig", () => {
     },
   );
 
+  test("writes each relative command-line path to name the same file from the file's folder", () => {
+    const base = fs.realpathSync(dir);
+    const folder = path.join(base, "exchange");
+    fs.mkdirSync(folder);
+    const configPath = path.join(folder, "alcove.yaml");
+    const spec: ExchangeSpec = {
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "h",
+          privateKey: "@exchange/id_ed25519",
+          privateKeyPassphrase: "@../passphrase",
+        },
+      },
+      linkageTerms: getDefaultLinkageTerms("Agency A"),
+    };
+    const previous = process.cwd();
+    process.chdir(base);
+    try {
+      saveConfig(configPath, spec);
+    } finally {
+      process.chdir(previous);
+    }
+    const written = parseExchangeSpec(
+      YAML.parse(fs.readFileSync(configPath, "utf8")),
+    );
+    if (written.connection.channel !== "sftp") throw new Error("not sftp");
+    expect(written.connection.server.privateKey).toBe("@id_ed25519");
+    expect(written.connection.server.privateKeyPassphrase).toBe(
+      `@${path.join(path.dirname(base), "passphrase")}`,
+    );
+  });
+
   test("strips sharedSecret/expires and does not mutate the caller's spec", () => {
     const configPath = path.join(dir, "alcove.yaml");
     const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";

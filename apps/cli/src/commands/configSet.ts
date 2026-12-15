@@ -18,6 +18,7 @@ import type {
 
 import { DEFAULT_CONFIG_PATH } from "../config";
 import { configFileRefusal } from "../config/persist";
+import { pathToWriteInConfigFile } from "../config/configFilePaths";
 import {
   changesPartnerTerms,
   persistOwnSettings,
@@ -83,6 +84,26 @@ interface OwnSetting {
   textHelp?: string;
   /** Refuse to replace or remove a value the file states, with this text. */
   keepStatedValue?: string;
+  /**
+   * A local path, or an `@path` reference, given relative to the working
+   * directory and written to name the same file from the file's folder.
+   */
+  localPath?: "path" | "reference";
+}
+
+/** `value` as `setting` writes it into the configuration file `configPath`. */
+function writtenValue(
+  configPath: string,
+  setting: OwnSetting,
+  value: SettingValue | undefined,
+): SettingValue | undefined {
+  if (typeof value !== "string" || setting.localPath === undefined)
+    return value;
+  if (setting.localPath === "path")
+    return pathToWriteInConfigFile(configPath, value);
+  return value.startsWith("@") && value.length > 1
+    ? `@${pathToWriteInConfigFile(configPath, value.slice(1))}`
+    : value;
 }
 
 const optionKey = (key: string): readonly string[] => [
@@ -160,8 +181,12 @@ const IDENTITY_FILE_KEPT =
 
 /** The fields of the `key_store` block, one per Vault flag. */
 const KEY_STORE_SETTINGS: readonly OwnSetting[] = KEY_STORE_FLAGS.map(
-  ({ flag, keyPath }) =>
-    flagged(flag, ["key_store", ...keyPath], EVERY_CHANNEL, text(flag)),
+  ({ flag, keyPath }) => ({
+    ...flagged(flag, ["key_store", ...keyPath], EVERY_CHANNEL, text(flag)),
+    ...(keyPath.at(-1) === "service_account_token" && {
+      localPath: "reference" as const,
+    }),
+  }),
 );
 
 /** The whole `key_store` block, which only `--unset key_store` names. */
@@ -325,6 +350,7 @@ const OWN_SETTINGS: readonly OwnSetting[] = [
       text("identity-file"),
     ),
     keepStatedValue: IDENTITY_FILE_KEPT,
+    localPath: "path",
   },
   ...KEY_STORE_SETTINGS,
   KEY_STORE_BLOCK,
@@ -574,15 +600,19 @@ function settingLabel(setting: OwnSetting): string {
   return setting.fromFlag === undefined ? setting.name : `--${setting.name}`;
 }
 
-/** The edit that writes `value` to `setting`, as this command makes it. */
+/**
+ * The edit that writes `value` to `setting` in the configuration file
+ * `configPath`, as this command makes it.
+ */
 function settingEdit(
+  configPath: string,
   setting: OwnSetting,
   value: SettingValue | undefined,
 ): SettingEdit {
   return {
     keyPath: setting.keyPath,
     label: settingLabel(setting),
-    value,
+    value: writtenValue(configPath, setting, value),
     ...(setting.keepStatedValue !== undefined && {
       keepStatedValue: setting.keepStatedValue,
     }),
@@ -592,9 +622,13 @@ function settingEdit(
 /**
  * The edits `alcove config set --identity-file IDENTITY_FILE
  * signing.mode=certificate` makes, for another command that turns signing on
- * through the same write ({@link persistOwnSettings}).
+ * through the same write ({@link persistOwnSettings}) to the configuration file
+ * `configPath`.
  */
-export function signingIdentityEdits(identityFile: string): SettingEdit[] {
+export function signingIdentityEdits(
+  configPath: string,
+  identityFile: string,
+): SettingEdit[] {
   const edit = (keyPath: readonly string[], value: string): SettingEdit => {
     const setting = settingAt(keyPath);
     if (setting === undefined)
@@ -602,7 +636,7 @@ export function signingIdentityEdits(identityFile: string): SettingEdit[] {
         `internal error: ${CONFIG_SET_INVOCATION} has no setting at ` +
           keyPath.join("."),
       );
-    return settingEdit(setting, value);
+    return settingEdit(configPath, setting, value);
   };
   return [
     edit(["signing", "identity_file"], identityFile),
@@ -829,7 +863,7 @@ export async function handler(argv: Arguments): Promise<void> {
         (loaded) => [
           ...requests.map(({ setting, value }): SettingEdit => {
             refuseOffChannel(configPath, setting, loaded.connection.channel);
-            return settingEdit(setting, value);
+            return settingEdit(configPath, setting, value);
           }),
           ...impliedKeyStoreEdits(argv, requests, loaded.keyStore),
         ],
