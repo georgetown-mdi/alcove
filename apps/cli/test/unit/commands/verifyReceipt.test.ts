@@ -589,6 +589,7 @@ describe("formatSignedRecordReport", () => {
           certificateAnchor: "unanchored",
           fingerprint: "YmFyZmluZ2VycHJpbnQ",
         }),
+        pinnedMatchedRoles: ["initiator", "responder"],
         localIdentity: "not-supplied",
       }),
     );

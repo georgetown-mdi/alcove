@@ -871,13 +871,11 @@ export type AnchoredCertificateStatus = Exclude<
  * be narrated as a check this certificate failed.
  *
  * - `no-pinned-value-matches`: a pinned value was supplied and this slot's
- *   certificate is not one it reached. Withheld while both slots hold ONE
- *   certificate, where the value anchoring the other slot matches this one too
- *   and what left this slot unanchored is that each value claims a single slot,
- *   and while the partner's replaced fingerprint matches this certificate, the
- *   pin beside it having anchored the other, and while a pinned value equals
- *   this slot's fingerprint, as when it equals the verifier's own certificate
- *   that anchored the other slot.
+ *   certificate is not one it reached. Withheld while a supplied value matches
+ *   this certificate: a pinned value equal to this slot's fingerprint, as when
+ *   both slots hold one certificate or the pin equals the verifier's own
+ *   certificate that anchored the other slot, or the partner's replaced
+ *   fingerprint, the pin beside it having anchored the other.
  * - `not-your-own-certificate`: the verifier's own certificate was compared
  *   against the record and reached neither slot.
  */
@@ -1038,13 +1036,11 @@ function decideCheck<Status extends keyof typeof STATUS_TONE>(
 
 function unanchoredClauses(
   party: SignedReceiptPartyReport,
-  other: SignedReceiptPartyReport,
   report: DualSignedRecordVerificationReport,
 ): UnanchoredCertificateClause[] {
   const clauses: UnanchoredCertificateClause[] = [];
   if (
     report.pinnedFingerprints !== "not-supplied" &&
-    other.fingerprint !== party.fingerprint &&
     !report.pinnedMatchedRoles.includes(party.role) &&
     !(report.partnerPredecessor?.matchedRoles.includes(party.role) ?? false)
   )
@@ -1056,14 +1052,13 @@ function unanchoredClauses(
 
 function decideAnchor(
   party: SignedReceiptPartyReport,
-  other: SignedReceiptPartyReport,
   report: DualSignedRecordVerificationReport,
 ): SignedReceiptVerdictAnchor {
   const status = party.certificateAnchor;
   if (status === "unanchored")
     return {
       ...decideCheck(status),
-      unanchoredClauses: unanchoredClauses(party, other, report),
+      unanchoredClauses: unanchoredClauses(party, report),
     };
   if (status !== "partner-predecessor")
     return { ...decideCheck(status), unanchoredClauses: [] };
@@ -1083,7 +1078,6 @@ function decideAnchor(
 
 function decideParty(
   party: SignedReceiptPartyReport,
-  other: SignedReceiptPartyReport,
   report: DualSignedRecordVerificationReport,
 ): SignedReceiptVerdictParty {
   return {
@@ -1092,7 +1086,7 @@ function decideParty(
     fingerprint:
       party.fingerprint === UNEVALUABLE_FINGERPRINT ? null : party.fingerprint,
     signatureAlgorithms: party.signatureAlgorithms,
-    certificateAnchor: decideAnchor(party, other, report),
+    certificateAnchor: decideAnchor(party, report),
     certificateBinding: decideCheck(party.certificateBinding),
     signature: decideCheck(party.signature),
     assertedIdentity: decideCheck(party.assertedIdentity),
@@ -1306,8 +1300,8 @@ export function decideSignedReceiptVerdict(
   );
   const decided: DecidedVerdictRows = {
     parties: [
-      decideParty(report.initiator, report.responder, report),
-      decideParty(report.responder, report.initiator, report),
+      decideParty(report.initiator, report),
+      decideParty(report.responder, report),
     ],
     termsHash: decideCheck(report.termsHash),
     runBinding: {
