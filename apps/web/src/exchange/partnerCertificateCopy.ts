@@ -24,14 +24,17 @@ import type { ExchangeSeat } from "./exchangeRun";
 
 const SIGNED_RECEIPT_CARD = "'Signed receipt'";
 
-/** The next step of a seat whose exchange needs a fresh invitation. */
+/** The next step of a seat whose exchange needs a fresh invitation. The
+ * acceptor's start-over control opens the home page, which also offers to
+ * create an invitation, so its step says the new invitation is the partner's
+ * to accept. */
 const FRESH_INVITATION_STEP: Record<ExchangeSeat, string> = {
   inviter:
     "choose Start over with a fresh invitation and send your partner the " +
     "new invitation",
   acceptor:
     "ask your partner for a new invitation and choose Start over with a " +
-    "fresh invitation",
+    "fresh invitation to accept it",
 };
 
 /** How a seat starts over, doing `action` on the setup screens first. */
@@ -58,6 +61,31 @@ export interface PartnerCertificateStop {
 }
 
 /**
+ * The divergent stop's message, by seat. The inviter cannot tell whether the
+ * partner's pin came from the invitation (a one-off acceptor, with no trust
+ * control) or from an earlier exchange, so its copy sends a fresh invitation,
+ * which states the fingerprint it signs with, and asks for no trust step.
+ */
+const DIVERGENT_STOP_MESSAGE: Record<ExchangeSeat, string> = {
+  inviter:
+    "The exchange stopped because your partner expects a different signing " +
+    "fingerprint for you. If this browser holds the identity they expect, " +
+    `${startOverStep("inviter", "choose it under 'Sign as'")}. If it does ` +
+    "not, choose Start over with a fresh invitation and send your partner " +
+    "the new invitation, which states the fingerprint you sign with. Ask " +
+    "your partner to check that fingerprint with you ('Copy fingerprint' " +
+    "under 'Signing identities' on the home page) before they accept it.",
+  acceptor:
+    "The exchange stopped because your partner has a different signing " +
+    "fingerprint on file for you. If this browser holds the identity " +
+    "they have on file, " +
+    `${startOverStep("acceptor", "choose it under 'Sign as'")}. If it does ` +
+    "not, ask your partner to check your fingerprint with you ('Copy " +
+    "fingerprint' under 'Signing identities' on the home page) and to " +
+    `trust it on their side, then ${FRESH_INVITATION_STEP.acceptor}.`,
+};
+
+/**
  * The copy for a partner that stopped the exchange over this party's
  * certificate: absent where this party does not sign and the partner does,
  * divergent where the partner holds another fingerprint for it. `undefined`
@@ -77,14 +105,7 @@ export function partnerCertificateStopCopy(
   if (reason === PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON)
     return {
       title: "Your partner has a different fingerprint for you",
-      message:
-        "The exchange stopped because your partner has a different signing " +
-        "fingerprint on file for you. If this browser holds the identity " +
-        "they have on file, " +
-        `${startOverStep(seat, "choose it under 'Sign as'")}. If it does ` +
-        "not, ask your partner to check your fingerprint with you ('Copy " +
-        "fingerprint' under 'Signing identities' on the home page) and to " +
-        `trust it on their side, then ${FRESH_INVITATION_STEP[seat]}.`,
+      message: DIVERGENT_STOP_MESSAGE[seat],
     };
   return undefined;
 }
@@ -124,23 +145,25 @@ const OWN_REFUSAL_COPY: Record<
 /**
  * The one-off exchange's own refusal of a partner certificate other than the
  * one it expects: the condition, both fingerprints where the error has them,
- * then the fresh invitation, which is the one-off exchange's only source of
- * the fingerprint it expects.
+ * the two likely causes, then the fresh invitation, which is the one-off
+ * exchange's only source of the fingerprint it expects.
  */
 function oneOffDivergentRefusalCopy(
   seat: ExchangeSeat,
   divergence?: DivergentPartnerCertificate,
 ): string {
   return (
-    "Your partner presented a signing certificate other than the one this " +
-    "exchange expects, so the exchange stopped before any of your data was " +
-    "sent. " +
+    "The other party presented a signing certificate other than the one " +
+    "this exchange expects, so the exchange stopped before any of your data " +
+    "was sent. " +
     (divergence === undefined
       ? ""
       : `Expected fingerprint: ${divergence.pinned}. Presented ` +
         `fingerprint: ${divergence.presented}. `) +
-    "If your partner changed signing identity, check with them that the " +
-    `presented fingerprint is theirs, then ${FRESH_INVITATION_STEP[seat]}.`
+    "Your partner may have changed signing identity, or someone other than " +
+    "your partner may hold this invitation. Check with your partner whether " +
+    "the presented fingerprint is theirs. Either way, " +
+    `${FRESH_INVITATION_STEP[seat]}.`
   );
 }
 
