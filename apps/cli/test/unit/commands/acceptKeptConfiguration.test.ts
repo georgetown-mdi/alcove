@@ -1739,6 +1739,62 @@ describe("alcove accept over a kept configuration and its key file", () => {
       });
     });
 
+    test("--identity-file naming the file the kept configuration states in another spelling is accepted, and the stated spelling stays", async () => {
+      const identityFile = path.join(dir, "signing-identity.json");
+      saveSigningIdentity(
+        identityFile,
+        await generateSigningIdentity("Agency B"),
+      );
+      const stated = path.relative(process.cwd(), identityFile);
+      expect(stated).not.toBe(identityFile);
+      const files = keptFiles({
+        extra: { signing: { mode: "none", identityFile: stated } },
+      });
+      const token = signingToken();
+      const { exitCalls, stderr } = await accept(
+        files,
+        token,
+        "yes",
+        { url: "sftp://sftp.example.org/drop", input: inputFile() },
+        { "identity-file": identityFile },
+      );
+      expect(exitCalls).toEqual([]);
+      const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
+      expect(surface).toContain(
+        `  signing.mode: set to certificate, with signing.identity_file ${stated}`,
+      );
+      expect(stderr).not.toContain("has no effect");
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+      expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+      expect(keptConfig(files)["signing"]).toEqual({
+        mode: "certificate",
+        partner_fingerprint: INVITER_FINGERPRINT,
+        identity_file: stated,
+      });
+    });
+
+    test("the commands to copy quote a configuration and key file path holding a space", async () => {
+      const files = keptFiles();
+      const folder = path.join(dir, "my files");
+      fs.mkdirSync(folder);
+      const configFile = path.join(folder, "alcove.yaml");
+      const keyFile = path.join(folder, ".alcove.key");
+      fs.renameSync(files.configFile, configFile);
+      fs.renameSync(files.keyFile, keyFile);
+      const { stderr } = await accept(
+        { ...files, configFile, keyFile },
+        signingToken(),
+      );
+      expect(stderr).toContain(
+        `  alcove fingerprint --config-file "${configFile}" ` +
+          "--identity-file PATH\n" +
+          `  alcove config set --config-file "${configFile}" ` +
+          "--identity-file PATH signing.mode=certificate\n" +
+          `  alcove exchange --config-file "${configFile}" ` +
+          `--key-file "${keyFile}" INPUT_FILE`,
+      );
+    });
+
     test("an invitation stating no fingerprint runs from a kept configuration that does not sign", async () => {
       const files = keptFiles();
       const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {

@@ -1931,6 +1931,60 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       ).toBeUndefined();
     });
 
+    test("the no-effect line quotes an identity file path holding a space", async () => {
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      const file = path.join(dir, "my identity.json");
+      saveSigningIdentity(file, await generateSigningIdentity("Agency B"));
+      const argv = handlerArgv(
+        [await encodeInvitation(requestingToken([])), writeInput()],
+        { "consent-to-terms": true, "identity-file": file },
+      );
+      const stderr = await runHandler(argv);
+      expect(stderr).toContain(
+        `'alcove config set --config-file ${argv["config-file"] as string} ` +
+          `--identity-file "${file}" signing.mode=certificate'`,
+      );
+    });
+
+    test("the no-effect line, where the kept configuration names an identity file, suggests the command without --identity-file", async () => {
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      const { file } = await identityFile();
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      const named = path.join(dir, "named-identity.json");
+      fs.appendFileSync(
+        options.configFile,
+        `signing:\n  mode: none\n  identity_file: ${named}\n`,
+      );
+      const stderr = await runHandler(
+        handlerArgv(
+          [
+            "sftp://host/drop",
+            await encodeInvitation(requestingToken([REQUESTED], undefined)),
+            input,
+          ],
+          {
+            "consent-to-terms": true,
+            "config-file": options.configFile,
+            "key-file": options.keyFile,
+            "identity-file": file,
+          },
+        ),
+      );
+      expect(stderr).toContain(
+        `'alcove config set --config-file ${options.configFile} ` +
+          "signing.mode=certificate' once it finishes, to sign with the " +
+          `identity file ${named}, which the existing configuration names.`,
+      );
+      expect(stderr).not.toContain(`--identity-file ${file}`);
+    });
+
     test.each([
       {
         file: "missing",

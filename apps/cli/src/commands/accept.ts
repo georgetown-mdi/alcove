@@ -2014,6 +2014,17 @@ function shownPath(filePath: string): string {
   return redactAndRenderOperatorSuppliedText(operatorSuppliedText(filePath));
 }
 
+/**
+ * An operator's own path as a command line a message prints for copying shows
+ * it: double-quoted where a shell would split or expand it, as typed otherwise.
+ */
+function shownCommandPath(filePath: string): string {
+  const shown = shownPath(filePath);
+  return /[^\w@%+=:,./~\\-]/.test(shown)
+    ? `"${shown.replace(/["$`]/g, "\\$&")}"`
+    : shown;
+}
+
 /** Whether two signing identity paths, as written, name the same file. */
 function sameIdentityPath(a: string, b: string): boolean {
   return path.resolve(expandTilde(a)) === path.resolve(expandTilde(b));
@@ -2053,14 +2064,21 @@ async function acceptSigningIdentity(params: {
     log,
   } = params;
   if (inviterSigningFingerprint === undefined) {
+    const identityArgument =
+      keptIdentityFile === undefined
+        ? ` --identity-file ${shownCommandPath(identityFile)}`
+        : "";
     log.info(
       "--identity-file has no effect on this acceptance: the invitation " +
         "does not state your partner's signing fingerprint, so the " +
         "acceptance does not turn signing on. If you and your partner agree " +
         "to sign receipts, run " +
-        `'alcove config set${configFileArgument(configPath)} ` +
-        `--identity-file ${shownPath(identityFile)} signing.mode=certificate' ` +
-        "once it finishes.",
+        `'alcove config set${configFileArgument(configPath)}${identityArgument} ` +
+        "signing.mode=certificate' once it finishes" +
+        (keptIdentityFile === undefined
+          ? "."
+          : `, to sign with the identity file ${shownPath(keptIdentityFile)}, ` +
+            "which the existing configuration names."),
     );
     return undefined;
   }
@@ -2090,14 +2108,17 @@ async function acceptSigningIdentity(params: {
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
+  // Where the kept configuration already names this file, its spelling is the
+  // one written, since the write keeps a stated value as it is.
+  const writtenIdentityFile = keptIdentityFile ?? identityFile;
   params.emit(
     "signing: accepting sets signing.mode to certificate and " +
-      `signing.identity_file to ${shownPath(identityFile)} in ` +
+      `signing.identity_file to ${shownPath(writtenIdentityFile)} in ` +
       `${shownPath(configPath)}, so your exchanges sign receipts with that ` +
       `identity, fingerprint ${fingerprint}.`,
   );
   return {
-    identityFile,
+    identityFile: writtenIdentityFile,
     persist: {
       signer: await signingKeyHandleFromIdentity(identity),
       identityFilePath: identityPath,
@@ -2481,7 +2502,7 @@ function requestedColumnsNote(params: {
 function configFileArgument(configPath: string): string {
   return configPath === DEFAULT_CONFIG_PATH
     ? ""
-    : ` --config-file ${shownPath(configPath)}`;
+    : ` --config-file ${shownCommandPath(configPath)}`;
 }
 
 /**
@@ -2509,7 +2530,7 @@ function partnerSignsNote(params: {
   const keyFile =
     params.keyPath === undefined || params.keyPath === DEFAULT_KEY_PATH
       ? ""
-      : ` --key-file ${shownPath(params.keyPath)}`;
+      : ` --key-file ${shownCommandPath(params.keyPath)}`;
   const identityFile = params.namesIdentityFile ? "" : " --identity-file PATH";
   return (
     (params.stoppedForThem

@@ -493,7 +493,7 @@ An invitation your partner made with `alcove invite` from a configuration that s
 
 - **Where the invitation states your partner's signing fingerprint**, the configuration the acceptance writes or keeps gets `signing.mode: certificate` and `signing.identity_file`, as `alcove config set --identity-file PATH signing.mode=certificate` writes them ([Changing your own settings](#changing-your-own-settings)), and the acceptance runs the exchange signed. A line before the terms names the file and your fingerprint, and a take into a kept configuration lists the change.
 - **Where the invitation states no fingerprint**, the flag has no effect: a line says so and names the `alcove config set` command to sign later, and the acceptance goes on unsigned.
-- **Where a kept configuration names another `signing.identity_file`**, the configuration keeps it, a warning says the flag has no effect, and the acceptance stops before the run with the commands that sign with the file it names.
+- **Where a kept configuration names another `signing.identity_file`**, the configuration keeps it, a warning says the flag has no effect, and, where that configuration does not already sign, the acceptance stops before the run with the commands that sign with the file it names.
 
 The file is checked before anything is written, as [`alcove invite`](#offline-invitation) checks it: a malformed or unreadable file, or one bound to a name other than yours, is refused with exit code 64. A missing file is refused the same way, naming the `alcove fingerprint --identity-file` command that creates it.
 
