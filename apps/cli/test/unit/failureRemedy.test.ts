@@ -7,6 +7,7 @@ import {
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PeerAbortError,
   setOverLimitError,
+  UsageError,
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
@@ -39,6 +40,7 @@ import {
   nextStepBeneathFailure,
   PARTNER_REFUSED_NEXT_STEP,
   renderFailureForOperator,
+  withCommandsToCopy,
 } from "../../src/util/exit";
 
 // Keyed on every kind, so a cause core adds fails to compile here until it has
@@ -550,6 +552,22 @@ test("the remedy follows the cause through a wrap", () => {
   const outer = new Error("failed during synchronization", { cause: inner });
   expect(renderFailureForOperator(outer).split("\n").at(-1)).toBe(
     "Create or mount the folder, or correct its path, then run again.",
+  );
+});
+
+test("the commands to copy follow the message whole, one per line, past the message's budget", () => {
+  const command = `alcove fingerprint --identity-file '${"d".repeat(1500)}'`;
+  const err = withCommandsToCopy(
+    new UsageError(`refused: ${"x".repeat(2000)}`),
+    [command, "alcove exchange"],
+  );
+  const rendered = renderFailureForOperator(err);
+  expect(rendered.split("\n").slice(1)).toEqual([
+    `  ${command}`,
+    "  alcove exchange",
+  ]);
+  expect(buildErrorEvent(err, "prepare").nextStep).toBe(
+    `  ${command}\n  alcove exchange`,
   );
 });
 

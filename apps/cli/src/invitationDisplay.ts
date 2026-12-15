@@ -1216,6 +1216,9 @@ export interface KeptConfigurationTakeOnSurface {
   take: KeptConfigurationTake;
   configPath: Displayable;
   keyLocation: Displayable;
+  /** The signing identity file `accept --identity-file` writes, with
+   * `signing.mode: certificate`; absent where the take leaves signing. */
+  signingIdentityFile?: Displayable;
   /** The acceptance runs the exchange from the two once the take is
    * written. */
   runsExchange?: boolean;
@@ -1297,6 +1300,7 @@ function logKeptConfigurationTake(
     take,
     configPath,
     keyLocation,
+    signingIdentityFile,
     runsExchange = false,
     runWrites,
   }: KeptConfigurationTakeOnSurface,
@@ -1320,6 +1324,11 @@ function logKeptConfigurationTake(
     emit(
       "  signing.partner_fingerprint: set to the invitation's, " +
         sanitizeForDisplay(take.setsPin),
+    );
+  if (signingIdentityFile !== undefined)
+    emit(
+      "  signing.mode: set to certificate, with signing.identity_file " +
+        signingIdentityFile,
     );
   if (take.recordsPartnerDeduplicate !== undefined)
     emit(

@@ -8,7 +8,9 @@ import YAML from "yaml";
 import type { FileSyncOptions } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
+import { signingIdentityEdits } from "../../../src/commands/configSet";
 import { loadConfig } from "../../../src/config/exchangeConfig";
+import { persistOwnSettings } from "../../../src/config/settingsEdit";
 import { saveKeyFile } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
@@ -772,6 +774,26 @@ describe("signing.identity_file", () => {
     ]);
     expect(exit).toBe("");
     expect(stderr).toContain("nothing was written");
+  });
+
+  test("signingIdentityEdits writes what --identity-file with signing.mode=certificate writes", async () => {
+    const text = `${FILEDROP}signing:\n  mode: none\n  partner_fingerprint: ${PARTNER_FINGERPRINT}\n`;
+    seed(text);
+    await runSet([
+      "--identity-file",
+      "/run/signing/identity.json",
+      "signing.mode=certificate",
+    ]);
+    const fromCommand = fs.readFileSync(configFile, "utf8");
+    seed(text);
+    persistOwnSettings(configFile, () =>
+      signingIdentityEdits("/run/signing/identity.json"),
+    );
+    expect(fs.readFileSync(configFile, "utf8")).toBe(fromCommand);
+    expect(loaded().signing).toMatchObject({
+      mode: "certificate",
+      identityFile: "/run/signing/identity.json",
+    });
   });
 });
 

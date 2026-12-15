@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,9 +8,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import {
+  computeCertificateFingerprint,
+  DEFAULT_MAX_DISPLAY_LENGTH,
   deriveHistoryVerifier,
+  DISPLAY_TRUNCATION_MARKER,
   disclosedColumnNames,
   encodeInvitation,
+  generateSigningIdentity,
   getLogger,
   KeyFileSchema,
   parseExchangeSpec,
@@ -102,6 +107,7 @@ import { openEventStream } from "../../../src/eventStream";
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
+import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { readConnectionCredentials } from "../../../src/util/atSignRefs";
 import { exitCodeForError } from "../../../src/util/exit";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
@@ -1422,10 +1428,19 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     "exchange is refused until you sign too: set signing.mode to " +
     "certificate and signing.identity_file to your signing identity file " +
     "('alcove fingerprint' makes one)";
-  const SIGN_TOO_STEP =
-    "set signing.mode to certificate and signing.identity_file to your " +
-    "signing identity file ('alcove fingerprint' makes one), then run " +
-    "'alcove exchange' with your input file.";
+  /** The commands that sign, for the configuration at `configPath` and the
+   * key file at `keyPath`, or a key store where it is undefined. */
+  const signTooCommands = (configPath: string, keyPath?: string): string =>
+    " does not sign. To sign, choose a path for your signing identity file " +
+    "and run, with PATH replaced by it:\n" +
+    `  alcove fingerprint --config-file ${configPath} --identity-file PATH\n` +
+    `  alcove config set --config-file ${configPath} --identity-file PATH ` +
+    "signing.mode=certificate\n" +
+    `  alcove exchange --config-file ${configPath}` +
+    (keyPath === undefined ? "" : ` --key-file ${keyPath}`) +
+    " INPUT_FILE";
+  const argvSignTooCommands = (argv: Arguments): string =>
+    signTooCommands(argv["config-file"] as string, argv["key-file"] as string);
   const NOT_RUN = "this acceptance did not run the exchange: ";
 
   let isTTY: PropertyDescriptor | undefined;
@@ -1500,7 +1515,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         `${NOT_RUN}your partner signs receipts and the exchange is refused ` +
           "until you sign too, but the configuration written to ",
       );
-      expect(stderr).toContain(` does not sign. In it, ${SIGN_TOO_STEP}`);
+      expect(stderr).toContain(argvSignTooCommands(argv));
       expect(writtenSpec(argv).signing).toEqual({
         mode: "none",
         partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
@@ -1537,14 +1552,13 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
 
   test("--no-run states the line and the step without a second reason to stop", async () => {
     const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
-    const stderr = await runHandler(
-      handlerArgv([encoded, writeInput()], {
-        "consent-to-terms": true,
-        run: false,
-      }),
-    );
+    const argv = handlerArgv([encoded, writeInput()], {
+      "consent-to-terms": true,
+      run: false,
+    });
+    const stderr = await runHandler(argv);
     expect(stderr).toContain(SIGN_TOO_LINE);
-    expect(stderr).toContain(` does not sign. In it, ${SIGN_TOO_STEP}`);
+    expect(stderr).toContain(argvSignTooCommands(argv));
     expect(stderr).not.toContain("did not run the exchange");
   });
 
@@ -1637,7 +1651,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     expect(stderr).toContain(SIGN_TOO_LINE);
     expect(stderr).toContain(
       `${NOT_RUN}your partner signs receipts and the exchange is refused ` +
-        `until you sign too, but the existing configuration at ${options.configFile} does not sign. In it, ${SIGN_TOO_STEP}`,
+        `until you sign too, but the existing configuration at ${options.configFile}` +
+        signTooCommands(options.configFile, options.keyFile),
     );
     expect(
       YAML.parse(fs.readFileSync(options.configFile, "utf8")).signing,
@@ -1694,7 +1709,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         ),
       );
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
-      expect(stderr).toContain(` does not sign. In it, ${SIGN_TOO_STEP}`);
+      expect(stderr).toContain(signTooCommands(options.configFile));
       expect(stderr.includes("does not send")).toBe(!sendsRequested);
       expect(
         YAML.parse(fs.readFileSync(options.configFile, "utf8")).signing,
@@ -1708,6 +1723,811 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(fs.readFileSync(options.keyFile, "utf8")).toBe("stale key file\n");
     },
   );
+
+  describe("--identity-file", () => {
+    const SIGNS_LINE = "signing: accepting sets signing.mode to certificate";
+
+    /** A signing identity bound to `name`, saved in its own file. */
+    async function identityFile(
+      name = "Agency B",
+    ): Promise<{ file: string; fingerprint: string }> {
+      const file = path.join(dir, `identity-${counter++}.json`);
+      const identity = await generateSigningIdentity(name);
+      saveSigningIdentity(file, identity);
+      return {
+        file,
+        fingerprint: await computeCertificateFingerprint(identity.certificate),
+      };
+    }
+
+    async function refusedHandler(
+      argv: Arguments,
+    ): Promise<{ exitCalls: unknown[][]; stderr: string }> {
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      let exitCalls: unknown[][];
+      try {
+        await runToExit(() => acceptHandler(argv));
+      } finally {
+        exitCalls = [...exit.mock.calls];
+        stdio.restore();
+        exit.mockRestore();
+      }
+      return { exitCalls, stderr: stdio.stderrWrites.join("") };
+    }
+
+    test.each([
+      {
+        form: "webrtc",
+        args: (encoded: string, input: string) => [encoded, input],
+      },
+      {
+        form: "URL",
+        args: (encoded: string, input: string) => [
+          "sftp://host/drop",
+          encoded,
+          input,
+        ],
+      },
+    ])(
+      "a fresh $form acceptance runs, signing with the file, and writes the configuration signing with it",
+      async ({ form, args }) => {
+        runOnlineBootstrapMock.mockResolvedValue({
+          outcome: "completed",
+          configWriteError: undefined,
+        });
+        const { file, fingerprint } = await identityFile();
+        const encoded = await encodeInvitation(
+          signingToken(form === "webrtc" ? WEBRTC_ENDPOINT : undefined),
+        );
+        const argv = handlerArgv(args(encoded, writeInput()), {
+          "consent-to-terms": true,
+          "identity-file": file,
+        });
+        const stderr = await runHandler(argv);
+        expect(stderr).not.toContain("signs receipts");
+        expect(stderr).toContain(SIGNS_LINE);
+        expect(stderr).toContain(`fingerprint ${fingerprint}`);
+        expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+        const [passed] = runOnlineBootstrapMock.mock.calls[0];
+        expect(passed.inviterSigningFingerprint).toBe(
+          INVITER_SIGNING_FINGERPRINT,
+        );
+        expect(passed.acceptorSigning?.identityFile).toBe(file);
+        expect(passed.acceptorSigning?.persist).toMatchObject({
+          identityFilePath: file,
+          partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
+          configPath: argv["config-file"],
+        });
+      },
+    );
+
+    test("an acceptance that stops writes the configuration signing with the file, and names nothing to sign", async () => {
+      const { file } = await identityFile();
+      const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+      const argv = handlerArgv([encoded, writeInput()], {
+        "consent-to-terms": true,
+        "identity-file": file,
+        run: false,
+      });
+      const stderr = await runHandler(argv);
+      expect(stderr).not.toContain("signs receipts");
+      expect(writtenSpec(argv).signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
+        identityFile: file,
+      });
+    });
+
+    test("a kept configuration takes the signing settings through config set's write before the run", async () => {
+      const { file } = await identityFile();
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      fs.appendFileSync(options.configFile, "# kept comment\n");
+      runOnlineBootstrapMock.mockImplementation(() => {
+        expect(
+          YAML.parse(fs.readFileSync(options.configFile, "utf8")).signing,
+        ).toEqual({
+          mode: "certificate",
+          partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
+          identity_file: file,
+        });
+        return Promise.resolve({
+          outcome: "completed",
+          configWriteError: undefined,
+        });
+      });
+      const stderr = await runHandler(
+        handlerArgv(
+          [
+            "sftp://host/drop",
+            await encodeInvitation(signingToken(undefined, [REQUESTED])),
+            input,
+          ],
+          {
+            "consent-to-terms": true,
+            "config-file": options.configFile,
+            "key-file": options.keyFile,
+            "identity-file": file,
+          },
+        ),
+      );
+      expect(stderr).not.toContain("signs receipts");
+      expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+      expect(
+        runOnlineBootstrapMock.mock.calls[0][0].acceptorSigning?.identityFile,
+      ).toBe(file);
+      expect(fs.readFileSync(options.configFile, "utf8")).toContain(
+        "# kept comment",
+      );
+    });
+
+    test("a kept configuration naming another identity file keeps it, reports no effect, and stops naming the commands for that file", async () => {
+      const { file } = await identityFile();
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      const named = path.join(dir, "named-identity.json");
+      fs.appendFileSync(
+        options.configFile,
+        `signing:\n  mode: none\n  identity_file: ${named}\n`,
+      );
+      const stderr = await runHandler(
+        handlerArgv(
+          [
+            "sftp://host/drop",
+            await encodeInvitation(signingToken(undefined, [REQUESTED])),
+            input,
+          ],
+          {
+            "consent-to-terms": true,
+            "config-file": options.configFile,
+            "key-file": options.keyFile,
+            "identity-file": file,
+          },
+        ),
+      );
+      expect(stderr).toContain(
+        "--identity-file has no effect on this acceptance: the existing " +
+          `configuration at ${options.configFile} names another signing ` +
+          `identity file, ${named}, which it keeps.`,
+      );
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(stderr).toContain(
+        " does not sign. To sign with the signing identity file it names, " +
+          "run:\n" +
+          `  alcove fingerprint --config-file ${options.configFile}\n` +
+          `  alcove config set --config-file ${options.configFile} ` +
+          "signing.mode=certificate\n",
+      );
+      expect(
+        YAML.parse(fs.readFileSync(options.configFile, "utf8")).signing,
+      ).toEqual({
+        mode: "none",
+        identity_file: named,
+        partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
+      });
+    });
+
+    test("an invitation stating no fingerprint runs unsigned and reports the flag had no effect", async () => {
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      const { file } = await identityFile();
+      const argv = handlerArgv(
+        [await encodeInvitation(requestingToken([])), writeInput()],
+        { "consent-to-terms": true, "identity-file": file },
+      );
+      const stderr = await runHandler(argv);
+      expect(stderr).toContain(
+        "--identity-file has no effect on this acceptance: the invitation " +
+          "does not state your partner's signing fingerprint",
+      );
+      expect(stderr).toContain(
+        "If you and your partner agree to sign receipts, run this once it " +
+          "finishes:\n" +
+          `  alcove config set --config-file ${argv["config-file"] as string} ` +
+          `--identity-file ${file} signing.mode=certificate\n`,
+      );
+      expect(stderr).not.toContain(SIGNS_LINE);
+      expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+      expect(
+        runOnlineBootstrapMock.mock.calls[0][0].acceptorSigning,
+      ).toBeUndefined();
+    });
+
+    test("the no-effect line quotes an identity file path holding a space", async () => {
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      const file = path.join(dir, "my identity.json");
+      saveSigningIdentity(file, await generateSigningIdentity("Agency B"));
+      const argv = handlerArgv(
+        [await encodeInvitation(requestingToken([])), writeInput()],
+        { "consent-to-terms": true, "identity-file": file },
+      );
+      const stderr = await runHandler(argv);
+      expect(stderr).toContain(
+        `\n  alcove config set --config-file ${argv["config-file"] as string} ` +
+          `--identity-file '${file}' signing.mode=certificate\n`,
+      );
+    });
+
+    test("the no-effect line, where the kept configuration names an identity file, suggests the command without --identity-file", async () => {
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      const { file } = await identityFile();
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      const named = path.join(dir, "named-identity.json");
+      fs.appendFileSync(
+        options.configFile,
+        `signing:\n  mode: none\n  identity_file: ${named}\n`,
+      );
+      const stderr = await runHandler(
+        handlerArgv(
+          [
+            "sftp://host/drop",
+            await encodeInvitation(requestingToken([REQUESTED], undefined)),
+            input,
+          ],
+          {
+            "consent-to-terms": true,
+            "config-file": options.configFile,
+            "key-file": options.keyFile,
+            "identity-file": file,
+          },
+        ),
+      );
+      expect(stderr).toContain(
+        "run this once it finishes, to sign with the identity file " +
+          `${named}, which the existing configuration names:\n` +
+          `  alcove config set --config-file ${options.configFile} ` +
+          "signing.mode=certificate\n",
+      );
+      expect(stderr).not.toContain(`--identity-file ${file}`);
+    });
+
+    test.each([
+      {
+        file: "missing",
+        write: (_file: string) => undefined,
+        says:
+          "the path --identity-file names, so nothing was written. Create " +
+          "one there with the command below, then run this command again.\n" +
+          "  alcove fingerprint --identity-file ",
+      },
+      {
+        file: "malformed",
+        write: (file: string) => fs.writeFileSync(file, "not an identity\n"),
+        says: "",
+      },
+    ])(
+      "a $file file is refused before anything is written",
+      async ({ write, says }) => {
+        const file = path.join(dir, `identity-${counter++}.json`);
+        write(file);
+        const argv = handlerArgv(
+          [await encodeInvitation(signingToken(WEBRTC_ENDPOINT)), writeInput()],
+          { "consent-to-terms": true, "identity-file": file },
+        );
+        const { exitCalls, stderr } = await refusedHandler(argv);
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain(says);
+        expect(stderr).toContain(file);
+        expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+        expect(fs.existsSync(argv["config-file"] as string)).toBe(false);
+        expect(fs.existsSync(argv["key-file"] as string)).toBe(false);
+      },
+    );
+
+    test("a file bound to another name is refused before anything is written", async () => {
+      const { file } = await identityFile("Someone Else");
+      const argv = handlerArgv(
+        [await encodeInvitation(signingToken(WEBRTC_ENDPOINT)), writeInput()],
+        { "consent-to-terms": true, "identity-file": file },
+      );
+      const { exitCalls, stderr } = await refusedHandler(argv);
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain("Someone Else");
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(fs.existsSync(argv["config-file"] as string)).toBe(false);
+      expect(fs.existsSync(argv["key-file"] as string)).toBe(false);
+    });
+
+    test("the refusal of a file bound to another name gives accept's remedy, not the exchange's", async () => {
+      const { file } = await identityFile("Someone Else");
+      const argv = handlerArgv(
+        [await encodeInvitation(signingToken(WEBRTC_ENDPOINT)), writeInput()],
+        { "consent-to-terms": true, "identity-file": file },
+      );
+      const { exitCalls, stderr } = await refusedHandler(argv);
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        `is bound to the name "Someone Else", but your name in these terms ` +
+          `is "Agency B"`,
+      );
+      expect(stderr).toContain(
+        `If "Someone Else" is your name in these terms, give --identity ` +
+          "that name and run this command again; otherwise create an " +
+          `identity for "Agency B" at another path with the command below, ` +
+          "with PATH replaced by that path, and name that path in " +
+          "--identity-file.\n" +
+          "  alcove fingerprint --identity-file PATH --identity 'Agency B'\n",
+      );
+      expect(stderr).not.toContain("signs receipts");
+      expect(stderr).not.toContain("Set linkage_terms.identity");
+    });
+
+    test("over a kept configuration the same refusal says to set linkage_terms.identity there", async () => {
+      const { file } = await identityFile("Someone Else");
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      const { exitCalls, stderr } = await refusedHandler(
+        handlerArgv(
+          [
+            "sftp://host/drop",
+            await encodeInvitation(signingToken(undefined, [REQUESTED])),
+            input,
+          ],
+          {
+            "consent-to-terms": true,
+            "config-file": options.configFile,
+            "key-file": options.keyFile,
+            "identity-file": file,
+          },
+        ),
+      );
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        `If "Someone Else" is your name in these terms, set ` +
+          `linkage_terms.identity in ${options.configFile} to that name and ` +
+          "run this command again",
+      );
+      expect(stderr).not.toContain("give --identity");
+    });
+
+    test("the consent surface names the partner's signing fingerprint it pins, before the prompt", async () => {
+      const { file, fingerprint } = await identityFile();
+      const argv = handlerArgv(
+        [await encodeInvitation(signingToken(WEBRTC_ENDPOINT)), writeInput()],
+        { "identity-file": file, run: false },
+      );
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      let beforePrompt = "";
+      promptConfirmMock.mockImplementation(() => {
+        beforePrompt = stdio.stderrWrites.join("");
+        return Promise.resolve("yes");
+      });
+      try {
+        await acceptHandler(argv);
+      } finally {
+        stdio.restore();
+        exit.mockRestore();
+      }
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(beforePrompt).toContain(
+        `identity, fingerprint ${fingerprint}. It also pins your ` +
+          `partner's signing fingerprint, ${INVITER_SIGNING_FINGERPRINT}, ` +
+          "from the invitation.",
+      );
+    });
+
+    describe("the commands it prints paste into a shell as the arguments shown", () => {
+      const AWKWARD = [
+        "a b",
+        "it's",
+        'say "hi"',
+        "cost $5",
+        "tick`echo X`",
+        "back\\slash",
+        "sub\\$(echo X)",
+        'all: it\'s "q" $x `b` \\ \\$(echo X)',
+      ];
+      /** A folder name holding single quotes, spaces, and a backtick and a
+       * `$(...)` substitution, each leaving a marker file in `dir` if run. */
+      const SUBSTITUTIONS =
+        "it's q'u'o't'e tick`touch PWNED-tick` sub$(touch PWNED-sub)";
+      /** An identity name holding a single quote and a backtick substitution. */
+      const AWKWARD_NAME = "Agency B's `touch PWNED-name`";
+      const MARKERS = ["PWNED-tick", "PWNED-sub", "PWNED-name"];
+      const CALL = "--- alcove called ---";
+
+      /** Each line of `stderr` that is a command to copy, standing alone. */
+      function commandLines(stderr: string): string[] {
+        return (stderr.match(/^ {2}alcove .*$/gm) ?? []).map((line) =>
+          line.slice(2),
+        );
+      }
+
+      /**
+       * `commands` pasted together into `sh` in `dir`, with `alcove` a shell
+       * function printing its arguments one per line: the arguments of each
+       * call, once no substitution has left its marker file.
+       */
+      function pastedCalls(commands: string[]): string[][] {
+        const printed = execFileSync(
+          "sh",
+          [
+            "-c",
+            [
+              `alcove() { echo '${CALL}'; printf '%s\\n' "$@"; }`,
+              ...commands,
+            ].join("\n"),
+          ],
+          { encoding: "utf8", cwd: dir },
+        );
+        for (const marker of MARKERS)
+          expect(fs.existsSync(path.join(dir, marker))).toBe(false);
+        return printed
+          .split(`${CALL}\n`)
+          .slice(1)
+          .map((call) => call.split("\n").slice(0, -1));
+      }
+
+      /** `raw` as a command printed for copying shows it: whole up to the
+       * per-value display length, cut there and marked past it. */
+      function shown(raw: string): string {
+        return raw.length <= DEFAULT_MAX_DISPLAY_LENGTH
+          ? raw
+          : raw.slice(0, DEFAULT_MAX_DISPLAY_LENGTH) +
+              DISPLAY_TRUNCATION_MARKER;
+      }
+
+      /** A folder under `dir`, created, whose path opens with SUBSTITUTIONS
+       * and is `length` characters long. */
+      function folderOfLength(length: number): string {
+        let folder = path.join(dir, SUBSTITUTIONS);
+        for (
+          let room = length - folder.length - 1;
+          room > 0;
+          room = length - folder.length - 1
+        )
+          folder = path.join(folder, "d".repeat(Math.min(200, room)));
+        fs.mkdirSync(folder, { recursive: true });
+        return folder;
+      }
+
+      /** Bind the kept configuration at `configFile` to `identity`. */
+      function keepIdentity(configFile: string, identity: string): void {
+        const kept = YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+          linkage_terms: Record<string, unknown>;
+        };
+        kept.linkage_terms.identity = identity;
+        fs.writeFileSync(configFile, YAML.stringify(kept));
+      }
+
+      test.skipIf(process.platform === "win32").each(AWKWARD)(
+        "the signing stop's commands, for a configuration and key path %j",
+        async (awkward) => {
+          const folder = path.join(dir, awkward);
+          fs.mkdirSync(folder);
+          const configFile = path.join(folder, "alcove.yaml");
+          const keyFile = path.join(folder, "alcove.key");
+          const argv = handlerArgv(
+            [
+              await encodeInvitation(signingToken(WEBRTC_ENDPOINT)),
+              writeInput(),
+            ],
+            {
+              "consent-to-terms": true,
+              "config-file": configFile,
+              "key-file": keyFile,
+            },
+          );
+          const stderr = await runHandler(argv);
+          expect(pastedCalls(commandLines(stderr))).toEqual([
+            [
+              "fingerprint",
+              "--config-file",
+              configFile,
+              "--identity-file",
+              "PATH",
+            ],
+            [
+              "config",
+              "set",
+              "--config-file",
+              configFile,
+              "--identity-file",
+              "PATH",
+              "signing.mode=certificate",
+            ],
+            [
+              "exchange",
+              "--config-file",
+              configFile,
+              "--key-file",
+              keyFile,
+              "INPUT_FILE",
+            ],
+          ]);
+        },
+      );
+
+      test.skipIf(process.platform === "win32").each(AWKWARD)(
+        "the no-fingerprint line, for a configuration and identity path %j",
+        async (awkward) => {
+          runOnlineBootstrapMock.mockResolvedValue({
+            outcome: "completed",
+            configWriteError: undefined,
+          });
+          const configFile = path.join(dir, `config ${awkward}.yaml`);
+          const identityPath = path.join(dir, `identity ${awkward}.json`);
+          const argv = handlerArgv(
+            [await encodeInvitation(requestingToken([])), writeInput()],
+            {
+              "consent-to-terms": true,
+              "config-file": configFile,
+              "identity-file": identityPath,
+            },
+          );
+          const stderr = await runHandler(argv);
+          expect(pastedCalls(commandLines(stderr))).toEqual([
+            [
+              "config",
+              "set",
+              "--config-file",
+              configFile,
+              "--identity-file",
+              identityPath,
+              "signing.mode=certificate",
+            ],
+          ]);
+        },
+      );
+
+      test.skipIf(process.platform === "win32").each(AWKWARD)(
+        "the missing-file refusal's command, for an identity path and name %j",
+        async (awkward) => {
+          const identityPath = path.join(dir, `identity ${awkward}.json`);
+          const argv = handlerArgv(
+            [
+              await encodeInvitation(signingToken(WEBRTC_ENDPOINT)),
+              writeInput(),
+            ],
+            {
+              "consent-to-terms": true,
+              "identity-file": identityPath,
+              identity: awkward,
+            },
+          );
+          const { stderr } = await refusedHandler(argv);
+          expect(pastedCalls(commandLines(stderr))).toEqual([
+            [
+              "fingerprint",
+              "--identity-file",
+              identityPath,
+              "--identity",
+              awkward,
+            ],
+          ]);
+        },
+      );
+
+      // Linux admits a path of every length here (PATH_MAX 4096); the long
+      // case is not run elsewhere.
+      describe.each([
+        {
+          label: "about 240 characters",
+          length: 236,
+          runs: process.platform !== "win32",
+        },
+        {
+          label: "over 1,024 characters",
+          length: 1100,
+          runs: process.platform === "linux",
+        },
+      ])("for a folder path of $label", ({ length, runs }) => {
+        const shellTest = test.skipIf(!runs);
+        const FORMS = ["fresh webrtc", "fresh URL", "kept URL"] as const;
+
+        shellTest.each(FORMS)(
+          "the signing stop's three commands, on the %s form",
+          async (form) => {
+            const folder = folderOfLength(length);
+            const configFile = path.join(folder, "alcove.yaml");
+            const keyFile = path.join(folder, "alcove.key");
+            const input = writeInput();
+            if (form === "kept URL")
+              fs.renameSync(
+                (await keptConfiguration(true, input)).configFile,
+                configFile,
+              );
+            const encoded = await encodeInvitation(
+              form === "fresh webrtc"
+                ? signingToken(WEBRTC_ENDPOINT)
+                : signingToken(undefined, [REQUESTED]),
+            );
+            const stderr = await runHandler(
+              handlerArgv(
+                form === "fresh webrtc"
+                  ? [encoded, input]
+                  : ["sftp://host/drop", encoded, input],
+                {
+                  "consent-to-terms": true,
+                  "config-file": configFile,
+                  "key-file": keyFile,
+                },
+              ),
+            );
+            expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+            expect(pastedCalls(commandLines(stderr))).toEqual([
+              [
+                "fingerprint",
+                "--config-file",
+                shown(configFile),
+                "--identity-file",
+                "PATH",
+              ],
+              [
+                "config",
+                "set",
+                "--config-file",
+                shown(configFile),
+                "--identity-file",
+                "PATH",
+                "signing.mode=certificate",
+              ],
+              [
+                "exchange",
+                "--config-file",
+                shown(configFile),
+                "--key-file",
+                shown(keyFile),
+                "INPUT_FILE",
+              ],
+            ]);
+          },
+        );
+
+        shellTest.each(FORMS)(
+          "the no-fingerprint line, on the %s form",
+          async (form) => {
+            runOnlineBootstrapMock.mockResolvedValue({
+              outcome: "completed",
+              configWriteError: undefined,
+            });
+            const folder = folderOfLength(length);
+            const configFile = path.join(folder, "alcove.yaml");
+            const identityPath = path.join(folder, "identity.json");
+            const input = writeInput();
+            if (form === "kept URL") {
+              fs.renameSync(
+                (await keptConfiguration(true, input)).configFile,
+                configFile,
+              );
+              fs.appendFileSync(
+                configFile,
+                "signing:\n  mode: none\n  identity_file: " +
+                  `${path.join(dir, "named-identity.json")}\n`,
+              );
+            }
+            const encoded = await encodeInvitation(
+              form === "fresh webrtc"
+                ? requestingToken([])
+                : requestingToken([REQUESTED], undefined),
+            );
+            const stderr = await runHandler(
+              handlerArgv(
+                form === "fresh webrtc"
+                  ? [encoded, input]
+                  : ["sftp://host/drop", encoded, input],
+                {
+                  "consent-to-terms": true,
+                  "config-file": configFile,
+                  "identity-file": identityPath,
+                },
+              ),
+            );
+            expect(pastedCalls(commandLines(stderr))).toEqual([
+              [
+                "config",
+                "set",
+                "--config-file",
+                shown(configFile),
+                ...(form === "kept URL"
+                  ? []
+                  : ["--identity-file", shown(identityPath)]),
+                "signing.mode=certificate",
+              ],
+            ]);
+          },
+        );
+
+        shellTest.each(["fresh webrtc", "fresh URL"] as const)(
+          "the missing-file refusal's command, on the %s form",
+          async (form) => {
+            const identityPath = path.join(
+              folderOfLength(length),
+              "identity.json",
+            );
+            const encoded = await encodeInvitation(
+              form === "fresh webrtc"
+                ? signingToken(WEBRTC_ENDPOINT)
+                : signingToken(undefined),
+            );
+            const input = writeInput();
+            const { exitCalls, stderr } = await refusedHandler(
+              handlerArgv(
+                form === "fresh webrtc"
+                  ? [encoded, input]
+                  : ["sftp://host/drop", encoded, input],
+                {
+                  "consent-to-terms": true,
+                  "identity-file": identityPath,
+                  identity: AWKWARD_NAME,
+                },
+              ),
+            );
+            expect(exitCalls).toEqual([[64]]);
+            expect(pastedCalls(commandLines(stderr))).toEqual([
+              [
+                "fingerprint",
+                "--identity-file",
+                shown(identityPath),
+                "--identity",
+                AWKWARD_NAME,
+              ],
+            ]);
+          },
+        );
+
+        shellTest.each(["fresh webrtc", "kept URL"] as const)(
+          "the wrong-name refusal's command, on the %s form",
+          async (form) => {
+            const { file } = await identityFile("Someone Else");
+            const configFile = path.join(folderOfLength(length), "alcove.yaml");
+            const input = writeInput();
+            if (form === "kept URL") {
+              fs.renameSync(
+                (await keptConfiguration(true, input)).configFile,
+                configFile,
+              );
+              keepIdentity(configFile, AWKWARD_NAME);
+            }
+            const encoded = await encodeInvitation(
+              form === "fresh webrtc"
+                ? signingToken(WEBRTC_ENDPOINT)
+                : signingToken(undefined, [REQUESTED]),
+            );
+            const { exitCalls, stderr } = await refusedHandler(
+              handlerArgv(
+                form === "fresh webrtc"
+                  ? [encoded, input]
+                  : ["sftp://host/drop", encoded, input],
+                {
+                  "consent-to-terms": true,
+                  "config-file": configFile,
+                  "identity-file": file,
+                  ...(form === "fresh webrtc" && { identity: AWKWARD_NAME }),
+                },
+              ),
+            );
+            expect(exitCalls).toEqual([[64]]);
+            expect(stderr).toContain(
+              form === "kept URL"
+                ? "set linkage_terms.identity in "
+                : "give --identity that name",
+            );
+            expect(pastedCalls(commandLines(stderr))).toEqual([
+              [
+                "fingerprint",
+                "--identity-file",
+                "PATH",
+                "--identity",
+                AWKWARD_NAME,
+              ],
+            ]);
+          },
+        );
+      });
+    });
+  });
 });
 
 describe("handler: a write-only acceptance over a kept configuration whose key_store holds no key", () => {
