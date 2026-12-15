@@ -1043,6 +1043,14 @@ are the ordering authority for that path, and it is fail-closed at each step:
    run states where it saved the key, so a run failing after it tells the
    operator a retry runs from that key. The written key file holds the
    invitation verifier.
+   Among those checks, after the signing identity load, the run checks the
+   decoded invitation against the configuration
+   (`apps/cli/src/invitationProvisioning.ts`): its terms, and the partner's
+   signing fingerprint it states
+   ([INVITATION_TOKEN.md](INVITATION_TOKEN.md#the-inviters-signing-fingerprint)).
+   Where the run records that fingerprint, it writes
+   `signing.partner_fingerprint` immediately before the key file, so a run
+   refused before then leaves neither.
    Limits: an SFTP private key the transport cannot parse is refused only at
    the dial, after the key file is written; a refused run can also leave the
    key file's parent directory and the output folder the pre-flight created;

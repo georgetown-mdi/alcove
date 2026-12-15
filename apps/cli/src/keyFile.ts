@@ -31,6 +31,7 @@ import { parseSensitiveJson } from "./sensitiveFile";
 
 import type {
   HandshakeRole,
+  InvitationToken,
   KeyFile,
   RotationHistoryEntry,
 } from "@alcove/core";
@@ -523,11 +524,16 @@ const INVITATION_KEY_REFUSALS: {
 
 /**
  * What `exchange --invitation` does with the store it was given: write the
- * key the invitation provides, or run from the key the store holds from that
- * same invitation, writing nothing.
+ * key the invitation provides, with the decoded invitation the run checks
+ * against its configuration before the write, or run from the key the store
+ * holds from that same invitation, writing nothing.
  */
 export type InvitationProvisioning =
-  | { readonly kind: "write"; readonly keyFile: KeyFile }
+  | {
+      readonly kind: "write";
+      readonly keyFile: KeyFile;
+      readonly token: InvitationToken;
+    }
   | { readonly kind: "stored" };
 
 /**
@@ -536,7 +542,8 @@ export type InvitationProvisioning =
  * `keyStore`. Writes nothing: the store's `saveInvited` writes a key to write.
  *
  * - An empty store: the invitation's expiry is checked, and the key it
- *   provides ({@link invitedKeyContents}) is returned to write.
+ *   provides ({@link invitedKeyContents}) is returned to write, beside the
+ *   decoded invitation.
  * - A store whose `invitationVerifier` is the verifier of this invitation's
  *   secret, compared in constant time: `stored`, and nothing of the
  *   invitation is used past that comparison, its expiry included. So is a
@@ -564,6 +571,7 @@ export async function keyFileFromInvitation(
     return {
       kind: "write",
       keyFile: await invitedKeyContents(token.sharedSecret, token.expires),
+      token,
     };
   }
   if (stored.invitationVerifier === undefined) {

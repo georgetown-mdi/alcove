@@ -41,6 +41,7 @@ export type {
 export {
   assertPartnerFingerprintRecordable,
   assertRunConfigWritesUnanchored,
+  configDirectoryWritable,
   errnoClause,
   exchangeRunConfigWrites,
   invitationRelayWrites,

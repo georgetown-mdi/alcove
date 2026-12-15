@@ -526,25 +526,49 @@ const PARTNER_FINGERPRINT_REMEDIES =
  * not decide whether the rename lands. A run already holding a pin writes
  * nothing and is not held to this.
  *
+ * `invitationFingerprint` is the partner's fingerprint the invitation an
+ * `exchange --invitation` run provisions from states, which that run records
+ * in place of one adopted at first contact; the refusal then states it and
+ * the `alcove config set` command that sets it.
+ *
  * An {@link OperatorConfigError} (exit 64): the configuration and its
- * permissions are the operator's own.
+ * permissions are the operator's own. With `invitationFingerprint`, a
+ * {@link UsageError} (exit 64), since the message quotes invitation content.
  */
 export function assertPartnerFingerprintRecordable(
   signing: SigningConfig | undefined,
   configPath: string,
+  invitationFingerprint?: string,
 ): void {
   if (signing?.mode !== "certificate") return;
   if (partnerPinIsPresent(signing.partnerFingerprint)) return;
+  if (configDirectoryWritable(configPath)) return;
+  if (invitationFingerprint !== undefined) {
+    const message = messageWithOperatorText`${UNRECORDABLE_INVITATION_PIN_PREAMBLE}${operatorSuppliedText(
+      configPath,
+    )}${UNRECORDABLE_PIN_REMEDY} Your partner's invitation states their fingerprint, ${invitationFingerprint}. 'alcove config set --partner-fingerprint=${invitationFingerprint}' sets it in a writable copy of that file, named with --config-file.`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  }
+  const message = messageWithOperatorText`${UNRECORDABLE_PIN_PREAMBLE}${operatorSuppliedText(
+    configPath,
+  )}${UNRECORDABLE_PIN_REMEDY}`;
+  throw keepOperatorSuppliedText(
+    new OperatorConfigError(message.text),
+    message,
+  );
+}
+
+/**
+ * Whether a pin can be recorded in the configuration at `configPath`: the
+ * directory holding it is writable by this run, which the rename that
+ * replaces the file needs ({@link assertPartnerFingerprintRecordable}).
+ */
+export function configDirectoryWritable(configPath: string): boolean {
   try {
     fs.accessSync(path.dirname(configPath), fs.constants.W_OK);
+    return true;
   } catch {
-    const message = messageWithOperatorText`${UNRECORDABLE_PIN_PREAMBLE}${operatorSuppliedText(
-      configPath,
-    )}${UNRECORDABLE_PIN_REMEDY}`;
-    throw keepOperatorSuppliedText(
-      new OperatorConfigError(message.text),
-      message,
-    );
+    return false;
   }
 }
 
@@ -553,6 +577,13 @@ const UNRECORDABLE_PIN_PREAMBLE =
   "this exchange signs receipts (signing.mode: certificate) and pins no " +
   "partner fingerprint, so its first authenticated contact records the " +
   "certificate the partner presents into ";
+
+/** What {@link assertPartnerFingerprintRecordable} states ahead of the path
+ * for a run that records the fingerprint its invitation states. */
+const UNRECORDABLE_INVITATION_PIN_PREAMBLE =
+  "this exchange signs receipts (signing.mode: certificate) and pins no " +
+  "partner fingerprint, so this run records the one your partner's " +
+  "invitation states into ";
 
 /** What {@link assertPartnerFingerprintRecordable} states behind the path. */
 const UNRECORDABLE_PIN_REMEDY =

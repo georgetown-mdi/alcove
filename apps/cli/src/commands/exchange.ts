@@ -4,7 +4,9 @@ import {
   getLogger,
   matchingKeyUnavailableReason,
   OperatorConfigError,
+  operatorSuppliedText,
   prepareForExchange,
+  redactAndRenderOperatorSuppliedText,
   resolveExchangeInputs,
   sanitizeErrorForDisplay,
   signingKeyHandleFromIdentity,
@@ -12,10 +14,12 @@ import {
 } from "@alcove/core";
 import type {
   ExchangeDataSpec,
+  InvitationToken,
   MatchingKeyUnavailableReason,
   PreparedExchange,
 } from "@alcove/core";
 
+import { acceptedPinNotice } from "../acceptedTermsRecords";
 import {
   announceRetainMode,
   assertNoConfigPlaceholder,
@@ -24,8 +28,18 @@ import {
   assertRunConfigWritesUnanchored,
   csvDelimiterForRun,
   exchangeRunConfigWrites,
+  persistAcceptedPartnerFingerprint,
   persistFilledPayloadReceive,
 } from "../config";
+import {
+  invitationPartnerPin,
+  invitationSeat,
+  refuseInvitationTermsMismatch,
+} from "../invitationProvisioning";
+import {
+  refuseLocalWriteFault,
+  type OfflineProvisioningCommand,
+} from "./provision";
 import { loadConfig, openExchangeKeyStore } from "../config/exchangeConfig";
 import { outcomeLineWriter } from "../exchangeOutcome";
 import { expandTilde } from "../fileUtils";
@@ -644,6 +658,11 @@ export async function resolveSigningPersist(
   };
 }
 
+const EXCHANGE_INVITATION_PROVISIONING_COMMAND: OfflineProvisioningCommand = {
+  writingFor: "this run",
+  rerun: "run the same command again",
+};
+
 export async function handler(argv: Arguments): Promise<void> {
   // parseArgs resolves the log level and reads every option, so it runs before
   // the logger exists. parseOrExit reports its usage errors -- a repeated
@@ -744,10 +763,13 @@ export async function runExchangeFromConfiguration(
   // at --key-file is not read.
   const keyStore = await openExchangeKeyStore(options);
   let invitedKeyFile: KeyFile | undefined;
+  let invitedToken: InvitationToken | undefined;
   if (invitation !== undefined) {
     const provisioning = await keyFileFromInvitation(invitation, keyStore);
-    if (provisioning.kind === "write") invitedKeyFile = provisioning.keyFile;
-    else log.info(storedInvitationKeyNotice(keyStore));
+    if (provisioning.kind === "write") {
+      invitedKeyFile = provisioning.keyFile;
+      invitedToken = provisioning.token;
+    } else log.info(storedInvitationKeyNotice(keyStore));
   }
 
   const {
@@ -817,10 +839,13 @@ export async function runExchangeFromConfiguration(
   // Beside it, the first contact whose configuration file cannot take the pin
   // it would record: same inputs, same point, same exit code.
   assertSigningIdentityNamed(exchangeDataSpec.signing);
-  assertPartnerFingerprintRecordable(
-    exchangeDataSpec.signing,
-    options.configFile,
-  );
+  // Where the invitation states a signing fingerprint, this check waits for
+  // the signing identity load, which tells whose fingerprint it is.
+  if (invitedToken?.inviterSigningFingerprint === undefined)
+    assertPartnerFingerprintRecordable(
+      exchangeDataSpec.signing,
+      options.configFile,
+    );
   // And a value this run may write into the configuration once it has
   // made contact, where the file reaches it through a YAML anchor, alias,
   // or merge key that the write would refuse.
@@ -917,11 +942,37 @@ export async function runExchangeFromConfiguration(
   // it has sent this party's data toward receipts the partner rejects. `null`
   // when signing is not configured for certificate mode, which leaves the
   // exchange unsigned.
-  const signing: SigningPersist | null = await resolveSigningPersist(
+  let signing: SigningPersist | null = await resolveSigningPersist(
     exchangeDataSpec.signing,
     termsIdentity,
     options.configFile,
   );
+
+  // The run that writes the key an invitation provides checks the invitation
+  // against the configuration, and holds this run to the partner's
+  // fingerprint it states from here, written beside the key.
+  let invitationPin: string | undefined;
+  if (invitedToken !== undefined) {
+    const seat = await invitationSeat(
+      invitedToken.inviterSigningFingerprint,
+      signing?.signer,
+      connection.channel === "webrtc" ? connection.role : undefined,
+    );
+    refuseInvitationTermsMismatch(
+      invitedToken,
+      exchangeDataSpec,
+      seat,
+      options.configFile,
+    );
+    invitationPin = invitationPartnerPin({
+      token: invitedToken,
+      seat,
+      signing: exchangeDataSpec.signing,
+      configPath: options.configFile,
+    });
+    if (invitationPin !== undefined && signing !== null)
+      signing = { ...signing, partnerFingerprint: invitationPin };
+  }
 
   // The config is already on disk and exchange does not re-write it, so a
   // first-use host-key pin is written in place.
@@ -959,6 +1010,18 @@ export async function runExchangeFromConfiguration(
   // run it refuses leaves no key file behind.
   if (invitedKeyFile !== undefined) {
     assertWakeCallFormable(connection);
+    if (invitationPin !== undefined) {
+      const pin = invitationPin;
+      const refresh = refuseLocalWriteFault(
+        EXCHANGE_INVITATION_PROVISIONING_COMMAND,
+        {
+          what: `your partner's signing fingerprint into ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))}`,
+        },
+        () => persistAcceptedPartnerFingerprint(options.configFile, pin),
+      );
+      const pinNotice = acceptedPinNotice(refresh, pin, options.configFile);
+      if (pinNotice !== undefined) log.info(pinNotice);
+    }
     await keyStore.saveInvited(invitedKeyFile);
     log.info(invitedKeySavedNotice(keyStore));
   }
