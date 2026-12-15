@@ -31,6 +31,7 @@ constexpr std::size_t kSetupBlockPointsLog2 = 14;
 constexpr std::size_t kSetupBlockPoints = std::size_t{1}
                                           << kSetupBlockPointsLog2;
 
+#if !defined(__EMSCRIPTEN__)
 // A status with `code` and no message holds no heap memory, so it is built
 // and copied when an allocation has failed.
 absl::Status StatusWithoutMessage(absl::StatusCode code) {
@@ -40,16 +41,13 @@ absl::Status StatusWithoutMessage(absl::StatusCode code) {
 // `code` with `message`, or `code` alone when the message cannot be built.
 absl::Status StatusWithMessage(absl::StatusCode code,
                                absl::string_view message) {
-#if defined(__EMSCRIPTEN__)
-  return absl::Status(code, message);
-#else
   try {
     return absl::Status(code, message);
   } catch (...) {
     return StatusWithoutMessage(code);
   }
-#endif
 }
+#endif
 
 }  // namespace
 
@@ -86,13 +84,6 @@ absl::Status StreamedMatch::Fail(absl::Status status) {
   return status;
 }
 
-absl::Status StreamedMatch::FailAfterException(absl::StatusCode code,
-                                               absl::string_view message) {
-  failure_ = StatusWithoutMessage(code);
-  failure_ = StatusWithMessage(code, message);
-  return failure_;
-}
-
 template <typename Step>
 auto StreamedMatch::Guarded(Step step) -> decltype(step()) {
 #if defined(__EMSCRIPTEN__)
@@ -103,11 +94,11 @@ auto StreamedMatch::Guarded(Step step) -> decltype(step()) {
   try {
     return step();
   } catch (const std::bad_alloc&) {
-    return FailAfterException(absl::StatusCode::kResourceExhausted,
-                              "could not allocate the match");
+    return Fail(StatusWithMessage(absl::StatusCode::kResourceExhausted,
+                                  "could not allocate the match"));
   } catch (...) {
-    return FailAfterException(absl::StatusCode::kInternal,
-                              "the match failed unexpectedly");
+    return Fail(StatusWithMessage(absl::StatusCode::kInternal,
+                                  "the match failed unexpectedly"));
   }
 #endif
 }
