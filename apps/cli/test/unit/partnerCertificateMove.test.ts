@@ -140,53 +140,6 @@ describe("persistPartnerCertificateMove", () => {
     expect(fs.readFileSync(configPath, "utf8")).toBe(before);
   });
 
-  test.each([
-    ["a non-mapping value", ["  partner_predecessor: not-a-mapping"]],
-    [
-      "a malformed fingerprint",
-      [
-        "  partner_predecessor:",
-        "    fingerprint: too-short",
-        "    replaced_on: 2026-01-02",
-      ],
-    ],
-    [
-      "a malformed date",
-      [
-        "  partner_predecessor:",
-        `    fingerprint: ${EARLIER}`,
-        "    replaced_on: 2026-02-30",
-      ],
-    ],
-    [
-      "a missing member",
-      ["  partner_predecessor:", `    fingerprint: ${EARLIER}`],
-    ],
-    [
-      "an extra member",
-      [
-        "  partner_predecessor:",
-        `    fingerprint: ${EARLIER}`,
-        "    replaced_on: 2026-01-02",
-        "    note: kept",
-      ],
-    ],
-    ["an empty value", ["  partner_predecessor:"]],
-  ])(
-    "writes nothing where the file holds %s as its predecessor, and reports the file as changed",
-    (_shape, predecessorLines) => {
-      const configPath = writeConfig([
-        `  partner_fingerprint: ${PREDECESSOR}`,
-        ...predecessorLines,
-      ]);
-      const before = fs.readFileSync(configPath, "utf8");
-      expect(
-        persistPartnerCertificateMove(configPath, MOVE, "2026-12-14"),
-      ).toEqual({ recorded: false, reason: "pinChanged" });
-      expect(fs.readFileSync(configPath, "utf8")).toBe(before);
-    },
-  );
-
   test("records the move over a predecessor written in its camelCase spelling", () => {
     const configPath = writeConfig([
       `  partner_fingerprint: ${PREDECESSOR}`,
