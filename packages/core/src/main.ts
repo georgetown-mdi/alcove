@@ -835,6 +835,7 @@ export {
   serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
+  verifyPartnerSuccession,
 } from "./records/signingIdentity";
 export type {
   CertificateBody,
@@ -850,6 +851,8 @@ export type {
   SigningKeyHandle,
   SuccessionStatement,
 } from "./records/signingIdentity";
+export { RUNTIME_ML_DSA_87_SUPPORT } from "./records/mlDsa87";
+export type { MlDsa87Support } from "./records/mlDsa87";
 export {
   derivedFieldSteps,
   FAN_OUT_FUNCTION_NAMES,

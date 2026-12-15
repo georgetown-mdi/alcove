@@ -15,6 +15,7 @@ import { page, userEvent } from "vitest/browser";
 import { createElement } from "react";
 
 import {
+  SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -26,7 +27,11 @@ import {
   signingKeyHandleFromIdentity,
 } from "@alcove/core";
 
-import { buildExchangeRecord, signReceiptContent } from "@alcove/core/testing";
+import {
+  buildExchangeRecord,
+  signReceiptBlock,
+  signReceiptContent,
+} from "@alcove/core/testing";
 
 import {
   createSigningIdentity,
@@ -1185,20 +1190,14 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       binder: RECEIPT_BINDER,
     };
     const signed: DualSignedRecord = {
-      version: SIGNED_RECEIPT_VERSION,
+      version: SIGNED_RECEIPT_V2_VERSION,
       content,
-      initiator: {
-        certificate: signer.certificate,
-        signature: await signReceiptContent(signer, content, "initiator"),
-      },
-      responder: {
-        certificate: partner.certificate,
-        signature: await signReceiptContent(
-          await signingKeyHandleFromIdentity(partner),
-          content,
-          "responder",
-        ),
-      },
+      initiator: await signReceiptBlock(signer, content, "initiator"),
+      responder: await signReceiptBlock(
+        await signingKeyHandleFromIdentity(partner),
+        content,
+        "responder",
+      ),
     };
     const saved = signingCertificateFile(made.identity);
     await mountVerifyScreen();
@@ -1256,20 +1255,14 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       binder: RECEIPT_BINDER,
     };
     const signed: DualSignedRecord = {
-      version: SIGNED_RECEIPT_VERSION,
+      version: SIGNED_RECEIPT_V2_VERSION,
       content,
-      initiator: {
-        certificate: signer.certificate,
-        signature: await signReceiptContent(signer, content, "initiator"),
-      },
-      responder: {
-        certificate: partner.certificate,
-        signature: await signReceiptContent(
-          await signingKeyHandleFromIdentity(partner),
-          content,
-          "responder",
-        ),
-      },
+      initiator: await signReceiptBlock(signer, content, "initiator"),
+      responder: await signReceiptBlock(
+        await signingKeyHandleFromIdentity(partner),
+        content,
+        "responder",
+      ),
     };
     const other = signingCertificateFile(second.identity);
     await mountVerifyScreen();

@@ -1,36 +1,41 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
+  SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
+  SIGNING_CERTIFICATE_V2_VERSION,
+  SIGNING_CERTIFICATE_VERSION,
   assembleExchangeSpec,
   computeCertificateFingerprint,
   connectionFromLocator,
+  generateSharedSecret,
   generateSigningIdentity,
   getDefaultLinkageTerms,
+  isDualCertificate,
   parseSigningIdentity,
   serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyDualSignedRecord,
+  verifyPartnerSuccession,
 } from "@alcove/core";
-import { signReceiptContent } from "@alcove/core/testing";
+import { signReceiptBlock } from "@alcove/core/testing";
 
 import {
-  MANAGED_EXCHANGE_DB_NAME,
-  SIGNING_IDENTITY_STORE_NAME,
-  clearManagedExchanges,
-  createManagedExchange,
-  deleteManagedExchange,
-} from "@psi/managed/managedExchangeStore";
-import {
+  ALREADY_SUCCEEDED_MESSAGE,
+  ALREADY_UPGRADED_MESSAGE,
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   RESUME_IDENTITY_FILE_STEP,
   SIGNING_CERTIFICATE_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
   SigningIdentityRefusedError,
+  UPGRADE_MISSING_MESSAGE,
+  UPGRADE_UNAVAILABLE_MESSAGE,
   createSigningIdentity,
   deleteSigningIdentity,
   getSigningIdentity,
+  hasMlDsa87Key,
+  isUpgradable,
   listSigningIdentities,
   loadExpectedSigningIdentityFile,
   loadPartySigningIdentityFile,
@@ -39,7 +44,18 @@ import {
   signingCertificateFile,
   signingIdentityFailureMessage,
   signingIdentityFileName,
+  upgradeSigningIdentity,
 } from "@psi/signingIdentityStore";
+import {
+  MANAGED_EXCHANGE_DB_NAME,
+  SIGNING_IDENTITY_STORE_NAME,
+  clearManagedExchanges,
+  createManagedExchange,
+  deleteManagedExchange,
+  getManagedExchange,
+  runTransaction,
+} from "@psi/managed/managedExchangeStore";
+import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
@@ -76,6 +92,14 @@ function writeCount(): number {
   return fake.transactions.filter(({ mode }) => mode === "readwrite").length;
 }
 
+/** A browser that verifies ML-DSA-87 and cannot sign with it. */
+const NO_ML_DSA_87_SIGNING = {
+  mlDsa87: {
+    verifies: () => Promise.resolve(true),
+    signs: () => Promise.resolve(false),
+  },
+};
+
 /** A receipt the browser identity signs as the initiator and a command-line
  * partner as the responder, verified against both pins. */
 async function verifyReceiptSignedBy(
@@ -90,20 +114,17 @@ async function verifyReceiptSignedBy(
     binder: "YmluZGVy",
   };
   const record: DualSignedRecord = {
-    version: SIGNED_RECEIPT_VERSION,
+    version:
+      handle.certificate.version === SIGNING_CERTIFICATE_VERSION
+        ? SIGNED_RECEIPT_VERSION
+        : SIGNED_RECEIPT_V2_VERSION,
     content,
-    initiator: {
-      certificate: handle.certificate,
-      signature: await signReceiptContent(handle, content, "initiator"),
-    },
-    responder: {
-      certificate: partner.certificate,
-      signature: await signReceiptContent(
-        await signingKeyHandleFromIdentity(partner),
-        content,
-        "responder",
-      ),
-    },
+    initiator: await signReceiptBlock(handle, content, "initiator"),
+    responder: await signReceiptBlock(
+      await signingKeyHandleFromIdentity(partner),
+      content,
+      "responder",
+    ),
   };
   const report = await verifyDualSignedRecord(record, {
     pinnedFingerprints: [
@@ -233,19 +254,46 @@ describe("loading the command line's identity file", () => {
     expect(writeCount()).toBe(0);
   });
 
-  test("a file with an ML-DSA-87 key is refused before its keys are imported, and nothing is stored", async () => {
+  test("a file with an ML-DSA-87 key loads where the browser signs with ML-DSA-87, both keys stored not extractable", async () => {
+    const dual = await generateSigningIdentity("County Health Dept", {
+      format: "v2",
+    });
+    expect(isDualCertificate(dual.certificate)).toBe(true);
+
+    const { identity, added } = await loadSigningIdentityFile(
+      serializeSigningIdentity(dual),
+    );
+
+    expect(added).toBe(true);
+    expect(identity.handle.certificate).toEqual(dual.certificate);
+    expect(hasMlDsa87Key(identity)).toBe(true);
+    const entry = stored(identity.fingerprint)!;
+    await expectExportRefused(entry["privateKey"] as CryptoKey);
+    await expectExportRefused(entry["mlDsaPrivateKey"] as CryptoKey);
+    const reread = await getSigningIdentity(identity.fingerprint);
+    expect(reread?.handle.mlDsaPrivateKey?.algorithm.name).toBe("ML-DSA-87");
+    expect(
+      await verifyReceiptSignedBy(reread!.handle, identity.fingerprint),
+    ).toBe("verified");
+  });
+
+  test("a file with an ML-DSA-87 key is refused before its keys are imported where the browser cannot sign with ML-DSA-87, and nothing is stored", async () => {
     const dual = await generateSigningIdentity("County Health Dept", {
       format: "v2",
     });
     const importKey = vi.spyOn(crypto.subtle, "importKey");
     try {
-      const load = loadSigningIdentityFile(serializeSigningIdentity(dual));
+      const load = loadSigningIdentityFile(
+        serializeSigningIdentity(dual),
+        NO_ML_DSA_87_SIGNING,
+      );
       await expect(load).rejects.toBeInstanceOf(SigningIdentityRefusedError);
       await expect(load).rejects.toThrow(
-        "This signing identity file has an ML-DSA-87 key, which this page " +
-          "cannot hold yet. Sign with it from the command line or the " +
-          "console, or make a new identity here.",
+        "This signing identity file has an ML-DSA-87 key, and this browser " +
+          "cannot sign with ML-DSA-87. Load the file in a browser that can, " +
+          "such as Chromium, or sign with it from the command line app.",
       );
+      await expect(load).rejects.not.toThrow(/make a new identity/i);
       const privateImports = importKey.mock.calls.filter(
         ([, key]) => typeof key === "object" && ("d" in key || "priv" in key),
       );
@@ -447,7 +495,10 @@ describe("what a refused identity file says", () => {
     ];
     const errors: Array<Error> = [];
     for (const source of sources) {
-      const error = await loadSigningIdentityFile(source).then(
+      const error = await loadSigningIdentityFile(
+        source,
+        NO_ML_DSA_87_SIGNING,
+      ).then(
         () => undefined,
         (refusal: unknown) => refusal,
       );
@@ -547,17 +598,62 @@ describe("making a new identity", () => {
   test("the file's text is gone once the offer is discarded, and the store never held it", async () => {
     const { identity, file } =
       await createSigningIdentity("County Health Dept");
-    const d = (JSON.parse(file.contents()) as { privateKey: { d: string } })
-      .privateKey.d;
+    const written = JSON.parse(file.contents()) as {
+      privateKey: { d: string };
+      mlDsaPrivateKey: { priv: string };
+    };
     file.discard();
     expect(() => file.contents()).toThrow(/discarded/);
     expect(Object.keys(stored(identity.fingerprint)!).sort()).toEqual([
       "certificate",
+      "mlDsaPrivateKey",
       "privateKey",
     ]);
+    const certificate = JSON.stringify(
+      stored(identity.fingerprint)?.certificate,
+    );
+    expect(certificate).not.toContain(written.privateKey.d);
+    expect(certificate).not.toContain(written.mlDsaPrivateKey.priv);
+  });
+
+  test("is dual where the browser signs with ML-DSA-87, and ECDSA-only where it cannot", async () => {
+    const dual = await createSigningIdentity("County Health Dept");
+    expect(dual.identity.handle.certificate.version).toBe(
+      SIGNING_CERTIFICATE_V2_VERSION,
+    );
+    expect(hasMlDsa87Key(dual.identity)).toBe(true);
+    await expectExportRefused(dual.identity.handle.mlDsaPrivateKey!);
     expect(
-      JSON.stringify(stored(identity.fingerprint)?.certificate),
-    ).not.toContain(d);
+      await verifyReceiptSignedBy(
+        dual.identity.handle,
+        dual.identity.fingerprint,
+      ),
+    ).toBe("verified");
+
+    const ecdsaOnly = await createSigningIdentity(
+      "State Education Agency",
+      NO_ML_DSA_87_SIGNING,
+    );
+    expect(ecdsaOnly.identity.handle.certificate.version).toBe(
+      SIGNING_CERTIFICATE_V2_VERSION,
+    );
+    expect(hasMlDsa87Key(ecdsaOnly.identity)).toBe(false);
+    expect(ecdsaOnly.identity.handle.mlDsaPrivateKey).toBeUndefined();
+    expect(Object.keys(stored(ecdsaOnly.identity.fingerprint)!).sort()).toEqual(
+      ["certificate", "privateKey"],
+    );
+    const file = JSON.parse(ecdsaOnly.file.contents()) as Record<
+      string,
+      unknown
+    >;
+    expect(file["version"]).toBe("alcove-signing-identity/v2");
+    expect(file["mlDsaPrivateKey"]).toBeUndefined();
+    expect(
+      await verifyReceiptSignedBy(
+        ecdsaOnly.identity.handle,
+        ecdsaOnly.identity.fingerprint,
+      ),
+    ).toBe("verified");
   });
 
   test("an empty name or one the terms cannot state is refused, and nothing is stored", async () => {
@@ -681,5 +777,257 @@ describe("the list", () => {
     await deleteManagedExchange(record.id);
     await clearManagedExchanges();
     expect(stored(identity.fingerprint)).toBeDefined();
+  });
+});
+
+/** Store a v1 identity as a build that made only v1 identities stored one:
+ * its certificate and its P-256 key, not extractable. */
+async function storeV1Entry(name: string): Promise<string> {
+  const v1 = await generateSigningIdentity(name, { format: "v1" });
+  const handle = await signingKeyHandleFromIdentity(v1);
+  const fingerprint = await computeCertificateFingerprint(v1.certificate);
+  await runTransaction(
+    SIGNING_IDENTITY_STORE_NAME,
+    "readwrite",
+    ({ store }) => {
+      store(SIGNING_IDENTITY_STORE_NAME).put(
+        { certificate: v1.certificate, privateKey: handle.privateKey },
+        fingerprint,
+      );
+      return () => undefined;
+    },
+  );
+  return fingerprint;
+}
+
+/** A saved exchange that signs with the browser identity `fingerprint` and
+ * pins `partner`. */
+async function signingExchange(
+  fingerprint: string,
+  partner: string,
+): Promise<string> {
+  const created = await createManagedExchange({
+    label: "",
+    exchangeFile: composeManagedExchangeFile({
+      connection: { channel: "webrtc", host: "signaling.example.org" },
+      linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+      signing: { mode: "certificate", partnerFingerprint: partner },
+    }),
+    side: "inviter",
+    sharedSecret: generateSharedSecret(),
+    signingIdentity: { kind: "browser", fingerprint },
+  });
+  return created.id;
+}
+
+const PARTNER_PIN = `${"P".repeat(42)}A`;
+
+describe("a v1 identity stored by an earlier build", () => {
+  test("is listed as usable and signs a v1 certificate's receipt", async () => {
+    const fingerprint = await storeV1Entry("County Health Dept");
+
+    vi.resetModules();
+    const reloaded = await import("@psi/signingIdentityStore");
+    const [entry] = await reloaded.listSigningIdentities();
+    expect(entry.kind).toBe("usable");
+    const identity = await reloaded.getSigningIdentity(fingerprint);
+    expect(identity?.handle.certificate.version).toBe(
+      SIGNING_CERTIFICATE_VERSION,
+    );
+    expect(identity?.handle.mlDsaPrivateKey).toBeUndefined();
+    expect(reloaded.hasMlDsa87Key(identity!)).toBe(false);
+    expect(await verifyReceiptSignedBy(identity!.handle, fingerprint)).toBe(
+      "verified",
+    );
+  });
+});
+
+describe("upgrading an identity", () => {
+  test("stores a dual successor that its predecessor vouches for, moves the saved exchanges that signed with the predecessor, and keeps the predecessor", async () => {
+    const predecessor = await storeV1Entry("County Health Dept");
+    const other = await createSigningIdentity(
+      "County Health Dept",
+      NO_ML_DSA_87_SIGNING,
+    );
+    const moving = [
+      await signingExchange(predecessor, PARTNER_PIN),
+      await signingExchange(predecessor, PARTNER_PIN),
+    ];
+    const staying = await signingExchange(
+      other.identity.fingerprint,
+      PARTNER_PIN,
+    );
+
+    const { identity, file, movedExchanges } =
+      await upgradeSigningIdentity(predecessor);
+
+    expect(identity.name).toBe("County Health Dept");
+    expect(identity.fingerprint).not.toBe(predecessor);
+    expect(hasMlDsa87Key(identity)).toBe(true);
+    expect(movedExchanges).toBe(2);
+    for (const id of moving) {
+      const record = await getManagedExchange(id);
+      expect(record?.signingIdentity).toEqual({
+        kind: "browser",
+        fingerprint: identity.fingerprint,
+      });
+      expect(record?.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: PARTNER_PIN,
+      });
+    }
+    expect((await getManagedExchange(staying))?.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: other.identity.fingerprint,
+    });
+    expect((await getSigningIdentity(predecessor))?.fingerprint).toBe(
+      predecessor,
+    );
+
+    vi.resetModules();
+    const reloaded = await import("@psi/signingIdentityStore");
+    const read = await reloaded.getSigningIdentity(identity.fingerprint);
+    const succession = read!.handle.succession!;
+    expect(await computeCertificateFingerprint(succession.certificate)).toBe(
+      predecessor,
+    );
+    expect(
+      await verifyPartnerSuccession({
+        statement: succession,
+        presented: read!.handle.certificate,
+        pinnedFingerprint: predecessor,
+        partnerAgreedIdentity: "County Health Dept",
+      }),
+    ).toEqual({
+      verified: true,
+      predecessor,
+      successor: identity.fingerprint,
+    });
+    expect(
+      await verifyReceiptSignedBy(read!.handle, identity.fingerprint),
+    ).toBe("verified");
+
+    const written = await parseSigningIdentity(JSON.parse(file.contents()));
+    expect(written.succession).toEqual(succession);
+    expect(written.certificate).toEqual(identity.handle.certificate);
+    expect(file.fileName).toBe(
+      "alcove-signing-identity-County-Health-Dept.json",
+    );
+  });
+
+  test("an ECDSA-only identity upgrades too", async () => {
+    const { identity: ecdsaOnly } = await createSigningIdentity(
+      "County Health Dept",
+      NO_ML_DSA_87_SIGNING,
+    );
+    const { identity } = await upgradeSigningIdentity(ecdsaOnly.fingerprint);
+    expect(hasMlDsa87Key(identity)).toBe(true);
+    expect(
+      await computeCertificateFingerprint(
+        identity.handle.succession!.certificate,
+      ),
+    ).toBe(ecdsaOnly.fingerprint);
+  });
+
+  test("is refused where the browser cannot sign with ML-DSA-87, naming where it can, and nothing is written", async () => {
+    const predecessor = await storeV1Entry("County Health Dept");
+    const writes = writeCount();
+
+    const upgrade = upgradeSigningIdentity(predecessor, NO_ML_DSA_87_SIGNING);
+
+    await expect(upgrade).rejects.toBeInstanceOf(SigningIdentityRefusedError);
+    await expect(upgrade).rejects.toThrow(UPGRADE_UNAVAILABLE_MESSAGE);
+    expect(UPGRADE_UNAVAILABLE_MESSAGE).toBe(
+      "This browser cannot make an ML-DSA-87 key, so it cannot upgrade this " +
+        "identity. The identity keeps signing with P-256 here. If you kept its " +
+        "file, you can upgrade it in a browser that can, such as Chromium.",
+    );
+    expect(writeCount()).toBe(writes);
+    expect(await listSigningIdentities()).toHaveLength(1);
+  });
+
+  test("is refused for an identity that already has an ML-DSA-87 key", async () => {
+    const { identity } = await createSigningIdentity("County Health Dept");
+    await expect(upgradeSigningIdentity(identity.fingerprint)).rejects.toThrow(
+      ALREADY_UPGRADED_MESSAGE,
+    );
+    expect(await listSigningIdentities()).toHaveLength(1);
+  });
+
+  test("is refused for an identity a stored identity already succeeds, with nothing stored, and the identity is no longer upgradable", async () => {
+    const predecessor = await storeV1Entry("County Health Dept");
+    const { identity: successor } = await upgradeSigningIdentity(predecessor);
+    const writes = writeCount();
+
+    const second = upgradeSigningIdentity(predecessor);
+
+    await expect(second).rejects.toBeInstanceOf(SigningIdentityRefusedError);
+    await expect(second).rejects.toThrow(
+      "This identity has already been upgraded. The upgraded identity has the " +
+        "same name and is in the list.",
+    );
+    expect(ALREADY_SUCCEEDED_MESSAGE).toBe(
+      "This identity has already been upgraded. The upgraded identity has the " +
+        "same name and is in the list.",
+    );
+    expect(writeCount()).toBe(writes);
+    const listing = await listSigningIdentities();
+    expect(listing).toHaveLength(2);
+    const old = listing.find(
+      (entry) =>
+        entry.kind === "usable" && entry.identity.fingerprint === predecessor,
+    );
+    expect(old?.kind === "usable" && isUpgradable(old.identity, listing)).toBe(
+      false,
+    );
+    expect(successor.predecessorFingerprint).toBe(predecessor);
+  });
+
+  test("is refused for a fingerprint that is not stored", async () => {
+    const upgrade = upgradeSigningIdentity("N".repeat(43));
+
+    await expect(upgrade).rejects.toBeInstanceOf(SigningIdentityRefusedError);
+    await expect(upgrade).rejects.toThrow(
+      "This identity is no longer saved in this browser, so there is nothing " +
+        "to upgrade.",
+    );
+    expect(UPGRADE_MISSING_MESSAGE).toBe(
+      "This identity is no longer saved in this browser, so there is nothing " +
+        "to upgrade.",
+    );
+    expect(await listSigningIdentities()).toHaveLength(0);
+  });
+
+  test("a stored succession statement that fails its checks makes the entry unusable", async () => {
+    const predecessor = await storeV1Entry("County Health Dept");
+    const { identity } = await upgradeSigningIdentity(predecessor);
+    const entry = stored(identity.fingerprint)!;
+    const succession = entry["succession"] as { signature: string };
+    entry["succession"] = { ...succession, signature: "A".repeat(86) };
+
+    await expect(getSigningIdentity(identity.fingerprint)).rejects.toThrow(
+      /succession statement fails check 5/,
+    );
+    expect(
+      (await listSigningIdentities()).find(
+        (listing) =>
+          listing.kind === "unusable" &&
+          listing.storedUnder === identity.fingerprint,
+      ),
+    ).toBeDefined();
+  });
+
+  test("the upgraded identity's file, at the longest name the terms state, is within the identity file cap and loads elsewhere", async () => {
+    const name = "é".repeat(1024);
+    const predecessor = await storeV1Entry(name);
+    const { file } = await upgradeSigningIdentity(predecessor);
+    const contents = file.contents();
+    expect(new TextEncoder().encode(contents).byteLength).toBeLessThan(
+      MAX_SIGNING_IDENTITY_FILE_BYTES,
+    );
+
+    vi.stubGlobal("indexedDB", createFakeIndexedDb().factory);
+    const { identity } = await loadSigningIdentityFile(contents);
+    expect(identity.handle.succession).toBeDefined();
   });
 });

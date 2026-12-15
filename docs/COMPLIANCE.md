@@ -1,7 +1,7 @@
 ---
 title: "Alcove Compliance"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-15"
 ---
 
 # Alcove compliance
@@ -185,7 +185,7 @@ This section says what each artifact ships today, what the project plans next, a
 
 - **The default image and the browser application.** No validated module. Where both parties' runtimes pass the ML-KEM-1024 detection, as the CLI and Chromium-based browsers do, the key exchange adds ML-KEM-1024 beside P-256 (key-exchange suite 4). Any other pair runs suite 3, P-256 alone ([SECURITY_DESIGN.md](SECURITY_DESIGN.md#key-agreement-design), [KEY_EXCHANGE.md](spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)).
 - **The `-fips` image.** Built on Amazon Linux 2023, with the module of certificate 5438 ([The condition the claim rests on](#the-condition-the-claim-rests-on)). Its key exchange offers suite 3 alone, because that module refuses ML-KEM and suite 4 is not marked approved ([Suite 4 and the FIPS variant](notes/key-establishment-fips-boundary.md#suite-4-and-the-fips-variant)). Its signatures are ECDSA over P-256 alone, as in every image, and the module is not known to perform ML-DSA-87 ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#where-a-runtime-offers-ml-dsa-87)).
-- **Receipt signing, in every image and the browser application.** Every shipped path signs under an ECDSA certificate and writes an ECDSA receipt. The dual format, ML-DSA-87 beside ECDSA, is specified and partly built, and no shipped command makes a dual signing identity yet ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256)).
+- **Receipt signing, in every image and the browser application.** The dual format, ML-DSA-87 beside ECDSA, is specified and partly built. The browser application makes a dual signing identity where the browser signs with ML-DSA-87, as Chromium does, and signs with both keys. Every other shipped path signs under an ECDSA certificate and writes an ECDSA receipt: no `alcove` command makes a dual signing identity yet ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256)).
 - **No post-quantum form at all.** The PSI masking, the SSH layer of an SFTP exchange, and the DTLS layer of a WebRTC exchange are classical. No source in the project describes a quantum-safe PSI construction to replace the masking ([Post-quantum horizon](notes/key-establishment-fips-boundary.md#post-quantum-horizon)).
 
 **What is planned, and what starts each step**

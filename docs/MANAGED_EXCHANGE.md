@@ -803,6 +803,19 @@ offers a retry:
   side, then run the exchange again, or, if this browser still holds the
   identity they have on file for you, choose it under **Signed receipt**.
 
+An identity made in a browser that signs with ML-DSA-87, such as Chromium,
+signs with ML-DSA-87 as well as P-256. In another browser it signs with P-256
+alone. Where the browser signs with ML-DSA-87, an identity that signs with
+P-256 alone says so under **Signing identities**, with **Upgrade**. The
+upgrade makes a new identity with the same name and a new fingerprint, offers
+its file once, and switches every saved exchange that signed with the old
+identity to it. Your old identity vouches for the new one, so each partner's
+app moves its pin to the new fingerprint at its next exchange with you. A
+partner whose app cannot record the move is shown
+both fingerprints and how to record it. The old identity stays in this
+browser until you delete it. If you sign with the identity in the command line
+app, save the new file and set `signing.identity_file` to it.
+
 #### Partner data that does not follow the protocol
 
 This browser refuses partner data that does not follow the exchange protocol: a

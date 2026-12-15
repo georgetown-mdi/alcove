@@ -9,8 +9,9 @@ import {
   OWN_IDENTITY_UNMATCHED_SENTENCE,
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_VERSION,
+  SIGNING_CERTIFICATE_V2_VERSION,
   SIGNING_CERTIFICATE_VERSION,
-  SIGNING_IDENTITY_VERSION,
+  SIGNING_IDENTITY_MIGRATIONS,
   anchorsPhrase,
   computeCertificateFingerprint,
   decideSignedReceiptVerdict,
@@ -208,7 +209,10 @@ const RECOGNIZED_VERSIONS = {
     what: "signed receipt",
     version: `${SIGNED_RECEIPT_VERSION} or ${SIGNED_RECEIPT_MIGRATIONS.current}`,
   },
-  certificate: { what: "certificate", version: SIGNING_CERTIFICATE_VERSION },
+  certificate: {
+    what: "certificate",
+    version: `${SIGNING_CERTIFICATE_VERSION} or ${SIGNING_CERTIFICATE_V2_VERSION}`,
+  },
   "agreed-terms": { what: "agreed-terms", version: AGREED_TERMS_VERSION },
 } as const;
 
@@ -360,9 +364,12 @@ export async function parseCertificateDocument(
       message: `${MALFORMED_CERTIFICATE_MESSAGE} ${sanitizeErrorForDisplay(error)}`,
     };
   }
-  if (recordedVersionMatches(raw, SIGNING_IDENTITY_VERSION))
+  if (recordedVersionReadable(raw, SIGNING_IDENTITY_MIGRATIONS))
     return { kind: "signing-identity", message: SIGNING_IDENTITY_MESSAGE };
-  if (!recordedVersionMatches(raw, SIGNING_CERTIFICATE_VERSION))
+  if (
+    !recordedVersionMatches(raw, SIGNING_CERTIFICATE_VERSION) &&
+    !recordedVersionMatches(raw, SIGNING_CERTIFICATE_V2_VERSION)
+  )
     return {
       kind: "unrecognized-version",
       message: unrecognizedVersionMessage("certificate"),
