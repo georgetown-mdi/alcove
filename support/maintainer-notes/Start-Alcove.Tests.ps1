@@ -652,6 +652,114 @@ Describe 'The console argument vector' {
         $engineArgs | Should -Contain 'JOB_RENDEZVOUS_NAME='
         ($engineArgs -join ' ') | Should -Not -Match 'JOB_RENDEZVOUS_NAME=\S'
     }
+
+    It 'passes the launcher variables it is given, ahead of the image' {
+        $engineArgs = Get-ConsoleEngineArgs -ContainerName 'alcove-console-1' -ConsolePort 3000 `
+            -DataMount 'C:\work' -LauncherEnvArgs @('--env', 'JOB_LAUNCHER_PATH=C:\alcove\Start-Alcove.ps1')
+
+        $engineArgs | Should -Contain 'JOB_LAUNCHER_PATH=C:\alcove\Start-Alcove.ps1'
+        $engineArgs[-1] | Should -Be 'serve'
+
+        $bare = Get-ConsoleEngineArgs -ContainerName 'alcove-console-1' -ConsolePort 3000 -DataMount 'C:\work'
+        ($bare -join ' ') | Should -Not -Match 'JOB_LAUNCHER'
+    }
+}
+
+Describe 'Where the launcher and its folders are, for the hand-off' {
+    BeforeAll {
+        $script:HostRoot = (Get-Item -LiteralPath $TestDrive).FullName
+        foreach ($name in 'work', 'input', 'shared', 'out') {
+            New-Item -ItemType Directory -Path (Join-Path $script:HostRoot $name) -Force | Out-Null
+        }
+    }
+
+    It 'names a folder this session can open by its full path, a relative one included' {
+        Push-Location -LiteralPath $script:HostRoot
+        try {
+            Get-HostFolderPath -Path 'work' | Should -Be (Join-Path $script:HostRoot 'work')
+        } finally { Pop-Location }
+    }
+
+    It 'names a drive or network path it cannot open as typed, and anything else not at all' {
+        Get-HostFolderPath -Path '\\alcove-ci-server\exchange\drop' | Should -Be '\\alcove-ci-server\exchange\drop'
+        Get-HostFolderPath -Path 'Q:\no-such-folder' | Should -Be 'Q:\no-such-folder'
+        Get-HostFolderPath -Path 'no-such-folder' | Should -Be ''
+        Get-HostFolderPath -Path '' | Should -Be ''
+    }
+
+    It 'passes the launcher and every folder it was given' {
+        $engineArgs = @(Get-LauncherEnvArgs -LauncherPath 'C:\alcove\Start-Alcove.ps1' `
+                -DataRoot (Join-Path $script:HostRoot 'work') -InputDir (Join-Path $script:HostRoot 'input') `
+                -RendezvousDir (Join-Path $script:HostRoot 'shared') `
+                -RendezvousOutboundDir (Join-Path $script:HostRoot 'out'))
+
+        $engineArgs | Should -Contain 'JOB_LAUNCHER_PATH=C:\alcove\Start-Alcove.ps1'
+        $engineArgs | Should -Contain "JOB_DATA_ROOT_HOST_PATH=$(Join-Path $script:HostRoot 'work')"
+        $engineArgs | Should -Contain "JOB_INPUT_DIR_HOST_PATH=$(Join-Path $script:HostRoot 'input')"
+        $engineArgs | Should -Contain "JOB_RENDEZVOUS_DIR_HOST_PATH=$(Join-Path $script:HostRoot 'shared')"
+        $engineArgs | Should -Contain "JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH=$(Join-Path $script:HostRoot 'out')"
+        ($engineArgs -join ' ') | Should -Not -Match 'JOB_LAUNCHER_NETWORK_SHARE'
+    }
+
+    It 'passes only the folders it was given, and the network-share flag when set' {
+        $engineArgs = @(Get-LauncherEnvArgs -LauncherPath 'C:\alcove\Start-Alcove.ps1' `
+                -DataRoot (Join-Path $script:HostRoot 'work') -NetworkShare)
+
+        ($engineArgs -join ' ') | Should -Not -Match 'JOB_INPUT_DIR_HOST_PATH|JOB_RENDEZVOUS_DIR_HOST_PATH|OUTBOUND'
+        $engineArgs | Should -Contain 'JOB_LAUNCHER_NETWORK_SHARE=1'
+    }
+
+    It 'passes nothing where the launcher, the working folder, or a folder''s full path is missing' {
+        @(Get-LauncherEnvArgs -DataRoot (Join-Path $script:HostRoot 'work')).Count | Should -Be 0
+        @(Get-LauncherEnvArgs -LauncherPath 'C:\alcove\Start-Alcove.ps1').Count | Should -Be 0
+        @(Get-LauncherEnvArgs -LauncherPath 'C:\alcove\Start-Alcove.ps1' `
+                -DataRoot (Join-Path $script:HostRoot 'work') -InputDir 'no-such-folder').Count | Should -Be 0
+    }
+}
+
+Describe 'The exchange argument vector' {
+    It 'mounts what the console mounts, for each layout' {
+        $layouts = @(
+            @{ DataMount = 'C:\work' },
+            @{ DataMount = 'C:\work'; InputMount = 'C:\input'; RendezvousMount = 'alcove-sync' },
+            @{ DataMount = 'C:\work'; RendezvousMount = 'C:\drops\from-clinic'; OutboundMount = 'alcove-sync-outbound' })
+        foreach ($layout in $layouts) {
+            $console = Get-ConsoleEngineArgs -ContainerName 'alcove-console-1' -ConsolePort 3000 @layout
+            $exchange = Get-ExchangeEngineArgs -InputName 'clients.csv' @layout
+            $volumes = {
+                param($EngineArgs)
+                for ($i = 1; $i -lt $EngineArgs.Count; $i++) {
+                    if ($EngineArgs[$i - 1] -eq '--volume') { $EngineArgs[$i] }
+                }
+            }
+            (@(& $volumes $exchange) -join ' ') | Should -Be (@(& $volumes $console) -join ' ') `
+                -Because ($layout.Keys -join ',')
+        }
+    }
+
+    It 'runs alcove exchange in /data on its alcove.yaml, and starts no console' {
+        $exchange = Get-ExchangeEngineArgs -DataMount 'C:\work' -InputName 'clients.csv'
+
+        $exchange[0..1] -join ' ' | Should -Be 'run --rm'
+        $exchange[$exchange.IndexOf('--workdir') + 1] | Should -Be '/data'
+        ($exchange[-7..-1]) -join ' ' |
+            Should -Be "$(Get-AlcoveImage) exchange --config-file /data/alcove.yaml --log-file=exchange.log /data/clients.csv ./"
+        ($exchange -join ' ') | Should -Not -Match '--publish|--name|--detach|serve'
+    }
+
+    It 'reads the input file from the input folder when there is one' {
+        $exchange = Get-ExchangeEngineArgs -DataMount 'C:\work' -InputMount 'C:\input' -InputName 'clients.csv'
+
+        $exchange[-2] | Should -Be '/input/clients.csv'
+    }
+
+    It 'takes a file name for -Exchange, and refuses a path or nothing' {
+        Test-ExchangeName -Name 'clients.csv' | Should -BeTrue
+        Test-ExchangeName -Name '-clients.csv' | Should -BeTrue
+        foreach ($name in '', 'sub\clients.csv', '..\clients.csv', 'sub/clients.csv') {
+            Test-ExchangeName -Name $name | Should -BeFalse -Because "'$name'"
+        }
+    }
 }
 
 Describe 'The mount a pair of folders shares' {
@@ -1215,6 +1323,20 @@ Describe 'The loop over a battery' {
         Invoke-DoctorLoop -EngineArgs @('x') -BatteryArgs @('doctor', 'probe') -OfferSignIn 6>$null | Should -BeFalse
         ($script:Events -join ' ') | Should -Be 'checks:78 asked:True asked:True signin'
     }
+
+    It 'stops on a finding without asking in a run with -Exchange' {
+        $script:Codes = @(78, 0)
+        $script:Answers = @($true)
+        $script:AlcoveRunMode = $true
+        try {
+            $output = @(Invoke-DoctorLoop -EngineArgs @('x') -BatteryArgs @('doctor', 'mount', '/rz') 6>&1)
+        } finally { $script:AlcoveRunMode = $false }
+
+        (@($output | Where-Object { $_ -is [bool] }) -join ' ') | Should -Be 'False'
+        @($script:Prompts).Count | Should -Be 0
+        ($script:Events -join ' ') | Should -Be 'checks:78'
+        (@($output | ForEach-Object { [string] $_ }) -join ' ') | Should -Match 'Stopping without running the exchange.'
+    }
 }
 
 Describe 'The sign-in taken again, through a share''s volume' {
@@ -1496,9 +1618,14 @@ Describe 'The launcher flow, driven against a stub engine' {
         $script:MountFailBin = Join-Path $script:FlowRoot 'mount-fail-bin'
         $script:LocalInbound = Join-Path $script:FlowRoot 'from-clinic'
         $script:LocalOutbound = Join-Path $script:FlowRoot 'to-clinic'
+        # The run with -Exchange, and a stub engine whose exchange exits 3.
+        $script:RunStub = Join-Path $script:FlowRoot 'run-stub'
+        $script:ExchangeFailStub = Join-Path $script:FlowRoot 'exchange-fail-stub'
+        $script:ExchangeFailBin = Join-Path $script:FlowRoot 'exchange-fail-bin'
         foreach ($directory in @($script:FlowRoot, $script:FlowBin, $script:FlowStub, $script:FlowData,
                 $script:SplitStub, $script:LocalStub, $script:RefusalStub, $script:TwoVolumeStub,
                 $script:MountFailStub, $script:MountFailBin,
+                $script:RunStub, $script:ExchangeFailStub, $script:ExchangeFailBin,
                 $script:LocalInbound, $script:LocalOutbound)) {
             New-Item -ItemType Directory -Path $directory -Force | Out-Null
         }
@@ -1599,6 +1726,27 @@ Describe 'The launcher flow, driven against a stub engine' {
             ':mount',
             'echo COULD NOT RUN THE CHECKS 1>&2',
             'exit /b 69')
+
+        Set-Content -LiteralPath (Join-Path $script:ExchangeFailBin 'docker.cmd') -Encoding Ascii -Value @(
+            '@echo off',
+            'echo %* >> "%ALCOVE_STUB_DIR%\calls.log"',
+            'echo %* | findstr /c:"--config-file" >nul',
+            'if not errorlevel 1 goto :exchange',
+            'echo %* | findstr /c:"doctor" >nul',
+            'if not errorlevel 1 echo READY 1>&2',
+            'exit /b 0',
+            ':exchange',
+            'echo THE EXCHANGE FAILED 1>&2',
+            'exit /b 3')
+
+        function Get-ExchangeCalls {
+            <#  The recorded calls that ran the exchange, matched on './' as the
+                last argument, which 'The exchange argument vector' holds. #>
+            param([string] $Calls)
+
+            return @($Calls -split '\r?\n' | ForEach-Object { $_.Trim() } |
+                    Where-Object { $_ -and (($_ -split '\s+')[-1] -eq './') })
+        }
 
         # The launcher refuses to run unstamped, so the copy under test carries
         # a digest. The setup script travels with it: the launcher requires one
@@ -1749,6 +1897,10 @@ Describe 'The launcher flow, driven against a stub engine' {
         $checked | Should -BeLike "*--volume ${volumeName}:/rz*" -Because $shape
         $served | Should -BeLike "*--volume ${volumeName}:/rendezvous*" -Because $shape
         $output | Should -BeLike "*volume rm $volumeName*" -Because $shape
+        # A shared folder on a network share, whose scheduled run the hand-off
+        # withholds, and the network path the line names it by.
+        $served | Should -BeLike '*JOB_LAUNCHER_NETWORK_SHARE=1*' -Because $shape
+        $served | Should -BeLike '*JOB_RENDEZVOUS_DIR_HOST_PATH=\\alcove-ci-server\exchange\drop*' -Because $shape
 
         # The setup script's default for the same parameter name, which its
         # param() block puts in place of what the operator typed.
@@ -1836,6 +1988,65 @@ Describe 'The launcher flow, driven against a stub engine' {
         $served | Should -BeLike '*JOB_RENDEZVOUS_OUTBOUND_DIR=/rendezvous-out*' -Because $shape
         $served | Should -BeLike '*JOB_RENDEZVOUS_NAME=from-clinic*' -Because $shape
         $served | Should -BeLike '*JOB_RENDEZVOUS_OUTBOUND_NAME=to-clinic*' -Because $shape
+
+        # Where the launcher and each folder are, for the hand-off's line.
+        $served | Should -BeLike '*JOB_LAUNCHER_PATH=*Start-Alcove.ps1*' -Because $shape
+        $served | Should -BeLike '*JOB_DATA_ROOT_HOST_PATH=*data*' -Because $shape
+        $served | Should -BeLike '*JOB_RENDEZVOUS_DIR_HOST_PATH=*from-clinic*' -Because $shape
+        $served | Should -BeLike '*JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH=*to-clinic*' -Because $shape
+        $served | Should -Not -BeLike '*JOB_LAUNCHER_NETWORK_SHARE*' -Because $shape
+    }
+
+    It 'runs the exchange once with -Exchange, over the mounts the console takes' {
+        $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $script:RunStub `
+            -Arguments @(
+                '-DataRoot', "`"$script:FlowData`"",
+                '-RendezvousDir', "`"$script:LocalInbound`"",
+                '-RendezvousOutboundDir', "`"$script:LocalOutbound`"",
+                '-Exchange', 'clients.csv')
+
+        $calls = [string] $run.Calls
+        $output = [string] $run.Output
+        $shape = Get-FlowShape -Run $run
+
+        $run.TimedOut | Should -BeFalse -Because $shape
+        $run.Exit | Should -Be 0 -Because $shape
+        $output | Should -Match 'Alcove exchange' -Because $shape
+        @($calls -split '\r?\n' | Where-Object { $_ -like '*doctor mount*' }).Count | Should -Be 2 -Because $shape
+        @(Get-ConsoleCalls -Calls $calls).Count | Should -Be 0 -Because $shape
+
+        $ran = @(Get-ExchangeCalls -Calls $calls)
+        $ran.Count | Should -Be 1 -Because $shape
+        $ran[0] | Should -BeLike '*data:/data *from-clinic:/rendezvous *to-clinic:/rendezvous-out *' -Because $shape
+        $ran[0] | Should -BeLike '*--workdir /data *exchange --config-file /data/alcove.yaml --log-file=exchange.log /data/clients.csv ./' -Because $shape
+    }
+
+    It 'ends a run with -Exchange with the exchange''s own exit code' {
+        $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $script:ExchangeFailStub `
+            -BinDir $script:ExchangeFailBin `
+            -Arguments @('-DataRoot', "`"$script:FlowData`"", '-Exchange', 'clients.csv')
+
+        $shape = Get-FlowShape -Run $run
+
+        $run.TimedOut | Should -BeFalse -Because $shape
+        $run.Exit | Should -Be 3 -Because $shape
+        ([string] $run.Output) | Should -BeLike '*THE EXCHANGE FAILED*' -Because $shape
+        @(Get-ExchangeCalls -Calls ([string] $run.Calls)).Count | Should -Be 1 -Because $shape
+    }
+
+    It 'refuses -Exchange with a path, or without -DataRoot, before reaching the engine' {
+        foreach ($arguments in @(
+                @('-DataRoot', "`"$script:FlowData`"", '-Exchange', 'sub\clients.csv'),
+                @('-Exchange', 'clients.csv'))) {
+            $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $script:RefusalStub `
+                -Arguments $arguments -TimeoutSeconds 60
+            $shape = Get-FlowShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 64 -Because $shape
+            ([string] $run.Output) | Should -BeLike '*-Exchange*' -Because $shape
+            ([string] $run.Output) | Should -Not -BeLike '*Using docker*' -Because $shape
+        }
     }
 
     It 'refuses a pair with only one folder given, and names what to give' {
