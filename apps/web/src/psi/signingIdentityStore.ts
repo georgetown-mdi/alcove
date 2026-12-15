@@ -62,6 +62,9 @@ export interface BrowserSigningIdentity {
   name: string;
   /** What core signs with. */
   handle: SigningKeyHandle;
+  /** The fingerprint of the certificate the identity's succession statement
+   * names as its predecessor, where it has a statement. */
+  predecessorFingerprint?: string;
 }
 
 /** One entry of {@link listSigningIdentities}. */
@@ -112,8 +115,25 @@ export async function browserSignsMlDsa87(): Promise<boolean> {
   return await RUNTIME_ML_DSA_87_SUPPORT.signs();
 }
 
+/** Whether `identity` has an ML-DSA-87 key, its certificate being dual. */
 export function hasMlDsa87Key(identity: BrowserSigningIdentity): boolean {
   return isDualCertificate(identity.handle.certificate);
+}
+
+/** Whether `identity` can be upgraded: it has no ML-DSA-87 key, and no
+ * identity in `held` has a succession statement naming it as predecessor. */
+export function isUpgradable(
+  identity: BrowserSigningIdentity,
+  held: ReadonlyArray<SigningIdentityListing>,
+): boolean {
+  return (
+    !hasMlDsa87Key(identity) &&
+    !held.some(
+      (entry) =>
+        entry.kind === "usable" &&
+        entry.identity.predecessorFingerprint === identity.fingerprint,
+    )
+  );
 }
 
 /** What {@link loadSigningIdentityFile} returns. */
@@ -204,8 +224,19 @@ export const UPGRADE_NOTE =
 /** The refusal of an upgrade in a browser that cannot sign with ML-DSA-87. */
 export const UPGRADE_UNAVAILABLE_MESSAGE =
   "This browser cannot make an ML-DSA-87 key, so it cannot upgrade this " +
-  "identity. Load the identity's file in a browser that can, such as " +
-  "Chromium, and upgrade it there.";
+  "identity. The identity keeps signing with P-256 here. If you kept its " +
+  "file, you can upgrade it in a browser that can, such as Chromium.";
+
+/** The refusal of an upgrade of an identity that no longer is saved. */
+export const UPGRADE_MISSING_MESSAGE =
+  "This identity is no longer saved in this browser, so there is nothing to " +
+  "upgrade.";
+
+/** The refusal of an upgrade of an identity a stored identity already
+ * succeeds. */
+export const ALREADY_SUCCEEDED_MESSAGE =
+  "This identity has already been upgraded. The upgraded identity has the " +
+  "same name and is in the list.";
 
 /** The refusal of an upgrade of an identity that already has an ML-DSA-87
  * key. */
@@ -295,6 +326,11 @@ async function checkedIdentity(
     fingerprint: await computeCertificateFingerprint(handle.certificate),
     name: handle.certificate.identity,
     handle,
+    ...(handle.succession !== undefined && {
+      predecessorFingerprint: await computeCertificateFingerprint(
+        handle.succession.certificate,
+      ),
+    }),
   };
 }
 
@@ -354,9 +390,10 @@ export async function createSigningIdentity(
  * moved to it, in one transaction. The old entry stays until its own delete.
  * The new identity's file is offered as a newly made one's is.
  *
- * @throws {SigningIdentityRefusedError} where this browser cannot sign with
- *   ML-DSA-87, or the identity already has an ML-DSA-87 key.
- * @throws {Error} where no usable identity is stored under `fingerprint`.
+ * @throws {SigningIdentityRefusedError} where no identity is stored under
+ *   `fingerprint`, the identity already has an ML-DSA-87 key or a stored
+ *   identity already succeeds it, or this browser cannot sign with ML-DSA-87.
+ * @throws {Error} where the stored entry fails its check.
  */
 export async function upgradeSigningIdentity(
   fingerprint: string,
@@ -364,9 +401,11 @@ export async function upgradeSigningIdentity(
 ): Promise<UpgradedSigningIdentity> {
   const predecessor = await getSigningIdentity(fingerprint);
   if (predecessor === undefined)
-    throw new Error("no signing identity is stored under that fingerprint");
+    throw new SigningIdentityRefusedError(UPGRADE_MISSING_MESSAGE);
   if (hasMlDsa87Key(predecessor))
     throw new SigningIdentityRefusedError(ALREADY_UPGRADED_MESSAGE);
+  if (!isUpgradable(predecessor, await listSigningIdentities()))
+    throw new SigningIdentityRefusedError(ALREADY_SUCCEEDED_MESSAGE);
   if (!(await (options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT).signs()))
     throw new SigningIdentityRefusedError(UPGRADE_UNAVAILABLE_MESSAGE);
   const successor = await generateSigningIdentity(predecessor.name, {

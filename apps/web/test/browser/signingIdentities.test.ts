@@ -25,7 +25,9 @@ import {
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   OVERSIZE_IDENTITY_FILE_MESSAGE,
+  SigningIdentityRefusedError,
   UNUSABLE_STORED_IDENTITY_MESSAGE,
+  UPGRADE_MISSING_MESSAGE,
   UPGRADE_NOTE,
   createSigningIdentity,
   deleteSigningIdentity,
@@ -52,6 +54,26 @@ import { captureDownloads } from "./captureDownloads";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { ReceiptContent } from "@alcove/core/testing";
 import type { SigningIdentity } from "@alcove/core";
+
+// What the next upgrade waits for, and the error it fails with instead of
+// running, before it delegates to the real upgradeSigningIdentity.
+const upgradeGate = vi.hoisted(() => ({
+  hold: undefined as Promise<void> | undefined,
+  fail: undefined as Error | undefined,
+}));
+vi.mock("@psi/signingIdentityStore", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    upgradeSigningIdentity: async (fingerprint: string) => {
+      await upgradeGate.hold;
+      if (upgradeGate.fail !== undefined) throw upgradeGate.fail;
+      return await (
+        actual.upgradeSigningIdentity as (f: string) => Promise<unknown>
+      )(fingerprint);
+    },
+  };
+});
 
 /**
  * The signing-identity store in Chromium's IndexedDB, where the private key
@@ -172,6 +194,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  upgradeGate.hold = undefined;
+  upgradeGate.fail = undefined;
   await flushPendingUpdates();
   app.unmount();
   await clearIdentities();
@@ -721,9 +745,61 @@ describe("the list", () => {
 
     const listing = await listSigningIdentities();
     expect(listing.map((entry) => entry.kind)).toEqual(["usable", "usable"]);
-    await expect.element(page.getByText(UPGRADE_NOTE)).toBeInTheDocument();
+    await expect.element(page.getByText(UPGRADE_NOTE)).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Upgrade County Health Dept" }))
+      .not.toBeInTheDocument();
     expect((await getSigningIdentity(old.fingerprint))?.fingerprint).toBe(
       old.fingerprint,
     );
+  });
+
+  test("while an upgrade runs, the dialog cannot be closed and make and load are withheld, and a failure is shown in the dialog", async () => {
+    await loadSigningIdentityFile(
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Health Dept", { format: "v1" }),
+      ),
+    );
+    let release = (): void => undefined;
+    upgradeGate.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    upgradeGate.fail = new SigningIdentityRefusedError(UPGRADE_MISSING_MESSAGE);
+    app.render(createElement(SigningIdentities));
+    await userEvent.click(
+      page.getByRole("button", { name: "Upgrade County Health Dept" }),
+    );
+    const dialog = page.getByRole("dialog");
+    await userEvent.click(dialog.getByRole("button", { name: "Upgrade" }));
+
+    await expect
+      .element(dialog.getByRole("button", { name: "Cancel" }))
+      .toBeDisabled();
+    await expect
+      .element(page.getByRole("button", { name: "Make a new identity" }))
+      .toBeDisabled();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Load an identity from a file" }),
+      )
+      .toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog).toBeInTheDocument();
+
+    release();
+    await expect
+      .element(dialog.getByText(UPGRADE_MISSING_MESSAGE))
+      .toBeInTheDocument();
+    await expect
+      .element(dialog.getByRole("button", { name: "Cancel" }))
+      .toBeEnabled();
+    await expect
+      .element(page.getByRole("button", { name: "Make a new identity" }))
+      .toBeEnabled();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Load an identity from a file" }),
+      )
+      .toBeEnabled();
   });
 });

@@ -22,7 +22,7 @@ import {
   browserSignsMlDsa87,
   createSigningIdentity,
   deleteSigningIdentity,
-  hasMlDsa87Key,
+  isUpgradable,
   listSigningIdentities,
   loadSigningIdentityFile,
   signingCertificateFile,
@@ -212,21 +212,26 @@ export function SigningIdentities({
 
   async function upgrade(identity: BrowserSigningIdentity): Promise<void> {
     setOutcome(keepOffer);
-    const upgraded = await upgradeSigningIdentity(identity.fingerprint);
-    if (unmounted.current) {
-      upgraded.file.discard();
-      return;
+    setBusy(true);
+    try {
+      const upgraded = await upgradeSigningIdentity(identity.fingerprint);
+      if (unmounted.current) {
+        upgraded.file.discard();
+        return;
+      }
+      replaceOffer(upgraded.file);
+      setUpgrading(undefined);
+      setOutcome({
+        kind: "made",
+        identity: upgraded.identity,
+        written: false,
+        movedExchanges: upgraded.movedExchanges,
+      });
+      reload();
+      onChanged?.();
+    } finally {
+      setBusy(false);
     }
-    replaceOffer(upgraded.file);
-    setUpgrading(undefined);
-    setOutcome({
-      kind: "made",
-      identity: upgraded.identity,
-      written: false,
-      movedExchanges: upgraded.movedExchanges,
-    });
-    reload();
-    onChanged?.();
   }
 
   function load(file: File | null) {
@@ -316,6 +321,9 @@ export function SigningIdentities({
                   : entry.storedUnder
               }
               entry={entry}
+              upgradable={
+                entry.kind === "usable" && isUpgradable(entry.identity, listing)
+              }
               signsMlDsa87={signsMlDsa87 === true}
               onUpgrade={askUpgrade}
               onDeleted={() => {
@@ -348,6 +356,7 @@ export function SigningIdentities({
       {upgrading !== undefined && (
         <UpgradeDialog
           identity={upgrading}
+          busy={busy}
           onUpgrade={() => upgrade(upgrading)}
           onClose={() => setUpgrading(undefined)}
         />
@@ -381,11 +390,15 @@ export function SigningIdentities({
 
 function IdentityRow({
   entry,
+  upgradable,
   signsMlDsa87,
   onUpgrade,
   onDeleted,
 }: {
   entry: SigningIdentityListing;
+  /** Whether the identity can be upgraded: it has no ML-DSA-87 key and no
+   * held identity succeeds it. */
+  upgradable: boolean;
   /** Whether this browser signs with ML-DSA-87: the upgrade note shows only
    * then. */
   signsMlDsa87: boolean;
@@ -394,7 +407,6 @@ function IdentityRow({
 }) {
   const storedUnder =
     entry.kind === "usable" ? entry.identity.fingerprint : entry.storedUnder;
-  const upgradable = entry.kind === "usable" && !hasMlDsa87Key(entry.identity);
   return (
     <li className={styles.savedRow}>
       <div className={styles.savedRowMain}>
@@ -536,10 +548,13 @@ function movedExchangesSentence(moved: number): string {
  */
 function UpgradeDialog({
   identity,
+  busy,
   onUpgrade,
   onClose,
 }: {
   identity: BrowserSigningIdentity;
+  /** Whether a make, load, or upgrade is running. */
+  busy: boolean;
   onUpgrade: () => Promise<void>;
   onClose: () => void;
 }) {
@@ -566,7 +581,10 @@ function UpgradeDialog({
   return (
     <Modal
       opened
-      onClose={onClose}
+      onClose={() => {
+        if (!pending) onClose();
+      }}
+      closeButtonProps={{ disabled: pending }}
       title={`Upgrade "${identity.name}"`}
       centered
       transitionProps={{ duration: 0 }}
@@ -576,11 +594,9 @@ function UpgradeDialog({
         as well as P-256. It has a new fingerprint.
       </p>
       <p className={styles.small}>
-        Saved exchanges that sign with this identity switch to the new one. At
-        each partner&apos;s next exchange with you, this identity vouches for
-        the new one, and the partner&apos;s app moves its pin to the new
-        fingerprint. Where it cannot record the move, it shows the partner both
-        fingerprints and how to record it.
+        Saved exchanges that use this identity switch to the new one. Each
+        partner&apos;s app moves to the new fingerprint at its next exchange
+        with you. Where it cannot record the move, it shows your partner how to.
       </p>
       <p className={styles.small}>
         This identity stays in this browser until you delete it, so invitations
@@ -602,10 +618,10 @@ function UpgradeDialog({
       <div
         className={`${styles.savedRowActions} ${styles.savedRowActionsBelow}`}
       >
-        <Button variant="default" onClick={onClose}>
+        <Button variant="default" disabled={pending} onClick={onClose}>
           Cancel
         </Button>
-        <Button loading={pending} onClick={confirm}>
+        <Button loading={pending} disabled={busy && !pending} onClick={confirm}>
           Upgrade
         </Button>
       </div>

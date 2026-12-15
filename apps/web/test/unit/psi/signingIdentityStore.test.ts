@@ -22,17 +22,20 @@ import {
 import { signReceiptBlock } from "@alcove/core/testing";
 
 import {
+  ALREADY_SUCCEEDED_MESSAGE,
   ALREADY_UPGRADED_MESSAGE,
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   RESUME_IDENTITY_FILE_STEP,
   SIGNING_CERTIFICATE_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
   SigningIdentityRefusedError,
+  UPGRADE_MISSING_MESSAGE,
   UPGRADE_UNAVAILABLE_MESSAGE,
   createSigningIdentity,
   deleteSigningIdentity,
   getSigningIdentity,
   hasMlDsa87Key,
+  isUpgradable,
   listSigningIdentities,
   loadExpectedSigningIdentityFile,
   loadPartySigningIdentityFile,
@@ -936,8 +939,8 @@ describe("upgrading an identity", () => {
     await expect(upgrade).rejects.toThrow(UPGRADE_UNAVAILABLE_MESSAGE);
     expect(UPGRADE_UNAVAILABLE_MESSAGE).toBe(
       "This browser cannot make an ML-DSA-87 key, so it cannot upgrade this " +
-        "identity. Load the identity's file in a browser that can, such as " +
-        "Chromium, and upgrade it there.",
+        "identity. The identity keeps signing with P-256 here. If you kept its " +
+        "file, you can upgrade it in a browser that can, such as Chromium.",
     );
     expect(writeCount()).toBe(writes);
     expect(await listSigningIdentities()).toHaveLength(1);
@@ -949,6 +952,50 @@ describe("upgrading an identity", () => {
       ALREADY_UPGRADED_MESSAGE,
     );
     expect(await listSigningIdentities()).toHaveLength(1);
+  });
+
+  test("is refused for an identity a stored identity already succeeds, with nothing stored, and the identity is no longer upgradable", async () => {
+    const predecessor = await storeV1Entry("County Health Dept");
+    const { identity: successor } = await upgradeSigningIdentity(predecessor);
+    const writes = writeCount();
+
+    const second = upgradeSigningIdentity(predecessor);
+
+    await expect(second).rejects.toBeInstanceOf(SigningIdentityRefusedError);
+    await expect(second).rejects.toThrow(
+      "This identity has already been upgraded. The upgraded identity has the " +
+        "same name and is in the list.",
+    );
+    expect(ALREADY_SUCCEEDED_MESSAGE).toBe(
+      "This identity has already been upgraded. The upgraded identity has the " +
+        "same name and is in the list.",
+    );
+    expect(writeCount()).toBe(writes);
+    const listing = await listSigningIdentities();
+    expect(listing).toHaveLength(2);
+    const old = listing.find(
+      (entry) =>
+        entry.kind === "usable" && entry.identity.fingerprint === predecessor,
+    );
+    expect(old?.kind === "usable" && isUpgradable(old.identity, listing)).toBe(
+      false,
+    );
+    expect(successor.predecessorFingerprint).toBe(predecessor);
+  });
+
+  test("is refused for a fingerprint that is not stored", async () => {
+    const upgrade = upgradeSigningIdentity("N".repeat(43));
+
+    await expect(upgrade).rejects.toBeInstanceOf(SigningIdentityRefusedError);
+    await expect(upgrade).rejects.toThrow(
+      "This identity is no longer saved in this browser, so there is nothing " +
+        "to upgrade.",
+    );
+    expect(UPGRADE_MISSING_MESSAGE).toBe(
+      "This identity is no longer saved in this browser, so there is nothing " +
+        "to upgrade.",
+    );
+    expect(await listSigningIdentities()).toHaveLength(0);
   });
 
   test("a stored succession statement that fails its checks makes the entry unusable", async () => {
