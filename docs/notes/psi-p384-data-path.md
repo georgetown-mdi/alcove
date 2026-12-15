@@ -377,7 +377,7 @@ That move lands before F7, the stage that publishes the tarball; until then an `
 | --- | --- |
 | Whether BoringSSL's P-384 multiply and hash run in constant time. Not measured. The library's statements for the calls F2's core makes are [below](#what-boringssl-states-about-constant-time); it states nothing for either call as a whole | No stage. A timing measurement, or a statement from the library, would decide it |
 | Whether the batched conversion runs in constant time on masked points. Not measured. The library states it for the batch's inversion only ([below](#what-boringssl-states-about-constant-time)) | No stage. A timing measurement, or a statement from the library, would decide it |
-| The batched gain inside the engine. Measured on the primitive bench only, one thread, x86_64 and WebAssembly | F3 adds `masking_benchmark` (`engine/private_set_intersection/cpp/packed/BUILD`) for the engine's batched floor on both backends; its bench-box measurement is still to run. A5 measures it threaded and on arm64 |
+| The batched gain inside the engine, threaded and on arm64. At one thread on x86_64 and WebAssembly it is measured: on the bench box on 2026-12-14, `masking_benchmark` (`engine/private_set_intersection/cpp/packed/BUILD`) put the engine's mask and re-mask within 0.1 percent of the batched floor on both backends, and the batched encode took 5.9 percent off the unbatched mask floor and 6.3 percent off the unbatched re-mask floor on both, as the primitive bench did | A5 measures it threaded and on arm64 |
 | Whether F3's patch applies to later BoringSSL releases, which may change or remove the internal conversion | F3's upgrade step: the patch applies unchanged and the batched-against-unbatched test passes, or the upgrade stops |
 | Native P-384 timings on arm64, macOS and Windows | A5 times arm64 |
 | The streamed match's memory today, and Alcove's JavaScript protobuf cost | Not needed for the targets; A5 measures the rebuilt match |
@@ -414,7 +414,7 @@ Nothing here was measured, and Alcove claims no constant-time property beyond th
 - **The one-at-a-time encode, `EC_POINT_point2oct`**, the tests' reference for the batched encode.
   The conversion to affine coordinates "leaks whether |p| was the point at infinity, but otherwise treats |p| as secret" (`crypto/fipsmodule/ec/internal.h:433`), and its field inversion "runs in time independent of |a|" (`crypto/fipsmodule/bn/internal.h:697`).
 - **The batched encode, `EC_POINT_point2oct_batch`**, which `engine/patches/boringssl_point2oct_batch.patch` adds and the core calls once a batch.
-  - The patch adds no arithmetic.
+  - The patch adds no arithmetic, and the one check it makes of its own is the group check `EC_POINT_point2oct` makes (`EC_GROUP_cmp`), which does no field work for P-384 or any named curve.
     It copies each point's Jacobian coordinates, calls the library's `ec_jacobian_to_affine_batch`, and writes each affine point with `ec_point_to_bytes`, the step `EC_POINT_point2oct` ends with (`crypto/fipsmodule/ec/oct.cc.inc:174`).
   - The conversion states nothing about timing or secret input: not its declaration (`crypto/fipsmodule/ec/internal.h:241`), and not its method entry (`internal.h:438`), unlike the one-at-a-time conversion's entry above.
   - P-384's implementation is `ec_GFp_mont_jacobian_to_affine_batch` (`crypto/fipsmodule/ec/ec_montgomery.cc.inc:120`).
@@ -424,7 +424,7 @@ Nothing here was measured, and Alcove claims no constant-time property beyond th
   - So the library states constant time for the batch's inversion only, and Alcove claims no more than that for the batch.
     Read from the code, not stated by it: the implementation's one branch on the points' values is the refusal when "the product of all Zs is zero" (`ec_montgomery.cc.inc:135`).
   - **A point at infinity** in a batch makes that refusal fail the whole batch with `EC_R_POINT_AT_INFINITY`, which leaks only that some point of the batch was at infinity.
-    The core then fails the call with an internal error at the batch's first index, and `Point2octBatch.PointAtInfinityRefused` in `batched_encode_test.cpp` pins the refusal.
+    The core then fails the call with an internal error at the batch's first index, and `Point2octBatch.PointAtInfinityRefused` and `BatchedCore.BatchOfInfinityRefusedWritingNothing` in `batched_encode_test.cpp` pin the refusal and the failed call.
   - **No batch state outlives the call.**
     The patch zeroes its two scratch arrays, the copied coordinates and the affine outputs that hold the running products of Z, with `OPENSSL_cleanse` (`include/openssl/mem.h:64`), then frees them with `OPENSSL_free`, which "zeros out the memory" as well (`mem.h:59`).
     The core's per-thread product points, one a batch slot, are freed when the call ends by `EC_POINT_free`, which releases them through `OPENSSL_free` (`crypto/fipsmodule/ec/ec.cc.inc:428`); its own entry states nothing about clearing (`include/openssl/ec.h:148`).

@@ -29,6 +29,9 @@
 #include <utility>
 #include <vector>
 
+#include "absl/status/status.h"
+#include "absl/types/span.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "openssl/bn.h"
 #include "openssl/ec.h"
@@ -47,6 +50,7 @@ using test_util::MaskOneAtATime;
 using test_util::P384;
 using test_util::ReMaskAll;
 using test_util::ReMaskOneAtATime;
+using ::testing::HasSubstr;
 
 // Batch counts around the batch size, so a call ends in a full batch, a short
 // final batch, or a batch of one.
@@ -118,15 +122,20 @@ TEST(Point2octBatch, EmptyBatchSucceeds) {
 
 TEST(Point2octBatch, PointAtInfinityRefused) {
   const EC_GROUP* group = P384().group();
-  for (const std::size_t count : {std::size_t{1}, std::size_t{3}}) {
-    auto points = RandomPoints(group, count);
-    ASSERT_TRUE(EC_POINT_set_to_infinity(group, points[count / 2].get()));
-    std::vector<uint8_t> out(count * P384().point_bytes);
-    ERR_clear_error();
-    EXPECT_FALSE(EC_POINT_point2oct_batch(group, Views(points).data(), count,
-                                          POINT_CONVERSION_COMPRESSED,
-                                          out.data(), out.size()));
-    EXPECT_EQ(ERR_GET_REASON(ERR_peek_last_error()), EC_R_POINT_AT_INFINITY);
+  for (const std::size_t count :
+       {std::size_t{2}, std::size_t{3}, kBatchSize, kBatchSize + 1}) {
+    for (const std::size_t position : {std::size_t{0}, count / 2, count - 1}) {
+      SCOPED_TRACE(testing::Message()
+                   << "count " << count << " position " << position);
+      auto points = RandomPoints(group, count);
+      ASSERT_TRUE(EC_POINT_set_to_infinity(group, points[position].get()));
+      std::vector<uint8_t> out(count * P384().point_bytes);
+      ERR_clear_error();
+      EXPECT_FALSE(EC_POINT_point2oct_batch(group, Views(points).data(), count,
+                                            POINT_CONVERSION_COMPRESSED,
+                                            out.data(), out.size()));
+      EXPECT_EQ(ERR_GET_REASON(ERR_peek_last_error()), EC_R_POINT_AT_INFINITY);
+    }
   }
   ERR_clear_error();
 }
@@ -178,6 +187,49 @@ TEST(BatchedCore, MaskAndReMaskMatchOneAtATime) {
       EXPECT_EQ(re_masked, expected_re);
     }
   }
+}
+
+// A key whose scalar is zero sends every product to the point at infinity,
+// which the library refuses to encode. MaskingKey has no way to make one, so
+// the test zeroes the scalar the public accessor returns.
+TEST(BatchedCore, BatchOfInfinityRefusedWritingNothing) {
+  constexpr std::size_t kCount = 3 * kBatchSize + 13;
+  const std::size_t width = P384().point_bytes;
+  std::vector<std::string> many(kCount);
+  for (std::size_t i = 0; i < kCount; ++i)
+    many[i] = "value " + std::to_string(i);
+  PSI_ASSERT_OK_AND_ASSIGN(MaskingKey other, MaskingKey::Generate(P384()));
+  PSI_ASSERT_OK_AND_ASSIGN(std::vector<uint8_t> points, MaskAll(other, many));
+  PSI_ASSERT_OK_AND_ASSIGN(MaskingKey key, MaskingKey::Generate(P384()));
+  BN_zero(const_cast<BIGNUM*>(key.scalar()));
+  const test_util::PackedValues packed = test_util::Pack(many);
+
+  for (const std::size_t threads : {1, 3}) {
+    SCOPED_TRACE(testing::Message() << threads << " threads at most");
+    MaskingOptions options;
+    options.max_threads = threads;
+    int32_t progress = -7;
+    options.progress = &progress;
+
+    std::vector<uint8_t> out(kCount * width, 0xAA);
+    absl::Status status = MaskValues(key, packed.bytes, packed.offsets,
+                                     absl::MakeSpan(out), options);
+    EXPECT_EQ(status.code(), absl::StatusCode::kInternal);
+    EXPECT_THAT(status.message(),
+                HasSubstr("could not encode a batch of points"));
+    EXPECT_EQ(out, std::vector<uint8_t>(out.size(), 0xAA));
+    EXPECT_EQ(progress, 0);
+
+    progress = -7;
+    out.assign(kCount * width, 0xAA);
+    status = ReMaskPoints(key, points, absl::MakeSpan(out), options);
+    EXPECT_EQ(status.code(), absl::StatusCode::kInternal);
+    EXPECT_THAT(status.message(),
+                HasSubstr("could not encode a batch of points"));
+    EXPECT_EQ(out, std::vector<uint8_t>(out.size(), 0xAA));
+    EXPECT_EQ(progress, 0);
+  }
+  ERR_clear_error();
 }
 
 }  // namespace
