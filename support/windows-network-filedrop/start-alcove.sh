@@ -568,6 +568,21 @@ alcove_require_directory() {
   return 1
 }
 
+# Replaces the folder the variable named by $2 holds, when it holds one, with its
+# absolute path, symlinks and `.` and `..` resolved. A relative folder is taken
+# from the working directory. Every later use then reads one spelling: the engine
+# reads a bare name in --volume as a named volume, and the folder's own name and
+# the same-folder comparisons have to agree on which folder it is.
+alcove_resolve_directory() {
+  local label="$1" name="$2" resolved=''
+  [ -n "${!name}" ] || return 0
+  if ! resolved="$(CDPATH='' cd -P -- "${!name}" 2>/dev/null && pwd -P)"; then
+    alcove_bad "The folder at ${!name} ($label) cannot be opened."
+    return 1
+  fi
+  printf -v "$name" '%s' "$resolved"
+}
+
 alcove_collect_directories() {
   # Anything given on the command line is taken as given; the rest is asked for.
   if [ -z "$ALCOVE_DATA_ROOT" ]; then
@@ -595,6 +610,10 @@ alcove_collect_directories() {
   alcove_require_directory 'working folder' "$ALCOVE_DATA_ROOT" || return 1
   alcove_require_directory 'input folder' "$ALCOVE_INPUT_DIR" || return 1
   alcove_require_directory 'rendezvous folder' "$ALCOVE_RENDEZVOUS_DIR" || return 1
+
+  alcove_resolve_directory 'working folder' ALCOVE_DATA_ROOT || return 1
+  alcove_resolve_directory 'input folder' ALCOVE_INPUT_DIR || return 1
+  alcove_resolve_directory 'rendezvous folder' ALCOVE_RENDEZVOUS_DIR || return 1
 
   alcove_say ''
   alcove_good "Working folder:    $ALCOVE_DATA_ROOT"
