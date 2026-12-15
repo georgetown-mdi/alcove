@@ -113,17 +113,45 @@ describe("resolveWrittenPath", () => {
 });
 
 describe("pathToWrite", () => {
-  it("keeps a path as given where the folders are one or the path is not relative", () => {
-    expect(pathToWrite(folder, "./secrets/pw", folder)).toBe("./secrets/pw");
+  it("keeps an absolute or ~ path as given, a .. included", () => {
     expect(pathToWrite(folder, "/abs/pw", workingDirectory)).toBe("/abs/pw");
+    expect(pathToWrite(folder, "/abs/../pw", workingDirectory)).toBe(
+      "/abs/../pw",
+    );
     expect(pathToWrite(folder, "~/pw", workingDirectory)).toBe("~/pw");
+    expect(pathToWrite(folder, "~/a/../pw", workingDirectory)).toBe(
+      "~/a/../pw",
+    );
   });
 
-  it("rebases a path inside the folder and makes any other absolute", () => {
-    mkdirSync(path.join(folder, "secrets"));
-    expect(
-      pathToWrite(folder, "../exchange/secrets/pw", workingDirectory),
-    ).toBe(path.join("secrets", "pw"));
+  it("keeps a relative path as given where the working directory is the folder", () => {
+    expect(pathToWrite(folder, "./secrets/pw", folder)).toBe("./secrets/pw");
+    mkdirSync(path.join(folder, "a"));
+    expect(pathToWrite(folder, "a/../pw", folder)).toBe("a/../pw");
+  });
+
+  it("judges the working directory to be the folder by the file, not the text", () => {
+    symlinkSync(folder, path.join(root, "alias"));
+    expect(pathToWrite(folder, "secrets/pw", path.join(root, "alias"))).toBe(
+      "secrets/pw",
+    );
+    expect(pathToWrite(`${workingDirectory}/../exchange`, "pw", folder)).toBe(
+      "pw",
+    );
+  });
+
+  it("keeps ../current/pw typed in the folder as typed, current a link", () => {
+    mkdirSync(path.join(root, "releases", "v3"), { recursive: true });
+    writeFileSync(path.join(root, "releases", "v3", "pw"), "v3");
+    symlinkSync(path.join(root, "releases", "v3"), path.join(root, "current"));
+    const written = pathToWrite(folder, "../current/pw", folder);
+    expect(written).toBe("../current/pw");
+    expect(readFileSync(resolveWrittenPath(folder, written), "utf8")).toBe(
+      "v3",
+    );
+  });
+
+  it("writes a path inside the folder relative to it, and any other absolute", () => {
     expect(pathToWrite(folder, "exchange/secrets/pw", root)).toBe(
       path.join("secrets", "pw"),
     );
@@ -132,30 +160,22 @@ describe("pathToWrite", () => {
     );
   });
 
-  it("writes a path given with .. as one without, naming the same file", () => {
-    const real = realpathSync.native(root);
+  it("writes a path typed with .. in another folder as the joined text, nothing resolved", () => {
     mkdirSync(path.join(root, "d", "sub"), { recursive: true });
     mkdirSync(path.join(folder, "secrets"));
-    mkdirSync(path.join(root, "shared"));
     writeFileSync(path.join(root, "d", "id.json"), "linked");
     writeFileSync(path.join(folder, "secrets", "pw"), "inside");
-    writeFileSync(path.join(root, "shared", "pw"), "outside");
     symlinkSync(
       path.join(root, "d", "sub"),
       path.join(workingDirectory, "link"),
     );
-    symlinkSync(path.join(folder, "secrets"), path.join(root, "to-secrets"));
-    const cases: Array<[string, string]> = [
-      ["../exchange/secrets/pw", path.join("secrets", "pw")],
-      ["../to-secrets/../secrets/pw", path.join("secrets", "pw")],
-      ["../shared/pw", path.join(real, "shared", "pw")],
-      ["link/../id.json", path.join(real, "d", "id.json")],
-      ["../exchange/./secrets/../secrets/pw", path.join("secrets", "pw")],
-    ];
-    for (const [given, expected] of cases) {
+    for (const given of [
+      "../exchange/secrets/pw",
+      "link/../id.json",
+      "gone/../pw",
+    ]) {
       const written = pathToWrite(folder, given, workingDirectory);
-      expect(written).toBe(expected);
-      expect(written.split(path.sep)).not.toContain("..");
+      expect(written).toBe(`${workingDirectory}/${given}`);
       expect(
         namesSameFile(
           resolveWrittenPath(folder, written),
@@ -163,28 +183,33 @@ describe("pathToWrite", () => {
         ),
       ).toBe(true);
     }
-  });
-
-  it("writes a path given with .. relative where the folders are one", () => {
-    mkdirSync(path.join(folder, "a"));
-    writeFileSync(path.join(folder, "pw"), "x");
-    expect(pathToWrite(folder, "a/../pw", folder)).toBe("pw");
-  });
-
-  it("settles a folder named with .. by the system", () => {
-    mkdirSync(path.join(folder, "secrets"));
     expect(
-      pathToWrite(
-        `${workingDirectory}/../exchange`,
-        "../exchange/secrets/pw",
-        workingDirectory,
+      readFileSync(
+        resolveWrittenPath(
+          folder,
+          pathToWrite(folder, "link/../id.json", workingDirectory),
+        ),
+        "utf8",
       ),
-    ).toBe(path.join("secrets", "pw"));
+    ).toBe("linked");
   });
 
-  it("writes the joined text where the system cannot settle the path", () => {
-    expect(pathToWrite(folder, "gone/../pw", workingDirectory)).toBe(
-      `${workingDirectory}/gone/../pw`,
+  it("writes the joined path absolute where the folder is named with ..", () => {
+    expect(
+      pathToWrite(`${workingDirectory}/../exchange`, "exchange/pw", root),
+    ).toBe(path.join(root, "exchange", "pw"));
+  });
+
+  it("writes a path for a folder that is not there yet by the same rules", () => {
+    const fresh = path.join(root, "fresh");
+    expect(pathToWrite(fresh, "fresh/secrets/pw", root)).toBe(
+      path.join("secrets", "pw"),
+    );
+    expect(pathToWrite(fresh, "pw", workingDirectory)).toBe(
+      path.join(workingDirectory, "pw"),
+    );
+    expect(pathToWrite(fresh, "../fresh/pw", workingDirectory)).toBe(
+      `${workingDirectory}/../fresh/pw`,
     );
   });
 });
@@ -357,31 +382,6 @@ describe("a relative path through a linked folder and a .. segment", () => {
         path.join(workingDirectory, "gone"),
       ),
     ).toBe(false);
-  });
-
-  it("is written as the file the system opens, reading the same file from the folder", () => {
-    mkdirSync(path.join(root, "d", "sub"), { recursive: true });
-    writeFileSync(path.join(root, "d", "id.json"), "system");
-    symlinkSync(
-      path.join(root, "d", "sub"),
-      path.join(workingDirectory, "link"),
-    );
-    const written = pathToWrite(folder, "link/../id.json", workingDirectory);
-    expect(written).toBe(path.join(realpathSync.native(root), "d", "id.json"));
-    expect(readFileSync(resolveWrittenPath(folder, written), "utf8")).toBe(
-      "system",
-    );
-  });
-
-  it("is written relative from a folder that is itself reached through a ..", () => {
-    mkdirSync(path.join(folder, "secrets"));
-    expect(
-      pathToWrite(
-        `${workingDirectory}/../exchange`,
-        "exchange/secrets/pw",
-        root,
-      ),
-    ).toBe(path.join("secrets", "pw"));
   });
 
   it("takes the folder of a configuration file named through a link and a ..", () => {

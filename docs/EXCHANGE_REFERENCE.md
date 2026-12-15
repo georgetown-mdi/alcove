@@ -33,7 +33,7 @@ connection:
     password: "@sftp.key"
 ```
 
-A file that cannot be read stops the load with an error naming the setting, the reference as written, and the absolute path tried; a `..` in a relative reference is kept in that path and resolved by the system.
+A file that cannot be read stops the load with an error naming the setting, the reference as written, and the absolute path tried; a `..` in a relative reference is kept in that path and resolved by the system. A command such as `alcove config set` that saves a reference you typed saves it as typed when run in the configuration's folder, and from another directory rewrites it to name the same file ([The working directory](CLI.md#the-working-directory)); to keep a saved path relative, run the command from the configuration's folder or write the path in the file.
 
 Only the fields marked "`@`-file recommended" in their descriptions, together with the opaque `connection.provider_options` map, support this convention. Any other field is not treated as an `@`-file reference: a free-text field such as `linkage_terms.identity` or `retention_disposition`, or a local-path field such as `signing.identity_file`, keeps a leading `@` as a literal character rather than reading it as a file path.
 

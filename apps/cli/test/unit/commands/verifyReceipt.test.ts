@@ -1568,6 +1568,10 @@ describe("handler", () => {
     });
     expect(exits).toEqual([]);
     expect(stderr).toContain("could not be read, so it anchors no certificate");
+    const warning = stderr
+      .split("\n")
+      .find((line) => line.includes("so it anchors no certificate"));
+    expect(warning?.split(unreadable)).toHaveLength(2);
     expect(stdout).toContain("SIGNED RECEIPT INCOMPLETE");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });

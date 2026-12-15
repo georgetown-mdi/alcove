@@ -127,36 +127,23 @@ function relativeInside(folder: string, file: string): string | undefined {
 
 /**
  * A path given on the command line, relative to `workingDirectory`, as it is
- * written into the configuration file in `folder` so it names the same file,
- * with no `..` segment: relative to `folder` where the file lies inside it,
- * else absolute. An absolute or `~` path is kept as given. Where the path or
- * `folder` has a `..` segment, both are settled by the system first
- * ({@link settledPath}); where its folder is not there to settle, the path is
- * written absolute as given.
+ * written into the configuration file in `folder` so it names the same file.
+ * An absolute or `~` path is kept as given, and so is a relative one where
+ * `workingDirectory` is `folder` ({@link namesSameFile}). Otherwise the two
+ * are joined as text: relative to `folder` where neither the joined path nor
+ * `folder` has a `..` segment and the path lies inside `folder`, else the
+ * joined path, absolute with each `..` kept for the system to resolve.
  */
 export function pathToWrite(
   folder: string,
   given: string,
   workingDirectory: string = process.cwd(),
 ): string {
-  if (!isFolderRelative(given)) {
-    const expanded = expandHomePrefix(given);
-    return hasParentSegment(expanded) ? settledPath(expanded) : given;
-  }
+  if (!isFolderRelative(given)) return given;
+  if (namesSameFile(folder, workingDirectory)) return given;
   const joined = joinAsWritten(workingDirectory, given);
-  if (!hasParentSegment(folder) && !hasParentSegment(joined)) {
-    if (path.resolve(folder) === path.resolve(workingDirectory)) return given;
-    return relativeInside(path.resolve(folder), joined) ?? joined;
-  }
-  const file = folderRealPathAndName(joined);
-  if (file === undefined) return joined;
-  let base: string;
-  try {
-    base = realpathSync.native(folder);
-  } catch {
-    return file;
-  }
-  return relativeInside(base, file) ?? file;
+  if (hasParentSegment(folder) || hasParentSegment(joined)) return joined;
+  return relativeInside(path.resolve(folder), joined) ?? joined;
 }
 
 /** The two files a relative path names under the two rules. */

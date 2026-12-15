@@ -133,7 +133,7 @@ function consoleOwnedCredentialEntry(
   filePath: string,
   roots: { folder: string; secrets?: string; scratch?: string },
 ): string | undefined {
-  const candidates = [path.resolve(filePath)];
+  const candidates = [anchoredPath(filePath)];
   try {
     candidates.push(fs.realpathSync(candidates[0]));
   } catch {

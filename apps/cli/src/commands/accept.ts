@@ -1,7 +1,5 @@
 import type { Argv, Arguments } from "yargs";
 
-import path from "node:path";
-
 import {
   assertCountOnlyTransmitsNoColumn,
   certificateAuthorizesIdentity,
@@ -105,6 +103,7 @@ import {
   type RetainModeSetting,
 } from "../keptConfigurationTake";
 import {
+  pathsNameOneFile,
   resolveConfigFilePaths,
   settingsUnreadBy,
 } from "../config/configFilePaths";
@@ -651,8 +650,13 @@ type AcceptReady = {
 
 /** This party's signing identity, from `--identity-file`, checked. */
 interface AcceptSigning {
-  /** The path as given, which `signing.identity_file` takes. */
+  /**
+   * The path as given, which `signing.identity_file` takes, or the kept
+   * configuration's own path where it names the same file.
+   */
   identityFile: string;
+  /** The kept configuration names the file already, and keeps its path. */
+  keptByConfiguration: boolean;
   /** What a run this acceptance makes signs with. */
   persist: SigningPersist;
 }
@@ -2051,11 +2055,6 @@ function shownCommandArgument(raw: string): string {
   return posixShellWord(shownPath(raw));
 }
 
-/** Whether two signing identity paths, as written, name the same file. */
-function sameIdentityPath(a: string, b: string): boolean {
-  return path.resolve(expandTilde(a)) === path.resolve(expandTilde(b));
-}
-
 /**
  * The refusal of a signing identity file bound to a name other than the one
  * this acceptance's terms carry for you, with the remedy an acceptance has: no
@@ -2150,7 +2149,7 @@ async function acceptSigningIdentity(params: {
   }
   if (
     keptIdentityFile !== undefined &&
-    !sameIdentityPath(keptIdentityFile, identityFile)
+    !pathsNameOneFile(keptIdentityFile, configPath, identityFile)
   ) {
     log.warn(
       "--identity-file has no effect on this acceptance: the existing " +
@@ -2204,6 +2203,7 @@ async function acceptSigningIdentity(params: {
   );
   return {
     identityFile: writtenIdentityFile,
+    keptByConfiguration: keptIdentityFile !== undefined,
     persist: {
       signer: await signingKeyHandleFromIdentity(identity),
       identityFilePath: identityPath,
@@ -2916,16 +2916,20 @@ export async function handler(argv: Arguments): Promise<void> {
       const signing = ready.signing;
       // What --identity-file writes into a kept configuration, through
       // `alcove config set`'s own write.
-      const signingWrites =
+      const signingEdits = (keptConfigPath: string) =>
         signing !== undefined
-          ? signingIdentityEdits(options.configFile, signing.identityFile).map(
-              ({ keyPath }) => keyPath,
+          ? signingIdentityEdits(
+              keptConfigPath,
+              signing.keptByConfiguration ? undefined : signing.identityFile,
             )
           : [];
+      const signingWrites = signingEdits(options.configFile).map(
+        ({ keyPath }) => keyPath,
+      );
       const writeSigning = (keptConfigPath: string): void => {
         if (signing !== undefined)
           persistOwnSettings(keptConfigPath, () =>
-            signingIdentityEdits(keptConfigPath, signing.identityFile),
+            signingEdits(keptConfigPath),
           );
       };
       if (ready.mode === "online" || ready.mode === "endpointRun") {

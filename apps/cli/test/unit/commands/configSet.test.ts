@@ -796,30 +796,56 @@ describe("signing.identity_file", () => {
     });
   });
 
-  test("a relative path given from another folder is written to name the same file from the file's folder", async () => {
-    dir = fs.realpathSync(dir);
-    configFile = path.join(dir, "alcove.yaml");
+  /** The `signing.identity_file` `--identity-file given` writes, run from `from`. */
+  async function identityFileWrittenFrom(
+    from: string,
+    given: string,
+  ): Promise<string> {
     seed(`${FILEDROP}signing:\n  mode: certificate\n`);
-    const below = path.join(dir, "below");
-    fs.mkdirSync(below);
-    fs.mkdirSync(path.join(dir, "keys"));
     const previous = process.cwd();
-    process.chdir(below);
+    process.chdir(from);
     try {
-      expect(
-        (await runSet(["--identity-file", "../keys/identity.json"])).exit,
-      ).toBe("");
+      expect((await runSet(["--identity-file", given])).exit).toBe("");
     } finally {
       process.chdir(previous);
     }
-    const written = YAML.parse(fs.readFileSync(configFile, "utf8")) as {
-      signing: { identity_file: string };
-    };
-    expect(written.signing.identity_file).toBe(
+    return (
+      YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+        signing: { identity_file: string };
+      }
+    ).signing.identity_file;
+  }
+
+  test("a relative path inside the file's folder given from another folder is written relative to the file's folder", async () => {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    const given = path.join(path.basename(dir), "keys", "identity.json");
+    expect(await identityFileWrittenFrom(path.dirname(dir), given)).toBe(
       path.join("keys", "identity.json"),
     );
     expect(loaded().signing?.identityFile).toBe(
       path.join(dir, "keys", "identity.json"),
+    );
+  });
+
+  test("a relative path with .. given from another folder is written as the joined path, its .. kept", async () => {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    const below = path.join(dir, "below");
+    fs.mkdirSync(below);
+    expect(await identityFileWrittenFrom(below, "../keys/identity.json")).toBe(
+      `${below}/../keys/identity.json`,
+    );
+    expect(loaded().signing?.identityFile).toBe(
+      `${below}/../keys/identity.json`,
+    );
+  });
+
+  test("a relative path with .. given from the file's folder is written as given", async () => {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    expect(await identityFileWrittenFrom(dir, "../keys/identity.json")).toBe(
+      "../keys/identity.json",
     );
   });
 });

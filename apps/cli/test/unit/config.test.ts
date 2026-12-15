@@ -982,7 +982,7 @@ describe("saveConfig", () => {
     if (written.connection.channel !== "sftp") throw new Error("not sftp");
     expect(written.connection.server.privateKey).toBe("@id_ed25519");
     expect(written.connection.server.privateKeyPassphrase).toBe(
-      `@${path.join(path.dirname(base), "passphrase")}`,
+      `@${base}/../passphrase`,
     );
   });
 

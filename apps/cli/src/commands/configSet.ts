@@ -623,11 +623,12 @@ function settingEdit(
  * The edits `alcove config set --identity-file IDENTITY_FILE
  * signing.mode=certificate` makes, for another command that turns signing on
  * through the same write ({@link persistOwnSettings}) to the configuration file
- * `configPath`.
+ * `configPath`; with no `identityFile`, those of `alcove config set
+ * signing.mode=certificate`, which keeps the identity file the file names.
  */
 export function signingIdentityEdits(
   configPath: string,
-  identityFile: string,
+  identityFile: string | undefined,
 ): SettingEdit[] {
   const edit = (keyPath: readonly string[], value: string): SettingEdit => {
     const setting = settingAt(keyPath);
@@ -639,7 +640,9 @@ export function signingIdentityEdits(
     return settingEdit(configPath, setting, value);
   };
   return [
-    edit(["signing", "identity_file"], identityFile),
+    ...(identityFile !== undefined
+      ? [edit(["signing", "identity_file"], identityFile)]
+      : []),
     edit(["signing", "mode"], "certificate"),
   ];
 }

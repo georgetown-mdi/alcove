@@ -1739,29 +1739,58 @@ describe("alcove accept over a kept configuration and its key file", () => {
       });
     });
 
-    test("--identity-file naming the file the kept configuration states in another spelling is accepted, and the stated spelling stays", async () => {
-      const identityFile = path.join(dir, "signing-identity.json");
+    /**
+     * Kept files whose configuration states `signing.identity_file:
+     * signing-identity.json` against its own folder, `dir`, with an identity
+     * there, and the working directory moved to `dir/elsewhere`; the returned
+     * function moves it back.
+     */
+    async function keptRelativeIdentity(): Promise<{
+      files: KeptFiles;
+      restore: () => void;
+    }> {
       saveSigningIdentity(
-        identityFile,
+        path.join(dir, "signing-identity.json"),
         await generateSigningIdentity("Agency B"),
       );
-      const stated = path.relative(process.cwd(), identityFile);
-      expect(stated).not.toBe(identityFile);
-      const files = keptFiles({
-        extra: { signing: { mode: "none", identityFile: stated } },
-      });
+      const previous = process.cwd();
+      process.chdir(dir);
+      let files: KeptFiles;
+      try {
+        files = keptFiles({
+          extra: {
+            signing: { mode: "none", identityFile: "signing-identity.json" },
+          },
+        });
+      } finally {
+        process.chdir(previous);
+      }
+      const elsewhere = path.join(dir, "elsewhere");
+      fs.mkdirSync(elsewhere);
+      process.chdir(elsewhere);
+      return { files, restore: () => process.chdir(previous) };
+    }
+
+    test("--identity-file naming the file the kept configuration states, from another folder, is accepted, and the stated spelling stays", async () => {
+      const { files, restore } = await keptRelativeIdentity();
       const token = signingToken();
-      const { exitCalls, stderr } = await accept(
-        files,
-        token,
-        "yes",
-        { url: "sftp://sftp.example.org/drop", input: inputFile() },
-        { "identity-file": identityFile },
-      );
+      let result: Awaited<ReturnType<typeof accept>>;
+      try {
+        result = await accept(
+          files,
+          token,
+          "yes",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          { "identity-file": "../signing-identity.json" },
+        );
+      } finally {
+        restore();
+      }
+      const { exitCalls, stderr } = result;
       expect(exitCalls).toEqual([]);
       const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
       expect(surface).toContain(
-        `  signing.mode: set to certificate, with signing.identity_file ${stated}`,
+        "  signing.mode: set to certificate, with signing.identity_file signing-identity.json",
       );
       expect(stderr).not.toContain("has no effect");
       expect(runExchangeMock).toHaveBeenCalledTimes(1);
@@ -1769,7 +1798,34 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(keptConfig(files)["signing"]).toEqual({
         mode: "certificate",
         partner_fingerprint: INVITER_FINGERPRINT,
-        identity_file: stated,
+        identity_file: "signing-identity.json",
+      });
+    });
+
+    test("--identity-file naming the kept configuration's path as written, from another folder, names another file and has no effect", async () => {
+      const { files, restore } = await keptRelativeIdentity();
+      saveSigningIdentity(
+        path.join(dir, "elsewhere", "signing-identity.json"),
+        await generateSigningIdentity("Agency B"),
+      );
+      let result: Awaited<ReturnType<typeof accept>>;
+      try {
+        result = await accept(
+          files,
+          signingToken(),
+          "yes",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          { "identity-file": "signing-identity.json" },
+        );
+      } finally {
+        restore();
+      }
+      expect(result.exitCalls).toEqual([]);
+      expect(result.stderr).toContain(
+        "--identity-file has no effect on this acceptance",
+      );
+      expect(keptConfig(files)["signing"]).toMatchObject({
+        identity_file: "signing-identity.json",
       });
     });
 

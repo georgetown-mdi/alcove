@@ -466,3 +466,45 @@ test("a read refusal names the setting and the path as written beside the path t
     /^signing identity at /,
   );
 });
+
+test.each([
+  {
+    refusal: "a malformed file",
+    document: async () => JSON.stringify({ version: SIGNING_IDENTITY_VERSION }),
+    says: "is malformed or unsupported",
+  },
+  {
+    refusal: "a file that is not JSON",
+    document: () => Promise.resolve("{ not json"),
+    says: "",
+  },
+  {
+    refusal: "a file of another format version",
+    document: async () =>
+      JSON.stringify({
+        ...(await generateSigningIdentity("Party A")),
+        version: identityVersion(READ_NUMBER + 1),
+      }),
+    says: "was written by a newer version of Alcove",
+  },
+])(
+  "the refusal of $refusal names the setting and the path as written beside the path tried",
+  async ({ document, says }) => {
+    fs.mkdirSync(path.join(dir, "sub"));
+    const identityPath = `${dir}${path.sep}sub/../id.json`;
+    fs.writeFileSync(path.join(dir, "id.json"), await document(), {
+      mode: 0o600,
+    });
+    for (const load of [loadSigningIdentity, loadSigningCertificate]) {
+      const err = await load(identityPath, "sub/../id.json").then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect(err).toBeInstanceOf(UsageError);
+      expect((err as Error).message).toMatch(
+        /^signing\.identity_file 'sub\/\.\.\/id\.json': signing identity at /,
+      );
+      expect((err as Error).message).toContain(`${identityPath} ${says}`);
+    }
+  },
+);

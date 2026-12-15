@@ -327,10 +327,26 @@ export function resolveProvisionPaths(
 }
 
 /**
+ * Whether the local path `kept`, written in the configuration file
+ * `configFile`, and the path `stated`, given on the command line, name one
+ * file: each against its own base, and by the file, not the text.
+ */
+export function pathsNameOneFile(
+  kept: string,
+  configFile: string,
+  stated: string,
+): boolean {
+  return namesSameFile(
+    resolveWrittenPath(configFileFolder(configFile), kept),
+    resolveWrittenPath(process.cwd(), stated),
+  );
+}
+
+/**
  * Whether the `@path` reference `kept`, written in the configuration file
  * `configFile`, and the reference `stated`, given on the command line, name
- * one file: each against its own base, and by the file, not the text. Any
- * other pair of values is the same where the text is.
+ * one file ({@link pathsNameOneFile}). Any other pair of values is the same
+ * where the text is.
  */
 export function referencesNameOneFile(
   kept: string | undefined,
@@ -345,10 +361,7 @@ export function referencesNameOneFile(
     stated.length === 1
   )
     return kept === stated;
-  return namesSameFile(
-    resolveWrittenPath(configFileFolder(configFile), kept.slice(1)),
-    resolveWrittenPath(process.cwd(), stated.slice(1)),
-  );
+  return pathsNameOneFile(kept.slice(1), configFile, stated.slice(1));
 }
 
 /**

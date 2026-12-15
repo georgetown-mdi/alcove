@@ -1266,32 +1266,33 @@ async function foundLocalIdentity(
   log: { warn: (message: string) => void },
 ): Promise<LocalIdentityAnchor | undefined> {
   const target = expandTilde(identityPath);
-  // Both warnings name the same path, and it is the operator's own, so it
-  // renders once as they typed it rather than escaped per message.
-  const identityFileDisplay = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(target),
-  );
-  const asWrittenDisplay =
-    asWritten === target
-      ? ""
-      : ` '${redactAndRenderOperatorSuppliedText(operatorSuppliedText(asWritten))}'`;
   let resolved: LocalIdentityAnchor | undefined;
   try {
     resolved = await identityAnchorAt(target, "resolved", asWritten);
   } catch (err) {
+    // The error names the path, as written and as tried.
     log.warn(
-      `the signing identity at ${identityFileDisplay} could not be read, so ` +
-        `it anchors no certificate in this record: ${sanitizeErrorForDisplay(err)}`,
+      "the configuration's signing identity could not be read, so it " +
+        `anchors no certificate in this record: ${sanitizeErrorForDisplay(err)}`,
     );
     return undefined;
   }
-  if (resolved === undefined)
+  if (resolved === undefined) {
+    // The path is the operator's own, so it renders as they typed it.
+    const identityFileDisplay = redactAndRenderOperatorSuppliedText(
+      operatorSuppliedText(target),
+    );
+    const asWrittenDisplay =
+      asWritten === target
+        ? ""
+        : ` '${redactAndRenderOperatorSuppliedText(operatorSuppliedText(asWritten))}'`;
     log.warn(
       `the signing identity at ${identityFileDisplay}, named by the ` +
         `configuration's signing.identity_file${asWrittenDisplay}, does not ` +
         `exist, so it ` +
         `anchors no certificate in this record`,
     );
+  }
   return resolved;
 }
 

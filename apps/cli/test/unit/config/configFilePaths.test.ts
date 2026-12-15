@@ -249,12 +249,24 @@ describe("rebaseConfigFilePaths", () => {
       configFile,
     );
     if (rebased.connection.channel !== "sftp") throw new Error("not sftp");
-    expect(rebased.connection.server.password).toBe("@pw");
+    expect(rebased.connection.server.password).toBe(
+      `@${elsewhere}/../exchange/pw`,
+    );
     expect(rebased.connection.server.privateKey).toBe("@~/id");
     expect(rebased.signing?.identityFile).toBe(path.join(elsewhere, "id.json"));
     expect(rebased.keyStore?.auth.serviceAccountToken).toBe(
       `@${path.join(elsewhere, "sa")}`,
     );
+  });
+
+  test("rewrites a path inside the file's folder relative to it", () => {
+    process.chdir(root);
+    const rebased = rebaseConfigFilePaths(
+      sftpSpec({ password: "@exchange/pw" }),
+      configFile,
+    );
+    if (rebased.connection.channel !== "sftp") throw new Error("not sftp");
+    expect(rebased.connection.server.password).toBe("@pw");
   });
 
   test("keeps a path as given when the working directory is the file's folder", () => {
