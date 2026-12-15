@@ -518,7 +518,7 @@ The path must sit outside every folder you mounted -- the data root, the input d
 
 **On Windows, `Start-Alcove.ps1` fills the same variables from folders the operator picks.** It asks whether the partner named one shared folder or a pair and sets `JOB_RENDEZVOUS_DIR` alone, or with `JOB_RENDEZVOUS_OUTBOUND_DIR`, and `JOB_RENDEZVOUS_NAME` and `JOB_RENDEZVOUS_OUTBOUND_NAME` beside them ([CONSOLE.md](CONSOLE.md#turning-the-job-api-on)). One folder of a pair given without the other is refused.
 
-Both launchers also pass the host path of each folder they mount from a path, in the `_HOST_PATH` variables, so the console's scheduled-run hand-off can name your folders; a network-share volume is passed by its name, in the `_HOST_VOLUME` variables, and the hand-off's commands mount that volume, so keep it until you stop the scheduled runs.
+Both launchers also pass the host path of each folder they mount from a path, in the `_HOST_PATH` variables, so the console's scheduled-run hand-off can name your folders; a relative folder is passed by its absolute path. `Start-Alcove.ps1` passes a network-share volume by its name, in the `_HOST_VOLUME` variables, and the hand-off's commands mount that volume, so keep it until you stop the scheduled runs.
 
 Two folders on one share take **one** network-share volume, over the folder that holds them both. That folder is the share root when the two sit far apart, and the container then reaches the whole share, so keep the pair side by side inside one exchange folder. Two folders on different shares or servers take a volume each.
 

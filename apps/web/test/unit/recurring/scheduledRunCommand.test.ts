@@ -806,6 +806,51 @@ const SAME_MACHINE_MOUNTS: ConsoleMounts = {
   inputPath: "/input",
 };
 
+describe("the same-machine Task Scheduler line the Windows CI suite registers", () => {
+  // support/maintainer-notes/ScheduleLines.Tests.ps1 creates the working
+  // folder named on the entry's folder line, registers the line under
+  // PowerShell, runs the task, and compares the arguments its docker stand-in
+  // receives with the ones listed under the line.
+  const LINES_FILE =
+    "../../../../../support/maintainer-notes/same-machine-schedule-lines.txt";
+  /** A working folder holding each character cmd or PowerShell treats
+   * specially that a Windows file name can hold. */
+  const WORKING_FOLDER = "C:\\alcove same & ^ (machine) ; $x it's";
+  /** An input folder that cannot exist (a file name holds no `<`, `>` or
+   * `|`) and whose `&` would run a command that writes a file if the line let
+   * it. */
+  const INPUT_FOLDER =
+    "C:\\in & copy NUL C:\\alcove-injected.txt & ^ ( ) < > | ; $ put's";
+  const FOLDER_MOUNTS: ConsoleMounts = {
+    mounts: [
+      { folder: "working", path: "/data", hostPath: WORKING_FOLDER },
+      { folder: "input", path: "/input", hostPath: INPUT_FOLDER },
+    ],
+    inputPath: "/input",
+  };
+  const ARGV = [
+    "alcove",
+    "exchange",
+    "--log-file=exchange.log",
+    "input.csv",
+    "./",
+  ];
+
+  test("match the file the suite reads", async () => {
+    const line = sameMachineRunLines(ARGV, FOLDER_MOUNTS, IMAGE).windows
+      ?.taskSchedulerLine;
+    const entry = [
+      "shell: PowerShell",
+      `folder: ${WORKING_FOLDER}`,
+      line ?? "",
+      ...sameMachineWindowsArgv(ARGV, FOLDER_MOUNTS, IMAGE)
+        .slice(1)
+        .map((token) => `  [${token}]`),
+    ].join("\n");
+    await expect(`${entry}\n`).toMatchFileSnapshot(LINES_FILE);
+  });
+});
+
 describe("the Windows run commands the Windows CI suite runs", () => {
   // support/maintainer-notes/DockerLines.Tests.ps1 runs each line under
   // Windows PowerShell 5.1 against a docker stand-in and compares the

@@ -32,6 +32,14 @@
     says. The folder the task changes to and the mount docker receives must
     each be that folder as named; a failure names both paths.
 
+    The same-machine line the console shows for host paths holding a space, ',
+    &, ^, (, ), <, >, |, ; and $ is read from same-machine-schedule-lines.txt,
+    which the same web unit test writes. The suite creates the working folder
+    named on the file's folder line, a name no file system rejects, and pastes
+    the line as written. Its input folder cannot exist (a file name holds no <,
+    > or |), and its name holds a command that writes a file if cmd ran it;
+    docker must receive each path as one argument, and the file must not exist.
+
     It then checks the two schtasks behaviors that are why the generator
     writes no schtasks line (windows-network-filedrop.md gives them). Under
     the Eastern time zone, which has daylight saving, it registers a daily and
@@ -84,6 +92,22 @@ BeforeDiscovery {
     $constrainedCases = for ($index = 0; $index -lt $entries.Count; $index++) {
         @{ Number = $index + 1; Shell = $entries[$index].Shell; Trigger = $entries[$index].Trigger; Line = $entries[$index].Line }
     }
+    $sameMachine = $null
+    foreach ($text in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'same-machine-schedule-lines.txt')) {
+        if ($text.StartsWith('shell: ')) {
+            $sameMachine = @{ Shell = $text.Substring(7); Folder = $null; Line = $null; Arguments = New-Object System.Collections.ArrayList }
+        } elseif ($null -eq $sameMachine) {
+            if ($text.Trim().Length -ne 0) { throw "same-machine-schedule-lines.txt starts with a line that is not a shell: $text" }
+        } elseif ($text.StartsWith('folder: ')) {
+            $sameMachine.Folder = $text.Substring(8)
+        } elseif ($text -match '^  \[(.*)\]$') {
+            [void] $sameMachine.Arguments.Add($Matches[1])
+        } elseif ($text.Trim().Length -ne 0) {
+            if ($null -ne $sameMachine.Line) { throw "same-machine-schedule-lines.txt holds two lines for one entry: $text" }
+            $sameMachine.Line = $text
+        }
+    }
+    $sameMachineCases = @(@{ Shell = $sameMachine.Shell; WorkingFolder = $sameMachine.Folder; Line = $sameMachine.Line; Arguments = @($sameMachine.Arguments) })
     $cases = foreach ($culture in @('en-US', 'en-GB')) {
         foreach ($entry in $entries) {
             @{
@@ -334,6 +358,52 @@ Describe 'A pasted folder escaped as the hand-off''s note says' {
             Stop-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
             Remove-TestTask
             Set-Culture -CultureInfo $script:CultureBefore
+        }
+    }
+}
+
+Describe 'A same-machine line over host paths holding the characters cmd and PowerShell read specially' {
+    BeforeAll {
+        $script:Injected = 'C:\alcove-injected.txt'
+    }
+
+    AfterAll {
+        Remove-TestTask
+        Remove-Item -LiteralPath $script:Injected -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'the line registers a task that changes to the folder and gives docker each path as one argument, running no other command' -ForEach $sameMachineCases {
+        # The fixture names its folders on drive C:, where the runner's system
+        # drive is.
+        $env:SystemDrive | Should -Be 'C:' -Because 'same-machine-schedule-lines.txt names its folders on C:'
+        [void] [IO.Directory]::CreateDirectory($WorkingFolder)
+        [IO.File]::Copy((Join-Path $script:Folder 'docker.exe'), [IO.Path]::Combine($WorkingFolder, 'docker.exe'))
+        $recorded = [IO.Path]::Combine($WorkingFolder, 'docker-argv.txt')
+        Remove-Item -LiteralPath $script:Injected -Force -ErrorAction SilentlyContinue
+
+        Remove-TestTask
+        Set-Culture -CultureInfo 'en-US'
+        try {
+            $run = Invoke-PastedLine -Shell $Shell -Line $Line
+            $task = Get-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
+            $task | Should -Not -BeNullOrEmpty -Because "the line registered no task (exit $($run.Exit): $($run.Output))"
+
+            $stored = [string] @($task.Actions)[0].Arguments
+            $storedFolder = if ($stored -match '^/c cd /d "([^"]*)"') { $Matches[1] } else { "no cd /d folder in [$stored]" }
+            $storedFolder | Should -Be $WorkingFolder -Because 'the task changes to the working folder as named'
+
+            Start-ScheduledTask -TaskName $script:TaskName
+            $ran = Wait-ForRecorded -Path $recorded
+            $diagnostics = if ($ran) { '' } else { Get-TaskRunDiagnostics -Folder $WorkingFolder }
+            $ran | Should -BeTrue -Because "the task did not run docker in [$WorkingFolder] within 60 s (last result $((Get-ScheduledTaskInfo -TaskName $script:TaskName).LastTaskResult)): $diagnostics"
+            $received = @(Get-Content -LiteralPath $recorded | ForEach-Object { $_.Substring(1, $_.Length - 2) })
+            ($received -join ' | ') | Should -Be ($Arguments -join ' | ')
+            Test-Path -LiteralPath $script:Injected | Should -BeFalse -Because 'no command inside a host path ran'
+        } finally {
+            Stop-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
+            Remove-TestTask
+            Set-Culture -CultureInfo $script:CultureBefore
+            Remove-Item -LiteralPath $WorkingFolder -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
 }

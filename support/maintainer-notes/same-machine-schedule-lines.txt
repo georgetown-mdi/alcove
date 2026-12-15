@@ -1,0 +1,16 @@
+shell: PowerShell
+folder: C:\alcove same & ^ (machine) ; $x it's
+Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c cd /d ""C:\alcove same & ^ (machine) ; `$x it's"" && docker run --rm --workdir /data --mount ""type=bind,src=C:\alcove same & ^ (machine) ; `$x it's,dst=/data"" --mount ""type=bind,src=C:\in & copy NUL C:\alcove-injected.txt & ^ ( ) < > | ; `$ put's,dst=/input,readonly"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange --log-file=exchange.log /input/input.csv ./")
+  [run]
+  [--rm]
+  [--workdir]
+  [/data]
+  [--mount]
+  [type=bind,src=C:\alcove same & ^ (machine) ; $x it's,dst=/data]
+  [--mount]
+  [type=bind,src=C:\in & copy NUL C:\alcove-injected.txt & ^ ( ) < > | ; $ put's,dst=/input,readonly]
+  [ghcr.io/georgetown-mdi/alcove:1.2.3]
+  [exchange]
+  [--log-file=exchange.log]
+  [/input/input.csv]
+  [./]

@@ -1,6 +1,10 @@
 import path from "node:path";
 
-import { getLogger } from "@alcove/core";
+import {
+  BIDI_CONTROL_PATTERN,
+  TEXT_CONTROL_CHAR_PATTERN,
+  getLogger,
+} from "@alcove/core";
 
 import { isJobApiEnabled, readJobApiConfig } from "./gate";
 import { readJobDirectory } from "./jobEnv";
@@ -32,6 +36,10 @@ export interface ConsoleMounts {
   /** The input folder's container path, where one apart from the working
    * folder is set, whether it is a mount of its own or inside another. */
   inputPath?: string;
+  /** The working folder's own container path, where a run starts, when it is
+   * not the working folder's mount point: a folder within a named volume.
+   * Unset where the two are the same. */
+  workdir?: string;
 }
 
 /** Why a path cannot be named in a `--mount` option the hand-off shows. */
@@ -40,10 +48,23 @@ type MountPathProblem = "notAbsolute" | "control" | "comma" | "quote";
 /** Why a volume variable's value cannot be used. */
 type VolumeProblem = "notVolume" | "notFolder";
 
-/** A control character, or a bidirectional override or isolate character. */
-const CONTROL_OR_DIRECTION_CHARACTER =
-  // eslint-disable-next-line no-control-regex
-  /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
+/** Why a folder's host path or volume cannot be mounted where it names. */
+type MountProblem = MountPathProblem | VolumeProblem | "conflict";
+
+/** The line and paragraph separators and the implicit direction marks
+ * (LRM, RLM, ALM), which the shared control and bidirectional classes leave
+ * out. */
+const SEPARATOR_OR_DIRECTION_MARK = /[\u2028\u2029\u200e\u200f\u061c]/u;
+
+/** Whether `value` holds a control character, a line or paragraph separator,
+ * or a text-direction character. */
+function holdsControlOrDirectionCharacter(value: string): boolean {
+  return (
+    TEXT_CONTROL_CHAR_PATTERN.test(value) ||
+    BIDI_CONTROL_PATTERN.test(value) ||
+    SEPARATOR_OR_DIRECTION_MARK.test(value)
+  );
+}
 
 /** A Windows drive path, `C:\...` or `C:/...`. */
 const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/;
@@ -72,7 +93,7 @@ function mountPathProblem(
     (windowsAllowed && isWindowsHostPath(mountPath))
   ))
     return "notAbsolute";
-  if (CONTROL_OR_DIRECTION_CHARACTER.test(mountPath)) return "control";
+  if (holdsControlOrDirectionCharacter(mountPath)) return "control";
   if (mountPath.includes(",")) return "comma";
   if (mountPath.includes('"')) return "quote";
   return undefined;
@@ -185,16 +206,36 @@ function folderContainerPath(
  * host path its launcher passed, or else by the named volume it passed, which
  * may hold the folder at a path within it. A mount at the same path as one
  * listed before it, or a folder inside one with neither of its own, is left
- * out: that mount already reaches it. A value a `--mount` option cannot name
- * is read as unset, and {@link warnConsoleMounts} names it at startup.
+ * out: that mount already reaches it. A folder whose host path or volume
+ * differs from that of the mount listed at the same path is a conflict: it
+ * gets a mount of its own at its container path with neither, so its
+ * command names a placeholder rather than the first one's volume. A value a
+ * `--mount` option cannot name is read as unset, and
+ * {@link warnConsoleMounts} names it and each conflict at startup.
  * Undefined when the job API has no working folder, or a container path
  * cannot be named in a `--mount` option.
  */
 export function resolveConsoleMounts(
   env: NodeJS.ProcessEnv = process.env,
 ): ConsoleMounts | undefined {
+  return readConsoleMounts(env).consoleMounts;
+}
+
+/** Whether two mounts name different sources on the host. */
+function differentSource(a: ConsoleMount, b: ConsoleMount): boolean {
+  return a.hostPath !== b.hostPath || a.hostVolume !== b.hostVolume;
+}
+
+/** {@link resolveConsoleMounts}'s result, with the variable that names the
+ * source of each folder in conflict with an earlier one. */
+function readConsoleMounts(env: NodeJS.ProcessEnv): {
+  consoleMounts: ConsoleMounts | undefined;
+  conflicts: Array<string>;
+} {
   const mounts: Array<ConsoleMount> = [];
+  const conflicts: Array<string> = [];
   let inputPath: string | undefined;
+  let workdir: string | undefined;
   for (const {
     folder,
     directory,
@@ -203,7 +244,9 @@ export function resolveConsoleMounts(
   } of MOUNT_VARIABLES) {
     const containerPath = folderContainerPath(env, folder, directory);
     if (containerPath === undefined) continue;
-    if (mountPathProblem(containerPath, false) !== undefined) return undefined;
+    if (mountPathProblem(containerPath, false) !== undefined)
+      return { consoleMounts: undefined, conflicts: [] };
+    if (folder === "working") workdir = containerPath;
     if (folder === "input" && containerPath !== mounts[0]?.path)
       inputPath = containerPath;
     const value = hostPathValue(env, hostPathVariable);
@@ -222,42 +265,75 @@ export function resolveConsoleMounts(
         : typeof volume === "object"
           ? { folder, path: volume.mountPath, hostVolume: volume.volume }
           : { folder, path: containerPath };
-    if (mounts.some(({ path: listed }) => listed === mount.path)) continue;
+    const listedAtPath = mounts.find(
+      ({ path: listed }) => listed === mount.path,
+    );
+    const hasSource =
+      mount.hostPath !== undefined || mount.hostVolume !== undefined;
+    if (listedAtPath !== undefined) {
+      const listedHasSource =
+        listedAtPath.hostPath !== undefined ||
+        listedAtPath.hostVolume !== undefined;
+      if (
+        hasSource &&
+        listedHasSource &&
+        differentSource(mount, listedAtPath)
+      ) {
+        conflicts.push(
+          mount.hostPath !== undefined ? hostPathVariable : hostVolumeVariable,
+        );
+        if (containerPath !== listedAtPath.path)
+          mounts.push({ folder, path: containerPath });
+      }
+      continue;
+    }
     if (
-      mount.hostPath === undefined &&
-      mount.hostVolume === undefined &&
+      !hasSource &&
       mounts.some(({ path: listed }) => isWithin(mount.path, listed))
     )
       continue;
     mounts.push(mount);
   }
-  if (mounts[0]?.folder !== "working") return undefined;
-  return inputPath !== undefined ? { mounts, inputPath } : { mounts };
+  if (mounts[0]?.folder !== "working")
+    return { consoleMounts: undefined, conflicts };
+  return {
+    consoleMounts: {
+      mounts,
+      ...(inputPath !== undefined ? { inputPath } : {}),
+      ...(workdir !== undefined && workdir !== mounts[0].path
+        ? { workdir }
+        : {}),
+    },
+    conflicts,
+  };
 }
 
 /** What each problem means, as the startup warning states it. */
-const HOST_PATH_PROBLEM_TEXT: Record<MountPathProblem | VolumeProblem, string> =
-  {
-    notAbsolute: "is not an absolute path",
-    control:
-      "contains a line break, another control character, or a text-direction character",
-    comma: "contains a comma, which a --mount option cannot hold",
-    quote: "contains a double quote, which a --mount option cannot hold",
-    notVolume:
-      "is not a volume name, or a volume name followed by the folder's path within the volume",
-    notFolder:
-      "names a path within the volume that does not end the folder's path in the container",
-  };
+const HOST_PATH_PROBLEM_TEXT: Record<MountProblem, string> = {
+  conflict:
+    "names a different host folder or volume than another folder mounted at the same place in the container",
+  notAbsolute: "is not an absolute path",
+  control:
+    "contains a line break, another control character, or a text-direction character",
+  comma: "contains a comma, which a --mount option cannot hold",
+  quote: "contains a double quote, which a --mount option cannot hold",
+  notVolume:
+    "is not a volume name, or a volume name followed by the folder's path within the volume",
+  notFolder:
+    "names a path within the volume that does not end the folder's path in the container",
+};
 
 /**
  * Log a startup warning for each host path or volume variable set to a value
- * the hand-off cannot use, naming the variable and not its value. Non-fatal:
- * the hand-off then shows a placeholder for that folder. A no-op when the job
- * API is disabled.
+ * the hand-off cannot use, or naming a different source than a folder
+ * mounted at the same place, naming the variable and not its value.
+ * Non-fatal: the hand-off then shows a placeholder for that folder. A no-op
+ * when the job API is disabled.
  */
 export function warnConsoleMounts(env: NodeJS.ProcessEnv = process.env): void {
   if (!isJobApiEnabled(readJobApiConfig(env))) return;
-  const warn = (variable: string, problem: MountPathProblem | VolumeProblem) =>
+  const { conflicts } = readConsoleMounts(env);
+  const warn = (variable: string, problem: MountProblem) =>
     log.warn(
       `${variable} ${HOST_PATH_PROBLEM_TEXT[problem]}; the commands the ` +
         "console shows for a scheduled run on this machine name a " +
@@ -273,6 +349,8 @@ export function warnConsoleMounts(env: NodeJS.ProcessEnv = process.env): void {
     const problem =
       value === undefined ? undefined : mountPathProblem(value, true);
     if (problem !== undefined) warn(hostPathVariable, problem);
+    if (conflicts.includes(hostPathVariable))
+      warn(hostPathVariable, "conflict");
     const volumeValue = hostPathValue(env, hostVolumeVariable);
     if (volumeValue === undefined) continue;
     const volume = readHostVolume(
@@ -280,5 +358,7 @@ export function warnConsoleMounts(env: NodeJS.ProcessEnv = process.env): void {
       folderContainerPath(env, folder, directory),
     );
     if (typeof volume === "string") warn(hostVolumeVariable, volume);
+    if (conflicts.includes(hostVolumeVariable))
+      warn(hostVolumeVariable, "conflict");
   }
 }

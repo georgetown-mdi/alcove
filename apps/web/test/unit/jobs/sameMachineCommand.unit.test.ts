@@ -109,6 +109,25 @@ describe("the same-machine commands", () => {
     expect(lines.placeholders).toEqual([]);
   });
 
+  test("start in the working folder's own container path, not the mount point of the volume it is within", () => {
+    const env = {
+      JOB_DATA_ROOT: "/data/sub",
+      JOB_DATA_ROOT_HOST_VOLUME: "vol/sub",
+    };
+    const consoleMounts = resolveConsoleMounts(env);
+    expect(consoleMounts).toEqual({
+      mounts: [{ folder: "working", path: "/data", hostVolume: "vol" }],
+      workdir: "/data/sub",
+    });
+    const lines = sameMachineRunLines(ARGV, consoleMounts!, IMAGE);
+    expect(lines.posix?.runCommand).toContain(
+      "--workdir /data/sub --mount type=volume,src=vol,dst=/data ",
+    );
+    expect(
+      sameMachineWindowsArgv(ARGV, consoleMounts!, IMAGE).slice(0, 5),
+    ).toEqual(["docker", "run", "--rm", "--workdir", "/data/sub"]);
+  });
+
   test("read the input from an input folder inside the working folder's mount", () => {
     const lines = sameMachineRunLines(
       ARGV,
@@ -461,6 +480,68 @@ describe("the console's mounts, read from its launch settings", () => {
     );
     expect(warnings[2]).toMatch(/^JOB_SECRETS_DIR_HOST_VOLUME is not a volume/);
     for (const message of warnings) expect(message).not.toContain("clinic");
+  });
+
+  test("give a folder whose volume differs from the one at its mount point a placeholder, and warn naming the variable alone", () => {
+    const env = {
+      ...BASE,
+      VITE_DEPLOYMENT_PROFILE: "console",
+      JOB_RENDEZVOUS_DIR: "/r/a",
+      JOB_RENDEZVOUS_DIR_HOST_VOLUME: "va/a",
+      JOB_RENDEZVOUS_OUTBOUND_DIR: "/r/b",
+      JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_VOLUME: "vb/b",
+    };
+    const consoleMounts = resolveConsoleMounts(env);
+    expect(consoleMounts?.mounts).toEqual([
+      { folder: "working", path: "/data" },
+      { folder: "shared", path: "/r", hostVolume: "va" },
+      { folder: "outbound", path: "/r/b" },
+    ]);
+    const lines = sameMachineRunLines(ARGV, consoleMounts!, IMAGE);
+    expect(lines.volumes).toEqual(["va"]);
+    expect(lines.placeholders).toContain("/path/to/your/outbound-directory");
+    expect(lines.posix?.runCommand).toContain(
+      "--mount type=volume,src=va,dst=/r " +
+        '--mount "type=bind,src=/path/to/your/outbound-directory,dst=/r/b"',
+    );
+    expect(lines.posix?.runCommand).not.toContain("vb");
+    const warn = vi
+      .spyOn(getLogger("job-api"), "warn")
+      .mockImplementation(() => undefined);
+    warnConsoleMounts(env);
+    const warnings = warn.mock.calls.map(([message]) => String(message));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(
+      /^JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_VOLUME names a different host folder or volume/,
+    );
+    expect(warnings[0]).not.toContain("vb");
+  });
+
+  test.each([
+    ["a C1 control", "/home/op/a\u0085b"],
+    ["a line separator", "/home/op/a\u2028b"],
+    ["a paragraph separator", "/home/op/a\u2029b"],
+    ["a left-to-right mark", "/home/op/a\u200eb"],
+    ["a right-to-left mark", "/home/op/a\u200fb"],
+    ["an Arabic letter mark", "/home/op/a\u061cb"],
+    ["a bidirectional override", "/home/op/a\u202eb"],
+  ])("read a host path holding %s as unset, and warn", (_name, hostPath) => {
+    const env = {
+      ...BASE,
+      VITE_DEPLOYMENT_PROFILE: "console",
+      JOB_DATA_ROOT_HOST_PATH: hostPath,
+    };
+    expect(resolveConsoleMounts(env)?.mounts).toEqual([
+      { folder: "working", path: "/data" },
+    ]);
+    const warn = vi
+      .spyOn(getLogger("job-api"), "warn")
+      .mockImplementation(() => undefined);
+    warnConsoleMounts(env);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(
+      /^JOB_DATA_ROOT_HOST_PATH contains a line break/,
+    );
   });
 
   test("read a host path a --mount option cannot name as unset, and warn naming the variable alone", () => {

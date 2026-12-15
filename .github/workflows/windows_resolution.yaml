@@ -87,6 +87,7 @@ on:
       - "support/maintainer-notes/windows-run-lines.txt"
       - "support/maintainer-notes/ScheduleLines.Tests.ps1"
       - "support/maintainer-notes/schedule-lines.txt"
+      - "support/maintainer-notes/same-machine-schedule-lines.txt"
       - "support/maintainer-notes/ci-resolution-tests.ps1"
       - "support/maintainer-notes/windows-vm-pass/**"
       - ".github/workflows/windows_resolution.yaml"

@@ -15,12 +15,14 @@
 - - -> **The folders.**
 - - -> The working folder (`JOB_DATA_ROOT`) comes first, then each of the input, shared, outbound, and secrets folders whose own variable is set (`JOB_INPUT_DIR`, `JOB_RENDEZVOUS_DIR`, `JOB_RENDEZVOUS_OUTBOUND_DIR`, `JOB_SECRETS_DIR`).
 - - -> A folder at the same container path as one listed before it is left out, as is one inside a listed folder when neither a host path nor a volume is passed for it, since that mount already reaches it.
+- - -> A folder whose host path or volume differs from the one listed at its container path is not folded into that one: it is named by a placeholder, and the server logs a startup warning naming its variable.
 - - -> The input and secrets folders are mounted read-only.
+- - -> Limit: an input or secrets folder inside the working folder with no host path or volume of its own gets no mount, so the line reaches it through the working folder's read-write mount and a scheduled run can write to it, as the console can.
 - - -> **The host side.**
 - - -> Each folder is named on the host by the path its launcher passed in the matching `_HOST_PATH` variable (see [Environment variables](#environment-variables)), or else by the named volume passed in the matching `_HOST_VOLUME` variable, or by a placeholder where it passed neither or none the server can use.
 - - -> `placeholders` lists each placeholder the lines name, so the panel tells the operator to replace them; on a split pair the shared folder takes the inbound folder's placeholder.
 - - -> **The volumes.**
-- - -> A volume is mounted by name (`type=volume`) at the folder's container path or, where its variable names the folder's path within the volume, at the container path that path ends, so a pair reached through one volume mounts it once.
+- - -> A volume is mounted by name (`type=volume`) at the folder's container path or, where its variable names the folder's path within the volume, at the container path that path ends, so a pair reached through one volume mounts it once, and the command still starts in the working folder's own container path.
 - - -> `volumes` lists each volume the lines mount, so the panel tells the operator to keep it while the schedule runs.
 - - -> The Task Scheduler line of a working folder mounted from a volume starts in `%USERPROFILE%`, since the volume has no folder on the host.
 - - -> **The input.**

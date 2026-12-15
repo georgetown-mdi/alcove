@@ -437,16 +437,26 @@ describe("the folders' host paths passed to the console", () => {
     ).toMatch(/^JOB_INPUT_DIR_HOST_PATH=\/.*\/exchanges\/input$/);
   });
 
-  it("passes a bare name, which the engine mounts as a named volume, as that volume", () => {
-    const args = consoleArguments(makeWorkspace(), {
+  it("mounts a bare folder name by its absolute path, since the engine reads a bare name as a named volume", () => {
+    const workspace = makeWorkspace();
+    const args = consoleArguments(workspace, {
       ALCOVE_DATA_ROOT: "county-exchange",
+      ALCOVE_INPUT_DIR: "input.d",
       ALCOVE_RENDEZVOUS_DIR: "alcove_sync.1",
     });
 
-    expect(volumeSpecs(args)).toContain("county-exchange:/data");
-    expect(args).toContain("JOB_DATA_ROOT_HOST_VOLUME=county-exchange");
-    expect(args).toContain("JOB_RENDEZVOUS_DIR_HOST_VOLUME=alcove_sync.1");
-    expect(args.join(" ")).not.toContain("_HOST_PATH");
+    const specs = volumeSpecs(args);
+    expect(specs).toHaveLength(3);
+    for (const spec of specs) expect(spec.startsWith("/")).toBe(true);
+    const dataRoot = specs[0].slice(0, specs[0].lastIndexOf(":/data"));
+    expect(dataRoot).toMatch(/\/county-exchange$/);
+    expect(specs).toEqual([
+      `${dataRoot}:/data`,
+      `${dataRoot.replace(/county-exchange$/, "input.d")}:/input:ro`,
+      `${dataRoot.replace(/county-exchange$/, "alcove_sync.1")}:/rendezvous`,
+    ]);
+    expect(args).toContain(`JOB_DATA_ROOT_HOST_PATH=${dataRoot}`);
+    expect(args.join(" ")).not.toContain("_HOST_VOLUME");
   });
 });
 

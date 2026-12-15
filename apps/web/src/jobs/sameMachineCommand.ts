@@ -149,11 +149,12 @@ function consoleMountOption(
   ];
 }
 
-/** The `run` argv over the console's mounts, in the working folder. */
+/** The `run` argv over the console's mounts, in the working folder's own
+ * container path. */
 function runArgv(
   program: string,
   engine: ContainerEngine | undefined,
-  mounts: ReadonlyArray<ConsoleMount>,
+  { mounts, workdir }: ConsoleMounts,
   sources: Map<ConsoleMountFolder, string>,
   image: string,
   args: ReadonlyArray<string>,
@@ -166,7 +167,7 @@ function runArgv(
     "--rm",
     ...(engine !== undefined ? operatorAccountOption(engine) : []),
     "--workdir",
-    working.path,
+    workdir ?? working.path,
     ...mounts.flatMap((mount) =>
       consoleMountOption(mount, sources.get(mount.folder) ?? ""),
     ),
@@ -181,13 +182,14 @@ function runArgv(
  * @internal */
 export function sameMachineWindowsArgv(
   argv: ReadonlyArray<string>,
-  { mounts, inputPath }: ConsoleMounts,
+  consoleMounts: ConsoleMounts,
   image: string,
 ): Array<string> {
+  const { mounts, inputPath } = consoleMounts;
   return runArgv(
     "docker",
     undefined,
-    mounts,
+    consoleMounts,
     sourcesFor(mounts, "windows"),
     image,
     containerArgs(argv, inputPath),
@@ -203,9 +205,10 @@ export function sameMachineWindowsArgv(
  */
 export function sameMachineRunLines(
   argv: ReadonlyArray<string>,
-  { mounts, inputPath }: ConsoleMounts,
+  consoleMounts: ConsoleMounts,
   image: string,
 ): HandoffSameMachineLines {
+  const { mounts, inputPath } = consoleMounts;
   const platform = hostPlatform(mounts);
   const args = containerArgs(argv, inputPath);
   const placeholders: Array<string> = [];
@@ -229,7 +232,7 @@ export function sameMachineRunLines(
     notePlaceholders(sources);
     const join = (program: string, engine: ContainerEngine) =>
       shellJoinRunArgv(
-        runArgv(program, engine, mounts, sources, image, args),
+        runArgv(program, engine, consoleMounts, sources, image, args),
         holdsPlaceholder,
       );
     posix = {
@@ -253,7 +256,7 @@ export function sameMachineRunLines(
     const windowsArgv = runArgv(
       "docker",
       undefined,
-      mounts,
+      consoleMounts,
       sources,
       image,
       args,
