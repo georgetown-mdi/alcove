@@ -22,6 +22,7 @@ import {
   resolveSigningIdentityPath,
   signingIdentityPath,
 } from "@jobs/signingIdentity";
+import { credentialReferencePath } from "@jobs/consoleOwnedFiles";
 
 import { route as FingerprintRoute } from "../../../server/console/routes/signing/fingerprint";
 import { route as JobsRoute } from "../../../server/console/routes/index";
@@ -985,6 +986,30 @@ describe("whether a configuration's identity file names the console's", () => {
         dataRoot,
       ),
     ).toBe(true);
+  });
+
+  test("a relative spelling through a linked folder and a .. names the file the system opens", () => {
+    const dataRoot = scratchDir("data");
+    const other = scratchDir("other");
+    fs.mkdirSync(path.join(other, "sub"));
+    fs.symlinkSync(path.join(other, "sub"), path.join(dataRoot, "link"));
+    const own = signingIdentityPath(dataRoot);
+    const theirs = path.join(other, SIGNING_IDENTITY_FILE_NAME);
+    writeIdentity(own);
+    writeIdentity(theirs);
+    const spelled = `link/../${SIGNING_IDENTITY_FILE_NAME}`;
+    expect(namesSigningIdentity(spelled, own, dataRoot)).toBe(false);
+    expect(namesSigningIdentity(spelled, theirs, dataRoot)).toBe(true);
+  });
+
+  test("a credential reference through a linked folder and a .. names the file the system opens", () => {
+    const base = scratchDir("data");
+    const other = scratchDir("other");
+    fs.mkdirSync(path.join(other, "sub"));
+    fs.symlinkSync(path.join(other, "sub"), path.join(base, "link"));
+    expect(credentialReferencePath("@link/../token", base)).toBe(
+      path.join(fs.realpathSync(other), "token"),
+    );
   });
 
   test("is placed among the console's own locations", () => {

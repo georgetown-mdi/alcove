@@ -1,6 +1,6 @@
 import fs from "node:fs";
-import path from "node:path";
 
+import { resolveWrittenPath } from "@alcove/cli-contract/config-paths";
 import type {
   ConnectionConfig,
   ExchangeSpec,
@@ -61,7 +61,7 @@ export function resolveAtSignRef(value: string, setting?: string): string {
   try {
     content = fs.readFileSync(refPath, "utf8").trim();
   } catch (err) {
-    const absolute = path.isAbsolute(refPath) ? refPath : path.resolve(refPath);
+    const absolute = resolveWrittenPath(process.cwd(), refPath);
     const resolved = absolute === value.slice(1) ? "" : ` (${absolute})`;
     throw new UsageError(
       `cannot read the @-file reference ${value}${resolved}` +

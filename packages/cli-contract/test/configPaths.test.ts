@@ -2,6 +2,8 @@ import {
   linkSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -17,6 +19,7 @@ import {
   namesSameFile,
   pathToWrite,
   resolveWrittenPath,
+  settledPath,
   workingDirectoryConflict,
 } from "../src/configPaths.js";
 
@@ -54,7 +57,7 @@ describe("resolveWrittenPath", () => {
       path.join(folder, "secrets", "pw"),
     );
     expect(resolveWrittenPath(folder, "../shared/pw")).toBe(
-      path.join(root, "shared", "pw"),
+      `${folder}${path.sep}..${path.sep}shared${path.sep}pw`,
     );
     expect(resolveWrittenPath(folder, "/etc/alcove/pw")).toBe(
       path.resolve("/etc/alcove/pw"),
@@ -100,6 +103,9 @@ describe("pathToWrite", () => {
     expect(
       pathToWrite(folder, "../exchange/secrets/pw", workingDirectory),
     ).toBe(path.join("secrets", "pw"));
+    expect(pathToWrite(folder, "exchange/secrets/pw", root)).toBe(
+      path.join("secrets", "pw"),
+    );
     expect(pathToWrite(folder, "secrets/pw", workingDirectory)).toBe(
       path.join(workingDirectory, "secrets", "pw"),
     );
@@ -108,8 +114,8 @@ describe("pathToWrite", () => {
   it("names the same file read back through resolveWrittenPath", () => {
     for (const given of ["pw", "../exchange/pw", "a/../pw", "../x/pw"]) {
       const written = pathToWrite(folder, given, workingDirectory);
-      expect(resolveWrittenPath(folder, written)).toBe(
-        path.resolve(workingDirectory, given),
+      expect(settledPath(resolveWrittenPath(folder, written))).toBe(
+        settledPath(`${workingDirectory}${path.sep}${given}`),
       );
     }
   });
@@ -196,5 +202,140 @@ describe("workingDirectoryConflict", () => {
       inFolder: path.join(folder, "drop"),
       inWorkingDirectory: path.join(workingDirectory, "drop"),
     });
+  });
+});
+
+describe("a relative path through a linked folder and a .. segment", () => {
+  /** `link` in `folder` and in `workingDirectory` both lead to `folder/sub`. */
+  function linkBoth(): void {
+    mkdirSync(path.join(folder, "sub"));
+    symlinkSync(path.join(folder, "sub"), path.join(folder, "link"));
+    symlinkSync(path.join(folder, "sub"), path.join(workingDirectory, "link"));
+  }
+
+  it("is joined to the folder as written, for the system to resolve", () => {
+    expect(resolveWrittenPath(folder, "link/../x")).toBe(`${folder}/link/../x`);
+    expect(resolveWrittenPath(`${folder}/`, "link/../x")).toBe(
+      `${folder}/link/../x`,
+    );
+  });
+
+  it("reads the file the system opens, with no refusal from the folder itself", () => {
+    mkdirSync(path.join(root, "d", "sub"), { recursive: true });
+    writeFileSync(path.join(root, "d", "x"), "system");
+    writeFileSync(path.join(folder, "x"), "text");
+    symlinkSync(path.join(root, "d", "sub"), path.join(folder, "link"));
+    expect(
+      workingDirectoryConflict(folder, "link/../x", folder),
+    ).toBeUndefined();
+    expect(readFileSync(resolveWrittenPath(folder, "link/../x"), "utf8")).toBe(
+      "system",
+    );
+  });
+
+  it("is no conflict where both folders reach one file through links to one folder", () => {
+    linkBoth();
+    writeFileSync(path.join(folder, "x"), "x");
+    expect(
+      workingDirectoryConflict(folder, "link/../x", workingDirectory),
+    ).toBeUndefined();
+  });
+
+  it("names the file the system opens in a conflict", () => {
+    mkdirSync(path.join(root, "d", "sub"), { recursive: true });
+    writeFileSync(path.join(root, "d", "x"), "system");
+    symlinkSync(
+      path.join(root, "d", "sub"),
+      path.join(workingDirectory, "link"),
+    );
+    mkdirSync(path.join(folder, "sub"));
+    symlinkSync(path.join(folder, "sub"), path.join(folder, "link"));
+    writeFileSync(path.join(folder, "x"), "folder");
+    expect(
+      workingDirectoryConflict(folder, "link/../x", workingDirectory),
+    ).toEqual({
+      inFolder: `${folder}/link/../x`,
+      inWorkingDirectory: `${workingDirectory}/link/../x`,
+    });
+  });
+
+  it("judges two files by the file where one is not there", () => {
+    mkdirSync(path.join(root, "e", "sub"), { recursive: true });
+    symlinkSync(
+      path.join(root, "e", "sub"),
+      path.join(workingDirectory, "link"),
+    );
+    writeFileSync(path.join(root, "e", "tok"), "t");
+    const viaLink = `${workingDirectory}/link/../tok`;
+    expect(namesSameFile(viaLink, path.join(root, "e", "tok"))).toBe(true);
+    expect(namesSameFile(viaLink, path.join(workingDirectory, "tok"))).toBe(
+      false,
+    );
+    expect(
+      namesSameFile(
+        `${workingDirectory}/link/../gone`,
+        path.join(root, "e", "gone"),
+      ),
+    ).toBe(true);
+    expect(
+      namesSameFile(
+        `${workingDirectory}/link/../gone`,
+        path.join(workingDirectory, "gone"),
+      ),
+    ).toBe(false);
+  });
+
+  it("is written absolute and unnormalized, reading the same file from the folder", () => {
+    mkdirSync(path.join(root, "d", "sub"), { recursive: true });
+    writeFileSync(path.join(root, "d", "id.json"), "system");
+    symlinkSync(
+      path.join(root, "d", "sub"),
+      path.join(workingDirectory, "link"),
+    );
+    const written = pathToWrite(folder, "link/../id.json", workingDirectory);
+    expect(written).toBe(`${workingDirectory}/link/../id.json`);
+    expect(readFileSync(resolveWrittenPath(folder, written), "utf8")).toBe(
+      "system",
+    );
+  });
+
+  it("is written relative from a folder that is itself reached through a ..", () => {
+    expect(
+      pathToWrite(
+        `${workingDirectory}/../exchange`,
+        "exchange/secrets/pw",
+        root,
+      ),
+    ).toBe(path.join("secrets", "pw"));
+  });
+
+  it("takes the folder of a configuration file named through a link and a ..", () => {
+    mkdirSync(path.join(root, "d", "sub"), { recursive: true });
+    writeFileSync(path.join(root, "d", "alcove.yaml"), "x");
+    symlinkSync(
+      path.join(root, "d", "sub"),
+      path.join(workingDirectory, "link"),
+    );
+    const configFolder = configFileFolder(
+      "link/../alcove.yaml",
+      workingDirectory,
+    );
+    expect(configFolder).toBe(`${workingDirectory}/link/..`);
+    expect(realpathSync.native(configFolder)).toBe(
+      realpathSync.native(path.join(root, "d")),
+    );
+    expect(configFileFolder(`${workingDirectory}/link/../alcove.yaml`)).toBe(
+      configFolder,
+    );
+  });
+
+  it("settles a .. by the system, and a path without one as text", () => {
+    mkdirSync(path.join(root, "d", "sub"), { recursive: true });
+    symlinkSync(path.join(root, "d", "sub"), path.join(folder, "link"));
+    expect(settledPath(`${folder}/link/../x`)).toBe(
+      realpathSync.native(path.join(root, "d")) + "/x",
+    );
+    expect(settledPath(`${folder}/./a//b`)).toBe(`${folder}/a/b`);
+    expect(settledPath(`${folder}/gone/../x`)).toBe(`${folder}/x`);
   });
 });

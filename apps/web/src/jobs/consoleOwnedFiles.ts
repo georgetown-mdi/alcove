@@ -5,7 +5,10 @@ import {
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
   parseSensitiveJson,
 } from "@alcove/core";
-import { resolveWrittenPath } from "@alcove/cli-contract/config-paths";
+import {
+  resolveWrittenPath,
+  settledPath,
+} from "@alcove/cli-contract/config-paths";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -187,7 +190,9 @@ function realpathOrResolved(filePath: string): string {
  * reference. The child expands a leading `~` to the home directory it inherits
  * from this server and opens a relative path against `referenceBase`, the
  * folder holding the configuration file the value was read from, by the rule
- * the CLI applies (`@alcove/cli-contract/config-paths`).
+ * the CLI applies (`@alcove/cli-contract/config-paths`). A `..` after a link is
+ * settled by the system ({@link settledPath}), so the text checks that follow
+ * judge the file the child opens.
  */
 export function credentialReferencePath(
   value: string | undefined,
@@ -195,7 +200,7 @@ export function credentialReferencePath(
 ): string | undefined {
   const reference = credentialFileReference(value);
   if (reference === undefined) return undefined;
-  return resolveWrittenPath(referenceBase, reference);
+  return settledPath(resolveWrittenPath(referenceBase, reference));
 }
 
 /** Above any signing identity document the CLI writes, a dual identity with a

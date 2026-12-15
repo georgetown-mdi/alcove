@@ -4988,6 +4988,42 @@ describe("diffConnectionAgainstTarget", () => {
       }
     });
 
+    test("is judged by the file where the command line goes through a link and a ..", () => {
+      const base = fs.realpathSync(
+        fs.mkdtempSync(path.join(os.tmpdir(), "alcove-diff-dots-")),
+      );
+      const cwd = process.cwd();
+      try {
+        fs.mkdirSync(path.join(base, "e", "sub"), { recursive: true });
+        fs.mkdirSync(path.join(base, "w2"));
+        fs.writeFileSync(path.join(base, "e", "pw"), "x");
+        fs.writeFileSync(path.join(base, "w2", "pw"), "x");
+        fs.symlinkSync(
+          path.join(base, "e", "sub"),
+          path.join(base, "w2", "link"),
+        );
+        process.chdir(path.join(base, "w2"));
+        const configPath = path.join(base, "cfg", "alcove.yaml");
+        expect(
+          diffConnectionAgainstTarget(
+            withPassword(`@${path.join(base, "e", "pw")}`),
+            targetWithPassword("@link/../pw"),
+            configPath,
+          ).warnings,
+        ).toEqual([]);
+        expect(
+          diffConnectionAgainstTarget(
+            withPassword(`@${path.join(base, "w2", "pw")}`),
+            targetWithPassword("@link/../pw"),
+            configPath,
+          ).warnings,
+        ).toEqual(["password: differs from the saved value"]);
+      } finally {
+        process.chdir(cwd);
+        fs.rmSync(base, { recursive: true, force: true });
+      }
+    });
+
     test("differs where the same relative text names a file under each folder", () => {
       const r = diffConnectionAgainstTarget(
         withPassword("@secrets/pw"),

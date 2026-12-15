@@ -9,6 +9,7 @@ import {
   credentialSettingsReplacedBy,
   pathToWriteInConfigFile,
   rebaseConfigFilePaths,
+  referencesNameOneFile,
   resolveConfigFilePath,
   resolveConfigFilePaths,
   resolveKeyStorePaths,
@@ -229,5 +230,82 @@ describe("rebaseConfigFilePaths", () => {
     expect(pathToWriteInConfigFile("alcove.yaml", "./secrets/pw")).toBe(
       "./secrets/pw",
     );
+  });
+});
+
+describe("a relative path through a linked folder and a .. segment", () => {
+  /** A folder `real` under the root, with `elsewhere/link` leading to its `sub`. */
+  function linkToSub(real: string): void {
+    fs.mkdirSync(path.join(root, real, "sub"), { recursive: true });
+    fs.symlinkSync(path.join(root, real, "sub"), path.join(elsewhere, "link"));
+  }
+
+  test("reads the file the system opens where the working directory is the file's folder", () => {
+    linkToSub("d");
+    fs.writeFileSync(path.join(root, "d", "x"), "system");
+    fs.symlinkSync(path.join(root, "d", "sub"), path.join(folder, "link"));
+    process.chdir(folder);
+    const resolved = resolveConfigFilePath(
+      "alcove.yaml",
+      "signing.identity_file",
+      "link/../x",
+    );
+    expect(fs.readFileSync(resolved, "utf8")).toBe("system");
+  });
+
+  test("is no conflict where a link in each folder leads to one folder", () => {
+    fs.mkdirSync(path.join(folder, "sub"));
+    fs.writeFileSync(path.join(folder, "x"), "x");
+    fs.symlinkSync(path.join(folder, "sub"), path.join(folder, "link"));
+    fs.symlinkSync(path.join(folder, "sub"), path.join(elsewhere, "link"));
+    expect(
+      resolveConfigFilePath(configFile, "signing.identity_file", "link/../x"),
+    ).toBe(`${folder}/link/../x`);
+  });
+
+  test("names the file the system opens in a refusal", () => {
+    linkToSub("e");
+    fs.writeFileSync(path.join(root, "e", "x"), "other");
+    fs.writeFileSync(path.join(folder, "x"), "folder");
+    const run = () =>
+      resolveConfigFilePath(configFile, "signing.identity_file", "link/../x");
+    expect(run).toThrow(`${folder}/link/../x`);
+    expect(run).toThrow(`${elsewhere}/link/../x`);
+  });
+
+  test("tells a flag's reference from a kept one by the file", () => {
+    linkToSub("e");
+    fs.writeFileSync(path.join(root, "e", "tok"), "t");
+    fs.writeFileSync(path.join(elsewhere, "tok"), "t");
+    expect(
+      referencesNameOneFile(`@${root}/e/tok`, configFile, "@link/../tok"),
+    ).toBe(true);
+    expect(
+      referencesNameOneFile(`@${elsewhere}/tok`, configFile, "@link/../tok"),
+    ).toBe(false);
+  });
+
+  test("writes a command-line path to read the same file from the file's folder", () => {
+    linkToSub("d");
+    fs.writeFileSync(path.join(root, "d", "id.json"), "system");
+    const written = pathToWriteInConfigFile(configFile, "link/../id.json");
+    expect(
+      fs.readFileSync(
+        resolveConfigFilePath(configFile, "signing.identity_file", written),
+        "utf8",
+      ),
+    ).toBe("system");
+  });
+
+  test("resolves the settings of a file named through a link and a .. against the folder the system opened", () => {
+    linkToSub("d");
+    fs.writeFileSync(path.join(root, "d", "alcove.yaml"), "x");
+    fs.writeFileSync(path.join(root, "d", "pw"), "system");
+    const resolved = resolveConfigFilePath(
+      "link/../alcove.yaml",
+      "connection.server.password",
+      "pw",
+    );
+    expect(fs.readFileSync(resolved, "utf8")).toBe("system");
   });
 });

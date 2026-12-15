@@ -166,6 +166,40 @@ describe("the Vault flags", () => {
         }
       });
 
+      test("are judged by the file where the flag's relative path goes through a link and a ..", () => {
+        const base = fs.realpathSync(
+          fs.mkdtempSync(path.join(os.tmpdir(), "alcove-ks-dots-")),
+        );
+        const cwd = process.cwd();
+        try {
+          fs.mkdirSync(path.join(base, "e", "sub"), { recursive: true });
+          fs.mkdirSync(path.join(base, "w2"));
+          fs.writeFileSync(path.join(base, "e", "tok"), "t");
+          fs.writeFileSync(path.join(base, "w2", "tok"), "t");
+          fs.symlinkSync(
+            path.join(base, "e", "sub"),
+            path.join(base, "w2", "link"),
+          );
+          process.chdir(path.join(base, "w2"));
+          const configPath = path.join(base, "cfg", "alcove.yaml");
+          const accepted = (flag: string, keptToken: string) =>
+            refuseKeyStoreFlagsBesideKeptConfig(
+              flagged({ "vault-service-account-token": flag }),
+              keptWithToken(keptToken),
+              configPath,
+            );
+          expect(() =>
+            accepted("@link/../tok", `@${path.join(base, "e", "tok")}`),
+          ).not.toThrow();
+          expect(() =>
+            accepted("@link/../tok", `@${path.join(base, "w2", "tok")}`),
+          ).toThrow(/names another key store, so the Vault flags were refused/);
+        } finally {
+          process.chdir(cwd);
+          fs.rmSync(base, { recursive: true, force: true });
+        }
+      });
+
       test("are refused where the same relative text names a file under each folder", () => {
         expect(() =>
           refuseKeyStoreFlagsBesideKeptConfig(

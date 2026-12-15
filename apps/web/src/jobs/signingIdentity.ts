@@ -6,7 +6,10 @@ import {
   certificateFromIdentityDocument,
   parseSensitiveJson,
 } from "@alcove/core";
-import { resolveWrittenPath } from "@alcove/cli-contract/config-paths";
+import {
+  resolveWrittenPath,
+  settledPath,
+} from "@alcove/cli-contract/config-paths";
 
 import { SIGNING_IDENTITY_FILE_NAME } from "@jobContract/intentSchemas";
 
@@ -104,8 +107,9 @@ export function namesSigningIdentity(
   configFolder: string,
 ): boolean {
   return (
-    realOrLexicalPath(resolveWrittenPath(configFolder, identityFile)) ===
-    realOrLexicalPath(identityPath)
+    realOrLexicalPath(
+      settledPath(resolveWrittenPath(configFolder, identityFile)),
+    ) === realOrLexicalPath(identityPath)
   );
 }
 
@@ -122,7 +126,9 @@ export function consoleSigningIdentityLocation(
   identityFile: string,
   mounts: { dataRoot: string; secretsDir: string | undefined },
 ): InPlaceSigningIdentity["consoleLocation"] {
-  const written = resolveWrittenPath(mounts.dataRoot, identityFile);
+  const written = settledPath(
+    resolveWrittenPath(mounts.dataRoot, identityFile),
+  );
   if (
     namesSigningIdentity(
       identityFile,
