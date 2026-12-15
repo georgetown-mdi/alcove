@@ -10,6 +10,7 @@ import YAML from "yaml";
 
 import {
   computeCertificateFingerprint,
+  deriveAcceptedLinkageTerms,
   generateSigningIdentity,
   prepareForExchange,
 } from "@alcove/core";
@@ -246,6 +247,66 @@ test(
     );
     expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
     expect(signingOf(path.join(work, "b.yaml"))).toMatchObject({
+      partner_fingerprint: inviterFingerprint,
+    });
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test(
+  "a party provisioned by exchange --invitation pins the fingerprint the invitation states, and refuses the identity that replaces it at its first signed run",
+  async () => {
+    const { inviterIdentityFile, inviterFingerprint, invitationFile } =
+      await mintSigningInvitation();
+
+    // The accepting party's configuration is written without `alcove accept`,
+    // as a provisioning Job's is: the terms an acceptance derives, signing
+    // on, and no pin.
+    const acceptorIdentityFile = path.join(work, "b-identity.json");
+    saveSigningIdentity(
+      acceptorIdentityFile,
+      await generateSigningIdentity("party-b"),
+    );
+    const inviterTerms = prepareForExchange(
+      {},
+      "party-a",
+      PROVISION_ROWS,
+      CSV_FIELDS,
+    );
+    saveConfig(path.join(work, "b.yaml"), {
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: { pollIntervalMs: 1 },
+      },
+      linkageTerms: deriveAcceptedLinkageTerms(
+        inviterTerms.linkageTerms,
+        "party-b",
+      ),
+      metadata: inviterTerms.metadata,
+      signing: { mode: "certificate", identityFile: acceptorIdentityFile },
+    });
+
+    // The inviter replaces its signing identity before the first exchange.
+    const replacement = await generateSigningIdentity("party-a");
+    saveSigningIdentity(inviterIdentityFile, replacement);
+    const replacementFingerprint = await computeCertificateFingerprint(
+      replacement.certificate,
+    );
+
+    const [, refused] = await Promise.all([
+      runCli(exchangeArgs("a")),
+      runCli([...exchangeArgs("b"), "--invitation", `@${invitationFile}`]),
+    ]);
+    expect(refused.exitCode, refused.stderr).toBe(PARTNER_REFUSED_EXIT_CODE);
+    expect(refused.stderr).toContain(
+      `Pinned fingerprint: ${inviterFingerprint}. Presented fingerprint: ` +
+        `${replacementFingerprint}.`,
+    );
+    expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
+    expect(signingOf(path.join(work, "b.yaml"))).toEqual({
+      mode: "certificate",
+      identity_file: acceptorIdentityFile,
       partner_fingerprint: inviterFingerprint,
     });
   },

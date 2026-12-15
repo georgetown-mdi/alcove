@@ -2389,10 +2389,18 @@ test("handler trims a supplied --identity before using it", async () => {
 // provisioned key has the invitation's secret.
 const INVITE_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAg";
 
+// The terms the configurations below state, so the invitation is the one a
+// web-composed configuration came from; a webrtc one states the inviting
+// side's role to match.
+const INVITED_TERMS = {
+  ...minimalLinkageTerms,
+  linkageStrategy: "cascade",
+} as LinkageTerms;
+
 function inviteToken(expires?: string): InvitationToken {
   return {
     version: "1",
-    linkageTerms: getDefaultLinkageTerms("Inviter Org"),
+    linkageTerms: INVITED_TERMS,
     sharedSecret: INVITE_SECRET,
     expires,
   };
@@ -2717,7 +2725,7 @@ const LOCALLY_REFUSED_RUNS: Array<{
     seed: seedConfig({
       connection: {
         channel: "webrtc",
-        role: "acceptor",
+        role: "inviter",
         server: { ...WEBRTC_SERVER, port: 0 },
       },
       linkageTerms: minimalLinkageTerms,
@@ -2729,7 +2737,7 @@ const LOCALLY_REFUSED_RUNS: Array<{
     seed: seedConfig({
       connection: {
         channel: "webrtc",
-        role: "acceptor",
+        role: "inviter",
         server: { ...WEBRTC_SERVER, path: "@evil.example.org/" },
       },
       linkageTerms: minimalLinkageTerms,
@@ -2741,7 +2749,7 @@ const LOCALLY_REFUSED_RUNS: Array<{
     seed: seedConfig({
       connection: {
         channel: "webrtc",
-        role: "acceptor",
+        role: "inviter",
         server: WEBRTC_SERVER,
         ice_provision: { host: "ice.example.org" },
       },

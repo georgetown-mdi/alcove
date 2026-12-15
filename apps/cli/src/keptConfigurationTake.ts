@@ -32,6 +32,7 @@ import type {
   ConnectionEndpoint,
   ExchangeSpec,
   InvitationToken,
+  LinkageTerms,
   RelayLocator,
 } from "@alcove/core";
 
@@ -143,10 +144,38 @@ export function refuseInvitationNotTakenInPlace(
 }
 
 /**
+ * Each difference a run under `ownTerms` refuses at the terms exchange with a
+ * partner stating `partnerTerms`: core's comparison of the two, the partner's
+ * `deduplicate` held to `partnerDeduplicate` where one is given. Empty where
+ * the run would take them. Shared by {@link refuseTermsTheRunWouldNotTake} and
+ * the check `exchange --invitation` makes before it writes a key, so the two
+ * refuse the same terms.
+ */
+export function termsDifferencesTheRunRefuses(
+  ownTerms: LinkageTerms,
+  partnerTerms: LinkageTerms,
+  partnerDeduplicate: boolean | undefined,
+): string[] {
+  const comparison = compareTerms(
+    ownTerms,
+    partnerTerms,
+    partnerDeduplicate !== undefined ? { partnerDeduplicate } : {},
+  );
+  return [
+    ...comparison.otherTermDifferences.map(({ message }) => message),
+    ...[
+      comparison.partnerDeduplicateMessage,
+      comparison.sentMessage,
+      comparison.receivedMessage,
+    ].filter((message): message is string => message !== undefined),
+  ];
+}
+
+/**
  * Refuse an invitation whose terms the kept configuration's runs would meet
- * as a terms change: core's comparison of the configuration's own terms
- * against the inviter's, the partner's `deduplicate` held to the one the
- * configuration records, finds a difference the run refuses on.
+ * as a terms change: {@link termsDifferencesTheRunRefuses} of the
+ * configuration's own terms against the inviter's, the partner's
+ * `deduplicate` held to the one the configuration records.
  *
  * @throws {UsageError} naming each difference.
  */
@@ -155,21 +184,11 @@ export function refuseTermsTheRunWouldNotTake(
   kept: ExchangeSpec,
   configPath: string,
 ): void {
-  const comparison = compareTerms(
+  const differences = termsDifferencesTheRunRefuses(
     kept.linkageTerms,
     token.linkageTerms,
-    kept.expectedPartnerDeduplicate !== undefined
-      ? { partnerDeduplicate: kept.expectedPartnerDeduplicate }
-      : {},
+    kept.expectedPartnerDeduplicate,
   );
-  const differences = [
-    ...comparison.otherTermDifferences.map(({ message }) => message),
-    ...[
-      comparison.partnerDeduplicateMessage,
-      comparison.sentMessage,
-      comparison.receivedMessage,
-    ].filter((message): message is string => message !== undefined),
-  ];
   if (differences.length === 0) return;
   const message = messageWithOperatorText`this invitation's terms differ from the configuration at ${operatorSuppliedText(
     configPath,
