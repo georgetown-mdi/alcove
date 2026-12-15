@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -106,7 +107,7 @@ process.exit(0);
 const workspaces = [];
 
 function makeWorkspace() {
-  const root = mkdtempSync(join(tmpdir(), "alcove-launcher-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "alcove-launcher-")));
   workspaces.push(root);
   const binDir = join(root, "bin");
   const stubDir = join(root, "stub");
@@ -166,12 +167,7 @@ const OPERATOR_IDENTITY = `${process.getuid()}:${process.getgid()}`;
 
 /** The console argument vector the launcher would hand the engine, one argument
  * per line, for the folders given. */
-function consoleArguments(
-  workspace,
-  folders,
-  environment = {},
-  cwd = undefined,
-) {
+function consoleArguments(workspace, folders, environment = {}) {
   const assignments = Object.entries(folders)
     .map(([name, value]) => `${name}='${value}'`)
     .join("\n");
@@ -180,6 +176,22 @@ function consoleArguments(
     `${assignments}\nALCOVE_CONTAINER_NAME=alcove-console-1\nALCOVE_PORT=3000\n` +
       'alcove_build_console_arguments\nprintf "%s\\n" "${ALCOVE_CONSOLE_ARGUMENTS[@]}"',
     environment,
+  );
+  expect(run.status).toBe(0);
+  return run.stdout.trim().split("\n");
+}
+
+/** The console argument vector for folders collected as the launcher collects
+ * them, run from `cwd`: relative folders resolved, as a real run has them. */
+function collectedConsoleArguments(workspace, folders, cwd) {
+  const assignments = Object.entries(folders)
+    .map(([name, value]) => `${name}='${value}'`)
+    .join("\n");
+  const run = sourced(
+    workspace,
+    `${assignments}\nALCOVE_CONTAINER_NAME=alcove-console-1\nALCOVE_PORT=3000\n` +
+      'alcove_collect_directories >/dev/null || exit 1\nalcove_build_console_arguments\nprintf "%s\\n" "${ALCOVE_CONSOLE_ARGUMENTS[@]}"',
+    {},
     cwd,
   );
   expect(run.status).toBe(0);
@@ -805,40 +817,106 @@ describe("what the console may write through each mount", () => {
 
   it("mounts a relative folder by its absolute path, since the engine reads a bare name as a named volume", () => {
     const workspace = makeWorkspace();
-    const here = realpathSync(workspace.root);
+    mkdirSync(join(workspace.root, "county-exchange"));
+    mkdirSync(join(workspace.root, "exchanges/input.d"), { recursive: true });
+    mkdirSync(join(workspace.root, "alcove_sync.1"));
 
-    const args = consoleArguments(
+    const args = collectedConsoleArguments(
       workspace,
       {
         ALCOVE_DATA_ROOT: "county-exchange",
         ALCOVE_INPUT_DIR: "./exchanges/input.d",
         ALCOVE_RENDEZVOUS_DIR: "alcove_sync.1",
       },
-      {},
       workspace.root,
     );
 
     expect(volumeSpecs(args)).toEqual([
-      `${here}/county-exchange:/data`,
-      `${here}/exchanges/input.d:/input:ro`,
-      `${here}/alcove_sync.1:/rendezvous`,
+      `${workspace.root}/county-exchange:/data`,
+      `${workspace.root}/exchanges/input.d:/input:ro`,
+      `${workspace.root}/alcove_sync.1:/rendezvous`,
     ]);
   });
 
-  it("mounts the folder it runs in by its absolute path", () => {
+  it.each([".", "./", "sub/.."])(
+    "mounts the folder it runs in, given as %s, by its absolute path",
+    (spelling) => {
+      const workspace = makeWorkspace();
+      mkdirSync(join(workspace.root, "sub"));
+
+      const args = collectedConsoleArguments(
+        workspace,
+        { ALCOVE_DATA_ROOT: spelling },
+        workspace.root,
+      );
+
+      expect(volumeSpecs(args)).toEqual([`${workspace.root}:/data`]);
+    },
+  );
+
+  it("mounts the parent folder, given as .., by its absolute path", () => {
     const workspace = makeWorkspace();
 
-    const args = consoleArguments(
+    const args = collectedConsoleArguments(
       workspace,
-      { ALCOVE_DATA_ROOT: "." },
-      {},
+      { ALCOVE_DATA_ROOT: ".." },
+      workspace.dataDir,
+    );
+
+    expect(volumeSpecs(args)).toEqual([`${workspace.root}:/data`]);
+  });
+
+  it("mounts a symlinked folder at the folder it points to", () => {
+    const workspace = makeWorkspace();
+    symlinkSync(workspace.dataDir, join(workspace.root, "link"));
+
+    const args = collectedConsoleArguments(
+      workspace,
+      { ALCOVE_DATA_ROOT: "link" },
       workspace.root,
     );
 
-    expect(volumeSpecs(args)).toEqual([
-      `${realpathSync(workspace.root)}:/data`,
-    ]);
+    expect(volumeSpecs(args)).toEqual([`${workspace.dataDir}:/data`]);
   });
+
+  it.each([
+    [".", "shared", "shared"],
+    ["./", "shared", "shared"],
+    ["..", "shared/inner", "shared"],
+  ])(
+    "names a rendezvous folder given as %s by its real name",
+    (spelling, workingFrom, name) => {
+      const workspace = makeWorkspace();
+      mkdirSync(join(workspace.root, workingFrom), { recursive: true });
+
+      const args = collectedConsoleArguments(
+        workspace,
+        {
+          ALCOVE_DATA_ROOT: workspace.dataDir,
+          ALCOVE_RENDEZVOUS_DIR: spelling,
+        },
+        join(workspace.root, workingFrom),
+      );
+
+      expect(args).toContain(`JOB_RENDEZVOUS_NAME=${name}`);
+    },
+  );
+
+  it.each([".", ".."])(
+    "names a single working folder given as %s by its real name",
+    (spelling) => {
+      const workspace = makeWorkspace();
+      mkdirSync(join(workspace.dataDir, "inner"));
+
+      const args = collectedConsoleArguments(
+        workspace,
+        { ALCOVE_DATA_ROOT: spelling },
+        spelling === "." ? workspace.dataDir : join(workspace.dataDir, "inner"),
+      );
+
+      expect(args).toContain("JOB_RENDEZVOUS_NAME=data");
+    },
+  );
 });
 
 describe("option validation", () => {
@@ -1024,8 +1102,6 @@ describe("the doctor loop", () => {
     stageVerdict(workspace, 1, 0, ALL_PASSED);
     stageVerdict(workspace, 2, 0, ALL_PASSED);
     stageVerdict(workspace, 3, 78, NOT_READY);
-    const here = realpathSync(workspace.root);
-
     runLauncher(
       workspace,
       stampedLauncher(workspace),
@@ -1045,9 +1121,30 @@ describe("the doctor loop", () => {
 
     const runs = doctorRuns(workspace);
     expect(runs).toHaveLength(3);
-    expect(runs[0]).toContain(`--volume ${here}/data:/rz `);
-    expect(runs[1]).toContain(`--volume ${here}/input:/rz:ro `);
-    expect(runs[2]).toContain(`--volume ${here}/shared:/rz `);
+    expect(runs[0]).toContain(`--volume ${workspace.root}/data:/rz `);
+    expect(runs[1]).toContain(`--volume ${workspace.root}/input:/rz:ro `);
+    expect(runs[2]).toContain(`--volume ${workspace.root}/shared:/rz `);
+  });
+
+  it("runs the checks once for a folder given under two spellings", () => {
+    const workspace = makeWorkspace();
+    installEngine(workspace, "docker");
+    stageVerdict(workspace, 1, 0, ALL_PASSED);
+
+    const run = sourced(
+      workspace,
+      "ALCOVE_ENGINE=docker ALCOVE_IMAGE_DIGEST='" +
+        TEST_DIGEST +
+        "'\nALCOVE_DATA_ROOT=data\nALCOVE_INPUT_DIR=./data\n" +
+        "alcove_collect_directories >/dev/null && alcove_check_console_directories",
+      {},
+      workspace.root,
+    );
+
+    expect(run.status).toBe(0);
+    const runs = doctorRuns(workspace);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toContain(`--volume ${workspace.dataDir}:/rz `);
   });
 
   it("runs the checks once when the same folder was given for everything", () => {

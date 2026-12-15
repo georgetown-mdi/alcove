@@ -411,10 +411,9 @@ alcove_doctor_outcome() {
 # for a folder the console only reads, empty otherwise.
 alcove_run_doctor_mount() {
   local directory="$1" mount_option="${2:-}"
-  local source
+  local source="$directory:/rz"
   local -a arguments
 
-  source="$(alcove_absolute_folder "$directory"):/rz"
   alcove_resolve_container_identity
   [ -z "$mount_option" ] || source="$source:$mount_option"
   arguments=(run --rm)
@@ -569,6 +568,21 @@ alcove_require_directory() {
   return 1
 }
 
+# Replaces the folder the variable named by $2 holds, when it holds one, with its
+# absolute path, symlinks and `.` and `..` resolved. A relative folder is taken
+# from the working directory. Every later use then reads one spelling: the engine
+# reads a bare name in --volume as a named volume, and the folder's own name and
+# the same-folder comparisons have to agree on which folder it is.
+alcove_resolve_directory() {
+  local label="$1" name="$2" resolved=''
+  [ -n "${!name}" ] || return 0
+  if ! resolved="$(CDPATH='' cd -P -- "${!name}" 2>/dev/null && pwd -P)"; then
+    alcove_bad "The folder at ${!name} ($label) cannot be opened."
+    return 1
+  fi
+  printf -v "$name" '%s' "$resolved"
+}
+
 alcove_collect_directories() {
   # Anything given on the command line is taken as given; the rest is asked for.
   if [ -z "$ALCOVE_DATA_ROOT" ]; then
@@ -596,6 +610,10 @@ alcove_collect_directories() {
   alcove_require_directory 'working folder' "$ALCOVE_DATA_ROOT" || return 1
   alcove_require_directory 'input folder' "$ALCOVE_INPUT_DIR" || return 1
   alcove_require_directory 'rendezvous folder' "$ALCOVE_RENDEZVOUS_DIR" || return 1
+
+  alcove_resolve_directory 'working folder' ALCOVE_DATA_ROOT || return 1
+  alcove_resolve_directory 'input folder' ALCOVE_INPUT_DIR || return 1
+  alcove_resolve_directory 'rendezvous folder' ALCOVE_RENDEZVOUS_DIR || return 1
 
   alcove_say ''
   alcove_good "Working folder:    $ALCOVE_DATA_ROOT"
@@ -630,17 +648,6 @@ alcove_rendezvous_folder_name() {
   name="${directory%"${directory##*[!/]}"}"
   name="${name##*/}"
   printf '%s' "$name"
-}
-
-# A folder's absolute path: a relative one is taken from the folder this
-# script runs in. The engine reads a bare name in --volume as a named volume,
-# so the folder is always passed there by its absolute path.
-alcove_absolute_folder() {
-  case "$1" in
-    /*) printf '%s' "$1" ;;
-    .) printf '%s' "$PWD" ;;
-    *) printf '%s/%s' "$PWD" "${1#./}" ;;
-  esac
 }
 
 # ===========================================================================
@@ -711,8 +718,7 @@ alcove_build_console_arguments() {
   ALCOVE_CONSOLE_ARGUMENTS=(
     run --rm --name "$ALCOVE_CONTAINER_NAME"
     --publish "127.0.0.1:$ALCOVE_PORT:3000"
-    --env JOB_DATA_ROOT=/data
-    --volume "$(alcove_absolute_folder "$ALCOVE_DATA_ROOT"):/data"
+    --env JOB_DATA_ROOT=/data --volume "$ALCOVE_DATA_ROOT:/data"
   )
   # The two travel together: running as the operator is what makes the mounted
   # folders writable, and the scratch override is what gives the console
@@ -731,14 +737,13 @@ alcove_build_console_arguments() {
   # /rendezvous -- the rendezvous is what writes it.
   if [ -n "$ALCOVE_INPUT_DIR" ]; then
     ALCOVE_CONSOLE_ARGUMENTS+=(
-      --env JOB_INPUT_DIR=/input
-      --volume "$(alcove_absolute_folder "$ALCOVE_INPUT_DIR"):/input:ro"
+      --env JOB_INPUT_DIR=/input --volume "$ALCOVE_INPUT_DIR:/input:ro"
     )
   fi
   if [ -n "$ALCOVE_RENDEZVOUS_DIR" ]; then
     ALCOVE_CONSOLE_ARGUMENTS+=(
       --env JOB_RENDEZVOUS_DIR=/rendezvous
-      --volume "$(alcove_absolute_folder "$ALCOVE_RENDEZVOUS_DIR"):/rendezvous"
+      --volume "$ALCOVE_RENDEZVOUS_DIR:/rendezvous"
     )
   fi
   # Passed whether or not a rendezvous mount is, and whether or not a name could
