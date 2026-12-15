@@ -1096,7 +1096,10 @@ describe("decideSignedReceiptVerdict", () => {
     });
     expect(verdict.headline).toEqual({ tone: "failed" });
     expect(verdict.guidance).toEqual([
-      { kind: "pinned-fingerprint-unmatched" },
+      {
+        kind: "pinned-fingerprint-unmatched",
+        replacedFingerprintCompared: false,
+      },
     ]);
   });
 
@@ -1571,7 +1574,7 @@ describe("the partner's replaced fingerprint", async () => {
     const record = await signedV2Record(signerA, successorSignerB);
     const report = await verifyDualSignedRecord(record, {
       ...fullyAnchored,
-      pinnedFingerprints: [],
+      pinnedFingerprints: [fingerprintC],
       partnerPredecessor: { ...replaced, fingerprint: successorFingerprintB },
     });
     expect(report.responder.certificateAnchor).toBe("unanchored");
@@ -1639,6 +1642,25 @@ describe("the partner's replaced fingerprint", async () => {
     });
     expect(bothElsewhere.pinnedFingerprints).toBe("unmatched");
     expect(bothElsewhere.outcome).toBe("failed");
+    expect(decideSignedReceiptVerdict(bothElsewhere).guidance).toEqual([
+      {
+        kind: "pinned-fingerprint-unmatched",
+        replacedFingerprintCompared: true,
+      },
+    ]);
+  });
+
+  test("with no pin, is left unread", async () => {
+    const record = await signedRecord();
+    const unpinned = { ...fullyAnchored, pinnedFingerprints: [] };
+    const withReplaced = await verifyDualSignedRecord(record, {
+      ...unpinned,
+      partnerPredecessor: { ...replaced, fingerprint: fingerprintC },
+    });
+    const withNeither = await verifyDualSignedRecord(record, unpinned);
+    expect(withReplaced).toEqual(withNeither);
+    expect(withReplaced.pinnedFingerprints).toBe("not-supplied");
+    expect(withReplaced.outcome).toBe("incomplete");
   });
 
   test("is refused beside two pinned values, since it stands beside one pin", async () => {
@@ -1703,6 +1725,48 @@ describe("the verifier's own succession predecessor", async () => {
     expect(report.responder.certificateAnchor).toBe("local-identity");
     expect(report.initiator.certificateAnchor).toBe("unanchored");
     expect(report.outcome).toBe("incomplete");
+  });
+
+  // A receipt holding only the verifier's own two certificates, against a pin
+  // equal to one of them: the pin and the identity are one party, so one slot.
+  test.each([
+    ["current certificate", () => successorFingerprintA, "responder"],
+    ["predecessor", () => fingerprintA, "initiator"],
+  ] as const)(
+    "a pin equal to the identity's %s anchors only the one slot the identity would",
+    async (_, pin, pinnedRole) => {
+      const record = await signedV2Record(
+        signerA,
+        await signingKeyHandleFromIdentity(successorA),
+      );
+      const report = await verifyDualSignedRecord(record, {
+        pinnedFingerprints: [pin()],
+        localIdentity: upgraded,
+        expectedIdentities: ["Party A", "Party A"],
+        expectedTermsHash: TERMS_HASH,
+        recordReceiptBinder: BINDER,
+      });
+      const other = pinnedRole === "initiator" ? "responder" : "initiator";
+      expect(report[pinnedRole].certificateAnchor).toBe("partner-pin");
+      expect(report[other].certificateAnchor).toBe("unanchored");
+      expect(report.pinnedFingerprints).toBe("matched");
+      expect(report.localIdentity).toBe("matched");
+      expect(report.outcome).toBe("incomplete");
+    },
+  );
+
+  test("beside the partner's pin, the identity still anchors its own certificate", async () => {
+    const record = await signedV2Record(
+      await signingKeyHandleFromIdentity(successorA),
+      signerB,
+    );
+    const report = await verifyDualSignedRecord(record, {
+      ...fullyAnchored,
+      localIdentity: upgraded,
+    });
+    expect(report.initiator.certificateAnchor).toBe("local-identity");
+    expect(report.responder.certificateAnchor).toBe("partner-pin");
+    expect(report.outcome).toBe("verified");
   });
 
   test("a named identity matching neither its certificate nor its predecessor fails", async () => {

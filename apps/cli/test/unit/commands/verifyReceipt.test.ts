@@ -668,7 +668,28 @@ describe("formatSignedRecordReport", () => {
     // A pinned value that reached nothing is not the same as none supplied, and
     // the line answering it is not followed by advice to supply one.
     expect(lines.join("\n")).not.toContain("whose certificates these are");
+    expect(lines.join("\n")).not.toContain("replaced");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+  });
+
+  test("a pin and a replaced fingerprint both reaching neither certificate are named together", () => {
+    const { lines } = formatSignedRecordReport(
+      report({
+        outcome: "failed",
+        initiator: party("initiator", { certificateAnchor: "unanchored" }),
+        responder: party("responder", { certificateAnchor: "unanchored" }),
+        pinnedFingerprints: "unmatched",
+        partnerPredecessor: { replacedOn: "2026-12-01", matchedRoles: [] },
+        localIdentity: "not-supplied",
+      }),
+    );
+    const out = lines.join("\n");
+    expect(out).toContain(
+      "NEITHER the fingerprint you supplied NOR your partner's replaced " +
+        "fingerprint (signing.partner_predecessor) matches a certificate in " +
+        "this signed receipt, so this receipt is not from that party.",
+    );
+    expect(out).not.toContain("the fingerprint you supplied matches NEITHER");
   });
 
   test("a named signing identity reaching neither certificate is named as the failure", () => {
@@ -2795,7 +2816,7 @@ describe("handler", () => {
           `    fingerprint: ${replaced}\n    replaced_on: ${replacedOn}\n`,
       );
 
-    test("anchors the partner's certificate on a receipt signed before the move, named as replaced and P-256-only with its date", async () => {
+    test("anchors the partner's certificate on a receipt signed before the move, named as replaced with its date and its P-256 strength", async () => {
       const { recordPath, signedPath, identityPath, pin } =
         await exchangeArtifacts();
       const { stdout, exits, exitCode } = await runVerify({
@@ -2806,17 +2827,22 @@ describe("handler", () => {
       expect(exits).toEqual([]);
       expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
       expect(stdout).toContain(
-        "the responder's by your partner's replaced fingerprint, a " +
-          "P-256-only certificate",
+        "the responder's by your partner's replaced fingerprint.",
       );
       expect(stdout).toContain(
         `certificate fingerprint ${pin}: matches your partner's replaced ` +
           "fingerprint (signing.partner_predecessor), so this is your " +
-          "partner's replaced certificate, P-256-only. Your configuration " +
-          "records it as replaced on 2026-12-01; that date is the " +
-          "configuration's own record, not evidence of when this receipt " +
-          "was signed.",
+          "partner's replaced certificate. Your configuration records it as " +
+          "replaced on 2026-12-01; that date is the configuration's own " +
+          "record, not evidence of when this receipt was signed. What this " +
+          "certificate's signature shows is only as strong as P-256\n",
       );
+      // Stated once, beside the per-party algorithm lines.
+      const besideAlgorithms = stdout
+        .split("\n")
+        .filter((line) => !line.trimStart().startsWith("signs with:"))
+        .join("\n");
+      expect(besideAlgorithms.split("P-256")).toHaveLength(2);
       // The exchange record's commitments, opened with no input files,
       // hold the combined exit at incomplete.
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);

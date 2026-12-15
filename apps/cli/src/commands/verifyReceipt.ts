@@ -628,7 +628,7 @@ function replacedCertificateWord(replacedOn: string): string {
   return (
     "matches your partner's replaced fingerprint " +
     "(signing.partner_predecessor), so this is your partner's replaced " +
-    `certificate, P-256-only. Your configuration records it as replaced on ` +
+    `certificate. Your configuration records it as replaced on ` +
     `${sanitizeForDisplay(replacedOn)}; that date is the configuration's own ` +
     "record, not evidence of when this receipt was signed. What this " +
     "certificate's signature shows is only as strong as P-256"
@@ -660,8 +660,7 @@ function unanchoredCertificateWord(
 // `anchorsPhrase` assembles them into.
 const ANCHOR_SOURCE_PHRASE: Record<AnchoredCertificateStatus, string> = {
   "partner-pin": "a fingerprint you supplied",
-  "partner-predecessor":
-    "your partner's replaced fingerprint, a P-256-only certificate",
+  "partner-predecessor": "your partner's replaced fingerprint",
   "local-identity": "your own signing identity",
 };
 const ASSERTED_IDENTITY_WORD: Record<AssertedIdentityStatus, string> = {
@@ -760,10 +759,12 @@ function signedPartyLines(
 function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
   switch (guidance.kind) {
     case "pinned-fingerprint-unmatched":
-      return (
-        "  the fingerprint you supplied matches NEITHER certificate in this " +
-        "signed receipt, so this receipt is not from that party."
-      );
+      return guidance.replacedFingerprintCompared
+        ? "  NEITHER the fingerprint you supplied NOR your partner's replaced " +
+            "fingerprint (signing.partner_predecessor) matches a certificate " +
+            "in this signed receipt, so this receipt is not from that party."
+        : "  the fingerprint you supplied matches NEITHER certificate in this " +
+            "signed receipt, so this receipt is not from that party.";
     case "named-local-identity-unmatched":
       return (
         "  the signing identity you named matches NEITHER certificate in this " +

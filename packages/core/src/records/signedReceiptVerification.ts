@@ -110,7 +110,8 @@ export interface LocalIdentityAnchor {
   fingerprint: string;
   /** The fingerprint of that identity's `succession` predecessor, which
    * counts as the verifier's own too. With {@link fingerprint} it anchors at
-   * most one certificate, {@link fingerprint} counted first. */
+   * most one certificate, {@link fingerprint} counted first, and a pinned value
+   * equal to either of the two anchors that one certificate in their place. */
   predecessorFingerprint?: string;
   /**
    * `named` when the verifier pointed this run at that identity, which asserts
@@ -257,8 +258,9 @@ export interface DualSignedRecordVerificationInputs {
    * The partner's replaced fingerprint, read where the pin is read. It is an
    * alternative to the pin, so the two anchor at most one certificate, the
    * pin counted first, and it anchors only a v1 or an ECDSA-only v2
-   * certificate. It is read beside at most one pinned value: a verifier given
-   * a fingerprint in the pin's place leaves it unread.
+   * certificate. It is read only beside exactly one pinned value: with no pin
+   * it is left unread, and a verifier given a fingerprint in the pin's place
+   * leaves it unread.
    */
   partnerPredecessor?: PartnerPredecessor;
   /**
@@ -536,13 +538,14 @@ async function assignAnchors(
   const pins = (inputs.pinnedFingerprints ?? []).filter(
     (fingerprint) => fingerprint.length > 0,
   );
-  const predecessor = inputs.partnerPredecessor;
-  if (predecessor !== undefined && pins.length > 1)
+  if (inputs.partnerPredecessor !== undefined && pins.length > 1)
     throw new InternalConsistencyError(
       "the partner's replaced fingerprint reached the verification beside " +
         `${pins.length} pinned values: it is an alternative to one pin, so ` +
         "which one it stands beside is unknown",
     );
+  // An alternative to a pin, so with no pin there is nothing it stands for.
+  const predecessor = pins.length === 1 ? inputs.partnerPredecessor : undefined;
   const local = inputs.localIdentity;
   const [pinMatches, predecessorMatches, localMatches] = await Promise.all([
     Promise.all(pins.map((pin) => slotMatches(record, pin))),
@@ -586,15 +589,22 @@ async function assignAnchors(
   //
   // Alternatives for one value -- a pin and the replaced fingerprint beside
   // it, or the verifier's own certificate and its succession predecessor --
-  // anchor at most one slot between them, the first listed counted first.
+  // anchor at most one slot between them, the first listed counted first. A
+  // value one of whose alternatives was already counted is that earlier value,
+  // so it anchors nothing more: a pin equal to either of the verifier's own
+  // fingerprints leaves the verifier's identity one slot in all.
+  const reached = (matches: SlotMatches): boolean => matches[0] || matches[1];
   const claimedPatterns = new Set<string>();
   const claimOnce = (alternatives: readonly AnchorCandidate[]): void => {
-    const unclaimed = alternatives.filter(
-      ({ matches }) => !claimedPatterns.has(matches.join(",")),
+    const patterns = alternatives
+      .filter(({ matches }) => reached(matches))
+      .map(({ matches }) => matches.join(","));
+    const alreadyCounted = patterns.some((pattern) =>
+      claimedPatterns.has(pattern),
     );
-    for (const { matches } of alternatives)
-      claimedPatterns.add(matches.join(","));
-    for (const { claimable, anchor } of unclaimed)
+    for (const pattern of patterns) claimedPatterns.add(pattern);
+    if (alreadyCounted) return;
+    for (const { claimable, anchor } of alternatives)
       if (claim(claimable, anchor)) return;
   };
   const pinCandidates = pinMatches.map((matches) =>
@@ -619,7 +629,6 @@ async function assignAnchors(
       localMatches.map((matches) => candidate(matches, "local-identity")),
     );
 
-  const reached = (matches: SlotMatches): boolean => matches[0] || matches[1];
   const valueReached = (alternatives: readonly AnchorCandidate[]): boolean =>
     alternatives.some(({ matches }) => reached(matches));
   return {
@@ -929,6 +938,8 @@ export interface SignedReceiptVerdictRunBinding extends SignedReceiptVerdictChec
  *
  * - `pinned-fingerprint-unmatched`: a pinned value matches neither certificate,
  *   so this is not the record of the party the verifier pinned.
+ *   `replacedFingerprintCompared` is true when the partner's replaced
+ *   fingerprint was compared beside that pin, and so matches neither too.
  * - `named-local-identity-unmatched`: the signing identity the verifier NAMED for
  *   this run is neither certificate, so this is not a receipt they signed.
  * - `resolved-local-identity-unmatched`: an identity found without being asked is
@@ -945,7 +956,10 @@ export interface SignedReceiptVerdictRunBinding extends SignedReceiptVerdictChec
  *   where ML-DSA-87 is verified checks them.
  */
 export type SignedReceiptVerdictGuidance =
-  | { kind: "pinned-fingerprint-unmatched" }
+  | {
+      kind: "pinned-fingerprint-unmatched";
+      replacedFingerprintCompared: boolean;
+    }
   | { kind: "named-local-identity-unmatched" }
   | { kind: "resolved-local-identity-unmatched" }
   | { kind: "no-certificate-anchored" }
@@ -1119,7 +1133,10 @@ function decideGuidance(
 ): SignedReceiptVerdictGuidance[] {
   const guidance: SignedReceiptVerdictGuidance[] = [];
   if (report.pinnedFingerprints === "unmatched")
-    guidance.push({ kind: "pinned-fingerprint-unmatched" });
+    guidance.push({
+      kind: "pinned-fingerprint-unmatched",
+      replacedFingerprintCompared: report.partnerPredecessor !== undefined,
+    });
   const localUnmatched = report.localIdentity === "unmatched";
   if (localUnmatched && report.localIdentitySource === "named")
     guidance.push({ kind: "named-local-identity-unmatched" });
