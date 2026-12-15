@@ -22,6 +22,7 @@
 #include <utility>
 
 #include "absl/strings/str_cat.h"
+#include "absl/strings/string_view.h"
 
 namespace private_set_intersection::packed {
 namespace {
@@ -29,6 +30,26 @@ namespace {
 constexpr std::size_t kSetupBlockPointsLog2 = 14;
 constexpr std::size_t kSetupBlockPoints = std::size_t{1}
                                           << kSetupBlockPointsLog2;
+
+// A status with `code` and no message holds no heap memory, so it is built
+// and copied when an allocation has failed.
+absl::Status StatusWithoutMessage(absl::StatusCode code) {
+  return absl::Status(code, absl::string_view());
+}
+
+// `code` with `message`, or `code` alone when the message cannot be built.
+absl::Status StatusWithMessage(absl::StatusCode code,
+                               absl::string_view message) {
+#if defined(__EMSCRIPTEN__)
+  return absl::Status(code, message);
+#else
+  try {
+    return absl::Status(code, message);
+  } catch (...) {
+    return StatusWithoutMessage(code);
+  }
+#endif
+}
 
 }  // namespace
 
@@ -50,8 +71,12 @@ absl::StatusOr<std::unique_ptr<StreamedMatch>> StreamedMatch::Create(
 #else
   try {
     return create();
+  } catch (const std::bad_alloc&) {
+    return StatusWithMessage(absl::StatusCode::kResourceExhausted,
+                             "could not allocate the match");
   } catch (...) {
-    return absl::ResourceExhaustedError("could not allocate the match");
+    return StatusWithMessage(absl::StatusCode::kInternal,
+                             "the match failed unexpectedly");
   }
 #endif
 }
@@ -59,6 +84,13 @@ absl::StatusOr<std::unique_ptr<StreamedMatch>> StreamedMatch::Create(
 absl::Status StreamedMatch::Fail(absl::Status status) {
   failure_ = status;
   return status;
+}
+
+absl::Status StreamedMatch::FailAfterException(absl::StatusCode code,
+                                               absl::string_view message) {
+  failure_ = StatusWithoutMessage(code);
+  failure_ = StatusWithMessage(code, message);
+  return failure_;
 }
 
 template <typename Step>
@@ -70,8 +102,12 @@ auto StreamedMatch::Guarded(Step step) -> decltype(step()) {
 #else
   try {
     return step();
+  } catch (const std::bad_alloc&) {
+    return FailAfterException(absl::StatusCode::kResourceExhausted,
+                              "could not allocate the match");
   } catch (...) {
-    return Fail(absl::ResourceExhaustedError("could not allocate the match"));
+    return FailAfterException(absl::StatusCode::kInternal,
+                              "the match failed unexpectedly");
   }
 #endif
 }

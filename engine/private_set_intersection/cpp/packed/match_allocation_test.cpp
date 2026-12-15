@@ -15,9 +15,10 @@
 //
 
 // The streamed match when a heap allocation fails inside each public method.
-// The binary replaces the global operator new with one that fails a chosen
-// allocation once armed, so it is native only: a WebAssembly build aborts on
-// a failed allocation.
+// The binary replaces the global operator new with one that, once armed,
+// fails a chosen allocation, or that one and every later one as a process out
+// of memory does, so it is native only: a WebAssembly build aborts on a
+// failed allocation.
 
 #include <atomic>
 #include <cstddef>
@@ -26,6 +27,7 @@
 #include <functional>
 #include <memory>
 #include <new>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,22 +46,32 @@
 
 namespace {
 
+// What a failed allocation does: a refusal (bad_alloc, or nullptr from the
+// nothrow form), or an exception that is no allocation failure, which the
+// throwing form raises and the nothrow form never sees.
+enum class Fault { kRefuse, kLogicError };
+
 // The allocation to fail, counted from Arm(); 0 is unarmed.
 std::atomic<long> g_fail_at{0};
 std::atomic<long> g_seen{0};
 std::atomic<bool> g_fired{false};
+std::atomic<bool> g_every_later{false};
+std::atomic<Fault> g_fault{Fault::kRefuse};
 
 bool ShouldFail() {
   const long at = g_fail_at.load();
   if (at == 0) return false;
-  if (g_seen.fetch_add(1) + 1 != at) return false;
+  const long seen = g_seen.fetch_add(1) + 1;
+  if (g_every_later ? seen < at : seen != at) return false;
   g_fired = true;
   return true;
 }
 
-void Arm(long at) {
+void Arm(long at, bool every_later = false, Fault fault = Fault::kRefuse) {
   g_seen = 0;
   g_fired = false;
+  g_every_later = every_later;
+  g_fault = fault;
   g_fail_at = at;
 }
 
@@ -68,7 +80,10 @@ void Disarm() { g_fail_at = 0; }
 }  // namespace
 
 void* operator new(std::size_t size) {
-  if (ShouldFail()) throw std::bad_alloc();
+  if (ShouldFail()) {
+    if (g_fault == Fault::kLogicError) throw std::logic_error("injected");
+    throw std::bad_alloc();
+  }
   void* memory = std::malloc(size == 0 ? 1 : size);
   if (memory == nullptr) throw std::bad_alloc();
   return memory;
@@ -77,7 +92,7 @@ void* operator new(std::size_t size) {
 void* operator new[](std::size_t size) { return ::operator new(size); }
 
 void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
-  if (ShouldFail()) return nullptr;
+  if (g_fault == Fault::kRefuse && ShouldFail()) return nullptr;
   return std::malloc(size == 0 ? 1 : size);
 }
 
@@ -145,34 +160,42 @@ class MatchAllocationTest : public ::testing::Test {
     return *std::move(match);
   }
 
-  // Runs `call` once for each allocation it makes, failing that allocation:
-  // no exception leaves it, and it returns RESOURCE_EXHAUSTED. Then `after`
-  // checks the instance. Returns how many allocations were failed.
+  // Runs `call` once for each allocation it makes, failing that allocation
+  // alone and then that one and every later one: no exception leaves it, and
+  // it returns RESOURCE_EXHAUSTED. Then `after` checks the instance. Returns
+  // how many runs failed an allocation.
   int SweepAllocations(
       const std::function<std::unique_ptr<StreamedMatch>()>& make,
       const std::function<absl::Status(StreamedMatch&)>& call,
       const std::function<void(StreamedMatch&, const absl::Status&)>& after) {
     int failed = 0;
-    for (long at = 1; at < 1000; ++at) {
-      std::unique_ptr<StreamedMatch> match = make();
-      absl::Status status;
-      bool threw = false;
-      Arm(at);
-      try {
-        status = call(*match);
-      } catch (...) {
-        threw = true;
+    for (const bool every_later : {false, true}) {
+      bool finished = false;
+      for (long at = 1; at < 1000 && !finished; ++at) {
+        std::unique_ptr<StreamedMatch> match = make();
+        absl::Status status;
+        bool threw = false;
+        Arm(at, every_later);
+        try {
+          status = call(*match);
+        } catch (...) {
+          threw = true;
+        }
+        Disarm();
+        EXPECT_FALSE(threw) << "an exception left the call at allocation " << at
+                            << ", every later failing: " << every_later;
+        if (!g_fired.load()) {
+          finished = true;
+          continue;
+        }
+        ++failed;
+        EXPECT_EQ(status.code(), absl::StatusCode::kResourceExhausted)
+            << "allocation " << at << ", every later failing: " << every_later
+            << ": " << status;
+        if (!threw) after(*match, status);
       }
-      Disarm();
-      const bool fired = g_fired.load();
-      EXPECT_FALSE(threw) << "an exception left the call at allocation " << at;
-      if (!fired) return failed;
-      ++failed;
-      EXPECT_EQ(status.code(), absl::StatusCode::kResourceExhausted)
-          << "allocation " << at << ": " << status;
-      after(*match, status);
+      EXPECT_TRUE(finished) << "the call kept allocating";
     }
-    ADD_FAILURE() << "the call kept allocating";
     return failed;
   }
 
@@ -192,23 +215,46 @@ class MatchAllocationTest : public ::testing::Test {
 
 TEST_F(MatchAllocationTest, CreateReturnsResourceExhausted) {
   int failed = 0;
-  for (long at = 1; at < 1000; ++at) {
-    absl::StatusOr<std::unique_ptr<StreamedMatch>> match;
-    bool threw = false;
-    Arm(at);
-    try {
-      match = StreamedMatch::Create(*request_key_, 1);
-    } catch (...) {
-      threw = true;
+  for (const bool every_later : {false, true}) {
+    bool finished = false;
+    for (long at = 1; at < 1000 && !finished; ++at) {
+      absl::StatusOr<std::unique_ptr<StreamedMatch>> match;
+      bool threw = false;
+      Arm(at, every_later);
+      try {
+        match = StreamedMatch::Create(*request_key_, 1);
+      } catch (...) {
+        threw = true;
+      }
+      Disarm();
+      EXPECT_FALSE(threw) << "an exception left Create at allocation " << at
+                          << ", every later failing: " << every_later;
+      if (!g_fired.load()) {
+        finished = true;
+        continue;
+      }
+      ++failed;
+      EXPECT_EQ(match.status().code(), absl::StatusCode::kResourceExhausted)
+          << "allocation " << at << ", every later failing: " << every_later
+          << ": " << match.status();
     }
-    Disarm();
-    EXPECT_FALSE(threw) << "an exception left Create at allocation " << at;
-    if (!g_fired.load()) break;
-    ++failed;
-    EXPECT_EQ(match.status().code(), absl::StatusCode::kResourceExhausted)
-        << "allocation " << at << ": " << match.status();
+    EXPECT_TRUE(finished) << "Create kept allocating";
   }
   EXPECT_GT(failed, 0);
+}
+
+// The handler relies on a status with a code and no message needing no heap.
+TEST_F(MatchAllocationTest, ACodeOnlyStatusAllocatesNothing) {
+  const std::string no_message;
+  Arm(1, true);
+  absl::Status made(absl::StatusCode::kResourceExhausted, no_message);
+  absl::Status copied = made;
+  absl::Status assigned;
+  assigned = copied;
+  absl::StatusOr<MatchResult> converted = assigned;
+  Disarm();
+  EXPECT_FALSE(g_fired.load());
+  EXPECT_EQ(converted.status().code(), absl::StatusCode::kResourceExhausted);
 }
 
 TEST_F(MatchAllocationTest, AddSetupPieceFailsTheInstance) {
@@ -271,29 +317,73 @@ TEST_F(MatchAllocationTest, FinishFailsTheInstanceAndReturnsNoPairs) {
   EXPECT_EQ(result.setup_indices.size(), kPoints);
 }
 
-// The reviewer's case: an allocation fails while the pair is written, the
-// same piece is fed again, and Finish must not return a result.
+// An allocation fails while the pair is written, the same piece is fed again,
+// and Finish must not return a result.
 TEST_F(MatchAllocationTest, ResultArraysNeverDifferInLength) {
   int failed = 0;
-  for (long at = 1; at < 1000; ++at) {
-    std::unique_ptr<StreamedMatch> match = MatchAfter(2);
-    absl::Status first;
-    Arm(at);
-    try {
-      first = match->MatchResponsePiece(response_);
-    } catch (...) {
+  for (const bool every_later : {false, true}) {
+    bool finished = false;
+    for (long at = 1; at < 1000 && !finished; ++at) {
+      std::unique_ptr<StreamedMatch> match = MatchAfter(2);
+      absl::Status first;
+      Arm(at, every_later);
+      try {
+        first = match->MatchResponsePiece(response_);
+      } catch (...) {
+        Disarm();
+        FAIL() << "an exception left MatchResponsePiece at allocation " << at
+               << ", every later failing: " << every_later;
+      }
       Disarm();
-      FAIL() << "an exception left MatchResponsePiece at allocation " << at;
+      if (!g_fired.load()) {
+        finished = true;
+        continue;
+      }
+      ++failed;
+      ASSERT_FALSE(first.ok());
+      EXPECT_EQ(match->MatchResponsePiece(response_), first);
+      absl::StatusOr<MatchResult> result = match->Finish();
+      EXPECT_EQ(result.status(), first);
     }
-    Disarm();
-    if (!g_fired.load()) break;
-    ++failed;
-    ASSERT_FALSE(first.ok());
-    EXPECT_EQ(match->MatchResponsePiece(response_), first);
-    absl::StatusOr<MatchResult> result = match->Finish();
-    EXPECT_EQ(result.status(), first);
+    EXPECT_TRUE(finished) << "MatchResponsePiece kept allocating";
   }
   EXPECT_GT(failed, 0);
+}
+
+// An exception that is no allocation failure fails the instance with
+// INTERNAL, and no pairs are returned.
+TEST_F(MatchAllocationTest, ANonAllocationExceptionFailsTheInstance) {
+  const auto call_throwing_at = [&](StreamedMatch& match, long at,
+                                    const std::function<absl::Status()>& call) {
+    absl::Status status;
+    bool threw = false;
+    Arm(at, false, Fault::kLogicError);
+    try {
+      status = call();
+    } catch (...) {
+      threw = true;
+    }
+    Disarm();
+    EXPECT_TRUE(g_fired.load()) << "allocation " << at << " was not reached";
+    EXPECT_FALSE(threw) << "an exception left the call";
+    EXPECT_EQ(status.code(), absl::StatusCode::kInternal) << status;
+    ExpectFailed(match, status);
+  };
+
+  std::unique_ptr<StreamedMatch> in_setup = MatchAfter(0);
+  call_throwing_at(*in_setup, 1,
+                   [&] { return in_setup->AddSetupPiece(setup_); });
+
+  std::unique_ptr<StreamedMatch> counted = MatchAfter(2);
+  Arm(1000000, false, Fault::kLogicError);
+  const absl::Status counted_status = counted->MatchResponsePiece(response_);
+  Disarm();
+  const long total = g_seen.load();
+  ASSERT_THAT(counted_status, IsOk());
+  ASSERT_GT(total, 0);
+  std::unique_ptr<StreamedMatch> in_result = MatchAfter(2);
+  call_throwing_at(*in_result, total,
+                   [&] { return in_result->MatchResponsePiece(response_); });
 }
 
 }  // namespace
