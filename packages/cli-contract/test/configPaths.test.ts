@@ -49,6 +49,26 @@ describe("configFileFolder", () => {
       workingDirectory,
     );
   });
+
+  it("collapses a .. that follows no link and leaves one that follows a link", () => {
+    expect(configFileFolder("../exchange/alcove.yaml", workingDirectory)).toBe(
+      folder,
+    );
+    expect(
+      configFileFolder(
+        `${workingDirectory}/../exchange/alcove.yaml`,
+        workingDirectory,
+      ),
+    ).toBe(folder);
+    mkdirSync(path.join(root, "real", "sub"), { recursive: true });
+    symlinkSync(path.join(root, "real", "sub"), path.join(root, "link"));
+    expect(
+      configFileFolder(`${root}/link/../alcove.yaml`, workingDirectory),
+    ).toBe(`${root}/link/..`);
+    expect(configFileFolder("../link/../alcove.yaml", folder)).toBe(
+      `${folder}/../link/..`,
+    );
+  });
 });
 
 describe("resolveWrittenPath", () => {
@@ -57,7 +77,7 @@ describe("resolveWrittenPath", () => {
       path.join(folder, "secrets", "pw"),
     );
     expect(resolveWrittenPath(folder, "../shared/pw")).toBe(
-      `${folder}${path.sep}..${path.sep}shared${path.sep}pw`,
+      path.join(root, "shared", "pw"),
     );
     expect(resolveWrittenPath(folder, "/etc/alcove/pw")).toBe(
       path.resolve("/etc/alcove/pw"),
@@ -214,6 +234,7 @@ describe("a relative path through a linked folder and a .. segment", () => {
   }
 
   it("is joined to the folder as written, for the system to resolve", () => {
+    linkBoth();
     expect(resolveWrittenPath(folder, "link/../x")).toBe(`${folder}/link/../x`);
     expect(resolveWrittenPath(`${folder}/`, "link/../x")).toBe(
       `${folder}/link/../x`,

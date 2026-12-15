@@ -1,10 +1,13 @@
 import fs from "node:fs";
-import path from "node:path";
 
 import {
   CREDENTIAL_FILE_FIELDS,
   credentialFileReference,
 } from "@jobContract/connectionPathFields";
+import {
+  resolveWrittenPath,
+  settledPath,
+} from "@alcove/cli-contract/config-paths";
 
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core";
@@ -47,7 +50,9 @@ export function referencedCredentialPaths(
   for (const reference of references) {
     if (reference === "") continue;
     try {
-      realpaths.add(fs.realpathSync(path.resolve(dataRoot, reference)));
+      realpaths.add(
+        fs.realpathSync(settledPath(resolveWrittenPath(dataRoot, reference))),
+      );
     } catch {
       continue;
     }

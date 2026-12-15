@@ -267,6 +267,8 @@ describe("a relative path through a linked folder and a .. segment", () => {
     linkToSub("e");
     fs.writeFileSync(path.join(root, "e", "x"), "other");
     fs.writeFileSync(path.join(folder, "x"), "folder");
+    fs.mkdirSync(path.join(folder, "sub"));
+    fs.symlinkSync(path.join(folder, "sub"), path.join(folder, "link"));
     const run = () =>
       resolveConfigFilePath(configFile, "signing.identity_file", "link/../x");
     expect(run).toThrow(`${folder}/link/../x`);

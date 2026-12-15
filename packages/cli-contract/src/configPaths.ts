@@ -31,15 +31,21 @@ function hasParentSegment(text: string): boolean {
 
 /**
  * `relative` placed under `base`. Where either holds a `..` segment the two
- * are joined as text and not normalized, because the system follows a link
- * before it applies a `..` and collapsing the `..` first names another file.
- * Otherwise the text and the system agree, and the result is normalized.
+ * are joined as text, and the result is left as joined where a `..` follows a
+ * link, because the system follows a link before it applies a `..` and
+ * collapsing the `..` first names another file. Otherwise the text and the
+ * system agree, and the result is normalized.
  */
 function joinAsWritten(base: string, relative: string): string {
   if (!hasParentSegment(base) && !hasParentSegment(relative))
     return path.resolve(base, relative);
   const separated = base.endsWith("/") || base.endsWith(path.sep);
-  return separated ? `${base}${relative}` : `${base}${path.sep}${relative}`;
+  const joined = separated
+    ? `${base}${relative}`
+    : `${base}${path.sep}${relative}`;
+  return path.isAbsolute(joined) && parentSegmentsFollowNoLink(joined)
+    ? path.resolve(joined)
+    : joined;
 }
 
 /**
@@ -92,7 +98,8 @@ function parentSegmentsFollowNoLink(absolute: string): boolean {
  * The folder a relative path written in the configuration file `configFile`
  * resolves against: the folder holding the file as `configFile` names it, a
  * link to the file not followed, and a relative `configFile` taken from
- * `workingDirectory`. A `..` in `configFile` is left for the system to follow.
+ * `workingDirectory`. A `..` in `configFile` that follows a link is left for the
+ * system to follow.
  */
 export function configFileFolder(
   configFile: string,
@@ -101,7 +108,7 @@ export function configFileFolder(
   const expanded = expandHomePrefix(configFile);
   return path.dirname(
     path.isAbsolute(expanded)
-      ? hasParentSegment(expanded)
+      ? hasParentSegment(expanded) && !parentSegmentsFollowNoLink(expanded)
         ? expanded
         : path.resolve(expanded)
       : joinAsWritten(workingDirectory, expanded),
