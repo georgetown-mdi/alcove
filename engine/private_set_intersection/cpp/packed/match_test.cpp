@@ -323,6 +323,22 @@ TEST(MatchTest, PieceBoundaryInsideAPoint) {
   }
 }
 
+TEST(MatchTest, EmptyPiecesBetweenThePiecesOfAPoint) {
+  const Exchange exchange = MakeExchange(Numbered(0, 2), {"value-1"});
+  PSI_ASSERT_OK_AND_ASSIGN(std::unique_ptr<StreamedMatch> match,
+                           StreamedMatch::Create(*exchange.request_key));
+  ASSERT_THAT(match->AddSetupPiece(exchange.setup), IsOk());
+  ASSERT_THAT(match->SealSetup(), IsOk());
+  const absl::Span<const uint8_t> response(exchange.response);
+  ASSERT_THAT(match->MatchResponsePiece(response.first(10)), IsOk());
+  // A span with a null data pointer, as a caller with no bytes may pass.
+  ASSERT_THAT(match->MatchResponsePiece(absl::Span<const uint8_t>()), IsOk());
+  ASSERT_THAT(match->MatchResponsePiece(response.subspan(10)), IsOk());
+  PSI_ASSERT_OK_AND_ASSIGN(MatchResult result, match->Finish());
+  EXPECT_THAT(result.response_indices, ElementsAre(0u));
+  EXPECT_EQ(result.setup_indices, exchange.setup_indices);
+}
+
 // A setup of two full blocks and 37 points, with the four real points at
 // indexes 100, 16383, 16384 and the last, so matches sit in the first block,
 // on each side of the first block boundary, and in the third block. The setup

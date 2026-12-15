@@ -39,15 +39,41 @@ StreamedMatch::StreamedMatch(MaskingKey unmasking_key, std::size_t max_threads)
 
 absl::StatusOr<std::unique_ptr<StreamedMatch>> StreamedMatch::Create(
     const MaskingKey& key, std::size_t max_threads) {
-  absl::StatusOr<MaskingKey> inverse = key.Inverse();
-  if (!inverse.ok()) return inverse.status();
-  return std::unique_ptr<StreamedMatch>(
-      new StreamedMatch(*std::move(inverse), max_threads));
+  const auto create = [&]() -> absl::StatusOr<std::unique_ptr<StreamedMatch>> {
+    absl::StatusOr<MaskingKey> inverse = key.Inverse();
+    if (!inverse.ok()) return inverse.status();
+    return std::unique_ptr<StreamedMatch>(
+        new StreamedMatch(*std::move(inverse), max_threads));
+  };
+#if defined(__EMSCRIPTEN__)
+  return create();
+#else
+  try {
+    return create();
+  } catch (...) {
+    return absl::ResourceExhaustedError("could not allocate the match");
+  }
+#endif
 }
 
 absl::Status StreamedMatch::Fail(absl::Status status) {
   failure_ = status;
   return status;
+}
+
+template <typename Step>
+auto StreamedMatch::Guarded(Step step) -> decltype(step()) {
+#if defined(__EMSCRIPTEN__)
+  // WebAssembly builds do not catch exceptions: an allocation failure aborts
+  // the module, as it does in the masking core.
+  return step();
+#else
+  try {
+    return step();
+  } catch (...) {
+    return Fail(absl::ResourceExhaustedError("could not allocate the match"));
+  }
+#endif
 }
 
 uint8_t* StreamedMatch::SetupPoint(std::size_t index) const {
@@ -56,6 +82,23 @@ uint8_t* StreamedMatch::SetupPoint(std::size_t index) const {
 }
 
 absl::Status StreamedMatch::AddSetupPiece(absl::Span<const uint8_t> bytes) {
+  return Guarded([&] { return AddSetupPieceImpl(bytes); });
+}
+
+absl::Status StreamedMatch::SealSetup() {
+  return Guarded([&] { return SealSetupImpl(); });
+}
+
+absl::Status StreamedMatch::MatchResponsePiece(absl::Span<const uint8_t> bytes,
+                                               int32_t* progress) {
+  return Guarded([&] { return MatchResponsePieceImpl(bytes, progress); });
+}
+
+absl::StatusOr<MatchResult> StreamedMatch::Finish() {
+  return Guarded([&] { return FinishImpl(); });
+}
+
+absl::Status StreamedMatch::AddSetupPieceImpl(absl::Span<const uint8_t> bytes) {
   if (!failure_.ok()) return failure_;
   if (phase_ != Phase::kSetup) {
     return Fail(
@@ -105,7 +148,7 @@ absl::Status StreamedMatch::AddSetupPoint() {
   return absl::OkStatus();
 }
 
-absl::Status StreamedMatch::SealSetup() {
+absl::Status StreamedMatch::SealSetupImpl() {
   if (!failure_.ok()) return failure_;
   if (phase_ != Phase::kSetup) {
     return Fail(
@@ -155,15 +198,27 @@ absl::Status StreamedMatch::Unmask(absl::Span<const uint8_t> points,
   for (std::size_t i = 0; i < count; ++i) {
     const std::size_t index = FindInSetup(unmasked_.data() + i * point_bytes_);
     if (index == setup_count_) continue;
-    response_indices_.push_back(static_cast<uint32_t>(response_count_ + i));
-    setup_indices_.push_back(static_cast<uint32_t>(index));
+    AppendMatch(static_cast<uint32_t>(response_count_ + i),
+                static_cast<uint32_t>(index));
   }
   response_count_ += count;
   return absl::OkStatus();
 }
 
-absl::Status StreamedMatch::MatchResponsePiece(absl::Span<const uint8_t> bytes,
-                                               int32_t* progress) {
+void StreamedMatch::AppendMatch(uint32_t response_index, uint32_t setup_index) {
+  if (response_indices_.size() == response_indices_.capacity() ||
+      setup_indices_.size() == setup_indices_.capacity()) {
+    const std::size_t grown =
+        std::max<std::size_t>(16, 2 * response_indices_.size());
+    response_indices_.reserve(grown);
+    setup_indices_.reserve(grown);
+  }
+  response_indices_.push_back(response_index);
+  setup_indices_.push_back(setup_index);
+}
+
+absl::Status StreamedMatch::MatchResponsePieceImpl(
+    absl::Span<const uint8_t> bytes, int32_t* progress) {
   if (!failure_.ok()) return failure_;
   if (phase_ == Phase::kSetup) {
     return Fail(absl::FailedPreconditionError(
@@ -176,7 +231,9 @@ absl::Status StreamedMatch::MatchResponsePiece(absl::Span<const uint8_t> bytes,
   std::size_t at = 0;
   if (response_partial_ > 0) {
     at = std::min(point_bytes_ - response_partial_, bytes.size());
-    std::memcpy(response_point_.data() + response_partial_, bytes.data(), at);
+    if (at > 0) {
+      std::memcpy(response_point_.data() + response_partial_, bytes.data(), at);
+    }
     response_partial_ += at;
     if (response_partial_ < point_bytes_) return absl::OkStatus();
     response_partial_ = 0;
@@ -200,7 +257,7 @@ absl::Status StreamedMatch::MatchResponsePiece(absl::Span<const uint8_t> bytes,
   return absl::OkStatus();
 }
 
-absl::StatusOr<MatchResult> StreamedMatch::Finish() {
+absl::StatusOr<MatchResult> StreamedMatch::FinishImpl() {
   if (!failure_.ok()) return failure_;
   if (phase_ == Phase::kSetup) {
     return Fail(

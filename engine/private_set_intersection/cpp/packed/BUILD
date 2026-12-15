@@ -76,6 +76,29 @@ cc_test(
     ],
 )
 
+# The match with a heap allocation failed inside each public method. It
+# replaces the global operator new, and a WebAssembly build aborts on a failed
+# allocation, so it is not part of that program.
+cc_test(
+    name = "match_allocation_test",
+    srcs = [
+        "match_allocation_test.cpp",
+        "test_util.h",
+    ],
+    deps = [
+        ":masking",
+        ":match",
+        "//private_set_intersection/cpp/util:status_matchers",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+        "@boringssl//:crypto",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "masking_test",
     srcs = [
@@ -158,6 +181,7 @@ exports_files(
     [
         "batched_encode_test.cpp",
         "masking_benchmark.cpp",
+        "match_test.cpp",
         "test_util.h",
         "testdata/psi-p384-masking-vectors.json",
         "vectors_test.cpp",

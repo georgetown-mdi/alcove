@@ -64,7 +64,9 @@ struct MatchResult {
 // setup or response of more than kMaxElements points; and a setup or
 // response that ends inside a point. Calls out of order are refused with
 // FAILED_PRECONDITION. After any refusal every later call returns the same
-// status. Not thread-safe; one caller drives an instance.
+// status. A failed allocation is refused with RESOURCE_EXHAUSTED the same way
+// on a native build; a WebAssembly build aborts the module. Not thread-safe;
+// one caller drives an instance.
 class StreamedMatch {
  public:
   // A match unmasking with the inverse of `key`, the key that masked the
@@ -97,8 +99,20 @@ class StreamedMatch {
   StreamedMatch(MaskingKey unmasking_key, std::size_t max_threads);
 
   absl::Status Fail(absl::Status status);
+  // Runs `step`, and fails the instance with RESOURCE_EXHAUSTED when it
+  // throws, so no exception leaves a public method.
+  template <typename Step>
+  auto Guarded(Step step) -> decltype(step());
+  absl::Status AddSetupPieceImpl(absl::Span<const uint8_t> bytes);
+  absl::Status SealSetupImpl();
+  absl::Status MatchResponsePieceImpl(absl::Span<const uint8_t> bytes,
+                                      int32_t* progress);
+  absl::StatusOr<MatchResult> FinishImpl();
   absl::Status AddSetupPoint();
   absl::Status Unmask(absl::Span<const uint8_t> points, int32_t* progress);
+  // Appends one matched pair. Both arrays grow before either is written, so
+  // they never differ in length.
+  void AppendMatch(uint32_t response_index, uint32_t setup_index);
   uint8_t* SetupPoint(std::size_t index) const;
   // The setup index of `point`, or setup_count_ if it is not in the setup.
   std::size_t FindInSetup(const uint8_t* point) const;
