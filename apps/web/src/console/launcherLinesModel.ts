@@ -142,8 +142,6 @@ export function launcherHeading(lines: LauncherLines): string {
 /** What a run whose SFTP credential was pasted needs before it is scheduled. */
 export const LAUNCHER_PASTED_CREDENTIAL_NOTE =
   "The SFTP credential you pasted into the console is not saved as a file, " +
-  "and a scheduled run needs one. The launcher mounts only the folders you " +
-  "started it with, so save the credential as a file in your working folder " +
-  "and set the credential path in alcove.yaml to that file's name. The " +
-  "console then warns that the credential is in your working folder, which " +
-  "each run writes to; keep that folder out of any sync.";
+  "and a scheduled run needs one. Save it as a file in your working folder, " +
+  "set the credential path in alcove.yaml to that file's name, and keep " +
+  "that folder out of any sync.";

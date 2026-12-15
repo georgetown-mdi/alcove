@@ -259,6 +259,8 @@ The panel composes the lines from this data. On `posix` it shows the command `ba
 
 **Limit: a `"` in a Windows launcher line.** Windows PowerShell 5.1 does not pass a `"` inside an argument to a program intact. A Windows file or folder name cannot hold a `"`, so the launcher's folders and the input file's name never do.
 
+**Limit: a trailing backslash under PowerShell 7.3 or later.** Each PowerShell line Alcove shows is quoted for Windows PowerShell 5.1, which needs the backslashes ending a quoted argument doubled, and is tested only there. PowerShell 7.3 and later quote a program's arguments themselves, which would double such a backslash again, so there an argument holding a space and ending in a backslash would reach the program with it doubled. The launcher's folders never end in a backslash, so the launcher lines are not affected.
+
 **Limit: a shared folder on a network share runs attended.** A `-Exchange` run whose shared folder is on a network share confirms the share and asks for its password, so it needs someone at the PC. The panel offers only the line to run by hand for it.
 
 The `config` text is written by core's `serializeExchangeDocument` -- the writer the CLI's own `saveConfig` calls -- over a document `parseExchangeSpec` has validated, so the template is the file Alcove would write for those settings, guidance comments included, and a document that fails validation is refused here rather than at the operator's first scheduled run. What that writer does and does not preserve is in [EXCHANGE_FILE.md](EXCHANGE_FILE.md#writing-a-configuration-back).
