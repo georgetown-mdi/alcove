@@ -8,6 +8,7 @@ import { ZodError } from "zod";
 import {
   INTERNAL_FAULT_EXIT_CODE,
   isErrorEventPartnerCertificate,
+  isWarningEventPartnerCertificateMove,
 } from "@alcove/cli-contract";
 import {
   MAX_ERROR_CAUSE_DEPTH,
@@ -58,8 +59,11 @@ import {
 } from "./intentArgv";
 
 import {
+  PARTNER_CERTIFICATE_MOVED_SOURCE,
+  PARTNER_CERTIFICATE_MOVE_UNRECORDED_SOURCE,
   PARTNER_CERTIFICATE_PINNED_SOURCE,
   PARTNER_PIN_UNRECORDABLE_FAILURE,
+  partnerCertificateMoveNotice,
   partnerCertificatePinnedNotice,
   recordedPartnerFingerprint,
 } from "./partnerPinNotice";
@@ -4822,7 +4826,10 @@ function workdirArtifactPath(workdir: string, name: string): string {
 function relayedForConsole(record: JobRecord, event: RelayEvent): RelayEvent {
   if (event.type === "warning")
     return withConsolePayloadReceiveTakenNotice(
-      rewrittenPartnerPinNotice(record, event),
+      rewrittenPartnerCertificateMoveNotice(
+        record,
+        rewrittenPartnerPinNotice(record, event),
+      ),
       record.handoff.mode,
     );
   if (event.type === "error")
@@ -4931,6 +4938,39 @@ function rewrittenPartnerPinNotice(
     message: partnerCertificatePinnedNotice(
       recordedPartnerFingerprint(runConfigurationPath(record)),
       record.runsInWorkingFolder,
+    ),
+  };
+}
+
+/**
+ * Replace the CLI's notice of a moved pin, which names a path inside this
+ * container, with the console's own ({@link partnerCertificateMoveNotice}).
+ * The move is saved only where the CLI recorded it in the working folder's
+ * `alcove.yaml`; a run composed into its own folder recorded it in a file no
+ * later run reads. Gated on the run signing receipts, as the first-contact
+ * rebuild is.
+ */
+function rewrittenPartnerCertificateMoveNotice(
+  record: JobRecord,
+  event: RelayEvent,
+): RelayEvent {
+  if (
+    (event.source !== PARTNER_CERTIFICATE_MOVED_SOURCE &&
+      event.source !== PARTNER_CERTIFICATE_MOVE_UNRECORDED_SOURCE) ||
+    !record.receiptRequested
+  )
+    return event;
+  const move = event.partnerCertificateMove;
+  return {
+    ...event,
+    message: partnerCertificateMoveNotice(
+      isWarningEventPartnerCertificateMove(move) ? move : undefined,
+      !record.runsInWorkingFolder
+        ? "composed"
+        : event.source === PARTNER_CERTIFICATE_MOVED_SOURCE
+          ? "saved"
+          : "unsaved",
+      new Date().toISOString().slice(0, 10),
     ),
   };
 }

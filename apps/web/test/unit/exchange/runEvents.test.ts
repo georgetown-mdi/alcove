@@ -319,6 +319,7 @@ describe("buildRunEvents", () => {
     expect(state.notices).toEqual([
       "line from termsExchange",
       "line from partnerCertificatePinned",
+      "line from partnerCertificateMoved",
       "line from resolvedCardinality",
       "line from pairTableAdvisory",
       "line from undeclaredColumns",
@@ -333,6 +334,9 @@ describe("buildRunEvents", () => {
     ]);
     expect(state.warnings).toContain("line from hostKeyDivergence");
     expect(state.warnings).toContain("line from persistenceLoss");
+    expect(state.warnings).toContain(
+      "line from partnerCertificateMoveUnrecorded",
+    );
   });
 
   test("a non-busy failure raises the seat's alert", () => {

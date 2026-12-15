@@ -799,7 +799,7 @@ export {
   partnerPinIsPresent,
   safeParseSigningConfig,
 } from "./config/signing";
-export type { SigningConfig } from "./config/signing";
+export type { PartnerPredecessor, SigningConfig } from "./config/signing";
 export {
   DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
   DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,

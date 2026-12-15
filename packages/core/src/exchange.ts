@@ -143,13 +143,17 @@ import type { PartnerPayload } from "./payloadExchange.js";
 import type { BuiltExchangeRecord } from "./records/exchangeRecord.js";
 import type { SigningKeyHandle } from "./records/signingIdentity.js";
 import type { SigningConfig } from "./config/signing.js";
-import type { PartnerCertificateMoveRecorder } from "./exchange/signingChecks.js";
+import type {
+  PartnerCertificateMove,
+  PartnerCertificateMoveRecorder,
+} from "./exchange/signingChecks.js";
 import {
   assertCertificateModeNamesLocalParty,
   assertCertificateModePinsPartner,
   assertPartnerReadsLocalCertificate,
   assertReceiptBindingsOrAbort,
   assertSigningModeImplemented,
+  partnerCertificateMoveUnrecordedMessage,
   resolvePartnerCertificateOrAbort,
 } from "./exchange/signingChecks.js";
 import { assertFirstRoundWithinPartnerCeiling } from "./exchange/firstRoundCapacity.js";
@@ -1330,10 +1334,17 @@ export interface RunExchangeOptions {
    * keeps the pin, replacing it only where the value on file is still the
    * predecessor's, and resolves to whether it did. Where it resolves to
    * false, throws, or is absent, the run continues with the successor and
-   * {@link onWarning} tells the operator the pin on file is unchanged and how
-   * to record the move.
+   * {@link onPartnerCertificateMoveUnrecorded} is called.
    */
   onPartnerCertificateMoved?: PartnerCertificateMoveRecorder;
+  /**
+   * Called once, at the terms exchange, for a move
+   * {@link onPartnerCertificateMoved} did not record, with the same two
+   * fingerprints: the caller tells its operator the pin on file is unchanged
+   * and how to record the move. Absent, {@link onWarning} is given
+   * `partnerCertificateMoveUnrecordedMessage`'s text instead.
+   */
+  onPartnerCertificateMoveUnrecorded?: (move: PartnerCertificateMove) => void;
   /**
    * Called once, when the signature swap completes, where the partner's
    * certificate has an ML-DSA-87 key and this runtime does not verify
@@ -1800,7 +1811,9 @@ export async function runExchange(
       partnerSuccession,
       partnerSuccessionMalformed,
       onPartnerCertificateMoved: options.onPartnerCertificateMoved,
-      onPartnerCertificateMoveUnrecorded: onWarning,
+      onPartnerCertificateMoveUnrecorded:
+        options.onPartnerCertificateMoveUnrecorded ??
+        ((move) => onWarning(partnerCertificateMoveUnrecordedMessage(move))),
     });
   }
 

@@ -26,6 +26,7 @@ import {
 } from "@psi/managed/managedRelayRegistration";
 import {
   ManagedConfigurationRefusedError,
+  PARTNER_PREDECESSOR_NOT_HELD_REFUSAL,
   readManagedCommandLineConfiguration,
 } from "@psi/managed/managedCommandLineImport";
 import {
@@ -620,6 +621,20 @@ describe("rejection of malformed or tampered imports", () => {
         parseManagedExchangeArtifact(JSON.stringify(artifact)),
       ),
     ).toThrow();
+  });
+
+  test("a document holding a replaced partner fingerprint is refused, naming the key", () => {
+    const artifact = JSON.parse(goodBytes());
+    artifact.exchangeDocument = `${artifact.exchangeDocument}\nsigning:\n  mode: certificate\n  partner_predecessor:\n    fingerprint: ${"P".repeat(42)}A\n    replaced_on: "2026-12-14"\n`;
+    expect(() =>
+      reconstructRecordFromArtifact(
+        parseManagedExchangeArtifact(JSON.stringify(artifact)),
+      ),
+    ).toThrow(
+      new ManagedConfigurationRefusedError(
+        PARTNER_PREDECESSOR_NOT_HELD_REFUSAL,
+      ),
+    );
   });
 
   test("a non-parseable embedded document is rejected", () => {

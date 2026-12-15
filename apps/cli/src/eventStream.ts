@@ -51,6 +51,7 @@ import type {
   StagesEvent,
   StreamEvent,
   WarningEvent,
+  WarningEventPartnerCertificateMove,
   WarningSource,
 } from "@alcove/cli-contract";
 
@@ -192,6 +193,27 @@ export function buildWarningEvent(
       message,
       WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
     ),
+  };
+}
+
+/**
+ * Build the warning for a pin a verified succession moved, holding its
+ * fingerprints as {@link WarningEvent.partnerCertificateMove}. Each is a
+ * digest in canonical form, so the field takes no escape; `dropped` is held
+ * only where given.
+ */
+export function buildPartnerCertificateMoveEvent(
+  source: "partnerCertificateMoved" | "partnerCertificateMoveUnrecorded",
+  message: string,
+  move: WarningEventPartnerCertificateMove,
+): WarningEvent {
+  return {
+    ...buildWarningEvent(source, message),
+    partnerCertificateMove: {
+      predecessor: move.predecessor,
+      successor: move.successor,
+      ...(move.dropped !== undefined && { dropped: move.dropped }),
+    },
   };
 }
 
@@ -589,6 +611,15 @@ export interface EventStreamEmitter {
     message: string,
     secretKind: HandshakeSecretKind | undefined,
   ): void;
+  /**
+   * A `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded`
+   * warning, holding the move's fingerprints in `partnerCertificateMove`.
+   */
+  partnerCertificateMove(
+    source: "partnerCertificateMoved" | "partnerCertificateMoveUnrecorded",
+    message: string,
+    move: WarningEventPartnerCertificateMove,
+  ): void;
   metrics(
     recordsProcessed: number,
     transportRetries: number,
@@ -630,6 +661,8 @@ function createEventStreamEmitter(
       ),
     logFileLoss: (message, lostLines) =>
       writer.emit({ ...buildWarningEvent("logFileLoss", message), lostLines }),
+    partnerCertificateMove: (source, message, move) =>
+      writer.emit(buildPartnerCertificateMoveEvent(source, message, move)),
     invitationRelayEnrollment: (message, secretKind) =>
       writer.emit({
         ...buildWarningEvent("invitationRelayEnrollment", message),

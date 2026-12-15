@@ -66,6 +66,10 @@ export const ALLOWED_OMISSIONS = new Map([
     "connection.invitation_relay",
     "Written by alcove accept from the invitation; not authored by hand.",
   ],
+  [
+    "signing.partner_predecessor",
+    "Written by alcove exchange beside a partner pin a verified succession moves; not authored by hand.",
+  ],
   ["connection.inbound_path", SPLIT_DIRECTORY],
   ["connection.outbound_path", SPLIT_DIRECTORY],
   ["connection.server.inbound_path", SPLIT_DIRECTORY],

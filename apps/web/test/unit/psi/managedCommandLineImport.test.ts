@@ -19,6 +19,7 @@ import { ZodError } from "zod";
 import {
   ManagedConfigurationRefusedError,
   ManagedImportSigningIdentityNeededError,
+  PARTNER_PREDECESSOR_NOT_HELD_REFUSAL,
   readManagedCommandLineConfiguration,
   readManagedCommandLinePair,
 } from "@psi/managed/managedCommandLineImport";
@@ -1155,6 +1156,44 @@ describe("a signing block this app cannot run", () => {
       ),
     ).toEqual(parseExchangeSpec(parseSensitiveYaml(source, "import")));
   });
+
+  test.each([
+    [
+      "on its own",
+      (source: string) => readManagedCommandLineConfiguration(source),
+    ],
+    [
+      "with its key file",
+      (source: string) =>
+        readManagedCommandLinePair(
+          source,
+          JSON.stringify({ sharedSecret: generateSharedSecret() }),
+        ),
+    ],
+  ])(
+    "a block holding a replaced partner fingerprint is refused %s, naming the key",
+    (_how, read) => {
+      const source = configText(
+        commandLineDocument({
+          signing: {
+            ...signing,
+            partnerPredecessor: {
+              fingerprint: "1123456789012345678901234567890123456789abA",
+              replacedOn: "2026-12-14",
+            },
+          },
+        }),
+      );
+      expect(() => read(source)).toThrow(
+        new ManagedConfigurationRefusedError(
+          PARTNER_PREDECESSOR_NOT_HELD_REFUSAL,
+        ),
+      );
+      expect(PARTNER_PREDECESSOR_NOT_HELD_REFUSAL).toContain(
+        "signing.partner_predecessor",
+      );
+    },
+  );
 
   test("a record holding a secret cannot also hold the block", () => {
     expect(() =>

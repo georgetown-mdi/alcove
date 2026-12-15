@@ -4,7 +4,11 @@ import {
   sanitizeForDisplay,
 } from "@alcove/core";
 
-import type { Displayable, PreparedExchange } from "@alcove/core";
+import type {
+  Displayable,
+  PartnerCertificateMove,
+  PreparedExchange,
+} from "@alcove/core";
 
 /**
  * Fold one driver `onWarning` message into a seat's accumulated run warnings.
@@ -42,5 +46,27 @@ export function undeclaredColumnsRunNotice(
   return describeUndeclaredColumns(
     prepared.undeclaredColumns ?? [],
     'To send one, set it to "Sent to your partner" in the column settings.',
+  );
+}
+
+/**
+ * The run notice for a pin a verified succession moved, in a run of this app,
+ * which records no moved pin (docs/spec/SIGNED_RECEIPT.md, "Where the moved
+ * pin cannot be recorded"): the run goes on with the new certificate and the
+ * pin it was given is unchanged. Each fingerprint is a digest this party
+ * derived or was given, so the text contains no partner-authored text.
+ */
+export function partnerCertificateMovedRunNotice({
+  predecessor,
+  successor,
+}: PartnerCertificateMove): string {
+  return (
+    "Your partner's signing certificate changed, and their pinned " +
+    "certificate signed a statement naming the new one, so this run " +
+    "continues with it. The pin is unchanged. " +
+    `Pinned fingerprint: ${predecessor}. New fingerprint: ${successor}. ` +
+    "To pin the new fingerprint, use a new invitation between you and your " +
+    "partner, made by whichever of you makes them: it states the " +
+    "fingerprint."
   );
 }

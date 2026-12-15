@@ -517,9 +517,8 @@ export interface PartnerCertificateResolution {
   partnerSuccessionMalformed?: boolean;
   /** Records the move a verified succession made, before the run goes on. */
   onPartnerCertificateMoved?: PartnerCertificateMoveRecorder;
-  /** Tells the operator of a move no caller recorded, with
-   * {@link partnerCertificateMoveUnrecordedMessage}'s text. */
-  onPartnerCertificateMoveUnrecorded?: (message: string) => void;
+  /** Tells the operator of a move no caller recorded. */
+  onPartnerCertificateMoveUnrecorded?: (move: PartnerCertificateMove) => void;
 }
 
 /** The two fingerprints of a pin a verified succession moved: the
@@ -583,9 +582,7 @@ async function recordPartnerCertificateMove(
     recorded = false;
   }
   if (!recorded)
-    resolution.onPartnerCertificateMoveUnrecorded?.(
-      partnerCertificateMoveUnrecordedMessage(move),
-    );
+    resolution.onPartnerCertificateMoveUnrecorded?.(Object.freeze({ ...move }));
 }
 
 /**

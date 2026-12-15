@@ -46,9 +46,12 @@ import {
   sanitizeForDisplay,
 } from "@alcove/core";
 
+import {
+  partnerCertificateMovedRunNotice,
+  undeclaredColumnsRunNotice,
+} from "../runWarnings";
 import { buildRunOutputs } from "../runOutputs";
 import { signedRunReceipt } from "../signedRunReceipt";
-import { undeclaredColumnsRunNotice } from "../runWarnings";
 
 import { CLOSE_OUTCOME_WARNINGS } from "../exchangeLifecycle";
 import { appendDisclosureRecordToStore } from "../disclosureAccountingStore";
@@ -552,7 +555,9 @@ export function runManagedExchangeInBrowser(
               }),
               // A signing run checks the partner's certificate against the
               // stored pin, or on a first contact stores the one it adopts
-              // before going on; a failed write stops the run.
+              // before going on; a failed write stops the run. The stored
+              // record cannot hold a moved pin's replaced fingerprint, so a
+              // move is told and the stored pin left as it is.
               ...(carried.signing !== undefined && {
                 ...carried.signing,
                 ...(carried.partnerFingerprint !== undefined && {
@@ -564,6 +569,8 @@ export function runManagedExchangeInBrowser(
                     fingerprint,
                   );
                 },
+                onPartnerCertificateMoveUnrecorded: (move) =>
+                  emitRunNotice(partnerCertificateMovedRunNotice(move)),
               }),
               // What the agreed terms resolved to, reported here as for every
               // other seat: a re-run is where an unnoticed widening of the match

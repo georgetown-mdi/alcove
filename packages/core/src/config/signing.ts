@@ -54,7 +54,34 @@ export interface SigningConfig {
    * partner certificate is trusted only if its fingerprint matches this value.
    */
   partnerFingerprint?: string;
+  /**
+   * The partner's replaced fingerprint: the pin a verified succession moved
+   * off, kept beside the new pin by the write that moved it
+   * (docs/spec/SIGNED_RECEIPT.md, "The replaced fingerprint").
+   */
+  partnerPredecessor?: PartnerPredecessor;
 }
+
+/** The `signing.partner_predecessor` mapping of a {@link SigningConfig}. */
+export interface PartnerPredecessor {
+  /** The predecessor's fingerprint, written as a pin is written. */
+  fingerprint: string;
+  /** The UTC date of the write that moved the pin, `YYYY-MM-DD`. */
+  replacedOn: string;
+}
+
+const PartnerPredecessorSchema: z.ZodType<PartnerPredecessor> = z.strictObject({
+  fingerprint: z
+    .string()
+    .regex(
+      FINGERPRINT_REGEX,
+      "partner_predecessor.fingerprint must be an unpadded base64url " +
+        "SHA-256 digest (43 characters); copy the whole value",
+    ),
+  replacedOn: z.iso.date(
+    "partner_predecessor.replaced_on must be a date written YYYY-MM-DD",
+  ),
+});
 
 const SigningConfigSchema: z.ZodType<SigningConfig> = z.object({
   mode: SigningModeSchema,
@@ -67,6 +94,7 @@ const SigningConfigSchema: z.ZodType<SigningConfig> = z.object({
         "characters); copy the whole value",
     )
     .optional(),
+  partnerPredecessor: PartnerPredecessorSchema.optional(),
 });
 
 /**

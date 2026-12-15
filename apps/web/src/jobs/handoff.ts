@@ -255,9 +255,31 @@ function exchangeHandoffSpec(
   mountedDocumentConverted: boolean,
 ): ExchangeSpec {
   const composed = composedHandoffSpec(intent, serverEntry, filedropSplit);
-  return mountedDocument === undefined || mountedDocumentConverted
-    ? composed
-    : withPathsAsRead(composed, mountedDocument, intent);
+  return withPartnerPredecessorHeld(
+    mountedDocument === undefined || mountedDocumentConverted
+      ? composed
+      : withPathsAsRead(composed, mountedDocument, intent),
+    mountedDocument,
+  );
+}
+
+/**
+ * `handoffSpec` with the opened document's `signing.partner_predecessor`
+ * beside whatever signing block the run composed: no console control edits
+ * it, so it is held unchanged (docs/spec/EXCHANGE_FILE.md, "The three
+ * outcomes").
+ */
+function withPartnerPredecessorHeld(
+  handoffSpec: ExchangeSpec,
+  mountedDocument: ExchangeSpec | undefined,
+): ExchangeSpec {
+  const partnerPredecessor = mountedDocument?.signing?.partnerPredecessor;
+  if (partnerPredecessor === undefined || handoffSpec.signing === undefined)
+    return handoffSpec;
+  return {
+    ...handoffSpec,
+    signing: { ...handoffSpec.signing, partnerPredecessor },
+  };
 }
 
 /**
