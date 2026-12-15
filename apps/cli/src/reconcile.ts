@@ -1,7 +1,3 @@
-import {
-  configFileFolder,
-  resolveWrittenPath,
-} from "@alcove/cli-contract/config-paths";
 import { normalizeFiledropPath } from "@alcove/core";
 import type {
   CompatibilityMessageFragment,
@@ -10,6 +6,7 @@ import type {
   SFTPConnectionConfig,
 } from "@alcove/core";
 
+import { referencesNameOneFile } from "./config/configFilePaths";
 import {
   DEFAULT_CONFIG_PATH,
   RECONCILE_UNSET,
@@ -33,28 +30,6 @@ const DEFAULT_SFTP_PORT = 22;
 // sftp remote path, while a filedrop path additionally has backslashes
 // folded to forward slashes and ALL trailing slashes stripped -- so each
 // channel has its own comparator.
-// A credential the target states on the command line and the kept
-// configuration states in its file are the same where the text is, or where
-// both are `@path` references to one file: the flag's relative path names a
-// file against the working directory, the file's against its own folder.
-function credentialsEqual(
-  saved: string | undefined,
-  stated: string,
-  configFile: string,
-): boolean {
-  if (
-    saved === undefined ||
-    !saved.startsWith("@") ||
-    !stated.startsWith("@") ||
-    saved.length === 1 ||
-    stated.length === 1
-  )
-    return saved === stated;
-  return (
-    resolveWrittenPath(configFileFolder(configFile), saved.slice(1)) ===
-    resolveWrittenPath(process.cwd(), stated.slice(1))
-  );
-}
 function hostsEqual(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
@@ -250,20 +225,20 @@ export function diffConnectionAgainstTarget(
       warnings.push("username: differs from the saved value");
     if (
       want.password !== undefined &&
-      !credentialsEqual(have.password, want.password, configFile)
+      !referencesNameOneFile(have.password, configFile, want.password)
     )
       warnings.push("password: differs from the saved value");
     if (
       want.privateKey !== undefined &&
-      !credentialsEqual(have.privateKey, want.privateKey, configFile)
+      !referencesNameOneFile(have.privateKey, configFile, want.privateKey)
     )
       warnings.push("private key: differs from the saved value");
     if (
       want.privateKeyPassphrase !== undefined &&
-      !credentialsEqual(
+      !referencesNameOneFile(
         have.privateKeyPassphrase,
-        want.privateKeyPassphrase,
         configFile,
+        want.privateKeyPassphrase,
       )
     )
       warnings.push("private key passphrase: differs from the saved value");

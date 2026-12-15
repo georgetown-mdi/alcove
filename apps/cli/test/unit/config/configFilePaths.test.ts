@@ -56,6 +56,18 @@ const sftpSpec = (server: Record<string, unknown>): ExchangeSpec =>
   }) as unknown as ExchangeSpec;
 
 describe("resolveConfigFilePaths", () => {
+  test("keeps an absolute path as written, a .. after a linked folder not collapsed", () => {
+    fs.mkdirSync(path.join(root, "real", "sub"), { recursive: true });
+    fs.symlinkSync(path.join(root, "real", "sub"), path.join(root, "link"));
+    const written = `${root}/link/../pw`;
+    const resolved = resolveConfigFilePaths(
+      sftpSpec({ password: `@${written}` }),
+      configFile,
+    );
+    if (resolved.connection.channel !== "sftp") throw new Error("not sftp");
+    expect(resolved.connection.server.password).toBe(`@${written}`);
+  });
+
   test("makes each relative path in the file absolute against its folder", () => {
     const resolved = resolveConfigFilePaths(
       sftpSpec({

@@ -61,9 +61,8 @@ export function resolveAtSignRef(value: string, setting?: string): string {
   try {
     content = fs.readFileSync(refPath, "utf8").trim();
   } catch (err) {
-    const resolved = path.isAbsolute(refPath)
-      ? ""
-      : ` (${path.resolve(refPath)})`;
+    const absolute = path.isAbsolute(refPath) ? refPath : path.resolve(refPath);
+    const resolved = absolute === value.slice(1) ? "" : ` (${absolute})`;
     throw new UsageError(
       `cannot read the @-file reference ${value}${resolved}` +
         `${inSetting(setting)}: ` +
@@ -137,21 +136,28 @@ export function resolveAtSignRefs(obj: unknown): unknown {
  *
  * An SFTP credential field in `replaced` is left unread: a `--server-*` flag
  * replaces it for this run, so a reference the run cannot read does not stop
- * it.
+ * it. So is the auth of a `server.provision` block, where
+ * `provisionReplaced` says `--server-provision` replaces the block.
  */
 export function resolveExchangeSpecRefs(
   spec: ExchangeSpec,
   replaced: ReadonlySet<SFTPCredentialField> = new Set(),
+  provisionReplaced = false,
 ): ExchangeSpec {
   return {
     ...spec,
-    connection: resolveConnectionAtSignRefs(spec.connection, replaced),
+    connection: resolveConnectionAtSignRefs(
+      spec.connection,
+      replaced,
+      provisionReplaced,
+    ),
   };
 }
 
 function resolveConnectionAtSignRefs(
   connection: ConnectionConfig,
   replaced: ReadonlySet<SFTPCredentialField>,
+  provisionReplaced: boolean,
 ): ConnectionConfig {
   const resolved = structuredClone(connection);
   switch (resolved.channel) {
@@ -171,19 +177,21 @@ function resolveConnectionAtSignRefs(
       resolved.server.hostKeyFingerprint = resolveHostKeyFingerprintRefs(
         resolved.server.hostKeyFingerprint,
       );
-      resolveHttpAuthAtSignRefs(
-        resolved.server.provision?.auth,
-        PROVISION_AUTH_SETTING_NAMES,
-      );
+      if (!provisionReplaced)
+        resolveHttpAuthAtSignRefs(
+          resolved.server.provision?.auth,
+          PROVISION_AUTH_SETTING_NAMES,
+        );
       resolveProviderOptionsAtSignRefs(resolved);
       break;
     case "webrtc":
       // A WebRTC server has no password/privateKey -- only the provisioning
       // endpoint's HTTP auth, the TURN credentials, and providerOptions.
-      resolveHttpAuthAtSignRefs(
-        resolved.server.provision?.auth,
-        PROVISION_AUTH_SETTING_NAMES,
-      );
+      if (!provisionReplaced)
+        resolveHttpAuthAtSignRefs(
+          resolved.server.provision?.auth,
+          PROVISION_AUTH_SETTING_NAMES,
+        );
       resolved.turn?.forEach((turn, index) => {
         const setting = `connection.turn[${index}]`;
         if (isTurnProviderEntry(turn))

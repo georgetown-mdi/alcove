@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -139,6 +140,30 @@ describe("the Vault flags", () => {
             configFile,
           ),
         ).not.toThrow();
+      });
+
+      test("are accepted where the flag names the kept file through a linked folder", () => {
+        const real = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-ks-real-"));
+        const linked = path.join(
+          fs.mkdtempSync(path.join(os.tmpdir(), "alcove-ks-link-")),
+          "folder",
+        );
+        fs.symlinkSync(real, linked);
+        fs.writeFileSync(path.join(real, "token"), "t");
+        try {
+          expect(() =>
+            refuseKeyStoreFlagsBesideKeptConfig(
+              flagged({
+                "vault-service-account-token": `@${path.join(linked, "token")}`,
+              }),
+              keptWithToken("@token"),
+              path.join(real, "alcove.yaml"),
+            ),
+          ).not.toThrow();
+        } finally {
+          fs.rmSync(real, { recursive: true, force: true });
+          fs.rmSync(path.dirname(linked), { recursive: true, force: true });
+        }
       });
 
       test("are refused where the same relative text names a file under each folder", () => {

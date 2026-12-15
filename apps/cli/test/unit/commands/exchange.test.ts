@@ -4599,3 +4599,84 @@ test("loadConfig: a key_store config read through the key file is an internal fa
     InternalConsistencyError,
   );
 });
+
+test("handler: a relative credential read from two files stops the run before Vault is called", async () => {
+  const { argv, vault } = keyStoreRun();
+  fs.mkdirSync(path.join(dir, "secrets"));
+  fs.writeFileSync(path.join(dir, "secrets", "pw"), "folder-password\n");
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org", password: "@secrets/pw" },
+      },
+      linkage_terms: minimalLinkageTerms,
+      key_store: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: {
+          method: "kubernetes",
+          role: "alcove-agency-b",
+          service_account_token: "@sa-token",
+        },
+      },
+    }),
+  );
+  vault.seed(serializeKeyFile({ sharedSecret: TOKEN_B }));
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-exchange-cwd-"));
+  fs.mkdirSync(path.join(other, "secrets"));
+  fs.writeFileSync(path.join(other, "secrets", "pw"), "cwd-password\n");
+  const previous = process.cwd();
+  process.chdir(other);
+  try {
+    await expectExchangeExit(argv, 64);
+    expect(mockState.errors.join("\n")).toContain("connection.server.password");
+    expect(vault.requests).toEqual([]);
+  } finally {
+    process.chdir(previous);
+    fs.rmSync(other, { recursive: true, force: true });
+    vi.unstubAllGlobals();
+  }
+});
+
+test("loadConfig reads nothing from a server.provision block --server-provision replaces", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          provision: {
+            host: "wake.example.org",
+            path: "/start",
+            auth: { bearer: "@missing/provision.token" },
+          },
+        },
+      },
+      linkage_terms: minimalLinkageTerms,
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  expect(() => loadConfig(baseOptions())).toThrow("missing/provision.token");
+  expect(() =>
+    loadConfig({
+      ...baseOptions(),
+      serverProvision: { host: "flag.example.org", path: "/wake" },
+    }),
+  ).not.toThrow();
+});
+
+test("parseArgs names the absolute path of a ~ @path it cannot read", () => {
+  const argv = {
+    _: [],
+    $0: "alcove",
+    input: "data.csv",
+    "server-password": "@~",
+  } as unknown as Arguments;
+  expect(() => parseArgs(argv)).toThrow(
+    `@~ (${os.homedir()}) in --server-password`,
+  );
+});

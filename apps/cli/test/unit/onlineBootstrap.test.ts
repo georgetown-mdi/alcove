@@ -4967,6 +4967,27 @@ describe("diffConnectionAgainstTarget", () => {
       expect(r.warnings).toEqual([]);
     });
 
+    test("names one file where the command line reaches it through a linked folder", () => {
+      const real = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-diff-real-"));
+      const linkParent = fs.mkdtempSync(
+        path.join(os.tmpdir(), "alcove-diff-link-"),
+      );
+      const linked = path.join(linkParent, "folder");
+      fs.symlinkSync(real, linked);
+      fs.writeFileSync(path.join(real, "pw"), "x");
+      try {
+        const r = diffConnectionAgainstTarget(
+          withPassword("@pw"),
+          targetWithPassword(`@${path.join(linked, "pw")}`),
+          path.join(real, "alcove.yaml"),
+        );
+        expect(r.warnings).toEqual([]);
+      } finally {
+        fs.rmSync(real, { recursive: true, force: true });
+        fs.rmSync(linkParent, { recursive: true, force: true });
+      }
+    });
+
     test("differs where the same relative text names a file under each folder", () => {
       const r = diffConnectionAgainstTarget(
         withPassword("@secrets/pw"),

@@ -285,16 +285,74 @@ export function loadConfig(
   try {
     return readExchangeConfig(options, invitedKeyFile, keyStore, flagsReported);
   } catch (err) {
-    const failureClass = classifyFailure(err);
-    if (failureClass === "usage-error" || failureClass === "internal-fault")
-      throw err;
-    const message = messageWithOperatorText`config file ${operatorSuppliedText(
+    throw configLoadFailure(err, options.configFile);
+  }
+}
+
+/** `err`, raised as {@link loadConfig} raises a failure to load `configFile`. */
+function configLoadFailure(err: unknown, configFile: string): unknown {
+  const failureClass = classifyFailure(err);
+  if (failureClass === "usage-error" || failureClass === "internal-fault")
+    return err;
+  const message = messageWithOperatorText`config file ${operatorSuppliedText(
+    configFile,
+  )} could not be loaded`;
+  return keepOperatorSuppliedText(
+    new UsageError(message.text, { cause: err }),
+    message,
+  );
+}
+
+/**
+ * Refuse a run whose configuration writes a local path the working-directory
+ * rule and the configuration-folder rule read as different files
+ * ({@link resolveConfigFilePath}), for every path the run reads. Reads only
+ * the configuration, so a caller makes it ahead of opening the key store,
+ * which reads the token file and calls Vault, and ahead of {@link loadConfig}.
+ *
+ * @throws {UsageError} (exit 64) naming the setting and both paths where one
+ *   conflicts, and for any failure {@link loadConfig} raises reading the file.
+ */
+export function assertConfigPathsAgree(options: ExchangeConfigOptions): void {
+  try {
+    const spec = parseConfigSpec(options.configFile, stripInjectedAuthFields);
+    resolveConfigFilePaths(
+      spec,
       options.configFile,
-    )} could not be loaded`;
-    throw keepOperatorSuppliedText(
-      new UsageError(message.text, { cause: err }),
-      message,
+      settingsUnreadBy(spec, options),
     );
+  } catch (err) {
+    throw configLoadFailure(err, options.configFile);
+  }
+}
+
+function stripInjectedAuthFields(rawAuth: Record<string, unknown>): void {
+  for (const { forms } of Object.values(INJECTED_AUTH_FIELDS))
+    for (const form of forms) delete rawAuth[form];
+}
+
+/**
+ * The configuration at `configFile`, read and parsed to its spec, with
+ * `stripInjected` applied to a top-level `authentication` block before the
+ * schema sees it.
+ */
+function parseConfigSpec(
+  configFile: string,
+  stripInjected: (rawAuth: Record<string, unknown>) => void,
+): ReturnType<typeof parseExchangeSpec> {
+  const rawConfig = readConfigDocument(configFile, {
+    whenMissing: "refuse",
+    refusal: (failure) => configReadRefusal(configFile, failure),
+  });
+  const rawAuth = (rawConfig as Record<string, unknown>)?.["authentication"];
+  if (typeof rawAuth === "object" && rawAuth !== null)
+    stripInjected(rawAuth as Record<string, unknown>);
+  try {
+    return parseExchangeSpec(rawConfig);
+  } catch (err) {
+    // Well-formed YAML that fails schema validation is still invalid caller
+    // configuration (exit 64), not a transport failure.
+    throw invalidExchangeSpecError(configFile, err);
   }
 }
 
@@ -443,32 +501,18 @@ function readExchangeConfig(
 ): LoadedExchangeConfig {
   const log = getLogger("exchange");
 
-  const rawConfig = readConfigDocument(options.configFile, {
-    whenMissing: "refuse",
-    refusal: (failure) => configReadRefusal(options.configFile, failure),
-  });
-
   // Warn about and strip the runtime-injected fields from the top-level
   // `authentication` block (their values come only from the key file). Operator-
   // policy fields under the same block are left for schema validation. Runs on
   // the raw config before parseExchangeSpec applies camelizeKeys + Zod.
-  const rawAuth = (rawConfig as Record<string, unknown>)?.["authentication"];
-  if (typeof rawAuth === "object" && rawAuth !== null)
+  const parsedSpec = parseConfigSpec(options.configFile, (rawAuth) =>
     warnAndStripInjectedAuthFields(
-      rawAuth as Record<string, unknown>,
+      rawAuth,
       options.configFile,
       log,
       keyStore.kind,
-    );
-
-  let parsedSpec: ReturnType<typeof parseExchangeSpec>;
-  try {
-    parsedSpec = parseExchangeSpec(rawConfig);
-  } catch (err) {
-    // Well-formed YAML that fails schema validation is still invalid caller
-    // configuration (exit 64), not a transport failure.
-    throw invalidExchangeSpecError(options.configFile, err);
-  }
+    ),
+  );
 
   // Resolve @-file references in the supported credential/opaque fields after
   // schema validation: a missing or unreadable referenced file is a UsageError
@@ -489,6 +533,7 @@ function readExchangeConfig(
       settingsUnreadBy(parsedSpec, options),
     ),
     replacedServerCredentials(options),
+    options.serverProvision !== undefined,
   );
   const {
     connection: baseConn,

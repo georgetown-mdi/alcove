@@ -40,11 +40,14 @@ export function configFileFolder(
 
 /**
  * The absolute path a local path written in a configuration file names: an
- * absolute or `~` path as written, a relative one against `folder`, the
- * folder holding the file ({@link configFileFolder}).
+ * absolute path, or a `~` path once its `~` is expanded, as written and not
+ * normalized, so a `..` after a link is followed by the system as it is for
+ * a path given anywhere else; a relative one against `folder`, the folder
+ * holding the file ({@link configFileFolder}).
  */
 export function resolveWrittenPath(folder: string, written: string): string {
-  return path.resolve(folder, expandHomePrefix(written));
+  const expanded = expandHomePrefix(written);
+  return path.isAbsolute(expanded) ? expanded : path.resolve(folder, expanded);
 }
 
 /**
@@ -92,6 +95,21 @@ function fileIdentity(
 }
 
 /**
+ * Whether `first` and `second` name one file: the same device and inode where
+ * both are there, the same resolved path where either is not.
+ */
+export function namesSameFile(first: string, second: string): boolean {
+  const firstIdentity = fileIdentity(first);
+  const secondIdentity = fileIdentity(second);
+  if (firstIdentity !== undefined && secondIdentity !== undefined)
+    return (
+      firstIdentity.dev === secondIdentity.dev &&
+      firstIdentity.ino === secondIdentity.ino
+    );
+  return path.resolve(first) === path.resolve(second);
+}
+
+/**
  * Both paths where the relative path `written` names a file or folder against
  * `workingDirectory` and a different one, or none, against `folder`;
  * `undefined` where the two rules agree, `written` is not relative, or nothing
@@ -107,14 +125,7 @@ export function workingDirectoryConflict(
   const inFolder = path.resolve(folder, written);
   const inWorkingDirectory = path.resolve(workingDirectory, written);
   if (inFolder === inWorkingDirectory) return undefined;
-  const earlier = fileIdentity(inWorkingDirectory);
-  if (earlier === undefined) return undefined;
-  const read = fileIdentity(inFolder);
-  if (
-    read !== undefined &&
-    read.dev === earlier.dev &&
-    read.ino === earlier.ino
-  )
-    return undefined;
+  if (fileIdentity(inWorkingDirectory) === undefined) return undefined;
+  if (namesSameFile(inFolder, inWorkingDirectory)) return undefined;
   return { inFolder, inWorkingDirectory };
 }

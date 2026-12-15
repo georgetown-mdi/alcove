@@ -173,6 +173,32 @@ describe("alcove invite with the Vault flags", () => {
     expect(fs.existsSync(keyFile)).toBe(false);
   });
 
+  test("an invite whose identity file two path rules read as different files stops before Vault is called", async () => {
+    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+    vault.deleteCurrent();
+    const document = YAML.parse(fs.readFileSync(configFile, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    document["signing"] = { mode: "certificate", identity_file: "id.json" };
+    fs.writeFileSync(configFile, YAML.stringify(document));
+    fs.writeFileSync(path.join(dir, "id.json"), "{}");
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-invite-cwd-"));
+    fs.writeFileSync(path.join(other, "id.json"), "{}");
+    const requestsBefore = vault.requests.length;
+    const previous = process.cwd();
+    process.chdir(other);
+    try {
+      const { exit, stderr } = await invite();
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain("signing.identity_file");
+      expect(vault.requests.length).toBe(requestsBefore);
+    } finally {
+      process.chdir(previous);
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   const failKeyWrites = (): void => {
     vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) =>
       init?.method === "POST" && !String(url).includes("/auth/")

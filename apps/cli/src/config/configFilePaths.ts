@@ -1,5 +1,6 @@
 import {
   configFileFolder,
+  namesSameFile,
   pathToWrite,
   resolveWrittenPath,
   workingDirectoryConflict,
@@ -290,6 +291,31 @@ export function resolveProvisionPaths(
     resolved.auth,
   );
   return resolved;
+}
+
+/**
+ * Whether the `@path` reference `kept`, written in the configuration file
+ * `configFile`, and the reference `stated`, given on the command line, name
+ * one file: each against its own base, and by the file, not the text. Any
+ * other pair of values is the same where the text is.
+ */
+export function referencesNameOneFile(
+  kept: string | undefined,
+  configFile: string,
+  stated: string,
+): boolean {
+  if (
+    kept === undefined ||
+    !kept.startsWith("@") ||
+    !stated.startsWith("@") ||
+    kept.length === 1 ||
+    stated.length === 1
+  )
+    return kept === stated;
+  return namesSameFile(
+    resolveWrittenPath(configFileFolder(configFile), kept.slice(1)),
+    resolveWrittenPath(process.cwd(), stated.slice(1)),
+  );
 }
 
 /**

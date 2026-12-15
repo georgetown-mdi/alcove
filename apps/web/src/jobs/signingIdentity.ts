@@ -6,6 +6,7 @@ import {
   certificateFromIdentityDocument,
   parseSensitiveJson,
 } from "@alcove/core";
+import { resolveWrittenPath } from "@alcove/cli-contract/config-paths";
 
 import { SIGNING_IDENTITY_FILE_NAME } from "@jobContract/intentSchemas";
 
@@ -90,18 +91,21 @@ function realOrLexicalPath(filePath: string): string {
 
 /**
  * Whether a configuration's `signing.identity_file`, as the file spells it,
- * names the identity at `identityPath`. Both sides are compared as real paths
+ * names the identity at `identityPath`. The path is resolved as the CLI
+ * resolves it ({@link resolveWrittenPath}): a relative one from
+ * `configFolder`, the folder holding the configuration the run reads, and a
+ * `~` one from the home directory. Both sides are compared as real paths
  * ({@link realOrLexicalPath}), so a file naming the identity through a linked
- * mount names it. A relative or `~` path is never taken to name the console's
- * identity.
+ * mount names it.
  */
 export function namesSigningIdentity(
   identityFile: string,
   identityPath: string,
+  configFolder: string,
 ): boolean {
   return (
-    path.isAbsolute(identityFile) &&
-    realOrLexicalPath(identityFile) === realOrLexicalPath(identityPath)
+    realOrLexicalPath(resolveWrittenPath(configFolder, identityFile)) ===
+    realOrLexicalPath(identityPath)
   );
 }
 
@@ -110,21 +114,28 @@ export function namesSigningIdentity(
  * `signing.identity_file` names, as a location the receipts card can hold: the
  * default in the data root, or the secrets-mount path that resolves to the same
  * file, spelled relative to the mount as the file spells it where it can be,
- * else as its real path is. Undefined for any other path, a relative or `~`
- * one included ({@link namesSigningIdentity}).
+ * else as its real path is. Undefined for any other path. A relative path is
+ * taken from `mounts.dataRoot`, the folder of the configuration the console
+ * runs in place ({@link namesSigningIdentity}).
  */
 export function consoleSigningIdentityLocation(
   identityFile: string,
   mounts: { dataRoot: string; secretsDir: string | undefined },
 ): InPlaceSigningIdentity["consoleLocation"] {
-  if (!path.isAbsolute(identityFile)) return undefined;
-  if (namesSigningIdentity(identityFile, signingIdentityPath(mounts.dataRoot)))
+  const written = resolveWrittenPath(mounts.dataRoot, identityFile);
+  if (
+    namesSigningIdentity(
+      identityFile,
+      signingIdentityPath(mounts.dataRoot),
+      mounts.dataRoot,
+    )
+  )
     return { mount: "folder" };
   const { secretsDir } = mounts;
   if (secretsDir === undefined) return undefined;
   const spellings: Array<[string, string]> = [
-    [path.resolve(secretsDir), path.resolve(identityFile)],
-    [realOrLexicalPath(secretsDir), realOrLexicalPath(identityFile)],
+    [path.resolve(secretsDir), path.resolve(written)],
+    [realOrLexicalPath(secretsDir), realOrLexicalPath(written)],
   ];
   for (const [root, file] of spellings) {
     const relative = path.relative(root, file);
@@ -139,7 +150,7 @@ export function consoleSigningIdentityLocation(
     const resolved = resolveMountPath(secretsDir, subPath);
     if (
       resolved !== null &&
-      namesSigningIdentity(identityFile, resolved.absolutePath)
+      namesSigningIdentity(identityFile, resolved.absolutePath, mounts.dataRoot)
     )
       return { mount: "secrets", subPath };
   }

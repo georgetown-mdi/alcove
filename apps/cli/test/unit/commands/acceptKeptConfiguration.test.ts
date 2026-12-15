@@ -1856,6 +1856,42 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     expect(fs.existsSync(files.keyFile)).toBe(false);
   });
 
+  test("a relative credential read from two files stops the acceptance before Vault is called", async () => {
+    const files = keptFiles({ keyFile: false });
+    const vault = fakeVault();
+    vault.seed(serializeKeyFile(files.current));
+    keyInVault(files, vault);
+    const doc = YAML.parse(files.config) as {
+      connection: { server: Record<string, unknown> };
+    };
+    doc.connection.server["password"] = "@secrets/pw";
+    fs.writeFileSync(files.configFile, YAML.stringify(doc));
+    fs.mkdirSync(path.join(dir, "secrets"));
+    fs.writeFileSync(path.join(dir, "secrets", "pw"), "folder-password\n");
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      input,
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    );
+    const other = fs.mkdtempSync(path.join(tmpdir(), "alcove-accept-cwd-"));
+    fs.mkdirSync(path.join(other, "secrets"));
+    fs.writeFileSync(path.join(other, "secrets", "pw"), "cwd-password\n");
+    const previous = process.cwd();
+    process.chdir(other);
+    try {
+      const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+        url: "sftp://sftp.example.org/drop",
+        input,
+      });
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain("connection.server.password");
+      expect(vault.requests).toEqual([]);
+    } finally {
+      process.chdir(previous);
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   test("an online acceptance that stops for a requested column it does not send takes the invitation into the store and runs nothing", async () => {
     const files = keptFiles({
       keyFile: false,

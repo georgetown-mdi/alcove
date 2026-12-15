@@ -3,10 +3,6 @@ import { isDeepStrictEqual } from "node:util";
 import type { Argv, Arguments } from "yargs";
 
 import {
-  configFileFolder,
-  resolveWrittenPath,
-} from "@alcove/cli-contract/config-paths";
-import {
   DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
   DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
   DEFAULT_VAULT_KV_MOUNT,
@@ -19,6 +15,7 @@ import {
   type KeyStoreConfig,
 } from "@alcove/core";
 
+import { referencesNameOneFile } from "./config/configFilePaths";
 import type { KeyStore } from "./keyStore";
 import { singleValue } from "./util/flags";
 import { vaultKeyStore } from "./vaultKeyStore";
@@ -180,23 +177,11 @@ function withKeyStoreDefaults(config: KeyStoreConfig): KeyStoreConfig {
   };
 }
 
-/**
- * `config` with its service account token reference made absolute against
- * `folder`, so two blocks compare by the file each names.
- */
-function withTokenFileAbsolute(
-  config: KeyStoreConfig,
-  folder: string,
-): KeyStoreConfig {
-  const token = config.auth.serviceAccountToken;
-  if (token === undefined || !token.startsWith("@") || token.length === 1)
-    return config;
+/** `config` without its service account token reference. */
+function withoutToken(config: KeyStoreConfig): KeyStoreConfig {
   return {
     ...config,
-    auth: {
-      ...config.auth,
-      serviceAccountToken: `@${resolveWrittenPath(folder, token.slice(1))}`,
-    },
+    auth: { ...config.auth, serviceAccountToken: undefined },
   };
 }
 
@@ -214,18 +199,20 @@ export function refuseKeyStoreFlagsBesideKeptConfig(
   kept: KeyStoreConfig | undefined,
   configPath: string,
 ): void {
-  if (
-    flagged === undefined ||
-    (kept !== undefined &&
-      isDeepStrictEqual(
-        withTokenFileAbsolute(withKeyStoreDefaults(flagged), process.cwd()),
-        withTokenFileAbsolute(
-          withKeyStoreDefaults(kept),
-          configFileFolder(configPath),
-        ),
-      ))
-  )
-    return;
+  if (flagged === undefined) return;
+  if (kept !== undefined) {
+    const flaggedBlock = withKeyStoreDefaults(flagged);
+    const keptBlock = withKeyStoreDefaults(kept);
+    if (
+      isDeepStrictEqual(withoutToken(flaggedBlock), withoutToken(keptBlock)) &&
+      referencesNameOneFile(
+        keptBlock.auth.serviceAccountToken,
+        configPath,
+        flaggedBlock.auth.serviceAccountToken ?? "",
+      )
+    )
+      return;
+  }
   const message = messageWithOperatorText`the configuration at ${operatorSuppliedText(
     configPath,
   )} already exists and ${kept === undefined ? "names no key store" : "names another key store"}, so the Vault flags were refused and nothing was written. Set its key store with 'alcove config set' and the same flags, or name a new configuration with --config-file.`;

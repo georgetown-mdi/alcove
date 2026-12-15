@@ -83,6 +83,7 @@ import {
 import {
   resolveConfigFilePath,
   resolveKeyStorePaths,
+  resolveProvisionPaths,
 } from "../config/configFilePaths";
 import { loadConfigKeyStore } from "../config/loaders";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
@@ -1345,6 +1346,7 @@ async function validateInviteFromConfig(
       { configPath: options.configFile, keyPath: options.keyFile },
       ["key"],
     );
+  assertInvitePathsAgree(options.configFile);
   const keyStore =
     configKeyStore !== undefined
       ? await openEmptyKeyStore(
@@ -1588,6 +1590,30 @@ async function configuredSigningFingerprint(
     return undefined;
   }
   return computeCertificateFingerprint(identity.certificate);
+}
+
+/**
+ * Refuse an invitation over the configuration `configFile` whose signing
+ * identity file or create-mode `server.provision` auth names a path the two
+ * path rules read as different files, before the Vault key store is opened or
+ * any of those files is read.
+ *
+ * @throws {UsageError} (exit 64) naming the setting and both paths.
+ */
+function assertInvitePathsAgree(configFile: string): void {
+  const signing = loadConfigSigning(configFile);
+  if (signing?.mode === "certificate" && signing.identityFile !== undefined)
+    resolveConfigFilePath(
+      configFile,
+      "signing.identity_file",
+      signing.identityFile,
+    );
+  const connection =
+    loadConfigWebRTCConnection(configFile) ??
+    loadConfigProvisionedSFTPConnection(configFile);
+  const provision =
+    connection === undefined ? undefined : createModeProvisionOf(connection);
+  if (provision !== undefined) resolveProvisionPaths(provision, configFile);
 }
 
 /**

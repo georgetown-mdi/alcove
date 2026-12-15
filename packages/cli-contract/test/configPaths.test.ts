@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -13,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   configFileFolder,
   isFolderRelative,
+  namesSameFile,
   pathToWrite,
   resolveWrittenPath,
   workingDirectoryConflict,
@@ -60,6 +62,25 @@ describe("resolveWrittenPath", () => {
     expect(resolveWrittenPath(folder, "~/pw")).toBe(path.join(homedir(), "pw"));
   });
 
+  it("returns an absolute path as written, a .. after a link not collapsed", () => {
+    mkdirSync(path.join(root, "real", "sub"), { recursive: true });
+    symlinkSync(path.join(root, "real", "sub"), path.join(root, "link"));
+    const written = `${root}/link/../pw`;
+    expect(resolveWrittenPath(folder, written)).toBe(written);
+    writeFileSync(path.join(root, "real", "pw"), "x");
+    expect(
+      namesSameFile(
+        resolveWrittenPath(folder, written),
+        path.join(root, "real", "pw"),
+      ),
+    ).toBe(true);
+  });
+
+  it("returns a ~ path as the home directory's expansion of it", () => {
+    expect(resolveWrittenPath(folder, "~/pw")).toBe(path.join(homedir(), "pw"));
+    expect(resolveWrittenPath(folder, "~")).toBe(homedir());
+  });
+
   it("names only relative paths folder-relative", () => {
     expect(isFolderRelative("secrets/pw")).toBe(true);
     expect(isFolderRelative("./pw")).toBe(true);
@@ -91,6 +112,34 @@ describe("pathToWrite", () => {
         path.resolve(workingDirectory, given),
       );
     }
+  });
+});
+
+describe("namesSameFile", () => {
+  it("is true for one file through a linked folder and false for two", () => {
+    mkdirSync(path.join(root, "real"));
+    writeFileSync(path.join(root, "real", "pw"), "x");
+    writeFileSync(path.join(root, "real", "other"), "x");
+    symlinkSync(path.join(root, "real"), path.join(root, "link"));
+    expect(
+      namesSameFile(
+        path.join(root, "real", "pw"),
+        path.join(root, "link", "pw"),
+      ),
+    ).toBe(true);
+    expect(
+      namesSameFile(
+        path.join(root, "real", "pw"),
+        path.join(root, "link", "other"),
+      ),
+    ).toBe(false);
+  });
+
+  it("compares the resolved paths where a file is not there", () => {
+    expect(namesSameFile("a/../x", "x")).toBe(true);
+    expect(namesSameFile(path.join(root, "x"), path.join(root, "y"))).toBe(
+      false,
+    );
   });
 });
 

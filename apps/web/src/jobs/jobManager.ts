@@ -1627,7 +1627,7 @@ export class JobManager {
     if (
       intent.mode !== "zeroSetup" &&
       inPlaceIdentityFile !== undefined &&
-      !namesSigningIdentity(inPlaceIdentityFile, identityPath)
+      !namesSigningIdentity(inPlaceIdentityFile, identityPath, this.dataRoot)
     )
       throw new MountedSigningIdentityMismatchError();
     // Refused rather than warned: the run would copy this party's long-lived

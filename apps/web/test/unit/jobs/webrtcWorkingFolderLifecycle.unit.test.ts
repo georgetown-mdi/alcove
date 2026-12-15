@@ -1142,11 +1142,29 @@ describe("a run of the webrtc configuration the operator opened", () => {
       expect(manager.occupiedSlotId()).toBeNull();
     });
 
-    test("is refused over a file naming the console's identity file by a relative path", async () => {
+    test("runs a file naming the console's identity file by a relative path", async () => {
+      const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+      const dataRoot = scratchDir("webrtc-folder");
+      const { manager } = await opened(
+        {
+          STUB_ARGV_FILE: argvFile,
+          STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
+          STUB_EXIT_CODE: "69",
+        },
+        {},
+        signedBy(SIGNING_IDENTITY_FILE_NAME),
+        dataRoot,
+      );
+      const id = await manager.createJob(signedRun);
+      await exited(manager, id);
+      expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    });
+
+    test("is refused over a file naming another file by a relative path", async () => {
       const { manager } = await opened(
         {},
         {},
-        signedBy(SIGNING_IDENTITY_FILE_NAME),
+        signedBy(`other-${SIGNING_IDENTITY_FILE_NAME}`),
       );
       await expect(manager.createJob(signedRun)).rejects.toBeInstanceOf(
         MountedSigningIdentityMismatchError,
