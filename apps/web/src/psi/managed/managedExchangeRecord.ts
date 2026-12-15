@@ -1320,47 +1320,7 @@ export function parseManagedExchangeRecord(
   raw: unknown,
   migrations: FormatMigrations<string> = MANAGED_EXCHANGE_MIGRATIONS,
 ): ManagedExchangeRecord {
-  return ManagedExchangeRecordSchema.parse(
-    restoreReinviteDroppedPin(migrateOnRead(raw, migrations)),
-  );
-}
-
-/**
- * A stored record's `partnerFingerprintBeforeReinvite`, a field only staging
- * preview builds wrote, holds the pin a re-invite removed from the document.
- * The field is no longer kept, so a `signing` block of any mode that holds no
- * pin takes the well-formed value as `signing.partnerFingerprint`, and the next
- * signed run refuses a different certificate instead of adopting it. A block
- * that holds a pin keeps it. A document with no `signing` block, and a
- * malformed value, restore nothing; the record schema then strips the field.
- */
-function restoreReinviteDroppedPin(value: unknown): unknown {
-  if (typeof value !== "object" || value === null) return value;
-  const { partnerFingerprintBeforeReinvite: dropped, ...record } =
-    value as Record<string, unknown>;
-  const { exchangeFile } = record;
-  if (
-    typeof dropped !== "string" ||
-    !FINGERPRINT_REGEX.test(dropped) ||
-    typeof exchangeFile !== "object" ||
-    exchangeFile === null
-  )
-    return value;
-  const { signing } = exchangeFile as { signing?: unknown };
-  if (
-    typeof signing !== "object" ||
-    signing === null ||
-    (signing as { partnerFingerprint?: unknown }).partnerFingerprint !==
-      undefined
-  )
-    return value;
-  return {
-    ...record,
-    exchangeFile: {
-      ...exchangeFile,
-      signing: { ...signing, partnerFingerprint: dropped },
-    },
-  };
+  return ManagedExchangeRecordSchema.parse(migrateOnRead(raw, migrations));
 }
 
 /** Non-throwing {@link parseManagedExchangeRecord}. */

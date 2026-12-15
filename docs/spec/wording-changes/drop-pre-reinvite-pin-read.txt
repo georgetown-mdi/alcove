@@ -1,0 +1,3 @@
+- A record that an earlier build's inviter re-invite stored with `partnerFingerprintBeforeReinvite`, the pin that re-invite removed from the document, reads with that value as `signing.partnerFingerprint` where the document's `signing` block holds no pin and the value is a well-formed fingerprint, and the field itself is not kept. -> -
+- Where the document holds a pin, the pin stays and the value is dropped. -> -
+- Its next signed run then refuses a different certificate with both fingerprints and offers the trust step, as for any pinned record. -> -

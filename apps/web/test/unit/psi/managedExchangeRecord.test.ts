@@ -4770,17 +4770,14 @@ describe("an exchange that signs its receipts", () => {
     ).toThrow(/never replaces/);
   });
 
-  test("a stored record holding the pin a re-invite once dropped reads with it restored as the pin", () => {
+  test("a stored record holding a field no build reads takes no pin from it", () => {
     const stored = {
       ...buildManagedExchangeRecord(signingFields(null)),
       partnerFingerprintBeforeReinvite: PARTNER_FINGERPRINT,
     };
     const read = parseManagedExchangeRecord(stored);
     expect(read).not.toHaveProperty("partnerFingerprintBeforeReinvite");
-    expect(read.exchangeFile.signing).toEqual({
-      mode: "certificate",
-      partnerFingerprint: PARTNER_FINGERPRINT,
-    });
+    expect(read.exchangeFile.signing).toEqual({ mode: "certificate" });
   });
 
   test("a parsed record whose signing block is none with a partner pin is valid", () => {
@@ -4797,64 +4794,6 @@ describe("an exchange that signs its receipts", () => {
       mode: "none",
       partnerFingerprint: PARTNER_FINGERPRINT,
     });
-  });
-
-  test("a stored record whose signing block is none with no pin reads with the dropped pin restored", () => {
-    const record = buildManagedExchangeRecord(signingFields());
-    const read = parseManagedExchangeRecord({
-      ...record,
-      exchangeFile: {
-        ...record.exchangeFile,
-        signing: { mode: "none" },
-      },
-      signingIdentity: NO_SIGNING_IDENTITY,
-      partnerFingerprintBeforeReinvite: PARTNER_FINGERPRINT,
-    });
-    expect(read).not.toHaveProperty("partnerFingerprintBeforeReinvite");
-    expect(read.exchangeFile.signing).toEqual({
-      mode: "none",
-      partnerFingerprint: PARTNER_FINGERPRINT,
-    });
-  });
-
-  test("a stored record with no signing block reads with the dropped value not restored", () => {
-    const record = buildManagedExchangeRecord(
-      signingFields(null, {
-        exchangeFile: composeManagedExchangeFile({
-          connection: webrtcLocator,
-          linkageTerms,
-        }),
-        signingIdentity: undefined,
-      }),
-    );
-    expect(record.exchangeFile.signing).toBeUndefined();
-    const read = parseManagedExchangeRecord({
-      ...record,
-      partnerFingerprintBeforeReinvite: PARTNER_FINGERPRINT,
-    });
-    expect(read).not.toHaveProperty("partnerFingerprintBeforeReinvite");
-    expect(read.exchangeFile.signing).toBeUndefined();
-  });
-
-  test("a stored record that holds a pin keeps it, and the dropped value is not read", () => {
-    const read = parseManagedExchangeRecord({
-      ...buildManagedExchangeRecord(signingFields()),
-      partnerFingerprintBeforeReinvite: OTHER_FINGERPRINT,
-    });
-    expect(read).not.toHaveProperty("partnerFingerprintBeforeReinvite");
-    expect(read.exchangeFile.signing).toEqual({
-      mode: "certificate",
-      partnerFingerprint: PARTNER_FINGERPRINT,
-    });
-  });
-
-  test("a malformed dropped value restores nothing", () => {
-    const read = parseManagedExchangeRecord({
-      ...buildManagedExchangeRecord(signingFields(null)),
-      partnerFingerprintBeforeReinvite: "not a fingerprint",
-    });
-    expect(read).not.toHaveProperty("partnerFingerprintBeforeReinvite");
-    expect(read.exchangeFile.signing).toEqual({ mode: "certificate" });
   });
 
   test("a stored document holding the command line's before-invite pin reads with that value dropped", () => {
