@@ -286,7 +286,12 @@ test(
         "receipts and the exchange is refused until you sign too",
     );
     expect(accept.stderr).toContain(
-      "then run 'alcove exchange' with your input file.",
+      "To sign, choose a path for your signing identity file and run, " +
+        "with PATH replaced by it:",
+    );
+    expect(accept.stderr).toContain(
+      `alcove exchange --config-file ${path.join(work, "b.yaml")} ` +
+        `--key-file ${path.join(work, "b.key")} INPUT_FILE`,
     );
     expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
     expect(fs.existsSync(path.join(work, "b.key"))).toBe(true);
