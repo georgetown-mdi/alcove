@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -165,7 +166,12 @@ const OPERATOR_IDENTITY = `${process.getuid()}:${process.getgid()}`;
 
 /** The console argument vector the launcher would hand the engine, one argument
  * per line, for the folders given. */
-function consoleArguments(workspace, folders, environment = {}) {
+function consoleArguments(
+  workspace,
+  folders,
+  environment = {},
+  cwd = undefined,
+) {
   const assignments = Object.entries(folders)
     .map(([name, value]) => `${name}='${value}'`)
     .join("\n");
@@ -174,6 +180,7 @@ function consoleArguments(workspace, folders, environment = {}) {
     `${assignments}\nALCOVE_CONTAINER_NAME=alcove-console-1\nALCOVE_PORT=3000\n` +
       'alcove_build_console_arguments\nprintf "%s\\n" "${ALCOVE_CONSOLE_ARGUMENTS[@]}"',
     environment,
+    cwd,
   );
   expect(run.status).toBe(0);
   return run.stdout.trim().split("\n");
@@ -241,9 +248,17 @@ function launcherEnvironment(workspace, extra = {}) {
   return environment;
 }
 
-function runLauncher(workspace, script, args, input = "", extra = {}) {
+function runLauncher(
+  workspace,
+  script,
+  args,
+  input = "",
+  extra = {},
+  cwd = undefined,
+) {
   return spawnSync(BASH, [script, ...args], {
     input,
+    cwd,
     encoding: "utf8",
     timeout: 60_000,
     env: launcherEnvironment(workspace, extra),
@@ -259,8 +274,9 @@ function engineCalls(workspace) {
 }
 
 /** Run a shell snippet with the launcher sourced, as the suite's own harness. */
-function sourced(workspace, snippet, environment = {}) {
+function sourced(workspace, snippet, environment = {}, cwd = undefined) {
   return spawnSync(BASH, ["-c", `. '${LAUNCHER}'\n${snippet}`], {
+    cwd,
     encoding: "utf8",
     timeout: 30_000,
     env: launcherEnvironment(workspace, environment),
@@ -786,6 +802,43 @@ describe("what the console may write through each mount", () => {
       "/home/dana/shared:/rendezvous",
     ]);
   });
+
+  it("mounts a relative folder by its absolute path, since the engine reads a bare name as a named volume", () => {
+    const workspace = makeWorkspace();
+    const here = realpathSync(workspace.root);
+
+    const args = consoleArguments(
+      workspace,
+      {
+        ALCOVE_DATA_ROOT: "county-exchange",
+        ALCOVE_INPUT_DIR: "./exchanges/input.d",
+        ALCOVE_RENDEZVOUS_DIR: "alcove_sync.1",
+      },
+      {},
+      workspace.root,
+    );
+
+    expect(volumeSpecs(args)).toEqual([
+      `${here}/county-exchange:/data`,
+      `${here}/exchanges/input.d:/input:ro`,
+      `${here}/alcove_sync.1:/rendezvous`,
+    ]);
+  });
+
+  it("mounts the folder it runs in by its absolute path", () => {
+    const workspace = makeWorkspace();
+
+    const args = consoleArguments(
+      workspace,
+      { ALCOVE_DATA_ROOT: "." },
+      {},
+      workspace.root,
+    );
+
+    expect(volumeSpecs(args)).toEqual([
+      `${realpathSync(workspace.root)}:/data`,
+    ]);
+  });
 });
 
 describe("option validation", () => {
@@ -959,6 +1012,42 @@ describe("the doctor loop", () => {
     expect(runs[0]).toMatch(/ doctor mount \/rz$/);
     expect(runs[0]).toContain(`docker.io/gumdi/alcove@${TEST_DIGEST}`);
     expect(engineCalls(workspace)).not.toMatch(/serve/);
+  });
+
+  it("checks a folder given by a bare name at its absolute path", () => {
+    // A bare name passed to --volume as given is a named volume: empty, and
+    // not the folder the launcher has just found on disk.
+    const workspace = makeWorkspace();
+    installEngine(workspace, "docker");
+    mkdirSync(join(workspace.root, "input"));
+    mkdirSync(join(workspace.root, "shared"));
+    stageVerdict(workspace, 1, 0, ALL_PASSED);
+    stageVerdict(workspace, 2, 0, ALL_PASSED);
+    stageVerdict(workspace, 3, 78, NOT_READY);
+    const here = realpathSync(workspace.root);
+
+    runLauncher(
+      workspace,
+      stampedLauncher(workspace),
+      [
+        "--data-root",
+        "data",
+        "--input-dir",
+        "input",
+        "--rendezvous-dir",
+        "./shared",
+        "--no-browser",
+      ],
+      "n\n",
+      {},
+      workspace.root,
+    );
+
+    const runs = doctorRuns(workspace);
+    expect(runs).toHaveLength(3);
+    expect(runs[0]).toContain(`--volume ${here}/data:/rz `);
+    expect(runs[1]).toContain(`--volume ${here}/input:/rz:ro `);
+    expect(runs[2]).toContain(`--volume ${here}/shared:/rz `);
   });
 
   it("runs the checks once when the same folder was given for everything", () => {

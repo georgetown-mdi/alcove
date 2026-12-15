@@ -411,9 +411,10 @@ alcove_doctor_outcome() {
 # for a folder the console only reads, empty otherwise.
 alcove_run_doctor_mount() {
   local directory="$1" mount_option="${2:-}"
-  local source="$directory:/rz"
+  local source
   local -a arguments
 
+  source="$(alcove_absolute_folder "$directory"):/rz"
   alcove_resolve_container_identity
   [ -z "$mount_option" ] || source="$source:$mount_option"
   arguments=(run --rm)
@@ -631,6 +632,17 @@ alcove_rendezvous_folder_name() {
   printf '%s' "$name"
 }
 
+# A folder's absolute path: a relative one is taken from the folder this
+# script runs in. The engine reads a bare name in --volume as a named volume,
+# so the folder is always passed there by its absolute path.
+alcove_absolute_folder() {
+  case "$1" in
+    /*) printf '%s' "$1" ;;
+    .) printf '%s' "$PWD" ;;
+    *) printf '%s/%s' "$PWD" "${1#./}" ;;
+  esac
+}
+
 # ===========================================================================
 # The console
 # ===========================================================================
@@ -699,7 +711,8 @@ alcove_build_console_arguments() {
   ALCOVE_CONSOLE_ARGUMENTS=(
     run --rm --name "$ALCOVE_CONTAINER_NAME"
     --publish "127.0.0.1:$ALCOVE_PORT:3000"
-    --env JOB_DATA_ROOT=/data --volume "$ALCOVE_DATA_ROOT:/data"
+    --env JOB_DATA_ROOT=/data
+    --volume "$(alcove_absolute_folder "$ALCOVE_DATA_ROOT"):/data"
   )
   # The two travel together: running as the operator is what makes the mounted
   # folders writable, and the scratch override is what gives the console
@@ -718,13 +731,14 @@ alcove_build_console_arguments() {
   # /rendezvous -- the rendezvous is what writes it.
   if [ -n "$ALCOVE_INPUT_DIR" ]; then
     ALCOVE_CONSOLE_ARGUMENTS+=(
-      --env JOB_INPUT_DIR=/input --volume "$ALCOVE_INPUT_DIR:/input:ro"
+      --env JOB_INPUT_DIR=/input
+      --volume "$(alcove_absolute_folder "$ALCOVE_INPUT_DIR"):/input:ro"
     )
   fi
   if [ -n "$ALCOVE_RENDEZVOUS_DIR" ]; then
     ALCOVE_CONSOLE_ARGUMENTS+=(
       --env JOB_RENDEZVOUS_DIR=/rendezvous
-      --volume "$ALCOVE_RENDEZVOUS_DIR:/rendezvous"
+      --volume "$(alcove_absolute_folder "$ALCOVE_RENDEZVOUS_DIR"):/rendezvous"
     )
   fi
   # Passed whether or not a rendezvous mount is, and whether or not a name could
