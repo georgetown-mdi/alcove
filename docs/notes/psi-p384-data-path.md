@@ -198,7 +198,7 @@ Elements travel as one packed buffer of fixed-width points, 49 bytes each, never
   Batch scratch is fixed per thread, not per element.
 - **Batched affine conversion.**
   After each batch's 256 multiplications the core converts the products to affine with one shared field inversion, BoringSSL's internal `jacobian_to_affine_batch`, then compresses each.
-  The library keeps that conversion internal, so a patch exposes it through one added public function (stage F3).
+  The library keeps that conversion internal, so a patch, `engine/patches/boringssl_point2oct_batch.patch` (stage F3), exposes it through one added public function, `EC_POINT_point2oct_batch`, which converts and compresses a batch of points.
   Its output must be byte-identical to the one-at-a-time encode, which stays in the tests as the reference.
 - **Inputs in place.**
   The native addon reads the caller's buffers where they are.
@@ -376,8 +376,8 @@ That move lands before F7, the stage that publishes the tarball; until then an `
 | Not known | What decides it |
 | --- | --- |
 | Whether BoringSSL's P-384 multiply and hash run in constant time. Not measured. The library's statements for the calls F2's core makes are [below](#what-boringssl-states-about-constant-time); it states nothing for either call as a whole | No stage. A timing measurement, or a statement from the library, would decide it |
-| Whether the batched conversion runs in constant time on masked points. Not read or measured | F3's security review reads the code path, or states the limit |
-| The batched gain inside the engine. Measured on the primitive bench only, one thread, x86_64 and WebAssembly | F3 measures the engine's batched floor; A5 measures it threaded and on arm64 |
+| Whether the batched conversion runs in constant time on masked points. Not measured. The library states it for the batch's inversion only ([below](#what-boringssl-states-about-constant-time)) | No stage. A timing measurement, or a statement from the library, would decide it |
+| The batched gain inside the engine, threaded and on arm64. At one thread on x86_64 and WebAssembly it is measured: on the bench box on 2026-12-14, `masking_benchmark` (`engine/private_set_intersection/cpp/packed/BUILD`) put the engine's mask and re-mask within 0.1 percent of the batched floor on both backends, and the batched encode took 5.9 percent off the unbatched mask floor and 6.3 percent off the unbatched re-mask floor on both, as the primitive bench did | A5 measures it threaded and on arm64 |
 | Whether F3's patch applies to later BoringSSL releases, which may change or remove the internal conversion | F3's upgrade step: the patch applies unchanged and the batched-against-unbatched test passes, or the upgrade stops |
 | Native P-384 timings on arm64, macOS and Windows | A5 times arm64 |
 | The streamed match's memory today, and Alcove's JavaScript protobuf cost | Not needed for the targets; A5 measures the rebuilt match |
@@ -392,7 +392,7 @@ That move lands before F7, the stage that publishes the tarball; until then an `
 #### What BoringSSL states about constant time
 
 Read from BoringSSL 0.20250514.0, the version `engine/MODULE.bazel` pins, for the calls the packed core makes (`engine/private_set_intersection/cpp/packed/`).
-Line numbers are those of that version.
+Line numbers are those of that version as released, before the engine's patches apply.
 Nothing here was measured, and Alcove claims no constant-time property beyond these statements.
 
 - **The public header states nothing.**
@@ -411,8 +411,24 @@ Nothing here was measured, and Alcove claims no constant-time property beyond th
   - Nothing is stated for `expand_message_xmd`, the SHA-384 step over the value.
   - The two mapped points are summed by the general point addition (`hash_to_curve.cc:356`), which branches when its inputs are equal.
     The library says that branch is never taken in `ec_GFp_mont_mul` (`crypto/fipsmodule/ec/ec_montgomery.cc.inc:235`), and says nothing of it for the hash's sum.
-- **The encode, `EC_POINT_point2oct`.**
+- **The one-at-a-time encode, `EC_POINT_point2oct`**, the tests' reference for the batched encode.
   The conversion to affine coordinates "leaks whether |p| was the point at infinity, but otherwise treats |p| as secret" (`crypto/fipsmodule/ec/internal.h:433`), and its field inversion "runs in time independent of |a|" (`crypto/fipsmodule/bn/internal.h:697`).
+- **The batched encode, `EC_POINT_point2oct_batch`**, which `engine/patches/boringssl_point2oct_batch.patch` adds and the core calls once a batch.
+  - The patch adds no arithmetic, and the one check it makes of its own is the group check `EC_POINT_point2oct` makes (`EC_GROUP_cmp`), which does no field work for P-384 or any named curve.
+    It copies each point's Jacobian coordinates, calls the library's `ec_jacobian_to_affine_batch`, and writes each affine point with `ec_point_to_bytes`, the step `EC_POINT_point2oct` ends with (`crypto/fipsmodule/ec/oct.cc.inc:174`).
+  - The conversion states nothing about timing or secret input: not its declaration (`crypto/fipsmodule/ec/internal.h:241`), and not its method entry (`internal.h:438`), unlike the one-at-a-time conversion's entry above.
+  - P-384's implementation is `ec_GFp_mont_jacobian_to_affine_batch` (`crypto/fipsmodule/ec/ec_montgomery.cc.inc:120`).
+    Its one inversion for the whole batch is `bn_mod_inverse0_prime_mont_small`, which "runs in time independent of |a|" (`crypto/fipsmodule/bn/internal.h:697`).
+  - The per-point steps have no statement about timing: the field multiplications and squarings (`bn_mod_mul_montgomery_small`, `bn/internal.h:670`), the conversion out of Montgomery form (`bn_from_montgomery_small`, `bn/internal.h:661`), and the byte encoding (`ec_point_to_bytes`, `ec/internal.h:403`; `bn_words_to_big_endian`, `bn/internal.h:712`).
+    They are the field operations the one-at-a-time conversion also runs, under its entry's "treats |p| as secret".
+  - So the library states constant time for the batch's inversion only, and Alcove claims no more than that for the batch.
+    Read from the code, not stated by it: the implementation's one branch on the points' values is the refusal when "the product of all Zs is zero" (`ec_montgomery.cc.inc:135`).
+  - **A point at infinity** in a batch makes that refusal fail the whole batch with `EC_R_POINT_AT_INFINITY`, which leaks only that some point of the batch was at infinity.
+    The core then fails the call with an internal error at the batch's first index, and `Point2octBatch.PointAtInfinityRefused` and `BatchedCore.BatchOfInfinityRefusedWritingNothing` in `batched_encode_test.cpp` pin the refusal and the failed call.
+  - **No batch state outlives the call.**
+    The patch zeroes its two scratch arrays, the copied coordinates and the affine outputs that hold the running products of Z, with `OPENSSL_cleanse` (`include/openssl/mem.h:64`), then frees them with `OPENSSL_free`, which "zeros out the memory" as well (`mem.h:59`).
+    The core's per-thread product points, one a batch slot, are freed when the call ends by `EC_POINT_free`, which releases them through `OPENSSL_free` (`crypto/fipsmodule/ec/ec.cc.inc:428`); its own entry states nothing about clearing (`include/openssl/ec.h:148`).
+    Not cleared: the stack temporaries inside the library's conversion (the running inverse, and each point's Z^-1 and Z^-2), as in the one-at-a-time conversion.
 - **The decode, `EC_POINT_oct2point`**, of the points a partner sends for re-masking, takes a square root through `BN_mod_sqrt`, with no statement about timing.
   Its input is the partner's point, not a secret of the party decoding it.
 - **The key generation, `BN_rand_range_ex`**, in `MaskingKey::Generate`.

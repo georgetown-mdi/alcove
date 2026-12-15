@@ -1,0 +1,87 @@
+diff -ur a/crypto/fipsmodule/ec/oct.cc.inc b/crypto/fipsmodule/ec/oct.cc.inc
+--- a/crypto/fipsmodule/ec/oct.cc.inc	2026-12-14 17:34:19.270046169 -0500
++++ b/crypto/fipsmodule/ec/oct.cc.inc	2026-12-14 17:34:34.713960009 -0500
+@@ -174,6 +174,58 @@
+   return ec_point_to_bytes(group, &affine, form, buf, max_out);
+ }
+ 
++int EC_POINT_point2oct_batch(const EC_GROUP *group,
++                             const EC_POINT *const *points, size_t num,
++                             point_conversion_form_t form, uint8_t *out,
++                             size_t out_len) {
++  const size_t point_len = ec_point_byte_len(group, form);
++  if (point_len == 0) {
++    return 0;
++  }
++  if (out_len % point_len != 0 || out_len / point_len != num) {
++    OPENSSL_PUT_ERROR(EC, EC_R_BUFFER_TOO_SMALL);
++    return 0;
++  }
++  if (num == 0) {
++    return 1;
++  }
++  for (size_t i = 0; i < num; i++) {
++    if (EC_GROUP_cmp(group, points[i]->group, NULL) != 0) {
++      OPENSSL_PUT_ERROR(EC, EC_R_INCOMPATIBLE_OBJECTS);
++      return 0;
++    }
++  }
++
++  EC_JACOBIAN *jacobians = reinterpret_cast<EC_JACOBIAN *>(
++      OPENSSL_calloc(num, sizeof(EC_JACOBIAN)));
++  EC_AFFINE *affines =
++      reinterpret_cast<EC_AFFINE *>(OPENSSL_calloc(num, sizeof(EC_AFFINE)));
++  int ok = jacobians != NULL && affines != NULL;
++  if (ok) {
++    for (size_t i = 0; i < num; i++) {
++      jacobians[i] = points[i]->raw;
++    }
++    // Refuses the whole batch if any point is the point at infinity.
++    ok = ec_jacobian_to_affine_batch(group, affines, jacobians, num);
++  }
++  for (size_t i = 0; ok && i < num; i++) {
++    ok = ec_point_to_bytes(group, &affines[i], form, out + i * point_len,
++                           point_len) == point_len;
++  }
++
++  // The coordinates and |affines|' prefix products derive from the points,
++  // so they are zeroed whatever allocator |OPENSSL_free| reaches.
++  if (jacobians != NULL) {
++    OPENSSL_cleanse(jacobians, num * sizeof(EC_JACOBIAN));
++  }
++  if (affines != NULL) {
++    OPENSSL_cleanse(affines, num * sizeof(EC_AFFINE));
++  }
++  OPENSSL_free(jacobians);
++  OPENSSL_free(affines);
++  return ok;
++}
++
+ size_t EC_POINT_point2buf(const EC_GROUP *group, const EC_POINT *point,
+                           point_conversion_form_t form, uint8_t **out_buf,
+                           BN_CTX *ctx) {
+diff -ur a/include/openssl/ec.h b/include/openssl/ec.h
+--- a/include/openssl/ec.h	2026-12-14 17:34:19.272300794 -0500
++++ b/include/openssl/ec.h	2026-12-14 17:34:27.518960006 -0500
+@@ -233,6 +233,21 @@
+                                          uint8_t *buf, size_t max_out,
+                                          BN_CTX *ctx);
+ 
++// EC_POINT_point2oct_batch serialises the |num| points at |points| into the
++// X9.62 form given by |form|, in order and back to back at |out|, which must
++// be exactly |num| times one serialised point long. It converts the batch to
++// affine coordinates with one shared field inversion, so it is faster than
++// |num| calls to |EC_POINT_point2oct| and writes the same bytes. It returns
++// one on success and zero on error, including when any point is the point at
++// infinity or |group| has no batched conversion; after an error the contents
++// of |out| are unspecified. Its scratch is cleared before it returns. This is
++// an addition to BoringSSL made by a local patch, not an upstream function.
++OPENSSL_EXPORT int EC_POINT_point2oct_batch(const EC_GROUP *group,
++                                            const EC_POINT *const *points,
++                                            size_t num,
++                                            point_conversion_form_t form,
++                                            uint8_t *out, size_t out_len);
++
+ // EC_POINT_point2buf serialises |point| into the X9.62 form given by |form| to
+ // a newly-allocated buffer and sets |*out_buf| to point to it. It returns the
+ // length of the result on success or zero on error. The caller must release

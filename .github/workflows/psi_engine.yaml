@@ -1,7 +1,8 @@
 name: PSI Engine
 
 # Builds and tests the PSI engine in engine/: the C++ core and its
-# clang-format lint, and the JavaScript package on both backends (WebAssembly
+# clang-format lint, the packed core's C++ tests in WebAssembly as well, and
+# the JavaScript package on both backends (WebAssembly
 # and the native N-API addon), with the committed protobuf bindings compared
 # against freshly generated ones. Every job that runs Bazel ends by checking
 # that the build left engine/MODULE.bazel.lock unchanged. The vendored tarball
@@ -137,6 +138,13 @@ jobs:
       - name: Build the WebAssembly engine and protoc
         working-directory: engine
         run: npm run build
+      # The packed core's batched-encode and vectors tests, built with the same
+      # emscripten toolchain as the engine and run under Node.
+      - name: Run the packed core's C++ tests in WebAssembly
+        working-directory: engine
+        run: |
+          bazel build --config=wasm -c opt //private_set_intersection/javascript/cpp:packed_tests_wasm
+          node bazel-bin/private_set_intersection/javascript/cpp/packed_tests_wasm/packed_tests.js
       - name: Generate the protobuf bindings
         working-directory: engine
         run: npm run build:proto

@@ -26,6 +26,8 @@
 #include "absl/strings/string_view.h"
 #include "absl/types/span.h"
 #include "gtest/gtest.h"
+#include "openssl/bn.h"
+#include "openssl/ec.h"
 #include "private_set_intersection/cpp/packed/key.h"
 #include "private_set_intersection/cpp/packed/masking.h"
 #include "private_set_intersection/cpp/packed/suite.h"
@@ -88,6 +90,55 @@ inline absl::StatusOr<std::vector<uint8_t>> ReMaskAll(
   absl::Status status = ReMaskPoints(key, points, absl::MakeSpan(out), options);
   if (!status.ok()) return status;
   return out;
+}
+
+// The reference the batched encode is compared with: each point multiplied
+// and encoded on its own, with EC_POINT_point2oct, through public functions
+// only. It hashes `values`, or when there are none decodes `points`.
+inline std::vector<uint8_t> OneAtATime(const MaskingKey& key,
+                                       const std::vector<std::string>& values,
+                                       absl::Span<const uint8_t> points) {
+  const Suite& suite = key.suite();
+  const EC_GROUP* group = suite.group();
+  bssl::UniquePtr<BN_CTX> ctx(BN_CTX_new());
+  bssl::UniquePtr<EC_POINT> input(EC_POINT_new(group));
+  bssl::UniquePtr<EC_POINT> product(EC_POINT_new(group));
+  const std::size_t n =
+      values.empty() ? points.size() / suite.point_bytes : values.size();
+  std::vector<uint8_t> out(n * suite.point_bytes);
+  for (std::size_t i = 0; i < n; ++i) {
+    bool ok;
+    if (values.empty()) {
+      ok = EC_POINT_oct2point(group, input.get(),
+                              points.data() + i * suite.point_bytes,
+                              suite.point_bytes, ctx.get());
+    } else {
+      ok = suite.hash_to_curve(
+          group, input.get(),
+          reinterpret_cast<const uint8_t*>(suite.domain_separation_tag.data()),
+          suite.domain_separation_tag.size(),
+          reinterpret_cast<const uint8_t*>(values[i].data()), values[i].size());
+    }
+    EXPECT_TRUE(ok) << "input " << i;
+    EXPECT_TRUE(EC_POINT_mul(group, product.get(), nullptr, input.get(),
+                             key.scalar(), ctx.get()));
+    EXPECT_EQ(
+        EC_POINT_point2oct(group, product.get(), POINT_CONVERSION_COMPRESSED,
+                           out.data() + i * suite.point_bytes,
+                           suite.point_bytes, ctx.get()),
+        suite.point_bytes);
+  }
+  return out;
+}
+
+inline std::vector<uint8_t> MaskOneAtATime(
+    const MaskingKey& key, const std::vector<std::string>& values) {
+  return OneAtATime(key, values, {});
+}
+
+inline std::vector<uint8_t> ReMaskOneAtATime(const MaskingKey& key,
+                                             absl::Span<const uint8_t> points) {
+  return OneAtATime(key, {}, points);
 }
 
 }  // namespace private_set_intersection::packed::test_util

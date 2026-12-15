@@ -14,7 +14,16 @@
 # worker_threads teardown -- where Node dlcloses the addon before the OS thread
 # exits -- does not fire that destructor against unmapped code (SIGSEGV). See
 # private_set_intersection/napi/psi_napi.cpp.
+#
+# boringssl_point2oct_batch.patch adds EC_POINT_point2oct_batch(), one public
+# function over the library's existing batched Jacobian-to-affine conversion
+# and point encoding; it adds no arithmetic, and makes the same group check
+# (EC_GROUP_cmp) EC_POINT_point2oct makes, which does no field work for a named
+# curve. The packed masking core encodes each batch with it. The steps for a
+# BoringSSL upgrade are in engine/DEPENDENCY_PINS.md, Moving the patched
+# BoringSSL.
 exports_files([
     "boringssl_openssl_thread_stop.patch",
+    "boringssl_point2oct_batch.patch",
     "rules_swift_windows_toolchain.patch",
 ])

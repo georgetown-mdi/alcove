@@ -40,11 +40,20 @@ single_version_override(
 # OpenSSL-compatible OPENSSL_thread_stop(), called by the addon from an env
 # cleanup hook (see private_set_intersection/napi/psi_napi.cpp and
 # patches/boringssl_openssl_thread_stop.patch).
+#
+# The second patch exposes the library's internal batched Jacobian-to-affine
+# conversion as EC_POINT_point2oct_batch(), which the packed masking core uses
+# to encode each batch of points with one field inversion
+# (patches/boringssl_point2oct_batch.patch; docs/notes/psi-p384-data-path.md,
+# Engine API).
 single_version_override(
     module_name = "boringssl",
     version = "0.20250514.0",
     patch_strip = 1,
-    patches = ["//patches:boringssl_openssl_thread_stop.patch"],
+    patches = [
+        "//patches:boringssl_openssl_thread_stop.patch",
+        "//patches:boringssl_point2oct_batch.patch",
+    ],
 )
 
 ## Hermetic C/C++ (zig cc) toolchain -- used ONLY to cross-compile the native
