@@ -591,14 +591,16 @@ async function assignAnchors(
   // it, or the verifier's own certificate and its succession predecessor --
   // anchor at most one slot between them, the first listed counted first. A
   // value one of whose alternatives was already counted is that earlier value,
-  // so it anchors nothing more: a pin equal to either of the verifier's own
-  // fingerprints leaves the verifier's identity one slot in all.
+  // so it anchors nothing more. A pin equal to either of the verifier's own
+  // fingerprints joins the verifier's own alternatives, so however many such
+  // pins are given, the verifier's identity is one slot in all.
   const reached = (matches: SlotMatches): boolean => matches[0] || matches[1];
+  const patternOf = (matches: SlotMatches): string => matches.join(",");
   const claimedPatterns = new Set<string>();
   const claimOnce = (alternatives: readonly AnchorCandidate[]): void => {
     const patterns = alternatives
       .filter(({ matches }) => reached(matches))
-      .map(({ matches }) => matches.join(","));
+      .map(({ matches }) => patternOf(matches));
     const alreadyCounted = patterns.some((pattern) =>
       claimedPatterns.has(pattern),
     );
@@ -623,11 +625,23 @@ async function assignAnchors(
             },
           ],
         ];
-  for (const alternatives of partnerValues) claimOnce(alternatives);
-  if (localMatches !== undefined)
-    claimOnce(
-      localMatches.map((matches) => candidate(matches, "local-identity")),
+  const ownPatterns = new Set(
+    (localMatches ?? []).filter(reached).map(patternOf),
+  );
+  const isOwnValue = (alternatives: readonly AnchorCandidate[]): boolean =>
+    alternatives.some(
+      ({ matches, anchor }) =>
+        anchor === "partner-pin" &&
+        reached(matches) &&
+        ownPatterns.has(patternOf(matches)),
     );
+  for (const alternatives of partnerValues)
+    if (!isOwnValue(alternatives)) claimOnce(alternatives);
+  if (localMatches !== undefined)
+    claimOnce([
+      ...partnerValues.filter(isOwnValue).flat(),
+      ...localMatches.map((matches) => candidate(matches, "local-identity")),
+    ]);
 
   const valueReached = (alternatives: readonly AnchorCandidate[]): boolean =>
     alternatives.some(({ matches }) => reached(matches));

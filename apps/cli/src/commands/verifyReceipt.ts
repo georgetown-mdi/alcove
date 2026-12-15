@@ -1141,11 +1141,7 @@ export function partnerPredecessorFrom(
   signing: ConfigSigningBlock | undefined,
 ): PartnerPredecessor | undefined {
   if (signing === undefined) return undefined;
-  const value =
-    signing.fields["partner_predecessor"] ??
-    signing.fields["partnerPredecessor"];
-  if (value === undefined) return undefined;
-  return configPartnerPredecessor(signing.configFile, value);
+  return configPartnerPredecessor(signing.configFile, signing.fields);
 }
 
 /** The partner's values the signed-record check anchors certificates with. */

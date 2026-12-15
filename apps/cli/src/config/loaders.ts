@@ -646,16 +646,17 @@ export function loadConfigSigning(
 }
 
 /**
- * The value of `signing.partner_predecessor` in the config at `configPath`,
- * for a reader that takes that one key from the signing block, held to the
- * rules {@link loadConfigSigning} holds it to: a value that fails them is a
- * {@link UsageError} naming the key as the file spells it.
+ * `signing.partner_predecessor` from the raw signing `block` of the config at
+ * `configPath`, for a reader that takes that one key from the block, held to
+ * the rules {@link loadConfigSigning} holds it to: a value that fails them,
+ * null included, or the key written in both spellings, is the
+ * {@link UsageError} that loader throws.
  */
 export function configPartnerPredecessor(
   configPath: string,
-  value: unknown,
-): PartnerPredecessor {
-  const result = safeParsePartnerPredecessor(value);
+  block: Record<string, unknown>,
+): PartnerPredecessor | undefined {
+  const result = safeParsePartnerPredecessor(block);
   if (!result.success)
     throw configFileRefusal(
       configPath,
@@ -663,12 +664,12 @@ export function configPartnerPredecessor(
         describeSchemaIssues(
           result.error.issues.map((issue) => ({
             ...issue,
-            path: ["signing", "partnerPredecessor", ...issue.path],
+            path: ["signing", ...issue.path],
           })),
           "camelized",
         ),
     );
-  return result.data;
+  return result.data.partnerPredecessor;
 }
 
 /**

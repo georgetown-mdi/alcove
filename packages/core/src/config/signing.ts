@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { camelizeKeys } from "../utils/camelizeKeys.js";
+import { camelizeKey, camelizeKeys } from "../utils/camelizeKeys.js";
 import { safeParseCamelized } from "./safeParseCamelized.js";
 
 // Signing configuration for exchange receipts: the optional `signing` block of
@@ -138,11 +138,26 @@ export function safeParseSigningConfig(raw: unknown) {
   return safeParseCamelized(SigningConfigSchema, raw);
 }
 
+/** The `partnerPredecessor` member of a {@link SigningConfig} alone. */
+export type PartnerPredecessorEntry = Pick<SigningConfig, "partnerPredecessor">;
+
+const PartnerPredecessorEntrySchema: z.ZodType<PartnerPredecessorEntry> =
+  z.object({ partnerPredecessor: PartnerPredecessorSchema.optional() });
+
 /**
- * Parse the value of `signing.partner_predecessor` alone, for a reader that
- * takes that one key from the block rather than the whole block, with the
- * rules {@link SigningConfigSchema} holds it to.
+ * Parse `signing.partner_predecessor` out of a raw `signing` block, for a
+ * reader that takes that one key rather than the whole block, with the rules
+ * {@link SigningConfigSchema} holds it to: a null value, or the key written in
+ * both spellings, fails as it fails a whole-block parse. The block's other
+ * keys are not read.
  */
-export function safeParsePartnerPredecessor(raw: unknown) {
-  return safeParseCamelized(PartnerPredecessorSchema, raw);
+export function safeParsePartnerPredecessor(
+  block: Record<string, unknown>,
+): z.ZodSafeParseResult<PartnerPredecessorEntry> {
+  const entries = Object.fromEntries(
+    Object.entries(block).filter(
+      ([key]) => camelizeKey(key) === "partnerPredecessor",
+    ),
+  );
+  return safeParseCamelized(PartnerPredecessorEntrySchema, entries);
 }

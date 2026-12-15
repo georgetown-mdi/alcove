@@ -17,6 +17,7 @@ import {
 } from "../../src/records/signingSuccession";
 import { importPrivateSigningKey } from "../../src/records/signingKeys";
 import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema";
+import { snakeizeKeys } from "../../src/utils/camelizeKeys";
 import { canonicalBytes } from "../../src/utils/canonical";
 import { fromBase64Url } from "../../src/utils/crypto";
 
@@ -500,6 +501,16 @@ describe("the fingerprints an identity makes its holder's own", () => {
         clone({ ...dual, succession: statement }),
       ),
     ).toEqual({ certificate: fingerprintDual, predecessor: fingerprintV1 });
+  });
+
+  test("are read from a snake_case identity file that loads", async () => {
+    const snakeCase = snakeizeKeys(clone({ ...dual, succession: statement }));
+    expect(JSON.stringify(snakeCase)).toContain('"public_key"');
+    await expect(parseSigningIdentity(clone(snakeCase))).resolves.toBeDefined();
+    expect(await ownCertificateFingerprints(clone(snakeCase))).toEqual({
+      certificate: fingerprintDual,
+      predecessor: fingerprintV1,
+    });
   });
 
   test("are its certificate's alone with no succession, a v1 file included", async () => {

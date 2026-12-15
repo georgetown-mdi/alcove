@@ -1755,6 +1755,137 @@ describe("the verifier's own succession predecessor", async () => {
     },
   );
 
+  test.each([
+    ["predecessor first", "initiator"],
+    ["current certificate first", "responder"],
+  ] as const)(
+    "two pins equal to the identity's two fingerprints anchor one slot, %s",
+    async (_, predecessorRole) => {
+      const successorSignerA = await signingKeyHandleFromIdentity(successorA);
+      const record =
+        predecessorRole === "initiator"
+          ? await signedV2Record(signerA, successorSignerA)
+          : await signedV2Record(successorSignerA, signerA);
+      const report = await verifyDualSignedRecord(record, {
+        pinnedFingerprints: [fingerprintA, successorFingerprintA],
+        localIdentity: upgraded,
+        expectedIdentities: ["Party A", "Party A"],
+        expectedTermsHash: TERMS_HASH,
+        recordReceiptBinder: BINDER,
+      });
+      const anchors = [
+        report.initiator.certificateAnchor,
+        report.responder.certificateAnchor,
+      ];
+      expect(anchors.filter((anchor) => anchor === "unanchored")).toHaveLength(
+        1,
+      );
+      expect(report.pinnedFingerprints).toBe("matched");
+      expect(report.outcome).toBe("incomplete");
+    },
+  );
+
+  // Every small combination of the verifier's own two certificates, the
+  // partner's, and an outsider's, in both slots, against 0-2 pins and a
+  // replaced fingerprint beside one pin: the verifier's own certificates
+  // never take more than one anchored slot, so a receipt holding only them
+  // never verifies.
+  test("the identity and pins equal to it never anchor both slots", async () => {
+    const pool = [
+      {
+        name: "own current",
+        own: true,
+        identity: "Party A",
+        signer: await signingKeyHandleFromIdentity(successorA),
+        fingerprint: successorFingerprintA,
+      },
+      {
+        name: "own predecessor",
+        own: true,
+        identity: "Party A",
+        signer: signerA,
+        fingerprint: fingerprintA,
+      },
+      {
+        name: "partner",
+        own: false,
+        identity: "Party B",
+        signer: signerB,
+        fingerprint: fingerprintB,
+      },
+      {
+        name: "outsider",
+        own: false,
+        identity: "Party C",
+        signer: outsiderSigner,
+        fingerprint: fingerprintC,
+      },
+    ];
+    const fingerprints = pool.map(({ fingerprint }) => fingerprint);
+    const anchoringValues: {
+      pins: string[];
+      replaced?: string;
+    }[] = [
+      { pins: [] },
+      ...fingerprints.flatMap((pin) => [
+        { pins: [pin] },
+        ...fingerprints.map((replaced) => ({ pins: [pin], replaced })),
+      ]),
+      ...fingerprints.flatMap((first) =>
+        fingerprints.map((second) => ({ pins: [first, second] })),
+      ),
+    ];
+    const records = await Promise.all(
+      pool.flatMap((initiator) =>
+        pool.map(async (responder) => ({
+          initiator,
+          responder,
+          record: await signedV2Record(initiator.signer, responder.signer),
+        })),
+      ),
+    );
+    const cases = records.flatMap((held) =>
+      anchoringValues.map((values) => ({ ...held, ...values })),
+    );
+    const outcomes = await Promise.all(
+      cases.map(async ({ initiator, responder, record, pins, replaced }) => {
+        const report = await verifyDualSignedRecord(record, {
+          pinnedFingerprints: pins,
+          ...(replaced !== undefined && {
+            partnerPredecessor: {
+              fingerprint: replaced,
+              replacedOn: "2026-12-01",
+            },
+          }),
+          localIdentity: upgraded,
+          expectedIdentities: [initiator.identity, responder.identity],
+          expectedTermsHash: TERMS_HASH,
+          recordReceiptBinder: BINDER,
+        });
+        const ownSlotsAnchored = [
+          initiator.own && report.initiator.certificateAnchor !== "unanchored",
+          responder.own && report.responder.certificateAnchor !== "unanchored",
+        ].filter(Boolean).length;
+        return {
+          slots: `${initiator.name} / ${responder.name}`,
+          pins,
+          replaced,
+          ownSlotsAnchored,
+          verified: report.outcome === "verified",
+          bothOwn: initiator.own && responder.own,
+        };
+      }),
+    );
+    expect(outcomes.length).toBe(16 * 37);
+    expect(
+      outcomes.filter(({ ownSlotsAnchored }) => ownSlotsAnchored > 1),
+    ).toEqual([]);
+    expect(
+      outcomes.filter(({ verified, bothOwn }) => verified && bothOwn),
+    ).toEqual([]);
+    expect(outcomes.some(({ verified }) => verified)).toBe(true);
+  });
+
   test("beside the partner's pin, the identity still anchors its own certificate", async () => {
     const record = await signedV2Record(
       await signingKeyHandleFromIdentity(successorA),

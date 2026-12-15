@@ -1113,7 +1113,7 @@ export async function ownCertificateFingerprints(
   const fingerprint = await computeCertificateFingerprint(certificate);
   if (migrated["succession"] === undefined) return { certificate: fingerprint };
   const check = await checkSuccessionStatement(
-    SuccessionStatementSchema.parse(migrated["succession"]),
+    SuccessionStatementSchema.parse(camelizeKeys(migrated["succession"])),
     certificate,
     mlDsa87,
   );

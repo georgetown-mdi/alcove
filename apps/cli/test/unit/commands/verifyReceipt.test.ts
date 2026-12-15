@@ -66,6 +66,7 @@ import {
   RESULT_FROM_ANOTHER_RUN_HEADLINE,
   SEND_SET_UNKNOWN_WARNING,
 } from "../../../src/commands/verifyReceipt";
+import { loadConfigSigning } from "../../../src/config/loaders";
 import { worseReceiptVerdictExitCode } from "../../../src/util/exit";
 import { mainThreadHeapNeedBytes } from "../../../src/inputHeapCheck";
 import {
@@ -1118,6 +1119,39 @@ describe("the config's signing block", () => {
       );
       expect(() => predecessorIn(path)).toThrow(UsageError);
       expect(() => predecessorIn(path)).toThrow(message);
+    },
+  );
+
+  const validReplaced = `    fingerprint: ${"C".repeat(42)}A\n    replaced_on: 2026-12-01\n`;
+  test.each([
+    ["a null value", "  partner_predecessor:\n"],
+    [
+      "both spellings, the snake_case one valid",
+      `  partner_predecessor:\n${validReplaced}  partnerPredecessor: garbage\n`,
+    ],
+    [
+      "both spellings, the camelCase one valid",
+      `  partnerPredecessor:\n${validReplaced}  partner_predecessor: garbage\n`,
+    ],
+  ])(
+    "a replaced fingerprint written as %s is refused as the signing loader refuses it",
+    (_case, lines) => {
+      const path = writeConfig(
+        tmp(),
+        `signing:\n  mode: certificate\n${lines}`,
+      );
+      const refusal = (read: () => unknown): Error => {
+        try {
+          read();
+        } catch (err) {
+          return err as Error;
+        }
+        throw new Error("expected a refusal");
+      };
+      const fromLoader = refusal(() => loadConfigSigning(path));
+      const fromVerify = refusal(() => predecessorIn(path));
+      expect(fromVerify).toBeInstanceOf(UsageError);
+      expect(fromVerify.message).toBe(fromLoader.message);
     },
   );
 });
@@ -2886,6 +2920,59 @@ describe("handler", () => {
       );
       expect(stdout).toBe("");
     });
+
+    const replacedLines = (replaced: string): string =>
+      `    fingerprint: ${replaced}\n    replaced_on: 2026-12-01\n`;
+    test.each([
+      [
+        "null, with the pin",
+        true,
+        () => "  partner_predecessor:\n",
+        /signing\.partner_predecessor/,
+      ],
+      [
+        "null, without a pin",
+        false,
+        () => "  partner_predecessor:\n",
+        /signing\.partner_predecessor/,
+      ],
+      [
+        "in both spellings, one valid, with the pin",
+        true,
+        (replaced: string) =>
+          `  partner_predecessor:\n${replacedLines(replaced)}` +
+          "  partnerPredecessor: garbage\n",
+        /are read as one setting/,
+      ],
+      [
+        "in both spellings, one valid, without a pin",
+        false,
+        (replaced: string) =>
+          `  partner_predecessor:\n${replacedLines(replaced)}` +
+          "  partnerPredecessor: garbage\n",
+        /are read as one setting/,
+      ],
+    ])(
+      "written %s, is refused with exit 64 and no verdict",
+      async (_case, pinned, lines, message) => {
+        const { recordPath, signedPath, identityPath, pin } =
+          await exchangeArtifacts();
+        const configPath = writeYaml(
+          "signing:\n  mode: certificate\n" +
+            (pinned ? `  partner_fingerprint: ${movedPin}\n` : "") +
+            `  identity_file: ${identityPath}\n${lines(pin)}`,
+        );
+        const { stdout, stderr, exits } = await runVerify({
+          record: recordPath,
+          "signed-record": signedPath,
+          "config-file": configPath,
+        });
+        expect(exits).toEqual([64]);
+        expect(stderr).toContain("has an invalid signing block");
+        expect(stderr).toMatch(message);
+        expect(stdout).toBe("");
+      },
+    );
   });
 
   test("an identity's succession predecessor anchors a receipt its holder signed before the upgrade", async () => {
