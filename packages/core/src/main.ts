@@ -797,6 +797,7 @@ export type {
 export {
   FINGERPRINT_REGEX,
   partnerPinIsPresent,
+  safeParsePartnerFingerprint,
   safeParsePartnerPredecessor,
   safeParseSigningConfig,
 } from "./config/signing";

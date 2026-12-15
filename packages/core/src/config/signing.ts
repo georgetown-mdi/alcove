@@ -83,17 +83,18 @@ const PartnerPredecessorSchema: z.ZodType<PartnerPredecessor> = z.strictObject({
   ),
 });
 
+const PartnerFingerprintSchema = z
+  .string()
+  .regex(
+    FINGERPRINT_REGEX,
+    "partner_fingerprint must be an unpadded base64url SHA-256 digest (43 " +
+      "characters); copy the whole value",
+  );
+
 const SigningConfigSchema: z.ZodType<SigningConfig> = z.object({
   mode: SigningModeSchema,
   identityFile: z.string().min(1).optional(),
-  partnerFingerprint: z
-    .string()
-    .regex(
-      FINGERPRINT_REGEX,
-      "partner_fingerprint must be an unpadded base64url SHA-256 digest (43 " +
-        "characters); copy the whole value",
-    )
-    .optional(),
+  partnerFingerprint: PartnerFingerprintSchema.optional(),
   partnerPredecessor: PartnerPredecessorSchema.optional(),
 });
 
@@ -144,20 +145,53 @@ export type PartnerPredecessorEntry = Pick<SigningConfig, "partnerPredecessor">;
 const PartnerPredecessorEntrySchema: z.ZodType<PartnerPredecessorEntry> =
   z.object({ partnerPredecessor: PartnerPredecessorSchema.optional() });
 
+/** The `partnerFingerprint` member of a {@link SigningConfig} alone. */
+export type PartnerFingerprintEntry = Pick<SigningConfig, "partnerFingerprint">;
+
+const PartnerFingerprintEntrySchema: z.ZodType<PartnerFingerprintEntry> =
+  z.object({ partnerFingerprint: PartnerFingerprintSchema.optional() });
+
 /**
- * Parse `signing.partner_predecessor` out of a raw `signing` block, for a
- * reader that takes that one key rather than the whole block, with the rules
+ * Parse one key out of a raw `signing` block with the rules
  * {@link SigningConfigSchema} holds it to: a null value, or the key written in
  * both spellings, fails as it fails a whole-block parse. The block's other
  * keys are not read.
  */
+function safeParseSigningKey<T>(
+  schema: z.ZodType<T>,
+  camelizedKey: string,
+  block: Record<string, unknown>,
+): z.ZodSafeParseResult<T> {
+  const entries = Object.fromEntries(
+    Object.entries(block).filter(([key]) => camelizeKey(key) === camelizedKey),
+  );
+  return safeParseCamelized(schema, entries);
+}
+
+/**
+ * Parse `signing.partner_predecessor` out of a raw `signing` block, for a
+ * reader that takes that one key rather than the whole block.
+ */
 export function safeParsePartnerPredecessor(
   block: Record<string, unknown>,
 ): z.ZodSafeParseResult<PartnerPredecessorEntry> {
-  const entries = Object.fromEntries(
-    Object.entries(block).filter(
-      ([key]) => camelizeKey(key) === "partnerPredecessor",
-    ),
+  return safeParseSigningKey(
+    PartnerPredecessorEntrySchema,
+    "partnerPredecessor",
+    block,
   );
-  return safeParseCamelized(PartnerPredecessorEntrySchema, entries);
+}
+
+/**
+ * Parse `signing.partner_fingerprint` out of a raw `signing` block, as
+ * {@link safeParsePartnerPredecessor} parses the replaced fingerprint.
+ */
+export function safeParsePartnerFingerprint(
+  block: Record<string, unknown>,
+): z.ZodSafeParseResult<PartnerFingerprintEntry> {
+  return safeParseSigningKey(
+    PartnerFingerprintEntrySchema,
+    "partnerFingerprint",
+    block,
+  );
 }

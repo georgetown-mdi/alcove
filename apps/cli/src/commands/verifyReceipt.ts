@@ -73,6 +73,7 @@ import {
 
 import {
   configLinkageSourceFrom,
+  configPartnerFingerprint,
   configPartnerPredecessor,
   readConfigDocument,
   readConfigLinkageSource,
@@ -1093,9 +1094,10 @@ const MALFORMED_PARTNER_PIN_REMEDY =
   "value";
 
 /**
- * `signing.partner_fingerprint` from the config's signing block. A malformed
- * value is a usage error naming the config: a pin that cannot be a fingerprint
- * would otherwise be indistinguishable from a partner whose certificate does not
+ * `signing.partner_fingerprint` from the config's signing block, refused when
+ * malformed as `alcove exchange` refuses it. A string that is not a fingerprint
+ * is a usage error naming the config: a pin that cannot be a fingerprint would
+ * otherwise be indistinguishable from a partner whose certificate does not
  * match.
  * @internal exported for testing
  */
@@ -1103,17 +1105,12 @@ export function pinnedFingerprintFrom(
   signing: ConfigSigningBlock | undefined,
 ): string | undefined {
   if (signing === undefined) return undefined;
-  const pinned =
-    signing.fields["partner_fingerprint"] ??
-    signing.fields["partnerFingerprint"];
-  if (pinned === undefined) return undefined;
-  if (typeof pinned !== "string" || !FINGERPRINT_REGEX.test(pinned)) {
+  return configPartnerFingerprint(signing.configFile, signing.fields, () => {
     const message = messageWithOperatorText`config file ${operatorSuppliedText(
       signing.configFile,
     )}${MALFORMED_PARTNER_PIN_REMEDY}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
-  return pinned;
+    return keepOperatorSuppliedText(new UsageError(message.text), message);
+  });
 }
 
 /**

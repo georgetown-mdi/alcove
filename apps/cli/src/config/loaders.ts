@@ -20,6 +20,7 @@ import {
   redactAndRenderOperatorSuppliedText,
   safeParseConnectionConfigAwaitingAddress,
   safeParseKeyStoreConfig,
+  safeParsePartnerFingerprint,
   safeParsePartnerPredecessor,
   safeParseSigningConfig,
   safeParseLinkageTermsTheReaderWrote,
@@ -657,19 +658,52 @@ export function configPartnerPredecessor(
   block: Record<string, unknown>,
 ): PartnerPredecessor | undefined {
   const result = safeParsePartnerPredecessor(block);
-  if (!result.success)
-    throw configFileRefusal(
-      configPath,
-      "has an invalid signing block: " +
-        describeSchemaIssues(
-          result.error.issues.map((issue) => ({
-            ...issue,
-            path: ["signing", ...issue.path],
-          })),
-          "camelized",
-        ),
-    );
+  if (!result.success) throw signingKeyRefusal(configPath, result.error);
   return result.data.partnerPredecessor;
+}
+
+/**
+ * `signing.partner_fingerprint` from the raw signing `block` of the config at
+ * `configPath`, read as {@link configPartnerPredecessor} reads the replaced
+ * fingerprint. A string that is not a fingerprint, the one value written once
+ * under one spelling, is refused with `malformedString()` where it is given.
+ */
+export function configPartnerFingerprint(
+  configPath: string,
+  block: Record<string, unknown>,
+  malformedString?: () => Error,
+): string | undefined {
+  const result = safeParsePartnerFingerprint(block);
+  if (!result.success) {
+    const [only, ...rest] = result.error.issues;
+    if (
+      malformedString !== undefined &&
+      only?.code === "invalid_format" &&
+      rest.length === 0
+    )
+      throw malformedString();
+    throw signingKeyRefusal(configPath, result.error);
+  }
+  return result.data.partnerFingerprint;
+}
+
+function signingKeyRefusal(
+  configPath: string,
+  error: {
+    issues: ReadonlyArray<SchemaIssue & { path: ReadonlyArray<PropertyKey> }>;
+  },
+): Error {
+  return configFileRefusal(
+    configPath,
+    "has an invalid signing block: " +
+      describeSchemaIssues(
+        error.issues.map((issue) => ({
+          ...issue,
+          path: ["signing", ...issue.path],
+        })),
+        "camelized",
+      ),
+  );
 }
 
 /**
