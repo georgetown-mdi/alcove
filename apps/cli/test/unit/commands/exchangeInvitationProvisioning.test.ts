@@ -48,6 +48,26 @@ vi.mock("@alcove/core", async (importActual) => {
 
 vi.mock("../../../src/protocol", () => ({ runProtocol: vi.fn() }));
 
+// Run after the pin write, so a test can make the key store refuse the key
+// that follows it.
+const afterPinWrite = vi.hoisted(() => ({
+  run: undefined as (() => void) | undefined,
+}));
+
+vi.mock("../../../src/config", async (importActual) => {
+  const actual = await importActual<typeof import("../../../src/config")>();
+  return {
+    ...actual,
+    persistAcceptedPartnerFingerprint: (
+      ...args: Parameters<typeof actual.persistAcceptedPartnerFingerprint>
+    ) => {
+      const refresh = actual.persistAcceptedPartnerFingerprint(...args);
+      afterPinWrite.run?.();
+      return refresh;
+    },
+  };
+});
+
 const INVITE_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAg";
 // Two partner fingerprints: 43 unpadded base64url characters each.
 const STATED_FINGERPRINT = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
@@ -91,6 +111,7 @@ beforeEach(() => {
   fs.writeFileSync(input, "ssn\n123456789\n");
   logged.infos.length = 0;
   logged.errors.length = 0;
+  afterPinWrite.run = undefined;
   vi.mocked(runProtocol).mockReset();
   vi.mocked(runProtocol).mockResolvedValue({ outcome: "completed" });
 });
@@ -100,8 +121,15 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** Write a certificate-mode configuration with `terms` and an identity
- * labelled with its identity, and return that identity's fingerprint. */
+const WEBRTC_CONNECTION = (role: "inviter" | "acceptor") => ({
+  channel: "webrtc",
+  server: { host: "broker.example" },
+  role,
+});
+
+/** Write a configuration with `terms`, signing under `signingMode` (a
+ * certificate mode with an identity labelled with its identity), and return
+ * the fingerprint of an identity so labelled. */
 async function seedSignedConfig(
   terms: LinkageTerms,
   partnerFingerprint?: string,
@@ -109,6 +137,7 @@ async function seedSignedConfig(
     channel: "filedrop",
     path: path.join(dir, "drop"),
   },
+  signingMode: "certificate" | "none" = "certificate",
 ): Promise<string> {
   const identity = await generateSigningIdentity(terms.identity!);
   saveSigningIdentity(identityFile, identity);
@@ -130,8 +159,8 @@ async function seedSignedConfig(
         linkage_keys: terms.linkageKeys,
       },
       signing: {
-        mode: "certificate",
-        identity_file: identityFile,
+        mode: signingMode,
+        ...(signingMode === "certificate" && { identity_file: identityFile }),
         ...(partnerFingerprint !== undefined && {
           partner_fingerprint: partnerFingerprint,
         }),
@@ -297,20 +326,142 @@ test("the accepting side compares the terms as accept does: its own terms read a
 });
 
 test.each([
-  { role: "acceptor", terms: { ...INVITER_TERMS, identity: "Test Party" } },
-  { role: "inviter", terms: ACCEPTOR_TERMS },
+  {
+    role: "acceptor" as const,
+    terms: { ...INVITER_TERMS, identity: "Test Party" },
+    remedy: "Check with your partner that this invitation is the one",
+  },
+  {
+    role: "inviter" as const,
+    terms: ACCEPTOR_TERMS,
+    remedy:
+      "Make the invitation again from this configuration, or correct " +
+      "linkage_terms in it.",
+  },
 ])(
   "an invitation stating no fingerprint is compared from the side a webrtc connection.role of $role states",
-  async ({ role, terms }) => {
-    await seedSignedConfig(terms as LinkageTerms, undefined, {
-      channel: "webrtc",
-      server: { host: "broker.example" },
-      role,
-    });
+  async ({ role, terms, remedy }) => {
+    await seedSignedConfig(
+      terms as LinkageTerms,
+      undefined,
+      WEBRTC_CONNECTION(role),
+    );
     const reported = await refusedRun(
       argvWith(await invitationFor(INVITER_TERMS)),
     );
     expect(reported).toContain("output mismatch");
+    expect(reported).toContain(remedy);
+  },
+);
+
+test("the inviting side's terms refusal sends it to its own invitation and configuration, not to its partner", async () => {
+  await seedSignedConfig(
+    ACCEPTOR_TERMS,
+    undefined,
+    WEBRTC_CONNECTION("inviter"),
+  );
+  const reported = await refusedRun(
+    argvWith(await invitationFor(INVITER_TERMS)),
+  );
+  expect(reported).toContain(
+    "this invitation's terms differ from those in the configuration at",
+  );
+  expect(reported).not.toContain("Check with your partner");
+  expect(reported).not.toContain("alcove accept");
+});
+
+test.each(["certificate", "none"] as const)(
+  "a webrtc connection.role of inviter decides the side over an invitation stating another fingerprint, which it does not pin (signing.mode: %s)",
+  async (signingMode) => {
+    await seedSignedConfig(
+      ACCEPTOR_TERMS,
+      undefined,
+      WEBRTC_CONNECTION("inviter"),
+      signingMode,
+    );
+    const reported = await refusedRun(
+      argvWith(await invitationFor(INVITER_TERMS, STATED_FINGERPRINT)),
+    );
+    expect(reported).toContain("output mismatch");
+    expect(pinOnFile()).toBeUndefined();
+
+    vi.mocked(runProtocol).mockClear();
+    await seedSignedConfig(
+      INVITER_TERMS,
+      undefined,
+      WEBRTC_CONNECTION("inviter"),
+      signingMode,
+    );
+    await handler(
+      argvWith(await invitationFor(INVITER_TERMS, STATED_FINGERPRINT)),
+    );
+    expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
+    expect(
+      vi.mocked(runProtocol).mock.calls[0]![0].signing?.partnerFingerprint,
+    ).toBeUndefined();
+    expect(pinOnFile()).toBeUndefined();
+    expect(logged.infos.join("\n")).not.toContain("pinned your partner's");
+  },
+);
+
+test("a webrtc connection.role of acceptor does not pin an invitation stating the party's own fingerprint", async () => {
+  const own = await seedSignedConfig(
+    ACCEPTOR_TERMS,
+    undefined,
+    WEBRTC_CONNECTION("acceptor"),
+  );
+  await handler(argvWith(await invitationFor(INVITER_TERMS, own)));
+  expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
+  expect(
+    vi.mocked(runProtocol).mock.calls[0]![0].signing?.partnerFingerprint,
+  ).toBeUndefined();
+  expect(pinOnFile()).toBeUndefined();
+  expect(logged.infos.join("\n")).not.toContain("pinned your partner's");
+});
+
+test("a key store refusing the key after the pin is written says the pin was recorded and no key was written", async () => {
+  await seedSignedConfig(ACCEPTOR_TERMS);
+  afterPinWrite.run = () => fs.writeFileSync(keyFile, "{}");
+  const exitSpy = captureProcessExit();
+  try {
+    await expect(
+      handler(argvWith(await invitationFor(INVITER_TERMS, STATED_FINGERPRINT))),
+    ).rejects.toThrow("exit:64");
+  } finally {
+    exitSpy.mockRestore();
+  }
+  expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
+  expect(pinOnFile()).toBe(STATED_FINGERPRINT);
+  const reported = logged.errors.join("\n");
+  expect(reported).toContain(
+    "--invitation recorded your partner's signing fingerprint in the " +
+      "configuration at",
+  );
+  expect(reported).toContain("and wrote no key: the key file at");
+  expect(reported).toContain(
+    "holds a key saved after this run found it empty.",
+  );
+  expect(reported).not.toContain("wrote nothing");
+});
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a configuration that cannot be written under another signing mode records no pin and says how to record it (skipped where a directory cannot be made read-only for its owner)",
+  async () => {
+    await seedSignedConfig(ACCEPTOR_TERMS, undefined, undefined, "none");
+    fs.chmodSync(configDir, 0o555);
+    await handler(
+      argvWith(await invitationFor(INVITER_TERMS, STATED_FINGERPRINT)),
+    );
+    expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
+    expect(pinOnFile()).toBeUndefined();
+    expect(logged.infos.join("\n")).toContain(
+      `your partner's signing fingerprint ${STATED_FINGERPRINT}, from the ` +
+        "invitation, was not recorded because the configuration at",
+    );
+    expect(logged.infos.join("\n")).toContain(
+      `cannot be written. 'alcove config set --partner-fingerprint=${STATED_FINGERPRINT}' ` +
+        "records it in a writable copy of that file, named with --config-file.",
+    );
   },
 );
 

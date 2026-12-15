@@ -14,6 +14,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  redactAndRenderOperatorSuppliedText,
   UsageError,
 } from "@alcove/core";
 import type {
@@ -39,27 +40,32 @@ import { termsDifferencesTheRunRefuses } from "./keptConfigurationTake";
 export type InvitationSeat = "inviter" | "acceptor" | "unknown";
 
 /**
- * The seat {@link InvitationSeat} names. Where the invitation states a
- * signing fingerprint: `inviter` where it is that of `ownSigner`, this
- * party's own certificate, and `acceptor` where it is another. Where it
- * states none: the `connection.role` a `webrtc` configuration states,
- * `configurationRole`, and `unknown` without one, as an `sftp` or `filedrop`
- * configuration has.
+ * The fingerprint of `signer`, this run's own signing certificate, or
+ * `undefined` where the run loads none.
  */
-export async function invitationSeat(
+export async function ownSigningFingerprint(
+  signer: SigningKeyHandle | undefined,
+): Promise<string | undefined> {
+  return signer === undefined
+    ? undefined
+    : computeCertificateFingerprint(signer.certificate);
+}
+
+/**
+ * The seat {@link InvitationSeat} names. The `connection.role` a `webrtc`
+ * configuration states, `configurationRole`, decides it. Without one, as an
+ * `sftp` or `filedrop` configuration has, the signing fingerprint the
+ * invitation states decides it: `inviter` where it is `ownFingerprint`, this
+ * party's own, and `acceptor` where it is another. With neither, `unknown`.
+ */
+export function invitationSeat(
   inviterSigningFingerprint: string | undefined,
-  ownSigner: SigningKeyHandle | undefined,
+  ownFingerprint: string | undefined,
   configurationRole: "inviter" | "acceptor" | undefined,
-): Promise<InvitationSeat> {
-  if (inviterSigningFingerprint === undefined)
-    return configurationRole ?? "unknown";
-  if (
-    ownSigner !== undefined &&
-    (await computeCertificateFingerprint(ownSigner.certificate)) ===
-      inviterSigningFingerprint
-  )
-    return "inviter";
-  return "acceptor";
+): InvitationSeat {
+  if (configurationRole !== undefined) return configurationRole;
+  if (inviterSigningFingerprint === undefined) return "unknown";
+  return inviterSigningFingerprint === ownFingerprint ? "inviter" : "acceptor";
 }
 
 // The comparison reads no party's identity, so the derived terms take any
@@ -75,7 +81,9 @@ const COMPARED_ACCEPTOR_LABEL = "acceptor";
  * on the inviting side they are the terms an acceptance derives from it. A
  * seat that is `unknown` is refused only where neither reading matches, and
  * the refusal states the accepting side's differences; the terms exchange
- * still refuses a reading that does not match the partner's own terms.
+ * still refuses a reading that does not match the partner's own terms. The
+ * inviting side's refusal sends it back to its own invitation and
+ * configuration, the accepting side's to its partner.
  *
  * @throws {UsageError} naming each difference.
  */
@@ -102,9 +110,14 @@ export function refuseInvitationTermsMismatch(
   const differences = seat === "inviter" ? asInviter() : asAcceptor();
   if (differences.length === 0) return;
   if (seat === "unknown" && asInviter().length === 0) return;
-  const message = messageWithOperatorText`this invitation's terms differ from the configuration at ${operatorSuppliedText(
-    configPath,
-  )}: ${differences.join("; ")}. The run stopped before connecting and wrote nothing. Check with your partner that this invitation is the one for this configuration's exchange; to set up a new exchange from it, run 'alcove accept' with it.`;
+  const message =
+    seat === "inviter"
+      ? messageWithOperatorText`this invitation's terms differ from those in the configuration at ${operatorSuppliedText(
+          configPath,
+        )}: ${differences.join("; ")}. The run stopped before connecting and wrote nothing. Make the invitation again from this configuration, or correct linkage_terms in it.`
+      : messageWithOperatorText`this invitation's terms differ from the configuration at ${operatorSuppliedText(
+          configPath,
+        )}: ${differences.join("; ")}. The run stopped before connecting and wrote nothing. Check with your partner that this invitation is the one for this configuration's exchange; to set up a new exchange from it, run 'alcove accept' with it.`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
@@ -113,15 +126,17 @@ export function refuseInvitationTermsMismatch(
  * `undefined` where it records none, refusing before the run connects where
  * it cannot take the pin:
  *
- * - The inviting side, and an invitation stating no fingerprint, pin
- *   nothing; the inviting side's configuration is still held to
- *   {@link assertPartnerFingerprintRecordable}.
+ * - An invitation stating no fingerprint pins nothing.
+ * - The inviting side, and an invitation stating `ownFingerprint`, this
+ *   party's own, whatever the seat, pin nothing; the configuration is still
+ *   held to {@link assertPartnerFingerprintRecordable}.
  * - A configuration pinning another fingerprint is refused, naming both.
  * - A configuration already pinning it records nothing.
  * - A configuration that cannot be written is refused under
  *   `signing.mode: certificate`, by {@link assertPartnerFingerprintRecordable}
  *   stating the fingerprint, and records nothing under any other mode, whose
- *   run verifies no certificate.
+ *   run verifies no certificate, passing `report` a notice stating the
+ *   command that records it.
  *
  * The fingerprint is written by `persistAcceptedPartnerFingerprint`, the
  * write `alcove accept` makes, so its key path is checked here for a YAML
@@ -129,19 +144,21 @@ export function refuseInvitationTermsMismatch(
  *
  * @throws {UsageError} for a different pin on file, an anchored key path, or
  *   a certificate-mode configuration that cannot record the invitation's pin.
- * @throws {OperatorConfigError} on the inviting side, for a certificate-mode
+ * @throws {OperatorConfigError} where it pins nothing, for a certificate-mode
  *   configuration that cannot record the pin its first contact adopts.
  */
 export function invitationPartnerPin(params: {
   token: InvitationToken;
   seat: InvitationSeat;
+  ownFingerprint: string | undefined;
   signing: SigningConfig | undefined;
   configPath: string;
+  report: (notice: string) => void;
 }): string | undefined {
-  const { token, seat, signing, configPath } = params;
+  const { token, seat, ownFingerprint, signing, configPath, report } = params;
   const stated = token.inviterSigningFingerprint;
   if (stated === undefined) return undefined;
-  if (seat === "inviter") {
+  if (seat === "inviter" || stated === ownFingerprint) {
     assertPartnerFingerprintRecordable(signing, configPath);
     return undefined;
   }
@@ -157,7 +174,16 @@ export function invitationPartnerPin(params: {
   }
   if (signing?.partnerFingerprint === stated) return undefined;
   assertPartnerFingerprintRecordable(signing, configPath, stated);
-  if (!configDirectoryWritable(configPath)) return undefined;
+  if (!configDirectoryWritable(configPath)) {
+    report(
+      `your partner's signing fingerprint ${stated}, from the invitation, ` +
+        "was not recorded because the configuration at " +
+        `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))} ` +
+        `cannot be written. 'alcove config set --partner-fingerprint=${stated}' ` +
+        "records it in a writable copy of that file, named with --config-file.",
+    );
+    return undefined;
+  }
   assertRunConfigWritesUnanchored(configPath, [
     ["signing", "partner_fingerprint"],
   ]);

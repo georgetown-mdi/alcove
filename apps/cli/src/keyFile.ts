@@ -456,6 +456,26 @@ export type InvitationKeyRefusal =
   | "unreadable-entry"
   | "saved-since-check";
 
+/** The refusal {@link invitationKeyRefusalError} returns. */
+export class InvitationKeyRefusalError extends UsageError {
+  readonly store: StoreNamed;
+  readonly reason: InvitationKeyRefusal;
+  readonly detail: UnreadableEntryDetail | undefined;
+  constructor(
+    message: string,
+    store: StoreNamed,
+    reason: InvitationKeyRefusal,
+    detail: UnreadableEntryDetail | undefined,
+    cause: unknown,
+  ) {
+    super(message, cause === undefined ? undefined : { cause });
+    this.name = "InvitationKeyRefusalError";
+    this.store = store;
+    this.reason = reason;
+    this.detail = detail;
+  }
+}
+
 /**
  * The refusal of a store holding a key `exchange --invitation` does not run
  * from, stating why: a key from a different invitation, a key that records
@@ -471,19 +491,47 @@ export function invitationKeyRefusalError(
   reason: InvitationKeyRefusal,
   detail?: UnreadableEntryDetail,
   cause?: unknown,
-): UsageError {
-  const refusal =
-    reason === "unreadable-entry" && detail !== undefined
-      ? `holds an entry that is not a key file this run can read. ${detail.text}` +
-        (detail.statesRemedy === true ? "" : ` ${UNREADABLE_ENTRY_REMEDY}`)
-      : INVITATION_KEY_REFUSALS[reason];
+): InvitationKeyRefusalError {
   const message = messageWithOperatorText`--invitation wrote nothing: ${
     keyStoreWords(store.kind).lead
-  }${operatorSuppliedText(store.location)} ${refusal}`;
+  }${operatorSuppliedText(store.location)} ${invitationKeyRefusalText(reason, detail)}`;
   return keepOperatorSuppliedText(
-    new UsageError(message.text, cause === undefined ? undefined : { cause }),
+    new InvitationKeyRefusalError(message.text, store, reason, detail, cause),
     message,
   );
+}
+
+/**
+ * {@link invitationKeyRefusalError}'s refusal restated for a run that wrote
+ * the partner's signing fingerprint into the configuration at `configPath`
+ * before the key store refused the key.
+ */
+export function invitationKeyRefusalAfterPin(
+  refusal: InvitationKeyRefusalError,
+  configPath: string,
+): UsageError {
+  const message = messageWithOperatorText`--invitation recorded your partner's signing fingerprint in the configuration at ${operatorSuppliedText(
+    configPath,
+  )} and wrote no key: ${keyStoreWords(refusal.store.kind).lead}${operatorSuppliedText(
+    refusal.store.location,
+  )} ${invitationKeyRefusalText(refusal.reason, refusal.detail)}`;
+  return keepOperatorSuppliedText(
+    new UsageError(
+      message.text,
+      refusal.cause === undefined ? undefined : { cause: refusal.cause },
+    ),
+    message,
+  );
+}
+
+function invitationKeyRefusalText(
+  reason: InvitationKeyRefusal,
+  detail: UnreadableEntryDetail | undefined,
+): string {
+  return reason === "unreadable-entry" && detail !== undefined
+    ? `holds an entry that is not a key file this run can read. ${detail.text}` +
+        (detail.statesRemedy === true ? "" : ` ${UNREADABLE_ENTRY_REMEDY}`)
+    : INVITATION_KEY_REFUSALS[reason];
 }
 
 /**

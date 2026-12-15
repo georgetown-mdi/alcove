@@ -4,9 +4,7 @@ import {
   getLogger,
   matchingKeyUnavailableReason,
   OperatorConfigError,
-  operatorSuppliedText,
   prepareForExchange,
-  redactAndRenderOperatorSuppliedText,
   resolveExchangeInputs,
   sanitizeErrorForDisplay,
   signingKeyHandleFromIdentity,
@@ -34,6 +32,7 @@ import {
 import {
   invitationPartnerPin,
   invitationSeat,
+  ownSigningFingerprint,
   refuseInvitationTermsMismatch,
 } from "../invitationProvisioning";
 import {
@@ -70,6 +69,8 @@ import {
 import {
   loadKeyFile,
   checkKeyFileExpiry,
+  invitationKeyRefusalAfterPin,
+  InvitationKeyRefusalError,
   invitedKeySavedNotice,
   keyFileFromInvitation,
   storedInvitationKeyNotice,
@@ -837,10 +838,12 @@ export async function runExchangeFromConfiguration(
   // never have finished.
 
   // Beside it, the first contact whose configuration file cannot take the pin
-  // it would record: same inputs, same point, same exit code.
+  // it would record: same inputs, same exit code.
   assertSigningIdentityNamed(exchangeDataSpec.signing);
-  // Where the invitation states a signing fingerprint, this check waits for
-  // the signing identity load, which tells whose fingerprint it is.
+  // Where the invitation states a signing fingerprint, this check and the
+  // invitation's own checks run after the input is prepared and the signing
+  // identity loaded, which tells whose fingerprint it is: still before the
+  // first network contact and the key write.
   if (invitedToken?.inviterSigningFingerprint === undefined)
     assertPartnerFingerprintRecordable(
       exchangeDataSpec.signing,
@@ -953,9 +956,10 @@ export async function runExchangeFromConfiguration(
   // fingerprint it states from here, written beside the key.
   let invitationPin: string | undefined;
   if (invitedToken !== undefined) {
-    const seat = await invitationSeat(
+    const ownFingerprint = await ownSigningFingerprint(signing?.signer);
+    const seat = invitationSeat(
       invitedToken.inviterSigningFingerprint,
-      signing?.signer,
+      ownFingerprint,
       connection.channel === "webrtc" ? connection.role : undefined,
     );
     refuseInvitationTermsMismatch(
@@ -967,8 +971,10 @@ export async function runExchangeFromConfiguration(
     invitationPin = invitationPartnerPin({
       token: invitedToken,
       seat,
+      ownFingerprint,
       signing: exchangeDataSpec.signing,
       configPath: options.configFile,
+      report: (notice) => log.info(notice),
     });
     if (invitationPin !== undefined && signing !== null)
       signing = { ...signing, partnerFingerprint: invitationPin };
@@ -1015,14 +1021,23 @@ export async function runExchangeFromConfiguration(
       const refresh = refuseLocalWriteFault(
         EXCHANGE_INVITATION_PROVISIONING_COMMAND,
         {
-          what: `your partner's signing fingerprint into ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))}`,
+          what: `your partner's signing fingerprint into ${options.configFile}`,
         },
         () => persistAcceptedPartnerFingerprint(options.configFile, pin),
       );
       const pinNotice = acceptedPinNotice(refresh, pin, options.configFile);
       if (pinNotice !== undefined) log.info(pinNotice);
     }
-    await keyStore.saveInvited(invitedKeyFile);
+    try {
+      await keyStore.saveInvited(invitedKeyFile);
+    } catch (err) {
+      if (
+        invitationPin !== undefined &&
+        err instanceof InvitationKeyRefusalError
+      )
+        throw invitationKeyRefusalAfterPin(err, options.configFile);
+      throw err;
+    }
     log.info(invitedKeySavedNotice(keyStore));
   }
 
