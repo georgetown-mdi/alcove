@@ -29,6 +29,8 @@ import {
 import { PodmanLines } from "@recurring/PodmanLines";
 import { RunCommandLines } from "@recurring/RunCommandLines";
 
+import { LauncherLines } from "./LauncherLines";
+
 import type { ImageRegistry } from "@utils/alcoveImage";
 import type { JobHandoff } from "@jobContract/jobHandoff";
 import type { ScheduledRunSource } from "@psi/dockerRunCommand";
@@ -151,6 +153,14 @@ function HandoffBody({
             "paths for the machine that will run the schedule."}
       </p>
       {notice !== undefined && <p className={styles.small}>{notice}</p>}
+
+      {handoff.launcher !== undefined && (
+        <LauncherLines
+          launcher={handoff.launcher}
+          inputName={inputName}
+          credentialPasted={handoff.credentialPasted}
+        />
+      )}
 
       {handoff.template.kind === "config" ? (
         <ConfigSteps

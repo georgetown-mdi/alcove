@@ -655,6 +655,47 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
     });
   });
 
+  test("a launcher is read when present, omitted when absent, and a malformed one nulls the body", () => {
+    const body = {
+      mode: "exchange",
+      channel: "filedrop",
+      usedKeyFile: true,
+      keyFileBesideConfiguration: true,
+      credentialPasted: false,
+      usedSigningIdentity: false,
+      pathsAsRead: NO_PATHS_AS_READ,
+      bindPaths: [],
+      template: {
+        kind: "workingFolder",
+        argv: ["alcove", "exchange", "clients.csv", "./"],
+      },
+    };
+    const launcher = {
+      platform: "windows",
+      launcherPath: "C:\\alcove\\Start-Alcove.ps1",
+      dataRoot: "C:\\alcove\\work",
+      inputDir: "C:\\alcove\\input",
+      rendezvousDir: "\\\\fs-04\\exchange\\in",
+      rendezvousOutboundDir: "\\\\fs-04\\exchange\\out",
+      networkShare: true,
+    };
+    expect(parseHandoff({ ...body, launcher })?.launcher).toEqual(launcher);
+    const parsed = parseHandoff(body);
+    expect(parsed).not.toBeNull();
+    expect(parsed !== null && "launcher" in parsed).toBe(false);
+    for (const malformed of [
+      null,
+      "start-alcove.sh",
+      { ...launcher, platform: "macos" },
+      { ...launcher, launcherPath: 1 },
+      { ...launcher, dataRoot: undefined },
+      { ...launcher, inputDir: null },
+      { ...launcher, rendezvousOutboundDir: ["\\\\fs-04"] },
+      { ...launcher, networkShare: "1" },
+    ])
+      expect(parseHandoff({ ...body, launcher: malformed })).toBeNull();
+  });
+
   test("a malformed hand-off is null (fail-safe)", () => {
     expect(parseHandoff(null)).toBeNull();
     expect(parseHandoff({ mode: "bogus" })).toBeNull();

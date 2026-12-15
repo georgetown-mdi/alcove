@@ -113,7 +113,10 @@ function holdsPathPlaceholder(token: string): boolean {
 /** A crontab line running `command` on `schedule` (daily at 2am without
  * one). cron ends a command at an unescaped `%` and passes the rest as its
  * input, so each one the command holds is escaped. */
-function cronLine(command: string, schedule: RunSchedule | undefined): string {
+export function cronLine(
+  command: string,
+  schedule: RunSchedule | undefined,
+): string {
   const guarded = cronIntervalGuard(schedule) + command;
   return `${cronScheduleFields(schedule)} ${guarded.replaceAll("%", "\\%")}`;
 }

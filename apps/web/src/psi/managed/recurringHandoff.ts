@@ -4,6 +4,7 @@ import {
 } from "@psi/jobClient/jobApiBody";
 
 import type {
+  HandoffLauncher,
   HandoffPathsAsRead,
   HandoffSigningSetting,
   JobHandoff,
@@ -61,6 +62,7 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     pathsAsRead,
     bindPaths,
     template,
+    launcher,
   } = body as Record<string, unknown>;
   if (mode !== "exchange" && mode !== "zeroSetup") return null;
   if (channel !== "sftp" && channel !== "filedrop" && channel !== "webrtc")
@@ -77,6 +79,8 @@ export function parseHandoff(body: unknown): JobHandoff | null {
   if (parsedBindPaths === null) return null;
   const parsedTemplate = parseTemplate(template);
   if (parsedTemplate === null) return null;
+  const parsedLauncher = parseLauncher(launcher);
+  if (parsedLauncher === null) return null;
   return {
     mode,
     channel,
@@ -90,7 +94,39 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     pathsAsRead: parsedPathsAsRead,
     bindPaths: parsedBindPaths,
     template: parsedTemplate,
+    ...(parsedLauncher === undefined ? {} : { launcher: parsedLauncher }),
   };
+}
+
+/** The launcher a hand-off may hold: undefined when absent, null when
+ * malformed. */
+function parseLauncher(value: unknown): HandoffLauncher | undefined | null {
+  if (value === undefined) return undefined;
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return null;
+  const {
+    platform,
+    launcherPath,
+    dataRoot,
+    inputDir,
+    rendezvousDir,
+    rendezvousOutboundDir,
+    networkShare,
+  } = value as Record<string, unknown>;
+  if (platform !== "posix" && platform !== "windows") return null;
+  if (typeof launcherPath !== "string" || typeof dataRoot !== "string")
+    return null;
+  if (typeof networkShare !== "boolean") return null;
+  const optional = { inputDir, rendezvousDir, rendezvousOutboundDir };
+  const folders: Partial<Record<keyof typeof optional, string>> = {};
+  for (const [key, folder] of Object.entries(optional) as Array<
+    [keyof typeof optional, unknown]
+  >) {
+    if (folder === undefined) continue;
+    if (typeof folder !== "string") return null;
+    folders[key] = folder;
+  }
+  return { platform, launcherPath, dataRoot, ...folders, networkShare };
 }
 
 /** The bind paths, or null unless each is an absolute path and a boolean. */
