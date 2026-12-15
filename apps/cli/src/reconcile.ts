@@ -1,3 +1,7 @@
+import {
+  configFileFolder,
+  resolveWrittenPath,
+} from "@alcove/cli-contract/config-paths";
 import { normalizeFiledropPath } from "@alcove/core";
 import type {
   CompatibilityMessageFragment,
@@ -7,6 +11,7 @@ import type {
 } from "@alcove/core";
 
 import {
+  DEFAULT_CONFIG_PATH,
   RECONCILE_UNSET,
   reconcileClause,
   reconcileClauseConflict,
@@ -28,6 +33,28 @@ const DEFAULT_SFTP_PORT = 22;
 // sftp remote path, while a filedrop path additionally has backslashes
 // folded to forward slashes and ALL trailing slashes stripped -- so each
 // channel has its own comparator.
+// A credential the target states on the command line and the kept
+// configuration states in its file are the same where the text is, or where
+// both are `@path` references to one file: the flag's relative path names a
+// file against the working directory, the file's against its own folder.
+function credentialsEqual(
+  saved: string | undefined,
+  stated: string,
+  configFile: string,
+): boolean {
+  if (
+    saved === undefined ||
+    !saved.startsWith("@") ||
+    !stated.startsWith("@") ||
+    saved.length === 1 ||
+    stated.length === 1
+  )
+    return saved === stated;
+  return (
+    resolveWrittenPath(configFileFolder(configFile), saved.slice(1)) ===
+    resolveWrittenPath(process.cwd(), stated.slice(1))
+  );
+}
 function hostsEqual(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
@@ -164,7 +191,9 @@ function pushDirectoryConflicts(
  * proceeds on the target, leaving the saved config unchanged. Only fields the
  * target actually sets are compared; host compares case-insensitively and
  * paths ignore a trailing slash, matching how DNS and FileSyncConnection
- * treat them. A credential value is never echoed in a warning, only that it
+ * treat them. An `@path` credential compares by the file it names: the
+ * target's against the working directory, the saved one against the folder
+ * of `configFile`. A credential value is never echoed in a warning, only that it
  * differs. A channel mismatch short-circuits the per-channel fields.
  *
  * @internal exported for testing
@@ -172,6 +201,7 @@ function pushDirectoryConflicts(
 export function diffConnectionAgainstTarget(
   existing: ConnectionConfig,
   target: RunnableConnectionConfig,
+  configFile: string = DEFAULT_CONFIG_PATH,
 ): { conflicts: ReconcileDiff[]; warnings: string[] } {
   const conflicts: ReconcileDiff[] = [];
   const warnings: string[] = [];
@@ -218,13 +248,23 @@ export function diffConnectionAgainstTarget(
     // credentials -> warn, value never echoed.
     if (want.username !== undefined && want.username !== have.username)
       warnings.push("username: differs from the saved value");
-    if (want.password !== undefined && want.password !== have.password)
+    if (
+      want.password !== undefined &&
+      !credentialsEqual(have.password, want.password, configFile)
+    )
       warnings.push("password: differs from the saved value");
-    if (want.privateKey !== undefined && want.privateKey !== have.privateKey)
+    if (
+      want.privateKey !== undefined &&
+      !credentialsEqual(have.privateKey, want.privateKey, configFile)
+    )
       warnings.push("private key: differs from the saved value");
     if (
       want.privateKeyPassphrase !== undefined &&
-      want.privateKeyPassphrase !== have.privateKeyPassphrase
+      !credentialsEqual(
+        have.privateKeyPassphrase,
+        want.privateKeyPassphrase,
+        configFile,
+      )
     )
       warnings.push("private key passphrase: differs from the saved value");
     // keyboard_interactive is a non-secret auth toggle (settable only via

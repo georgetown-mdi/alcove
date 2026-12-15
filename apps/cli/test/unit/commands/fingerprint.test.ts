@@ -1808,6 +1808,23 @@ test.each([
   expect((caught as Error).message).not.toContain(SECRET);
 });
 
+test("readConfigHints refuses a relative identity_file the working directory holds another file at, unless --identity-file replaces it", () => {
+  const folder = fs.mkdtempSync(path.join(dir, "config-"));
+  const elsewhere = fs.mkdtempSync(path.join(dir, "elsewhere-"));
+  const cfg = path.join(folder, "alcove.yaml");
+  fs.writeFileSync(cfg, "signing:\n  identity_file: id.json\n");
+  fs.writeFileSync(path.join(folder, "id.json"), "{}");
+  fs.writeFileSync(path.join(elsewhere, "id.json"), "{}");
+  const cwd = process.cwd();
+  try {
+    process.chdir(elsewhere);
+    expect(() => readConfigHints(cfg, true)).toThrow(UsageError);
+    expect(readConfigHints(cfg, true, true)).toEqual({});
+  } finally {
+    process.chdir(cwd);
+  }
+});
+
 test("readConfigHints reads identity and identity_file from YAML", () => {
   const cfg = path.join(dir, "alcove.yaml");
   fs.writeFileSync(

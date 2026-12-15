@@ -1,3 +1,6 @@
+import os from "node:os";
+import path from "node:path";
+
 import { describe, expect, test } from "vitest";
 import type { Arguments } from "yargs";
 import {
@@ -116,6 +119,47 @@ describe("the Vault flags", () => {
           "alcove.yaml",
         ),
       ).toThrow(/names another key store, so the Vault flags were refused/);
+    });
+
+    describe("with a service account token file", () => {
+      const folder = path.join(os.tmpdir(), "alcove-key-store-folder");
+      const configFile = path.join(folder, "alcove.yaml");
+      const keptWithToken = (token: string): KeyStoreConfig => ({
+        ...kept,
+        auth: { ...kept.auth, serviceAccountToken: token },
+      });
+
+      test("are accepted where the flag's absolute path and the kept relative one name one file", () => {
+        expect(() =>
+          refuseKeyStoreFlagsBesideKeptConfig(
+            flagged({
+              "vault-service-account-token": `@${path.join(folder, "sa", "token")}`,
+            }),
+            keptWithToken("@sa/token"),
+            configFile,
+          ),
+        ).not.toThrow();
+      });
+
+      test("are refused where the same relative text names a file under each folder", () => {
+        expect(() =>
+          refuseKeyStoreFlagsBesideKeptConfig(
+            flagged({ "vault-service-account-token": "@sa/token" }),
+            keptWithToken("@sa/token"),
+            configFile,
+          ),
+        ).toThrow(/names another key store, so the Vault flags were refused/);
+      });
+
+      test("are accepted where the same relative text names one file from the config's folder", () => {
+        expect(() =>
+          refuseKeyStoreFlagsBesideKeptConfig(
+            flagged({ "vault-service-account-token": "@sa/token" }),
+            keptWithToken("@sa/token"),
+            path.join(process.cwd(), "alcove.yaml"),
+          ),
+        ).not.toThrow();
+      });
     });
 
     test("are refused beside a configuration naming no key store", () => {

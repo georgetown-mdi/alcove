@@ -2415,7 +2415,7 @@ function reconcileAcceptConfig(params: {
 
   const conn: { conflicts: ReconcileDiff[]; warnings: string[] } =
     target !== undefined
-      ? diffConnectionAgainstTarget(existing.connection, target)
+      ? diffConnectionAgainstTarget(existing.connection, target, configPath)
       : { conflicts: [], warnings: [] };
 
   const all: ReconcileDiff[] = [...conflicts, ...conn.conflicts];

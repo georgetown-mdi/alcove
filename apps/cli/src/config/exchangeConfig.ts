@@ -47,9 +47,9 @@ import {
 } from "../util/atSignRefs";
 
 import {
-  credentialSettingsReplacedBy,
   resolveConfigFilePaths,
   resolveKeyStorePaths,
+  settingsUnreadBy,
 } from "./configFilePaths";
 import {
   describeConfigSchemaError,
@@ -486,7 +486,7 @@ function readExchangeConfig(
     resolveConfigFilePaths(
       parsedSpec,
       options.configFile,
-      credentialSettingsReplacedBy(options),
+      settingsUnreadBy(parsedSpec, options),
     ),
     replacedServerCredentials(options),
   );

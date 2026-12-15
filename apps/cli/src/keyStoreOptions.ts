@@ -3,6 +3,10 @@ import { isDeepStrictEqual } from "node:util";
 import type { Argv, Arguments } from "yargs";
 
 import {
+  configFileFolder,
+  resolveWrittenPath,
+} from "@alcove/cli-contract/config-paths";
+import {
   DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
   DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
   DEFAULT_VAULT_KV_MOUNT,
@@ -177,9 +181,31 @@ function withKeyStoreDefaults(config: KeyStoreConfig): KeyStoreConfig {
 }
 
 /**
+ * `config` with its service account token reference made absolute against
+ * `folder`, so two blocks compare by the file each names.
+ */
+function withTokenFileAbsolute(
+  config: KeyStoreConfig,
+  folder: string,
+): KeyStoreConfig {
+  const token = config.auth.serviceAccountToken;
+  if (token === undefined || !token.startsWith("@") || token.length === 1)
+    return config;
+  return {
+    ...config,
+    auth: {
+      ...config.auth,
+      serviceAccountToken: `@${resolveWrittenPath(folder, token.slice(1))}`,
+    },
+  };
+}
+
+/**
  * Refuse a key store the Vault flags name beside a configuration the command
  * keeps rather than writes, where that configuration's own `key_store`
- * differs: the command stores the key where the kept configuration says.
+ * differs: the command stores the key where the kept configuration says. The
+ * service account token compares by the file each names: the flag's against
+ * the working directory, the kept configuration's against its folder.
  *
  * @throws {UsageError} for one that differs.
  */
@@ -192,8 +218,11 @@ export function refuseKeyStoreFlagsBesideKeptConfig(
     flagged === undefined ||
     (kept !== undefined &&
       isDeepStrictEqual(
-        withKeyStoreDefaults(flagged),
-        withKeyStoreDefaults(kept),
+        withTokenFileAbsolute(withKeyStoreDefaults(flagged), process.cwd()),
+        withTokenFileAbsolute(
+          withKeyStoreDefaults(kept),
+          configFileFolder(configPath),
+        ),
       ))
   )
     return;

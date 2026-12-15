@@ -4944,6 +4944,48 @@ describe("diffConnectionAgainstTarget", () => {
     expect(r.conflicts).toEqual([]);
   });
 
+  describe("an @path credential", () => {
+    const folder = path.join(os.tmpdir(), "alcove-reconcile-folder");
+    const configFile = path.join(folder, "alcove.yaml");
+    const withPassword = (password: string): ConnectionConfig => ({
+      channel: "sftp",
+      server: { host: "host", password },
+    });
+    const targetWithPassword = (
+      password: string,
+    ): RunnableConnectionConfig => ({
+      channel: "sftp",
+      server: { host: "host", password },
+    });
+
+    test("names one file written relative to the config's folder and absolute on the command line", () => {
+      const r = diffConnectionAgainstTarget(
+        withPassword("@secrets/pw"),
+        targetWithPassword(`@${path.join(folder, "secrets", "pw")}`),
+        configFile,
+      );
+      expect(r.warnings).toEqual([]);
+    });
+
+    test("differs where the same relative text names a file under each folder", () => {
+      const r = diffConnectionAgainstTarget(
+        withPassword("@secrets/pw"),
+        targetWithPassword("@secrets/pw"),
+        configFile,
+      );
+      expect(r.warnings).toEqual(["password: differs from the saved value"]);
+    });
+
+    test("is the same where both are written relative and the working directory is the config's folder", () => {
+      const r = diffConnectionAgainstTarget(
+        withPassword("@secrets/pw"),
+        targetWithPassword("@secrets/pw"),
+        path.join(process.cwd(), "alcove.yaml"),
+      );
+      expect(r.warnings).toEqual([]);
+    });
+  });
+
   test("a path the target omits is not flagged", () => {
     const existing: ConnectionConfig = {
       channel: "sftp",

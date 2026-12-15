@@ -145,11 +145,14 @@ interface ConfigHints {
 //
 // The returned `identityFile` is absolute, a relative one resolved against the
 // config's folder, while `--identity-file` resolves against the working
-// directory, so the handler expands only the flag's value.
+// directory, so the handler expands only the flag's value. With
+// `identityFileReplaced` the config's value is not read, so it is neither
+// resolved nor refused.
 /** @internal exported for testing */
 export function readConfigHints(
   configFile: string | undefined,
   explicit: boolean,
+  identityFileReplaced = false,
 ): ConfigHints {
   const target = expandTilde(configFile ?? DEFAULT_CONFIG_PATH);
   const raw = readConfigDocument(target, {
@@ -164,7 +167,7 @@ export function readConfigHints(
   const identity = linkageTerms["identity"];
   return {
     identityFile:
-      typeof identityFile === "string"
+      typeof identityFile === "string" && !identityFileReplaced
         ? resolveConfigFilePath(target, "signing.identity_file", identityFile)
         : undefined,
     identity: typeof identity === "string" ? identity : undefined,
@@ -540,7 +543,11 @@ export async function handler(argv: Arguments): Promise<void> {
       const force = argv["force"] as boolean;
       const exportCertificate = singleValue(argv, "export-certificate") as
         string | undefined;
-      const hints = readConfigHints(configFileArg, configFileArg !== undefined);
+      const hints = readConfigHints(
+        configFileArg,
+        configFileArg !== undefined,
+        identityFileArg !== undefined,
+      );
       const identityPath =
         identityFileArg !== undefined
           ? expandTilde(identityFileArg)

@@ -13,8 +13,8 @@ import type {
 
 import { announceRetainMode, applyConnectionOverrides } from "../config";
 import {
-  credentialSettingsReplacedBy,
   resolveConfigFilePaths,
+  settingsUnreadBy,
 } from "../config/configFilePaths";
 import { reportConnectionFlags } from "../config/exchangeConfig";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
@@ -84,7 +84,7 @@ export function keptRunFor(params: {
   const kept = resolveConfigFilePaths(
     params.kept,
     options.configFile,
-    credentialSettingsReplacedBy(options),
+    settingsUnreadBy(params.kept, options),
   );
   const webrtc = kept.connection.channel === "webrtc";
   const args: ExchangeArgs = {

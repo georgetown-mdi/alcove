@@ -12,6 +12,7 @@ import {
   resolveConfigFilePath,
   resolveConfigFilePaths,
   resolveKeyStorePaths,
+  settingsUnreadBy,
 } from "../../../src/config/configFilePaths";
 
 let root: string;
@@ -129,6 +130,43 @@ describe("resolveConfigFilePaths", () => {
     expect(run).toThrow("connection.server.password");
     expect(run).toThrow(path.join(folder, "secrets", "pw"));
     expect(run).toThrow(path.join(elsewhere, "secrets", "pw"));
+  });
+
+  test("names a reference in the refusal as the file writes it, with its @", () => {
+    fs.mkdirSync(path.join(elsewhere, "secrets"));
+    fs.writeFileSync(path.join(elsewhere, "secrets", "pw"), "old");
+    const run = () =>
+      resolveConfigFilePaths(sftpSpec({ password: "@secrets/pw" }), configFile);
+    expect(run).toThrow("names @secrets/pw, which resolves to");
+  });
+
+  test("leaves the settings a run does not read as written", () => {
+    fs.mkdirSync(path.join(elsewhere, "secrets"));
+    fs.writeFileSync(path.join(elsewhere, "secrets", "pw"), "old");
+    fs.writeFileSync(path.join(elsewhere, "id.json"), "{}");
+    const spec = sftpSpec({
+      provision: {
+        url: "https://p.example.org",
+        auth: { bearer: "@secrets/pw" },
+      },
+    });
+    spec.signing = { mode: "none", identityFile: "id.json" };
+    const unread = settingsUnreadBy(spec, { serverProvision: {} });
+    const resolved = resolveConfigFilePaths(spec, configFile, unread);
+    if (resolved.connection.channel !== "sftp") throw new Error("not sftp");
+    expect(resolved.connection.server.provision?.auth?.bearer).toBe(
+      "@secrets/pw",
+    );
+    expect(resolved.signing?.identityFile).toBe("id.json");
+  });
+
+  test("reads a signing identity file of the mode that signs with it", () => {
+    fs.writeFileSync(path.join(elsewhere, "id.json"), "{}");
+    const spec = sftpSpec({});
+    expect(settingsUnreadBy(spec, {}).has("signing.identity_file")).toBe(false);
+    expect(() =>
+      resolveConfigFilePaths(spec, configFile, settingsUnreadBy(spec, {})),
+    ).toThrow("signing.identity_file");
   });
 
   test("runs where the file sits in the configuration's folder too", () => {

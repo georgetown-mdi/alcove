@@ -53,8 +53,30 @@ export function credentialSettingsReplacedBy(flags: {
   return replaced;
 }
 
+/**
+ * The settings of `spec` a run under `flags` does not read: the SFTP
+ * credentials a `--server-*` flag replaces, the auth of a `server.provision`
+ * block `--server-provision` replaces, and the signing identity file of a
+ * mode that signs with none. A path at one of them is neither resolved nor
+ * refused.
+ */
+export function settingsUnreadBy(
+  spec: ExchangeSpec,
+  flags: Parameters<typeof credentialSettingsReplacedBy>[0] & {
+    serverProvision?: unknown;
+  },
+): ReadonlySet<string> {
+  const unread = new Set(credentialSettingsReplacedBy(flags));
+  if (flags.serverProvision !== undefined) {
+    unread.add(`${PROVISION_AUTH_SETTING}.bearer`);
+    unread.add(`${PROVISION_AUTH_SETTING}.password`);
+  }
+  if (spec.signing?.mode !== "certificate") unread.add("signing.identity_file");
+  return unread;
+}
+
 /** Maps the local path `written` at `setting` to the path to use. */
-type PathMap = (setting: string, written: string) => string;
+type PathMap = (setting: string, written: string, shown?: string) => string;
 
 function mappedReference(
   map: PathMap,
@@ -63,7 +85,7 @@ function mappedReference(
 ): string | undefined {
   if (value === undefined || !value.startsWith("@") || value.length === 1)
     return value;
-  return `@${map(setting, value.slice(1))}`;
+  return `@${map(setting, value.slice(1), value)}`;
 }
 
 function mappedPath(
@@ -205,13 +227,14 @@ export function resolveConfigFilePath(
   configFile: string,
   setting: string,
   written: string,
+  shown: string = written,
 ): string {
   const folder = configFileFolder(configFile);
   const conflict = workingDirectoryConflict(folder, written);
   if (conflict !== undefined) {
     const message = messageWithOperatorText`${setting} in ${operatorSuppliedText(
       configFile,
-    )} names ${operatorSuppliedText(written)}, which resolves to ${operatorSuppliedText(
+    )} names ${operatorSuppliedText(shown)}, which resolves to ${operatorSuppliedText(
       conflict.inFolder,
     )} against the configuration file's folder; earlier releases read ${operatorSuppliedText(
       conflict.inWorkingDirectory,
@@ -231,10 +254,10 @@ export function resolveConfigFilePaths(
   configFile: string,
   unread: ReadonlySet<string> = new Set(),
 ): ExchangeSpec {
-  return mapSpecPaths(spec, (setting, written) =>
+  return mapSpecPaths(spec, (setting, written, shown) =>
     unread.has(setting)
       ? written
-      : resolveConfigFilePath(configFile, setting, written),
+      : resolveConfigFilePath(configFile, setting, written, shown),
   );
 }
 
@@ -246,8 +269,8 @@ export function resolveKeyStorePaths(
   keyStore: KeyStoreConfig,
   configFile: string,
 ): KeyStoreConfig {
-  return mapKeyStorePaths(keyStore, (setting, written) =>
-    resolveConfigFilePath(configFile, setting, written),
+  return mapKeyStorePaths(keyStore, (setting, written, shown) =>
+    resolveConfigFilePath(configFile, setting, written, shown),
   );
 }
 
@@ -261,7 +284,8 @@ export function resolveProvisionPaths(
 ): ServerProvision {
   const resolved = structuredClone(provision);
   mapHttpAuth(
-    (setting, written) => resolveConfigFilePath(configFile, setting, written),
+    (setting, written, shown) =>
+      resolveConfigFilePath(configFile, setting, written, shown),
     PROVISION_AUTH_SETTING,
     resolved.auth,
   );
