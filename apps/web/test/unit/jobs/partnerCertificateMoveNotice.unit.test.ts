@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import { parseExchangeSpec, snakeizeKeys } from "@alcove/core";
@@ -198,6 +198,14 @@ async function composedRun(source: string, move: unknown): Promise<JobRecord> {
 }
 
 describe("the relayed notice of a moved pin", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(`${DATE}T12:00:00Z`));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   test.each(["partnerCertificateMoved", "partnerCertificateMoveUnrecorded"])(
     "%s on a run composed into its own folder is not saved, and names no path",
     async (source) => {
