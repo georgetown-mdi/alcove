@@ -3025,7 +3025,7 @@ describe("acceptor screen: run and completion", () => {
         "fingerprint with you ('Copy fingerprint' under 'Signing " +
         "identities' on the home page) and to trust it on their side, then " +
         "ask your partner for a new invitation and choose Start over with a " +
-        "fresh invitation.",
+        "fresh invitation to accept it.",
     },
   ])(
     "$label: its own copy, a fresh invitation, no retry",
