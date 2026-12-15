@@ -26,6 +26,7 @@ import type { Arguments } from "yargs";
 
 const logged = vi.hoisted(() => ({
   infos: [] as string[],
+  warns: [] as string[],
   errors: [] as string[],
 }));
 
@@ -39,7 +40,8 @@ vi.mock("@alcove/core", async (importActual) => {
         logged.infos.push([msg, ...args.map(String)].join(" ")),
       debug: () => {},
       trace: () => {},
-      warn: () => {},
+      warn: (msg: string, ...args: unknown[]) =>
+        logged.warns.push([msg, ...args.map(String)].join(" ")),
       error: (msg: string, ...args: unknown[]) =>
         logged.errors.push([msg, ...args.map(String)].join(" ")),
     }),
@@ -110,6 +112,7 @@ beforeEach(() => {
   input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n123456789\n");
   logged.infos.length = 0;
+  logged.warns.length = 0;
   logged.errors.length = 0;
   afterPinWrite.run = undefined;
   vi.mocked(runProtocol).mockReset();
@@ -454,11 +457,11 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     );
     expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
     expect(pinOnFile()).toBeUndefined();
-    expect(logged.infos.join("\n")).toContain(
+    expect(logged.warns.join("\n")).toContain(
       `your partner's signing fingerprint ${STATED_FINGERPRINT}, from the ` +
         "invitation, was not recorded because the configuration at",
     );
-    expect(logged.infos.join("\n")).toContain(
+    expect(logged.warns.join("\n")).toContain(
       `cannot be written. 'alcove config set --partner-fingerprint=${STATED_FINGERPRINT}' ` +
         "records it in a writable copy of that file, named with --config-file.",
     );

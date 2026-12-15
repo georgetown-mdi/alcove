@@ -974,7 +974,7 @@ export async function runExchangeFromConfiguration(
       ownFingerprint,
       signing: exchangeDataSpec.signing,
       configPath: options.configFile,
-      report: (notice) => log.info(notice),
+      report: (notice) => log.warn(notice),
     });
     if (invitationPin !== undefined && signing !== null)
       signing = { ...signing, partnerFingerprint: invitationPin };
