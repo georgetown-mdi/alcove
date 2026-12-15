@@ -26,3 +26,5 @@
 - The web app refuses to load a dual identity file. -> -
 - The CLI refuses it as a usage error (exit 64), and the web app refuses to load it. -> The CLI refuses it as a usage error (exit 64), and its message says to sign where ML-DSA-87 signing is offered, or to make an ECDSA-only identity, which partners pin again.
 - The message says to sign where ML-DSA-87 signing is offered, or to make an ECDSA-only identity, which partners pin again. -> The web app refuses to load it, before importing either private key, and its message names the cause and two places that sign with the identity: a browser that signs with ML-DSA-87, and the command line app.
+- - -> The upgrade's refusals are checked before the keys are made, outside that transaction, so two upgrades of one identity confirmed in two tabs at the same moment can both complete and store two successors; a partner whose pin has moved to one refuses the other.
+- - -> The list does not mark the replaced identity: it and its successor show the same name and differ only in fingerprint, in the list and in the exchange screens' choice of identity.

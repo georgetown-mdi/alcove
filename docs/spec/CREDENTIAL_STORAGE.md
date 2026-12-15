@@ -725,7 +725,13 @@ certificate, the ML-DSA-87 key. The code is
   exchange that signed with the old identity to the new one, keeping each
   exchange's partner pin; a stored exchange this build cannot read is left as
   it is. The old entry stays until its own delete, so an invitation already
-  sent can still be signed with it. Where the browser signs with ML-DSA-87,
+  sent can still be signed with it. The upgrade's refusals are checked
+  before the keys are made, outside that transaction, so two upgrades of one
+  identity confirmed in two tabs at the same moment can both complete and
+  store two successors; a partner whose pin has moved to one refuses the
+  other. The list does not mark the replaced identity: it and its successor
+  show the same name and differ only in fingerprint, in the list and in the
+  exchange screens' choice of identity. Where the browser signs with ML-DSA-87,
   the list says of an identity without an ML-DSA-87 key that it has none and
   offers the upgrade. Where it cannot, the list does not prompt, and the
   upgrade answers that this browser cannot make an ML-DSA-87 key and names
