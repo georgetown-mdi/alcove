@@ -1,12 +1,14 @@
 /**
- * This browser's signing identities: each a v1 or an ECDSA-only v2 signing
- * certificate and the ECDSA P-256 private key that signs for it, kept in
- * {@link SIGNING_IDENTITY_STORE_NAME} under the certificate's fingerprint.
- * The private key is held not extractable, and IndexedDB keeps a `CryptoKey`
- * by structured clone with that flag, so it signs from this browser profile
- * and cannot be read out of it. An identity is made here or loaded from the
- * command line's identity file; one made here is offered as that file once,
- * at creation. Spec: docs/spec/CREDENTIAL_STORAGE.md, Browser signing
+ * This browser's signing identities: each a v1, an ECDSA-only v2, or a dual
+ * v2 signing certificate and the private keys that sign for it, the ECDSA
+ * P-256 key and, beside a dual certificate, the ML-DSA-87 key, kept in
+ * {@link SIGNING_IDENTITY_STORE_NAME} under the certificate's fingerprint with
+ * the identity's succession statement where it has one. Each private key is
+ * held not extractable, and IndexedDB keeps a `CryptoKey` by structured clone
+ * with that flag, so it signs from this browser profile and cannot be read out
+ * of it. An identity is made here, loaded from the command line's identity
+ * file, or made by upgrading one held here; one made here is offered as that
+ * file once. Spec: docs/spec/CREDENTIAL_STORAGE.md, Browser signing
  * identities.
  */
 
@@ -15,10 +17,12 @@ import { ZodError } from "zod";
 import {
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
   READABLE_SIGNING_IDENTITY_VERSIONS,
+  RUNTIME_ML_DSA_87_SUPPORT,
   SIGNING_IDENTITY_VERSION,
   assertSigningKeyHandle,
   certificateFromIdentityDocument,
   computeCertificateFingerprint,
+  createSuccessionStatement,
   generateSigningIdentity,
   isDualCertificate,
   parseCertificate,
@@ -28,19 +32,24 @@ import {
   serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
+  verifyPartnerSuccession,
 } from "@alcove/core";
 
 import {
+  MANAGED_EXCHANGE_STORE_NAME,
   SIGNING_IDENTITY_STORE_NAME,
+  moveManagedExchangesSigningIdentity,
   requestPersistentStorage,
   runTransaction,
 } from "./managed/managedExchangeStore";
 import { exchangeLabelFileFragment } from "./parkedResults";
 
 import type {
+  MlDsa87Support,
   SigningCertificate,
   SigningIdentity,
   SigningKeyHandle,
+  SuccessionStatement,
 } from "@alcove/core";
 
 /** A signing identity held in this browser, its key checked against its
@@ -84,6 +93,29 @@ export interface NewSigningIdentity {
   file: SigningIdentityFileOffer;
 }
 
+/** What {@link upgradeSigningIdentity} returns. */
+export interface UpgradedSigningIdentity extends NewSigningIdentity {
+  /** How many saved exchanges were moved from the old identity to the new
+   * one. */
+  movedExchanges: number;
+}
+
+/** What this browser does with ML-DSA-87: the page's probes unless a caller
+ * states otherwise. */
+export interface MlDsa87Options {
+  mlDsa87?: MlDsa87Support;
+}
+
+/** Whether this browser signs with ML-DSA-87, by the page's probes: where it
+ * does, an identity made here is dual. */
+export async function browserSignsMlDsa87(): Promise<boolean> {
+  return await RUNTIME_ML_DSA_87_SUPPORT.signs();
+}
+
+export function hasMlDsa87Key(identity: BrowserSigningIdentity): boolean {
+  return isDualCertificate(identity.handle.certificate);
+}
+
 /** What {@link loadSigningIdentityFile} returns. */
 export interface LoadedSigningIdentity {
   identity: BrowserSigningIdentity;
@@ -119,8 +151,7 @@ export function signingIdentityFileName(name: string): string {
 
 /**
  * The largest identity file read: core's cap, above the largest file any
- * version writes, so a dual identity file reaches its own refusal rather than
- * the size one.
+ * version writes, a dual identity with a succession statement included.
  */
 export const MAX_SIGNING_IDENTITY_FILE_BYTES =
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES;
@@ -155,14 +186,31 @@ const REFUSALS = {
     "This signing identity file is damaged or was edited, so it cannot be " +
     "used. Choose the file as Alcove wrote it, or make a new identity.",
   dual:
-    "This signing identity file has an ML-DSA-87 key, which this page " +
-    "cannot hold yet. Sign with it from the command line or the console, " +
-    "or make a new identity here.",
+    "This signing identity file has an ML-DSA-87 key, and this browser " +
+    "cannot sign with ML-DSA-87. Load the file in a browser that can, such " +
+    "as Chromium, or sign with it from the command line app.",
   unusableKey:
     "This file's private key is damaged or does not match its " +
     "certificate. Choose the identity file the key was made with, or make " +
     "a new identity.",
 } as const;
+
+/** What the list says of an identity without an ML-DSA-87 key where this
+ * browser signs with ML-DSA-87. */
+export const UPGRADE_NOTE =
+  "This identity has no ML-DSA-87 key. Upgrade it to sign with ML-DSA-87 as " +
+  "well as P-256.";
+
+/** The refusal of an upgrade in a browser that cannot sign with ML-DSA-87. */
+export const UPGRADE_UNAVAILABLE_MESSAGE =
+  "This browser cannot make an ML-DSA-87 key, so it cannot upgrade this " +
+  "identity. Load the identity's file in a browser that can, such as " +
+  "Chromium, and upgrade it there.";
+
+/** The refusal of an upgrade of an identity that already has an ML-DSA-87
+ * key. */
+export const ALREADY_UPGRADED_MESSAGE =
+  "This identity already has an ML-DSA-87 key, so there is nothing to upgrade.";
 
 /** What a make or load that failed says: its refusal, or that nothing was
  * saved where the browser could not store it. */
@@ -216,77 +264,157 @@ async function storeIdentity(
       let added = false;
       readEach([identities.get(identity.fingerprint)], ([existing]) => {
         added = existing === undefined;
-        identities.put(
-          {
-            certificate: identity.handle.certificate,
-            privateKey: identity.handle.privateKey,
-          },
-          identity.fingerprint,
-        );
+        identities.put(storedEntry(identity.handle), identity.fingerprint);
       });
       return () => added;
     },
   );
 }
 
-/** A checked identity from a certificate and the key that signs for it. */
-async function checkedIdentity(
-  certificate: SigningCertificate,
-  privateKey: CryptoKey,
-): Promise<BrowserSigningIdentity> {
-  const handle: SigningKeyHandle = { certificate, privateKey };
-  await assertSigningKeyHandle(handle);
+/** The stored entry of a handle: its certificate, its private keys, and its
+ * succession statement where it has one. */
+function storedEntry(handle: SigningKeyHandle): Record<string, unknown> {
   return {
-    fingerprint: await computeCertificateFingerprint(certificate),
-    name: certificate.identity,
+    certificate: handle.certificate,
+    privateKey: handle.privateKey,
+    ...(handle.mlDsaPrivateKey !== undefined && {
+      mlDsaPrivateKey: handle.mlDsaPrivateKey,
+    }),
+    ...(handle.succession !== undefined && { succession: handle.succession }),
+  };
+}
+
+/** A checked identity from a handle whose keys must sign for its
+ * certificate. */
+async function checkedIdentity(
+  handle: SigningKeyHandle,
+  options: MlDsa87Options = {},
+): Promise<BrowserSigningIdentity> {
+  await assertSigningKeyHandle(handle, options);
+  return {
+    fingerprint: await computeCertificateFingerprint(handle.certificate),
+    name: handle.certificate.identity,
     handle,
   };
 }
 
+/** The offer of `document` as the command line's identity file. */
+function identityFileOffer(
+  name: string,
+  offered: SigningIdentity,
+): SigningIdentityFileOffer {
+  let document: SigningIdentity | undefined = offered;
+  return {
+    fileName: signingIdentityFileName(name),
+    contents: () => {
+      if (document === undefined)
+        throw new Error("the identity file was discarded");
+      return serializeSigningIdentity(document);
+    },
+    discard: () => {
+      document = undefined;
+    },
+  };
+}
+
 /**
- * Make a new identity named `name` (trimmed), store it with its private key
- * not extractable, and offer its command-line identity file. The key is
- * generated extractable for that file alone: the stored key is imported from
- * it not extractable, and the offer holds the only readable copy.
+ * Make a new identity named `name` (trimmed), store it with its private keys
+ * not extractable, and offer its command-line identity file. It is dual where
+ * this browser signs with ML-DSA-87, and ECDSA-only elsewhere. The keys are
+ * generated extractable for that file alone: the stored keys are imported
+ * from it not extractable, and the offer holds the only readable copy.
  *
  * @throws {SigningIdentityRefusedError} where the name is empty or one the
  *   terms cannot state.
  */
 export async function createSigningIdentity(
   name: string,
+  options: MlDsa87Options = {},
 ): Promise<NewSigningIdentity> {
   const trimmed = name.trim();
   const refusal = nameRefusal(trimmed);
   if (refusal !== undefined) throw new SigningIdentityRefusedError(refusal);
-  let document: SigningIdentity | undefined = await generateSigningIdentity(
-    trimmed,
-    { format: "v1" },
-  );
-  const handle = await signingKeyHandleFromIdentity(document);
+  const document = await generateSigningIdentity(trimmed, {
+    ...options,
+    format: "v2",
+  });
   const identity = await checkedIdentity(
-    document.certificate,
-    handle.privateKey,
+    await signingKeyHandleFromIdentity(document, options),
+    options,
   );
   await storeIdentity(identity);
+  return { identity, file: identityFileOffer(identity.name, document) };
+}
+
+/**
+ * Upgrade the identity stored under `fingerprint`, a v1 or ECDSA-only one, to
+ * a dual identity with the same name: new P-256 and ML-DSA-87 keys, and a
+ * succession statement the old identity's stored P-256 key signs. The new
+ * identity is stored, and every saved exchange that signs with the old one is
+ * moved to it, in one transaction. The old entry stays until its own delete.
+ * The new identity's file is offered as a newly made one's is.
+ *
+ * @throws {SigningIdentityRefusedError} where this browser cannot sign with
+ *   ML-DSA-87, or the identity already has an ML-DSA-87 key.
+ * @throws {Error} where no usable identity is stored under `fingerprint`.
+ */
+export async function upgradeSigningIdentity(
+  fingerprint: string,
+  options: MlDsa87Options = {},
+): Promise<UpgradedSigningIdentity> {
+  const predecessor = await getSigningIdentity(fingerprint);
+  if (predecessor === undefined)
+    throw new Error("no signing identity is stored under that fingerprint");
+  if (hasMlDsa87Key(predecessor))
+    throw new SigningIdentityRefusedError(ALREADY_UPGRADED_MESSAGE);
+  if (!(await (options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT).signs()))
+    throw new SigningIdentityRefusedError(UPGRADE_UNAVAILABLE_MESSAGE);
+  const successor = await generateSigningIdentity(predecessor.name, {
+    ...options,
+    format: "v2",
+  });
+  if (!isDualCertificate(successor.certificate))
+    throw new Error("the upgrade made an identity without an ML-DSA-87 key");
+  const document: SigningIdentity = {
+    ...successor,
+    succession: await createSuccessionStatement(
+      predecessor.handle,
+      successor.certificate,
+    ),
+  };
+  const identity = await checkedIdentity(
+    await signingKeyHandleFromIdentity(document, options),
+    options,
+  );
+  void requestPersistentStorage();
+  const movedExchanges = await runTransaction(
+    [SIGNING_IDENTITY_STORE_NAME, MANAGED_EXCHANGE_STORE_NAME],
+    "readwrite",
+    (transaction) => {
+      transaction
+        .store(SIGNING_IDENTITY_STORE_NAME)
+        .put(storedEntry(identity.handle), identity.fingerprint);
+      return moveManagedExchangesSigningIdentity(
+        transaction,
+        predecessor.fingerprint,
+        identity.fingerprint,
+      );
+    },
+  );
   return {
     identity,
-    file: {
-      fileName: signingIdentityFileName(identity.name),
-      contents: () => {
-        if (document === undefined)
-          throw new Error("the identity file was discarded");
-        return serializeSigningIdentity(document);
-      },
-      discard: () => {
-        document = undefined;
-      },
-    },
+    file: identityFileOffer(identity.name, document),
+    movedExchanges,
   };
 }
 
 /** The identity document in `source`, or the refusal of a file that is not
- * one this build reads. */
-async function readIdentityFile(source: string): Promise<SigningIdentity> {
+ * one this build reads, or a dual one where this browser cannot sign with
+ * ML-DSA-87. */
+async function readIdentityFile(
+  source: string,
+  options: MlDsa87Options = {},
+): Promise<SigningIdentity> {
   if (
     new TextEncoder().encode(source).byteLength >
     MAX_SIGNING_IDENTITY_FILE_BYTES
@@ -314,14 +442,17 @@ async function readIdentityFile(source: string): Promise<SigningIdentity> {
   if (!readable) throw new SigningIdentityRefusedError(REFUSALS.notJson);
   let certificate: SigningCertificate;
   try {
-    certificate = await certificateFromIdentityDocument(document);
+    certificate = await certificateFromIdentityDocument(document, options);
   } catch {
     throw new SigningIdentityRefusedError(REFUSALS.malformed);
   }
-  if (isDualCertificate(certificate))
+  if (
+    isDualCertificate(certificate) &&
+    !(await (options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT).signs())
+  )
     throw new SigningIdentityRefusedError(REFUSALS.dual);
   try {
-    return await parseSigningIdentity(document);
+    return await parseSigningIdentity(document, options);
   } catch (error) {
     throw new SigningIdentityRefusedError(
       error instanceof ZodError ? REFUSALS.malformed : REFUSALS.unusableKey,
@@ -342,37 +473,44 @@ function refuseUnusableName(document: SigningIdentity): void {
  * {@link loadSigningIdentityFile} refuses it. */
 async function readLoadableIdentityFile(
   source: string,
+  options: MlDsa87Options = {},
 ): Promise<SigningIdentity> {
-  const document = await readIdentityFile(source);
+  const document = await readIdentityFile(source, options);
   refuseUnusableName(document);
   return document;
 }
 
-/** Store the identity a read file holds, its key imported not extractable
+/** Store the identity a read file holds, its keys imported not extractable
  * and checked against its certificate. */
 async function storeLoadedIdentity(
   document: SigningIdentity,
+  options: MlDsa87Options = {},
 ): Promise<LoadedSigningIdentity> {
-  const handle = await signingKeyHandleFromIdentity(document);
   const identity = await checkedIdentity(
-    document.certificate,
-    handle.privateKey,
+    await signingKeyHandleFromIdentity(document, options),
+    options,
   );
   return { identity, added: await storeIdentity(identity) };
 }
 
 /**
  * Load the command line's identity file from its text and store the identity
- * with its private key imported not extractable. A file whose private key is
+ * with its private keys imported not extractable. A file whose private key is
  * not its certificate's is refused, as is one whose name the terms cannot
- * state. Loading an identity already held replaces its stored entry.
+ * state, and a dual one where this browser cannot sign with ML-DSA-87, before
+ * either private key in it is imported. Loading an identity already held
+ * replaces its stored entry.
  *
  * @throws {SigningIdentityRefusedError}
  */
 export async function loadSigningIdentityFile(
   source: string,
+  options: MlDsa87Options = {},
 ): Promise<LoadedSigningIdentity> {
-  return await storeLoadedIdentity(await readLoadableIdentityFile(source));
+  return await storeLoadedIdentity(
+    await readLoadableIdentityFile(source, options),
+    options,
+  );
 }
 
 /** What {@link loadExpectedSigningIdentityFile} returns. */
@@ -455,11 +593,55 @@ export function signingCertificateFile(
   };
 }
 
+/** A stored key, refused where it is not a private `CryptoKey` held not
+ * extractable. */
+function storedPrivateKey(key: unknown, label: string): CryptoKey {
+  if (!(key instanceof CryptoKey) || key.type !== "private")
+    throw new Error(`the stored ${label} is not a private key`);
+  if (key.extractable)
+    throw new Error(`the stored ${label} must not be extractable`);
+  return key;
+}
+
 /**
- * The identity a stored entry holds, checked: its private key is a P-256
- * signing key that is not extractable, its certificate parses and
- * self-verifies, its fingerprint is the key it is stored under, and
- * {@link assertSigningKeyHandle} holds for the pair.
+ * The succession statement a stored entry holds beside `successor`, checked
+ * as a partner checks it against a pin on its predecessor.
+ *
+ * @throws {Error} where it does not parse or a check fails.
+ */
+async function storedSuccession(
+  raw: unknown,
+  successor: SigningCertificate,
+): Promise<SuccessionStatement> {
+  const { certificate, signature } = (raw ?? {}) as Record<string, unknown>;
+  if (typeof signature !== "string")
+    throw new Error("the stored succession statement has no signature");
+  const statement = {
+    certificate: await parseCertificate(certificate),
+    signature,
+  };
+  const check = await verifyPartnerSuccession({
+    statement,
+    presented: successor,
+    pinnedFingerprint: await computeCertificateFingerprint(
+      statement.certificate,
+    ),
+    partnerAgreedIdentity: successor.identity,
+  });
+  if (!check.verified)
+    throw new Error(
+      `the stored succession statement fails check ${check.failedCheck}`,
+    );
+  return statement;
+}
+
+/**
+ * The identity a stored entry holds, checked: each private key it holds is
+ * not extractable, its certificate parses and self-verifies, its succession
+ * statement where it has one passes its checks, its fingerprint is the key it
+ * is stored under, and {@link assertSigningKeyHandle} holds for its keys. An
+ * entry without an ML-DSA-87 key or a succession, as a v1 identity's is, is
+ * read as it is.
  *
  * @throws {Error} where any of those fails.
  */
@@ -467,15 +649,22 @@ async function storedIdentity(
   storedUnder: string,
   raw: unknown,
 ): Promise<BrowserSigningIdentity> {
-  const { certificate, privateKey } = (raw ?? {}) as Record<string, unknown>;
-  if (!(privateKey instanceof CryptoKey) || privateKey.type !== "private")
-    throw new Error("the stored signing key is not a private key");
-  if (privateKey.extractable)
-    throw new Error("the stored signing key must not be extractable");
-  const identity = await checkedIdentity(
-    await parseCertificate(certificate),
-    privateKey,
-  );
+  const { certificate, privateKey, mlDsaPrivateKey, succession } = (raw ??
+    {}) as Record<string, unknown>;
+  const parsed = await parseCertificate(certificate);
+  const identity = await checkedIdentity({
+    certificate: parsed,
+    privateKey: storedPrivateKey(privateKey, "signing key"),
+    ...(mlDsaPrivateKey !== undefined && {
+      mlDsaPrivateKey: storedPrivateKey(
+        mlDsaPrivateKey,
+        "ML-DSA-87 signing key",
+      ),
+    }),
+    ...(succession !== undefined && {
+      succession: await storedSuccession(succession, parsed),
+    }),
+  });
   if (identity.fingerprint !== storedUnder)
     throw new Error(
       "the stored certificate's fingerprint is not the one it is stored under",

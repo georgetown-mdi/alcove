@@ -1033,6 +1033,38 @@ export async function updateManagedExchangeLocalFields(
 }
 
 /**
+ * Inside `transaction`, which spans {@link MANAGED_EXCHANGE_STORE_NAME}, move
+ * every stored exchange that signs with the browser identity whose
+ * fingerprint is `from` to the one whose fingerprint is `to`, each by the
+ * edit {@link applyManagedExchangeLocalEdits} makes for a changed identity,
+ * which keeps the partner pin. A stored entry this build cannot read is left
+ * as it is. The function returned gives the number moved once the
+ * transaction completes.
+ */
+export function moveManagedExchangesSigningIdentity(
+  { store, readEach }: ManagedStoreTransaction,
+  from: string,
+  to: string,
+): () => number {
+  const records = store(MANAGED_EXCHANGE_STORE_NAME);
+  let moved = 0;
+  readEach([records.getAll()], ([stored]) => {
+    for (const raw of stored as Array<unknown>) {
+      const parsed = safeParseManagedExchangeRecord(raw);
+      if (!parsed.success) continue;
+      const { signingIdentity } = parsed.data;
+      if (signingIdentity.kind !== "browser") continue;
+      if (signingIdentity.fingerprint !== from) continue;
+      records.put(
+        applyManagedExchangeLocalEdits(parsed.data, { signingIdentity: to }),
+      );
+      moved += 1;
+    }
+  });
+  return () => moved;
+}
+
+/**
  * Persist a rotation to the stored record: advance the rotated secret and the
  * `expires` bound, put the retired secret's verifier at the head of the
  * rotation history, set the previous secret the rotation states, remove the

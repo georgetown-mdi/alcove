@@ -822,6 +822,22 @@ describe("parseCertificateDocument", () => {
     }
   });
 
+  test("a v2 certificate parses, and a v2 identity file is refused as an identity file", async () => {
+    const dual = await generateSigningIdentity("Party A", { format: "v2" });
+    const parsed = await parseCertificateDocument(
+      serializeCertificate(dual.certificate),
+    );
+    expect(parsed.kind).toBe("ok");
+    if (parsed.kind === "ok")
+      expect(parsed.fingerprint).toBe(
+        await computeCertificateFingerprint(dual.certificate),
+      );
+    const identityFile = await parseCertificateDocument(
+      serializeSigningIdentity(dual),
+    );
+    expect(identityFile.kind).toBe("signing-identity");
+  });
+
   test("private key material in a supplied document does not survive the parse", async () => {
     // The certificate schema keeps only the public coordinates, so a document
     // holding a private scalar beside them yields a certificate that does not:

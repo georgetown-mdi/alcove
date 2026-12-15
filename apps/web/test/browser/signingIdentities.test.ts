@@ -9,21 +9,28 @@ import { createElement, useState } from "react";
 import "@mantine/core/styles.css";
 
 import {
-  computeCertificateFingerprint,
-  parseSigningIdentity,
-  serializeSigningIdentity,
-} from "@alcove/core";
-import {
+  checkReceiptSignatures,
+  signReceiptBlock,
   signReceiptContent,
   verifyReceiptSignature,
 } from "@alcove/core/testing";
+import {
+  computeCertificateFingerprint,
+  generateSigningIdentity,
+  isDualCertificate,
+  parseSigningIdentity,
+  serializeSigningIdentity,
+} from "@alcove/core";
 
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   OVERSIZE_IDENTITY_FILE_MESSAGE,
   UNUSABLE_STORED_IDENTITY_MESSAGE,
+  UPGRADE_NOTE,
+  createSigningIdentity,
   deleteSigningIdentity,
   getSigningIdentity,
+  hasMlDsa87Key,
   listSigningIdentities,
   loadSigningIdentityFile,
 } from "@psi/signingIdentityStore";
@@ -204,6 +211,36 @@ describe("the identity in IndexedDB", () => {
         "responder",
       ),
     ).toBe(true);
+  });
+
+  test("an identity made in Chromium is dual, both keys kept not extractable, and signs a receipt that verifies after a read back", async () => {
+    const made = await createSigningIdentity("County Health Dept");
+    made.file.discard();
+    expect(hasMlDsa87Key(made.identity)).toBe(true);
+
+    const stored = (await rawStored(made.identity.fingerprint)) as {
+      privateKey: CryptoKey;
+      mlDsaPrivateKey: CryptoKey;
+    };
+    for (const key of [stored.privateKey, stored.mlDsaPrivateKey]) {
+      expect(key).toBeInstanceOf(CryptoKey);
+      expect(key.extractable).toBe(false);
+      await expect(crypto.subtle.exportKey("jwk", key)).rejects.toMatchObject({
+        name: "InvalidAccessError",
+      });
+    }
+    expect(stored.mlDsaPrivateKey.algorithm.name).toBe("ML-DSA-87");
+
+    const read = await getSigningIdentity(made.identity.fingerprint);
+    const block = await signReceiptBlock(
+      read!.handle,
+      receiptVector.content,
+      "responder",
+    );
+    expect(block.mlDsaSignature).toBeDefined();
+    expect(
+      await checkReceiptSignatures(block, receiptVector.content, "responder"),
+    ).toBe("verified");
   });
 
   test("a file whose private key is not its certificate's is refused at load", async () => {
@@ -639,5 +676,54 @@ describe("the list", () => {
     await expect
       .element(page.getByText(UNUSABLE_STORED_IDENTITY_MESSAGE))
       .not.toBeInTheDocument();
+  });
+
+  test("a v1 identity shows the upgrade note, and its upgrade offers a dual identity's file with a succession and keeps the old identity", async () => {
+    const { identity: old } = await loadSigningIdentityFile(
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Health Dept", { format: "v1" }),
+      ),
+    );
+    app.render(createElement(SigningIdentities));
+    await expect.element(page.getByText(UPGRADE_NOTE)).toBeInTheDocument();
+
+    await userEvent.click(
+      page.getByRole("button", { name: "Upgrade County Health Dept" }),
+    );
+    const dialog = page.getByRole("dialog");
+    await expect
+      .element(dialog.getByText("It has a new fingerprint.", { exact: false }))
+      .toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Upgrade" }));
+    await expect
+      .element(page.getByText('Upgraded "County Health Dept"'))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("No saved exchange signs with it yet."))
+      .toBeInTheDocument();
+
+    const downloads = captureDownloads();
+    try {
+      await userEvent.click(
+        page.getByRole("button", { name: "Save to a file" }),
+      );
+      await downloads.settled();
+    } finally {
+      downloads.restore();
+    }
+    const written = await parseSigningIdentity(
+      JSON.parse(downloads.captured[0].text),
+    );
+    expect(isDualCertificate(written.certificate)).toBe(true);
+    expect(
+      await computeCertificateFingerprint(written.succession!.certificate),
+    ).toBe(old.fingerprint);
+
+    const listing = await listSigningIdentities();
+    expect(listing.map((entry) => entry.kind)).toEqual(["usable", "usable"]);
+    await expect.element(page.getByText(UPGRADE_NOTE)).toBeInTheDocument();
+    expect((await getSigningIdentity(old.fingerprint))?.fingerprint).toBe(
+      old.fingerprint,
+    );
   });
 });

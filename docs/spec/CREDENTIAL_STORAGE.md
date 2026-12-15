@@ -681,44 +681,77 @@ back from the store).
 ## Browser signing identities
 
 A browser party's receipt-signing identities are kept in browser storage, on
-the pattern of the SFTP client key above: each is a v1 signing certificate and
-the ECDSA P-256 private key that signs for it. The code is
+the pattern of the SFTP client key above: each is a v1, an ECDSA-only v2, or a
+dual v2 signing certificate
+([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-v2-signing-identity)) and the
+private keys that sign for it, the ECDSA P-256 key and, beside a dual
+certificate, the ML-DSA-87 key. The code is
 `apps/web/src/psi/signingIdentityStore.ts`; the model behind it is
 [web-receipt-signing.md](../notes/web-receipt-signing.md).
 
-- **Storage.** The certificate and the private key's `CryptoKey` are kept in
+- **Storage.** The certificate, each private key's `CryptoKey`, and the
+  identity's succession statement where it has one are kept in
   the `signingIdentities` object store of the managed-exchange IndexedDB
   database, under the certificate's fingerprint. No exchange owns an identity:
   deleting or clearing saved exchanges leaves it, and only its own delete
   removes it. It is not part of any record and never enters the export
   artifact: an exchange that signs holds only the identity's fingerprint.
+- **No version of its own.** The store's entries have no version and take no
+  migration step: an entry's certificate version says which members it has. An
+  entry with a v1 certificate and a P-256 key alone, as builds that made only
+  v1 identities stored it, is read as it is and stays usable.
 - **Made in the browser.** `createSigningIdentity` builds the command line's
-  identity file (`alcove-signing-identity/v1`) from a newly generated key, and
-  stores the private key imported from that file not extractable. The page
-  holds the file's text, the one readable copy of the private key, only to
+  identity file (`alcove-signing-identity/v2`) from newly generated keys: a
+  dual identity where the browser signs with ML-DSA-87 (the signing probe under
+  [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#where-a-runtime-offers-ml-dsa-87)), and
+  an ECDSA-only one where it cannot. It stores the private keys imported from
+  that file not extractable. The page
+  holds the file's text, the one readable copy of the private keys, only to
   offer it as a download named `alcove-signing-identity-<name>.json`, the name
   reduced by `exchangeLabelFileFragment`, or `alcove-signing-identity.json`
   where the name reduces to nothing. It drops the text when the operator
-  presses Done, when a later make or load succeeds, or when the operator
-  leaves the page; a make or load that is refused or fails leaves it offered.
+  presses Done, when a later make, upgrade, or load succeeds, or when the
+  operator leaves the page; a make, upgrade, or load that is refused or fails
+  leaves it offered.
   JavaScript cannot erase a string, so the text stays in the page's memory
   until it is collected.
+- **Upgraded in the browser.** `upgradeSigningIdentity` replaces a v1 or
+  ECDSA-only identity with a dual one of the same name. It makes both new
+  keys, signs the succession statement
+  ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement)) with the
+  old identity's stored P-256 key, which signs without being exported, and
+  offers the new identity's file as a newly made identity's is offered. In one
+  IndexedDB transaction it stores the new identity and moves every saved
+  exchange that signed with the old identity to the new one, keeping each
+  exchange's partner pin; a stored exchange this build cannot read is left as
+  it is. The old entry stays until its own delete, so an invitation already
+  sent can still be signed with it. Where the browser signs with ML-DSA-87,
+  the list says of an identity without an ML-DSA-87 key that it has none and
+  offers the upgrade. Where it cannot, the list does not prompt, and the
+  upgrade answers that this browser cannot make an ML-DSA-87 key and names
+  Chromium, a runtime that section lists as signing, as where to load the
+  identity's file and upgrade it.
 - **Loaded from a file.** `loadSigningIdentityFile` reads the command line's
   identity file through the sensitive JSON parse and states no part of the file
-  in a refusal. It reads a v1 file and an ECDSA-only v2 file. It refuses a
+  in a refusal. It reads a v1 file, an ECDSA-only v2 file, and a dual v2 file,
+  the last only where the browser signs with ML-DSA-87. It refuses a
   file over `MAX_SIGNING_IDENTITY_FILE_BYTES`, one of another format version,
-  a dual v2 file, whose ML-DSA-87 key the page cannot hold yet, a damaged one,
+  a dual v2 file where the browser cannot sign with ML-DSA-87, a damaged one,
   one whose private key is not its certificate's, and one whose name the
   linkage terms cannot state. The dual refusal comes before either private
-  key in the file is imported. The key is imported not extractable. Loading an identity
-  already held replaces its stored entry.
+  key in the file is imported, and names that cause and two places that sign
+  with the identity: a browser that signs with ML-DSA-87, and the command line
+  app. Each key is imported not extractable. Loading an identity already held
+  replaces its stored entry.
 - **Every read is checked.** A read from storage refuses an entry whose
-  private key is not a private `CryptoKey`, is extractable, or does not sign
-  for its certificate (`assertSigningKeyHandle`), and one whose certificate
-  does not parse or whose fingerprint is not the key it is stored under. The
+  private keys are not private `CryptoKey`s, are extractable, or do not sign
+  for its certificate (`assertSigningKeyHandle`), one whose certificate
+  does not parse or whose fingerprint is not the key it is stored under, and
+  one whose succession statement fails the checks a partner holding the
+  predecessor's fingerprint as its pin runs on it. The
   list of identities shows a refused entry as unusable, with its delete.
 - **No export path.** Once the offer at creation is dropped, nothing reads the
-  private key: WebCrypto refuses `exportKey` and `wrapKey` on it.
+  private keys: WebCrypto refuses `exportKey` and `wrapKey` on them.
 - **The certificate file.** `signingCertificateFile` gives an identity's
   certificate as the command line's `--export-certificate` writes it
   (`serializeCertificate`), holding no private key. The page offers it as a
@@ -781,34 +814,21 @@ the ECDSA P-256 private key that signs for it. The code is
   which identity the exchange signs with, or turns signing off, through the
   same calls as the list; it takes only an identity whose certificate names the
   party name the agreed terms state.
-- **v2 identities (specified, not implemented).** A v2 identity
-  ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-v2-signing-identity)) is stored
-  in the same store under its certificate's fingerprint, with its ML-DSA-87
-  private key beside the P-256 one as a second `CryptoKey`, not extractable,
-  and its succession statement where it has one. The store's entries have no
-  version of their own and take no migration step: an entry's certificate
-  version says which members the entry has, so a stored v1 entry is read as it
-  is and stays usable. A browser that cannot sign with ML-DSA-87 (the signing
-  probe under
-  [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#where-a-runtime-offers-ml-dsa-87))
-  makes ECDSA-only v2 identities and refuses to load a dual identity file. The
-  upgrade from the list replaces a v1 or ECDSA-only identity with a dual one:
-  it makes both new keys, offers the new identity's file as a newly made
-  identity's is offered, signs the succession statement with the old stored
-  P-256 key, and moves every saved exchange that signed with the old identity
-  to the new one. The old entry stays until its own delete. In a browser that
-  cannot sign with ML-DSA-87, the app does not prompt the operator to upgrade,
-  and the upgrade answers that this browser cannot make an ML-DSA-87 key and
-  names where it can be run, a runtime that section lists as signing; a stored
-  v1 entry keeps working there unchanged.
 
 **Held by**: `apps/web/test/unit/psi/signingIdentityStore.test.ts` (a loaded
 identity file signs a receipt that verifies, every export path refused, a
 mismatched or damaged file refused, the offered file's name and fingerprint,
 each refused stored entry, and a file for the party stored while another
-party's file stores nothing); `apps/web/test/browser/signingIdentities.test.ts`
+party's file stores nothing; a dual or ECDSA-only identity made by the
+browser's ML-DSA-87 support, a dual file loaded where the browser signs and
+refused before any key import where it cannot, a v1 entry stored by an earlier
+build still signing, and the upgrade moving saved exchanges, keeping the old
+identity, refused where the browser cannot sign or the identity is dual, and
+leaving an entry with a damaged succession unusable);
+`apps/web/test/browser/signingIdentities.test.ts`
 (the same in Chromium's IndexedDB, and the list, with the offer kept through a
-refused make or load);
+refused make or load; an identity made in Chromium is dual with both keys not
+extractable, and a v1 identity upgraded from the list);
 `apps/web/test/interop/signingIdentityFileCli.test.ts` (a file the browser
 offers loads in the built `alcove` under the same fingerprint, and one
 `alcove` made loads in the browser);

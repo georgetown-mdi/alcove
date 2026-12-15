@@ -5,6 +5,7 @@ import {
   Button,
   CopyButton,
   FileButton,
+  Modal,
   TextInput,
   VisuallyHidden,
 } from "@mantine/core";
@@ -16,12 +17,17 @@ import {
   OVERSIZE_IDENTITY_FILE_MESSAGE,
   SigningIdentityRefusedError,
   UNUSABLE_STORED_IDENTITY_MESSAGE,
+  UPGRADE_NOTE,
+  UPGRADE_UNAVAILABLE_MESSAGE,
+  browserSignsMlDsa87,
   createSigningIdentity,
   deleteSigningIdentity,
+  hasMlDsa87Key,
   listSigningIdentities,
   loadSigningIdentityFile,
   signingCertificateFile,
   signingIdentityFailureMessage,
+  upgradeSigningIdentity,
 } from "@psi/signingIdentityStore";
 
 import styles from "@styles/app.module.css";
@@ -45,11 +51,23 @@ const HEADING_ID = "signing-identities-heading";
 /** How long a copied fingerprint's button and announcement say so. */
 const COPIED_MS = 1500;
 
-/** What the last make or load that succeeded left to say. */
+/** What the last make, upgrade, or load that succeeded left to say. An
+ * upgrade's `movedExchanges` is the number of saved exchanges it moved. */
 type Outcome =
   | { kind: "none" }
-  | { kind: "made"; identity: BrowserSigningIdentity; written: boolean }
+  | {
+      kind: "made";
+      identity: BrowserSigningIdentity;
+      written: boolean;
+      movedExchanges?: number;
+    }
   | { kind: "loaded"; name: string; added: boolean };
+
+/** The title of a refused or failed make or load. */
+const NOT_ADDED_TITLE = "The identity was not added";
+
+/** The title of a refused or failed upgrade. */
+const NOT_UPGRADED_TITLE = "The identity was not upgraded";
 
 const NO_OUTCOME: Outcome = { kind: "none" };
 
@@ -89,20 +107,25 @@ export function SaveCertificateButton({
  * The signing identities this browser holds: each one's name and
  * fingerprint, with a copy of the fingerprint and a delete, and the controls
  * that make a new identity or load one from the command line's identity file.
- * A new identity's file is offered until Done, a make or load that succeeds,
- * or the section unmounting; a refused or failed make or load leaves it
- * offered, its alert shown beside the refusal.
+ * An identity without an ML-DSA-87 key has an upgrade, which this browser's
+ * row note offers only where the browser signs with ML-DSA-87.
+ * A new or upgraded identity's file is offered until Done, a make, upgrade,
+ * or load that succeeds, or the section unmounting; a refused or failed one
+ * leaves it offered, its alert shown beside the refusal.
  */
 export function SigningIdentities({
   onChanged,
 }: {
-  /** Called once a make, load, or delete has changed the identities held. */
+  /** Called once a make, upgrade, load, or delete has changed the identities
+   * held. */
   onChanged?: () => void;
 } = {}) {
   const [listing, setListing] = useState<Array<SigningIdentityListing>>();
   const [unreadable, setUnreadable] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
-  const [refusal, setRefusal] = useState<string>();
+  const [refusal, setRefusal] = useState<{ title: string; message: string }>();
+  const [signsMlDsa87, setSignsMlDsa87] = useState<boolean>();
+  const [upgrading, setUpgrading] = useState<BrowserSigningIdentity>();
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -125,6 +148,9 @@ export function SigningIdentities({
   useEffect(() => {
     unmounted.current = false;
     reload();
+    void browserSignsMlDsa87().then((signs) => {
+      if (!unmounted.current) setSignsMlDsa87(signs);
+    });
     return () => {
       unmounted.current = true;
       offer.current?.discard();
@@ -163,10 +189,44 @@ export function SigningIdentities({
           if (error instanceof SigningIdentityRefusedError) {
             setNameError(error.message);
             nameInput.current?.focus();
-          } else setRefusal(signingIdentityFailureMessage(error));
+          } else
+            setRefusal({
+              title: NOT_ADDED_TITLE,
+              message: signingIdentityFailureMessage(error),
+            });
         },
       )
       .finally(settle);
+  }
+
+  function askUpgrade(identity: BrowserSigningIdentity) {
+    setRefusal(undefined);
+    setNameError(undefined);
+    if (signsMlDsa87 === false)
+      setRefusal({
+        title: NOT_UPGRADED_TITLE,
+        message: UPGRADE_UNAVAILABLE_MESSAGE,
+      });
+    else setUpgrading(identity);
+  }
+
+  async function upgrade(identity: BrowserSigningIdentity): Promise<void> {
+    setOutcome(keepOffer);
+    const upgraded = await upgradeSigningIdentity(identity.fingerprint);
+    if (unmounted.current) {
+      upgraded.file.discard();
+      return;
+    }
+    replaceOffer(upgraded.file);
+    setUpgrading(undefined);
+    setOutcome({
+      kind: "made",
+      identity: upgraded.identity,
+      written: false,
+      movedExchanges: upgraded.movedExchanges,
+    });
+    reload();
+    onChanged?.();
   }
 
   function load(file: File | null) {
@@ -175,7 +235,10 @@ export function SigningIdentities({
     setNameError(undefined);
     setOutcome(keepOffer);
     if (file.size > MAX_SIGNING_IDENTITY_FILE_BYTES) {
-      setRefusal(OVERSIZE_IDENTITY_FILE_MESSAGE);
+      setRefusal({
+        title: NOT_ADDED_TITLE,
+        message: OVERSIZE_IDENTITY_FILE_MESSAGE,
+      });
       return;
     }
     setRefusal(undefined);
@@ -197,7 +260,11 @@ export function SigningIdentities({
             added: added || unusableBefore.has(identity.fingerprint),
           });
         },
-        (error: unknown) => setRefusal(signingIdentityFailureMessage(error)),
+        (error: unknown) =>
+          setRefusal({
+            title: NOT_ADDED_TITLE,
+            message: signingIdentityFailureMessage(error),
+          }),
       )
       .finally(settle);
   }
@@ -249,6 +316,8 @@ export function SigningIdentities({
                   : entry.storedUnder
               }
               entry={entry}
+              signsMlDsa87={signsMlDsa87 === true}
+              onUpgrade={askUpgrade}
               onDeleted={() => {
                 reload();
                 onChanged?.();
@@ -270,11 +339,18 @@ export function SigningIdentities({
         <Alert
           color="error"
           role={alertRoleFor("error")}
-          title="The identity was not added"
+          title={refusal.title}
           mb="sm"
         >
-          {refusal}
+          {refusal.message}
         </Alert>
+      )}
+      {upgrading !== undefined && (
+        <UpgradeDialog
+          identity={upgrading}
+          onUpgrade={() => upgrade(upgrading)}
+          onClose={() => setUpgrading(undefined)}
+        />
       )}
       <NewIdentityForm
         name={name}
@@ -305,13 +381,20 @@ export function SigningIdentities({
 
 function IdentityRow({
   entry,
+  signsMlDsa87,
+  onUpgrade,
   onDeleted,
 }: {
   entry: SigningIdentityListing;
+  /** Whether this browser signs with ML-DSA-87: the upgrade note shows only
+   * then. */
+  signsMlDsa87: boolean;
+  onUpgrade: (identity: BrowserSigningIdentity) => void;
   onDeleted: () => void;
 }) {
   const storedUnder =
     entry.kind === "usable" ? entry.identity.fingerprint : entry.storedUnder;
+  const upgradable = entry.kind === "usable" && !hasMlDsa87Key(entry.identity);
   return (
     <li className={styles.savedRow}>
       <div className={styles.savedRowMain}>
@@ -323,6 +406,9 @@ function IdentityRow({
             >
               {entry.identity.fingerprint}
             </span>
+            {upgradable && signsMlDsa87 && (
+              <span className={styles.small}>{UPGRADE_NOTE}</span>
+            )}
           </>
         ) : (
           <>
@@ -361,6 +447,15 @@ function IdentityRow({
               )}
             </CopyButton>
             <SaveCertificateButton identity={entry.identity} />
+            {upgradable && (
+              <Button
+                variant="default"
+                aria-label={`Upgrade ${entry.identity.name}`}
+                onClick={() => onUpgrade(entry.identity)}
+              >
+                Upgrade
+              </Button>
+            )}
           </>
         )}
         <AsyncConfirmButton
@@ -418,33 +513,136 @@ function OutcomeAlert({
           written={outcome.written}
           onWrite={onWrite}
           onDone={onDone}
+          {...(outcome.movedExchanges !== undefined && {
+            movedExchanges: outcome.movedExchanges,
+          })}
         />
       );
   }
 }
 
+/** What an upgrade's outcome says of the saved exchanges it moved. */
+function movedExchangesSentence(moved: number): string {
+  if (moved === 0) return "No saved exchange signs with it yet.";
+  return moved === 1
+    ? "1 saved exchange signs with it in place of the old identity."
+    : `${moved} saved exchanges sign with it in place of the old identity.`;
+}
+
 /**
- * The offer of a new identity's file: saving it, and how the command line
- * uses it once saved. Shown until Done, which drops the file.
+ * The confirm of an upgrade: what the new identity is, and what happens to
+ * the saved exchanges and the partners that pinned the old one. Closes once
+ * the upgrade succeeds; a refusal or failure keeps it open with the cause.
+ */
+function UpgradeDialog({
+  identity,
+  onUpgrade,
+  onClose,
+}: {
+  identity: BrowserSigningIdentity;
+  onUpgrade: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string>();
+
+  function confirm() {
+    setPending(true);
+    setFailure(undefined);
+    onUpgrade().then(
+      () => setPending(false),
+      (error: unknown) => {
+        setPending(false);
+        setFailure(
+          error instanceof SigningIdentityRefusedError
+            ? error.message
+            : "This browser could not save the upgraded identity. Nothing " +
+                "was changed; try again.",
+        );
+      },
+    );
+  }
+
+  return (
+    <Modal
+      opened
+      onClose={onClose}
+      title={`Upgrade "${identity.name}"`}
+      centered
+      transitionProps={{ duration: 0 }}
+    >
+      <p>
+        This makes a new identity with the same name that signs with ML-DSA-87
+        as well as P-256. It has a new fingerprint.
+      </p>
+      <p className={styles.small}>
+        Saved exchanges that sign with this identity switch to the new one. At
+        each partner&apos;s next exchange with you, this identity vouches for
+        the new one, and the partner&apos;s app moves its pin to the new
+        fingerprint. Where it cannot record the move, it shows the partner both
+        fingerprints and how to record it.
+      </p>
+      <p className={styles.small}>
+        This identity stays in this browser until you delete it, so invitations
+        you have already sent can still be signed with it. If you use it in the
+        command line app, save the new identity&apos;s file when it is offered
+        and set <code>signing.identity_file</code> to it.
+      </p>
+      {failure !== undefined && (
+        <Alert
+          role="alert"
+          color="error"
+          title={NOT_UPGRADED_TITLE}
+          mt="sm"
+          mb="sm"
+        >
+          {failure}
+        </Alert>
+      )}
+      <div
+        className={`${styles.savedRowActions} ${styles.savedRowActionsBelow}`}
+      >
+        <Button variant="default" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button loading={pending} onClick={confirm}>
+          Upgrade
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * The offer of a new or upgraded identity's file: saving it, and how the
+ * command line uses it once saved. Shown until Done, which drops the file.
  */
 export function NewIdentityFileOffer({
   name,
   written,
   onWrite,
   onDone,
+  movedExchanges,
 }: {
   name: string;
   written: boolean;
   onWrite: () => void;
   onDone: () => void;
+  /** For an upgrade, the number of saved exchanges it moved. */
+  movedExchanges?: number;
 }) {
   return (
     <Alert
       color={written ? "success" : "info"}
       role={alertRoleFor(written ? "success" : "info")}
-      title={`Made "${name}"`}
+      title={
+        movedExchanges === undefined ? `Made "${name}"` : `Upgraded "${name}"`
+      }
       mb="sm"
     >
+      {movedExchanges !== undefined && (
+        <p className={styles.small}>{movedExchangesSentence(movedExchanges)}</p>
+      )}
       {written ? (
         <>
           <p className={styles.small}>
