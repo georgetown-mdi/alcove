@@ -173,6 +173,8 @@ export function partnerCertificateMoveRecordedRunNotice(
       ? ""
       : ` For an older receipt, enter ${dropped} as your partner's ` +
         "fingerprint there.") +
+    " If your partner's old key was compromised, remove the replaced " +
+    "fingerprint under Configuration on this exchange's page." +
     successorMlDsa87NotCheckedQualifier(successorSelfSignature)
   );
 }

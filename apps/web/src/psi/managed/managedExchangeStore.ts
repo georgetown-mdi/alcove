@@ -40,6 +40,7 @@ import {
   applyManagedExchangeReinviteRotation,
   applyManagedExchangeRelayRegistrar,
   applyManagedExchangeRelayRegistrationConfirmed,
+  applyManagedExchangeReplacedFingerprintRemoval,
   applyManagedExchangeRotation,
   applyManagedExchangeRotationInFlight,
   applyManagedExchangeRotationInFlightCleared,
@@ -80,6 +81,7 @@ import type {
   ExchangeSpec,
   LinkageTerms,
   PartnerCertificateMove,
+  PartnerPredecessor,
   RelayRegistrar,
 } from "@alcove/core";
 
@@ -1739,6 +1741,27 @@ export async function trustManagedExchangePartnerCertificate(
     (existing) =>
       applyManagedExchangeTrustedPartnerCertificate(existing, shown),
     { runnable: true },
+  );
+}
+
+/**
+ * The operator's removal of the partner's replaced fingerprint
+ * ({@link applyManagedExchangeReplacedFingerprintRemoval}), read and written
+ * inside one strict-durability readwrite transaction, only while the stored
+ * document still holds `shown`, the replaced fingerprint the operator was
+ * shown. No run calls it.
+ *
+ * @throws {ManagedReplacedFingerprintChangedError} if the stored document
+ *   holds no replaced fingerprint, or another one than `shown`.
+ * @throws {Error} if no record with `id` exists.
+ * @throws {ZodError} if the stored value or the resulting record is invalid.
+ */
+export async function removeManagedExchangeReplacedFingerprint(
+  id: string,
+  shown: PartnerPredecessor,
+): Promise<ManagedExchangeRecord> {
+  return modifyStoredRecord(id, (existing) =>
+    applyManagedExchangeReplacedFingerprintRemoval(existing, shown),
   );
 }
 

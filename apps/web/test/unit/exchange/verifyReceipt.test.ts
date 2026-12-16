@@ -7,7 +7,9 @@ import {
   SIGNED_RECEIPT_VERSION,
   computeCertificateFingerprint,
   deriveOurIdColumn,
+  generateSharedSecret,
   generateSigningIdentity,
+  getDefaultLinkageTerms,
   reconstructCommittedData,
   reproductionMismatchCauses,
   sanitizeForDisplay,
@@ -45,6 +47,11 @@ import {
   verdictViewModel,
   verifySignedRecord,
 } from "@exchange/verifyReceiptModel";
+import {
+  applyManagedExchangeReplacedFingerprintRemoval,
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedExchangeRecord";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 import type {
@@ -1774,6 +1781,58 @@ describe("verifySignedRecord: from a saved exchange", () => {
     expect(signedVerdictViewModel(report).parties[1]?.rows[0]?.status).toBe(
       "Matches the fingerprint you entered",
     );
+  });
+
+  test("once the replaced fingerprint is removed, a receipt only it anchored is no longer verified", async () => {
+    const { record } = await fixtures();
+    const { signed, ourFingerprint, partnerFingerprint } =
+      await signedFixture(record);
+    const replaced = {
+      fingerprint: partnerFingerprint,
+      replacedOn: REPLACED_ON,
+    };
+    const saved = buildManagedExchangeRecord({
+      label: "",
+      exchangeFile: {
+        ...composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms: getDefaultLinkageTerms(LOCAL_IDENTITY),
+        }),
+        signing: {
+          mode: "certificate",
+          partnerFingerprint: await successorFingerprint(),
+          partnerPredecessor: replaced,
+        },
+      },
+      side: "inviter",
+      sharedSecret: generateSharedSecret(),
+      signingIdentity: { kind: "browser", fingerprint: ourFingerprint },
+    });
+    const anchorsFrom = (from: ManagedExchangeRecord) => {
+      const values = savedExchangePartnerValues(from);
+      if (values === undefined) throw new Error("the saved exchange pins none");
+      return {
+        savedExchange: values,
+        ownCertificateFingerprint: ourFingerprint,
+      };
+    };
+    const before = await verifySignedRecord(signed, anchorsFrom(saved), {
+      record,
+    });
+    expect(before.outcome).toBe("verified");
+    expect(before.responder.certificateAnchor).toBe("partner-predecessor");
+
+    const removed = applyManagedExchangeReplacedFingerprintRemoval(
+      saved,
+      replaced,
+    );
+    const after = await verifySignedRecord(signed, anchorsFrom(removed), {
+      record,
+    });
+
+    expect(after.outcome).not.toBe("verified");
+    expect(after.responder.certificateAnchor).toBe("unanchored");
+    expect(after.partnerPredecessor).toBeUndefined();
   });
 
   test("neither the pin nor the replaced fingerprint matching fails, naming both", async () => {

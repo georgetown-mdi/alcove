@@ -1082,11 +1082,25 @@ through `applyManagedExchangePartnerCertificateMove` in
   fingerprints, why the move was not saved, and the new invitation that pins
   the successor.
 - **Kept afterwards.** No later write removes or changes
-  `partnerPredecessor` but the next recorded move and an import: a
+  `partnerPredecessor` but the next recorded move, an import, and the
+  operator's removal: a
   receipt-setting edit keeps it in either signing mode, as it keeps the pin,
   and a trust or a take that replaces the pin leaves it as it is. An import
   replacing the stored document takes the imported file's replaced fingerprint,
   or none where the file has none, as it takes the file's pin.
+- **Removed by the operator.** The **Remove** control beside the replaced
+  fingerprint in the exchange page's configuration view deletes
+  `signing.partnerPredecessor` in one field-scoped store write
+  (`removeManagedExchangeReplacedFingerprint`, through
+  `applyManagedExchangeReplacedFingerprintRemoval`), as deleting
+  `signing.partner_predecessor` does on the command line. The write compares
+  the stored value with the one the page showed, fingerprint and
+  `replacedOn`, and where they differ, because a run recorded a newer move or
+  another write removed it, it stores nothing and raises
+  `ManagedReplacedFingerprintChangedError`; the page then reads the record
+  again and says so. Nothing else in the record changes, and no run calls it.
+  An import of an older backup or command-line file holding the removed value
+  brings it back.
 
 The field is part of the document, so the command-line export writes it as
 `signing.partner_predecessor`, and the backup artifact's embedded document

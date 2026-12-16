@@ -39,7 +39,11 @@ import {
   unchangedInputNote,
 } from "./scheduleSurfacingModel";
 
-import type { Displayable, ExchangeSpec } from "@alcove/core";
+import type {
+  Displayable,
+  ExchangeSpec,
+  PartnerPredecessor,
+} from "@alcove/core";
 import type {
   ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
@@ -211,7 +215,50 @@ export function connectionRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
 export const REPLACED_FINGERPRINT_NOTE =
   "Your partner's certificate changed, and runs now check the fingerprint " +
   "above. To check a receipt signed before the change, choose this exchange " +
-  "on the Verify page.";
+  "on the Verify page. If your partner's old key was compromised, remove " +
+  "this fingerprint with the Remove button below.";
+
+/** The label of the control that removes the replaced fingerprint. */
+export const REMOVE_REPLACED_FINGERPRINT_LABEL = "Remove";
+
+/** The title of the confirmation before the replaced fingerprint is
+ * removed, and the control's accessible name. */
+export const REMOVE_REPLACED_FINGERPRINT_TITLE =
+  "Remove your partner's replaced fingerprint";
+
+/**
+ * The one-line confirmation before `fingerprint`, the replaced fingerprint
+ * shown, is removed: which receipts then stop verifying, and what brings it
+ * back.
+ */
+export function replacedFingerprintRemovalLine(fingerprint: string): string {
+  return (
+    `Remove ${sanitizeForDisplay(fingerprint)}? Receipts that only this ` +
+    "fingerprint anchored will no longer verify, and restoring an older " +
+    "backup of this exchange brings the fingerprint back."
+  );
+}
+
+/** The title of the alert a removal of the replaced fingerprint shows where
+ * it wrote nothing. */
+export const REPLACED_FINGERPRINT_NOT_REMOVED_TITLE = "Nothing was removed";
+
+/**
+ * Why a removal of the replaced fingerprint wrote nothing where the stored
+ * one changed after the page read it, given `current`, the replaced
+ * fingerprint the re-read record holds.
+ */
+export function replacedFingerprintChangedMessage(
+  current: PartnerPredecessor | undefined,
+): string {
+  return current === undefined
+    ? "This exchange keeps no replaced fingerprint, so there was nothing " +
+        "to remove."
+    : "A run recorded a newer change to your partner's certificate after " +
+        "this page was read, so the replaced fingerprint is a different one. " +
+        "Check the one shown above, and remove it only if it is the one you " +
+        "mean.";
+}
 
 /**
  * The partner's certificate fingerprints the exchange's signing block holds,

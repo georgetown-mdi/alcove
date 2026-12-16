@@ -122,6 +122,7 @@ import { MANAGED_SCHEDULE_SECTION_ID } from "./managedSectionIds";
 import { ManagedConnectionSettings } from "./ManagedConnectionSettings";
 import { ManagedReceiptSetting } from "./ManagedReceiptSetting";
 import { ManagedRelayRegistration } from "./ManagedRelayRegistration";
+import { ManagedReplacedFingerprintRemoval } from "./ManagedReplacedFingerprintRemoval";
 import { ManagedTermsUpdate } from "./ManagedTermsUpdate";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 import { PartnerReinvite } from "./PartnerReinvite";
@@ -302,6 +303,7 @@ export function ManagedExchangeDetail({
         onStopRunAndReinvite={onStopRunAndReinvite}
         reinviting={reinviting}
         reinviteFailure={reinviteFailure}
+        recordChanged={recordChanged}
       />
       {takesPartnerReinvite(record) && (
         <PartnerReinvite
@@ -417,6 +419,7 @@ function ConfigurationView({
   onStopRunAndReinvite,
   reinviting,
   reinviteFailure,
+  recordChanged,
 }: {
   record: ManagedExchangeRecord;
   onReinviteToChangeTerms: () => void;
@@ -427,6 +430,9 @@ function ConfigurationView({
   onStopRunAndReinvite: () => void;
   reinviting: boolean;
   reinviteFailure: ManagedReinviteFailureAlert | undefined;
+  /** Read the stored exchange again after the replaced fingerprint's removal
+   * wrote it or found it changed. */
+  recordChanged: () => void;
 }) {
   return (
     <div className={styles.callout}>
@@ -443,6 +449,10 @@ function ConfigurationView({
       {partnerFingerprintRows(record.exchangeFile).map((row) => (
         <ConfigRowItem key={row.label} row={row} />
       ))}
+      <ManagedReplacedFingerprintRemoval
+        record={record}
+        onChanged={recordChanged}
+      />
       {linkageTermsRows(record.exchangeFile).map((row) => (
         <ConfigRowItem key={row.label} row={row} />
       ))}
