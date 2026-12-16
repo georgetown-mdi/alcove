@@ -287,7 +287,7 @@ TEST_F(MatchAllocationTest, ANonAllocationExceptionFailsTheInstance) {
                                     const std::function<absl::Status()>& call) {
     absl::Status status;
     bool threw = false;
-    Arm(at, false, Fault::kLogicError);
+    Arm(at, false, Fault::kOtherException);
     try {
       status = call();
     } catch (...) {
@@ -306,7 +306,7 @@ TEST_F(MatchAllocationTest, ANonAllocationExceptionFailsTheInstance) {
                    [&] { return in_setup->AddSetupPiece(setup_); });
 
   std::unique_ptr<StreamedMatch> counted = MatchAfter(2);
-  Arm(1000000, false, Fault::kLogicError);
+  Arm(1000000, false, Fault::kOtherException);
   const absl::Status counted_status = counted->MatchResponsePiece(response_);
   Disarm();
   const long total = AllocationsSeen();

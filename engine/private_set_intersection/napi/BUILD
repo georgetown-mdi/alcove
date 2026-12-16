@@ -14,6 +14,8 @@
 # limitations under the License.
 #
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -34,7 +36,11 @@ package(default_visibility = ["//visibility:public"])
 # `psi_native.node` that Node can dlopen and node-gyp-build can resolve.
 cc_binary(
     name = "psi_native_shared",
-    srcs = ["psi_napi.cpp"],
+    srcs = [
+        "packed_napi.cpp",
+        "packed_napi.h",
+        "psi_napi.cpp",
+    ],
     # Only the Linux/ELF link consumes the version script (see linkopts below);
     # keep it off the macOS/Windows link actions entirely.
     additional_linker_inputs = select({
@@ -71,19 +77,57 @@ cc_binary(
         ],
     }),
     deps = [
+        ":packed_binding",
         "//private_set_intersection/cpp:package",
         "//private_set_intersection/cpp:psi_client",
         "//private_set_intersection/cpp:psi_match",
         "//private_set_intersection/cpp:psi_server",
         "//private_set_intersection/cpp/datastructure",
         "//private_set_intersection/proto:psi_cc_proto",
+        "//private_set_intersection/cpp/packed:masking",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
         # Direct: psi_napi.cpp includes openssl/thread.h for OPENSSL_thread_stop
         # (the worker-teardown drain). Otherwise reached only transitively via
         # psi_client / psi_server, like the cpp/ libraries that include openssl/*.h.
         "@boringssl//:crypto",
         "@node_addon_api",
+    ],
+)
+
+# The addon's calls into the packed core, free of Node-API so the test below
+# is C++.
+cc_library(
+    name = "packed_binding",
+    srcs = ["packed_binding.cpp"],
+    hdrs = ["packed_binding.h"],
+    deps = [
+        "//private_set_intersection/cpp/packed:masking",
+        "//private_set_intersection/cpp/packed:match",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+    ],
+)
+
+# Run by .github/workflows/psi_engine.yaml beside the C++ core's tests.
+cc_test(
+    name = "packed_binding_test",
+    srcs = ["packed_binding_test.cpp"],
+    deps = [
+        ":packed_binding",
+        "//private_set_intersection/cpp/packed:failing_allocator",
+        "//private_set_intersection/cpp/packed:masking",
+        "//private_set_intersection/cpp/packed:match",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

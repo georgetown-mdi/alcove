@@ -30,6 +30,8 @@
 // implementation/ wrapper layer consumes it unchanged. See
 // private_set_intersection/javascript/custom_types/psi/index.d.ts for that
 // contract and javascript/cpp/utils.h for the {Value, Status} convention.
+//
+// The packed P-384 core is the `Packed` export, defined in packed_napi.cpp.
 
 #include <cstddef>
 #include <cstdint>
@@ -49,6 +51,7 @@
 #include "private_set_intersection/cpp/psi_client.h"
 #include "private_set_intersection/cpp/psi_match.h"
 #include "private_set_intersection/cpp/psi_server.h"
+#include "private_set_intersection/napi/packed_napi.h"
 #include "private_set_intersection/proto/psi.pb.h"
 
 namespace {
@@ -206,6 +209,7 @@ struct AddonData {
   Napi::FunctionReference server_ctor;
   Napi::FunctionReference client_ctor;
   Napi::FunctionReference match_ctor;
+  private_set_intersection::napi::PackedConstructors packed;
 };
 
 // ---------------------------------------------------------------------------
@@ -709,6 +713,8 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   data->server_ctor = Napi::Persistent(PsiServerWrap::DefineConstructor(env));
   data->client_ctor = Napi::Persistent(PsiClientWrap::DefineConstructor(env));
   data->match_ctor = Napi::Persistent(PsiMatchWrap::DefineConstructor(env));
+  Napi::Object packed =
+      private_set_intersection::napi::InitPacked(env, data->packed);
   // Release only once SetInstanceData has taken ownership, so AddonData (and
   // its constructor references) is not leaked if that call itself throws.
   env.SetInstanceData<AddonData>(data.get());
@@ -767,10 +773,19 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
         return Napi::String::New(info.Env(), std::string(Package::kVersion));
       }));
   exports.Set("Package", package);
+  exports.Set("Packed", packed);
 
   return exports;
 }
 
 }  // namespace
+
+namespace private_set_intersection::napi {
+
+PackedConstructors& GetPackedConstructors(Napi::Env env) {
+  return env.GetInstanceData<AddonData>()->packed;
+}
+
+}  // namespace private_set_intersection::napi
 
 NODE_API_MODULE(psi_native, Init)

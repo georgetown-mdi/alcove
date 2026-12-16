@@ -19,8 +19,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdlib>
+#include <exception>
 #include <new>
-#include <stdexcept>
 
 namespace private_set_intersection::packed::test_util {
 namespace {
@@ -45,6 +45,12 @@ bool ShouldFail() {
 }
 
 Fault CurrentFault() { return g_fault.load(); }
+
+// Made with no allocation, so it can be raised with every allocation failing.
+class InjectedFault : public std::exception {
+ public:
+  const char* what() const noexcept override { return "injected"; }
+};
 
 }  // namespace
 
@@ -72,12 +78,12 @@ long AllocationsSeen() { return g_seen.load(); }
 
 using private_set_intersection::packed::test_util::CurrentFault;
 using private_set_intersection::packed::test_util::Fault;
+using private_set_intersection::packed::test_util::InjectedFault;
 using private_set_intersection::packed::test_util::ShouldFail;
 
 void* operator new(std::size_t size) {
   if (ShouldFail()) {
-    if (CurrentFault() == Fault::kLogicError)
-      throw std::logic_error("injected");
+    if (CurrentFault() == Fault::kOtherException) throw InjectedFault();
     throw std::bad_alloc();
   }
   void* memory = std::malloc(size == 0 ? 1 : size);

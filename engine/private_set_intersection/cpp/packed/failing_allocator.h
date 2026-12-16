@@ -27,7 +27,7 @@ namespace private_set_intersection::packed::test_util {
 // What a failed allocation does: a refusal (bad_alloc, or nullptr from the
 // nothrow form), or an exception that is no allocation failure, which the
 // throwing form raises and the nothrow form never sees.
-enum class Fault { kRefuse, kLogicError };
+enum class Fault { kRefuse, kOtherException };
 
 // Fails allocation `at`, counted from this call on every thread, or that one
 // and every later one.

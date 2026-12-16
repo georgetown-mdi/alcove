@@ -88,7 +88,10 @@ jobs:
           cache-save: ${{ github.event_name != 'pull_request' }}
       - name: Run the C++ tests
         working-directory: engine
-        run: bazel test --test_output=errors //private_set_intersection/cpp/...
+        run: >
+          bazel test --test_output=errors
+          //private_set_intersection/cpp/...
+          //private_set_intersection/napi:packed_binding_test
       - name: Check the Bazel lockfile is unchanged
         run: git diff --exit-code -- engine/MODULE.bazel.lock
       # clang-format 20 is the newest release on the runner image that leaves
