@@ -4,8 +4,8 @@
 // with `== <name>` pane lines, step headings (`### N. <text>`) drawn as a
 // timeline with the acting party's mark, `Screen:`, `You should see:` and
 // `More detail:` paragraphs, the choice and "What you get" tables, the page
-// ledger built from the front matter, the home page's landing, the guides'
-// chooser and the About page's person rows. Only pages under those two
+// ledger built from the front matter, the home page's landing, link buttons
+// and cards, the guides' chooser and the About page's person rows. Only pages under those two
 // directories are touched; every other page renders in the default theme.
 
 import { readdirSync } from "node:fs";
@@ -540,6 +540,54 @@ function aboutLayout(state) {
   state.tokens = out;
 }
 
+/** Whether an inline token holds links and nothing else. */
+function isOnlyLinks(inline) {
+  let depth = 0;
+  let links = 0;
+  for (const child of inline?.children ?? []) {
+    if (child.type === "link_open") {
+      depth++;
+      links++;
+    } else if (child.type === "link_close") {
+      depth--;
+    } else if (depth === 0 && !/^(text|softbreak)$/.test(child.type)) {
+      return false;
+    } else if (depth === 0 && child.content.trim() !== "") {
+      return false;
+    }
+  }
+  return links > 0;
+}
+
+// The home page: each run of `###` sections under a `##` heading is a row of
+// cards, one card for each section.
+function homeLayout(state) {
+  const { tokens } = state;
+  const isCardHeading = (token) =>
+    token !== undefined && isSectionHeading(token) && token.tag === "h3";
+  const out = [];
+  for (let index = 0; index < tokens.length;) {
+    if (!isCardHeading(tokens[index])) {
+      out.push(tokens[index]);
+      index++;
+      continue;
+    }
+    out.push(htmlBlock(state, '<div class="guide-cards">\n'));
+    while (isCardHeading(tokens[index])) {
+      let end = index + 1;
+      while (end < tokens.length && !isSectionHeading(tokens[end])) end++;
+      out.push(
+        htmlBlock(state, '<div class="guide-card">\n'),
+        ...tokens.slice(index, end),
+        htmlBlock(state, "</div>\n"),
+      );
+      index = end;
+    }
+    out.push(htmlBlock(state, "</div>\n"));
+  }
+  state.tokens = out;
+}
+
 // The figure beside the home page's title: two files, the rows they share
 // joined through the encrypted comparison between them.
 function figureSvg() {
@@ -627,7 +675,8 @@ function ledgerHtml(state, md, group) {
 // Above the title, the page's group; the paragraph under the title is its
 // lede, and below that the ledger, shown there only on a narrow screen. The
 // ledger's HTML is kept in the front matter for the layout's ledger column.
-// The home page's title and lede sit beside the figure instead.
+// The home page's title and lede sit beside the figure instead, with a
+// paragraph of links under the lede drawn as buttons, the first one filled.
 function insertHeader(state, md, path) {
   const { tokens } = state;
   const title = tokens.findIndex(
@@ -642,6 +691,18 @@ function insertHeader(state, md, path) {
     after += 3;
   }
   if (path === HOME) {
+    if (
+      tokens[after]?.type === "paragraph_open" &&
+      isOnlyLinks(tokens[after + 1])
+    ) {
+      tokens[after].attrJoin("class", "guide-actions");
+      tokens[after + 1].children
+        .filter((child) => child.type === "link_open")
+        .forEach((link, at) =>
+          link.attrJoin("class", at === 0 ? "btn fill" : "btn"),
+        );
+      after += 3;
+    }
     tokens.splice(
       after,
       0,
@@ -652,7 +713,7 @@ function insertHeader(state, md, path) {
       0,
       htmlBlock(
         state,
-        '<div class="guide-landing"><div><p class="guide-eyebrow">Privacy-preserving record linkage</p>\n',
+        '<div class="guide-landing"><div><p class="guide-eyebrow">Open-source software from Georgetown University</p>\n',
       ),
     );
     return;
@@ -707,6 +768,7 @@ export function guideMarkdown(md) {
     markTables(state, path === GUIDES_HOME);
     wrapSteps(state);
     if (path === ABOUT) aboutLayout(state);
+    if (path === HOME) homeLayout(state);
     insertHeader(state, md, path);
   });
 }
@@ -724,7 +786,7 @@ export function guidePageData(pageData) {
   frontmatter.guide = {
     path: source,
     group: groupOf(source) ?? "",
-    pageClass: source === ABOUT ? "about" : "",
+    pageClass: source === ABOUT ? "about" : source === HOME ? "home" : "",
     ledger: typeof guideLedger === "string" ? guideLedger : "",
   };
   pageData.frontmatter = frontmatter;
