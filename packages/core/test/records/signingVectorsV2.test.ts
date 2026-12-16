@@ -263,6 +263,7 @@ describe("v2 succession vectors", () => {
         verified: true,
         predecessor: succession.expected.predecessorFingerprint,
         successor: succession.expected.successorFingerprint,
+        successorSelfSignature: "verified",
       });
     },
   );

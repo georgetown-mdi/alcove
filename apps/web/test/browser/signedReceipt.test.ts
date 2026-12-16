@@ -441,6 +441,7 @@ describe("v2 succession statements in the browser", () => {
         verified: true,
         predecessor: succession.expected.predecessorFingerprint,
         successor: succession.expected.successorFingerprint,
+        successorSelfSignature: "verified",
       });
     },
   );
