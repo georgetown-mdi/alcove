@@ -149,8 +149,8 @@ describe("the notices of a pin a verified succession moved", () => {
     expect(partnerCertificateMoveRecordedRunNotice(move, undefined)).toBe(
       `${LEAD} This exchange now pins the new fingerprint, ${move.successor}, ` +
         `and keeps the replaced one, ${move.predecessor}. To verify a ` +
-        "receipt signed before the change, give the replaced fingerprint as " +
-        "your partner's fingerprint.",
+        "receipt signed before the change, choose this exchange under Saved " +
+        "exchange on the Verify page.",
     );
   });
 
@@ -159,6 +159,9 @@ describe("the notices of a pin a verified succession moved", () => {
     expect(partnerCertificateMoveRecordedRunNotice(move, dropped)).toContain(
       `keeps the replaced one, ${move.predecessor}, in place of ${dropped}, ` +
         "the replaced fingerprint it kept before.",
+    );
+    expect(partnerCertificateMoveRecordedRunNotice(move, dropped)).toContain(
+      `For an older receipt, enter ${dropped} as your partner's fingerprint there.`,
     );
   });
 

@@ -52,6 +52,7 @@ import {
   heldAppUpdateLine,
   lastRunMayHaveSentPayload,
   linkageTermsRows,
+  partnerFingerprintRows,
   relayRegistrationOffered,
   runHistoryEntries,
   scheduleView,
@@ -437,6 +438,9 @@ function ConfigurationView({
         </div>
       )}
       {connectionRows(record.exchangeFile).map((row) => (
+        <ConfigRowItem key={row.label} row={row} />
+      ))}
+      {partnerFingerprintRows(record.exchangeFile).map((row) => (
         <ConfigRowItem key={row.label} row={row} />
       ))}
       {linkageTermsRows(record.exchangeFile).map((row) => (

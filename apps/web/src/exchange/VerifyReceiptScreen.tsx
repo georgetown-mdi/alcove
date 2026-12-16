@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
+  NativeSelect,
   Stack,
   Text,
   TextInput,
@@ -38,6 +39,10 @@ import {
   MAX_CSV_FILE_BYTES,
   fileRejectionMessage,
 } from "@components/csvIntake";
+import {
+  getManagedExchange,
+  listManagedExchanges,
+} from "@psi/managed/managedExchangeStore";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { importLinkageTermsDocument } from "@psi/linkageTermsIO";
@@ -55,7 +60,10 @@ import {
   parseKeysDocument,
   parseRecordDocument,
   parseSignedRecordDocument,
+  partnerAnchorSource,
   pinnedFingerprintProblem,
+  readSavedExchangeForVerify,
+  savedExchangePartnerValues,
   signedVerdictViewModel,
   unreadableFileMessage,
   verdictViewModel,
@@ -73,6 +81,8 @@ import type {
 } from "@alcove/core";
 import type {
   PastedTerms,
+  SavedExchangePartnerValues,
+  SignedRecordAnchors,
   SignedVerdictViewModel,
   VerdictRow,
   VerdictTone,
@@ -385,6 +395,45 @@ function TermsInput({
   );
 }
 
+/** A saved exchange whose partner values a verification can read: one that
+ * pins its partner. */
+interface SavedExchangeChoice {
+  id: string;
+  label: string;
+}
+
+type SavedExchangeChoices =
+  | { kind: "read"; choices: Array<SavedExchangeChoice> }
+  | { kind: "unreadable" };
+
+async function readSavedExchangeChoices(): Promise<SavedExchangeChoices> {
+  try {
+    const records = await listManagedExchanges();
+    return {
+      kind: "read",
+      choices: records
+        .filter((record) => savedExchangePartnerValues(record) !== undefined)
+        .map((record) => ({
+          id: record.id,
+          label: record.label === "" ? "(unnamed exchange)" : record.label,
+        })),
+    };
+  } catch (error) {
+    log.warn(
+      "the saved exchanges could not be read:",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return { kind: "unreadable" };
+  }
+}
+
+function logSavedExchangeFault(error: unknown): void {
+  log.warn(
+    "the chosen saved exchange could not be read:",
+    error instanceof Error ? error.name : typeof error,
+  );
+}
+
 export function VerifyReceiptScreen() {
   const [record, setRecord] = useState<ParsedRecordState>();
   const [keys, setKeys] = useState<ParsedKeysState>();
@@ -415,6 +464,10 @@ export function VerifyReceiptScreen() {
   const [signedOpen, setSignedOpen] = useState(false);
   const [signedRecord, setSignedRecord] = useState<ParsedSignedRecordState>();
   const [pinnedFingerprint, setPinnedFingerprint] = useState("");
+  // The saved exchange whose pin and replaced fingerprint anchor the partner's
+  // certificate where no fingerprint is typed; "" for none.
+  const [savedExchanges, setSavedExchanges] = useState<SavedExchangeChoices>();
+  const [savedExchangeId, setSavedExchangeId] = useState("");
   const [certificate, setCertificate] = useState<ParsedCertificateState>();
 
   const [verdict, setVerdict] = useState<VerdictViewModel>();
@@ -436,9 +489,21 @@ export function VerifyReceiptScreen() {
       certificate,
       verdict,
       signedVerdict,
-    ].some((held) => held !== undefined) || pinnedFingerprint !== "",
+    ].some((held) => held !== undefined) ||
+      pinnedFingerprint !== "" ||
+      savedExchangeId !== "",
     "file",
   );
+
+  useEffect(() => {
+    let current = true;
+    void readSavedExchangeChoices().then((read) => {
+      if (current) setSavedExchanges(read);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
 
   // Which exchange the loaded inputs belong to: bumped when the record or keys
   // change, and used as the terms inputs' key so their paste buffers are the
@@ -570,6 +635,11 @@ export function VerifyReceiptScreen() {
     setPinnedFingerprint(value);
   }
 
+  function onSavedExchange(id: string) {
+    invalidateVerdicts();
+    setSavedExchangeId(id);
+  }
+
   function onCsvFile(file: File, set: (value: File) => void): void {
     invalidateVerdicts();
     set(file);
@@ -610,6 +680,30 @@ export function VerifyReceiptScreen() {
     const token = verdictGeneration.next();
     setVerifyError(undefined);
     try {
+      // Read at the verification rather than from the list, so a pin moved
+      // since the page opened is the one used. A typed fingerprint leaves the
+      // saved exchange unread, as --partner-fingerprint leaves the
+      // configuration's signing block.
+      let savedExchange: SavedExchangePartnerValues | undefined;
+      if (
+        signedRecord?.record !== undefined &&
+        pinnedFingerprint.trim() === "" &&
+        savedExchangeId !== ""
+      ) {
+        const saved = await readSavedExchangeForVerify(
+          () => getManagedExchange(savedExchangeId),
+          logSavedExchangeFault,
+        );
+        if (saved.kind === "stop") {
+          if (verdictGeneration.isCurrent(token)) {
+            setVerdict(undefined);
+            setSignedVerdict(undefined);
+            setVerifyError(saved.message);
+          }
+          return;
+        }
+        savedExchange = saved.values;
+      }
       const parsedRecord = record?.record;
       const inputReadBy =
         csvDelimiter !== undefined ? { delimiter: csvDelimiter } : {};
@@ -671,18 +765,16 @@ export function VerifyReceiptScreen() {
       }
       let signedView: SignedVerdictViewModel | undefined;
       if (signedRecord?.record !== undefined) {
-        const report = await verifySignedRecord(
-          signedRecord.record,
-          {
-            pinnedFingerprint,
-            ownCertificateFingerprint: certificate?.fingerprint,
-          },
-          {
-            record: parsedRecord,
-            localTerms: localTermsForRun,
-            partnerTerms: partnerTermsForRun,
-          },
-        );
+        const anchors: SignedRecordAnchors = {
+          pinnedFingerprint,
+          ...(savedExchange !== undefined && { savedExchange }),
+          ownCertificateFingerprint: certificate?.fingerprint,
+        };
+        const report = await verifySignedRecord(signedRecord.record, anchors, {
+          record: parsedRecord,
+          localTerms: localTermsForRun,
+          partnerTerms: partnerTermsForRun,
+        });
         // With no record verdict to name them, an agreed-terms file's
         // differences fail this verdict instead.
         signedView = signedVerdictViewModel(
@@ -692,6 +784,7 @@ export function VerifyReceiptScreen() {
             partnerTerms: partnerTermsForRun !== undefined,
           },
           recordReport === undefined ? terms.agreedTermsFileDifferences : [],
+          partnerAnchorSource(anchors),
         );
       }
       // An input changed while this run was reading files and computing, so its
@@ -1015,6 +1108,30 @@ export function VerifyReceiptScreen() {
                 title="This signed receipt could not be used"
                 message={signedRecord.alert}
               />
+            )}
+            {savedExchanges?.kind === "read" &&
+              savedExchanges.choices.length > 0 && (
+                <NativeSelect
+                  label="Saved exchange"
+                  description="Choose the saved exchange this receipt is from to check it against the partner fingerprint that exchange holds. A fingerprint you enter below is used instead."
+                  value={savedExchangeId}
+                  data={[
+                    { value: "", label: "None" },
+                    ...savedExchanges.choices.map((choice) => ({
+                      value: choice.id,
+                      label: choice.label,
+                    })),
+                  ]}
+                  onChange={(event) =>
+                    onSavedExchange(event.currentTarget.value)
+                  }
+                />
+              )}
+            {savedExchanges?.kind === "unreadable" && (
+              <Text size="xs" c="dimmed">
+                Your saved exchanges could not be read, so none can be chosen
+                here. Enter your partner&apos;s fingerprint instead.
+              </Text>
             )}
             <TextInput
               label="Your partner's certificate fingerprint"

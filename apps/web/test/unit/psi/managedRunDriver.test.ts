@@ -2767,6 +2767,39 @@ describe("a run of an exchange that signs its receipts", () => {
     expect(mockedPersistPin).not.toHaveBeenCalled();
   });
 
+  test("checks the partner against the pin alone, never the replaced fingerprint kept beside it", async () => {
+    const REPLACED = `${"R".repeat(42)}A`;
+    mockedGetSigningIdentity.mockResolvedValueOnce({
+      fingerprint: OWN,
+      name: "County",
+      handle: SIGNER,
+    });
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    const stored = signingRecord(PARTNER);
+
+    await runDriver(new AbortController().signal, undefined, {
+      ...stored,
+      exchangeFile: {
+        ...stored.exchangeFile,
+        signing: {
+          mode: "certificate",
+          partnerFingerprint: PARTNER,
+          partnerPredecessor: {
+            fingerprint: REPLACED,
+            replacedOn: "2026-12-01",
+          },
+        },
+      },
+    });
+
+    const options = runOptions();
+    expect(options.partnerFingerprint).toBe(PARTNER);
+    expect(options).not.toHaveProperty("partnerPredecessor");
+    expect(Object.values(options)).not.toContain(REPLACED);
+  });
+
   test("a first contact stores the adopted pin before the run goes on", async () => {
     mockedGetSigningIdentity.mockResolvedValueOnce({
       fingerprint: OWN,
