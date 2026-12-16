@@ -483,7 +483,8 @@ export function pathToWriteInConfigFile(
 }
 
 /**
- * Why a saved local path is not found once the configuration's folder moves:
+ * Why a saved local path is not found once the configuration's folder moves
+ * or is renamed:
  * its file is outside the folder, or its text goes above the folder and comes
  * back in by the folder's name.
  */
@@ -523,7 +524,7 @@ function nonPortableSavedPathWarning(
       return (
         `${savedAs}, which leaves the configuration's folder and comes back ` +
         "in by the folder's name. It will not be found if the folder is " +
-        "moved or mounted under another name. To keep the configuration " +
+        "renamed or mounted under another name. To keep the configuration " +
         'portable, change it to a path from the folder with no "..".'
       );
   }

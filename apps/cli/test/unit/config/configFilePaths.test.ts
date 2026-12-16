@@ -371,7 +371,7 @@ describe("warnOfNonPortableSavedPaths", () => {
       `connection.server.password in ${configFile} is saved as ` +
         "@../exchange/pw, which leaves the configuration's folder and comes " +
         "back in by the folder's name. It will not be found if the folder " +
-        "is moved or mounted under another name. To keep the configuration " +
+        "is renamed or mounted under another name. To keep the configuration " +
         'portable, change it to a path from the folder with no "..".',
     ]);
   });

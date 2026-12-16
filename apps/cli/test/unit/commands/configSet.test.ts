@@ -1058,7 +1058,7 @@ describe("signing.identity_file", () => {
     const warning =
       `signing.identity_file in ${configFile} is saved as ../cfg/id.json, ` +
       "which leaves the configuration's folder and comes back in by the " +
-      "folder's name. It will not be found if the folder is moved or " +
+      "folder's name. It will not be found if the folder is renamed or " +
       "mounted under another name.";
     expect(stderr.split(warning)).toHaveLength(2);
     expect(stderr).not.toContain("because the file is outside");

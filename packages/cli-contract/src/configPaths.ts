@@ -154,7 +154,7 @@ export interface PathToSave {
   /**
    * Whether the file lies inside the folder but `written` goes above the
    * folder before it comes back in, such as `../cfg/id.json` for a folder
-   * named `cfg`, so it is not found once the folder is moved or mounted
+   * named `cfg`, so it is not found once the folder is renamed or mounted
    * under another name. Decided from the text alone.
    */
   climbsAboveFolder: boolean;
