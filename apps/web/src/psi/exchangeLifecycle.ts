@@ -15,6 +15,7 @@ import {
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+  partnerCertificateFirstContactRunNotice,
   partnerCertificateMovedRunNotice,
 } from "./runWarnings";
 import { authenticateExchange } from "./authenticateExchange";
@@ -699,8 +700,16 @@ export async function runExchangeLifecycle<
         authenticated.sessionKey,
         partnerFingerprint,
       ),
-      // A one-off run keeps no pin, so a moved one is told, never recorded.
+      // A one-off run keeps no pin, so a first contact or a moved pin is
+      // told, never recorded.
       ...(signer !== undefined && {
+        onPartnerCertificatePinned: (
+          fingerprint: string,
+          selfSignature: PinnedCertificateSelfSignature,
+        ) =>
+          emitRunNotice(
+            partnerCertificateFirstContactRunNotice(fingerprint, selfSignature),
+          ),
         onPartnerCertificateMoveUnrecorded: (
           move: PartnerCertificateMove,
           successorSelfSignature: PinnedCertificateSelfSignature,

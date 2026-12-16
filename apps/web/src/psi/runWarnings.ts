@@ -64,15 +64,16 @@ const NEW_INVITATION_STEP =
 const PIN_BY_NEW_INVITATION = `To pin the new fingerprint, ${NEW_INVITATION_STEP}`;
 
 /**
- * The sentences a move notice appends where the new certificate had only its
+ * The sentences a pin or move notice appends where `certificate` had only its
  * ECDSA self-signature checked, and nothing otherwise
  * (docs/spec/SIGNED_RECEIPT.md, "Limits").
  */
-function successorMlDsa87NotCheckedQualifier(
-  successorSelfSignature: PinnedCertificateSelfSignature,
+function mlDsa87NotCheckedQualifier(
+  certificate: string,
+  selfSignature: PinnedCertificateSelfSignature,
 ): string {
-  return successorSelfSignature === "ml-dsa-87-not-checked"
-    ? " This run checked the new certificate's ECDSA signature only, since " +
+  return selfSignature === "ml-dsa-87-not-checked"
+    ? ` This run checked ${certificate}'s ECDSA signature only, since ` +
         "this browser cannot verify ML-DSA-87. To check its ML-DSA-87 " +
         "signature, open this run's receipt on the " +
         "Verify an exchange record page in Chromium, or run alcove " +
@@ -80,6 +81,53 @@ function successorMlDsa87NotCheckedQualifier(
         "one. If this run writes no receipt, check the first receipt from " +
         "this partner that way before you rely on them."
     : "";
+}
+
+/** {@link mlDsa87NotCheckedQualifier} for a move notice's new certificate. */
+function successorMlDsa87NotCheckedQualifier(
+  successorSelfSignature: PinnedCertificateSelfSignature,
+): string {
+  return mlDsa87NotCheckedQualifier(
+    "the new certificate",
+    successorSelfSignature,
+  );
+}
+
+/**
+ * The run notice for a first contact in a one-off run of this app, which
+ * keeps no pin: the run took the certificate its partner presented, and an
+ * exchange saved from it pins that fingerprint. The fingerprint is a digest
+ * this party derived, so the text contains no partner-authored text.
+ */
+export function partnerCertificateFirstContactRunNotice(
+  fingerprint: string,
+  selfSignature: PinnedCertificateSelfSignature = "verified",
+): string {
+  return (
+    "This run had no fingerprint for your partner, so it took the signing " +
+    `certificate your partner presented: fingerprint ${fingerprint}. If you ` +
+    "save this exchange to run again, it pins that fingerprint, and every " +
+    "later run refuses a certificate that does not match it." +
+    mlDsa87NotCheckedQualifier("that certificate", selfSignature)
+  );
+}
+
+/**
+ * The run notice for a first contact that a saved exchange's run recorded:
+ * the fingerprint it pinned. Composed as
+ * {@link partnerCertificateFirstContactRunNotice} is.
+ */
+export function partnerCertificatePinnedRunNotice(
+  fingerprint: string,
+  selfSignature: PinnedCertificateSelfSignature = "verified",
+): string {
+  return (
+    "This exchange had no fingerprint on file for your partner, so it " +
+    "pinned the signing certificate your partner presented: fingerprint " +
+    `${fingerprint}. Every later run of this exchange refuses a certificate ` +
+    "that does not match it." +
+    mlDsa87NotCheckedQualifier("the pinned certificate", selfSignature)
+  );
 }
 
 /**

@@ -43,6 +43,7 @@ import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   partnerCertificateMoveRecordedRunNotice,
   partnerCertificateMoveUnrecordedRunNotice,
+  partnerCertificatePinnedRunNotice,
 } from "../../../src/psi/runWarnings.js";
 import {
   PartnerNoShowError,
@@ -2817,6 +2818,57 @@ describe("a run of an exchange that signs its receipts", () => {
       runDriver(new AbortController().signal, undefined, signingRecord()),
     ).rejects.toThrow("quota exceeded");
     expect(mockedBuildRunOutputs).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["a first contact is told once its pin is stored", true],
+    ["a run with a pin on file tells no first contact", false],
+  ])("%s", async (_case, firstContact) => {
+    mockedGetSigningIdentity.mockResolvedValueOnce({
+      fingerprint: OWN,
+      name: "County",
+      handle: SIGNER,
+    });
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    const stored: Array<unknown> = [];
+    mockedPersistPin.mockImplementationOnce((_id, fingerprint) => {
+      stored.push(fingerprint);
+      return Promise.resolve(signingRecord(fingerprint));
+    });
+    const onWarning = vi.fn((message: string) => {
+      if (message.includes(PARTNER)) expect(stored).toEqual([PARTNER]);
+    });
+    mockedRunExchange.mockImplementationOnce(
+      async (_mc, _role, _p, options) => {
+        if (firstContact)
+          await options.onPartnerCertificatePinned?.(
+            PARTNER,
+            "ml-dsa-87-not-checked",
+          );
+        return minimalExchangeResult({
+          partnerTerms: getDefaultLinkageTerms(
+            "Managed re-run partner fixture",
+          ),
+        });
+      },
+    );
+
+    await runDriver(
+      new AbortController().signal,
+      onWarning,
+      signingRecord(firstContact ? undefined : PARTNER),
+    );
+
+    const told = onWarning.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.includes(PARTNER));
+    expect(told).toEqual(
+      firstContact
+        ? [partnerCertificatePinnedRunNotice(PARTNER, "ml-dsa-87-not-checked")]
+        : [],
+    );
   });
 
   describe("a pin a verified succession moved", () => {
