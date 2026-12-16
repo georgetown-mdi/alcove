@@ -173,6 +173,13 @@ describe('Packed native addon', () => {
       expect(typeof packed[name]).toBe('function')
   })
 
+  run('loads a second time in one process', () => {
+    const again = loadPacked()
+    const key = ok(again.GenerateKey(again.Suite.P384))
+    expect(ok(key.ExportBytes())).toHaveLength(48)
+    key.delete()
+  })
+
   run("matches the P-384 vectors' masked, re-masked and matched points", () => {
     const groups = byKeys()
     expect(groups.length).toBeGreaterThan(0)

@@ -4,8 +4,8 @@ title: "The P-384 PSI Data Path"
 
 # The P-384 PSI data path: measured profile, plan and decisions
 
-_Status: decided on 2026-12-11; stages F1, A1, F2, F3, F4 and F5 built.
-The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); of the stages ([Build stages](#build-stages)), F1, A1, F2, F3, F4 and F5 are built and the rest are not.
+_Status: decided on 2026-12-11; stages F1, A1, F2, F3, F4, F5 and F6 built.
+The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); of the stages ([Build stages](#build-stages)), F1, A1, F2, F3, F4, F5 and F6 are built and the rest are not.
 The measurements, the plan and this record are agent-written.
 Nothing here is normative: the masking Alcove runs is specified in [PROTOCOL.md](../spec/PROTOCOL.md#the-masking-map), and each stage that changes it changes the spec.
 It follows the curve measurement in [psi-masking-curve-spike.md](psi-masking-curve-spike.md).
@@ -196,6 +196,10 @@ Elements travel as one packed buffer of fixed-width points, 49 bytes each, never
 - **Allocation failure.**
   A failed allocation in the core or the addon's own code is reported as `RESOURCE_EXHAUSTED`, and one in node-addon-api's wrapper code as a JavaScript error; the process continues.
   An allocation the curve library makes internally, in a masking thread, is reported as the operation's own refusal (`INVALID_ARGUMENT` for a re-mask point, `INTERNAL` for hashing a value), not as exhaustion.
+  In the WebAssembly module, an allocation the curve library fails is reported as `RESOURCE_EXHAUSTED`, as `INTERNAL`, or as the operation's own refusal (`INVALID_ARGUMENT` for a re-mask point), and leaves the module usable.
+  The module links with exception catching disabled, so a failed C++ allocation that throws, in the core's own code or the module's binding, aborts the module: the package reports it as an error that marks the engine stopped, and the caller loads a new module.
+  A buffer whose data the module cannot allocate is a refusal that leaves the module usable.
+  A failed allocation of the fixed-size bookkeeping beside the data stops the engine like a throwing allocation inside an operation.
 - **Batches and progress.**
   The core works through a call in fixed batches of 256 elements and publishes the processed count after each, in the 32-bit progress slot Alcove reads today.
   Batch scratch is fixed per thread, not per element.

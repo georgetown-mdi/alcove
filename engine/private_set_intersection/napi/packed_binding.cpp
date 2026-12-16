@@ -34,6 +34,10 @@ using packed::Suite;
 // no message holds no heap memory, so the handlers allocate nothing.
 template <typename Call>
 auto CallCore(Call call) noexcept -> decltype(call()) {
+#if defined(__EMSCRIPTEN__)
+  // WebAssembly builds compile without exceptions (packed_binding.h).
+  return call();
+#else
   try {
     return call();
   } catch (const std::bad_alloc&) {
@@ -42,6 +46,7 @@ auto CallCore(Call call) noexcept -> decltype(call()) {
   } catch (...) {
     return absl::Status(absl::StatusCode::kInternal, absl::string_view());
   }
+#endif
 }
 
 absl::StatusOr<std::unique_ptr<MaskingKey>> OwnKey(
@@ -51,6 +56,39 @@ absl::StatusOr<std::unique_ptr<MaskingKey>> OwnKey(
 }
 
 }  // namespace
+
+absl::string_view StatusMessage(const absl::Status& status) noexcept {
+  if (!status.message().empty()) return status.message();
+  switch (status.code()) {
+    case absl::StatusCode::kResourceExhausted:
+      return "the PSI engine could not allocate memory";
+    case absl::StatusCode::kInternal:
+      return "the PSI engine failed unexpectedly";
+    default:
+      return "the PSI engine refused the call";
+  }
+}
+
+ByteRange SlotRange(const int32_t* slot) noexcept {
+  return {reinterpret_cast<std::uintptr_t>(slot),
+          slot == nullptr ? 0 : sizeof(int32_t), "the progress slot"};
+}
+
+absl::Status RefuseSharedMemory(
+    std::initializer_list<ByteRange> ranges) noexcept {
+  return CallCore([&] {
+    for (auto a = ranges.begin(); a != ranges.end(); ++a) {
+      for (auto b = a + 1; b != ranges.end(); ++b) {
+        if (a->size != 0 && b->size != 0 && a->start < b->start + b->size &&
+            b->start < a->start + a->size) {
+          return absl::InvalidArgumentError(absl::StrCat(
+              a->name, " and ", b->name, " must not share memory"));
+        }
+      }
+    }
+    return absl::OkStatus();
+  });
+}
 
 absl::StatusOr<const Suite*> SuiteById(uint32_t id) noexcept {
   return CallCore(

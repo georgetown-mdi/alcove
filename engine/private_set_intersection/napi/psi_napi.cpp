@@ -756,8 +756,12 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   // shipped build that enabled Abseil deadlock detection, or put a contended
   // absl::Mutex on the worker's JS thread, would revive that crash class,
   // uncovered here.
+  //
+  // Node aborts on a second hook with the same function and argument in one
+  // environment, so the argument is this load's napi_env, distinct for each
+  // load of the addon there. The drain is safe to run once per load.
   napi_add_env_cleanup_hook(
-      env, [](void*) { ::OPENSSL_thread_stop(); }, nullptr);
+      env, [](void*) { ::OPENSSL_thread_stop(); }, static_cast<napi_env>(env));
 
   exports.Set("PsiServer", PsiServerWrap::MakeFactory(env));
   exports.Set("PsiClient", PsiClientWrap::MakeFactory(env));
