@@ -588,8 +588,8 @@ function homeLayout(state) {
   state.tokens = out;
 }
 
-// The figure beside the home page's title: each organization's list as a
-// circle, the people on both lists in the overlap, and under it the three
+// The figure beside the home page's title: each organization's file as a
+// circle, the people in both files in the overlap, and under it the three
 // results an exchange can return.
 function figureSvg() {
   const sans = 'font-family="var(--sans)"';
@@ -598,7 +598,7 @@ function figureSvg() {
   const note = `${sans} font-size="11.5" fill="var(--secondary)" text-anchor="middle"`;
   const lock = (x, y) =>
     `<path d="M${x + 2.5} ${y + 6}v-2.5a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="var(--accent)" stroke-width="1.6"/><rect x="${x}" y="${y + 6}" width="12" height="9" rx="1.5" fill="var(--accent)"/>`;
-  // Each list's name with its lock note under it, centred over its circle.
+  // Each file's name with its lock note under it, centred over its circle.
   const listLabel = (middle, lockX, title, encrypted) =>
     `<text x="${middle}" y="14" ${heading}>${title}</text>${lock(lockX, 20)}<text x="${middle + 9}" y="33" ${note}>${encrypted}</text>`;
   const results = [
@@ -607,8 +607,8 @@ function figureSvg() {
     ["Plus agreed fields", "Who and specified columns", 265, 150],
   ];
   const parts = [
-    listLabel(100, 17, "Your list", "Encrypted on your machine"),
-    listLabel(320, 234, "Your partner's list", "Encrypted on their machine"),
+    listLabel(100, 17, "Your file", "Encrypted on your machine"),
+    listLabel(320, 234, "Your partner's file", "Encrypted on their machine"),
     '<circle cx="150" cy="162" r="104" fill="var(--column)" stroke="var(--rule)" stroke-width="1.5"/>',
     '<circle cx="270" cy="162" r="104" fill="var(--column)" stroke="var(--rule)" stroke-width="1.5"/>',
     '<circle cx="270" cy="162" r="104" fill="var(--accent)" clip-path="url(#guide-figure-overlap)"/>',
@@ -628,11 +628,11 @@ function figureSvg() {
   ];
   return (
     '<figure class="guide-figure"><svg viewBox="0 0 420 400" role="img" aria-labelledby="guide-figure-title guide-figure-desc">' +
-    '<title id="guide-figure-title">Two lists compared</title>' +
-    "<desc id=\"guide-figure-desc\">Two overlapping circles, one for each organization's list. The overlap is the people on both lists. Each list is encrypted on its owner's machine, and the two organizations choose one result: how many people are on both lists, who they are, or who they are plus the fields you agreed to share.</desc>" +
+    '<title id="guide-figure-title">Two files compared</title>' +
+    "<desc id=\"guide-figure-desc\">Two overlapping circles, one for each organization's file. The overlap is the people in both files. Each file is encrypted on its owner's machine, and the two organizations choose one result: how many people are in both files, who they are, or who they are plus the fields you agreed to share.</desc>" +
     '<defs><clipPath id="guide-figure-overlap"><circle cx="150" cy="162" r="104"/></clipPath></defs>' +
     parts.join("") +
-    "</svg><figcaption>Each list is encrypted on its owner's machine. The comparison finds the people on both lists, and everyone else's records stay where they are.</figcaption></figure>"
+    "</svg><figcaption>The comparison finds the people in both files. Everyone else's records stay where they are.</figcaption></figure>"
   );
 }
 
