@@ -94,7 +94,12 @@ import {
   validateAccept,
 } from "../../../src/commands/accept";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
-import { saveConfig } from "../../../src/config";
+import {
+  assertPartnerFingerprintRecordable,
+  assertRunConfigWritesUnanchored,
+  persistPartnerFingerprint,
+  saveConfig,
+} from "../../../src/config";
 import {
   loadConfig,
   openExchangeKeyStore,
@@ -1893,6 +1898,139 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
       expect(fs.existsSync(options.keyFile)).toBe(false);
+    });
+
+    test("--identity-file where the invitation states no fingerprint suggests nothing that turns signing on", async () => {
+      const input = writeInput();
+      const configured = await writeSigningIdentity();
+      const options = await keptSigningConfiguration(input, configured);
+      const stderr = await runHandler(
+        keptArgv(
+          options,
+          await encodeInvitation(requestingToken([REQUESTED], undefined)),
+          input,
+          { "identity-file": await writeSigningIdentity() },
+        ),
+      );
+      expect(stderr).toContain(
+        "--identity-file has no effect on this acceptance: the invitation " +
+          "does not state your partner's signing fingerprint, and the " +
+          `existing configuration at ${options.configFile} signs receipts ` +
+          `with the signing identity file ${configured}, which it keeps.\n`,
+      );
+      expect(stderr).not.toContain("signing.mode=certificate");
+      expect(stderr).not.toContain("alcove config set");
+    });
+
+    /** The message `check` refuses with, as `alcove exchange` raises it. */
+    function exchangeRefusal(check: () => void): string {
+      try {
+        check();
+      } catch (err) {
+        return err instanceof Error ? err.message : String(err);
+      }
+      throw new Error("expected the check to refuse");
+    }
+
+    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+      "an invitation stating no fingerprint, over a configuration that cannot record the pin, is refused before contact as alcove exchange refuses it",
+      async () => {
+        const input = writeInput();
+        const identityFile = await writeSigningIdentity();
+        const kept = await keptSigningConfiguration(input, identityFile);
+        const readOnlyDir = path.join(dir, `read-only-${counter++}`);
+        fs.mkdirSync(readOnlyDir);
+        const options = {
+          ...kept,
+          configFile: path.join(readOnlyDir, "alcove.yaml"),
+        };
+        fs.renameSync(kept.configFile, options.configFile);
+        const before = fs.readFileSync(options.configFile, "utf8");
+        fs.chmodSync(readOnlyDir, 0o555);
+        try {
+          const refusal = exchangeRefusal(() =>
+            assertPartnerFingerprintRecordable(
+              { mode: "certificate", identityFile },
+              options.configFile,
+            ),
+          );
+          const { exitCalls, stderr } = await refusedRun(
+            keptArgv(
+              options,
+              await encodeInvitation(requestingToken([REQUESTED], undefined)),
+              input,
+            ),
+          );
+          expect(exitCalls).toEqual([[64]]);
+          expect(stderr).toContain(refusal);
+          expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+          expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
+          expect(fs.existsSync(options.keyFile)).toBe(false);
+        } finally {
+          fs.chmodSync(readOnlyDir, 0o755);
+        }
+      },
+    );
+
+    test("an invitation stating no fingerprint, over a configuration with an anchor on the signing path, is refused before contact as alcove exchange refuses it", async () => {
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      const before = `${fs.readFileSync(options.configFile, "utf8")}signing: &s\n  mode: certificate\n  identity_file: ${await writeSigningIdentity()}\nabout:\n  copy: *s\n`;
+      fs.writeFileSync(options.configFile, before);
+      const refusal = exchangeRefusal(() =>
+        assertRunConfigWritesUnanchored(options.configFile, [
+          ["signing", "partner_fingerprint"],
+        ]),
+      );
+      const { exitCalls, stderr } = await refusedRun(
+        keptArgv(
+          options,
+          await encodeInvitation(requestingToken([REQUESTED], undefined)),
+          input,
+        ),
+      );
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(refusal);
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
+      expect(fs.existsSync(options.keyFile)).toBe(false);
+    });
+
+    test("an invitation stating no fingerprint, over a configuration that can record the pin, runs signed and records the pin its contact adopts", async () => {
+      runOnlineBootstrapMock.mockImplementation(async (params) => {
+        const persist = params.acceptorSigning?.persist;
+        if (persist !== undefined)
+          persistPartnerFingerprint(
+            persist.configPath,
+            INVITER_SIGNING_FINGERPRINT,
+          );
+        return { outcome: "completed", configWriteError: undefined };
+      });
+      const input = writeInput();
+      const identityFile = await writeSigningIdentity();
+      const options = await keptSigningConfiguration(input, identityFile);
+      await runHandler(
+        keptArgv(
+          options,
+          await encodeInvitation(requestingToken([REQUESTED], undefined)),
+          input,
+        ),
+      );
+      expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+      const [passed] = runOnlineBootstrapMock.mock.calls[0];
+      expect(passed.acceptorSigning?.persist.identityFilePath).toBe(
+        identityFile,
+      );
+      expect(passed.acceptorSigning?.persist.partnerFingerprint).toBe(
+        undefined,
+      );
+      expect(
+        YAML.parse(fs.readFileSync(options.configFile, "utf8")).signing,
+      ).toEqual({
+        mode: "certificate",
+        identity_file: identityFile,
+        partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
+      });
     });
 
     test("a configuration with signing.mode: none runs unsigned without reading its identity file", async () => {
