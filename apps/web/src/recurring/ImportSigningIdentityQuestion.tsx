@@ -7,8 +7,11 @@ import { sanitizeForDisplay } from "@alcove/core";
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   OVERSIZE_IDENTITY_FILE_MESSAGE,
+  REPLACED_OPTION_SUFFIX,
+  fingerprintStart,
   listSigningIdentities,
   loadPartySigningIdentityFile,
+  replacedFingerprints,
   signingIdentityFailureMessage,
 } from "@psi/signingIdentityStore";
 import { IDENTITY_LIST_FAILED_MESSAGE } from "@psi/browserSigning";
@@ -73,6 +76,7 @@ export function ImportSigningIdentityQuestion({
   const [identities, setIdentities] = useState<Array<BrowserSigningIdentity>>(
     [],
   );
+  const [replaced, setReplaced] = useState<ReadonlySet<string>>(new Set());
   const [listFailed, setListFailed] = useState(false);
   const [refusal, setRefusal] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -84,6 +88,7 @@ export function ImportSigningIdentityQuestion({
     void listSigningIdentities().then(
       (entries) => {
         if (unmounted.current) return;
+        setReplaced(replacedFingerprints(entries));
         setIdentities(
           entries.flatMap((entry) =>
             entry.kind === "usable" && entry.identity.name === partyName
@@ -143,7 +148,7 @@ export function ImportSigningIdentityQuestion({
             disabled={busy}
             onClick={() => onChoose(identity.fingerprint)}
           >
-            {`Use the identity ${identity.fingerprint.slice(0, 8)}`}
+            {`Use the identity ${fingerprintStart(identity.fingerprint)}${replaced.has(identity.fingerprint) ? ` ${REPLACED_OPTION_SUFFIX}` : ""}`}
           </Button>
         ))}
         <FileButton

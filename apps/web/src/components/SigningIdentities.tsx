@@ -22,11 +22,13 @@ import {
   browserSignsMlDsa87,
   createSigningIdentity,
   deleteSigningIdentity,
+  fingerprintStart,
   isUpgradable,
   listSigningIdentities,
   loadSigningIdentityFile,
   signingCertificateFile,
   signingIdentityFailureMessage,
+  successorOf,
   upgradeSigningIdentity,
 } from "@psi/signingIdentityStore";
 
@@ -92,7 +94,7 @@ export function SaveCertificateButton({
     <Button
       variant="default"
       {...(size !== undefined ? { size } : {})}
-      aria-label={`Save certificate of ${identity.name}`}
+      aria-label={`Save certificate of ${identity.name} ending ${fingerprintStart(identity.fingerprint)}`}
       onClick={() => {
         const file = signingCertificateFile(identity);
         triggerBlobDownload(file.fileName, file.contents, "application/json");
@@ -324,6 +326,11 @@ export function SigningIdentities({
               upgradable={
                 entry.kind === "usable" && isUpgradable(entry.identity, listing)
               }
+              successor={
+                entry.kind === "usable"
+                  ? successorOf(entry.identity, listing)
+                  : undefined
+              }
               signsMlDsa87={signsMlDsa87 === true}
               onUpgrade={askUpgrade}
               onDeleted={() => {
@@ -388,9 +395,33 @@ export function SigningIdentities({
   );
 }
 
+/** What a replaced identity's row says of the identity that replaced it. */
+function replacedNote(successor: BrowserSigningIdentity): string {
+  return `Replaced by the upgraded identity ending ${fingerprintStart(successor.fingerprint)}`;
+}
+
+/** What the delete of an identity says of loading its file again and of the
+ * partners that pinned it. */
+const DELETE_NOTE =
+  "If you saved its file, you can load it again. Otherwise a new identity has a " +
+  "new fingerprint, and every partner who pinned this one refuses it until " +
+  "they trust the new one on their side, from their refusal of it.";
+
+/** What the delete of a replaced identity says: its successor is kept, so no
+ * partner is affected. */
+function replacedDeleteNote(successor: BrowserSigningIdentity): string {
+  return (
+    `The upgraded identity ending ${fingerprintStart(successor.fingerprint)} stays in this browser, and saved ` +
+    "exchanges already sign with it. An invitation you already sent that " +
+    "states this identity cannot be signed after it is deleted. If you saved " +
+    "its file, you can load it again."
+  );
+}
+
 function IdentityRow({
   entry,
   upgradable,
+  successor,
   signsMlDsa87,
   onUpgrade,
   onDeleted,
@@ -399,6 +430,8 @@ function IdentityRow({
   /** Whether the identity can be upgraded: it has no ML-DSA-87 key and no
    * held identity succeeds it. */
   upgradable: boolean;
+  /** The held identity that replaced this one by an upgrade, if any. */
+  successor: BrowserSigningIdentity | undefined;
   /** Whether this browser signs with ML-DSA-87: the upgrade note shows only
    * then. */
   signsMlDsa87: boolean;
@@ -418,6 +451,9 @@ function IdentityRow({
             >
               {entry.identity.fingerprint}
             </span>
+            {successor !== undefined && (
+              <span className={styles.small}>{replacedNote(successor)}</span>
+            )}
             {upgradable && signsMlDsa87 && (
               <span className={styles.small}>{UPGRADE_NOTE}</span>
             )}
@@ -444,7 +480,7 @@ function IdentityRow({
                   <Button
                     variant="default"
                     onClick={copy}
-                    aria-label={`${copied ? "Copied" : "Copy"} fingerprint of ${entry.identity.name}`}
+                    aria-label={`${copied ? "Copied" : "Copy"} fingerprint of ${entry.identity.name} ending ${fingerprintStart(entry.identity.fingerprint)}`}
                   >
                     {copied ? "Copied" : "Copy fingerprint"}
                   </Button>
@@ -472,6 +508,9 @@ function IdentityRow({
         )}
         <AsyncConfirmButton
           triggerLabel="Delete"
+          {...(entry.kind === "usable" && {
+            triggerAriaLabel: `Delete ${entry.identity.name} ending ${fingerprintStart(entry.identity.fingerprint)}`,
+          })}
           title="Delete from this browser"
           confirmLabel="Delete"
           failureTitle="That identity could not be deleted"
@@ -483,14 +522,13 @@ function IdentityRow({
         >
           <p>
             {entry.kind === "usable"
-              ? `Delete "${entry.identity.name}"? This browser can no longer sign with it. It cannot be undone here.`
+              ? `Delete "${entry.identity.name}" ending ${fingerprintStart(entry.identity.fingerprint)}? This browser can no longer sign with it. It cannot be undone here.`
               : "Delete this identity? It cannot be undone here."}
           </p>
           <p className={`${styles.small} ${styles.sub}`}>
-            If you saved its file, you can load it again. Otherwise a new
-            identity has a new fingerprint, and every partner who pinned this
-            one refuses it until they trust the new one on their side, from
-            their refusal of it.
+            {successor === undefined
+              ? DELETE_NOTE
+              : replacedDeleteNote(successor)}
           </p>
         </AsyncConfirmButton>
       </div>
@@ -526,7 +564,10 @@ function OutcomeAlert({
           onWrite={onWrite}
           onDone={onDone}
           {...(outcome.movedExchanges !== undefined && {
-            movedExchanges: outcome.movedExchanges,
+            upgrade: {
+              movedExchanges: outcome.movedExchanges,
+              fingerprint: outcome.identity.fingerprint,
+            },
           })}
         />
       );
@@ -638,26 +679,36 @@ export function NewIdentityFileOffer({
   written,
   onWrite,
   onDone,
-  movedExchanges,
+  upgrade,
 }: {
   name: string;
   written: boolean;
   onWrite: () => void;
   onDone: () => void;
-  /** For an upgrade, the number of saved exchanges it moved. */
-  movedExchanges?: number;
+  /** For an upgrade, the number of saved exchanges it moved and the upgraded
+   * identity's fingerprint. */
+  upgrade?: { movedExchanges: number; fingerprint: string };
 }) {
   return (
     <Alert
       color={written ? "success" : "info"}
       role={alertRoleFor(written ? "success" : "info")}
-      title={
-        movedExchanges === undefined ? `Made "${name}"` : `Upgraded "${name}"`
-      }
+      title={upgrade === undefined ? `Made "${name}"` : `Upgraded "${name}"`}
       mb="sm"
     >
-      {movedExchanges !== undefined && (
-        <p className={styles.small}>{movedExchangesSentence(movedExchanges)}</p>
+      {upgrade !== undefined && (
+        <>
+          <p className={styles.small}>
+            Its fingerprint is{" "}
+            <span className={`${styles.mono} ${styles.wrapAnywhere}`}>
+              {upgrade.fingerprint}
+            </span>
+            .
+          </p>
+          <p className={styles.small}>
+            {movedExchangesSentence(upgrade.movedExchanges)}
+          </p>
+        </>
       )}
       {written ? (
         <>

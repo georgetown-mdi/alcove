@@ -33,6 +33,7 @@ import {
   UPGRADE_UNAVAILABLE_MESSAGE,
   createSigningIdentity,
   deleteSigningIdentity,
+  fingerprintStart,
   getSigningIdentity,
   hasMlDsa87Key,
   isUpgradable,
@@ -40,10 +41,12 @@ import {
   loadExpectedSigningIdentityFile,
   loadPartySigningIdentityFile,
   loadSigningIdentityFile,
+  replacedFingerprints,
   resumeIdentityFailureMessage,
   signingCertificateFile,
   signingIdentityFailureMessage,
   signingIdentityFileName,
+  successorOf,
   upgradeSigningIdentity,
 } from "@psi/signingIdentityStore";
 import {
@@ -981,6 +984,33 @@ describe("upgrading an identity", () => {
       false,
     );
     expect(successor.predecessorFingerprint).toBe(predecessor);
+  });
+
+  test("finds the successor of a replaced identity while the successor is held, and none once it is deleted", async () => {
+    const predecessor = await storeV1Entry("County Health Dept");
+    const { identity: successor } = await upgradeSigningIdentity(predecessor);
+    await createSigningIdentity("State Lab");
+
+    const held = await listSigningIdentities();
+    const usable = held.flatMap((entry) =>
+      entry.kind === "usable" ? [entry.identity] : [],
+    );
+    const old = usable.find((identity) => identity.fingerprint === predecessor);
+    const other = usable.find((identity) => identity.name === "State Lab");
+    expect(successorOf(old!, held)?.fingerprint).toBe(successor.fingerprint);
+    expect(successorOf(successor, held)).toBeUndefined();
+    expect(successorOf(other!, held)).toBeUndefined();
+    expect(replacedFingerprints(held)).toEqual(new Set([predecessor]));
+
+    await deleteSigningIdentity(successor.fingerprint);
+    const remaining = await listSigningIdentities();
+    expect(successorOf(old!, remaining)).toBeUndefined();
+    expect(replacedFingerprints(remaining)).toEqual(new Set());
+    expect(isUpgradable(old!, remaining)).toBe(true);
+  });
+
+  test("names an identity by the first eight characters of its fingerprint", () => {
+    expect(fingerprintStart("abcdefghijklmnop")).toBe("abcdefgh");
   });
 
   test("is refused for a fingerprint that is not stored", async () => {

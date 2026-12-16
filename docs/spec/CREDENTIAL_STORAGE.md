@@ -729,10 +729,15 @@ certificate, the ML-DSA-87 key. The code is
   before the keys are made, outside that transaction, so two upgrades of one
   identity confirmed in two tabs at the same moment can both complete and
   store two successors; a partner whose pin has moved to one refuses the
-  other. The list does not mark the replaced identity: it and its successor
-  show the same name and differ only in fingerprint, in the list and in the
-  exchange screens' choice of identity. Where the browser signs with ML-DSA-87,
-  the list says of an identity without an ML-DSA-87 key that it has none and
+  other. While a held identity's succession statement names an identity as its
+  predecessor, the list marks that identity as replaced, with the first eight
+  characters of the successor's fingerprint, and each identity choice appends
+  "(replaced)" to its option; the mark is absent once the successor is
+  deleted. The replaced identity stays selectable. Its Copy fingerprint, Save
+  certificate, and Delete controls name its fingerprint's first eight
+  characters in their accessible labels, as every identity's do, and the
+  upgrade's result shows the successor's whole fingerprint. Where the
+  browser signs with ML-DSA-87, the list says of an identity without an ML-DSA-87 key that it has none and
   offers the upgrade. Where it cannot, the list does not prompt, and the
   upgrade answers that this browser cannot make an ML-DSA-87 key and names
   Chromium, a runtime that section lists as signing, as where to load the
