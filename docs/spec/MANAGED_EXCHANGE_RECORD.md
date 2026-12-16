@@ -1079,9 +1079,11 @@ through `applyManagedExchangePartnerCertificateMove` in
   fingerprints, why the move was not saved, and the new invitation that pins
   the successor.
 - **Kept afterwards.** No later write removes or changes
-  `partnerPredecessor` but the next recorded move: a receipt-setting edit keeps
-  it in either signing mode, as it keeps the pin, and a trust or a take that
-  replaces the pin leaves it as it is.
+  `partnerPredecessor` but the next recorded move and an import: a
+  receipt-setting edit keeps it in either signing mode, as it keeps the pin,
+  and a trust or a take that replaces the pin leaves it as it is. An import
+  replacing the stored document takes the imported file's replaced fingerprint,
+  or none where the file has none, as it takes the file's pin.
 
 The field is part of the document, so the command-line export writes it as
 `signing.partner_predecessor`, and the backup artifact's embedded document

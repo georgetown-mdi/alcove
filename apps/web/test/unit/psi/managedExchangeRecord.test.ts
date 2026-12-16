@@ -4137,6 +4137,60 @@ describe("applyManagedExchangeImportReplace", () => {
     expect(replaced.schedule).toEqual(otherSchedule);
   });
 
+  test("takes the imported file's replaced fingerprint, or none where it has none, as it takes the file's pin", () => {
+    const pin = `${"P".repeat(42)}A`;
+    const successor = `${"Q".repeat(42)}A`;
+    const signingIdentity = {
+      kind: "browser" as const,
+      fingerprint: `${"S".repeat(42)}A`,
+    };
+    const signed = (
+      partnerPredecessor?: { fingerprint: string; replacedOn: string },
+      partnerFingerprint = pin,
+    ) =>
+      runnableRecord({
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          signing: {
+            mode: "certificate",
+            partnerFingerprint,
+            ...(partnerPredecessor !== undefined ? { partnerPredecessor } : {}),
+          },
+        }),
+        signingIdentity,
+      });
+    const held = {
+      fingerprint: `${"H".repeat(42)}A`,
+      replacedOn: "2026-12-01",
+    };
+    const stored = signed(held, successor);
+
+    for (const source of ["backup", "command-line"] as const) {
+      const without = applyManagedExchangeImportReplace(
+        stored,
+        signed(undefined, pin),
+        source,
+      );
+      expect(without.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: pin,
+      });
+
+      const taken = { fingerprint: pin, replacedOn: "2026-12-10" };
+      const withOwn = applyManagedExchangeImportReplace(
+        signed(undefined, successor),
+        signed(taken, successor),
+        source,
+      );
+      expect(withOwn.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: successor,
+        partnerPredecessor: taken,
+      });
+    }
+  });
+
   test("keeps the stored default relay refusal, which is this device's alone", () => {
     const defaultRelayRefusal = {
       kind: "refused" as const,

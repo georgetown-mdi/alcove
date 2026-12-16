@@ -11,7 +11,8 @@
 - - -> **Not stored.**
 - - -> Where the compare fails or the write fails, the record is unchanged, the run goes on with the successor, and its notice states both fingerprints, why the move was not saved, and the new invitation that pins the successor.
 - - -> **Kept afterwards.**
-- - -> No later write removes or changes `partnerPredecessor` but the next recorded move: a receipt-setting edit keeps it in either signing mode, as it keeps the pin, and a trust or a take that replaces the pin leaves it as it is.
+- - -> No later write removes or changes `partnerPredecessor` but the next recorded move and an import: a receipt-setting edit keeps it in either signing mode, as it keeps the pin, and a trust or a take that replaces the pin leaves it as it is.
+- - -> An import replacing the stored document takes the imported file's replaced fingerprint, or none where the file has none, as it takes the file's pin.
 - - -> The field is part of the document, so the command-line export writes it as `signing.partner_predecessor`, and the backup artifact's embedded document holds it, each at exchange-file format version 3 ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-format-version)); both imports keep it.
 - - -> It needs no `schemaVersion` of its own, under the version rule below: production has not served `alcove-managed-exchange/v9`, so v9 takes it, and a v8 reader refuses every v9 record by its literal before reading its document.
 - `alcove exchange` records a moved pin and its replaced fingerprint, as [Where the moved pin is recorded](#the-succession-statement) describes. -> `alcove exchange` records a moved pin and its replaced fingerprint, as [Where the moved pin is recorded](#the-succession-statement) describes, and so does a run of the web app's saved exchange.
@@ -23,3 +24,4 @@
 - - -> A one-off web app run has no pin on file to replace.
 - In this build the web app's saved exchange does not hold the two values, and its command-line and backup imports refuse a file holding the key. -> The web app's saved exchange holds the two values as the `partnerPredecessor` of its stored document's signing block, in the same two members; its command-line and backup imports keep them, and its command-line export writes them back as this key.
 - In this build the web app's saved exchange does not hold it, so in the web app a receipt signed under the predecessor is anchored by giving that fingerprint as the partner fingerprint. -> In this build the web app does not show it in the saved exchange's details: the notice of the run that recorded the move names it, so in the web app a receipt signed under the predecessor is anchored by giving that fingerprint as the partner fingerprint.
+- - -> An import replacing the saved exchange's document replaces them with the imported file's, or removes them where the file has none.

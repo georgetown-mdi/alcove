@@ -148,10 +148,9 @@ describe("the notices of a pin a verified succession moved", () => {
   test("a saved exchange's recorded move names the new pin and the replaced fingerprint kept", () => {
     expect(partnerCertificateMoveRecordedRunNotice(move, undefined)).toBe(
       `${LEAD} This exchange now pins the new fingerprint, ${move.successor}, ` +
-        `and keeps the replaced one, ${move.predecessor}. Every later run ` +
-        "refuses a certificate that does not match the new fingerprint. To " +
-        "verify a receipt signed before the change, give the replaced " +
-        "fingerprint as your partner's fingerprint.",
+        `and keeps the replaced one, ${move.predecessor}. To verify a ` +
+        "receipt signed before the change, give the replaced fingerprint as " +
+        "your partner's fingerprint.",
     );
   });
 
@@ -171,8 +170,13 @@ describe("the notices of a pin a verified succession moved", () => {
     expect(notice).toContain(
       "this exchange's signing settings changed during the run",
     );
-    expect(notice).toContain(`Replaced fingerprint: ${move.predecessor}.`);
+    expect(notice).toContain(
+      `Fingerprint your partner moved from: ${move.predecessor}.`,
+    );
     expect(notice).toContain(`New fingerprint: ${move.successor}.`);
+    expect(notice).toContain(
+      "Check the change to this exchange's signing settings first.",
+    );
     expect(notice).toContain("use a new invitation between you and your");
   });
 

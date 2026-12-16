@@ -97,9 +97,8 @@ export function partnerCertificateMoveRecordedRunNotice(
     (dropped === undefined
       ? ". "
       : `, in place of ${dropped}, the replaced fingerprint it kept before. `) +
-    "Every later run refuses a certificate that does not match the new " +
-    "fingerprint. To verify a receipt signed before the change, give the " +
-    "replaced fingerprint as your partner's fingerprint."
+    "To verify a receipt signed before the change, give the replaced " +
+    "fingerprint as your partner's fingerprint."
   );
 }
 
@@ -117,9 +116,10 @@ export function partnerCertificateMoveUnrecordedRunNotice(
   return reason === "pinChanged"
     ? `${PARTNER_CERTIFICATE_MOVED_LEAD} The change was not saved, because ` +
         "this exchange's signing settings changed during the run and no " +
-        "longer pin the certificate your partner moved from. Replaced " +
-        `fingerprint: ${predecessor}. New fingerprint: ${successor}. Check ` +
-        `that change first. If it was not deliberate, to pin the new ` +
+        "longer pin the certificate your partner moved from. Fingerprint " +
+        `your partner moved from: ${predecessor}. New fingerprint: ` +
+        `${successor}. Check the change to this exchange's signing settings ` +
+        "first. If it was not deliberate, to pin the new " +
         `fingerprint, ${NEW_INVITATION_STEP}`
     : `${PARTNER_CERTIFICATE_MOVED_LEAD} The change could not be saved, so ` +
         "this exchange's pin is unchanged. Pinned fingerprint: " +
