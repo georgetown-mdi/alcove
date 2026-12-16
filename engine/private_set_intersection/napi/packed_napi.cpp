@@ -39,10 +39,11 @@
 // arrays are read and written in place, and every output array is the
 // caller's, sized as packed/masking.h and packed_binding.h state: the
 // addon allocates no JavaScript memory that scales with the input. A call
-// given two arrays that overlap in memory is refused, and so is an array the
-// core reads as offsets or indices (MaskValues offsets, SortPoints
-// permutation) that a SharedArrayBuffer backs, since another thread could
-// change an entry during the call. `progress` is an Int32Array whose
+// given two arrays that overlap in memory is refused, and so is an array that
+// a SharedArrayBuffer backs where the core's memory safety depends on the
+// bytes not changing during the call (MaskValues offsets, SortPoints
+// permutation and points), since another thread could change an entry
+// meanwhile. `progress` is an Int32Array whose
 // first element counts finished points: mask and re-mask first reset it to
 // zero, and the match adds to the value it has (packed/match.h).
 // `maxThreads` is a thread limit, 0 or absent for the machine's hardware
@@ -164,21 +165,39 @@ absl::StatusOr<absl::Span<uint32_t>> IndicesArg(const Napi::Value& value,
   return ArrayArg<uint32_t>(value, napi_uint32_array, "Uint32Array", what);
 }
 
-// An index array whose entries the core reads back as offsets or indices, which
-// no other thread may change during the call.
-absl::StatusOr<absl::Span<uint32_t>> UnsharedIndicesArg(
-    const Napi::Value& value, absl::string_view what) {
-  absl::StatusOr<absl::Span<uint32_t>> indices = IndicesArg(value, what);
-  if (!indices.ok()) return indices;
+// Refuses a typed array that a SharedArrayBuffer backs, for an argument the
+// core's memory safety depends on no other thread changing during the call.
+absl::Status RefuseSharedBuffer(const Napi::Value& array,
+                                absl::string_view what) {
   bool unshared = false;
-  if (napi_is_arraybuffer(value.Env(),
-                          value.As<Napi::TypedArray>().ArrayBuffer(),
+  if (napi_is_arraybuffer(array.Env(),
+                          array.As<Napi::TypedArray>().ArrayBuffer(),
                           &unshared) != napi_ok ||
       !unshared) {
     return absl::InvalidArgumentError(
         absl::StrCat(what, " must not be backed by a SharedArrayBuffer"));
   }
+  return absl::OkStatus();
+}
+
+// An index array whose entries the core reads back as offsets or indices.
+absl::StatusOr<absl::Span<uint32_t>> UnsharedIndicesArg(
+    const Napi::Value& value, absl::string_view what) {
+  absl::StatusOr<absl::Span<uint32_t>> indices = IndicesArg(value, what);
+  if (!indices.ok()) return indices;
+  const absl::Status unshared = RefuseSharedBuffer(value, what);
+  if (!unshared.ok()) return unshared;
   return indices;
+}
+
+// A byte array the core orders by comparing its points.
+absl::StatusOr<absl::Span<uint8_t>> UnsharedBytesArg(const Napi::Value& value,
+                                                     absl::string_view what) {
+  absl::StatusOr<absl::Span<uint8_t>> bytes = BytesArg(value, what);
+  if (!bytes.ok()) return bytes;
+  const absl::Status unshared = RefuseSharedBuffer(value, what);
+  if (!unshared.ok()) return unshared;
+  return bytes;
 }
 
 absl::StatusOr<uint32_t> Uint32Arg(const Napi::Value& value,
@@ -387,7 +406,7 @@ Napi::Value SortPointsCall(const Napi::CallbackInfo& info) {
     absl::StatusOr<const Suite*> suite = SuiteArg(info[0]);
     if (!suite.ok()) return StatusResult(env, suite.status());
     absl::StatusOr<absl::Span<uint8_t>> points =
-        BytesArg(info[1], "the points");
+        UnsharedBytesArg(info[1], "the points");
     if (!points.ok()) return StatusResult(env, points.status());
     absl::StatusOr<absl::Span<uint32_t>> permutation =
         UnsharedIndicesArg(info[2], "the permutation");

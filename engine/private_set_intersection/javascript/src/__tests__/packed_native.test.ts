@@ -387,43 +387,81 @@ describe('Packed native addon', () => {
   })
 
   // A SharedArrayBuffer lets another thread change an entry the core reads as
-  // an offset or an index while the call runs.
-  run('refuses offsets and indices backed by a SharedArrayBuffer', () => {
-    const key = ok(packed.GenerateKey(0))
-    const [values, offsets] = numbered(4)
-    const count = offsets.length - 1
-    const sharedOffsets = new Uint32Array(
-      new SharedArrayBuffer(offsets.byteLength)
-    )
-    sharedOffsets.set(offsets)
-    const out = new Uint8Array(count * POINT_BYTES)
-    expect(
-      refused(key.MaskValues(values, sharedOffsets, out), INVALID_ARGUMENT)
-    ).toBe('the value offsets must not be backed by a SharedArrayBuffer')
-
-    const points = mask(key, [values, offsets])
-    const sharedPermutation = new Uint32Array(new SharedArrayBuffer(4 * count))
-    expect(
-      refused(
-        packed.SortPoints(0, points.slice(), sharedPermutation),
-        INVALID_ARGUMENT
+  // an offset or an index, or the points it sorts, while the call runs.
+  run(
+    'refuses offsets, indices and sorted points a SharedArrayBuffer backs',
+    () => {
+      const key = ok(packed.GenerateKey(0))
+      const [values, offsets] = numbered(4)
+      const count = offsets.length - 1
+      const sharedOffsets = new Uint32Array(
+        new SharedArrayBuffer(offsets.byteLength)
       )
-    ).toBe('the permutation must not be backed by a SharedArrayBuffer')
+      sharedOffsets.set(offsets)
+      const out = new Uint8Array(count * POINT_BYTES)
+      expect(
+        refused(key.MaskValues(values, sharedOffsets, out), INVALID_ARGUMENT)
+      ).toBe('the value offsets must not be backed by a SharedArrayBuffer')
 
+      const points = mask(key, [values, offsets])
+      const sharedPermutation = new Uint32Array(
+        new SharedArrayBuffer(4 * count)
+      )
+      expect(
+        refused(
+          packed.SortPoints(0, points.slice(), sharedPermutation),
+          INVALID_ARGUMENT
+        )
+      ).toBe('the permutation must not be backed by a SharedArrayBuffer')
+
+      const bytesOf = (bytes: Uint8Array): Uint8Array => {
+        const shared = new Uint8Array(new SharedArrayBuffer(bytes.length))
+        shared.set(bytes)
+        return shared
+      }
+      expect(
+        refused(
+          packed.SortPoints(0, bytesOf(points), new Uint32Array(count)),
+          INVALID_ARGUMENT
+        )
+      ).toBe('the points must not be backed by a SharedArrayBuffer')
+      key.delete()
+    }
+  )
+
+  // The core copies or hashes these bytes, or validates them as it reads them,
+  // so none of its lengths, counts or indices come from them.
+  run('accepts data arrays backed by a SharedArrayBuffer', () => {
     const bytesOf = (bytes: Uint8Array): Uint8Array => {
       const shared = new Uint8Array(new SharedArrayBuffer(bytes.length))
       shared.set(bytes)
       return shared
     }
-    const sharedOut = new Uint8Array(new SharedArrayBuffer(out.length))
+    const key = ok(packed.GenerateKey(0))
+    const [values, offsets] = numbered(4)
+    const count = offsets.length - 1
+    const points = mask(key, [values, offsets])
+    const sharedOut = new Uint8Array(new SharedArrayBuffer(points.length))
     ok(key.MaskValues(bytesOf(values), offsets, sharedOut))
     expect(hex(sharedOut)).toBe(hex(points))
-    const sortedShared = bytesOf(points)
-    const permutation = new Uint32Array(count)
-    ok(packed.SortPoints(0, sortedShared, permutation))
-    const sorted = points.slice()
-    ok(packed.SortPoints(0, sorted, new Uint32Array(count)))
-    expect(hex(sortedShared)).toBe(hex(sorted))
+
+    const sharedKey = ok(packed.KeyFromBytes(0, bytesOf(ok(key.ExportBytes()))))
+    expect(hex(ok(sharedKey.ExportBytes()))).toBe(hex(ok(key.ExportBytes())))
+    sharedKey.delete()
+
+    const reMasked = reMask(key, points)
+    const sharedReMasked = new Uint8Array(new SharedArrayBuffer(points.length))
+    ok(key.ReMaskPoints(bytesOf(points), sharedReMasked))
+    expect(hex(sharedReMasked)).toBe(hex(reMasked))
+
+    const setup = points.slice()
+    ok(packed.SortPoints(0, setup, new Uint32Array(count)))
+    const match = ok(key.CreateMatch())
+    ok(match.AddSetupPiece(bytesOf(setup)))
+    ok(match.SealSetup())
+    ok(match.MatchResponsePiece(bytesOf(points)))
+    expect(ok(match.Finish()).SetupCount).toBe(count)
+    match.delete()
     key.delete()
   })
 

@@ -49,10 +49,11 @@ cc_binary(
         "//conditions:default": ["napi.lds"],
     }),
     linkshared = True,
-    # node-addon-api turns any C++ exception leaving a callback, including a
-    # std::bad_alloc from its own wrapper code, into a JavaScript error
-    # (EXCEPTIONS_ALL), and no longer aborts the process when such an error
-    # cannot be thrown because the thread is being terminated (SWALLOW).
+    # EXCEPTIONS_ALL makes node-addon-api turn any C++ exception leaving a
+    # callback, including a std::bad_alloc from its own wrapper code, into a
+    # JavaScript error. SWALLOW makes it drop such an error, rather than abort
+    # the process, when it cannot be thrown because the thread is being
+    # terminated.
     local_defines = [
         "NODE_ADDON_API_CPP_EXCEPTIONS_ALL",
         "NODE_API_SWALLOW_UNTHROWABLE_EXCEPTIONS",
