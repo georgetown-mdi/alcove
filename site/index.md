@@ -22,28 +22,23 @@ It is built by [a team](about.md) at Georgetown University's Massive Data Instit
 
 If you only need to know how many people you have in common, you can agree on a count instead, with no names.
 
-## Three ways to use it
+## Two ways to use it
 
 You and your partner do not have to choose the same one.
 
 ### In your browser
 
 Nothing to install.
-Your CSV file, up to 200 MB, is read and matched inside the browser and never uploaded to Alcove's servers.
+Your CSV file is read and matched inside the browser and never uploaded to Alcove's servers.
 
 [Web app guides](guides/web-invite.md)
 
-### On your own machine
+### Installed on your own machine
 
-A guided screen, installed with Docker, for setting up and trying one exchange before it moves to the command line.
+Runs in Docker on a machine you control.
+Set up and try an exchange on a guided screen, then schedule recurring exchanges from the command line.
 
-[Console guides](guides/console-start.md)
-
-### From the command line
-
-For IT teams fitting recurring exchanges into a data pipeline.
-
-[Command line guides](guides/cli-install.md)
+[Console guides](guides/console-start.md) and [command line guides](guides/cli-install.md)
 
 ## For your legal and IT reviewers
 
