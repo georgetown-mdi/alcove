@@ -245,8 +245,8 @@ export function writeConfigFile(
  * shared-secret strip included -- through {@link writeConfigFile}. Each local
  * path in `spec` is one given on the command line, relative to the working
  * directory, and is written to name the same file from `configPath`'s folder
- * ({@link rebaseConfigFilePaths}), with a warning for each written absolute
- * because its file is outside that folder.
+ * ({@link rebaseConfigFilePaths}), with a warning for each whose file is
+ * outside that folder.
  *
  * Does not guard against overwriting an existing file; callers provision
  * through `provisionConfigAndKey`, which runs the conflict gate first.

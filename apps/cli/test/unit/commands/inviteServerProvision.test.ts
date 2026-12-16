@@ -471,7 +471,7 @@ test("handler: the returned address is written into the configuration in place, 
       mode: "create",
       host: "api.example.org",
       path: "/create",
-      auth: { bearer: `@${path.join(dir, "provision.token")}` },
+      auth: { bearer: "@provision.token" },
     },
   });
   expect(fs.existsSync(path.join(dir, ".alcove.key"))).toBe(true);

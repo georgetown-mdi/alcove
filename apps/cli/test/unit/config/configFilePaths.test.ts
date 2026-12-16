@@ -281,9 +281,7 @@ describe("rebaseConfigFilePaths", () => {
       configFile,
     );
     if (rebased.connection.channel !== "sftp") throw new Error("not sftp");
-    expect(rebased.connection.server.password).toBe(
-      `@${elsewhere}/../exchange/pw`,
-    );
+    expect(rebased.connection.server.password).toBe("@pw");
     expect(rebased.connection.server.privateKey).toBe("@~/id");
     expect(rebased.signing?.identityFile).toBe(path.join(elsewhere, "id.json"));
     expect(rebased.keyStore?.auth.serviceAccountToken).toBe(
@@ -297,6 +295,7 @@ describe("rebaseConfigFilePaths", () => {
           "connection.provider_options.nested.key",
           `@${path.join(elsewhere, "opt", "key")}`,
         ],
+        ["connection.server.private_key", "@~/id"],
         ["key_store.auth.service_account_token", `@${elsewhere}/sa`],
         ["signing.identity_file", path.join(elsewhere, "id.json")],
       ].sort(),
@@ -335,10 +334,9 @@ describe("warnOfPathsSavedOutsideFolder", () => {
     ]);
     expect(warnings).toEqual([
       `signing.identity_file in ${configFile} is saved as /elsewhere/id.json, ` +
-        "an absolute path, because the file is outside the configuration's " +
-        "folder. It will not be found if the folder moves or is mounted in a " +
-        "container. Moving the file into the folder keeps the configuration " +
-        "portable.",
+        "because the file is outside the configuration's folder. It will not " +
+        "be found if the folder moves or is mounted in a container. Moving " +
+        "the file into the folder keeps the configuration portable.",
     ]);
   });
 });

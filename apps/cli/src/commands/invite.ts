@@ -1594,12 +1594,11 @@ async function configuredSigningFingerprint(
 }
 
 /**
- * Refuse an invitation over the configuration `configFile` whose signing
- * identity file or create-mode `server.provision` auth names a path the two
- * path rules read as different files, before the Vault key store is opened or
- * any of those files is read.
- *
- * @throws {UsageError} (exit 64) naming the setting and both paths.
+ * Warn, before the Vault key store is opened or any of the files is read, of
+ * each path in the configuration `configFile` -- its signing identity file and
+ * its create-mode `server.provision` auth -- that the configuration-folder
+ * rule and the working-directory rule read as different files. The invitation
+ * goes on and reads the file beside the configuration.
  */
 function assertInvitePathsAgree(configFile: string): void {
   const signing = loadConfigSigning(configFile);

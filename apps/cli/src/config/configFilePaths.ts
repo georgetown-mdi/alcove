@@ -412,7 +412,7 @@ export function pathToWriteInConfigFile(
   return pathToSave(configFileFolder(configFile), given);
 }
 
-/** A local path a writer saved absolute because its file is outside the folder. */
+/** A local path a writer saved because its file is outside the folder. */
 export interface SavedOutsideFolder {
   setting: string;
   /** The value as saved, an `@path` reference with its `@`. */
@@ -421,7 +421,7 @@ export interface SavedOutsideFolder {
 
 /**
  * Warn, once the configuration file `configFile` is written, of each path
- * `saved` holds absolute because its file is outside the file's folder.
+ * `saved` holds because its file is outside the file's folder.
  */
 export function warnOfPathsSavedOutsideFolder(
   configFile: string,
@@ -430,18 +430,18 @@ export function warnOfPathsSavedOutsideFolder(
   for (const { setting, saved: value } of saved)
     getLogger("config").warn(
       `${setting} in ${shownPath(configFile)} is saved as ` +
-        `${shownPath(value)}, an absolute path, because the file is outside ` +
-        "the configuration's folder. It will not be found if the folder " +
-        "moves or is mounted in a container. Moving the file into the " +
-        "folder keeps the configuration portable.",
+        `${shownPath(value)}, because the file is outside the ` +
+        "configuration's folder. It will not be found if the folder moves " +
+        "or is mounted in a container. Moving the file into the folder " +
+        "keeps the configuration portable.",
     );
 }
 
 /**
  * `spec`, built from command-line values for a new configuration file at
  * `configFile`, with each local path it names rewritten to name the same file
- * once read back from that file, and each path saved absolute because its
- * file is outside the file's folder.
+ * once read back from that file, and each path whose file is outside the
+ * file's folder.
  */
 export function rebaseConfigFilePaths(
   spec: ExchangeSpec,

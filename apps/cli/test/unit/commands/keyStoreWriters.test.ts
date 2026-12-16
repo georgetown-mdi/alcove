@@ -101,7 +101,7 @@ const EXPECTED_BLOCK = () => ({
   auth: {
     method: "kubernetes",
     role: vault.role,
-    service_account_token: `@${tokenFile}`,
+    service_account_token: `@${path.basename(tokenFile)}`,
   },
 });
 

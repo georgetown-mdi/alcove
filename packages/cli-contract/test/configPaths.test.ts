@@ -126,7 +126,7 @@ describe("besideFile", () => {
 });
 
 describe("pathToWrite", () => {
-  it("keeps an absolute or ~ path as given, a .. included", () => {
+  it("keeps an absolute or ~ path outside the folder as given, a .. included", () => {
     expect(pathToWrite(folder, "/abs/pw", workingDirectory)).toBe("/abs/pw");
     expect(pathToWrite(folder, "/abs/../pw", workingDirectory)).toBe(
       "/abs/../pw",
@@ -182,11 +182,7 @@ describe("pathToWrite", () => {
       path.join(root, "d", "sub"),
       path.join(workingDirectory, "link"),
     );
-    for (const given of [
-      "../exchange/secrets/pw",
-      "link/../id.json",
-      "gone/../pw",
-    ]) {
+    for (const given of ["link/../id.json", "gone/../pw"]) {
       const written = pathToWrite(folder, given, workingDirectory);
       expect(written).toBe(`${workingDirectory}/${given}`);
       expect(
@@ -196,6 +192,9 @@ describe("pathToWrite", () => {
         ),
       ).toBe(true);
     }
+    expect(
+      pathToWrite(folder, "../exchange/secrets/pw", workingDirectory),
+    ).toBe("secrets/pw");
     expect(
       readFileSync(
         resolveWrittenPath(
@@ -207,20 +206,20 @@ describe("pathToWrite", () => {
     ).toBe("linked");
   });
 
-  it("writes the joined path absolute where the folder is named with ..", () => {
+  it("writes a path relative to the folder where the folder is named with ..", () => {
     expect(
       pathToWrite(`${workingDirectory}/../exchange`, "exchange/pw", root),
-    ).toBe(path.join(root, "exchange", "pw"));
+    ).toBe("pw");
   });
 
-  it("says a path is saved absolute because its file is outside the folder, and no other", () => {
+  it("says a path is saved outside the folder because its file is, and no other", () => {
     mkdirSync(path.join(workingDirectory, "sub"));
     expect(pathToSave(folder, "secrets/pw", workingDirectory)).toEqual({
       written: path.join(workingDirectory, "secrets", "pw"),
       outsideFolder: true,
     });
     expect(pathToSave(folder, "../exchange/pw", workingDirectory)).toEqual({
-      written: `${workingDirectory}/../exchange/pw`,
+      written: "pw",
       outsideFolder: false,
     });
     expect(pathToSave(folder, "exchange/pw", root)).toEqual({
@@ -233,7 +232,106 @@ describe("pathToWrite", () => {
     });
     expect(pathToSave(folder, "/abs/pw", workingDirectory)).toEqual({
       written: "/abs/pw",
-      outsideFolder: false,
+      outsideFolder: true,
+    });
+    expect(pathToSave(folder, "~/pw", workingDirectory)).toEqual({
+      written: "~/pw",
+      outsideFolder: true,
+    });
+  });
+
+  describe("by file identity, the operator's words kept", () => {
+    beforeEach(() => {
+      mkdirSync(path.join(root, "other"));
+      mkdirSync(path.join(root, "cfg", "sub"), { recursive: true });
+      writeFileSync(path.join(root, "cfg", "sub", "id.json"), "x");
+    });
+
+    it("(a) saves sub/id.json for a folder text and a path holding ..", () => {
+      expect(
+        pathToSave(
+          `${root}/other/../cfg`,
+          `${root}/other/../cfg/sub/id.json`,
+          root,
+        ),
+      ).toEqual({ written: "sub/id.json", outsideFolder: false });
+      expect(
+        pathToSave(
+          `${root}/other/../cfg`,
+          "../cfg/sub/id.json",
+          `${root}/other`,
+        ),
+      ).toEqual({ written: "sub/id.json", outsideFolder: false });
+    });
+
+    it("(b) keeps the joined text, absolute, where a link before .. leads elsewhere", () => {
+      mkdirSync(path.join(root, "deep", "inner"), { recursive: true });
+      mkdirSync(path.join(root, "deep", "cfg", "sub"), { recursive: true });
+      writeFileSync(path.join(root, "deep", "cfg", "sub", "id.json"), "other");
+      symlinkSync(path.join(root, "deep", "inner"), path.join(root, "lnk"));
+      const saved = pathToSave(
+        path.join(root, "cfg"),
+        "../cfg/sub/id.json",
+        path.join(root, "lnk"),
+      );
+      expect(saved).toEqual({
+        written: `${root}/lnk/../cfg/sub/id.json`,
+        outsideFolder: true,
+      });
+      expect(readFileSync(saved.written, "utf8")).toBe("other");
+    });
+
+    it("(c) saves sub/id.json for an absolute path inside a folder text holding ..", () => {
+      expect(
+        pathToSave(
+          `${root}/other/../cfg`,
+          path.join(root, "cfg", "sub", "id.json"),
+          root,
+        ),
+      ).toEqual({ written: "sub/id.json", outsideFolder: false });
+    });
+
+    it("(d) saves a file not there yet by its ancestors", () => {
+      expect(
+        pathToSave(
+          `${root}/other/../cfg`,
+          path.join(root, "cfg", "sub", "new.key"),
+          root,
+        ),
+      ).toEqual({ written: "sub/new.key", outsideFolder: false });
+    });
+
+    it("(e) keeps the link name typed for a path through a link inside the folder", () => {
+      symlinkSync(
+        path.join(root, "cfg", "sub"),
+        path.join(root, "cfg", "sublink"),
+      );
+      expect(
+        pathToSave(
+          path.join(root, "cfg"),
+          path.join(root, "cfg", "sublink", "id.json"),
+          root,
+        ),
+      ).toEqual({ written: "sublink/id.json", outsideFolder: false });
+    });
+
+    it("(f) writes a file outside the folder as it names it, and says so", () => {
+      expect(pathToSave(`${root}/other/../cfg`, "elsewhere/x", root)).toEqual({
+        written: path.join(root, "elsewhere", "x"),
+        outsideFolder: true,
+      });
+      expect(
+        pathToSave(`${root}/other/../cfg`, `${root}/elsewhere/../x`, root),
+      ).toEqual({ written: `${root}/elsewhere/../x`, outsideFolder: true });
+    });
+
+    it("does not save a path that climbs out of the folder below it as inside", () => {
+      expect(
+        pathToSave(path.join(root, "cfg"), "cfg/sub/../../other/x", root),
+      ).toEqual({
+        written: `${root}/cfg/sub/../../other/x`,
+        outsideFolder: true,
+      });
     });
   });
 
@@ -245,9 +343,7 @@ describe("pathToWrite", () => {
     expect(pathToWrite(fresh, "pw", workingDirectory)).toBe(
       path.join(workingDirectory, "pw"),
     );
-    expect(pathToWrite(fresh, "../fresh/pw", workingDirectory)).toBe(
-      `${workingDirectory}/../fresh/pw`,
-    );
+    expect(pathToWrite(fresh, "../fresh/pw", workingDirectory)).toBe("pw");
   });
 });
 

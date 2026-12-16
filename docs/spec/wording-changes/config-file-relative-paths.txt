@@ -22,8 +22,9 @@
 # no signing identity was found at <abs>, the path signing.identity_file names, so the invitation ... -> no signing identity was found at <abs>, the path signing.identity_file 'id.json' names, so the invitation ...
 # the signing identity at <abs>, named by the configuration's signing.identity_file, does not exist ... -> the signing identity at <abs>, named by the configuration's signing.identity_file 'id.json', does not exist ...
 # Where the working directory holds a different file at a relative path, the run reads the configuration folder's file and warns once, naming the setting, the path as written, the file read, and the file earlier releases read; the warning replaces a stop with exit 64.
-# A writer that saves a path absolute because its file is outside the configuration's folder warns, naming the setting and the saved path.
+# A writer that saves a path outside the configuration's folder, as the file is named and not relative to the folder, warns, naming the setting and the saved path.
 # signing identity at <abs> is malformed or unsupported: <issue> -> signing.identity_file 'id.json': signing identity at <abs> is malformed or unsupported: <issue>
 # signing identity at <abs> was written by a newer version of Alcove: ... -> signing.identity_file 'id.json': signing identity at <abs> was written by a newer version of Alcove: ...
 # the signing identity at <abs> could not be read, so it anchors no certificate in this record: <error> -> the configuration's signing identity could not be read, so it anchors no certificate in this record: <error>
-# A command that saves a path typed with a `..` from another directory saves the working directory and the path joined as text, the `..` kept, and one typed in the configuration's folder as typed.
+# A command that saves a path typed from another directory saves a file inside the configuration's folder relative to it, and a file outside it as the working directory and the path joined as text, the `..` kept; one typed in the configuration's folder is saved as typed.
+- - -> A path written with `~/` and a later `..`, on the command line or in the configuration, is resolved by the system without collapsing the `..`, so through a symbolic link it can name a different file than releases before this one did.

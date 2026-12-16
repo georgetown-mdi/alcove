@@ -1735,7 +1735,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(keptConfig(files)["signing"]).toEqual({
         mode: "certificate",
         partner_fingerprint: INVITER_FINGERPRINT,
-        identity_file: identityFile,
+        identity_file: path.basename(identityFile),
       });
     });
 

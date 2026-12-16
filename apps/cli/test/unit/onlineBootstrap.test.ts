@@ -4010,7 +4010,9 @@ describe("runOnlineBootstrap", () => {
       const parsed = YAML.parse(written) as {
         connection: SFTPConnectionConfig;
       };
-      expect(parsed.connection.server.password).toBe(`@${pwFile}`);
+      expect(parsed.connection.server.password).toBe(
+        `@${path.basename(pwFile)}`,
+      );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -4055,7 +4057,9 @@ describe("runOnlineBootstrap", () => {
       const parsed = YAML.parse(fs.readFileSync(configPath, "utf8")) as {
         connection: SFTPConnectionConfig;
       };
-      expect(parsed.connection.server.password).toBe(`@${pwFile}`);
+      expect(parsed.connection.server.password).toBe(
+        `@${path.basename(pwFile)}`,
+      );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -4115,9 +4119,11 @@ describe("runOnlineBootstrap", () => {
       const parsed = YAML.parse(written) as {
         connection: { server: Record<string, unknown> };
       };
-      expect(parsed.connection.server.private_key).toBe(`@${keyFile}`);
+      expect(parsed.connection.server.private_key).toBe(
+        `@${path.basename(keyFile)}`,
+      );
       expect(parsed.connection.server.private_key_passphrase).toBe(
-        `@${passFile}`,
+        `@${path.basename(passFile)}`,
       );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -6065,7 +6071,7 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
         expect(YAML.parse(raw).connection.server.provision).toEqual({
           host: "wake.example.org",
           path: "/start",
-          auth: { bearer: `@${tokenFile}` },
+          auth: { bearer: `@${path.basename(tokenFile)}` },
         });
         expect(raw).not.toContain("wake-token\n");
       } finally {

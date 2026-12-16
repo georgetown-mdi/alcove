@@ -957,7 +957,7 @@ describe("handler: an acceptance that stops", () => {
     await runHandler(argv);
     expect(writtenSpec(argv).connection).toMatchObject({
       channel: "sftp",
-      server: { password: `@${passwordFile}` },
+      server: { password: `@${path.basename(passwordFile)}` },
     });
   });
 
@@ -1815,7 +1815,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(writtenSpec(argv).signing).toEqual({
         mode: "certificate",
         partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
-        identityFile: file,
+        identityFile: path.basename(file),
       });
     });
 
@@ -1830,7 +1830,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         ).toEqual({
           mode: "certificate",
           partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
-          identity_file: file,
+          identity_file: path.basename(file),
         });
         return Promise.resolve({
           outcome: "completed",

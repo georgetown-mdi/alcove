@@ -124,66 +124,63 @@ export function resolveWrittenPath(folder: string, written: string): string {
   return path.isAbsolute(expanded) ? expanded : joinAsWritten(folder, expanded);
 }
 
-/** `file` relative to `folder` where it lies inside it, else undefined. */
-function relativeInside(folder: string, file: string): string | undefined {
-  const relative = path.relative(folder, file);
-  if (
-    relative === "" ||
-    relative === ".." ||
-    relative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relative)
-  )
-    return undefined;
-  return relative;
-}
-
 /** What {@link pathToSave} writes for a path given on the command line. */
 export interface PathToSave {
   /** The path as the configuration file writes it. */
   written: string;
   /**
-   * Whether `written` is absolute in place of the relative path given,
-   * because the file lies outside the configuration's folder.
+   * Whether the file lies outside the configuration's folder, so `written`
+   * is not relative to it and is not found once the folder moves.
    */
   outsideFolder: boolean;
 }
 
-/** Whether `file` lies outside `folder`, each judged by its real folder. */
-function liesOutside(folder: string, file: string): boolean {
-  let realFolder: string;
-  try {
-    realFolder = realpathSync.native(folder);
-  } catch {
-    realFolder = anchoredPath(folder);
+/**
+ * The path from `folder` to `text`, as the names between them, where `folder`
+ * is one of `text`'s ancestors by file identity ({@link namesSameFile}); the
+ * nearest such ancestor, `text` read as written with no `..` collapsed.
+ * Undefined where none is.
+ */
+function remainderBelow(folder: string, text: string): string[] | undefined {
+  const names: string[] = [];
+  let current = text;
+  for (;;) {
+    const parent = path.dirname(current);
+    if (parent === current) return undefined;
+    names.unshift(path.basename(current));
+    current = parent;
+    if (namesSameFile(folder, current)) return names;
   }
-  const realFile = folderRealPathAndName(file) ?? anchoredPath(file);
-  return relativeInside(realFolder, realFile) === undefined;
 }
 
 /**
  * A path given on the command line, relative to `workingDirectory`, as it is
  * written into the configuration file in `folder` so it names the same file.
- * An absolute or `~` path is kept as given, and so is a relative one where
- * `workingDirectory` is `folder` ({@link namesSameFile}). Otherwise the two
- * are joined as text: relative to `folder` where neither the joined path nor
- * `folder` has a `..` segment and the path lies inside `folder`, else the
- * joined path, absolute with each `..` kept for the system to resolve.
+ * A relative path is kept as given where `workingDirectory` is `folder`
+ * ({@link namesSameFile}). Otherwise the text the configuration would read is
+ * taken (a relative path joined to `workingDirectory`, a `~/` path expanded,
+ * an absolute one as is) and each ancestor of it is compared with `folder` by
+ * file identity, with no `..` collapsed. Where one is `folder` and no `..`
+ * segment remains below it, the part below it is written, relative to
+ * `folder`. Else the file is outside `folder`: the joined path is written for
+ * a relative path, with each `..` kept for the system to resolve, and a `~/`
+ * or absolute path as given.
  */
 export function pathToSave(
   folder: string,
   given: string,
   workingDirectory: string = process.cwd(),
 ): PathToSave {
-  const kept = { written: given, outsideFolder: false };
-  if (!isFolderRelative(given)) return kept;
-  if (namesSameFile(folder, workingDirectory)) return kept;
-  const joined = joinAsWritten(workingDirectory, given);
-  const inside =
-    hasParentSegment(folder) || hasParentSegment(joined)
-      ? undefined
-      : relativeInside(path.resolve(folder), joined);
-  if (inside !== undefined) return { written: inside, outsideFolder: false };
-  return { written: joined, outsideFolder: liesOutside(folder, joined) };
+  const relativeGiven = isFolderRelative(given);
+  if (relativeGiven && namesSameFile(folder, workingDirectory))
+    return { written: given, outsideFolder: false };
+  const text = relativeGiven
+    ? joinAsWritten(workingDirectory, given)
+    : expandHomePrefix(given);
+  const below = remainderBelow(folder, text);
+  if (below !== undefined && !below.includes(".."))
+    return { written: below.join("/"), outsideFolder: false };
+  return { written: relativeGiven ? text : given, outsideFolder: true };
 }
 
 /** {@link pathToSave}'s written path alone. */

@@ -58,8 +58,8 @@ export interface SettingEdit {
    */
   namesStatedValue?: (stated: unknown) => boolean;
   /**
-   * `value` is a local path written absolute because its file is outside the
-   * configuration's folder, which is warned of once the file is written.
+   * `value` is a local path whose file is outside the configuration's folder,
+   * which is warned of once the file is written.
    */
   savedOutsideFolder?: boolean;
 }
