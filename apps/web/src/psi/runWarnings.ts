@@ -74,7 +74,7 @@ function successorMlDsa87NotCheckedQualifier(
   return successorSelfSignature === "ml-dsa-87-not-checked"
     ? " This run checked the new certificate's ECDSA signature only, since " +
         "this browser cannot verify ML-DSA-87. To check its ML-DSA-87 " +
-        "signature without sending any data, open this run's receipt on the " +
+        "signature, open this run's receipt on the " +
         "Verify an exchange record page in Chromium, or run alcove " +
         "verify-receipt on it from the standard Alcove image, not the -fips " +
         "one. If this run writes no receipt, check the first receipt from " +

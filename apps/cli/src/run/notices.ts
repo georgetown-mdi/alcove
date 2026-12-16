@@ -249,8 +249,8 @@ function mlDsa87NotCheckedQualifier(
 ): string {
   return selfSignature === "ml-dsa-87-not-checked"
     ? ` This run checked ${certificate}'s ECDSA signature only, since it ` +
-        "cannot verify ML-DSA-87. To check its ML-DSA-87 signature without " +
-        "sending any data, run 'alcove verify-receipt' on this run's receipt " +
+        "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, run " +
+        "'alcove verify-receipt' on this run's receipt " +
         "from the standard Alcove image, not the -fips one. If this run " +
         "writes no receipt, check the first receipt from this partner that " +
         "way before you rely on them."

@@ -216,7 +216,7 @@ describe("the notices of a pin a verified succession moved", () => {
     (notice) => {
       expect(notice).not.toContain("run an exchange");
       expect(notice).toContain(
-        "To check its ML-DSA-87 signature without sending any data, open " +
+        "To check its ML-DSA-87 signature, open " +
           "this run's receipt on the Verify an exchange record page in " +
           "Chromium",
       );

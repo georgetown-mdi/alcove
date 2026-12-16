@@ -284,8 +284,8 @@ function pinAdoptingChildEnv(
 describe("a pinned certificate whose ML-DSA-87 self-signature was not checked", () => {
   const QUALIFIER =
     " This run checked the pinned certificate's ECDSA signature only, since " +
-    "it cannot verify ML-DSA-87. To check its ML-DSA-87 signature without " +
-    "sending any data, open this run's receipt on the Verify an exchange " +
+    "it cannot verify ML-DSA-87. To check its ML-DSA-87 signature, open " +
+    "this run's receipt on the Verify an exchange " +
     "record page of the Alcove web app in Chromium, or run 'alcove " +
     "verify-receipt' on it from the standard Alcove image, not the -fips " +
     "one. If this run writes no receipt, check the first receipt from this " +
