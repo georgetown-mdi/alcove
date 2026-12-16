@@ -16,7 +16,6 @@
 
 #include "private_set_intersection/napi/packed_binding.h"
 
-#include <algorithm>
 #include <cstring>
 #include <new>
 #include <utility>
@@ -95,107 +94,20 @@ absl::Status SortPoints(const Suite& suite, absl::Span<uint8_t> points,
       [&] { return packed::SortPoints(suite, points, permutation); });
 }
 
-BufferedMatch::BufferedMatch(std::unique_ptr<packed::StreamedMatch> match,
-                             std::size_t chunk_bytes)
-    : match_(std::move(match)), chunk_bytes_(chunk_bytes) {}
-
-absl::StatusOr<std::unique_ptr<BufferedMatch>> BufferedMatch::Create(
-    const MaskingKey& key, std::size_t max_threads) noexcept {
-  return CallCore([&]() -> absl::StatusOr<std::unique_ptr<BufferedMatch>> {
-    absl::StatusOr<std::unique_ptr<packed::StreamedMatch>> match =
-        packed::StreamedMatch::Create(key, max_threads);
-    if (!match.ok()) return match.status();
-    std::unique_ptr<BufferedMatch> buffered(new BufferedMatch(
-        *std::move(match),
-        packed::kUnmaskChunkPoints * key.suite().point_bytes));
-    buffered->pending_.reserve(buffered->chunk_bytes_);
-    return buffered;
-  });
-}
-
-template <typename Step>
-absl::Status BufferedMatch::Run(Step step) noexcept {
-  if (!failure_.ok()) return failure_;
-  absl::Status status = CallCore(step);
-  if (!status.ok()) failure_ = status;
-  return status;
-}
-
-absl::Status BufferedMatch::AddSetupPiece(
-    absl::Span<const uint8_t> bytes) noexcept {
-  return Run([&] { return match_->AddSetupPiece(bytes); });
-}
-
-absl::Status BufferedMatch::SealSetup() noexcept {
-  return Run([&] { return match_->SealSetup(); });
-}
-
-absl::Status BufferedMatch::MatchResponsePiece(absl::Span<const uint8_t> bytes,
-                                               int32_t* progress) noexcept {
-  return Run([&] { return MatchResponsePieceImpl(bytes, progress); });
-}
-
-absl::Status BufferedMatch::MatchResponsePieceImpl(
-    absl::Span<const uint8_t> bytes, int32_t* progress) {
-  // A piece with no bytes returns the match's refusal, if it has one, or a
-  // call out of order, before any byte is buffered.
-  absl::Status status = match_->MatchResponsePiece({});
-  if (!status.ok()) return status;
-  if (!pending_.empty()) {
-    const std::size_t take =
-        std::min(chunk_bytes_ - pending_.size(), bytes.size());
-    pending_.insert(pending_.end(), bytes.begin(), bytes.begin() + take);
-    bytes.remove_prefix(take);
-    if (pending_.size() < chunk_bytes_) return absl::OkStatus();
-    status = match_->MatchResponsePiece(pending_, progress);
-    pending_.clear();
-    if (!status.ok()) return status;
-  }
-  const std::size_t whole = bytes.size() - bytes.size() % chunk_bytes_;
-  if (whole > 0) {
-    status = match_->MatchResponsePiece(bytes.first(whole), progress);
-    if (!status.ok()) return status;
-  }
-  pending_.insert(pending_.end(), bytes.begin() + whole, bytes.end());
-  return absl::OkStatus();
-}
-
-absl::Status BufferedMatch::Finish(int32_t* progress) noexcept {
-  return Run([&] { return FinishImpl(progress); });
-}
-
-absl::Status BufferedMatch::FinishImpl(int32_t* progress) {
-  if (!pending_.empty()) {
-    absl::Status status = match_->MatchResponsePiece(pending_, progress);
-    pending_.clear();
-    if (!status.ok()) return status;
-  }
-  absl::StatusOr<packed::MatchResult> result = match_->Finish();
-  if (!result.ok()) return result.status();
-  result_ = *std::move(result);
-  finished_ = true;
-  std::vector<uint8_t>().swap(pending_);
-  return absl::OkStatus();
-}
-
-absl::Status BufferedMatch::CopyMatches(
-    absl::Span<uint32_t> response_indices,
-    absl::Span<uint32_t> setup_indices) const noexcept {
+absl::Status CopyMatches(const packed::MatchResult& result,
+                         absl::Span<uint32_t> response_indices,
+                         absl::Span<uint32_t> setup_indices) noexcept {
   return CallCore([&] {
-    if (!finished_) {
-      return absl::FailedPreconditionError(
-          "CopyMatches called before Finish succeeded");
-    }
-    const std::size_t count = match_count();
+    const std::size_t count = result.response_indices.size();
     if (response_indices.size() != count || setup_indices.size() != count) {
       return absl::InvalidArgumentError(absl::StrCat(
           "the match has ", count, " pairs; the arrays hold ",
           response_indices.size(), " and ", setup_indices.size(), " entries"));
     }
     if (count > 0) {
-      std::memcpy(response_indices.data(), result_.response_indices.data(),
+      std::memcpy(response_indices.data(), result.response_indices.data(),
                   count * sizeof(uint32_t));
-      std::memcpy(setup_indices.data(), result_.setup_indices.data(),
+      std::memcpy(setup_indices.data(), result.setup_indices.data(),
                   count * sizeof(uint32_t));
     }
     return absl::OkStatus();

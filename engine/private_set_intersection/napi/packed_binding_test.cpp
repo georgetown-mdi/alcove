@@ -14,9 +14,9 @@
 // limitations under the License.
 //
 
-// The addon's calls into the packed core: the buffered match against the
-// core's own, and every call with a heap allocation failed, under the failing
-// allocator (failing_allocator.h), returning a status rather than raising.
+// The addon's calls into the packed core: CopyMatches, and every call with a
+// heap allocation failed, under the failing allocator (failing_allocator.h),
+// returning a status rather than raising.
 
 #include "private_set_intersection/napi/packed_binding.h"
 
@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,7 +45,6 @@ namespace private_set_intersection::napi {
 namespace {
 
 using packed::kBatchSize;
-using packed::kUnmaskChunkPoints;
 using packed::MaskingKey;
 using packed::MaskingOptions;
 using packed::MatchResult;
@@ -134,129 +134,39 @@ MatchResult CoreMatch(const Exchange& exchange) {
   return *std::move(result);
 }
 
-std::unique_ptr<BufferedMatch> SealedMatch(const Exchange& exchange,
-                                           std::size_t max_threads = 0) {
-  absl::StatusOr<std::unique_ptr<BufferedMatch>> match =
-      BufferedMatch::Create(*exchange.request_key, max_threads);
-  EXPECT_TRUE(match.ok()) << match.status();
-  EXPECT_TRUE((*match)->AddSetupPiece(exchange.setup).ok());
-  EXPECT_TRUE((*match)->SealSetup().ok());
-  return *std::move(match);
-}
-
-void ExpectSameResult(const BufferedMatch& match, const MatchResult& expected) {
-  EXPECT_EQ(match.setup_count(), expected.setup_count);
-  EXPECT_EQ(match.response_count(), expected.response_count);
-  ASSERT_EQ(match.match_count(), expected.response_indices.size());
-  std::vector<uint32_t> response_indices(match.match_count());
-  std::vector<uint32_t> setup_indices(match.match_count());
-  ASSERT_TRUE(match
-                  .CopyMatches(absl::MakeSpan(response_indices),
-                               absl::MakeSpan(setup_indices))
+// `result` has `expected`'s counts, and CopyMatches copies out its pairs.
+void ExpectCopiedPairs(const MatchResult& result, const MatchResult& expected) {
+  EXPECT_EQ(result.setup_count, expected.setup_count);
+  EXPECT_EQ(result.response_count, expected.response_count);
+  const std::size_t count = result.response_indices.size();
+  ASSERT_EQ(count, expected.response_indices.size());
+  std::vector<uint32_t> response_indices(count);
+  std::vector<uint32_t> setup_indices(count);
+  ASSERT_TRUE(CopyMatches(result, absl::MakeSpan(response_indices),
+                          absl::MakeSpan(setup_indices))
                   .ok());
   EXPECT_EQ(response_indices, expected.response_indices);
   EXPECT_EQ(setup_indices, expected.setup_indices);
 }
 
-// A response of two chunks and part of a third, fed in pieces that cut
-// points: the core sees only whole chunks until Finish, so the progress slot
-// moves a chunk at a time.
-TEST(BufferedMatchTest, UnmasksTheResponseAChunkAtATime) {
-  const std::size_t count = 2 * kUnmaskChunkPoints + 300;
-  const Exchange exchange = MakeExchange(1000, count, 500);
-  const MatchResult expected = CoreMatch(exchange);
-  ASSERT_EQ(expected.response_indices.size(), 500u);
-  const std::size_t chunk_bytes = kUnmaskChunkPoints * P384().point_bytes;
-
-  for (const std::size_t piece_bytes :
-       {std::size_t{1000 * 49 + 7}, chunk_bytes, 3 * chunk_bytes}) {
-    SCOPED_TRACE(piece_bytes);
-    std::unique_ptr<BufferedMatch> match = SealedMatch(exchange);
-    int32_t progress = 0;
-    const absl::Span<const uint8_t> response(exchange.response);
-    for (std::size_t at = 0; at < response.size(); at += piece_bytes) {
-      ASSERT_TRUE(
-          match
-              ->MatchResponsePiece(response.subspan(at, piece_bytes), &progress)
-              .ok());
-      const std::size_t fed = std::min(at + piece_bytes, response.size());
-      EXPECT_EQ(static_cast<std::size_t>(progress),
-                fed / chunk_bytes * kUnmaskChunkPoints);
-    }
-    ASSERT_TRUE(match->Finish(&progress).ok());
-    EXPECT_EQ(static_cast<std::size_t>(progress), count);
-    ExpectSameResult(*match, expected);
-  }
-}
-
-TEST(BufferedMatchTest, EmptyAndShortResponses) {
-  const Exchange exchange = MakeExchange(4, 2, 1);
-  for (const bool empty : {true, false}) {
-    std::unique_ptr<BufferedMatch> match = SealedMatch(exchange);
-    if (!empty) {
-      ASSERT_TRUE(match->MatchResponsePiece(exchange.response, nullptr).ok());
-    }
-    ASSERT_TRUE(match->Finish(nullptr).ok());
-    EXPECT_EQ(match->response_count(), empty ? 0u : 2u);
-    EXPECT_EQ(match->match_count(), empty ? 0u : 1u);
-  }
-}
-
-// A point refused inside a buffered piece is reported by Finish, and every
-// later call returns the same status.
-TEST(BufferedMatchTest, ABufferedRefusalIsReportedByFinish) {
-  const Exchange exchange = MakeExchange(4, 4, 2);
-  std::vector<uint8_t> response = exchange.response;
-  response[2 * P384().point_bytes] = 0x04;
-  std::unique_ptr<BufferedMatch> match = SealedMatch(exchange);
-  ASSERT_TRUE(match->MatchResponsePiece(response, nullptr).ok());
-  const absl::Status refused = match->Finish(nullptr);
-  EXPECT_EQ(refused.code(), absl::StatusCode::kInvalidArgument) << refused;
-  EXPECT_NE(refused.message().find("response element 2"),
-            absl::string_view::npos)
-      << refused;
-  EXPECT_EQ(match->MatchResponsePiece(exchange.response, nullptr), refused);
-  EXPECT_EQ(match->Finish(nullptr), refused);
-  std::vector<uint32_t> none;
-  EXPECT_EQ(
-      match->CopyMatches(absl::MakeSpan(none), absl::MakeSpan(none)).code(),
-      absl::StatusCode::kFailedPrecondition);
-}
-
-TEST(BufferedMatchTest, AResponseEndingInsideAPointIsRefusedByFinish) {
-  const Exchange exchange = MakeExchange(4, 4, 2);
-  std::unique_ptr<BufferedMatch> match = SealedMatch(exchange);
-  ASSERT_TRUE(match
-                  ->MatchResponsePiece(
-                      absl::MakeConstSpan(exchange.response).first(60), nullptr)
-                  .ok());
-  EXPECT_EQ(match->Finish(nullptr).code(), absl::StatusCode::kInvalidArgument);
-}
-
-TEST(BufferedMatchTest, ResponseBeforeSealIsRefusedWithoutBuffering) {
-  const Exchange exchange = MakeExchange(4, 4, 2);
-  absl::StatusOr<std::unique_ptr<BufferedMatch>> match =
-      BufferedMatch::Create(*exchange.request_key, 0);
-  ASSERT_TRUE(match.ok());
-  EXPECT_EQ((*match)->MatchResponsePiece(exchange.response, nullptr).code(),
-            absl::StatusCode::kFailedPrecondition);
-}
-
-TEST(BufferedMatchTest, CopyMatchesTakesArraysOfTheMatchCount) {
+TEST(CopyMatchesTest, TakesArraysOfTheMatchCount) {
   const Exchange exchange = MakeExchange(10, 10, 5);
-  std::unique_ptr<BufferedMatch> match = SealedMatch(exchange);
-  ASSERT_TRUE(match->MatchResponsePiece(exchange.response, nullptr).ok());
-  ASSERT_TRUE(match->Finish(nullptr).ok());
-  ASSERT_EQ(match->match_count(), 5u);
+  const MatchResult result = CoreMatch(exchange);
+  ASSERT_EQ(result.response_indices.size(), 5u);
   std::vector<uint32_t> four(4);
   std::vector<uint32_t> five(5);
   EXPECT_EQ(
-      match->CopyMatches(absl::MakeSpan(four), absl::MakeSpan(five)).code(),
+      CopyMatches(result, absl::MakeSpan(four), absl::MakeSpan(five)).code(),
       absl::StatusCode::kInvalidArgument);
   EXPECT_EQ(
-      match->CopyMatches(absl::MakeSpan(five), absl::MakeSpan(four)).code(),
+      CopyMatches(result, absl::MakeSpan(five), absl::MakeSpan(four)).code(),
       absl::StatusCode::kInvalidArgument);
-  ExpectSameResult(*match, CoreMatch(exchange));
+  ExpectCopiedPairs(result, result);
+
+  const MatchResult none;
+  std::vector<uint32_t> empty;
+  EXPECT_TRUE(
+      CopyMatches(none, absl::MakeSpan(empty), absl::MakeSpan(empty)).ok());
 }
 
 TEST(SuiteByIdTest, RefusesAnIdWithNoSuite) {
@@ -384,29 +294,32 @@ TEST_F(PackedBindingAllocationTest, SortPoints) {
       });
 }
 
+// On two threads the match holds the response until Finish, which unmasks it
+// on both.
 TEST_F(PackedBindingAllocationTest, Match) {
   const Exchange exchange = MakeExchange(300, kBatchSize + 1, 150);
   const MatchResult expected = CoreMatch(exchange);
-  std::unique_ptr<BufferedMatch> match;
+  std::optional<MatchResult> result;
   SweepAllocations(
       [&] {
-        match.reset();
-        absl::StatusOr<std::unique_ptr<BufferedMatch>> created =
-            BufferedMatch::Create(*exchange.request_key, 2);
-        if (!created.ok()) return created.status();
-        match = *std::move(created);
-        absl::Status status = match->AddSetupPiece(exchange.setup);
-        if (status.ok()) status = match->SealSetup();
-        if (status.ok()) {
-          status = match->MatchResponsePiece(exchange.response, nullptr);
-        }
-        if (status.ok()) status = match->Finish(nullptr);
+        result.reset();
+        absl::StatusOr<std::unique_ptr<StreamedMatch>> match =
+            StreamedMatch::Create(*exchange.request_key, 2);
+        if (!match.ok()) return match.status();
+        absl::Status status = (*match)->AddSetupPiece(exchange.setup);
+        if (status.ok()) status = (*match)->SealSetup();
+        if (status.ok())
+          status = (*match)->MatchResponsePiece(exchange.response);
+        absl::StatusOr<MatchResult> finished = (*match)->Finish();
+        if (status.ok()) status = finished.status();
         if (!status.ok()) {
-          EXPECT_EQ(match->Finish(nullptr), status);
+          EXPECT_EQ((*match)->Finish().status(), status);
+          return status;
         }
-        return status;
+        result.emplace(*std::move(finished));
+        return absl::OkStatus();
       },
-      [&] { ExpectSameResult(*match, expected); });
+      [&] { ExpectCopiedPairs(*result, expected); });
 }
 
 }  // namespace

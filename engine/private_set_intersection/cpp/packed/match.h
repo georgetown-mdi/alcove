@@ -36,8 +36,9 @@
 namespace private_set_intersection::packed {
 
 // Response points unmasked by one call into the masking core: up to 16
-// batches. Only a piece's whole points are unmasked, so a piece of fewer
-// points gets one thread per batch it holds; the output scratch stays fixed.
+// batches, one thread each. With more than one masking thread the match holds
+// response points until it has this many, so small pieces still use every
+// thread.
 inline constexpr std::size_t kUnmaskChunkPoints = 16 * kBatchSize;
 
 struct MatchResult {
@@ -59,11 +60,17 @@ struct MatchResult {
 //   MatchResponsePiece  any number of times, the response's bytes in order;
 //   Finish              once.
 //
+// Response points are unmasked in groups of kUnmaskChunkPoints, counted from
+// the response's start: points are held until their group is whole, and
+// Finish unmasks the last group. With max_threads 1, and on a WebAssembly
+// build, a group is one point.
+//
 // Refused with INVALID_ARGUMENT: a setup point not strictly above the one
 // before it by unsigned bytes, refused by the piece that completes it; a
-// response point that is not a canonical compressed point on the curve; a
-// setup or response of more than kMaxElements points; and a setup or
-// response that ends inside a point. Calls out of order are refused with
+// response point that is not a canonical compressed point on the curve,
+// refused by the call that unmasks it, a later piece or Finish; a setup or
+// response of more than kMaxElements points; and a setup or response that
+// ends inside a point. Calls out of order are refused with
 // FAILED_PRECONDITION. After any refusal every later call returns the same
 // status. On a native build a failed allocation in the match itself is
 // refused with RESOURCE_EXHAUSTED the same way, even when every later
@@ -86,15 +93,16 @@ class StreamedMatch {
 
   absl::Status SealSetup();
 
-  // Unmasks each response point this piece completes, once, and looks it up
-  // in the setup by binary search. A point cut by the piece's end is
-  // completed by the next piece. `progress`, when non-null, has each
-  // unmasked batch's count added to it (progress.h).
+  // Unmasks each response point once, as above, and looks it up in the setup
+  // by binary search. `progress`, when non-null, has each unmasked batch's
+  // count added to it (progress.h), so a point is counted by the call that
+  // unmasks it.
   absl::Status MatchResponsePiece(absl::Span<const uint8_t> bytes,
                                   int32_t* progress = nullptr);
 
-  // Frees the setup and returns the result.
-  absl::StatusOr<MatchResult> Finish();
+  // Unmasks the response points still held, then frees the setup and returns
+  // the result. `progress` is as in MatchResponsePiece.
+  absl::StatusOr<MatchResult> Finish(int32_t* progress = nullptr);
 
   std::size_t setup_count() const { return setup_count_; }
 
@@ -112,7 +120,7 @@ class StreamedMatch {
   absl::Status SealSetupImpl();
   absl::Status MatchResponsePieceImpl(absl::Span<const uint8_t> bytes,
                                       int32_t* progress);
-  absl::StatusOr<MatchResult> FinishImpl();
+  absl::StatusOr<MatchResult> FinishImpl(int32_t* progress);
   absl::Status AddSetupPoint();
   absl::Status Unmask(absl::Span<const uint8_t> points, int32_t* progress);
   // Appends one matched pair. Both arrays grow before either is written, so
@@ -135,9 +143,12 @@ class StreamedMatch {
   std::size_t setup_count_ = 0;
   std::size_t setup_partial_ = 0;
 
-  // A response point cut by a piece's end, response_partial_ bytes of it.
-  std::vector<uint8_t> response_point_;
-  std::size_t response_partial_ = 0;
+  // Response bytes not yet unmasked, the first response_held_bytes_ of a
+  // buffer of held_points_ points sized by SealSetup, so a piece allocates
+  // nothing to hold them.
+  const std::size_t held_points_;
+  std::vector<uint8_t> response_held_;
+  std::size_t response_held_bytes_ = 0;
   std::vector<uint8_t> unmasked_;
   std::size_t response_count_ = 0;
   std::vector<uint32_t> response_indices_;

@@ -287,6 +287,132 @@ describe('Packed native addon', () => {
     )
   })
 
+  // Each call's arguments as views over one ArrayBuffer: overlapping views are
+  // refused, adjacent ones accepted.
+  run('refuses arguments that share memory', () => {
+    const shared = (a: string, b: string): string =>
+      `${a} and ${b} must not share memory`
+    const key = ok(packed.GenerateKey(0))
+    const [values, offsets] = numbered(4)
+    const points = mask(key, [values, offsets])
+    const reMasked = reMask(key, points)
+    const sorted = points.slice()
+    const permutation = new Uint32Array(4)
+    ok(packed.SortPoints(0, sorted, permutation))
+
+    // Four points are 196 bytes, a multiple of 4, so the views that follow
+    // them are aligned for 32-bit arrays.
+    const pointsBytes = points.length
+    const buffer = new ArrayBuffer(4 * pointsBytes)
+    const bytesAt = (offset: number, length: number): Uint8Array =>
+      new Uint8Array(buffer, offset, length)
+
+    const out = bytesAt(pointsBytes, pointsBytes)
+    const valuesOver = bytesAt(pointsBytes + 4, values.length)
+    valuesOver.set(values)
+    expect(
+      refused(key.MaskValues(valuesOver, offsets, out), INVALID_ARGUMENT)
+    ).toBe(shared('the values', 'the output'))
+    const offsetsOver = new Uint32Array(buffer, pointsBytes, offsets.length)
+    offsetsOver.set(offsets)
+    expect(
+      refused(key.MaskValues(values, offsetsOver, out), INVALID_ARGUMENT)
+    ).toBe(shared('the value offsets', 'the output'))
+    const slotOver = new Int32Array(buffer, 2 * pointsBytes - 4, 1)
+    expect(
+      refused(key.MaskValues(values, offsets, out, slotOver), INVALID_ARGUMENT)
+    ).toBe(shared('the output', 'the progress slot'))
+    const valuesBefore = bytesAt(0, values.length)
+    valuesBefore.set(values)
+    const offsetsAfter = new Uint32Array(
+      buffer,
+      2 * pointsBytes,
+      offsets.length
+    )
+    offsetsAfter.set(offsets)
+    const slotAfter = new Int32Array(buffer, 3 * pointsBytes, 1)
+    ok(key.MaskValues(valuesBefore, offsetsAfter, out, slotAfter))
+    expect(hex(out)).toBe(hex(points))
+    expect(slotAfter[0]).toBe(4)
+
+    const input = bytesAt(0, pointsBytes)
+    input.set(points)
+    expect(
+      refused(
+        key.ReMaskPoints(input, bytesAt(pointsBytes - 1, pointsBytes)),
+        INVALID_ARGUMENT
+      )
+    ).toBe(shared('the points', 'the output'))
+    expect(
+      refused(
+        key.ReMaskPoints(input, out, new Int32Array(buffer, 0, 1)),
+        INVALID_ARGUMENT
+      )
+    ).toBe(shared('the points', 'the progress slot'))
+    ok(key.ReMaskPoints(input, out, slotAfter))
+    expect(hex(out)).toBe(hex(reMasked))
+
+    input.set(points)
+    expect(
+      refused(
+        packed.SortPoints(
+          0,
+          input,
+          new Uint32Array(buffer, pointsBytes - 4, 4)
+        ),
+        INVALID_ARGUMENT
+      )
+    ).toBe(shared('the points', 'the permutation'))
+    const permutationAfter = new Uint32Array(buffer, pointsBytes, 4)
+    ok(packed.SortPoints(0, input, permutationAfter))
+    expect(hex(input)).toBe(hex(sorted))
+    expect([...permutationAfter]).toEqual([...permutation])
+
+    const match = ok(key.CreateMatch())
+    ok(match.AddSetupPiece(sorted))
+    ok(match.SealSetup())
+    input.set(points)
+    expect(
+      refused(
+        match.MatchResponsePiece(input, new Int32Array(buffer, 8, 1)),
+        INVALID_ARGUMENT
+      )
+    ).toBe(shared('the response piece', 'the progress slot'))
+    slotAfter[0] = 0
+    ok(match.MatchResponsePiece(input, slotAfter))
+    expect(ok(match.Finish(slotAfter)).MatchCount).toBe(0)
+    expect(slotAfter[0]).toBe(4)
+    match.delete()
+    key.delete()
+  })
+
+  run('refuses CopyMatches into arrays that share memory', () => {
+    const setupKey = ok(packed.GenerateKey(0))
+    const requestKey = ok(packed.GenerateKey(0))
+    const setup = mask(setupKey, numbered(4))
+    ok(packed.SortPoints(0, setup, new Uint32Array(4)))
+    const response = reMask(setupKey, mask(requestKey, numbered(3)))
+    const match = ok(requestKey.CreateMatch())
+    ok(match.AddSetupPiece(setup))
+    ok(match.SealSetup())
+    ok(match.MatchResponsePiece(response))
+    expect(ok(match.Finish()).MatchCount).toBe(3)
+    const buffer = new ArrayBuffer(24)
+    expect(
+      refused(
+        match.CopyMatches(
+          new Uint32Array(buffer, 0, 3),
+          new Uint32Array(buffer, 8, 3)
+        ),
+        INVALID_ARGUMENT
+      )
+    ).toBe('the response indices and the setup indices must not share memory')
+    const responseIndices = new Uint32Array(buffer, 0, 3)
+    ok(match.CopyMatches(responseIndices, new Uint32Array(buffer, 12, 3)))
+    expect([...responseIndices]).toEqual([0, 1, 2])
+    for (const instance of [match, setupKey, requestKey]) instance.delete()
+  })
+
   run('reports a response refusal and keeps reporting it', () => {
     const setupKey = ok(packed.GenerateKey(0))
     const requestKey = ok(packed.GenerateKey(0))
@@ -305,6 +431,12 @@ describe('Packed native addon', () => {
     const message = refused(sealed.Finish(), INVALID_ARGUMENT)
     expect(message).toContain('response element 1')
     expect(refused(sealed.Finish(), INVALID_ARGUMENT)).toBe(message)
+    expect(
+      refused(
+        sealed.CopyMatches(new Uint32Array(0), new Uint32Array(0)),
+        FAILED_PRECONDITION
+      )
+    ).toBe('CopyMatches called before Finish succeeded')
     for (const instance of [sealed, setupKey, requestKey]) instance.delete()
   })
 

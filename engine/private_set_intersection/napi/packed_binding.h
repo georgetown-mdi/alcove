@@ -23,10 +23,8 @@
 #ifndef PRIVATE_SET_INTERSECTION_NAPI_PACKED_BINDING_H_
 #define PRIVATE_SET_INTERSECTION_NAPI_PACKED_BINDING_H_
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -63,58 +61,13 @@ absl::Status ReMaskPoints(const packed::MaskingKey& key,
 absl::Status SortPoints(const packed::Suite& suite, absl::Span<uint8_t> points,
                         absl::Span<uint32_t> permutation) noexcept;
 
-// The streamed match, with the response gathered into pieces of
-// packed::kUnmaskChunkPoints points: the core unmasks a piece's whole points
-// on one thread a batch, so a smaller piece runs on fewer threads. A piece's
-// whole chunks are read in place and the rest is copied into a fixed buffer
-// of one chunk. A refused response point is reported by the call that
-// completes its chunk, or by Finish. After any refusal every later call but
-// CopyMatches returns the same status.
-class BufferedMatch {
- public:
-  // A match unmasking with the inverse of `key`; `max_threads` is as in
-  // packed::MaskingOptions.
-  static absl::StatusOr<std::unique_ptr<BufferedMatch>> Create(
-      const packed::MaskingKey& key, std::size_t max_threads) noexcept;
-
-  BufferedMatch(const BufferedMatch&) = delete;
-  BufferedMatch& operator=(const BufferedMatch&) = delete;
-
-  absl::Status AddSetupPiece(absl::Span<const uint8_t> bytes) noexcept;
-  absl::Status SealSetup() noexcept;
-  // `progress`, when non-null, has each unmasked batch's count added to it.
-  absl::Status MatchResponsePiece(absl::Span<const uint8_t> bytes,
-                                  int32_t* progress) noexcept;
-  // Matches the buffered rest of the response, then frees the setup.
-  absl::Status Finish(int32_t* progress) noexcept;
-
-  // After a successful Finish: the counts, and the matched pairs, copied
-  // into two arrays of exactly match_count() entries each.
-  std::size_t setup_count() const { return result_.setup_count; }
-  std::size_t response_count() const { return result_.response_count; }
-  std::size_t match_count() const { return result_.response_indices.size(); }
-  absl::Status CopyMatches(absl::Span<uint32_t> response_indices,
-                           absl::Span<uint32_t> setup_indices) const noexcept;
-
- private:
-  BufferedMatch(std::unique_ptr<packed::StreamedMatch> match,
-                std::size_t chunk_bytes);
-
-  template <typename Step>
-  absl::Status Run(Step step) noexcept;
-  absl::Status MatchResponsePieceImpl(absl::Span<const uint8_t> bytes,
-                                      int32_t* progress);
-  absl::Status FinishImpl(int32_t* progress);
-
-  std::unique_ptr<packed::StreamedMatch> match_;
-  const std::size_t chunk_bytes_;
-  // Never above chunk_bytes_, its capacity from Create, so appending to it
-  // does not allocate.
-  std::vector<uint8_t> pending_;
-  absl::Status failure_;
-  bool finished_ = false;
-  packed::MatchResult result_;
-};
+// The addon drives packed::StreamedMatch directly, which returns its own
+// refusals and exceptions as a status. This copies a finished match's pairs
+// into two caller arrays of exactly result.response_indices.size() entries
+// each.
+absl::Status CopyMatches(const packed::MatchResult& result,
+                         absl::Span<uint32_t> response_indices,
+                         absl::Span<uint32_t> setup_indices) noexcept;
 
 }  // namespace private_set_intersection::napi
 

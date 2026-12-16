@@ -38,20 +38,25 @@
 // null when the call has no result, and runs synchronously. The caller's
 // arrays are read and written in place, and every output array is the
 // caller's, sized as packed/masking.h and packed_binding.h state: the
-// addon allocates no JavaScript memory that scales with the input. An output
-// must not overlap an input. `progress` is an Int32Array whose first element
-// each finished batch adds to; `maxThreads` is a thread limit, 0 or absent
-// for the machine's hardware threads. Sort sorts `points` in place. No
-// exception but a Node-API error, which node-addon-api raises in JavaScript,
-// leaves a call: any other is a status (packed_binding.h).
+// addon allocates no JavaScript memory that scales with the input. A call
+// given two arrays that overlap in memory is refused; memory another thread
+// changes during a call is not detected. `progress` is an Int32Array whose
+// first element counts finished points: mask and re-mask first reset it to
+// zero, and the match adds to the value it has (packed/match.h).
+// `maxThreads` is a thread limit, 0 or absent for the machine's hardware
+// threads. Sort sorts `points` in place. No exception but a Node-API error,
+// which node-addon-api raises in JavaScript, leaves a call: any other is a
+// status (packed_binding.h).
 
 #include "private_set_intersection/napi/packed_napi.h"
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <new>
+#include <optional>
 #include <utility>
 
 #include "absl/status/status.h"
@@ -61,6 +66,7 @@
 #include "absl/types/span.h"
 #include "private_set_intersection/cpp/packed/key.h"
 #include "private_set_intersection/cpp/packed/masking.h"
+#include "private_set_intersection/cpp/packed/match.h"
 #include "private_set_intersection/cpp/packed/suite.h"
 #include "private_set_intersection/napi/packed_binding.h"
 
@@ -69,6 +75,8 @@ namespace {
 
 using packed::MaskingKey;
 using packed::MaskingOptions;
+using packed::MatchResult;
+using packed::StreamedMatch;
 using packed::Suite;
 
 // The message of `status`, or for a status with the code alone
@@ -202,6 +210,39 @@ absl::StatusOr<MaskingOptions> OptionsArgs(const Napi::Value& progress,
   return options;
 }
 
+// An argument's bytes, named as in its refusals. The core reads an input
+// while it writes an output, so no two arguments of a call may overlap.
+struct ByteRange {
+  std::uintptr_t start;
+  std::size_t size;
+  absl::string_view name;
+};
+
+template <typename T>
+ByteRange RangeOf(absl::Span<T> array, absl::string_view name) {
+  return {reinterpret_cast<std::uintptr_t>(array.data()),
+          array.size() * sizeof(T), name};
+}
+
+// The one element of a progress slot the core writes, or nothing.
+ByteRange SlotRange(const int32_t* slot) {
+  return {reinterpret_cast<std::uintptr_t>(slot),
+          slot == nullptr ? 0 : sizeof(int32_t), "the progress slot"};
+}
+
+absl::Status RefuseSharedMemory(std::initializer_list<ByteRange> ranges) {
+  for (auto a = ranges.begin(); a != ranges.end(); ++a) {
+    for (auto b = a + 1; b != ranges.end(); ++b) {
+      if (a->size != 0 && b->size != 0 && a->start < b->start + b->size &&
+          b->start < a->start + a->size) {
+        return absl::InvalidArgumentError(
+            absl::StrCat(a->name, " and ", b->name, " must not share memory"));
+      }
+    }
+  }
+  return absl::OkStatus();
+}
+
 absl::Status Deleted(absl::string_view what) {
   return absl::FailedPreconditionError(
       absl::StrCat("the ", what, " has been deleted"));
@@ -275,7 +316,7 @@ class PackedMatchWrap : public Napi::ObjectWrap<PackedMatchWrap> {
 
   explicit PackedMatchWrap(const Napi::CallbackInfo& info)
       : Napi::ObjectWrap<PackedMatchWrap>(info),
-        match_(TakeInstance<BufferedMatch>(info)) {}
+        match_(TakeInstance<StreamedMatch>(info)) {}
 
  private:
   Napi::Value AddSetupPiece(const Napi::CallbackInfo& info);
@@ -285,10 +326,13 @@ class PackedMatchWrap : public Napi::ObjectWrap<PackedMatchWrap> {
   Napi::Value CopyMatches(const Napi::CallbackInfo& info);
   Napi::Value Delete(const Napi::CallbackInfo& info) {
     match_.reset();
+    result_.reset();
     return info.Env().Undefined();
   }
 
-  std::unique_ptr<BufferedMatch> match_;
+  std::unique_ptr<StreamedMatch> match_;
+  // Set by a successful Finish.
+  std::optional<MatchResult> result_;
 };
 
 Napi::Value KeyResult(Napi::Env env,
@@ -328,6 +372,10 @@ Napi::Value SortPointsCall(const Napi::CallbackInfo& info) {
     absl::StatusOr<absl::Span<uint32_t>> permutation =
         IndicesArg(info[2], "the permutation");
     if (!permutation.ok()) return StatusResult(env, permutation.status());
+    const absl::Status shared =
+        RefuseSharedMemory({RangeOf(*points, "the points"),
+                            RangeOf(*permutation, "the permutation")});
+    if (!shared.ok()) return StatusResult(env, shared);
     return StatusResult(env, napi::SortPoints(**suite, *points, *permutation));
   });
 }
@@ -357,6 +405,10 @@ Napi::Value PackedKeyWrap::MaskValues(const Napi::CallbackInfo& info) {
     if (!out.ok()) return StatusResult(env, out.status());
     absl::StatusOr<MaskingOptions> options = OptionsArgs(info[3], info[4]);
     if (!options.ok()) return StatusResult(env, options.status());
+    const absl::Status shared = RefuseSharedMemory(
+        {RangeOf(*values, "the values"), RangeOf(*offsets, "the value offsets"),
+         RangeOf(*out, "the output"), SlotRange(options->progress)});
+    if (!shared.ok()) return StatusResult(env, shared);
     return StatusResult(
         env, napi::MaskValues(*key_, *values, *offsets, *out, *options));
   });
@@ -373,6 +425,10 @@ Napi::Value PackedKeyWrap::ReMaskPoints(const Napi::CallbackInfo& info) {
     if (!out.ok()) return StatusResult(env, out.status());
     absl::StatusOr<MaskingOptions> options = OptionsArgs(info[2], info[3]);
     if (!options.ok()) return StatusResult(env, options.status());
+    const absl::Status shared = RefuseSharedMemory(
+        {RangeOf(*points, "the points"), RangeOf(*out, "the output"),
+         SlotRange(options->progress)});
+    if (!shared.ok()) return StatusResult(env, shared);
     return StatusResult(env,
                         napi::ReMaskPoints(*key_, *points, *out, *options));
   });
@@ -384,8 +440,8 @@ Napi::Value PackedKeyWrap::CreateMatch(const Napi::CallbackInfo& info) {
     if (key_ == nullptr) return StatusResult(env, Deleted("key"));
     absl::StatusOr<std::size_t> max_threads = MaxThreadsArg(info[0]);
     if (!max_threads.ok()) return StatusResult(env, max_threads.status());
-    absl::StatusOr<std::unique_ptr<BufferedMatch>> match =
-        BufferedMatch::Create(*key_, *max_threads);
+    absl::StatusOr<std::unique_ptr<StreamedMatch>> match =
+        StreamedMatch::Create(*key_, *max_threads);
     if (!match.ok()) return StatusResult(env, match.status());
     return WrapInstance(env, GetPackedConstructors(env).match,
                         *std::move(match));
@@ -421,6 +477,9 @@ Napi::Value PackedMatchWrap::MatchResponsePiece(
     if (!bytes.ok()) return StatusResult(env, bytes.status());
     absl::StatusOr<int32_t*> progress = ProgressArg(info[1]);
     if (!progress.ok()) return StatusResult(env, progress.status());
+    const absl::Status shared = RefuseSharedMemory(
+        {RangeOf(*bytes, "the response piece"), SlotRange(*progress)});
+    if (!shared.ok()) return StatusResult(env, shared);
     return StatusResult(env, match_->MatchResponsePiece(*bytes, *progress));
   });
 }
@@ -431,19 +490,20 @@ Napi::Value PackedMatchWrap::Finish(const Napi::CallbackInfo& info) {
     if (match_ == nullptr) return StatusResult(env, Deleted("match"));
     absl::StatusOr<int32_t*> progress = ProgressArg(info[0]);
     if (!progress.ok()) return StatusResult(env, progress.status());
-    const absl::Status status = match_->Finish(*progress);
-    if (!status.ok()) return StatusResult(env, status);
+    absl::StatusOr<MatchResult> result = match_->Finish(*progress);
+    if (!result.ok()) return StatusResult(env, result.status());
+    result_.emplace(*std::move(result));
     Napi::Object counts = Napi::Object::New(env);
     counts.Set(
         "SetupCount",
-        Napi::Number::New(env, static_cast<double>(match_->setup_count())));
+        Napi::Number::New(env, static_cast<double>(result_->setup_count)));
     counts.Set(
         "ResponseCount",
-        Napi::Number::New(env, static_cast<double>(match_->response_count())));
-    counts.Set(
-        "MatchCount",
-        Napi::Number::New(env, static_cast<double>(match_->match_count())));
-    return Result(env, status, counts);
+        Napi::Number::New(env, static_cast<double>(result_->response_count)));
+    counts.Set("MatchCount",
+               Napi::Number::New(
+                   env, static_cast<double>(result_->response_indices.size())));
+    return Result(env, absl::OkStatus(), counts);
   });
 }
 
@@ -459,8 +519,17 @@ Napi::Value PackedMatchWrap::CopyMatches(const Napi::CallbackInfo& info) {
     absl::StatusOr<absl::Span<uint32_t>> setup_indices =
         IndicesArg(info[1], "the setup indices");
     if (!setup_indices.ok()) return StatusResult(env, setup_indices.status());
-    return StatusResult(env,
-                        match_->CopyMatches(*response_indices, *setup_indices));
+    if (!result_.has_value()) {
+      return StatusResult(env,
+                          absl::FailedPreconditionError(
+                              "CopyMatches called before Finish succeeded"));
+    }
+    const absl::Status shared =
+        RefuseSharedMemory({RangeOf(*response_indices, "the response indices"),
+                            RangeOf(*setup_indices, "the setup indices")});
+    if (!shared.ok()) return StatusResult(env, shared);
+    return StatusResult(
+        env, napi::CopyMatches(*result_, *response_indices, *setup_indices));
   });
 }
 

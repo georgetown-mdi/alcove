@@ -80,10 +80,13 @@ class MatchAllocationTest : public ::testing::Test {
     response_ = *std::move(response);
   }
 
-  // A match, one thread, cut after `stage` steps of: set up, seal, match.
-  std::unique_ptr<StreamedMatch> MatchAfter(int stage) {
+  // A match cut after `stage` steps of: set up, seal. On one thread it
+  // unmasks each piece's whole points as the piece arrives; on two it holds
+  // them, here until Finish (match.h).
+  std::unique_ptr<StreamedMatch> MatchAfter(int stage,
+                                            std::size_t max_threads = 1) {
     absl::StatusOr<std::unique_ptr<StreamedMatch>> match =
-        StreamedMatch::Create(*request_key_, 1);
+        StreamedMatch::Create(*request_key_, max_threads);
     EXPECT_TRUE(match.ok()) << match.status();
     if (stage >= 1) EXPECT_THAT((*match)->AddSetupPiece(setup_), IsOk());
     if (stage >= 2) EXPECT_THAT((*match)->SealSetup(), IsOk());
@@ -198,14 +201,18 @@ TEST_F(MatchAllocationTest, AddSetupPieceFailsTheInstance) {
       0);
 }
 
+// On two threads SealSetup also sizes the buffer of held response points.
 TEST_F(MatchAllocationTest, SealSetupFailsTheInstance) {
-  EXPECT_GT(
-      SweepAllocations([&] { return MatchAfter(1); },
-                       [&](StreamedMatch& match) { return match.SealSetup(); },
-                       [&](StreamedMatch& match, const absl::Status& status) {
-                         ExpectFailed(match, status);
-                       }),
-      0);
+  for (const std::size_t threads : {1, 2}) {
+    SCOPED_TRACE(threads);
+    EXPECT_GT(SweepAllocations(
+                  [&] { return MatchAfter(1, threads); },
+                  [&](StreamedMatch& match) { return match.SealSetup(); },
+                  [&](StreamedMatch& match, const absl::Status& status) {
+                    ExpectFailed(match, status);
+                  }),
+              0);
+  }
 }
 
 TEST_F(MatchAllocationTest, MatchResponsePieceFailsTheInstance) {
@@ -220,31 +227,35 @@ TEST_F(MatchAllocationTest, MatchResponsePieceFailsTheInstance) {
       0);
 }
 
-// Finish allocates nothing today, so the sweep may fail no allocation; it
-// then holds only that Finish returns the whole result without an exception,
-// and holds the rest should it allocate.
+// On one thread the response is unmasked before Finish, which then allocates
+// nothing, so the sweep may fail no allocation and holds only that Finish
+// returns the whole result. On two Finish unmasks the held points.
 TEST_F(MatchAllocationTest, FinishFailsTheInstanceAndReturnsNoPairs) {
-  const auto matched = [&] {
-    std::unique_ptr<StreamedMatch> match = MatchAfter(2);
-    EXPECT_THAT(match->MatchResponsePiece(response_), IsOk());
-    return match;
-  };
-  SweepAllocations(
-      matched,
-      [&](StreamedMatch& match) {
-        absl::StatusOr<MatchResult> result = match.Finish();
-        if (result.ok()) {
-          EXPECT_EQ(result->response_indices.size(), kPoints);
-          EXPECT_EQ(result->setup_indices.size(), kPoints);
-        }
-        return result.status();
-      },
-      [&](StreamedMatch& match, const absl::Status& status) {
-        EXPECT_EQ(match.Finish().status(), status);
-      });
-  PSI_ASSERT_OK_AND_ASSIGN(MatchResult result, matched()->Finish());
-  EXPECT_EQ(result.response_indices.size(), kPoints);
-  EXPECT_EQ(result.setup_indices.size(), kPoints);
+  for (const std::size_t threads : {1, 2}) {
+    SCOPED_TRACE(threads);
+    const auto matched = [&] {
+      std::unique_ptr<StreamedMatch> match = MatchAfter(2, threads);
+      EXPECT_THAT(match->MatchResponsePiece(response_), IsOk());
+      return match;
+    };
+    const int failed = SweepAllocations(
+        matched,
+        [&](StreamedMatch& match) {
+          absl::StatusOr<MatchResult> result = match.Finish();
+          if (result.ok()) {
+            EXPECT_EQ(result->response_indices.size(), kPoints);
+            EXPECT_EQ(result->setup_indices.size(), kPoints);
+          }
+          return result.status();
+        },
+        [&](StreamedMatch& match, const absl::Status& status) {
+          ExpectFailed(match, status);
+        });
+    if (threads > 1) EXPECT_GT(failed, 0);
+    PSI_ASSERT_OK_AND_ASSIGN(MatchResult result, matched()->Finish());
+    EXPECT_EQ(result.response_indices.size(), kPoints);
+    EXPECT_EQ(result.setup_indices.size(), kPoints);
+  }
 }
 
 // An allocation fails while the pair is written, the same piece is fed again,

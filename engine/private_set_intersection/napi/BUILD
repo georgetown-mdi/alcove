@@ -85,6 +85,7 @@ cc_binary(
         "//private_set_intersection/cpp/datastructure",
         "//private_set_intersection/proto:psi_cc_proto",
         "//private_set_intersection/cpp/packed:masking",
+        "//private_set_intersection/cpp/packed:match",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
