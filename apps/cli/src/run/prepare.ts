@@ -6,10 +6,12 @@ import {
   KEX_MESSAGE_MAX_BYTES,
   getLogger,
   InternalConsistencyError,
+  isDualCertificate,
   assertSharedSecretReadyForHandshake,
   handshakeRoleForRendezvousRole,
   offerablePrevious,
   redactAndSanitizeForDisplay,
+  RUNTIME_ML_DSA_87_SUPPORT,
   selectRunRelay,
   UsageError,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -17,6 +19,7 @@ import {
 import type {
   HandshakeRole,
   MessageConnection,
+  MlDsa87Support,
   PreparedExchange,
   FileDropConnectionConfig,
   RelayCredential,
@@ -74,6 +77,7 @@ import {
   peerSilenceGuidance,
   WRITE_WITHOUT_RENAMING_NOTICE,
   RENAME_REFUSED_GUIDANCE,
+  SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE,
   SIGNING_WITHOUT_RECORD_WARNING,
   undeclaredColumnsNotice,
 } from "./notices";
@@ -315,6 +319,25 @@ function warnSigningWithoutRecord(params: {
     e.warning("signingWithoutRecord", SIGNING_WITHOUT_RECORD_WARNING),
   );
   return true;
+}
+
+/**
+ * Log {@link SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE} at info level on a
+ * signing run whose identity has no ML-DSA-87 key, only where `mlDsa87` says
+ * this runtime signs with ML-DSA-87: a runtime that cannot, such as the
+ * `-fips` image, has nothing to upgrade to. stderr only, never an event-stream
+ * warning (docs/notes/cli-warning-inventory.md).
+ * @internal exported for testing
+ */
+export async function noteSigningIdentityWithoutMlDsa87(params: {
+  signing: SigningPersist | null;
+  log: Pick<ReturnType<typeof getLogger>, "info">;
+  mlDsa87?: MlDsa87Support;
+}): Promise<void> {
+  const { signing, log, mlDsa87 = RUNTIME_ML_DSA_87_SUPPORT } = params;
+  if (signing === null || isDualCertificate(signing.signer.certificate)) return;
+  if (await mlDsa87.signs())
+    log.info(SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE);
 }
 
 /**
@@ -762,6 +785,7 @@ export async function prepareTransport(
     log,
     emit,
   });
+  await noteSigningIdentityWithoutMlDsa87({ signing, log });
   // A caller that already raised undeclaredColumnsNotice, from preflightRun
   // or its own warnUndeclaredColumns call, passed that back as
   // undeclaredColumnsWarned; any other run has it raised here, still ahead of

@@ -13,6 +13,16 @@ import type {
 import { raiseInactivityLimit } from "../connection/timeoutGuidance";
 
 /**
+ * The info line a signing run logs where its identity has no ML-DSA-87 key
+ * and this runtime can sign with ML-DSA-87: docs/CLI.md, "Upgrading to
+ * ML-DSA-87". Not a warning: the run signs correctly with ECDSA alone.
+ */
+export const SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE =
+  "Your signing identity has no ML-DSA-87 key, so this run signs its " +
+  "receipt with ECDSA only. To add one, run 'alcove fingerprint --upgrade' " +
+  "on the same identity file.";
+
+/**
  * Guidance appended to the file-sync peer-silence timeout when no abort marker
  * names the failure; it hedges, since this side cannot know the cause:
  * docs/spec/FILE_SYNC.md#sender-side-peer-silence-attribution. `limitNamed` is
@@ -227,9 +237,11 @@ export function partnerCertificatePinnedNotice(
 }
 
 /**
- * The sentence a pin or move notice appends where the certificate the run now
+ * The sentences a pin or move notice appends where the certificate the run now
  * trusts had only its ECDSA self-signature checked, and nothing otherwise:
- * docs/spec/SIGNED_RECEIPT.md, "Limits".
+ * docs/spec/SIGNED_RECEIPT.md, "Limits". They name only the check that sends
+ * no data. The notice comes before the run knows whether it writes a receipt,
+ * so they cover a run that writes none.
  */
 function mlDsa87NotCheckedQualifier(
   certificate: string,
@@ -237,9 +249,11 @@ function mlDsa87NotCheckedQualifier(
 ): string {
   return selfSignature === "ml-dsa-87-not-checked"
     ? ` This run checked ${certificate}'s ECDSA signature only, since it ` +
-        "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, run an " +
-        "exchange or 'alcove verify-receipt' from the standard Alcove " +
-        "image, not the -fips one."
+        "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, run " +
+        "'alcove verify-receipt' on this run's receipt " +
+        "from the standard Alcove image, not the -fips one. If this run " +
+        "writes no receipt, check the first receipt from this partner that " +
+        "way before you rely on them."
     : "";
 }
 

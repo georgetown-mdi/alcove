@@ -64,7 +64,7 @@ const NEW_INVITATION_STEP =
 const PIN_BY_NEW_INVITATION = `To pin the new fingerprint, ${NEW_INVITATION_STEP}`;
 
 /**
- * The sentence a move notice appends where the new certificate had only its
+ * The sentences a move notice appends where the new certificate had only its
  * ECDSA self-signature checked, and nothing otherwise
  * (docs/spec/SIGNED_RECEIPT.md, "Limits").
  */
@@ -74,9 +74,11 @@ function successorMlDsa87NotCheckedQualifier(
   return successorSelfSignature === "ml-dsa-87-not-checked"
     ? " This run checked the new certificate's ECDSA signature only, since " +
         "this browser cannot verify ML-DSA-87. To check its ML-DSA-87 " +
-        "signature, run an exchange in Chromium, or verify a receipt with " +
-        "alcove verify-receipt from the standard Alcove image, not the -fips " +
-        "one."
+        "signature, open this run's receipt on the " +
+        "Verify an exchange record page in Chromium, or run alcove " +
+        "verify-receipt on it from the standard Alcove image, not the -fips " +
+        "one. If this run writes no receipt, check the first receipt from " +
+        "this partner that way before you rely on them."
     : "";
 }
 

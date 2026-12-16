@@ -200,9 +200,47 @@ describe("the notices of a pin a verified succession moved", () => {
   });
 
   test.each([
+    partnerCertificateMovedRunNotice(move, "ml-dsa-87-not-checked"),
+    partnerCertificateMoveRecordedRunNotice(
+      move,
+      undefined,
+      "ml-dsa-87-not-checked",
+    ),
+    partnerCertificateMoveUnrecordedRunNotice(
+      move,
+      "writeFailed",
+      "ml-dsa-87-not-checked",
+    ),
+  ])(
+    "an unchecked ML-DSA-87 signature names only the receipt check, for a run with a receipt and one without",
+    (notice) => {
+      expect(notice).not.toContain("run an exchange");
+      expect(notice).toContain(
+        "To check its ML-DSA-87 signature, open " +
+          "this run's receipt on the Verify an exchange record page in " +
+          "Chromium",
+      );
+      expect(notice).toContain(
+        "If this run writes no receipt, check the first receipt from this " +
+          "partner that way before you rely on them.",
+      );
+    },
+  );
+
+  test.each([
     partnerCertificateMoveRecordedRunNotice(move, `${"D".repeat(42)}A`),
     partnerCertificateMoveUnrecordedRunNotice(move, "pinChanged"),
     partnerCertificateMoveUnrecordedRunNotice(move, "writeFailed"),
+    partnerCertificateMoveRecordedRunNotice(
+      move,
+      `${"D".repeat(42)}A`,
+      "ml-dsa-87-not-checked",
+    ),
+    partnerCertificateMoveUnrecordedRunNotice(
+      move,
+      "pinChanged",
+      "ml-dsa-87-not-checked",
+    ),
   ])("fits the run warning display budget whole", (notice) => {
     expect(notice.length).toBeLessThanOrEqual(
       WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
