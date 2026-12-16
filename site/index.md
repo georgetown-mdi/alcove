@@ -40,32 +40,10 @@ Set up and try an exchange on a guided screen, then schedule recurring exchanges
 
 [Console guides](guides/console-start.md) and [command line guides](guides/cli-install.md)
 
-## For your legal and IT reviewers
+## For legal and privacy teams
 
-### Legal and privacy
+Read [shared responsibility](../docs/SHARED_RESPONSIBILITY.md), the [compliance guide](../docs/COMPLIANCE.md), and the [privacy document](../PRIVACY.md).
 
-**You share only what you agreed to, about only the people you both serve.**
+## For IT and security teams
 
-- You find the people you both serve without handing over your client list.
-  Records that did not match are not sent.
-- Names, dates of birth, and the other identifiers used for matching stay on your machine unless you agree to send them.
-  Only encrypted keys built from them are compared.
-- For the people in both files, each organization receives only the columns the other agreed to share.
-- Each organization runs Alcove itself.
-  Neither Alcove's creators nor any outside service holds the data.
-
-Alcove does not replace the legal conversation or the data sharing agreement.
-It gives your lawyers a much narrower one to have.
-Start with [shared responsibility](../docs/SHARED_RESPONSIBILITY.md) and the [compliance guide](../docs/COMPLIANCE.md).
-
-### IT and implementation
-
-**It works with what you already have.**
-
-- It reads the CSV files you already export.
-  There is no data migration and no systems integration.
-- It runs in a browser, or installed on your own machine.
-- It is free, under the [Apache License 2.0](../LICENSE.md).
-- It has passed security reviews at health plans and county agencies.
-
-Try the [web app](https://psi.data-bridge.org/) with its sample files, or read the [design and security documents](../docs/README.md).
+Read the [design and security documents](../docs/README.md), the [license](../LICENSE.md), and the [source code](https://github.com/georgetown-mdi/alcove).
