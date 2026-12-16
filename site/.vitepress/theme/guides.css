@@ -809,11 +809,6 @@ body:has(.guide-site) {
   max-width: none;
   margin: 0 0 20px;
 }
-.guide-site .doc .guide-figure figcaption {
-  font-size: 14px;
-  color: var(--secondary);
-  margin-top: 10px;
-}
 
 /* Home */
 .guide-site .frame.home {

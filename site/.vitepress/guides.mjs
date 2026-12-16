@@ -632,7 +632,7 @@ function figureSvg() {
     "<desc id=\"guide-figure-desc\">Two overlapping circles, one for each organization's file. The overlap is the people in both files. Each file is encrypted on its owner's machine, and the two organizations choose one result: how many people are in both files, who they are, or who they are plus the fields you agreed to share.</desc>" +
     '<defs><clipPath id="guide-figure-overlap"><circle cx="150" cy="162" r="104"/></clipPath></defs>' +
     parts.join("") +
-    "</svg><figcaption>The comparison finds the people in both files. Everyone else's records stay where they are.</figcaption></figure>"
+    "</svg></figure>"
   );
 }
 
