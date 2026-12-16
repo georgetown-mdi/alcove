@@ -905,6 +905,7 @@ describe("upgrading an identity", () => {
       verified: true,
       predecessor,
       successor: identity.fingerprint,
+      successorSelfSignature: "verified",
     });
     expect(
       await verifyReceiptSignedBy(read!.handle, identity.fingerprint),

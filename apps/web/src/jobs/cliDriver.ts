@@ -20,6 +20,7 @@ import {
 
 import {
   PERSISTENCE_LOSS_EXIT_CODE,
+  WARNING_EVENT_ML_DSA_87_NOT_CHECKED,
   failureCauseStreamField,
   isErrorEventPartnerCertificate,
   isEventType,
@@ -613,7 +614,8 @@ function unknownCliEventNotice(value: unknown): string {
  * `olderVersion` is kept only as one of the values the CLI emits, and its
  * `partnerCertificate` only as two distinct canonical fingerprints. A
  * `warning` event's `partnerCertificateMove` is kept, rebuilt, only as the
- * canonical fingerprints the CLI emits there, and dropped otherwise.
+ * canonical fingerprints the CLI emits there, and dropped otherwise, and its
+ * `mlDsa87SelfSignature` only as the one value the CLI emits.
  *
  * A `payloadReceiveTaken` warning's `columns` is the other field left unescaped
  * ({@link relayedTakenColumnNames}): the console composes its notice from those
@@ -664,6 +666,11 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
           successor: field.successor,
           ...(field.dropped !== undefined && { dropped: field.dropped }),
         };
+      continue;
+    }
+    if (type === "warning" && key === "mlDsa87SelfSignature") {
+      if (field === WARNING_EVENT_ML_DSA_87_NOT_CHECKED)
+        sanitized[outKey] = field;
       continue;
     }
     if (

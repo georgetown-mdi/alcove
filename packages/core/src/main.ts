@@ -1007,7 +1007,10 @@ export type {
   DivergentPartnerCertificate,
   PartnerCertificateMove,
   PartnerCertificateMoveRecorder,
+  PartnerCertificateMoveUnrecordedNotice,
+  PartnerCertificatePinRecorder,
   PartnerCertificateRefusalKind,
+  PinnedCertificateSelfSignature,
 } from "./exchange/signingChecks";
 export { assertFirstRoundWithinSetMaximum } from "./exchange/firstRoundCapacity";
 export { sendLocalFaultAbort } from "./protocolSetup";

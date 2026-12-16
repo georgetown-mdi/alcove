@@ -36,6 +36,10 @@ import {
   runExchangeLifecycle,
 } from "../../../src/psi/exchangeLifecycle.js";
 import {
+  PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+  partnerCertificateMovedRunNotice,
+} from "../../../src/psi/runWarnings.js";
+import {
   WEBRTC_ENDPOINT_HOST_REFUSED,
   WEBRTC_ENDPOINT_PATH_REFUSED,
   dialAsAcceptor,
@@ -44,7 +48,6 @@ import { PartnerSecretNotSavedError } from "../../../src/psi/partnerSecretNotSav
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { openWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
-import { partnerCertificateMovedRunNotice } from "../../../src/psi/runWarnings.js";
 
 import {
   MOCKED_NEXT_SECRET_INPUTS,
@@ -1795,34 +1798,71 @@ describe("a run with a signing identity", () => {
     expect(options.partnerFingerprint).toBe(pin);
   });
 
-  test("a moved pin is told with both fingerprints and recorded nowhere", async () => {
-    const pin = "p".repeat(43);
-    const successor = "n".repeat(43);
-    mockedRunExchange.mockImplementation((_mc, _role, _p, options) => {
-      options.onPartnerCertificateMoveUnrecorded?.({
-        predecessor: pin,
-        successor,
+  test.each(["verified", "ml-dsa-87-not-checked"] as const)(
+    "a moved pin is told with both fingerprints and recorded nowhere (successor %s)",
+    async (successorSelfSignature) => {
+      const pin = "p".repeat(43);
+      const successor = "n".repeat(43);
+      mockedRunExchange.mockImplementation((_mc, _role, _p, options) => {
+        options.onPartnerCertificateMoveUnrecorded?.(
+          { predecessor: pin, successor },
+          successorSelfSignature,
+        );
+        return Promise.resolve(STUB_EXCHANGE_RESULT);
       });
-      return Promise.resolve(STUB_EXCHANGE_RESULT);
-    });
-    const ours = await generateSigningIdentity("Stand-in Party");
-    const s = seams();
+      const ours = await generateSigningIdentity("Stand-in Party");
+      const s = seams();
 
-    await runExchangeLifecycle({
-      acquire: acquireStub(),
-      exchangeRole: "responder",
-      signer: await signingKeyHandleFromIdentity(ours),
-      partnerFingerprint: pin,
-      signal: new AbortController().signal,
-      ...s,
-    });
+      await runExchangeLifecycle({
+        acquire: acquireStub(),
+        exchangeRole: "responder",
+        signer: await signingKeyHandleFromIdentity(ours),
+        partnerFingerprint: pin,
+        signal: new AbortController().signal,
+        ...s,
+      });
 
-    const options = mockedRunExchange.mock.calls[0]?.[3];
-    expect(options).not.toHaveProperty("onPartnerCertificateMoved");
-    expect(s.onWarning).toHaveBeenCalledWith(
-      partnerCertificateMovedRunNotice({ predecessor: pin, successor }),
-    );
-  });
+      const options = mockedRunExchange.mock.calls[0]?.[3];
+      expect(options).not.toHaveProperty("onPartnerCertificateMoved");
+      const notice = partnerCertificateMovedRunNotice(
+        { predecessor: pin, successor },
+        successorSelfSignature,
+      );
+      expect(s.onWarning).toHaveBeenCalledWith(notice);
+      expect(notice.includes("ML-DSA-87")).toBe(
+        successorSelfSignature === "ml-dsa-87-not-checked",
+      );
+    },
+  );
+
+  test.each([
+    ["is told", true],
+    ["is not told where core reports nothing", false],
+  ])(
+    "a partner's unchecked ML-DSA-87 signatures %s",
+    async (_case, notChecked) => {
+      mockedRunExchange.mockImplementation((_mc, _role, _p, options) => {
+        if (notChecked) options.onPartnerMlDsa87NotChecked?.();
+        return Promise.resolve(STUB_EXCHANGE_RESULT);
+      });
+      const ours = await generateSigningIdentity("Stand-in Party");
+      const s = seams();
+
+      await runExchangeLifecycle({
+        acquire: acquireStub(),
+        exchangeRole: "responder",
+        signer: await signingKeyHandleFromIdentity(ours),
+        signal: new AbortController().signal,
+        ...s,
+      });
+
+      expect(
+        s.onWarning.mock.calls.filter(
+          ([message]) => message === PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+        ),
+      ).toHaveLength(notChecked ? 1 : 0);
+    },
+  );
 
   test("a run that signs nothing passes no partner pin", async () => {
     mockedRunExchange.mockResolvedValue(STUB_EXCHANGE_RESULT);

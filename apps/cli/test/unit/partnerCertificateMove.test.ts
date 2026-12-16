@@ -215,7 +215,7 @@ describe("partnerCertificateMoveHandlers", () => {
       "    replaced_on: 2026-01-02",
     ]);
     const { callbacks, lines, events } = handlers(configPath);
-    expect(callbacks.onPartnerCertificateMoved(MOVE)).toBe(true);
+    expect(callbacks.onPartnerCertificateMoved(MOVE, "verified")).toBe(true);
     expect(loaded(configPath).signing?.partnerPredecessor?.replacedOn).toBe(
       "2026-12-14",
     );
@@ -255,9 +255,9 @@ describe("partnerCertificateMoveHandlers", () => {
       );
       const before = fs.readFileSync(configPath, "utf8");
       const { callbacks, lines, events } = handlers(configPath);
-      expect(callbacks.onPartnerCertificateMoved(MOVE)).toBe(false);
+      expect(callbacks.onPartnerCertificateMoved(MOVE, "verified")).toBe(false);
       expect(events).toEqual([]);
-      callbacks.onPartnerCertificateMoveUnrecorded(MOVE);
+      callbacks.onPartnerCertificateMoveUnrecorded(MOVE, "verified");
       expect(fs.readFileSync(configPath, "utf8")).toBe(before);
       expect(events).toHaveLength(1);
       expect(events[0]!.source).toBe("partnerCertificateMoveUnrecorded");
@@ -287,8 +287,8 @@ describe("partnerCertificateMoveHandlers", () => {
       configSource([`  partner_fingerprint: &pin ${PREDECESSOR}`]),
     );
     const { callbacks, events } = handlers(configPath);
-    expect(callbacks.onPartnerCertificateMoved(MOVE)).toBe(false);
-    callbacks.onPartnerCertificateMoveUnrecorded(MOVE);
+    expect(callbacks.onPartnerCertificateMoved(MOVE, "verified")).toBe(false);
+    callbacks.onPartnerCertificateMoveUnrecorded(MOVE, "verified");
     const message = events[0]!.message;
     expect(message).toContain(
       `The change could not be recorded in ${configPath}, so its pin is ` +

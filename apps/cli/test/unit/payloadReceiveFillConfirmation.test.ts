@@ -373,6 +373,7 @@ function recordingEmitter(): {
         buildPayloadReceiveTakenEvent(message, shownColumns, columnCount),
       ),
     logFileLoss: unexpected,
+    partnerCertificatePinned: unexpected,
     partnerCertificateMove: unexpected,
     invitationRelayEnrollment: unexpected,
     metrics: unexpected,

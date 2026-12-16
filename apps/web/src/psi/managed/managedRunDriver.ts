@@ -47,6 +47,7 @@ import {
 } from "@alcove/core";
 
 import {
+  PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   partnerCertificateMoveRecordedRunNotice,
   partnerCertificateMoveUnrecordedRunNotice,
   undeclaredColumnsRunNotice,
@@ -106,7 +107,8 @@ import type {
   LinkageTerms,
   MessageConnection,
   NextSecretInputs,
-  PartnerCertificateMove,
+  PartnerCertificateMoveRecorder,
+  PartnerCertificateMoveUnrecordedNotice,
   RelayRegistrar,
   ResolvedMatching,
   SigningKeyHandle,
@@ -149,12 +151,14 @@ function managedPartnerCertificateMoveHandlers(
   emitRunNotice: (message: string) => void,
   emitAfterWrite: (message: string) => void,
 ): {
-  onPartnerCertificateMoved: (move: PartnerCertificateMove) => Promise<boolean>;
-  onPartnerCertificateMoveUnrecorded: (move: PartnerCertificateMove) => void;
+  onPartnerCertificateMoved: (
+    ...args: Parameters<PartnerCertificateMoveRecorder>
+  ) => Promise<boolean>;
+  onPartnerCertificateMoveUnrecorded: PartnerCertificateMoveUnrecordedNotice;
 } {
   let unrecordedReason: "pinChanged" | "writeFailed" = "writeFailed";
   return {
-    onPartnerCertificateMoved: async (move) => {
+    onPartnerCertificateMoved: async (move, successorSelfSignature) => {
       const write = await persistManagedRunPartnerCertificateMove(
         id,
         move,
@@ -165,13 +169,21 @@ function managedPartnerCertificateMoveHandlers(
         return false;
       }
       emitAfterWrite(
-        partnerCertificateMoveRecordedRunNotice(move, write.dropped),
+        partnerCertificateMoveRecordedRunNotice(
+          move,
+          write.dropped,
+          successorSelfSignature,
+        ),
       );
       return true;
     },
-    onPartnerCertificateMoveUnrecorded: (move) =>
+    onPartnerCertificateMoveUnrecorded: (move, successorSelfSignature) =>
       emitRunNotice(
-        partnerCertificateMoveUnrecordedRunNotice(move, unrecordedReason),
+        partnerCertificateMoveUnrecordedRunNotice(
+          move,
+          unrecordedReason,
+          successorSelfSignature,
+        ),
       ),
   };
 }
@@ -620,6 +632,8 @@ export function runManagedExchangeInBrowser(
                   emitRunNotice,
                   (message) => onWarning?.(message),
                 ),
+                onPartnerMlDsa87NotChecked: () =>
+                  emitRunNotice(PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE),
               }),
               // What the agreed terms resolved to, reported here as for every
               // other seat: a re-run is where an unnoticed widening of the match

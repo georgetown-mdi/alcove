@@ -992,12 +992,9 @@ export async function checkCertificateSelfSignature(
 }
 
 /**
- * Whether a certificate's self-signatures are valid, for the live step, which
- * takes a dual certificate whose ML-DSA-87 self-signature this runtime cannot
- * verify (docs/spec/SIGNED_RECEIPT.md, "Limits"): `false` only where
- * {@link checkCertificateSelfSignature} finds `failed`. A stored receipt's
- * verification reads the three-state check instead, so an unchecked
- * signature is never reported as verified.
+ * Whether a certificate's self-signatures are valid: `false` only where
+ * {@link checkCertificateSelfSignature} finds `failed`, so a dual certificate
+ * whose ML-DSA-87 self-signature this runtime cannot verify counts as valid.
  */
 export async function verifyCertificateSelfSignature(
   cert: SigningCertificate,
@@ -1513,10 +1510,16 @@ export async function verifyPresentedCertificate(
  */
 export type SuccessionCheckNumber = 1 | 2 | 3 | 4 | 5;
 
-/** What a succession check found: both fingerprints where every check held,
- * else the first check that failed. */
+/** What a succession check found: both fingerprints and how the successor's
+ * self-signatures were checked where every check held, else the first check
+ * that failed. */
 export type SuccessionCheck<Failed extends SuccessionCheckNumber> =
-  | { verified: true; predecessor: string; successor: string }
+  | {
+      verified: true;
+      predecessor: string;
+      successor: string;
+      successorSelfSignature: Exclude<SignatureCheck, "failed">;
+    }
   | { verified: false; failedCheck: Failed };
 
 /** How a loaded identity's `succession` fails each check a load runs,
@@ -1555,10 +1558,10 @@ async function checkSuccessionStatement(
     (await checkCertificateSelfSignature(predecessor, mlDsa87)) !== "verified"
   )
     return { verified: false, failedCheck: 2 };
-  if (
-    !isDualCertificate(successor) ||
-    (await checkCertificateSelfSignature(successor, mlDsa87)) === "failed"
-  )
+  const successorSelfSignature = isDualCertificate(successor)
+    ? await checkCertificateSelfSignature(successor, mlDsa87)
+    : "failed";
+  if (successorSelfSignature === "failed")
     return { verified: false, failedCheck: 3 };
   if (!certificateAuthorizesIdentity(successor, predecessor.identity))
     return { verified: false, failedCheck: 4 };
@@ -1578,6 +1581,7 @@ async function checkSuccessionStatement(
     verified: true,
     predecessor: predecessorFingerprint,
     successor: successorFingerprint,
+    successorSelfSignature,
   };
 }
 
@@ -1600,8 +1604,8 @@ interface PartnerSuccessionCheck {
  * Run all five checks on a partner's succession statement at the terms
  * exchange. Check 1 runs first, so a statement whose predecessor is not the
  * pin costs no signature work. Where the runtime cannot verify ML-DSA-87, the
- * successor's ML-DSA-87 self-signature is left unchecked
- * (docs/spec/SIGNED_RECEIPT.md, "Limits").
+ * successor's ML-DSA-87 self-signature is left unchecked, and the result's
+ * `successorSelfSignature` says so (docs/spec/SIGNED_RECEIPT.md, "Limits").
  */
 export async function verifyPartnerSuccession(
   check: PartnerSuccessionCheck,

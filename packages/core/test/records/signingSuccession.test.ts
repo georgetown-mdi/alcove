@@ -158,6 +158,7 @@ describe("making a succession statement", () => {
       verified: true,
       predecessor: await fingerprint(ecdsaOnly.certificate),
       successor: fingerprintDual,
+      successorSelfSignature: "verified",
     });
   });
 
@@ -217,6 +218,7 @@ describe("the five checks at the terms exchange", () => {
       verified: true,
       predecessor: fingerprintV1,
       successor: fingerprintDual,
+      successorSelfSignature: "verified",
     });
   });
 
@@ -291,6 +293,7 @@ describe("the five checks at the terms exchange", () => {
       verified: true,
       predecessor: fingerprintV1,
       successor: fingerprintDual,
+      successorSelfSignature: "ml-dsa-87-not-checked",
     });
     const ecdsaTampered = {
       ...dual.certificate,

@@ -51,7 +51,9 @@ import type {
   ConnectionConfig,
   HandshakeRole,
   MessageConnection,
-  PartnerCertificateMove,
+  PartnerCertificateMoveRecorder,
+  PartnerCertificateMoveUnrecordedNotice,
+  PartnerCertificatePinRecorder,
   PayloadReceiveFillAnswer,
   PreparedExchange,
   ExchangeBootstrapResult,
@@ -410,6 +412,37 @@ const SINGLE_PASS_STAGE_DEFINITIONS: ExchangeStageDefinition[] = [
 // exchange and no unlisted id reaches the stream. The web seat skips it too.
 const SINGLE_PASS_END_MARKER = "done";
 
+/** A notice as stderr shows it: redacted and escaped at the warning budget. */
+function shownNotice(message: string) {
+  return redactAndSanitizeForDisplay(message, {
+    maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  });
+}
+
+/**
+ * The callback a signing run gives core for a first-contact pin: record it
+ * into `configPath` and state it, with the qualifier where the pinned
+ * certificate's ML-DSA-87 self-signature was not checked, on stderr and on
+ * the event stream. A failed write throws, which stops the run.
+ * @internal exported for testing
+ */
+export function partnerCertificatePinHandler(
+  configPath: string,
+  log: Pick<ReturnType<typeof getLogger>, "info">,
+  emit: (fn: (e: EventStreamEmitter) => void) => void,
+): PartnerCertificatePinRecorder {
+  return (fingerprint, selfSignature) => {
+    persistPartnerFingerprint(configPath, fingerprint);
+    const message = partnerCertificatePinnedNotice(
+      fingerprint,
+      configPath,
+      selfSignature,
+    );
+    log.info(shownNotice(message));
+    emit((e) => e.partnerCertificatePinned(message, selfSignature));
+  };
+}
+
 /**
  * The two callbacks a signing run gives core for a pin a verified succession
  * moves: record it into `configPath` by compare-and-set, stating both
@@ -425,17 +458,15 @@ export function partnerCertificateMoveHandlers(
   emit: (fn: (e: EventStreamEmitter) => void) => void,
   now: () => Date = () => new Date(),
 ): {
-  onPartnerCertificateMoved: (move: PartnerCertificateMove) => boolean;
-  onPartnerCertificateMoveUnrecorded: (move: PartnerCertificateMove) => void;
+  onPartnerCertificateMoved: (
+    ...args: Parameters<PartnerCertificateMoveRecorder>
+  ) => boolean;
+  onPartnerCertificateMoveUnrecorded: PartnerCertificateMoveUnrecordedNotice;
 } {
   const replacedOn = (): string => now().toISOString().slice(0, 10);
   let unrecordedReason: "pinChanged" | "writeFailed" = "writeFailed";
-  const shown = (message: string) =>
-    redactAndSanitizeForDisplay(message, {
-      maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    });
   return {
-    onPartnerCertificateMoved: (move) => {
+    onPartnerCertificateMoved: (move, successorSelfSignature) => {
       const write = persistPartnerCertificateMove(
         configPath,
         move,
@@ -449,29 +480,37 @@ export function partnerCertificateMoveHandlers(
         move,
         configPath,
         write.dropped,
+        successorSelfSignature,
       );
-      log.info(shown(message));
+      log.info(shownNotice(message));
       emit((e) =>
-        e.partnerCertificateMove("partnerCertificateMoved", message, {
-          ...move,
-          ...(write.dropped !== undefined && { dropped: write.dropped }),
-        }),
+        e.partnerCertificateMove(
+          "partnerCertificateMoved",
+          message,
+          {
+            ...move,
+            ...(write.dropped !== undefined && { dropped: write.dropped }),
+          },
+          successorSelfSignature,
+        ),
       );
       return true;
     },
-    onPartnerCertificateMoveUnrecorded: (move) => {
+    onPartnerCertificateMoveUnrecorded: (move, successorSelfSignature) => {
       const message = partnerCertificateMoveUnrecordedNotice(
         move,
         configPath,
         unrecordedReason,
         replacedOn(),
+        successorSelfSignature,
       );
-      log.warn(shown(message));
+      log.warn(shownNotice(message));
       emit((e) =>
         e.partnerCertificateMove(
           "partnerCertificateMoveUnrecorded",
           message,
           move,
+          successorSelfSignature,
         ),
       );
     },
@@ -612,19 +651,7 @@ async function runExchangeStage(params: {
       onPartnerCertificatePinned:
         signing === null
           ? undefined
-          : (fingerprint: string) => {
-              persistPartnerFingerprint(signing.configPath, fingerprint);
-              const message = partnerCertificatePinnedNotice(
-                fingerprint,
-                signing.configPath,
-              );
-              log.info(
-                redactAndSanitizeForDisplay(message, {
-                  maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-                }),
-              );
-              emit((e) => e.warning("partnerCertificatePinned", message));
-            },
+          : partnerCertificatePinHandler(signing.configPath, log, emit),
       ...(signing !== null &&
         partnerCertificateMoveHandlers(signing.configPath, log, emit)),
       onPartnerMlDsa87NotChecked: () => {

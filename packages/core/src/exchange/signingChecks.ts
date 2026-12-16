@@ -18,9 +18,9 @@ import { ReceiptVerificationError } from "../records/signedReceipt.js";
 import {
   boundedWireCertificateSchema,
   certificateAuthorizesIdentity,
+  checkCertificateSelfSignature,
   computeCertificateFingerprint,
   matchesPinnedFingerprint,
-  verifyCertificateSelfSignature,
   verifyPartnerSuccession,
   withPartnerCertificateCondition,
 } from "../records/signingIdentity.js";
@@ -28,9 +28,11 @@ import {
 import type { LinkageTerms } from "../config/linkageTermsSchema.js";
 import type { SigningConfig, SigningMode } from "../config/signing.js";
 import type { MessageConnection } from "../connection/messageConnection.js";
+import type { MlDsa87Support } from "../records/mlDsa87.js";
 import type {
   CertificateBody,
   PartnerCertificateCondition,
+  SignatureCheck,
   SigningCertificate,
   SuccessionStatement,
 } from "../records/signingIdentity.js";
@@ -501,13 +503,14 @@ export interface PartnerCertificateResolution {
    * certificate against this same name, so a fingerprint pinned against any
    * other one names a party whose receipts this exchange refuses. */
   partnerAgreedIdentity: string;
-  /** Called with a freshly adopted fingerprint, at the moment of adoption and
+  /** Called with a freshly adopted fingerprint and how the adopted
+   * certificate's self-signatures were checked, at the moment of adoption and
    * before the run goes on. A caller persists the value here rather than after
    * the run, so a run that pins and then fails mid-round does not re-pin blind
    * on the next attempt. Awaited, so a throw or a rejected promise stops the
    * run, having sent the partner an abort and disclosed no linkage key or
    * payload row. */
-  onPartnerCertificatePinned?: (fingerprint: string) => void | Promise<void>;
+  onPartnerCertificatePinned?: PartnerCertificatePinRecorder;
   /** The succession statement the partner presented beside its certificate,
    * shape-validated by the bounded wire schema, or `undefined` when it
    * presented none or one that failed that parse. */
@@ -518,8 +521,32 @@ export interface PartnerCertificateResolution {
   /** Records the move a verified succession made, before the run goes on. */
   onPartnerCertificateMoved?: PartnerCertificateMoveRecorder;
   /** Tells the operator of a move no caller recorded. */
-  onPartnerCertificateMoveUnrecorded?: (move: PartnerCertificateMove) => void;
+  onPartnerCertificateMoveUnrecorded?: PartnerCertificateMoveUnrecordedNotice;
+  /** What this runtime does with ML-DSA-87; the process's probes by default. */
+  mlDsa87?: MlDsa87Support;
 }
+
+/**
+ * How the terms exchange checked the self-signatures of the partner
+ * certificate it adopted or moved the pin to: each one verified, or the ECDSA
+ * one verified and the ML-DSA-87 one went unchecked, since this runtime does
+ * not verify ML-DSA-87 (docs/spec/SIGNED_RECEIPT.md, "Limits").
+ */
+export type PinnedCertificateSelfSignature = Exclude<SignatureCheck, "failed">;
+
+/** Records a fingerprint adopted on a first authenticated contact. */
+export type PartnerCertificatePinRecorder = (
+  fingerprint: string,
+  selfSignature: PinnedCertificateSelfSignature,
+) => void | Promise<void>;
+
+/** Tells the operator of a {@link PartnerCertificateMove} no caller recorded;
+ * `successorSelfSignature` is how the successor's self-signatures were
+ * checked. */
+export type PartnerCertificateMoveUnrecordedNotice = (
+  move: PartnerCertificateMove,
+  successorSelfSignature: PinnedCertificateSelfSignature,
+) => void;
 
 /** The two fingerprints of a pin a verified succession moved: the
  * predecessor's, which is the pin on file, and the successor's, which the run
@@ -532,11 +559,13 @@ export interface PartnerCertificateMove {
 /**
  * Records a {@link PartnerCertificateMove} where the caller keeps the pin,
  * replacing it only where the value on file is still `move.predecessor`.
- * Resolves to whether it recorded the move; a throw or a rejected promise
- * counts as not recorded.
+ * `successorSelfSignature` is how the successor's self-signatures were
+ * checked. Resolves to whether it recorded the move; a throw or a rejected
+ * promise counts as not recorded.
  */
 export type PartnerCertificateMoveRecorder = (
   move: PartnerCertificateMove,
+  successorSelfSignature: PinnedCertificateSelfSignature,
 ) => boolean | Promise<boolean>;
 
 /**
@@ -571,18 +600,23 @@ export function partnerCertificateMoveUnrecordedMessage({
 async function recordPartnerCertificateMove(
   resolution: PartnerCertificateResolution,
   move: PartnerCertificateMove,
+  successorSelfSignature: PinnedCertificateSelfSignature,
 ): Promise<void> {
   let recorded = false;
   try {
     recorded =
       (await resolution.onPartnerCertificateMoved?.(
         Object.freeze({ ...move }),
+        successorSelfSignature,
       )) === true;
   } catch {
     recorded = false;
   }
   if (!recorded)
-    resolution.onPartnerCertificateMoveUnrecorded?.(Object.freeze({ ...move }));
+    resolution.onPartnerCertificateMoveUnrecorded?.(
+      Object.freeze({ ...move }),
+      successorSelfSignature,
+    );
 }
 
 /**
@@ -647,12 +681,19 @@ export async function resolvePartnerCertificateOrAbort(
             presented: partnerCertificate,
             pinnedFingerprint,
             partnerAgreedIdentity: resolution.partnerAgreedIdentity,
+            ...(resolution.mlDsa87 !== undefined && {
+              mlDsa87: resolution.mlDsa87,
+            }),
           });
     if (succession?.verified === true) {
-      await recordPartnerCertificateMove(resolution, {
-        predecessor: succession.predecessor,
-        successor: succession.successor,
-      });
+      await recordPartnerCertificateMove(
+        resolution,
+        {
+          predecessor: succession.predecessor,
+          successor: succession.successor,
+        },
+        succession.successorSelfSignature,
+      );
       return succession.successor;
     }
     throw await refuseDivergentPartnerCertificate(conn, {
@@ -665,7 +706,11 @@ export async function resolvePartnerCertificateOrAbort(
   // key can never sign an acceptable receipt, and adopting its fingerprint
   // would write a pin onto the operator's configuration that no later run
   // could satisfy.
-  if (!(await verifyCertificateSelfSignature(partnerCertificate))) {
+  const selfSignature = await checkCertificateSelfSignature(
+    partnerCertificate,
+    resolution.mlDsa87,
+  );
+  if (selfSignature === "failed") {
     throw await refusePartnerCertificate(conn, "unverified");
   }
   // The certificate also has to name the party that agreed on these terms: the
@@ -682,7 +727,7 @@ export async function resolvePartnerCertificateOrAbort(
   }
   const adopted = await computeCertificateFingerprint(partnerCertificate);
   try {
-    await resolution.onPartnerCertificatePinned?.(adopted);
+    await resolution.onPartnerCertificatePinned?.(adopted, selfSignature);
   } catch (err) {
     await sendAbort(conn, [PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON]);
     throw err;

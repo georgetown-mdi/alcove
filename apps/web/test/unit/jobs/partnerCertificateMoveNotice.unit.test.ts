@@ -278,6 +278,73 @@ describe("the relayed notice of a moved pin", () => {
   );
 });
 
+describe("a move to a certificate whose ML-DSA-87 self-signature was not checked", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(`${DATE}T12:00:00Z`));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("the notice ends on the qualifier only where the event states it", () => {
+    for (const recording of ["saved", "unsaved", "composed"] as const) {
+      const qualified = partnerCertificateMoveNotice(
+        MOVE,
+        recording,
+        DATE,
+        true,
+      );
+      const plain = partnerCertificateMoveNotice(MOVE, recording, DATE);
+      expect(qualified.startsWith(plain)).toBe(true);
+      expect(qualified.slice(plain.length)).toBe(
+        " This run checked the new certificate's ECDSA signature only, " +
+          "since it cannot verify ML-DSA-87. To check its ML-DSA-87 " +
+          "signature, run an exchange or verify a receipt from the standard " +
+          "Alcove image, not the -fips one, or in the web app in Chromium.",
+      );
+      expect(plain).not.toContain("ML-DSA-87");
+    }
+  });
+
+  test.each(["partnerCertificateMoved", "partnerCertificateMoveUnrecorded"])(
+    "%s relays the field and states the qualifier",
+    async (source) => {
+      const manager = managerOver(
+        scratchDir("move-ml-dsa-root"),
+        {
+          STUB_EXIT_CODE: "0",
+          STUB_FD3_EVENTS: JSON.stringify([
+            {
+              v: 1,
+              type: "warning",
+              source,
+              message: CLI_MOVED_NOTICE,
+              partnerCertificateMove: MOVE,
+              mlDsa87SelfSignature: "notChecked",
+            },
+            { v: 1, type: "result", resultWritten: true },
+          ]),
+        },
+        { jobRendezvousDir: scratchDir("move-ml-dsa-rvz") },
+      );
+      const record = await finished(
+        manager,
+        validIntent({
+          linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
+          signing: pinnedSigning(PREDECESSOR),
+        }),
+      );
+      const notice = soleWarning(record);
+      expect(notice.mlDsa87SelfSignature).toBe("notChecked");
+      expect(notice.partnerCertificateMove).toEqual(MOVE);
+      expect(notice.message).toBe(
+        partnerCertificateMoveNotice(MOVE, "composed", DATE, true),
+      );
+    },
+  );
+});
+
 describe("a configuration the CLI wrote a replaced fingerprint into", () => {
   const partnerPredecessor = { fingerprint: PREDECESSOR, replacedOn: DATE };
   const mountedDocument = mountedConfigurationDocument(

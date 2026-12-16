@@ -40,6 +40,11 @@ import {
   FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_WARNING,
 } from "../../../src/psi/exchangeLifecycle.js";
 import {
+  PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+  partnerCertificateMoveRecordedRunNotice,
+  partnerCertificateMoveUnrecordedRunNotice,
+} from "../../../src/psi/runWarnings.js";
+import {
   PartnerNoShowError,
   waitForIncomingConnection,
 } from "../../../src/psi/transport/waitForConnection.js";
@@ -64,10 +69,6 @@ import {
   registerRotatedManagedRelayKey,
   retryPendingManagedRelayRegistration,
 } from "../../../src/psi/managed/managedRelayRegistration.js";
-import {
-  partnerCertificateMoveRecordedRunNotice,
-  partnerCertificateMoveUnrecordedRunNotice,
-} from "../../../src/psi/runWarnings.js";
 import {
   persistManagedRunPartnerCertificateMove,
   persistManagedRunPartnerSigningPin,
@@ -108,6 +109,7 @@ import type {
   BuiltExchangeRecord,
   HandshakeRole,
   MessageConnection,
+  PinnedCertificateSelfSignature,
   PsiBackendSelection,
   ReleasableTermsRotation,
   RendezvousRole,
@@ -2775,7 +2777,7 @@ describe("a run of an exchange that signs its receipts", () => {
     acquireResources();
     mockedRunExchange.mockImplementationOnce(
       async (_mc, _role, _p, options) => {
-        await options.onPartnerCertificatePinned?.(PARTNER);
+        await options.onPartnerCertificatePinned?.(PARTNER, "verified");
         return minimalExchangeResult({
           partnerTerms: getDefaultLinkageTerms(
             "Managed re-run partner fixture",
@@ -2802,7 +2804,7 @@ describe("a run of an exchange that signs its receipts", () => {
     mockedPersistPin.mockRejectedValueOnce(new Error("quota exceeded"));
     mockedRunExchange.mockImplementationOnce(
       async (_mc, _role, _p, options) => {
-        await options.onPartnerCertificatePinned?.(PARTNER);
+        await options.onPartnerCertificatePinned?.(PARTNER, "verified");
         return minimalExchangeResult({
           partnerTerms: getDefaultLinkageTerms(
             "Managed re-run partner fixture",
@@ -2827,6 +2829,7 @@ describe("a run of an exchange that signs its receipts", () => {
     async function runMeetingMove(
       onWarning: (message: string) => void,
       signal: AbortSignal = new AbortController().signal,
+      successorSelfSignature: PinnedCertificateSelfSignature = "verified",
     ) {
       mockedGetSigningIdentity.mockResolvedValueOnce({
         fingerprint: OWN,
@@ -2839,8 +2842,15 @@ describe("a run of an exchange that signs its receipts", () => {
       mockedRunExchange.mockImplementationOnce(
         async (_mc, _role, _p, options) => {
           const recorded =
-            (await options.onPartnerCertificateMoved?.({ ...move })) === true;
-          if (!recorded) options.onPartnerCertificateMoveUnrecorded?.(move);
+            (await options.onPartnerCertificateMoved?.(
+              { ...move },
+              successorSelfSignature,
+            )) === true;
+          if (!recorded)
+            options.onPartnerCertificateMoveUnrecorded?.(
+              move,
+              successorSelfSignature,
+            );
           return minimalExchangeResult({
             partnerTerms: getDefaultLinkageTerms(
               "Managed re-run partner fixture",
@@ -2905,7 +2915,82 @@ describe("a run of an exchange that signs its receipts", () => {
         expect(mockedBuildRunOutputs).toHaveBeenCalled();
       },
     );
+
+    test.each([
+      ["stored", { recorded: true, dropped: undefined }],
+      ["not stored", { recorded: false, reason: "writeFailed" }],
+    ] as const)(
+      "a %s move to a certificate whose ML-DSA-87 self-signature was not checked says so",
+      async (_case, write) => {
+        mockedPersistMove.mockResolvedValueOnce(write);
+        const onWarning = vi.fn();
+
+        await runMeetingMove(
+          onWarning,
+          new AbortController().signal,
+          "ml-dsa-87-not-checked",
+        );
+
+        const told = onWarning.mock.calls
+          .map(([message]) => String(message))
+          .filter((message) => message.includes(successor));
+        expect(told).toEqual([
+          write.recorded
+            ? partnerCertificateMoveRecordedRunNotice(
+                move,
+                undefined,
+                "ml-dsa-87-not-checked",
+              )
+            : partnerCertificateMoveUnrecordedRunNotice(
+                move,
+                "writeFailed",
+                "ml-dsa-87-not-checked",
+              ),
+        ]);
+        expect(told[0]).toContain("ECDSA signature only");
+      },
+    );
   });
+
+  test.each([
+    ["is told", true],
+    ["is not told where core reports nothing", false],
+  ])(
+    "a partner's unchecked ML-DSA-87 signatures %s",
+    async (_case, notChecked) => {
+      mockedGetSigningIdentity.mockResolvedValueOnce({
+        fingerprint: OWN,
+        name: "County",
+        handle: SIGNER,
+      });
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources();
+      mockedRunExchange.mockImplementationOnce((_mc, _role, _p, options) => {
+        if (notChecked) options.onPartnerMlDsa87NotChecked?.();
+        return Promise.resolve(
+          minimalExchangeResult({
+            partnerTerms: getDefaultLinkageTerms(
+              "Managed re-run partner fixture",
+            ),
+          }),
+        );
+      });
+      const onWarning = vi.fn();
+
+      await runDriver(
+        new AbortController().signal,
+        onWarning,
+        signingRecord(PARTNER),
+      );
+
+      expect(
+        onWarning.mock.calls.filter(
+          ([message]) => message === PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+        ),
+      ).toHaveLength(notChecked ? 1 : 0);
+    },
+  );
 
   test("offers the receipt the run signed, with both fingerprints", async () => {
     mockedGetSigningIdentity.mockResolvedValueOnce({
@@ -2984,7 +3069,7 @@ describe("a run of an exchange that signs its receipts", () => {
           throw new ReceiptVerificationError(
             PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
           );
-        await options.onPartnerCertificatePinned?.(presented);
+        await options.onPartnerCertificatePinned?.(presented, "verified");
         return minimalExchangeResult({
           partnerTerms: getDefaultLinkageTerms(
             "Managed re-run partner fixture",

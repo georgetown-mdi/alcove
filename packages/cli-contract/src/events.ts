@@ -145,7 +145,18 @@ export interface WarningEvent extends EventBase {
    * `partnerCertificateMoved` and `partnerCertificateMoveUnrecorded` only.
    */
   partnerCertificateMove?: WarningEventPartnerCertificateMove;
+  /**
+   * `"notChecked"` where the partner certificate the run now trusts, the
+   * pinned one or the successor, had only its ECDSA self-signature checked,
+   * since the run cannot verify ML-DSA-87; absent otherwise.
+   * `partnerCertificatePinned`, `partnerCertificateMoved` and
+   * `partnerCertificateMoveUnrecorded` only.
+   */
+  mlDsa87SelfSignature?: typeof WARNING_EVENT_ML_DSA_87_NOT_CHECKED;
 }
+
+/** The one value of {@link WarningEvent.mlDsa87SelfSignature}. */
+export const WARNING_EVENT_ML_DSA_87_NOT_CHECKED = "notChecked";
 
 /** The `warning` event's {@link WarningEvent.partnerCertificateMove}. */
 export interface WarningEventPartnerCertificateMove {

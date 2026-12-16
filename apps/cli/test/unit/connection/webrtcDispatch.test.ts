@@ -1844,6 +1844,7 @@ test("a registrar repeating one enrollment's exchange id and relay key in the ot
     warning: ignored,
     payloadReceiveTaken: ignored,
     logFileLoss: ignored,
+    partnerCertificatePinned: ignored,
     partnerCertificateMove: ignored,
     invitationRelayEnrollment: (message) => enrollmentWarnings.push(message),
     metrics: ignored,

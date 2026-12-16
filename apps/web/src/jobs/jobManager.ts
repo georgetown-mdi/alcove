@@ -7,6 +7,7 @@ import { ZodError } from "zod";
 
 import {
   INTERNAL_FAULT_EXIT_CODE,
+  WARNING_EVENT_ML_DSA_87_NOT_CHECKED,
   isErrorEventPartnerCertificate,
   isWarningEventPartnerCertificateMove,
 } from "@alcove/cli-contract";
@@ -4939,8 +4940,15 @@ function rewrittenPartnerPinNotice(
     message: partnerCertificatePinnedNotice(
       recordedPartnerFingerprint(runConfigurationPath(record)),
       record.runsInWorkingFolder,
+      statesMlDsa87NotChecked(event),
     ),
   };
+}
+
+/** Whether a relayed pin or move warning states that the certificate the run
+ * now trusts had its ML-DSA-87 self-signature unchecked. */
+function statesMlDsa87NotChecked(event: RelayEvent): boolean {
+  return event.mlDsa87SelfSignature === WARNING_EVENT_ML_DSA_87_NOT_CHECKED;
 }
 
 /**
@@ -4972,6 +4980,7 @@ function rewrittenPartnerCertificateMoveNotice(
           ? "saved"
           : "unsaved",
       new Date().toISOString().slice(0, 10),
+      statesMlDsa87NotChecked(event),
     ),
   };
 }
