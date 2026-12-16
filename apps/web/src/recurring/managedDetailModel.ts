@@ -207,6 +207,43 @@ export function connectionRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
   return rows;
 }
 
+/** The note under the replaced fingerprint's row. */
+export const REPLACED_FINGERPRINT_NOTE =
+  "Your partner's certificate changed, and runs now check the fingerprint " +
+  "above. To check a receipt signed before the change, choose this exchange " +
+  "on the Verify page.";
+
+/**
+ * The partner's certificate fingerprints the exchange's signing block holds,
+ * for the configuration view: the pin runs check, and the replaced
+ * fingerprint a verified succession moved it off with the date it was
+ * replaced, each only where the block holds it.
+ */
+export function partnerFingerprintRows(
+  exchangeFile: ExchangeSpec,
+): Array<ConfigRow> {
+  const signing = exchangeFile.signing;
+  const rows: Array<ConfigRow> = [];
+  if (signing?.partnerFingerprint !== undefined)
+    rows.push({
+      label: "Your partner's fingerprint",
+      value: sanitizeForDisplay(signing.partnerFingerprint),
+    });
+  if (signing?.partnerPredecessor !== undefined)
+    rows.push(
+      {
+        label: "Your partner's replaced fingerprint",
+        value: sanitizeForDisplay(signing.partnerPredecessor.fingerprint),
+        note: REPLACED_FINGERPRINT_NOTE,
+      },
+      {
+        label: "Replaced on",
+        value: sanitizeForDisplay(signing.partnerPredecessor.replacedOn),
+      },
+    );
+  return rows;
+}
+
 /**
  * The read-only run-schedule section: the agreed cadence, where the recurrence
  * stands right now, and the states this browser must represent accurately.

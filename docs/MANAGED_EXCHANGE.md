@@ -826,8 +826,14 @@ When your partner upgrades their identity, the next run of the exchange goes on
 with their new certificate, saves its fingerprint as the one the exchange
 checks, and keeps the replaced fingerprint beside it, with the date. A run you
 start names both on the run screen; a scheduled run writes them to the
-diagnostic log. To verify a receipt signed before the change, give the
-replaced fingerprint as your partner's fingerprint. If the exchange's signing
+diagnostic log. The exchange's page shows both under **Configuration**, the
+replaced one with the date it was replaced. To verify a receipt signed before
+the change, choose the exchange under **Saved exchange** on the Verify page
+and leave your partner's fingerprint empty. The page then checks the receipt
+against both fingerprints, and says when it matched the replaced one, which
+signs with P-256 alone. If you learn that your partner's replaced key was
+compromised, enter your partner's current fingerprint there instead, which
+leaves the replaced one unused. If the exchange's signing
 setting changed during that run, or the save failed, nothing is saved, and the
 run says so and names a new invitation as the way to pin the new fingerprint.
 

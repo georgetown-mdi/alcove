@@ -12,6 +12,7 @@ import {
 } from "@psi/transport/defaultRelayRefusal";
 import {
   DELIVERY_NOT_RECORDED,
+  REPLACED_FINGERPRINT_NOTE,
   SIDE_LABELS,
   completedRunRecorded,
   connectionRows,
@@ -19,6 +20,7 @@ import {
   heldAppUpdateLine,
   lastRunMayHaveSentPayload,
   linkageTermsRows,
+  partnerFingerprintRows,
   relayRegistrationOffered,
   runHistoryEntries,
   scheduleView,
@@ -127,6 +129,44 @@ describe("connectionRows", () => {
       ["Folder your partner writes to", "/srv/inbound"],
       ["Folder you write to", "/srv/outbound"],
     ]);
+  });
+});
+
+describe("partnerFingerprintRows", () => {
+  const PIN = `${"P".repeat(42)}A`;
+  const REPLACED = `${"R".repeat(42)}A`;
+
+  test("shows the replaced fingerprint and its date beside the pin", () => {
+    const rows = partnerFingerprintRows({
+      ...exchangeFile(),
+      signing: {
+        mode: "certificate",
+        partnerFingerprint: PIN,
+        partnerPredecessor: { fingerprint: REPLACED, replacedOn: "2026-12-01" },
+      },
+    });
+
+    expect(rows.map((row) => [row.label, row.value])).toEqual([
+      ["Your partner's fingerprint", PIN],
+      ["Your partner's replaced fingerprint", REPLACED],
+      ["Replaced on", "2026-12-01"],
+    ]);
+    expect(rows[1]?.note).toBe(REPLACED_FINGERPRINT_NOTE);
+  });
+
+  test("shows the pin alone where no fingerprint was replaced", () => {
+    const rows = partnerFingerprintRows({
+      ...exchangeFile(),
+      signing: { mode: "certificate", partnerFingerprint: PIN },
+    });
+
+    expect(rows.map((row) => [row.label, row.value])).toEqual([
+      ["Your partner's fingerprint", PIN],
+    ]);
+  });
+
+  test("shows nothing for an exchange that holds no partner fingerprint", () => {
+    expect(partnerFingerprintRows(exchangeFile())).toEqual([]);
   });
 });
 
