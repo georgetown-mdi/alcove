@@ -5,8 +5,13 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import YAML from "yaml";
 
-import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
+import {
+  getDefaultLinkageTerms,
+  sanitizeErrorForDisplay,
+  snakeizeKeys,
+} from "@alcove/core";
 
+import { refuseLocalWriteFault } from "../../src/commands/provision";
 import {
   persistAcceptedPartnerFingerprint,
   persistExpectedPartnerDeduplicate,
@@ -251,3 +256,74 @@ function expectDeclined(
   else expect(() => write(named)).toThrow(named);
   expect(fs.readFileSync(file, "utf8")).toBe(source);
 }
+
+describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a write declined on a linked configuration states the fault (skipped as root)",
+  () => {
+    /** A link to a file in a folder the user may not write, the folder named
+     * with a backslash, which the display escapes unless the path is marked as
+     * the operator's. */
+    function unwritableLink(source: string): { link: string; target: string } {
+      const managed = path.join(dir, "man\\aged");
+      fs.mkdirSync(managed);
+      const target = path.join(managed, "alcove.yaml");
+      fs.writeFileSync(target, source);
+      const link = path.join(dir, "alcove.yaml");
+      fs.symlinkSync(path.join("man\\aged", "alcove.yaml"), link);
+      fs.chmodSync(managed, 0o555);
+      return { link, target };
+    }
+
+    function thrownBy(run: () => unknown): unknown {
+      try {
+        run();
+      } catch (thrown) {
+        return thrown;
+      }
+      throw new Error("the write was not declined");
+    }
+
+    function expectNamesBoth(
+      err: unknown,
+      link: string,
+      target: string,
+      source: string,
+    ): void {
+      const rendered = sanitizeErrorForDisplay(err);
+      expect(rendered).toContain(link);
+      expect(rendered).toContain(target);
+      expect(rendered).not.toContain(target.replaceAll("\\", "\\\\"));
+      expect(fs.readFileSync(target, "utf8")).toBe(source);
+    }
+
+    afterEach(() => {
+      const managed = path.join(dir, "man\\aged");
+      if (fs.existsSync(managed)) fs.chmodSync(managed, 0o755);
+    });
+
+    test("the first-contact pin names the link and the file it names", () => {
+      const source = certificate();
+      const { link, target } = unwritableLink(source);
+      const err = thrownBy(() => persistPartnerFingerprint(link, SUCCESSOR));
+      expectNamesBoth(err, link, target, source);
+    });
+
+    test("the filled payload columns name the link and the file it names", () => {
+      const { link, target } = unwritableLink(FILEDROP);
+      const err = thrownBy(() => persistFilledPayloadReceive(link, ["notes"]));
+      expectNamesBoth(err, link, target, FILEDROP);
+    });
+
+    test("the offline provisioning refusal names the link and the file it names", () => {
+      const { link, target } = unwritableLink(FILEDROP);
+      const err = thrownBy(() =>
+        refuseLocalWriteFault(
+          { writingFor: "this acceptance", rerun: "accept again" },
+          { what: "the configuration" },
+          () => persistAcceptedPartnerFingerprint(link, SUCCESSOR),
+        ),
+      );
+      expectNamesBoth(err, link, target, FILEDROP);
+    });
+  },
+);

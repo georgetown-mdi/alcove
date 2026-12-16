@@ -4,6 +4,7 @@ import path from "node:path";
 import type {
   ConnectionConfig,
   LinkageTerms,
+  MessageWithOperatorText,
   Payload,
   RelayLocator,
   SigningConfig,
@@ -101,13 +102,14 @@ function readConfigText(configPath: string): string {
  * The refusal for a configuration file that cannot be rewritten in place
  * ({@link writeConfigInPlace}), keeping the errno `code` alone as
  * {@link ConfigReadError} does, and `fault`, the message's first sentence
- * without its remedy, for a caller that states its own.
+ * without its remedy and closing period, for a caller that states its own.
+ * `fault` marks the path and the link target as the operator's.
  */
 export class ConfigWriteError extends UsageError {
   constructor(
     message: string,
     readonly code: string,
-    readonly fault: string,
+    readonly fault: MessageWithOperatorText,
   ) {
     super(message);
   }
@@ -139,11 +141,11 @@ export function writeConfigInPlace(configPath: string, text: string): void {
     const target = linkTarget(configPath);
     const fault =
       target === undefined
-        ? messageWithOperatorText`config file ${operatorSuppliedText(configPath)} could not be written (${code}).`
-        : messageWithOperatorText`config file ${operatorSuppliedText(configPath)}, a link to ${operatorSuppliedText(target)}, could not be written (${code}).`;
-    const message = messageWithOperatorText`${fault}${CONFIG_WRITE_REMEDY}`;
+        ? messageWithOperatorText`config file ${operatorSuppliedText(configPath)} could not be written (${code})`
+        : messageWithOperatorText`config file ${operatorSuppliedText(configPath)}, a link to ${operatorSuppliedText(target)}, could not be written (${code})`;
+    const message = messageWithOperatorText`${fault}.${CONFIG_WRITE_REMEDY}`;
     throw keepOperatorSuppliedText(
-      new ConfigWriteError(message.text, code, fault.text),
+      new ConfigWriteError(message.text, code, fault),
       message,
     );
   }
@@ -162,13 +164,25 @@ function linkTarget(configPath: string): string | undefined {
 
 /**
  * What a caller that wraps its own error around a failure of
- * {@link editConfigInPlace} quotes of it: the errno code alone for a read or
- * write failure, whose message names the path the wrapper already names.
+ * {@link editConfigInPlace} quotes of it, for the failures whose message the
+ * path the wrapper already names would repeat: the errno code alone for a
+ * read failure.
  */
 function failureText(err: unknown): string {
   if (err instanceof ConfigReadError) return err.code ?? "read failed";
-  if (err instanceof ConfigWriteError) return err.code;
   return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * Where a wrapper reports a failure of {@link editConfigInPlace} on the file
+ * at `configPath`: the path with {@link failureText} after it, or, for a
+ * write failure, the path then the fault, which names the file a link names
+ * as well.
+ */
+function failedAt(configPath: string, err: unknown) {
+  return err instanceof ConfigWriteError
+    ? messageWithOperatorText`${operatorSuppliedText(configPath)}: ${err.fault}`
+    : messageWithOperatorText`${operatorSuppliedText(configPath)} (${failureText(err)})`;
 }
 
 /**
@@ -664,10 +678,9 @@ const UNRECORDABLE_INVITATION_PIN_PREAMBLE =
 
 /** What {@link assertPartnerFingerprintRecordable} states behind the path. */
 const UNRECORDABLE_PIN_REMEDY =
-  ". That file cannot be written: recording the pin writes a new file " +
-  "beside it and renames that over it, which needs the file and the " +
-  "directory holding it writable by the user this run is (where the file " +
-  "is a link, the file it names and that file's directory). The run " +
+  ". That file cannot be written: it, or the folder holding it, is not " +
+  "writable by the user this run is (where the file is a link, the file it " +
+  "names and that file's folder). The run " +
   `stopped before connecting. Either ${PARTNER_FINGERPRINT_REMEDIES}.`;
 
 /**
@@ -709,9 +722,10 @@ export function persistPartnerFingerprint(
       !(err instanceof ConfigWriteError)
     )
       throw err;
-    const message = messageWithOperatorText`${PARTNER_PIN_UNRECORDED_PREAMBLE}${operatorSuppliedText(
+    const message = messageWithOperatorText`${PARTNER_PIN_UNRECORDED_PREAMBLE}${failedAt(
       configPath,
-    )} (${failureText(err)}), so the run stops here. The partner's fingerprint is ${fingerprint}; before the next run, either ${PARTNER_FINGERPRINT_REMEDIES}.`;
+      err,
+    )}, so the run stops here. The partner's fingerprint is ${fingerprint}; before the next run, either ${PARTNER_FINGERPRINT_REMEDIES}.`;
     throw keepOperatorSuppliedText(
       new OperatorConfigError(message.text),
       message,
@@ -888,9 +902,10 @@ export function persistFilledPayloadReceive(
       { writes: [field] },
     );
   } catch (err) {
-    const message = messageWithOperatorText`the payload columns your partner declares it sends could not be recorded as linkage_terms.payload.receive in ${operatorSuppliedText(
+    const message = messageWithOperatorText`the payload columns your partner declares it sends could not be recorded as linkage_terms.payload.receive in ${failedAt(
       configPath,
-    )} (${failureText(err)}), so the run stopped before any data moved. Make the file writable and run again, or list the columns you expect under linkage_terms.payload.receive yourself.`;
+      err,
+    )}, so the run stopped before any data moved. Make the file writable and run again, or list the columns you expect under linkage_terms.payload.receive yourself.`;
     throw keepOperatorSuppliedText(
       new OperatorConfigError(message.text),
       message,

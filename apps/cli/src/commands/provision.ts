@@ -438,18 +438,15 @@ export function refuseLocalWriteFault<T>(
       written.pathFlags !== undefined
         ? `, or name another path with ${written.pathFlags}`
         : "";
-    throw new UsageError(
-      `could not write ${written.what} for ${command.writingFor}: ` +
-        (configWrite
-          ? err.fault.replace(/\.$/, "")
-          : err instanceof Error
-            ? err.message
-            : String(err)) +
-        `. Fix the permissions or the fault on that path${otherFlagsClause}, ` +
-        `then ${command.rerun}.${
-          command.afterRerun === undefined ? "" : ` ${command.afterRerun}`
-        }`,
-    );
+    const fault = configWrite
+      ? err.fault
+      : err instanceof Error
+        ? err.message
+        : String(err);
+    const message = messageWithOperatorText`could not write ${written.what} for ${command.writingFor}: ${fault}. Fix the permissions or the fault on that path${otherFlagsClause}, then ${command.rerun}.${
+      command.afterRerun === undefined ? "" : ` ${command.afterRerun}`
+    }`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
 }
 
