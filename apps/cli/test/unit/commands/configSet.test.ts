@@ -1040,6 +1040,40 @@ describe("signing.identity_file", () => {
     expect(fromAbove).toContain("  signing.identity_file: (not set) -> ");
     expect(fromAbove).not.toContain("is saved as");
   });
+
+  test("a path typed in the folder that leaves it and comes back in by its name is kept and warned of once", async () => {
+    dir = fs.realpathSync(dir);
+    const folder = path.join(dir, "cfg");
+    fs.mkdirSync(folder);
+    fs.writeFileSync(path.join(folder, "id.json"), "{}");
+    configFile = path.join(folder, "alcove.yaml");
+    const stderr = await setIdentityFileFrom(folder, "../cfg/id.json");
+    expect(
+      (
+        YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+          signing: { identity_file: string };
+        }
+      ).signing.identity_file,
+    ).toBe("../cfg/id.json");
+    const warning =
+      `signing.identity_file in ${configFile} is saved as ../cfg/id.json, ` +
+      "which leaves the configuration's folder and comes back in by the " +
+      "folder's name. It will not be found if the folder is moved or " +
+      "mounted under another name.";
+    expect(stderr.split(warning)).toHaveLength(2);
+    expect(stderr).not.toContain("because the file is outside");
+  });
+
+  test("a path typed in the folder that stays in it is not warned of", async () => {
+    dir = fs.realpathSync(dir);
+    const folder = path.join(dir, "cfg");
+    fs.mkdirSync(path.join(folder, "sub"), { recursive: true });
+    configFile = path.join(folder, "alcove.yaml");
+    for (const given of ["id.json", "sub/id.json"])
+      expect(await setIdentityFileFrom(folder, given)).not.toContain(
+        "is saved as",
+      );
+  });
 });
 
 describe("a ~/ path with a .. through a linked folder", () => {

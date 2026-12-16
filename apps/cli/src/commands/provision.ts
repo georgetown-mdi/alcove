@@ -179,9 +179,11 @@ export type ProvisionedConfig =
 /** Options for {@link provisionConfigAndKey}. */
 export interface ProvisionOptions {
   /**
-   * Where the warning for a written config holding a credential as typed
-   * goes. It is given only once the key is written, since a key-write failure
-   * removes the config.
+   * Where the warnings about a written config go: one holding a credential as
+   * typed, a local path saved whose file is outside the config's folder, and
+   * a local path that leaves the folder and comes back in by its name. They
+   * are given only once the key is written, since a key-write failure removes
+   * the config.
    */
   savedConfigWarning?: SavedConfigWarningOptions;
 }

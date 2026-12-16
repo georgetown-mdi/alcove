@@ -22,6 +22,7 @@ import {
   pathsNameOneFile,
   pathToWriteInConfigFile,
   referencesNameOneFile,
+  savedPathProblem,
 } from "../config/configFilePaths";
 import {
   changesPartnerTerms,
@@ -97,37 +98,31 @@ interface OwnSetting {
 
 /**
  * `value` as `setting` writes it into the configuration file `configPath`,
- * and for a local path, whether its file is outside the file's folder and
- * which stated value names the same file.
+ * and for a local path, why it is not found once the file's folder moves, if
+ * it is not, and which stated value names the same file.
  */
 function writtenValue(
   configPath: string,
   setting: OwnSetting,
   value: SettingValue | undefined,
-): Pick<SettingEdit, "value" | "savedOutsideFolder" | "namesStatedValue"> {
+): Pick<SettingEdit, "value" | "savedPathProblem" | "namesStatedValue"> {
   if (typeof value !== "string" || setting.localPath === undefined)
     return { value };
   if (setting.localPath === "path") {
-    const { written, outsideFolder } = pathToWriteInConfigFile(
-      configPath,
-      value,
-    );
+    const saved = pathToWriteInConfigFile(configPath, value);
     return {
-      value: written,
-      savedOutsideFolder: outsideFolder,
+      value: saved.written,
+      savedPathProblem: savedPathProblem(saved),
       namesStatedValue: (stated) =>
         typeof stated === "string" &&
         pathsNameOneFile(stated, configPath, value),
     };
   }
   if (!value.startsWith("@") || value.length === 1) return { value };
-  const { written, outsideFolder } = pathToWriteInConfigFile(
-    configPath,
-    value.slice(1),
-  );
+  const saved = pathToWriteInConfigFile(configPath, value.slice(1));
   return {
-    value: `@${written}`,
-    savedOutsideFolder: outsideFolder,
+    value: `@${saved.written}`,
+    savedPathProblem: savedPathProblem(saved),
     namesStatedValue: (stated) =>
       typeof stated === "string" &&
       referencesNameOneFile(stated, configPath, value),

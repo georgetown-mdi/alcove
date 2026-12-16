@@ -2262,8 +2262,6 @@ async function acceptSigningIdentity(params: {
   // Where the kept configuration already names this file, its spelling is the
   // one written, since the write keeps a stated value as it is.
   const writtenIdentityFile = keptIdentityFile ?? identityFile;
-  // Any other value is saved as the writers save it, relative to the
-  // configuration's folder where the file is inside it.
   const savedIdentityFile =
     keptIdentityFile ??
     pathToWriteInConfigFile(configPath, identityFile).written;
