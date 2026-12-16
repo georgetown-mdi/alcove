@@ -304,9 +304,11 @@ test(
         `${replacementFingerprint}.`,
     );
     expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
+    // The identity file is inside the configuration's folder, so it is saved
+    // relative to that folder.
     expect(signingOf(path.join(work, "b.yaml"))).toEqual({
       mode: "certificate",
-      identity_file: acceptorIdentityFile,
+      identity_file: path.relative(work, acceptorIdentityFile),
       partner_fingerprint: inviterFingerprint,
     });
   },
@@ -387,7 +389,8 @@ test(
 test(
   "an inviter's re-invite keeps its pin: the next run refuses the partner's new identity with both fingerprints, and runs once it is trusted",
   async () => {
-    const { invitationFile } = await mintSigningInvitation();
+    const { inviterIdentityFile, invitationFile } =
+      await mintSigningInvitation();
     const acceptArgs = [
       "accept",
       `@${invitationFile}`,
@@ -452,9 +455,11 @@ test(
     ]);
     expect(reinvite.exitCode, reinvite.stderr).toBe(0);
     expect(reinvite.stderr).not.toContain(firstAcceptorFingerprint);
+    // The identity file is inside the configuration's folder, so it is saved
+    // relative to that folder.
     const pinnedSigning = {
       mode: "certificate",
-      identity_file: path.join(work, "a-identity.json"),
+      identity_file: path.relative(work, inviterIdentityFile),
       partner_fingerprint: firstAcceptorFingerprint,
     };
     expect(signingOf(path.join(work, "a.yaml"))).toEqual(pinnedSigning);

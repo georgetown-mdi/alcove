@@ -978,9 +978,11 @@ describe("sftp", () => {
         savesLiteralCredential: false,
         assertPersistedConnection: (spec) => {
           expect(spec.connection.channel).toBe("sftp");
+          // The password file is inside the configuration's folder, so the
+          // reference is saved relative to that folder.
           expect(
             (spec.connection as SFTPConnectionConfig).server.password,
-          ).toBe(`@${passwordFile}`);
+          ).toBe(`@${path.relative(work, passwordFile)}`);
         },
       });
     },
