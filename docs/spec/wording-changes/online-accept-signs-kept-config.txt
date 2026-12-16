@@ -1,0 +1,3 @@
+- - -> **An acceptance whose configuration signs runs signed over an invitation that states no fingerprint.**
+- - -> An inviter that signs states no fingerprint where its identity was not yet made, and the web app's invitations state none, so the invitation does not tell the acceptance whether its partner signs.
+- - -> Where the partner does not, the run is refused at the terms exchange, after contact and before any linkage key or payload row is sent.
