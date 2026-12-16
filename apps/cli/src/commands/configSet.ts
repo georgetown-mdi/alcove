@@ -33,7 +33,7 @@ import {
   type SettingValue,
 } from "../config/settingsEdit";
 import { OWN_SETTINGS_DOC_URL, TERMS_CHANGE_DOC_URL } from "../docLinks";
-import { DEFAULT_KEY_PATH } from "../keyFile";
+import { DEFAULT_KEY_FILE_HELP } from "../keyFile";
 import {
   addKeyStoreOptions,
   KEY_STORE_FLAGS,
@@ -776,7 +776,7 @@ function keyStoreChangeNotice(
       level: "warn",
       text:
         "the configuration names no key store, so its runs read the key " +
-        `file (--key-file, ${DEFAULT_KEY_PATH} by default), and the shared ` +
+        `file (--key-file, ${DEFAULT_KEY_FILE_HELP} by default), and the shared ` +
         `secret is still in ${shownLocation(before)}. To run from that ` +
         "secret again, set the key store again with the Vault flags; to " +
         "start over, run 'alcove accept INVITATION' with a new invitation " +

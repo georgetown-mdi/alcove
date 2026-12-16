@@ -71,6 +71,9 @@ store already holding that invitation's key writes no key at all
 The rename is what a rotating key file, a regenerated
 signing identity, a rewritten config, an exchange record, and a receipt take,
 each overwriting by design.
+Stated limit: the rename replaces whatever the destination name held, so a key
+file that another name reaches through a symlink or a hard link is detached
+from that name at its next rewrite, and the other name keeps the previous key.
 
 An offline `accept` that keeps an existing configuration, and an offline
 `invite` from one, write their records into it before the key file: the key

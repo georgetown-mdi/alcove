@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import {
   configFileFolder,
   namesSameFile,
@@ -294,6 +297,70 @@ function warnOfConflict(
       `releases read ${shownPath(conflict.inWorkingDirectory)}, from the ` +
       `working directory. If you meant that file, write its path in ` +
       `${setting}.`,
+  );
+}
+
+function warnOfKeyFileOnlyInWorkingDirectory(
+  configFile: string,
+  conflict: PathRuleConflict,
+): void {
+  const key = [
+    configFile,
+    "--key-file",
+    "missing",
+    conflict.inFolder,
+    conflict.inWorkingDirectory,
+  ].join("\0");
+  if (conflictsWarned.has(key)) return;
+  conflictsWarned.add(key);
+  getLogger("config").warn(
+    `there is no key file beside the configuration file ` +
+      `${shownPath(configFile)}, at ${shownPath(conflict.inFolder)}. The ` +
+      `working directory holds ${shownPath(conflict.inWorkingDirectory)}, ` +
+      "which earlier releases used. If you meant that file, name it with " +
+      "--key-file, or move it beside the configuration file.",
+  );
+}
+
+/**
+ * Warn, once, where the key file `keyFile`, the default beside the
+ * configuration file `configFile`, and the key file of that name in the
+ * working directory are both there and are different files: the run uses
+ * `keyFile`. On a `"read"`, where `keyFile` is not there and the working
+ * directory holds one, warn of that one instead, before the command refuses
+ * the missing file; a `"write"` of a new file warns of nothing. It lasts as
+ * long as the configuration paths' warning ({@link resolveConfigFilePath}),
+ * through the same {@link workingDirectoryConflict}.
+ */
+export function warnOfDefaultKeyFileConflict(
+  configFile: string,
+  keyFile: string,
+  operation: "read" | "write",
+): void {
+  const conflict = workingDirectoryConflict(
+    configFileFolder(configFile),
+    path.basename(keyFile),
+  );
+  if (conflict === undefined) return;
+  if (!fs.existsSync(conflict.inFolder)) {
+    if (operation === "read")
+      warnOfKeyFileOnlyInWorkingDirectory(configFile, conflict);
+    return;
+  }
+  const key = [
+    configFile,
+    "--key-file",
+    conflict.inFolder,
+    conflict.inWorkingDirectory,
+  ].join("\0");
+  if (conflictsWarned.has(key)) return;
+  conflictsWarned.add(key);
+  getLogger("config").warn(
+    `this run uses the key file ${shownPath(conflict.inFolder)}, beside ` +
+      `the configuration file ${shownPath(configFile)}. Earlier releases ` +
+      `used ${shownPath(conflict.inWorkingDirectory)}, a different key ` +
+      "file in the working directory. If you meant that file, name it with " +
+      "--key-file.",
   );
 }
 

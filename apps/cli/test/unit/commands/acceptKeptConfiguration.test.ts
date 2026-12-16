@@ -301,6 +301,44 @@ describe("alcove accept over a kept configuration and its key file", () => {
     );
   });
 
+  test("with no --key-file, the secret goes into the key file beside the configuration, not the working directory's", async () => {
+    const files = keptFiles();
+    const other = fs.realpathSync(
+      fs.mkdtempSync(path.join(tmpdir(), "alcove-accept-kept-cwd-")),
+    );
+    const unrelatedKey = path.join(other, ".alcove.key");
+    const unrelated = serializeKeyFile({
+      sharedSecret: generateSharedSecret(),
+    });
+    fs.writeFileSync(unrelatedKey, unrelated, { mode: 0o600 });
+    const token = takeToken();
+    const previous = process.cwd();
+    process.chdir(other);
+    let result: Awaited<ReturnType<typeof accept>>;
+    try {
+      result = await accept(files, token, "yes", undefined, {
+        "key-file": undefined,
+      });
+    } finally {
+      process.chdir(previous);
+    }
+    try {
+      expect(result.exitCalls).toEqual([]);
+      expect(result.stderr).toContain(
+        `shared secret: the one stored in ${files.keyFile} is replaced`,
+      );
+      expect(result.stderr).toContain(
+        `this run uses the key file ${files.keyFile}, beside the ` +
+          `configuration file ${files.configFile}. Earlier releases used ` +
+          `${unrelatedKey}, a different key file in the working directory.`,
+      );
+      expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+      expect(fs.readFileSync(unrelatedKey, "utf8")).toBe(unrelated);
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   test("--retain-files is reported as governed by a reused configuration, which stays as it is", async () => {
     const files = keptFiles({ keyFile: false });
     const { exitCalls, stderr } = await accept(
@@ -1599,8 +1637,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       "--identity-file PATH\n" +
       `  alcove config set --config-file ${files.configFile} ` +
       "--identity-file PATH signing.mode=certificate\n" +
-      `  alcove exchange --config-file ${files.configFile} ` +
-      `--key-file ${files.keyFile} INPUT_FILE`;
+      `  alcove exchange --config-file ${files.configFile} INPUT_FILE`;
     const signingToken = (overrides: Partial<InvitationToken> = {}) =>
       takeToken({
         inviterSigningFingerprint: INVITER_FINGERPRINT,
@@ -1932,9 +1969,11 @@ describe("alcove accept over a kept configuration and its key file", () => {
     test("the commands to copy quote a configuration and key file path holding a space", async () => {
       const files = keptFiles();
       const folder = path.join(dir, "my files");
+      const keyFolder = path.join(dir, "my keys");
       fs.mkdirSync(folder);
+      fs.mkdirSync(keyFolder);
       const configFile = path.join(folder, "alcove.yaml");
-      const keyFile = path.join(folder, ".alcove.key");
+      const keyFile = path.join(keyFolder, ".alcove.key");
       fs.renameSync(files.configFile, configFile);
       fs.renameSync(files.keyFile, keyFile);
       const { stderr } = await accept(

@@ -48,7 +48,7 @@ import {
   consentSurfaceSink,
   type ConsentSurfaceSink,
 } from "./invitationDisplay";
-import { DEFAULT_KEY_PATH } from "./keyFile";
+import { defaultKeyFileFor } from "./keyFile";
 import { recordTermsChangeNotTaken } from "./termsChangeNotTaken";
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import { readStoredPartnershipSecret } from "./termsUpdateFiles";
@@ -79,7 +79,8 @@ export function applyCommand(paths: {
     ...(paths.configPath === DEFAULT_CONFIG_PATH
       ? []
       : [`--config-file ${paths.configPath}`]),
-    ...(paths.keyPath === undefined || paths.keyPath === DEFAULT_KEY_PATH
+    ...(paths.keyPath === undefined ||
+    paths.keyPath === defaultKeyFileFor(paths.configPath)
       ? []
       : [`--key-file ${paths.keyPath}`]),
   ];

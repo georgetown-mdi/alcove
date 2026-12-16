@@ -1,0 +1,390 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import YAML from "yaml";
+import {
+  encodeInvitation,
+  generateSharedSecret,
+  serializeKeyFile,
+} from "@alcove/core";
+
+import { buildCli } from "../../../src/cliParser";
+import { loadKeyFile } from "../../../src/keyFile";
+import { captureProcessExit } from "../../exitCapture";
+import { fakeVault } from "../../fakeVault";
+import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
+import { captureStdio } from "../../loggingTestSupport";
+
+const LINKAGE_TERMS = {
+  version: "1.0.0",
+  identity: "Test Party",
+  date: "2025-01-01",
+  algorithm: "psi",
+  linkage_strategy: "cascade",
+  output: { expects_output: true, share_with_partner: false },
+  deduplicate: false,
+  linkage_fields: [{ name: "ssn", type: "ssn" }],
+  linkage_keys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+};
+
+const WEBRTC_CONNECTION = {
+  channel: "webrtc",
+  server: { host: "peers.example.org" },
+  role: "inviter",
+  turn: [{ url: "turns:relay.example.org:443?transport=tcp" }],
+  relay_registrar: {
+    url: "https://relay.example.org:8443",
+    exchange_id: "exchange-1",
+  },
+};
+
+let root: string;
+// The configuration's folder, and the working directory a run starts in.
+let folder: string;
+let workingDirectory: string;
+let configFile: string;
+let input: string;
+let previousDirectory: string;
+
+beforeEach(() => {
+  root = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "alcove-key-beside-config-")),
+  );
+  folder = path.join(root, "exchange");
+  workingDirectory = path.join(root, "elsewhere");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(workingDirectory);
+  configFile = path.join(folder, "alcove.yaml");
+  input = path.join(root, "input.csv");
+  fs.writeFileSync(
+    input,
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+  );
+  previousDirectory = process.cwd();
+  process.chdir(workingDirectory);
+});
+
+afterEach(() => {
+  process.chdir(previousDirectory);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+function writeConfig(extra: Record<string, unknown> = {}): void {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: WEBRTC_CONNECTION,
+      linkage_terms: LINKAGE_TERMS,
+      ...extra,
+    }),
+  );
+}
+
+function writeKey(keyFile: string): string {
+  const contents = serializeKeyFile({ sharedSecret: generateSharedSecret() });
+  fs.writeFileSync(keyFile, contents, { mode: 0o600 });
+  return contents;
+}
+
+/** Run `alcove ARGS`, returning how it exited ("" for no exit) and stderr
+ * and stdout together. */
+async function run(
+  args: readonly string[],
+): Promise<{ exit: string; output: string }> {
+  const printed: string[] = [];
+  vi.spyOn(console, "log").mockImplementation((...line: unknown[]) => {
+    printed.push(line.map(String).join(" "));
+  });
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  let exit = "";
+  try {
+    await buildCli([...args]).parseAsync();
+  } catch (err) {
+    exit = err instanceof Error ? err.message : String(err);
+  } finally {
+    stdio.restore();
+    exitSpy.mockRestore();
+  }
+  return {
+    exit,
+    output: [...stdio.stderrWrites, ...stdio.stdoutWrites, ...printed].join(
+      "\n",
+    ),
+  };
+}
+
+const besideConfiguration = (): string => path.join(folder, ".alcove.key");
+const inWorkingDirectory = (): string =>
+  path.join(workingDirectory, ".alcove.key");
+
+/** Each command that reads the key file, the arguments after its name, and
+ * what it states where the key file is missing. */
+const READERS: ReadonlyArray<{
+  command: string;
+  args: () => string[];
+  missing: (tried: string) => string;
+  keyStore?: boolean;
+}> = [
+  {
+    command: "exchange",
+    args: () => [input],
+    missing: (tried) =>
+      `key file ${tried} does not exist. If your key file is elsewhere, ` +
+      "name it with --key-file",
+  },
+  {
+    command: "update",
+    args: () => [],
+    missing: (tried) => `no key file at ${tried}.`,
+  },
+  {
+    command: "apply",
+    args: () => ["not-an-update"],
+    missing: (tried) => `no key file at ${tried}.`,
+  },
+  {
+    command: "enroll-relay",
+    args: () => [],
+    missing: (tried) =>
+      `key file ${tried} does not exist. If your key file is elsewhere, ` +
+      "name it with --key-file",
+  },
+  {
+    command: "doctor relay",
+    args: () => [],
+    missing: (tried) =>
+      `key file ${tried} does not exist. If your key file is elsewhere, ` +
+      "name it with --key-file",
+  },
+  {
+    command: "config move-key",
+    args: () => [],
+    missing: (tried) =>
+      `no key file is at ${tried}, so nothing was moved. Name the key file ` +
+      "with --key-file.",
+    keyStore: true,
+  },
+];
+
+function writeReaderConfig(keyStore: boolean | undefined): void {
+  if (keyStore !== true) {
+    writeConfig();
+    return;
+  }
+  fs.writeFileSync(path.join(folder, "sa-token"), "eyJfake-token\n");
+  writeConfig({
+    key_store: {
+      backend: "vault",
+      address: "https://vault.example.org:8200",
+      path: "secret/data/alcove/exchange",
+      auth: {
+        method: "kubernetes",
+        role: "alcove",
+        service_account_token: "@sa-token",
+      },
+    },
+  });
+}
+
+describe.each(READERS)(
+  "$command reads the key file beside the configuration",
+  ({ command, args, missing, keyStore }) => {
+    test("with --config-file and no --key-file, not the working directory's", async () => {
+      writeReaderConfig(keyStore);
+      const unrelated = writeKey(inWorkingDirectory());
+      const { exit, output } = await run([
+        ...command.split(" "),
+        "--config-file",
+        configFile,
+        ...args(),
+      ]);
+      expect(exit).toBe("exit:64");
+      expect(output).toContain(missing(besideConfiguration()));
+      expect(fs.readFileSync(inWorkingDirectory(), "utf8")).toBe(unrelated);
+    });
+
+    test("without --config-file, in the working directory", async () => {
+      writeReaderConfig(keyStore);
+      process.chdir(folder);
+      const { exit, output } = await run([...command.split(" "), ...args()]);
+      expect(exit).toBe("exit:64");
+      expect(output).toContain(missing(besideConfiguration()));
+    });
+
+    test("with a relative --key-file, from the working directory", async () => {
+      writeReaderConfig(keyStore);
+      const { exit, output } = await run([
+        ...command.split(" "),
+        "--config-file",
+        configFile,
+        "--key-file",
+        "keys/.alcove.key",
+        ...args(),
+      ]);
+      expect(exit).toBe("exit:64");
+      expect(output).toContain(
+        missing(path.join(workingDirectory, "keys", ".alcove.key")),
+      );
+    });
+  },
+);
+
+describe("a command that writes a new key file", () => {
+  async function invite(extra: readonly string[]) {
+    return run([
+      "invite",
+      input,
+      "--identity",
+      "Agency A",
+      "--no-record",
+      ...extra,
+    ]);
+  }
+
+  async function accept(extra: readonly string[]) {
+    return run([
+      "accept",
+      await encodeInvitation(sampleToken(FUTURE())),
+      input,
+      "--identity",
+      "Agency B",
+      "--consent-to-terms",
+      "--no-record",
+      ...extra,
+    ]);
+  }
+
+  test.each([
+    ["invite", invite],
+    ["accept", accept],
+  ])(
+    "%s with --config-file and no --key-file writes it beside the configuration",
+    async (_name, write) => {
+      const { exit } = await write(["--config-file", configFile]);
+      expect(exit).toBe("");
+      expect(loadKeyFile(besideConfiguration())).toBeDefined();
+      expect(fs.existsSync(inWorkingDirectory())).toBe(false);
+    },
+  );
+
+  test.each([
+    ["invite", invite],
+    ["accept", accept],
+  ])(
+    "%s without --config-file writes it in the working directory",
+    async (_name, write) => {
+      const { exit } = await write([]);
+      expect(exit).toBe("");
+      expect(loadKeyFile(inWorkingDirectory())).toBeDefined();
+    },
+  );
+});
+
+describe("a key file only in the working directory", () => {
+  const pointer = (): string =>
+    `there is no key file beside the configuration file ${configFile}, at ` +
+    `${besideConfiguration()}. The working directory holds ` +
+    `${inWorkingDirectory()}, which earlier releases used. If you meant ` +
+    "that file, name it with --key-file, or move it beside the " +
+    "configuration file.";
+
+  test.each(["exchange", "update", "doctor relay"])(
+    "%s refuses the missing key file and names the working directory's",
+    async (command) => {
+      const reader = READERS.find((entry) => entry.command === command)!;
+      writeConfig();
+      writeKey(inWorkingDirectory());
+      const { exit, output } = await run([
+        ...command.split(" "),
+        "--config-file",
+        configFile,
+        ...reader.args(),
+      ]);
+      expect(exit).toBe("exit:64");
+      expect(output).toContain(reader.missing(besideConfiguration()));
+      expect(output.split(pointer())).toHaveLength(2);
+      expect(output.indexOf(pointer())).toBeLessThan(
+        output.indexOf(reader.missing(besideConfiguration())),
+      );
+    },
+  );
+
+  test("invite writes the key file beside the configuration without the pointer", async () => {
+    writeKey(inWorkingDirectory());
+    const { exit, output } = await run([
+      "invite",
+      input,
+      "--identity",
+      "Agency A",
+      "--no-record",
+      "--config-file",
+      configFile,
+    ]);
+    expect(exit).toBe("");
+    expect(output).not.toContain("there is no key file beside");
+    expect(loadKeyFile(besideConfiguration())).toBeDefined();
+  });
+});
+
+describe("a key file both beside the configuration and in the working directory", () => {
+  test("is warned of once, naming both, and the one beside the configuration is used", async () => {
+    const vault = fakeVault();
+    vi.stubGlobal("fetch", vault.fetch);
+    fs.writeFileSync(path.join(folder, "sa-token"), "eyJfake-token\n");
+    writeConfig({
+      key_store: {
+        backend: "vault",
+        address: vault.address,
+        path: vault.path,
+        auth: {
+          method: "kubernetes",
+          role: vault.role,
+          service_account_token: "@sa-token",
+        },
+      },
+    });
+    const beside = writeKey(besideConfiguration());
+    const unrelated = writeKey(inWorkingDirectory());
+    const { exit, output } = await run([
+      "config",
+      "move-key",
+      "--config-file",
+      configFile,
+    ]);
+    expect(exit).toBe("");
+    const warning =
+      `this run uses the key file ${besideConfiguration()}, beside the ` +
+      `configuration file ${configFile}. Earlier releases used ` +
+      `${inWorkingDirectory()}, a different key file in the working ` +
+      "directory. If you meant that file, name it with --key-file.";
+    expect(output.split(warning)).toHaveLength(2);
+    expect(vault.stored()).toBe(beside);
+    expect(fs.existsSync(besideConfiguration())).toBe(false);
+    expect(fs.readFileSync(inWorkingDirectory(), "utf8")).toBe(unrelated);
+  });
+
+  test.each([
+    ["different files", false, 1],
+    ["one file", true, 0],
+  ])(
+    "is warned of by a command reading it where the two are %s",
+    async (_name, sameFolder, warnings) => {
+      writeConfig();
+      writeKey(besideConfiguration());
+      if (sameFolder) process.chdir(folder);
+      else writeKey(inWorkingDirectory());
+      const { output } = await run([
+        "apply",
+        "--config-file",
+        configFile,
+        "not-an-update",
+      ]);
+      expect(output.split("Earlier releases used")).toHaveLength(warnings + 1);
+    },
+  );
+});

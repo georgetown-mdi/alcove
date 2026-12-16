@@ -161,7 +161,11 @@ function partnershipSecretIn(
 ): string {
   const unusable = UNUSABLE_KEY[kind];
   if (keyFile === undefined)
-    throw refusalAbout(unusable.missingLead, location, unusable.missing);
+    throw refusalAbout(
+      unusable.missingLead,
+      kind === "file" ? anchoredPath(location) : location,
+      unusable.missing,
+    );
   if (checkKeyFileExpiry(keyFile, Date.now()) === "expired")
     throw refusalAbout(
       "the shared secret in ",

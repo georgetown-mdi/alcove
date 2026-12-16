@@ -100,7 +100,7 @@ A scheduled run has no terminal to ask at, so settle everything it would ask fir
 
 ## Configuration
 
-Exchange details are stored in two files: a configuration file and an authentication key file. The defaults are `./alcove.yaml` and `./.alcove.key`, and `--config-file` and `--key-file` override them on every command that takes them; they are not listed again below. When these files are first created, the application prints a notice naming both and warns that the key file is private: add it to `.gitignore`. For Docker deployments, mount one directory per exchange partner; the application does not check this layout. A configuration and key file written by a build from before the product was renamed Alcove keep the earlier product's name, which no command looks for; rename them to `alcove.yaml` and `.alcove.key` by hand.
+Exchange details are stored in two files: a configuration file and an authentication key file. The defaults are `./alcove.yaml` and the `.alcove.key` beside the configuration file, `./.alcove.key` for the default configuration, and `--config-file` and `--key-file` override them on every command that takes them; they are not listed again below. A command that reads the key file refuses a missing one with an error naming the full path tried and `--key-file`; `invite`, `accept` and a quick exchange's `--save` create it. When these files are first created, the application prints a notice naming both and warns that the key file is private: add it to `.gitignore`. For Docker deployments, mount one directory per exchange partner; the application does not check this layout. A configuration and key file written by a build from before the product was renamed Alcove keep the earlier product's name, which no command looks for; rename them to `alcove.yaml` and `.alcove.key` by hand.
 
 The shared secret and its expiry are stored in the key file, never in the configuration, and the application rotates them; they are not user-editable. Permissions, backup and handling of the key file: [Key file security](SECURITY_DESIGN.md#key-file-security).
 
@@ -332,7 +332,7 @@ Given only an `INPUT_FILE`, the command writes the inferred linkage terms, metad
 
 ### Abandoning a pending offline invitation
 
-To withdraw a pending offline invitation before its `expires`, delete the key file it wrote (`.alcove.key` at the default path, or the `--key-file` path). The key exchange completes only while the inviting party holds the pending secret, so the invitation you forwarded can no longer authenticate a handshake. Delete only the key file and leave `alcove.yaml` in place. The `invite` command prints this reminder, naming the key file. An invitation you leave alone lapses at its `expires`. Recovering a lost or compromised key is a different procedure ([Recovery](#recovery)).
+To withdraw a pending offline invitation before its `expires`, delete the key file it wrote (`.alcove.key` beside the configuration, or the `--key-file` path). The key exchange completes only while the inviting party holds the pending secret, so the invitation you forwarded can no longer authenticate a handshake. Delete only the key file and leave `alcove.yaml` in place. The `invite` command prints this reminder, naming the key file. An invitation you leave alone lapses at its `expires`. Recovering a lost or compromised key is a different procedure ([Recovery](#recovery)).
 
 ## Offline acceptance
 
@@ -1198,9 +1198,11 @@ For the container form, the mounted directory must be readable and writable by t
 
 ### The working directory
 
-The configuration and key files default to `./alcove.yaml` and `./.alcove.key` -- relative paths, resolved against the working directory of the process that reads them. A scheduled job does not inherit the directory you edited the schedule in; the scheduler decides what it starts in. Make it explicit: `cd` into the exchange's directory first, as the lines above do, or pass absolute `--config-file` and `--key-file` paths.
+The configuration file defaults to `./alcove.yaml` -- a relative path, resolved against the working directory of the process that reads it. A scheduled job does not inherit the directory you edited the schedule in; the scheduler decides what it starts in. Make it explicit: `cd` into the exchange's directory first, as the lines above do, or pass an absolute `--config-file` path.
 
-Every other relative path given on the command line resolves the same way: the `INPUT_FILE` and `OUTPUT_FOLDER` positionals, `--log-file`, `--identity-file`, and an `@path` flag value. The default `./.alcove.key` is not written in the configuration, so it follows the working directory too, not the configuration's folder.
+The key file defaults to the `.alcove.key` beside the configuration file: in the folder `--config-file` names, or the working directory where it is not given. With `--config-file /srv/alcove/agency-b/alcove.yaml`, every command reads and writes `/srv/alcove/agency-b/.alcove.key`, whatever directory it runs in. A configuration that names a `key_store` keeps its key there and reads no key file. To keep the key file elsewhere, pass `--key-file`.
+
+Every other relative path given on the command line resolves against the working directory: `--key-file`, the `INPUT_FILE` and `OUTPUT_FOLDER` positionals, `--log-file`, `--identity-file`, and an `@path` flag value.
 
 A relative path written in the configuration file resolves against the folder holding that file instead: `signing.identity_file`, `key_store.auth.service_account_token`, and every `@path` reference, such as `connection.server.private_key` (see [Configuration](#configuration)). A shared folder (`path`, `inbound_path`, `outbound_path`) must be written absolute. A command that writes a path you gave it into the configuration -- `config set --identity-file`, a `--save` run, `invite`, `accept` -- saves it so it names the same file from the configuration's folder, relative to that folder where the file lies inside it. Whether the file lies inside is decided by where the file is, links followed, not by the text.
 
@@ -1215,6 +1217,8 @@ A command that saves a path you gave with a `..` keeps the `..`:
 - Whether a file lies inside the folder is decided by where the system finds it, not by the text. Where a link leads out of the folder, the file is outside it, and so is a path the system cannot open, such as one with a `..` after a folder that is not there.
 
 Earlier releases resolved those paths against the working directory. Where a relative path in the configuration names a file from the working directory and a different file, or none, from the configuration's folder, the command reads the path from the configuration's folder and warns once, before it writes anything. The warning names the setting, the path as written, the file the command reads, and the file earlier releases read. If you meant the working directory's file, write its path in that setting. A path that names one file from both, through a link or the same folder, draws no warning, and neither does a setting the command does not read, such as `signing.identity_file` under `alcove doctor relay`.
+
+Earlier releases also read and wrote the default key file in the working directory. Where `--config-file` names a configuration in another folder, no `--key-file` is given, and both that folder and the working directory hold a `.alcove.key` that are different files, the command uses the one beside the configuration and warns once, naming both. If you meant the working directory's key file, name it with `--key-file`. Where the configuration's folder holds no key file and the working directory does, a command that reads the key file says so before it refuses, naming the working directory's file.
 
 One directory per exchange partner is the intended layout, and it is what makes the single `cd` enough.
 
