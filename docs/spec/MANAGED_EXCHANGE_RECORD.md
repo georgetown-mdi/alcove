@@ -1073,7 +1073,7 @@ through `applyManagedExchangePartnerCertificateMove` in
   `certificate` mode. The run+rotate lock keeps a second run and a take of the
   partner's invitation off the record, but a trust of a refused certificate or
   a receipt-setting edit, in another tab, takes no lock and can land during
-  the run. A trust of a refused certificate, or an edit that leaves signing
+  the run. A trust of a refused certificate, or an edit that turns signing
   off, makes the write store nothing; an edit that keeps the pin in
   `certificate` mode does not, and the move is recorded over it with that edit
   kept.
