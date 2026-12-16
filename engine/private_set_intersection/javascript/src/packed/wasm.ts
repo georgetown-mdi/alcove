@@ -205,7 +205,7 @@ export const createWasmPackedEngine = (
     matchResponsePiece: (match, bytes, length, progress) =>
       withProgress(
         progress,
-        () => [['the response piece', bytes.View()]],
+        () => [['the response piece', bytes.View().subarray(0, length)]],
         slot => match.MatchResponsePiece(bytes, length, slot)
       ),
     finish: (match, progress) =>

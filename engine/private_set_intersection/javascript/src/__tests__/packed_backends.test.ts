@@ -533,12 +533,21 @@ describe('Packed engine', () => {
     expect(refusals(native, wasm)).toEqual(fromWasm)
   })
 
+  // The module may grow its memory, which detaches every view of it, so the
+  // call's buffers, the engine's own progress slot and spare room for the
+  // call's scratch are allocated before the view is taken.
   const acceptsProgressOverOtherBuffer = (engine: PackedEngine): void => {
     const key = engine.generateKey(P384)
+    const [values, offsets] = packValues(engine, numbered(3))
+    const out = engine.allocateBytes(3 * POINT_BYTES)
+    key.maskValues(values, offsets, out, { progress: new Int32Array(1) })
+    engine.allocateBytes(4 << 20).free()
     const slot = engine.allocateIndices(1)
     const progress = slotOver(slot)
-    mask(engine, key, numbered(3), progress)
+    key.maskValues(values, offsets, out, { progress })
+    expect(progress.buffer).toBe(slot.view().buffer)
     expect(progress[0]).toBe(3)
+    for (const buffer of [values, offsets, out, slot]) buffer.free()
     key.delete()
   }
 
@@ -549,6 +558,49 @@ describe('Packed engine', () => {
   withNative(
     'native accepts a progress slot over a buffer the call does not use',
     () => acceptsProgressOverOtherBuffer(native)
+  )
+
+  // The call reads only the first `length` bytes of the piece, so a slot in
+  // the rest of it is outside every range the call uses. A point the match
+  // still holds is counted by the finish that unmasks it (packed/match.h), so
+  // the count is read after both.
+  const progressPastPiece = (engine: PackedEngine): unknown => {
+    const setupKey = engine.keyFromBytes(P384, fromHex('01'.repeat(48)))
+    const key = engine.keyFromBytes(P384, fromHex('02'.repeat(48)))
+    const setup = mask(engine, setupKey, numbered(1))
+    const request = mask(engine, key, numbered(1))
+    const response = reMask(engine, setupKey, request)
+    const streamed = key.createMatch()
+    streamed.addSetupPiece(setup)
+    streamed.sealSetup()
+    const piece = engine.allocateBytes(POINT_BYTES + 7)
+    piece.view().set(response.view())
+    engine.allocateBytes(4 << 20).free()
+    const view = piece.view()
+    const progress = new Int32Array(view.buffer, view.byteOffset + 52, 1)
+    const result = {
+      outcome: outcome(() =>
+        streamed.matchResponsePiece(piece, POINT_BYTES, progress)
+      ),
+      counts: streamed.finish(progress),
+      progress: progress[0]
+    }
+    for (const buffer of [setup, request, response, piece]) buffer.free()
+    for (const instance of [streamed, key, setupKey]) instance.delete()
+    return result
+  }
+
+  withNative(
+    'both backends accept a progress slot in the piece past its length',
+    () => {
+      const fromWasm = progressPastPiece(wasm)
+      expect(fromWasm).toEqual({
+        outcome: 'ok',
+        progress: 1,
+        counts: { setupCount: 1, responseCount: 1, matchCount: 1 }
+      })
+      expect(progressPastPiece(native)).toEqual(fromWasm)
+    }
   )
 
   // An allocation inside an operation aborts the module, while a buffer the
