@@ -65,8 +65,8 @@ export function recordedPartnerFingerprint(
  * Names no path: the configuration the value went into is inside the
  * console's container, and this run's own files are the operator's downloads.
  * Where the event states the pinned certificate's ML-DSA-87 self-signature
- * was not checked (`mlDsa87NotChecked`), the notice ends on a sentence saying
- * so.
+ * was not checked (`mlDsa87NotChecked`), the notice ends on two sentences, one
+ * saying so and one saying where it is checked.
  */
 export function partnerCertificatePinnedNotice(
   fingerprint: string | undefined,
@@ -77,7 +77,7 @@ export function partnerCertificatePinnedNotice(
     "This exchange had no partner fingerprint on file, so it pinned the " +
     "signing certificate your partner presented";
   const qualifier = mlDsa87NotCheckedQualifier(
-    "The pinned certificate",
+    "the pinned certificate",
     mlDsa87NotChecked,
   );
   if (savedToWorkingFolder)
@@ -115,11 +115,10 @@ function mlDsa87NotCheckedQualifier(
   mlDsa87NotChecked: boolean,
 ): string {
   return mlDsa87NotChecked
-    ? ` ${certificate} was checked by its ECDSA signature only; its ` +
-        "ML-DSA-87 signature was not checked, since this run cannot verify " +
-        "ML-DSA-87, and an exchange or receipt verification where ML-DSA-87 " +
-        "is verified, as from the standard Alcove image rather than the " +
-        "-fips one, or in the web app in Chromium, checks it."
+    ? ` This run checked ${certificate}'s ECDSA signature only, since it ` +
+        "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, run an " +
+        "exchange or verify a receipt from the standard Alcove image, not " +
+        "the -fips one, or in the web app in Chromium."
     : "";
 }
 
@@ -180,8 +179,8 @@ export type PartnerCertificateMoveRecording = "saved" | "unsaved" | "composed";
  * state one, and sends the operator to any change of the signing settings
  * before it offers the two. `move` is absent where the relayed event held no
  * valid fingerprints. Where the event states the successor's ML-DSA-87
- * self-signature was not checked (`mlDsa87NotChecked`), the notice ends on a
- * sentence saying so.
+ * self-signature was not checked (`mlDsa87NotChecked`), the notice ends on two
+ * sentences saying so and where it is checked.
  *
  * Names no path, as {@link partnerCertificatePinnedNotice} does not.
  */
@@ -192,7 +191,7 @@ export function partnerCertificateMoveNotice(
   mlDsa87NotChecked = false,
 ): string {
   const qualifier = mlDsa87NotCheckedQualifier(
-    "The new certificate",
+    "the new certificate",
     mlDsa87NotChecked,
   );
   if (recording === "saved")

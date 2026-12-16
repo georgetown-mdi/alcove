@@ -298,11 +298,10 @@ describe("a move to a certificate whose ML-DSA-87 self-signature was not checked
       const plain = partnerCertificateMoveNotice(MOVE, recording, DATE);
       expect(qualified.startsWith(plain)).toBe(true);
       expect(qualified.slice(plain.length)).toBe(
-        " The new certificate was checked by its ECDSA signature only; its " +
-          "ML-DSA-87 signature was not checked, since this run cannot " +
-          "verify ML-DSA-87, and an exchange or receipt verification where " +
-          "ML-DSA-87 is verified, as from the standard Alcove image rather " +
-          "than the -fips one, or in the web app in Chromium, checks it.",
+        " This run checked the new certificate's ECDSA signature only, " +
+          "since it cannot verify ML-DSA-87. To check its ML-DSA-87 " +
+          "signature, run an exchange or verify a receipt from the standard " +
+          "Alcove image, not the -fips one, or in the web app in Chromium.",
       );
       expect(plain).not.toContain("ML-DSA-87");
     }

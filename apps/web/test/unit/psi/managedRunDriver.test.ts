@@ -2947,7 +2947,7 @@ describe("a run of an exchange that signs its receipts", () => {
                 "ml-dsa-87-not-checked",
               ),
         ]);
-        expect(told[0]).toContain("its ML-DSA-87 signature was not checked");
+        expect(told[0]).toContain("ECDSA signature only");
       },
     );
   });

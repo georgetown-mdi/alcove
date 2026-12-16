@@ -222,10 +222,10 @@ A `partnerCertificatePinned`, `partnerCertificateMoved` or `partnerCertificateMo
 | ----- | ---- | ------- |
 | `mlDsa87SelfSignature` | string | `"notChecked"`: the certificate's ML-DSA-87 self-signature was not checked. Absent where it was checked, or where the certificate carries no ML-DSA-87 signature. |
 
-The message then ends on a sentence saying so and naming where the signature is checked: a later exchange or an `alcove verify-receipt` run from the standard image checks the pinned certificate's ML-DSA-87 self-signature when it verifies a signed receipt. The terms exchange of a later run with the pin on file compares fingerprints only, and the warning keeps the level it has without the field.
+The message then ends on two sentences. One says the run checked the certificate's ECDSA signature only. The other names where the ML-DSA-87 signature is checked: a later exchange or an `alcove verify-receipt` run from the standard image checks the pinned certificate's ML-DSA-87 self-signature when it verifies a signed receipt. The terms exchange of a later run with the pin on file compares fingerprints only, and the warning keeps the level it has without the field.
 
 ```json
-{"v":1,"type":"warning","source":"partnerCertificatePinned","message":"Pinned the partner's signing certificate on this first contact: ... its ML-DSA-87 signature was not checked, ...","unescapedMessage":"Pinned the partner's signing certificate on this first contact: ... its ML-DSA-87 signature was not checked, ...","mlDsa87SelfSignature":"notChecked"}
+{"v":1,"type":"warning","source":"partnerCertificatePinned","message":"Pinned the partner's signing certificate on this first contact: ... This run checked the pinned certificate's ECDSA signature only, ...","unescapedMessage":"Pinned the partner's signing certificate on this first contact: ... This run checked the pinned certificate's ECDSA signature only, ...","mlDsa87SelfSignature":"notChecked"}
 ```
 
 A consumer treats any other value as absent (`WARNING_EVENT_ML_DSA_87_NOT_CHECKED`, `packages/cli-contract/src/events.ts`). The field is additive under the same schema version.

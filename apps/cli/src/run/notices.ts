@@ -222,7 +222,7 @@ export function partnerCertificatePinnedNotice(
     `fingerprint ${fingerprint}, recorded as signing.partner_fingerprint in ` +
     `${configPath}. ` +
     "Every later exchange refuses a certificate that does not match it." +
-    mlDsa87NotCheckedQualifier("The pinned certificate", selfSignature)
+    mlDsa87NotCheckedQualifier("the pinned certificate", selfSignature)
   );
 }
 
@@ -236,10 +236,10 @@ function mlDsa87NotCheckedQualifier(
   selfSignature: PinnedCertificateSelfSignature,
 ): string {
   return selfSignature === "ml-dsa-87-not-checked"
-    ? ` ${certificate} was checked by its ECDSA signature only; its ` +
-        "ML-DSA-87 signature was not checked, since this run cannot verify " +
-        "ML-DSA-87, and an exchange or 'alcove verify-receipt' run from the " +
-        "standard Alcove image, not the -fips one, checks it."
+    ? ` This run checked ${certificate}'s ECDSA signature only, since it ` +
+        "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, run an " +
+        "exchange or 'alcove verify-receipt' from the standard Alcove " +
+        "image, not the -fips one."
     : "";
 }
 
@@ -269,7 +269,7 @@ export function partnerCertificateMovedNotice(
       : `, in place of ${dropped}, the fingerprint it held before. `) +
     "Every later exchange refuses a certificate that does not match the new " +
     "fingerprint." +
-    mlDsa87NotCheckedQualifier("The new certificate", successorSelfSignature)
+    mlDsa87NotCheckedQualifier("the new certificate", successorSelfSignature)
   );
 }
 
@@ -306,7 +306,7 @@ export function partnerCertificateMoveUnrecordedNotice(
         `the change, set ${settings}`;
   return (
     notice +
-    mlDsa87NotCheckedQualifier("The new certificate", successorSelfSignature)
+    mlDsa87NotCheckedQualifier("the new certificate", successorSelfSignature)
   );
 }
 

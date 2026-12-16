@@ -72,11 +72,11 @@ function successorMlDsa87NotCheckedQualifier(
   successorSelfSignature: PinnedCertificateSelfSignature,
 ): string {
   return successorSelfSignature === "ml-dsa-87-not-checked"
-    ? " The new certificate was checked by its ECDSA signature only; its " +
-        "ML-DSA-87 signature was not checked, since this browser cannot " +
-        "verify ML-DSA-87, and an exchange or receipt verification where " +
-        "ML-DSA-87 is verified, as in Chromium or with alcove verify-receipt " +
-        "from the standard Alcove image, checks it."
+    ? " This run checked the new certificate's ECDSA signature only, since " +
+        "this browser cannot verify ML-DSA-87. To check its ML-DSA-87 " +
+        "signature, run an exchange in Chromium, or verify a receipt with " +
+        "alcove verify-receipt from the standard Alcove image, not the -fips " +
+        "one."
     : "";
 }
 

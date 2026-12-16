@@ -35,11 +35,14 @@ const PREDECESSOR = "WiJHb37O9YMHrcF0R6g0UXgzAjW60jWYVSTgqA326yg";
 const SUCCESSOR = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
 const MOVE = { predecessor: PREDECESSOR, successor: SUCCESSOR };
 
-const QUALIFIER =
-  "was checked by its ECDSA signature only; its ML-DSA-87 signature was " +
-  "not checked, since this run cannot verify ML-DSA-87, and an exchange or " +
-  "'alcove verify-receipt' run from the standard Alcove image, not the " +
-  "-fips one, checks it.";
+function qualifier(certificate: string): string {
+  return (
+    `This run checked ${certificate}'s ECDSA signature only, since it cannot ` +
+    "verify ML-DSA-87. To check its ML-DSA-87 signature, run an exchange or " +
+    "'alcove verify-receipt' from the standard Alcove image, not the -fips " +
+    "one."
+  );
+}
 
 let dir: string;
 
@@ -133,9 +136,9 @@ function raise(
 }
 
 const SOURCES = [
-  ["partnerCertificatePinned", "The pinned certificate"],
-  ["partnerCertificateMoved", "The new certificate"],
-  ["partnerCertificateMoveUnrecorded", "The new certificate"],
+  ["partnerCertificatePinned", "the pinned certificate"],
+  ["partnerCertificateMoved", "the new certificate"],
+  ["partnerCertificateMoveUnrecorded", "the new certificate"],
 ] as const;
 
 describe("a certificate whose ML-DSA-87 self-signature was not checked", () => {
@@ -145,9 +148,9 @@ describe("a certificate whose ML-DSA-87 self-signature was not checked", () => {
       const { event, line } = raise(source, "ml-dsa-87-not-checked");
       expect(event.source).toBe(source);
       expect(event.mlDsa87SelfSignature).toBe("notChecked");
-      expect(event.message.endsWith(` ${subject} ${QUALIFIER}`)).toBe(true);
-      expect(event.unescapedMessage?.endsWith(QUALIFIER)).toBe(true);
-      expect(line.endsWith(`${subject} ${QUALIFIER}`)).toBe(true);
+      expect(event.message.endsWith(` ${qualifier(subject)}`)).toBe(true);
+      expect(event.unescapedMessage?.endsWith(qualifier(subject))).toBe(true);
+      expect(line.endsWith(qualifier(subject))).toBe(true);
     },
   );
 
