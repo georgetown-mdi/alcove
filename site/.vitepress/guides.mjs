@@ -588,50 +588,51 @@ function homeLayout(state) {
   state.tokens = out;
 }
 
-// The figure beside the home page's title: two files, the rows they share
-// joined through the encrypted comparison between them.
+// The figure beside the home page's title: each organization's list as a
+// circle, the people on both lists in the overlap, and under it the three
+// results an exchange can return.
 function figureSvg() {
-  const rowsLeft = [92, 70, 104, 58, 84, 76];
-  const rowsRight = [66, 98, 80, 104, 62, 88];
-  const matches = [
-    [1, 3],
-    [4, 0],
+  const sans = 'font-family="var(--sans)"';
+  const label = `${sans} font-size="11" font-weight="650" letter-spacing="0.6" fill="var(--secondary)"`;
+  const name = `${sans} font-size="13" fill="var(--secondary)" text-anchor="middle"`;
+  const note = `${sans} font-size="11.5" fill="var(--secondary)"`;
+  const lock = (x, y) =>
+    `<path d="M${x + 2.5} ${y + 6}v-2.5a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="var(--accent)" stroke-width="1.6"/><rect x="${x}" y="${y + 6}" width="12" height="9" rx="1.5" fill="var(--accent)"/>`;
+  const results = [
+    ["How many", "A count only"],
+    ["Who they are", "Your matching records"],
+    ["Data about them", "Plus agreed columns"],
   ];
-  const sharedLeft = new Set(matches.map(([left]) => left));
-  const sharedRight = new Set(matches.map(([, right]) => right));
-  const top = 66;
-  const pitch = 26;
-  const label =
-    'font-family="var(--sans)" font-size="11" font-weight="650" letter-spacing="0.6" fill="var(--secondary)"';
-  const rowFill = (shared) => (shared ? "var(--ink)" : "var(--rule-soft)");
   const parts = [
-    '<rect x="8" y="22" width="132" height="200" rx="2" fill="var(--column)" stroke="var(--rule)"/>',
-    '<rect x="240" y="22" width="132" height="200" rx="2" fill="var(--column)" stroke="var(--rule)"/>',
-    `<rect x="20" y="36" width="10" height="10" fill="var(--accent)"/><text x="38" y="45" ${label}>YOUR FILE</text>`,
-    `<rect x="253" y="37" width="9" height="9" fill="none" stroke="var(--accent)" stroke-width="2"/><text x="270" y="45" ${label}>PARTNER'S FILE</text>`,
-    '<rect x="168" y="22" width="44" height="200" fill="url(#guide-figure-stripe)"/>',
-    '<text x="190" y="240" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--faint)">encrypted comparison</text>',
-    ...rowsLeft.map(
-      (width, row) =>
-        `<rect x="20" y="${top + row * pitch}" width="${width}" height="8" fill="${rowFill(sharedLeft.has(row))}"/>`,
-    ),
-    ...rowsRight.map(
-      (width, row) =>
-        `<rect x="${360 - width}" y="${top + row * pitch}" width="${width}" height="8" fill="${rowFill(sharedRight.has(row))}"/>`,
-    ),
-    ...matches.map(([left, right]) => {
-      const from = top + left * pitch + 4;
-      const to = top + right * pitch + 4;
-      return `<path d="M${20 + rowsLeft[left] + 6} ${from} L168 ${from} L212 ${to} L${360 - rowsRight[right] - 6} ${to}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>`;
+    `<rect x="14" y="4" width="10" height="10" fill="var(--accent)"/><text x="31" y="13" ${label}>YOUR LIST</text>`,
+    `<rect x="296" y="5" width="9" height="9" fill="none" stroke="var(--accent)" stroke-width="2"/><text x="312" y="13" ${label}>PARTNER'S LIST</text>`,
+    '<circle cx="150" cy="130" r="104" fill="var(--column)" stroke="var(--rule)" stroke-width="1.5"/>',
+    '<circle cx="270" cy="130" r="104" fill="var(--column)" stroke="var(--rule)" stroke-width="1.5"/>',
+    '<circle cx="270" cy="130" r="104" fill="var(--accent)" clip-path="url(#guide-figure-overlap)"/>',
+    '<circle cx="150" cy="130" r="104" fill="none" stroke="var(--rule)" stroke-width="1.5"/>',
+    `<text x="100" y="124" ${name}>Ana R.</text><text x="100" y="148" ${name}>Lee T.</text>`,
+    `<text x="320" y="124" ${name}>Priya N.</text><text x="320" y="148" ${name}>Joe M.</text>`,
+    `<text x="210" y="135" ${sans} font-size="13.5" font-weight="650" fill="var(--on-accent)" text-anchor="middle">Sam O.</text>`,
+    `${lock(14, 246)}<text x="32" y="259" ${note}>Encrypted on your machine</text>`,
+    `${lock(264, 246)}<text x="282" y="259" ${note}>Encrypted on theirs</text>`,
+    '<path d="M210 222V300M74 312V300H346V312" fill="none" stroke="var(--accent)" stroke-width="1.5"/>',
+    `<rect x="126" y="279" width="168" height="18" fill="var(--column)"/><text x="210" y="292" ${note} text-anchor="middle">You agree on one result</text>`,
+    ...results.map(([title, detail], at) => {
+      const x = 10 + at * 136;
+      return (
+        `<rect x="${x}" y="312" width="128" height="54" rx="2" fill="var(--surface)" stroke="var(--rule)"/>` +
+        `<text x="${x + 64}" y="335" ${sans} font-size="12.5" font-weight="650" fill="var(--ink)" text-anchor="middle">${title}</text>` +
+        `<text x="${x + 64}" y="353" ${sans} font-size="10.5" fill="var(--secondary)" text-anchor="middle">${detail}</text>`
+      );
     }),
   ];
   return (
-    '<figure class="guide-figure"><svg viewBox="0 0 380 250" role="img" aria-labelledby="guide-figure-title guide-figure-desc">' +
-    '<title id="guide-figure-title">Two files compared</title>' +
-    '<desc id="guide-figure-desc">Two organizations each keep their own file. An encrypted comparison between them finds the records they share; the other records never leave their owner.</desc>' +
-    '<defs><pattern id="guide-figure-stripe" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="14" fill="var(--accent)"/><rect x="7" width="7" height="14" fill="var(--stripe)"/></pattern></defs>' +
+    '<figure class="guide-figure"><svg viewBox="0 0 420 372" role="img" aria-labelledby="guide-figure-title guide-figure-desc">' +
+    '<title id="guide-figure-title">Two lists compared</title>' +
+    "<desc id=\"guide-figure-desc\">Two overlapping circles, one for each organization's list. The overlap is the people on both lists. Each list is encrypted on its owner's machine, and the two organizations agree on one result: how many people are on both lists, who they are, or data about them.</desc>" +
+    '<defs><clipPath id="guide-figure-overlap"><circle cx="150" cy="130" r="104"/></clipPath></defs>' +
     parts.join("") +
-    "</svg><figcaption>Each of you keeps your own file. The comparison finds the records you share, and the other records never leave their owner.</figcaption></figure>"
+    "</svg><figcaption>Each list is encrypted where it is kept. The comparison finds the people on both lists, and no one else's records leave their owner.</figcaption></figure>"
   );
 }
 
