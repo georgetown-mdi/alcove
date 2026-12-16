@@ -65,8 +65,8 @@ export function recordedPartnerFingerprint(
  * Names no path: the configuration the value went into is inside the
  * console's container, and this run's own files are the operator's downloads.
  * Where the event states the pinned certificate's ML-DSA-87 self-signature
- * was not checked (`mlDsa87NotChecked`), the notice ends on two sentences, one
- * saying so and one saying where it is checked.
+ * was not checked (`mlDsa87NotChecked`), the notice ends on sentences saying
+ * so and where it is checked.
  */
 export function partnerCertificatePinnedNotice(
   fingerprint: string | undefined,
@@ -106,9 +106,11 @@ export function partnerCertificatePinnedNotice(
 }
 
 /**
- * The sentence the console's pin and move notices append where the event
+ * The sentences the console's pin and move notices append where the event
  * states the certificate the run now trusts had only its ECDSA self-signature
  * checked, and nothing otherwise (docs/spec/SIGNED_RECEIPT.md, "Limits").
+ * They name only the checks that send no data, and cover a run that writes no
+ * receipt, since the event comes before the run knows whether it writes one.
  */
 function mlDsa87NotCheckedQualifier(
   certificate: string,
@@ -116,9 +118,12 @@ function mlDsa87NotCheckedQualifier(
 ): string {
   return mlDsa87NotChecked
     ? ` This run checked ${certificate}'s ECDSA signature only, since it ` +
-        "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, run an " +
-        "exchange or verify a receipt from the standard Alcove image, not " +
-        "the -fips one, or in the web app in Chromium."
+        "cannot verify ML-DSA-87. To check its ML-DSA-87 signature without " +
+        "sending any data, open this run's receipt on the Verify an exchange " +
+        "record page of the Alcove web app in Chromium, or run 'alcove " +
+        "verify-receipt' on it from the standard Alcove image, not the -fips " +
+        "one. If this run writes no receipt, check the first receipt from " +
+        "this partner that way before you rely on them."
     : "";
 }
 
@@ -179,7 +184,7 @@ export type PartnerCertificateMoveRecording = "saved" | "unsaved" | "composed";
  * state one, and sends the operator to any change of the signing settings
  * before it offers the two. `move` is absent where the relayed event held no
  * valid fingerprints. Where the event states the successor's ML-DSA-87
- * self-signature was not checked (`mlDsa87NotChecked`), the notice ends on two
+ * self-signature was not checked (`mlDsa87NotChecked`), the notice ends on
  * sentences saying so and where it is checked.
  *
  * Names no path, as {@link partnerCertificatePinnedNotice} does not.

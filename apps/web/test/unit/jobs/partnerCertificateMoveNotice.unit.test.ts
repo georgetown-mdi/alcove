@@ -300,8 +300,12 @@ describe("a move to a certificate whose ML-DSA-87 self-signature was not checked
       expect(qualified.slice(plain.length)).toBe(
         " This run checked the new certificate's ECDSA signature only, " +
           "since it cannot verify ML-DSA-87. To check its ML-DSA-87 " +
-          "signature, run an exchange or verify a receipt from the standard " +
-          "Alcove image, not the -fips one, or in the web app in Chromium.",
+          "signature without sending any data, open this run's receipt on " +
+          "the Verify an exchange record page of the Alcove web app in " +
+          "Chromium, or run 'alcove verify-receipt' on it from the standard " +
+          "Alcove image, not the -fips one. If this run writes no receipt, " +
+          "check the first receipt from this partner that way before you " +
+          "rely on them.",
       );
       expect(plain).not.toContain("ML-DSA-87");
     }

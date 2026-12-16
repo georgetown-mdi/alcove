@@ -38,9 +38,11 @@ const MOVE = { predecessor: PREDECESSOR, successor: SUCCESSOR };
 function qualifier(certificate: string): string {
   return (
     `This run checked ${certificate}'s ECDSA signature only, since it cannot ` +
-    "verify ML-DSA-87. To check its ML-DSA-87 signature, run an exchange or " +
-    "'alcove verify-receipt' from the standard Alcove image, not the -fips " +
-    "one."
+    "verify ML-DSA-87. To check its ML-DSA-87 signature without sending any " +
+    "data, run 'alcove verify-receipt' on this run's receipt from the " +
+    "standard Alcove image, not the -fips one. If this run writes no " +
+    "receipt, check the first receipt from this partner that way before you " +
+    "rely on them."
   );
 }
 
@@ -151,6 +153,23 @@ describe("a certificate whose ML-DSA-87 self-signature was not checked", () => {
       expect(event.message.endsWith(` ${qualifier(subject)}`)).toBe(true);
       expect(event.unescapedMessage?.endsWith(qualifier(subject))).toBe(true);
       expect(line.endsWith(qualifier(subject))).toBe(true);
+    },
+  );
+
+  test.each(SOURCES)(
+    "%s names only the receipt check, for a run with a receipt and one without",
+    (source) => {
+      const { event, line } = raise(source, "ml-dsa-87-not-checked");
+      for (const text of [event.message, line]) {
+        expect(text).not.toContain("run an exchange");
+        expect(text).toContain(
+          "run 'alcove verify-receipt' on this run's receipt",
+        );
+        expect(text).toContain(
+          "If this run writes no receipt, check the first receipt from this " +
+            "partner",
+        );
+      }
     },
   );
 

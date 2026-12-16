@@ -20,6 +20,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Security
 
 - The key exchange adds the post-quantum ML-KEM-1024 beside P-256 ECDH where both parties' runtimes provide it, as the CLI and Chromium-based browsers do, so a recorded exchange stays confidential against someone who later breaks P-256 with a quantum computer, even if they hold the shared secret; any other pair, and the FIPS image, uses P-256 alone. See `docs/spec/KEY_EXCHANGE.md`.
+- Signed receipts add a post-quantum ML-DSA-87 signature beside ECDSA P-256 where the signing runtime provides it, as the standard CLI image and Chromium-based browsers do; the FIPS image signs with ECDSA alone. `alcove fingerprint --upgrade`, the console, and the web app add the key to an existing signing identity, and a partner who pinned the old fingerprint accepts the new one on its next exchange. See `docs/CLI.md` and `docs/spec/SIGNED_RECEIPT.md`.
 
 ### Changed
 
