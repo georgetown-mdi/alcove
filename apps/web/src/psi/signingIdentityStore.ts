@@ -159,7 +159,6 @@ export function isUpgradable(
   return !hasMlDsa87Key(identity) && successorOf(identity, held) === undefined;
 }
 
-/** How many characters {@link fingerprintStart} keeps. */
 const FINGERPRINT_START_LENGTH = 8;
 
 /** The first characters of a fingerprint, as every identity choice and mark

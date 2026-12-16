@@ -94,7 +94,7 @@ export function SaveCertificateButton({
     <Button
       variant="default"
       {...(size !== undefined ? { size } : {})}
-      aria-label={`Save certificate of ${identity.name} ending ${fingerprintStart(identity.fingerprint)}`}
+      aria-label={`Save certificate of ${identity.name} (${fingerprintStart(identity.fingerprint)})`}
       onClick={() => {
         const file = signingCertificateFile(identity);
         triggerBlobDownload(file.fileName, file.contents, "application/json");
@@ -397,7 +397,7 @@ export function SigningIdentities({
 
 /** What a replaced identity's row says of the identity that replaced it. */
 function replacedNote(successor: BrowserSigningIdentity): string {
-  return `Replaced by the upgraded identity ending ${fingerprintStart(successor.fingerprint)}`;
+  return `Replaced by the upgraded identity whose fingerprint starts ${fingerprintStart(successor.fingerprint)}`;
 }
 
 /** What the delete of an identity says of loading its file again and of the
@@ -407,14 +407,15 @@ const DELETE_NOTE =
   "new fingerprint, and every partner who pinned this one refuses it until " +
   "they trust the new one on their side, from their refusal of it.";
 
-/** What the delete of a replaced identity says: its successor is kept, so no
- * partner is affected. */
+/** What the delete of a replaced identity says: its successor stays, but an
+ * exchange that still signs with the replaced identity cannot sign once it is
+ * deleted. */
 function replacedDeleteNote(successor: BrowserSigningIdentity): string {
   return (
-    `The upgraded identity ending ${fingerprintStart(successor.fingerprint)} stays in this browser, and saved ` +
-    "exchanges already sign with it. An invitation you already sent that " +
-    "states this identity cannot be signed after it is deleted. If you saved " +
-    "its file, you can load it again."
+    `The upgraded identity whose fingerprint starts ${fingerprintStart(successor.fingerprint)} stays in this ` +
+    "browser. An exchange that still signs with this identity, saved or from " +
+    "an invitation you already sent, cannot sign once it is deleted. If you " +
+    "saved its file, you can load it again."
   );
 }
 
@@ -480,7 +481,7 @@ function IdentityRow({
                   <Button
                     variant="default"
                     onClick={copy}
-                    aria-label={`${copied ? "Copied" : "Copy"} fingerprint of ${entry.identity.name} ending ${fingerprintStart(entry.identity.fingerprint)}`}
+                    aria-label={`${copied ? "Copied" : "Copy"} fingerprint of ${entry.identity.name} (${fingerprintStart(entry.identity.fingerprint)})`}
                   >
                     {copied ? "Copied" : "Copy fingerprint"}
                   </Button>
@@ -509,7 +510,7 @@ function IdentityRow({
         <AsyncConfirmButton
           triggerLabel="Delete"
           {...(entry.kind === "usable" && {
-            triggerAriaLabel: `Delete ${entry.identity.name} ending ${fingerprintStart(entry.identity.fingerprint)}`,
+            triggerAriaLabel: `Delete ${entry.identity.name} (${fingerprintStart(entry.identity.fingerprint)})`,
           })}
           title="Delete from this browser"
           confirmLabel="Delete"
@@ -522,7 +523,7 @@ function IdentityRow({
         >
           <p>
             {entry.kind === "usable"
-              ? `Delete "${entry.identity.name}" ending ${fingerprintStart(entry.identity.fingerprint)}? This browser can no longer sign with it. It cannot be undone here.`
+              ? `Delete "${entry.identity.name}" (${fingerprintStart(entry.identity.fingerprint)})? This browser can no longer sign with it. It cannot be undone here.`
               : "Delete this identity? It cannot be undone here."}
           </p>
           <p className={`${styles.small} ${styles.sub}`}>

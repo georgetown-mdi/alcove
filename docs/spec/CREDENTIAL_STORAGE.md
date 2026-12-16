@@ -736,7 +736,9 @@ certificate, the ML-DSA-87 key. The code is
   deleted. The replaced identity stays selectable. Its Copy fingerprint, Save
   certificate, and Delete controls name its fingerprint's first eight
   characters in their accessible labels, as every identity's do, and the
-  upgrade's result shows the successor's whole fingerprint. Where the
+  upgrade's result shows the successor's whole fingerprint. Its delete
+  confirmation says that an exchange still signing with it, saved or from an
+  invitation already sent, cannot sign once it is deleted. Where the
   browser signs with ML-DSA-87, the list says of an identity without an ML-DSA-87 key that it has none and
   offers the upgrade. Where it cannot, the list does not prompt, and the
   upgrade answers that this browser cannot make an ML-DSA-87 key and names

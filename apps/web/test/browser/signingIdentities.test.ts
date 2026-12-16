@@ -632,7 +632,7 @@ describe("the list", () => {
       await makeIdentity("County Health Dept");
       await userEvent.click(
         page.getByRole("button", {
-          name: /fingerprint of County Health Dept ending \w+$/,
+          name: /fingerprint of County Health Dept \(\w+\)$/,
         }),
       );
       await expect
@@ -656,7 +656,7 @@ describe("the list", () => {
       await makeIdentity("County Health Dept");
       await userEvent.click(
         page.getByRole("button", {
-          name: /fingerprint of County Health Dept ending \w+$/,
+          name: /fingerprint of County Health Dept \(\w+\)$/,
         }),
       );
       await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
@@ -771,7 +771,7 @@ describe("the list", () => {
     );
   });
 
-  test("an upgrade shows the successor's fingerprint, and the list marks the replaced identity and names each control by its fingerprint ending", async () => {
+  test("an upgrade shows the successor's fingerprint, and the list marks the replaced identity and names each control by the start of its fingerprint", async () => {
     const { identity: old } = await loadSigningIdentityFile(
       serializeSigningIdentity(
         await generateSigningIdentity("County Health Dept", { format: "v1" }),
@@ -799,7 +799,7 @@ describe("the list", () => {
     await expect
       .element(
         page.getByText(
-          `Replaced by the upgraded identity ending ${fingerprintStart(successor.fingerprint)}`,
+          `Replaced by the upgraded identity whose fingerprint starts ${fingerprintStart(successor.fingerprint)}`,
         ),
       )
       .toBeInTheDocument();
@@ -808,7 +808,7 @@ describe("the list", () => {
     ).toHaveLength(1);
 
     for (const identity of [old, successor]) {
-      const ending = `ending ${fingerprintStart(identity.fingerprint)}`;
+      const start = `(${fingerprintStart(identity.fingerprint)})`;
       for (const action of [
         "Copy fingerprint of",
         "Save certificate of",
@@ -817,7 +817,7 @@ describe("the list", () => {
         await expect
           .element(
             page.getByRole("button", {
-              name: `${action} County Health Dept ${ending}`,
+              name: `${action} County Health Dept ${start}`,
             }),
           )
           .toBeInTheDocument();
@@ -838,13 +838,13 @@ describe("the list", () => {
 
     await userEvent.click(
       page.getByRole("button", {
-        name: `Delete County Health Dept ending ${fingerprintStart(old.fingerprint)}`,
+        name: `Delete County Health Dept (${fingerprintStart(old.fingerprint)})`,
       }),
     );
     await expect
       .element(
         dialog.getByText(
-          `Delete "County Health Dept" ending ${fingerprintStart(old.fingerprint)}?`,
+          `Delete "County Health Dept" (${fingerprintStart(old.fingerprint)})?`,
           { exact: false },
         ),
       )
@@ -852,8 +852,8 @@ describe("the list", () => {
     await expect
       .element(
         dialog.getByText(
-          `The upgraded identity ending ${fingerprintStart(successor.fingerprint)} stays in this browser`,
-          { exact: false },
+          `The upgraded identity whose fingerprint starts ${fingerprintStart(successor.fingerprint)} stays in this browser. An exchange that still signs with this identity, saved or from an invitation you already sent, cannot sign once it is deleted. If you saved its file, you can load it again.`,
+          { exact: true },
         ),
       )
       .toBeInTheDocument();
@@ -862,7 +862,7 @@ describe("the list", () => {
 
     await userEvent.click(
       page.getByRole("button", {
-        name: `Delete County Health Dept ending ${fingerprintStart(successor.fingerprint)}`,
+        name: `Delete County Health Dept (${fingerprintStart(successor.fingerprint)})`,
       }),
     );
     await expect
@@ -888,7 +888,7 @@ describe("the list", () => {
 
     await userEvent.click(
       page.getByRole("button", {
-        name: `Delete County Health Dept ending ${fingerprintStart(successor.fingerprint)}`,
+        name: `Delete County Health Dept (${fingerprintStart(successor.fingerprint)})`,
       }),
     );
     await userEvent.click(
