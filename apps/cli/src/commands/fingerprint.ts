@@ -567,6 +567,7 @@ async function upgradeSigningIdentity(
   loaded: LoadedSigningIdentityFile,
   mlDsa87: MlDsa87Support,
   writeIdentity: IdentityWriter,
+  exportRequested: boolean,
 ): Promise<SigningIdentityV2> {
   const predecessor = loaded.identity;
   if (!(await mlDsa87.signs()))
@@ -618,6 +619,7 @@ async function upgradeSigningIdentity(
       serialized,
       predecessor,
       upgraded,
+      exportRequested,
       err,
     );
   }
@@ -651,6 +653,7 @@ async function identityWriteFailure(
   serialized: string,
   predecessor: SigningIdentity,
   upgraded: SigningIdentityV2,
+  exportRequested: boolean,
   cause: unknown,
 ): Promise<Error> {
   let onDisk: Buffer | undefined;
@@ -669,7 +672,7 @@ async function identityWriteFailure(
       predecessor.certificate,
     )}. New fingerprint: ${await computeCertificateFingerprint(
       upgraded.certificate,
-    )}. ${DELETE_REPLACED_COPIES} Run the same command again: it leaves the upgraded identity as it is and writes the certificate export if you asked for one.`;
+    )}. ${DELETE_REPLACED_COPIES}${exportRequested ? " Run the same command again to write the certificate export." : ""}`;
   } else if (onDisk === undefined || !onDisk.equals(original)) {
     const unknown =
       onDisk === undefined
@@ -677,7 +680,7 @@ async function identityWriteFailure(
         : "The file holds neither the identity it held before nor the upgrade";
     message = messageWithOperatorText`writing the upgraded signing identity to ${operatorSuppliedText(
       identityPath,
-    )} failed: ${reason}. ${unknown}, so check which identity the file holds before running anything that uses it.`;
+    )} failed: ${reason}. ${unknown}, so check what the file holds before running anything that uses it.`;
   } else {
     const writable =
       code === "EACCES" || code === "EPERM" || code === "EROFS"
@@ -735,6 +738,7 @@ async function runUpgrade(input: {
         loaded,
         mlDsa87,
         writeIdentity,
+        exportPath !== undefined,
       );
 
   const fingerprint = await computeCertificateFingerprint(identity.certificate);

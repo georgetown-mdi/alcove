@@ -498,8 +498,7 @@ describe("--upgrade", () => {
       });
       expect((first.thrown as Error).message).toBe("exit:69");
       expect(first.stderr).toContain(
-        "Run the same command again: it leaves the upgraded identity as it " +
-          "is and writes the certificate export if you asked for one.",
+        "Run the same command again to write the certificate export.",
       );
       expect(fs.existsSync(certPath)).toBe(false);
       const afterFirst = fs.readFileSync(idPath);
@@ -531,7 +530,7 @@ describe("--upgrade", () => {
       expect(stderr).toContain(
         `writing the upgraded signing identity to ${idPath} failed: EIO: ` +
           "i/o error, write. The file holds neither the identity it held " +
-          "before nor the upgrade, so check which identity the file holds " +
+          "before nor the upgrade, so check what the file holds " +
           "before running anything that uses it.",
       );
       expect(stderr).not.toContain("is unchanged");
