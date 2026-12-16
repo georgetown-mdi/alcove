@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
  */
 export function AsyncConfirmButton({
   triggerLabel,
+  triggerAriaLabel,
   title,
   confirmLabel,
   failureTitle,
@@ -24,6 +25,9 @@ export function AsyncConfirmButton({
 }: {
   /** The label of the button that opens the confirm. */
   triggerLabel: string;
+  /** The trigger's accessible name where the label alone does not tell
+   * apart several triggers on a page; the label by default. */
+  triggerAriaLabel?: string;
   /** The confirm's title. */
   title: string;
   /** The label of the confirm's own destructive button. */
@@ -64,6 +68,9 @@ export function AsyncConfirmButton({
       variant="subtle"
       color="error"
       disabled={pending}
+      {...(triggerAriaLabel !== undefined && {
+        "aria-label": triggerAriaLabel,
+      })}
       onClick={() => {
         setFailed(false);
         setConfirming(true);

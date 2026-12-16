@@ -21,9 +21,12 @@ import {
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   OVERSIZE_IDENTITY_FILE_MESSAGE,
+  REPLACED_OPTION_SUFFIX,
   createSigningIdentity,
+  fingerprintStart,
   listSigningIdentities,
   loadSigningIdentityFile,
+  replacedFingerprints,
   signingIdentityFailureMessage,
 } from "@psi/signingIdentityStore";
 import styles from "@styles/app.module.css";
@@ -77,6 +80,7 @@ export function SignedReceiptCard({
   const [identities, setIdentities] = useState<Array<BrowserSigningIdentity>>(
     [],
   );
+  const [replaced, setReplaced] = useState<ReadonlySet<string>>(new Set());
   const [made, setMade] = useState<{ name: string; written: boolean }>();
   const [refusal, setRefusal] = useState<string>();
   const [listFailed, setListFailed] = useState(false);
@@ -92,6 +96,7 @@ export function SignedReceiptCard({
       (entries) => {
         if (unmounted.current) return;
         setListFailed(false);
+        setReplaced(replacedFingerprints(entries));
         setIdentities(
           entries.flatMap((entry) =>
             entry.kind === "usable" ? [entry.identity] : [],
@@ -223,7 +228,7 @@ export function SignedReceiptCard({
                 { value: "", label: "Choose an identity", disabled: true },
                 ...identities.map((identity) => ({
                   value: identity.fingerprint,
-                  label: `${identity.name} (${identity.fingerprint.slice(0, 8)})`,
+                  label: `${identity.name} (${fingerprintStart(identity.fingerprint)})${replaced.has(identity.fingerprint) ? ` ${REPLACED_OPTION_SUFFIX}` : ""}`,
                 })),
               ]}
               onChange={(event) => {

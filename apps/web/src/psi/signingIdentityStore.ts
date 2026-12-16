@@ -120,21 +120,55 @@ export function hasMlDsa87Key(identity: BrowserSigningIdentity): boolean {
   return isDualCertificate(identity.handle.certificate);
 }
 
+/** The identity in `held` whose succession statement names `identity` as its
+ * predecessor, which is the one that replaced it; undefined where none is
+ * held. */
+export function successorOf(
+  identity: BrowserSigningIdentity,
+  held: ReadonlyArray<SigningIdentityListing>,
+): BrowserSigningIdentity | undefined {
+  for (const entry of held)
+    if (
+      entry.kind === "usable" &&
+      entry.identity.predecessorFingerprint === identity.fingerprint
+    )
+      return entry.identity;
+  return undefined;
+}
+
+/** The fingerprints of the identities in `held` that a held identity
+ * replaced. */
+export function replacedFingerprints(
+  held: ReadonlyArray<SigningIdentityListing>,
+): Set<string> {
+  return new Set(
+    held.flatMap((entry) =>
+      entry.kind === "usable" && successorOf(entry.identity, held) !== undefined
+        ? [entry.identity.fingerprint]
+        : [],
+    ),
+  );
+}
+
 /** Whether `identity` can be upgraded: it has no ML-DSA-87 key, and no
  * identity in `held` has a succession statement naming it as predecessor. */
 export function isUpgradable(
   identity: BrowserSigningIdentity,
   held: ReadonlyArray<SigningIdentityListing>,
 ): boolean {
-  return (
-    !hasMlDsa87Key(identity) &&
-    !held.some(
-      (entry) =>
-        entry.kind === "usable" &&
-        entry.identity.predecessorFingerprint === identity.fingerprint,
-    )
-  );
+  return !hasMlDsa87Key(identity) && successorOf(identity, held) === undefined;
 }
+
+const FINGERPRINT_START_LENGTH = 8;
+
+/** The first characters of a fingerprint, as every identity choice and mark
+ * names an identity. */
+export function fingerprintStart(fingerprint: string): string {
+  return fingerprint.slice(0, FINGERPRINT_START_LENGTH);
+}
+
+/** Appended to a replaced identity's option in an identity choice. */
+export const REPLACED_OPTION_SUFFIX = "(replaced)";
 
 /** What {@link loadSigningIdentityFile} returns. */
 export interface LoadedSigningIdentity {

@@ -813,7 +813,8 @@ identity to it. Your old identity vouches for the new one, so each partner's
 app moves its pin to the new fingerprint at its next exchange with you. A
 partner whose app cannot record the move is shown
 both fingerprints and how to record it. The old identity stays in this
-browser until you delete it. If you sign with the identity in the command line
+browser until you delete it, and its row says which identity replaced it. The
+identity choices mark it "(replaced)". If you sign with the identity in the command line
 app, save the new file and set `signing.identity_file` to it.
 
 When your partner upgrades their identity, the next run of the exchange goes on

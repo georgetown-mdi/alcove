@@ -31,15 +31,18 @@ import {
   UPGRADE_NOTE,
   createSigningIdentity,
   deleteSigningIdentity,
+  fingerprintStart,
   getSigningIdentity,
   hasMlDsa87Key,
   listSigningIdentities,
   loadSigningIdentityFile,
+  upgradeSigningIdentity,
 } from "@psi/signingIdentityStore";
 import {
   SIGNING_IDENTITY_STORE_NAME,
   openManagedExchangeDatabase,
 } from "@psi/managed/managedExchangeStore";
+import { ImportSigningIdentityQuestion } from "@recurring/ImportSigningIdentityQuestion";
 import { SignedReceiptCard } from "@exchange/SignedReceiptCard";
 import { SigningIdentities } from "@components/SigningIdentities";
 import { parseCertificateDocument } from "@exchange/verifyReceiptModel";
@@ -52,6 +55,7 @@ import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 
 import type { BrowserSigningChoice } from "@psi/browserSigning";
+import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ReceiptContent } from "@alcove/core/testing";
 import type { SigningIdentity } from "@alcove/core";
 
@@ -127,6 +131,19 @@ async function putRaw(storedUnder: string, value: unknown): Promise<void> {
   } finally {
     db.close();
   }
+}
+
+/** The held identity whose succession statement names `predecessor`. */
+async function getSuccessorOf(
+  predecessor: string,
+): Promise<BrowserSigningIdentity> {
+  for (const entry of await listSigningIdentities())
+    if (
+      entry.kind === "usable" &&
+      entry.identity.predecessorFingerprint === predecessor
+    )
+      return entry.identity;
+  throw new Error("no identity succeeds the predecessor");
 }
 
 /** The fingerprint of the stored identity named `name`. */
@@ -615,7 +632,7 @@ describe("the list", () => {
       await makeIdentity("County Health Dept");
       await userEvent.click(
         page.getByRole("button", {
-          name: /fingerprint of County Health Dept$/,
+          name: /fingerprint of County Health Dept \(\w+\)$/,
         }),
       );
       await expect
@@ -639,7 +656,7 @@ describe("the list", () => {
       await makeIdentity("County Health Dept");
       await userEvent.click(
         page.getByRole("button", {
-          name: /fingerprint of County Health Dept$/,
+          name: /fingerprint of County Health Dept \(\w+\)$/,
         }),
       );
       await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
@@ -752,6 +769,231 @@ describe("the list", () => {
     expect((await getSigningIdentity(old.fingerprint))?.fingerprint).toBe(
       old.fingerprint,
     );
+  });
+
+  test("an upgrade shows the successor's fingerprint, and the list marks the replaced identity and names each control by the start of its fingerprint", async () => {
+    const { identity: old } = await loadSigningIdentityFile(
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Health Dept", { format: "v1" }),
+      ),
+    );
+    app.render(createElement(SigningIdentities));
+    await userEvent.click(
+      page.getByRole("button", { name: "Upgrade County Health Dept" }),
+    );
+    await userEvent.click(
+      page.getByRole("dialog").getByRole("button", { name: "Upgrade" }),
+    );
+    await expect
+      .element(page.getByText('Upgraded "County Health Dept"'))
+      .toBeInTheDocument();
+    const successor = await getSuccessorOf(old.fingerprint);
+
+    await expect
+      .element(
+        page
+          .getByRole("status", { name: 'Upgraded "County Health Dept"' })
+          .getByText(successor.fingerprint, { exact: true }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          `Replaced by the upgraded identity whose fingerprint starts with ${fingerprintStart(successor.fingerprint)}`,
+        ),
+      )
+      .toBeInTheDocument();
+    expect(
+      page.getByText("Replaced by the upgraded identity").elements(),
+    ).toHaveLength(1);
+
+    for (const identity of [old, successor]) {
+      const start = `(${fingerprintStart(identity.fingerprint)})`;
+      for (const action of [
+        "Copy fingerprint of",
+        "Save certificate of",
+        "Delete",
+      ])
+        await expect
+          .element(
+            page.getByRole("button", {
+              name: `${action} County Health Dept ${start}`,
+            }),
+          )
+          .toBeInTheDocument();
+    }
+  });
+
+  test("the replaced identity's delete confirmation no longer says partners refuse it, and the successor's still does", async () => {
+    const { identity: old } = await loadSigningIdentityFile(
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Health Dept", { format: "v1" }),
+      ),
+    );
+    const { identity: successor } = await upgradeSigningIdentity(
+      old.fingerprint,
+    );
+    app.render(createElement(SigningIdentities));
+    const dialog = page.getByRole("dialog");
+
+    await userEvent.click(
+      page.getByRole("button", {
+        name: `Delete County Health Dept (${fingerprintStart(old.fingerprint)})`,
+      }),
+    );
+    await expect
+      .element(
+        dialog.getByText(
+          `Delete "County Health Dept" (${fingerprintStart(old.fingerprint)})?`,
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        dialog.getByText(
+          `The upgraded identity whose fingerprint starts with ${fingerprintStart(successor.fingerprint)} stays in this browser. An exchange that still signs with this identity, saved or from an invitation you already sent, cannot sign once it is deleted. If you saved its file, you can load it again.`,
+          { exact: true },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(dialog.getByText("refuses it", { exact: false }).query()).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+
+    await userEvent.click(
+      page.getByRole("button", {
+        name: `Delete County Health Dept (${fingerprintStart(successor.fingerprint)})`,
+      }),
+    );
+    await expect
+      .element(dialog.getByText("refuses it", { exact: false }))
+      .toBeInTheDocument();
+  });
+
+  test("the mark is absent once the successor is deleted, and the upgrade is offered again", async () => {
+    const { identity: old } = await loadSigningIdentityFile(
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Health Dept", { format: "v1" }),
+      ),
+    );
+    const { identity: successor } = await upgradeSigningIdentity(
+      old.fingerprint,
+    );
+    app.render(createElement(SigningIdentities));
+    await expect
+      .element(
+        page.getByText("Replaced by the upgraded identity", { exact: false }),
+      )
+      .toBeInTheDocument();
+
+    await userEvent.click(
+      page.getByRole("button", {
+        name: `Delete County Health Dept (${fingerprintStart(successor.fingerprint)})`,
+      }),
+    );
+    await userEvent.click(
+      page.getByRole("dialog").getByRole("button", { name: "Delete" }),
+    );
+
+    await expect
+      .element(page.getByRole("button", { name: "Upgrade County Health Dept" }))
+      .toBeInTheDocument();
+    expect(
+      page
+        .getByText("Replaced by the upgraded identity", { exact: false })
+        .query(),
+    ).toBeNull();
+  });
+
+  test("every identity choice marks the replaced identity and keeps it selectable, and not once its successor is gone", async () => {
+    const { identity: old } = await loadSigningIdentityFile(
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Health Dept", { format: "v1" }),
+      ),
+    );
+    const { identity: successor } = await upgradeSigningIdentity(
+      old.fingerprint,
+    );
+    const oldStart = fingerprintStart(old.fingerprint);
+    const successorStart = fingerprintStart(successor.fingerprint);
+
+    const chosen: Array<BrowserSigningChoice> = [];
+    app.render(
+      createElement(SignedReceiptCard, {
+        choice: { kind: "on", identity: undefined },
+        partyName: "County Health Dept",
+        onChoice: (choice: BrowserSigningChoice) => chosen.push(choice),
+      }),
+    );
+    await userEvent.click(
+      page.getByRole("button", { name: /^Signed receipt/ }),
+    );
+    const select = page.getByRole("combobox", { name: "Sign as" });
+    await expect
+      .element(
+        select.getByRole("option", {
+          name: `County Health Dept (${oldStart}) (replaced)`,
+        }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        select.getByRole("option", {
+          name: `County Health Dept (${successorStart})`,
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+    await userEvent.selectOptions(select, old.fingerprint);
+    expect(chosen.at(-1)).toMatchObject({
+      kind: "on",
+      identity: { fingerprint: old.fingerprint },
+    });
+
+    app.unmount();
+    app.render(
+      createElement(ImportSigningIdentityQuestion, {
+        partyName: "County Health Dept",
+        identityFile: undefined,
+        onChoose: () => undefined,
+        onCancel: () => undefined,
+      }),
+    );
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: `Use the identity ${oldStart} (replaced)`,
+        }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: `Use the identity ${successorStart}`,
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+
+    await deleteSigningIdentity(successor.fingerprint);
+    app.unmount();
+    app.render(
+      createElement(ImportSigningIdentityQuestion, {
+        partyName: "County Health Dept",
+        identityFile: undefined,
+        onChoose: () => undefined,
+        onCancel: () => undefined,
+      }),
+    );
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: `Use the identity ${oldStart}`,
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+    expect(page.getByText("(replaced)", { exact: false }).query()).toBeNull();
   });
 
   test("while an upgrade runs, the dialog cannot be closed and make and load are withheld, and a failure is shown in the dialog", async () => {
