@@ -2257,7 +2257,7 @@ Describe 'The launcher flow, driven against a stub engine' {
             $run.TimedOut | Should -BeFalse -Because $shape
             $run.Exit | Should -Be 1 -Because $shape
             $output | Should -BeLike $case.Cause -Because $shape
-            $output | Should -BeLike '*set the share up again*' -Because $shape
+            $output | Should -BeLike '*the share up again*' -Because $shape
             $calls | Should -Not -BeLike '*volume create*' -Because $shape
             $calls | Should -Not -BeLike '*volume rm*' -Because $shape
             @(Get-ExchangeCalls -Calls $calls).Count | Should -Be 0 -Because $shape
@@ -2280,7 +2280,7 @@ Describe 'The launcher flow, driven against a stub engine' {
         $run.TimedOut | Should -BeFalse -Because $shape
         $run.Exit | Should -Be 1 -Because $shape
         $output | Should -BeLike '*error while mounting volume*' -Because $shape
-        $output | Should -BeLike '*set the share up again*' -Because $shape
+        $output | Should -BeLike '*the share up again*' -Because $shape
         $calls | Should -Not -BeLike '*volume create*' -Because $shape
         @(Get-ExchangeCalls -Calls $calls).Count | Should -Be 0 -Because $shape
     }

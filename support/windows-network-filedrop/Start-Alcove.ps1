@@ -814,9 +814,9 @@ function Show-ShareSetUpAgain {
     <#  The remedy for a run with -Exchange that cannot use the volume the
         console's start made: only that start takes a password. #>
 
-    Show-Note 'Start the console once over the same folders (run this script'
-    Show-Note 'without -Exchange) to set the share up again, then run the'
-    Show-Note 'exchange again.'
+    Show-Note 'Start the console once over the same folders, with -VolumeName'
+    Show-Note "$script:VolumeName (run this script without -Exchange), to set"
+    Show-Note 'the share up again, then run the exchange again.'
 }
 
 function Test-KeptShareVolume {

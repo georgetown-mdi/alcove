@@ -149,17 +149,23 @@ describe("the launcher lines on Windows", () => {
     );
   });
 
-  test("leave out -VolumeName for the default name or none", () => {
-    for (const volumeName of [undefined, "alcove-sync"]) {
-      const lines = launcherLines(
-        { ...WINDOWS, networkShare: true, volumeName },
-        "clients.csv",
-      );
-      expect(lines?.runCommand).not.toContain("-VolumeName");
-      expect(
-        lines?.platform === "windows" && lines.taskSchedulerLine,
-      ).not.toContain("-VolumeName");
-    }
+  test("carry the default volume name, and no -VolumeName for none", () => {
+    const named = launcherLines(
+      { ...WINDOWS, networkShare: true, volumeName: "alcove-sync" },
+      "clients.csv",
+    );
+    expect(named?.runCommand).toMatch(/-VolumeName "?alcove-sync"?/);
+    expect(named?.platform === "windows" && named.taskSchedulerLine).toMatch(
+      /-VolumeName "?alcove-sync"?/,
+    );
+    const none = launcherLines(
+      { ...WINDOWS, networkShare: true },
+      "clients.csv",
+    );
+    expect(none?.runCommand).not.toContain("-VolumeName");
+    expect(
+      none?.platform === "windows" && none.taskSchedulerLine,
+    ).not.toContain("-VolumeName");
   });
 
   test("never put -VolumeName on a POSIX line", () => {
@@ -251,7 +257,7 @@ describe("the launcher lines' text", () => {
     const note = launcherNetworkShareNote(true);
     expect(note.startsWith(launcherNetworkShareNote(false))).toBe(true);
     expect(note).toContain(
-      "A mapped drive such as Z: has to be connected when the task runs.",
+      "If a shared folder is on a mapped drive such as Z:, that drive has to be connected when the task runs.",
     );
     expect(note).toContain("\\\\server\\share\\folder");
     expect(note).not.toMatch(/drive of this PC/);

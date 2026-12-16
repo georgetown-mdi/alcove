@@ -9,15 +9,11 @@ import { cmdTaskSchedulerLine } from "@recurring/scheduleTemplates";
 
 import type { HandoffLauncher } from "@jobContract/jobHandoff";
 
-/** The network-share volume's name when the launcher is started without
- * `-VolumeName`. */
-const DEFAULT_VOLUME_NAME = "alcove-sync";
-
 /**
  * The launcher's run mode, as one line run by hand and one scheduler entry.
  * `networkShare` is whether a Windows shared folder is on a network share, and
  * `mappedDrive` whether a shared folder is given as a drive-letter path, which
- * a scheduled run reaches only while the drive is connected.
+ * may be a mapped drive a scheduled run reaches only while it is connected.
  */
 export type LauncherLines =
   | { platform: "posix"; runCommand: string; cronLine: string }
@@ -71,9 +67,7 @@ function launcherArguments(
         ...named("-InputDir", inputDir),
         ...named("-RendezvousDir", rendezvousDir),
         ...named("-RendezvousOutboundDir", rendezvousOutboundDir),
-        ...(volumeName === undefined || volumeName === DEFAULT_VOLUME_NAME
-          ? []
-          : ["-VolumeName", volumeName]),
+        ...(volumeName === undefined ? [] : ["-VolumeName", volumeName]),
         "-Exchange",
         inputName,
       ];
@@ -160,9 +154,10 @@ export function launcherNetworkShareNote(mappedDrive: boolean): string {
     "up again.";
   if (!mappedDrive) return note;
   return (
-    `${note} A mapped drive such as Z: has to be connected when the task ` +
-    "runs. To avoid that, start the console with the folder's network path, " +
-    "such as \\\\server\\share\\folder, and these lines name that path instead."
+    `${note} If a shared folder is on a mapped drive such as Z:, that drive ` +
+    "has to be connected when the task runs. To avoid that, start the " +
+    "console with the folder's network path, such as " +
+    "\\\\server\\share\\folder, and these lines name that path instead."
   );
 }
 
