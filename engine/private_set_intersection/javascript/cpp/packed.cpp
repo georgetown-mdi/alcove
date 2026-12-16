@@ -49,7 +49,8 @@
 // that throws aborts the module: every later call throws a
 // WebAssembly.RuntimeError, which the package's wasm backend reports
 // (src/packed/wasm.ts). An allocation the curve library fails is a status,
-// RESOURCE_EXHAUSTED or INTERNAL, and leaves the module usable. A buffer's
+// RESOURCE_EXHAUSTED, INTERNAL or, for a re-mask point, INVALID_ARGUMENT, and
+// leaves the module usable. A buffer's
 // data is allocated without throwing and its failure is a RESOURCE_EXHAUSTED
 // status. The fixed-size ModuleArray and shared_ptr control block beside it
 // use throwing new, so a failure there aborts the module.

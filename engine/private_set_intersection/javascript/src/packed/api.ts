@@ -26,10 +26,11 @@ export class PackedEngineError extends Error {
   /** The absl::StatusCode number of the failure. */
   readonly code: number
   /**
-   * True when the engine can take no further call: a WebAssembly module that
-   * aborted, most often because one of its C++ allocations failed. A failed
-   * allocation inside the curve library is a RESOURCE_EXHAUSTED or INTERNAL
-   * error instead, and leaves the engine usable. A new engine is needed.
+   * True when the engine can take no further call and a new engine is
+   * needed: a WebAssembly module that aborted, most often because one of its
+   * C++ allocations failed. A failed allocation inside the curve library is a
+   * RESOURCE_EXHAUSTED or INTERNAL error instead (INVALID_ARGUMENT for a
+   * re-mask point), and leaves the engine usable.
    */
   readonly engineStopped: boolean
 

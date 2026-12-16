@@ -196,7 +196,7 @@ Elements travel as one packed buffer of fixed-width points, 49 bytes each, never
 - **Allocation failure.**
   A failed allocation in the core or the addon's own code is reported as `RESOURCE_EXHAUSTED`, and one in node-addon-api's wrapper code as a JavaScript error; the process continues.
   An allocation the curve library makes internally, in a masking thread, is reported as the operation's own refusal (`INVALID_ARGUMENT` for a re-mask point, `INTERNAL` for hashing a value), not as exhaustion.
-  In the WebAssembly module, an allocation the curve library fails is reported as `RESOURCE_EXHAUSTED` or `INTERNAL` and leaves the module usable.
+  In the WebAssembly module, an allocation the curve library fails is reported as `RESOURCE_EXHAUSTED`, as `INTERNAL`, or as the operation's own refusal (`INVALID_ARGUMENT` for a re-mask point), and leaves the module usable.
   The module links with exception catching disabled, so a failed C++ allocation that throws, in the core's own code or the module's binding, aborts the module: the package reports it as an error that marks the engine stopped, and the caller loads a new module.
   A buffer whose data the module cannot allocate is a refusal that leaves the module usable.
   A failed allocation of the fixed-size bookkeeping beside the data stops the engine like a throwing allocation inside an operation.

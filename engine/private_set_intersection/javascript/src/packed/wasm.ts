@@ -74,7 +74,8 @@ const STOPPED_MESSAGE =
  * bookkeeping beside a buffer, aborts it: the call that aborted and every
  * later call throw a PackedEngineError with engineStopped set. A failed
  * allocation inside the curve library is a RESOURCE_EXHAUSTED or INTERNAL
- * error, and a buffer whose data cannot be allocated a RESOURCE_EXHAUSTED
+ * error (INVALID_ARGUMENT for a re-mask point), and a buffer whose data
+ * cannot be allocated a RESOURCE_EXHAUSTED
  * refusal; both leave the module usable.
  */
 export const createWasmPackedEngine = (
