@@ -33,7 +33,7 @@ connection:
     password: "@sftp.key"
 ```
 
-A file that cannot be read stops the load with an error naming the setting, the reference as written, and the absolute path tried; a `..` in a relative reference is kept in that path and resolved by the system. A command such as `alcove config set` that saves a reference you typed saves it as typed when run in the configuration's folder, and from another directory rewrites it to name the same file ([The working directory](CLI.md#the-working-directory)); to keep a saved path relative, run the command from the configuration's folder or write the path in the file.
+A file that cannot be read stops the load with an error naming the setting, the reference as written, and the absolute path tried; a `..` in a relative reference is kept in that path and resolved by the system. Where the working directory holds a different file at a relative reference's path, the command reads the one beside the configuration and warns, naming both files. A command such as `alcove config set` that saves a reference you typed saves it as typed when run in the configuration's folder, and from another directory rewrites it to name the same file ([The working directory](CLI.md#the-working-directory)); to keep a saved path relative, run the command from the configuration's folder or write the path in the file. A saved path to a file outside the configuration's folder is absolute, and the command warns that the configuration is then not portable.
 
 Only the fields marked "`@`-file recommended" in their descriptions, together with the opaque `connection.provider_options` map, support this convention. Any other field is not treated as an `@`-file reference: a free-text field such as `linkage_terms.identity` or `retention_disposition`, or a local-path field such as `signing.identity_file`, keeps a leading `@` as a literal character rather than reading it as a file path.
 
@@ -1381,7 +1381,7 @@ signing:
   identity_file: /run/signing/alcove-signing-identity.json
 ```
 
-This is a local path, not an [`@`-file reference](#file-references). A leading `~` (or `~/`) is expanded to the home directory, and a relative path is resolved against the folder holding the configuration. Where the file cannot be read or is not there, the error names `signing.identity_file`, the path as written, and the absolute path tried.
+This is a local path, not an [`@`-file reference](#file-references). A leading `~` (or `~/`) is expanded to the home directory, and a relative path is resolved against the folder holding the configuration; a run whose working directory holds a different file at that path reads the one beside the configuration and warns. Where the file cannot be read or is not there, the error names `signing.identity_file`, the path as written, and the absolute path tried.
 
 [`alcove fingerprint --identity-file`](CLI.md#where-the-signing-identity-lives) is the one command that writes the file, owner-read-only. An exchange and [`alcove verify-receipt`](CLI.md#a-verified-verdict-needs-both-certificates-anchored) only read it, so the directory can be mounted read-only for every run but the creating one. `alcove fingerprint --force` regenerates the identity and invalidates any fingerprint a partner has pinned.
 
