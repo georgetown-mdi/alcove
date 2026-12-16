@@ -1,7 +1,8 @@
-# Find the people you both serve. Keep the rest of your records to yourself.
+# Find the people you have in common, share data about only them.
 
-Alcove lets two organizations find the people they both serve without exchanging client lists.
-They then share only the information they agreed to share about those people, enough to coordinate services or confirm eligibility for benefits.
+Alcove encrypts your data before it leaves your machine and looks for matches using data that remains encrypted.
+Nothing is revealed about people who are not matched.
+Alcove works directly between two partners, there is no need for a third party to see your data.
 
 [Watch the demo](https://www.youtube.com/watch?v=7uokunQiRC4) [See the slides](https://docs.google.com/presentation/d/11ra7-5wmhmWmJweHmouziXftdwXC2Sq1lvOD7lpbeRE/edit) [Get started](guides/index.md)
 
