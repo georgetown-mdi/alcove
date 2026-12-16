@@ -62,6 +62,7 @@ import {
   parseSignedRecordDocument,
   partnerAnchorSource,
   pinnedFingerprintProblem,
+  readSavedExchangeForVerify,
   savedExchangePartnerValues,
   signedVerdictViewModel,
   unreadableFileMessage,
@@ -426,30 +427,11 @@ async function readSavedExchangeChoices(): Promise<SavedExchangeChoices> {
   }
 }
 
-const SAVED_EXCHANGE_UNREADABLE_MESSAGE =
-  "The saved exchange you chose could not be read, or no longer holds your " +
-  "partner's fingerprint. Choose it again, or enter your partner's " +
-  "fingerprint.";
-
-/** The partner values the saved exchange `id` holds, read from the store at
- * the verification rather than from the list, so a pin moved since the page
- * opened is the one used. */
-async function savedExchangeValuesAt(
-  id: string,
-): Promise<SavedExchangePartnerValues> {
-  let values: SavedExchangePartnerValues | undefined;
-  try {
-    const record = await getManagedExchange(id);
-    values =
-      record === undefined ? undefined : savedExchangePartnerValues(record);
-  } catch (error) {
-    log.warn(
-      "the chosen saved exchange could not be read:",
-      error instanceof Error ? error.name : typeof error,
-    );
-  }
-  if (values === undefined) throw new Error(SAVED_EXCHANGE_UNREADABLE_MESSAGE);
-  return values;
+function logSavedExchangeFault(error: unknown): void {
+  log.warn(
+    "the chosen saved exchange could not be read:",
+    error instanceof Error ? error.name : typeof error,
+  );
 }
 
 export function VerifyReceiptScreen() {
@@ -698,6 +680,26 @@ export function VerifyReceiptScreen() {
     const token = verdictGeneration.next();
     setVerifyError(undefined);
     try {
+      // Read at the verification rather than from the list, so a pin moved
+      // since the page opened is the one used. A typed fingerprint leaves the
+      // saved exchange unread, as --partner-fingerprint leaves the
+      // configuration's signing block.
+      let savedExchange: SavedExchangePartnerValues | undefined;
+      if (
+        signedRecord?.record !== undefined &&
+        pinnedFingerprint.trim() === "" &&
+        savedExchangeId !== ""
+      ) {
+        const saved = await readSavedExchangeForVerify(
+          () => getManagedExchange(savedExchangeId),
+          logSavedExchangeFault,
+        );
+        if (saved.kind === "stop") {
+          if (verdictGeneration.isCurrent(token)) setVerifyError(saved.message);
+          return;
+        }
+        savedExchange = saved.values;
+      }
       const parsedRecord = record?.record;
       const inputReadBy =
         csvDelimiter !== undefined ? { delimiter: csvDelimiter } : {};
@@ -759,12 +761,6 @@ export function VerifyReceiptScreen() {
       }
       let signedView: SignedVerdictViewModel | undefined;
       if (signedRecord?.record !== undefined) {
-        // A typed fingerprint leaves the saved exchange unread, as
-        // --partner-fingerprint leaves the configuration's signing block.
-        const savedExchange =
-          pinnedFingerprint.trim() === "" && savedExchangeId !== ""
-            ? await savedExchangeValuesAt(savedExchangeId)
-            : undefined;
         const anchors: SignedRecordAnchors = {
           pinnedFingerprint,
           ...(savedExchange !== undefined && { savedExchange }),
@@ -1113,7 +1109,7 @@ export function VerifyReceiptScreen() {
               savedExchanges.choices.length > 0 && (
                 <NativeSelect
                   label="Saved exchange"
-                  description="Choose the saved exchange this receipt is from to use the fingerprint it holds for your partner. If your partner's certificate changed, it also holds the replaced one, which checks receipts signed before the change. A fingerprint you enter below is used instead."
+                  description="Choose the saved exchange this receipt is from to check it against the partner fingerprint that exchange holds. A fingerprint you enter below is used instead."
                   value={savedExchangeId}
                   data={[
                     { value: "", label: "None" },

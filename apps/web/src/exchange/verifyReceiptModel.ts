@@ -760,6 +760,40 @@ export function savedExchangePartnerValues(
   };
 }
 
+export const SAVED_EXCHANGE_UNREADABLE_MESSAGE =
+  "The saved exchange you chose could not be read, or no longer holds your " +
+  "partner's fingerprint. Choose it again, or enter your partner's " +
+  "fingerprint.";
+
+/** Either the partner values the chosen saved exchange holds, or the message
+ * that stops the run: the exchange could not be read, is gone, or no longer
+ * pins a partner. */
+export type SavedExchangeRead =
+  | { kind: "read"; values: SavedExchangePartnerValues }
+  | { kind: "stop"; message: string };
+
+/**
+ * Reads the chosen saved exchange through `load` and decides whether a
+ * verification can go on. A rejected read is passed to `onFault` and stops the
+ * run the same way a missing exchange does.
+ */
+export async function readSavedExchangeForVerify(
+  load: () => Promise<ManagedExchangeRecord | undefined>,
+  onFault: (error: unknown) => void,
+): Promise<SavedExchangeRead> {
+  let values: SavedExchangePartnerValues | undefined;
+  try {
+    const record = await load();
+    values =
+      record === undefined ? undefined : savedExchangePartnerValues(record);
+  } catch (error) {
+    onFault(error);
+  }
+  return values === undefined
+    ? { kind: "stop", message: SAVED_EXCHANGE_UNREADABLE_MESSAGE }
+    : { kind: "read", values };
+}
+
 /**
  * What the verifier holds outside the signed receipt, one value per slot:
  * the partner's certificate reached by a fingerprint pinned out-of-band, the

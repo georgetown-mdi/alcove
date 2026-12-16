@@ -29,6 +29,7 @@ import {
 
 import {
   PARTNER_SEND_SET_UNKNOWN_NOTE,
+  SAVED_EXCHANGE_UNREADABLE_MESSAGE,
   SEND_SET_UNKNOWN_NOTE,
   parseCertificateDocument,
   parseKeysDocument,
@@ -36,6 +37,7 @@ import {
   parseSignedRecordDocument,
   partnerAnchorSource,
   pinnedFingerprintProblem,
+  readSavedExchangeForVerify,
   savedExchangePartnerValues,
   signedVerdictViewModel,
   statedTermsForVerification,
@@ -1590,6 +1592,42 @@ describe("savedExchangePartnerValues", () => {
         }),
       ),
     ).toBe(undefined);
+  });
+});
+
+describe("readSavedExchangeForVerify", () => {
+  const pin = "P".repeat(43);
+
+  test("returns the values a saved exchange holds", async () => {
+    const read = await readSavedExchangeForVerify(
+      () => Promise.resolve(savedExchangeWith({ partnerFingerprint: pin })),
+      () => undefined,
+    );
+    expect(read).toEqual({ kind: "read", values: { pin } });
+  });
+
+  test("a gone exchange, one pinning no partner, and a failed read each stop with the message", async () => {
+    const faults: Array<unknown> = [];
+    const reads = [
+      await readSavedExchangeForVerify(
+        () => Promise.resolve(undefined),
+        (error) => faults.push(error),
+      ),
+      await readSavedExchangeForVerify(
+        () => Promise.resolve(savedExchangeWith(undefined)),
+        (error) => faults.push(error),
+      ),
+      await readSavedExchangeForVerify(
+        () => Promise.reject(new Error("storage unavailable")),
+        (error) => faults.push(error),
+      ),
+    ];
+    for (const read of reads)
+      expect(read).toEqual({
+        kind: "stop",
+        message: SAVED_EXCHANGE_UNREADABLE_MESSAGE,
+      });
+    expect(faults).toHaveLength(1);
   });
 });
 
