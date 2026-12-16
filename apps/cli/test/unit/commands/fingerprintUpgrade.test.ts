@@ -213,6 +213,10 @@ describe("--upgrade", () => {
           "who pinned the replaced fingerprint accepts the new one on its " +
           "next exchange with you",
       );
+      expect(stderr).toContain(
+        "Leave the statement in the file until every partner has run with " +
+          "you since the upgrade or been re-invited.",
+      );
       if (process.platform !== "win32")
         expect(fs.statSync(idPath).mode & 0o777).toBe(0o600);
     },
@@ -247,6 +251,37 @@ describe("--upgrade", () => {
     expect(statAfter.mtimeMs).toBe(statBefore.mtimeMs);
   });
 
+  test("an already-dual identity made by an upgrade names the fingerprint it replaced", async () => {
+    const predecessor = await v1Identity();
+    const { idPath } = await saveIdentity("id.json", predecessor);
+    expect((await run({ "identity-file": idPath, upgrade: true })).thrown).toBe(
+      undefined,
+    );
+    const old = await computeCertificateFingerprint(predecessor.certificate);
+    const { stderr, thrown } = await run({
+      "identity-file": idPath,
+      upgrade: true,
+    });
+    expect(thrown).toBeUndefined();
+    expect(stderr).toContain(
+      "nothing was changed. The fingerprint its upgrade replaced is " +
+        `${old}.`,
+    );
+  });
+
+  test("an already-dual identity with no succession names no replaced fingerprint", async () => {
+    const { idPath } = await saveIdentity(
+      "id.json",
+      await generateSigningIdentity("Party A", {
+        format: "v2",
+        mlDsa87: SIGNS,
+      }),
+    );
+    const { stderr } = await run({ "identity-file": idPath, upgrade: true });
+    expect(stderr).toContain("nothing was changed.");
+    expect(stderr).not.toContain("replaced is");
+  });
+
   test.each([
     {
       refusal: "with --force",
@@ -265,8 +300,8 @@ describe("--upgrade", () => {
       says:
         "this runtime cannot make an ML-DSA-87 key, so the signing identity " +
         "at {path} was not upgraded and is unchanged. Run the upgrade where " +
-        "Node signs with ML-DSA-87 through its default OpenSSL provider, as " +
-        "the alcove image does (not the -fips image).",
+        "alcove signs with ML-DSA-87, such as the alcove image (not the " +
+        "-fips image).",
     },
   ])(
     "refuses $refusal, exit 64, with the file byte-identical",
@@ -380,6 +415,43 @@ describe("--export-certificate", () => {
       current: serializeCertificate(upgraded!.certificate),
     };
   }
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "an export that cannot be written after the upgrade still shows both fingerprints and says only the export failed",
+    async () => {
+      const v1 = await v1Identity();
+      const { idPath, fingerprint: old } = await saveIdentity("id.json", v1);
+      const readOnlyDir = path.join(dir, "read-only");
+      fs.mkdirSync(readOnlyDir);
+      fs.chmodSync(readOnlyDir, 0o500);
+      const certPath = path.join(readOnlyDir, "cert.json");
+      let result: Awaited<ReturnType<typeof run>>;
+      try {
+        result = await run({
+          "identity-file": idPath,
+          upgrade: true,
+          "export-certificate": certPath,
+        });
+      } finally {
+        fs.chmodSync(readOnlyDir, 0o700);
+      }
+      const { stdout, stderr, thrown } = result;
+      expect((thrown as Error).message).toBe("exit:64");
+      expect(stdout).toBe("");
+      const upgraded = await loadSigningIdentity(idPath);
+      const fresh = await computeCertificateFingerprint(upgraded!.certificate);
+      expect(isDualCertificate(upgraded!.certificate)).toBe(true);
+      expect(stderr).toContain(`Upgraded the signing identity at ${idPath}.`);
+      expect(stderr).toContain(
+        `Replaced fingerprint: ${old}. New fingerprint: ${fresh}.`,
+      );
+      expect(stderr).toContain(
+        `the signing identity at ${idPath} was upgraded and only the ` +
+          `certificate export failed: could not write certificate to ${certPath}`,
+      );
+      expect(fs.existsSync(certPath)).toBe(false);
+    },
+  );
 
   test("a file holding the current certificate is left in place", async () => {
     const { idPath, current } = await upgradedIdentity();

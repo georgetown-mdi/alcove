@@ -572,7 +572,7 @@ async function upgradeSigningIdentity(
     throw usageErrorNamingPath(
       messageWithOperatorText`this runtime cannot make an ML-DSA-87 key, so the signing identity at ${operatorSuppliedText(
         identityPath,
-      )} was not upgraded and is unchanged. Run the upgrade where Node signs with ML-DSA-87 through its default OpenSSL provider, as the alcove image does (not the -fips image). The identity keeps working here as it is.`,
+      )} was not upgraded and is unchanged. Run the upgrade where alcove signs with ML-DSA-87, such as the alcove image (not the -fips image). The identity keeps working here as it is.`,
     );
   const label = predecessor.certificate.identity;
   assertBindableIdentity(label, true);
@@ -652,22 +652,20 @@ async function runUpgrade(input: {
   const identity = alreadyDual
     ? before
     : await upgradeSigningIdentity(identityPath, loaded, mlDsa87);
-  if (exportPath !== undefined)
-    writeExport(exportPath, identity.certificate, {
-      force: false,
-      replaces: replacesExport,
-      log,
-    });
 
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
-  if (alreadyDual)
+  if (alreadyDual) {
+    const predecessor = successionPredecessor(identity);
     log.info(
       `the signing identity at ${redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(identityPath),
       )} already signs with ${signsWith(identity.certificate)}; nothing was ` +
-        "changed.",
+        "changed." +
+        (predecessor === undefined
+          ? ""
+          : ` The fingerprint its upgrade replaced is ${await computeCertificateFingerprint(predecessor)}.`),
     );
-  else {
+  } else {
     log.info(
       `Upgraded the signing identity at ${redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(identityPath),
@@ -680,9 +678,17 @@ async function runUpgrade(input: {
         "fingerprint accepts the new one on its next exchange with you, " +
         "from a statement the identity file keeps, signed with the replaced " +
         "key, and its run shows both fingerprints. An invitation you create " +
-        "states the new fingerprint.",
+        "states the new fingerprint. Leave the statement in the file until " +
+        "every partner has run with you since the upgrade or been re-invited.",
     );
   }
+  if (exportPath !== undefined)
+    writeExport(exportPath, identity.certificate, {
+      force: false,
+      replaces: replacesExport,
+      log,
+      upgradedIdentityPath: alreadyDual ? undefined : identityPath,
+    });
   console.log(fingerprint);
 }
 
@@ -722,9 +728,17 @@ function writeExport(
     force: boolean;
     replaces: string | undefined;
     log: ReturnType<typeof getLogger>;
+    /** The identity file this run replaced just before, when it did. */
+    upgradedIdentityPath?: string;
   },
 ): void {
   const serialized = serializeCertificate(certificate);
+  const afterUpgrade =
+    options.upgradedIdentityPath === undefined
+      ? ""
+      : messageWithOperatorText`the signing identity at ${operatorSuppliedText(
+          options.upgradedIdentityPath,
+        )} was upgraded and only the certificate export failed: `;
   const replacing =
     options.replaces !== undefined &&
     readExistingExport(exportPath) === options.replaces;
@@ -736,10 +750,10 @@ function writeExport(
   } catch (err) {
     if (err instanceof FileExistsError) {
       if (readExistingExport(exportPath) !== serialized)
-        throw exportWouldReplaceFileError(exportPath);
+        throw exportWouldReplaceFileError(exportPath, afterUpgrade);
       return;
     }
-    const message = messageWithOperatorText`could not write certificate to ${operatorSuppliedText(
+    const message = messageWithOperatorText`${afterUpgrade}could not write certificate to ${operatorSuppliedText(
       exportPath,
     )}: ${err instanceof Error ? err.message : String(err)}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
@@ -804,8 +818,11 @@ function readExistingExport(exportPath: string): string | null | undefined {
 }
 
 /** The refusal an export onto a different existing file gets. */
-function exportWouldReplaceFileError(exportPath: string): UsageError {
-  const message = messageWithOperatorText`--export-certificate path ${operatorSuppliedText(
+function exportWouldReplaceFileError(
+  exportPath: string,
+  afterUpgrade: ReturnType<typeof messageWithOperatorText> | "" = "",
+): UsageError {
+  const message = messageWithOperatorText`${afterUpgrade}--export-certificate path ${operatorSuppliedText(
     exportPath,
   )}${EXPORT_OVER_EXISTING_REMEDY}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);

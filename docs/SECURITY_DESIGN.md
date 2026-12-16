@@ -474,7 +474,7 @@ The signing identity is persisted in its own file, separate from the per-directo
 **Written by one command, read by the rest.** `alcove fingerprint --identity-file` is the only command that writes the identity; an exchange and `alcove verify-receipt` read the file and write neither it, its directory, nor anything beside it, so a read-only mount of its own serves every run but the ones that provision, upgrade, or regenerate the key. Creation is announced, never silent. Two explicit actions replace the identity:
 
 - **Regenerating** (`--force`) warns that it invalidates any fingerprint a partner has already pinned.
-- **Upgrading** (`--upgrade`) replaces an identity that signs with ECDSA P-256 alone with one that also signs with ML-DSA-87, under the same name, and signs a succession statement with the replaced key, so a partner's pin moves to it (below). It replaces the file only while the file still holds what the upgrade read.
+- **Upgrading** (`--upgrade`) replaces an identity that signs with ECDSA P-256 alone with one that also signs with ML-DSA-87, under the same name, and signs a succession statement with the replaced key, so a partner's pin moves to it (below). It checks, best effort, that the file still holds what the upgrade read before it replaces it.
 
 A certificate-mode exchange configured with no `identity_file` is refused before any credential, terms, or data are sent, alongside the other pre-flight configuration refusals (exit 64). `alcove verify-receipt` refuses nothing on the same input: it leaves this party's own certificate unanchored and grades the verdict short of verified.
 
