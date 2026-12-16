@@ -17,6 +17,7 @@ import {
   FileExistsError,
   warnIfFileOverPermissive,
   writeFileAtomic,
+  writeFileInPlace,
   writeFileOwnerOnly,
 } from "../../src/fileUtils";
 import {
@@ -351,6 +352,189 @@ describe.each(exclusiveWriters)("%s with exclusive", (_name, write) => {
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 });
+
+// --- writeFileInPlace --------------------------------------------------------
+
+/** The `.tmp.` names left in `folders`. */
+function tempLeftovers(...folders: string[]): string[] {
+  return folders.flatMap((folder) =>
+    fs.readdirSync(folder).filter((name) => name.includes(".tmp.")),
+  );
+}
+
+describe.skipIf(process.platform === "win32")("writeFileInPlace", () => {
+  test("writes through a link to the file it names, beside that file, and the link stays", () => {
+    const managed = path.join(dir, "managed");
+    fs.mkdirSync(managed);
+    const target = path.join(managed, "alcove.yaml");
+    fs.writeFileSync(target, "before");
+    // A relative link through a second link, as a dotfile manager lays out.
+    const hop = path.join(dir, "hop.yaml");
+    fs.symlinkSync(path.join("managed", "alcove.yaml"), hop);
+    const link = path.join(dir, "alcove.yaml");
+    fs.symlinkSync("hop.yaml", link);
+
+    writeFileInPlace(link, "after");
+
+    expect(fs.readlinkSync(link)).toBe("hop.yaml");
+    expect(fs.readlinkSync(hop)).toBe(path.join("managed", "alcove.yaml"));
+    expect(fs.lstatSync(target).isFile()).toBe(true);
+    expect(fs.readFileSync(target, "utf8")).toBe("after");
+    expect(tempLeftovers(dir, managed)).toEqual([]);
+  });
+
+  test.each([0o640, 0o600, 0o644, 0o400 | 0o200])(
+    "keeps a file's mode %o and adds no bit",
+    (mode) => {
+      const p = path.join(dir, "alcove.yaml");
+      fs.writeFileSync(p, "before");
+      fs.chmodSync(p, mode);
+      writeFileInPlace(p, "after");
+      expect(fs.statSync(p).mode & 0o777).toBe(mode);
+      expect(fs.readFileSync(p, "utf8")).toBe("after");
+    },
+  );
+
+  test("keeps the mode of the file a link names", () => {
+    const target = path.join(dir, "target.yaml");
+    fs.writeFileSync(target, "before");
+    fs.chmodSync(target, 0o640);
+    const link = path.join(dir, "alcove.yaml");
+    fs.symlinkSync(target, link);
+    writeFileInPlace(link, "after");
+    expect(fs.statSync(target).mode & 0o777).toBe(0o640);
+  });
+
+  test("creates a file that is not there owner-only", () => {
+    const p = path.join(dir, "alcove.yaml");
+    writeFileInPlace(p, "new");
+    expect(fs.statSync(p).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(p, "utf8")).toBe("new");
+  });
+
+  test("refuses a link naming nothing, creating nothing", () => {
+    const link = path.join(dir, "alcove.yaml");
+    const missing = path.join(dir, "missing.yaml");
+    fs.symlinkSync(missing, link);
+    expect(() => writeFileInPlace(link, "after")).toThrow(
+      expect.objectContaining({ code: "ENOENT" }),
+    );
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(fs.existsSync(missing)).toBe(false);
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "refuses a file this user may not write, leaving its bytes and mode (skipped as root, who may write any file)",
+    () => {
+      const p = path.join(dir, "alcove.yaml");
+      fs.writeFileSync(p, "before");
+      fs.chmodSync(p, 0o444);
+      expect(() => writeFileInPlace(p, "after")).toThrow(
+        expect.objectContaining({ code: "EACCES" }),
+      );
+      expect(fs.readFileSync(p, "utf8")).toBe("before");
+      expect(fs.statSync(p).mode & 0o777).toBe(0o444);
+      expect(tempLeftovers(dir)).toEqual([]);
+    },
+  );
+
+  test.skipIf(process.getuid?.() === 0)(
+    "refuses a link whose file sits in a folder this user may not write (skipped as root)",
+    () => {
+      const locked = path.join(dir, "locked");
+      fs.mkdirSync(locked);
+      const target = path.join(locked, "alcove.yaml");
+      fs.writeFileSync(target, "before");
+      const link = path.join(dir, "alcove.yaml");
+      fs.symlinkSync(target, link);
+      fs.chmodSync(locked, 0o555);
+      try {
+        expect(() => writeFileInPlace(link, "after")).toThrow(
+          expect.objectContaining({ code: "EACCES" }),
+        );
+        expect(fs.readFileSync(target, "utf8")).toBe("before");
+        expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+        expect(tempLeftovers(dir, locked)).toEqual([]);
+      } finally {
+        fs.chmodSync(locked, 0o755);
+      }
+    },
+  );
+
+  test("clears the group bits, and warns, where the file's group cannot be kept", () => {
+    const p = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(p, "before");
+    fs.chmodSync(p, 0o660);
+    // A file whose group this user is not in: the temp file's own group
+    // differs from it, and neither change of owner is permitted.
+    const realFstat = fs.fstatSync;
+    vi.spyOn(fs, "fstatSync").mockImplementation(((fd: number) => {
+      const stats = realFstat(fd);
+      stats.gid += 1;
+      return stats;
+    }) as typeof fs.fstatSync);
+    vi.spyOn(fs, "fchownSync").mockImplementation(() => {
+      throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+    });
+    const warnings = captureWarnings(getLogger("file-utils"));
+
+    writeFileInPlace(p, "after");
+
+    expect(fs.statSync(p).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(p, "utf8")).toBe("after");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(p);
+    expect(warnings[0]).toContain("without its group permissions");
+  });
+
+  test("keeps the group bits where only the owner cannot be kept", () => {
+    const p = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(p, "before");
+    fs.chmodSync(p, 0o640);
+    // A file another user owns in this user's group: giving the file away is
+    // refused, keeping the group is not.
+    const realFstat = fs.fstatSync;
+    vi.spyOn(fs, "fstatSync").mockImplementation(((fd: number) => {
+      const stats = realFstat(fd);
+      stats.uid += 1;
+      return stats;
+    }) as typeof fs.fstatSync);
+    const chown = vi.spyOn(fs, "fchownSync").mockImplementation(() => {
+      throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+    });
+    const warnings = captureWarnings(getLogger("file-utils"));
+
+    writeFileInPlace(p, "after");
+
+    expect(chown).toHaveBeenCalledTimes(1);
+    expect(fs.statSync(p).mode & 0o777).toBe(0o640);
+    expect(warnings).toEqual([]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")(
+  "the owner-only writers beside writeFileInPlace",
+  () => {
+    test("writeFileOwnerOnly still makes a 0644 file 0600 and replaces a link with a regular file", () => {
+      const plain = path.join(dir, "secret");
+      fs.writeFileSync(plain, "before");
+      fs.chmodSync(plain, 0o644);
+      writeFileOwnerOnly(plain, "after");
+      expect(fs.statSync(plain).mode & 0o777).toBe(0o600);
+
+      const target = path.join(dir, "target");
+      fs.writeFileSync(target, "untouched");
+      fs.chmodSync(target, 0o644);
+      const link = path.join(dir, "linked-secret");
+      fs.symlinkSync(target, link);
+      writeFileOwnerOnly(link, "after");
+      expect(fs.lstatSync(link).isFile()).toBe(true);
+      expect(fs.lstatSync(link).mode & 0o777).toBe(0o600);
+      expect(fs.readFileSync(target, "utf8")).toBe("untouched");
+      expect(fs.statSync(target).mode & 0o777).toBe(0o644);
+    });
+  },
+);
 
 // --- writeFileAtomic ---------------------------------------------------------
 

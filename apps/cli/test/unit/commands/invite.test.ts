@@ -4022,6 +4022,69 @@ test("handler: offline-from-config rewrites a payload.send naming other columns 
   }
 });
 
+test.skipIf(process.platform === "win32")(
+  "handler: offline-from-config writes the send set through a linked config, keeping the link and the linked file's mode",
+  async () => {
+    const { dir, configPath, keyPath } = withConfig(
+      defaultTerms(),
+      undefined,
+      metadataSendingNotes(),
+    );
+    try {
+      const target = path.join(dir, "managed.yaml");
+      fs.renameSync(configPath, target);
+      fs.chmodSync(target, 0o640);
+      fs.symlinkSync(target, configPath);
+      const raw = await inviteFromConfig(configPath, keyPath);
+      expect(payloadSendOf(raw)).toEqual([{ name: "notes" }]);
+      expect(fs.lstatSync(configPath).isSymbolicLink()).toBe(true);
+      expect(fs.statSync(target).mode & 0o777).toBe(0o640);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "handler: offline-from-config declines a config it may not write, naming it, and writes no key file (skipped as root)",
+  async () => {
+    const { dir, configPath, keyPath } = withConfig(
+      defaultTerms(),
+      undefined,
+      metadataSendingNotes(),
+    );
+    const before = fs.readFileSync(configPath, "utf8");
+    fs.chmodSync(configPath, 0o444);
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      await expect(
+        inviteHandler({
+          _: [],
+          $0: "alcove",
+          identity: "Agency A",
+          args: [],
+          "config-file": configPath,
+          "key-file": keyPath,
+          "log-level": "warn",
+          record: false,
+        } as unknown as Arguments),
+      ).rejects.toThrow("exit:64");
+      expect(stdio.stderrWrites.join("")).toContain(
+        `config file ${configPath} could not be written (EACCES)`,
+      );
+      expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+      expect(fs.existsSync(keyPath)).toBe(false);
+    } finally {
+      stdio.restore();
+      logSpy.mockRestore();
+      exit.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
 test("handler: offline-from-config leaves a config already stating the send set byte-identical", async () => {
   const { dir, configPath, keyPath } = withConfig(
     { ...defaultTerms(), payload: { send: [{ name: "notes" }] } },

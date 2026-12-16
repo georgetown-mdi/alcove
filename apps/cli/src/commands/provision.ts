@@ -9,7 +9,7 @@ import {
 } from "@alcove/core";
 import type { ExchangeSpec } from "@alcove/core";
 
-import { DEFAULT_CONFIG_PATH, saveConfig } from "../config";
+import { ConfigWriteError, DEFAULT_CONFIG_PATH, saveConfig } from "../config";
 import {
   configLeftWithoutKeyOf,
   markConfigLeftWithoutKey,
@@ -418,7 +418,9 @@ export interface OfflineProvisioningCommand {
  * the filesystem raised -- a permission or I/O fault -- as a
  * {@link UsageError} (exit 64) rather than the unavailable (69) the command
  * boundary gives an error it does not classify. An error the boundary does
- * classify keeps its own code. `written` names what was being written, and
+ * classify keeps its own code, except a configuration file that could not be
+ * rewritten ({@link ConfigWriteError}), whose fault is quoted here in place of
+ * its own remedy. `written` names what was being written, and
  * `pathFlags`, where given, the flags that name another path for it.
  */
 export function refuseLocalWriteFault<T>(
@@ -430,14 +432,19 @@ export function refuseLocalWriteFault<T>(
     return write();
   } catch (err) {
     // Every write here is local, so nothing that fails it is a transport.
-    if (exitCodeForError(err) !== 69) throw err;
+    const configWrite = err instanceof ConfigWriteError;
+    if (!configWrite && exitCodeForError(err) !== 69) throw err;
     const otherFlagsClause =
       written.pathFlags !== undefined
         ? `, or name another path with ${written.pathFlags}`
         : "";
     throw new UsageError(
       `could not write ${written.what} for ${command.writingFor}: ` +
-        (err instanceof Error ? err.message : String(err)) +
+        (configWrite
+          ? err.fault.replace(/\.$/, "")
+          : err instanceof Error
+            ? err.message
+            : String(err)) +
         `. Fix the permissions or the fault on that path${otherFlagsClause}, ` +
         `then ${command.rerun}.${
           command.afterRerun === undefined ? "" : ` ${command.afterRerun}`

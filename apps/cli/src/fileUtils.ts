@@ -566,8 +566,9 @@ export function ownerOnlyTempPath(destPath: string): string {
  * of an `exclusive` create whose directory flush fails are specified in
  * docs/spec/CREDENTIAL_STORAGE.md.
  *
- * Shared by every owner-only writer (the key file, the config writer,
- * exchange records, and the signing identity).
+ * Shared by every owner-only writer (the key file, a new config, exchange
+ * records, and the signing identity). An existing config is rewritten through
+ * {@link writeFileInPlace} instead.
  */
 export function writeFileOwnerOnly(
   destPath: string,
@@ -601,8 +602,70 @@ export function writeFileAtomic(
   writeFileThroughTemp(destPath, content, { mode }, options.exclusive === true);
 }
 
-/** The access a temp file is given before any content is written to it. */
-type TempFileAccess = "owner-only" | { readonly mode: number };
+/**
+ * Rewrite the existing file at `filePath` in place, keeping what its owner set
+ * on it: the operator's configuration file, which commands edit rather than
+ * write fresh. A symlink is followed to the file it names, and that file is
+ * replaced atomically by a temp file in its own directory, so the link stays
+ * a link. The replacement keeps the file's permission bits, its owner and its
+ * group where this user may set them, and never gains a bit: where the group
+ * cannot be kept, the group bits are cleared, since they would apply to
+ * another group. On Windows it is made owner-only, as
+ * {@link writeFileOwnerOnly} makes a file. A file that does not exist yet is
+ * created through {@link writeFileOwnerOnly}.
+ *
+ * Throws, writing nothing, where the file is not writable by this user, its
+ * directory refuses the temp file or the rename, or `filePath` is a link
+ * naming nothing. Specified in
+ * docs/spec/CREDENTIAL_STORAGE.md#rewriting-the-configuration-in-place.
+ */
+export function writeFileInPlace(filePath: string, content: string): void {
+  const target = existingWriteTarget(filePath);
+  if (target === undefined) {
+    writeFileOwnerOnly(filePath, content);
+    return;
+  }
+  const stats = fs.statSync(target);
+  // The rename below would replace a file this user may not write, overriding
+  // a read-only mark its owner set.
+  fs.accessSync(target, fs.constants.W_OK);
+  writeFileThroughTemp(
+    target,
+    content,
+    process.platform === "win32"
+      ? "owner-only"
+      : {
+          mode: stats.mode & 0o777,
+          keepOwner: { uid: stats.uid, gid: stats.gid },
+        },
+    false,
+  );
+}
+
+/**
+ * The file `filePath` names with every symlink followed, or undefined where
+ * nothing is at `filePath`. A link naming nothing throws: the file it would
+ * write is not one this command read.
+ */
+function existingWriteTarget(filePath: string): string | undefined {
+  try {
+    return fs.realpathSync(filePath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    if (detectFileConflicts([filePath]).length > 0) throw err;
+    return undefined;
+  }
+}
+
+/** The access a temp file is given before any content is written to it:
+ * owner-only, or `mode` with, where given, the owner and group of the file it
+ * replaces ({@link writeFileInPlace}). */
+type TempFileAccess =
+  | "owner-only"
+  | {
+      readonly mode: number;
+      readonly keepOwner?: { readonly uid: number; readonly gid: number };
+    };
 
 // The one write path behind writeFileOwnerOnly and writeFileAtomic. The
 // temp file sits in destPath's directory so the rename is a same-filesystem
@@ -716,22 +779,29 @@ function createTempFile(
     }
     return fd;
   }
+  const keepOwner = access === "owner-only" ? undefined : access.keepOwner;
   const mode = access === "owner-only" ? 0o600 : access.mode;
   // Exclusive, non-following create, so a symlink planted at the temp path
   // cannot redirect the write; fchmod then sets the exact mode on the
   // descriptor despite the umask. O_NOFOLLOW is absent on Windows, though
-  // typed as a number, so `?? 0` drops it from the mask there. See
-  // docs/spec/CREDENTIAL_STORAGE.md#posix-write-discipline.
+  // typed as a number, so `?? 0` drops it from the mask there. A file taking
+  // another's owner is created owner-only and given its mode once its group
+  // is settled. See docs/spec/CREDENTIAL_STORAGE.md#posix-write-discipline.
   const fd = fs.openSync(
     tmp,
     fs.constants.O_CREAT |
       fs.constants.O_EXCL |
       fs.constants.O_WRONLY |
       (fs.constants.O_NOFOLLOW ?? 0),
-    mode,
+    keepOwner === undefined ? mode : 0o600,
   );
   try {
-    fs.fchmodSync(fd, mode);
+    fs.fchmodSync(
+      fd,
+      keepOwner === undefined
+        ? mode
+        : modeUnderKeptOwner(fd, keepOwner, mode, destPath),
+    );
     stripExtendedAcls(tmp, {
       symlinks: "do-not-follow",
       reportedPath: destPath,
@@ -742,6 +812,44 @@ function createTempFile(
     throw err;
   }
   return fd;
+}
+
+/**
+ * Give the temp file at `fd` the owner and group `keep` states, as far as this
+ * user may, and return the mode it takes: `mode`, with the group bits cleared
+ * where the group could not be kept, since they would grant the user's own
+ * group what they granted the file's.
+ */
+function modeUnderKeptOwner(
+  fd: number,
+  keep: { uid: number; gid: number },
+  mode: number,
+  destPath: string,
+): number {
+  const created = fs.fstatSync(fd);
+  if (created.uid === keep.uid && created.gid === keep.gid) return mode;
+  try {
+    fs.fchownSync(fd, keep.uid, keep.gid);
+    return mode;
+  } catch {
+    // Only root may give a file away; the group alone may still be kept.
+  }
+  if (created.gid === keep.gid) return mode;
+  try {
+    fs.fchownSync(fd, -1, keep.gid);
+    return mode;
+  } catch {
+    // This user is not in the file's group.
+  }
+  if ((mode & 0o070) === 0) return mode;
+  log.warn(
+    `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(destPath))} ` +
+      "was rewritten without its group permissions, because this user is " +
+      "not in the file's group and cannot give the rewritten file that " +
+      "group. If the group still needs access, set the group (chgrp) and " +
+      "then the permissions (chmod) as a user who can",
+  );
+  return mode & ~0o070;
 }
 
 // A removal failure must not replace the error that led here.

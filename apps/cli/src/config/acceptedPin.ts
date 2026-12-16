@@ -2,8 +2,11 @@ import type { SigningConfig } from "@alcove/core";
 
 import { isMap } from "yaml";
 
-import { writeFileOwnerOnly } from "../fileUtils";
-import { configFileRefusal, editConfigInPlace } from "./persist";
+import {
+  configFileRefusal,
+  editConfigInPlace,
+  writeConfigInPlace,
+} from "./persist";
 
 /**
  * What {@link persistAcceptedPartnerFingerprint} did to a configuration's
@@ -132,6 +135,6 @@ export function persistAcceptedPartnerFingerprint(
     },
     { writes: [field], write: false },
   );
-  if (outcome !== "unchanged") writeFileOwnerOnly(configPath, serialized);
+  if (outcome !== "unchanged") writeConfigInPlace(configPath, serialized);
   return outcome;
 }

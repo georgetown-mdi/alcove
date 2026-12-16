@@ -1130,7 +1130,7 @@ On Windows the CLI protects its owner-only files with ACLs rather than POSIX mod
 $me = (whoami)
 ```
 
-Owner-only artifacts on Windows come from two writers: `writeFileOwnerOnly` (the key file, the config writer, exchange records, and the signing identity) and `createOwnerOnlyWriteStream` (the result CSV). `writeFileAtomic`, which writes the exported public certificate, is not one of them: on Windows its mode sets only the read-only bit, and the file keeps the access list it inherits. Produce one artifact from each owner-only writer by running the operations that use them: an exchange writes the result CSV and rotates the key file, `accept` writes the signing identity, and so on (see [CLI.md](CLI.md)). Each check assumes a file at `$f`.
+Owner-only artifacts on Windows come from two writers: `writeFileOwnerOnly` (the key file, the config writer, exchange records, and the signing identity, and through `writeFileInPlace` an edited config) and `createOwnerOnlyWriteStream` (the result CSV). `writeFileAtomic`, which writes the exported public certificate, is not one of them: on Windows its mode sets only the read-only bit, and the file keeps the access list it inherits. Produce one artifact from each owner-only writer by running the operations that use them: an exchange writes the result CSV and rotates the key file, `accept` writes the signing identity, and so on (see [CLI.md](CLI.md)). Each check assumes a file at `$f`.
 
 **A narrowed file grants Modify to the current user only, with no inherited or foreign non-owner ACE.** After a writer creates `$f`, its DACL must grant `Modify` to the current user and to no one else, and must not be inheriting from the parent directory:
 
