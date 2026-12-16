@@ -22,6 +22,15 @@
 //     in it (both certificate self-signatures and both receipt signatures) made
 //     by openssl, for the verification consumer to check end to end.
 //
+// The `v2` section holds whole alcove-signed-receipt/v2 records, one per
+// combination of dual and ECDSA-only blocks, built on the v2 certificates of
+// signing-cert-vectors.json (regenerate that file first). Each block's ECDSA
+// signature comes from openssl. Each ML-DSA-87 signature comes from
+// `crypto.subtle`, the one ML-DSA-87 signer this codebase has, since the
+// container's openssl has none; a vector made there cannot confirm that it signs
+// the pure, empty-context form (docs/spec/SIGNED_RECEIPT.md, Limits). Both
+// schemes sign randomized, so no signature is a known answer.
+//
 // This regenerator preserves each vector's hand-authored name, description,
 // identity, private key, session key, role, and content, and recomputes the
 // binder (which the content holds) and the `expected` block, so a by-design
@@ -45,6 +54,8 @@ const CONTENT_DOMAIN = "alcove-signed-receipt-content/v1";
 const CERTIFICATE_VERSION = "alcove-signing-cert/v1";
 const CERTIFICATE_SIGNATURE_DOMAIN = "alcove-signing-cert-signature/v2";
 const ALGORITHM = "ecdsa-p256-sha256";
+const RECORD_V2_VERSION = "alcove-signed-receipt/v2";
+const ML_DSA_87 = { name: "ML-DSA-87" };
 
 const fromBase64Url = (s) => new Uint8Array(Buffer.from(s, "base64url"));
 const toBase64Url = (bytes) => Buffer.from(bytes).toString("base64url");
@@ -132,6 +143,20 @@ function signWithOpenssl(jwk, message) {
     Buffer.concat(
       fields.map((hex) => Buffer.from(hex.padStart(64, "0"), "hex")),
     ),
+  );
+}
+
+/** A pure ML-DSA-87 signature, empty context, through crypto.subtle. */
+async function signWithMlDsa87(jwk, message) {
+  const key = await crypto.subtle.importKey(
+    "jwk",
+    { kty: jwk.kty, alg: jwk.alg, pub: jwk.pub, priv: jwk.priv },
+    ML_DSA_87,
+    false,
+    ["sign"],
+  );
+  return toBase64Url(
+    new Uint8Array(await crypto.subtle.sign(ML_DSA_87, key, message)),
   );
 }
 
@@ -242,6 +267,49 @@ data.bundle = {
   },
 };
 
+const certificateVectors = JSON.parse(
+  readFileSync(new URL("./signing-cert-vectors.json", import.meta.url), "utf8"),
+).v2.vectors;
+
+async function v2Party(name, role) {
+  const vector = certificateVectors.find((entry) => entry.name === name);
+  if (vector === undefined)
+    throw new Error(`signing-cert-vectors.json has no v2 vector ${name}`);
+  const bytes = receiptSignatureBytes(
+    bundleContent,
+    vector.expected.fingerprint,
+    role,
+  );
+  return {
+    identity: vector.identity,
+    fingerprint: vector.expected.fingerprint,
+    party: {
+      certificate: vector.certificate,
+      signature: signWithOpenssl(vector.privateKey, bytes),
+      ...(vector.mlDsaPrivateKey !== undefined && {
+        mlDsaSignature: await signWithMlDsa87(vector.mlDsaPrivateKey, bytes),
+      }),
+    },
+  };
+}
+
+for (const bundle of data.v2.bundles) {
+  const initiator = await v2Party(bundle.initiator, "initiator");
+  const responder = await v2Party(bundle.responder, "responder");
+  bundle.expected = {
+    initiatorFingerprint: initiator.fingerprint,
+    responderFingerprint: responder.fingerprint,
+    initiatorIdentity: initiator.identity,
+    responderIdentity: responder.identity,
+  };
+  bundle.record = {
+    version: RECORD_V2_VERSION,
+    content: bundleContent,
+    initiator: initiator.party,
+    responder: responder.party,
+  };
+}
+
 data.externalAnchors = {
   signatureProducer: execFileSync("openssl", ["version"]).toString().trim(),
   note:
@@ -254,7 +322,25 @@ data.externalAnchors = {
     "The same holds for every signature in the assembled bundle.",
 };
 
+data.v2.externalAnchors = {
+  signatureProducer: data.externalAnchors.signatureProducer,
+  mlDsaSigner: "crypto.subtle, ML-DSA-87, no context member",
+  note:
+    "Every ECDSA signature in this section was produced by the openssl CLI " +
+    "named above, as the v1 ones are, over signed bytes this generator " +
+    "assembles from docs/spec/EXCHANGE_RECORD.md. Every ML-DSA-87 signature, " +
+    "in a receipt block and in the certificate beside it, was produced " +
+    "through crypto.subtle, since no producer outside this codebase was " +
+    "available: the container's openssl has no ML-DSA-87. A suite that " +
+    "accepts one has therefore shown that the module's signed bytes and " +
+    "encodings agree with crypto.subtle's own verify, and has NOT shown that " +
+    "crypto.subtle signs the pure, empty-context form the spec requires. That " +
+    "needs a vector from a producer outside this codebase " +
+    "(docs/spec/SIGNED_RECEIPT.md, Limits).",
+};
+
 writeFileSync(path, JSON.stringify(data, null, 2) + "\n");
 console.log(
-  `regenerated ${data.vectors.length} signed-receipt vectors and the bundle`,
+  `regenerated ${data.vectors.length} signed-receipt vectors, the bundle and ` +
+    `${data.v2.bundles.length} v2 bundles`,
 );

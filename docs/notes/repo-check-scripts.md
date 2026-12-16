@@ -204,12 +204,13 @@ a process-group kill mid-run leaves that file's probe mtime and any in-place wri
 
 ### The masked values
 
-The signed-receipt and signing-certificate generators sign by shelling out to `openssl`, and two values do not reproduce:
+The signed-receipt and signing-certificate generators sign by shelling out to `openssl`, and three values do not reproduce:
 
 - `signature`: ECDSA draws a fresh nonce per signature, so it moves on every run.
+- `mlDsaSignature`: the v2 vectors' ML-DSA-87 signatures, made through `crypto.subtle`, are randomized too.
 - `signatureProducer`: each generator records `openssl version`, which reproduces only on a host with the same build.
 
-Regenerating both files against an openssl reporting a different version and diffing the whole file showed those were the only bytes that move;
+Regenerating both files against an openssl reporting a different version and diffing the whole file showed `signature` and `signatureProducer` were the only bytes that move, and the v2 vectors add `mlDsaSignature`;
 every fingerprint, binder, coordinate, and canonical layout reproduced exactly.
 So they are masked by name rather than the files being dropped from the check.
 What the signature mask gives up is covered elsewhere, also measured:

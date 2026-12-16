@@ -43,11 +43,12 @@ export const VECTORS_DIRECTORY = "packages/core/test/vectors";
 // Everything else in those files is deterministic and host-independent.
 const EXCUSED_OPENSSL_KEYS = [
   { key: "signature", value: "[A-Za-z0-9_-]+" },
+  { key: "mlDsaSignature", value: "[A-Za-z0-9_-]+" },
   { key: "signatureProducer", value: 'OpenSSL [^"]*' },
 ];
 
 const EXCUSE_OPENSSL =
-  "ECDSA signing draws a fresh nonce per signature, so the `signature` values are not known answers, and `signatureProducer` records the openssl that signed the checked-in bytes rather than the one this run has. Both are masked; the signatures' validity is asserted by the suites that verify them.";
+  "ECDSA signing draws a fresh nonce per signature, and ML-DSA-87 signing is randomized too, so the `signature` and `mlDsaSignature` values are not known answers, and `signatureProducer` records the openssl that signed the checked-in bytes rather than the one this run has. All are masked; the signatures' validity is asserted by the suites that verify them.";
 
 /** Every vectors file with a generator, and how that generator emits it. */
 export const GENERATED_VECTORS = [

@@ -4,6 +4,13 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  checkReceiptSignatures,
+  deriveReceiptBinder,
+  signReceiptContent,
+  verifyCertificateSelfSignature,
+  verifyReceiptSignature,
+} from "@alcove/core/testing";
+import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   parseCertificate,
@@ -11,18 +18,18 @@ import {
   parseSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyDualSignedRecord,
+  verifyPartnerSuccession,
 } from "@alcove/core";
-import {
-  deriveReceiptBinder,
-  signReceiptContent,
-  verifyCertificateSelfSignature,
-  verifyReceiptSignature,
-} from "@alcove/core/testing";
 
 import certVectorsRaw from "../../../../packages/core/test/vectors/signing-cert-vectors.json?raw";
 import receiptVectorsRaw from "../../../../packages/core/test/vectors/signed-receipt-vectors.json?raw";
 
-import type { SigningCertificate, SigningIdentity } from "@alcove/core";
+import type {
+  DualSignedRecord,
+  SigningCertificate,
+  SigningIdentity,
+  SuccessionStatement,
+} from "@alcove/core";
 import type { P256PrivateJwk } from "@alcove/core/testing";
 
 // The companion to packages/core/test/records/signedReceipt.test.ts and
@@ -63,12 +70,42 @@ interface ReceiptBundle {
   record: unknown;
 }
 
-const { vectors: receiptVectors, bundle: receiptBundle } = JSON.parse(
-  receiptVectorsRaw,
-) as { vectors: Array<ReceiptVector>; bundle: ReceiptBundle };
-const certVectors = (
-  JSON.parse(certVectorsRaw) as { vectors: Array<CertVector> }
-).vectors;
+interface V2CertVector {
+  name: string;
+  identity: string;
+  mlDsaPrivateKey?: unknown;
+  expected: { fingerprint: string };
+  certificate: SigningCertificate;
+  identityFile: SigningIdentity;
+}
+
+interface V2Succession {
+  name: string;
+  successor: string;
+  expected: { predecessorFingerprint: string; successorFingerprint: string };
+  statement: SuccessionStatement;
+}
+
+interface V2ReceiptBundle extends ReceiptBundle {
+  name: string;
+}
+
+const {
+  vectors: receiptVectors,
+  bundle: receiptBundle,
+  v2: { bundles: v2ReceiptBundles },
+} = JSON.parse(receiptVectorsRaw) as {
+  vectors: Array<ReceiptVector>;
+  bundle: ReceiptBundle;
+  v2: { bundles: Array<V2ReceiptBundle> };
+};
+const {
+  vectors: certVectors,
+  v2: { vectors: v2CertVectors, successions: v2Successions },
+} = JSON.parse(certVectorsRaw) as {
+  vectors: Array<CertVector>;
+  v2: { vectors: Array<V2CertVector>; successions: Array<V2Succession> };
+};
 
 function b64uToBytes(s: string): Uint8Array<ArrayBuffer> {
   const padded =
@@ -305,4 +342,208 @@ describe("signed receipt in the browser", () => {
       receiptBundle.expected.initiatorFingerprint,
     );
   });
+});
+
+// The v2 vectors: dual and ECDSA-only certificates, successions and receipts.
+// Their ECDSA signatures were made by openssl and their ML-DSA-87 ones through
+// crypto.subtle, so accepting them shows the browser build and crypto.subtle
+// agree on the signed bytes, and does not show that crypto.subtle signs the pure,
+// empty-context form (docs/spec/SIGNED_RECEIPT.md, Limits). Each half of each
+// signature is tampered with on its own.
+
+function withFlippedBit(signature: string): string {
+  const bytes = b64uToBytes(signature);
+  bytes[0] ^= 0x01;
+  return bytesToB64u(bytes);
+}
+
+const v2DualVectors = v2CertVectors.filter(
+  (vector) => vector.mlDsaPrivateKey !== undefined,
+);
+const v2EcdsaOnlyVectors = v2CertVectors.filter(
+  (vector) => vector.mlDsaPrivateKey === undefined,
+);
+
+function v2VectorNamed(name: string): V2CertVector {
+  const vector = v2CertVectors.find((entry) => entry.name === name);
+  if (vector === undefined) throw new Error(`no v2 vector ${name}`);
+  return vector;
+}
+
+describe("v2 signing certificates in the browser", () => {
+  test.each(v2CertVectors)(
+    "$name: the browser build accepts the certificate and identity file and reproduces the fingerprint",
+    async (vector) => {
+      await expect(parseCertificate(vector.certificate)).resolves.toBeDefined();
+      await expect(
+        parseSigningIdentity(vector.identityFile),
+      ).resolves.toBeDefined();
+      expect(await computeCertificateFingerprint(vector.certificate)).toBe(
+        vector.expected.fingerprint,
+      );
+    },
+  );
+
+  test.each(
+    v2DualVectors.flatMap((vector) =>
+      (["signature", "mlDsaSignature"] as const).map((member) => ({
+        name: vector.name,
+        member,
+        vector,
+      })),
+    ),
+  )(
+    "$name: the browser build refuses the certificate with its $member changed",
+    async ({ member, vector }) => {
+      const certificate = {
+        ...vector.certificate,
+        [member]: withFlippedBit(
+          (vector.certificate as unknown as Record<string, string>)[member],
+        ),
+      } as SigningCertificate;
+      expect(await verifyCertificateSelfSignature(certificate)).toBe(false);
+      await expect(parseCertificate(certificate)).rejects.toThrow();
+    },
+  );
+
+  test.each(v2EcdsaOnlyVectors)(
+    "$name: the browser build refuses the certificate with its signature changed",
+    async (vector) => {
+      const certificate = {
+        ...vector.certificate,
+        signature: withFlippedBit(vector.certificate.signature),
+      };
+      expect(await verifyCertificateSelfSignature(certificate)).toBe(false);
+      await expect(parseCertificate(certificate)).rejects.toThrow();
+    },
+  );
+});
+
+describe("v2 succession statements in the browser", () => {
+  test.each(v2Successions)(
+    "$name: the statement passes the load checks and all five checks",
+    async (succession) => {
+      const successor = v2VectorNamed(succession.successor);
+      await expect(
+        parseSigningIdentity({
+          ...successor.identityFile,
+          succession: succession.statement,
+        }),
+      ).resolves.toBeDefined();
+      expect(
+        await verifyPartnerSuccession({
+          statement: succession.statement,
+          presented: successor.certificate,
+          pinnedFingerprint: succession.expected.predecessorFingerprint,
+          partnerAgreedIdentity: successor.identity,
+        }),
+      ).toEqual({
+        verified: true,
+        predecessor: succession.expected.predecessorFingerprint,
+        successor: succession.expected.successorFingerprint,
+      });
+    },
+  );
+
+  test.each(v2Successions)(
+    "$name: the statement with its signature changed fails the load checks and check 5",
+    async (succession) => {
+      const successor = v2VectorNamed(succession.successor);
+      const statement = {
+        ...succession.statement,
+        signature: withFlippedBit(succession.statement.signature),
+      };
+      await expect(
+        parseSigningIdentity({
+          ...successor.identityFile,
+          succession: statement,
+        }),
+      ).rejects.toThrow();
+      expect(
+        await verifyPartnerSuccession({
+          statement,
+          presented: successor.certificate,
+          pinnedFingerprint: succession.expected.predecessorFingerprint,
+          partnerAgreedIdentity: successor.identity,
+        }),
+      ).toEqual({ verified: false, failedCheck: 5 });
+    },
+  );
+});
+
+describe("v2 signed receipts in the browser", () => {
+  const roles = ["initiator", "responder"] as const;
+
+  function inputs(bundle: V2ReceiptBundle, record: DualSignedRecord) {
+    return {
+      pinnedFingerprints: [
+        bundle.expected.responderFingerprint,
+        bundle.expected.initiatorFingerprint,
+      ],
+      expectedIdentities: [
+        bundle.expected.initiatorIdentity,
+        bundle.expected.responderIdentity,
+      ] as [string, string],
+      expectedTermsHash: record.content.termsHash,
+      recordReceiptBinder: record.content.binder,
+    };
+  }
+
+  test.each(v2ReceiptBundles)(
+    "$name: the browser build verifies every signature of the record",
+    async (bundle) => {
+      const record = parseDualSignedRecord(bundle.record);
+      for (const role of roles)
+        expect(
+          await checkReceiptSignatures(record[role], record.content, role),
+        ).toBe("verified");
+      const report = await verifyDualSignedRecord(
+        record,
+        inputs(bundle, record),
+      );
+      expect(report.outcome).toBe("verified");
+      expect(report.initiator.fingerprint).toBe(
+        bundle.expected.initiatorFingerprint,
+      );
+      expect(report.responder.fingerprint).toBe(
+        bundle.expected.responderFingerprint,
+      );
+    },
+  );
+
+  const tampered = v2ReceiptBundles.flatMap((bundle) =>
+    roles.flatMap((role) => {
+      const block = (bundle.record as DualSignedRecord)[role];
+      const members =
+        block.mlDsaSignature === undefined
+          ? (["signature"] as const)
+          : (["signature", "mlDsaSignature"] as const);
+      return members.map((member) => ({
+        name: bundle.name,
+        role,
+        member,
+        bundle,
+      }));
+    }),
+  );
+
+  test.each(tampered)(
+    "$name: the browser build fails the $role's block and the record with its $member changed",
+    async ({ bundle, role, member }) => {
+      const record = parseDualSignedRecord(
+        JSON.parse(JSON.stringify(bundle.record)),
+      );
+      const block = record[role];
+      block[member] = withFlippedBit(block[member] as string);
+      expect(await checkReceiptSignatures(block, record.content, role)).toBe(
+        "failed",
+      );
+      const report = await verifyDualSignedRecord(
+        record,
+        inputs(bundle, record),
+      );
+      expect(report[role].signature).toBe("failed");
+      expect(report.outcome).toBe("failed");
+    },
+  );
 });

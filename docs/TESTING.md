@@ -1081,9 +1081,10 @@ beside the others fails until it is classified rather than passing unchecked.
 
 Two files hold values the check cannot compare, both in
 `signed-receipt-vectors.json` and `signing-cert-vectors.json`: the ECDSA
-`signature` fields, freshly randomized on every signing run, and
-`signatureProducer`, which records the `openssl version` of the host that signed
-the checked-in bytes and so reproduces only on a host with that same build.
+`signature` fields and the v2 vectors' ML-DSA-87 `mlDsaSignature` fields, each
+freshly randomized on every signing run, and `signatureProducer`, which records
+the `openssl version` of the host that signed the checked-in bytes and so
+reproduces only on a host with that same build.
 Those are masked by name and by the shape each value takes, the mask fails closed
 if it stops matching, and the signatures' validity is asserted by the suites that
 verify them. Refreshing any vectors file is running its generator and then
