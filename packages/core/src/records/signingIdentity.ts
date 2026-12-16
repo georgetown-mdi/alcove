@@ -1056,6 +1056,13 @@ export async function certificateFromIdentityDocument(
   document: unknown,
   options: { mlDsa87?: MlDsa87Support } = {},
 ): Promise<SigningCertificate> {
+  return parseCertificate(
+    migratedIdentityDocument(document)["certificate"],
+    options,
+  );
+}
+
+function migratedIdentityDocument(document: unknown): Record<string, unknown> {
   const version =
     document !== null && typeof document === "object"
       ? (document as Record<string, unknown>)["version"]
@@ -1068,11 +1075,54 @@ export async function certificateFromIdentityDocument(
       `expected version ${READABLE_SIGNING_IDENTITY_VERSIONS.join(" or ")}; this ` +
         "is not a signing identity file of a recognized format",
     );
-  const migrated = migrateOnRead(document, SIGNING_IDENTITY_MIGRATIONS);
-  return parseCertificate(
-    (migrated as Record<string, unknown>)["certificate"],
-    options,
+  return migrateOnRead(document, SIGNING_IDENTITY_MIGRATIONS) as Record<
+    string,
+    unknown
+  >;
+}
+
+/** The fingerprints a verifier's own signing identity anchors its own
+ * certificates with. */
+export interface OwnCertificateFingerprints {
+  /** The fingerprint of the identity's certificate. */
+  certificate: string;
+  /** The fingerprint of its `succession` predecessor, where it has one. */
+  predecessor?: string;
+}
+
+/**
+ * The fingerprints of the certificates a parsed signing identity document
+ * makes its holder's own: its certificate's, read as
+ * {@link certificateFromIdentityDocument} reads it, and, where the document
+ * has a `succession`, its predecessor's, once the statement passes the checks
+ * an identity load runs on it (docs/spec/SIGNED_RECEIPT.md, "Own receipts
+ * signed before the upgrade"). The private keys are not imported.
+ *
+ * @throws as {@link certificateFromIdentityDocument} does, and a
+ *   {@link SigningError} for a `succession` that fails a check.
+ */
+export async function ownCertificateFingerprints(
+  document: unknown,
+  options: { mlDsa87?: MlDsa87Support } = {},
+): Promise<OwnCertificateFingerprints> {
+  const mlDsa87 = options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT;
+  const migrated = migratedIdentityDocument(document);
+  const certificate = await parseCertificate(migrated["certificate"], {
+    mlDsa87,
+  });
+  const fingerprint = await computeCertificateFingerprint(certificate);
+  if (migrated["succession"] === undefined) return { certificate: fingerprint };
+  const check = await checkSuccessionStatement(
+    SuccessionStatementSchema.parse(camelizeKeys(migrated["succession"])),
+    certificate,
+    mlDsa87,
   );
+  if (!check.verified)
+    throw new SigningError(
+      "signing identity is inconsistent: its succession statement " +
+        IDENTITY_SUCCESSION_FAILURES[check.failedCheck],
+    );
+  return { certificate: fingerprint, predecessor: check.predecessor };
 }
 
 /**

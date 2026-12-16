@@ -5,6 +5,7 @@ import type {
   KeyStoreConfig,
   LinkageTerms,
   Metadata,
+  PartnerPredecessor,
   ProvisionedServerAddress,
   SigningConfig,
   Standardization,
@@ -12,6 +13,7 @@ import type {
 import {
   CSV_DELIMITER_DETECT,
   csvDelimiterRefusal,
+  InternalConsistencyError,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
   operatorSuppliedText,
@@ -19,6 +21,8 @@ import {
   redactAndRenderOperatorSuppliedText,
   safeParseConnectionConfigAwaitingAddress,
   safeParseKeyStoreConfig,
+  safeParsePartnerFingerprint,
+  safeParsePartnerPredecessor,
   safeParseSigningConfig,
   safeParseLinkageTermsTheReaderWrote,
   safeParseMetadataTheReaderWrote,
@@ -641,6 +645,89 @@ export function loadConfigSigning(
         ),
     );
   return result.data;
+}
+
+/**
+ * The keys of the raw signing `block` of the config at `configPath`, for a
+ * reader that takes single keys from it. A block that is not a mapping -- a
+ * list, a string, a number, or an empty `signing:` -- is the
+ * {@link UsageError} {@link loadConfigSigning} throws for it.
+ */
+export function configSigningFields(
+  configPath: string,
+  block: unknown,
+): Record<string, unknown> {
+  if (block !== null && typeof block === "object" && !Array.isArray(block))
+    return block as Record<string, unknown>;
+  const result = safeParseSigningConfig(block);
+  if (!result.success) throw signingKeyRefusal(configPath, result.error);
+  throw new InternalConsistencyError(
+    "the signing schema accepted a value that is not a mapping",
+  );
+}
+
+/**
+ * `signing.partner_predecessor` from the raw signing `block` of the config at
+ * `configPath`, for a reader that takes that one key from the block, held to
+ * the rules {@link loadConfigSigning} holds it to: a value that fails them,
+ * null included, or the key written in both spellings, is the
+ * {@link UsageError} that loader throws.
+ */
+export function configPartnerPredecessor(
+  configPath: string,
+  block: unknown,
+): PartnerPredecessor | undefined {
+  const result = safeParsePartnerPredecessor(
+    configSigningFields(configPath, block),
+  );
+  if (!result.success) throw signingKeyRefusal(configPath, result.error);
+  return result.data.partnerPredecessor;
+}
+
+/**
+ * `signing.partner_fingerprint` from the raw signing `block` of the config at
+ * `configPath`, read as {@link configPartnerPredecessor} reads the replaced
+ * fingerprint. A string that is not a fingerprint, the one value written once
+ * under one spelling, is refused with `malformedString()` where it is given.
+ */
+export function configPartnerFingerprint(
+  configPath: string,
+  block: unknown,
+  malformedString?: () => Error,
+): string | undefined {
+  const result = safeParsePartnerFingerprint(
+    configSigningFields(configPath, block),
+  );
+  if (!result.success) {
+    const [only, ...rest] = result.error.issues;
+    if (
+      malformedString !== undefined &&
+      only?.code === "invalid_format" &&
+      rest.length === 0
+    )
+      throw malformedString();
+    throw signingKeyRefusal(configPath, result.error);
+  }
+  return result.data.partnerFingerprint;
+}
+
+function signingKeyRefusal(
+  configPath: string,
+  error: {
+    issues: ReadonlyArray<SchemaIssue & { path: ReadonlyArray<PropertyKey> }>;
+  },
+): Error {
+  return configFileRefusal(
+    configPath,
+    "has an invalid signing block: " +
+      describeSchemaIssues(
+        error.issues.map((issue) => ({
+          ...issue,
+          path: ["signing", ...issue.path],
+        })),
+        "camelized",
+      ),
+  );
 }
 
 /**

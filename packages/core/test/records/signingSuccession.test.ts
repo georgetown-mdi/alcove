@@ -6,6 +6,7 @@ import {
   computeCertificateFingerprint,
   createSuccessionStatement,
   generateSigningIdentity,
+  ownCertificateFingerprints,
   parseSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyPartnerSuccession,
@@ -16,6 +17,7 @@ import {
 } from "../../src/records/signingSuccession";
 import { importPrivateSigningKey } from "../../src/records/signingKeys";
 import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema";
+import { snakeizeKeys } from "../../src/utils/camelizeKeys";
 import { canonicalBytes } from "../../src/utils/canonical";
 import { fromBase64Url } from "../../src/utils/crypto";
 
@@ -489,5 +491,54 @@ describe("a signing identity's succession at load", () => {
     await expect(
       parseSigningIdentity(clone({ ...dual, succession })),
     ).rejects.toThrow();
+  });
+});
+
+describe("the fingerprints an identity makes its holder's own", () => {
+  test("are its certificate's and its succession predecessor's", async () => {
+    expect(
+      await ownCertificateFingerprints(
+        clone({ ...dual, succession: statement }),
+      ),
+    ).toEqual({ certificate: fingerprintDual, predecessor: fingerprintV1 });
+  });
+
+  test("are read from a snake_case identity file that loads", async () => {
+    const snakeCase = snakeizeKeys(clone({ ...dual, succession: statement }));
+    expect(JSON.stringify(snakeCase)).toContain('"public_key"');
+    await expect(parseSigningIdentity(clone(snakeCase))).resolves.toBeDefined();
+    expect(await ownCertificateFingerprints(clone(snakeCase))).toEqual({
+      certificate: fingerprintDual,
+      predecessor: fingerprintV1,
+    });
+  });
+
+  test("are its certificate's alone with no succession, a v1 file included", async () => {
+    expect(await ownCertificateFingerprints(clone(dual))).toEqual({
+      certificate: fingerprintDual,
+    });
+    expect(await ownCertificateFingerprints(clone(v1))).toEqual({
+      certificate: fingerprintV1,
+    });
+  });
+
+  test("refuse a succession that fails a load check, as a load does", async () => {
+    const refusal = await ownCertificateFingerprints(
+      clone({
+        ...dual,
+        succession: await statementSignedBy(
+          v1,
+          v1.certificate,
+          otherDual.certificate,
+        ),
+      }),
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(refusal).toBeInstanceOf(SigningError);
+    expect((refusal as Error).message).toMatch(
+      /its succession statement has a signature that does not verify/,
+    );
   });
 });

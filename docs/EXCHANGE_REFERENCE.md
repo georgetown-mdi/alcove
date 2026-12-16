@@ -1418,12 +1418,13 @@ signing:
 *Type:* mapping of `fingerprint` (43-character unpadded base64url SHA-256) and `replaced_on` (a `YYYY-MM-DD` date)  
 *Required:* no; written only by `alcove exchange`, beside the pin it moves
 
-The partner's replaced fingerprint: the pin a verified succession moved off, with the UTC date of the write that moved it ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement), The replaced fingerprint). It records the replaced pin and its date. No command reads it yet.
+The partner's replaced fingerprint: the pin a verified succession moved off, with the UTC date of the write that moved it ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement), The replaced fingerprint). It records the replaced pin and its date.
 
+- `alcove verify-receipt --config-file` reads it beside the pin, so a receipt signed before the move still has your partner's certificate anchored. It names that certificate as your partner's replaced, P-256-only certificate, with this date. `--partner-fingerprint` leaves it unread, and no exchange reads it ([CLI.md](CLI.md#a-verified-verdict-needs-both-certificates-anchored)).
 - It is written only together with a moved [`signing.partner_fingerprint`](#signingpartner_fingerprint), and a later move replaces it; the run states the value it drops.
 - No other command changes or removes it, whatever later happens to the pin.
-- A malformed value, or a member missing or beyond the two, is refused, with exit 64 naming the key, by `alcove exchange`, `alcove config set`, `alcove accept` into a kept configuration, `alcove invite`, `alcove apply`, `alcove enroll-relay`, and `alcove doctor relay`. `alcove verify-receipt --config-file` and `alcove fingerprint --config-file` do not read it.
-- If the partner's replaced key is known to be compromised, delete this setting, so that nothing that reads it later treats the replaced certificate as your partner's.
+- A malformed value, or a member missing or beyond the two, is refused, with exit 64 naming the key, by `alcove exchange`, `alcove config set`, `alcove accept` into a kept configuration, `alcove invite`, `alcove apply`, `alcove enroll-relay`, `alcove doctor relay`, and `alcove verify-receipt --config-file` where it reads it. `alcove fingerprint --config-file` does not read it.
+- If the partner's replaced key is known to be compromised, delete this setting. A receipt whose partner certificate only it anchored then verifies as `INCOMPLETE`.
 
 A file Alcove writes holding it states format version 3 ([EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#the-format-version)). The run that adds it to your file leaves the file's version as it is, since a file holding it under an earlier version is still read. An Alcove release from before the setting refuses the file.
 

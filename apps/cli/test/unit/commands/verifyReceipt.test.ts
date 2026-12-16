@@ -9,6 +9,7 @@ import YAML from "yaml";
 
 import {
   computeCertificateFingerprint,
+  createSuccessionStatement,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   EXCHANGE_RECORD_VERSION,
@@ -28,6 +29,7 @@ import {
   AGREED_TERMS_VERSION,
   buildExchangeRecord,
   firstPartyNote,
+  signReceiptBlock,
   signReceiptContent,
 } from "@alcove/core/testing";
 import type {
@@ -54,6 +56,7 @@ import {
   formatSignedRecordReport,
   formatVerificationReport,
   handler,
+  partnerPredecessorFrom,
   pinnedFingerprintFrom,
   readVerificationConfig,
   readExchangeRecordFile,
@@ -64,6 +67,7 @@ import {
   RESULT_FROM_ANOTHER_RUN_HEADLINE,
   SEND_SET_UNKNOWN_WARNING,
 } from "../../../src/commands/verifyReceipt";
+import { loadConfigSigning } from "../../../src/config/loaders";
 import { worseReceiptVerdictExitCode } from "../../../src/util/exit";
 import { mainThreadHeapNeedBytes } from "../../../src/inputHeapCheck";
 import {
@@ -507,6 +511,7 @@ describe("formatSignedRecordReport", () => {
     initiator: party("initiator"),
     responder: party("responder"),
     pinnedFingerprints: "matched",
+    pinnedMatchedRoles: [],
     localIdentity: "matched",
     termsHash: "verified",
     runBinding: "verified",
@@ -584,6 +589,7 @@ describe("formatSignedRecordReport", () => {
           certificateAnchor: "unanchored",
           fingerprint: "YmFyZmluZ2VycHJpbnQ",
         }),
+        pinnedMatchedRoles: ["initiator", "responder"],
         localIdentity: "not-supplied",
       }),
     );
@@ -656,6 +662,7 @@ describe("formatSignedRecordReport", () => {
         initiator: party("initiator", { certificateAnchor: "unanchored" }),
         responder: party("responder", { certificateAnchor: "unanchored" }),
         pinnedFingerprints: "unmatched",
+        pinnedMatchedRoles: [],
         localIdentity: "not-supplied",
       }),
     );
@@ -666,7 +673,29 @@ describe("formatSignedRecordReport", () => {
     // A pinned value that reached nothing is not the same as none supplied, and
     // the line answering it is not followed by advice to supply one.
     expect(lines.join("\n")).not.toContain("whose certificates these are");
+    expect(lines.join("\n")).not.toContain("replaced");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+  });
+
+  test("a pin and a replaced fingerprint both reaching neither certificate are named together", () => {
+    const { lines } = formatSignedRecordReport(
+      report({
+        outcome: "failed",
+        initiator: party("initiator", { certificateAnchor: "unanchored" }),
+        responder: party("responder", { certificateAnchor: "unanchored" }),
+        pinnedFingerprints: "unmatched",
+        pinnedMatchedRoles: [],
+        partnerPredecessor: { replacedOn: "2026-12-01", matchedRoles: [] },
+        localIdentity: "not-supplied",
+      }),
+    );
+    const out = lines.join("\n");
+    expect(out).toContain(
+      "NEITHER the fingerprint you supplied NOR your partner's replaced " +
+        "fingerprint (signing.partner_predecessor) matches a certificate in " +
+        "this signed receipt, so this receipt is not from that party.",
+    );
+    expect(out).not.toContain("the fingerprint you supplied matches NEITHER");
   });
 
   test("a named signing identity reaching neither certificate is named as the failure", () => {
@@ -778,6 +807,7 @@ describe("formatSignedRecordReport", () => {
         initiator: party("initiator", { certificateAnchor: "unanchored" }),
         responder: party("responder", { certificateAnchor: "unanchored" }),
         pinnedFingerprints: "not-supplied",
+        pinnedMatchedRoles: [],
         localIdentity: "not-supplied",
         termsHash: "not-checked",
       }),
@@ -803,6 +833,7 @@ describe("formatSignedRecordReport", () => {
           assertedIdentity: "mismatch",
         }),
         pinnedFingerprints: "unmatched",
+        pinnedMatchedRoles: [],
         termsHash: "mismatch",
       }),
     );
@@ -1044,6 +1075,92 @@ describe("the config's signing block", () => {
     expect(() => pinIn(path)).toThrow(UsageError);
     expect(() => pinIn(path)).toThrow(/not a certificate fingerprint/);
   });
+
+  const predecessorIn = (configFile: string) =>
+    partnerPredecessorFrom(readVerificationConfig(configFile)?.signing);
+
+  test("reads signing.partner_predecessor", () => {
+    const fingerprint = `${"C".repeat(42)}A`;
+    const path = writeConfig(
+      tmp(),
+      "signing:\n  mode: certificate\n  partner_predecessor:\n" +
+        `    fingerprint: ${fingerprint}\n    replaced_on: 2026-12-01\n`,
+    );
+    expect(predecessorIn(path)).toEqual({
+      fingerprint,
+      replacedOn: "2026-12-01",
+    });
+    expect(
+      predecessorIn(writeConfig(tmp(), "signing:\n  mode: certificate\n")),
+    ).toBeUndefined();
+  });
+
+  test.each([
+    [
+      "a fingerprint that is not one",
+      "    fingerprint: too-short\n    replaced_on: 2026-12-01\n",
+      /signing\.partner_predecessor\.fingerprint/,
+    ],
+    [
+      "a date not written YYYY-MM-DD",
+      `    fingerprint: ${"C".repeat(42)}A\n    replaced_on: 12/01/2026\n`,
+      /signing\.partner_predecessor\.replaced_on/,
+    ],
+    [
+      "a member missing",
+      `    fingerprint: ${"C".repeat(42)}A\n`,
+      /signing\.partner_predecessor\.replaced_on/,
+    ],
+    [
+      "a member beyond the two",
+      `    fingerprint: ${"C".repeat(42)}A\n    replaced_on: 2026-12-01\n` +
+        "    note: kept\n",
+      /signing\.partner_predecessor.*note/,
+    ],
+  ])(
+    "a replaced fingerprint with %s is a usage error naming the key",
+    (_case, lines, message) => {
+      const path = writeConfig(
+        tmp(),
+        `signing:\n  mode: certificate\n  partner_predecessor:\n${lines}`,
+      );
+      expect(() => predecessorIn(path)).toThrow(UsageError);
+      expect(() => predecessorIn(path)).toThrow(message);
+    },
+  );
+
+  const validReplaced = `    fingerprint: ${"C".repeat(42)}A\n    replaced_on: 2026-12-01\n`;
+  test.each([
+    ["a null value", "  partner_predecessor:\n"],
+    [
+      "both spellings, the snake_case one valid",
+      `  partner_predecessor:\n${validReplaced}  partnerPredecessor: garbage\n`,
+    ],
+    [
+      "both spellings, the camelCase one valid",
+      `  partnerPredecessor:\n${validReplaced}  partner_predecessor: garbage\n`,
+    ],
+  ])(
+    "a replaced fingerprint written as %s is refused as the signing loader refuses it",
+    (_case, lines) => {
+      const path = writeConfig(
+        tmp(),
+        `signing:\n  mode: certificate\n${lines}`,
+      );
+      const refusal = (read: () => unknown): Error => {
+        try {
+          read();
+        } catch (err) {
+          return err as Error;
+        }
+        throw new Error("expected a refusal");
+      };
+      const fromLoader = refusal(() => loadConfigSigning(path));
+      const fromVerify = refusal(() => predecessorIn(path));
+      expect(fromVerify).toBeInstanceOf(UsageError);
+      expect(fromVerify.message).toBe(fromLoader.message);
+    },
+  );
 });
 
 describe("readExchangeRecordFile / readVerificationKeysFile", () => {
@@ -2724,6 +2841,401 @@ describe("handler", () => {
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     },
   );
+
+  describe("the partner's replaced fingerprint in --config-file", () => {
+    // The pin the partner's certificate moved to; the receipt was signed
+    // under the one it moved from.
+    const movedPin = `${"D".repeat(42)}A`;
+    const replacedConfig = (
+      replaced: string,
+      identityPath: string,
+      replacedOn = "2026-12-01",
+    ): string =>
+      writeYaml(
+        `signing:\n  mode: certificate\n  partner_fingerprint: ${movedPin}\n` +
+          `  identity_file: ${identityPath}\n  partner_predecessor:\n` +
+          `    fingerprint: ${replaced}\n    replaced_on: ${replacedOn}\n`,
+      );
+
+    test("anchors the partner's certificate on a receipt signed before the move, named as replaced with its date and its P-256 strength", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const { stdout, exits, exitCode } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": replacedConfig(pin, identityPath),
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
+      expect(stdout).toContain(
+        "the responder's by your partner's replaced fingerprint.",
+      );
+      expect(stdout).toContain(
+        `certificate fingerprint ${pin}: matches your partner's replaced ` +
+          "fingerprint (signing.partner_predecessor), so this is your " +
+          "partner's replaced certificate. Your configuration records it as " +
+          "replaced on 2026-12-01; that date is the configuration's own " +
+          "record, not evidence of when this receipt was signed. What this " +
+          "certificate's signature shows is only as strong as P-256\n",
+      );
+      // Stated once, beside the per-party algorithm lines.
+      const besideAlgorithms = stdout
+        .split("\n")
+        .filter((line) => !line.trimStart().startsWith("signs with:"))
+        .join("\n");
+      expect(besideAlgorithms.split("P-256")).toHaveLength(2);
+      // The exchange record's commitments, opened with no input files,
+      // hold the combined exit at incomplete.
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+    });
+
+    test("is left unread beside --partner-fingerprint", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const unread = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "partner-fingerprint": movedPin,
+        "config-file": replacedConfig(pin, identityPath),
+      });
+      expect(unread.exits).toEqual([]);
+      expect(unread.stdout).toContain("SIGNED RECEIPT VERIFICATION FAILED");
+      expect(unread.stdout).not.toContain("replaced");
+      expect(unread.exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+
+      const malformed = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "partner-fingerprint": pin,
+        "config-file": replacedConfig(pin, identityPath, "yesterday"),
+      });
+      expect(malformed.exits).toEqual([]);
+      expect(malformed.stdout).toContain("SIGNED RECEIPT VERIFIED");
+    });
+
+    test("a malformed value is refused with exit 64, naming the key", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const { stdout, stderr, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": replacedConfig(pin, identityPath, "yesterday"),
+      });
+      expect(exits).toEqual([64]);
+      expect(stderr).toContain(
+        "has an invalid signing block: signing.partner_predecessor.replaced_on",
+      );
+      expect(stdout).toBe("");
+    });
+
+    const replacedLines = (replaced: string): string =>
+      `    fingerprint: ${replaced}\n    replaced_on: 2026-12-01\n`;
+    test.each([
+      [
+        "null, with the pin",
+        true,
+        () => "  partner_predecessor:\n",
+        /signing\.partner_predecessor/,
+      ],
+      [
+        "null, without a pin",
+        false,
+        () => "  partner_predecessor:\n",
+        /signing\.partner_predecessor/,
+      ],
+      [
+        "in both spellings, one valid, with the pin",
+        true,
+        (replaced: string) =>
+          `  partner_predecessor:\n${replacedLines(replaced)}` +
+          "  partnerPredecessor: garbage\n",
+        /are read as one setting/,
+      ],
+      [
+        "in both spellings, one valid, without a pin",
+        false,
+        (replaced: string) =>
+          `  partner_predecessor:\n${replacedLines(replaced)}` +
+          "  partnerPredecessor: garbage\n",
+        /are read as one setting/,
+      ],
+    ])(
+      "written %s, is refused with exit 64 and no verdict",
+      async (_case, pinned, lines, message) => {
+        const { recordPath, signedPath, identityPath, pin } =
+          await exchangeArtifacts();
+        const configPath = writeYaml(
+          "signing:\n  mode: certificate\n" +
+            (pinned ? `  partner_fingerprint: ${movedPin}\n` : "") +
+            `  identity_file: ${identityPath}\n${lines(pin)}`,
+        );
+        const { stdout, stderr, exits } = await runVerify({
+          record: recordPath,
+          "signed-record": signedPath,
+          "config-file": configPath,
+        });
+        expect(exits).toEqual([64]);
+        expect(stderr).toContain("has an invalid signing block");
+        expect(stderr).toMatch(message);
+        expect(stdout).toBe("");
+      },
+    );
+  });
+
+  describe("the partner's pin in --config-file, written in a form the signing loader refuses", () => {
+    const replacedLines = (replaced: string): string =>
+      `  partner_predecessor:\n    fingerprint: ${replaced}\n` +
+      "    replaced_on: 2026-12-01\n";
+    const goodPin = `${"D".repeat(42)}A`;
+    test.each([
+      ["a null value", "  partner_fingerprint:\n"],
+      [
+        "both spellings, the snake_case one valid",
+        `  partner_fingerprint: ${goodPin}\n  partnerFingerprint: garbage\n`,
+      ],
+      [
+        "both spellings, the camelCase one valid",
+        `  partnerFingerprint: ${goodPin}\n  partner_fingerprint: garbage\n`,
+      ],
+    ])(
+      "%s is refused with exit 64, no verdict and the loader's message",
+      async (_case, pinLines) => {
+        for (const withReplaced of [false, true]) {
+          const { recordPath, signedPath, identityPath, pin } =
+            await exchangeArtifacts();
+          const configPath = writeYaml(
+            "signing:\n  mode: certificate\n" +
+              `  identity_file: ${identityPath}\n${pinLines}` +
+              (withReplaced ? replacedLines(pin) : ""),
+          );
+          let loaderMessage: string | undefined;
+          try {
+            loadConfigSigning(configPath);
+          } catch (err) {
+            loaderMessage = (err as Error).message;
+          }
+          expect(loaderMessage).toContain("has an invalid signing block");
+          const { stdout, stderr, exits } = await runVerify({
+            record: recordPath,
+            "signed-record": signedPath,
+            "config-file": configPath,
+          });
+          expect(exits).toEqual([64]);
+          expect(stderr).toContain(loaderMessage);
+          expect(stdout).toBe("");
+        }
+      },
+    );
+
+    test("a string that is not a fingerprint keeps its own refusal", async () => {
+      const { recordPath, signedPath, identityPath } =
+        await exchangeArtifacts();
+      const { stdout, stderr, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": writeYaml(
+          "signing:\n  mode: certificate\n" +
+            `  identity_file: ${identityPath}\n  partner_fingerprint: too-short\n`,
+        ),
+      });
+      expect(exits).toEqual([64]);
+      expect(stderr).toContain("not a certificate fingerprint");
+      expect(stdout).toBe("");
+    });
+  });
+
+  describe("a receipt holding the verifier's own two certificates", () => {
+    // The identity moved from a v1 to a v2 certificate, and both certificates
+    // sit in the receipt, so the identity and a pin equal to either of its
+    // fingerprints are one party: one slot is anchored, the other is not.
+    async function ownTwoCertificates(): Promise<{
+      signedPath: string;
+      identityPath: string;
+      predecessorFingerprint: string;
+      currentFingerprint: string;
+    }> {
+      const dir = tmp();
+      const before = await generateSigningIdentity("Party A", {
+        privateKey: {
+          kty: "EC",
+          crv: "P-256",
+          x: "TGM247iz3ncbYTocehc0g0zWnBpPX_7LJAxjvA3bFXQ",
+          y: "9olsXRTKROADd5HCMAMzJZpxuQHlJYV10QfluKxItCQ",
+          d: "ERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzA",
+        },
+      });
+      const current = await generateSigningIdentity("Party A", {
+        format: "v2",
+      });
+      const [beforeHandle, currentHandle] = await Promise.all([
+        signingKeyHandleFromIdentity(before),
+        signingKeyHandleFromIdentity(current),
+      ]);
+      const record: DualSignedRecord = {
+        version: SIGNED_RECEIPT_V2_VERSION,
+        content: receiptContent,
+        initiator: await signReceiptBlock(
+          beforeHandle,
+          receiptContent,
+          "initiator",
+        ),
+        responder: await signReceiptBlock(
+          currentHandle,
+          receiptContent,
+          "responder",
+        ),
+      };
+      const signedPath = join(dir, "receipt.json");
+      writeFileSync(signedPath, serializeDualSignedRecord(record));
+      const identityPath = join(dir, "identity.json");
+      writeFileSync(
+        identityPath,
+        serializeSigningIdentity({
+          ...current,
+          succession: await createSuccessionStatement(
+            beforeHandle,
+            current.certificate,
+          ),
+        }),
+      );
+      return {
+        signedPath,
+        identityPath,
+        predecessorFingerprint: await computeCertificateFingerprint(
+          before.certificate,
+        ),
+        currentFingerprint: await computeCertificateFingerprint(
+          current.certificate,
+        ),
+      };
+    }
+
+    test("both fingerprints supplied: the unanchored line does not say none matches", async () => {
+      const {
+        signedPath,
+        identityPath,
+        predecessorFingerprint,
+        currentFingerprint,
+      } = await ownTwoCertificates();
+      const { stdout, exits, exitCode } = await runVerify({
+        record: signedPath,
+        "partner-fingerprint": [predecessorFingerprint, currentFingerprint],
+        "identity-file": identityPath,
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("not anchored");
+      expect(stdout).not.toContain("no fingerprint you supplied matches it");
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+    });
+
+    test("a fingerprint matching neither certificate still leaves the unanchored line saying so", async () => {
+      const { signedPath, identityPath, currentFingerprint } =
+        await ownTwoCertificates();
+      const { stdout, exits } = await runVerify({
+        record: signedPath,
+        "partner-fingerprint": [currentFingerprint, `${"D".repeat(42)}A`],
+        "identity-file": identityPath,
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("no fingerprint you supplied matches it");
+    });
+  });
+
+  describe("a signing block in --config-file that is not a mapping", () => {
+    test.each([
+      ["a list", "signing:\n  - partner_fingerprint: garbage\n"],
+      ["a string", "signing: certificate\n"],
+      ["a number", "signing: 5\n"],
+      ["empty", "signing:\n"],
+    ])(
+      "%s is refused with exit 64, no verdict and the loader's message",
+      async (_case, yaml) => {
+        const { recordPath, signedPath } = await exchangeArtifacts();
+        const configPath = writeYaml(yaml);
+        let loaderMessage: string | undefined;
+        try {
+          loadConfigSigning(configPath);
+        } catch (err) {
+          loaderMessage = (err as Error).message;
+        }
+        expect(loaderMessage).toContain("has an invalid signing block");
+        const { stdout, stderr, exits } = await runVerify({
+          record: recordPath,
+          "signed-record": signedPath,
+          "config-file": configPath,
+        });
+        expect(exits).toEqual([64]);
+        expect(stderr).toContain(loaderMessage);
+        expect(stdout).toBe("");
+      },
+    );
+
+    test("a run that reads no signing key refuses nothing", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const { stdout, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": writeYaml("signing:\n  - not-a-mapping\n"),
+        "partner-fingerprint": pin,
+        "identity-file": identityPath,
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
+    });
+
+    test("a mapping block is read as before", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const { stdout, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": writeYaml(
+          `signing:\n  mode: certificate\n  partner_fingerprint: ${pin}\n` +
+            `  identity_file: ${identityPath}\n`,
+        ),
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
+    });
+  });
+
+  test("an identity's succession predecessor anchors a receipt its holder signed before the upgrade", async () => {
+    const { recordPath, signedPath, pin } = await exchangeArtifacts();
+    const before = await generateSigningIdentity("Party A", {
+      privateKey: {
+        kty: "EC",
+        crv: "P-256",
+        x: "TGM247iz3ncbYTocehc0g0zWnBpPX_7LJAxjvA3bFXQ",
+        y: "9olsXRTKROADd5HCMAMzJZpxuQHlJYV10QfluKxItCQ",
+        d: "ERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzA",
+      },
+    });
+    const upgraded = await generateSigningIdentity("Party A", {
+      format: "v2",
+    });
+    const identityPath = join(tmp(), "upgraded.json");
+    writeFileSync(
+      identityPath,
+      serializeSigningIdentity({
+        ...upgraded,
+        succession: await createSuccessionStatement(
+          await signingKeyHandleFromIdentity(before),
+          upgraded.certificate,
+        ),
+      }),
+    );
+    const { stdout, exits, exitCode } = await runVerify({
+      record: recordPath,
+      "signed-record": signedPath,
+      "partner-fingerprint": pin,
+      "identity-file": identityPath,
+    });
+    expect(exits).toEqual([]);
+    expect(stdout).toContain("is your own signing identity's certificate");
+    expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
+    expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+  });
 
   test("the config is read once per invocation", async () => {
     // A secret-bearing document, so the run parses it once for its

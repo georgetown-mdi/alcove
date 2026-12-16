@@ -1405,6 +1405,7 @@ function signedReport(
     initiator: signedParty("initiator"),
     responder: signedParty("responder"),
     pinnedFingerprints: "matched",
+    pinnedMatchedRoles: [],
     localIdentity: "matched",
     termsHash: "verified",
     runBinding: "verified",
@@ -1440,6 +1441,22 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
         }),
       ),
     ).toThrow(/unanchored/);
+  });
+
+  test("a slot anchored by the partner's replaced fingerprint is refused, since this page supplies none", () => {
+    expect(() =>
+      signedVerdictViewModel(
+        signedReport({
+          responder: signedParty("responder", {
+            certificateAnchor: "partner-predecessor",
+          }),
+          partnerPredecessor: {
+            replacedOn: "2026-12-01",
+            matchedRoles: ["responder"],
+          },
+        }),
+      ),
+    ).toThrow(/this page never supplies/);
   });
 
   test("a not-checked agreed-terms hash names only the document the run lacks", () => {
