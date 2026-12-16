@@ -20,6 +20,8 @@ import type {
   ServerProvision,
 } from "@alcove/core";
 
+import type { SavedConfigWarningOptions } from "../literalCredentials";
+
 // The local paths an exchange configuration file names: each `@path`
 // reference, `signing.identity_file`, and the Vault service account token. A
 // relative one resolves against the folder holding the file
@@ -421,14 +423,17 @@ export interface SavedOutsideFolder {
 
 /**
  * Warn, once the configuration file `configFile` is written, of each path
- * `saved` holds because its file is outside the file's folder.
+ * `saved` holds because its file is outside the file's folder, through
+ * `options.log` where given.
  */
 export function warnOfPathsSavedOutsideFolder(
   configFile: string,
   saved: readonly SavedOutsideFolder[],
+  options: SavedConfigWarningOptions = {},
 ): void {
+  const log = options.log ?? getLogger("config");
   for (const { setting, saved: value } of saved)
-    getLogger("config").warn(
+    log.warn(
       `${setting} in ${shownPath(configFile)} is saved as ` +
         `${shownPath(value)}, because the file is outside the ` +
         "configuration's folder. It will not be found if the folder moves " +

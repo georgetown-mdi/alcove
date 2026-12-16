@@ -7,7 +7,7 @@
 // it applies one. Node-only, so it is a subpath of its own and not part of
 // the package's browser-safe index.
 
-import { realpathSync, statSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 
@@ -153,13 +153,35 @@ function remainderBelow(folder: string, text: string): string[] | undefined {
   }
 }
 
+/** The most links the system follows to open one path. */
+const MAX_LINK_HOPS = 40;
+
+/**
+ * Where the link at `linkPath` points, as a path to look up: an absolute
+ * target as is, a relative one placed in the real folder holding the link.
+ * Undefined where `linkPath` is not a link.
+ */
+function linkTarget(linkPath: string): string | undefined {
+  try {
+    if (!lstatSync(linkPath).isSymbolicLink()) return undefined;
+    const target = readlinkSync(linkPath);
+    if (path.isAbsolute(target)) return target;
+    return joinAsWritten(realpathSync.native(path.dirname(linkPath)), target);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Where the system finds `absolutePath`: its real path, a final link
  * followed; where it is not there, the real path of its deepest ancestor that
- * is, joined to the names below it. Undefined where a `..` is among those
- * names, since the system cannot open such a path.
+ * is, joined to the names below it. A link whose target is not there is
+ * followed to where that target would be, up to the system's bound of hops;
+ * past it, as for a loop, the path is not found. Undefined where a `..` is
+ * among the names below the deepest ancestor, since the system cannot open
+ * such a path.
  */
-function realLocation(absolutePath: string): string | undefined {
+function realLocation(absolutePath: string, hops = 0): string | undefined {
   const names: string[] = [];
   let current = absolutePath;
   for (;;) {
@@ -168,6 +190,14 @@ function realLocation(absolutePath: string): string | undefined {
       if (names.includes("..")) return undefined;
       return path.join(real, ...names);
     } catch {
+      const target = linkTarget(current);
+      if (target !== undefined) {
+        if (hops >= MAX_LINK_HOPS || names.includes("..")) return undefined;
+        const followed = realLocation(target, hops + 1);
+        return followed === undefined
+          ? undefined
+          : path.join(followed, ...names);
+      }
       const parent = path.dirname(current);
       if (parent === current) return undefined;
       names.unshift(path.basename(current));

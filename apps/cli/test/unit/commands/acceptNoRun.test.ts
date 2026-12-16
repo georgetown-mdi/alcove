@@ -1819,6 +1819,65 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       });
     });
 
+    describe("from a folder other than the configuration's", () => {
+      const originalCwd = process.cwd();
+
+      afterEach(() => {
+        process.chdir(originalCwd);
+      });
+
+      /** A signing identity in `folder`, with the working directory a sibling. */
+      async function identityInFolder(folder: string): Promise<void> {
+        fs.mkdirSync(folder, { recursive: true });
+        saveSigningIdentity(
+          path.join(folder, "id.json"),
+          await generateSigningIdentity("Agency B"),
+        );
+        const sibling = path.join(dir, `sibling-${counter++}`);
+        fs.mkdirSync(sibling);
+        process.chdir(sibling);
+      }
+
+      test("shows and writes the identity file relative to the folder where it is inside", async () => {
+        const folder = path.join(dir, "cfg");
+        await identityInFolder(folder);
+        const argv = handlerArgv(
+          [await encodeInvitation(signingToken(WEBRTC_ENDPOINT)), writeInput()],
+          {
+            "consent-to-terms": true,
+            "identity-file": "../cfg/id.json",
+            "config-file": path.join(folder, "alcove.yaml"),
+            "key-file": path.join(folder, "alcove.key"),
+            run: false,
+          },
+        );
+        const stderr = await runHandler(argv);
+        expect(stderr).toContain("signing.identity_file to id.json in ");
+        expect(stderr).not.toContain("is saved as");
+        expect(writtenSpec(argv).signing?.identityFile).toBe("id.json");
+      });
+
+      test("shows and writes the identity file as an absolute path where it is outside the folder", async () => {
+        await identityInFolder(path.join(dir, "elsewhere"));
+        const folder = path.join(dir, "cfg");
+        fs.mkdirSync(folder);
+        const saved = `${process.cwd()}/../elsewhere/id.json`;
+        const argv = handlerArgv(
+          [await encodeInvitation(signingToken(WEBRTC_ENDPOINT)), writeInput()],
+          {
+            "consent-to-terms": true,
+            "identity-file": "../elsewhere/id.json",
+            "config-file": path.join(folder, "alcove.yaml"),
+            "key-file": path.join(folder, "alcove.key"),
+            run: false,
+          },
+        );
+        const stderr = await runHandler(argv);
+        expect(stderr).toContain(`signing.identity_file to ${saved} in `);
+        expect(writtenSpec(argv).signing?.identityFile).toBe(saved);
+      });
+    });
+
     test("a kept configuration takes the signing settings through config set's write before the run", async () => {
       const { file } = await identityFile();
       const input = writeInput();

@@ -102,7 +102,10 @@ import {
   type KeptKey,
   type RetainModeSetting,
 } from "../keptConfigurationTake";
-import { pathsNameOneFile } from "../config/configFilePaths";
+import {
+  pathsNameOneFile,
+  pathToWriteInConfigFile,
+} from "../config/configFilePaths";
 import { persistOwnSettings } from "../config/settingsEdit";
 import {
   assertMatchingKeyAvailable,
@@ -647,10 +650,17 @@ type AcceptReady = {
 /** This party's signing identity, from `--identity-file`, checked. */
 interface AcceptSigning {
   /**
-   * The path as given, which `signing.identity_file` takes, or the kept
-   * configuration's own path where it names the same file.
+   * The path as given, which the writers take and rebase to the
+   * configuration's folder, or the kept configuration's own path where it
+   * names the same file.
    */
   identityFile: string;
+  /**
+   * The value `signing.identity_file` holds once written: {@link
+   * identityFile} as the configuration's writers save it, or the kept
+   * configuration's own path.
+   */
+  savedIdentityFile: string;
   /** The kept configuration names the file already, and keeps its path. */
   keptByConfiguration: boolean;
   /** What a run this acceptance makes signs with. */
@@ -2182,9 +2192,14 @@ async function acceptSigningIdentity(params: {
   // Where the kept configuration already names this file, its spelling is the
   // one written, since the write keeps a stated value as it is.
   const writtenIdentityFile = keptIdentityFile ?? identityFile;
+  // Any other value is saved as the writers save it, relative to the
+  // configuration's folder where the file is inside it.
+  const savedIdentityFile =
+    keptIdentityFile ??
+    pathToWriteInConfigFile(configPath, identityFile).written;
   params.emit(
     "signing: accepting sets signing.mode to certificate and " +
-      `signing.identity_file to ${shownPath(writtenIdentityFile)} in ` +
+      `signing.identity_file to ${shownPath(savedIdentityFile)} in ` +
       `${shownPath(configPath)}, so your exchanges sign receipts with that ` +
       `identity, fingerprint ${fingerprint}. It also pins your partner's ` +
       "signing fingerprint, " +
@@ -2193,6 +2208,7 @@ async function acceptSigningIdentity(params: {
   );
   return {
     identityFile: writtenIdentityFile,
+    savedIdentityFile,
     keptByConfiguration: keptIdentityFile !== undefined,
     persist: {
       signer: await signingKeyHandleFromIdentity(identity),
@@ -2822,7 +2838,7 @@ export async function handler(argv: Arguments): Promise<void> {
                 ),
                 ...(ready.signing !== undefined && {
                   signingIdentityFile: redactAndRenderOperatorSuppliedText(
-                    operatorSuppliedText(ready.signing.identityFile),
+                    operatorSuppliedText(ready.signing.savedIdentityFile),
                   ),
                 }),
                 runsExchange: keptRun !== undefined,

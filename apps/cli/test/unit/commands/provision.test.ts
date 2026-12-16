@@ -280,6 +280,43 @@ test("provisionConfigAndKey does not warn about a config the key-write failure r
   expect(warnings).toEqual([]);
 });
 
+function specWithIdentityFileOutside(): ExchangeSpec {
+  return {
+    ...sampleSpec(),
+    signing: {
+      mode: "certificate",
+      identityFile: path.join(os.tmpdir(), "alcove-outside-folder", "id.json"),
+    },
+  };
+}
+
+test("provisionConfigAndKey warns once of a path saved outside the folder, after the key is written", () => {
+  const warnings: string[] = [];
+  provisionConfigAndKey(
+    { write: specWithIdentityFileOutside() },
+    { sharedSecret: TOKEN },
+    { configPath, keyPath },
+    { savedConfigWarning: { log: { warn: (m) => warnings.push(m) } } },
+  );
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain("signing.identity_file");
+  expect(warnings[0]).toContain("is saved as");
+});
+
+test("provisionConfigAndKey does not warn of a path saved outside the folder in a config the key-write failure removed", () => {
+  const warnings: string[] = [];
+  expect(() =>
+    provisionConfigAndKey(
+      { write: specWithIdentityFileOutside() },
+      { sharedSecret: "too-short" },
+      { configPath, keyPath },
+      { savedConfigWarning: { log: { warn: (m) => warnings.push(m) } } },
+    ),
+  ).toThrow("base64url-encoded 32-byte value");
+  expect(fs.existsSync(configPath)).toBe(false);
+  expect(warnings).toEqual([]);
+});
+
 test("provisionConfigAndKey leaves the error unmarked when the rollback succeeds", () => {
   // The negative half of the marking contract: the config really was removed, so
   // a caller's report is right to name it as never having reached disk.

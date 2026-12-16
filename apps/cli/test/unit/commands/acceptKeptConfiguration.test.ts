@@ -1728,7 +1728,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
       expect(surface).toContain(
         "  signing.mode: set to certificate, with signing.identity_file " +
-          identityFile,
+          path.basename(identityFile),
       );
       expect(surface).not.toContain("signs receipts");
       expect(runExchangeMock).toHaveBeenCalledTimes(1);

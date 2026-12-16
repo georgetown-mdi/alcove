@@ -263,5 +263,5 @@ export function saveConfig(
     spec.connection,
     options,
   );
-  warnOfPathsSavedOutsideFolder(configPath, rebased.outsideFolder);
+  warnOfPathsSavedOutsideFolder(configPath, rebased.outsideFolder, options);
 }

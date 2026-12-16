@@ -450,6 +450,55 @@ describe("pathToWrite", () => {
         outsideFolder: true,
       });
     });
+
+    it("(17) treats a link in the folder to a file outside it not created yet as outside", () => {
+      symlinkSync(
+        path.join(root, "elsewhere", "newid.json"),
+        path.join(cfg, "dang"),
+      );
+      expect(pathToSave(cfg, "../cfg/dang", other)).toEqual({
+        written: `${other}/../cfg/dang`,
+        outsideFolder: true,
+      });
+      const absolute = path.join(cfg, "dang");
+      expect(pathToSave(cfg, absolute, other)).toEqual({
+        written: absolute,
+        outsideFolder: true,
+      });
+    });
+
+    it("(18) saves a link in the folder to a file inside it not created yet as the link's name", () => {
+      symlinkSync(path.join(cfg, "sub", "newid.json"), path.join(cfg, "dang"));
+      expect(pathToSave(cfg, "../cfg/dang", other)).toEqual({
+        written: "dang",
+        outsideFolder: false,
+      });
+      symlinkSync("sub/later.json", path.join(cfg, "rel"));
+      expect(pathToSave(cfg, "../cfg/rel", other)).toEqual({
+        written: "rel",
+        outsideFolder: false,
+      });
+    });
+
+    it("(19) treats a link whose relative target climbs out with .. as outside", () => {
+      symlinkSync("../elsewhere/newid.json", path.join(cfg, "up"));
+      expect(pathToSave(cfg, "../cfg/up", other)).toEqual({
+        written: `${other}/../cfg/up`,
+        outsideFolder: true,
+      });
+    });
+
+    it("(20) treats a link loop, and a chain of links past the bound, as outside", () => {
+      symlinkSync("two", path.join(cfg, "one"));
+      symlinkSync("one", path.join(cfg, "two"));
+      expect(pathToSave(cfg, "../cfg/one", other).outsideFolder).toBe(true);
+
+      symlinkSync("missing.json", path.join(cfg, "hop0"));
+      for (let hop = 1; hop <= 45; hop += 1)
+        symlinkSync(`hop${hop - 1}`, path.join(cfg, `hop${hop}`));
+      expect(pathToSave(cfg, "../cfg/hop5", other).outsideFolder).toBe(false);
+      expect(pathToSave(cfg, "../cfg/hop45", other).outsideFolder).toBe(true);
+    });
   });
 
   it("writes a path for a folder that is not there yet by the same rules", () => {
