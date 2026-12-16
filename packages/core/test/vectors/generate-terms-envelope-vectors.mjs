@@ -83,28 +83,49 @@ const linkageTerms = {
   unnamedParty: unnamedPartyTerms,
 };
 
-// The two signing certificates the certificate scenario presents, read out of
+// The signing certificates the certificate scenarios present, read out of
 // signing-cert-vectors.json rather than generated here. ECDSA signing is
 // randomized, so a freshly generated certificate would give this file a new
 // signature on every regeneration and move the wire-format digest with it; the
-// checked-in certificates are fixed, and their signatures were produced by
+// checked-in certificates are fixed, and their ECDSA signatures were produced by
 // openssl, so what rides the envelope here is a certificate an implementation
-// outside this codebase made. Their `identity` is the certificate's own and is
-// unrelated to the terms fixtures' `identity`: the terms exchange only shape-
-// parses this field, and the binding between the two is held at the receipt
-// step.
-const signingCertificates = JSON.parse(
+// outside this codebase made. The first two are v1; the v2 ones follow, their
+// ML-DSA-87 signatures made through crypto.subtle (the file states the limit).
+// Their `identity` is the certificate's own and is unrelated to the terms
+// fixtures' `identity`: the terms exchange only shape-parses this field, and the
+// binding between the two is held at the receipt step.
+const certificateVectors = JSON.parse(
   readFileSync(new URL("./signing-cert-vectors.json", import.meta.url), "utf8"),
-).vectors.map((vector) => vector.certificate);
+);
+const certificateNamed = (name) => {
+  const vector = [
+    ...certificateVectors.vectors,
+    ...certificateVectors.v2.vectors,
+  ].find((entry) => entry.name === name);
+  if (vector === undefined)
+    throw new Error(`signing-cert-vectors.json has no vector ${name}`);
+  return vector.certificate;
+};
+const signingCertificates = [
+  ...certificateVectors.vectors.map((vector) => vector.certificate),
+  certificateNamed("v2-dual-identity-a"),
+  certificateNamed("v2-ecdsa-only-identity-b"),
+]; // v1, v1, dual (2), ECDSA-only (3)
 
-// The succession statement the succession scenario presents, shape only: the
-// terms exchange parses this field and reads it only where a pin diverges,
-// which this file does not drive. Its predecessor is the first certificate
-// above, and its signature is 64 zero bytes, a fixed value in place of a
-// randomized ECDSA signature, so regenerating does not move the file. It is
-// not a valid statement; signingSuccession.test.ts checks real ones.
+// The succession statements the succession scenarios present. The first is
+// shape only: the terms exchange parses the field and reads it only where a
+// pin diverges, which this file does not drive. Its predecessor is the first
+// certificate above, and its signature is 64 zero bytes, a fixed value in
+// place of a randomized ECDSA signature, so regenerating does not move the
+// file. It is not a valid statement; signingSuccession.test.ts checks real
+// ones. The second is a real one, from signing-cert-vectors.json: the v1
+// certificate of the first vector vouching for the dual certificate above,
+// signed by openssl.
 const successionStatements = [
   { certificate: signingCertificates[0], signature: "A".repeat(86) },
+  certificateVectors.v2.successions.find(
+    (entry) => entry.name === "v1-to-dual-identity-a",
+  ).statement,
 ];
 
 // The rotation inputs a completed key exchange would leave both parties, and
@@ -225,6 +246,31 @@ const scenarios = [
       disclosesPayload: true,
       certificate: 1,
       succession: 0,
+    },
+  },
+  {
+    name: "dual-certificate-and-real-succession",
+    description:
+      "The initiator presents a dual v2 certificate with a succession " +
+      "statement that a v1 certificate signed for it, and the responder " +
+      "presents an ECDSA-only v2 certificate and no statement. Pins the v2 " +
+      "certificate's own field set and order in the envelope, the ML-DSA-87 " +
+      "members of the dual one among them, and a statement that passes the " +
+      "five checks. No pin is on file, so neither side reads the statement " +
+      "past the parse, and the read-back shows each side's frame returned as " +
+      "sent.",
+    initiator: {
+      terms: "partyA",
+      recordCount: 100,
+      disclosesPayload: true,
+      certificate: 2,
+      succession: 1,
+    },
+    responder: {
+      terms: "partyB",
+      recordCount: 250,
+      disclosesPayload: true,
+      certificate: 3,
     },
   },
   {
