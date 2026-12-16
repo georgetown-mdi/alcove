@@ -14,9 +14,9 @@
 // limitations under the License.
 //
 
-// The addon's calls into the packed core: CopyMatches, and every call with a
-// heap allocation failed, under the failing allocator (failing_allocator.h),
-// returning a status rather than raising.
+// The addon's calls into the packed core: CopyMatches, the shared-memory
+// refusal, and every call with a heap allocation failed, under the failing
+// allocator (failing_allocator.h), returning a status rather than raising.
 
 #include "private_set_intersection/napi/packed_binding.h"
 
@@ -167,6 +167,31 @@ TEST(CopyMatchesTest, TakesArraysOfTheMatchCount) {
   std::vector<uint32_t> empty;
   EXPECT_TRUE(
       CopyMatches(none, absl::MakeSpan(empty), absl::MakeSpan(empty)).ok());
+}
+
+TEST(RefuseSharedMemoryTest, NamesTheFirstOverlappingPair) {
+  std::vector<uint32_t> words(8);
+  const absl::Span<uint32_t> all = absl::MakeSpan(words);
+  const auto bytes = absl::MakeSpan(reinterpret_cast<uint8_t*>(words.data()),
+                                    words.size() * sizeof(uint32_t));
+  EXPECT_TRUE(RefuseSharedMemory({RangeOf(all.subspan(0, 4), "a"),
+                                  RangeOf(all.subspan(4), "b")})
+                  .ok());
+  EXPECT_TRUE(
+      RefuseSharedMemory({RangeOf(all.subspan(0, 0), "a"),
+                          RangeOf(all.subspan(0, 0), "b"), SlotRange(nullptr)})
+          .ok());
+  const absl::Status shared = RefuseSharedMemory(
+      {RangeOf(all.subspan(0, 2), "a"), RangeOf(bytes.subspan(16), "b"),
+       RangeOf(bytes.subspan(7, 2), "c"),
+       SlotRange(reinterpret_cast<int32_t*>(words.data() + 5))});
+  EXPECT_EQ(shared.code(), absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(shared.message(), "a and c must not share memory");
+  EXPECT_EQ(RefuseSharedMemory(
+                {RangeOf(bytes.subspan(16), "b"),
+                 SlotRange(reinterpret_cast<int32_t*>(words.data() + 5))})
+                .message(),
+            "b and the progress slot must not share memory");
 }
 
 TEST(SuiteByIdTest, RefusesAnIdWithNoSuite) {

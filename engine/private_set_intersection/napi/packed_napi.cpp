@@ -57,7 +57,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <initializer_list>
 #include <memory>
 #include <new>
 #include <optional>
@@ -83,20 +82,6 @@ using packed::MatchResult;
 using packed::StreamedMatch;
 using packed::Suite;
 
-// The message of `status`, or for a status with the code alone
-// (packed_binding.h) a fixed one for the code.
-absl::string_view MessageOf(const absl::Status& status) {
-  if (!status.message().empty()) return status.message();
-  switch (status.code()) {
-    case absl::StatusCode::kResourceExhausted:
-      return "the PSI engine could not allocate memory";
-    case absl::StatusCode::kInternal:
-      return "the PSI engine failed unexpectedly";
-    default:
-      return "the PSI engine refused the call";
-  }
-}
-
 // { Value: value, Status: null }, or { Value: null, Status } on a failure.
 // The message is passed by length, so no C++ string is made.
 Napi::Value Result(Napi::Env env, const absl::Status& status,
@@ -111,7 +96,7 @@ Napi::Value Result(Napi::Env env, const absl::Status& status,
   Napi::Object wire_status = Napi::Object::New(env);
   wire_status.Set("StatusCode",
                   Napi::Number::New(env, static_cast<int>(status.raw_code())));
-  const absl::string_view message = MessageOf(status);
+  const absl::string_view message = StatusMessage(status);
   wire_status.Set("Message",
                   Napi::String::New(env, message.data(), message.size()));
   result.Set("Status", wire_status);
@@ -247,39 +232,6 @@ absl::StatusOr<MaskingOptions> OptionsArgs(const Napi::Value& progress,
   if (!limit.ok()) return limit.status();
   options.max_threads = *limit;
   return options;
-}
-
-// An argument's bytes, named as in its refusals. The core reads an input
-// while it writes an output, so no two arguments of a call may overlap.
-struct ByteRange {
-  std::uintptr_t start;
-  std::size_t size;
-  absl::string_view name;
-};
-
-template <typename T>
-ByteRange RangeOf(absl::Span<T> array, absl::string_view name) {
-  return {reinterpret_cast<std::uintptr_t>(array.data()),
-          array.size() * sizeof(T), name};
-}
-
-// The one element of a progress slot the core writes, or nothing.
-ByteRange SlotRange(const int32_t* slot) {
-  return {reinterpret_cast<std::uintptr_t>(slot),
-          slot == nullptr ? 0 : sizeof(int32_t), "the progress slot"};
-}
-
-absl::Status RefuseSharedMemory(std::initializer_list<ByteRange> ranges) {
-  for (auto a = ranges.begin(); a != ranges.end(); ++a) {
-    for (auto b = a + 1; b != ranges.end(); ++b) {
-      if (a->size != 0 && b->size != 0 && a->start < b->start + b->size &&
-          b->start < a->start + a->size) {
-        return absl::InvalidArgumentError(
-            absl::StrCat(a->name, " and ", b->name, " must not share memory"));
-      }
-    }
-  }
-  return absl::OkStatus();
 }
 
 absl::Status Deleted(absl::string_view what) {

@@ -14,20 +14,26 @@
 // limitations under the License.
 //
 
-// The packed core as the native addon calls it, free of Node-API so its
-// tests are C++ (docs/notes/psi-p384-data-path.md, Engine API). No exception
-// leaves a function here: one from the core or from this layer is returned
-// as RESOURCE_EXHAUSTED for std::bad_alloc and INTERNAL for any other, with
-// the code alone, since such a status takes no heap memory.
+// The packed core as the native addon and the WebAssembly module call it,
+// free of Node-API so its tests are C++ (docs/notes/psi-p384-data-path.md,
+// Engine API). No exception leaves a function here: one from the core or from
+// this layer is returned as RESOURCE_EXHAUSTED for std::bad_alloc and INTERNAL
+// for any other, with the code alone, since such a status takes no heap
+// memory. The WebAssembly build links with exception catching disabled, so
+// there an allocation failure aborts the module instead
+// (javascript/cpp/packed.cpp).
 
 #ifndef PRIVATE_SET_INTERSECTION_NAPI_PACKED_BINDING_H_
 #define PRIVATE_SET_INTERSECTION_NAPI_PACKED_BINDING_H_
 
+#include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/string_view.h"
 #include "absl/types/span.h"
 #include "private_set_intersection/cpp/packed/key.h"
 #include "private_set_intersection/cpp/packed/masking.h"
@@ -35,6 +41,32 @@
 #include "private_set_intersection/cpp/packed/suite.h"
 
 namespace private_set_intersection::napi {
+
+// The message of `status`, or for a status with the code alone a fixed one
+// for the code.
+absl::string_view StatusMessage(const absl::Status& status) noexcept;
+
+// An argument's bytes, named as in its refusals. The core reads an input
+// while it writes an output, so no two arguments of a call may overlap.
+struct ByteRange {
+  std::uintptr_t start;
+  std::size_t size;
+  absl::string_view name;
+};
+
+template <typename T>
+ByteRange RangeOf(absl::Span<T> array, absl::string_view name) noexcept {
+  return {reinterpret_cast<std::uintptr_t>(array.data()),
+          array.size() * sizeof(T), name};
+}
+
+// The one element of a progress slot the core writes, or nothing.
+ByteRange SlotRange(const int32_t* slot) noexcept;
+
+// INVALID_ARGUMENT "<a> and <b> must not share memory" for the first pair of
+// non-empty `ranges`, in order, that overlap.
+absl::Status RefuseSharedMemory(
+    std::initializer_list<ByteRange> ranges) noexcept;
 
 absl::StatusOr<const packed::Suite*> SuiteById(uint32_t id) noexcept;
 

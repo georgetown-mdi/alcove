@@ -35,6 +35,19 @@ WORKER_LINKOPTS = [
     "-s ENVIRONMENT=worker",
 ]
 
+# packed.cpp, the packed core's binding, reuses the native addon's
+# Node-API-free layer.
+PACKED_DEPS = [
+    "//private_set_intersection/cpp/packed:masking",
+    "//private_set_intersection/cpp/packed:match",
+    "//private_set_intersection/napi:packed_binding",
+    "@abseil-cpp//absl/status",
+    "@abseil-cpp//absl/status:statusor",
+    "@abseil-cpp//absl/strings",
+    "@abseil-cpp//absl/types:span",
+    "@boringssl//:crypto",
+]
+
 # psi server + client build
 cc_binary(
     name = "wasm_node.js",
@@ -42,12 +55,13 @@ cc_binary(
         "client.cpp",
         "data_structure.cpp",
         "package.cpp",
+        "packed.cpp",
         "server.cpp",
         "utils.h",
     ],
     linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + NODE_LINKOPTS,
     visibility = ["//visibility:private"],
-    deps = [
+    deps = PACKED_DEPS + [
         "//private_set_intersection/cpp:package",
         "//private_set_intersection/cpp:psi_client",
         "//private_set_intersection/cpp:psi_match",
@@ -61,12 +75,13 @@ cc_binary(
         "client.cpp",
         "data_structure.cpp",
         "package.cpp",
+        "packed.cpp",
         "server.cpp",
         "utils.h",
     ],
     linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + WEB_LINKOPTS,
     visibility = ["//visibility:private"],
-    deps = [
+    deps = PACKED_DEPS + [
         "//private_set_intersection/cpp:package",
         "//private_set_intersection/cpp:psi_client",
         "//private_set_intersection/cpp:psi_match",
@@ -80,12 +95,13 @@ cc_binary(
         "client.cpp",
         "data_structure.cpp",
         "package.cpp",
+        "packed.cpp",
         "server.cpp",
         "utils.h",
     ],
     linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + WORKER_LINKOPTS,
     visibility = ["//visibility:private"],
-    deps = [
+    deps = PACKED_DEPS + [
         "//private_set_intersection/cpp:package",
         "//private_set_intersection/cpp:psi_client",
         "//private_set_intersection/cpp:psi_match",
