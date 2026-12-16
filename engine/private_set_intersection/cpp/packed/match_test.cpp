@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -139,7 +140,17 @@ absl::StatusOr<MatchResult> RunMatch(const MaskingKey& key,
     status = (*match)->MatchResponsePiece(piece, progress);
     if (!status.ok()) return status;
   }
-  return (*match)->Finish();
+  return (*match)->Finish(progress);
+}
+
+// The response points a match created with `max_threads` holds before it
+// unmasks them, as match.h states.
+std::size_t HeldPoints(std::size_t max_threads) {
+#if defined(__EMSCRIPTEN__)
+  return 1;
+#else
+  return max_threads == 1 ? 1 : kUnmaskChunkPoints;
+#endif
 }
 
 std::vector<std::string> Numbered(std::size_t first, std::size_t count) {
@@ -302,6 +313,114 @@ TEST(MatchTest, ResponseOfSeveralChunksUnmasksEachPointOnce) {
     EXPECT_EQ(progress, static_cast<int32_t>(count));
     EXPECT_EQ(result.response_indices, exchange.response_indices);
     EXPECT_EQ(result.setup_indices, exchange.setup_indices);
+  }
+}
+
+// However the response is cut, the result is the whole-buffer call's. After
+// each piece the progress slot counts the whole groups of held points that
+// have arrived, and Finish counts the rest.
+TEST(MatchTest, AnySplitOfTheResponseGivesTheWholeBufferResult) {
+  const std::size_t count = kUnmaskChunkPoints + 300;
+  const Exchange exchange =
+      MakeExchange(Numbered(count - 500, 1000), Numbered(0, count));
+  PSI_ASSERT_OK_AND_ASSIGN(
+      MatchResult whole,
+      RunMatch(*exchange.request_key, exchange.setup, exchange.response, {}));
+  ASSERT_EQ(whole.response_indices, exchange.response_indices);
+  ASSERT_EQ(whole.setup_indices, exchange.setup_indices);
+
+  const std::size_t chunk_bytes = kUnmaskChunkPoints * kPointBytes;
+  std::mt19937 random(20261216);
+  std::uniform_int_distribution<std::size_t> random_length(0, 12000);
+  std::vector<std::size_t> random_cuts;
+  for (int i = 0; i < 40; ++i) random_cuts.push_back(random_length(random));
+  // One thread holds no whole point, which MatchesTheReferenceIntersection
+  // also covers, so it runs on one pattern only.
+  struct Case {
+    std::vector<std::size_t> cuts;
+    std::size_t threads;
+  };
+  const std::vector<Case> cases = {{{1}, 4},
+                                   {{kPointBytes}, 4},
+                                   {{1000 * kPointBytes + 7}, 4},
+                                   {{chunk_bytes}, 4},
+                                   {{chunk_bytes + kPointBytes + 3}, 4},
+                                   {random_cuts, 4},
+                                   {random_cuts, 1}};
+  for (const auto& [cuts, threads] : cases) {
+    SCOPED_TRACE(testing::Message() << "cuts " << testing::PrintToString(cuts)
+                                    << ", " << threads << " threads");
+    PSI_ASSERT_OK_AND_ASSIGN(
+        std::unique_ptr<StreamedMatch> match,
+        StreamedMatch::Create(*exchange.request_key, threads));
+    ASSERT_THAT(match->AddSetupPiece(exchange.setup), IsOk());
+    ASSERT_THAT(match->SealSetup(), IsOk());
+    const std::size_t held = HeldPoints(threads);
+    int32_t progress = 0;
+    std::size_t fed = 0;
+    for (absl::Span<const uint8_t> piece : Pieces(exchange.response, cuts)) {
+      ASSERT_THAT(match->MatchResponsePiece(piece, &progress), IsOk());
+      fed += piece.size();
+      ASSERT_EQ(static_cast<std::size_t>(progress),
+                fed / (held * kPointBytes) * held)
+          << "after " << fed << " bytes";
+    }
+    PSI_ASSERT_OK_AND_ASSIGN(MatchResult result, match->Finish(&progress));
+    EXPECT_EQ(progress, static_cast<int32_t>(count));
+    EXPECT_EQ(result.setup_count, whole.setup_count);
+    EXPECT_EQ(result.response_count, whole.response_count);
+    EXPECT_EQ(result.response_indices, whole.response_indices);
+    EXPECT_EQ(result.setup_indices, whole.setup_indices);
+  }
+}
+
+// A bad response point is refused by the call that unmasks it: the piece
+// that completes its group of held points, or Finish. Every later call
+// returns the same status.
+TEST(MatchTest, BadResponsePointRefusedByTheCallThatUnmasksIt) {
+  const std::size_t count = kUnmaskChunkPoints + 10;
+  const Exchange exchange = MakeExchange(Numbered(0, 10), Numbered(0, count));
+  const std::size_t piece_bytes = 1000 * kPointBytes + 5;
+  for (const std::size_t bad : {std::size_t{5}, kUnmaskChunkPoints + 3}) {
+    for (const std::size_t threads : {1, 2}) {
+      SCOPED_TRACE(testing::Message()
+                   << "point " << bad << ", " << threads << " threads");
+      std::vector<uint8_t> response = exchange.response;
+      response[bad * kPointBytes] = 0x04;
+      const std::size_t held = HeldPoints(threads);
+      // Past the response's end when only Finish unmasks the bad point.
+      const std::size_t unmasked_after = (bad / held + 1) * held * kPointBytes;
+      PSI_ASSERT_OK_AND_ASSIGN(
+          std::unique_ptr<StreamedMatch> match,
+          StreamedMatch::Create(*exchange.request_key, threads));
+      ASSERT_THAT(match->AddSetupPiece(exchange.setup), IsOk());
+      ASSERT_THAT(match->SealSetup(), IsOk());
+      absl::Status refused;
+      std::size_t fed = 0;
+      for (absl::Span<const uint8_t> piece : Pieces(response, {piece_bytes})) {
+        const absl::Status status = match->MatchResponsePiece(piece);
+        fed += piece.size();
+        if (fed < unmasked_after) {
+          ASSERT_THAT(status, IsOk()) << "after " << fed << " bytes";
+        } else if (refused.ok()) {
+          ASSERT_FALSE(status.ok()) << "after " << fed << " bytes";
+          refused = status;
+        } else {
+          EXPECT_EQ(status, refused);
+        }
+      }
+      if (refused.ok()) {
+        ASSERT_GT(unmasked_after, response.size());
+        refused = match->Finish().status();
+      }
+      EXPECT_THAT(refused,
+                  StatusIs(absl::StatusCode::kInvalidArgument,
+                           absl::StrCat("response element ", bad,
+                                        " is not a canonical compressed "
+                                        "P-384 point")));
+      EXPECT_EQ(match->MatchResponsePiece(exchange.response), refused);
+      EXPECT_EQ(match->Finish().status(), refused);
+    }
   }
 }
 

@@ -31,6 +31,16 @@ constexpr std::size_t kSetupBlockPointsLog2 = 14;
 constexpr std::size_t kSetupBlockPoints = std::size_t{1}
                                           << kSetupBlockPointsLog2;
 
+// How many response points the match holds before it unmasks them: a whole
+// chunk when unmasking can run on more than one thread, else one point.
+std::size_t HeldPointsFor(std::size_t max_threads) {
+#if defined(__EMSCRIPTEN__)
+  return 1;
+#else
+  return max_threads == 1 ? 1 : kUnmaskChunkPoints;
+#endif
+}
+
 #if !defined(__EMSCRIPTEN__)
 // A status with `code` and no message holds no heap memory, so it is built
 // and copied when an allocation has failed.
@@ -54,7 +64,8 @@ absl::Status StatusWithMessage(absl::StatusCode code,
 StreamedMatch::StreamedMatch(MaskingKey unmasking_key, std::size_t max_threads)
     : unmasking_key_(std::move(unmasking_key)),
       point_bytes_(unmasking_key_.suite().point_bytes),
-      max_threads_(max_threads) {}
+      max_threads_(max_threads),
+      held_points_(HeldPointsFor(max_threads)) {}
 
 absl::StatusOr<std::unique_ptr<StreamedMatch>> StreamedMatch::Create(
     const MaskingKey& key, std::size_t max_threads) {
@@ -121,8 +132,8 @@ absl::Status StreamedMatch::MatchResponsePiece(absl::Span<const uint8_t> bytes,
   return Guarded([&] { return MatchResponsePieceImpl(bytes, progress); });
 }
 
-absl::StatusOr<MatchResult> StreamedMatch::Finish() {
-  return Guarded([&] { return FinishImpl(); });
+absl::StatusOr<MatchResult> StreamedMatch::Finish(int32_t* progress) {
+  return Guarded([&] { return FinishImpl(progress); });
 }
 
 absl::Status StreamedMatch::AddSetupPieceImpl(absl::Span<const uint8_t> bytes) {
@@ -186,7 +197,7 @@ absl::Status StreamedMatch::SealSetupImpl() {
         absl::StrCat("the setup ends ", setup_partial_, " bytes into a ",
                      point_bytes_, "-byte point")));
   }
-  response_point_.resize(point_bytes_);
+  response_held_.resize(held_points_ * point_bytes_);
   unmasked_.resize(kUnmaskChunkPoints * point_bytes_);
   phase_ = Phase::kMatching;
   return absl::OkStatus();
@@ -255,19 +266,24 @@ absl::Status StreamedMatch::MatchResponsePieceImpl(
     return Fail(absl::FailedPreconditionError(
         "MatchResponsePiece called after Finish"));
   }
+  const std::size_t held_capacity = response_held_.size();
   std::size_t at = 0;
-  if (response_partial_ > 0) {
-    at = std::min(point_bytes_ - response_partial_, bytes.size());
+  if (response_held_bytes_ > 0) {
+    at = std::min(held_capacity - response_held_bytes_, bytes.size());
     if (at > 0) {
-      std::memcpy(response_point_.data() + response_partial_, bytes.data(), at);
+      std::memcpy(response_held_.data() + response_held_bytes_, bytes.data(),
+                  at);
     }
-    response_partial_ += at;
-    if (response_partial_ < point_bytes_) return absl::OkStatus();
-    response_partial_ = 0;
-    absl::Status status = Unmask(response_point_, progress);
+    response_held_bytes_ += at;
+    if (response_held_bytes_ < held_capacity) return absl::OkStatus();
+    response_held_bytes_ = 0;
+    absl::Status status = Unmask(response_held_, progress);
     if (!status.ok()) return Fail(std::move(status));
   }
-  const std::size_t whole = (bytes.size() - at) / point_bytes_;
+  // Whole groups of held_points_ points are unmasked in place;
+  // kUnmaskChunkPoints is a multiple of held_points_, so each call is whole
+  // groups too.
+  const std::size_t whole = (bytes.size() - at) / held_capacity * held_points_;
   for (std::size_t done = 0; done < whole;) {
     const std::size_t count = std::min(kUnmaskChunkPoints, whole - done);
     absl::Status status =
@@ -277,14 +293,14 @@ absl::Status StreamedMatch::MatchResponsePieceImpl(
     done += count;
   }
   at += whole * point_bytes_;
-  response_partial_ = bytes.size() - at;
-  if (response_partial_ > 0) {
-    std::memcpy(response_point_.data(), bytes.data() + at, response_partial_);
+  response_held_bytes_ = bytes.size() - at;
+  if (response_held_bytes_ > 0) {
+    std::memcpy(response_held_.data(), bytes.data() + at, response_held_bytes_);
   }
   return absl::OkStatus();
 }
 
-absl::StatusOr<MatchResult> StreamedMatch::FinishImpl() {
+absl::StatusOr<MatchResult> StreamedMatch::FinishImpl(int32_t* progress) {
   if (!failure_.ok()) return failure_;
   if (phase_ == Phase::kSetup) {
     return Fail(
@@ -293,9 +309,17 @@ absl::StatusOr<MatchResult> StreamedMatch::FinishImpl() {
   if (phase_ == Phase::kFinished) {
     return Fail(absl::FailedPreconditionError("Finish called more than once"));
   }
-  if (response_partial_ != 0) {
+  const std::size_t partial = response_held_bytes_ % point_bytes_;
+  const std::size_t whole_bytes = response_held_bytes_ - partial;
+  response_held_bytes_ = 0;
+  if (whole_bytes > 0) {
+    absl::Status status = Unmask(
+        absl::MakeConstSpan(response_held_.data(), whole_bytes), progress);
+    if (!status.ok()) return Fail(std::move(status));
+  }
+  if (partial != 0) {
     return Fail(absl::InvalidArgumentError(
-        absl::StrCat("the response ends ", response_partial_, " bytes into a ",
+        absl::StrCat("the response ends ", partial, " bytes into a ",
                      point_bytes_, "-byte point")));
   }
   MatchResult result;
@@ -305,7 +329,7 @@ absl::StatusOr<MatchResult> StreamedMatch::FinishImpl() {
   result.setup_indices = std::move(setup_indices_);
   std::vector<std::unique_ptr<uint8_t[]>>().swap(setup_blocks_);
   std::vector<uint8_t>().swap(unmasked_);
-  std::vector<uint8_t>().swap(response_point_);
+  std::vector<uint8_t>().swap(response_held_);
   phase_ = Phase::kFinished;
   return result;
 }

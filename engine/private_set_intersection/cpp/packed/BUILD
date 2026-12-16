@@ -76,9 +76,18 @@ cc_test(
     ],
 )
 
-# The match with a heap allocation failed inside each public method. It
-# replaces the global operator new, and a WebAssembly build aborts on a failed
-# allocation, so it is not part of that program.
+# A replacement global operator new that fails chosen allocations. A
+# WebAssembly build aborts on a failed allocation, so no test linking it is
+# part of that program.
+cc_library(
+    name = "failing_allocator",
+    testonly = True,
+    srcs = ["failing_allocator.cpp"],
+    hdrs = ["failing_allocator.h"],
+    alwayslink = True,
+)
+
+# The match with a heap allocation failed inside each public method.
 cc_test(
     name = "match_allocation_test",
     srcs = [
@@ -86,9 +95,30 @@ cc_test(
         "test_util.h",
     ],
     deps = [
+        ":failing_allocator",
         ":masking",
         ":match",
         "//private_set_intersection/cpp/util:status_matchers",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+        "@boringssl//:crypto",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Mask and re-mask on more than one thread with a heap allocation failed.
+cc_test(
+    name = "masking_allocation_test",
+    srcs = [
+        "masking_allocation_test.cpp",
+        "test_util.h",
+    ],
+    deps = [
+        ":failing_allocator",
+        ":masking",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
