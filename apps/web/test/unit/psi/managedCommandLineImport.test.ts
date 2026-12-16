@@ -19,7 +19,6 @@ import { ZodError } from "zod";
 import {
   ManagedConfigurationRefusedError,
   ManagedImportSigningIdentityNeededError,
-  PARTNER_PREDECESSOR_NOT_HELD_REFUSAL,
   readManagedCommandLineConfiguration,
   readManagedCommandLinePair,
 } from "@psi/managed/managedCommandLineImport";
@@ -1157,43 +1156,108 @@ describe("a signing block this app cannot run", () => {
     ).toEqual(parseExchangeSpec(parseSensitiveYaml(source, "import")));
   });
 
-  test.each([
-    [
-      "on its own",
-      (source: string) => readManagedCommandLineConfiguration(source),
-    ],
-    [
-      "with its key file",
-      (source: string) =>
-        readManagedCommandLinePair(
-          source,
-          JSON.stringify({ sharedSecret: generateSharedSecret() }),
-        ),
-    ],
-  ])(
-    "a block holding a replaced partner fingerprint is refused %s, naming the key",
-    (_how, read) => {
-      const source = configText(
-        commandLineDocument({
+  describe("the partner's replaced fingerprint", () => {
+    const partnerPredecessor = {
+      fingerprint: "1123456789012345678901234567890123456789abA",
+      replacedOn: "2026-12-14",
+    } as const;
+    const withPredecessor = { ...signing, partnerPredecessor };
+
+    test.each([
+      [
+        "on its own",
+        (source: string) => readManagedCommandLineConfiguration(source),
+      ],
+      [
+        "with its key file",
+        (source: string) =>
+          readManagedCommandLinePair(
+            source,
+            JSON.stringify({ sharedSecret: generateSharedSecret() }),
+            {
+              fingerprint: `${"S".repeat(42)}A`,
+              name: "County Health Dept",
+            },
+          ),
+      ],
+    ])(
+      "is held %s, and the export writes it back as the file had it",
+      (_how, read) => {
+        const source = configText(
+          commandLineDocument({ signing: withPredecessor }),
+        );
+        const record = read(source);
+
+        expect(record.exchangeFile.signing).toEqual(withPredecessor);
+        const text = composeManagedCronExportConfig(record).config.text;
+        expect(parseSensitiveYaml(text, "re-export")).toMatchObject({
+          format_version: 3,
           signing: {
-            ...signing,
-            partnerPredecessor: {
-              fingerprint: "1123456789012345678901234567890123456789abA",
-              replacedOn: "2026-12-14",
+            partner_predecessor: {
+              fingerprint: partnerPredecessor.fingerprint,
+              replaced_on: partnerPredecessor.replacedOn,
             },
           },
-        }),
+        });
+        expect(
+          parseExchangeSpec(parseSensitiveYaml(text, "re-export")).signing
+            ?.partnerPredecessor,
+        ).toEqual(partnerPredecessor);
+      },
+    );
+
+    test("is read under an earlier format version, as the command line reads it", () => {
+      const document = snakeizeKeys(
+        commandLineDocument({ signing: withPredecessor }),
+      ) as Record<string, unknown>;
+      const record = readManagedCommandLineConfiguration(
+        stringifyYaml({ ...document, format_version: 1 }),
       );
-      expect(() => read(source)).toThrow(
-        new ManagedConfigurationRefusedError(
-          PARTNER_PREDECESSOR_NOT_HELD_REFUSAL,
-        ),
+
+      expect(record.exchangeFile.signing?.partnerPredecessor).toEqual(
+        partnerPredecessor,
       );
-      expect(PARTNER_PREDECESSOR_NOT_HELD_REFUSAL).toContain(
-        "signing.partner_predecessor",
+    });
+
+    test.each([
+      [
+        "a malformed fingerprint",
+        { fingerprint: "short", replaced_on: "2026-12-14" },
+      ],
+      [
+        "a malformed date",
+        {
+          fingerprint: partnerPredecessor.fingerprint,
+          replaced_on: "14/12/2026",
+        },
+      ],
+      ["a missing date", { fingerprint: partnerPredecessor.fingerprint }],
+      [
+        "a member beyond the two",
+        {
+          fingerprint: partnerPredecessor.fingerprint,
+          replaced_on: "2026-12-14",
+          note: "kept",
+        },
+      ],
+    ])("refuses %s, naming the key", (_what, value) => {
+      const document = snakeizeKeys(commandLineDocument({ signing })) as Record<
+        string,
+        unknown
+      >;
+      const source = stringifyYaml({
+        ...document,
+        signing: {
+          ...(document.signing as Record<string, unknown>),
+          partner_predecessor: value,
+        },
+      });
+
+      expect(() => readManagedCommandLineConfiguration(source)).toThrow(
+        /partner_predecessor/,
       );
-    },
-  );
+    });
+  });
 
   test("a record holding a secret cannot also hold the block", () => {
     expect(() =>

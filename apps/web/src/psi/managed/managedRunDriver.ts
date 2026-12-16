@@ -47,7 +47,8 @@ import {
 } from "@alcove/core";
 
 import {
-  partnerCertificateMovedRunNotice,
+  partnerCertificateMoveRecordedRunNotice,
+  partnerCertificateMoveUnrecordedRunNotice,
   undeclaredColumnsRunNotice,
 } from "../runWarnings";
 import { buildRunOutputs } from "../runOutputs";
@@ -68,6 +69,7 @@ import {
   managedTermsChangeHandler,
 } from "./managedTermsProposal";
 import {
+  persistManagedRunPartnerCertificateMove,
   persistManagedRunPartnerSigningPin,
   persistManagedRunPayloadReceiveFill,
 } from "./managedExchangeStore";
@@ -104,6 +106,7 @@ import type {
   LinkageTerms,
   MessageConnection,
   NextSecretInputs,
+  PartnerCertificateMove,
   RelayRegistrar,
   ResolvedMatching,
   SigningKeyHandle,
@@ -130,6 +133,48 @@ import type { RunConnection } from "../transport/runConnection";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
 
 const log = getLogger("managedRunDriver");
+
+/**
+ * The two callbacks a saved exchange's signing run gives core for a pin a
+ * verified succession moves: store the new pin and the replaced fingerprint
+ * with today's UTC date by compare-and-set, telling the operator both, or,
+ * where that write did not happen, tell the operator the stored record is
+ * unchanged and why (docs/spec/SIGNED_RECEIPT.md, "Where the moved pin is
+ * recorded"). The recorded-move notice goes through `emitAfterWrite`, which
+ * the run's cancel does not silence: the write has been made, and the notice
+ * is the one place the web app shows the replaced fingerprint.
+ */
+function managedPartnerCertificateMoveHandlers(
+  id: string,
+  emitRunNotice: (message: string) => void,
+  emitAfterWrite: (message: string) => void,
+): {
+  onPartnerCertificateMoved: (move: PartnerCertificateMove) => Promise<boolean>;
+  onPartnerCertificateMoveUnrecorded: (move: PartnerCertificateMove) => void;
+} {
+  let unrecordedReason: "pinChanged" | "writeFailed" = "writeFailed";
+  return {
+    onPartnerCertificateMoved: async (move) => {
+      const write = await persistManagedRunPartnerCertificateMove(
+        id,
+        move,
+        new Date().toISOString().slice(0, 10),
+      );
+      if (!write.recorded) {
+        unrecordedReason = write.reason;
+        return false;
+      }
+      emitAfterWrite(
+        partnerCertificateMoveRecordedRunNotice(move, write.dropped),
+      );
+      return true;
+    },
+    onPartnerCertificateMoveUnrecorded: (move) =>
+      emitRunNotice(
+        partnerCertificateMoveUnrecordedRunNotice(move, unrecordedReason),
+      ),
+  };
+}
 
 /** What the input phase yields to the handshake: the prepared exchange bound to
  * this run's freshly-read rows, before any connection. */
@@ -555,9 +600,10 @@ export function runManagedExchangeInBrowser(
               }),
               // A signing run checks the partner's certificate against the
               // stored pin, or on a first contact stores the one it adopts
-              // before going on; a failed write stops the run. The stored
-              // record cannot hold a moved pin's replaced fingerprint, so a
-              // move is told and the stored pin left as it is.
+              // before going on; a failed write stops the run. A pin a
+              // verified succession moves is stored with the replaced
+              // fingerprint where the record still pins it, and told either
+              // way; the run goes on whether or not it was stored.
               ...(carried.signing !== undefined && {
                 ...carried.signing,
                 ...(carried.partnerFingerprint !== undefined && {
@@ -569,8 +615,11 @@ export function runManagedExchangeInBrowser(
                     fingerprint,
                   );
                 },
-                onPartnerCertificateMoveUnrecorded: (move) =>
-                  emitRunNotice(partnerCertificateMovedRunNotice(move)),
+                ...managedPartnerCertificateMoveHandlers(
+                  record.id,
+                  emitRunNotice,
+                  (message) => onWarning?.(message),
+                ),
               }),
               // What the agreed terms resolved to, reported here as for every
               // other seat: a re-run is where an unnoticed widening of the match

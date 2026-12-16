@@ -8,6 +8,9 @@ import {
 
 import {
   appendSanitizedRunWarning,
+  partnerCertificateMoveRecordedRunNotice,
+  partnerCertificateMoveUnrecordedRunNotice,
+  partnerCertificateMovedRunNotice,
   undeclaredColumnsRunNotice,
 } from "@psi/runWarnings";
 
@@ -129,5 +132,80 @@ describe("undeclaredColumnsRunNotice", () => {
     expect(notice).toBeDefined();
     const [shown] = appendSanitizedRunWarning([], notice ?? "");
     expect(shown).not.toContain("\u0007");
+  });
+});
+
+describe("the notices of a pin a verified succession moved", () => {
+  const move = {
+    predecessor: `${"P".repeat(42)}A`,
+    successor: `${"N".repeat(42)}A`,
+  };
+  const LEAD =
+    "Your partner's signing certificate changed, and their pinned " +
+    "certificate signed a statement naming the new one, so this run " +
+    "continues with it.";
+
+  test("a saved exchange's recorded move names the new pin and the replaced fingerprint kept", () => {
+    expect(partnerCertificateMoveRecordedRunNotice(move, undefined)).toBe(
+      `${LEAD} This exchange now pins the new fingerprint, ${move.successor}, ` +
+        `and keeps the replaced one, ${move.predecessor}. To verify a ` +
+        "receipt signed before the change, give the replaced fingerprint as " +
+        "your partner's fingerprint.",
+    );
+  });
+
+  test("a recorded move names the replaced fingerprint it dropped", () => {
+    const dropped = `${"D".repeat(42)}A`;
+    expect(partnerCertificateMoveRecordedRunNotice(move, dropped)).toContain(
+      `keeps the replaced one, ${move.predecessor}, in place of ${dropped}, ` +
+        "the replaced fingerprint it kept before.",
+    );
+  });
+
+  test("a move the stored settings no longer allowed says what changed and the step", () => {
+    const notice = partnerCertificateMoveUnrecordedRunNotice(
+      move,
+      "pinChanged",
+    );
+    expect(notice).toContain(
+      "this exchange's signing settings changed during the run",
+    );
+    expect(notice).toContain(
+      `Fingerprint your partner moved from: ${move.predecessor}.`,
+    );
+    expect(notice).toContain(`New fingerprint: ${move.successor}.`);
+    expect(notice).toContain(
+      "Check the change to this exchange's signing settings first.",
+    );
+    expect(notice).toContain("use a new invitation between you and your");
+  });
+
+  test("a move whose write failed says the pin is unchanged and the step", () => {
+    expect(partnerCertificateMoveUnrecordedRunNotice(move, "writeFailed")).toBe(
+      `${LEAD} The change could not be saved, so this exchange's pin is ` +
+        `unchanged. Pinned fingerprint: ${move.predecessor}. New fingerprint: ` +
+        `${move.successor}. To pin the new fingerprint, use a new invitation ` +
+        "between you and your partner, made by whichever of you makes them: " +
+        "it states the fingerprint.",
+    );
+  });
+
+  test("a one-off run's notice keeps the pin it was given", () => {
+    expect(partnerCertificateMovedRunNotice(move)).toBe(
+      `${LEAD} The pin is unchanged. Pinned fingerprint: ${move.predecessor}. ` +
+        `New fingerprint: ${move.successor}. To pin the new fingerprint, use ` +
+        "a new invitation between you and your partner, made by whichever " +
+        "of you makes them: it states the fingerprint.",
+    );
+  });
+
+  test.each([
+    partnerCertificateMoveRecordedRunNotice(move, `${"D".repeat(42)}A`),
+    partnerCertificateMoveUnrecordedRunNotice(move, "pinChanged"),
+    partnerCertificateMoveUnrecordedRunNotice(move, "writeFailed"),
+  ])("fits the run warning display budget whole", (notice) => {
+    expect(notice.length).toBeLessThanOrEqual(
+      WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+    );
   });
 });

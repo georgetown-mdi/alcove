@@ -69,6 +69,7 @@ import type {
   LinkageTerms,
   MatchingKeyUnavailableReason,
   OwnColumnSelection,
+  PartnerCertificateMove,
   RelayRegistrar,
   RotationHistoryEntry,
   SFTPConnectionConfig,
@@ -2625,7 +2626,7 @@ function withFreshSetupSecret(
  *
  * @throws {Error} if the document does not sign in `certificate` mode, or
  *   already pins another fingerprint: core adopts only where none is on file,
- *   and no write replaces a pin.
+ *   and this write replaces no pin.
  * @throws {ZodError} if `fingerprint` is malformed.
  */
 export function applyManagedExchangePartnerSigningPin(
@@ -2653,6 +2654,56 @@ export function applyManagedExchangePartnerSigningPin(
       },
     }),
   );
+}
+
+/** A partner pin {@link applyManagedExchangePartnerCertificateMove} moved:
+ * the record holding it, and the replaced fingerprint the move dropped where
+ * the record kept another one. */
+export interface ManagedPartnerCertificateMoved {
+  record: RunnableManagedExchangeRecord;
+  dropped?: string;
+}
+
+/**
+ * Record a pin a verified succession moved (docs/spec/SIGNED_RECEIPT.md,
+ * "Where the moved pin is recorded"): the signing block's
+ * `partnerFingerprint` becomes `move.successor` and its `partnerPredecessor`
+ * holds `move.predecessor` with `replacedOn`, in one validated new record. A
+ * compare-and-set: where the document no longer pins `move.predecessor` in
+ * `certificate` mode, nothing is recorded and `undefined` is returned. A
+ * replaced fingerprint already kept is replaced, and returned as `dropped`
+ * where it differs from `move.predecessor`. The input record is not mutated.
+ *
+ * @throws {ZodError} if a fingerprint or `replacedOn` is malformed.
+ */
+export function applyManagedExchangePartnerCertificateMove(
+  record: RunnableManagedExchangeRecord,
+  move: PartnerCertificateMove,
+  replacedOn: string,
+): ManagedPartnerCertificateMoved | undefined {
+  const { signing } = record.exchangeFile;
+  if (
+    signing?.mode !== "certificate" ||
+    signing.partnerFingerprint !== move.predecessor
+  )
+    return undefined;
+  const kept = signing.partnerPredecessor?.fingerprint;
+  const moved = runnableManagedExchangeOrRefuse(
+    parseManagedExchangeRecord({
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        signing: {
+          ...signing,
+          partnerFingerprint: move.successor,
+          partnerPredecessor: { fingerprint: move.predecessor, replacedOn },
+        },
+      },
+    }),
+  );
+  return kept !== undefined && kept !== move.predecessor
+    ? { record: moved, dropped: kept }
+    : { record: moved };
 }
 
 /**
@@ -3590,9 +3641,10 @@ export interface ManagedExchangeLocalEdits {
 /**
  * The record fields a receipt-setting edit sets: the browser identity and a
  * `certificate` signing block, or, for `null`, no identity and a `none` block.
- * Either keeps the partner pin the signing block holds in any mode, so turning
- * signing off and on again checks the partner against it; a `none` block with
- * no pin to keep is left out.
+ * Either keeps the partner pin and the replaced fingerprint the signing block
+ * holds in any mode, so turning signing off and on again checks the partner
+ * against the pin, and receipts signed before a move stay anchored; a `none`
+ * block with neither to keep is left out.
  */
 function signingWithIdentity(
   exchangeFile: ExchangeSpec,
@@ -3600,11 +3652,15 @@ function signingWithIdentity(
 ): Pick<ManagedExchangeRecord, "exchangeFile" | "signingIdentity"> {
   const { signing, ...rest } = exchangeFile;
   const pin = signing?.partnerFingerprint;
-  const kept = pin !== undefined ? { partnerFingerprint: pin } : {};
+  const predecessor = signing?.partnerPredecessor;
+  const kept = {
+    ...(pin !== undefined ? { partnerFingerprint: pin } : {}),
+    ...(predecessor !== undefined ? { partnerPredecessor: predecessor } : {}),
+  };
   if (fingerprint === null)
     return {
       exchangeFile:
-        pin === undefined
+        Object.keys(kept).length === 0
           ? rest
           : { ...rest, signing: { mode: "none", ...kept } },
       signingIdentity: NO_SIGNING_IDENTITY,

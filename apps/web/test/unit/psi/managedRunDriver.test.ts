@@ -65,6 +65,11 @@ import {
   retryPendingManagedRelayRegistration,
 } from "../../../src/psi/managed/managedRelayRegistration.js";
 import {
+  partnerCertificateMoveRecordedRunNotice,
+  partnerCertificateMoveUnrecordedRunNotice,
+} from "../../../src/psi/runWarnings.js";
+import {
+  persistManagedRunPartnerCertificateMove,
   persistManagedRunPartnerSigningPin,
   persistManagedRunPayloadReceiveFill,
 } from "../../../src/psi/managed/managedExchangeStore.js";
@@ -80,7 +85,6 @@ import { noteUnfiledDisclosureRun } from "../../../src/psi/unfiledDisclosureStor
 import { openManagedSftpRunConnection } from "../../../src/psi/managed/managedSftpRun.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
-import { partnerCertificateMovedRunNotice } from "../../../src/psi/runWarnings.js";
 import { runManagedRerun } from "../../../src/psi/managed/managedRun.js";
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
 
@@ -284,6 +288,9 @@ vi.mock(
     ...(await importOriginal<Record<string, unknown>>()),
     persistManagedRunPayloadReceiveFill: vi.fn(() => Promise.resolve()),
     persistManagedRunPartnerSigningPin: vi.fn(() => Promise.resolve()),
+    persistManagedRunPartnerCertificateMove: vi.fn(() =>
+      Promise.resolve({ recorded: true }),
+    ),
   }),
 );
 vi.mock("../../../src/psi/signingIdentityStore.js", () => ({
@@ -366,6 +373,7 @@ const mockedRecordOwedButUnbuilt = vi.mocked(exchangeRecordOwedButUnbuilt);
 const mockedRunExchange = vi.mocked(runExchange);
 const mockedGetSigningIdentity = vi.mocked(getSigningIdentity);
 const mockedPersistPin = vi.mocked(persistManagedRunPartnerSigningPin);
+const mockedPersistMove = vi.mocked(persistManagedRunPartnerCertificateMove);
 const mockedSignedRunReceipt = vi.mocked(signedRunReceipt);
 storeRotationFirst(mockedRunExchange);
 const mockedOpen = vi.mocked(openPeerMessageConnection);
@@ -2809,42 +2817,94 @@ describe("a run of an exchange that signs its receipts", () => {
     expect(mockedBuildRunOutputs).not.toHaveBeenCalled();
   });
 
-  test("a moved pin is told with both fingerprints and leaves the stored pin as it is", async () => {
+  describe("a pin a verified succession moved", () => {
     const successor = `${"N".repeat(42)}A`;
-    mockedGetSigningIdentity.mockResolvedValueOnce({
-      fingerprint: OWN,
-      name: "County",
-      handle: SIGNER,
-    });
-    const { mc } = makeParkedCloseMc();
-    mockedOpen.mockResolvedValue(mc);
-    acquireResources();
-    mockedRunExchange.mockImplementationOnce((_mc, _role, _p, options) => {
-      options.onPartnerCertificateMoveUnrecorded?.({
-        predecessor: PARTNER,
-        successor,
+    const move = { predecessor: PARTNER, successor };
+
+    /** Run a signing re-run whose terms exchange meets `move`, handing it to
+     * the record and, where that did not record it, telling the operator, as
+     * core does. */
+    async function runMeetingMove(
+      onWarning: (message: string) => void,
+      signal: AbortSignal = new AbortController().signal,
+    ) {
+      mockedGetSigningIdentity.mockResolvedValueOnce({
+        fingerprint: OWN,
+        name: "County",
+        handle: SIGNER,
       });
-      return Promise.resolve(
-        minimalExchangeResult({
-          partnerTerms: getDefaultLinkageTerms(
-            "Managed re-run partner fixture",
-          ),
-        }),
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources();
+      mockedRunExchange.mockImplementationOnce(
+        async (_mc, _role, _p, options) => {
+          const recorded =
+            (await options.onPartnerCertificateMoved?.({ ...move })) === true;
+          if (!recorded) options.onPartnerCertificateMoveUnrecorded?.(move);
+          return minimalExchangeResult({
+            partnerTerms: getDefaultLinkageTerms(
+              "Managed re-run partner fixture",
+            ),
+          });
+        },
+      );
+      await runDriver(signal, onWarning, signingRecord(PARTNER));
+    }
+
+    test("tells the recorded move once even when the operator cancels during the write", async () => {
+      const controller = new AbortController();
+      mockedPersistMove.mockImplementationOnce(() => {
+        controller.abort();
+        return Promise.resolve({ recorded: true, dropped: undefined });
+      });
+      const onWarning = vi.fn();
+
+      await runMeetingMove(onWarning, controller.signal);
+
+      expect(mockedPersistMove).toHaveBeenCalledTimes(1);
+      const notice = partnerCertificateMoveRecordedRunNotice(move, undefined);
+      expect(onWarning.mock.calls.filter(([m]) => m === notice)).toHaveLength(
+        1,
       );
     });
-    const onWarning = vi.fn();
 
-    await runDriver(
-      new AbortController().signal,
-      onWarning,
-      signingRecord(PARTNER),
-    );
+    test("stores the move on the run's record with today's date, and tells both fingerprints", async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 15, 23) });
+      const onWarning = vi.fn();
+      try {
+        await runMeetingMove(onWarning);
+      } finally {
+        vi.useRealTimers();
+      }
 
-    expect(runOptions().onPartnerCertificateMoved).toBeUndefined();
-    expect(onWarning).toHaveBeenCalledWith(
-      partnerCertificateMovedRunNotice({ predecessor: PARTNER, successor }),
+      expect(mockedPersistMove).toHaveBeenCalledWith(
+        RECORD.id,
+        move,
+        "2026-12-15",
+      );
+      expect(onWarning).toHaveBeenCalledWith(
+        partnerCertificateMoveRecordedRunNotice(move, undefined),
+      );
+      expect(mockedPersistPin).not.toHaveBeenCalled();
+    });
+
+    test.each(["pinChanged", "writeFailed"] as const)(
+      "a move not stored (%s) is told as unrecorded, and the run goes on",
+      async (reason) => {
+        mockedPersistMove.mockResolvedValueOnce({ recorded: false, reason });
+        const onWarning = vi.fn();
+
+        await runMeetingMove(onWarning);
+
+        expect(onWarning).toHaveBeenCalledWith(
+          partnerCertificateMoveUnrecordedRunNotice(move, reason),
+        );
+        expect(onWarning).not.toHaveBeenCalledWith(
+          partnerCertificateMoveRecordedRunNotice(move, undefined),
+        );
+        expect(mockedBuildRunOutputs).toHaveBeenCalled();
+      },
     );
-    expect(mockedPersistPin).not.toHaveBeenCalled();
   });
 
   test("offers the receipt the run signed, with both fingerprints", async () => {

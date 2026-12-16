@@ -37,6 +37,7 @@ import {
   applyManagedExchangeImportReplace,
   applyManagedExchangeLastRun,
   applyManagedExchangeLocalEdits,
+  applyManagedExchangePartnerCertificateMove,
   applyManagedExchangePartnerSigningPin,
   applyManagedExchangePayloadReceiveFill,
   applyManagedExchangePreviousSecretDropped,
@@ -552,6 +553,48 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
       }
     },
   );
+
+  test("a v8 record that signs reads as v9 and takes a moved pin beside its replaced fingerprint", () => {
+    const pin = `${"P".repeat(42)}A`;
+    const successor = `${"N".repeat(42)}A`;
+    const record = buildManagedExchangeRecord(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          signing: { mode: "certificate", partnerFingerprint: pin },
+        }),
+        signingIdentity: { kind: "browser", fingerprint: `${"S".repeat(42)}A` },
+      }),
+    );
+
+    const read = runnableManagedExchangeOrRefuse(
+      parseManagedExchangeRecord({
+        ...record,
+        schemaVersion: "alcove-managed-exchange/v8",
+      }),
+    );
+    const moved = applyManagedExchangePartnerCertificateMove(
+      read,
+      { predecessor: pin, successor },
+      "2026-12-15",
+    );
+
+    expect(moved?.record.schemaVersion).toBe(MANAGED_EXCHANGE_SCHEMA_VERSION);
+    expect(moved?.record.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: successor,
+      partnerPredecessor: { fingerprint: pin, replacedOn: "2026-12-15" },
+    });
+    expect(parseManagedExchangeRecord(moved?.record)).toEqual(moved?.record);
+    expect(
+      applyManagedExchangePartnerCertificateMove(
+        read,
+        { predecessor: successor, successor: pin },
+        "2026-12-15",
+      ),
+    ).toBeUndefined();
+  });
 
   test("keeps the @ reference credentials and the connection's relay through the v7 step", () => {
     const withReference = parseManagedExchangeRecord({
@@ -4092,6 +4135,60 @@ describe("applyManagedExchangeImportReplace", () => {
     expect(replaced.exchangeFile).toEqual(imported.exchangeFile);
     expect(replaced.tokenMaxAgeDays).toBe(30);
     expect(replaced.schedule).toEqual(otherSchedule);
+  });
+
+  test("takes the imported file's replaced fingerprint, or none where it has none, as it takes the file's pin", () => {
+    const pin = `${"P".repeat(42)}A`;
+    const successor = `${"Q".repeat(42)}A`;
+    const signingIdentity = {
+      kind: "browser" as const,
+      fingerprint: `${"S".repeat(42)}A`,
+    };
+    const signed = (
+      partnerPredecessor?: { fingerprint: string; replacedOn: string },
+      partnerFingerprint = pin,
+    ) =>
+      runnableRecord({
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          signing: {
+            mode: "certificate",
+            partnerFingerprint,
+            ...(partnerPredecessor !== undefined ? { partnerPredecessor } : {}),
+          },
+        }),
+        signingIdentity,
+      });
+    const held = {
+      fingerprint: `${"H".repeat(42)}A`,
+      replacedOn: "2026-12-01",
+    };
+    const stored = signed(held, successor);
+
+    for (const source of ["backup", "command-line"] as const) {
+      const without = applyManagedExchangeImportReplace(
+        stored,
+        signed(undefined, pin),
+        source,
+      );
+      expect(without.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: pin,
+      });
+
+      const taken = { fingerprint: pin, replacedOn: "2026-12-10" };
+      const withOwn = applyManagedExchangeImportReplace(
+        signed(undefined, successor),
+        signed(taken, successor),
+        source,
+      );
+      expect(withOwn.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: successor,
+        partnerPredecessor: taken,
+      });
+    }
   });
 
   test("keeps the stored default relay refusal, which is this device's alone", () => {

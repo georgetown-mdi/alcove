@@ -33,6 +33,7 @@ import {
   applyManagedExchangeImportReplace,
   applyManagedExchangeLastRun,
   applyManagedExchangeLocalEdits,
+  applyManagedExchangePartnerCertificateMove,
   applyManagedExchangePartnerSigningPin,
   applyManagedExchangePayloadReceiveFill,
   applyManagedExchangePreviousSecretDropped,
@@ -78,6 +79,7 @@ import type {
   DivergentPartnerCertificate,
   ExchangeSpec,
   LinkageTerms,
+  PartnerCertificateMove,
   RelayRegistrar,
 } from "@alcove/core";
 
@@ -1658,6 +1660,59 @@ export async function persistManagedRunPartnerSigningPin(
     (existing) => applyManagedExchangePartnerSigningPin(existing, fingerprint),
     { runnable: true },
   );
+}
+
+/**
+ * What {@link persistManagedRunPartnerCertificateMove} did: recorded the move,
+ * with the replaced fingerprint its write dropped where the record kept a
+ * different one, or recorded nothing, because the stored record no longer
+ * pinned the predecessor in certificate mode or the write failed.
+ */
+export type ManagedPartnerCertificateMoveWrite =
+  | { recorded: true; dropped?: string }
+  | { recorded: false; reason: "pinChanged" | "writeFailed" };
+
+/**
+ * Record a pin a verified succession moved
+ * ({@link applyManagedExchangePartnerCertificateMove}): the new pin and the
+ * replaced fingerprint with `replacedOn`, inside one strict-durability
+ * readwrite transaction, so the compare against the predecessor reads the
+ * freshest stored record and nothing lands between it and the write. Nothing
+ * throws: every failure writes nothing and is answered, since the statement
+ * has authenticated the successor and the run goes on with it.
+ */
+export async function persistManagedRunPartnerCertificateMove(
+  id: string,
+  move: PartnerCertificateMove,
+  replacedOn: string,
+): Promise<ManagedPartnerCertificateMoveWrite> {
+  const outcome: { dropped?: string; pinChanged?: true } = {};
+  try {
+    await modifyStoredRecord(
+      id,
+      (existing) => {
+        const moved = applyManagedExchangePartnerCertificateMove(
+          existing,
+          move,
+          replacedOn,
+        );
+        if (moved === undefined) {
+          outcome.pinChanged = true;
+          return { unwritten: existing };
+        }
+        if (moved.dropped !== undefined) outcome.dropped = moved.dropped;
+        return moved.record;
+      },
+      { runnable: true },
+    );
+  } catch {
+    return { recorded: false, reason: "writeFailed" };
+  }
+  if (outcome.pinChanged === true)
+    return { recorded: false, reason: "pinChanged" };
+  return outcome.dropped === undefined
+    ? { recorded: true }
+    : { recorded: true, dropped: outcome.dropped };
 }
 
 /**
