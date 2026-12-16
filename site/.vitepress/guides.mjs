@@ -599,13 +599,13 @@ function figureSvg() {
   const lock = (x, y) =>
     `<path d="M${x + 2.5} ${y + 6}v-2.5a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="var(--accent)" stroke-width="1.6"/><rect x="${x}" y="${y + 6}" width="12" height="9" rx="1.5" fill="var(--accent)"/>`;
   const results = [
-    ["How many", "A count only"],
+    ["How many", "A count, no names"],
     ["Who they are", "Your matching records"],
     ["Data about them", "Plus agreed columns"],
   ];
   const parts = [
     `<rect x="14" y="4" width="10" height="10" fill="var(--accent)"/><text x="31" y="13" ${label}>YOUR LIST</text>`,
-    `<rect x="296" y="5" width="9" height="9" fill="none" stroke="var(--accent)" stroke-width="2"/><text x="312" y="13" ${label}>PARTNER'S LIST</text>`,
+    `<rect x="251" y="5" width="9" height="9" fill="none" stroke="var(--accent)" stroke-width="2"/><text x="267" y="13" ${label}>YOUR PARTNER'S LIST</text>`,
     '<circle cx="150" cy="130" r="104" fill="var(--column)" stroke="var(--rule)" stroke-width="1.5"/>',
     '<circle cx="270" cy="130" r="104" fill="var(--column)" stroke="var(--rule)" stroke-width="1.5"/>',
     '<circle cx="270" cy="130" r="104" fill="var(--accent)" clip-path="url(#guide-figure-overlap)"/>',
@@ -614,9 +614,9 @@ function figureSvg() {
     `<text x="320" y="124" ${name}>Priya N.</text><text x="320" y="148" ${name}>Joe M.</text>`,
     `<text x="210" y="135" ${sans} font-size="13.5" font-weight="650" fill="var(--on-accent)" text-anchor="middle">Sam O.</text>`,
     `${lock(14, 246)}<text x="32" y="259" ${note}>Encrypted on your machine</text>`,
-    `${lock(264, 246)}<text x="282" y="259" ${note}>Encrypted on theirs</text>`,
+    `${lock(232, 246)}<text x="250" y="259" ${note}>Encrypted on their machine</text>`,
     '<path d="M210 222V300M74 312V300H346V312" fill="none" stroke="var(--accent)" stroke-width="1.5"/>',
-    `<rect x="126" y="279" width="168" height="18" fill="var(--column)"/><text x="210" y="292" ${note} text-anchor="middle">You agree on one result</text>`,
+    `<rect x="106" y="279" width="208" height="18" fill="var(--column)"/><text x="210" y="292" ${note} text-anchor="middle">You and your partner choose one:</text>`,
     ...results.map(([title, detail], at) => {
       const x = 10 + at * 136;
       return (
@@ -629,10 +629,10 @@ function figureSvg() {
   return (
     '<figure class="guide-figure"><svg viewBox="0 0 420 372" role="img" aria-labelledby="guide-figure-title guide-figure-desc">' +
     '<title id="guide-figure-title">Two lists compared</title>' +
-    "<desc id=\"guide-figure-desc\">Two overlapping circles, one for each organization's list. The overlap is the people on both lists. Each list is encrypted on its owner's machine, and the two organizations agree on one result: how many people are on both lists, who they are, or data about them.</desc>" +
+    "<desc id=\"guide-figure-desc\">Two overlapping circles, one for each organization's list. The overlap is the people on both lists. Each list is encrypted on its owner's machine, and the two organizations choose one result: how many people are on both lists, who they are, or data about them.</desc>" +
     '<defs><clipPath id="guide-figure-overlap"><circle cx="150" cy="130" r="104"/></clipPath></defs>' +
     parts.join("") +
-    "</svg><figcaption>Each list is encrypted where it is kept. The comparison finds the people on both lists, and no one else's records leave their owner.</figcaption></figure>"
+    "</svg><figcaption>Each list is encrypted on its owner's machine. The comparison finds the people on both lists, and everyone else's records stay where they are.</figcaption></figure>"
   );
 }
 
