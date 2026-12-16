@@ -37,6 +37,11 @@ const CANNOT_SIGN: MlDsa87Support = {
   signs: async () => false,
 };
 
+const DELETE_COPIES_SENTENCE =
+  "Delete every other copy of the replaced identity file, including the " +
+  "original a copy was upgraded from and the target of a symlinked identity " +
+  "path: its key can still move your partners' pins.";
+
 let dir: string;
 
 snapshotDiagnosticSinkAndLevel();
@@ -477,6 +482,62 @@ describe("--upgrade", () => {
       expect(stderr).not.toContain("is unchanged");
     });
 
+    test("after the rename, says to run the command again, which writes the skipped export and leaves the identity as upgraded", async () => {
+      const { idPath } = await saveIdentity("id.json", await v1Identity());
+      const certPath = path.join(dir, "cert.json");
+      const options = {
+        "identity-file": idPath,
+        upgrade: true,
+        "export-certificate": certPath,
+      };
+      const first = await run(options, SIGNS, (target, content) => {
+        const temp = `${target}.tmp.test`;
+        fs.writeFileSync(temp, content, { mode: 0o600 });
+        fs.renameSync(temp, target);
+        throw failure("EINVAL", "EINVAL: invalid argument, fsync");
+      });
+      expect((first.thrown as Error).message).toBe("exit:69");
+      expect(first.stderr).toContain(
+        "Run the same command again: it leaves the upgraded identity as it " +
+          "is and writes the certificate export if you asked for one.",
+      );
+      expect(fs.existsSync(certPath)).toBe(false);
+      const afterFirst = fs.readFileSync(idPath);
+
+      const second = await run(options);
+      expect(second.thrown).toBeUndefined();
+      expect(fs.readFileSync(idPath).equals(afterFirst)).toBe(true);
+      const upgraded = await loadSigningIdentity(idPath);
+      expect(fs.readFileSync(certPath, "utf8")).toBe(
+        serializeCertificate(upgraded!.certificate),
+      );
+      expect(second.stdout).toBe(
+        `${await computeCertificateFingerprint(upgraded!.certificate)}\n`,
+      );
+    });
+
+    test("after a file that holds neither the original nor the upgrade, says to check which identity it holds and gives the cause", async () => {
+      const { idPath } = await saveIdentity("id.json", await v1Identity());
+      const { stdout, stderr, thrown } = await run(
+        { "identity-file": idPath, upgrade: true },
+        SIGNS,
+        (target) => {
+          fs.writeFileSync(target, "something else\n");
+          throw failure("EIO", "EIO: i/o error, write");
+        },
+      );
+      expect((thrown as Error).message).toBe("exit:69");
+      expect(stdout).toBe("");
+      expect(stderr).toContain(
+        `writing the upgraded signing identity to ${idPath} failed: EIO: ` +
+          "i/o error, write. The file holds neither the identity it held " +
+          "before nor the upgrade, so check which identity the file holds " +
+          "before running anything that uses it.",
+      );
+      expect(stderr).not.toContain("is unchanged");
+      expect(stderr).not.toContain("was upgraded");
+    });
+
     test("after a file that cannot be read back, says so and claims neither outcome", async () => {
       const { idPath } = await saveIdentity("id.json", await v1Identity());
       const { stderr, thrown } = await run(
@@ -552,6 +613,12 @@ describe("--export-certificate", () => {
           `fingerprint ${old}, new fingerprint ${fresh}) and only the ` +
           `certificate export failed: could not write certificate to ${certPath}`,
       );
+      expect(
+        stderr
+          .split("\n")
+          .find((line) => line.includes("only the certificate export failed"))
+          ?.endsWith(DELETE_COPIES_SENTENCE),
+      ).toBe(true);
       expect(fs.existsSync(certPath)).toBe(false);
     },
   );
@@ -590,6 +657,7 @@ describe("--export-certificate", () => {
       `the signing identity at ${idPath} was upgraded (replaced fingerprint ` +
         `${old}, new fingerprint ${fresh}) and `,
     );
+    expect(stderr.trimEnd().endsWith(DELETE_COPIES_SENTENCE)).toBe(true);
     expect(fs.readFileSync(certPath, "utf8")).toBe("an earlier file\n");
   });
 

@@ -614,6 +614,7 @@ async function upgradeSigningIdentity(
   } catch (err) {
     throw await identityWriteFailure(
       identityPath,
+      loaded.bytes,
       serialized,
       predecessor,
       upgraded,
@@ -640,12 +641,13 @@ const DELETE_REPLACED_COPIES =
 
 /**
  * The error for a failed write of the upgraded identity, by what is on disk
- * once it has failed: the file still as it was, or already the new one (the
- * write fails after its rename where the flush does). It is not a
- * {@link UsageError}, so the run exits as it does for any failed write.
+ * once it has failed: the file still as it was (`original`), already the new
+ * one (the write fails after its rename where the flush does), or neither. It
+ * is not a {@link UsageError}, so the run exits as it does for any failed write.
  */
 async function identityWriteFailure(
   identityPath: string,
+  original: Buffer,
   serialized: string,
   predecessor: SigningIdentity,
   upgraded: SigningIdentityV2,
@@ -667,11 +669,15 @@ async function identityWriteFailure(
       predecessor.certificate,
     )}. New fingerprint: ${await computeCertificateFingerprint(
       upgraded.certificate,
-    )}. ${DELETE_REPLACED_COPIES}`;
-  } else if (onDisk === undefined) {
+    )}. ${DELETE_REPLACED_COPIES} Run the same command again: it leaves the upgraded identity as it is and writes the certificate export if you asked for one.`;
+  } else if (onDisk === undefined || !onDisk.equals(original)) {
+    const unknown =
+      onDisk === undefined
+        ? "The file could not be read afterwards"
+        : "The file holds neither the identity it held before nor the upgrade";
     message = messageWithOperatorText`writing the upgraded signing identity to ${operatorSuppliedText(
       identityPath,
-    )} failed: ${reason}. The file could not be read afterwards, so check which identity the file holds before running anything that uses it.`;
+    )} failed: ${reason}. ${unknown}, so check which identity the file holds before running anything that uses it.`;
   } else {
     const writable =
       code === "EACCES" || code === "EPERM" || code === "EROFS"
@@ -836,6 +842,8 @@ function writeExport(
       : messageWithOperatorText`the signing identity at ${operatorSuppliedText(
           options.upgraded.path,
         )} was upgraded (replaced fingerprint ${options.upgraded.replacedFingerprint}, new fingerprint ${options.upgraded.newFingerprint}) and only the certificate export failed: `;
+  const deleteCopies =
+    options.upgraded === undefined ? "" : ` ${DELETE_REPLACED_COPIES}`;
   const existingBeforeWrite = readExistingExport(exportPath);
   const replacing =
     options.replaces !== undefined &&
@@ -851,12 +859,16 @@ function writeExport(
       if (
         !holdsCertificate(readExistingExport(exportPath) ?? null, certificate)
       )
-        throw exportWouldReplaceFileError(exportPath, afterUpgrade);
+        throw exportWouldReplaceFileError(
+          exportPath,
+          afterUpgrade,
+          deleteCopies,
+        );
       return;
     }
     const message = messageWithOperatorText`${afterUpgrade}could not write certificate to ${operatorSuppliedText(
       exportPath,
-    )}: ${err instanceof Error ? err.message : String(err)}`;
+    )}: ${err instanceof Error ? err.message : String(err)}${options.upgraded === undefined ? "" : "."}${deleteCopies}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   if (replacing)
@@ -922,10 +934,11 @@ function readExistingExport(exportPath: string): Buffer | null | undefined {
 function exportWouldReplaceFileError(
   exportPath: string,
   afterUpgrade: ReturnType<typeof messageWithOperatorText> | "" = "",
+  deleteCopies = "",
 ): UsageError {
   const message = messageWithOperatorText`${afterUpgrade}--export-certificate path ${operatorSuppliedText(
     exportPath,
-  )}${EXPORT_OVER_EXISTING_REMEDY}`;
+  )}${EXPORT_OVER_EXISTING_REMEDY}${deleteCopies}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
