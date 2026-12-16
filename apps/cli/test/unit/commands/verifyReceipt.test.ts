@@ -20,6 +20,7 @@ import {
   EXCHANGE_RECORD_VERSION,
   generateSigningIdentity,
   MAX_AGREED_TERMS_FILE_BYTES,
+  RUNTIME_ML_DSA_87_SUPPORT,
   signingKeyHandleFromIdentity,
   serializeAgreedTerms,
   serializeDualSignedRecord,
@@ -3182,6 +3183,60 @@ describe("handler", () => {
       });
       expect(exits).toEqual([]);
       expect(stdout).toContain("no fingerprint you supplied matches it");
+    });
+  });
+
+  describe("a partner certificate whose ML-DSA-87 self-signature does not verify", () => {
+    // Measured for the wording of the pin notices: a run that cannot verify
+    // ML-DSA-87 pins such a certificate and writes the receipt as received,
+    // and verify-receipt, on a runtime that verifies ML-DSA-87, checks it.
+    test("fails the receipt where this runtime verifies ML-DSA-87", async () => {
+      expect(await RUNTIME_ML_DSA_87_SUPPORT.verifies()).toBe(true);
+      const dir = tmp();
+      const own = await generateSigningIdentity("Party A");
+      const partner = await generateSigningIdentity("Party B", {
+        format: "v2",
+      });
+      const other = await generateSigningIdentity("Party B", {
+        format: "v2",
+      });
+      const responder = await signReceiptBlock(
+        await signingKeyHandleFromIdentity(partner),
+        receiptContent,
+        "responder",
+      );
+      const record: DualSignedRecord = {
+        version: SIGNED_RECEIPT_V2_VERSION,
+        content: receiptContent,
+        initiator: await signReceiptBlock(
+          await signingKeyHandleFromIdentity(own),
+          receiptContent,
+          "initiator",
+        ),
+        responder: {
+          ...responder,
+          certificate: {
+            ...partner.certificate,
+            mlDsaSignature: (other.certificate as { mlDsaSignature: string })
+              .mlDsaSignature,
+          } as typeof partner.certificate,
+        },
+      };
+      const signedPath = join(dir, "receipt.json");
+      writeFileSync(signedPath, serializeDualSignedRecord(record));
+      const identityPath = join(dir, "identity.json");
+      writeFileSync(identityPath, serializeSigningIdentity(own));
+
+      const { stdout, exits, exitCode } = await runVerify({
+        record: signedPath,
+        "partner-fingerprint": await computeCertificateFingerprint(
+          partner.certificate,
+        ),
+        "identity-file": identityPath,
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("SELF-SIGNATURE DOES NOT VERIFY");
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
     });
   });
 

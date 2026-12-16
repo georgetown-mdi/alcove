@@ -5,7 +5,10 @@ import {
   redactPrivateKeyMaterial,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/core";
-import type { PreparedExchange } from "@alcove/core";
+import type {
+  PinnedCertificateSelfSignature,
+  PreparedExchange,
+} from "@alcove/core";
 
 import { raiseInactivityLimit } from "../connection/timeoutGuidance";
 
@@ -212,13 +215,32 @@ export const UNNAMED_PARTNER_ACCOUNTING_NOTE =
 export function partnerCertificatePinnedNotice(
   fingerprint: string,
   configPath: string,
+  selfSignature: PinnedCertificateSelfSignature = "verified",
 ): string {
   return (
     "Pinned the partner's signing certificate on this first contact: " +
     `fingerprint ${fingerprint}, recorded as signing.partner_fingerprint in ` +
     `${configPath}. ` +
-    "Every later exchange refuses a certificate that does not match it."
+    "Every later exchange refuses a certificate that does not match it." +
+    mlDsa87NotCheckedQualifier("The pinned certificate", selfSignature)
   );
+}
+
+/**
+ * The sentence a pin or move notice appends where the certificate the run now
+ * trusts had only its ECDSA self-signature checked, and nothing otherwise:
+ * docs/spec/SIGNED_RECEIPT.md, "Limits".
+ */
+function mlDsa87NotCheckedQualifier(
+  certificate: string,
+  selfSignature: PinnedCertificateSelfSignature,
+): string {
+  return selfSignature === "ml-dsa-87-not-checked"
+    ? ` ${certificate} was checked by its ECDSA signature only; its ` +
+        "ML-DSA-87 signature was not checked, since this run cannot verify " +
+        "ML-DSA-87, and an exchange or 'alcove verify-receipt' run from the " +
+        "standard Alcove image, not the -fips one, checks it."
+    : "";
 }
 
 /** What both notices of a moved partner pin open with. */
@@ -236,6 +258,7 @@ export function partnerCertificateMovedNotice(
   move: { predecessor: string; successor: string },
   configPath: string,
   dropped: string | undefined,
+  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
 ): string {
   return (
     `${PARTNER_CERTIFICATE_MOVED_LEAD} Recorded the new fingerprint ` +
@@ -245,7 +268,8 @@ export function partnerCertificateMovedNotice(
       ? ". "
       : `, in place of ${dropped}, the fingerprint it held before. `) +
     "Every later exchange refuses a certificate that does not match the new " +
-    "fingerprint."
+    "fingerprint." +
+    mlDsa87NotCheckedQualifier("The new certificate", successorSelfSignature)
   );
 }
 
@@ -262,22 +286,28 @@ export function partnerCertificateMoveUnrecordedNotice(
   configPath: string,
   reason: "pinChanged" | "writeFailed",
   replacedOn: string,
+  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
 ): string {
   const settings =
     `signing.partner_fingerprint in that file to ${move.successor}, and ` +
     `signing.partner_predecessor to fingerprint: ${move.predecessor} and ` +
     `replaced_on: ${replacedOn}.`;
-  return reason === "pinChanged"
-    ? `${PARTNER_CERTIFICATE_MOVED_LEAD} The change was not recorded, ` +
+  const notice =
+    reason === "pinChanged"
+      ? `${PARTNER_CERTIFICATE_MOVED_LEAD} The change was not recorded, ` +
         `because the signing settings in ${configPath} no longer name the ` +
         `certificate your partner moved from. Replaced fingerprint: ` +
         `${move.predecessor}. New fingerprint: ${move.successor}. Check the ` +
         "change to those settings first. If it was not deliberate, set " +
         settings
-    : `${PARTNER_CERTIFICATE_MOVED_LEAD} The change could not be recorded ` +
+      : `${PARTNER_CERTIFICATE_MOVED_LEAD} The change could not be recorded ` +
         `in ${configPath}, so its pin is unchanged. Pinned fingerprint: ` +
         `${move.predecessor}. New fingerprint: ${move.successor}. To record ` +
         `the change, set ${settings}`;
+  return (
+    notice +
+    mlDsa87NotCheckedQualifier("The new certificate", successorSelfSignature)
+  );
 }
 
 /**

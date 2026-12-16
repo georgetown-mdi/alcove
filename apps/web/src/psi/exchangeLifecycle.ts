@@ -13,11 +13,14 @@ import {
   runExchange,
 } from "@alcove/core";
 
+import {
+  PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+  partnerCertificateMovedRunNotice,
+} from "./runWarnings";
 import { authenticateExchange } from "./authenticateExchange";
 import { browserPsiEngineFactory } from "./workers/psiCryptoWorkerClient";
 import { browserRunSigningOptions } from "./browserSigning";
 import { openPeerRunConnection } from "./transport/runConnection";
-import { partnerCertificateMovedRunNotice } from "./runWarnings";
 import { signedRunReceipt } from "./signedRunReceipt";
 import { withPartnerSecretNotSaved } from "./partnerSecretNotSaved";
 
@@ -35,6 +38,7 @@ import type {
   ImplementedKexSuite,
   MessageConnection,
   PartnerCertificateMove,
+  PinnedCertificateSelfSignature,
   PreparedExchange,
   ProcessState,
   PsiProgress,
@@ -697,8 +701,15 @@ export async function runExchangeLifecycle<
       ),
       // A one-off run keeps no pin, so a moved one is told, never recorded.
       ...(signer !== undefined && {
-        onPartnerCertificateMoveUnrecorded: (move: PartnerCertificateMove) =>
-          emitRunNotice(partnerCertificateMovedRunNotice(move)),
+        onPartnerCertificateMoveUnrecorded: (
+          move: PartnerCertificateMove,
+          successorSelfSignature: PinnedCertificateSelfSignature,
+        ) =>
+          emitRunNotice(
+            partnerCertificateMovedRunNotice(move, successorSelfSignature),
+          ),
+        onPartnerMlDsa87NotChecked: () =>
+          emitRunNotice(PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE),
       }),
       // Run the PSI masking in Web Workers off the UI thread, so the tab stays
       // responsive and the WebRTC peer keepalives keep firing during a round.

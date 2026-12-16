@@ -260,8 +260,11 @@ const PARTNER_PINNED_WARNING =
 
 /** The stub environment of a run that adopts a pin and reports it in the CLI's
  * own order: the value is written into the configuration before the warning
- * naming it is emitted, so a relay reading the value back finds it on file. */
-function pinAdoptingChildEnv(): Record<string, string> {
+ * naming it is emitted, so a relay reading the value back finds it on file.
+ * `extra` is added to the warning. */
+function pinAdoptingChildEnv(
+  extra: Record<string, unknown> = {},
+): Record<string, string> {
   return {
     STUB_EXIT_CODE: "0",
     STUB_PARTNER_PIN: ADOPTED_FINGERPRINT,
@@ -271,11 +274,58 @@ function pinAdoptingChildEnv(): Record<string, string> {
         type: "warning",
         source: "partnerCertificatePinned",
         message: PARTNER_PINNED_WARNING,
+        ...extra,
       },
       { v: 1, type: "result", resultWritten: true },
     ]),
   };
 }
+
+describe("a pinned certificate whose ML-DSA-87 self-signature was not checked", () => {
+  const QUALIFIER =
+    " The pinned certificate was checked by its ECDSA signature only; its " +
+    "ML-DSA-87 signature was not checked, since this run cannot verify " +
+    "ML-DSA-87, and an exchange or receipt verification where ML-DSA-87 is " +
+    "verified, as from the standard Alcove image rather than the -fips " +
+    "one, or in the web app in Chromium, checks it.";
+
+  test("the notice ends on the qualifier only where the event states it", () => {
+    for (const saved of [false, true]) {
+      expect(
+        partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, saved, true),
+      ).toBe(
+        partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, saved) + QUALIFIER,
+      );
+      expect(
+        partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, saved),
+      ).not.toContain("ML-DSA-87");
+    }
+  });
+
+  test("the relayed notice keeps the field and states the qualifier", async () => {
+    const { record } = await runCertificateJob(
+      "pin-ml-dsa-not-checked",
+      pinAdoptingChildEnv({ mlDsa87SelfSignature: "notChecked" }),
+    );
+    const notice = soleWarning(record);
+    expect(notice.mlDsa87SelfSignature).toBe("notChecked");
+    expect(notice.message).toBe(
+      partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, false, true),
+    );
+  });
+
+  test("a value the CLI does not emit is dropped, and the notice states no qualifier", async () => {
+    const { record } = await runCertificateJob(
+      "pin-ml-dsa-other",
+      pinAdoptingChildEnv({ mlDsa87SelfSignature: "checked" }),
+    );
+    const notice = soleWarning(record);
+    expect(notice).not.toHaveProperty("mlDsa87SelfSignature");
+    expect(notice.message).toBe(
+      partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT),
+    );
+  });
+});
 
 describe("the relayed notice states no container path", () => {
   test("the CLI's wording is replaced by the console's, holding the pin", async () => {

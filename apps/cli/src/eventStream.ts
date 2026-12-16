@@ -23,6 +23,7 @@ import type {
   HandshakeSecretKind,
   ImplementedKexSuite,
   PayloadColumnsChange,
+  PinnedCertificateSelfSignature,
   ResolvedMatching,
   TermsDelta,
 } from "@alcove/core";
@@ -33,6 +34,7 @@ import {
   EVENT_STREAM_VERSION,
   INTERNAL_FAULT_EXIT_CODE,
   PERSISTENCE_LOSS_EXIT_CODE,
+  WARNING_EVENT_ML_DSA_87_NOT_CHECKED,
   failureCauseStreamField,
   isProgressPercent,
   toStreamCount,
@@ -196,16 +198,44 @@ export function buildWarningEvent(
   };
 }
 
+/** {@link WarningEvent.mlDsa87SelfSignature} for a certificate checked as
+ * `selfSignature`: held only where its ML-DSA-87 self-signature was not
+ * checked. */
+function mlDsa87SelfSignatureField(
+  selfSignature: PinnedCertificateSelfSignature,
+): Pick<WarningEvent, "mlDsa87SelfSignature"> {
+  return selfSignature === "ml-dsa-87-not-checked"
+    ? { mlDsa87SelfSignature: WARNING_EVENT_ML_DSA_87_NOT_CHECKED }
+    : {};
+}
+
+/**
+ * Build the warning for a pin a first contact set, holding
+ * {@link WarningEvent.mlDsa87SelfSignature} where the pinned certificate's
+ * ML-DSA-87 self-signature was not checked.
+ */
+export function buildPartnerCertificatePinnedEvent(
+  message: string,
+  selfSignature: PinnedCertificateSelfSignature,
+): WarningEvent {
+  return {
+    ...buildWarningEvent("partnerCertificatePinned", message),
+    ...mlDsa87SelfSignatureField(selfSignature),
+  };
+}
+
 /**
  * Build the warning for a pin a verified succession moved, holding its
  * fingerprints as {@link WarningEvent.partnerCertificateMove}. Each is a
  * digest in canonical form, so the field takes no escape; `dropped` is held
- * only where given.
+ * only where given. {@link WarningEvent.mlDsa87SelfSignature} is held where
+ * the successor's ML-DSA-87 self-signature was not checked.
  */
 export function buildPartnerCertificateMoveEvent(
   source: "partnerCertificateMoved" | "partnerCertificateMoveUnrecorded",
   message: string,
   move: WarningEventPartnerCertificateMove,
+  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
 ): WarningEvent {
   return {
     ...buildWarningEvent(source, message),
@@ -214,6 +244,7 @@ export function buildPartnerCertificateMoveEvent(
       successor: move.successor,
       ...(move.dropped !== undefined && { dropped: move.dropped }),
     },
+    ...mlDsa87SelfSignatureField(successorSelfSignature),
   };
 }
 
@@ -612,13 +643,24 @@ export interface EventStreamEmitter {
     secretKind: HandshakeSecretKind | undefined,
   ): void;
   /**
+   * A `partnerCertificatePinned` warning, holding `mlDsa87SelfSignature`
+   * where the pinned certificate's ML-DSA-87 self-signature was not checked.
+   */
+  partnerCertificatePinned(
+    message: string,
+    selfSignature: PinnedCertificateSelfSignature,
+  ): void;
+  /**
    * A `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded`
-   * warning, holding the move's fingerprints in `partnerCertificateMove`.
+   * warning, holding the move's fingerprints in `partnerCertificateMove`,
+   * and `mlDsa87SelfSignature` where the successor's ML-DSA-87
+   * self-signature was not checked.
    */
   partnerCertificateMove(
     source: "partnerCertificateMoved" | "partnerCertificateMoveUnrecorded",
     message: string,
     move: WarningEventPartnerCertificateMove,
+    successorSelfSignature?: PinnedCertificateSelfSignature,
   ): void;
   metrics(
     recordsProcessed: number,
@@ -661,8 +703,17 @@ function createEventStreamEmitter(
       ),
     logFileLoss: (message, lostLines) =>
       writer.emit({ ...buildWarningEvent("logFileLoss", message), lostLines }),
-    partnerCertificateMove: (source, message, move) =>
-      writer.emit(buildPartnerCertificateMoveEvent(source, message, move)),
+    partnerCertificatePinned: (message, selfSignature) =>
+      writer.emit(buildPartnerCertificatePinnedEvent(message, selfSignature)),
+    partnerCertificateMove: (source, message, move, successorSelfSignature) =>
+      writer.emit(
+        buildPartnerCertificateMoveEvent(
+          source,
+          message,
+          move,
+          successorSelfSignature,
+        ),
+      ),
     invitationRelayEnrollment: (message, secretKind) =>
       writer.emit({
         ...buildWarningEvent("invitationRelayEnrollment", message),

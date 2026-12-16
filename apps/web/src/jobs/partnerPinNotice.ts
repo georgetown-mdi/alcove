@@ -64,14 +64,22 @@ export function recordedPartnerFingerprint(
  *
  * Names no path: the configuration the value went into is inside the
  * console's container, and this run's own files are the operator's downloads.
+ * Where the event states the pinned certificate's ML-DSA-87 self-signature
+ * was not checked (`mlDsa87NotChecked`), the notice ends on a sentence saying
+ * so.
  */
 export function partnerCertificatePinnedNotice(
   fingerprint: string | undefined,
   savedToWorkingFolder = false,
+  mlDsa87NotChecked = false,
 ): string {
   const adopted =
     "This exchange had no partner fingerprint on file, so it pinned the " +
     "signing certificate your partner presented";
+  const qualifier = mlDsa87NotCheckedQualifier(
+    "The pinned certificate",
+    mlDsa87NotChecked,
+  );
   if (savedToWorkingFolder)
     return (
       `${adopted}. ` +
@@ -79,7 +87,8 @@ export function partnerCertificatePinnedNotice(
         ? `Your partner's fingerprint is ${fingerprint}. `
         : "") +
       "The pin is saved to alcove.yaml in your working folder, so the next " +
-      "exchange from that folder checks your partner against it."
+      "exchange from that folder checks your partner against it." +
+      qualifier
     );
   return (
     (fingerprint !== undefined
@@ -91,8 +100,27 @@ export function partnerCertificatePinnedNotice(
       ? "To make it accept only this one, add it to alcove.yaml as " +
         "signing.partner_fingerprint."
       : "To make it accept only theirs, get their fingerprint from your " +
-        "partner and add it to alcove.yaml as signing.partner_fingerprint.")
+        "partner and add it to alcove.yaml as signing.partner_fingerprint.") +
+    qualifier
   );
+}
+
+/**
+ * The sentence the console's pin and move notices append where the event
+ * states the certificate the run now trusts had only its ECDSA self-signature
+ * checked, and nothing otherwise (docs/spec/SIGNED_RECEIPT.md, "Limits").
+ */
+function mlDsa87NotCheckedQualifier(
+  certificate: string,
+  mlDsa87NotChecked: boolean,
+): string {
+  return mlDsa87NotChecked
+    ? ` ${certificate} was checked by its ECDSA signature only; its ` +
+        "ML-DSA-87 signature was not checked, since this run cannot verify " +
+        "ML-DSA-87, and an exchange or receipt verification where ML-DSA-87 " +
+        "is verified, as from the standard Alcove image rather than the " +
+        "-fips one, or in the web app in Chromium, checks it."
+    : "";
 }
 
 /**
@@ -151,7 +179,9 @@ export type PartnerCertificateMoveRecording = "saved" | "unsaved" | "composed";
  * the move there. An `unsaved` move names no cause, since the event does not
  * state one, and sends the operator to any change of the signing settings
  * before it offers the two. `move` is absent where the relayed event held no
- * valid fingerprints.
+ * valid fingerprints. Where the event states the successor's ML-DSA-87
+ * self-signature was not checked (`mlDsa87NotChecked`), the notice ends on a
+ * sentence saying so.
  *
  * Names no path, as {@link partnerCertificatePinnedNotice} does not.
  */
@@ -159,7 +189,12 @@ export function partnerCertificateMoveNotice(
   move: PartnerCertificateMoveFingerprints | undefined,
   recording: PartnerCertificateMoveRecording,
   replacedOn: string,
+  mlDsa87NotChecked = false,
 ): string {
+  const qualifier = mlDsa87NotCheckedQualifier(
+    "The new certificate",
+    mlDsa87NotChecked,
+  );
   if (recording === "saved")
     return (
       `${PARTNER_CERTIFICATE_MOVED_LEAD} ` +
@@ -172,7 +207,8 @@ export function partnerCertificateMoveNotice(
             : ". ")
         : "The change is saved to alcove.yaml in your working folder. ") +
       "The next exchange from that folder checks your partner against the " +
-      "new fingerprint."
+      "new fingerprint." +
+      qualifier
     );
   const unsaved = recording === "unsaved";
   return (
@@ -189,6 +225,7 @@ export function partnerCertificateMoveNotice(
         `and signing.partner_predecessor to fingerprint: ${move.predecessor} ` +
         `and replaced_on: ${replacedOn}.`
       : "To save it, get the new fingerprint from your partner and set it " +
-        "in alcove.yaml as signing.partner_fingerprint.")
+        "in alcove.yaml as signing.partner_fingerprint.") +
+    qualifier
   );
 }

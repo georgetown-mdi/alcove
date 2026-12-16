@@ -7,6 +7,7 @@ import {
 import type {
   Displayable,
   PartnerCertificateMove,
+  PinnedCertificateSelfSignature,
   PreparedExchange,
 } from "@alcove/core";
 
@@ -63,6 +64,23 @@ const NEW_INVITATION_STEP =
 const PIN_BY_NEW_INVITATION = `To pin the new fingerprint, ${NEW_INVITATION_STEP}`;
 
 /**
+ * The sentence a move notice appends where the new certificate had only its
+ * ECDSA self-signature checked, and nothing otherwise
+ * (docs/spec/SIGNED_RECEIPT.md, "Limits").
+ */
+function successorMlDsa87NotCheckedQualifier(
+  successorSelfSignature: PinnedCertificateSelfSignature,
+): string {
+  return successorSelfSignature === "ml-dsa-87-not-checked"
+    ? " The new certificate was checked by its ECDSA signature only; its " +
+        "ML-DSA-87 signature was not checked, since this browser cannot " +
+        "verify ML-DSA-87, and an exchange or receipt verification where " +
+        "ML-DSA-87 is verified, as in Chromium or with alcove verify-receipt " +
+        "from the standard Alcove image, checks it."
+    : "";
+}
+
+/**
  * The run notice for a pin a verified succession moved, in a one-off run of
  * this app, which keeps no pin to move (docs/spec/SIGNED_RECEIPT.md, "Where
  * the moved pin cannot be recorded"): the run goes on with the new
@@ -70,14 +88,15 @@ const PIN_BY_NEW_INVITATION = `To pin the new fingerprint, ${NEW_INVITATION_STEP
  * digest this party derived or was given, so the text contains no
  * partner-authored text.
  */
-export function partnerCertificateMovedRunNotice({
-  predecessor,
-  successor,
-}: PartnerCertificateMove): string {
+export function partnerCertificateMovedRunNotice(
+  { predecessor, successor }: PartnerCertificateMove,
+  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
+): string {
   return (
     `${PARTNER_CERTIFICATE_MOVED_LEAD} The pin is unchanged. ` +
     `Pinned fingerprint: ${predecessor}. New fingerprint: ${successor}. ` +
-    PIN_BY_NEW_INVITATION
+    PIN_BY_NEW_INVITATION +
+    successorMlDsa87NotCheckedQualifier(successorSelfSignature)
   );
 }
 
@@ -90,6 +109,7 @@ export function partnerCertificateMovedRunNotice({
 export function partnerCertificateMoveRecordedRunNotice(
   { predecessor, successor }: PartnerCertificateMove,
   dropped: string | undefined,
+  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
 ): string {
   return (
     `${PARTNER_CERTIFICATE_MOVED_LEAD} This exchange now pins the new ` +
@@ -98,7 +118,8 @@ export function partnerCertificateMoveRecordedRunNotice(
       ? ". "
       : `, in place of ${dropped}, the replaced fingerprint it kept before. `) +
     "To verify a receipt signed before the change, give the replaced " +
-    "fingerprint as your partner's fingerprint."
+    "fingerprint as your partner's fingerprint." +
+    successorMlDsa87NotCheckedQualifier(successorSelfSignature)
   );
 }
 
@@ -112,17 +133,33 @@ export function partnerCertificateMoveRecordedRunNotice(
 export function partnerCertificateMoveUnrecordedRunNotice(
   { predecessor, successor }: PartnerCertificateMove,
   reason: "pinChanged" | "writeFailed",
+  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
 ): string {
-  return reason === "pinChanged"
-    ? `${PARTNER_CERTIFICATE_MOVED_LEAD} The change was not saved, because ` +
+  const notice =
+    reason === "pinChanged"
+      ? `${PARTNER_CERTIFICATE_MOVED_LEAD} The change was not saved, because ` +
         "this exchange's signing settings changed during the run and no " +
         "longer pin the certificate your partner moved from. Fingerprint " +
         `your partner moved from: ${predecessor}. New fingerprint: ` +
         `${successor}. Check the change to this exchange's signing settings ` +
         "first. If it was not deliberate, to pin the new " +
         `fingerprint, ${NEW_INVITATION_STEP}`
-    : `${PARTNER_CERTIFICATE_MOVED_LEAD} The change could not be saved, so ` +
+      : `${PARTNER_CERTIFICATE_MOVED_LEAD} The change could not be saved, so ` +
         "this exchange's pin is unchanged. Pinned fingerprint: " +
         `${predecessor}. New fingerprint: ${successor}. ` +
         PIN_BY_NEW_INVITATION;
+  return notice + successorMlDsa87NotCheckedQualifier(successorSelfSignature);
 }
+
+/**
+ * The run notice for a signing run whose partner's certificate has an
+ * ML-DSA-87 key this browser cannot verify, raised once after the signature
+ * swap (docs/spec/SIGNED_RECEIPT.md, "The live step"). Fixed text.
+ */
+export const PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE =
+  "Your partner signs with ML-DSA-87 as well as ECDSA, and this browser " +
+  "cannot verify ML-DSA-87 signatures, so only your partner's ECDSA " +
+  "signatures were checked. The signed receipt was written as your partner " +
+  "sent it. To check its ML-DSA-87 signatures, verify it where ML-DSA-87 " +
+  "is verified: in the web app in Chromium, or with alcove verify-receipt " +
+  "from the standard Alcove image, not the -fips one.";

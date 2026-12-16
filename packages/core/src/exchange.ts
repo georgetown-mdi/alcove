@@ -144,8 +144,9 @@ import type { BuiltExchangeRecord } from "./records/exchangeRecord.js";
 import type { SigningKeyHandle } from "./records/signingIdentity.js";
 import type { SigningConfig } from "./config/signing.js";
 import type {
-  PartnerCertificateMove,
   PartnerCertificateMoveRecorder,
+  PartnerCertificateMoveUnrecordedNotice,
+  PartnerCertificatePinRecorder,
 } from "./exchange/signingChecks.js";
 import {
   assertCertificateModeNamesLocalParty,
@@ -1314,23 +1315,28 @@ export interface RunExchangeOptions {
   /**
    * Called once, at the terms exchange, when this run adopts the partner's
    * presented certificate fingerprint because {@link partnerFingerprint} names
-   * none -- a first authenticated contact. The argument is the adopted
+   * none -- a first authenticated contact. The first argument is the adopted
    * fingerprint, an unpadded base64url SHA-256 digest this party derived from
-   * the presented certificate, so it holds no partner-authored text. A caller
+   * the presented certificate, so it holds no partner-authored text. The
+   * second is how the certificate's self-signatures were checked:
+   * `ml-dsa-87-not-checked` where it has an ML-DSA-87 key this runtime cannot
+   * verify, which a caller tells its operator beside the pin. A caller
    * records it here rather than after the run, so a run that pins and then
    * fails mid-round does not re-pin blind on the next attempt. It is awaited,
    * and a throw or a rejected promise stops the run before the bootstrap
    * frame and before any linkage key or payload row moves. Not called when a pin was already on file, and not called on
    * any run that does not sign in band.
    */
-  onPartnerCertificatePinned?: (fingerprint: string) => void | Promise<void>;
+  onPartnerCertificatePinned?: PartnerCertificatePinRecorder;
   /**
    * Called once, at the terms exchange, when the partner's presented
    * certificate is not {@link partnerFingerprint} and a succession statement
    * beside it passes all five checks (docs/spec/SIGNED_RECEIPT.md, "The
-   * succession statement"): the argument is the predecessor's fingerprint,
-   * which is the pin, and the successor's, which this run continues with.
-   * Both are digests this party derived. The caller records the move where it
+   * succession statement"): the first argument is the predecessor's
+   * fingerprint, which is the pin, and the successor's, which this run
+   * continues with. Both are digests this party derived. The second is how
+   * the successor's self-signatures were checked, as
+   * {@link onPartnerCertificatePinned} has it. The caller records the move where it
    * keeps the pin, replacing it only where the value on file is still the
    * predecessor's, and resolves to whether it did. Where it resolves to
    * false, throws, or is absent, the run continues with the successor and
@@ -1340,11 +1346,11 @@ export interface RunExchangeOptions {
   /**
    * Called once, at the terms exchange, for a move
    * {@link onPartnerCertificateMoved} did not record, with the same two
-   * fingerprints: the caller tells its operator the pin on file is unchanged
+   * arguments: the caller tells its operator the pin on file is unchanged
    * and how to record the move. Absent, {@link onWarning} is given
    * `partnerCertificateMoveUnrecordedMessage`'s text instead.
    */
-  onPartnerCertificateMoveUnrecorded?: (move: PartnerCertificateMove) => void;
+  onPartnerCertificateMoveUnrecorded?: PartnerCertificateMoveUnrecordedNotice;
   /**
    * Called once, when the signature swap completes, where the partner's
    * certificate has an ML-DSA-87 key and this runtime does not verify

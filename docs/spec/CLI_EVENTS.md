@@ -133,9 +133,9 @@ The closed set of `source` values. `WARNING_SOURCES` in `packages/cli-contract/s
 | -------- | ------------------- |
 | `termsExchange` | A warning raised during the terms exchange (core's `onWarning`), such as the two parties' terms stating different dates. Its text can hold partner-authored values. |
 | `hostKeyDivergence` | The cross-party host-key divergence notice: the one control that catches a one-sided SFTP interception, and the signal a supervisor that discards stderr has nothing else to read. |
-| `partnerCertificatePinned` | A first authenticated contact adopted the partner's signing certificate: the message names the fingerprint recorded and the configuration file it went into. Raised once, at the terms exchange, before anything is disclosed, and never on a run that already pins a partner fingerprint. |
-| `partnerCertificateMoved` | A verified succession statement moved the pin, and the run recorded the move in its configuration file ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement)): the message names the new and the replaced fingerprint, the earlier replaced fingerprint the write dropped where there was one, and the configuration file. Raised once, at the terms exchange, before anything is disclosed. The event also holds `partnerCertificateMove` ([A moved partner pin](#a-moved-partner-pin)). |
-| `partnerCertificateMoveUnrecorded` | A verified succession statement moved the pin, and the run could not record the move: the configuration file could not be written, or its signing settings no longer name the certificate the partner moved from. The run goes on with the new certificate. The message names both fingerprints and the two settings that record the move, `signing.partner_fingerprint` and `signing.partner_predecessor`. Raised once, at the terms exchange, before anything is disclosed. The event also holds `partnerCertificateMove` ([A moved partner pin](#a-moved-partner-pin)). |
+| `partnerCertificatePinned` | A first authenticated contact adopted the partner's signing certificate: the message names the fingerprint recorded and the configuration file it went into. Raised once, at the terms exchange, before anything is disclosed, and never on a run that already pins a partner fingerprint. The event also holds `mlDsa87SelfSignature` where the certificate's ML-DSA-87 self-signature was not checked ([A pin whose ML-DSA-87 self-signature was not checked](#a-pin-whose-ml-dsa-87-self-signature-was-not-checked)). |
+| `partnerCertificateMoved` | A verified succession statement moved the pin, and the run recorded the move in its configuration file ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement)): the message names the new and the replaced fingerprint, the earlier replaced fingerprint the write dropped where there was one, and the configuration file. Raised once, at the terms exchange, before anything is disclosed. The event also holds `partnerCertificateMove` ([A moved partner pin](#a-moved-partner-pin)), and `mlDsa87SelfSignature` where the new certificate's ML-DSA-87 self-signature was not checked ([A pin whose ML-DSA-87 self-signature was not checked](#a-pin-whose-ml-dsa-87-self-signature-was-not-checked)). |
+| `partnerCertificateMoveUnrecorded` | A verified succession statement moved the pin, and the run could not record the move: the configuration file could not be written, or its signing settings no longer name the certificate the partner moved from. The run goes on with the new certificate. The message names both fingerprints and the two settings that record the move, `signing.partner_fingerprint` and `signing.partner_predecessor`. Raised once, at the terms exchange, before anything is disclosed. The event also holds `partnerCertificateMove` ([A moved partner pin](#a-moved-partner-pin)), and `mlDsa87SelfSignature` where the new certificate's ML-DSA-87 self-signature was not checked ([A pin whose ML-DSA-87 self-signature was not checked](#a-pin-whose-ml-dsa-87-self-signature-was-not-checked)). |
 | `unnamedPartnerRecord` | The partner named no identity on a run that files an exchange record, so that record holds no partner name and an accounting of disclosures drawn from it takes the recipient from the operator's own notes. |
 | `resolvedCardinality` | What the two parties' agreed `deduplicate` values resolved to, stated at the post-terms, pre-round boundary. |
 | `pairTableAdvisory` | The projected pair-table size at that same boundary, past the advisory bound ([DEDUPLICATING_MATCHES.md](DEDUPLICATING_MATCHES.md#deriving-one-table-from-the-exchanged-association-maps), The advisory bound). |
@@ -213,6 +213,22 @@ A `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded` warning holds 
 ```
 
 A consumer treats a field that is not two distinct canonical fingerprints, with at most a canonical `dropped` and nothing else, as stating no fingerprints (`isWarningEventPartnerCertificateMove`, `packages/cli-contract/src/events.ts`). The field is additive under the same schema version.
+
+#### A pin whose ML-DSA-87 self-signature was not checked
+
+A `partnerCertificatePinned`, `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded` warning holds one more top-level field where the run checked the certificate it pinned by its ECDSA self-signature only, because the certificate also carries an ML-DSA-87 signature and the run cannot verify ML-DSA-87 (the `-fips` image). For a pin it describes the pinned certificate; for a move, the new certificate. The field sits beside `partnerCertificateMove`, not inside it:
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `mlDsa87SelfSignature` | string | `"notChecked"`: the certificate's ML-DSA-87 self-signature was not checked. Absent where it was checked, or where the certificate carries no ML-DSA-87 signature. |
+
+The message then ends on a sentence saying so and naming where the signature is checked: a later exchange or an `alcove verify-receipt` run from the standard image checks the pinned certificate's ML-DSA-87 self-signature when it verifies a signed receipt. The terms exchange of a later run with the pin on file compares fingerprints only, and the warning keeps the level it has without the field.
+
+```json
+{"v":1,"type":"warning","source":"partnerCertificatePinned","message":"Pinned the partner's signing certificate on this first contact: ... its ML-DSA-87 signature was not checked, ...","unescapedMessage":"Pinned the partner's signing certificate on this first contact: ... its ML-DSA-87 signature was not checked, ...","mlDsa87SelfSignature":"notChecked"}
+```
+
+A consumer treats any other value as absent (`WARNING_EVENT_ML_DSA_87_NOT_CHECKED`, `packages/cli-contract/src/events.ts`). The field is additive under the same schema version.
 
 #### Payload columns taken without asking
 
