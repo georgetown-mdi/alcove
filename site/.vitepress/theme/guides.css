@@ -920,6 +920,9 @@ body:has(.guide-site) {
   gap: 6px 18px;
   max-width: none;
 }
+.guide-site .foot > span {
+  flex-basis: 100%;
+}
 
 @media (max-width: 1100px) {
   .guide-site .frame {
