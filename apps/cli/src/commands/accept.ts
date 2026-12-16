@@ -102,11 +102,7 @@ import {
   type KeptKey,
   type RetainModeSetting,
 } from "../keptConfigurationTake";
-import {
-  pathsNameOneFile,
-  resolveConfigFilePaths,
-  settingsUnreadBy,
-} from "../config/configFilePaths";
+import { pathsNameOneFile } from "../config/configFilePaths";
 import { persistOwnSettings } from "../config/settingsEdit";
 import {
   assertMatchingKeyAvailable,
@@ -1229,14 +1225,6 @@ export async function validateAccept(params: {
       options.configFile,
     );
   }
-  // A kept configuration naming a key_store is read through Vault, which
-  // the run's own paths are checked ahead of.
-  if (run && keptConfig?.keyStore !== undefined)
-    resolveConfigFilePaths(
-      keptConfig,
-      options.configFile,
-      settingsUnreadBy(keptConfig, options),
-    );
   const keptStore =
     keptConfig !== undefined
       ? await openKeptKey(keptConfig, options.configFile, options.keyFile)
@@ -1565,6 +1553,7 @@ export async function validateAccept(params: {
     if (keptTake !== undefined && keptConfig !== undefined) {
       const keptRun = keptRunFor({
         kept: keptConfig,
+        turnsSigningOn: signing !== undefined,
         token,
         options,
         input,
@@ -1756,6 +1745,7 @@ export async function validateAccept(params: {
     resolved.input !== undefined
       ? keptRunFor({
           kept: keptConfig,
+          turnsSigningOn: signing !== undefined,
           token,
           options,
           input: resolved.input,

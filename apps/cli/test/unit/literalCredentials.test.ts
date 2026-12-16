@@ -390,7 +390,7 @@ describe("saveConfig", () => {
   test("does not warn for an @path, and writes the file owner-only all the same", () => {
     const configPath = path.join(dir, "alcove.yaml");
     const warnings = captureConfigWarnings();
-    saveConfig(configPath, spec("@./sftp-password.txt"));
+    saveConfig(configPath, spec(`@${path.join(dir, "sftp-password.txt")}`));
     expect(warnings).toEqual([]);
     if (process.platform !== "win32")
       expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);

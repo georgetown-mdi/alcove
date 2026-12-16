@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ExchangeSpec } from "@alcove/core";
-import { UsageError } from "@alcove/core";
+import { getLogger } from "@alcove/core";
 
 import {
   credentialSettingsReplacedBy,
@@ -15,6 +15,7 @@ import {
   resolveConfigFilePaths,
   resolveKeyStorePaths,
   settingsUnreadBy,
+  warnOfPathsSavedOutsideFolder,
 } from "../../../src/config/configFilePaths";
 
 let root: string;
@@ -37,9 +38,20 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   process.chdir(cwd);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+function captureConfigWarnings(): string[] {
+  const warnings: string[] = [];
+  vi.spyOn(getLogger("config"), "warn").mockImplementation(
+    (...args: unknown[]) => {
+      warnings.push(String(args[0]));
+    },
+  );
+  return warnings;
+}
 
 const sftpSpec = (server: Record<string, unknown>): ExchangeSpec =>
   ({
@@ -135,37 +147,44 @@ describe("resolveConfigFilePaths", () => {
     expect(resolved.connection.server.password).toBe("@secrets/pw");
   });
 
-  test("stops naming both paths where the working directory holds a different file", () => {
+  test("reads the folder's file and warns once, naming both, where the working directory holds a different file", () => {
     fs.mkdirSync(path.join(elsewhere, "secrets"));
     fs.writeFileSync(path.join(elsewhere, "secrets", "pw"), "old");
+    const warnings = captureConfigWarnings();
     const run = () =>
       resolveConfigFilePaths(sftpSpec({ password: "@secrets/pw" }), configFile);
-    expect(run).toThrow(UsageError);
-    expect(run).toThrow("connection.server.password");
-    expect(run).toThrow(path.join(folder, "secrets", "pw"));
-    expect(run).toThrow(path.join(elsewhere, "secrets", "pw"));
+    const resolved = run();
+    run();
+    if (resolved.connection.channel !== "sftp") throw new Error("not sftp");
+    expect(resolved.connection.server.password).toBe(
+      `@${path.join(folder, "secrets", "pw")}`,
+    );
+    expect(warnings).toEqual([
+      `connection.server.password in ${configFile} is written @secrets/pw, ` +
+        `so this run reads ${path.join(folder, "secrets", "pw")}, beside the ` +
+        `configuration. Earlier releases read ` +
+        `${path.join(elsewhere, "secrets", "pw")}, from the working ` +
+        "directory. If you meant that file, write its path in " +
+        "connection.server.password.",
+    ]);
+    expect(warnings[0]).not.toContain("absolute");
   });
 
-  test("names the joined path uncollapsed in the refusal where the written path has a ..", () => {
+  test("names the joined path uncollapsed in the warning where the written path has a ..", () => {
     fs.mkdirSync(path.join(elsewhere, "sub"));
     fs.writeFileSync(path.join(elsewhere, "pw"), "old");
-    const run = () =>
+    const warnings = captureConfigWarnings();
+    expect(
       resolveConfigFilePath(
         configFile,
         "connection.server.password",
         "sub/../pw",
-      );
-    expect(run).toThrow(
-      `connection.server.password in ${configFile} names sub/../pw, which resolves to ${folder}${path.sep}sub/../pw against the configuration file's folder`,
+      ),
+    ).toBe(`${folder}${path.sep}sub/../pw`);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(
+      `connection.server.password in ${configFile} is written sub/../pw, so this run reads ${folder}${path.sep}sub/../pw, beside the configuration.`,
     );
-  });
-
-  test("names a reference in the refusal as the file writes it, with its @", () => {
-    fs.mkdirSync(path.join(elsewhere, "secrets"));
-    fs.writeFileSync(path.join(elsewhere, "secrets", "pw"), "old");
-    const run = () =>
-      resolveConfigFilePaths(sftpSpec({ password: "@secrets/pw" }), configFile);
-    expect(run).toThrow("names @secrets/pw, which resolves to");
   });
 
   test("leaves the settings a run does not read as written", () => {
@@ -180,33 +199,46 @@ describe("resolveConfigFilePaths", () => {
     });
     spec.signing = { mode: "none", identityFile: "id.json" };
     const unread = settingsUnreadBy(spec, { serverProvision: {} });
+    const warnings = captureConfigWarnings();
     const resolved = resolveConfigFilePaths(spec, configFile, unread);
     if (resolved.connection.channel !== "sftp") throw new Error("not sftp");
     expect(resolved.connection.server.provision?.auth?.bearer).toBe(
       "@secrets/pw",
     );
     expect(resolved.signing?.identityFile).toBe("id.json");
+    expect(warnings).toEqual([]);
   });
 
-  test("reads a signing identity file of the mode that signs with it", () => {
+  test("reads a signing identity file of the mode that signs with it, and warns of it", () => {
     fs.writeFileSync(path.join(elsewhere, "id.json"), "{}");
     const spec = sftpSpec({});
     expect(settingsUnreadBy(spec, {}).has("signing.identity_file")).toBe(false);
-    expect(() =>
-      resolveConfigFilePaths(spec, configFile, settingsUnreadBy(spec, {})),
-    ).toThrow("signing.identity_file");
+    const warnings = captureConfigWarnings();
+    const resolved = resolveConfigFilePaths(
+      spec,
+      configFile,
+      settingsUnreadBy(spec, {}),
+    );
+    expect(resolved.signing?.identityFile).toBe(path.join(folder, "id.json"));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/^signing\.identity_file in /);
   });
 
-  test("runs where the file sits in the configuration's folder too", () => {
+  test("reads the folder's file where it sits in both folders, and warns only while the two differ", () => {
     fs.writeFileSync(path.join(elsewhere, "id.json"), "{}");
     fs.writeFileSync(path.join(folder, "id.json"), "{}");
-    expect(() =>
-      resolveConfigFilePath(configFile, "signing.identity_file", "id.json"),
-    ).toThrow("signing.identity_file");
-    fs.rmSync(path.join(elsewhere, "id.json"));
+    const warnings = captureConfigWarnings();
     expect(
       resolveConfigFilePath(configFile, "signing.identity_file", "id.json"),
     ).toBe(path.join(folder, "id.json"));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(path.join(elsewhere, "id.json"));
+    fs.rmSync(path.join(elsewhere, "id.json"));
+    process.chdir(folder);
+    expect(
+      resolveConfigFilePath(configFile, "signing.identity_file", "id.json"),
+    ).toBe(path.join(folder, "id.json"));
+    expect(warnings).toHaveLength(1);
   });
 });
 
@@ -244,7 +276,7 @@ describe("resolveKeyStorePaths", () => {
 
 describe("rebaseConfigFilePaths", () => {
   test("rewrites a command-line path to name the same file from the file's folder", () => {
-    const rebased = rebaseConfigFilePaths(
+    const { spec: rebased, outsideFolder } = rebaseConfigFilePaths(
       sftpSpec({ password: "@../exchange/pw", privateKey: "@~/id" }),
       configFile,
     );
@@ -257,23 +289,57 @@ describe("rebaseConfigFilePaths", () => {
     expect(rebased.keyStore?.auth.serviceAccountToken).toBe(
       `@${path.join(elsewhere, "sa")}`,
     );
+    expect(
+      outsideFolder.map(({ setting, saved }) => [setting, saved]).sort(),
+    ).toEqual(
+      [
+        [
+          "connection.provider_options.nested.key",
+          `@${path.join(elsewhere, "opt", "key")}`,
+        ],
+        ["key_store.auth.service_account_token", `@${elsewhere}/sa`],
+        ["signing.identity_file", path.join(elsewhere, "id.json")],
+      ].sort(),
+    );
   });
 
   test("rewrites a path inside the file's folder relative to it", () => {
     process.chdir(root);
-    const rebased = rebaseConfigFilePaths(
+    const { spec: rebased, outsideFolder } = rebaseConfigFilePaths(
       sftpSpec({ password: "@exchange/pw" }),
       configFile,
     );
     if (rebased.connection.channel !== "sftp") throw new Error("not sftp");
     expect(rebased.connection.server.password).toBe("@pw");
+    expect(outsideFolder.map(({ setting }) => setting)).not.toContain(
+      "connection.server.password",
+    );
   });
 
   test("keeps a path as given when the working directory is the file's folder", () => {
     process.chdir(folder);
-    expect(pathToWriteInConfigFile("alcove.yaml", "./secrets/pw")).toBe(
-      "./secrets/pw",
-    );
+    expect(pathToWriteInConfigFile("alcove.yaml", "./secrets/pw")).toEqual({
+      written: "./secrets/pw",
+      outsideFolder: false,
+    });
+  });
+});
+
+describe("warnOfPathsSavedOutsideFolder", () => {
+  test("names the setting and the saved path, and does not warn of none", () => {
+    const warnings = captureConfigWarnings();
+    warnOfPathsSavedOutsideFolder(configFile, []);
+    expect(warnings).toEqual([]);
+    warnOfPathsSavedOutsideFolder(configFile, [
+      { setting: "signing.identity_file", saved: "/elsewhere/id.json" },
+    ]);
+    expect(warnings).toEqual([
+      `signing.identity_file in ${configFile} is saved as /elsewhere/id.json, ` +
+        "an absolute path, because the file is outside the configuration's " +
+        "folder. It will not be found if the folder moves or is mounted in a " +
+        "container. Moving the file into the folder keeps the configuration " +
+        "portable.",
+    ]);
   });
 });
 
@@ -302,21 +368,29 @@ describe("a relative path through a linked folder and a .. segment", () => {
     fs.writeFileSync(path.join(folder, "x"), "x");
     fs.symlinkSync(path.join(folder, "sub"), path.join(folder, "link"));
     fs.symlinkSync(path.join(folder, "sub"), path.join(elsewhere, "link"));
+    const warnings = captureConfigWarnings();
     expect(
       resolveConfigFilePath(configFile, "signing.identity_file", "link/../x"),
     ).toBe(`${folder}/link/../x`);
+    expect(warnings).toEqual([]);
   });
 
-  test("names the file the system opens in a refusal", () => {
+  test("names the file the system opens in a warning", () => {
     linkToSub("e");
     fs.writeFileSync(path.join(root, "e", "x"), "other");
     fs.writeFileSync(path.join(folder, "x"), "folder");
     fs.mkdirSync(path.join(folder, "sub"));
     fs.symlinkSync(path.join(folder, "sub"), path.join(folder, "link"));
-    const run = () =>
-      resolveConfigFilePath(configFile, "signing.identity_file", "link/../x");
-    expect(run).toThrow(`${folder}/link/../x`);
-    expect(run).toThrow(`${elsewhere}/link/../x`);
+    const warnings = captureConfigWarnings();
+    const resolved = resolveConfigFilePath(
+      configFile,
+      "signing.identity_file",
+      "link/../x",
+    );
+    expect(fs.readFileSync(resolved, "utf8")).toBe("folder");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(`${folder}/link/../x`);
+    expect(warnings[0]).toContain(`${elsewhere}/link/../x`);
   });
 
   test("tells a flag's reference from a kept one by the file", () => {
@@ -334,7 +408,7 @@ describe("a relative path through a linked folder and a .. segment", () => {
   test("writes a command-line path to read the same file from the file's folder", () => {
     linkToSub("d");
     fs.writeFileSync(path.join(root, "d", "id.json"), "system");
-    const written = pathToWriteInConfigFile(configFile, "link/../id.json");
+    const { written } = pathToWriteInConfigFile(configFile, "link/../id.json");
     expect(
       fs.readFileSync(
         resolveConfigFilePath(configFile, "signing.identity_file", written),

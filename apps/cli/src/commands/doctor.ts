@@ -55,10 +55,10 @@ import { runOrExit } from "../util/exit";
 import { declarePositionals } from "../util/positionals";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
+import { settingsUnreadByRelayCommands } from "../config/configFilePaths";
 import {
   configuredVaultKeyStore,
-  loadConfig,
-  openExchangeKeyStore,
+  loadConfigOpeningKeyStore,
 } from "../config/exchangeConfig";
 
 // `alcove doctor` answers "why did the file drop not work" before an exchange
@@ -150,19 +150,19 @@ export interface RelayCheckOptions {
  * configuration contacts -- the invitation's registrar where the run enrolls
  * there, the first TURN url the run lists and every WebSocket relay it
  * dials, each presented what the run presents -- and nothing else. A Vault
- * key store is read first, as a run reads it before it connects.
+ * key store is read once the configuration's own checks pass, before any
+ * relay is contacted.
  *
  * @internal exported for testing
  */
 export async function checkRelay(
   options: RelayCheckOptions,
 ): Promise<DoctorReport> {
-  const files = { configFile: options.configFile, keyFile: options.keyFile };
-  const { connection: loaded, authentication } = loadConfig(
-    files,
-    undefined,
-    await openExchangeKeyStore(files),
-  );
+  const { connection: loaded, authentication } =
+    await loadConfigOpeningKeyStore(
+      { configFile: options.configFile, keyFile: options.keyFile },
+      { unread: settingsUnreadByRelayCommands() },
+    );
   // Every refusal the configuration alone decides comes before the mint, the
   // first request; a minted url never takes the run's derived credential and
   // the mint leaves the WebSocket relays as they are.

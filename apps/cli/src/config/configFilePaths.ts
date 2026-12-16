@@ -1,16 +1,16 @@
 import {
   configFileFolder,
   namesSameFile,
-  pathToWrite,
+  pathToSave,
   resolveWrittenPath,
   workingDirectoryConflict,
+  type PathRuleConflict,
 } from "@alcove/cli-contract/config-paths";
 import {
+  getLogger,
   isTurnProviderEntry,
-  keepOperatorSuppliedText,
-  messageWithOperatorText,
   operatorSuppliedText,
-  UsageError,
+  redactAndRenderOperatorSuppliedText,
 } from "@alcove/core";
 import type {
   ConnectionConfig,
@@ -74,6 +74,20 @@ export function settingsUnreadBy(
   }
   if (spec.signing?.mode !== "certificate") unread.add("signing.identity_file");
   return unread;
+}
+
+/**
+ * The settings `alcove doctor relay` and `alcove enroll-relay` do not read:
+ * the signing identity file, the SFTP credentials, and the auth of a
+ * `server.provision` block. They read the relay settings and the key store.
+ */
+export function settingsUnreadByRelayCommands(): ReadonlySet<string> {
+  return new Set([
+    "signing.identity_file",
+    ...Object.values(SFTP_CREDENTIAL_SETTING_NAMES),
+    `${PROVISION_AUTH_SETTING}.bearer`,
+    `${PROVISION_AUTH_SETTING}.password`,
+  ]);
 }
 
 /** Maps the local path `written` at `setting` to the path to use. */
@@ -249,13 +263,43 @@ export function provisionPathsAsWritten(
   return record;
 }
 
+const shownPath = (filePath: string): string =>
+  redactAndRenderOperatorSuppliedText(operatorSuppliedText(filePath));
+
+// A run resolves one setting more than once (the loader, the key store, the
+// signing step), and each conflict is warned of once per process.
+const conflictsWarned = new Set<string>();
+
+function warnOfConflict(
+  configFile: string,
+  setting: string,
+  shown: string,
+  conflict: PathRuleConflict,
+): void {
+  const key = [
+    configFile,
+    setting,
+    shown,
+    conflict.inFolder,
+    conflict.inWorkingDirectory,
+  ].join("\0");
+  if (conflictsWarned.has(key)) return;
+  conflictsWarned.add(key);
+  getLogger("config").warn(
+    `${setting} in ${shownPath(configFile)} is written ` +
+      `${shownPath(shown)}, so this run reads ` +
+      `${shownPath(conflict.inFolder)}, beside the configuration. Earlier ` +
+      `releases read ${shownPath(conflict.inWorkingDirectory)}, from the ` +
+      `working directory. If you meant that file, write its path in ` +
+      `${setting}.`,
+  );
+}
+
 /**
  * The absolute path the local path `written` at `setting` of the
  * configuration file `configFile` names: a relative one against the folder
- * holding the file.
- *
- * @throws {UsageError} (exit 64) where `written` is relative and the working
- *   directory holds a different file at it, which earlier releases read.
+ * holding the file. Where the working directory holds a different file at a
+ * relative `written`, which earlier releases read, it is warned of once.
  */
 export function resolveConfigFilePath(
   configFile: string,
@@ -265,16 +309,8 @@ export function resolveConfigFilePath(
 ): string {
   const folder = configFileFolder(configFile);
   const conflict = workingDirectoryConflict(folder, written);
-  if (conflict !== undefined) {
-    const message = messageWithOperatorText`${setting} in ${operatorSuppliedText(
-      configFile,
-    )} names ${operatorSuppliedText(shown)}, which resolves to ${operatorSuppliedText(
-      conflict.inFolder,
-    )} against the configuration file's folder; earlier releases read ${operatorSuppliedText(
-      conflict.inWorkingDirectory,
-    )} against the working directory, and the two are not the same file. Write the path you mean in ${setting} as an absolute path, then run the command again.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
+  if (conflict !== undefined)
+    warnOfConflict(configFile, setting, shown, conflict);
   return resolveWrittenPath(folder, written);
 }
 
@@ -366,25 +402,63 @@ export function referencesNameOneFile(
 
 /**
  * The path `given` on the command line as it is written into the
- * configuration file `configFile`, naming the same file once read back.
+ * configuration file `configFile`, naming the same file once read back
+ * (`pathToSave`).
  */
 export function pathToWriteInConfigFile(
   configFile: string,
   given: string,
-): string {
-  return pathToWrite(configFileFolder(configFile), given);
+): { written: string; outsideFolder: boolean } {
+  return pathToSave(configFileFolder(configFile), given);
+}
+
+/** A local path a writer saved absolute because its file is outside the folder. */
+export interface SavedOutsideFolder {
+  setting: string;
+  /** The value as saved, an `@path` reference with its `@`. */
+  saved: string;
+}
+
+/**
+ * Warn, once the configuration file `configFile` is written, of each path
+ * `saved` holds absolute because its file is outside the file's folder.
+ */
+export function warnOfPathsSavedOutsideFolder(
+  configFile: string,
+  saved: readonly SavedOutsideFolder[],
+): void {
+  for (const { setting, saved: value } of saved)
+    getLogger("config").warn(
+      `${setting} in ${shownPath(configFile)} is saved as ` +
+        `${shownPath(value)}, an absolute path, because the file is outside ` +
+        "the configuration's folder. It will not be found if the folder " +
+        "moves or is mounted in a container. Moving the file into the " +
+        "folder keeps the configuration portable.",
+    );
 }
 
 /**
  * `spec`, built from command-line values for a new configuration file at
  * `configFile`, with each local path it names rewritten to name the same file
- * once read back from that file.
+ * once read back from that file, and each path saved absolute because its
+ * file is outside the file's folder.
  */
 export function rebaseConfigFilePaths(
   spec: ExchangeSpec,
   configFile: string,
-): ExchangeSpec {
-  return mapSpecPaths(spec, (_setting, given) =>
-    pathToWriteInConfigFile(configFile, given),
-  );
+): { spec: ExchangeSpec; outsideFolder: SavedOutsideFolder[] } {
+  const outsideFolder: SavedOutsideFolder[] = [];
+  const rebased = mapSpecPaths(spec, (setting, given, shown) => {
+    const { written, outsideFolder: outside } = pathToWriteInConfigFile(
+      configFile,
+      given,
+    );
+    if (outside)
+      outsideFolder.push({
+        setting,
+        saved: shown === undefined ? written : `@${written}`,
+      });
+    return written;
+  });
+  return { spec: rebased, outsideFolder };
 }

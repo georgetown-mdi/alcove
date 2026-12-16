@@ -6,8 +6,8 @@
  */
 
 import fs from "node:fs";
-import path from "node:path";
 
+import { anchoredPath, besideFile } from "@alcove/cli-contract/config-paths";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -217,8 +217,8 @@ export function saveTermsUpdateFile(
   update: string,
   at: Date,
 ): string {
-  const filePath = path.join(
-    path.dirname(path.resolve(configPath)),
+  const filePath = besideFile(
+    anchoredPath(configPath),
     termsUpdateFileName(at),
   );
   writeFileOwnerOnly(filePath, `${update}\n`, { exclusive: true });

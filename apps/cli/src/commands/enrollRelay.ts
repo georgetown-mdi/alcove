@@ -26,7 +26,8 @@ import { runOrExit, withExitCode } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 import { promptHiddenText } from "../util/prompt";
-import { loadConfig, openExchangeKeyStore } from "../config/exchangeConfig";
+import { settingsUnreadByRelayCommands } from "../config/configFilePaths";
+import { loadConfigOpeningKeyStore } from "../config/exchangeConfig";
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = declarePositionals(cmd, {
@@ -153,11 +154,9 @@ export interface EnrollRelayOptions {
 export async function enrollRelay(
   options: EnrollRelayOptions,
 ): Promise<string> {
-  const files = { configFile: options.configFile, keyFile: options.keyFile };
-  const { connection, authentication } = loadConfig(
-    files,
-    undefined,
-    await openExchangeKeyStore(files),
+  const { connection, authentication } = await loadConfigOpeningKeyStore(
+    { configFile: options.configFile, keyFile: options.keyFile },
+    { unread: settingsUnreadByRelayCommands() },
   );
   const registrar = relayRegistrarForRun(connection);
   if (registrar === undefined)

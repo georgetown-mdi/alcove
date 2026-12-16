@@ -1254,6 +1254,106 @@ test("a key_store configuration is checked with the secret Vault holds, with no 
   expect(fs.existsSync(keyFile)).toBe(false);
 });
 
+/**
+ * A key_store configuration over `connection`, with `extra` at the top level,
+ * and a Vault holding the secret that answers every request.
+ */
+function keyStoreConfig(
+  connection: Record<string, unknown>,
+  extra: Record<string, unknown> = {},
+): ReturnType<typeof fakeVault> {
+  const tokenFile = path.join(dir, "sa-token");
+  fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+  fs.rmSync(keyFile, { force: true });
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection,
+      linkage_terms: linkageTerms,
+      key_store: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: {
+          method: "kubernetes",
+          role: "alcove-agency-b",
+          service_account_token: `@${tokenFile}`,
+        },
+      },
+      ...extra,
+    }),
+  );
+  const vault = fakeVault();
+  vault.seed(serializeKeyFile({ sharedSecret: SECRET }));
+  fetchSpy.mockImplementation(vault.fetch);
+  return vault;
+}
+
+test("a TURN credential reference it cannot read is refused before the key store is opened", async () => {
+  const vault = keyStoreConfig(
+    webrtcConnection({
+      turn: [
+        { url: STATIC_TURN, username: "u", credential: "@missing/turn-pw" },
+      ],
+    }),
+  );
+  const requests: Array<RTCIceServer> = [];
+
+  const checked = checkRelay({
+    configFile,
+    keyFile,
+    writeStatementLine: () => {},
+    gather: scriptedGathering({ [STATIC_TURN]: true }, requests),
+  });
+
+  await expect(checked).rejects.toThrow(UsageError);
+  await expect(checked).rejects.toThrow(
+    `@missing/turn-pw (${path.join(dir, "missing", "turn-pw")})`,
+  );
+  expect(vault.requests).toEqual([]);
+  expect(requests).toEqual([]);
+});
+
+test("a setting the check does not read stops nothing, however it is written", async () => {
+  const vault = keyStoreConfig(
+    webrtcConnection({
+      server: {
+        host: "peers.example.org",
+        provision: {
+          host: "wake.example.org",
+          auth: { bearer: "@missing/wake-token" },
+        },
+      },
+      turn: [{ url: OWN_TURN }],
+    }),
+    { signing: { mode: "certificate", identity_file: "id.json" } },
+  );
+  fs.writeFileSync(path.join(dir, "id.json"), "{}");
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-cwd-"));
+  fs.writeFileSync(path.join(elsewhere, "id.json"), "{}");
+  const warn = vi.spyOn(getLogger("config"), "warn");
+  const previous = process.cwd();
+  process.chdir(elsewhere);
+  try {
+    const report = await checkRelay({
+      configFile,
+      keyFile,
+      writeStatementLine: () => {},
+      gather: scriptedGathering({ [OWN_TURN]: true }, []),
+      now: new Date("2026-01-01T00:00:00Z"),
+    });
+    expect(report.checks.map((check) => [check.id, check.status])).toEqual([
+      ["turn_1", "ok"],
+    ]);
+    expect(vault.requests).not.toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    process.chdir(previous);
+    warn.mockRestore();
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+  }
+});
+
 test("a webrtc configuration listing no TURN url and no WebSocket relay is refused as having no relay to check", async () => {
   writeConfig(webrtcConnection({ stun: ["stun:stun.example.org:3478"] }));
   const requests: Array<RTCIceServer> = [];

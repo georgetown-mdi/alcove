@@ -13,6 +13,7 @@ import type {
 
 import { announceRetainMode, applyConnectionOverrides } from "../config";
 import {
+  pathsAsWritten,
   resolveConfigFilePaths,
   settingsUnreadBy,
 } from "../config/configFilePaths";
@@ -27,7 +28,10 @@ import {
 } from "../optionDefinitions";
 import { optionalIdentity } from "../partyIdentity";
 import { WRITE_WITHOUT_RENAMING_NOTICE } from "../run/notices";
-import { resolveOptionalAtSignRef } from "../util/atSignRefs";
+import {
+  resolveExchangeSpecRefsReadBy,
+  resolveOptionalAtSignRef,
+} from "../util/atSignRefs";
 import { stdinAnswersPrompts } from "../util/prompt";
 
 import type { ExchangeArgs, InputRows } from "./exchange";
@@ -67,10 +71,14 @@ export interface KeptRun {
 /**
  * The run a kept take makes, with each flag report and the host-key check
  * `alcove exchange` makes on that run's connection before any network
- * contact, so a refusal leaves the configuration and its key unwritten.
+ * contact, so a refusal leaves the configuration and its key unwritten. The
+ * paths are judged on the configuration as the take leaves it: with
+ * `turnsSigningOn`, the take writes `signing.mode: certificate`, so the run
+ * reads `signing.identity_file`.
  */
 export function keptRunFor(params: {
   kept: ExchangeSpec;
+  turnsSigningOn: boolean;
   token: InvitationToken;
   options: CommonBootstrapOptions;
   input: string;
@@ -81,11 +89,12 @@ export function keptRunFor(params: {
   log: ReturnType<typeof getLogger>;
 }): KeptRun {
   const { token, options, rows, csvDelimiter, exchangeOnly, log } = params;
-  const kept = resolveConfigFilePaths(
-    params.kept,
-    options.configFile,
-    settingsUnreadBy(params.kept, options),
-  );
+  const unread = new Set(settingsUnreadBy(params.kept, options));
+  if (params.turnsSigningOn) unread.delete("signing.identity_file");
+  const kept = resolveConfigFilePaths(params.kept, options.configFile, unread);
+  // The run reads these references once the take is written; reading them
+  // here stops the take, with nothing written, on one it cannot read.
+  resolveExchangeSpecRefsReadBy(kept, unread, pathsAsWritten(params.kept));
   const webrtc = kept.connection.channel === "webrtc";
   const args: ExchangeArgs = {
     ...options,

@@ -848,6 +848,136 @@ describe("signing.identity_file", () => {
       "../keys/identity.json",
     );
   });
+
+  test("a path naming the file the configuration states, in another spelling, is no change", async () => {
+    const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: id.json\n`;
+    seed(text);
+    fs.writeFileSync(path.join(dir, "id.json"), "{}");
+    const { exit, stderr } = await runSet([
+      "--identity-file",
+      path.join(dir, "id.json"),
+    ]);
+    expect(exit).toBe("");
+    expect(stderr).toContain("nothing was written");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+  });
+
+  /** `alcove config set --identity-file given` run from `from`, with its stderr. */
+  async function setIdentityFileFrom(
+    from: string,
+    given: string,
+  ): Promise<string> {
+    seed(`${FILEDROP}signing:\n  mode: certificate\n`);
+    const previous = process.cwd();
+    process.chdir(from);
+    try {
+      const { exit, stderr } = await runSet(["--identity-file", given]);
+      expect(exit).toBe("");
+      return stderr;
+    } finally {
+      process.chdir(previous);
+    }
+  }
+
+  test("a path saved absolute because its file is outside the folder is warned of once", async () => {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    const below = path.join(dir, "below");
+    const other = `${dir}-other`;
+    fs.mkdirSync(below);
+    fs.mkdirSync(other);
+    try {
+      const given = `../../${path.basename(dir)}-other/id.json`;
+      const stderr = await setIdentityFileFrom(below, given);
+      const saved = `${below}/${given}`;
+      expect(
+        (
+          YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+            signing: { identity_file: string };
+          }
+        ).signing.identity_file,
+      ).toBe(saved);
+      const warning =
+        `signing.identity_file in ${configFile} is saved as ${saved}, an ` +
+        "absolute path, because the file is outside the configuration's " +
+        "folder. It will not be found if the folder moves or is mounted in " +
+        "a container. Moving the file into the folder keeps the " +
+        "configuration portable.";
+      expect(stderr.split(warning)).toHaveLength(2);
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  test("a path saved for a file inside the folder is not warned of", async () => {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    const below = path.join(dir, "below");
+    fs.mkdirSync(below);
+    const fromBelow = await setIdentityFileFrom(below, "../keys/identity.json");
+    expect(fromBelow).toContain("  signing.identity_file: (not set) -> ");
+    expect(fromBelow).not.toContain("is saved as");
+    const fromAbove = await setIdentityFileFrom(
+      path.dirname(dir),
+      path.join(path.basename(dir), "keys", "identity.json"),
+    );
+    expect(fromAbove).toContain("  signing.identity_file: (not set) -> ");
+    expect(fromAbove).not.toContain("is saved as");
+  });
+});
+
+describe("a ~/ path with a .. through a linked folder", () => {
+  /** The fingerprint `alcove fingerprint args` prints. */
+  async function fingerprintOf(args: readonly string[]): Promise<string> {
+    const printed: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((...parts: unknown[]) => {
+      printed.push(parts.map(String).join(" "));
+    });
+    const exitSpy = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      await buildCli(["fingerprint", ...args]).parseAsync();
+    } finally {
+      stdio.restore();
+      exitSpy.mockRestore();
+    }
+    return [...printed, ...stdio.stdoutWrites].join("").trim();
+  }
+
+  test("names one file on the command line and in the configuration, so a config set and a run use one identity", async () => {
+    const home = fs.realpathSync(dir);
+    fs.mkdirSync(path.join(home, "deep", "inner"), { recursive: true });
+    fs.symlinkSync(path.join(home, "deep", "inner"), path.join(home, "lnk"));
+    const previousHome = process.env["HOME"];
+    process.env["HOME"] = home;
+    try {
+      const minted = await fingerprintOf([
+        "--identity",
+        "Party A",
+        "--identity-file",
+        "~/lnk/../id.json",
+      ]);
+      expect(minted).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(fs.existsSync(path.join(home, "deep", "id.json"))).toBe(true);
+      expect(fs.existsSync(path.join(home, "id.json"))).toBe(false);
+      seed(FILEDROP);
+      expect(
+        (
+          await runSet([
+            "--identity-file",
+            "~/lnk/../id.json",
+            "signing.mode=certificate",
+          ])
+        ).exit,
+      ).toBe("");
+      expect(loaded().signing?.identityFile).toBe(`${home}/lnk/../id.json`);
+      expect(await fingerprintOf(["--config-file", configFile])).toBe(minted);
+      expect(fs.existsSync(path.join(home, "id.json"))).toBe(false);
+    } finally {
+      if (previousHome === undefined) delete process.env["HOME"];
+      else process.env["HOME"] = previousHome;
+    }
+  });
 });
 
 describe("a YAML anchor or alias on the edited key's path", () => {

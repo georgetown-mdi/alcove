@@ -39,11 +39,7 @@ import {
   refuseLocalWriteFault,
   type OfflineProvisioningCommand,
 } from "./provision";
-import {
-  assertConfigPathsAgree,
-  loadConfig,
-  openExchangeKeyStore,
-} from "../config/exchangeConfig";
+import { loadConfig, openExchangeKeyStore } from "../config/exchangeConfig";
 import { outcomeLineWriter } from "../exchangeOutcome";
 import { expandTilde } from "../fileUtils";
 import {
@@ -776,7 +772,6 @@ export async function runExchangeFromConfiguration(
   // invitation provided runs as a run without --invitation does. A
   // configuration naming a key_store keeps the key there, and the key file
   // at --key-file is not read.
-  assertConfigPathsAgree(options);
   const keyStore = await openExchangeKeyStore(options);
   let invitedKeyFile: KeyFile | undefined;
   let invitedToken: InvitationToken | undefined;

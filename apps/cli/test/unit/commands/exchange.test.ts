@@ -78,7 +78,7 @@ import { renderConfigTemplate } from "../../../src/configTemplate";
 import { streamOf, ttyStream, withStdin } from "../../stdinStream";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
-import { exitCodeForError, withExitCode } from "../../../src/util/exit";
+import { withExitCode } from "../../../src/util/exit";
 import { ERROR_CLASS_EXIT_CODES } from "../../exitCodeCases";
 
 const TEST_CONNECTION: ProtocolConnectionConfig = {
@@ -928,28 +928,69 @@ test("loadConfig names an empty relative credential file as written and as read"
   );
 });
 
-test("loadConfig stops with exit 64 where the working directory holds a different file at a relative path", () => {
-  fs.mkdirSync(path.join(dir, "secrets"));
-  fs.writeFileSync(path.join(dir, "secrets", "pw"), "folder-password\n");
-  writeSftpServerConfig({ password: "@secrets/pw" });
-  let thrown: unknown;
-  let earlier = "";
-  inOtherWorkingDirectory((cwd) => {
-    fs.mkdirSync(path.join(cwd, "secrets"));
-    fs.writeFileSync(path.join(cwd, "secrets", "pw"), "cwd-password\n");
-    earlier = path.join(fs.realpathSync(cwd), "secrets", "pw");
-    try {
-      loadConfig(baseOptions());
-    } catch (err) {
-      thrown = err;
-    }
+/**
+ * Run `body` from the folder `a` beside the folder `b` holding a configuration
+ * that writes `password: "@pw"`, with `b/pw` holding the folder's password.
+ */
+function fromSiblingFolder<T>(body: (a: string, b: string) => T): T {
+  const a = path.join(dir, "a");
+  const b = path.join(dir, "b");
+  fs.mkdirSync(a);
+  fs.mkdirSync(b);
+  fs.writeFileSync(path.join(b, "pw"), "folder-password\n");
+  fs.writeFileSync(
+    path.join(b, "alcove.yaml"),
+    YAML.stringify({
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org", password: "@pw" },
+      },
+      linkage_terms: minimalLinkageTerms,
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  const previous = process.cwd();
+  process.chdir(a);
+  try {
+    return body(a, b);
+  } finally {
+    process.chdir(previous);
+  }
+}
+
+test("loadConfig reads the configuration folder's file and warns once where the working directory holds a different file at a relative path", () => {
+  const result = fromSiblingFolder((a) => {
+    fs.writeFileSync(path.join(a, "pw"), "cwd-password\n");
+    const options = { configFile: "../b/alcove.yaml", keyFile };
+    loadConfig(options);
+    return loadConfig(options);
   });
-  expect(thrown).toBeInstanceOf(UsageError);
-  expect(exitCodeForError(thrown)).toBe(64);
-  const message = (thrown as Error).message;
-  expect(message).toContain("connection.server.password");
-  expect(message).toContain(path.join(dir, "secrets", "pw"));
-  expect(message).toContain(earlier);
+  if (result.connection.channel !== "sftp") throw new Error("not sftp");
+  expect(result.connection.server.password).toBe("folder-password");
+  expect(mockState.errors).toEqual([]);
+  const conflicts = mockState.warnings.filter((line) =>
+    line.startsWith("connection.server.password in ../b/alcove.yaml"),
+  );
+  expect(conflicts).toHaveLength(1);
+  expect(conflicts[0]).toContain("is written @pw, so this run reads ");
+  expect(conflicts[0]).toContain(`b${path.sep}pw, beside the configuration.`);
+  expect(conflicts[0]).toContain(
+    `Earlier releases read ${path.join(fs.realpathSync(dir), "a", "pw")}, from the working directory.`,
+  );
+  expect(conflicts[0]).toContain(
+    "If you meant that file, write its path in connection.server.password.",
+  );
+  expect(conflicts[0]).not.toContain("absolute");
+});
+
+test("loadConfig does not warn where both readings of a relative path name one file", () => {
+  const result = fromSiblingFolder((a, b) => {
+    fs.symlinkSync(path.join(b, "pw"), path.join(a, "pw"));
+    return loadConfig({ configFile: "../b/alcove.yaml", keyFile });
+  });
+  if (result.connection.channel !== "sftp") throw new Error("not sftp");
+  expect(result.connection.server.password).toBe("folder-password");
+  expect(mockState.warnings).toEqual([]);
 });
 
 test("loadConfig resolves a relative signing identity against the configuration's folder", () => {
@@ -4620,7 +4661,7 @@ test("loadConfig: a key_store config read through the key file is an internal fa
   );
 });
 
-test("handler: a relative credential read from two files stops the run before Vault is called", async () => {
+test("handler: a relative credential read from two files warns once and runs with the configuration folder's file", async () => {
   const { argv, vault } = keyStoreRun();
   fs.mkdirSync(path.join(dir, "secrets"));
   fs.writeFileSync(path.join(dir, "secrets", "pw"), "folder-password\n");
@@ -4650,10 +4691,21 @@ test("handler: a relative credential read from two files stops the run before Va
   fs.writeFileSync(path.join(other, "secrets", "pw"), "cwd-password\n");
   const previous = process.cwd();
   process.chdir(other);
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
   try {
-    await expectExchangeExit(argv, 64);
-    expect(mockState.errors.join("\n")).toContain("connection.server.password");
-    expect(vault.requests).toEqual([]);
+    await handler(argv);
+    const connection = vi.mocked(runProtocol).mock.calls[0][0].connection;
+    if (connection.channel !== "sftp") throw new Error("not sftp");
+    expect(connection.server.password).toBe("folder-password");
+    const conflicts = mockState.warnings.filter((line) =>
+      line.startsWith(`connection.server.password in ${configFile}`),
+    );
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]).toContain(path.join(dir, "secrets", "pw"));
+    expect(conflicts[0]).toContain(
+      path.join(fs.realpathSync(other), "secrets", "pw"),
+    );
   } finally {
     process.chdir(previous);
     fs.rmSync(other, { recursive: true, force: true });

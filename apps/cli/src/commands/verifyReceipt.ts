@@ -1124,35 +1124,23 @@ export function pinnedFingerprintFrom(
  * non-string value leaves the slot unanchored rather than being refused: unlike
  * the pin, nothing about this run turns on it, and the identity that is found is
  * reported by what it anchors. A block that is not a mapping is refused. A
- * relative path resolves against the config's folder; one the working
- * directory holds a different file at is warned about and leaves the slot
- * unanchored, as an unreadable file does.
+ * relative path resolves against the config's folder.
  */
 function signingIdentityPathFrom(
   signing: ConfigSigningBlock | undefined,
-  log: { warn: (message: string) => void },
 ): { identityPath: string; asWritten: string } | undefined {
   if (signing === undefined) return undefined;
   const fields = configSigningFields(signing.configFile, signing.fields);
   const identityFile = fields["identity_file"] ?? fields["identityFile"];
   if (typeof identityFile !== "string") return undefined;
-  try {
-    return {
-      identityPath: resolveConfigFilePath(
-        signing.configFile,
-        "signing.identity_file",
-        identityFile,
-      ),
-      asWritten: identityFile,
-    };
-  } catch (err) {
-    if (!(err instanceof UsageError)) throw err;
-    log.warn(
-      `the configuration's signing.identity_file anchors no certificate in ` +
-        `this record: ${sanitizeErrorForDisplay(err)}`,
-    );
-    return undefined;
-  }
+  return {
+    identityPath: resolveConfigFilePath(
+      signing.configFile,
+      "signing.identity_file",
+      identityFile,
+    ),
+    asWritten: identityFile,
+  };
 }
 
 /**
@@ -1310,7 +1298,7 @@ async function chosenLocalIdentity(
 ): Promise<LocalIdentityAnchor | undefined> {
   if (identityFileArg !== undefined)
     return await namedLocalIdentity(identityFileArg);
-  const configured = signingIdentityPathFrom(signing, log);
+  const configured = signingIdentityPathFrom(signing);
   if (configured === undefined) return undefined;
   return await foundLocalIdentity(
     configured.identityPath,

@@ -165,13 +165,14 @@ test("provisionConfigAndKey rejects the same path for config and key", () => {
 });
 
 test("assertNoProvisionConflicts rejects the same path for config and key", () => {
-  // Caught up front, before any network activity, with `./x` and `x` treated
-  // as the same path.
+  // Caught up front, before any network activity, with two spellings of one
+  // file treated as the same path.
   const both = path.join(dir, "shared.yaml");
+  fs.mkdirSync(path.join(dir, "sub"));
   expect(() =>
     assertNoProvisionConflicts({
       configPath: both,
-      keyPath: `${both}/../shared.yaml`,
+      keyPath: `${dir}/sub/../shared.yaml`,
     }),
   ).toThrow(UsageError);
 });

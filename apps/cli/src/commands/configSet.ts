@@ -18,7 +18,11 @@ import type {
 
 import { DEFAULT_CONFIG_PATH } from "../config";
 import { configFileRefusal } from "../config/persist";
-import { pathToWriteInConfigFile } from "../config/configFilePaths";
+import {
+  pathsNameOneFile,
+  pathToWriteInConfigFile,
+  referencesNameOneFile,
+} from "../config/configFilePaths";
 import {
   changesPartnerTerms,
   persistOwnSettings,
@@ -91,19 +95,43 @@ interface OwnSetting {
   localPath?: "path" | "reference";
 }
 
-/** `value` as `setting` writes it into the configuration file `configPath`. */
+/**
+ * `value` as `setting` writes it into the configuration file `configPath`,
+ * and for a local path, whether it is written absolute because its file is
+ * outside the file's folder and which stated value names the same file.
+ */
 function writtenValue(
   configPath: string,
   setting: OwnSetting,
   value: SettingValue | undefined,
-): SettingValue | undefined {
+): Pick<SettingEdit, "value" | "savedOutsideFolder" | "namesStatedValue"> {
   if (typeof value !== "string" || setting.localPath === undefined)
-    return value;
-  if (setting.localPath === "path")
-    return pathToWriteInConfigFile(configPath, value);
-  return value.startsWith("@") && value.length > 1
-    ? `@${pathToWriteInConfigFile(configPath, value.slice(1))}`
-    : value;
+    return { value };
+  if (setting.localPath === "path") {
+    const { written, outsideFolder } = pathToWriteInConfigFile(
+      configPath,
+      value,
+    );
+    return {
+      value: written,
+      savedOutsideFolder: outsideFolder,
+      namesStatedValue: (stated) =>
+        typeof stated === "string" &&
+        pathsNameOneFile(stated, configPath, value),
+    };
+  }
+  if (!value.startsWith("@") || value.length === 1) return { value };
+  const { written, outsideFolder } = pathToWriteInConfigFile(
+    configPath,
+    value.slice(1),
+  );
+  return {
+    value: `@${written}`,
+    savedOutsideFolder: outsideFolder,
+    namesStatedValue: (stated) =>
+      typeof stated === "string" &&
+      referencesNameOneFile(stated, configPath, value),
+  };
 }
 
 const optionKey = (key: string): readonly string[] => [
@@ -612,7 +640,7 @@ function settingEdit(
   return {
     keyPath: setting.keyPath,
     label: settingLabel(setting),
-    value: writtenValue(configPath, setting, value),
+    ...writtenValue(configPath, setting, value),
     ...(setting.keepStatedValue !== undefined && {
       keepStatedValue: setting.keepStatedValue,
     }),

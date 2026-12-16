@@ -19,6 +19,10 @@ import { writeFileOwnerOnly } from "../fileUtils";
 import { parseSensitiveYaml } from "../sensitiveFile";
 import type { SensitiveFileLabel } from "../sensitiveFile";
 
+import {
+  warnOfPathsSavedOutsideFolder,
+  type SavedOutsideFolder,
+} from "./configFilePaths";
 import { describeConfigSchemaError, readConfigDocument } from "./loaders";
 import {
   configFileLabel,
@@ -48,6 +52,16 @@ export interface SettingEdit {
    * file's path, unless the file states `value` itself.
    */
   keepStatedValue?: string;
+  /**
+   * Whether a value the file states names what `value` names, in another
+   * spelling: such a value is kept as written, and the edit changes nothing.
+   */
+  namesStatedValue?: (stated: unknown) => boolean;
+  /**
+   * `value` is a local path written absolute because its file is outside the
+   * configuration's folder, which is warned of once the file is written.
+   */
+  savedOutsideFolder?: boolean;
 }
 
 /** A setting {@link persistOwnSettings} changed, with its values either side. */
@@ -251,6 +265,7 @@ export function persistOwnSettings(
   const changedBlocks = changedTermsBlocks(raw, loaded, blocks);
   const changes: SettingChange[] = [];
   const blockChanges: TermsBlockChange[] = [];
+  const savedOutsideFolder: SavedOutsideFolder[] = [];
   const serialized = editConfigInPlace(
     configPath,
     (doc, source) => {
@@ -276,7 +291,13 @@ export function persistOwnSettings(
       }
       for (const edit of edits) {
         const change = applyEdit(configPath, doc, source, edit);
-        if (change !== undefined) changes.push(change);
+        if (change === undefined) continue;
+        changes.push(change);
+        if (edit.savedOutsideFolder === true && typeof edit.value === "string")
+          savedOutsideFolder.push({
+            setting: edit.keyPath.join("."),
+            saved: edit.value,
+          });
       }
       const setsRetain = edits.some(
         (edit) => samePath(edit.keyPath, RETAIN_FILES) && edit.value === true,
@@ -307,6 +328,7 @@ export function persistOwnSettings(
     "",
   );
   writeFileOwnerOnly(configPath, serialized);
+  warnOfPathsSavedOutsideFolder(configPath, savedOutsideFolder);
   return { changes, blockChanges, before: loaded, spec };
 }
 
@@ -348,6 +370,7 @@ function applyEdit(
   const stated = before !== undefined && before !== null;
   if (isDeepStrictEqual(before, value) || (value === undefined && !stated))
     return undefined;
+  if (stated && edit.namesStatedValue?.(before) === true) return undefined;
   if (edit.keepStatedValue !== undefined && stated)
     throw configFileRefusal(configPath, edit.keepStatedValue);
   try {

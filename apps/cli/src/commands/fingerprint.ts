@@ -1,7 +1,7 @@
 import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
-import path from "node:path";
 
+import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import {
   BIDI_CONTROL_PATTERN,
   computeCertificateFingerprint,
@@ -473,7 +473,7 @@ function exportReplacesIdentity(
   exportPath: string,
   identityPath: string,
 ): boolean {
-  if (path.resolve(exportPath) === path.resolve(identityPath)) return true;
+  if (anchoredPath(exportPath) === anchoredPath(identityPath)) return true;
   let exportStat: fs.Stats;
   let identityStat: fs.Stats;
   try {

@@ -179,6 +179,32 @@ export function resolveExchangeSpecRefs(
   };
 }
 
+/**
+ * {@link resolveExchangeSpecRefs} leaving unread each SFTP credential and
+ * provision auth setting in `unread`, the settings a run does not read.
+ *
+ * @throws {UsageError} (exit 64) for a reference it reads and cannot read.
+ */
+export function resolveExchangeSpecRefsReadBy(
+  spec: ExchangeSpec,
+  unread: ReadonlySet<string>,
+  asWritten: ReferencesAsWritten = new Map(),
+): ExchangeSpec {
+  const fields = Object.keys(
+    SFTP_CREDENTIAL_SETTING_NAMES,
+  ) as SFTPCredentialField[];
+  return resolveExchangeSpecRefs(
+    spec,
+    new Set(
+      fields.filter((field) =>
+        unread.has(SFTP_CREDENTIAL_SETTING_NAMES[field]),
+      ),
+    ),
+    unread.has(PROVISION_AUTH_SETTING_NAMES.bearer),
+    asWritten,
+  );
+}
+
 function resolveConnectionAtSignRefs(
   connection: ConnectionConfig,
   replaced: ReadonlySet<SFTPCredentialField>,

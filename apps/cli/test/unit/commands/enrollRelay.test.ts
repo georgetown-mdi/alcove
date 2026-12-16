@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import {
   deriveRelayKey,
+  getLogger,
   REMOVED_CREDENTIAL_TEXT,
   serializeKeyFile,
 } from "@alcove/core";
@@ -384,4 +385,114 @@ test("a key_store config enrolls the secret Vault holds and clears the pending r
   expect(stored.sharedSecret).toBe(SECRET);
   expect(stored).not.toHaveProperty("relayRegistrationPendingSince");
   expect(fs.existsSync(keyFile)).toBe(false);
+});
+
+/**
+ * A key_store configuration over `connection`, with `extra` at the top level,
+ * and a Vault holding a secret pending registration that answers every
+ * request.
+ */
+function keyStoreConfig(
+  connection: Record<string, unknown>,
+  extra: Record<string, unknown> = {},
+): ReturnType<typeof fakeVault> {
+  const tokenFile = path.join(dir, "sa-token");
+  fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...webrtcConfig(connection),
+      key_store: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: {
+          method: "kubernetes",
+          role: "alcove-agency-b",
+          service_account_token: `@${tokenFile}`,
+        },
+      },
+      ...extra,
+    }),
+  );
+  const vault = fakeVault();
+  vault.seed(
+    serializeKeyFile({
+      sharedSecret: SECRET,
+      relayRegistrationPendingSince: "2026-01-01T00:00:00.000Z",
+    }),
+  );
+  vi.stubGlobal("fetch", vault.fetch);
+  return vault;
+}
+
+test("a TURN credential reference it cannot read is refused before the key store is opened or the token asked for", async () => {
+  const vault = keyStoreConfig({
+    turn: [
+      { url: "turns:relay.example.org:443?transport=tcp" },
+      {
+        url: "turn:static-relay.example.org:3478",
+        username: "u",
+        credential: "@missing/turn-pw",
+      },
+    ],
+  });
+  const registrar = fakeRegistrar([registrationAnswer()]);
+  const readOwnerToken = vi.fn(async () => OWNER_TOKEN);
+  try {
+    const enrolled = enrollRelay({
+      configFile,
+      keyFile,
+      replace: false,
+      readOwnerToken,
+      transport: { fetch: registrar.fetch },
+    });
+    await expect(enrolled).rejects.toThrow(
+      `@missing/turn-pw (${path.join(dir, "missing", "turn-pw")})`,
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(vault.requests).toEqual([]);
+  expect(readOwnerToken).not.toHaveBeenCalled();
+  expect(registrar.requests).toEqual([]);
+});
+
+test("a setting enroll-relay does not read stops nothing, however it is written", async () => {
+  const vault = keyStoreConfig(
+    {
+      server: {
+        host: "peers.example.org",
+        provision: {
+          host: "wake.example.org",
+          auth: { bearer: "@missing/wake-token" },
+        },
+      },
+    },
+    { signing: { mode: "certificate", identity_file: "id.json" } },
+  );
+  fs.writeFileSync(path.join(dir, "id.json"), "{}");
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-cwd-"));
+  fs.writeFileSync(path.join(elsewhere, "id.json"), "{}");
+  const warn = vi.spyOn(getLogger("config"), "warn");
+  const registrar = fakeRegistrar([registrationAnswer()]);
+  const previous = process.cwd();
+  process.chdir(elsewhere);
+  try {
+    await enrollRelay({
+      configFile,
+      keyFile,
+      replace: false,
+      readOwnerToken: async () => OWNER_TOKEN,
+      transport: { fetch: registrar.fetch },
+    });
+  } finally {
+    process.chdir(previous);
+    vi.unstubAllGlobals();
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+  }
+  expect(registrar.requests).toHaveLength(1);
+  expect(vault.requests).not.toEqual([]);
+  expect(warn).not.toHaveBeenCalled();
+  warn.mockRestore();
 });

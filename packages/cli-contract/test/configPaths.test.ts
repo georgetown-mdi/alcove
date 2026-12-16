@@ -14,9 +14,11 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  besideFile,
   configFileFolder,
   isFolderRelative,
   namesSameFile,
+  pathToSave,
   pathToWrite,
   resolveWrittenPath,
   settledPath,
@@ -112,6 +114,17 @@ describe("resolveWrittenPath", () => {
   });
 });
 
+describe("besideFile", () => {
+  it("joins the name to the file's folder as text, a .. kept", () => {
+    expect(besideFile("a/link/../alcove.yaml", "x")).toBe(
+      `a/link/..${path.sep}x`,
+    );
+    expect(besideFile("/abs/alcove.yaml", "x")).toBe(`/abs${path.sep}x`);
+    expect(besideFile("/alcove.yaml", "x")).toBe("/x");
+    expect(besideFile("alcove.yaml", "x")).toBe("x");
+  });
+});
+
 describe("pathToWrite", () => {
   it("keeps an absolute or ~ path as given, a .. included", () => {
     expect(pathToWrite(folder, "/abs/pw", workingDirectory)).toBe("/abs/pw");
@@ -198,6 +211,30 @@ describe("pathToWrite", () => {
     expect(
       pathToWrite(`${workingDirectory}/../exchange`, "exchange/pw", root),
     ).toBe(path.join(root, "exchange", "pw"));
+  });
+
+  it("says a path is saved absolute because its file is outside the folder, and no other", () => {
+    mkdirSync(path.join(workingDirectory, "sub"));
+    expect(pathToSave(folder, "secrets/pw", workingDirectory)).toEqual({
+      written: path.join(workingDirectory, "secrets", "pw"),
+      outsideFolder: true,
+    });
+    expect(pathToSave(folder, "../exchange/pw", workingDirectory)).toEqual({
+      written: `${workingDirectory}/../exchange/pw`,
+      outsideFolder: false,
+    });
+    expect(pathToSave(folder, "exchange/pw", root)).toEqual({
+      written: "pw",
+      outsideFolder: false,
+    });
+    expect(pathToSave(folder, "../elsewhere/pw", folder)).toEqual({
+      written: "../elsewhere/pw",
+      outsideFolder: false,
+    });
+    expect(pathToSave(folder, "/abs/pw", workingDirectory)).toEqual({
+      written: "/abs/pw",
+      outsideFolder: false,
+    });
   });
 
   it("writes a path for a folder that is not there yet by the same rules", () => {

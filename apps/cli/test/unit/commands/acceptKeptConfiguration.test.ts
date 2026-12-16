@@ -1829,6 +1829,106 @@ describe("alcove accept over a kept configuration and its key file", () => {
       });
     });
 
+    /**
+     * {@link keptRelativeIdentity} with a different identity at the stated
+     * name in the working directory, which earlier releases read.
+     */
+    async function keptConflictingIdentity(): Promise<{
+      files: KeptFiles;
+      restore: () => void;
+    }> {
+      const kept = await keptRelativeIdentity();
+      saveSigningIdentity(
+        path.join(dir, "elsewhere", "signing-identity.json"),
+        await generateSigningIdentity("Agency B"),
+      );
+      return kept;
+    }
+
+    const conflictWarning = (files: KeptFiles): string =>
+      `signing.identity_file in ${files.configFile} is written ` +
+      "signing-identity.json, so this run reads " +
+      `${path.join(dir, "signing-identity.json")}, beside the configuration. ` +
+      "Earlier releases read " +
+      `${path.join(dir, "elsewhere", "signing-identity.json")}, from the ` +
+      "working directory.";
+
+    test("--identity-file turning signing on warns of the identity file's two readings before anything is written, and a declined take writes nothing", async () => {
+      const { files, restore } = await keptConflictingIdentity();
+      let result: Awaited<ReturnType<typeof accept>>;
+      try {
+        result = await accept(
+          files,
+          signingToken(),
+          "no",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          { "identity-file": "../signing-identity.json" },
+        );
+      } finally {
+        restore();
+      }
+      expect(promptConfirmMock).toHaveBeenCalledOnce();
+      expect(result.stderr).toContain(conflictWarning(files));
+      expectUnchanged(files);
+      expect(saveKeyFileMock).not.toHaveBeenCalled();
+      expect(runExchangeMock).not.toHaveBeenCalled();
+    });
+
+    test("--identity-file turning signing on warns of the identity file's two readings ahead of the take, and runs", async () => {
+      const { files, restore } = await keptConflictingIdentity();
+      let result: Awaited<ReturnType<typeof accept>>;
+      try {
+        result = await accept(
+          files,
+          signingToken(),
+          "yes",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          { "identity-file": "../signing-identity.json" },
+        );
+      } finally {
+        restore();
+      }
+      const { exitCalls, stderr } = result;
+      expect(exitCalls).toEqual([]);
+      const warnedAt = stderr.indexOf(conflictWarning(files));
+      expect(warnedAt).toBeGreaterThanOrEqual(0);
+      expect(warnedAt).toBeLessThan(stderr.indexOf("took this invitation"));
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+      expect(keptConfig(files)["signing"]).toMatchObject({
+        mode: "certificate",
+        identity_file: "signing-identity.json",
+      });
+    });
+
+    test("a kept run whose credential reference cannot be read stops the take before anything is written", async () => {
+      const { files, restore } = await keptConflictingIdentity();
+      const doc = YAML.parse(files.config) as {
+        connection: { server: Record<string, unknown> };
+      };
+      doc.connection.server["password"] = "@missing/pw";
+      fs.writeFileSync(files.configFile, YAML.stringify(doc));
+      files.config = fs.readFileSync(files.configFile, "utf8");
+      let result: Awaited<ReturnType<typeof accept>>;
+      try {
+        result = await accept(
+          files,
+          signingToken(),
+          "yes",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          { "identity-file": "../signing-identity.json" },
+        );
+      } finally {
+        restore();
+      }
+      expect(result.exitCalls).toEqual([[64]]);
+      expect(result.stderr).toContain(
+        `@missing/pw (${path.join(dir, "missing", "pw")}) in connection.server.password`,
+      );
+      expectUnchanged(files);
+      expect(saveKeyFileMock).not.toHaveBeenCalled();
+      expect(runExchangeMock).not.toHaveBeenCalled();
+    });
+
     test("the commands to copy quote a configuration and key file path holding a space", async () => {
       const files = keptFiles();
       const folder = path.join(dir, "my files");
@@ -1912,7 +2012,7 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     expect(fs.existsSync(files.keyFile)).toBe(false);
   });
 
-  test("a relative credential read from two files stops the acceptance before Vault is called", async () => {
+  test("a relative credential read from two files warns once, naming the configuration folder's file, and the acceptance runs", async () => {
     const files = keptFiles({ keyFile: false });
     const vault = fakeVault();
     vault.seed(serializeKeyFile(files.current));
@@ -1939,9 +2039,16 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
         url: "sftp://sftp.example.org/drop",
         input,
       });
-      expect(exitCalls).toEqual([[64]]);
-      expect(stderr).toContain("connection.server.password");
-      expect(vault.requests).toEqual([]);
+      expect(exitCalls).toEqual([]);
+      const warning =
+        `connection.server.password in ${files.configFile} is written ` +
+        "@secrets/pw, so this run reads " +
+        `${path.join(dir, "secrets", "pw")}, beside the configuration. ` +
+        "Earlier releases read " +
+        `${path.join(fs.realpathSync(other), "secrets", "pw")}, from the ` +
+        "working directory.";
+      expect(stderr.split(warning)).toHaveLength(2);
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
     } finally {
       process.chdir(previous);
       fs.rmSync(other, { recursive: true, force: true });

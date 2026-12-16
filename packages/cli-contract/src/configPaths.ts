@@ -86,6 +86,18 @@ export function settledPath(filePath: string): string {
 }
 
 /**
+ * The file `name` in the folder holding `filePath`, joined as text so a `..`
+ * in `filePath` is left for the system to resolve; `name` alone where
+ * `filePath` is in the working directory.
+ */
+export function besideFile(filePath: string, name: string): string {
+  const folder = path.dirname(filePath);
+  if (folder === ".") return name;
+  const separated = folder.endsWith("/") || folder.endsWith(path.sep);
+  return separated ? `${folder}${name}` : `${folder}${path.sep}${name}`;
+}
+
+/**
  * The folder a relative path written in the configuration file `configFile`
  * resolves against: the folder holding the file as `configFile` names it, a
  * link to the file not followed, and a relative `configFile` joined to
@@ -125,6 +137,29 @@ function relativeInside(folder: string, file: string): string | undefined {
   return relative;
 }
 
+/** What {@link pathToSave} writes for a path given on the command line. */
+export interface PathToSave {
+  /** The path as the configuration file writes it. */
+  written: string;
+  /**
+   * Whether `written` is absolute in place of the relative path given,
+   * because the file lies outside the configuration's folder.
+   */
+  outsideFolder: boolean;
+}
+
+/** Whether `file` lies outside `folder`, each judged by its real folder. */
+function liesOutside(folder: string, file: string): boolean {
+  let realFolder: string;
+  try {
+    realFolder = realpathSync.native(folder);
+  } catch {
+    realFolder = anchoredPath(folder);
+  }
+  const realFile = folderRealPathAndName(file) ?? anchoredPath(file);
+  return relativeInside(realFolder, realFile) === undefined;
+}
+
 /**
  * A path given on the command line, relative to `workingDirectory`, as it is
  * written into the configuration file in `folder` so it names the same file.
@@ -134,16 +169,30 @@ function relativeInside(folder: string, file: string): string | undefined {
  * `folder` has a `..` segment and the path lies inside `folder`, else the
  * joined path, absolute with each `..` kept for the system to resolve.
  */
+export function pathToSave(
+  folder: string,
+  given: string,
+  workingDirectory: string = process.cwd(),
+): PathToSave {
+  const kept = { written: given, outsideFolder: false };
+  if (!isFolderRelative(given)) return kept;
+  if (namesSameFile(folder, workingDirectory)) return kept;
+  const joined = joinAsWritten(workingDirectory, given);
+  const inside =
+    hasParentSegment(folder) || hasParentSegment(joined)
+      ? undefined
+      : relativeInside(path.resolve(folder), joined);
+  if (inside !== undefined) return { written: inside, outsideFolder: false };
+  return { written: joined, outsideFolder: liesOutside(folder, joined) };
+}
+
+/** {@link pathToSave}'s written path alone. */
 export function pathToWrite(
   folder: string,
   given: string,
   workingDirectory: string = process.cwd(),
 ): string {
-  if (!isFolderRelative(given)) return given;
-  if (namesSameFile(folder, workingDirectory)) return given;
-  const joined = joinAsWritten(workingDirectory, given);
-  if (hasParentSegment(folder) || hasParentSegment(joined)) return joined;
-  return relativeInside(path.resolve(folder), joined) ?? joined;
+  return pathToSave(folder, given, workingDirectory).written;
 }
 
 /** The two files a relative path names under the two rules. */
@@ -190,7 +239,8 @@ export function namesSameFile(first: string, second: string): boolean {
  * `workingDirectory` and a different one, or none, against `folder`;
  * `undefined` where the two rules agree, `written` is not relative, or nothing
  * is at the working-directory path. For the transition from the
- * working-directory rule, a run stops on a conflict rather than choose.
+ * working-directory rule, a run reads the folder's file and warns of a
+ * conflict.
  */
 export function workingDirectoryConflict(
   folder: string,

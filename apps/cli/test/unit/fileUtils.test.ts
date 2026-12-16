@@ -1932,6 +1932,10 @@ describe("expandTilde", () => {
     );
   });
 
+  test("keeps a .. after ~/ for the system to resolve", () => {
+    expect(expandTilde("~/lnk/../id.json")).toBe(`${home}/lnk/../id.json`);
+  });
+
   test("leaves an absolute path unchanged", () => {
     expect(expandTilde("/etc/alcove/id.json")).toBe("/etc/alcove/id.json");
   });
