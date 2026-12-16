@@ -599,9 +599,9 @@ function figureSvg() {
   const lock = (x, y) =>
     `<path d="M${x + 2.5} ${y + 6}v-2.5a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="var(--accent)" stroke-width="1.6"/><rect x="${x}" y="${y + 6}" width="12" height="9" rx="1.5" fill="var(--accent)"/>`;
   const results = [
-    ["How many", "A count, no names"],
-    ["Who they are", "Your matching records"],
-    ["Data about them", "Plus agreed columns"],
+    ["How many", "A count, no names", 5, 118],
+    ["Who they are", "Your matching records", 129, 130],
+    ["Plus agreed fields", "Who and specified columns", 265, 150],
   ];
   const parts = [
     `<rect x="14" y="4" width="10" height="10" fill="var(--accent)"/><text x="31" y="13" ${label}>YOUR LIST</text>`,
@@ -615,21 +615,21 @@ function figureSvg() {
     `<text x="210" y="135" ${sans} font-size="13.5" font-weight="650" fill="var(--on-accent)" text-anchor="middle">Sam O.</text>`,
     `${lock(14, 246)}<text x="32" y="259" ${note}>Encrypted on your machine</text>`,
     `${lock(232, 246)}<text x="250" y="259" ${note}>Encrypted on their machine</text>`,
-    '<path d="M210 222V300M74 312V300H346V312" fill="none" stroke="var(--accent)" stroke-width="1.5"/>',
+    '<path d="M210 222V276M64 312V302H340V312M194 302V312" fill="none" stroke="var(--accent)" stroke-width="1.5"/>',
     `<rect x="106" y="279" width="208" height="18" fill="var(--column)"/><text x="210" y="292" ${note} text-anchor="middle">You and your partner choose one:</text>`,
-    ...results.map(([title, detail], at) => {
-      const x = 10 + at * 136;
+    ...results.map(([title, detail, x, width]) => {
+      const middle = x + width / 2;
       return (
-        `<rect x="${x}" y="312" width="128" height="54" rx="2" fill="var(--surface)" stroke="var(--rule)"/>` +
-        `<text x="${x + 64}" y="335" ${sans} font-size="12.5" font-weight="650" fill="var(--ink)" text-anchor="middle">${title}</text>` +
-        `<text x="${x + 64}" y="353" ${sans} font-size="10.5" fill="var(--secondary)" text-anchor="middle">${detail}</text>`
+        `<rect x="${x}" y="312" width="${width}" height="54" rx="2" fill="var(--surface)" stroke="var(--rule)"/>` +
+        `<text x="${middle}" y="335" ${sans} font-size="12.5" font-weight="650" fill="var(--ink)" text-anchor="middle">${title}</text>` +
+        `<text x="${middle}" y="353" ${sans} font-size="10.5" fill="var(--secondary)" text-anchor="middle">${detail}</text>`
       );
     }),
   ];
   return (
     '<figure class="guide-figure"><svg viewBox="0 0 420 372" role="img" aria-labelledby="guide-figure-title guide-figure-desc">' +
     '<title id="guide-figure-title">Two lists compared</title>' +
-    "<desc id=\"guide-figure-desc\">Two overlapping circles, one for each organization's list. The overlap is the people on both lists. Each list is encrypted on its owner's machine, and the two organizations choose one result: how many people are on both lists, who they are, or data about them.</desc>" +
+    "<desc id=\"guide-figure-desc\">Two overlapping circles, one for each organization's list. The overlap is the people on both lists. Each list is encrypted on its owner's machine, and the two organizations choose one result: how many people are on both lists, who they are, or who they are plus the fields you agreed to share.</desc>" +
     '<defs><clipPath id="guide-figure-overlap"><circle cx="150" cy="130" r="104"/></clipPath></defs>' +
     parts.join("") +
     "</svg><figcaption>Each list is encrypted on its owner's machine. The comparison finds the people on both lists, and everyone else's records stay where they are.</figcaption></figure>"
