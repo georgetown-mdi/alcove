@@ -115,9 +115,9 @@ describe("the notice of a first-contact pin", () => {
       expect(saved.endsWith(` the pinned certificate${QUALIFIER_TAIL}`)).toBe(
         qualified,
       );
-      expect(
-        oneOff.endsWith(` your partner's certificate${QUALIFIER_TAIL}`),
-      ).toBe(qualified);
+      expect(oneOff.endsWith(` that certificate${QUALIFIER_TAIL}`)).toBe(
+        qualified,
+      );
       for (const notice of [saved, oneOff]) {
         expect(notice.includes("ML-DSA-87")).toBe(qualified);
         expect(notice.length).toBeLessThanOrEqual(

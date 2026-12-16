@@ -108,7 +108,7 @@ export function partnerCertificateFirstContactRunNotice(
     `certificate your partner presented: fingerprint ${fingerprint}. If you ` +
     "save this exchange to run again, it pins that fingerprint, and every " +
     "later run refuses a certificate that does not match it." +
-    mlDsa87NotCheckedQualifier("your partner's certificate", selfSignature)
+    mlDsa87NotCheckedQualifier("that certificate", selfSignature)
   );
 }
 
