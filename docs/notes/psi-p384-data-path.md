@@ -193,6 +193,9 @@ Elements travel as one packed buffer of fixed-width points, 49 bytes each, never
   Each thread has its own cipher context and writes its own slice of the one output buffer, so no thread allocates results.
   Calls stay synchronous; Alcove already runs them off its main thread.
   In WebAssembly a module runs one thread, and Alcove's existing worker shards split the range and join the buffers.
+- **Allocation failure.**
+  A failed allocation in the core or the addon's own code is reported as `RESOURCE_EXHAUSTED`, and one in node-addon-api's wrapper code as a JavaScript error; the process continues.
+  An allocation the curve library makes internally, in a masking thread, is reported as the operation's own refusal (`INVALID_ARGUMENT` for a re-mask point, `INTERNAL` for hashing a value), not as exhaustion.
 - **Batches and progress.**
   The core works through a call in fixed batches of 256 elements and publishes the processed count after each, in the 32-bit progress slot Alcove reads today.
   Batch scratch is fixed per thread, not per element.

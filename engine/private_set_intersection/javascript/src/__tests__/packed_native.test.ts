@@ -386,6 +386,47 @@ describe('Packed native addon', () => {
     key.delete()
   })
 
+  // A SharedArrayBuffer lets another thread change an entry the core reads as
+  // an offset or an index while the call runs.
+  run('refuses offsets and indices backed by a SharedArrayBuffer', () => {
+    const key = ok(packed.GenerateKey(0))
+    const [values, offsets] = numbered(4)
+    const count = offsets.length - 1
+    const sharedOffsets = new Uint32Array(
+      new SharedArrayBuffer(offsets.byteLength)
+    )
+    sharedOffsets.set(offsets)
+    const out = new Uint8Array(count * POINT_BYTES)
+    expect(
+      refused(key.MaskValues(values, sharedOffsets, out), INVALID_ARGUMENT)
+    ).toBe('the value offsets must not be backed by a SharedArrayBuffer')
+
+    const points = mask(key, [values, offsets])
+    const sharedPermutation = new Uint32Array(new SharedArrayBuffer(4 * count))
+    expect(
+      refused(
+        packed.SortPoints(0, points.slice(), sharedPermutation),
+        INVALID_ARGUMENT
+      )
+    ).toBe('the permutation must not be backed by a SharedArrayBuffer')
+
+    const bytesOf = (bytes: Uint8Array): Uint8Array => {
+      const shared = new Uint8Array(new SharedArrayBuffer(bytes.length))
+      shared.set(bytes)
+      return shared
+    }
+    const sharedOut = new Uint8Array(new SharedArrayBuffer(out.length))
+    ok(key.MaskValues(bytesOf(values), offsets, sharedOut))
+    expect(hex(sharedOut)).toBe(hex(points))
+    const sortedShared = bytesOf(points)
+    const permutation = new Uint32Array(count)
+    ok(packed.SortPoints(0, sortedShared, permutation))
+    const sorted = points.slice()
+    ok(packed.SortPoints(0, sorted, new Uint32Array(count)))
+    expect(hex(sortedShared)).toBe(hex(sorted))
+    key.delete()
+  })
+
   run('refuses CopyMatches into arrays that share memory', () => {
     const setupKey = ok(packed.GenerateKey(0))
     const requestKey = ok(packed.GenerateKey(0))
@@ -511,4 +552,59 @@ describe('Packed native addon', () => {
     )
     for (const code of parallel) expect([0, 1]).toContain(code)
   })
+
+  // The worker reports just before a call large enough to still be running
+  // when terminate() lands, on each of the three calls that run threads.
+  const terminatingScript = `
+    const { parentPort, workerData } = require('worker_threads')
+    const addon = { exports: {} }
+    process.dlopen(addon, workerData.addon)
+    const packed = addon.exports.Packed
+    const check = result => {
+      if (result.Status) throw new Error(result.Status.Message)
+      return result.Value
+    }
+    const count = 6000
+    const offsets = new Uint32Array(count + 1)
+    for (let i = 0; i < count; i += 1) offsets[i + 1] = i + 1
+    const values = new Uint8Array(count)
+    const key = check(packed.GenerateKey(packed.Suite.P384))
+    const points = new Uint8Array(count * 49)
+    check(key.MaskValues(values, offsets, points, undefined, 4))
+    const match = check(key.CreateMatch(2))
+    check(match.SealSetup())
+    parentPort.postMessage('calling')
+    if (workerData.call === 'mask') {
+      key.MaskValues(values, offsets, new Uint8Array(count * 49), undefined, 2)
+    } else if (workerData.call === 'remask') {
+      key.ReMaskPoints(points, new Uint8Array(count * 49), undefined, 2)
+    } else {
+      match.MatchResponsePiece(points)
+    }
+  `
+
+  const terminateDuring = (call: string): Promise<number> =>
+    new Promise((resolve, reject) => {
+      const worker = new Worker(terminatingScript, {
+        eval: true,
+        workerData: { addon: nativeAddonPath, call }
+      })
+      worker.on('message', () => {
+        setTimeout(() => void worker.terminate(), 50)
+      })
+      worker.on('error', reject)
+      worker.on('exit', resolve)
+    })
+
+  run(
+    'survives a worker terminated inside a call',
+    async () => {
+      for (const call of ['mask', 'remask', 'match'])
+        expect([0, 1]).toContain(await terminateDuring(call))
+      const key = ok(packed.GenerateKey(packed.Suite.P384))
+      expect(hex(mask(key, numbered(3)))).toHaveLength(3 * POINT_BYTES * 2)
+      key.delete()
+    },
+    60000
+  )
 })

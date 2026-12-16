@@ -49,6 +49,14 @@ cc_binary(
         "//conditions:default": ["napi.lds"],
     }),
     linkshared = True,
+    # node-addon-api turns any C++ exception leaving a callback, including a
+    # std::bad_alloc from its own wrapper code, into a JavaScript error
+    # (EXCEPTIONS_ALL), and no longer aborts the process when such an error
+    # cannot be thrown because the thread is being terminated (SWALLOW).
+    local_defines = [
+        "NODE_ADDON_API_CPP_EXCEPTIONS_ALL",
+        "NODE_API_SWALLOW_UNTHROWABLE_EXCEPTIONS",
+    ],
     linkopts = select({
         "@platforms//os:osx": ["-Wl,-undefined,dynamic_lookup"],
         "@platforms//os:windows": [],

@@ -39,14 +39,17 @@
 // arrays are read and written in place, and every output array is the
 // caller's, sized as packed/masking.h and packed_binding.h state: the
 // addon allocates no JavaScript memory that scales with the input. A call
-// given two arrays that overlap in memory is refused; memory another thread
-// changes during a call is not detected. `progress` is an Int32Array whose
+// given two arrays that overlap in memory is refused, and so is an array the
+// core reads as offsets or indices (MaskValues offsets, SortPoints
+// permutation) that a SharedArrayBuffer backs, since another thread could
+// change an entry during the call. `progress` is an Int32Array whose
 // first element counts finished points: mask and re-mask first reset it to
 // zero, and the match adds to the value it has (packed/match.h).
 // `maxThreads` is a thread limit, 0 or absent for the machine's hardware
-// threads. Sort sorts `points` in place. No exception but a Node-API error,
-// which node-addon-api raises in JavaScript, leaves a call: any other is a
-// status (packed_binding.h).
+// threads. Sort sorts `points` in place. An exception from the addon's code
+// is a status (packed_binding.h); one from node-addon-api's own wrapper, such
+// as a failed allocation, is a JavaScript error, as is any thrown while a
+// worker is terminating (the BUILD defines).
 
 #include "private_set_intersection/napi/packed_napi.h"
 
@@ -159,6 +162,23 @@ absl::StatusOr<absl::Span<uint8_t>> BytesArg(const Napi::Value& value,
 absl::StatusOr<absl::Span<uint32_t>> IndicesArg(const Napi::Value& value,
                                                 absl::string_view what) {
   return ArrayArg<uint32_t>(value, napi_uint32_array, "Uint32Array", what);
+}
+
+// An index array whose entries the core reads back as offsets or indices, which
+// no other thread may change during the call.
+absl::StatusOr<absl::Span<uint32_t>> UnsharedIndicesArg(
+    const Napi::Value& value, absl::string_view what) {
+  absl::StatusOr<absl::Span<uint32_t>> indices = IndicesArg(value, what);
+  if (!indices.ok()) return indices;
+  bool unshared = false;
+  if (napi_is_arraybuffer(value.Env(),
+                          value.As<Napi::TypedArray>().ArrayBuffer(),
+                          &unshared) != napi_ok ||
+      !unshared) {
+    return absl::InvalidArgumentError(
+        absl::StrCat(what, " must not be backed by a SharedArrayBuffer"));
+  }
+  return indices;
 }
 
 absl::StatusOr<uint32_t> Uint32Arg(const Napi::Value& value,
@@ -370,7 +390,7 @@ Napi::Value SortPointsCall(const Napi::CallbackInfo& info) {
         BytesArg(info[1], "the points");
     if (!points.ok()) return StatusResult(env, points.status());
     absl::StatusOr<absl::Span<uint32_t>> permutation =
-        IndicesArg(info[2], "the permutation");
+        UnsharedIndicesArg(info[2], "the permutation");
     if (!permutation.ok()) return StatusResult(env, permutation.status());
     const absl::Status shared =
         RefuseSharedMemory({RangeOf(*points, "the points"),
@@ -399,7 +419,7 @@ Napi::Value PackedKeyWrap::MaskValues(const Napi::CallbackInfo& info) {
         BytesArg(info[0], "the values");
     if (!values.ok()) return StatusResult(env, values.status());
     absl::StatusOr<absl::Span<uint32_t>> offsets =
-        IndicesArg(info[1], "the value offsets");
+        UnsharedIndicesArg(info[1], "the value offsets");
     if (!offsets.ok()) return StatusResult(env, offsets.status());
     absl::StatusOr<absl::Span<uint8_t>> out = BytesArg(info[2], "the output");
     if (!out.ok()) return StatusResult(env, out.status());
