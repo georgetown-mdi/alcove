@@ -2,7 +2,7 @@
 
 Alcove finds people in common using data that remains encrypted.
 It is designed to work directly between partners, with no third parties involved.
-Records that do not match are never shared.
+Partners will not learn anything about the individuals who do not match.
 
 [Watch the demo](https://www.youtube.com/watch?v=7uokunQiRC4) [See the slides](https://docs.google.com/presentation/d/11ra7-5wmhmWmJweHmouziXftdwXC2Sq1lvOD7lpbeRE/edit) [Get started](guides/index.md)
 
