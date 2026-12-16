@@ -1639,12 +1639,22 @@ Describe 'The launcher flow, driven against a stub engine' {
         $script:RunStub = Join-Path $script:FlowRoot 'run-stub'
         $script:ExchangeFailStub = Join-Path $script:FlowRoot 'exchange-fail-stub'
         $script:ExchangeFailBin = Join-Path $script:FlowRoot 'exchange-fail-bin'
+        # A run with -Exchange over a network share: an engine holding the
+        # volume the console's start made, and one whose mount of it is refused.
+        $script:KeptBin = Join-Path $script:FlowRoot 'kept-bin'
+        $script:KeptRefusedBin = Join-Path $script:FlowRoot 'kept-refused-bin'
+        $script:KeptStub = Join-Path $script:FlowRoot 'kept-stub'
+        $script:KeptMissingStub = Join-Path $script:FlowRoot 'kept-missing-stub'
+        $script:KeptOtherStub = Join-Path $script:FlowRoot 'kept-other-stub'
+        $script:KeptRefusedStub = Join-Path $script:FlowRoot 'kept-refused-stub'
         # Relative folders typed with the setup script beside the launcher.
         $script:RelativeSetupConsoleStub = Join-Path $script:FlowRoot 'relative-setup-console-stub'
         $script:RelativeSetupRunStub = Join-Path $script:FlowRoot 'relative-setup-run-stub'
         foreach ($directory in @($script:FlowRoot, $script:FlowBin, $script:FlowStub, $script:FlowData,
                 $script:SplitStub, $script:LocalStub, $script:RefusalStub, $script:TwoVolumeStub,
                 $script:MountFailStub, $script:MountFailBin,
+                $script:KeptBin, $script:KeptRefusedBin, $script:KeptStub, $script:KeptMissingStub,
+                $script:KeptOtherStub, $script:KeptRefusedStub,
                 $script:RunStub, $script:ExchangeFailStub, $script:ExchangeFailBin,
                 $script:RelativeSetupConsoleStub, $script:RelativeSetupRunStub,
                 $script:LocalInbound, $script:LocalOutbound)) {
@@ -1665,9 +1675,13 @@ Describe 'The launcher flow, driven against a stub engine' {
                 [string[]] $Arguments = @(),
                 [string[]] $InputLines = @(),
                 [int] $TimeoutSeconds = 150,
-                [string] $WorkingDirectory = ''
+                [string] $WorkingDirectory = '',
+                # As the Task Scheduler line runs it, where a prompt throws.
+                [switch] $NonInteractive
             )
 
+            $hostArgs = @('-NoProfile')
+            if ($NonInteractive) { $hostArgs += '-NonInteractive' }
             $engineDir = $BinDir
             if (-not $engineDir) { $engineDir = $script:FlowBin }
 
@@ -1679,8 +1693,8 @@ Describe 'The launcher flow, driven against a stub engine' {
                     $env:SystemRoot,
                     (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0')) -join ';'
                 $env:ALCOVE_STUB_DIR = $StubDir
-                $run = Start-LauncherChild -Arguments (@(
-                        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$Launcher`"") + $Arguments) `
+                $run = Start-LauncherChild -Arguments ($hostArgs + @(
+                        '-ExecutionPolicy', 'Bypass', '-File', "`"$Launcher`"") + $Arguments) `
                     -InputLines $InputLines -TimeoutSeconds $TimeoutSeconds -WorkingDirectory $WorkingDirectory
             } finally {
                 $env:PATH = $originalPath
@@ -1760,6 +1774,38 @@ Describe 'The launcher flow, driven against a stub engine' {
             ':exchange',
             'echo THE EXCHANGE FAILED 1>&2',
             'exit /b 3')
+
+        # An engine holding the volume 'alcoveci-kept', made for
+        # //alcove-ci-server/exchange/drop, and answering every battery with a
+        # pass; and the same engine with its mount of that volume refused.
+        foreach ($kept in @(@{ Bin = $script:KeptBin; Refused = $false },
+                @{ Bin = $script:KeptRefusedBin; Refused = $true })) {
+            $mountLines = @()
+            if ($kept.Refused) {
+                $mountLines = @(
+                    'echo %* | findstr /c:"doctor mount" >nul',
+                    'if errorlevel 1 goto :pass',
+                    'echo error while mounting volume: permission denied 1>&2',
+                    'exit /b 125')
+            }
+            Set-Content -LiteralPath (Join-Path $kept.Bin 'docker.cmd') -Encoding Ascii -Value (@(
+                    '@echo off',
+                    'echo %* >> "%ALCOVE_STUB_DIR%\calls.log"',
+                    'echo %* | findstr /c:"volume ls" >nul',
+                    'if not errorlevel 1 goto :list',
+                    'echo %* | findstr /c:"volume inspect" >nul',
+                    'if not errorlevel 1 goto :inspect') + $mountLines + @(
+                    ':pass',
+                    'echo %* | findstr /c:"doctor" >nul',
+                    'if not errorlevel 1 echo READY 1>&2',
+                    'exit /b 0',
+                    ':list',
+                    'echo alcoveci-kept',
+                    'exit /b 0',
+                    ':inspect',
+                    'echo local cifs //alcove-ci-server/exchange/drop',
+                    'exit /b 0'))
+        }
 
         function Get-ExchangeCalls {
             <#  The recorded calls that ran the exchange, matched on './' as the
@@ -1987,8 +2033,8 @@ Describe 'The launcher flow, driven against a stub engine' {
         $checked | Should -BeLike "*--volume ${volumeName}:/rz*" -Because $shape
         $served | Should -BeLike "*--volume ${volumeName}:/rendezvous*" -Because $shape
         $output | Should -BeLike "*volume rm $volumeName*" -Because $shape
-        # A shared folder on a network share, whose scheduled run the hand-off
-        # withholds, and the network path the line names it by.
+        # A shared folder on a network share, whose note the hand-off shows,
+        # and the network path the line names it by.
         $served | Should -BeLike '*JOB_LAUNCHER_NETWORK_SHARE=1*' -Because $shape
         $served | Should -BeLike '*JOB_RENDEZVOUS_DIR_HOST_PATH=\\alcove-ci-server\exchange\drop*' -Because $shape
 
@@ -2137,6 +2183,83 @@ Describe 'The launcher flow, driven against a stub engine' {
             ([string] $run.Output) | Should -BeLike '*-Exchange*' -Because $shape
             ([string] $run.Output) | Should -Not -BeLike '*Using docker*' -Because $shape
         }
+    }
+
+    It 'runs the exchange over a network share on the kept volume, asking nothing' {
+        $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $script:KeptStub `
+            -BinDir $script:KeptBin -NonInteractive `
+            -Arguments @(
+                '-DataRoot', "`"$script:FlowData`"",
+                '-RendezvousDir', '\\alcove-ci-server\exchange\drop',
+                '-VolumeName', 'alcoveci-kept',
+                '-Exchange', 'clients.csv')
+
+        $calls = [string] $run.Calls
+        $output = [string] $run.Output
+        $shape = Get-FlowShape -Run $run
+
+        $run.TimedOut | Should -BeFalse -Because $shape
+        $run.Exit | Should -Be 0 -Because $shape
+        $output | Should -Not -BeLike '*Are those correct*' -Because $shape
+        $output | Should -Not -BeLike '*Credentials for the file server*' -Because $shape
+        $calls | Should -Not -BeLike '*volume create*' -Because $shape
+        $calls | Should -Not -BeLike '*volume rm*' -Because $shape
+        $calls | Should -Not -BeLike '*doctor probe*' -Because $shape
+        $calls | Should -BeLike '*--volume alcoveci-kept:/rz *doctor mount /rz*' -Because $shape
+        $output | Should -Not -BeLike '*volume rm*' -Because $shape
+
+        $ran = @(Get-ExchangeCalls -Calls $calls)
+        $ran.Count | Should -Be 1 -Because $shape
+        $ran[0] | Should -BeLike '*--volume alcoveci-kept:/rendezvous *' -Because $shape
+    }
+
+    It 'refuses a run with -Exchange whose volume is missing or made for another share' {
+        foreach ($case in @(
+                @{ Bin = $script:FlowBin; Stub = $script:KeptMissingStub
+                   Folder = '\\alcove-ci-server\exchange\drop'; Cause = '*There is no volume called ''alcoveci-kept''*' },
+                @{ Bin = $script:KeptBin; Stub = $script:KeptOtherStub
+                   Folder = '\\alcove-ci-server\exchange\other'; Cause = '*was not made for //alcove-ci-server/exchange/other*' })) {
+            $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $case.Stub `
+                -BinDir $case.Bin -NonInteractive -TimeoutSeconds 60 `
+                -Arguments @(
+                    '-DataRoot', "`"$script:FlowData`"",
+                    '-RendezvousDir', $case.Folder,
+                    '-VolumeName', 'alcoveci-kept',
+                    '-Exchange', 'clients.csv')
+
+            $calls = [string] $run.Calls
+            $output = [string] $run.Output
+            $shape = Get-FlowShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 1 -Because $shape
+            $output | Should -BeLike $case.Cause -Because $shape
+            $output | Should -BeLike '*set the share up again*' -Because $shape
+            $calls | Should -Not -BeLike '*volume create*' -Because $shape
+            $calls | Should -Not -BeLike '*volume rm*' -Because $shape
+            @(Get-ExchangeCalls -Calls $calls).Count | Should -Be 0 -Because $shape
+        }
+    }
+
+    It 'stops a run with -Exchange whose share refuses the kept volume, and names the remedy' {
+        $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $script:KeptRefusedStub `
+            -BinDir $script:KeptRefusedBin -NonInteractive -TimeoutSeconds 60 `
+            -Arguments @(
+                '-DataRoot', "`"$script:FlowData`"",
+                '-RendezvousDir', '\\alcove-ci-server\exchange\drop',
+                '-VolumeName', 'alcoveci-kept',
+                '-Exchange', 'clients.csv')
+
+        $calls = [string] $run.Calls
+        $output = [string] $run.Output
+        $shape = Get-FlowShape -Run $run
+
+        $run.TimedOut | Should -BeFalse -Because $shape
+        $run.Exit | Should -Be 1 -Because $shape
+        $output | Should -BeLike '*error while mounting volume*' -Because $shape
+        $output | Should -BeLike '*set the share up again*' -Because $shape
+        $calls | Should -Not -BeLike '*volume create*' -Because $shape
+        @(Get-ExchangeCalls -Calls $calls).Count | Should -Be 0 -Because $shape
     }
 
     It 'refuses a pair with only one folder given, and names what to give' {

@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import {
   LAUNCHER_CRON_NOTE,
   LAUNCHER_NETWORK_SHARE_NOTE,
-  launcherHeading,
   launcherIntro,
   launcherLines,
 } from "@console/launcherLinesModel";
@@ -95,7 +94,7 @@ describe("the launcher lines on Windows", () => {
     );
   });
 
-  test("withhold the Task Scheduler entry for a folder on a network share", () => {
+  test("offer the Task Scheduler entry for a folder on a network share", () => {
     const lines = launcherLines(
       {
         ...WINDOWS,
@@ -107,7 +106,31 @@ describe("the launcher lines on Windows", () => {
     expect(lines?.runCommand).toContain(
       '-RendezvousDir "\\\\fs-04\\exchange\\in"',
     );
-    expect(lines).not.toHaveProperty("taskSchedulerLine");
+    expect(lines?.platform === "windows" && lines.networkShare).toBe(true);
+    expect(lines?.platform === "windows" && lines.taskSchedulerLine).toBe(
+      "Register-ScheduledTask -TaskName 'alcove exchange' -Trigger " +
+        "(New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) " +
+        "-Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument " +
+        '"/c powershell.exe -NoProfile -NonInteractive -ExecutionPolicy ' +
+        "Bypass -File C:\\alcove\\Start-Alcove.ps1 -DataRoot " +
+        "C:\\alcove\\work -RendezvousDir \\\\fs-04\\exchange\\in " +
+        '-Exchange clients.csv")',
+    );
+  });
+
+  test("offer the Task Scheduler entry for a mapped drive on a network share", () => {
+    const lines = launcherLines(
+      { ...WINDOWS, rendezvousDir: "Z:\\exchange\\in", networkShare: true },
+      "clients.csv",
+    );
+    expect(lines?.platform === "windows" && lines.taskSchedulerLine).toContain(
+      "-RendezvousDir Z:\\exchange\\in -Exchange clients.csv",
+    );
+  });
+
+  test("mark the lines of folders on this PC as not on a network share", () => {
+    const lines = launcherLines(WINDOWS, "clients.csv");
+    expect(lines?.platform === "windows" && lines.networkShare).toBe(false);
   });
 
   test("pass each folder without the backslashes ending it, except a drive root", () => {
@@ -152,22 +175,19 @@ describe("the launcher lines' text", () => {
     );
     expect(LAUNCHER_CRON_NOTE.startsWith(CRONTAB_ACCOUNT_NOTE)).toBe(true);
     expect(LAUNCHER_CRON_NOTE).toMatch(/PATH= line/);
-    expect(LAUNCHER_NETWORK_SHARE_NOTE).toBe(
-      "There is no Task Scheduler entry for a folder on a network share, " +
-        "because a scheduled run needs every folder on a drive of this PC. " +
-        "Run the line above by hand to run the exchange again.",
-    );
   });
 
-  test("promise a schedule only where a schedule line is shown", () => {
-    const heading = (launcher: HandoffLauncher) => {
-      const lines = launcherLines(launcher, "clients.csv");
-      return lines === undefined ? undefined : launcherHeading(lines);
-    };
-    expect(heading(POSIX)).toBe("Schedule it on this machine");
-    expect(heading(WINDOWS)).toBe("Schedule it on this machine");
-    expect(heading({ ...WINDOWS, networkShare: true })).toBe(
-      "Run it again on this machine",
+  test("say how a scheduled run reaches a network share, by drive letter or network path", () => {
+    expect(LAUNCHER_NETWORK_SHARE_NOTE).toBe(
+      "Each run reaches your network share through the volume this console " +
+        "made when it started, with the username and password you gave " +
+        "then, and asks nothing. If that password changes or the volume is " +
+        "removed, the run stops: start the console again once to set the " +
+        "share up again. A mapped drive such as Z: has to be connected when " +
+        "the task runs. To avoid that, start the console with the folder's " +
+        "network path, such as \\\\server\\share\\folder, and these lines " +
+        "name that path instead.",
     );
+    expect(LAUNCHER_NETWORK_SHARE_NOTE).not.toMatch(/drive of this PC/);
   });
 });

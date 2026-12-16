@@ -10,13 +10,17 @@ import { cmdTaskSchedulerLine } from "@recurring/scheduleTemplates";
 import type { HandoffLauncher } from "@jobContract/jobHandoff";
 
 /**
- * The launcher's run mode, as one line run by hand and one scheduler entry. A
- * Windows `taskSchedulerLine` is absent where a shared folder is on a network
- * share.
+ * The launcher's run mode, as one line run by hand and one scheduler entry.
+ * `networkShare` is whether a Windows shared folder is on a network share.
  */
 export type LauncherLines =
   | { platform: "posix"; runCommand: string; cronLine: string }
-  | { platform: "windows"; runCommand: string; taskSchedulerLine?: string };
+  | {
+      platform: "windows";
+      runCommand: string;
+      taskSchedulerLine: string;
+      networkShare: boolean;
+    };
 
 /** A Windows folder without the backslashes ending it, which would escape the
  * closing quote of a quoted argument; a drive root keeps its one backslash,
@@ -87,10 +91,10 @@ export function launcherLines(
     launcherPath,
     ...args,
   ]);
-  if (launcher.networkShare) return { platform: "windows", runCommand };
   return {
     platform: "windows",
     runCommand,
+    networkShare: launcher.networkShare,
     taskSchedulerLine: cmdTaskSchedulerLine(
       windowsJoinCommand([
         "powershell.exe",
@@ -125,19 +129,16 @@ export const LAUNCHER_CRON_NOTE =
   "if command -v docker names a folder other than /usr/bin or /bin, add a " +
   "PATH= line naming that folder above this line in the crontab.";
 
-/** What happened where there is no Task Scheduler entry, and what to do. */
+/** The note under the Task Scheduler line where a shared folder is on a
+ * network share: how a run reaches the share, and what to do when it cannot. */
 export const LAUNCHER_NETWORK_SHARE_NOTE =
-  "There is no Task Scheduler entry for a folder on a network share, because " +
-  "a scheduled run needs every folder on a drive of this PC. Run the line " +
-  "above by hand to run the exchange again.";
-
-/** The heading over the launcher lines: a schedule is promised only where a
- * schedule line is shown. */
-export function launcherHeading(lines: LauncherLines): string {
-  return lines.platform === "windows" && lines.taskSchedulerLine === undefined
-    ? "Run it again on this machine"
-    : "Schedule it on this machine";
-}
+  "Each run reaches your network share through the volume this console made " +
+  "when it started, with the username and password you gave then, and asks " +
+  "nothing. If that password changes or the volume is removed, the run " +
+  "stops: start the console again once to set the share up again. A mapped " +
+  "drive such as Z: has to be connected when the task runs. To avoid that, " +
+  "start the console with the folder's network path, such as " +
+  "\\\\server\\share\\folder, and these lines name that path instead.";
 
 /** What a run whose SFTP credential was pasted needs before it is scheduled. */
 export const LAUNCHER_PASTED_CREDENTIAL_NOTE =
