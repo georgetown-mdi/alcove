@@ -128,7 +128,9 @@ const CONFIG_WRITE_REMEDY =
  * owner-only.
  *
  * @throws {ConfigWriteError} naming the file, and the file a link names, where
- *   the file or its directory cannot be written; the file is left as it was.
+ *   the file or its directory cannot be written; the file is left as it was,
+ *   except where flushing its folder fails after the rename, when it already
+ *   holds the new content.
  */
 export function writeConfigInPlace(configPath: string, text: string): void {
   try {

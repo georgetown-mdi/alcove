@@ -192,6 +192,9 @@ records, receipts, terms update files, and a configuration a command writes
 fresh -- takes the construction above unchanged: mode `0600`, and a link at its
 path replaced by a regular file.
 
+A failure flushing the folder after the rename is reported as a failed write,
+although the file already holds the new content.
+
 ## macOS durability
 
 The macOS statements in this section and the next (the `F_FULLFSYNC` caveat and the NFSv4 ACL behavior) were not run on macOS and are unverified as of 2026-09-29: the documentation audit that day ran on Linux only.

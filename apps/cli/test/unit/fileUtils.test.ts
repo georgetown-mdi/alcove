@@ -1457,6 +1457,55 @@ describe("Windows ACL narrowing refusal", () => {
   });
 });
 
+// The Windows route of writeFileInPlace over a file that exists, put beside
+// writeFileOwnerOnly's. `icacls` answers success and is recorded; `whoami`
+// runs for real.
+describe("writeFileInPlace on Windows", () => {
+  function icaclsCalls(): string[][] {
+    return execFile.commands.filter((c) => c[0] === "icacls");
+  }
+
+  function answerIcacls(): void {
+    execFile.commands.length = 0;
+    execFile.respond = (file) => (file === "icacls" ? "" : undefined);
+  }
+
+  test("narrows its temp file with the arguments writeFileOwnerOnly uses for a new file", () => {
+    const dest = path.join(fs.realpathSync(dir), "alcove.yaml");
+    answerIcacls();
+    withPlatform("win32", () => writeFileOwnerOnly(dest, "new"));
+    const forNewFile = icaclsCalls();
+    fs.rmSync(dest);
+
+    fs.writeFileSync(dest, "before");
+    answerIcacls();
+    withPlatform("win32", () => writeFileInPlace(dest, "after"));
+
+    expect(forNewFile).toHaveLength(1);
+    expect(forNewFile[0]?.[1]).toBe(`${dest}.tmp.${process.pid}`);
+    expect(icaclsCalls()).toEqual(forNewFile);
+    expect(fs.readFileSync(dest, "utf8")).toBe("after");
+    expect(tempLeftovers(dir)).toEqual([]);
+  });
+
+  test("refuses as the other writers do when icacls fails, leaving the file and no temp file", () => {
+    const dest = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(dest, "before");
+    failIcacls();
+
+    const thrown = catchThrown(() =>
+      withPlatform("win32", () => writeFileInPlace(dest, "after")),
+    ) as Error;
+
+    expect(thrown.message).toBe(
+      `Could not restrict ACLs on ${fs.realpathSync(dest)}; no content was ` +
+        `written and that path is unchanged${ACL_REMEDY}`,
+    );
+    expect(fs.readFileSync(dest, "utf8")).toBe("before");
+    expect(tempLeftovers(dir)).toEqual([]);
+  });
+});
+
 // --- extended-ACL strip: symlink posture -------------------------------------
 
 // Arm the `execFileSync` recorder declared at the top of this file and hand back
