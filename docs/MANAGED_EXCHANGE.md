@@ -757,7 +757,12 @@ command-line configuration
 back](#bringing-a-command-line-configuration-back)): it signs with the
 identity chosen at the import, and checks the partner against the
 configuration's `partner_fingerprint`, or, where it names none, against the
-certificate the partner presents at the first run. Either runs on a
+certificate the partner presents at the first run. That run saves the
+certificate's fingerprint and names it: a run you start on the run screen, a
+scheduled run in the diagnostic log. Where your browser cannot check
+ML-DSA-87 signatures and the certificate has an ML-DSA-87 key, the notice
+says that signature was not checked and how to check it on the run's receipt.
+Either runs on a
 schedule as any exchange does, and each scheduled run files its signed receipt
 by the rule its results follow (see [Where a scheduled run's results
 go](#where-a-scheduled-runs-results-go)). Four states stop its runs, and none

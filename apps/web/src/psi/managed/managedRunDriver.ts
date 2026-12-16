@@ -50,6 +50,7 @@ import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   partnerCertificateMoveRecordedRunNotice,
   partnerCertificateMoveUnrecordedRunNotice,
+  partnerCertificatePinnedRunNotice,
   undeclaredColumnsRunNotice,
 } from "../runWarnings";
 import { buildRunOutputs } from "../runOutputs";
@@ -109,6 +110,7 @@ import type {
   NextSecretInputs,
   PartnerCertificateMoveRecorder,
   PartnerCertificateMoveUnrecordedNotice,
+  PinnedCertificateSelfSignature,
   RelayRegistrar,
   ResolvedMatching,
   SigningKeyHandle,
@@ -612,7 +614,8 @@ export function runManagedExchangeInBrowser(
               }),
               // A signing run checks the partner's certificate against the
               // stored pin, or on a first contact stores the one it adopts
-              // before going on; a failed write stops the run. A pin a
+              // before going on, and tells it as the recorded move is told;
+              // a failed write stops the run. A pin a
               // verified succession moves is stored with the replaced
               // fingerprint where the record still pins it, and told either
               // way; the run goes on whether or not it was stored.
@@ -621,10 +624,19 @@ export function runManagedExchangeInBrowser(
                 ...(carried.partnerFingerprint !== undefined && {
                   partnerFingerprint: carried.partnerFingerprint,
                 }),
-                onPartnerCertificatePinned: async (fingerprint: string) => {
+                onPartnerCertificatePinned: async (
+                  fingerprint: string,
+                  selfSignature: PinnedCertificateSelfSignature,
+                ) => {
                   await persistManagedRunPartnerSigningPin(
                     record.id,
                     fingerprint,
+                  );
+                  onWarning?.(
+                    partnerCertificatePinnedRunNotice(
+                      fingerprint,
+                      selfSignature,
+                    ),
                   );
                 },
                 ...managedPartnerCertificateMoveHandlers(

@@ -37,6 +37,7 @@ import {
 } from "../../../src/psi/exchangeLifecycle.js";
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+  partnerCertificateFirstContactRunNotice,
   partnerCertificateMovedRunNotice,
 } from "../../../src/psi/runWarnings.js";
 import {
@@ -1834,6 +1835,39 @@ describe("a run with a signing identity", () => {
       );
     },
   );
+
+  test.each([
+    ["is told, with the not-checked qualifier", "ml-dsa-87-not-checked"],
+    ["is told", "verified"],
+    ["is not told where core reports none", undefined],
+  ] as const)("a first contact %s", async (_case, selfSignature) => {
+    const presented = "f".repeat(43);
+    mockedRunExchange.mockImplementation(async (_mc, _role, _p, options) => {
+      if (selfSignature !== undefined)
+        await options.onPartnerCertificatePinned?.(presented, selfSignature);
+      return STUB_EXCHANGE_RESULT;
+    });
+    const ours = await generateSigningIdentity("Stand-in Party");
+    const s = seams();
+
+    await runExchangeLifecycle({
+      acquire: acquireStub(),
+      exchangeRole: "initiator",
+      signer: await signingKeyHandleFromIdentity(ours),
+      signal: new AbortController().signal,
+      ...s,
+    });
+
+    expect(
+      s.onWarning.mock.calls.filter(([message]) =>
+        String(message).includes(presented),
+      ),
+    ).toEqual(
+      selfSignature === undefined
+        ? []
+        : [[partnerCertificateFirstContactRunNotice(presented, selfSignature)]],
+    );
+  });
 
   test.each([
     ["is told", true],
