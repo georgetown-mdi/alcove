@@ -299,6 +299,21 @@ describe("a signing block whose mode is none", () => {
     }
   });
 
+  test("is left out of the held settings after a recorded move, as before it", () => {
+    const moved = {
+      ...withPin,
+      partnerPredecessor: {
+        fingerprint: `${"Q".repeat(42)}A`,
+        replacedOn: "2026-12-01",
+      },
+    };
+    const record = runnable({ signing: moved });
+
+    expect(showsReceiptSetting(record)).toBe(true);
+    expect(heldSettings(record)).toEqual([]);
+    expect(heldSettingsNotice(record)).toBeUndefined();
+  });
+
   test("is named among the held settings of a record this app runs over SFTP, pin or not", () => {
     for (const off of [signing, withPin]) {
       const record = runnableSftp({ signing: off });

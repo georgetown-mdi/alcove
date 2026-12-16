@@ -2824,7 +2824,10 @@ describe("a run of an exchange that signs its receipts", () => {
     /** Run a signing re-run whose terms exchange meets `move`, handing it to
      * the record and, where that did not record it, telling the operator, as
      * core does. */
-    async function runMeetingMove(onWarning: (message: string) => void) {
+    async function runMeetingMove(
+      onWarning: (message: string) => void,
+      signal: AbortSignal = new AbortController().signal,
+    ) {
       mockedGetSigningIdentity.mockResolvedValueOnce({
         fingerprint: OWN,
         name: "County",
@@ -2845,12 +2848,25 @@ describe("a run of an exchange that signs its receipts", () => {
           });
         },
       );
-      await runDriver(
-        new AbortController().signal,
-        onWarning,
-        signingRecord(PARTNER),
-      );
+      await runDriver(signal, onWarning, signingRecord(PARTNER));
     }
+
+    test("tells the recorded move once even when the operator cancels during the write", async () => {
+      const controller = new AbortController();
+      mockedPersistMove.mockImplementationOnce(() => {
+        controller.abort();
+        return Promise.resolve({ recorded: true, dropped: undefined });
+      });
+      const onWarning = vi.fn();
+
+      await runMeetingMove(onWarning, controller.signal);
+
+      expect(mockedPersistMove).toHaveBeenCalledTimes(1);
+      const notice = partnerCertificateMoveRecordedRunNotice(move, undefined);
+      expect(onWarning.mock.calls.filter(([m]) => m === notice)).toHaveLength(
+        1,
+      );
+    });
 
     test("stores the move on the run's record with today's date, and tells both fingerprints", async () => {
       vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 15, 23) });

@@ -140,11 +140,14 @@ const log = getLogger("managedRunDriver");
  * with today's UTC date by compare-and-set, telling the operator both, or,
  * where that write did not happen, tell the operator the stored record is
  * unchanged and why (docs/spec/SIGNED_RECEIPT.md, "Where the moved pin is
- * recorded").
+ * recorded"). The recorded-move notice goes through `emitAfterWrite`, which
+ * the run's cancel does not silence: the write has been made, and the notice
+ * is the one place the web app shows the replaced fingerprint.
  */
 function managedPartnerCertificateMoveHandlers(
   id: string,
   emitRunNotice: (message: string) => void,
+  emitAfterWrite: (message: string) => void,
 ): {
   onPartnerCertificateMoved: (move: PartnerCertificateMove) => Promise<boolean>;
   onPartnerCertificateMoveUnrecorded: (move: PartnerCertificateMove) => void;
@@ -161,7 +164,7 @@ function managedPartnerCertificateMoveHandlers(
         unrecordedReason = write.reason;
         return false;
       }
-      emitRunNotice(
+      emitAfterWrite(
         partnerCertificateMoveRecordedRunNotice(move, write.dropped),
       );
       return true;
@@ -615,6 +618,7 @@ export function runManagedExchangeInBrowser(
                 ...managedPartnerCertificateMoveHandlers(
                   record.id,
                   emitRunNotice,
+                  (message) => onWarning?.(message),
                 ),
               }),
               // What the agreed terms resolved to, reported here as for every
