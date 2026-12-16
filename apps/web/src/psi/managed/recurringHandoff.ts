@@ -112,11 +112,13 @@ function parseLauncher(value: unknown): HandoffLauncher | undefined | null {
     rendezvousDir,
     rendezvousOutboundDir,
     networkShare,
+    volumeName,
   } = value as Record<string, unknown>;
   if (platform !== "posix" && platform !== "windows") return null;
   if (typeof launcherPath !== "string" || typeof dataRoot !== "string")
     return null;
   if (typeof networkShare !== "boolean") return null;
+  if (volumeName !== undefined && typeof volumeName !== "string") return null;
   const optional = { inputDir, rendezvousDir, rendezvousOutboundDir };
   const folders: Partial<Record<keyof typeof optional, string>> = {};
   for (const [key, folder] of Object.entries(optional) as Array<
@@ -126,7 +128,14 @@ function parseLauncher(value: unknown): HandoffLauncher | undefined | null {
     if (typeof folder !== "string") return null;
     folders[key] = folder;
   }
-  return { platform, launcherPath, dataRoot, ...folders, networkShare };
+  return {
+    platform,
+    launcherPath,
+    dataRoot,
+    ...folders,
+    networkShare,
+    ...(volumeName === undefined ? {} : { volumeName }),
+  };
 }
 
 /** The bind paths, or null unless each is an absolute path and a boolean. */

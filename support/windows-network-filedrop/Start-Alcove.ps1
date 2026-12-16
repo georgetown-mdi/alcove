@@ -37,7 +37,9 @@
     starting the console, which is the line a scheduler runs: alcove exchange
     on the alcove.yaml in the working folder, on the input file -Exchange
     names. It needs -DataRoot, and the -InputDir, -RendezvousDir and
-    -RendezvousOutboundDir the console was started with.
+    -RendezvousOutboundDir the console was started with. It asks nothing: a
+    network folder is reached through the volume the console's start made,
+    which holds the password given then.
 
 .LINK
     https://github.com/georgetown-mdi/alcove/blob/main/support/windows-network-filedrop/troubleshooting.md
@@ -808,6 +810,76 @@ function New-RendezvousShareMount {
     return @{ Mounted = $true; VolumeName = $VolumeName }
 }
 
+function Show-ShareSetUpAgain {
+    <#  The remedy for a run with -Exchange that cannot use the volume the
+        console's start made: only that start takes a password. #>
+
+    Show-Note 'Start the console once over the same folders, with -VolumeName'
+    Show-Note "$script:VolumeName (run this script without -Exchange), to set"
+    Show-Note 'the share up again, then run the exchange again.'
+}
+
+function Test-KeptShareVolume {
+    <#  A run with -Exchange reaches a network folder through the volume the
+        console's start made for it, as it stands: that start confirmed the
+        share and took the password, and a scheduled run can do neither. A
+        volume that is missing or made for another share is refused, never
+        replaced. Each folder is then checked through it, as the start did.
+
+        Returns whether every folder passed. #>
+    param(
+        [Parameter(Mandatory = $true)][string] $VolumeName,
+        [Parameter(Mandatory = $true)][string] $Server,
+        [Parameter(Mandatory = $true)][string] $Share,
+        [string] $SubPath = '',
+        [Parameter(Mandatory = $true)][hashtable[]] $Legs
+    )
+
+    $device = "//$Server/$Share"
+    if ($SubPath) { $device = "$device/$SubPath" }
+
+    # From the volume list rather than the inspection's exit code, for the
+    # reason New-ShareVolume gives.
+    $listed = Invoke-EngineQuiet -EngineArgs @('volume', 'ls', '--quiet')
+    $volumeExists = ($listed.ExitCode -eq 0 -and
+        (@($listed.Output -split '\r?\n' | Where-Object { $_.Trim() -eq $VolumeName }).Count -gt 0))
+    if (-not $volumeExists) {
+        Show-Fail "There is no volume called '$VolumeName' on this PC for $device."
+        Show-Note 'A run with -Exchange uses the volume the console made when it'
+        Show-Note 'started, and asks for no password.'
+        Show-ShareSetUpAgain
+        return $false
+    }
+
+    # No quotes inside the template, for the reason New-ShareVolume gives.
+    $existing = Invoke-EngineQuiet -EngineArgs @('volume', 'inspect', '--format',
+        '{{.Driver}} {{.Options.type}} {{.Options.device}}', $VolumeName)
+    if ($existing.ExitCode -ne 0 -or $existing.Output.Trim() -ne "local cifs $device") {
+        Show-Fail "The volume '$VolumeName' on this PC was not made for $device."
+        Show-ShareSetUpAgain
+        return $false
+    }
+    Show-Ok "Using the volume '$VolumeName' for $device."
+
+    foreach ($leg in $Legs) {
+        Show-Head "Checking the volume over $($leg.Label)"
+        $legSuffix = ''
+        if ($leg.Path) { $legSuffix = "/$($leg.Path)" }
+        $exitCode = Invoke-DoctorBattery -EngineArgs @('--volume', "${VolumeName}:/rz") `
+            -BatteryArgs @('doctor', 'mount', "/rz$legSuffix")
+        if ($exitCode -eq 0) { continue }
+        Write-Host ''
+        if ($exitCode -ge 125) {
+            Show-Note "If it says the volume could not be mounted, the share refused"
+            Show-Note 'the username and password the volume holds, or did not answer.'
+            Show-ShareSetUpAgain
+        }
+        Show-Note 'Stopping without running the exchange.'
+        return $false
+    }
+    return $true
+}
+
 function Test-LocalRendezvousFolder {
     <#  A folder on this PC is bind-mounted as it stands, so the kernel's view is
         the only view there is -- and that is what the mount battery checks: the
@@ -832,7 +904,10 @@ function Show-VolumeRemoval {
         made.
 
         Prints nothing for a run that made none. #>
-    param([string[]] $VolumeNames = @())
+    param(
+        [string[]] $VolumeNames = @(),
+        [switch] $ScheduledRunUsesIt
+    )
 
     if (@($VolumeNames).Count -eq 0) { return }
 
@@ -849,6 +924,10 @@ function Show-VolumeRemoval {
     Show-Info ''
     Show-Info "    $script:AlcoveEngine volume rm $volumeList"
     Show-Info ''
+    if ($ScheduledRunUsesIt) {
+        Show-Info 'A scheduled run of this exchange uses the volume, so keep it until'
+        Show-Info 'the last run.'
+    }
     Show-Info 'That removes what it names but not every trace of the password, so'
     Show-Info 'retire or rotate the account when the exchanges are done. The'
     Show-Info 'passwords page, "Ending the exposure", says why.'
@@ -1212,14 +1291,16 @@ function Get-LauncherEnvArgs {
         not a drive or network path, since the line would then leave that
         folder out.
         -NetworkShare is set when a shared folder is on a network share, whose
-        scheduled run the hand-off does not show. #>
+        scheduled run reuses the volume this start made, and -VolumeName then
+        names the volume the console's line must look it up by. #>
     param(
         [string] $LauncherPath = '',
         [string] $DataRoot = '',
         [string] $InputDir = '',
         [string] $RendezvousDir = '',
         [string] $RendezvousOutboundDir = '',
-        [switch] $NetworkShare
+        [switch] $NetworkShare,
+        [string] $VolumeName = ''
     )
 
     if (-not $LauncherPath -or -not $DataRoot) { return @() }
@@ -1233,7 +1314,10 @@ function Get-LauncherEnvArgs {
         if ($folder.Path -notmatch '^([A-Za-z]:\\|\\\\[^\\])') { return @() }
         $engineArgs += @('--env', "$($folder.Name)=$($folder.Path)")
     }
-    if ($NetworkShare) { $engineArgs += @('--env', 'JOB_LAUNCHER_NETWORK_SHARE=1') }
+    if ($NetworkShare) {
+        $engineArgs += @('--env', 'JOB_LAUNCHER_NETWORK_SHARE=1')
+        if ($VolumeName) { $engineArgs += @('--env', "JOB_LAUNCHER_VOLUME_NAME=$VolumeName") }
+    }
     return $engineArgs
 }
 
@@ -1637,10 +1721,15 @@ if ($splitRendezvous) {
 
 if ($rendezvousResolved.Kind -eq 'Network' -or $outboundResolved.Kind -eq 'Network') {
     if ($splitRendezvous) { Show-Head 'Part 2: the network folders' } else { Show-Head 'Part 2: the network folder' }
-    Write-Host "$(Get-EngineLabel) cannot open a network folder directly -- its engine runs in"
-    Write-Host 'a Linux virtual machine that cannot see Windows drive letters or'
-    Write-Host 'network paths. It has to be given the server and share instead, and'
-    Write-Host 'a username and password of its own to reach them with.'
+    if ($script:AlcoveRunMode) {
+        Write-Host 'This run reaches the share through the volume the console made'
+        Write-Host 'when it started, with the username and password given then.'
+    } else {
+        Write-Host "$(Get-EngineLabel) cannot open a network folder directly -- its engine runs in"
+        Write-Host 'a Linux virtual machine that cannot see Windows drive letters or'
+        Write-Host 'network paths. It has to be given the server and share instead, and'
+        Write-Host 'a username and password of its own to reach them with.'
+    }
     Write-Host ''
 } elseif ($splitRendezvous) {
     Show-Head 'Part 2: the rendezvous folders'
@@ -1655,20 +1744,26 @@ try {
     if ($sharedMount.Shared) {
         # One share holds both folders, so one volume reaches both and the two are
         # passed to the console as paths within it.
-        $confirmed = Confirm-ShareTarget -Server $sharedMount.Server -Share $sharedMount.Share `
-            -SubPaths @((Join-SharePath -Parent $sharedMount.SubPath -Child $sharedMount.InboundLeg),
-            (Join-SharePath -Parent $sharedMount.SubPath -Child $sharedMount.OutboundLeg))
-        if (-not $confirmed) { Clear-ShareCredential; exit 1 }
-
-        $mountAttempt = New-RendezvousShareMount -VolumeName $VolumeName `
-            -Server $sharedMount.Server -Share $sharedMount.Share -SubPath $sharedMount.SubPath `
-            -Legs @(@{ Label = 'the folder your partner writes into'; Path = $sharedMount.InboundLeg },
+        $sharedLegs = @(@{ Label = 'the folder your partner writes into'; Path = $sharedMount.InboundLeg },
             @{ Label = 'the folder you write into'; Path = $sharedMount.OutboundLeg })
-        if ($mountAttempt.VolumeName) { $volumesMade += $mountAttempt.VolumeName }
-        if (-not $mountAttempt.Mounted) {
-            Show-VolumeRemoval -VolumeNames $volumesMade
-            Clear-ShareCredential
-            exit 1
+        if ($script:AlcoveRunMode) {
+            if (-not (Test-KeptShareVolume -VolumeName $VolumeName -Server $sharedMount.Server `
+                        -Share $sharedMount.Share -SubPath $sharedMount.SubPath -Legs $sharedLegs)) { exit 1 }
+        } else {
+            $confirmed = Confirm-ShareTarget -Server $sharedMount.Server -Share $sharedMount.Share `
+                -SubPaths @((Join-SharePath -Parent $sharedMount.SubPath -Child $sharedMount.InboundLeg),
+                (Join-SharePath -Parent $sharedMount.SubPath -Child $sharedMount.OutboundLeg))
+            if (-not $confirmed) { Clear-ShareCredential; exit 1 }
+
+            $mountAttempt = New-RendezvousShareMount -VolumeName $VolumeName `
+                -Server $sharedMount.Server -Share $sharedMount.Share -SubPath $sharedMount.SubPath `
+                -Legs $sharedLegs
+            if ($mountAttempt.VolumeName) { $volumesMade += $mountAttempt.VolumeName }
+            if (-not $mountAttempt.Mounted) {
+                Show-VolumeRemoval -VolumeNames $volumesMade
+                Clear-ShareCredential
+                exit 1
+            }
         }
 
         $rendezvousMount = $VolumeName
@@ -1688,7 +1783,12 @@ try {
 
         foreach ($leg in $legs) {
             $mount = $leg.Path
-            if ($leg.Resolved.Kind -eq 'Network') {
+            if ($leg.Resolved.Kind -eq 'Network' -and $script:AlcoveRunMode) {
+                if (-not (Test-KeptShareVolume -VolumeName $leg.Volume -Server $leg.Resolved.Server `
+                            -Share $leg.Resolved.Share -SubPath $leg.Resolved.SubPath `
+                            -Legs @(@{ Label = $leg.Label; Path = '' }))) { exit 1 }
+                $mount = $leg.Volume
+            } elseif ($leg.Resolved.Kind -eq 'Network') {
                 $confirmed = Confirm-ShareTarget -Server $leg.Resolved.Server -Share $leg.Resolved.Share `
                     -SubPaths @($leg.Resolved.SubPath)
                 if (-not $confirmed) {
@@ -1753,7 +1853,7 @@ Write-Host ''
 $containerName = "alcove-console-$PID"
 $launcherEnvArgs = @(Get-LauncherEnvArgs -LauncherPath $script:AlcoveLauncherPath -DataRoot $DataRoot `
         -InputDir $InputDir -RendezvousDir $RendezvousDir -RendezvousOutboundDir $RendezvousOutboundDir `
-        -NetworkShare:($volumesMade.Count -gt 0))
+        -NetworkShare:($volumesMade.Count -gt 0) -VolumeName $VolumeName)
 
 $consoleArgs = Get-ConsoleEngineArgs -ContainerName $containerName -ConsolePort $Port `
     -DataMount $DataRoot -InputMount $InputDir -RendezvousMount $rendezvousMountArgument `
@@ -1792,4 +1892,4 @@ try {
 }
 Write-Host ''
 Write-Host 'The console has stopped.'
-Show-VolumeRemoval -VolumeNames $volumesMade
+Show-VolumeRemoval -VolumeNames $volumesMade -ScheduledRunUsesIt

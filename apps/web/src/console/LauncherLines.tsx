@@ -3,11 +3,10 @@ import styles from "@styles/app.module.css";
 
 import {
   LAUNCHER_CRON_NOTE,
-  LAUNCHER_NETWORK_SHARE_NOTE,
   LAUNCHER_PASTED_CREDENTIAL_NOTE,
-  launcherHeading,
   launcherIntro,
   launcherLines,
+  launcherNetworkShareNote,
 } from "./launcherLinesModel";
 
 import type { HandoffLauncher } from "@jobContract/jobHandoff";
@@ -30,7 +29,7 @@ export function LauncherLines({
   if (lines === undefined) return null;
   return (
     <>
-      <h3 className={styles.handoffHeading}>{launcherHeading(lines)}</h3>
+      <h3 className={styles.handoffHeading}>Schedule it on this machine</h3>
       <p className={styles.small}>{launcherIntro(inputName)}</p>
       {credentialPasted && (
         <p className={styles.small}>{LAUNCHER_PASTED_CREDENTIAL_NOTE}</p>
@@ -56,18 +55,17 @@ export function LauncherLines({
             code={lines.runCommand}
             ariaLabel="launcher exchange command"
           />
-          {lines.taskSchedulerLine === undefined ? (
-            <p className={styles.small}>{LAUNCHER_NETWORK_SHARE_NOTE}</p>
-          ) : (
-            <>
-              <p className={styles.small}>
-                Windows Task Scheduler (in PowerShell), daily at 2am:
-              </p>
-              <CopyableCode
-                code={lines.taskSchedulerLine}
-                ariaLabel="launcher Task Scheduler command"
-              />
-            </>
+          <p className={styles.small}>
+            Windows Task Scheduler (in PowerShell), daily at 2am:
+          </p>
+          <CopyableCode
+            code={lines.taskSchedulerLine}
+            ariaLabel="launcher Task Scheduler command"
+          />
+          {lines.networkShare && (
+            <p className={styles.small}>
+              {launcherNetworkShareNote(lines.mappedDrive)}
+            </p>
           )}
         </>
       )}

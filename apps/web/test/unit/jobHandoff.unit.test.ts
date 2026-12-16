@@ -678,6 +678,7 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
       rendezvousDir: "\\\\fs-04\\exchange\\in",
       rendezvousOutboundDir: "\\\\fs-04\\exchange\\out",
       networkShare: true,
+      volumeName: "alcove-two",
     };
     expect(parseHandoff({ ...body, launcher })?.launcher).toEqual(launcher);
     const parsed = parseHandoff(body);
@@ -692,6 +693,7 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
       { ...launcher, inputDir: null },
       { ...launcher, rendezvousOutboundDir: ["\\\\fs-04"] },
       { ...launcher, networkShare: "1" },
+      { ...launcher, volumeName: 2 },
     ])
       expect(parseHandoff({ ...body, launcher: malformed })).toBeNull();
   });
