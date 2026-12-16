@@ -15,7 +15,7 @@ import {
   resolveConfigFilePaths,
   resolveKeyStorePaths,
   settingsUnreadBy,
-  warnOfPathsSavedOutsideFolder,
+  warnOfNonPortableSavedPaths,
 } from "../../../src/config/configFilePaths";
 
 let root: string;
@@ -276,7 +276,7 @@ describe("resolveKeyStorePaths", () => {
 
 describe("rebaseConfigFilePaths", () => {
   test("rewrites a command-line path to name the same file from the file's folder", () => {
-    const { spec: rebased, outsideFolder } = rebaseConfigFilePaths(
+    const { spec: rebased, nonPortable } = rebaseConfigFilePaths(
       sftpSpec({ password: "@../exchange/pw", privateKey: "@~/id" }),
       configFile,
     );
@@ -288,7 +288,7 @@ describe("rebaseConfigFilePaths", () => {
       `@${path.join(elsewhere, "sa")}`,
     );
     expect(
-      outsideFolder.map(({ setting, saved }) => [setting, saved]).sort(),
+      nonPortable.map(({ setting, saved }) => [setting, saved]).sort(),
     ).toEqual(
       [
         [
@@ -304,13 +304,13 @@ describe("rebaseConfigFilePaths", () => {
 
   test("rewrites a path inside the file's folder relative to it", () => {
     process.chdir(root);
-    const { spec: rebased, outsideFolder } = rebaseConfigFilePaths(
+    const { spec: rebased, nonPortable } = rebaseConfigFilePaths(
       sftpSpec({ password: "@exchange/pw" }),
       configFile,
     );
     if (rebased.connection.channel !== "sftp") throw new Error("not sftp");
     expect(rebased.connection.server.password).toBe("@pw");
-    expect(outsideFolder.map(({ setting }) => setting)).not.toContain(
+    expect(nonPortable.map(({ setting }) => setting)).not.toContain(
       "connection.server.password",
     );
   });
@@ -320,23 +320,59 @@ describe("rebaseConfigFilePaths", () => {
     expect(pathToWriteInConfigFile("alcove.yaml", "./secrets/pw")).toEqual({
       written: "./secrets/pw",
       outsideFolder: false,
+      climbsAboveFolder: false,
     });
+  });
+
+  test("keeps a path typed in the file's folder that leaves it and comes back in, and lists it", () => {
+    process.chdir(folder);
+    fs.writeFileSync(path.join(folder, "pw"), "x");
+    fs.writeFileSync(path.join(folder, "id.json"), "{}");
+    const { spec: rebased, nonPortable } = rebaseConfigFilePaths(
+      sftpSpec({ password: "@../exchange/pw" }),
+      "alcove.yaml",
+    );
+    if (rebased.connection.channel !== "sftp") throw new Error("not sftp");
+    expect(rebased.connection.server.password).toBe("@../exchange/pw");
+    expect(rebased.signing?.identityFile).toBe("id.json");
+    expect(nonPortable).toContainEqual({
+      setting: "connection.server.password",
+      saved: "@../exchange/pw",
+      problem: "climbsAboveFolder",
+    });
+    expect(nonPortable.map(({ setting }) => setting)).not.toContain(
+      "signing.identity_file",
+    );
   });
 });
 
-describe("warnOfPathsSavedOutsideFolder", () => {
+describe("warnOfNonPortableSavedPaths", () => {
   test("names the setting and the saved path, and does not warn of none", () => {
     const warnings = captureConfigWarnings();
-    warnOfPathsSavedOutsideFolder(configFile, []);
+    warnOfNonPortableSavedPaths(configFile, []);
     expect(warnings).toEqual([]);
-    warnOfPathsSavedOutsideFolder(configFile, [
-      { setting: "signing.identity_file", saved: "/elsewhere/id.json" },
+    warnOfNonPortableSavedPaths(configFile, [
+      {
+        setting: "signing.identity_file",
+        saved: "/elsewhere/id.json",
+        problem: "outsideFolder",
+      },
+      {
+        setting: "connection.server.password",
+        saved: "@../exchange/pw",
+        problem: "climbsAboveFolder",
+      },
     ]);
     expect(warnings).toEqual([
       `signing.identity_file in ${configFile} is saved as /elsewhere/id.json, ` +
         "because the file is outside the configuration's folder. It will not " +
         "be found if the folder moves or is mounted in a container. Moving " +
         "the file into the folder keeps the configuration portable.",
+      `connection.server.password in ${configFile} is saved as ` +
+        "@../exchange/pw, which leaves the configuration's folder and comes " +
+        "back in by the folder's name. It will not be found if the folder " +
+        "is renamed or mounted under another name. To keep the configuration " +
+        'portable, change it to a path from the folder with no "..".',
     ]);
   });
 });

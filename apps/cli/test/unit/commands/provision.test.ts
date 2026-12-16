@@ -317,6 +317,33 @@ test("provisionConfigAndKey does not warn of a path saved outside the folder in 
   expect(warnings).toEqual([]);
 });
 
+test("provisionConfigAndKey warns once, after the key is written, of a path typed in the folder that comes back in by its name", () => {
+  const warnings: string[] = [];
+  const previous = process.cwd();
+  process.chdir(dir);
+  try {
+    provisionConfigAndKey(
+      {
+        write: {
+          ...sampleSpec(),
+          signing: {
+            mode: "certificate",
+            identityFile: `../${path.basename(dir)}/id.json`,
+          },
+        },
+      },
+      { sharedSecret: TOKEN },
+      { configPath, keyPath },
+      { savedConfigWarning: { log: { warn: (m) => warnings.push(m) } } },
+    );
+  } finally {
+    process.chdir(previous);
+  }
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain("signing.identity_file");
+  expect(warnings[0]).toContain("comes back in by the folder's name");
+});
+
 test("provisionConfigAndKey leaves the error unmarked when the rollback succeeds", () => {
   // The negative half of the marking contract: the config really was removed, so
   // a caller's report is right to name it as never having reached disk.

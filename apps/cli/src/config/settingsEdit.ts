@@ -19,8 +19,9 @@ import { parseSensitiveYaml } from "../sensitiveFile";
 import type { SensitiveFileLabel } from "../sensitiveFile";
 
 import {
-  warnOfPathsSavedOutsideFolder,
-  type SavedOutsideFolder,
+  warnOfNonPortableSavedPaths,
+  type NonPortableSavedPath,
+  type SavedPathProblem,
 } from "./configFilePaths";
 import { describeConfigSchemaError, readConfigDocument } from "./loaders";
 import {
@@ -58,10 +59,10 @@ export interface SettingEdit {
    */
   namesStatedValue?: (stated: unknown) => boolean;
   /**
-   * `value` is a local path whose file is outside the configuration's folder,
-   * which is warned of once the file is written.
+   * Why `value`, a local path, is not found once the configuration's folder
+   * moves, which is warned of once the file is written.
    */
-  savedOutsideFolder?: boolean;
+  savedPathProblem?: SavedPathProblem;
 }
 
 /** A setting {@link persistOwnSettings} changed, with its values either side. */
@@ -265,7 +266,7 @@ export function persistOwnSettings(
   const changedBlocks = changedTermsBlocks(raw, loaded, blocks);
   const changes: SettingChange[] = [];
   const blockChanges: TermsBlockChange[] = [];
-  const savedOutsideFolder: SavedOutsideFolder[] = [];
+  const nonPortable: NonPortableSavedPath[] = [];
   const serialized = editConfigInPlace(
     configPath,
     (doc, source) => {
@@ -293,10 +294,14 @@ export function persistOwnSettings(
         const change = applyEdit(configPath, doc, source, edit);
         if (change === undefined) continue;
         changes.push(change);
-        if (edit.savedOutsideFolder === true && typeof edit.value === "string")
-          savedOutsideFolder.push({
+        if (
+          edit.savedPathProblem !== undefined &&
+          typeof edit.value === "string"
+        )
+          nonPortable.push({
             setting: edit.keyPath.join("."),
             saved: edit.value,
+            problem: edit.savedPathProblem,
           });
       }
       const setsRetain = edits.some(
@@ -328,7 +333,7 @@ export function persistOwnSettings(
     "",
   );
   writeConfigInPlace(configPath, serialized);
-  warnOfPathsSavedOutsideFolder(configPath, savedOutsideFolder);
+  warnOfNonPortableSavedPaths(configPath, nonPortable);
   return { changes, blockChanges, before: loaded, spec };
 }
 

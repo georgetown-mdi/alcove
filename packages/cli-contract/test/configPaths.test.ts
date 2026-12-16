@@ -217,26 +217,32 @@ describe("pathToWrite", () => {
     expect(pathToSave(folder, "secrets/pw", workingDirectory)).toEqual({
       written: path.join(workingDirectory, "secrets", "pw"),
       outsideFolder: true,
+      climbsAboveFolder: false,
     });
     expect(pathToSave(folder, "../exchange/pw", workingDirectory)).toEqual({
       written: "pw",
       outsideFolder: false,
+      climbsAboveFolder: false,
     });
     expect(pathToSave(folder, "exchange/pw", root)).toEqual({
       written: "pw",
       outsideFolder: false,
+      climbsAboveFolder: false,
     });
     expect(pathToSave(folder, "../elsewhere/pw", folder)).toEqual({
       written: `${folder}/../elsewhere/pw`,
       outsideFolder: true,
+      climbsAboveFolder: false,
     });
     expect(pathToSave(folder, "/abs/pw", workingDirectory)).toEqual({
       written: "/abs/pw",
       outsideFolder: true,
+      climbsAboveFolder: false,
     });
     expect(pathToSave(folder, "~/pw", workingDirectory)).toEqual({
       written: "~/pw",
       outsideFolder: true,
+      climbsAboveFolder: false,
     });
   });
 
@@ -264,14 +270,22 @@ describe("pathToWrite", () => {
           `${root}/other/../cfg/sub/id.json`,
           root,
         ),
-      ).toEqual({ written: "sub/id.json", outsideFolder: false });
+      ).toEqual({
+        written: "sub/id.json",
+        outsideFolder: false,
+        climbsAboveFolder: false,
+      });
       expect(
         pathToSave(
           `${root}/other/../cfg`,
           "../cfg/sub/id.json",
           `${root}/other`,
         ),
-      ).toEqual({ written: "sub/id.json", outsideFolder: false });
+      ).toEqual({
+        written: "sub/id.json",
+        outsideFolder: false,
+        climbsAboveFolder: false,
+      });
     });
 
     it("(2) keeps the joined text, absolute, where a link before .. leads elsewhere", () => {
@@ -287,6 +301,7 @@ describe("pathToWrite", () => {
       expect(saved).toEqual({
         written: `${root}/lnk/../cfg/sub/id.json`,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
       expect(readFileSync(saved.written, "utf8")).toBe("other");
     });
@@ -298,7 +313,11 @@ describe("pathToWrite", () => {
           path.join(root, "cfg", "sub", "id.json"),
           root,
         ),
-      ).toEqual({ written: "sub/id.json", outsideFolder: false });
+      ).toEqual({
+        written: "sub/id.json",
+        outsideFolder: false,
+        climbsAboveFolder: false,
+      });
     });
 
     it("(4) saves a file not there yet by its ancestors", () => {
@@ -308,7 +327,11 @@ describe("pathToWrite", () => {
           path.join(root, "cfg", "sub", "new.key"),
           root,
         ),
-      ).toEqual({ written: "sub/new.key", outsideFolder: false });
+      ).toEqual({
+        written: "sub/new.key",
+        outsideFolder: false,
+        climbsAboveFolder: false,
+      });
     });
 
     it("(5) keeps the link name typed for a path through a link inside the folder", () => {
@@ -322,27 +345,35 @@ describe("pathToWrite", () => {
           path.join(root, "cfg", "sublink", "id.json"),
           root,
         ),
-      ).toEqual({ written: "sublink/id.json", outsideFolder: false });
+      ).toEqual({
+        written: "sublink/id.json",
+        outsideFolder: false,
+        climbsAboveFolder: false,
+      });
     });
 
     it("(6) writes a file outside the folder as it names it, and says so", () => {
       expect(pathToSave(cfg, "../elsewhere/id.json", other)).toEqual({
         written: `${other}/../elsewhere/id.json`,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
       const absolute = path.join(root, "elsewhere", "id.json");
       expect(pathToSave(cfg, absolute, other)).toEqual({
         written: absolute,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
       vi.stubEnv("HOME", root);
       expect(pathToSave(cfg, "~/elsewhere/id.json", other)).toEqual({
         written: "~/elsewhere/id.json",
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
       expect(pathToSave(`${root}/other/../cfg`, "elsewhere/x", root)).toEqual({
         written: path.join(root, "elsewhere", "x"),
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
     });
 
@@ -350,10 +381,12 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, "cfg/sub/../../other/x", root)).toEqual({
         written: `${root}/cfg/sub/../../other/x`,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
       expect(pathToSave(cfg, `${root}/cfg/sub/../../other/x`, root)).toEqual({
         written: `${root}/cfg/sub/../../other/x`,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
     });
 
@@ -361,13 +394,18 @@ describe("pathToWrite", () => {
       mkdirSync(path.join(cfg, "a", "b"), { recursive: true });
       writeFileSync(path.join(cfg, "a", "c"), "c");
       const fromOther = pathToSave(cfg, "../cfg/a/b/../c", other);
-      expect(fromOther).toEqual({ written: "a/b/../c", outsideFolder: false });
+      expect(fromOther).toEqual({
+        written: "a/b/../c",
+        outsideFolder: false,
+        climbsAboveFolder: false,
+      });
       expect(
         readFileSync(resolveWrittenPath(cfg, fromOther.written), "utf8"),
       ).toBe("c");
       expect(pathToSave(cfg, `${root}/cfg/a/b/../c`, root)).toEqual({
         written: "a/b/../c",
         outsideFolder: false,
+        climbsAboveFolder: false,
       });
     });
 
@@ -376,11 +414,13 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, "../cfg/out/id.json", other)).toEqual({
         written: `${other}/../cfg/out/id.json`,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
       const absolute = path.join(cfg, "out", "id.json");
       expect(pathToSave(cfg, absolute, other)).toEqual({
         written: absolute,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
     });
 
@@ -393,10 +433,12 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, absolute, other)).toEqual({
         written: absolute,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
       expect(pathToSave(cfg, "lnk.json", cfg)).toEqual({
         written: absolute,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
     });
 
@@ -404,6 +446,7 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, "../elsewhere/id.json", cfg)).toEqual({
         written: `${cfg}/../elsewhere/id.json`,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
     });
 
@@ -413,6 +456,7 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, "sub/../a/c", cfg)).toEqual({
         written: "sub/../a/c",
         outsideFolder: false,
+        climbsAboveFolder: false,
       });
     });
 
@@ -421,6 +465,7 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, "out/id.json", cfg)).toEqual({
         written: path.join(cfg, "out", "id.json"),
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
     });
 
@@ -428,6 +473,7 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, "sub/id.json", cfg)).toEqual({
         written: "sub/id.json",
         outsideFolder: false,
+        climbsAboveFolder: false,
       });
     });
 
@@ -438,7 +484,11 @@ describe("pathToWrite", () => {
         path.join(root, "elsewhere", "tocfg", "id.json"),
         other,
       );
-      expect(saved).toEqual({ written: "sub/id.json", outsideFolder: false });
+      expect(saved).toEqual({
+        written: "sub/id.json",
+        outsideFolder: false,
+        climbsAboveFolder: false,
+      });
       expect(readFileSync(resolveWrittenPath(cfg, saved.written), "utf8")).toBe(
         "x",
       );
@@ -448,6 +498,7 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, "../cfg/missing/../x", other)).toEqual({
         written: `${other}/../cfg/missing/../x`,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
     });
 
@@ -459,11 +510,13 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, "../cfg/dang", other)).toEqual({
         written: `${other}/../cfg/dang`,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
       const absolute = path.join(cfg, "dang");
       expect(pathToSave(cfg, absolute, other)).toEqual({
         written: absolute,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
     });
 
@@ -472,11 +525,13 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, "../cfg/dang", other)).toEqual({
         written: "dang",
         outsideFolder: false,
+        climbsAboveFolder: false,
       });
       symlinkSync("sub/later.json", path.join(cfg, "rel"));
       expect(pathToSave(cfg, "../cfg/rel", other)).toEqual({
         written: "rel",
         outsideFolder: false,
+        climbsAboveFolder: false,
       });
     });
 
@@ -485,6 +540,7 @@ describe("pathToWrite", () => {
       expect(pathToSave(cfg, "../cfg/up", other)).toEqual({
         written: `${other}/../cfg/up`,
         outsideFolder: true,
+        climbsAboveFolder: false,
       });
     });
 
@@ -498,6 +554,33 @@ describe("pathToWrite", () => {
         symlinkSync(`hop${hop - 1}`, path.join(cfg, `hop${hop}`));
       expect(pathToSave(cfg, "../cfg/hop5", other).outsideFolder).toBe(false);
       expect(pathToSave(cfg, "../cfg/hop45", other).outsideFolder).toBe(true);
+    });
+
+    it("(21) keeps a path typed in the folder that climbs out and back in by its name, and says so", () => {
+      expect(pathToSave(cfg, "../cfg/sub/id.json", cfg)).toEqual({
+        written: "../cfg/sub/id.json",
+        outsideFolder: false,
+        climbsAboveFolder: true,
+      });
+      expect(pathToSave(cfg, "sub/../../cfg/x", cfg)).toEqual({
+        written: "sub/../../cfg/x",
+        outsideFolder: false,
+        climbsAboveFolder: true,
+      });
+    });
+
+    it("(22) does not say a path climbs where it stays in the folder or is outside it", () => {
+      for (const given of ["x", "sub/x", "./sub/id.json", "sub/../x"])
+        expect(pathToSave(cfg, given, cfg)).toEqual({
+          written: given,
+          outsideFolder: false,
+          climbsAboveFolder: false,
+        });
+      expect(pathToSave(cfg, "../elsewhere/id.json", cfg)).toEqual({
+        written: `${cfg}/../elsewhere/id.json`,
+        outsideFolder: true,
+        climbsAboveFolder: false,
+      });
     });
   });
 

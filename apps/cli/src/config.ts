@@ -10,7 +10,7 @@ import {
 
 import {
   rebaseConfigFilePaths,
-  warnOfPathsSavedOutsideFolder,
+  warnOfNonPortableSavedPaths,
 } from "./config/configFilePaths";
 import { writeFileOwnerOnly } from "./fileUtils";
 import {
@@ -246,8 +246,8 @@ export function writeConfigFile(
  * shared-secret strip included -- through {@link writeConfigFile}. Each local
  * path in `spec` is one given on the command line, relative to the working
  * directory, and is written to name the same file from `configPath`'s folder
- * ({@link rebaseConfigFilePaths}), with a warning for each whose file is
- * outside that folder.
+ * ({@link rebaseConfigFilePaths}), with a warning for each that is not found
+ * once that folder moves.
  *
  * Does not guard against overwriting an existing file; callers provision
  * through `provisionConfigAndKey`, which runs the conflict gate first.
@@ -264,5 +264,5 @@ export function saveConfig(
     spec.connection,
     options,
   );
-  warnOfPathsSavedOutsideFolder(configPath, rebased.outsideFolder, options);
+  warnOfNonPortableSavedPaths(configPath, rebased.nonPortable, options);
 }

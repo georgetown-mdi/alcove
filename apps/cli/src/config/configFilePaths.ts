@@ -8,6 +8,7 @@ import {
   resolveWrittenPath,
   workingDirectoryConflict,
   type PathRuleConflict,
+  type PathToSave,
 } from "@alcove/cli-contract/config-paths";
 import {
   getLogger,
@@ -477,60 +478,94 @@ export function referencesNameOneFile(
 export function pathToWriteInConfigFile(
   configFile: string,
   given: string,
-): { written: string; outsideFolder: boolean } {
+): PathToSave {
   return pathToSave(configFileFolder(configFile), given);
 }
 
-/** A local path a writer saved because its file is outside the folder. */
-export interface SavedOutsideFolder {
+/**
+ * Why a saved local path is not found once the configuration's folder moves
+ * or is renamed:
+ * its file is outside the folder, or its text goes above the folder and comes
+ * back in by the folder's name.
+ */
+export type SavedPathProblem = "outsideFolder" | "climbsAboveFolder";
+
+/** The {@link SavedPathProblem} of a path as {@link pathToSave} saves it. */
+export function savedPathProblem(
+  saved: PathToSave,
+): SavedPathProblem | undefined {
+  if (saved.outsideFolder) return "outsideFolder";
+  if (saved.climbsAboveFolder) return "climbsAboveFolder";
+  return undefined;
+}
+
+/** A local path a writer saved that is not found once the folder moves. */
+export interface NonPortableSavedPath {
   setting: string;
   /** The value as saved, an `@path` reference with its `@`. */
   saved: string;
+  problem: SavedPathProblem;
+}
+
+function nonPortableSavedPathWarning(
+  configFile: string,
+  { setting, saved, problem }: NonPortableSavedPath,
+): string {
+  const savedAs = `${setting} in ${shownPath(configFile)} is saved as ${shownPath(saved)}`;
+  switch (problem) {
+    case "outsideFolder":
+      return (
+        `${savedAs}, because the file is outside the configuration's ` +
+        "folder. It will not be found if the folder moves or is mounted in " +
+        "a container. Moving the file into the folder keeps the " +
+        "configuration portable."
+      );
+    case "climbsAboveFolder":
+      return (
+        `${savedAs}, which leaves the configuration's folder and comes back ` +
+        "in by the folder's name. It will not be found if the folder is " +
+        "renamed or mounted under another name. To keep the configuration " +
+        'portable, change it to a path from the folder with no "..".'
+      );
+  }
 }
 
 /**
  * Warn, once the configuration file `configFile` is written, of each path
- * `saved` holds because its file is outside the file's folder, through
+ * `saved` holds that is not found once the file's folder moves, through
  * `options.log` where given.
  */
-export function warnOfPathsSavedOutsideFolder(
+export function warnOfNonPortableSavedPaths(
   configFile: string,
-  saved: readonly SavedOutsideFolder[],
+  saved: readonly NonPortableSavedPath[],
   options: SavedConfigWarningOptions = {},
 ): void {
   const log = options.log ?? getLogger("config");
-  for (const { setting, saved: value } of saved)
-    log.warn(
-      `${setting} in ${shownPath(configFile)} is saved as ` +
-        `${shownPath(value)}, because the file is outside the ` +
-        "configuration's folder. It will not be found if the folder moves " +
-        "or is mounted in a container. Moving the file into the folder " +
-        "keeps the configuration portable.",
-    );
+  for (const entry of saved)
+    log.warn(nonPortableSavedPathWarning(configFile, entry));
 }
 
 /**
  * `spec`, built from command-line values for a new configuration file at
  * `configFile`, with each local path it names rewritten to name the same file
- * once read back from that file, and each path whose file is outside the
- * file's folder.
+ * once read back from that file, and each path that is not found once the
+ * file's folder moves.
  */
 export function rebaseConfigFilePaths(
   spec: ExchangeSpec,
   configFile: string,
-): { spec: ExchangeSpec; outsideFolder: SavedOutsideFolder[] } {
-  const outsideFolder: SavedOutsideFolder[] = [];
+): { spec: ExchangeSpec; nonPortable: NonPortableSavedPath[] } {
+  const nonPortable: NonPortableSavedPath[] = [];
   const rebased = mapSpecPaths(spec, (setting, given, shown) => {
-    const { written, outsideFolder: outside } = pathToWriteInConfigFile(
-      configFile,
-      given,
-    );
-    if (outside)
-      outsideFolder.push({
+    const saved = pathToWriteInConfigFile(configFile, given);
+    const problem = savedPathProblem(saved);
+    if (problem !== undefined)
+      nonPortable.push({
         setting,
-        saved: shown === undefined ? written : `@${written}`,
+        saved: shown === undefined ? saved.written : `@${saved.written}`,
+        problem,
       });
-    return written;
+    return saved.written;
   });
-  return { spec: rebased, outsideFolder };
+  return { spec: rebased, nonPortable };
 }

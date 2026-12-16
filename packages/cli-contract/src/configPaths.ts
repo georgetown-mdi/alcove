@@ -30,10 +30,28 @@ export function isFolderRelative(written: string): boolean {
   return !path.isAbsolute(expandHomePrefix(written));
 }
 
+/** The names of `text` between its separators. */
+function segmentsOf(text: string): string[] {
+  return text.split(process.platform === "win32" ? /[\\/]/ : /\//);
+}
+
 /** Whether `text` has a `..` segment. */
 function hasParentSegment(text: string): boolean {
-  const separators = process.platform === "win32" ? /[\\/]/ : /\//;
-  return text.split(separators).includes("..");
+  return segmentsOf(text).includes("..");
+}
+
+/**
+ * Whether the relative path `text`, read from the folder it is relative to,
+ * goes above that folder at some `..`, as text with no link followed.
+ */
+function climbsAboveStart(text: string): boolean {
+  let depth = 0;
+  for (const segment of segmentsOf(text)) {
+    if (segment === "..") depth -= 1;
+    else if (segment !== "" && segment !== ".") depth += 1;
+    if (depth < 0) return true;
+  }
+  return false;
 }
 
 /**
@@ -133,6 +151,13 @@ export interface PathToSave {
    * is not relative to it and is not found once the folder moves.
    */
   outsideFolder: boolean;
+  /**
+   * Whether the file lies inside the folder but `written` goes above the
+   * folder before it comes back in, such as `../cfg/id.json` for a folder
+   * named `cfg`, so it is not found once the folder is renamed or mounted
+   * under another name. Decided from the text alone.
+   */
+  climbsAboveFolder: boolean;
 }
 
 /**
@@ -153,7 +178,7 @@ function remainderBelow(folder: string, text: string): string[] | undefined {
   }
 }
 
-/** The most links the system follows to open one path. */
+/** The most links Linux follows to open one path; macOS follows 32. */
 const MAX_LINK_HOPS = 40;
 
 /**
@@ -176,10 +201,10 @@ function linkTarget(linkPath: string): string | undefined {
  * Where the system finds `absolutePath`: its real path, a final link
  * followed; where it is not there, the real path of its deepest ancestor that
  * is, joined to the names below it. A link whose target is not there is
- * followed to where that target would be, up to the system's bound of hops;
- * past it, as for a loop, the path is not found. Undefined where a `..` is
- * among the names below the deepest ancestor, since the system cannot open
- * such a path.
+ * followed to where that target would be, up to Linux's bound of hops
+ * ({@link MAX_LINK_HOPS}); past it, as for a loop, the path is not found.
+ * Undefined where a `..` is among the names below the deepest ancestor, since
+ * the system cannot open such a path.
  */
 function realLocation(absolutePath: string, hops = 0): string | undefined {
   const names: string[] = [];
@@ -232,7 +257,8 @@ function relativeBelow(folder: string, location: string): string | undefined {
  * of the text below its nearest ancestor that is `folder` by file identity,
  * any `..` kept; else the file's real location below `folder`'s. Outside, the
  * joined text is written for a relative path, each `..` kept, and a `~/` or
- * absolute path as given.
+ * absolute path as given. A path written inside that goes above `folder` and
+ * back in is kept, and {@link PathToSave.climbsAboveFolder} states it.
  */
 export function pathToSave(
   folder: string,
@@ -250,12 +276,20 @@ export function pathToSave(
       ? undefined
       : relativeBelow(folderLocation, fileLocation);
   if (realBelow === undefined)
-    return { written: relativeGiven ? text : given, outsideFolder: true };
-  if (relativeGiven && namesSameFile(folder, workingDirectory))
-    return { written: given, outsideFolder: false };
-  const below = remainderBelow(folder, text);
-  const written = below ?? realBelow.split(path.sep);
-  return { written: written.join("/"), outsideFolder: false };
+    return {
+      written: relativeGiven ? text : given,
+      outsideFolder: true,
+      climbsAboveFolder: false,
+    };
+  const written =
+    relativeGiven && namesSameFile(folder, workingDirectory)
+      ? given
+      : (remainderBelow(folder, text) ?? realBelow.split(path.sep)).join("/");
+  return {
+    written,
+    outsideFolder: false,
+    climbsAboveFolder: climbsAboveStart(written),
+  };
 }
 
 /** {@link pathToSave}'s written path alone. */
