@@ -307,7 +307,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
   },
   {
     file: "apps/cli/src/commands/exchange.ts",
-    anchor: "certificateModeIdentityPath",
+    anchor: "namedSigningIdentityFile",
     raises: "OperatorConfigError",
     interpolates: [],
     provenance:
