@@ -871,17 +871,126 @@ describe("what the console may write through each mount", () => {
     expect(volumeSpecs(args)).toEqual([`${workspace.root}:/data`]);
   });
 
-  it("mounts a symlinked folder at the folder it points to", () => {
+  describe("a folder given as a symbolic link", () => {
+    /** Working, input and rendezvous folders, each reached through a link. */
+    function linkedFolders() {
+      const workspace = makeWorkspace();
+      for (const name of ["work-real", "input-real", "shared-real"])
+        mkdirSync(join(workspace.root, name));
+      symlinkSync("work-real", join(workspace.root, "work-link"));
+      symlinkSync("input-real", join(workspace.root, "input-link"));
+      symlinkSync("shared-real", join(workspace.root, "shared-link"));
+      return {
+        workspace,
+        folders: {
+          ALCOVE_DATA_ROOT: "work-link",
+          ALCOVE_INPUT_DIR: "./input-link",
+          ALCOVE_RENDEZVOUS_DIR: "shared-link",
+        },
+      };
+    }
+
+    it("mounts the link, not the folder it points to", () => {
+      const { workspace, folders } = linkedFolders();
+
+      const args = collectedConsoleArguments(
+        workspace,
+        folders,
+        workspace.root,
+      );
+
+      expect(volumeSpecs(args)).toEqual([
+        `${workspace.root}/work-link:/data`,
+        `${workspace.root}/input-link:/input:ro`,
+        `${workspace.root}/shared-link:/rendezvous`,
+      ]);
+    });
+
+    it("tells the console the link's path and the link's name", () => {
+      const { workspace, folders } = linkedFolders();
+
+      const args = collectedConsoleArguments(
+        workspace,
+        folders,
+        workspace.root,
+      );
+
+      expect(args).toContain(
+        `JOB_DATA_ROOT_HOST_PATH=${workspace.root}/work-link`,
+      );
+      expect(args).toContain(
+        `JOB_INPUT_DIR_HOST_PATH=${workspace.root}/input-link`,
+      );
+      expect(args).toContain(
+        `JOB_RENDEZVOUS_DIR_HOST_PATH=${workspace.root}/shared-link`,
+      );
+      expect(args).toContain("JOB_RENDEZVOUS_NAME=shared-link");
+    });
+
+    it("prints the link in the folder lines", () => {
+      const { workspace, folders } = linkedFolders();
+      const assignments = Object.entries(folders)
+        .map(([name, value]) => `${name}='${value}'`)
+        .join("\n");
+
+      const run = sourced(
+        workspace,
+        `${assignments}\nalcove_collect_directories`,
+        {},
+        workspace.root,
+      );
+
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain(
+        `Working folder:    ${workspace.root}/work-link`,
+      );
+      expect(run.stdout).toContain(
+        `Input folder:      ${workspace.root}/input-link`,
+      );
+      expect(run.stdout).toContain(
+        `Rendezvous folder: ${workspace.root}/shared-link`,
+      );
+      expect(run.stdout).not.toContain("-real");
+    });
+
+    it("keeps a link's own name when .. follows it", () => {
+      const workspace = makeWorkspace();
+      mkdirSync(join(workspace.root, "real/inner"), { recursive: true });
+      symlinkSync("real", join(workspace.root, "link"));
+
+      const args = collectedConsoleArguments(
+        workspace,
+        { ALCOVE_DATA_ROOT: "link/inner/.." },
+        workspace.root,
+      );
+
+      expect(volumeSpecs(args)).toEqual([`${workspace.root}/link:/data`]);
+    });
+  });
+
+  it("says what to do next for a folder that cannot be opened", () => {
+    // A directory without search permission passes the existence check and
+    // fails to open. Root opens it regardless, so there is nothing to see.
+    if (process.getuid() === 0) return;
     const workspace = makeWorkspace();
-    symlinkSync(workspace.dataDir, join(workspace.root, "link"));
+    const locked = join(workspace.root, "locked");
+    mkdirSync(locked);
+    chmodSync(locked, 0o000);
 
-    const args = collectedConsoleArguments(
+    const run = sourced(
       workspace,
-      { ALCOVE_DATA_ROOT: "link" },
-      workspace.root,
+      `ALCOVE_DATA_ROOT='${locked}'\nalcove_collect_directories`,
     );
+    chmodSync(locked, 0o700);
 
-    expect(volumeSpecs(args)).toEqual([`${workspace.dataDir}:/data`]);
+    expect(run.status).not.toBe(0);
+    const text = printed(run);
+    expect(text).toContain(
+      `The folder at ${locked} (working folder) cannot be opened.`,
+    );
+    expect(text).toContain(
+      "Check that the folder exists and that your user can open it, or give another folder.",
+    );
   });
 
   it.each([
@@ -1292,6 +1401,80 @@ describe("what each folder has to answer", () => {
     expect(printed(run)).toContain(WRITE_ACTION);
     expect(run.stdout).not.toMatch(/The console can read this folder/);
     expect(engineCalls(workspace)).not.toMatch(/serve/);
+  });
+
+  describe("a folder reached through a link to another folder", () => {
+    /** The launcher's own folder checks over the working folder and the other
+     * folders named, each given as a path; returns the doctor's mount runs. */
+    function runOver(workspace, folders) {
+      installEngine(workspace, "docker");
+      stageVerdict(workspace, 1, 0, ALL_PASSED);
+      const assignments = [
+        `ALCOVE_DATA_ROOT='${folders.data}'`,
+        `ALCOVE_INPUT_DIR='${folders.input ?? ""}'`,
+        `ALCOVE_RENDEZVOUS_DIR='${folders.shared ?? ""}'`,
+      ].join("\n");
+      const run = spawnSync(
+        BASH,
+        [
+          "-c",
+          `. '${stampedLauncher(workspace)}'\nALCOVE_ENGINE=docker\n${assignments}\n` +
+            "alcove_collect_directories >/dev/null && alcove_check_console_directories",
+        ],
+        {
+          encoding: "utf8",
+          timeout: 30_000,
+          env: launcherEnvironment(workspace),
+        },
+      );
+      expect(run.status).toBe(0);
+      return doctorRuns(workspace);
+    }
+
+    it("checks a rendezvous folder that links to the working folder once", () => {
+      const workspace = makeWorkspace();
+      symlinkSync(workspace.dataDir, join(workspace.root, "shared-link"));
+
+      const runs = runOver(workspace, {
+        data: workspace.dataDir,
+        shared: join(workspace.root, "shared-link"),
+      });
+
+      expect(runs).toHaveLength(1);
+      expect(runs[0]).toContain(`--volume ${workspace.dataDir}:/rz `);
+    });
+
+    it("checks a working folder that is a link to the folder it shares once", () => {
+      const workspace = makeWorkspace();
+      const shared = join(workspace.root, "shared");
+      mkdirSync(shared);
+      symlinkSync(shared, join(workspace.root, "work-link"));
+
+      const runs = runOver(workspace, {
+        data: join(workspace.root, "work-link"),
+        shared,
+      });
+
+      expect(runs).toHaveLength(1);
+      expect(runs[0]).toContain(`--volume ${workspace.root}/work-link:/rz `);
+    });
+
+    it("holds an input link to the rendezvous folder to the writes, once", () => {
+      const workspace = makeWorkspace();
+      const shared = join(workspace.root, "shared");
+      mkdirSync(shared);
+      symlinkSync(shared, join(workspace.root, "input-link"));
+
+      const runs = runOver(workspace, {
+        data: workspace.dataDir,
+        input: join(workspace.root, "input-link"),
+        shared,
+      });
+
+      expect(runs).toHaveLength(2);
+      expect(runs[1]).toContain(`--volume ${workspace.root}/input-link:/rz `);
+      expect(runs[1]).not.toContain(":ro");
+    });
   });
 });
 
