@@ -320,6 +320,13 @@ const DIVERGENCE_CONSEQUENCE =
   "rejects one signed under any other, so this run is refused before it " +
   "connects.";
 
+/** The `alcove fingerprint` flags that write the identity file. */
+const IDENTITY_WRITING_ARGS: ReadonlySet<string> = new Set([
+  "--identity",
+  "--force",
+  "--upgrade",
+]);
+
 /** The placeholder a command names for the identity file the operator picked
  * in their secrets folder. */
 const PICKED_IDENTITY_FILE_PLACEHOLDER = `${SECRETS_FOLDER_PLACEHOLDER}/FILE`;
@@ -329,9 +336,9 @@ const PICKED_IDENTITY_FILE_PLACEHOLDER = `${SECRETS_FOLDER_PLACEHOLDER}/FILE`;
  * folder, on the identity this card uses: the console's default file in that
  * folder, or, where `picked`, the file they picked in their secrets folder,
  * that folder mounted at its own path: read-write for a command that creates
- * or replaces the identity (one naming `--identity` or `--force`), read-only
- * otherwise. The sentence naming a picked command says FILE is the file they
- * picked.
+ * or replaces the identity (one naming `--identity`, `--force`, or
+ * `--upgrade`), read-only otherwise. The sentence naming a picked command says
+ * FILE is the file they picked.
  */
 export function fingerprintCommand(
   picked: boolean,
@@ -350,9 +357,7 @@ export function fingerprintCommand(
             {
               path: SECRETS_FOLDER_PLACEHOLDER,
               windowsPath: WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
-              readOnly: !args.some(
-                (arg) => arg === "--identity" || arg === "--force",
-              ),
+              readOnly: !args.some((arg) => IDENTITY_WRITING_ARGS.has(arg)),
             },
           ],
         },
@@ -810,6 +815,49 @@ export function identityRegenerationNotice(
       `${PARTNERS_REFUSE_UNTIL_REPINNED}.`,
     command: fingerprintCommand(picked, ["--force", ...NEW_IDENTITY_ARGS]),
   };
+}
+
+/**
+ * What the console says of an identity without an ML-DSA-87 key where the
+ * upgrade can run. At the default location the card offers the upgrade, which
+ * the console runs; a picked location is one the console reads, so there the
+ * card names the command, with the secrets folder mounted writable. `picked`
+ * names the identity at the location the operator picked.
+ */
+export function identityUpgradeNotice(picked: boolean): {
+  message: string;
+  command?: WorkingFolderCommandLines;
+} {
+  const condition =
+    "Your signing identity has no ML-DSA-87 key. Upgrading it adds one and " +
+    "gives it a new fingerprint, which a partner who pinned the current one " +
+    "accepts on its next exchange with you.";
+  return picked
+    ? {
+        message:
+          `${condition} Upgrade it at the command line with the command ` +
+          "below for your system, with FILE the file you picked, then show " +
+          "your fingerprint again.",
+        command: fingerprintCommand(true, ["--upgrade"]),
+      }
+    : { message: condition };
+}
+
+/** What the console says once an upgrade replaced the identity, as the CLI
+ * reports it: both fingerprints, what partners do, and the copies to delete. */
+export function identityUpgradedStatement(
+  replacedFingerprint: string,
+  newFingerprint: string,
+): string {
+  return (
+    "Your signing identity was upgraded and signs with ECDSA P-256 and " +
+    `ML-DSA-87. Replaced fingerprint: ${replacedFingerprint}. New ` +
+    `fingerprint: ${newFingerprint}. A partner who pinned the replaced ` +
+    "fingerprint accepts the new one on its next exchange with you, and its " +
+    "run shows both fingerprints. An invitation you create states the new " +
+    "fingerprint. Delete every other copy of the replaced identity file: its " +
+    "key can still move your partners' pins."
+  );
 }
 
 /**

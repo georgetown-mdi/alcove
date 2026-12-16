@@ -64,7 +64,7 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
 **The migration steps.** Each runs on read, in memory, and none rewrites a file:
 
 1. **Signed receipt, v1 to v2**, joining `SIGNED_RECEIPT_MIGRATIONS` ([EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#the-v2-signed-receipt)).
-2. **Signing identity, v1 to v2** ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#earlier-certificate-and-identity-versions)). With it ships the prompt to upgrade a migrated identity, which a build shows only where its runtime signs with ML-DSA-87; where it cannot, the build does not prompt, and the identity keeps working unchanged ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)).
+2. **Signing identity, v1 to v2** ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#earlier-certificate-and-identity-versions)). With it ships the prompt to upgrade an identity without an ML-DSA-87 key, a migrated one included, which a build shows in `alcove fingerprint`, the console's identity view, and the web app's identity list, only where its runtime signs with ML-DSA-87; where it cannot, the build does not prompt, and the identity keeps working unchanged ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)).
 3. **Signing certificate.** No step ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#earlier-certificate-and-identity-versions)).
 4. **The browser's identity store.** No step ([CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#browser-signing-identities)).
 

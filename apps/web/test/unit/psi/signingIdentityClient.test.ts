@@ -2,7 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import { MAX_TEXT_LENGTH } from "@alcove/core";
 
-import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
+import {
+  resolveSigningFingerprint,
+  upgradeSigningIdentity,
+} from "@psi/jobClient/signingIdentityClient";
 
 // The console is trusted and its fingerprint body is still re-validated field
 // by field on the way in. The stakes are what the card does with it: the
@@ -277,6 +280,60 @@ describe("the ok body is re-validated field by field", () => {
   ])("a 200 body that is %s is an error", async (_label, body) => {
     expect(
       await resolveSigningFingerprint("Agency A", {}, answering(body)),
+    ).toEqual({ kind: "error" });
+  });
+});
+
+describe("the upgrade", () => {
+  const REPLACED = "C".repeat(42) + "A";
+
+  test("POSTs the upgrade and the export toggle, and no label or location", async () => {
+    const bodies: Array<unknown> = [];
+    const recording: typeof fetch = (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(
+        new Response(JSON.stringify(okBody()), { status: 200 }),
+      );
+    };
+    await upgradeSigningIdentity({}, recording);
+    await upgradeSigningIdentity({ exportCertificate: true }, recording);
+    expect(bodies).toEqual([
+      { upgrade: true },
+      { upgrade: true, exportCertificate: true },
+    ]);
+  });
+
+  test("the replaced fingerprint and the upgradable flag cross when well formed", async () => {
+    expect(
+      await upgradeSigningIdentity(
+        {},
+        answering(okBody({ created: false, replacedFingerprint: REPLACED })),
+      ),
+    ).toEqual({
+      kind: "ok",
+      fingerprint: FINGERPRINT,
+      created: false,
+      identityFileName: IDENTITY_FILE,
+      replacedFingerprint: REPLACED,
+    });
+    expect(
+      await resolveSigningFingerprint(
+        "Agency A",
+        {},
+        answering(okBody({ upgradable: true })),
+      ),
+    ).toMatchObject({ kind: "ok", upgradable: true });
+  });
+
+  test.each([
+    [
+      "a replaced fingerprint that is not canonical",
+      { replacedFingerprint: "x" },
+    ],
+    ["an upgradable flag that is not true", { upgradable: false }],
+  ])("%s fails the whole body", async (_label, overrides) => {
+    expect(
+      await upgradeSigningIdentity({}, answering(okBody(overrides))),
     ).toEqual({ kind: "error" });
   });
 });

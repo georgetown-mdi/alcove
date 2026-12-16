@@ -177,6 +177,84 @@ describe("making an identity", () => {
   });
 });
 
+describe("the upgrade notice", () => {
+  const NOTICE =
+    "This identity has no ML-DSA-87 key. Add one with 'alcove fingerprint " +
+    "--upgrade' on the same identity file";
+
+  test.each([
+    { kind: "v1", make: () => v1Identity() },
+    { kind: "ECDSA-only v2", make: ecdsaOnlyIdentity },
+  ])(
+    "a $kind identity is told how to upgrade where the probe passes, on stderr alone",
+    async ({ make }) => {
+      const { idPath, fingerprint } = await saveIdentity(
+        "id.json",
+        await make(),
+      );
+      const { stdout, stderr, thrown } = await run({ "identity-file": idPath });
+      expect(thrown).toBeUndefined();
+      expect(stderr).toContain(NOTICE);
+      expect(stdout).toBe(`${fingerprint}\n`);
+    },
+  );
+
+  test("a dual identity is not told to upgrade, as loaded, created, or regenerated", async () => {
+    const { idPath, fingerprint } = await saveIdentity(
+      "id.json",
+      await generateSigningIdentity("Party A", {
+        format: "v2",
+        mlDsa87: SIGNS,
+      }),
+    );
+    const loaded = await run({ "identity-file": idPath });
+    expect(loaded.stdout).toBe(`${fingerprint}\n`);
+    const created = await run({
+      "identity-file": path.join(dir, "new.json"),
+      identity: "Party B",
+    });
+    const forced = await run({ "identity-file": idPath, force: true });
+    for (const result of [loaded, created, forced]) {
+      expect(result.thrown).toBeUndefined();
+      expect(result.stderr).not.toContain("ML-DSA-87 key");
+      expect(result.stdout).toMatch(/^\S+\n$/);
+    }
+  });
+
+  test("nothing is said about upgrading where the probe fails", async () => {
+    const v1 = await saveIdentity("v1.json", await v1Identity());
+    const ecdsaOnly = await saveIdentity("v2.json", await ecdsaOnlyIdentity());
+    const results = [
+      {
+        result: await run({ "identity-file": v1.idPath }, CANNOT_SIGN),
+        fingerprint: v1.fingerprint,
+      },
+      {
+        result: await run({ "identity-file": ecdsaOnly.idPath }, CANNOT_SIGN),
+        fingerprint: ecdsaOnly.fingerprint,
+      },
+    ];
+    for (const { result, fingerprint } of results) {
+      expect(result.thrown).toBeUndefined();
+      expect(result.stdout).toBe(`${fingerprint}\n`);
+    }
+    const created = await run(
+      { "identity-file": path.join(dir, "new.json"), identity: "Party B" },
+      CANNOT_SIGN,
+    );
+    const forced = await run(
+      { "identity-file": v1.idPath, force: true },
+      CANNOT_SIGN,
+    );
+    for (const result of [...results.map((r) => r.result), created, forced]) {
+      expect(result.thrown).toBeUndefined();
+      expect(result.stderr).toContain("It signs with ECDSA P-256 alone.");
+      expect(result.stderr).not.toContain("--upgrade");
+      expect(result.stdout).toMatch(/^\S+\n$/);
+    }
+  });
+});
+
 describe("--upgrade", () => {
   test.each([
     { from: "v1", make: () => v1Identity() },

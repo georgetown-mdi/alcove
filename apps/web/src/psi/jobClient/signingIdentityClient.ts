@@ -30,7 +30,9 @@ import type { JobSigningIdentityLocation } from "@jobContract/intentSchemas";
  *   identity holds from when it was created rather than from this request's
  *   label: it is what the console compares with the run's agreed terms. Absent
  *   when the server could read no name there, which is nothing to compare
- *   rather than agreement.
+ *   rather than agreement. `upgradable` says the identity has no ML-DSA-87 key
+ *   and the console can add one, and `replacedFingerprint` is the fingerprint
+ *   an upgrade replaced.
  * - `refused`: the console's own `fingerprint` run refused the request (the
  *   CLI's exit 64). Every cause reachable through this endpoint lives in the
  *   operator's mounted folder and none is distinguishable from the console
@@ -62,6 +64,8 @@ export type SigningFingerprintOutcome =
       identityFileName: string;
       certificateFileName?: string;
       boundIdentity?: string;
+      upgradable?: true;
+      replacedFingerprint?: string;
     }
   | { kind: "refused" }
   | { kind: "syncing" }
@@ -91,8 +95,17 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     identityFileName,
     certificateFileName,
     boundIdentity,
+    upgradable,
+    replacedFingerprint,
   } = body;
   if (typeof fingerprint !== "string" || !FINGERPRINT_REGEX.test(fingerprint))
+    return { kind: "error" };
+  if (upgradable !== undefined && upgradable !== true) return { kind: "error" };
+  if (
+    replacedFingerprint !== undefined &&
+    (typeof replacedFingerprint !== "string" ||
+      !FINGERPRINT_REGEX.test(replacedFingerprint))
+  )
     return { kind: "error" };
   if (typeof created !== "boolean") return { kind: "error" };
   if (!isPlainFileName(identityFileName)) return { kind: "error" };
@@ -110,6 +123,8 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     identityFileName,
     ...(certificateFileName !== undefined ? { certificateFileName } : {}),
     ...(boundIdentity !== undefined ? { boundIdentity } : {}),
+    ...(upgradable === true ? { upgradable } : {}),
+    ...(replacedFingerprint !== undefined ? { replacedFingerprint } : {}),
   };
 }
 
@@ -176,16 +191,48 @@ export async function resolveSigningFingerprint(
   fetchImpl: typeof fetch = fetch,
 ): Promise<SigningFingerprintOutcome> {
   const { exportCertificate, identityLocation } = options;
+  return postFingerprintRequest(
+    {
+      identity,
+      ...(exportCertificate === true ? { exportCertificate } : {}),
+      ...(identityLocation !== undefined ? { identityLocation } : {}),
+    },
+    fetchImpl,
+  );
+}
+
+/**
+ * Upgrade the signing identity at the console's default location with
+ * `alcove fingerprint --upgrade`, through the same endpoint. An `ok` outcome
+ * holds the new fingerprint, and `replacedFingerprint` where the identity was
+ * replaced; an identity already holding an ML-DSA-87 key is left as it is.
+ */
+export async function upgradeSigningIdentity(
+  options: { exportCertificate?: boolean } = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<SigningFingerprintOutcome> {
+  return postFingerprintRequest(
+    {
+      upgrade: true,
+      ...(options.exportCertificate === true
+        ? { exportCertificate: true }
+        : {}),
+    },
+    fetchImpl,
+  );
+}
+
+/** Post a fingerprint request body and read its outcome. */
+async function postFingerprintRequest(
+  body: Record<string, unknown>,
+  fetchImpl: typeof fetch,
+): Promise<SigningFingerprintOutcome> {
   let response: Response;
   try {
     response = await fetchImpl("/api/jobs/signing/fingerprint", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        identity,
-        ...(exportCertificate === true ? { exportCertificate } : {}),
-        ...(identityLocation !== undefined ? { identityLocation } : {}),
-      }),
+      body: JSON.stringify(body),
     });
   } catch {
     return { kind: "error" };

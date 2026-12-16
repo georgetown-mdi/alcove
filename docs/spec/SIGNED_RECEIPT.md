@@ -237,7 +237,7 @@ Two readers cap an identity file's size, both at core's `MAX_SIGNING_IDENTITY_DO
 
 **A v1 identity file** is read through a migration step that moves `version` alone, in memory. The file is never rewritten. The identity keeps its v1 certificate, for the reason above, and has no `mlDsaPrivateKey` and no `succession`. This step replaces the v1 rule that refuses an identity file of an earlier version, for a v1 file only.
 
-A build signs with a migrated identity, presenting the v1 certificate. Where its runtime signs with ML-DSA-87, the build tells the operator that the identity has no ML-DSA-87 key and how to upgrade it. Where its runtime cannot, the build does not prompt, and the identity keeps working unchanged ([Where the runtime cannot sign with ML-DSA-87](#the-succession-statement)). The file is written at v2 only by the upgrade or by making a new identity.
+A build signs with a migrated identity, presenting the v1 certificate. Where its runtime signs with ML-DSA-87, the build tells the operator of any identity without an ML-DSA-87 key, a migrated one or an ECDSA-only v2 one, that it has none and how to upgrade it, in `alcove fingerprint`, in the console's identity view, and in the web app's list of signing identities, and not on a signing run. Where its runtime cannot, the build does not prompt, and the identity keeps working unchanged ([Where the runtime cannot sign with ML-DSA-87](#the-succession-statement)). The file is written at v2 only by the upgrade or by making a new identity.
 
 **A browser's stored identity** has no version of its own and no step: an entry's certificate version says which members it has ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-signing-identities)).
 

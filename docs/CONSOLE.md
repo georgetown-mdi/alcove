@@ -397,6 +397,9 @@ A directory holding a **retain-mode transcript** refuses the sweep. The console 
   - A picked location is read, never written, except for a file removed between the presence check and the read. Create it once at the command line -- `alcove fingerprint --identity-file /run/signing/alcove-signing-identity.json` -- and mount that directory read-only.
   - Changing the location clears the fingerprint shown.
 - **Your fingerprint** runs `alcove fingerprint`, which creates the identity the first time and shows the same value after.
+- **Upgrade your signing identity** appears under your fingerprint for an identity with no ML-DSA-87 key, made by an earlier version of Alcove or in the `-fips` image, where the console can make one. It does not appear where the console cannot.
+  - In your working folder, **Upgrade my signing identity** runs [`alcove fingerprint --upgrade`](CLI.md#upgrading-to-ml-dsa-87). The card then shows the replaced fingerprint and the new one, says that a partner who pinned the replaced one accepts the new one on its next exchange with you, and tells you to delete every other copy of the replaced identity file.
+  - At a picked location, the card shows the command to run for your system instead, with the secrets folder mounted writable for that run, since the console reads a picked location rather than writing it.
 - **Your partner's fingerprint** is shown, not entered: it comes from the invitation you accept, the `alcove.yaml` you open, or your partner's first exchange.
   - The card and the closed section state where the fingerprint came from (the invitation you accepted or the `alcove.yaml` you opened), or that there is none yet; for a run of an SFTP or shared-folder `alcove.yaml` you opened, they say the fingerprint the run accepts is not saved.
   - Accepting an invitation that states your partner's fingerprint pins it in `alcove.yaml`, and a save of your settings keeps it.
@@ -407,7 +410,7 @@ A directory holding a **retain-mode transcript** refuses the sweep. The console 
 - **Also write out my public certificate** saves the public half to your working folder for an auditor.
 - **A retention note** (`retention_disposition`) says where the result is filed and how long it is kept. It is saved with your records and never sent to your partner.
 
-By default the identity lives in your working folder, so treat that folder as you treat the results: readable only by you, not on shared storage. The console offers no way to replace the identity; `alcove fingerprint --force` at the command line does, with the re-pinning above. Keys and receipt format: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#receipt-signing-identities); configuration keys: [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#signing).
+By default the identity lives in your working folder, so treat that folder as you treat the results: readable only by you, not on shared storage. Apart from the upgrade, the console offers no way to replace the identity; `alcove fingerprint --force` at the command line does, with the re-pinning above. Keys and receipt format: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#receipt-signing-identities); configuration keys: [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#signing).
 
 **A shared-folder exchange is refused while your signing identity file is in a folder your partner syncs**, because the run would hand your partner the private key that signs for you with every partner.
 

@@ -3118,23 +3118,34 @@ export class JobManager {
    * between them is created by the child at the picked path -- the one write
    * into the operator's own mount, closed by mounting it read-only.
    *
+   * With `upgrade` the child runs `alcove fingerprint --upgrade` instead, at
+   * the default location only: a picked location is one the console reads, so
+   * its upgrade is the operator's command-line action.
+   *
    * @throws {SigningIdentityLocationError} when `identityLocation` does not
    *   resolve in the secrets mount.
    */
-  async resolveSigningFingerprint(args: {
-    identityLabel: string;
-    exportCertificate: boolean;
-    identityLocation?: JobSigningIdentityLocation;
-  }): Promise<SigningFingerprintResult> {
+  async resolveSigningFingerprint(
+    args: { exportCertificate: boolean } & (
+      | {
+          identityLabel: string;
+          upgrade?: false;
+          identityLocation?: JobSigningIdentityLocation;
+        }
+      | { upgrade: true }
+    ),
+  ): Promise<SigningFingerprintResult> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.singleFlightsRunning.has("signingFingerprint"))
       throw new SigningFingerprintBusyError();
+    const identityLocation =
+      args.upgrade === true ? undefined : args.identityLocation;
     const identityPath = resolveSigningIdentityPath({
       dataRoot: this.dataRoot,
       secretsDir: this.jobSecretsDir,
-      location: args.identityLocation,
+      location: identityLocation,
     });
-    if (args.identityLocation !== undefined) {
+    if (identityLocation !== undefined) {
       if (!signingIdentityTargetExists(identityPath)) return { kind: "absent" };
     } else if (this.mintWouldLandInSyncedFolder(identityPath))
       return { kind: "syncing" };
@@ -3143,7 +3154,9 @@ export class JobManager {
         binaryPath: this.binaryPath,
         dataRoot: this.dataRoot,
         identityPath,
-        identityLabel: args.identityLabel,
+        ...(args.upgrade === true
+          ? { upgrade: true as const }
+          : { identityLabel: args.identityLabel }),
         ...(args.exportCertificate
           ? { exportPath: signingCertificatePath(this.dataRoot) }
           : {}),
