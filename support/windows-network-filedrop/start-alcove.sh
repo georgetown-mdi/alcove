@@ -583,6 +583,7 @@ alcove_require_directory() {
   local label="$1" directory="$2"
   [ -z "$directory" ] && return 0
   [ -d "$directory" ] && return 0
+  (CDPATH='' cd -L -- "$directory") 2>/dev/null && return 0
   alcove_bad "There is no folder at $directory ($label)."
   return 1
 }

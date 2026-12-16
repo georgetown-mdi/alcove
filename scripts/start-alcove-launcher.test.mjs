@@ -966,6 +966,21 @@ describe("what the console may write through each mount", () => {
 
       expect(volumeSpecs(args)).toEqual([`${workspace.root}/link:/data`]);
     });
+
+    it("accepts a folder that exists only beside the link, not beside its target", () => {
+      const workspace = makeWorkspace();
+      mkdirSync(join(workspace.root, "a/real"), { recursive: true });
+      mkdirSync(join(workspace.root, "w/x"), { recursive: true });
+      symlinkSync("../a/real", join(workspace.root, "w/link"));
+
+      const args = collectedConsoleArguments(
+        workspace,
+        { ALCOVE_DATA_ROOT: "w/link/../x" },
+        workspace.root,
+      );
+
+      expect(volumeSpecs(args)).toEqual([`${workspace.root}/w/x:/data`]);
+    });
   });
 
   it("says what to do next for a folder that cannot be opened", () => {
