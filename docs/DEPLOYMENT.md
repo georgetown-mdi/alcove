@@ -718,7 +718,7 @@ narrow ACLs correctly is in [TESTING.md](TESTING.md#verifying-windows-owner-only
 
 ### Mounting the signing identity
 
-The signing identity is a long-lived P-256 private key that must stay byte-for-byte stable, because a partner pins its fingerprint; the key file rotates and must be written back. Mount them differently. Its custody properties are in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence).
+The signing identity is a long-lived private key, P-256 and, where it signs with both, ML-DSA-87, that must stay byte-for-byte stable, because a partner pins its fingerprint; the key file rotates and must be written back. Mount them differently. Its custody properties are in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence).
 
 Alcove resolves no location for it. Name the path with `signing.identity_file` in the configuration, or `--identity-file` on the command line; a certificate-mode exchange configured with neither is refused before it connects. See [CLI.md](CLI.md#where-the-signing-identity-lives).
 
@@ -779,6 +779,8 @@ volumes:
       medium: Memory
       sizeLimit: 1Mi
 ```
+
+**Upgrading it to ML-DSA-87.** `alcove fingerprint --upgrade` replaces the file with one that also signs with ML-DSA-87 ([CLI.md](CLI.md#upgrading-to-ml-dsa-87)), so run it as you provisioned the file, against the directory mounted writable, then mount it read-only again. Run it in the default image: the `-fips` image cannot make an ML-DSA-87 key and refuses the upgrade, leaving the file unchanged. On Kubernetes the pod reads a copy of the Secret, so an upgrade run there would change only the copy. Upgrade a copy of the file outside the cluster and replace the Secret's content with the upgraded file; the next run's init container copies it in.
 
 On any platform:
 

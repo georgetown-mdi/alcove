@@ -824,6 +824,48 @@ jobs:
             fi
           done
 
+      # The variant signs with ECDSA alone while its validated module does not
+      # perform ML-DSA-87, and takes no ML-DSA-87 from outside the module: the
+      # signing probe fails there, so `fingerprint` makes an ECDSA-only v2
+      # identity and `--upgrade` refuses with exit 64, leaving the file as it
+      # was (docs/spec/SIGNED_RECEIPT.md, "Where a runtime offers ML-DSA-87").
+      # The identity file is owner-only to uid 1000, so the runner reads it
+      # with sudo.
+      - name: Assert the image makes no ML-DSA-87 signing key
+        if: matrix.fips == 'true'
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          sudo chown 1000:1000 "$work"
+          identity="$work/identity.json"
+          docker run --rm --read-only --tmpfs /tmp -v "$work:/work" \
+            ${{ matrix.tag }} \
+            fingerprint --identity-file /work/identity.json --identity "Smoke Party"
+          sudo grep -q '"version": "alcove-signing-identity/v2"' "$identity" || {
+            echo "fingerprint did not write a v2 identity" >&2
+            exit 1
+          }
+          if sudo grep -q '"mlDsaPrivateKey"' "$identity"; then
+            echo "fingerprint wrote an ML-DSA-87 key in the -fips image" >&2
+            exit 1
+          fi
+          before=$(sudo sha256sum "$identity")
+          status=0
+          docker run --rm --read-only --tmpfs /tmp -v "$work:/work" \
+            ${{ matrix.tag }} \
+            fingerprint --identity-file /work/identity.json --upgrade \
+            2>upgrade.err || status=$?
+          cat upgrade.err
+          if [ "$status" != "64" ]; then
+            echo "fingerprint --upgrade exited $status, expected 64" >&2
+            exit 1
+          fi
+          grep -q 'cannot make an ML-DSA-87 key' upgrade.err
+          if [ "$(sudo sha256sum "$identity")" != "$before" ]; then
+            echo "fingerprint --upgrade changed the identity file" >&2
+            exit 1
+          fi
+
       # Which packages the built image's /app/node_modules actually carries,
       # against the production resolution the builder installs. The freeze test
       # holds the install command's shape, and no reading of an instruction

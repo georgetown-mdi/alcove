@@ -72,6 +72,7 @@ import {
   RESULT_FROM_ANOTHER_RUN_HEADLINE,
   SEND_SET_UNKNOWN_WARNING,
 } from "../../../src/commands/verifyReceipt";
+import { handler as fingerprintHandler } from "../../../src/commands/fingerprint";
 import { loadConfigSigning } from "../../../src/config/loaders";
 import { worseReceiptVerdictExitCode } from "../../../src/util/exit";
 import { mainThreadHeapNeedBytes } from "../../../src/inputHeapCheck";
@@ -3279,6 +3280,46 @@ describe("handler", () => {
     expect(stdout).toContain("is your own signing identity's certificate");
     expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+  });
+
+  test("a receipt signed before 'alcove fingerprint --upgrade' still verifies against the upgraded identity file", async () => {
+    const { recordPath, signedPath, pin } = await exchangeArtifacts();
+    const before = await generateSigningIdentity("Party A", {
+      privateKey: {
+        kty: "EC",
+        crv: "P-256",
+        x: "TGM247iz3ncbYTocehc0g0zWnBpPX_7LJAxjvA3bFXQ",
+        y: "9olsXRTKROADd5HCMAMzJZpxuQHlJYV10QfluKxItCQ",
+        d: "ERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzA",
+      },
+    });
+    const identityPath = join(tmp(), "identity.json");
+    writeFileSync(identityPath, serializeSigningIdentity(before));
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await fingerprintHandler(
+        argv({
+          "identity-file": identityPath,
+          upgrade: true,
+          force: false,
+          "log-level": "silent",
+        }),
+      );
+    } finally {
+      logSpy.mockRestore();
+    }
+    const upgraded = JSON.parse(readFileSync(identityPath, "utf8")) as {
+      certificate: { mlDsaPublicKey?: unknown };
+    };
+    expect(upgraded.certificate.mlDsaPublicKey).toBeDefined();
+    const { stdout, exits } = await runVerify({
+      record: recordPath,
+      "signed-record": signedPath,
+      "partner-fingerprint": pin,
+      "identity-file": identityPath,
+    });
+    expect(exits).toEqual([]);
+    expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
   });
 
   test("the config is read once per invocation", async () => {

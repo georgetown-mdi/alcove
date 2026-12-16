@@ -53,7 +53,7 @@ The canonical release version is `0.9.0-beta.1`, the first prerelease of `0.9.0`
 
 ### Moving the signing formats to v2
 
-The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87 key and signature beside the ECDSA P-256 ones ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256)). They are specified, and the build reads the v2 certificate and identity but writes neither, and has no v2 receipt. Three of the record-format literals move, so under the record-format rule above the release that ships the build bumps each one and adds the migration steps below.
+The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87 key and signature beside the ECDSA P-256 ones ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256)). The build reads all three. `alcove fingerprint` and the web app make v2 identities, and `alcove fingerprint --upgrade` and the web app's list of signing identities upgrade an older one. A receipt is written in v2 where either party signs under a v2 certificate, and in v1 where both sign under v1 ones. Three of the record-format literals move, so under the record-format rule above the release that ships the build bumps each one and adds the migration steps below.
 
 **The literals.**
 

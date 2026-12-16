@@ -68,12 +68,16 @@ it starts, and the create-if-absent write refuses a file that appeared after
 the check the same way. An `exchange --invitation` run that finds the key
 store already holding that invitation's key writes no key at all
 ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#exchange---invitation-fail-closed-ordering)).
-The rename is what a rotating key file, a regenerated
+The rename is what a rotating key file, a regenerated or upgraded
 signing identity, a rewritten config, an exchange record, and a receipt take,
 each overwriting by design.
 Stated limit: the rename replaces whatever the destination name held, so a key
 file that another name reaches through a symlink or a hard link is detached
 from that name at its next rewrite, and the other name keeps the previous key.
+An upgraded signing identity (`alcove fingerprint --upgrade`) is written only
+when the file still holds the bytes the upgrade read, compared just before the
+temp file is written. The comparison is best-effort: a write landing between it
+and the rename is still replaced.
 
 An offline `accept` that keeps an existing configuration, and an offline
 `invite` from one, write their records into it before the key file: the key
