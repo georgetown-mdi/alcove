@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import {
   configFileFolder,
   namesSameFile,
@@ -294,6 +297,40 @@ function warnOfConflict(
       `releases read ${shownPath(conflict.inWorkingDirectory)}, from the ` +
       `working directory. If you meant that file, write its path in ` +
       `${setting}.`,
+  );
+}
+
+/**
+ * Warn, once, where the key file `keyFile`, the default beside the
+ * configuration file `configFile`, and the key file of that name in the
+ * working directory are both there and are different files: the run uses
+ * `keyFile`. It lasts as long as the configuration paths' warning
+ * ({@link resolveConfigFilePath}), through the same
+ * {@link workingDirectoryConflict}.
+ */
+export function warnOfDefaultKeyFileConflict(
+  configFile: string,
+  keyFile: string,
+): void {
+  const conflict = workingDirectoryConflict(
+    configFileFolder(configFile),
+    path.basename(keyFile),
+  );
+  if (conflict === undefined || !fs.existsSync(conflict.inFolder)) return;
+  const key = [
+    configFile,
+    "--key-file",
+    conflict.inFolder,
+    conflict.inWorkingDirectory,
+  ].join("\0");
+  if (conflictsWarned.has(key)) return;
+  conflictsWarned.add(key);
+  getLogger("config").warn(
+    `this run uses the key file ${shownPath(conflict.inFolder)}, beside ` +
+      `the configuration file ${shownPath(configFile)}. Earlier releases ` +
+      `used ${shownPath(conflict.inWorkingDirectory)}, a different key ` +
+      "file in the working directory. If you meant that file, name it with " +
+      "--key-file.",
   );
 }
 

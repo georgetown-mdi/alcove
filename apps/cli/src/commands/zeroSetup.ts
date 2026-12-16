@@ -42,7 +42,7 @@ import {
   commandLineLiteralCredentials,
   warnIfCommandLineHoldsLiteralCredential,
 } from "../literalCredentials";
-import { DEFAULT_KEY_PATH } from "../keyFile";
+import { DEFAULT_KEY_FILE_HELP } from "../keyFile";
 import { optionalIdentity } from "../partyIdentity";
 import {
   payloadReceiveFillConfirmation,
@@ -194,8 +194,8 @@ export function builder(cmd: Argv): Argv {
             DEFAULT_CONFIG_PATH +
             ")",
           "key-file":
-            "where to write .alcove.key when --save is given (default: " +
-            DEFAULT_KEY_PATH +
+            "where to write the key file when --save is given (default: " +
+            DEFAULT_KEY_FILE_HELP +
             ")",
         },
       ),

@@ -1,5 +1,7 @@
 import fs from "node:fs";
+import path from "node:path";
 import { ZodError } from "zod";
+import { besideFile } from "@alcove/cli-contract/config-paths";
 import {
   deriveHistoryVerifier,
   InternalConsistencyError,
@@ -20,6 +22,7 @@ import {
   UsageError,
 } from "@alcove/core";
 
+import { warnOfDefaultKeyFileConflict } from "./config/configFilePaths";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
 import {
   FileExistsError,
@@ -45,12 +48,50 @@ export type { KeyFile } from "@alcove/core";
 type StoreNamed = Pick<KeyStore, "kind" | "location">;
 
 /**
- * Default path for the key file written by the provisioning commands (`invite`,
- * `accept`, and a zero-setup run with `--save`). Matches the default the
- * `exchange` command reads from, so a key written here is found without an
+ * Default path for the key file where no configuration file is named: the one
+ * beside the default configuration, `./alcove.yaml`. Every command that reads
+ * or writes the key file shares it, so a key written here is found without an
  * explicit `--key-file`.
  */
 export const DEFAULT_KEY_PATH = "./.alcove.key";
+
+const KEY_FILE_NAME = ".alcove.key";
+
+/** Where `--key-file` defaults to, as its help states it. */
+export const DEFAULT_KEY_FILE_HELP = `${KEY_FILE_NAME} beside the configuration file`;
+
+/**
+ * The key file a command uses for the configuration file `configFile` where
+ * no `--key-file` is given: `.alcove.key` in the folder holding it, which is
+ * {@link DEFAULT_KEY_PATH} for a configuration in the working directory.
+ */
+export function defaultKeyFileFor(configFile: string): string {
+  return path.dirname(configFile) === "."
+    ? DEFAULT_KEY_PATH
+    : besideFile(configFile, KEY_FILE_NAME);
+}
+
+// The default key files this process uses, each with the configuration file
+// it is beside, so a read or write of one warns where the working directory
+// holds another (warnOfDefaultKeyFileConflict).
+const configFileOfDefaultKeyFile = new Map<string, string>();
+
+/**
+ * {@link defaultKeyFileFor} for a command that reads or writes it: the first
+ * read or write of the returned path warns, once, where the working directory
+ * holds a different key file.
+ */
+export function useDefaultKeyFileFor(configFile: string): string {
+  const keyFile = defaultKeyFileFor(configFile);
+  configFileOfDefaultKeyFile.set(keyFile, configFile);
+  return keyFile;
+}
+
+function warnIfDefaultKeyFileConflicts(keyFilePath: string): void {
+  const configFile = configFileOfDefaultKeyFile.get(keyFilePath);
+  if (configFile !== undefined)
+    warnOfDefaultKeyFileConflict(configFile, keyFilePath);
+}
 
 /**
  * Load and parse a `.alcove.key` file; returns `undefined` if absent.
@@ -63,6 +104,7 @@ export function loadKeyFile(
   keyFilePath: string,
   opts: { warnOnPermissive?: boolean } = {},
 ): KeyFile | undefined {
+  warnIfDefaultKeyFileConflicts(keyFilePath);
   // Read, then parse through the sensitive-file chokepoint. A read failure (other
   // than ENOENT) propagates its errno -- a path plus code, no file content. The
   // JSON parse can echo a span of the source, and this file holds the shared
@@ -298,6 +340,7 @@ export function saveKeyFile(
     throw new UsageError(
       "saveKeyFile: " + KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
     );
+  warnIfDefaultKeyFileConflicts(keyFilePath);
   writeFileOwnerOnly(keyFilePath, serializeKeyFile(data), options);
 }
 

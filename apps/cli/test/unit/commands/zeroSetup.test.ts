@@ -192,7 +192,7 @@ test("builder: zero-setup's --save-scoped config/key help reaches the rendered h
   // matches.
   const help = (await builder(yargs([])).getHelp()).replace(/\s+/g, " ");
   expect(help).toContain("where to write alcove.yaml when --save is given");
-  expect(help).toContain("where to write .alcove.key when --save is given");
+  expect(help).toContain("where to write the key file when --save is given");
   // zero-setup keeps the shared URL wording for server-*, so the default text
   // remains (it did not override those).
   expect(help).toContain("overrides the port in URL");

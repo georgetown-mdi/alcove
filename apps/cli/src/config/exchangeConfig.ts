@@ -1,3 +1,4 @@
+import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import {
   classifyFailure,
   describeYamlSyntaxPosition,
@@ -159,17 +160,23 @@ export function warnAndStripInjectedAuthFields(
  * it holds no key.
  */
 const MISSING_KEY: {
-  readonly [K in KeyStoreKind]: { lead: string; remedy: string };
+  readonly [K in KeyStoreKind]: {
+    lead: string;
+    tried: (location: string) => string;
+    remedy: string;
+  };
 } = {
   file: {
     lead: "key file ",
+    tried: (location) => anchoredPath(location),
     remedy:
-      " does not exist. Create one with 'alcove invite' (generate an " +
-      "invitation) or 'alcove accept' (accept a partner's invitation); both " +
-      "write a .alcove.key.",
+      " does not exist. If your key file is elsewhere, name it with " +
+      "--key-file; otherwise create one with 'alcove invite' (generate an " +
+      "invitation) or 'alcove accept' (accept a partner's invitation).",
   },
   vault: {
     lead: "",
+    tried: (location) => location,
     remedy:
       " holds no key. Store a key file's contents in it as its key_file " +
       "field, or run 'alcove exchange --invitation' once to write it there.",
@@ -644,7 +651,7 @@ function withStoredKey(
   if (keyData === undefined) {
     const missing = MISSING_KEY[keyStore.kind];
     const message = messageWithOperatorText`${missing.lead}${operatorSuppliedText(
-      keyStore.location,
+      missing.tried(keyStore.location),
     )}${missing.remedy}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }

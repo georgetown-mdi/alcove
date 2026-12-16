@@ -121,7 +121,7 @@ import {
   type KeptRun,
 } from "./acceptKeptRun";
 import {
-  DEFAULT_KEY_PATH,
+  defaultKeyFileFor,
   invitedKeyContents,
   saveKeyFile,
   type KeyFile,
@@ -2619,7 +2619,8 @@ function partnerSignsNote(params: {
       : "the configuration written to ") + shownPath(params.configPath);
   const configFile = configFileArgument(params.configPath);
   const keyFile =
-    params.keyPath === undefined || params.keyPath === DEFAULT_KEY_PATH
+    params.keyPath === undefined ||
+    params.keyPath === defaultKeyFileFor(params.configPath)
       ? ""
       : ` --key-file ${shownCommandArgument(params.keyPath)}`;
   const identityFile = params.namesIdentityFile ? "" : " --identity-file PATH";

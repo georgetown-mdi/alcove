@@ -17,7 +17,11 @@ import type { ConnectionConfig, ServerProvision } from "@alcove/core";
 
 import { type ConnectionOverrides, DEFAULT_CONFIG_PATH } from "./config";
 import { expandTilde } from "./fileUtils";
-import { DEFAULT_KEY_PATH } from "./keyFile";
+import {
+  DEFAULT_KEY_FILE_HELP,
+  DEFAULT_KEY_PATH,
+  useDefaultKeyFileFor,
+} from "./keyFile";
 import {
   durationFlagMs,
   durationFlagSeconds,
@@ -79,15 +83,26 @@ function localPathFlag(
 }
 
 /**
- * Read `--key-file` through {@link localPathFlag}, defaulting to
+ * Read `--key-file` through {@link localPathFlag}, defaulting to the key file
+ * beside the `--config-file` named ({@link useDefaultKeyFileFor}), else to
  * {@link DEFAULT_KEY_PATH}: every command reads the path here, so the key is
  * read from and the rotated key written to one path.
  */
 export function keyFileFlag(argv: Arguments): string {
-  return (
-    localPathFlag(argv, "key-file", `to use ${DEFAULT_KEY_PATH}`) ??
-    DEFAULT_KEY_PATH
+  const given = localPathFlag(
+    argv,
+    "key-file",
+    `to use ${DEFAULT_KEY_FILE_HELP}`,
   );
+  if (given !== undefined) return given;
+  const configFile = localPathFlag(
+    argv,
+    "config-file",
+    `to use ${DEFAULT_CONFIG_PATH}`,
+  );
+  return configFile === undefined
+    ? DEFAULT_KEY_PATH
+    : useDefaultKeyFileFor(configFile);
 }
 
 /**
@@ -312,10 +327,10 @@ export function addVerboseOption(cmd: Argv): Argv {
 export const EXCHANGE_CONFIG_FILE_DESCRIPTION = `exchange configuration file (default: ${DEFAULT_CONFIG_PATH})`;
 
 /** `--key-file` for a command that reads, and may rotate, the shared secret. */
-export const SHARED_KEY_FILE_DESCRIPTION = `key file holding the shared secret (default: ${DEFAULT_KEY_PATH})`;
+export const SHARED_KEY_FILE_DESCRIPTION = `key file holding the shared secret (default: ${DEFAULT_KEY_FILE_HELP})`;
 
 /** `--key-file` for a terms-update command, which never writes the key file. */
-export const UNCHANGED_KEY_FILE_DESCRIPTION = `this partnership's key file, read and not changed, and not read where the configuration names a key_store (default: ${DEFAULT_KEY_PATH})`;
+export const UNCHANGED_KEY_FILE_DESCRIPTION = `this partnership's key file, read and not changed, and not read where the configuration names a key_store (default: ${DEFAULT_KEY_FILE_HELP})`;
 
 /** `--include-matching-key`, which every command running an exchange from a
  * configuration takes. */
@@ -461,7 +476,7 @@ export function addCommonBootstrapOptions(
       type: "string",
       describe:
         describe["key-file"] ??
-        `where to write .alcove.key (default: ${DEFAULT_KEY_PATH})`,
+        `where to write the key file (default: ${DEFAULT_KEY_FILE_HELP})`,
     })
     .option("identity", {
       type: "string",

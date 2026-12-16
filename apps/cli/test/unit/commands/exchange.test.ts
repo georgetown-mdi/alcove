@@ -3087,7 +3087,7 @@ test("handler: without --invitation, a missing key file is refused ahead of a si
   );
   const reported = mockState.errors.join("\n");
   expect(reported).toContain(
-    " does not exist. Create one with 'alcove invite'",
+    " does not exist. If your key file is elsewhere, name it with --key-file; otherwise create one with 'alcove invite'",
   );
   expect(reported).not.toContain("names no signing identity");
 });

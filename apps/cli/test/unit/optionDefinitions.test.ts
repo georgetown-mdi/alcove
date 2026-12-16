@@ -13,6 +13,7 @@ import {
   hostKeyFingerprintFlag,
   keyFileFlag,
   namedConfigFileFlag,
+  parseCommonBootstrapArgs,
   serverProvisionFlag,
   warnConnectionPerPollShortInterval,
   warnOptionsOverridesIgnoredOffline,
@@ -57,6 +58,36 @@ test("the path flags default when absent", () => {
 });
 
 test.each([
+  ["alcove.yaml", "./.alcove.key"],
+  ["./alcove.yaml", "./.alcove.key"],
+  [path.join("exchange", "alcove.yaml"), path.join("exchange", ".alcove.key")],
+  [
+    path.join(os.homedir(), "exchange", "b.yaml"),
+    path.join(os.homedir(), "exchange", ".alcove.key"),
+  ],
+  ["~/exchange/b.yaml", path.join(os.homedir(), "exchange", ".alcove.key")],
+])(
+  "--config-file %s with no --key-file uses the key file %s, beside it",
+  (configFile, keyFile) => {
+    expect(keyFileFlag(argv({ "config-file": configFile }))).toBe(keyFile);
+    expect(
+      parseCommonBootstrapArgs(argv({ "config-file": configFile })).keyFile,
+    ).toBe(keyFile);
+  },
+);
+
+test("a --key-file given with --config-file is used as typed", () => {
+  expect(
+    keyFileFlag(
+      argv({
+        "config-file": path.join("exchange", "alcove.yaml"),
+        "key-file": "keys/.alcove.key",
+      }),
+    ),
+  ).toBe("keys/.alcove.key");
+});
+
+test.each([
   ["config-file", configFileFlag],
   ["key-file", keyFileFlag],
   ["config-file", namedConfigFileFlag],
@@ -84,7 +115,10 @@ test.each([
     configFileFlag,
     "configuration file, or omit the flag to use ./alcove.yaml.",
   ],
-  [keyFileFlag, "key file, or omit the flag to use ./.alcove.key."],
+  [
+    keyFileFlag,
+    "key file, or omit the flag to use .alcove.key beside the configuration file.",
+  ],
   [
     namedConfigFileFlag,
     "configuration file, or omit the flag to load no configuration file.",

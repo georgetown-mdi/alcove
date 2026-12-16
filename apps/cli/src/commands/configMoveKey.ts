@@ -2,6 +2,7 @@ import fs from "node:fs";
 
 import type { Argv, Arguments } from "yargs";
 
+import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import {
   bytesEqual,
   keepOperatorSuppliedText,
@@ -16,7 +17,7 @@ import { DEFAULT_CONFIG_PATH } from "../config";
 import { loadConfigKeyStore, readConfigDocument } from "../config/loaders";
 import { configFileRefusal } from "../config/persist";
 import { KEY_MOVE_DOC_URL } from "../docLinks";
-import { DEFAULT_KEY_PATH, loadKeyFile, type KeyFile } from "../keyFile";
+import { DEFAULT_KEY_FILE_HELP, loadKeyFile, type KeyFile } from "../keyFile";
 import { KeyStoreWriteConflictError } from "../keyStore";
 import {
   keyStoreFailureOf,
@@ -108,7 +109,7 @@ export async function moveKeyFileToStore(
   const keyFile = loadKeyFile(keyFilePath);
   if (keyFile === undefined) {
     const message = messageWithOperatorText`no key file is at ${operatorSuppliedText(
-      keyFilePath,
+      anchoredPath(keyFilePath),
     )}, so nothing was moved. Name the key file with --key-file.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
@@ -201,7 +202,7 @@ export function builder(cmd: Argv): Argv {
       })
       .option("key-file", {
         type: "string",
-        describe: `the key file to move (default: ${DEFAULT_KEY_PATH})`,
+        describe: `the key file to move (default: ${DEFAULT_KEY_FILE_HELP})`,
       }),
   );
 }
