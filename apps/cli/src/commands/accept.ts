@@ -30,9 +30,12 @@ import type {
   InvitationToken,
   KeyStoreConfig,
   LinkageTerms,
+  MessageWithOperatorText,
   Metadata,
   PreparedExchange,
   ServerProvision,
+  SigningConfig,
+  SigningIdentity,
   Standardization,
   WebRTCConnectionConfig,
 } from "@alcove/core";
@@ -40,6 +43,7 @@ import type {
 import {
   acceptedSigningBlock,
   applyConnectionOverrides,
+  assertPartnerFingerprintRecordable,
   assertRetainSweepGuard,
   assertRunConfigWritesUnanchored,
   csvDelimiterForRun,
@@ -105,10 +109,12 @@ import {
 import {
   pathsNameOneFile,
   pathToWriteInConfigFile,
+  resolveConfigFilePath,
 } from "../config/configFilePaths";
 import { persistOwnSettings } from "../config/settingsEdit";
 import {
   assertMatchingKeyAvailable,
+  namedSigningIdentityFile,
   runExchangeFromConfiguration,
 } from "./exchange";
 import {
@@ -565,6 +571,12 @@ type AcceptReady = {
        * file at --key-file.
        */
       keyStore?: KeyStore;
+      /**
+       * The identity the kept configuration's `signing.identity_file` names,
+       * which the run signs with where the configuration signs and no
+       * `--identity-file` identity applies.
+       */
+      keptSigning?: KeptConfigurationSigning;
     }
   | {
       /**
@@ -646,6 +658,25 @@ type AcceptReady = {
       keyStore?: KeyStore;
     }
 );
+
+/**
+ * What an online acceptance's run signs with, and the identity file a fresh
+ * configuration it writes names ({@link runOnlineBootstrap}).
+ */
+interface AcceptorSigning {
+  persist: SigningPersist;
+  identityFile: string;
+}
+
+/**
+ * What a run over a kept signing configuration signs with, and that
+ * configuration's `signing` block, which the checks ahead of the run's
+ * configuration writes read as `alcove exchange` reads it.
+ */
+interface KeptConfigurationSigning {
+  run: AcceptorSigning;
+  settings: SigningConfig;
+}
 
 /** This party's signing identity, from `--identity-file`, checked. */
 interface AcceptSigning {
@@ -1319,6 +1350,7 @@ export async function validateAccept(params: {
           identityFile,
           inviterSigningFingerprint: token.inviterSigningFingerprint,
           keptIdentityFile: keptConfig?.signing?.identityFile,
+          keptSigningMode: keptConfig?.signing?.mode,
           keptConfiguration: keptConfig !== undefined,
           termsIdentity: myIdentity,
           configPath: options.configFile,
@@ -1597,6 +1629,17 @@ export async function validateAccept(params: {
         keptRun,
       };
     }
+    const keptSigning =
+      signing === undefined
+        ? await keptConfigurationSigning({
+            kept: keptConfig?.signing,
+            partnerFingerprint:
+              token.inviterSigningFingerprint ??
+              keptConfig?.signing?.partnerFingerprint,
+            termsIdentity: myIdentity,
+            configPath: options.configFile,
+          })
+        : undefined;
 
     // Bind the inviting party's own side of the cardinality to what this
     // acceptance consented to: the invitation declared it, the consent surface
@@ -1625,6 +1668,7 @@ export async function validateAccept(params: {
       ...keptAllowedRelays,
       ...keptPinReplacement,
       ...signingField,
+      ...(keptSigning !== undefined && { keptSigning }),
       ...keptOwnDeduplicate,
     };
   }
@@ -2056,6 +2100,32 @@ function shownCommandArgument(raw: string): string {
 }
 
 /**
+ * Where an acceptance's signing identity file is named: `--identity-file`, or
+ * `signing.identity_file` in the configuration it keeps.
+ */
+type IdentityFileNamedBy = "flag" | "keptConfiguration";
+
+/** The setting a refusal names as the source of an identity file's path. */
+function identityFileSetting(namedBy: IdentityFileNamedBy): string {
+  return namedBy === "flag" ? "--identity-file" : "signing.identity_file";
+}
+
+/**
+ * The words naming where an identity file's path came from, in "the path
+ * ... names": the flag, or the setting in the configuration at `configPath`.
+ */
+function identityFileNamer(
+  namedBy: IdentityFileNamedBy,
+  configPath: string,
+): MessageWithOperatorText {
+  return namedBy === "flag"
+    ? messageWithOperatorText`--identity-file`
+    : messageWithOperatorText`signing.identity_file in ${operatorSuppliedText(
+        configPath,
+      )}`;
+}
+
+/**
  * The refusal of a signing identity file bound to a name other than the one
  * this acceptance's terms carry for you, with the remedy an acceptance has: no
  * configuration yet to edit unless one is kept, and `--identity` to state the
@@ -2063,13 +2133,16 @@ function shownCommandArgument(raw: string): string {
  */
 function acceptWrongNameRefusal(params: {
   identityFile: string;
+  namedBy: IdentityFileNamedBy;
   boundName: string;
   termsIdentity: string;
   keptConfiguration: boolean;
   configPath: string;
 }): UsageError {
-  const { identityFile, boundName, termsIdentity, configPath } = params;
-  const create = `create an identity for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, and name that path in --identity-file`;
+  const { identityFile, namedBy, boundName, termsIdentity, configPath } =
+    params;
+  const create = `create an identity for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, and name that path in ${identityFileSetting(namedBy)}`;
+  const namer = identityFileNamer(namedBy, configPath);
   const stateName = params.keptConfiguration
     ? messageWithOperatorText`set linkage_terms.identity in ${operatorSuppliedText(
         configPath,
@@ -2080,10 +2153,10 @@ function acceptWrongNameRefusal(params: {
     unstatable === undefined
       ? messageWithOperatorText`the signing identity file ${operatorSuppliedText(
           identityFile,
-        )}, the path --identity-file names, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse its certificate and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
+        )}, the path ${namer} names, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse its certificate and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
       : messageWithOperatorText`the signing identity file ${operatorSuppliedText(
           identityFile,
-        )}, the path --identity-file names, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse its certificate and nothing was written. To proceed, ${create}.`;
+        )}, the path ${namer} names, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse its certificate and nothing was written. To proceed, ${create}.`;
   return withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
@@ -2113,6 +2186,7 @@ async function acceptSigningIdentity(params: {
   identityFile: string;
   inviterSigningFingerprint: string | undefined;
   keptIdentityFile: string | undefined;
+  keptSigningMode: SigningConfig["mode"] | undefined;
   /** The acceptance keeps a configuration already at `configPath`. */
   keptConfiguration: boolean;
   termsIdentity: string;
@@ -2124,10 +2198,25 @@ async function acceptSigningIdentity(params: {
     identityFile,
     inviterSigningFingerprint,
     keptIdentityFile,
+    keptSigningMode,
     termsIdentity,
     configPath,
     log,
   } = params;
+  if (
+    inviterSigningFingerprint === undefined &&
+    keptSigningMode === "certificate"
+  ) {
+    log.info(
+      "--identity-file has no effect on this acceptance: the invitation " +
+        "does not state your partner's signing fingerprint, and the existing " +
+        `configuration at ${shownPath(configPath)} signs receipts` +
+        (keptIdentityFile === undefined
+          ? " (signing.mode: certificate), which it keeps."
+          : ` with the signing identity file ${shownPath(keptIdentityFile)}, which it keeps.`),
+    );
+    return undefined;
+  }
   if (inviterSigningFingerprint === undefined) {
     const identityArgument =
       keptIdentityFile === undefined
@@ -2160,34 +2249,15 @@ async function acceptSigningIdentity(params: {
     return undefined;
   }
   const identityPath = expandTilde(identityFile);
-  const identity = await loadExistingCertificateModeIdentity(
+  const identity = await loadAcceptSigningIdentity({
     identityPath,
+    shownFile: identityFile,
+    asWritten: undefined,
+    namedBy: "flag",
     termsIdentity,
-    undefined,
-    (certificate) => {
-      if (certificateAuthorizesIdentity(certificate, termsIdentity)) return;
-      throw acceptWrongNameRefusal({
-        identityFile,
-        boundName: certificate.identity,
-        termsIdentity,
-        keptConfiguration: params.keptConfiguration,
-        configPath,
-      });
-    },
-  );
-  if (identity === undefined) {
-    const message = messageWithOperatorText`no signing identity file is at ${operatorSuppliedText(
-      identityFile,
-    )}, the path --identity-file names, so nothing was written. Create one there with the command below, then run this command again.`;
-    throw withCommandsToCopy(
-      keepOperatorSuppliedText(new UsageError(message.text), message),
-      [
-        `alcove fingerprint --identity-file ${shownCommandArgument(
-          identityFile,
-        )} --identity ${shownCommandArgument(termsIdentity)}`,
-      ],
-    );
-  }
+    keptConfiguration: params.keptConfiguration,
+    configPath,
+  });
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
   // Where the kept configuration already names this file, its spelling is the
   // one written, since the write keeps a stated value as it is.
@@ -2216,6 +2286,111 @@ async function acceptSigningIdentity(params: {
       partnerFingerprint: inviterSigningFingerprint,
       configPath,
     },
+  };
+}
+
+/**
+ * This party's signing identity at `identityPath`, loaded as `alcove invite`
+ * loads a configuration's ({@link loadExistingCertificateModeIdentity}): a
+ * file that is malformed, unreadable, or bound to a name other than
+ * `termsIdentity` is refused, and so is a missing one, naming the `alcove
+ * fingerprint` command that creates it. The refusals name `shownFile` and
+ * where its path came from (`namedBy`).
+ *
+ * @throws {UsageError} for a missing, malformed, unreadable, or wrongly named
+ *   file.
+ */
+async function loadAcceptSigningIdentity(params: {
+  identityPath: string;
+  shownFile: string;
+  /** The path as the configuration file writes it, where it came from one. */
+  asWritten: string | undefined;
+  namedBy: IdentityFileNamedBy;
+  termsIdentity: string;
+  /** The acceptance keeps a configuration already at `configPath`. */
+  keptConfiguration: boolean;
+  configPath: string;
+}): Promise<SigningIdentity> {
+  const { shownFile, namedBy, termsIdentity, configPath } = params;
+  const identity = await loadExistingCertificateModeIdentity(
+    params.identityPath,
+    termsIdentity,
+    params.asWritten,
+    (certificate) => {
+      if (certificateAuthorizesIdentity(certificate, termsIdentity)) return;
+      throw acceptWrongNameRefusal({
+        identityFile: shownFile,
+        namedBy,
+        boundName: certificate.identity,
+        termsIdentity,
+        keptConfiguration: params.keptConfiguration,
+        configPath,
+      });
+    },
+  );
+  if (identity !== undefined) return identity;
+  const message = messageWithOperatorText`no signing identity file is at ${operatorSuppliedText(
+    shownFile,
+  )}, the path ${identityFileNamer(namedBy, configPath)} names, so nothing was written. Create one there with the command below, then run this command again.`;
+  throw withCommandsToCopy(
+    keepOperatorSuppliedText(new UsageError(message.text), message),
+    [
+      `alcove fingerprint --identity-file ${shownCommandArgument(
+        shownFile,
+      )} --identity ${shownCommandArgument(termsIdentity)}`,
+    ],
+  );
+}
+
+/**
+ * What a run over the kept configuration signs with, beside the block it
+ * reads, where no `--identity-file` identity applies: under `signing.mode:
+ * certificate`, the identity its `signing.identity_file` names, resolved
+ * against the configuration's folder as `alcove exchange` resolves it and
+ * checked as {@link acceptSigningIdentity} checks the flag's. Undefined under
+ * any other mode, where the run does not sign.
+ *
+ * @throws {OperatorConfigError} where the block names no identity file.
+ * @throws {UsageError} for a missing, malformed, unreadable, or wrongly named
+ *   file.
+ */
+async function keptConfigurationSigning(params: {
+  kept: SigningConfig | undefined;
+  /** The partner fingerprint the run holds the partner to, if any. */
+  partnerFingerprint: string | undefined;
+  termsIdentity: string;
+  configPath: string;
+}): Promise<KeptConfigurationSigning | undefined> {
+  const { kept, termsIdentity, configPath } = params;
+  if (kept?.mode !== "certificate") return undefined;
+  const written = namedSigningIdentityFile(kept.identityFile);
+  const identityPath = resolveConfigFilePath(
+    configPath,
+    "signing.identity_file",
+    written,
+  );
+  const identity = await loadAcceptSigningIdentity({
+    identityPath,
+    shownFile: identityPath,
+    asWritten: written,
+    namedBy: "keptConfiguration",
+    termsIdentity,
+    keptConfiguration: true,
+    configPath,
+  });
+  return {
+    run: {
+      identityFile: written,
+      persist: {
+        signer: await signingKeyHandleFromIdentity(identity),
+        identityFilePath: identityPath,
+        ...(params.partnerFingerprint !== undefined && {
+          partnerFingerprint: params.partnerFingerprint,
+        }),
+        configPath,
+      },
+    },
+    settings: kept,
   };
 }
 
@@ -2944,10 +3119,21 @@ export async function handler(argv: Arguments): Promise<void> {
         // from here, so each such failure ends the stream with its terminal
         // event.
         const eventStream = openEventStream(options.eventStream);
-        // The run writes a kept configuration here and after it has made
-        // contact; a value it writes that the file reaches through a YAML
-        // anchor, alias, or merge key is refused before the first write.
-        if (ready.reuseExistingConfig)
+        const keptSigning =
+          ready.mode === "online" ? ready.keptSigning : undefined;
+        // Where the invitation states no fingerprint, a run signing from the
+        // kept configuration records the pin its first contact adopts unless
+        // the file has one, so it takes the checks `alcove exchange` makes
+        // before contact.
+        const adoptsPinInto =
+          inviterSigningFingerprint === undefined
+            ? keptSigning?.settings
+            : undefined;
+        if (ready.reuseExistingConfig) {
+          assertPartnerFingerprintRecordable(adoptsPinInto, options.configFile);
+          // The run writes a kept configuration here and after it has made
+          // contact; a value it writes that the file reaches through a YAML
+          // anchor, alias, or merge key is refused before the first write.
           assertRunConfigWritesUnanchored(options.configFile, [
             ...(inviterSigningFingerprint !== undefined
               ? [["signing", "partner_fingerprint"]]
@@ -2955,10 +3141,12 @@ export async function handler(argv: Arguments): Promise<void> {
             ...signingWrites,
             ...exchangeRunConfigWrites({
               connection: ready.connection,
+              signing: adoptsPinInto,
               linkageTerms: ready.dataSpec.linkageTerms,
               acceptanceRecordWritten: true,
             }),
           ]);
+        }
         // A kept configuration takes the pin here, before the run contacts
         // anything, as the offline acceptance's does: the run touches a kept
         // configuration only after the terms exchange saved the rotated key,
@@ -2994,6 +3182,7 @@ export async function handler(argv: Arguments): Promise<void> {
             () => writeSigning(options.configFile),
           );
         const keptKeyStore = ready.keyStore;
+        const acceptorSigning = signing ?? keptSigning?.run;
         const { outcome, configWriteError } = await runOnlineBootstrap({
           connection: ready.connection,
           dataSpec: ready.reuseExistingConfig
@@ -3038,7 +3227,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ...(inviterSigningFingerprint !== undefined
             ? { inviterSigningFingerprint }
             : {}),
-          ...(signing !== undefined && { acceptorSigning: signing }),
+          ...(acceptorSigning !== undefined && { acceptorSigning }),
         });
         // The summary only; the exit code a failed persistence implies was set
         // where that persistence was lost, so nothing here can raise or lower it.

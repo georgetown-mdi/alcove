@@ -23,6 +23,7 @@ import {
   deriveHistoryVerifier,
   DISPLAY_TRUNCATION_MARKER,
   encodeInvitation,
+  generateSigningIdentity,
   getDiagnosticSink,
   getLogger,
   inferMetadata,
@@ -105,6 +106,7 @@ import {
 import { saveConfig } from "../../../src/config";
 import { loadConfig } from "../../../src/config/exchangeConfig";
 import { loadKeyFile } from "../../../src/keyFile";
+import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { webRtcDialFrom } from "../../../src/run/prepare";
 import { exitCodeForError, InputNotFoundError } from "../../../src/util/exit";
 import {
@@ -6305,7 +6307,7 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
 
   test("handler: an online acceptance hands the fingerprint to the run that writes the configuration", async () => {
     const { dir, input, configFile, keyFile } = offlineAcceptFixture();
-    writeSigningKeptConfig(configFile);
+    await writeSigningKeptConfig(configFile);
     const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
     runOnlineBootstrapMock.mockResolvedValue({
       outcome: "completed",
@@ -6345,18 +6347,27 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
     channel: "filedrop",
     path: platformAbsolutePath("/mnt/share"),
   };
-  const SIGNING_IDENTITY_FILE = "/run/signing/id.json";
+  const SIGNING_IDENTITY_FILE = "id.json";
 
   /**
-   * A kept configuration that signs, so an invitation stating the inviter's
-   * fingerprint leaves the acceptance running instead of stopping for the
-   * partner that signs where this party does not.
+   * A kept configuration that signs with an identity beside it, so an
+   * invitation stating the inviter's fingerprint leaves the acceptance
+   * running instead of stopping for the partner that signs where this party
+   * does not.
    */
-  function writeSigningKeptConfig(configFile: string): void {
+  async function writeSigningKeptConfig(configFile: string): Promise<void> {
+    const identityFile = path.join(
+      path.dirname(configFile),
+      SIGNING_IDENTITY_FILE,
+    );
+    saveSigningIdentity(
+      identityFile,
+      await generateSigningIdentity("Acceptor Org"),
+    );
     saveConfig(configFile, {
       connection: ONLINE_CONNECTION,
       linkageTerms: sampleTerms("Acceptor Org"),
-      signing: { mode: "certificate", identityFile: SIGNING_IDENTITY_FILE },
+      signing: { mode: "certificate", identityFile },
     });
   }
 
@@ -6379,7 +6390,7 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
   test("handler: an online acceptance pins a kept configuration before the run starts", async () => {
     const fixture = offlineAcceptFixture();
     try {
-      writeSigningKeptConfig(fixture.configFile);
+      await writeSigningKeptConfig(fixture.configFile);
       const seen = configTextAtRunStart(fixture.configFile);
       const { stderrWrites } = await runOfflineAcceptCapturingStdio({
         encoded: await encodeInvitation(tokenPinning(INVITER_FINGERPRINT)),
@@ -6439,7 +6450,7 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
       const readOnlyDir = path.join(dir, "read-only");
       fs.mkdirSync(readOnlyDir);
       const configFile = path.join(readOnlyDir, "alcove.yaml");
-      writeSigningKeptConfig(configFile);
+      await writeSigningKeptConfig(configFile);
       const before = fs.readFileSync(configFile, "utf8");
       fs.chmodSync(readOnlyDir, 0o555);
       const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);

@@ -566,15 +566,27 @@ const SIGNING_IDENTITY_FILE_UNSET_REFUSAL =
   '"none" to run unsigned.';
 
 /**
+ * The identity file a `certificate`-mode signing block names, as written,
+ * refusing the block that names none.
+ *
+ * @throws {OperatorConfigError} when `identityFile` is absent.
+ */
+export function namedSigningIdentityFile(
+  identityFile: string | undefined,
+): string {
+  if (identityFile === undefined)
+    throw new OperatorConfigError(SIGNING_IDENTITY_FILE_UNSET_REFUSAL);
+  return identityFile;
+}
+
+/**
  * The tilde-expanded path a `certificate`-mode signing block names, refusing the
  * block that names none.
  *
  * @throws {OperatorConfigError} when `identityFile` is absent.
  */
 function certificateModeIdentityPath(identityFile: string | undefined): string {
-  if (identityFile === undefined)
-    throw new OperatorConfigError(SIGNING_IDENTITY_FILE_UNSET_REFUSAL);
-  return expandTilde(identityFile);
+  return expandTilde(namedSigningIdentityFile(identityFile));
 }
 
 /**
