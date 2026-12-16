@@ -325,12 +325,35 @@ describe("the upgrade", () => {
     ).toMatchObject({ kind: "ok", upgradable: true });
   });
 
+  test("the export failure crosses when it is true", async () => {
+    expect(
+      await upgradeSigningIdentity(
+        { exportCertificate: true },
+        answering(
+          okBody({
+            created: false,
+            replacedFingerprint: REPLACED,
+            certificateExportFailed: true,
+          }),
+        ),
+      ),
+    ).toMatchObject({
+      kind: "ok",
+      replacedFingerprint: REPLACED,
+      certificateExportFailed: true,
+    });
+  });
+
   test.each([
     [
       "a replaced fingerprint that is not canonical",
       { replacedFingerprint: "x" },
     ],
     ["an upgradable flag that is not true", { upgradable: false }],
+    [
+      "an export failure flag that is not true",
+      { certificateExportFailed: false },
+    ],
   ])("%s fails the whole body", async (_label, overrides) => {
     expect(
       await upgradeSigningIdentity({}, answering(okBody(overrides))),

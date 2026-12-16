@@ -137,6 +137,10 @@
 //                     taken -- a dangling symlink included -- is the CLI's usage
 //                     exit rather than a write through it. It honors
 //                     STUB_EXIT_CODE, STUB_DELAY_MS, and STUB_IGNORE_SIGTERM.
+//   STUB_FINGERPRINT_REPLACE_IDENTITY
+//                     When set, the `fingerprint` subcommand first overwrites the
+//                     file --identity-file names with this content, whatever
+//                     STUB_EXIT_CODE says, as an upgrade does before its export.
 //   STUB_INVITE_TOKEN When the `invite` subcommand exits 0, this token is
 //                     printed on stdout with a line break.
 //   STUB_INVITE_KEY   When set, the `invite` subcommand writes this content to
@@ -316,6 +320,14 @@ if (process.argv[2] === "probe-host-key") {
     fs.writeFileSync(process.env.STUB_CWD_FILE, process.cwd());
   const exitCode = Number.parseInt(process.env.STUB_EXIT_CODE ?? "0", 10);
   let outcome = exitCode;
+  const replacementIdentity = process.env.STUB_FINGERPRINT_REPLACE_IDENTITY;
+  if (replacementIdentity !== undefined) {
+    // An upgrade replaces the identity file before it writes the export, so a
+    // run that then fails leaves the replacement on disk.
+    const identityFile = flagValue(process.argv, "--identity-file");
+    if (identityFile !== undefined)
+      fs.writeFileSync(identityFile, replacementIdentity);
+  }
   if (exitCode === 0) {
     // The real command creates the identity file (and the export) before it
     // prints, so the stub does too: the driver reads the identity path's presence

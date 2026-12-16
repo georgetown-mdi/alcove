@@ -127,6 +127,9 @@ function fingerprintEnvelope(
     ...(result.replacedFingerprint !== undefined
       ? { replacedFingerprint: result.replacedFingerprint }
       : {}),
+    ...(result.certificateExportFailed === true
+      ? { certificateExportFailed: true }
+      : {}),
   };
 }
 

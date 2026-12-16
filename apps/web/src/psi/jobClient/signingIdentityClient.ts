@@ -32,7 +32,8 @@ import type { JobSigningIdentityLocation } from "@jobContract/intentSchemas";
  *   when the server could read no name there, which is nothing to compare
  *   rather than agreement. `upgradable` says the identity has no ML-DSA-87 key
  *   and the console can add one, and `replacedFingerprint` is the fingerprint
- *   an upgrade replaced.
+ *   an upgrade replaced. `certificateExportFailed` says an upgrade replaced
+ *   the identity but the certificate export it was asked for did not happen.
  * - `refused`: the console's own `fingerprint` run refused the request (the
  *   CLI's exit 64). Every cause reachable through this endpoint lives in the
  *   operator's mounted folder and none is distinguishable from the console
@@ -66,6 +67,7 @@ export type SigningFingerprintOutcome =
       boundIdentity?: string;
       upgradable?: true;
       replacedFingerprint?: string;
+      certificateExportFailed?: true;
     }
   | { kind: "refused" }
   | { kind: "syncing" }
@@ -97,10 +99,13 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     boundIdentity,
     upgradable,
     replacedFingerprint,
+    certificateExportFailed,
   } = body;
   if (typeof fingerprint !== "string" || !FINGERPRINT_REGEX.test(fingerprint))
     return { kind: "error" };
   if (upgradable !== undefined && upgradable !== true) return { kind: "error" };
+  if (certificateExportFailed !== undefined && certificateExportFailed !== true)
+    return { kind: "error" };
   if (
     replacedFingerprint !== undefined &&
     (typeof replacedFingerprint !== "string" ||
@@ -125,6 +130,7 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     ...(boundIdentity !== undefined ? { boundIdentity } : {}),
     ...(upgradable === true ? { upgradable } : {}),
     ...(replacedFingerprint !== undefined ? { replacedFingerprint } : {}),
+    ...(certificateExportFailed === true ? { certificateExportFailed } : {}),
   };
 }
 

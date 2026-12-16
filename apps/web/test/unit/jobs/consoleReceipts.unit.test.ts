@@ -1125,6 +1125,93 @@ describe("the fingerprint driver", () => {
     expect(result).not.toHaveProperty("replacedFingerprint");
   });
 
+  test("an upgrade that replaced the identity and then failed its export is reported as upgraded, with the export failure", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    const predecessor = await generateSigningIdentity("Agency A", {
+      format: "v1",
+    });
+    const replacement = await generateSigningIdentity("Agency A", {
+      format: "v2",
+      mlDsa87: SIGNS,
+    });
+    fs.writeFileSync(identityPath, serializeSigningIdentity(predecessor));
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      exportPath: path.join(root, "alcove-certificate.json"),
+      upgrade: true,
+      childEnv: {
+        STUB_EXIT_CODE: "64",
+        STUB_FINGERPRINT_REPLACE_IDENTITY:
+          serializeSigningIdentity(replacement),
+      },
+    });
+    expect(result).toEqual({
+      kind: "ok",
+      fingerprint: await computeCertificateFingerprint(replacement.certificate),
+      created: false,
+      certificateExported: false,
+      boundIdentity: "Agency A",
+      replacedFingerprint: await computeCertificateFingerprint(
+        predecessor.certificate,
+      ),
+      certificateExportFailed: true,
+    });
+  });
+
+  test("a failed upgrade that left the identity as it was stays refused", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    fs.writeFileSync(
+      identityPath,
+      serializeSigningIdentity(
+        await generateSigningIdentity("Agency A", { format: "v1" }),
+      ),
+    );
+    const run = (exitCode: string) =>
+      runSigningFingerprint({
+        binaryPath: STUB_CLI_PATH,
+        dataRoot: root,
+        identityPath,
+        exportPath: path.join(root, "alcove-certificate.json"),
+        upgrade: true,
+        childEnv: { STUB_EXIT_CODE: exitCode },
+      });
+    expect(await run("64")).toEqual({ kind: "refused" });
+    expect(await run("1")).toEqual({ kind: "error" });
+  });
+
+  test("an upgrade that failed after replacing the identity, with no export asked for, names no export failure", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    fs.writeFileSync(
+      identityPath,
+      serializeSigningIdentity(
+        await generateSigningIdentity("Agency A", { format: "v1" }),
+      ),
+    );
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      upgrade: true,
+      childEnv: {
+        STUB_EXIT_CODE: "1",
+        STUB_FINGERPRINT_REPLACE_IDENTITY: serializeSigningIdentity(
+          await generateSigningIdentity("Agency A", {
+            format: "v2",
+            mlDsa87: SIGNS,
+          }),
+        ),
+      },
+    });
+    expect(result).toMatchObject({ kind: "ok", created: false });
+    expect(result).toHaveProperty("replacedFingerprint");
+    expect(result).not.toHaveProperty("certificateExportFailed");
+  });
+
   test("a mount that cannot be created resolves as an error, not an unhandled throw", async () => {
     // The driver creates the mount itself before it spawns, and a mount path an
     // operator left occupied by a regular file has to settle as a result kind:

@@ -14,6 +14,7 @@ import {
 } from "@psi/dockerRunCommand";
 import {
   NOTE_CONTROL_CHAR_PATTERN,
+  SIGNING_CERTIFICATE_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@jobContract/intentSchemas";
 
@@ -853,12 +854,40 @@ export function identityUpgradedStatement(
     "Your signing identity was upgraded and signs with ECDSA P-256 and " +
     `ML-DSA-87. Replaced fingerprint: ${replacedFingerprint}. New ` +
     `fingerprint: ${newFingerprint}. A partner who pinned the replaced ` +
-    "fingerprint accepts the new one on its next exchange with you, and its " +
-    "run shows both fingerprints. An invitation you create states the new " +
-    "fingerprint. Delete every other copy of the replaced identity file: its " +
+    "fingerprint accepts the new one on its next exchange with you. Delete " +
+    "every other copy of the replaced identity file: its " +
     "key can still move your partners' pins."
   );
 }
+
+/**
+ * The `alcove fingerprint --upgrade` command the console ran at its default
+ * location, with the certificate export where one was asked for.
+ */
+export function upgradeIdentityCommand(
+  exportCertificate: boolean,
+): WorkingFolderCommandLines {
+  return fingerprintCommand(false, [
+    "--upgrade",
+    ...(exportCertificate
+      ? ["--export-certificate", SIGNING_CERTIFICATE_FILE_NAME]
+      : []),
+  ]);
+}
+
+/** The command that writes the public certificate of the identity at the
+ * console's default location, without changing the identity. */
+export const EXPORT_CERTIFICATE_COMMAND = fingerprintCommand(false, [
+  "--export-certificate",
+  SIGNING_CERTIFICATE_FILE_NAME,
+]);
+
+/** What the console adds to {@link identityUpgradedStatement} where the
+ * upgrade replaced the identity and the certificate export it was asked for
+ * did not happen. */
+export const CERTIFICATE_NOT_EXPORTED_NOTICE =
+  "Your public certificate was not exported. Export it with the command " +
+  "below for your system.";
 
 /**
  * Where the signed receipt lands, and what removes it. Written with this

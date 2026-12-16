@@ -446,6 +446,58 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
     expect(argv.some((token) => token.startsWith("--identity="))).toBe(false);
   });
 
+  test("an upgrade whose export failed after it replaced the identity answers ok with the export failure", async () => {
+    const replacement = await generateSigningIdentity("County Registrar", {
+      format: "v2",
+      mlDsa87: {
+        verifies: () => Promise.resolve(true),
+        signs: () => Promise.resolve(true),
+      },
+    });
+    const { dataRoot } = seedManager({
+      STUB_EXIT_CODE: "64",
+      STUB_FINGERPRINT_REPLACE_IDENTITY: serializeSigningIdentity(replacement),
+    });
+    const predecessor = await generateSigningIdentity("County Registrar", {
+      format: "v1",
+    });
+    fs.writeFileSync(
+      path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME),
+      serializeSigningIdentity(predecessor),
+    );
+    const response = await postFingerprint({
+      upgrade: true,
+      exportCertificate: true,
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      status: "ok",
+      fingerprint: await computeCertificateFingerprint(replacement.certificate),
+      created: false,
+      identityFileName: SIGNING_IDENTITY_FILE_NAME,
+      boundIdentity: "County Registrar",
+      replacedFingerprint: await computeCertificateFingerprint(
+        predecessor.certificate,
+      ),
+      certificateExportFailed: true,
+    });
+  });
+
+  test("an upgrade refused with the identity unchanged answers refused", async () => {
+    const { dataRoot } = seedManager({ STUB_EXIT_CODE: "64" });
+    fs.writeFileSync(
+      path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME),
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Registrar", { format: "v1" }),
+      ),
+    );
+    const response = await postFingerprint({
+      upgrade: true,
+      exportCertificate: true,
+    });
+    expect(await response.json()).toEqual({ status: "refused" });
+  });
+
   test("an upgrade body naming a label or a location is a 400 before any child is spawned", async () => {
     for (const body of [
       { upgrade: true, identity: "Agency A" },

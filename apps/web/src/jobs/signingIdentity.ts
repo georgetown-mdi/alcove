@@ -15,7 +15,10 @@ import {
   settledPath,
 } from "@alcove/cli-contract/config-paths";
 
-import { SIGNING_IDENTITY_FILE_NAME } from "@jobContract/intentSchemas";
+import {
+  SIGNING_CERTIFICATE_FILE_NAME,
+  SIGNING_IDENTITY_FILE_NAME,
+} from "@jobContract/intentSchemas";
 
 import {
   WORKDIR_MODE,
@@ -48,13 +51,7 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * is watchdog-bounded.
  */
 
-/**
- * The exported certificate's name in the same mount. The PUBLIC half only: the
- * CLI's `--export-certificate` writes the certificate without the private key,
- * and the export is not dot-prefixed because it is the artifact the operator is
- * meant to find and hand to their partner.
- */
-export const SIGNING_CERTIFICATE_FILE_NAME = "alcove-certificate.json";
+export { SIGNING_CERTIFICATE_FILE_NAME };
 
 /**
  * A fixed-name file's absolute path in the console's mounted data root,
@@ -365,6 +362,9 @@ const FINGERPRINT_SIGKILL_GRACE_MS = 5_000;
  *   identity has no ML-DSA-87 key and this runtime signs with ML-DSA-87, so
  *   `alcove fingerprint --upgrade` can add one. `replacedFingerprint` is set
  *   where an upgrade replaced the identity, and names the one it replaced.
+ *   An upgrade whose child did not succeed after replacing the identity file
+ *   is `ok` too, with `certificateExportFailed` set where an export was asked
+ *   for ({@link upgradedDespiteFailure}).
  * - `refused`: the CLI exited 64 (usage error). The request is schema-valid
  *   and every path is server-composed, so the cause is a condition in the
  *   console's mounted working directory (an unreadable or unparsable
@@ -392,6 +392,7 @@ export type SigningFingerprintResult =
       boundIdentity?: string;
       upgradable?: true;
       replacedFingerprint?: string;
+      certificateExportFailed?: true;
     }
   | { kind: "refused" }
   | { kind: "syncing" }
@@ -544,6 +545,39 @@ type SigningFingerprintRun = {
   mlDsa87?: MlDsa87Support;
 } & FingerprintAction;
 
+/**
+ * The upgraded result for an upgrade child that did not succeed, where it
+ * had already replaced the identity file: the CLI replaces the identity
+ * before it writes the certificate export, so an export that fails exits
+ * non-zero with the identity changed. Undefined where the file is as it was.
+ */
+async function upgradedDespiteFailure(
+  args: SigningFingerprintRun,
+  fingerprintBefore: string | undefined,
+): Promise<SigningFingerprintResult | undefined> {
+  if (args.upgrade !== true || fingerprintBefore === undefined)
+    return undefined;
+  const certificate = await readIdentityCertificate(args.identityPath);
+  const fingerprint = await fingerprintOf(certificate);
+  if (
+    certificate === undefined ||
+    fingerprint === undefined ||
+    fingerprint === fingerprintBefore
+  )
+    return undefined;
+  return {
+    kind: "ok",
+    fingerprint,
+    created: false,
+    certificateExported: false,
+    boundIdentity: certificate.identity,
+    replacedFingerprint: fingerprintBefore,
+    ...(args.exportPath !== undefined && {
+      certificateExportFailed: true as const,
+    }),
+  };
+}
+
 /** The child half of {@link runSigningFingerprint}, once its checks passed. */
 async function runFingerprintChild(
   args: SigningFingerprintRun,
@@ -564,12 +598,15 @@ async function runFingerprintChild(
     ...(args.stop !== undefined ? { stop: args.stop } : {}),
   });
   if (outcome.kind === "spawnFailed") return { kind: "error" };
-  if (outcome.kind === "timedOut") return { kind: "timeout" };
-  const result = reconcileFingerprintExit(outcome.code, outcome.stdout, {
-    created,
-    exportRequested: args.exportPath !== undefined,
-  });
-  if (result.kind !== "ok") return result;
+  const result: SigningFingerprintResult =
+    outcome.kind === "timedOut"
+      ? { kind: "timeout" }
+      : reconcileFingerprintExit(outcome.code, outcome.stdout, {
+          created,
+          exportRequested: args.exportPath !== undefined,
+        });
+  if (result.kind !== "ok")
+    return (await upgradedDespiteFailure(args, fingerprintBefore)) ?? result;
   // Read after the child, not before: on a first run the file the bound name
   // is in does not exist until the child writes it.
   const certificate = await readIdentityCertificate(args.identityPath);

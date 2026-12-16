@@ -24,6 +24,8 @@ import { useRequestGeneration } from "@utils/requestGeneration";
 
 import {
   CERTIFICATE_EXPORT_NOTICE,
+  CERTIFICATE_NOT_EXPORTED_NOTICE,
+  EXPORT_CERTIFICATE_COMMAND,
   MAX_AGE_DAYS_LABEL,
   MAX_AGE_LABEL,
   PICKED_IDENTITY_CREATE_COMMAND,
@@ -44,6 +46,7 @@ import {
   receiptsWithField,
   receiptsWithResolvedIdentity,
   signingIdentityDivergence,
+  upgradeIdentityCommand,
 } from "@psi/receiptsModel";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import styles from "@styles/app.module.css";
@@ -184,19 +187,23 @@ function fingerprintFailureMessage(
 
 /** What the operator is told about an upgrade that did not produce a value.
  * The CLI's reason is on the stderr the console discards, so the refusal and
- * the failure name the command that prints it; the other outcomes are the
- * fingerprint request's own. */
+ * the failure name the command the console ran, which upgrades the identity
+ * or prints why it cannot; the other outcomes are the fingerprint request's
+ * own. An upgrade that replaced the identity is an `ok` outcome, whatever
+ * the child's exit. */
 function upgradeFailureMessage(
   outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
+  exportCertificate: boolean,
 ): FingerprintFailure {
   switch (outcome.kind) {
     case "refused":
       return {
         message:
           "Your signing identity was not upgraded and is unchanged. The " +
-          "command below for your system prints the reason, such as an " +
-          "identity file that changed while the upgrade ran.",
-        command: fingerprintCommand(false, ["--upgrade"]),
+          "command below for your system upgrades it, or prints the reason " +
+          "it cannot, such as an identity file that changed while the " +
+          "upgrade ran.",
+        command: upgradeIdentityCommand(exportCertificate),
       };
     case "timeout":
     case "error":
@@ -205,7 +212,7 @@ function upgradeFailureMessage(
           "The upgrade did not finish. Run the command below for your system: " +
           "it says what your signing identity file holds, and upgrades it if " +
           "it was not.",
-        command: fingerprintCommand(false, ["--upgrade"]),
+        command: upgradeIdentityCommand(exportCertificate),
       };
     default:
       return fingerprintFailureMessage(outcome, false);
@@ -295,6 +302,7 @@ export function ReceiptsCard({
   const [upgradable, setUpgradable] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
   const [upgradedStatement, setUpgradedStatement] = useState<string>();
+  const [certificateNotExported, setCertificateNotExported] = useState(false);
   // The draft as of this render, so a resolved fingerprint merges into whatever
   // the operator has by the time it lands, not the draft captured at the button
   // press: `onChange` replaces the whole draft, and the request spawns a real
@@ -352,6 +360,7 @@ export function ReceiptsCard({
     setFailure(undefined);
     setUpgradable(false);
     setUpgradedStatement(undefined);
+    setCertificateNotExported(false);
   }, [draft.mode, identityLocationKey, fingerprintRequests]);
 
   /** Show what a request that produced a value read off the identity. */
@@ -376,14 +385,16 @@ export function ReceiptsCard({
     setUpgrading(true);
     setFailure(undefined);
     setUpgradedStatement(undefined);
+    setCertificateNotExported(false);
     const outcome = await upgradeSigningIdentity({ exportCertificate });
     if (!fingerprintRequests.isCurrent(request)) return;
     setUpgrading(false);
     if (outcome.kind !== "ok") {
-      setFailure(upgradeFailureMessage(outcome));
+      setFailure(upgradeFailureMessage(outcome, exportCertificate));
       return;
     }
     showIdentity(outcome);
+    setCertificateNotExported(outcome.certificateExportFailed === true);
     if (outcome.replacedFingerprint !== undefined)
       setUpgradedStatement(
         identityUpgradedStatement(
@@ -398,6 +409,7 @@ export function ReceiptsCard({
     setResolving(true);
     setFailure(undefined);
     setUpgradedStatement(undefined);
+    setCertificateNotExported(false);
     const location = draftRef.current.identityLocation;
     const outcome = await resolveSigningFingerprint(identity, {
       exportCertificate,
@@ -558,6 +570,21 @@ export function ReceiptsCard({
                     >
                       {upgradedStatement}
                     </Text>
+                  )}
+                  {certificateNotExported && (
+                    <>
+                      <Text
+                        size="sm"
+                        role="status"
+                        className={styles.wrapLongText}
+                      >
+                        {CERTIFICATE_NOT_EXPORTED_NOTICE}
+                      </Text>
+                      <WorkingFolderCommandLines
+                        command={EXPORT_CERTIFICATE_COMMAND}
+                        ariaLabel="command exporting your public certificate"
+                      />
+                    </>
                   )}
                   {upgradable && (
                     <Alert
