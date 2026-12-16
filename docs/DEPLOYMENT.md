@@ -780,7 +780,7 @@ volumes:
       sizeLimit: 1Mi
 ```
 
-**Upgrading it to ML-DSA-87.** `alcove fingerprint --upgrade` replaces the file with one that also signs with ML-DSA-87 ([CLI.md](CLI.md#upgrading-to-ml-dsa-87)), so run it as you provisioned the file, against the directory mounted writable, then mount it read-only again. Run it in the default image: the `-fips` image cannot make an ML-DSA-87 key and refuses the upgrade, leaving the file unchanged. On Kubernetes the pod reads a copy of the Secret, so an upgrade run there would change only the copy. Upgrade a copy of the file outside the cluster and replace the Secret's content with the upgraded file; the next run's init container copies it in.
+**Upgrading it to ML-DSA-87.** `alcove fingerprint --upgrade` replaces the file with one that also signs with ML-DSA-87 ([CLI.md](CLI.md#upgrading-to-ml-dsa-87)), so run it as you provisioned the file, against the directory mounted writable, then mount it read-only again. Run it in the default image: the `-fips` image cannot make an ML-DSA-87 key and refuses the upgrade, leaving the file unchanged. On Kubernetes the pod reads a copy of the Secret, so an upgrade run there would change only the copy. Upgrade a copy of the file outside the cluster and replace the Secret's content with the upgraded file; the next run's init container copies it in. Then delete the original file the copy was upgraded from, and every other copy of it, because its key can still move your partners' pins.
 
 On any platform:
 

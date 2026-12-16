@@ -566,6 +566,7 @@ async function upgradeSigningIdentity(
   identityPath: string,
   loaded: LoadedSigningIdentityFile,
   mlDsa87: MlDsa87Support,
+  writeIdentity: IdentityWriter,
 ): Promise<SigningIdentityV2> {
   const predecessor = loaded.identity;
   if (!(await mlDsa87.signs()))
@@ -608,8 +609,79 @@ async function upgradeSigningIdentity(
         identityPath,
       )} changed while the upgrade ran, so the upgrade was not written. Check what changed it, then run the upgrade again.`,
     );
-  writeFileOwnerOnly(identityPath, serialized);
+  try {
+    writeIdentity(identityPath, serialized);
+  } catch (err) {
+    throw await identityWriteFailure(
+      identityPath,
+      serialized,
+      predecessor,
+      upgraded,
+      err,
+    );
+  }
   return upgraded;
+}
+
+/** Writes an identity file's content atomically, owner-only. */
+type IdentityWriter = (path: string, content: string) => void;
+
+/** An identity file this run replaced, and the two fingerprints it moved between. */
+interface UpgradedIdentity {
+  readonly path: string;
+  readonly replacedFingerprint: string;
+  readonly newFingerprint: string;
+}
+
+const DELETE_REPLACED_COPIES =
+  "Delete every other copy of the replaced identity file, including the " +
+  "original a copy was upgraded from and the target of a symlinked identity " +
+  "path: its key can still move your partners' pins.";
+
+/**
+ * The error for a failed write of the upgraded identity, by what is on disk
+ * once it has failed: the file still as it was, or already the new one (the
+ * write fails after its rename where the flush does). It is not a
+ * {@link UsageError}, so the run exits as it does for any failed write.
+ */
+async function identityWriteFailure(
+  identityPath: string,
+  serialized: string,
+  predecessor: SigningIdentity,
+  upgraded: SigningIdentityV2,
+  cause: unknown,
+): Promise<Error> {
+  let onDisk: Buffer | undefined;
+  try {
+    onDisk = fs.readFileSync(identityPath);
+  } catch {
+    onDisk = undefined;
+  }
+  const reason = cause instanceof Error ? cause.message : String(cause);
+  const code = (cause as NodeJS.ErrnoException | undefined)?.code;
+  let message: ReturnType<typeof messageWithOperatorText>;
+  if (onDisk?.equals(Buffer.from(serialized, "utf8")) === true) {
+    message = messageWithOperatorText`the signing identity at ${operatorSuppliedText(
+      identityPath,
+    )} was upgraded, but writing it did not finish: ${reason}. Replaced fingerprint: ${await computeCertificateFingerprint(
+      predecessor.certificate,
+    )}. New fingerprint: ${await computeCertificateFingerprint(
+      upgraded.certificate,
+    )}. ${DELETE_REPLACED_COPIES}`;
+  } else if (onDisk === undefined) {
+    message = messageWithOperatorText`writing the upgraded signing identity to ${operatorSuppliedText(
+      identityPath,
+    )} failed: ${reason}. The file could not be read afterwards, so check which identity the file holds before running anything that uses it.`;
+  } else {
+    const writable =
+      code === "EACCES" || code === "EPERM" || code === "EROFS"
+        ? " The upgrade writes a new file beside the identity file, so its directory must be writable."
+        : "";
+    message = messageWithOperatorText`the signing identity at ${operatorSuppliedText(
+      identityPath,
+    )} is unchanged: writing the upgrade failed: ${reason}.${writable}`;
+  }
+  return keepOperatorSuppliedText(new Error(message.text), message);
 }
 
 /**
@@ -622,9 +694,10 @@ async function runUpgrade(input: {
   identityFileAsWritten: string | undefined;
   exportPath: string | undefined;
   mlDsa87: MlDsa87Support;
+  writeIdentity: IdentityWriter;
   log: ReturnType<typeof getLogger>;
 }): Promise<void> {
-  const { identityPath, exportPath, mlDsa87, log } = input;
+  const { identityPath, exportPath, mlDsa87, writeIdentity, log } = input;
   const loaded = await loadSigningIdentityFile(
     identityPath,
     input.identityFileAsWritten,
@@ -651,9 +724,15 @@ async function runUpgrade(input: {
 
   const identity = alreadyDual
     ? before
-    : await upgradeSigningIdentity(identityPath, loaded, mlDsa87);
+    : await upgradeSigningIdentity(
+        identityPath,
+        loaded,
+        mlDsa87,
+        writeIdentity,
+      );
 
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
+  let upgraded: UpgradedIdentity | undefined;
   if (alreadyDual) {
     const predecessor = successionPredecessor(identity);
     log.info(
@@ -671,15 +750,24 @@ async function runUpgrade(input: {
         operatorSuppliedText(identityPath),
       )}. It signs with ${signsWith(identity.certificate)}.`,
     );
+    const replacedFingerprint = await computeCertificateFingerprint(
+      before.certificate,
+    );
+    upgraded = {
+      path: identityPath,
+      replacedFingerprint,
+      newFingerprint: fingerprint,
+    };
     log.warn(
       "Replaced fingerprint: " +
-        `${await computeCertificateFingerprint(before.certificate)}. New ` +
+        `${replacedFingerprint}. New ` +
         `fingerprint: ${fingerprint}. A partner who pinned the replaced ` +
         "fingerprint accepts the new one on its next exchange with you, " +
         "from a statement the identity file keeps, signed with the replaced " +
         "key, and its run shows both fingerprints. An invitation you create " +
         "states the new fingerprint. Leave the statement in the file until " +
-        "every partner has run with you since the upgrade or been re-invited.",
+        "every partner has run with you since the upgrade or been re-invited. " +
+        DELETE_REPLACED_COPIES,
     );
   }
   if (exportPath !== undefined)
@@ -687,7 +775,7 @@ async function runUpgrade(input: {
       force: false,
       replaces: replacesExport,
       log,
-      upgradedIdentityPath: alreadyDual ? undefined : identityPath,
+      ...(upgraded !== undefined && { upgraded }),
     });
   console.log(fingerprint);
 }
@@ -695,24 +783,33 @@ async function runUpgrade(input: {
 /**
  * Decide, before the identity changes, what an existing file at the export
  * path allows: `undefined` where the path is free or already holds `current`,
- * the file's content where it holds `replaceable`, which the export then
- * replaces. Any other file is refused.
+ * the file's bytes where they are `replaceable`, which the export then
+ * replaces. Any other file is refused. Files are compared as bytes: two
+ * different byte sequences can decode to the same text.
  */
 function preflightExport(
   exportPath: string,
   current: SigningCertificate | undefined,
   replaceable: SigningCertificate | undefined,
-): string | undefined {
+): Buffer | undefined {
   const existing = readExistingExport(exportPath);
   if (existing === undefined) return undefined;
-  if (current !== undefined && existing === serializeCertificate(current))
+  if (current !== undefined && holdsCertificate(existing, current))
     return undefined;
-  if (
-    replaceable !== undefined &&
-    existing === serializeCertificate(replaceable)
-  )
+  if (replaceable !== undefined && holdsCertificate(existing, replaceable))
     return existing;
   throw exportWouldReplaceFileError(exportPath);
+}
+
+/** Whether `existing` is, byte for byte, the serialized `certificate`. */
+function holdsCertificate(
+  existing: Buffer | null,
+  certificate: SigningCertificate,
+): existing is Buffer {
+  return (
+    existing !== null &&
+    existing.equals(Buffer.from(serializeCertificate(certificate), "utf8"))
+  );
 }
 
 /**
@@ -726,22 +823,24 @@ function writeExport(
   certificate: SigningCertificate,
   options: {
     force: boolean;
-    replaces: string | undefined;
+    replaces: Buffer | undefined;
     log: ReturnType<typeof getLogger>;
     /** The identity file this run replaced just before, when it did. */
-    upgradedIdentityPath?: string;
+    upgraded?: UpgradedIdentity;
   },
 ): void {
   const serialized = serializeCertificate(certificate);
   const afterUpgrade =
-    options.upgradedIdentityPath === undefined
+    options.upgraded === undefined
       ? ""
       : messageWithOperatorText`the signing identity at ${operatorSuppliedText(
-          options.upgradedIdentityPath,
-        )} was upgraded and only the certificate export failed: `;
+          options.upgraded.path,
+        )} was upgraded (replaced fingerprint ${options.upgraded.replacedFingerprint}, new fingerprint ${options.upgraded.newFingerprint}) and only the certificate export failed: `;
+  const existingBeforeWrite = readExistingExport(exportPath);
   const replacing =
     options.replaces !== undefined &&
-    readExistingExport(exportPath) === options.replaces;
+    existingBeforeWrite instanceof Buffer &&
+    existingBeforeWrite.equals(options.replaces);
   try {
     // Public, shareable artifact: world-readable and atomic, NOT owner-only.
     writeFileAtomic(exportPath, serialized, undefined, {
@@ -749,7 +848,9 @@ function writeExport(
     });
   } catch (err) {
     if (err instanceof FileExistsError) {
-      if (readExistingExport(exportPath) !== serialized)
+      if (
+        !holdsCertificate(readExistingExport(exportPath) ?? null, certificate)
+      )
         throw exportWouldReplaceFileError(exportPath, afterUpgrade);
       return;
     }
@@ -805,13 +906,13 @@ function exportReplacesIdentity(
 }
 
 /**
- * What an existing file at the export path holds: `undefined` when the path is
- * free, `null` when something is there that cannot be read as text (a folder,
- * an unreadable file).
+ * The bytes of an existing file at the export path: `undefined` when the path
+ * is free, `null` when something is there that cannot be read (a folder, an
+ * unreadable file).
  */
-function readExistingExport(exportPath: string): string | null | undefined {
+function readExistingExport(exportPath: string): Buffer | null | undefined {
   try {
-    return fs.readFileSync(exportPath, "utf8");
+    return fs.readFileSync(exportPath);
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === "ENOENT" ? undefined : null;
   }
@@ -841,11 +942,12 @@ const EXPORT_OVER_IDENTITY_REMEDY =
 
 /**
  * The `alcove fingerprint` command. `options.mlDsa87` is what this runtime
- * does with ML-DSA-87, the process's probes by default.
+ * does with ML-DSA-87, the process's probes by default; `options.writeIdentity`
+ * is how an upgraded identity is written, an owner-only atomic write by default.
  */
 export async function handler(
   argv: Arguments,
-  options: { mlDsa87?: MlDsa87Support } = {},
+  options: { mlDsa87?: MlDsa87Support; writeIdentity?: IdentityWriter } = {},
 ): Promise<void> {
   // This command resolves and applies the log level before the logger exists, so
   // a bad --log-level is reported on stderr and exited 64 here (via the shared
@@ -917,6 +1019,7 @@ export async function handler(
           identityFileAsWritten,
           exportPath,
           mlDsa87,
+          writeIdentity: options.writeIdentity ?? writeFileOwnerOnly,
           log,
         });
         return;
@@ -927,7 +1030,7 @@ export async function handler(
       // on disk is left as it is, so a repeated run succeeds. Decided before
       // anything may change the identity.
       let onDisk: { identity: SigningIdentity | undefined } | undefined;
-      let replacesExport: string | undefined;
+      let replacesExport: Buffer | undefined;
       if (exportPath !== undefined && !force) {
         onDisk = {
           identity: await loadSigningIdentity(

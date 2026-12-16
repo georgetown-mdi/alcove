@@ -53,6 +53,7 @@ afterEach(() => {
 async function run(
   options: Record<string, unknown>,
   mlDsa87: MlDsa87Support = SIGNS,
+  writeIdentity?: (path: string, content: string) => void,
 ): Promise<{ stdout: string; stderr: string; thrown: unknown }> {
   const { stdoutWrites, stderrWrites, restore } = captureStdio();
   const logSpy = vi
@@ -67,7 +68,7 @@ async function run(
     process.chdir(dir);
     await handler(
       { _: [], $0: "alcove", force: false, ...options } as Arguments,
-      { mlDsa87 },
+      { mlDsa87, ...(writeIdentity !== undefined && { writeIdentity }) },
     );
   } catch (err) {
     thrown = err;
@@ -215,7 +216,10 @@ describe("--upgrade", () => {
       );
       expect(stderr).toContain(
         "Leave the statement in the file until every partner has run with " +
-          "you since the upgrade or been re-invited.",
+          "you since the upgrade or been re-invited. Delete every other copy " +
+          "of the replaced identity file, including the original a copy was " +
+          "upgraded from and the target of a symlinked identity path: its " +
+          "key can still move your partners' pins.",
       );
       if (process.platform !== "win32")
         expect(fs.statSync(idPath).mode & 0o777).toBe(0o600);
@@ -394,16 +398,114 @@ describe("--upgrade", () => {
     );
     expect(fs.readFileSync(idPath, "utf8")).toBe(replacement);
   });
+
+  describe("where writing the upgraded identity fails", () => {
+    const failure = (code: string, message: string) =>
+      Object.assign(new Error(message), { code });
+
+    test.each([
+      {
+        cause: "permission error",
+        error: failure(
+          "EACCES",
+          "EACCES: permission denied, open 'id.json.tmp.1'",
+        ),
+        says: [
+          "EACCES: permission denied, open 'id.json.tmp.1'.",
+          "The upgrade writes a new file beside the identity file, so its " +
+            "directory must be writable.",
+        ],
+        silent: [] as string[],
+      },
+      {
+        cause: "different error",
+        error: failure("EIO", "EIO: i/o error, write"),
+        says: ["EIO: i/o error, write."],
+        silent: ["must be writable"],
+      },
+    ])(
+      "after a $cause, says the identity is unchanged and gives the cause, exit 69",
+      async ({ error, says, silent }) => {
+        const { idPath } = await saveIdentity("id.json", await v1Identity());
+        const before = fs.readFileSync(idPath);
+        const { stdout, stderr, thrown } = await run(
+          { "identity-file": idPath, upgrade: true },
+          SIGNS,
+          () => {
+            throw error;
+          },
+        );
+        expect((thrown as Error).message).toBe("exit:69");
+        expect(stdout).toBe("");
+        expect(stderr).toContain(
+          `the signing identity at ${idPath} is unchanged: writing the ` +
+            "upgrade failed: ",
+        );
+        for (const text of says) expect(stderr).toContain(text);
+        for (const text of silent) expect(stderr).not.toContain(text);
+        expect(stderr).not.toContain("was upgraded");
+        expect(fs.readFileSync(idPath).equals(before)).toBe(true);
+      },
+    );
+
+    test("after the rename, says the identity was upgraded and names both fingerprints and the cause, exit 69", async () => {
+      const { idPath, fingerprint: old } = await saveIdentity(
+        "id.json",
+        await v1Identity(),
+      );
+      const { stdout, stderr, thrown } = await run(
+        { "identity-file": idPath, upgrade: true, "log-level": "error" },
+        SIGNS,
+        (target, content) => {
+          const temp = `${target}.tmp.test`;
+          fs.writeFileSync(temp, content, { mode: 0o600 });
+          fs.renameSync(temp, target);
+          throw failure("EINVAL", "EINVAL: invalid argument, fsync");
+        },
+      );
+      expect((thrown as Error).message).toBe("exit:69");
+      expect(stdout).toBe("");
+      const upgraded = await loadSigningIdentity(idPath);
+      expect(isDualCertificate(upgraded!.certificate)).toBe(true);
+      const fresh = await computeCertificateFingerprint(upgraded!.certificate);
+      expect(stderr).toContain(
+        `the signing identity at ${idPath} was upgraded, but writing it ` +
+          "did not finish: EINVAL: invalid argument, fsync. Replaced " +
+          `fingerprint: ${old}. New fingerprint: ${fresh}. Delete every ` +
+          "other copy of the replaced identity file",
+      );
+      expect(stderr).not.toContain("is unchanged");
+    });
+
+    test("after a file that cannot be read back, says so and claims neither outcome", async () => {
+      const { idPath } = await saveIdentity("id.json", await v1Identity());
+      const { stderr, thrown } = await run(
+        { "identity-file": idPath, upgrade: true },
+        SIGNS,
+        (target) => {
+          fs.rmSync(target);
+          throw failure("EIO", "EIO: i/o error, write");
+        },
+      );
+      expect((thrown as Error).message).toBe("exit:69");
+      expect(stderr).toContain(
+        `writing the upgraded signing identity to ${idPath} failed: EIO: ` +
+          "i/o error, write. The file could not be read afterwards",
+      );
+      expect(stderr).not.toContain("is unchanged");
+      expect(stderr).not.toContain("was upgraded");
+    });
+  });
 });
 
 describe("--export-certificate", () => {
   /** An identity upgraded through the command, with both certificates. */
-  async function upgradedIdentity(): Promise<{
+  async function upgradedIdentity(label?: string): Promise<{
     idPath: string;
     predecessor: string;
     current: string;
   }> {
-    const v1 = await v1Identity();
+    const v1 = await v1Identity(label);
     const { idPath } = await saveIdentity("id.json", v1);
     expect((await run({ "identity-file": idPath, upgrade: true })).thrown).toBe(
       undefined,
@@ -446,12 +548,75 @@ describe("--export-certificate", () => {
         `Replaced fingerprint: ${old}. New fingerprint: ${fresh}.`,
       );
       expect(stderr).toContain(
-        `the signing identity at ${idPath} was upgraded and only the ` +
+        `the signing identity at ${idPath} was upgraded (replaced ` +
+          `fingerprint ${old}, new fingerprint ${fresh}) and only the ` +
           `certificate export failed: could not write certificate to ${certPath}`,
       );
       expect(fs.existsSync(certPath)).toBe(false);
     },
   );
+
+  test("an export refused after the upgrade names both fingerprints in its error, at the error level", async () => {
+    const { idPath, fingerprint: old } = await saveIdentity(
+      "id.json",
+      await v1Identity(),
+    );
+    const certPath = path.join(dir, "cert.json");
+    // The probe runs after the export is checked and before it is written, so
+    // another file takes the path in between.
+    const racing: MlDsa87Support = {
+      verifies: async () => true,
+      signs: async () => {
+        fs.writeFileSync(certPath, "an earlier file\n");
+        return true;
+      },
+    };
+    const { stdout, stderr, thrown } = await run(
+      {
+        "identity-file": idPath,
+        upgrade: true,
+        "export-certificate": certPath,
+        "log-level": "error",
+      },
+      racing,
+    );
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stdout).toBe("");
+    const fresh = await computeCertificateFingerprint(
+      (await loadSigningIdentity(idPath))!.certificate,
+    );
+    expect(stderr).not.toContain("Replaced fingerprint:");
+    expect(stderr).toContain(
+      `the signing identity at ${idPath} was upgraded (replaced fingerprint ` +
+        `${old}, new fingerprint ${fresh}) and `,
+    );
+    expect(fs.readFileSync(certPath, "utf8")).toBe("an earlier file\n");
+  });
+
+  test("a file one byte short of a certificate holding U+FFFD is refused without --force, as the predecessor and as the current one", async () => {
+    const label = "Party�A";
+    const { idPath, predecessor, current } = await upgradedIdentity(label);
+    for (const certificate of [predecessor, current]) {
+      const whole = Buffer.from(certificate, "utf8");
+      const at = whole.indexOf(Buffer.from("�", "utf8"));
+      expect(at).toBeGreaterThan(-1);
+      const short = Buffer.concat([
+        whole.subarray(0, at + 2),
+        whole.subarray(at + 3),
+      ]);
+      expect(short.toString("utf8")).toBe(certificate);
+      const certPath = path.join(dir, "cert.json");
+      fs.writeFileSync(certPath, short);
+      const identityBefore = fs.readFileSync(idPath);
+      const { thrown } = await run({
+        "identity-file": idPath,
+        "export-certificate": certPath,
+      });
+      expect((thrown as Error).message).toBe("exit:64");
+      expect(fs.readFileSync(certPath).equals(short)).toBe(true);
+      expect(fs.readFileSync(idPath).equals(identityBefore)).toBe(true);
+    }
+  });
 
   test("a file holding the current certificate is left in place", async () => {
     const { idPath, current } = await upgradedIdentity();
