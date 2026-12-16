@@ -2,7 +2,7 @@
 
 Alcove encrypts your data before it leaves your machine and looks for matches using data that remains encrypted.
 Records that do not match are never shared.
-Because Alcove works directly between two partners there is no need for a third party to see your data in any form.
+Because Alcove works directly between two partners, there is no need for a third party to see your data in any form.
 
 [Watch the demo](https://www.youtube.com/watch?v=7uokunQiRC4) [See the slides](https://docs.google.com/presentation/d/11ra7-5wmhmWmJweHmouziXftdwXC2Sq1lvOD7lpbeRE/edit) [Get started](guides/index.md)
 
