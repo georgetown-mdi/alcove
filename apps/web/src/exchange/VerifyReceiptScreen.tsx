@@ -695,7 +695,11 @@ export function VerifyReceiptScreen() {
           logSavedExchangeFault,
         );
         if (saved.kind === "stop") {
-          if (verdictGeneration.isCurrent(token)) setVerifyError(saved.message);
+          if (verdictGeneration.isCurrent(token)) {
+            setVerdict(undefined);
+            setSignedVerdict(undefined);
+            setVerifyError(saved.message);
+          }
           return;
         }
         savedExchange = saved.values;

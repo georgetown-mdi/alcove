@@ -160,6 +160,9 @@ describe("the notices of a pin a verified succession moved", () => {
       `keeps the replaced one, ${move.predecessor}, in place of ${dropped}, ` +
         "the replaced fingerprint it kept before.",
     );
+    expect(partnerCertificateMoveRecordedRunNotice(move, dropped)).toContain(
+      `For an older receipt, enter ${dropped} as your partner's fingerprint there.`,
+    );
   });
 
   test("a move the stored settings no longer allowed says what changed and the step", () => {

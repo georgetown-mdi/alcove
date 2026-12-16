@@ -169,6 +169,10 @@ export function partnerCertificateMoveRecordedRunNotice(
       : `, in place of ${dropped}, the replaced fingerprint it kept before. `) +
     "To verify a receipt signed before the change, choose this exchange " +
     "under Saved exchange on the Verify page." +
+    (dropped === undefined
+      ? ""
+      : ` For an older receipt, enter ${dropped} as your partner's ` +
+        "fingerprint there.") +
     successorMlDsa87NotCheckedQualifier(successorSelfSignature)
   );
 }
