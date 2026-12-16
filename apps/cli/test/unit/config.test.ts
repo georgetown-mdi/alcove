@@ -1109,15 +1109,16 @@ describe("persistHostKeyFingerprint", () => {
   });
 
   test.skipIf(process.platform === "win32")(
-    "writes the config owner-read-only (0600)",
+    "keeps the config's permission bits",
     () => {
       const configPath = path.join(dir, "alcove.yaml");
       fs.writeFileSync(
         configPath,
         "connection:\n  channel: sftp\n  server:\n    host: h\n",
       );
+      fs.chmodSync(configPath, 0o640);
       persistHostKeyFingerprint(configPath, FP_A);
-      expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(configPath).mode & 0o777).toBe(0o640);
     },
   );
 
@@ -1479,12 +1480,13 @@ describe("persistPartnerFingerprint", () => {
   });
 
   test.skipIf(process.platform === "win32")(
-    "writes the config owner-read-only (0600)",
+    "keeps the config's permission bits",
     () => {
       const configPath = path.join(dir, "alcove.yaml");
       fs.writeFileSync(configPath, certificateModeConfigSource());
+      fs.chmodSync(configPath, 0o640);
       persistPartnerFingerprint(configPath, PARTNER_FP_A);
-      expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(configPath).mode & 0o777).toBe(0o640);
     },
   );
 
@@ -1708,13 +1710,11 @@ describe("assertPartnerFingerprintRecordable", () => {
   );
 
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "passes a read-only configuration file in a writable directory, and the pin is recorded through it (skipped where a file cannot be made read-only for its owner)",
+    "refuses a read-only configuration file in a writable directory, as the pin's write declines it (skipped where a file cannot be made read-only for its owner)",
     () => {
-      // The write renames a new file over the destination, and a rename needs no
-      // write bit on what it replaces, so the file's own mode decides nothing --
-      // refusing on it would cost the operator a run that could have pinned.
       const configPath = path.join(dir, "alcove.yaml");
-      fs.writeFileSync(configPath, certificateModeConfigSource());
+      const source = certificateModeConfigSource();
+      fs.writeFileSync(configPath, source);
       fs.chmodSync(configPath, 0o444);
       try {
         expect(() =>
@@ -1722,14 +1722,36 @@ describe("assertPartnerFingerprintRecordable", () => {
             { mode: "certificate" },
             configPath,
           ),
-        ).not.toThrow();
-        persistPartnerFingerprint(configPath, PARTNER_FP_A);
-        const parsed = YAML.parse(fs.readFileSync(configPath, "utf8")) as {
-          signing: { partner_fingerprint: string };
-        };
-        expect(parsed.signing.partner_fingerprint).toBe(PARTNER_FP_A);
+        ).toThrow(OperatorConfigError);
+        expect(() =>
+          persistPartnerFingerprint(configPath, PARTNER_FP_A),
+        ).toThrow(OperatorConfigError);
+        expect(fs.readFileSync(configPath, "utf8")).toBe(source);
       } finally {
         fs.chmodSync(configPath, 0o644);
+      }
+    },
+  );
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "refuses a link whose file sits in an unwritable directory (skipped where a directory cannot be made read-only for its owner)",
+    () => {
+      const readOnlyDir = path.join(dir, "readonly");
+      fs.mkdirSync(readOnlyDir);
+      const target = path.join(readOnlyDir, "alcove.yaml");
+      fs.writeFileSync(target, certificateModeConfigSource());
+      const configPath = path.join(dir, "alcove.yaml");
+      fs.symlinkSync(target, configPath);
+      fs.chmodSync(readOnlyDir, 0o555);
+      try {
+        expect(() =>
+          assertPartnerFingerprintRecordable(
+            { mode: "certificate" },
+            configPath,
+          ),
+        ).toThrow(OperatorConfigError);
+      } finally {
+        fs.chmodSync(readOnlyDir, 0o755);
       }
     },
   );
@@ -1795,12 +1817,13 @@ describe("persistStatedPayloadSend", () => {
   });
 
   test.skipIf(process.platform === "win32")(
-    "writes the config owner-read-only (0600)",
+    "keeps the config's permission bits",
     () => {
       const configPath = path.join(dir, "alcove.yaml");
       fs.writeFileSync(configPath, "linkage_terms:\n  identity: Agency A\n");
+      fs.chmodSync(configPath, 0o640);
       persistStatedPayloadSend(configPath, [{ name: "notes" }]);
-      expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(configPath).mode & 0o777).toBe(0o640);
     },
   );
 });
@@ -2027,15 +2050,16 @@ describe("persistExpectedPartnerDeduplicate", () => {
   });
 
   test.skipIf(process.platform === "win32")(
-    "writes the config owner-read-only (0600)",
+    "keeps the config's permission bits",
     () => {
       const configPath = path.join(dir, "alcove.yaml");
       fs.writeFileSync(
         configPath,
         "connection:\n  channel: sftp\n  server:\n    host: h\n",
       );
+      fs.chmodSync(configPath, 0o640);
       persistExpectedPartnerDeduplicate(configPath, true);
-      expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(configPath).mode & 0o777).toBe(0o640);
     },
   );
 

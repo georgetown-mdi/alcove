@@ -4,6 +4,7 @@ import path from "node:path";
 import type {
   ConnectionConfig,
   LinkageTerms,
+  MessageWithOperatorText,
   Payload,
   RelayLocator,
   SigningConfig,
@@ -26,7 +27,7 @@ import {
 import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
 import type { Document, Node } from "yaml";
 
-import { writeFileOwnerOnly } from "../fileUtils";
+import { detectFileConflicts, writeFileInPlace } from "../fileUtils";
 import { editSensitiveYamlDocument } from "../sensitiveFile";
 import type { SensitiveFileLabel } from "../sensitiveFile";
 
@@ -98,13 +99,92 @@ function readConfigText(configPath: string): string {
 }
 
 /**
+ * The refusal for a configuration file that cannot be rewritten in place
+ * ({@link writeConfigInPlace}), keeping the errno `code` alone as
+ * {@link ConfigReadError} does, and `fault`, the message's first sentence
+ * without its remedy and closing period, for a caller that states its own.
+ * `fault` marks the path and the link target as the operator's.
+ */
+export class ConfigWriteError extends UsageError {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly fault: MessageWithOperatorText,
+  ) {
+    super(message);
+  }
+}
+
+/** What {@link ConfigWriteError} states behind its fault. */
+const CONFIG_WRITE_REMEDY =
+  " Make that file and its folder writable by this user, then run the " +
+  "command again.";
+
+/**
+ * Rewrite the existing configuration file at `configPath` with `text`, the
+ * one write every command editing the file makes ({@link writeFileInPlace}):
+ * through a symlink to the file it names, leaving the link in place, keeping
+ * the file's permission bits and adding none. A file the write would create is
+ * owner-only.
+ *
+ * @throws {ConfigWriteError} naming the file, and the file a link names, where
+ *   the file or its directory cannot be written; the file is left as it was,
+ *   except where flushing its folder fails after the rename, when it already
+ *   holds the new content.
+ */
+export function writeConfigInPlace(configPath: string, text: string): void {
+  try {
+    writeFileInPlace(configPath, text);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    // An access-list refusal from the temp-file create already names the file
+    // and states it unchanged.
+    if (typeof code !== "string") throw err;
+    const target = linkTarget(configPath);
+    const fault =
+      target === undefined
+        ? messageWithOperatorText`config file ${operatorSuppliedText(configPath)} could not be written (${code})`
+        : messageWithOperatorText`config file ${operatorSuppliedText(configPath)}, a link to ${operatorSuppliedText(target)}, could not be written (${code})`;
+    const message = messageWithOperatorText`${fault}.${CONFIG_WRITE_REMEDY}`;
+    throw keepOperatorSuppliedText(
+      new ConfigWriteError(message.text, code, fault),
+      message,
+    );
+  }
+}
+
+/** The file the link at `configPath` names, or undefined where it is no link
+ * or names nothing. */
+function linkTarget(configPath: string): string | undefined {
+  try {
+    if (!fs.lstatSync(configPath).isSymbolicLink()) return undefined;
+    return fs.realpathSync(configPath);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * What a caller that wraps its own error around a failure of
- * {@link editConfigInPlace} quotes of it: the errno code alone for a read
- * failure, whose message names the path the wrapper already names.
+ * {@link editConfigInPlace} quotes of it, for the failures whose message the
+ * path the wrapper already names would repeat: the errno code alone for a
+ * read failure.
  */
 function failureText(err: unknown): string {
   if (err instanceof ConfigReadError) return err.code ?? "read failed";
   return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * Where a wrapper reports a failure of {@link editConfigInPlace} on the file
+ * at `configPath`: the path with {@link failureText} after it, or, for a
+ * write failure, the path then the fault, which names the file a link names
+ * as well.
+ */
+function failedAt(configPath: string, err: unknown) {
+  return err instanceof ConfigWriteError
+    ? messageWithOperatorText`${operatorSuppliedText(configPath)}: ${err.fault}`
+    : messageWithOperatorText`${operatorSuppliedText(configPath)} (${failureText(err)})`;
 }
 
 /**
@@ -115,10 +195,10 @@ function failureText(err: unknown): string {
  * `edit` is also given the text the document was parsed from, which its
  * nodes' `range` offsets index. Returns the edited text.
  *
- * The write is {@link writeFileOwnerOnly}'s: owner-only permissions and an
- * atomic rename, the same {@link saveConfig} uses. With `write: false`
- * nothing is written, for a caller that checks or conditions the write
- * itself and then writes the returned text through {@link writeFileOwnerOnly}.
+ * The write is {@link writeConfigInPlace}'s: an atomic rename through any
+ * symlink, keeping the file's permission bits. With `write: false` nothing is
+ * written, for a caller that checks or conditions the write itself and then
+ * writes the returned text through {@link writeConfigInPlace}.
  *
  * `writes` names every key path `edit` may set or remove. Ahead of `edit`, each
  * has its spelling normalized ({@link normalizeKeyPathSpelling}) and is
@@ -163,7 +243,7 @@ export function editConfigInPlace(
       edit(doc, source);
     },
   );
-  if (options.write !== false) writeFileOwnerOnly(configPath, serialized);
+  if (options.write !== false) writeConfigInPlace(configPath, serialized);
   return serialized;
 }
 
@@ -520,11 +600,11 @@ const PARTNER_FINGERPRINT_REMEDIES =
  * the run connects, spends the SFTP credential, presents its terms and
  * certificate, and then dies at the adoption write with nothing recorded.
  *
- * The pin is recorded by writing a new file in the configuration's directory
- * and renaming it over the old one ({@link writeFileOwnerOnly}), so it is that
- * directory the run needs `W_OK` on; the configuration file's own mode does
- * not decide whether the rename lands. A run already holding a pin writes
- * nothing and is not held to this.
+ * The pin is recorded by writing a new file beside the configuration file,
+ * the file a link names where it is one, and renaming it over that file
+ * ({@link writeConfigInPlace}), which declines a file this user may not write,
+ * so the run needs `W_OK` on both the file and its directory. A run already
+ * holding a pin writes nothing and is not held to this.
  *
  * `invitationFingerprint` is the partner's fingerprint the invitation an
  * `exchange --invitation` run provisions from states, which that run records
@@ -542,7 +622,7 @@ export function assertPartnerFingerprintRecordable(
 ): void {
   if (signing?.mode !== "certificate") return;
   if (partnerPinIsPresent(signing.partnerFingerprint)) return;
-  if (configDirectoryWritable(configPath)) return;
+  if (configFileWritable(configPath)) return;
   if (invitationFingerprint !== undefined) {
     const message = messageWithOperatorText`${UNRECORDABLE_INVITATION_PIN_PREAMBLE}${operatorSuppliedText(
       configPath,
@@ -560,10 +640,23 @@ export function assertPartnerFingerprintRecordable(
 
 /**
  * Whether a pin can be recorded in the configuration at `configPath`: the
- * directory holding it is writable by this run, which the rename that
- * replaces the file needs ({@link assertPartnerFingerprintRecordable}).
+ * file, the one a link names where it is one, and the directory holding it
+ * are writable by this run, as {@link writeConfigInPlace} needs
+ * ({@link assertPartnerFingerprintRecordable}). A file not there yet needs
+ * only the directory.
  */
-export function configDirectoryWritable(configPath: string): boolean {
+export function configFileWritable(configPath: string): boolean {
+  try {
+    const target = fs.realpathSync(configPath);
+    fs.accessSync(path.dirname(target), fs.constants.W_OK);
+    fs.accessSync(target, fs.constants.W_OK);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") return false;
+  }
+  // Nothing resolves: a link naming nothing is refused, as the write refuses
+  // it, and a file not there yet needs only its directory.
+  if (detectFileConflicts([configPath]).length > 0) return false;
   try {
     fs.accessSync(path.dirname(configPath), fs.constants.W_OK);
     return true;
@@ -587,10 +680,10 @@ const UNRECORDABLE_INVITATION_PIN_PREAMBLE =
 
 /** What {@link assertPartnerFingerprintRecordable} states behind the path. */
 const UNRECORDABLE_PIN_REMEDY =
-  ". That file cannot be replaced: recording the pin writes a new file " +
-  "in the directory holding it and renames that over the old one, which " +
-  "needs the directory writable by the user this run is. The run stopped " +
-  `before connecting. Either ${PARTNER_FINGERPRINT_REMEDIES}.`;
+  ". That file cannot be written: it, or the folder holding it, is not " +
+  "writable by the user this run is (where the file is a link, the file it " +
+  "names and that file's folder). The run " +
+  `stopped before connecting. Either ${PARTNER_FINGERPRINT_REMEDIES}.`;
 
 /**
  * Write `signing.partner_fingerprint` into an existing `alcove.yaml`, used to
@@ -625,11 +718,16 @@ export function persistPartnerFingerprint(
     // A UsageError (OperatorConfigError included) is already an operator-facing
     // refusal the document edit composed; anything else is the read or the
     // atomic replace, which reaches the operator only here.
-    if (err instanceof UsageError && !(err instanceof ConfigReadError))
+    if (
+      err instanceof UsageError &&
+      !(err instanceof ConfigReadError) &&
+      !(err instanceof ConfigWriteError)
+    )
       throw err;
-    const message = messageWithOperatorText`${PARTNER_PIN_UNRECORDED_PREAMBLE}${operatorSuppliedText(
+    const message = messageWithOperatorText`${PARTNER_PIN_UNRECORDED_PREAMBLE}${failedAt(
       configPath,
-    )} (${failureText(err)}), so the run stops here. The partner's fingerprint is ${fingerprint}; before the next run, either ${PARTNER_FINGERPRINT_REMEDIES}.`;
+      err,
+    )}, so the run stops here. The partner's fingerprint is ${fingerprint}; before the next run, either ${PARTNER_FINGERPRINT_REMEDIES}.`;
     throw keepOperatorSuppliedText(
       new OperatorConfigError(message.text),
       message,
@@ -724,9 +822,6 @@ export function persistPartnerCertificateMove(
 ): PartnerCertificateMoveWrite {
   let dropped: string | undefined;
   try {
-    // The owner-only write replaces the file, which would override a mark the
-    // operator set to keep this process from changing it.
-    fs.accessSync(configPath, fs.constants.W_OK);
     editConfigInPlace(
       configPath,
       (doc) => {
@@ -809,9 +904,10 @@ export function persistFilledPayloadReceive(
       { writes: [field] },
     );
   } catch (err) {
-    const message = messageWithOperatorText`the payload columns your partner declares it sends could not be recorded as linkage_terms.payload.receive in ${operatorSuppliedText(
+    const message = messageWithOperatorText`the payload columns your partner declares it sends could not be recorded as linkage_terms.payload.receive in ${failedAt(
       configPath,
-    )} (${failureText(err)}), so the run stopped before any data moved. Make the file writable and run again, or list the columns you expect under linkage_terms.payload.receive yourself.`;
+      err,
+    )}, so the run stopped before any data moved. Make the file writable and run again, or list the columns you expect under linkage_terms.payload.receive yourself.`;
     throw keepOperatorSuppliedText(
       new OperatorConfigError(message.text),
       message,
@@ -977,7 +1073,7 @@ export function persistInvitationRelay(
     { writes: [], write: false },
   );
   if (outcome === "set" || outcome === "removed")
-    writeFileOwnerOnly(configPath, serialized);
+    writeConfigInPlace(configPath, serialized);
   return outcome;
 }
 

@@ -27,7 +27,7 @@ import type {
 import {
   assertPartnerFingerprintRecordable,
   assertRunConfigWritesUnanchored,
-  configDirectoryWritable,
+  configFileWritable,
   partnerPinReplacement,
 } from "./config";
 import { termsDifferencesTheRunRefuses } from "./keptConfigurationTake";
@@ -174,7 +174,7 @@ export function invitationPartnerPin(params: {
   }
   if (signing?.partnerFingerprint === stated) return undefined;
   assertPartnerFingerprintRecordable(signing, configPath, stated);
-  if (!configDirectoryWritable(configPath)) {
+  if (!configFileWritable(configPath)) {
     report(
       `your partner's signing fingerprint ${stated}, from the invitation, ` +
         "was not recorded because the configuration at " +

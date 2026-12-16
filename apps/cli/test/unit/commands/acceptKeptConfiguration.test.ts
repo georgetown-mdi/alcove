@@ -658,6 +658,71 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expectUnchanged(files);
   });
 
+  /** Move the kept configuration into a `managed` folder at `mode`, linked to
+   * from where it was, returning the file the link names. */
+  function linkKeptConfiguration(files: KeptFiles, mode: number): string {
+    const managed = path.join(dir, "managed");
+    fs.mkdirSync(managed);
+    const target = path.join(managed, "alcove.yaml");
+    fs.renameSync(files.configFile, target);
+    fs.chmodSync(target, mode);
+    fs.symlinkSync(target, files.configFile);
+    return target;
+  }
+
+  test.skipIf(process.platform === "win32")(
+    "a linked configuration takes the records through the link, which stays, at the linked file's mode",
+    async () => {
+      const files = keptFiles();
+      const target = linkKeptConfiguration(files, 0o640);
+      const { exitCalls } = await accept(
+        files,
+        takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+      );
+      expect(exitCalls).toEqual([]);
+      expect(fs.lstatSync(files.configFile).isSymbolicLink()).toBe(true);
+      expect(fs.statSync(target).mode & 0o777).toBe(0o640);
+      expect(keptConfig(files)).toMatchObject({
+        expected_partner_deduplicate: false,
+        signing: { partner_fingerprint: INVITER_FINGERPRINT },
+      });
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a key write that fails writes a linked configuration back through the link",
+    async () => {
+      const files = keptFiles();
+      const target = linkKeptConfiguration(files, 0o640);
+      saveKeyFileMock.mockImplementationOnce(() => {
+        throw new Error("disk full");
+      });
+      const { exitCalls } = await accept(
+        files,
+        takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+      );
+      expect(exitCalls).toHaveLength(1);
+      expect(exitCalls[0]).not.toEqual([0]);
+      expect(fs.lstatSync(files.configFile).isSymbolicLink()).toBe(true);
+      expect(fs.statSync(target).mode & 0o777).toBe(0o640);
+      expectUnchanged(files);
+    },
+  );
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a configuration it may not write is declined, naming it, and nothing changes (skipped as root)",
+    async () => {
+      const files = keptFiles();
+      fs.chmodSync(files.configFile, 0o444);
+      const { exitCalls, stderr } = await accept(files, takeToken());
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        `config file ${files.configFile} could not be written (EACCES)`,
+      );
+      expectUnchanged(files);
+    },
+  );
+
   test("the invitation's own server and folder text is escaped on the confirmation", async () => {
     const files = keptFiles();
     const { stderr } = await accept(

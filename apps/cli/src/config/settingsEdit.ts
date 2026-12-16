@@ -15,7 +15,6 @@ import {
 import { isCollection, isMap } from "yaml";
 import type { Document } from "yaml";
 
-import { writeFileOwnerOnly } from "../fileUtils";
 import { parseSensitiveYaml } from "../sensitiveFile";
 import type { SensitiveFileLabel } from "../sensitiveFile";
 
@@ -31,6 +30,7 @@ import {
   normalizeKeyPathSpelling,
   refuseAnchoredWrite,
   resolvedValueAt,
+  writeConfigInPlace,
 } from "./persist";
 
 /** A value one setting takes in `alcove.yaml`: a scalar, or a list of strings. */
@@ -239,7 +239,7 @@ const RETAIN_MODE_IMPLIED = [
  * so every alias of it would follow. Each of `blocks` replaces the file's
  * block whole, or removes it where `null`, only where the two differ once
  * loaded ({@link changedTermsBlocks}). Nothing is written where nothing
- * changed; otherwise the write is {@link writeFileOwnerOnly}'s.
+ * changed; otherwise the write is {@link writeConfigInPlace}'s.
  *
  * @throws {UsageError} for a file that cannot be read or does not load, a
  *   refused edit, or an edited document that would not load.
@@ -327,7 +327,7 @@ export function persistOwnSettings(
     "was left unchanged: with these settings it would not load",
     "",
   );
-  writeFileOwnerOnly(configPath, serialized);
+  writeConfigInPlace(configPath, serialized);
   warnOfPathsSavedOutsideFolder(configPath, savedOutsideFolder);
   return { changes, blockChanges, before: loaded, spec };
 }

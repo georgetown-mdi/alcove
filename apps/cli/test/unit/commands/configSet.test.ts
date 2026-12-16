@@ -681,12 +681,42 @@ describe("the write", () => {
   });
 
   test.skipIf(process.platform === "win32")(
-    "writes the file owner-only",
+    "keeps the file's permission bits",
     async () => {
       seed(FILEDROP);
       fs.chmodSync(configFile, 0o644);
       expect((await runSet(["--peer-timeout", "5m"])).exit).toBe("");
-      expect(fs.statSync(configFile).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(configFile).mode & 0o777).toBe(0o644);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "writes through a linked file, keeping the link and the linked file's mode",
+    async () => {
+      const managed = path.join(dir, "managed");
+      fs.mkdirSync(managed);
+      const target = path.join(managed, "alcove.yaml");
+      fs.writeFileSync(target, FILEDROP);
+      fs.chmodSync(target, 0o640);
+      fs.symlinkSync(target, configFile);
+      expect((await runSet(["--peer-timeout", "5m"])).exit).toBe("");
+      expect(fs.lstatSync(configFile).isSymbolicLink()).toBe(true);
+      expect(fs.statSync(target).mode & 0o777).toBe(0o640);
+      expect(loadedOptions().peerTimeoutMs).toBe(300000);
+    },
+  );
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "declines a file it may not write, naming it, and leaves it unchanged (skipped as root)",
+    async () => {
+      seed(FILEDROP);
+      fs.chmodSync(configFile, 0o444);
+      const { exit, stderr } = await runSet(["--peer-timeout", "5m"]);
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain(
+        `config file ${configFile} could not be written (EACCES)`,
+      );
+      expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
     },
   );
 

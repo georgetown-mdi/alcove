@@ -18,9 +18,13 @@ constructed. The same construction governs every owner-only artifact written in
 one shot: the key file (`.alcove.key`), the signing identity, the
 self-attested exchange record and the private verification-keys file beside it
 (see [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md)), the signed receipt, the
-operator config `alcove.yaml`, and the credentials file that holds the
-operator's SMB password to `smbclient` for `doctor probe`. It is therefore
-specified once here and referenced from each. Two owner-only artifacts are written on the
+operator config `alcove.yaml` a command writes fresh, and the credentials file
+that holds the operator's SMB password to `smbclient` for `doctor probe`. It is
+therefore specified once here and referenced from each. A command editing an
+existing `alcove.yaml` takes the same construction with the file's own mode in
+place of `0600`, as
+[Rewriting the configuration in place](#rewriting-the-configuration-in-place)
+sets out. Two owner-only artifacts are written on the
 same principle without taking that construction, and each is specified where it
 diverges: the result CSV, streamed to the temp file and renamed onto its
 destination when the stream closes ([Result CSV output](#result-csv-output)), and the `--log-file` descriptor,
@@ -136,6 +140,65 @@ Windows sections below scope what holds away from Linux: on macOS the ordering
 survives process death but not necessarily a true power loss, and on Windows the
 directory flush is unreachable.
 
+## Rewriting the configuration in place
+
+Every command that edits an existing `alcove.yaml` writes it through one writer
+(`writeFileInPlace`, `apps/cli/src/fileUtils.ts`): `alcove config set`,
+`alcove accept` into a kept configuration and its write-back of a take that
+fails, `alcove invite` and `alcove update` from a configuration, and the pins
+and records `alcove exchange` writes, the moved pin of
+[SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement) among them. The
+writer keeps what the operator set on the file:
+
+- **A symlink is written through.** The path is resolved, every link followed,
+  to the file it names, and that file is replaced by the construction above: a
+  temp file created in that file's own directory and renamed onto it. The link
+  is left in place. A link naming nothing is refused, and nothing is created
+  where it points.
+- **The mode is kept and gains no bit.** The temp file is created `0600`, given
+  the owner and group of the file it replaces where this user may set them --
+  any owner and group as root, and otherwise a group this user is in -- and then
+  that file's permission bits (the `0777` mask; the set-user-ID, set-group-ID,
+  and sticky bits are not kept). Where the group cannot be kept, the group bits
+  are cleared, since they would apply to this user's own group, and the command
+  warns naming the file. Where only the owner cannot be kept, the file becomes
+  this user's, who could already read and write it.
+- **A file that cannot be written is declined.** The writer checks that the file
+  is writable by this user (`access(W_OK)`) before it writes, because the rename
+  would otherwise replace a file marked read-only. A directory that refuses the
+  temp file or the rename is declined at that step. Either way the file is left
+  as it was, and the command fails naming the file, and the file a link names.
+  The moved pin, which a run may record unattended, is reported as not recorded
+  instead.
+- **A file that is not there** is created owner-only by the construction above.
+
+The check that refuses a certificate-mode run before it connects, where the
+run cannot record the partner pin its first contact adopts
+(`assertPartnerFingerprintRecordable`), tests the same two conditions: the file,
+the one a link names, and its directory writable by this user.
+
+On Windows the rewritten file is made owner-only, as the construction above
+makes every file: Node's `fs` cannot carry an access list across a rename, so
+narrowing is the one choice there. On macOS the temp file's extended ACL is
+cleared as every temp file's is
+([macOS extended-ACL strip](#macos-extended-acl-strip)).
+
+Stated limits:
+
+- A hard link to the file is not kept: the rename gives the path a new file, and
+  any other name for the old one keeps the old content.
+- The link is resolved once, before the write. A link changed between that and
+  the rename does not move the write, which lands beside the file first
+  resolved.
+
+Every other owner-only file -- the key file, the signing identity, exchange
+records, receipts, terms update files, and a configuration a command writes
+fresh -- takes the construction above unchanged: mode `0600`, and a link at its
+path replaced by a regular file.
+
+A failure flushing the folder after the rename is reported as a failed write,
+although the file already holds the new content.
+
 ## macOS durability
 
 The macOS statements in this section and the next (the `F_FULLFSYNC` caveat and the NFSv4 ACL behavior) were not run on macOS and are unverified as of 2026-09-29: the documentation audit that day ran on Linux only.
@@ -198,7 +261,7 @@ content lands in:
 
 | Call site | Flags | Why |
 | --------- | ----- | --- |
-| Temp-file writers (`writeFileOwnerOnly`, `writeFileAtomic`, and the result CSV's `createOwnerOnlyWriteStream`) | `-h -N` | The path is Alcove's own temp path, opened with `O_EXCL` and `O_NOFOLLOW`; a symlink at it is one planted in the create window. `-h` acts on the named entry, so following one cannot redirect the strip onto another file's ACL while the content goes to the temp file. |
+| Temp-file writers (`writeFileOwnerOnly`, `writeFileInPlace`, `writeFileAtomic`, and the result CSV's `createOwnerOnlyWriteStream`) | `-h -N` | The path is Alcove's own temp path, opened with `O_EXCL` and `O_NOFOLLOW`; a symlink at it is one planted in the create window. `-h` acts on the named entry, so following one cannot redirect the strip onto another file's ACL while the content goes to the temp file. |
 | `--log-file` descriptor (`configureLogFile`) | `-N` | The path is an operator-supplied flag value, opened for appending without `O_NOFOLLOW` -- an exclusive create is tried first only to learn whether the run created the file, and an existing entry is then opened `"a"` -- so a symlink there is followed and the lines land in its target. `chmod` resolves the path for the same reason: acting on the link node would clear an ACL that governs nothing while the lines landed in a target whose ACEs still stood. Because the strip re-resolves the path rather than acting on the open descriptor -- Node's `fs` exposes no fd-based ACL API -- a path swapped between the open and the strip aims the two at different files. |
 | `doctor probe` work directory (`runProbe`) | `-h -N` | The path is one `mkdtemp` created itself, so a symlink at it is one planted in the window after that create. `-h` acts on the named entry, so following one cannot clear an unrelated directory's ACL while the credentials file is created under an inheritable ACE that still stands. |
 

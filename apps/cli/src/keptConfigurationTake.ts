@@ -36,7 +36,7 @@ import type {
   RelayLocator,
 } from "@alcove/core";
 
-import { writeFileOwnerOnly } from "./fileUtils";
+import { writeFileInPlace } from "./fileUtils";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import { loadKeyFile, type KeyFile } from "./keyFile";
 import { connectionFromEndpoint } from "./onlineBootstrap";
@@ -449,7 +449,7 @@ export async function writeKeptConfigurationTake(params: {
   } catch (err) {
     try {
       if (fs.readFileSync(configPath, "utf8") !== original)
-        writeFileOwnerOnly(configPath, original);
+        writeFileInPlace(configPath, original);
     } catch (restoreErr) {
       onRestoreFailure(restoreErr);
     }

@@ -1,7 +1,6 @@
 import type { LinkageTerms } from "@alcove/core";
 import { parseExchangeSpec, snakeizeKey, snakeizeKeys } from "@alcove/core";
 
-import { writeFileOwnerOnly } from "../fileUtils";
 import { parseSensitiveYaml } from "../sensitiveFile";
 
 import { describeConfigSchemaError, type SchemaIssue } from "./loaders";
@@ -10,6 +9,7 @@ import {
   configFileRefusal,
   editConfigInPlace,
   normalizeKeyPathSpelling,
+  writeConfigInPlace,
 } from "./persist";
 
 /**
@@ -46,7 +46,7 @@ export function persistTermsUpdate(
       "was left unchanged: with the update applied it would not load " +
         `(${describeConfigSchemaError(loadError)}).`,
     );
-  writeFileOwnerOnly(configPath, serialized);
+  writeConfigInPlace(configPath, serialized);
 }
 
 /**
