@@ -1260,7 +1260,7 @@ test("the remedy an older-version refusal prints regenerates the identity as pri
   expect(thrown).toBeUndefined();
   const stored = await loadSigningIdentity(idPath);
   if (stored === undefined) throw new Error("the identity was not persisted");
-  expect(writtenVersion(idPath)).toBe(SIGNING_IDENTITY_VERSION);
+  expect(writtenVersion(idPath)).toBe(SIGNING_IDENTITY_V2_VERSION);
   expect(stored.certificate.identity).toBe("PartyA");
   expect(stdout).toBe(
     `${await computeCertificateFingerprint(stored.certificate)}\n`,
@@ -1289,7 +1289,7 @@ test.each([
     expect(stderr).not.toContain("Run ");
     const stored = await loadSigningIdentity(idPath);
     if (stored === undefined) throw new Error("the identity was not persisted");
-    expect(writtenVersion(idPath)).toBe(SIGNING_IDENTITY_VERSION);
+    expect(writtenVersion(idPath)).toBe(SIGNING_IDENTITY_V2_VERSION);
     expect(stdout).toBe(
       `${await computeCertificateFingerprint(stored.certificate)}\n`,
     );

@@ -254,6 +254,71 @@ test(
 );
 
 test(
+  "after the inviter runs 'alcove fingerprint --upgrade', the acceptor's next signed run moves its pin to the new fingerprint and keeps the replaced one",
+  async () => {
+    const { inviterIdentityFile, inviterFingerprint, invitationFile } =
+      await mintSigningInvitation();
+    const accept = await runCli([
+      "accept",
+      `@${invitationFile}`,
+      "--identity",
+      "party-b",
+      "--consent-to-terms",
+      "--no-run",
+      "--config-file",
+      path.join(work, "b.yaml"),
+      "--key-file",
+      path.join(work, "b.key"),
+      "--log-level",
+      "error",
+    ]);
+    expect(accept.exitCode, accept.stderr).toBe(0);
+    const acceptorIdentityFile = path.join(work, "b-identity.json");
+    saveSigningIdentity(
+      acceptorIdentityFile,
+      await generateSigningIdentity("party-b"),
+    );
+    const acceptorConfig = YAML.parseDocument(
+      fs.readFileSync(path.join(work, "b.yaml"), "utf8"),
+    );
+    acceptorConfig.setIn(["connection", "path"], dropDir);
+    acceptorConfig.setIn(["signing", "mode"], "certificate");
+    acceptorConfig.setIn(["signing", "identity_file"], acceptorIdentityFile);
+    fs.writeFileSync(path.join(work, "b.yaml"), acceptorConfig.toString());
+
+    const upgrade = await runCli([
+      "fingerprint",
+      "--identity-file",
+      inviterIdentityFile,
+      "--upgrade",
+    ]);
+    expect(upgrade.exitCode, upgrade.stderr).toBe(0);
+    const upgradedFingerprint = upgrade.stdout.trim();
+    expect(upgradedFingerprint).not.toBe(inviterFingerprint);
+    expect(upgrade.stderr).toContain(
+      `Replaced fingerprint: ${inviterFingerprint}. New fingerprint: ` +
+        `${upgradedFingerprint}.`,
+    );
+
+    const [signedA, signedB] = await Promise.all([
+      runCli(exchangeArgs("a")),
+      runCli(exchangeArgs("b")),
+    ]);
+    expect(signedA.exitCode, signedA.stderr).toBe(0);
+    expect(signedB.exitCode, signedB.stderr).toBe(0);
+    expect(resultFilesIn(path.join(work, "b-out"))).toHaveLength(1);
+    expect(signingOf(path.join(work, "b.yaml"))).toMatchObject({
+      partner_fingerprint: upgradedFingerprint,
+      partner_predecessor: {
+        fingerprint: inviterFingerprint,
+        replaced_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      },
+    });
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test(
   "a party provisioned by exchange --invitation pins the fingerprint the invitation states, and refuses the identity that replaces it at its first signed run",
   async () => {
     const { inviterIdentityFile, inviterFingerprint, invitationFile } =

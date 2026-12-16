@@ -16,9 +16,11 @@ import {
 } from "@alcove/core";
 import type {
   MessageWithOperatorText,
+  MlDsa87Support,
   OwnCertificateFingerprints,
   SigningCertificate,
   SigningIdentity,
+  SigningIdentityV2,
 } from "@alcove/core";
 
 import { warnIfFileOverPermissive, writeFileOwnerOnly } from "./fileUtils";
@@ -59,10 +61,10 @@ function identityFileAsWritten(
 function readIdentityDocument(
   identityPath: string,
   asWritten: string | undefined,
-): { document: unknown } | undefined {
-  let source: string;
+): { document: unknown; bytes: Buffer } | undefined {
+  let bytes: Buffer;
   try {
-    source = fs.readFileSync(identityPath, "utf8");
+    bytes = fs.readFileSync(identityPath);
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     const message = messageWithOperatorText`${identityFileAsWritten(
@@ -78,7 +80,7 @@ function readIdentityDocument(
   // holds the private key whether or not this process could make sense of it.
   warnIfFileOverPermissive(identityPath, "signing private key");
   const document = parseSensitiveJson(
-    source,
+    bytes.toString("utf8"),
     messageWithOperatorText`${identityFileAsWritten(
       identityPath,
       asWritten,
@@ -93,7 +95,7 @@ function readIdentityDocument(
     if (age !== undefined)
       throw identityFormatVersionError(identityPath, version, age, asWritten);
   }
-  return { document };
+  return { document, bytes };
 }
 
 // The identity format's version family, taken from the literal this build
@@ -268,22 +270,45 @@ function unsignableDualIdentity(identityPath: string): UsageError {
  *
  * `asWritten` is the path as a configuration file's `signing.identity_file`
  * writes it, where `identityPath` came from one, for a read refusal to name.
+ * `options.mlDsa87` is what this runtime does with ML-DSA-87, the process's
+ * probes by default.
  */
 export async function loadSigningIdentity(
   identityPath: string,
   asWritten?: string,
+  options: { mlDsa87?: MlDsa87Support } = {},
 ): Promise<SigningIdentity | undefined> {
+  return (await loadSigningIdentityFile(identityPath, asWritten, options))
+    ?.identity;
+}
+
+/** A signing identity as loaded, beside the bytes of the file it was read
+ * from. */
+export interface LoadedSigningIdentityFile {
+  identity: SigningIdentityV2;
+  bytes: Buffer;
+}
+
+/**
+ * {@link loadSigningIdentity}, also returning the bytes the identity was read
+ * from, for a caller that replaces the file only if it has not changed since.
+ */
+export async function loadSigningIdentityFile(
+  identityPath: string,
+  asWritten?: string,
+  options: { mlDsa87?: MlDsa87Support } = {},
+): Promise<LoadedSigningIdentityFile | undefined> {
   const read = readIdentityDocument(identityPath, asWritten);
   if (read === undefined) return undefined;
-  let identity: SigningIdentity;
+  let identity: SigningIdentityV2;
   try {
-    identity = await parseSigningIdentity(read.document);
+    identity = await parseSigningIdentity(read.document, options);
   } catch (err: unknown) {
     if (err instanceof MlDsa87SigningUnavailableError)
       throw unsignableDualIdentity(identityPath);
     throw malformedIdentity(identityPath, err, asWritten);
   }
-  return identity;
+  return { identity, bytes: read.bytes };
 }
 
 /**
