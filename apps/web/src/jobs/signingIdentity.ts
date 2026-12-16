@@ -3,7 +3,10 @@ import path from "node:path";
 
 import {
   FINGERPRINT_REGEX,
+  RUNTIME_ML_DSA_87_SUPPORT,
   certificateFromIdentityDocument,
+  computeCertificateFingerprint,
+  isDualCertificate,
   parseSensitiveJson,
 } from "@alcove/core";
 import {
@@ -12,7 +15,10 @@ import {
   settledPath,
 } from "@alcove/cli-contract/config-paths";
 
-import { SIGNING_IDENTITY_FILE_NAME } from "@jobContract/intentSchemas";
+import {
+  SIGNING_CERTIFICATE_FILE_NAME,
+  SIGNING_IDENTITY_FILE_NAME,
+} from "@jobContract/intentSchemas";
 
 import {
   WORKDIR_MODE,
@@ -24,6 +30,7 @@ import {
 import { resolveMountPath } from "./mountBrowse";
 import { runCapturedCliChild } from "./capturedCliChild";
 
+import type { MlDsa87Support, SigningCertificate } from "@alcove/core";
 import type { InPlaceSigningIdentity } from "@jobContract/disclosedConfiguration";
 import type { JobSigningIdentityLocation } from "@jobContract/intentSchemas";
 
@@ -35,21 +42,16 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * re-implementing key generation, certificate binding, or the fingerprint
  * digest.
  *
- * The command is create-or-reuse (`apps/cli/src/commands/fingerprint.ts`);
- * the console never passes `--force`.
+ * The command is create-or-reuse (`apps/cli/src/commands/fingerprint.ts`),
+ * or `--upgrade` at the console's default location; the console never passes
+ * `--force`.
  *
  * The child's stdout fingerprint is re-validated against core's canonical
  * regex; stderr is discarded (it can name filesystem paths), and the child
  * is watchdog-bounded.
  */
 
-/**
- * The exported certificate's name in the same mount. The PUBLIC half only: the
- * CLI's `--export-certificate` writes the certificate without the private key,
- * and the export is not dot-prefixed because it is the artifact the operator is
- * meant to find and hand to their partner.
- */
-export const SIGNING_CERTIFICATE_FILE_NAME = "alcove-certificate.json";
+export { SIGNING_CERTIFICATE_FILE_NAME };
 
 /**
  * A fixed-name file's absolute path in the console's mounted data root,
@@ -240,6 +242,16 @@ export function signingIdentityTargetExists(identityPath: string): boolean {
 export async function readBoundIdentity(
   identityPath: string,
 ): Promise<string | undefined> {
+  return (await readIdentityCertificate(identityPath))?.identity;
+}
+
+/**
+ * The certificate of the signing identity at `identityPath`, read as
+ * {@link readBoundIdentity} reads it, or undefined where none can be read.
+ */
+async function readIdentityCertificate(
+  identityPath: string,
+): Promise<SigningCertificate | undefined> {
   let document: unknown;
   try {
     document = parseSensitiveJson(
@@ -250,7 +262,7 @@ export async function readBoundIdentity(
     return undefined;
   }
   try {
-    return (await certificateFromIdentityDocument(document)).identity;
+    return await certificateFromIdentityDocument(document);
   } catch {
     return undefined;
   }
@@ -346,7 +358,13 @@ const FINGERPRINT_SIGKILL_GRACE_MS = 5_000;
  *   console can read ({@link readBoundIdentity}). It is the value a reused
  *   identity was bound to when it was created, which the label this request
  *   sent does not rebind, so it is the only way the console can tell the run's
- *   agreed terms and the certificate apart.
+ *   agreed terms and the certificate apart. `upgradable` is set where the
+ *   identity has no ML-DSA-87 key and this runtime signs with ML-DSA-87, so
+ *   `alcove fingerprint --upgrade` can add one. `replacedFingerprint` is set
+ *   where an upgrade replaced the identity, and names the one it replaced.
+ *   An upgrade whose child did not succeed after replacing the identity file
+ *   is `ok` too, with `certificateExportFailed` set where an export was asked
+ *   for ({@link upgradedDespiteFailure}).
  * - `refused`: the CLI exited 64 (usage error). The request is schema-valid
  *   and every path is server-composed, so the cause is a condition in the
  *   console's mounted working directory (an unreadable or unparsable
@@ -372,6 +390,9 @@ export type SigningFingerprintResult =
       created: boolean;
       certificateExported: boolean;
       boundIdentity?: string;
+      upgradable?: true;
+      replacedFingerprint?: string;
+      certificateExportFailed?: true;
     }
   | { kind: "refused" }
   | { kind: "syncing" }
@@ -418,10 +439,18 @@ export function reconcileFingerprintExit(
 }
 
 /**
+ * What a fingerprint run does: create-or-reuse under the operator's identity
+ * label, or upgrade the identity there, which keeps the label it has.
+ */
+export type FingerprintAction =
+  { identityLabel: string; upgrade?: false } | { upgrade: true };
+
+/**
  * The argv a fingerprint run drives: a fixed template plus two
- * server-composed absolute paths and the operator's identity label. Each
- * value-bearing flag is a single `--flag=value` token so a `-`-leading
- * label cannot be misparsed by yargs as its own flag.
+ * server-composed absolute paths and the operator's identity label, or
+ * `--upgrade` in its place. Each value-bearing flag is a single
+ * `--flag=value` token so a `-`-leading label cannot be misparsed by yargs as
+ * its own flag.
  *
  * No `--config-file`: the CLI falls back to `./alcove.yaml` relative to
  * the child's cwd, bounded by the pinned `cwd` ({@link runSigningFingerprint}).
@@ -429,21 +458,31 @@ export function reconcileFingerprintExit(
  *
  * @internal exported for testing
  */
-export function fingerprintArgv(args: {
-  binaryPath: string;
-  identityPath: string;
-  identityLabel: string;
-  exportPath?: string;
-}): Array<string> {
+export function fingerprintArgv(
+  args: {
+    binaryPath: string;
+    identityPath: string;
+    exportPath?: string;
+  } & FingerprintAction,
+): Array<string> {
   return [
     args.binaryPath,
     "fingerprint",
     `--identity-file=${args.identityPath}`,
-    `--identity=${args.identityLabel}`,
+    args.upgrade === true ? "--upgrade" : `--identity=${args.identityLabel}`,
     ...(args.exportPath !== undefined
       ? [`--export-certificate=${args.exportPath}`]
       : []),
   ];
+}
+
+/** The fingerprint of `certificate`, or undefined where there is none. */
+async function fingerprintOf(
+  certificate: SigningCertificate | undefined,
+): Promise<string | undefined> {
+  return certificate === undefined
+    ? undefined
+    : await computeCertificateFingerprint(certificate);
 }
 
 /**
@@ -457,7 +496,11 @@ export function fingerprintArgv(args: {
  * runs, not from its stderr banner, which this boundary discards. The bound
  * party name is read from the file after it ({@link readBoundIdentity}), and a
  * file that names none this console can read leaves the field absent rather
- * than failing an attempt the child completed.
+ * than failing an attempt the child completed. Whether the identity can be
+ * upgraded is read from the same certificate and this process's signing probe
+ * (`mlDsa87`, the runtime's by default), since the CLI child's stderr, where
+ * it says so, is discarded. An upgrade's replaced fingerprint is the file's
+ * before the child, where the child printed a different one.
  *
  * The child's cwd is `dataRoot` rather than inherited, and rather than the
  * identity's own directory: an inherited cwd would let an unmounted
@@ -471,17 +514,9 @@ export function fingerprintArgv(args: {
  *   caller bug, not a run outcome; the manager's `async` wrapper turns it
  *   into a rejection for its own callers.
  */
-export function runSigningFingerprint(args: {
-  binaryPath: string;
-  dataRoot: string;
-  identityPath: string;
-  identityLabel: string;
-  exportPath?: string;
-  childEnv?: NodeJS.ProcessEnv;
-  sigtermMs?: number;
-  sigkillGraceMs?: number;
-  stop?: CapturedChildStop;
-}): Promise<SigningFingerprintResult> {
+export function runSigningFingerprint(
+  args: SigningFingerprintRun,
+): Promise<SigningFingerprintResult> {
   if (args.exportPath !== undefined)
     assertExportPathDistinct(args.identityPath, args.exportPath);
   const created = !jobFileExists(args.identityPath);
@@ -494,25 +529,98 @@ export function runSigningFingerprint(args: {
     // driver raises is the export-path caller bug above.
     return Promise.resolve({ kind: "error" });
   }
+  return runFingerprintChild(args, childCwd, created);
+}
 
-  return runCapturedCliChild({
+/** The inputs of {@link runSigningFingerprint}. */
+type SigningFingerprintRun = {
+  binaryPath: string;
+  dataRoot: string;
+  identityPath: string;
+  exportPath?: string;
+  childEnv?: NodeJS.ProcessEnv;
+  sigtermMs?: number;
+  sigkillGraceMs?: number;
+  stop?: CapturedChildStop;
+  mlDsa87?: MlDsa87Support;
+} & FingerprintAction;
+
+/**
+ * The upgraded result for an upgrade child that did not succeed, where it
+ * had already replaced the identity file: the CLI replaces the identity
+ * before it writes the certificate export, so an export that fails exits
+ * non-zero with the identity changed. Undefined where the file is as it was.
+ */
+async function upgradedDespiteFailure(
+  args: SigningFingerprintRun,
+  fingerprintBefore: string | undefined,
+): Promise<SigningFingerprintResult | undefined> {
+  if (args.upgrade !== true || fingerprintBefore === undefined)
+    return undefined;
+  const certificate = await readIdentityCertificate(args.identityPath);
+  const fingerprint = await fingerprintOf(certificate);
+  if (
+    certificate === undefined ||
+    fingerprint === undefined ||
+    fingerprint === fingerprintBefore
+  )
+    return undefined;
+  return {
+    kind: "ok",
+    fingerprint,
+    created: false,
+    certificateExported: false,
+    boundIdentity: certificate.identity,
+    replacedFingerprint: fingerprintBefore,
+    ...(args.exportPath !== undefined && {
+      certificateExportFailed: true as const,
+    }),
+  };
+}
+
+/** The child half of {@link runSigningFingerprint}, once its checks passed. */
+async function runFingerprintChild(
+  args: SigningFingerprintRun,
+  childCwd: string,
+  created: boolean,
+): Promise<SigningFingerprintResult> {
+  const fingerprintBefore =
+    args.upgrade === true
+      ? await fingerprintOf(await readIdentityCertificate(args.identityPath))
+      : undefined;
+
+  const outcome = await runCapturedCliChild({
     argv: fingerprintArgv(args),
     cwd: childCwd,
     ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
     sigtermMs: args.sigtermMs ?? FINGERPRINT_SIGTERM_MS,
     sigkillGraceMs: args.sigkillGraceMs ?? FINGERPRINT_SIGKILL_GRACE_MS,
     ...(args.stop !== undefined ? { stop: args.stop } : {}),
-  }).then(async (outcome): Promise<SigningFingerprintResult> => {
-    if (outcome.kind === "spawnFailed") return { kind: "error" };
-    if (outcome.kind === "timedOut") return { kind: "timeout" };
-    const result = reconcileFingerprintExit(outcome.code, outcome.stdout, {
-      created,
-      exportRequested: args.exportPath !== undefined,
-    });
-    if (result.kind !== "ok") return result;
-    // Read after the child, not before: on a first run the file the bound name
-    // is in does not exist until the child writes it.
-    const boundIdentity = await readBoundIdentity(args.identityPath);
-    return boundIdentity === undefined ? result : { ...result, boundIdentity };
   });
+  if (outcome.kind === "spawnFailed") return { kind: "error" };
+  const result: SigningFingerprintResult =
+    outcome.kind === "timedOut"
+      ? { kind: "timeout" }
+      : reconcileFingerprintExit(outcome.code, outcome.stdout, {
+          created,
+          exportRequested: args.exportPath !== undefined,
+        });
+  if (result.kind !== "ok")
+    return (await upgradedDespiteFailure(args, fingerprintBefore)) ?? result;
+  // Read after the child, not before: on a first run the file the bound name
+  // is in does not exist until the child writes it.
+  const certificate = await readIdentityCertificate(args.identityPath);
+  const upgradable =
+    certificate !== undefined &&
+    !isDualCertificate(certificate) &&
+    (await (args.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT).signs());
+  return {
+    ...result,
+    ...(certificate !== undefined && { boundIdentity: certificate.identity }),
+    ...(upgradable && { upgradable: true as const }),
+    ...(fingerprintBefore !== undefined &&
+      fingerprintBefore !== result.fingerprint && {
+        replacedFingerprint: fingerprintBefore,
+      }),
+  };
 }

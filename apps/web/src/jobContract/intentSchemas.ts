@@ -1633,6 +1633,14 @@ export const jobConfigurationSettingsSaveSchema: z.ZodType<JobConfigurationSetti
  * keeps it out of the input picker ({@link isAdmissibleInputName}). */
 export const SIGNING_IDENTITY_FILE_NAME = ".alcove-signing-identity.json";
 
+/**
+ * The exported certificate's name in the same mount. The PUBLIC half only: the
+ * CLI's `--export-certificate` writes the certificate without the private key,
+ * and the export is not dot-prefixed because it is the artifact the operator is
+ * meant to find and hand to their partner.
+ */
+export const SIGNING_CERTIFICATE_FILE_NAME = "alcove-certificate.json";
+
 /** The proposal a run refused on a partner terms change writes beside the
  * job's `alcove.yaml` (`termsProposalPath` in `apps/cli/src/termsChange.ts`). */
 export const TERMS_PROPOSAL_FILE_NAME = "alcove.proposed-terms";

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
+  computeCertificateFingerprint,
   generateSigningIdentity,
   serializeSigningIdentity,
 } from "@alcove/core";
@@ -414,6 +415,105 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
       created: false,
       boundIdentity: "County Registrar",
     });
+  });
+
+  test("an upgrade runs --upgrade on the default identity and reports the fingerprint it replaced", async () => {
+    const scratch = scratchDir("signing-argv");
+    const argvFile = path.join(scratch, "argv.json");
+    const { dataRoot } = seedManager({ STUB_ARGV_FILE: argvFile });
+    const predecessor = await generateSigningIdentity("County Registrar", {
+      format: "v1",
+    });
+    fs.writeFileSync(
+      path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME),
+      serializeSigningIdentity(predecessor),
+    );
+    const response = await postFingerprint({ upgrade: true });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      status: "ok",
+      created: false,
+      identityFileName: SIGNING_IDENTITY_FILE_NAME,
+      replacedFingerprint: await computeCertificateFingerprint(
+        predecessor.certificate,
+      ),
+    });
+    const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
+    expect(argv).toContain("--upgrade");
+    expect(argv).toContain(
+      `--identity-file=${path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME)}`,
+    );
+    expect(argv.some((token) => token.startsWith("--identity="))).toBe(false);
+  });
+
+  test("an upgrade whose export failed after it replaced the identity answers ok with the export failure", async () => {
+    const replacement = await generateSigningIdentity("County Registrar", {
+      format: "v2",
+      mlDsa87: {
+        verifies: () => Promise.resolve(true),
+        signs: () => Promise.resolve(true),
+      },
+    });
+    const { dataRoot } = seedManager({
+      STUB_EXIT_CODE: "64",
+      STUB_FINGERPRINT_REPLACE_IDENTITY: serializeSigningIdentity(replacement),
+    });
+    const predecessor = await generateSigningIdentity("County Registrar", {
+      format: "v1",
+    });
+    fs.writeFileSync(
+      path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME),
+      serializeSigningIdentity(predecessor),
+    );
+    const response = await postFingerprint({
+      upgrade: true,
+      exportCertificate: true,
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      status: "ok",
+      fingerprint: await computeCertificateFingerprint(replacement.certificate),
+      created: false,
+      identityFileName: SIGNING_IDENTITY_FILE_NAME,
+      boundIdentity: "County Registrar",
+      replacedFingerprint: await computeCertificateFingerprint(
+        predecessor.certificate,
+      ),
+      certificateExportFailed: true,
+    });
+  });
+
+  test("an upgrade refused with the identity unchanged answers refused", async () => {
+    const { dataRoot } = seedManager({ STUB_EXIT_CODE: "64" });
+    fs.writeFileSync(
+      path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME),
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Registrar", { format: "v1" }),
+      ),
+    );
+    const response = await postFingerprint({
+      upgrade: true,
+      exportCertificate: true,
+    });
+    expect(await response.json()).toEqual({ status: "refused" });
+  });
+
+  test("an upgrade body naming a label or a location is a 400 before any child is spawned", async () => {
+    for (const body of [
+      { upgrade: true, identity: "Agency A" },
+      {
+        upgrade: true,
+        identityLocation: { mount: "secrets", subPath: ["id"] },
+      },
+      { upgrade: false, identity: "Agency A" },
+    ]) {
+      const { dataRoot } = seedManager();
+      const response = await postFingerprint(body);
+      expect(response.status).toBe(400);
+      expect(
+        fs.existsSync(path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME)),
+      ).toBe(false);
+    }
   });
 
   test("a second attempt reports created:false, and an export adds one name", async () => {

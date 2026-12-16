@@ -16,11 +16,16 @@ import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
 import { MAX_TOKEN_MAX_AGE_DAYS, sanitizeForDisplay } from "@alcove/core";
 
-import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
+import {
+  resolveSigningFingerprint,
+  upgradeSigningIdentity,
+} from "@psi/jobClient/signingIdentityClient";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
 import {
   CERTIFICATE_EXPORT_NOTICE,
+  CERTIFICATE_NOT_EXPORTED_NOTICE,
+  EXPORT_CERTIFICATE_COMMAND,
   MAX_AGE_DAYS_LABEL,
   MAX_AGE_LABEL,
   PICKED_IDENTITY_CREATE_COMMAND,
@@ -31,6 +36,8 @@ import {
   fingerprintCommand,
   fingerprintRequestProblem,
   identityRegenerationNotice,
+  identityUpgradeNotice,
+  identityUpgradedStatement,
   maxAgeCadenceNote,
   partnerFingerprintStatement,
   receiptsAdvisories,
@@ -39,6 +46,7 @@ import {
   receiptsWithField,
   receiptsWithResolvedIdentity,
   signingIdentityDivergence,
+  upgradeIdentityCommand,
 } from "@psi/receiptsModel";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import styles from "@styles/app.module.css";
@@ -177,6 +185,40 @@ function fingerprintFailureMessage(
   }
 }
 
+/** What the operator is told about an upgrade that did not produce a value.
+ * The CLI's reason is on the stderr the console discards, so the refusal and
+ * the failure name the command the console ran, which upgrades the identity
+ * or prints why it cannot; the other outcomes are the fingerprint request's
+ * own. An upgrade that replaced the identity is an `ok` outcome, whatever
+ * the child's exit. */
+function upgradeFailureMessage(
+  outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
+  exportCertificate: boolean,
+): FingerprintFailure {
+  switch (outcome.kind) {
+    case "refused":
+      return {
+        message:
+          "Your signing identity was not upgraded and is unchanged. The " +
+          "command below for your system upgrades it, or prints the reason " +
+          "it cannot, such as an identity file that changed while the " +
+          "upgrade ran.",
+        command: upgradeIdentityCommand(exportCertificate),
+      };
+    case "timeout":
+    case "error":
+      return {
+        message:
+          "The upgrade did not finish. Run the command below for your system: " +
+          "it says what your signing identity file holds, and upgrades it if " +
+          "it was not.",
+        command: upgradeIdentityCommand(exportCertificate),
+      };
+    default:
+      return fingerprintFailureMessage(outcome, false);
+  }
+}
+
 /** Why a fingerprint request produced no value, and the command its message
  * points to, where it names one. */
 interface FingerprintFailure {
@@ -257,6 +299,10 @@ export function ReceiptsCard({
   // same way.
   const [identityFileName, setIdentityFileName] = useState<string>();
   const [justCreated, setJustCreated] = useState(false);
+  const [upgradable, setUpgradable] = useState(false);
+  const [upgrading, setUpgrading] = useState(false);
+  const [upgradedStatement, setUpgradedStatement] = useState<string>();
+  const [certificateNotExported, setCertificateNotExported] = useState(false);
   // The draft as of this render, so a resolved fingerprint merges into whatever
   // the operator has by the time it lands, not the draft captured at the button
   // press: `onChange` replaces the whole draft, and the request spawns a real
@@ -294,6 +340,9 @@ export function ReceiptsCard({
   const regenerationNotice = identityRegenerationNotice(
     draft.identityLocation !== undefined,
   );
+  const upgradeNotice = identityUpgradeNotice(
+    draft.identityLocation !== undefined,
+  );
   const set = <TField extends keyof ReceiptsDraft>(
     field: TField,
     value: ReceiptsDraft[TField],
@@ -307,13 +356,60 @@ export function ReceiptsCard({
   useEffect(() => {
     fingerprintRequests.invalidate();
     setResolving(false);
+    setUpgrading(false);
     setFailure(undefined);
+    setUpgradable(false);
+    setUpgradedStatement(undefined);
+    setCertificateNotExported(false);
   }, [draft.mode, identityLocationKey, fingerprintRequests]);
+
+  /** Show what a request that produced a value read off the identity. */
+  function showIdentity(
+    outcome: Extract<SigningFingerprintOutcome, { kind: "ok" }>,
+  ): void {
+    setIdentityFileName(outcome.identityFileName);
+    setExportedName(outcome.certificateFileName);
+    setJustCreated(outcome.created);
+    setUpgradable(outcome.upgradable === true);
+    onChange(
+      receiptsWithResolvedIdentity(
+        draftRef.current,
+        outcome.fingerprint,
+        outcome.boundIdentity,
+      ),
+    );
+  }
+
+  async function upgradeIdentity(): Promise<void> {
+    const request = fingerprintRequests.next();
+    setUpgrading(true);
+    setFailure(undefined);
+    setUpgradedStatement(undefined);
+    setCertificateNotExported(false);
+    const outcome = await upgradeSigningIdentity({ exportCertificate });
+    if (!fingerprintRequests.isCurrent(request)) return;
+    setUpgrading(false);
+    if (outcome.kind !== "ok") {
+      setFailure(upgradeFailureMessage(outcome, exportCertificate));
+      return;
+    }
+    showIdentity(outcome);
+    setCertificateNotExported(outcome.certificateExportFailed === true);
+    if (outcome.replacedFingerprint !== undefined)
+      setUpgradedStatement(
+        identityUpgradedStatement(
+          outcome.replacedFingerprint,
+          outcome.fingerprint,
+        ),
+      );
+  }
 
   async function resolveFingerprint(): Promise<void> {
     const request = fingerprintRequests.next();
     setResolving(true);
     setFailure(undefined);
+    setUpgradedStatement(undefined);
+    setCertificateNotExported(false);
     const location = draftRef.current.identityLocation;
     const outcome = await resolveSigningFingerprint(identity, {
       exportCertificate,
@@ -325,16 +421,7 @@ export function ReceiptsCard({
       setFailure(fingerprintFailureMessage(outcome, location !== undefined));
       return;
     }
-    setIdentityFileName(outcome.identityFileName);
-    setExportedName(outcome.certificateFileName);
-    setJustCreated(outcome.created);
-    onChange(
-      receiptsWithResolvedIdentity(
-        draftRef.current,
-        outcome.fingerprint,
-        outcome.boundIdentity,
-      ),
-    );
+    showIdentity(outcome);
   }
 
   return (
@@ -407,7 +494,7 @@ export function ReceiptsCard({
                 <Button
                   size="xs"
                   loading={resolving}
-                  disabled={requestProblem !== undefined}
+                  disabled={requestProblem !== undefined || upgrading}
                   aria-describedby={
                     requestProblem === undefined ? undefined : requestProblemId
                   }
@@ -474,6 +561,56 @@ export function ReceiptsCard({
                     <Text size="sm" c="error">
                       {SIGNING_IDENTITY_DIVERGENCE_POINTER}
                     </Text>
+                  )}
+                  {upgradedStatement !== undefined && (
+                    <Text
+                      size="sm"
+                      role="status"
+                      className={styles.wrapLongText}
+                    >
+                      {upgradedStatement}
+                    </Text>
+                  )}
+                  {certificateNotExported && (
+                    <>
+                      <Text
+                        size="sm"
+                        role="status"
+                        className={styles.wrapLongText}
+                      >
+                        {CERTIFICATE_NOT_EXPORTED_NOTICE}
+                      </Text>
+                      <WorkingFolderCommandLines
+                        command={EXPORT_CERTIFICATE_COMMAND}
+                        ariaLabel="command exporting your public certificate"
+                      />
+                    </>
+                  )}
+                  {upgradable && (
+                    <Alert
+                      color="info"
+                      icon={<IconInfoCircle aria-hidden />}
+                      title="Upgrade your signing identity"
+                      classNames={{ body: styles.wrapLongText }}
+                    >
+                      <Text size="sm">{upgradeNotice.message}</Text>
+                      {upgradeNotice.command !== undefined ? (
+                        <WorkingFolderCommandLines
+                          command={upgradeNotice.command}
+                          ariaLabel="command upgrading your signing identity"
+                        />
+                      ) : (
+                        <Button
+                          size="xs"
+                          mt="xs"
+                          loading={upgrading}
+                          disabled={resolving}
+                          onClick={() => void upgradeIdentity()}
+                        >
+                          Upgrade my signing identity
+                        </Button>
+                      )}
+                    </Alert>
                   )}
                 </>
               )}

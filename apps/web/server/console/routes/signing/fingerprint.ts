@@ -68,6 +68,25 @@ const fingerprintBodySchema = z.strictObject({
 });
 
 /**
+ * The strict upgrade body: `alcove fingerprint --upgrade` on the identity at
+ * the console's default location, which keeps the name it is bound to, so the
+ * body holds no label and no location.
+ */
+const upgradeBodySchema = z.strictObject({
+  upgrade: z.literal(true),
+  exportCertificate: z.boolean().optional(),
+});
+
+/** Whether a body asks for the upgrade, so it is held to that schema. */
+function asksForUpgrade(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    (body as Record<string, unknown>)["upgrade"] !== undefined
+  );
+}
+
+/**
  * The typed 200 envelope for a fingerprint attempt that RAN: a completed attempt
  * is always a 200 with a discriminated body. Success includes the re-validated
  * fingerprint, whether this call created the identity, the two mount FILE
@@ -104,6 +123,13 @@ function fingerprintEnvelope(
     ...(result.boundIdentity !== undefined
       ? { boundIdentity: result.boundIdentity }
       : {}),
+    ...(result.upgradable === true ? { upgradable: true } : {}),
+    ...(result.replacedFingerprint !== undefined
+      ? { replacedFingerprint: result.replacedFingerprint }
+      : {}),
+    ...(result.certificateExportFailed === true
+      ? { certificateExportFailed: true }
+      : {}),
   };
 }
 
@@ -129,7 +155,9 @@ function pickedFileName(
  * a location of the operator's own, where nothing there is answered `absent`.
  *
  * It is the console's whole signing-identity surface, narrow by design: it can
- * create-or-reuse and export the PUBLIC certificate, but cannot regenerate --
+ * create-or-reuse, upgrade the identity at the default location
+ * (`{ upgrade: true }`, which partners' pins follow), and export the PUBLIC
+ * certificate, but cannot regenerate --
  * re-keying invalidates every partner-pinned fingerprint, so that coordinated
  * action stays on the command line (`alcove fingerprint --force`).
  *
@@ -155,21 +183,32 @@ export const route = defineJobRoute({
       if (body.kind === "too-large") return jobEmptyResponse(413);
       if (body.kind === "invalid") return jobEmptyResponse(400);
 
-      const parsed = fingerprintBodySchema.safeParse(body.value);
+      const upgrade = asksForUpgrade(body.value);
+      const parsed = (
+        upgrade ? upgradeBodySchema : fingerprintBodySchema
+      ).safeParse(body.value);
       if (!parsed.success)
         return jobJsonResponse(
           { error: formatFirstIssue(parsed.error.issues) },
           400,
         );
 
-      const { identityLocation } = parsed.data;
+      const identityLocation =
+        "identityLocation" in parsed.data
+          ? parsed.data.identityLocation
+          : undefined;
+      const exportCertificate = parsed.data.exportCertificate === true;
       let result: SigningFingerprintResult;
       try {
-        result = await gate.manager.resolveSigningFingerprint({
-          identityLabel: parsed.data.identity,
-          exportCertificate: parsed.data.exportCertificate === true,
-          ...(identityLocation !== undefined ? { identityLocation } : {}),
-        });
+        result = await gate.manager.resolveSigningFingerprint(
+          "identity" in parsed.data
+            ? {
+                identityLabel: parsed.data.identity,
+                exportCertificate,
+                ...(identityLocation !== undefined ? { identityLocation } : {}),
+              }
+            : { upgrade: true, exportCertificate },
+        );
       } catch (error) {
         // A request already in flight is a 409 (the busy convention), and a
         // console shutting down a 503. A location that names nothing in the

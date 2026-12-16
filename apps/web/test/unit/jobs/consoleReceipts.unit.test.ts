@@ -9,6 +9,7 @@ import {
   MAX_TEXT_LENGTH,
   MAX_TOKEN_MAX_AGE_DAYS,
   certificateAuthorizesIdentity,
+  computeCertificateFingerprint,
   generateSigningIdentity,
   safeParseExchangeSpec,
   serializeSigningIdentity,
@@ -40,6 +41,8 @@ import {
   fingerprintRequestProblem,
   identityLocationLabel,
   identityRegenerationNotice,
+  identityUpgradeNotice,
+  identityUpgradedStatement,
   invitationPartnerFingerprint,
   maxAgeCadenceNote,
   partnerFingerprintStatement,
@@ -93,7 +96,11 @@ import {
   validZeroSetupIntent,
 } from "../../utils/jobFixtures";
 
-import type { CertificateBody, LinkageTerms } from "@alcove/core";
+import type {
+  CertificateBody,
+  LinkageTerms,
+  MlDsa87Support,
+} from "@alcove/core";
 import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
@@ -128,6 +135,16 @@ const PINNED_SIGNING: ComposedJobSigningChoice = {
 };
 /** A second canonical value, for the driver's own stdout. */
 const OWN_FINGERPRINT = "B".repeat(42) + "A";
+
+/** A runtime that signs with ML-DSA-87, and one that cannot. */
+const SIGNS: MlDsa87Support = {
+  verifies: () => Promise.resolve(true),
+  signs: () => Promise.resolve(true),
+};
+const CANNOT_SIGN: MlDsa87Support = {
+  verifies: () => Promise.resolve(true),
+  signs: () => Promise.resolve(false),
+};
 
 const RETENTION_NOTE =
   "Filed in the association database; kept six years, then purged.";
@@ -760,6 +777,20 @@ describe("the fingerprint driver", () => {
     expect(argv.some((token) => token.startsWith("--config-file"))).toBe(false);
   });
 
+  test("an upgrade passes --upgrade in place of the label, and still no --force", () => {
+    const argv = fingerprintArgv({
+      binaryPath: "/cli/index.js",
+      identityPath: "/data/.alcove-signing-identity.json",
+      upgrade: true,
+    });
+    expect(argv).toEqual([
+      "/cli/index.js",
+      "fingerprint",
+      "--identity-file=/data/.alcove-signing-identity.json",
+      "--upgrade",
+    ]);
+  });
+
   test("omits the export flag when no export was asked for", () => {
     expect(
       fingerprintArgv({
@@ -1005,6 +1036,180 @@ describe("the fingerprint driver", () => {
       }),
     );
     await expect(readBoundIdentity(tampered)).resolves.toBeUndefined();
+  });
+
+  test("an identity without an ML-DSA-87 key is upgradable only where the probe signs", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    const run = (mlDsa87: MlDsa87Support) =>
+      runSigningFingerprint({
+        binaryPath: STUB_CLI_PATH,
+        dataRoot: root,
+        identityPath,
+        identityLabel: "Agency A",
+        childEnv: { STUB_FINGERPRINT_STDOUT: `${OWN_FINGERPRINT}\n` },
+        mlDsa87,
+      });
+    for (const withoutMlDsa87 of [
+      await generateSigningIdentity("Agency A", { format: "v1" }),
+      await generateSigningIdentity("Agency A", {
+        format: "v2",
+        mlDsa87: CANNOT_SIGN,
+      }),
+    ]) {
+      fs.writeFileSync(identityPath, serializeSigningIdentity(withoutMlDsa87));
+      expect(await run(SIGNS)).toMatchObject({ kind: "ok", upgradable: true });
+      expect(await run(CANNOT_SIGN)).not.toHaveProperty("upgradable");
+    }
+    fs.writeFileSync(
+      identityPath,
+      serializeSigningIdentity(
+        await generateSigningIdentity("Agency A", {
+          format: "v2",
+          mlDsa87: SIGNS,
+        }),
+      ),
+    );
+    expect(await run(SIGNS)).not.toHaveProperty("upgradable");
+  });
+
+  test("an upgrade runs the CLI's --upgrade and reports the fingerprint it replaced", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    const predecessor = await generateSigningIdentity("Agency A", {
+      format: "v1",
+    });
+    fs.writeFileSync(identityPath, serializeSigningIdentity(predecessor));
+    const argvFile = path.join(root, "argv.json");
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      upgrade: true,
+      childEnv: {
+        STUB_FINGERPRINT_STDOUT: `${OWN_FINGERPRINT}\n`,
+        STUB_ARGV_FILE: argvFile,
+      },
+    });
+    expect(result).toMatchObject({
+      kind: "ok",
+      fingerprint: OWN_FINGERPRINT,
+      created: false,
+      replacedFingerprint: await computeCertificateFingerprint(
+        predecessor.certificate,
+      ),
+    });
+    const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
+    expect(argv).toContain("--upgrade");
+    expect(argv.some((token) => token.startsWith("--identity="))).toBe(false);
+  });
+
+  test("an upgrade that printed the fingerprint already there replaced nothing", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    const dual = await generateSigningIdentity("Agency A", {
+      format: "v2",
+      mlDsa87: SIGNS,
+    });
+    fs.writeFileSync(identityPath, serializeSigningIdentity(dual));
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      upgrade: true,
+      childEnv: {
+        STUB_FINGERPRINT_STDOUT: `${await computeCertificateFingerprint(dual.certificate)}\n`,
+      },
+    });
+    expect(result).toMatchObject({ kind: "ok" });
+    expect(result).not.toHaveProperty("replacedFingerprint");
+  });
+
+  test("an upgrade that replaced the identity and then failed its export is reported as upgraded, with the export failure", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    const predecessor = await generateSigningIdentity("Agency A", {
+      format: "v1",
+    });
+    const replacement = await generateSigningIdentity("Agency A", {
+      format: "v2",
+      mlDsa87: SIGNS,
+    });
+    fs.writeFileSync(identityPath, serializeSigningIdentity(predecessor));
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      exportPath: path.join(root, "alcove-certificate.json"),
+      upgrade: true,
+      childEnv: {
+        STUB_EXIT_CODE: "64",
+        STUB_FINGERPRINT_REPLACE_IDENTITY:
+          serializeSigningIdentity(replacement),
+      },
+    });
+    expect(result).toEqual({
+      kind: "ok",
+      fingerprint: await computeCertificateFingerprint(replacement.certificate),
+      created: false,
+      certificateExported: false,
+      boundIdentity: "Agency A",
+      replacedFingerprint: await computeCertificateFingerprint(
+        predecessor.certificate,
+      ),
+      certificateExportFailed: true,
+    });
+  });
+
+  test("a failed upgrade that left the identity as it was stays refused", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    fs.writeFileSync(
+      identityPath,
+      serializeSigningIdentity(
+        await generateSigningIdentity("Agency A", { format: "v1" }),
+      ),
+    );
+    const run = (exitCode: string) =>
+      runSigningFingerprint({
+        binaryPath: STUB_CLI_PATH,
+        dataRoot: root,
+        identityPath,
+        exportPath: path.join(root, "alcove-certificate.json"),
+        upgrade: true,
+        childEnv: { STUB_EXIT_CODE: exitCode },
+      });
+    expect(await run("64")).toEqual({ kind: "refused" });
+    expect(await run("1")).toEqual({ kind: "error" });
+  });
+
+  test("an upgrade that failed after replacing the identity, with no export asked for, names no export failure", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    fs.writeFileSync(
+      identityPath,
+      serializeSigningIdentity(
+        await generateSigningIdentity("Agency A", { format: "v1" }),
+      ),
+    );
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      upgrade: true,
+      childEnv: {
+        STUB_EXIT_CODE: "1",
+        STUB_FINGERPRINT_REPLACE_IDENTITY: serializeSigningIdentity(
+          await generateSigningIdentity("Agency A", {
+            format: "v2",
+            mlDsa87: SIGNS,
+          }),
+        ),
+      },
+    });
+    expect(result).toMatchObject({ kind: "ok", created: false });
+    expect(result).toHaveProperty("replacedFingerprint");
+    expect(result).not.toHaveProperty("certificateExportFailed");
   });
 
   test("a mount that cannot be created resolves as an error, not an unhandled throw", async () => {
@@ -1663,6 +1868,38 @@ describe("the receipts card's model", () => {
     );
     expect(fingerprintCommand(true, ["--force", "--identity", "NAME"])).toEqual(
       withArgs(PICKED_IDENTITY_COMMAND, '--force --identity "NAME"'),
+    );
+    expect(fingerprintCommand(true, ["--upgrade"])).toEqual(
+      withArgs(PICKED_IDENTITY_COMMAND, "--upgrade"),
+    );
+  });
+
+  test("the upgrade is offered at the default location and named as a command at a picked one", () => {
+    const folder = identityUpgradeNotice(false);
+    expect(folder.message).toContain(
+      "Your signing identity has no ML-DSA-87 key.",
+    );
+    expect(folder.command).toBeUndefined();
+    const picked = identityUpgradeNotice(true);
+    expect(picked.message).toContain("with FILE the file you picked");
+    expect(picked.command).toEqual(
+      withArgs(PICKED_IDENTITY_COMMAND, "--upgrade"),
+    );
+  });
+
+  test("the upgraded statement names both fingerprints and the copies to delete", () => {
+    const statement = identityUpgradedStatement(
+      PARTNER_FINGERPRINT,
+      OWN_FINGERPRINT,
+    );
+    expect(statement).toContain(
+      `Replaced fingerprint: ${PARTNER_FINGERPRINT}. New fingerprint: ${OWN_FINGERPRINT}.`,
+    );
+    expect(statement).toContain(
+      "A partner who pinned the replaced fingerprint accepts the new one",
+    );
+    expect(statement).toContain(
+      "Delete every other copy of the replaced identity file",
     );
   });
 

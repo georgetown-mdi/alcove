@@ -1429,6 +1429,8 @@ Bind the identity that matches `linkage_terms.identity` in your configuration: a
 alcove fingerprint --identity-file /run/signing/alcove-signing-identity.json --upgrade
 ```
 
+Where the Node running it signs with ML-DSA-87, `alcove fingerprint` without `--upgrade` says on stderr of an identity with no ML-DSA-87 key, made by an earlier version or in the `-fips` image, that it has none and names this command. Where the Node cannot, it says nothing about upgrading, and `alcove exchange` says nothing about it on any run.
+
 `--upgrade` replaces an identity that signs with ECDSA P-256 alone with one that also signs with ML-DSA-87, bound to the same identity string. It makes new keys and replaces the file at its configured path, as `--force` does. The new file keeps a statement, signed with the old key, that names the new certificate ([The succession statement](spec/SIGNED_RECEIPT.md#the-succession-statement)). stdout holds the new fingerprint alone, and stderr names the replaced fingerprint and the new one.
 
 - **Your partners.** A partner who pinned the replaced fingerprint accepts the new one on its next signed exchange with you, from that statement, and its run shows both fingerprints. On the command line, the partner's `signing.partner_fingerprint` moves to the new fingerprint, and the replaced one is kept as `signing.partner_predecessor` ([EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#signingpartner_fingerprint)). Leave the statement in the file until every partner has run with you since the upgrade or been re-invited.

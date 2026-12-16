@@ -481,16 +481,27 @@ export async function resolveSigningIdentity(
   return { identity, action: "Regenerated" };
 }
 
+/**
+ * What `alcove fingerprint` tells the operator of an identity without an
+ * ML-DSA-87 key, only where this runtime signs with ML-DSA-87
+ * (docs/spec/SIGNED_RECEIPT.md, "Earlier certificate and identity versions").
+ */
+const UPGRADE_AVAILABLE_NOTICE =
+  "This identity has no ML-DSA-87 key. Add one with 'alcove fingerprint " +
+  "--upgrade' on the same identity file: a partner who pinned this " +
+  "fingerprint accepts the upgraded one on its next exchange with you.";
+
 // The fingerprint value is the command's sole result, so it goes to stdout (via
 // console.log, regardless of log level) as a bare line so `FP=$(alcove
 // fingerprint)` captures a clean value; all diagnostics route through the logger.
-function report(
+async function report(
   log: ReturnType<typeof getLogger>,
   action: SigningIdentityAction,
   identityPath: string,
   identity: SigningIdentity,
   fingerprint: string,
-): void {
+  mlDsa87: MlDsa87Support,
+): Promise<void> {
   const cert = identity.certificate;
   log.info(
     `${action} signing identity at ${redactAndRenderOperatorSuppliedText(
@@ -513,6 +524,8 @@ function report(
       "accepts it pins it as signing.partner_fingerprint. Keep the identity " +
       "file private (it holds your signing private key).",
   );
+  if (!isDualCertificate(cert) && (await mlDsa87.signs()))
+    log.info(UPGRADE_AVAILABLE_NOTICE);
   // The result line: the bare fingerprint value on stdout, nothing else, so a
   // capture or pipe gets exactly the value. Printed last so on an interactive
   // terminal it follows the line about the invitation stating it.
@@ -1085,7 +1098,7 @@ export async function handler(
           log,
         });
 
-      report(log, action, identityPath, identity, fingerprint);
+      await report(log, action, identityPath, identity, fingerprint, mlDsa87);
     });
   } finally {
     closeLogging();

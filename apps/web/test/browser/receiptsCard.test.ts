@@ -1053,6 +1053,196 @@ describe("ReceiptsCard: a failed request", () => {
   });
 });
 
+describe("ReceiptsCard: upgrading the signing identity", () => {
+  const UPGRADED = "C".repeat(42) + "A";
+  const upgradeButton = () =>
+    page.getByRole("button", { name: "Upgrade my signing identity" });
+
+  test("is offered only for an identity the console reports as upgradable", async () => {
+    stubSigningApi({
+      responses: [
+        { body: okBody() },
+        { body: okBody({ created: false, upgradable: true }) },
+      ],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your certificate fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    await drainSettledResponse();
+    expect(upgradeButton().query()).toBeNull();
+
+    await page.getByRole("button", { name: "Show it again" }).click();
+    await expect.element(upgradeButton()).toBeInTheDocument();
+    expect(app.container.textContent).toContain(
+      "Your signing identity has no ML-DSA-87 key.",
+    );
+  });
+
+  test("runs the upgrade and shows both fingerprints and what to do next", async () => {
+    const stub = stubSigningApi({
+      responses: [
+        { body: okBody({ created: false, upgradable: true }) },
+        {
+          body: okBody({
+            created: false,
+            fingerprint: UPGRADED,
+            replacedFingerprint: FINGERPRINT,
+          }),
+        },
+      ],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+    await createButton().click();
+
+    await upgradeButton().click();
+
+    await expect
+      .element(page.getByLabelText("Your certificate fingerprint"))
+      .toMatchTextContent(UPGRADED);
+    expect(JSON.parse(stub.bodies[1])).toEqual({ upgrade: true });
+    expect(app.container.textContent).toContain(
+      `Replaced fingerprint: ${FINGERPRINT}. New fingerprint: ${UPGRADED}.`,
+    );
+    expect(app.container.textContent).toContain(
+      "A partner who pinned the replaced fingerprint accepts the new one",
+    );
+    expect(app.container.textContent).toContain(
+      "Delete every other copy of the replaced identity file",
+    );
+    expect(latestDraft.ownFingerprint).toBe(UPGRADED);
+    expect(upgradeButton().query()).toBeNull();
+  });
+
+  test("a refused upgrade names the command that prints the reason", async () => {
+    stubSigningApi({
+      responses: [
+        { body: okBody({ created: false, upgradable: true }) },
+        { body: { status: "refused" } },
+      ],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+    await createButton().click();
+
+    await upgradeButton().click();
+
+    await expect
+      .element(page.getByText("Your signing identity was not upgraded"))
+      .toBeInTheDocument();
+    expectWorkingFolderCommandPerShell(
+      app.container,
+      "fingerprint --identity-file .alcove-signing-identity.json --upgrade",
+    );
+    expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
+    expect(app.container.textContent).toContain(
+      "upgrades it, or prints the reason it cannot",
+    );
+    expect(app.container.textContent).not.toContain("--export-certificate");
+  });
+
+  test("a refused upgrade that asked for the export names the same command with the export", async () => {
+    stubSigningApi({
+      responses: [
+        { body: okBody({ created: false, upgradable: true }) },
+        { body: { status: "refused" } },
+      ],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+    await page.getByLabelText("Also write out my public certificate").click();
+    await createButton().click();
+
+    await upgradeButton().click();
+
+    await expect
+      .element(page.getByText("Your signing identity was not upgraded"))
+      .toBeInTheDocument();
+    expectWorkingFolderCommandPerShell(
+      app.container,
+      "fingerprint --identity-file .alcove-signing-identity.json --upgrade " +
+        "--export-certificate alcove-certificate.json",
+    );
+    expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
+  });
+
+  test("an upgrade that replaced the identity but failed its export shows the upgrade and the export command", async () => {
+    const stub = stubSigningApi({
+      responses: [
+        { body: okBody({ created: false, upgradable: true }) },
+        {
+          body: okBody({
+            created: false,
+            fingerprint: UPGRADED,
+            replacedFingerprint: FINGERPRINT,
+            certificateExportFailed: true,
+          }),
+        },
+      ],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+    await page.getByLabelText("Also write out my public certificate").click();
+    await createButton().click();
+
+    await upgradeButton().click();
+
+    await expect
+      .element(page.getByLabelText("Your certificate fingerprint"))
+      .toMatchTextContent(UPGRADED);
+    expect(JSON.parse(stub.bodies[1])).toEqual({
+      upgrade: true,
+      exportCertificate: true,
+    });
+    expect(app.container.textContent).toContain(
+      `Replaced fingerprint: ${FINGERPRINT}. New fingerprint: ${UPGRADED}.`,
+    );
+    expect(app.container.textContent).toContain(
+      "Delete every other copy of the replaced identity file",
+    );
+    expect(app.container.textContent).toContain(
+      "Your public certificate was not exported.",
+    );
+    expect(app.container.textContent).not.toContain("was not upgraded");
+    expectWorkingFolderCommandPerShell(
+      app.container,
+      "fingerprint --identity-file .alcove-signing-identity.json " +
+        "--export-certificate alcove-certificate.json",
+    );
+    expect(latestDraft.ownFingerprint).toBe(UPGRADED);
+  });
+
+  test("at a picked location names the command, with the secrets folder writable", async () => {
+    const stub = stubSigningApi({
+      secretsEntries: [{ name: PICKED_IDENTITY, kind: "file" }],
+      responses: [{ body: okBody({ created: false, upgradable: true }) }],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+    await pickIdentityLocation(PICKED_IDENTITY);
+
+    await page.getByRole("button", { name: "Show my fingerprint" }).click();
+
+    await expect
+      .element(page.getByText("Your signing identity has no ML-DSA-87 key."))
+      .toBeInTheDocument();
+    expect(upgradeButton().query()).toBeNull();
+    const picked = expectWorkingFolderCommandPerShell(
+      app.container,
+      "fingerprint --identity-file /path/to/your/secrets-folder/FILE --upgrade",
+    );
+    expect(picked.posix).toContain(
+      '--mount "type=bind,src=/path/to/your/secrets-folder,' +
+        'dst=/path/to/your/secrets-folder" ',
+    );
+    expect(stub.bodies).toHaveLength(1);
+  });
+});
+
 describe("ReceiptsCard: the identity a configuration run in place signs with", () => {
   const inUse = () => page.getByTestId("signing-identity-location");
 
