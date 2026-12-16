@@ -15,7 +15,7 @@ import {
   markConfigLeftWithoutKey,
 } from "../failureRemedy";
 import { detectFileConflicts, FileExistsError } from "../fileUtils";
-import { DEFAULT_KEY_PATH, saveKeyFile, type KeyFile } from "../keyFile";
+import { defaultKeyFileFor, saveKeyFile, type KeyFile } from "../keyFile";
 import { KeyStoreWriteConflictError, type KeyStore } from "../keyStore";
 import {
   keyStoreFailureOf,
@@ -34,7 +34,7 @@ import { exitCodeForError } from "../util/exit";
 export interface ProvisionTargets {
   /** Where to write `alcove.yaml`; defaults to {@link DEFAULT_CONFIG_PATH}. */
   configPath?: string;
-  /** Where to write `.alcove.key`; defaults to {@link DEFAULT_KEY_PATH}. */
+  /** Where to write `.alcove.key`; defaults to {@link defaultKeyFileFor} the configuration path. */
   keyPath?: string;
 }
 
@@ -42,9 +42,10 @@ function resolveTargets(targets: ProvisionTargets): {
   configPath: string;
   keyPath: string;
 } {
+  const configPath = targets.configPath ?? DEFAULT_CONFIG_PATH;
   return {
-    configPath: targets.configPath ?? DEFAULT_CONFIG_PATH,
-    keyPath: targets.keyPath ?? DEFAULT_KEY_PATH,
+    configPath,
+    keyPath: targets.keyPath ?? defaultKeyFileFor(configPath),
   };
 }
 

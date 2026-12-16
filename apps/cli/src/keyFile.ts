@@ -87,10 +87,13 @@ export function useDefaultKeyFileFor(configFile: string): string {
   return keyFile;
 }
 
-function warnIfDefaultKeyFileConflicts(keyFilePath: string): void {
+function warnIfDefaultKeyFileConflicts(
+  keyFilePath: string,
+  operation: "read" | "write",
+): void {
   const configFile = configFileOfDefaultKeyFile.get(keyFilePath);
   if (configFile !== undefined)
-    warnOfDefaultKeyFileConflict(configFile, keyFilePath);
+    warnOfDefaultKeyFileConflict(configFile, keyFilePath, operation);
 }
 
 /**
@@ -104,7 +107,7 @@ export function loadKeyFile(
   keyFilePath: string,
   opts: { warnOnPermissive?: boolean } = {},
 ): KeyFile | undefined {
-  warnIfDefaultKeyFileConflicts(keyFilePath);
+  warnIfDefaultKeyFileConflicts(keyFilePath, "read");
   // Read, then parse through the sensitive-file chokepoint. A read failure (other
   // than ENOENT) propagates its errno -- a path plus code, no file content. The
   // JSON parse can echo a span of the source, and this file holds the shared
@@ -340,7 +343,7 @@ export function saveKeyFile(
     throw new UsageError(
       "saveKeyFile: " + KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
     );
-  warnIfDefaultKeyFileConflicts(keyFilePath);
+  warnIfDefaultKeyFileConflicts(keyFilePath, "write");
   writeFileOwnerOnly(keyFilePath, serializeKeyFile(data), options);
 }
 

@@ -285,6 +285,52 @@ describe("a command that writes a new key file", () => {
   );
 });
 
+describe("a key file only in the working directory", () => {
+  const pointer = (): string =>
+    `there is no key file beside the configuration file ${configFile}, at ` +
+    `${besideConfiguration()}. The working directory holds ` +
+    `${inWorkingDirectory()}, which earlier releases used. If you meant ` +
+    "that file, name it with --key-file, or move it beside the " +
+    "configuration file.";
+
+  test.each(["exchange", "update", "doctor relay"])(
+    "%s refuses the missing key file and names the working directory's",
+    async (command) => {
+      const reader = READERS.find((entry) => entry.command === command)!;
+      writeConfig();
+      writeKey(inWorkingDirectory());
+      const { exit, output } = await run([
+        ...command.split(" "),
+        "--config-file",
+        configFile,
+        ...reader.args(),
+      ]);
+      expect(exit).toBe("exit:64");
+      expect(output).toContain(reader.missing(besideConfiguration()));
+      expect(output.split(pointer())).toHaveLength(2);
+      expect(output.indexOf(pointer())).toBeLessThan(
+        output.indexOf(reader.missing(besideConfiguration())),
+      );
+    },
+  );
+
+  test("invite writes the key file beside the configuration without the pointer", async () => {
+    writeKey(inWorkingDirectory());
+    const { exit, output } = await run([
+      "invite",
+      input,
+      "--identity",
+      "Agency A",
+      "--no-record",
+      "--config-file",
+      configFile,
+    ]);
+    expect(exit).toBe("");
+    expect(output).not.toContain("there is no key file beside");
+    expect(loadKeyFile(besideConfiguration())).toBeDefined();
+  });
+});
+
 describe("a key file both beside the configuration and in the working directory", () => {
   test("is warned of once, naming both, and the one beside the configuration is used", async () => {
     const vault = fakeVault();
