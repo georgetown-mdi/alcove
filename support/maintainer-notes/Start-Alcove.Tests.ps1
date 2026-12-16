@@ -705,7 +705,18 @@ Describe 'Where the launcher and its folders are, for the hand-off' {
         $engineArgs | Should -Contain "JOB_INPUT_DIR_HOST_PATH=$(Join-Path $script:HostRoot 'input')"
         $engineArgs | Should -Contain "JOB_RENDEZVOUS_DIR_HOST_PATH=$(Join-Path $script:HostRoot 'shared')"
         $engineArgs | Should -Contain "JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH=$(Join-Path $script:HostRoot 'out')"
-        ($engineArgs -join ' ') | Should -Not -Match 'JOB_LAUNCHER_NETWORK_SHARE'
+        ($engineArgs -join ' ') | Should -Not -Match 'JOB_LAUNCHER_NETWORK_SHARE|JOB_LAUNCHER_VOLUME_NAME'
+    }
+
+    It 'passes the volume name with the network-share flag, and without it only with a share' {
+        $withShare = @(Get-LauncherEnvArgs -LauncherPath 'C:\alcove\Start-Alcove.ps1' `
+                -DataRoot (Join-Path $script:HostRoot 'work') -NetworkShare -VolumeName 'alcove-two')
+        $withShare | Should -Contain 'JOB_LAUNCHER_NETWORK_SHARE=1'
+        $withShare | Should -Contain 'JOB_LAUNCHER_VOLUME_NAME=alcove-two'
+
+        $withoutShare = @(Get-LauncherEnvArgs -LauncherPath 'C:\alcove\Start-Alcove.ps1' `
+                -DataRoot (Join-Path $script:HostRoot 'work') -VolumeName 'alcove-two')
+        ($withoutShare -join ' ') | Should -Not -Match 'JOB_LAUNCHER_VOLUME_NAME'
     }
 
     It 'passes only the folders it was given, and the network-share flag when set' {
@@ -1546,6 +1557,17 @@ Describe 'The volumes a run made, named on the way out' {
         $text | Should -Match 'volume rm alcove-sync'
     }
 
+    It 'says a scheduled run uses the volume only where the caller says so' {
+        $with = @(Show-VolumeRemoval -VolumeNames @('alcove-sync') -ScheduledRunUsesIt 6>&1 |
+                ForEach-Object { [string] $_ }) -join ' '
+        $without = @(Show-VolumeRemoval -VolumeNames @('alcove-sync') 6>&1 |
+                ForEach-Object { [string] $_ }) -join ' '
+
+        $with | Should -Match 'keep it until'
+        $without | Should -Not -Match 'keep it until'
+        $without | Should -Match 'volume rm alcove-sync'
+    }
+
     It 'prints nothing for a run that made none' {
         $records = Show-VolumeRemoval -VolumeNames @() 6>&1
         $text = @($records | ForEach-Object { [string] $_ }) -join ''
@@ -2036,6 +2058,7 @@ Describe 'The launcher flow, driven against a stub engine' {
         # A shared folder on a network share, whose note the hand-off shows,
         # and the network path the line names it by.
         $served | Should -BeLike '*JOB_LAUNCHER_NETWORK_SHARE=1*' -Because $shape
+        $served | Should -BeLike "*JOB_LAUNCHER_VOLUME_NAME=$volumeName*" -Because $shape
         $served | Should -BeLike '*JOB_RENDEZVOUS_DIR_HOST_PATH=\\alcove-ci-server\exchange\drop*' -Because $shape
 
         # The setup script's default for the same parameter name, which its

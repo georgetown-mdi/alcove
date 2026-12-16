@@ -3,10 +3,10 @@ import styles from "@styles/app.module.css";
 
 import {
   LAUNCHER_CRON_NOTE,
-  LAUNCHER_NETWORK_SHARE_NOTE,
   LAUNCHER_PASTED_CREDENTIAL_NOTE,
   launcherIntro,
   launcherLines,
+  launcherNetworkShareNote,
 } from "./launcherLinesModel";
 
 import type { HandoffLauncher } from "@jobContract/jobHandoff";
@@ -63,7 +63,9 @@ export function LauncherLines({
             ariaLabel="launcher Task Scheduler command"
           />
           {lines.networkShare && (
-            <p className={styles.small}>{LAUNCHER_NETWORK_SHARE_NOTE}</p>
+            <p className={styles.small}>
+              {launcherNetworkShareNote(lines.mappedDrive)}
+            </p>
           )}
         </>
       )}

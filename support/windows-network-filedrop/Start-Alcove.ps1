@@ -846,9 +846,7 @@ function Test-KeptShareVolume {
     if (-not $volumeExists) {
         Show-Fail "There is no volume called '$VolumeName' on this PC for $device."
         Show-Note 'A run with -Exchange uses the volume the console made when it'
-        Show-Note 'started, and asks for no password. If you started the console'
-        Show-Note 'with -VolumeName, add the same -VolumeName to the line that'
-        Show-Note 'runs the exchange.'
+        Show-Note 'started, and asks for no password.'
         Show-ShareSetUpAgain
         return $false
     }
@@ -906,7 +904,10 @@ function Show-VolumeRemoval {
         made.
 
         Prints nothing for a run that made none. #>
-    param([string[]] $VolumeNames = @())
+    param(
+        [string[]] $VolumeNames = @(),
+        [switch] $ScheduledRunUsesIt
+    )
 
     if (@($VolumeNames).Count -eq 0) { return }
 
@@ -923,8 +924,10 @@ function Show-VolumeRemoval {
     Show-Info ''
     Show-Info "    $script:AlcoveEngine volume rm $volumeList"
     Show-Info ''
-    Show-Info 'A scheduled run of this exchange uses the volume, so keep it until'
-    Show-Info 'the last run.'
+    if ($ScheduledRunUsesIt) {
+        Show-Info 'A scheduled run of this exchange uses the volume, so keep it until'
+        Show-Info 'the last run.'
+    }
     Show-Info 'That removes what it names but not every trace of the password, so'
     Show-Info 'retire or rotate the account when the exchanges are done. The'
     Show-Info 'passwords page, "Ending the exposure", says why.'
@@ -1288,14 +1291,16 @@ function Get-LauncherEnvArgs {
         not a drive or network path, since the line would then leave that
         folder out.
         -NetworkShare is set when a shared folder is on a network share, whose
-        scheduled run reuses the volume this start made. #>
+        scheduled run reuses the volume this start made, and -VolumeName then
+        names the volume the console's line must look it up by. #>
     param(
         [string] $LauncherPath = '',
         [string] $DataRoot = '',
         [string] $InputDir = '',
         [string] $RendezvousDir = '',
         [string] $RendezvousOutboundDir = '',
-        [switch] $NetworkShare
+        [switch] $NetworkShare,
+        [string] $VolumeName = ''
     )
 
     if (-not $LauncherPath -or -not $DataRoot) { return @() }
@@ -1309,7 +1314,10 @@ function Get-LauncherEnvArgs {
         if ($folder.Path -notmatch '^([A-Za-z]:\\|\\\\[^\\])') { return @() }
         $engineArgs += @('--env', "$($folder.Name)=$($folder.Path)")
     }
-    if ($NetworkShare) { $engineArgs += @('--env', 'JOB_LAUNCHER_NETWORK_SHARE=1') }
+    if ($NetworkShare) {
+        $engineArgs += @('--env', 'JOB_LAUNCHER_NETWORK_SHARE=1')
+        if ($VolumeName) { $engineArgs += @('--env', "JOB_LAUNCHER_VOLUME_NAME=$VolumeName") }
+    }
     return $engineArgs
 }
 
@@ -1845,7 +1853,7 @@ Write-Host ''
 $containerName = "alcove-console-$PID"
 $launcherEnvArgs = @(Get-LauncherEnvArgs -LauncherPath $script:AlcoveLauncherPath -DataRoot $DataRoot `
         -InputDir $InputDir -RendezvousDir $RendezvousDir -RendezvousOutboundDir $RendezvousOutboundDir `
-        -NetworkShare:($volumesMade.Count -gt 0))
+        -NetworkShare:($volumesMade.Count -gt 0) -VolumeName $VolumeName)
 
 $consoleArgs = Get-ConsoleEngineArgs -ContainerName $containerName -ConsolePort $Port `
     -DataMount $DataRoot -InputMount $InputDir -RendezvousMount $rendezvousMountArgument `
@@ -1884,4 +1892,4 @@ try {
 }
 Write-Host ''
 Write-Host 'The console has stopped.'
-Show-VolumeRemoval -VolumeNames $volumesMade
+Show-VolumeRemoval -VolumeNames $volumesMade -ScheduledRunUsesIt

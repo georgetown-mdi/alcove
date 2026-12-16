@@ -22,6 +22,10 @@ const FOLDER_ENV = {
  * share, whose scheduled run waits on where the share password is kept. */
 const JOB_LAUNCHER_NETWORK_SHARE_ENV = "JOB_LAUNCHER_NETWORK_SHARE";
 
+/** The name the Windows launcher was started with for the network-share
+ * volume it makes, which a later run with `-Exchange` looks up by that name. */
+const JOB_LAUNCHER_VOLUME_NAME_ENV = "JOB_LAUNCHER_VOLUME_NAME";
+
 /** A Windows path from a drive letter, or a network path. */
 const WINDOWS_ABSOLUTE_PATH = /^(?:[A-Za-z]:\\|\\\\[^\\])/;
 
@@ -40,7 +44,8 @@ function hostPathPlatform(path: string): LauncherPlatform | undefined {
  * The launcher the environment names, or undefined unless the launcher and
  * working folder are set and every folder that is set is an absolute path
  * written for the launcher's platform: a console started by hand gets none.
- * The outbound folder and the network-share flag are the Windows launcher's.
+ * The outbound folder, the network-share flag and the volume name are the
+ * Windows launcher's.
  */
 export function resolveLauncher(
   env: NodeJS.ProcessEnv = process.env,
@@ -61,6 +66,9 @@ export function resolveLauncher(
   if (dataRoot === undefined) return undefined;
   if (platform === "posix" && others.rendezvousOutboundDir !== undefined)
     return undefined;
+  const volumeName =
+    platform === "windows" ? (env[JOB_LAUNCHER_VOLUME_NAME_ENV] ?? "") : "";
+  if (CONTROL_OR_DIRECTION_CHARACTER.test(volumeName)) return undefined;
   return {
     platform,
     launcherPath,
@@ -68,6 +76,7 @@ export function resolveLauncher(
     ...others,
     networkShare:
       platform === "windows" && env[JOB_LAUNCHER_NETWORK_SHARE_ENV] === "1",
+    ...(volumeName === "" ? {} : { volumeName }),
   };
 }
 

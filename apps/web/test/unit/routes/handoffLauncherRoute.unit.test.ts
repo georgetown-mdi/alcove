@@ -25,6 +25,7 @@ const LAUNCHER_VARIABLES = [
   "JOB_RENDEZVOUS_DIR_HOST_PATH",
   "JOB_RENDEZVOUS_OUTBOUND_DIR_HOST_PATH",
   "JOB_LAUNCHER_NETWORK_SHARE",
+  "JOB_LAUNCHER_VOLUME_NAME",
 ];
 
 const WORKING_FOLDER_HANDOFF: JobHandoff = {
@@ -105,6 +106,24 @@ describe("GET /api/jobs/:jobId/handoff names the launcher", () => {
       dataRoot: "/home/dana/work",
       rendezvousDir: "/home/dana/shared",
       networkShare: false,
+    });
+  });
+
+  test("passes the Windows launcher's volume name through to the hand-off", async () => {
+    seedConsole(WORKING_FOLDER_HANDOFF);
+    vi.stubEnv("JOB_LAUNCHER_PATH", "C:\\alcove\\Start-Alcove.ps1");
+    vi.stubEnv("JOB_DATA_ROOT_HOST_PATH", "C:\\alcove\\work");
+    vi.stubEnv("JOB_RENDEZVOUS_DIR_HOST_PATH", "\\\\fs-04\\exchange\\in");
+    vi.stubEnv("JOB_LAUNCHER_NETWORK_SHARE", "1");
+    vi.stubEnv("JOB_LAUNCHER_VOLUME_NAME", "alcove-two");
+    const handoff = parseHandoff(await (await getHandoff()).json());
+    expect(handoff?.launcher).toEqual({
+      platform: "windows",
+      launcherPath: "C:\\alcove\\Start-Alcove.ps1",
+      dataRoot: "C:\\alcove\\work",
+      rendezvousDir: "\\\\fs-04\\exchange\\in",
+      networkShare: true,
+      volumeName: "alcove-two",
     });
   });
 

@@ -9,9 +9,15 @@ import { cmdTaskSchedulerLine } from "@recurring/scheduleTemplates";
 
 import type { HandoffLauncher } from "@jobContract/jobHandoff";
 
+/** The network-share volume's name when the launcher is started without
+ * `-VolumeName`. */
+const DEFAULT_VOLUME_NAME = "alcove-sync";
+
 /**
  * The launcher's run mode, as one line run by hand and one scheduler entry.
- * `networkShare` is whether a Windows shared folder is on a network share.
+ * `networkShare` is whether a Windows shared folder is on a network share, and
+ * `mappedDrive` whether a shared folder is given as a drive-letter path, which
+ * a scheduled run reaches only while the drive is connected.
  */
 export type LauncherLines =
   | { platform: "posix"; runCommand: string; cronLine: string }
@@ -20,6 +26,7 @@ export type LauncherLines =
       runCommand: string;
       taskSchedulerLine: string;
       networkShare: boolean;
+      mappedDrive: boolean;
     };
 
 /** A Windows folder without the backslashes ending it, which would escape the
@@ -37,7 +44,13 @@ function launcherArguments(
   launcher: HandoffLauncher,
   inputName: string,
 ): Array<string> {
-  const { dataRoot, inputDir, rendezvousDir, rendezvousOutboundDir } = launcher;
+  const {
+    dataRoot,
+    inputDir,
+    rendezvousDir,
+    rendezvousOutboundDir,
+    volumeName,
+  } = launcher;
   const named = (flag: string, folder: string | undefined) => {
     if (folder === undefined) return [];
     return [
@@ -58,6 +71,9 @@ function launcherArguments(
         ...named("-InputDir", inputDir),
         ...named("-RendezvousDir", rendezvousDir),
         ...named("-RendezvousOutboundDir", rendezvousOutboundDir),
+        ...(volumeName === undefined || volumeName === DEFAULT_VOLUME_NAME
+          ? []
+          : ["-VolumeName", volumeName]),
         "-Exchange",
         inputName,
       ];
@@ -95,6 +111,9 @@ export function launcherLines(
     platform: "windows",
     runCommand,
     networkShare: launcher.networkShare,
+    mappedDrive: [launcher.rendezvousDir, launcher.rendezvousOutboundDir].some(
+      (folder) => folder !== undefined && /^[A-Za-z]:/.test(folder),
+    ),
     taskSchedulerLine: cmdTaskSchedulerLine(
       windowsJoinCommand([
         "powershell.exe",
@@ -130,15 +149,22 @@ export const LAUNCHER_CRON_NOTE =
   "PATH= line naming that folder above this line in the crontab.";
 
 /** The note under the Task Scheduler line where a shared folder is on a
- * network share: how a run reaches the share, and what to do when it cannot. */
-export const LAUNCHER_NETWORK_SHARE_NOTE =
-  "Each run reaches your network share through the volume this console made " +
-  "when it started, with the username and password you gave then, and asks " +
-  "nothing. If that password changes or the volume is removed, the run " +
-  "stops: start the console again once to set the share up again. A mapped " +
-  "drive such as Z: has to be connected when the task runs. To avoid that, " +
-  "start the console with the folder's network path, such as " +
-  "\\\\server\\share\\folder, and these lines name that path instead.";
+ * network share: how a run reaches the share, and what to do when it cannot.
+ * A shared folder given as a drive letter adds what a mapped drive needs. */
+export function launcherNetworkShareNote(mappedDrive: boolean): string {
+  const note =
+    "Each run reaches your network share through the volume the launcher " +
+    "made when it started the console, with the username and password you " +
+    "gave then, and asks nothing. If that password changes or the volume is " +
+    "removed, the run stops: start the console again once to set the share " +
+    "up again.";
+  if (!mappedDrive) return note;
+  return (
+    `${note} A mapped drive such as Z: has to be connected when the task ` +
+    "runs. To avoid that, start the console with the folder's network path, " +
+    "such as \\\\server\\share\\folder, and these lines name that path instead."
+  );
+}
 
 /** What a run whose SFTP credential was pasted needs before it is scheduled. */
 export const LAUNCHER_PASTED_CREDENTIAL_NOTE =

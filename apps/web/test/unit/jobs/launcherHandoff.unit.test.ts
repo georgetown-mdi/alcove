@@ -91,6 +91,27 @@ describe("resolveLauncher", () => {
       expect(resolveLauncher(env)).toBeUndefined();
   });
 
+  test("names the volume the Windows launcher was started with", () => {
+    expect(
+      resolveLauncher({ ...WINDOWS, JOB_LAUNCHER_VOLUME_NAME: "alcove-two" })
+        ?.volumeName,
+    ).toBe("alcove-two");
+    expect(resolveLauncher(WINDOWS)).not.toHaveProperty("volumeName");
+    expect(
+      resolveLauncher({ ...WINDOWS, JOB_LAUNCHER_VOLUME_NAME: "" }),
+    ).not.toHaveProperty("volumeName");
+    expect(
+      resolveLauncher({ ...POSIX, JOB_LAUNCHER_VOLUME_NAME: "alcove-two" }),
+    ).not.toHaveProperty("volumeName");
+  });
+
+  test("names none where the volume name holds a control or direction character", () => {
+    for (const name of ["alcove\nsync", "alcove\u0000", "alcove\u202esync"])
+      expect(
+        resolveLauncher({ ...WINDOWS, JOB_LAUNCHER_VOLUME_NAME: name }),
+      ).toBeUndefined();
+  });
+
   test("reads the network-share flag on Windows alone", () => {
     expect(
       resolveLauncher({ ...POSIX, JOB_LAUNCHER_NETWORK_SHARE: "1" })

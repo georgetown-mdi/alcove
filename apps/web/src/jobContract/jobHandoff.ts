@@ -55,9 +55,9 @@ export interface JobHandoff {
 /**
  * The launcher that started the console and each folder it was started with,
  * as paths on the console's machine, written for the platform the launcher
- * runs on. `rendezvousOutboundDir` and `networkShare` are the Windows
- * launcher's: a second shared folder, and whether a shared folder is on a
- * network share.
+ * runs on. `rendezvousOutboundDir`, `networkShare` and `volumeName` are the
+ * Windows launcher's: a second shared folder, whether a shared folder is on a
+ * network share, and the name of the volume the launcher made for it.
  */
 export interface HandoffLauncher {
   platform: "posix" | "windows";
@@ -67,6 +67,7 @@ export interface HandoffLauncher {
   rendezvousDir?: string;
   rendezvousOutboundDir?: string;
   networkShare: boolean;
+  volumeName?: string;
 }
 
 /**
