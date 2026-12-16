@@ -46,4 +46,4 @@ Read [shared responsibility](../docs/SHARED_RESPONSIBILITY.md), the [compliance 
 
 ## For IT and security teams
 
-Read the [design and security documents](../docs/README.md), the [license](../LICENSE.md), and the [source code](https://github.com/georgetown-mdi/alcove).
+Review the [design and security documents](../docs/README.md), the [license](../LICENSE.md), and the [source code](https://github.com/georgetown-mdi/alcove).
