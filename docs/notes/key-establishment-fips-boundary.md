@@ -441,7 +441,7 @@ deadline for systems in its categories.
   default provider and in Chromium
   ([the 2026-12-09 pass](#the-2026-12-09-pass-at-ml-kem-1024-and-ml-dsa-87)),
   and in Node under certificate 5586's provider on linux/arm64
-  ([The dated wait](#the-dated-wait)). Firefox and Safari have not been
+  ([The dated wait](#the-dated-wait)). No Firefox or Safari release has been
   measured at it.
   SLH-DSA has not been measured.
 
@@ -542,7 +542,7 @@ Reasons 1 and 5 above bind any replacement primitive to `crypto.subtle` in
 both applications. So dual signing needs ML-DSA-87, and the hybrid key
 exchange ML-KEM-1024, the parameter sets in
 [The open decision](#the-open-decision), through Web Crypto: dual signing in
-every runtime Alcove runs on, the hybrid in both parties' runtimes, and, in
+the runtime of the party that signs, the hybrid in both parties' runtimes, and, in
 the `-fips` image, served by the validated module; whether the `-fips` image
 may take the hybrid's ML-KEM half from outside that module is open
 ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
@@ -676,13 +676,15 @@ report the detection's result.
 
 ### The dated wait
 
-Dual signing waits on the three runtimes that failed at ML-KEM-768 and
-ML-DSA-65 on 2026-10-28. The hybrid key exchange waited on them too until the
-maintainer's decision of 2026-12-09
-([The open decision](#the-open-decision)), and is built as suite 4 for the
-pairs whose runtimes both pass its detection
-([Key agreement](#key-agreement-nnpsk0-over-p-256-ecdh)). Each wait ends on
-its own trigger:
+Neither post-quantum algorithm waits for every runtime. By the maintainer's
+decisions of 2026-12-09 ([The open decision](#the-open-decision)), the hybrid
+key exchange is built as suite 4 for the pairs whose runtimes both pass its
+detection ([Key agreement](#key-agreement-nnpsk0-over-p-256-ecdh)), and dual
+signing is built for each party whose runtime signs with ML-DSA-87, with
+ECDSA alone in the same v2 format elsewhere
+([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#where-a-runtime-offers-ml-dsa-87)).
+What waits is each runtime that failed at ML-KEM-768 and ML-DSA-65 on
+2026-10-28, and each wait ends on its own trigger:
 
 - **The `-fips` image's validated module.** The trigger is a FIPS provider the
   image can ship whose validation covers ML-KEM-1024 and ML-DSA-87. Whether the
@@ -705,17 +707,25 @@ its own trigger:
   vendor-affirmed environment. Its section 6.2 requires no operational
   environment restriction. A swap gives up the arrangement in
   [fips-variant-image.md](fips-variant-image.md#the-three-tiers-a-claim-has-to-distinguish).
-  Whether the image ships it is not decided. Dual signing, which waits on
-  Firefox and Safari, would use it once they pass; the hybrid key exchange,
-  which no longer waits on them, could use it now for its ML-KEM half
-  ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
-- **Firefox.** The trigger is a Firefox release whose Web Crypto supports
-  ML-KEM-1024 and ML-DSA-87. Firefox 159.0 and 162.0 were measured at
-  ML-KEM-1024 on 2026-12-11 and fail
-  ([the run](#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image)),
-  so the next check starts at the first release after 162.0.
-- **Safari.** The trigger is a Safari release whose Web Crypto supports
-  ML-KEM-1024 and ML-DSA-87. Safari 27.2 was measured at ML-KEM-1024 on
+  Whether the image ships it is not decided. Neither dual signing nor the
+  hybrid key exchange waits on another runtime, so the image could use it now
+  for both ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
+- **Firefox.** Each algorithm has its own trigger:
+  - **ML-KEM-1024**, for the hybrid key exchange: a Firefox release whose Web
+    Crypto supports it. Firefox 159.0 and 162.0 were measured at ML-KEM-1024
+    on 2026-12-11 and fail
+    ([the run](#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image)),
+    so the next check starts at the first release after 162.0.
+  - **ML-DSA-87**, for dual signing: a Firefox release with ML-DSA on by
+    default. Bug 2084912, ML-DSA support, landed for milestone 164 behind a
+    preference, `dom.webcrypto.mldsa.enabled`, that is off by default, and
+    bug 2105915, which turns it on in Nightly, was assigned on 2026-12-16
+    (both read 2026-12-16). A release with the preference off does not
+    count. On 2026-12-16 an agent ran the two ML-DSA-87 probes in Firefox
+    Nightly 164.0a1: with the preference at its default every ML-DSA-87 call
+    was refused, and with it turned on both probes passed.
+- **Safari.** The trigger, for each algorithm, is a Safari release whose Web
+  Crypto supports it. Safari 27.2 was measured at ML-KEM-1024 on
   2026-12-11 and fails
   ([the run](#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image)),
   so the next check starts at the first Safari release after 27.2.
@@ -732,8 +742,10 @@ Firefox and Safari were not measured in that pass; on 2026-12-11 they were
 measured at ML-KEM-1024 and fail, so the triggers above are unchanged. The key exchange takes the hybrid wherever both parties'
 runtimes pass its detection, the maintainer's decision of 2026-12-09
 ([The open decision](#the-open-decision)), so a runtime that starts passing
-it moves its parties onto suite 4 with no change to the build. Dual signing is reconsidered once every
-runtime passes.
+it moves its parties onto suite 4 with no change to the build. Signing works
+the same way: a runtime whose two ML-DSA-87 probes start passing makes dual
+signing identities and signs with both keys, with no change to the build
+([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#where-a-runtime-offers-ml-dsa-87)).
 
 The signal to watch, as of 2026-10-29, is the
 [WebKit blog feed](https://webkit.org/feed/). Its "WebKit Features for Safari"
@@ -759,16 +771,18 @@ not followed:
   [Amazon Linux 2023 repository](https://github.com/amazonlinux/amazon-linux-2023)
   is the one channel from the image's base that was found.
 - **Firefox.** Bugzilla bug 2084912, ML-DSA support
-  (<https://bugzilla.mozilla.org/show_bug.cgi?id=2084912>), carries the
-  milestone flags that show the release, and bug 1981476, the meta bug for
-  modern algorithms in Web Crypto
+  (<https://bugzilla.mozilla.org/show_bug.cgi?id=2084912>), landed behind the
+  preference. Bug 2105915, which turns it on in Nightly
+  (<https://bugzilla.mozilla.org/show_bug.cgi?id=2105915>), and the bugs that
+  follow it show the release that turns it on by default. Bug 1981476, the
+  meta bug for modern algorithms in Web Crypto
   (<https://bugzilla.mozilla.org/show_bug.cgi?id=1981476>), tracks the rest.
 - **The shared specification tracker.** Issues and pull requests in the
   [WICG `webcrypto-modern-algos` repository](https://github.com/WICG/webcrypto-modern-algos),
   which holds the specification every browser implements, move all the browser
   triggers.
 
-These sources are re-checked quarterly, the maintainer's choice of 2026-10-29.
+These sources are re-checked monthly, the maintainer's choice of 2026-10-28.
 That check is a backstop to the WebKit feed and matters chiefly for the
 validated module, which publishes no notifications.
 
@@ -786,19 +800,24 @@ before the measurement, was:
   built and offered where the runtime passes its detection
   ([Key agreement](#key-agreement-nnpsk0-over-p-256-ecdh)).
   Parties that cannot offer it stay on suite 3, and their triggers under
-  [The dated wait](#the-dated-wait) stay on the quarterly check.
+  [The dated wait](#the-dated-wait) stay on the monthly check.
 - **Signatures.** Dual-sign with ECDSA and ML-DSA before release if ML-DSA
   works everywhere; otherwise a dated plan after the hybrid, before 2031.
-  ML-DSA does not work everywhere, so the second branch applies. This note
-  records that branch as the standing direction, not as a new decision; the
-  plan and its date are not written yet.
+  ML-DSA does not work everywhere. On 2026-12-09 the maintainer revisited
+  that direction and decided to dual-sign wherever the runtime offers
+  ML-DSA-87, before 1.0.0, with a party whose runtime does not signing with
+  ECDSA alone in the same v2 format
+  ([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256)).
+  The runtimes that do not yet offer it are under
+  [The dated wait](#the-dated-wait).
 
 **Parameter sets, the maintainer's direction of 2026-12-03.** The hybrid key
 exchange uses ML-KEM-1024, with P-256 ECDH kept as the classical half, and
 dual signing uses ML-DSA-87 alongside ECDSA over P-256. The direction fixed
 the parameter sets of the plan, not whether or when either part is taken. The
 hybrid key exchange was taken on 2026-12-09, for the pairs whose runtimes both
-offer it; dual signing is not taken. The reasons, each source read on 2026-12-03:
+offer it, and dual signing the same day, for each party whose runtime offers
+it. The reasons, each source read on 2026-12-03:
 
 - **IR 8547 allows either choice.** It names ML-KEM-768 the default (section
   4.1.2, p. 17) and permits the other parameter sets where higher security is

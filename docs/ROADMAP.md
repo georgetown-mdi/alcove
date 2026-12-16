@@ -15,6 +15,8 @@ Targeting is aspirational; the maintainers do not commit to a release date for a
 - Browser SFTP in the public web application: a browser party runs an SFTP exchange with a CLI party through the first-party relay
 - A published, signed image of the SFTP relay, the WebSocket-to-TCP proxy, so an operator need not build it from a checkout ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy))
 - Signed exchange receipts in the web application, one-off and recurring, so a browser party can pair with a CLI or console party that signs
+- Post-quantum dual signing: certificates and receipts signed with ML-DSA-87 beside ECDSA wherever the runtime signs with ML-DSA-87, as the default image and Chromium-based browsers do, and with ECDSA alone in the same format elsewhere ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256))
+- P-384 in place of P-256 for the private set intersection's masking, on a rebuilt PSI engine, as a flag day: a party on an earlier build and one on 0.9.0 refuse each other before any linkage data moves, naming the side to update ([psi-p384-data-path.md](notes/psi-p384-data-path.md))
 - Console invitations created by the CLI's `alcove invite`, so a console invitation can use a server provisioning endpoint as the CLI does, and console settings saved to the working folder's configuration file
 - Cloudflare TURN as a relay provider, with credentials minted from the operator's own Cloudflare account, in the CLI and the web application
 - `alcove doctor relay` reporting a refused credential, an unreachable relay, and a certificate failure as separate causes, each with its own action
@@ -33,7 +35,7 @@ Targeting is aspirational; the maintainers do not commit to a release date for a
 Captured in [DESIGN.md#possible-extensions](DESIGN.md#possible-extensions). These are research directions rather than committed work:
 
 - Threshold and weighted scoring via secure multi-party computation
-- Post-quantum dual signing, which waits until every runtime supports ML-DSA-87 and is recorded in [key-establishment-fips-boundary.md](notes/key-establishment-fips-boundary.md#the-dated-wait) and in the [post-quantum and FIPS plan](COMPLIANCE.md#the-post-quantum-and-fips-plan), not in DESIGN.md
+- ML-KEM-1024 and ML-DSA-87 where a runtime does not yet offer them: in the `-fips` image once a validated module it can ship performs them, and in Firefox and Safari once a release offers them by default. Each trigger is re-checked monthly, and they are recorded in [key-establishment-fips-boundary.md](notes/key-establishment-fips-boundary.md#the-dated-wait) and in the [post-quantum and FIPS plan](COMPLIANCE.md#the-post-quantum-and-fips-plan), not in DESIGN.md
 - Electron desktop distribution of the web application. The progressive-web-app half is built: the hosted application is installable and its shell renders offline (see [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#installing-the-app))
 
 ## See also

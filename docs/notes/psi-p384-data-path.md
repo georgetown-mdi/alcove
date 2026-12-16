@@ -4,8 +4,8 @@ title: "The P-384 PSI Data Path"
 
 # The P-384 PSI data path: measured profile, plan and decisions
 
-_Status: decided on 2026-12-11; stages F1, A1, F2, F3, F4, F5 and F6 built.
-The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); of the stages ([Build stages](#build-stages)), F1, A1, F2, F3, F4, F5 and F6 are built and the rest are not.
+_Status: decided on 2026-12-11; stages F1 to F6 and A1 to A3 built.
+The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); of the thirteen stages ([Build stages](#build-stages)), F1 to F6 and A1 to A3 are built, and F7, A4, A5 and A6 are not.
 The measurements, the plan and this record are agent-written.
 Nothing here is normative: the masking Alcove runs is specified in [PROTOCOL.md](../spec/PROTOCOL.md#the-masking-map), and each stage that changes it changes the spec.
 It follows the curve measurement in [psi-masking-curve-spike.md](psi-masking-curve-spike.md).
