@@ -150,7 +150,8 @@ absl::Status RunInBatches(const MaskingKey& key, std::size_t n, uint8_t* out,
 
   std::atomic<std::size_t> lowest_failure{n};
   std::vector<absl::Status> slice_status(threads);
-  const auto fail = [&](std::size_t t, std::size_t index, absl::Status status) {
+  const auto fail = [&](std::size_t t, std::size_t index,
+                        absl::Status status) noexcept {
     ERR_clear_error();
     slice_status[t] = std::move(status);
     std::size_t seen = lowest_failure.load(std::memory_order_relaxed);
@@ -192,14 +193,20 @@ absl::Status RunInBatches(const MaskingKey& key, std::size_t n, uint8_t* out,
   std::size_t index = 0;
   work_slice(0, index);
 #else
-  const auto run_slice = [&](std::size_t t) {
+  // Made before any thread starts, so a slice's handler copies it, which
+  // takes no heap memory: an exception leaving the handler would end the
+  // process from a spawned thread, or unwind past the threads still running.
+  const absl::Status thread_failed =
+      absl::ResourceExhaustedError("a masking thread failed");
+  const auto run_slice = [&](std::size_t t) noexcept {
     std::size_t index = slices[t].first;
-    // An exception escaping a spawned thread would terminate the process.
+    bool threw = false;
     try {
       work_slice(t, index);
     } catch (...) {
-      fail(t, index, absl::ResourceExhaustedError("a masking thread failed"));
+      threw = true;
     }
+    if (threw) fail(t, index, thread_failed);
   };
 
   std::vector<std::thread> spawned;

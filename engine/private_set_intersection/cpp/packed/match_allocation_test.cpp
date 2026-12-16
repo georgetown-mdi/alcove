@@ -14,20 +14,13 @@
 // limitations under the License.
 //
 
-// The streamed match when a heap allocation fails inside each public method.
-// The binary replaces the global operator new with one that, once armed,
-// fails a chosen allocation, or that one and every later one as a process out
-// of memory does, so it is native only: a WebAssembly build aborts on a
-// failed allocation.
+// The streamed match when a heap allocation fails inside each public method,
+// under the failing allocator (failing_allocator.h).
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <functional>
 #include <memory>
-#include <new>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,84 +31,21 @@
 #include "absl/types/span.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "private_set_intersection/cpp/packed/failing_allocator.h"
 #include "private_set_intersection/cpp/packed/key.h"
 #include "private_set_intersection/cpp/packed/masking.h"
 #include "private_set_intersection/cpp/packed/match.h"
 #include "private_set_intersection/cpp/packed/test_util.h"
 #include "private_set_intersection/cpp/util/status_matchers.h"
 
-namespace {
-
-// What a failed allocation does: a refusal (bad_alloc, or nullptr from the
-// nothrow form), or an exception that is no allocation failure, which the
-// throwing form raises and the nothrow form never sees.
-enum class Fault { kRefuse, kLogicError };
-
-// The allocation to fail, counted from Arm(); 0 is unarmed.
-std::atomic<long> g_fail_at{0};
-std::atomic<long> g_seen{0};
-std::atomic<bool> g_fired{false};
-std::atomic<bool> g_every_later{false};
-std::atomic<Fault> g_fault{Fault::kRefuse};
-
-bool ShouldFail() {
-  const long at = g_fail_at.load();
-  if (at == 0) return false;
-  const long seen = g_seen.fetch_add(1) + 1;
-  if (g_every_later ? seen < at : seen != at) return false;
-  g_fired = true;
-  return true;
-}
-
-void Arm(long at, bool every_later = false, Fault fault = Fault::kRefuse) {
-  g_seen = 0;
-  g_fired = false;
-  g_every_later = every_later;
-  g_fault = fault;
-  g_fail_at = at;
-}
-
-void Disarm() { g_fail_at = 0; }
-
-}  // namespace
-
-void* operator new(std::size_t size) {
-  if (ShouldFail()) {
-    if (g_fault == Fault::kLogicError) throw std::logic_error("injected");
-    throw std::bad_alloc();
-  }
-  void* memory = std::malloc(size == 0 ? 1 : size);
-  if (memory == nullptr) throw std::bad_alloc();
-  return memory;
-}
-
-void* operator new[](std::size_t size) { return ::operator new(size); }
-
-void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
-  if (g_fault == Fault::kRefuse && ShouldFail()) return nullptr;
-  return std::malloc(size == 0 ? 1 : size);
-}
-
-void* operator new[](std::size_t size, const std::nothrow_t& tag) noexcept {
-  return ::operator new(size, tag);
-}
-
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete[](void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
-void operator delete[](void* memory, std::size_t) noexcept {
-  std::free(memory);
-}
-void operator delete(void* memory, const std::nothrow_t&) noexcept {
-  std::free(memory);
-}
-void operator delete[](void* memory, const std::nothrow_t&) noexcept {
-  std::free(memory);
-}
-
 namespace private_set_intersection::packed {
 namespace {
 
+using test_util::AllocationFailed;
+using test_util::AllocationsSeen;
+using test_util::Arm;
+using test_util::Disarm;
+using test_util::Fault;
 using test_util::MaskAll;
 using test_util::P384;
 using test_util::ReMaskAll;
@@ -184,7 +114,7 @@ class MatchAllocationTest : public ::testing::Test {
         Disarm();
         EXPECT_FALSE(threw) << "an exception left the call at allocation " << at
                             << ", every later failing: " << every_later;
-        if (!g_fired.load()) {
+        if (!AllocationFailed()) {
           finished = true;
           continue;
         }
@@ -229,7 +159,7 @@ TEST_F(MatchAllocationTest, CreateReturnsResourceExhausted) {
       Disarm();
       EXPECT_FALSE(threw) << "an exception left Create at allocation " << at
                           << ", every later failing: " << every_later;
-      if (!g_fired.load()) {
+      if (!AllocationFailed()) {
         finished = true;
         continue;
       }
@@ -253,7 +183,7 @@ TEST_F(MatchAllocationTest, ACodeOnlyStatusAllocatesNothing) {
   assigned = copied;
   absl::StatusOr<MatchResult> converted = assigned;
   Disarm();
-  EXPECT_FALSE(g_fired.load());
+  EXPECT_FALSE(AllocationFailed());
   EXPECT_EQ(converted.status().code(), absl::StatusCode::kResourceExhausted);
 }
 
@@ -335,7 +265,7 @@ TEST_F(MatchAllocationTest, ResultArraysNeverDifferInLength) {
                << ", every later failing: " << every_later;
       }
       Disarm();
-      if (!g_fired.load()) {
+      if (!AllocationFailed()) {
         finished = true;
         continue;
       }
@@ -364,7 +294,8 @@ TEST_F(MatchAllocationTest, ANonAllocationExceptionFailsTheInstance) {
       threw = true;
     }
     Disarm();
-    EXPECT_TRUE(g_fired.load()) << "allocation " << at << " was not reached";
+    EXPECT_TRUE(AllocationFailed())
+        << "allocation " << at << " was not reached";
     EXPECT_FALSE(threw) << "an exception left the call";
     EXPECT_EQ(status.code(), absl::StatusCode::kInternal) << status;
     ExpectFailed(match, status);
@@ -378,7 +309,7 @@ TEST_F(MatchAllocationTest, ANonAllocationExceptionFailsTheInstance) {
   Arm(1000000, false, Fault::kLogicError);
   const absl::Status counted_status = counted->MatchResponsePiece(response_);
   Disarm();
-  const long total = g_seen.load();
+  const long total = AllocationsSeen();
   ASSERT_THAT(counted_status, IsOk());
   ASSERT_GT(total, 0);
   std::unique_ptr<StreamedMatch> in_result = MatchAfter(2);

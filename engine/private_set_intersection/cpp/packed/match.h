@@ -69,10 +69,9 @@ struct MatchResult {
 // refused with RESOURCE_EXHAUSTED the same way, even when every later
 // allocation fails too, and any other exception it raises with INTERNAL; when
 // the message cannot be built the status has the code alone. An exception
-// inside masking is reported by the masking core as RESOURCE_EXHAUSTED, and
-// with more than one masking thread a failed allocation there can still end
-// the process. A WebAssembly build aborts the module. Not thread-safe; one
-// caller drives an instance.
+// inside masking, on any number of masking threads, is RESOURCE_EXHAUSTED.
+// A WebAssembly build aborts the module. Not thread-safe; one caller drives
+// an instance.
 class StreamedMatch {
  public:
   // A match unmasking with the inverse of `key`, the key that masked the
