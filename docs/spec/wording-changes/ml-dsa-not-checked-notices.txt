@@ -4,7 +4,7 @@
 - - -> Field | Type | Meaning
 - - -> The field is additive under the same schema version.
 - - -> A pin whose ML-DSA-87 self-signature was not checked
-- - -> A `partnerCertificatePinned`, `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded` warning holds one more top-level field where the run checked the certificate it pinned by its ECDSA self-signature only, because the certificate also carries an ML-DSA-87 signature and the run cannot verify ML-DSA-87 (the `-fips` image).
+- - -> A `partnerCertificatePinned`, `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded` warning holds one more top-level field where the run checked the certificate it pinned by its ECDSA self-signature only, because the certificate also carries an ML-DSA-87 signature and the run cannot verify ML-DSA-87, which the `-fips` image's validated module is not known to do.
 - - -> For a pin it describes the pinned certificate; for a move, the new certificate.
 - - -> The field sits beside `partnerCertificateMove`, not inside it:
 - - -> `mlDsa87SelfSignature` | string | `"notChecked"`: the certificate's ML-DSA-87 self-signature was not checked. Absent where it was checked, or where the certificate carries no ML-DSA-87 signature.
@@ -18,4 +18,5 @@
 - - -> {"v":1,"type":"warning","source":"partnerCertificatePinned","message":"Pinned the partner's signing certificate on this first contact: ... This run checked the pinned certificate's ECDSA signature only, ...","unescapedMessage":"Pinned the partner's signing certificate on this first contact: ... This run checked the pinned certificate's ECDSA signature only, ...","mlDsa87SelfSignature":"notChecked"}
 - - -> A rebuilt pin or move notice whose event holds `mlDsa87SelfSignature` ([CLI_EVENTS.md](CLI_EVENTS.md#a-pin-whose-ml-dsa-87-self-signature-was-not-checked)) ends on two sentences, one saying the run checked the certificate's ECDSA signature only and one saying where its ML-DSA-87 signature is checked.
 - - -> The notice that records the pin, or the move, in the CLI and the console, and the web app's move notices, say the certificate's ML-DSA-87 self-signature was not checked, and name where it is checked: a later exchange's receipt swap, or a receipt verification, on a runtime that verifies ML-DSA-87.
+- - -> A later exchange finds a signature that does not verify only at its receipt swap, after that run's linkage keys and payload rows have moved; a receipt verification finds it with no data moved.
 - - -> A browser run that records a first-contact pin says nothing about its unchecked ML-DSA-87 self-signature, and only the end-of-run notice covers its receipt signatures, which a run that fails before the receipt swap does not reach.

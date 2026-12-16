@@ -216,7 +216,7 @@ A consumer treats a field that is not two distinct canonical fingerprints, with 
 
 #### A pin whose ML-DSA-87 self-signature was not checked
 
-A `partnerCertificatePinned`, `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded` warning holds one more top-level field where the run checked the certificate it pinned by its ECDSA self-signature only, because the certificate also carries an ML-DSA-87 signature and the run cannot verify ML-DSA-87 (the `-fips` image). For a pin it describes the pinned certificate; for a move, the new certificate. The field sits beside `partnerCertificateMove`, not inside it:
+A `partnerCertificatePinned`, `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded` warning holds one more top-level field where the run checked the certificate it pinned by its ECDSA self-signature only, because the certificate also carries an ML-DSA-87 signature and the run cannot verify ML-DSA-87, which the `-fips` image's validated module is not known to do. For a pin it describes the pinned certificate; for a move, the new certificate. The field sits beside `partnerCertificateMove`, not inside it:
 
 | Field | Type | Meaning |
 | ----- | ---- | ------- |
