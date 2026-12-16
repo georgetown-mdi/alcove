@@ -866,6 +866,55 @@ jobs:
             exit 1
           fi
 
+      # The default image signs with ECDSA and ML-DSA-87 where the -fips image
+      # signs with ECDSA alone: `fingerprint` makes a v2 identity holding an
+      # ML-DSA-87 key, and `--upgrade` turns a checked-in ECDSA-only v1 identity
+      # into a dual one whose succession statement carries the replaced
+      # certificate (docs/spec/SIGNED_RECEIPT.md, "Where a runtime offers
+      # ML-DSA-87"). An upgrade makes new keys, so the replaced identity shows
+      # as the succession's certificate. The identity files are owner-only to
+      # uid 1000, so the runner reads them with sudo.
+      - name: Assert the image makes and upgrades to an ML-DSA-87 signing key
+        if: matrix.fips == 'false'
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          jq '.vectors[1].identityFile' packages/core/test/vectors/signing-cert-vectors.json >"$work/v1.json"
+          chmod 600 "$work/v1.json"
+          sudo chown 1000:1000 "$work" "$work/v1.json"
+          identity="$work/identity.json"
+          docker run --rm --read-only --tmpfs /tmp -v "$work:/work" \
+            ${{ matrix.tag }} \
+            fingerprint --identity-file /work/identity.json --identity "Smoke Party"
+          sudo grep -q '"version": "alcove-signing-identity/v2"' "$identity" || {
+            echo "fingerprint did not write a v2 identity" >&2
+            exit 1
+          }
+          sudo grep -q '"mlDsaPrivateKey"' "$identity" || {
+            echo "fingerprint wrote no ML-DSA-87 key in the default image" >&2
+            exit 1
+          }
+          if sudo grep -q '"mlDsaPrivateKey"' "$work/v1.json"; then
+            echo "the ECDSA-only fixture already holds an ML-DSA-87 key" >&2
+            exit 1
+          fi
+          replaced=$(sudo jq -cS '.certificate' "$work/v1.json")
+          docker run --rm --read-only --tmpfs /tmp -v "$work:/work" \
+            ${{ matrix.tag }} \
+            fingerprint --identity-file /work/v1.json --upgrade
+          sudo grep -q '"version": "alcove-signing-identity/v2"' "$work/v1.json" || {
+            echo "fingerprint --upgrade did not write a v2 identity" >&2
+            exit 1
+          }
+          sudo grep -q '"mlDsaPrivateKey"' "$work/v1.json" || {
+            echo "fingerprint --upgrade wrote no ML-DSA-87 key" >&2
+            exit 1
+          }
+          if [ "$(sudo jq -cS '.succession.certificate' "$work/v1.json")" != "$replaced" ]; then
+            echo "the upgraded identity's succession does not carry the replaced certificate" >&2
+            exit 1
+          fi
+
       # Which packages the built image's /app/node_modules actually carries,
       # against the production resolution the builder installs. The freeze test
       # holds the install command's shape, and no reading of an instruction
