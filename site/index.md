@@ -15,12 +15,11 @@ It is built by [a team](about.md) at Georgetown University's Massive Data Instit
 
 1. You and your partner organization agree on what to match on, such as names, date of birth, and SSN, and on which columns each of you will share.
 2. One of you creates an invitation with those terms, and the other accepts it.
-3. Each of you loads your own file into Alcove, and you run the exchange at the same time.
+3. Each of you points Alcove at your own file, and you run the exchange at the same time.
 4. Alcove compares the two files in encrypted form, using a cryptographic protocol called private set intersection.
 5. Each of you receives your own matching records, with the columns your partner agreed to share.
-   Each of you also learns how many records the other's file has, and nothing else about anyone who is not in both files.
 
-If you only need to know how many people you have in common, you can agree on a count instead, with no names.
+If you only need to know how many people you have in common, you can agree on a count instead, with no identifying information.
 
 ## Two ways to use it
 
