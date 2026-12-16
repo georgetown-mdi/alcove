@@ -252,7 +252,9 @@ test("save persists an @path credential as the reference, never the secret conte
   });
   const written = fs.readFileSync(configFile, "utf8");
   expect(written).not.toContain("s3cret");
-  expect(YAML.parse(written).connection.server.password).toBe(`@${pwFile}`);
+  expect(YAML.parse(written).connection.server.password).toBe(
+    `@${path.basename(pwFile)}`,
+  );
 });
 
 // --- only this party saved ---------------------------------------------------

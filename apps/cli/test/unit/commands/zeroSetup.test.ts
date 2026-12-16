@@ -2714,7 +2714,7 @@ test("handler: --server-provision wakes the server once, after the dataset is pr
     expect(YAML.parse(saved).connection.server.provision).toEqual({
       host: "wake.example.org",
       path: "/start",
-      auth: { bearer: `@${path.join(dir, "wake.token")}` },
+      auth: { bearer: "@wake.token" },
     });
     expect(saved).not.toContain("wake-token\n");
   } finally {

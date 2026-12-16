@@ -4,13 +4,18 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import { encodeInvitation, parseExchangeSpec } from "@alcove/core";
+import {
+  encodeInvitation,
+  generateSigningIdentity,
+  parseExchangeSpec,
+} from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
 import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
+import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 
 let dir: string;
 let configFile: string;
@@ -96,7 +101,7 @@ const EXPECTED_BLOCK = () => ({
   auth: {
     method: "kubernetes",
     role: vault.role,
-    service_account_token: `@${tokenFile}`,
+    service_account_token: `@${path.basename(tokenFile)}`,
   },
 });
 
@@ -171,6 +176,43 @@ describe("alcove invite with the Vault flags", () => {
     expect(stderr).toContain("already holds a key");
     expect(vault.stored()).toBe(held);
     expect(fs.existsSync(keyFile)).toBe(false);
+  });
+
+  test("an invite whose identity file two path rules read as different files warns once and signs with the configuration folder's file", async () => {
+    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+    vault.deleteCurrent();
+    const document = YAML.parse(fs.readFileSync(configFile, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    document["signing"] = { mode: "certificate", identity_file: "id.json" };
+    fs.writeFileSync(configFile, YAML.stringify(document));
+    saveSigningIdentity(
+      path.join(dir, "id.json"),
+      await generateSigningIdentity("Agency A"),
+    );
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-invite-cwd-"));
+    fs.writeFileSync(path.join(other, "id.json"), "{}");
+    const previous = process.cwd();
+    process.chdir(other);
+    try {
+      const { exit, stderr } = await invite();
+      expect(exit).toBe("");
+      expect(
+        occurrences(
+          stderr,
+          `signing.identity_file in ${configFile} is written id.json, so ` +
+            `this run reads ${path.join(dir, "id.json")}, beside the ` +
+            "configuration. Earlier releases read " +
+            `${path.join(fs.realpathSync(other), "id.json")}, from the ` +
+            "working directory.",
+        ),
+      ).toBe(1);
+      expect(storedKey()).toMatchObject({ sharedSecret: expect.any(String) });
+    } finally {
+      process.chdir(previous);
+      fs.rmSync(other, { recursive: true, force: true });
+    }
   });
 
   const failKeyWrites = (): void => {

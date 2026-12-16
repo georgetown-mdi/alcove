@@ -19,6 +19,11 @@ import type {
 import { DEFAULT_CONFIG_PATH } from "../config";
 import { configFileRefusal } from "../config/persist";
 import {
+  pathsNameOneFile,
+  pathToWriteInConfigFile,
+  referencesNameOneFile,
+} from "../config/configFilePaths";
+import {
   changesPartnerTerms,
   persistOwnSettings,
   readTermsFile,
@@ -83,6 +88,50 @@ interface OwnSetting {
   textHelp?: string;
   /** Refuse to replace or remove a value the file states, with this text. */
   keepStatedValue?: string;
+  /**
+   * A local path, or an `@path` reference, given relative to the working
+   * directory and written to name the same file from the file's folder.
+   */
+  localPath?: "path" | "reference";
+}
+
+/**
+ * `value` as `setting` writes it into the configuration file `configPath`,
+ * and for a local path, whether its file is outside the file's folder and
+ * which stated value names the same file.
+ */
+function writtenValue(
+  configPath: string,
+  setting: OwnSetting,
+  value: SettingValue | undefined,
+): Pick<SettingEdit, "value" | "savedOutsideFolder" | "namesStatedValue"> {
+  if (typeof value !== "string" || setting.localPath === undefined)
+    return { value };
+  if (setting.localPath === "path") {
+    const { written, outsideFolder } = pathToWriteInConfigFile(
+      configPath,
+      value,
+    );
+    return {
+      value: written,
+      savedOutsideFolder: outsideFolder,
+      namesStatedValue: (stated) =>
+        typeof stated === "string" &&
+        pathsNameOneFile(stated, configPath, value),
+    };
+  }
+  if (!value.startsWith("@") || value.length === 1) return { value };
+  const { written, outsideFolder } = pathToWriteInConfigFile(
+    configPath,
+    value.slice(1),
+  );
+  return {
+    value: `@${written}`,
+    savedOutsideFolder: outsideFolder,
+    namesStatedValue: (stated) =>
+      typeof stated === "string" &&
+      referencesNameOneFile(stated, configPath, value),
+  };
 }
 
 const optionKey = (key: string): readonly string[] => [
@@ -160,8 +209,12 @@ const IDENTITY_FILE_KEPT =
 
 /** The fields of the `key_store` block, one per Vault flag. */
 const KEY_STORE_SETTINGS: readonly OwnSetting[] = KEY_STORE_FLAGS.map(
-  ({ flag, keyPath }) =>
-    flagged(flag, ["key_store", ...keyPath], EVERY_CHANNEL, text(flag)),
+  ({ flag, keyPath }) => ({
+    ...flagged(flag, ["key_store", ...keyPath], EVERY_CHANNEL, text(flag)),
+    ...(keyPath.at(-1) === "service_account_token" && {
+      localPath: "reference" as const,
+    }),
+  }),
 );
 
 /** The whole `key_store` block, which only `--unset key_store` names. */
@@ -325,6 +378,7 @@ const OWN_SETTINGS: readonly OwnSetting[] = [
       text("identity-file"),
     ),
     keepStatedValue: IDENTITY_FILE_KEPT,
+    localPath: "path",
   },
   ...KEY_STORE_SETTINGS,
   KEY_STORE_BLOCK,
@@ -574,15 +628,19 @@ function settingLabel(setting: OwnSetting): string {
   return setting.fromFlag === undefined ? setting.name : `--${setting.name}`;
 }
 
-/** The edit that writes `value` to `setting`, as this command makes it. */
+/**
+ * The edit that writes `value` to `setting` in the configuration file
+ * `configPath`, as this command makes it.
+ */
 function settingEdit(
+  configPath: string,
   setting: OwnSetting,
   value: SettingValue | undefined,
 ): SettingEdit {
   return {
     keyPath: setting.keyPath,
     label: settingLabel(setting),
-    value,
+    ...writtenValue(configPath, setting, value),
     ...(setting.keepStatedValue !== undefined && {
       keepStatedValue: setting.keepStatedValue,
     }),
@@ -592,9 +650,14 @@ function settingEdit(
 /**
  * The edits `alcove config set --identity-file IDENTITY_FILE
  * signing.mode=certificate` makes, for another command that turns signing on
- * through the same write ({@link persistOwnSettings}).
+ * through the same write ({@link persistOwnSettings}) to the configuration file
+ * `configPath`; with no `identityFile`, those of `alcove config set
+ * signing.mode=certificate`, which keeps the identity file the file names.
  */
-export function signingIdentityEdits(identityFile: string): SettingEdit[] {
+export function signingIdentityEdits(
+  configPath: string,
+  identityFile: string | undefined,
+): SettingEdit[] {
   const edit = (keyPath: readonly string[], value: string): SettingEdit => {
     const setting = settingAt(keyPath);
     if (setting === undefined)
@@ -602,10 +665,12 @@ export function signingIdentityEdits(identityFile: string): SettingEdit[] {
         `internal error: ${CONFIG_SET_INVOCATION} has no setting at ` +
           keyPath.join("."),
       );
-    return settingEdit(setting, value);
+    return settingEdit(configPath, setting, value);
   };
   return [
-    edit(["signing", "identity_file"], identityFile),
+    ...(identityFile !== undefined
+      ? [edit(["signing", "identity_file"], identityFile)]
+      : []),
     edit(["signing", "mode"], "certificate"),
   ];
 }
@@ -829,7 +894,7 @@ export async function handler(argv: Arguments): Promise<void> {
         (loaded) => [
           ...requests.map(({ setting, value }): SettingEdit => {
             refuseOffChannel(configPath, setting, loaded.connection.channel);
-            return settingEdit(setting, value);
+            return settingEdit(configPath, setting, value);
           }),
           ...impliedKeyStoreEdits(argv, requests, loaded.keyStore),
         ],

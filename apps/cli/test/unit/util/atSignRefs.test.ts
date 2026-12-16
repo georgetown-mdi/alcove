@@ -619,3 +619,17 @@ test.each(UNSENDABLE_TOKENS)(
       expect(failure.message).not.toContain(part);
   },
 );
+
+test("names the path the system tried for a relative reference through a link and a ..", () => {
+  fs.mkdirSync(path.join(dir, "sub"));
+  fs.symlinkSync(path.join(dir, "sub"), path.join(dir, "link"));
+  const previous = process.cwd();
+  process.chdir(dir);
+  try {
+    expect(() =>
+      resolveAtSignRef("@link/../missing", "--server-password"),
+    ).toThrow(`(${process.cwd()}/link/../missing)`);
+  } finally {
+    process.chdir(previous);
+  }
+});

@@ -1,7 +1,5 @@
 import type { Argv, Arguments } from "yargs";
 
-import path from "node:path";
-
 import {
   assertCountOnlyTransmitsNoColumn,
   certificateAuthorizesIdentity,
@@ -104,6 +102,10 @@ import {
   type KeptKey,
   type RetainModeSetting,
 } from "../keptConfigurationTake";
+import {
+  pathsNameOneFile,
+  pathToWriteInConfigFile,
+} from "../config/configFilePaths";
 import { persistOwnSettings } from "../config/settingsEdit";
 import {
   assertMatchingKeyAvailable,
@@ -647,8 +649,20 @@ type AcceptReady = {
 
 /** This party's signing identity, from `--identity-file`, checked. */
 interface AcceptSigning {
-  /** The path as given, which `signing.identity_file` takes. */
+  /**
+   * The path as given, which the writers take and rebase to the
+   * configuration's folder, or the kept configuration's own path where it
+   * names the same file.
+   */
   identityFile: string;
+  /**
+   * The value `signing.identity_file` holds once written: {@link
+   * identityFile} as the configuration's writers save it, or the kept
+   * configuration's own path.
+   */
+  savedIdentityFile: string;
+  /** The kept configuration names the file already, and keeps its path. */
+  keptByConfiguration: boolean;
   /** What a run this acceptance makes signs with. */
   persist: SigningPersist;
 }
@@ -1223,7 +1237,7 @@ export async function validateAccept(params: {
   }
   const keptStore =
     keptConfig !== undefined
-      ? await openKeptKey(keptConfig, options.keyFile)
+      ? await openKeptKey(keptConfig, options.configFile, options.keyFile)
       : undefined;
   const keptKey: KeptKey | undefined =
     keptStore?.current !== undefined
@@ -1549,6 +1563,7 @@ export async function validateAccept(params: {
     if (keptTake !== undefined && keptConfig !== undefined) {
       const keptRun = keptRunFor({
         kept: keptConfig,
+        turnsSigningOn: signing !== undefined,
         token,
         options,
         input,
@@ -1740,6 +1755,7 @@ export async function validateAccept(params: {
     resolved.input !== undefined
       ? keptRunFor({
           kept: keptConfig,
+          turnsSigningOn: signing !== undefined,
           token,
           options,
           input: resolved.input,
@@ -2039,11 +2055,6 @@ function shownCommandArgument(raw: string): string {
   return posixShellWord(shownPath(raw));
 }
 
-/** Whether two signing identity paths, as written, name the same file. */
-function sameIdentityPath(a: string, b: string): boolean {
-  return path.resolve(expandTilde(a)) === path.resolve(expandTilde(b));
-}
-
 /**
  * The refusal of a signing identity file bound to a name other than the one
  * this acceptance's terms carry for you, with the remedy an acceptance has: no
@@ -2138,7 +2149,7 @@ async function acceptSigningIdentity(params: {
   }
   if (
     keptIdentityFile !== undefined &&
-    !sameIdentityPath(keptIdentityFile, identityFile)
+    !pathsNameOneFile(keptIdentityFile, configPath, identityFile)
   ) {
     log.warn(
       "--identity-file has no effect on this acceptance: the existing " +
@@ -2152,6 +2163,7 @@ async function acceptSigningIdentity(params: {
   const identity = await loadExistingCertificateModeIdentity(
     identityPath,
     termsIdentity,
+    undefined,
     (certificate) => {
       if (certificateAuthorizesIdentity(certificate, termsIdentity)) return;
       throw acceptWrongNameRefusal({
@@ -2180,9 +2192,14 @@ async function acceptSigningIdentity(params: {
   // Where the kept configuration already names this file, its spelling is the
   // one written, since the write keeps a stated value as it is.
   const writtenIdentityFile = keptIdentityFile ?? identityFile;
+  // Any other value is saved as the writers save it, relative to the
+  // configuration's folder where the file is inside it.
+  const savedIdentityFile =
+    keptIdentityFile ??
+    pathToWriteInConfigFile(configPath, identityFile).written;
   params.emit(
     "signing: accepting sets signing.mode to certificate and " +
-      `signing.identity_file to ${shownPath(writtenIdentityFile)} in ` +
+      `signing.identity_file to ${shownPath(savedIdentityFile)} in ` +
       `${shownPath(configPath)}, so your exchanges sign receipts with that ` +
       `identity, fingerprint ${fingerprint}. It also pins your partner's ` +
       "signing fingerprint, " +
@@ -2191,6 +2208,8 @@ async function acceptSigningIdentity(params: {
   );
   return {
     identityFile: writtenIdentityFile,
+    savedIdentityFile,
+    keptByConfiguration: keptIdentityFile !== undefined,
     persist: {
       signer: await signingKeyHandleFromIdentity(identity),
       identityFilePath: identityPath,
@@ -2415,7 +2434,7 @@ function reconcileAcceptConfig(params: {
 
   const conn: { conflicts: ReconcileDiff[]; warnings: string[] } =
     target !== undefined
-      ? diffConnectionAgainstTarget(existing.connection, target)
+      ? diffConnectionAgainstTarget(existing.connection, target, configPath)
       : { conflicts: [], warnings: [] };
 
   const all: ReconcileDiff[] = [...conflicts, ...conn.conflicts];
@@ -2819,7 +2838,7 @@ export async function handler(argv: Arguments): Promise<void> {
                 ),
                 ...(ready.signing !== undefined && {
                   signingIdentityFile: redactAndRenderOperatorSuppliedText(
-                    operatorSuppliedText(ready.signing.identityFile),
+                    operatorSuppliedText(ready.signing.savedIdentityFile),
                   ),
                 }),
                 runsExchange: keptRun !== undefined,
@@ -2903,16 +2922,20 @@ export async function handler(argv: Arguments): Promise<void> {
       const signing = ready.signing;
       // What --identity-file writes into a kept configuration, through
       // `alcove config set`'s own write.
-      const signingWrites =
+      const signingEdits = (keptConfigPath: string) =>
         signing !== undefined
-          ? signingIdentityEdits(signing.identityFile).map(
-              ({ keyPath }) => keyPath,
+          ? signingIdentityEdits(
+              keptConfigPath,
+              signing.keptByConfiguration ? undefined : signing.identityFile,
             )
           : [];
+      const signingWrites = signingEdits(options.configFile).map(
+        ({ keyPath }) => keyPath,
+      );
       const writeSigning = (keptConfigPath: string): void => {
         if (signing !== undefined)
           persistOwnSettings(keptConfigPath, () =>
-            signingIdentityEdits(signing.identityFile),
+            signingEdits(keptConfigPath),
           );
       };
       if (ready.mode === "online" || ready.mode === "endpointRun") {

@@ -6,7 +6,7 @@ import type { Arguments } from "yargs";
 
 import { mountHandler } from "../../../src/commands/doctor";
 import { handler as enrollRelayHandler } from "../../../src/commands/enrollRelay";
-import { loadConfig } from "../../../src/config/exchangeConfig";
+import { loadConfigOpeningKeyStore } from "../../../src/config/exchangeConfig";
 import { handler as fingerprintHandler } from "../../../src/commands/fingerprint";
 import {
   probeDiagnosisJsonLine,
@@ -46,12 +46,15 @@ vi.mock("../../../src/signingIdentityFile", async (importActual) => {
   return { ...actual, loadSigningIdentity: vi.fn(actual.loadSigningIdentity) };
 });
 
-// enroll-relay's first module call is the configuration load it shares with
-// the exchange command, spy-wrapped the same way.
+// enroll-relay's first module call is the configuration load that opens its
+// key store, spy-wrapped the same way.
 vi.mock("../../../src/config/exchangeConfig", async (importActual) => {
   const actual =
     await importActual<typeof import("../../../src/config/exchangeConfig")>();
-  return { ...actual, loadConfig: vi.fn(actual.loadConfig) };
+  return {
+    ...actual,
+    loadConfigOpeningKeyStore: vi.fn(actual.loadConfigOpeningKeyStore),
+  };
 });
 
 vi.mock("../../../src/sensitiveFile", async (importActual) => {
@@ -212,7 +215,7 @@ describe("enroll-relay reports the class of what stopped the enrollment", () => 
   test.each(ERROR_CLASS_EXIT_CODES)(
     "$planted exits $code",
     async ({ plant, code }) => {
-      vi.mocked(loadConfig).mockImplementationOnce(() => {
+      vi.mocked(loadConfigOpeningKeyStore).mockImplementationOnce(() => {
         throw plant();
       });
       await expectExit(

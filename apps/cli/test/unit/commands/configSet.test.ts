@@ -787,13 +787,282 @@ describe("signing.identity_file", () => {
     const fromCommand = fs.readFileSync(configFile, "utf8");
     seed(text);
     persistOwnSettings(configFile, () =>
-      signingIdentityEdits("/run/signing/identity.json"),
+      signingIdentityEdits(configFile, "/run/signing/identity.json"),
     );
     expect(fs.readFileSync(configFile, "utf8")).toBe(fromCommand);
     expect(loaded().signing).toMatchObject({
       mode: "certificate",
       identityFile: "/run/signing/identity.json",
     });
+  });
+
+  /** The `signing.identity_file` `--identity-file given` writes, run from `from`. */
+  async function identityFileWrittenFrom(
+    from: string,
+    given: string,
+  ): Promise<string> {
+    seed(`${FILEDROP}signing:\n  mode: certificate\n`);
+    const previous = process.cwd();
+    process.chdir(from);
+    try {
+      expect((await runSet(["--identity-file", given])).exit).toBe("");
+    } finally {
+      process.chdir(previous);
+    }
+    return (
+      YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+        signing: { identity_file: string };
+      }
+    ).signing.identity_file;
+  }
+
+  test("a relative path inside the file's folder given from another folder is written relative to the file's folder", async () => {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    const given = path.join(path.basename(dir), "keys", "identity.json");
+    expect(await identityFileWrittenFrom(path.dirname(dir), given)).toBe(
+      path.join("keys", "identity.json"),
+    );
+    expect(loaded().signing?.identityFile).toBe(
+      path.join(dir, "keys", "identity.json"),
+    );
+  });
+
+  test("a relative path with .. inside the file's folder given from another folder is written relative to it", async () => {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    const below = path.join(dir, "below");
+    fs.mkdirSync(below);
+    expect(await identityFileWrittenFrom(below, "../keys/identity.json")).toBe(
+      "keys/identity.json",
+    );
+    expect(loaded().signing?.identityFile).toBe(
+      path.join(dir, "keys", "identity.json"),
+    );
+  });
+
+  test("a path to a file inside a configuration folder named with .., given from a sibling folder, is written relative and read from any folder", async () => {
+    dir = fs.realpathSync(dir);
+    const folder = path.join(dir, "cfg");
+    const sibling = path.join(dir, "other");
+    fs.mkdirSync(path.join(folder, "sub"), { recursive: true });
+    fs.mkdirSync(sibling);
+    fs.writeFileSync(path.join(folder, "sub", "id.json"), "{}");
+    configFile = path.join(folder, "alcove.yaml");
+    seed(`${FILEDROP}signing:\n  mode: certificate\n`);
+    const absolute = configFile;
+    configFile = "../cfg/alcove.yaml";
+    const previous = process.cwd();
+    process.chdir(sibling);
+    try {
+      const { exit, stderr } = await runSet([
+        "--identity-file",
+        "../cfg/sub/id.json",
+      ]);
+      expect(exit).toBe("");
+      expect(stderr).not.toContain("is saved as");
+    } finally {
+      process.chdir(previous);
+      configFile = absolute;
+    }
+    expect(
+      (
+        YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+          signing: { identity_file: string };
+        }
+      ).signing.identity_file,
+    ).toBe("sub/id.json");
+    for (const from of [dir, sibling, folder]) {
+      process.chdir(from);
+      try {
+        expect(loaded().signing?.identityFile).toBe(
+          path.join(folder, "sub", "id.json"),
+        );
+      } finally {
+        process.chdir(previous);
+      }
+    }
+  });
+
+  test("a relative path to a file outside the folder, given from the folder, is written absolute and warned of once", async () => {
+    dir = fs.realpathSync(dir);
+    const folder = path.join(dir, "cfg");
+    fs.mkdirSync(folder);
+    fs.mkdirSync(path.join(dir, "elsewhere"));
+    fs.writeFileSync(path.join(dir, "elsewhere", "id.json"), "{}");
+    configFile = path.join(folder, "alcove.yaml");
+    const stderr = await setIdentityFileFrom(folder, "../elsewhere/id.json");
+    const saved = `${folder}/../elsewhere/id.json`;
+    expect(
+      (
+        YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+          signing: { identity_file: string };
+        }
+      ).signing.identity_file,
+    ).toBe(saved);
+    const warning =
+      `signing.identity_file in ${configFile} is saved as ${saved}, ` +
+      "because the file is outside the configuration's folder.";
+    expect(stderr.split(warning)).toHaveLength(2);
+  });
+
+  test("a path with .. to a file inside the folder, given from a sibling folder, keeps the operator's words and reads the file from a third folder", async () => {
+    dir = fs.realpathSync(dir);
+    const folder = path.join(dir, "cfg");
+    const sibling = path.join(dir, "other");
+    const third = path.join(dir, "third");
+    fs.mkdirSync(path.join(folder, "a", "b"), { recursive: true });
+    fs.mkdirSync(sibling);
+    fs.mkdirSync(third);
+    fs.writeFileSync(path.join(folder, "a", "c"), "the identity");
+    configFile = path.join(folder, "alcove.yaml");
+    const stderr = await setIdentityFileFrom(sibling, "../cfg/a/b/../c");
+    expect(stderr).not.toContain("is saved as");
+    expect(
+      (
+        YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+          signing: { identity_file: string };
+        }
+      ).signing.identity_file,
+    ).toBe("a/b/../c");
+    const previous = process.cwd();
+    process.chdir(third);
+    try {
+      const identityFile = loaded().signing?.identityFile;
+      expect(identityFile).toBeDefined();
+      expect(fs.readFileSync(identityFile ?? "", "utf8")).toBe("the identity");
+    } finally {
+      process.chdir(previous);
+    }
+  });
+
+  test("a path naming the file the configuration states, in another spelling, is no change", async () => {
+    const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: id.json\n`;
+    seed(text);
+    fs.writeFileSync(path.join(dir, "id.json"), "{}");
+    const { exit, stderr } = await runSet([
+      "--identity-file",
+      path.join(dir, "id.json"),
+    ]);
+    expect(exit).toBe("");
+    expect(stderr).toContain("nothing was written");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+  });
+
+  /** `alcove config set --identity-file given` run from `from`, with its stderr. */
+  async function setIdentityFileFrom(
+    from: string,
+    given: string,
+  ): Promise<string> {
+    seed(`${FILEDROP}signing:\n  mode: certificate\n`);
+    const previous = process.cwd();
+    process.chdir(from);
+    try {
+      const { exit, stderr } = await runSet(["--identity-file", given]);
+      expect(exit).toBe("");
+      return stderr;
+    } finally {
+      process.chdir(previous);
+    }
+  }
+
+  test("a path saved absolute because its file is outside the folder is warned of once", async () => {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    const below = path.join(dir, "below");
+    const other = `${dir}-other`;
+    fs.mkdirSync(below);
+    fs.mkdirSync(other);
+    try {
+      const given = `../../${path.basename(dir)}-other/id.json`;
+      const stderr = await setIdentityFileFrom(below, given);
+      const saved = `${below}/${given}`;
+      expect(
+        (
+          YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+            signing: { identity_file: string };
+          }
+        ).signing.identity_file,
+      ).toBe(saved);
+      const warning =
+        `signing.identity_file in ${configFile} is saved as ${saved}, ` +
+        "because the file is outside the configuration's folder. It will " +
+        "not be found if the folder moves or is mounted in a container. " +
+        "Moving the file into the folder keeps the configuration portable.";
+      expect(stderr.split(warning)).toHaveLength(2);
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  test("a path saved for a file inside the folder is not warned of", async () => {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    const below = path.join(dir, "below");
+    fs.mkdirSync(below);
+    const fromBelow = await setIdentityFileFrom(below, "../keys/identity.json");
+    expect(fromBelow).toContain("  signing.identity_file: (not set) -> ");
+    expect(fromBelow).not.toContain("is saved as");
+    const fromAbove = await setIdentityFileFrom(
+      path.dirname(dir),
+      path.join(path.basename(dir), "keys", "identity.json"),
+    );
+    expect(fromAbove).toContain("  signing.identity_file: (not set) -> ");
+    expect(fromAbove).not.toContain("is saved as");
+  });
+});
+
+describe("a ~/ path with a .. through a linked folder", () => {
+  /** The fingerprint `alcove fingerprint args` prints. */
+  async function fingerprintOf(args: readonly string[]): Promise<string> {
+    const printed: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((...parts: unknown[]) => {
+      printed.push(parts.map(String).join(" "));
+    });
+    const exitSpy = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      await buildCli(["fingerprint", ...args]).parseAsync();
+    } finally {
+      stdio.restore();
+      exitSpy.mockRestore();
+    }
+    return [...printed, ...stdio.stdoutWrites].join("").trim();
+  }
+
+  test("names one file on the command line and in the configuration, so a config set and a run use one identity", async () => {
+    const home = fs.realpathSync(dir);
+    fs.mkdirSync(path.join(home, "deep", "inner"), { recursive: true });
+    fs.symlinkSync(path.join(home, "deep", "inner"), path.join(home, "lnk"));
+    const previousHome = process.env["HOME"];
+    process.env["HOME"] = home;
+    try {
+      const minted = await fingerprintOf([
+        "--identity",
+        "Party A",
+        "--identity-file",
+        "~/lnk/../id.json",
+      ]);
+      expect(minted).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(fs.existsSync(path.join(home, "deep", "id.json"))).toBe(true);
+      expect(fs.existsSync(path.join(home, "id.json"))).toBe(false);
+      seed(FILEDROP);
+      expect(
+        (
+          await runSet([
+            "--identity-file",
+            "~/lnk/../id.json",
+            "signing.mode=certificate",
+          ])
+        ).exit,
+      ).toBe("");
+      expect(loaded().signing?.identityFile).toBe(`${home}/lnk/../id.json`);
+      expect(await fingerprintOf(["--config-file", configFile])).toBe(minted);
+      expect(fs.existsSync(path.join(home, "id.json"))).toBe(false);
+    } finally {
+      if (previousHome === undefined) delete process.env["HOME"];
+      else process.env["HOME"] = previousHome;
+    }
   });
 });
 
@@ -1262,6 +1531,32 @@ describe("the key_store block", () => {
     expect(fs.readFileSync(configFile, "utf8")).toContain(
       "# Agency A's exchange with Agency B",
     );
+  });
+
+  test("a relative token reference given from outside the file's folder is written absolute", async () => {
+    seed(FILEDROP);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-set-cwd-"));
+    const previous = process.cwd();
+    process.chdir(outside);
+    try {
+      expect(
+        (
+          await runSet([
+            ...VAULT_FLAGS,
+            "--vault-service-account-token",
+            "@sa-token",
+          ])
+        ).exit,
+      ).toBe("");
+    } finally {
+      process.chdir(previous);
+    }
+    expect(writtenKeyStore()).toMatchObject({
+      auth: {
+        serviceAccountToken: `@${path.join(fs.realpathSync(outside), "sa-token")}`,
+      },
+    });
+    fs.rmSync(outside, { recursive: true, force: true });
   });
 
   test("one flag changes one field of a block the file states", async () => {

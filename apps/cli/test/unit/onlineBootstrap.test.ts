@@ -4010,7 +4010,9 @@ describe("runOnlineBootstrap", () => {
       const parsed = YAML.parse(written) as {
         connection: SFTPConnectionConfig;
       };
-      expect(parsed.connection.server.password).toBe(`@${pwFile}`);
+      expect(parsed.connection.server.password).toBe(
+        `@${path.basename(pwFile)}`,
+      );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -4055,7 +4057,9 @@ describe("runOnlineBootstrap", () => {
       const parsed = YAML.parse(fs.readFileSync(configPath, "utf8")) as {
         connection: SFTPConnectionConfig;
       };
-      expect(parsed.connection.server.password).toBe(`@${pwFile}`);
+      expect(parsed.connection.server.password).toBe(
+        `@${path.basename(pwFile)}`,
+      );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -4115,9 +4119,11 @@ describe("runOnlineBootstrap", () => {
       const parsed = YAML.parse(written) as {
         connection: { server: Record<string, unknown> };
       };
-      expect(parsed.connection.server.private_key).toBe(`@${keyFile}`);
+      expect(parsed.connection.server.private_key).toBe(
+        `@${path.basename(keyFile)}`,
+      );
       expect(parsed.connection.server.private_key_passphrase).toBe(
-        `@${passFile}`,
+        `@${path.basename(passFile)}`,
       );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -4942,6 +4948,105 @@ describe("diffConnectionAgainstTarget", () => {
     };
     const r = diffConnectionAgainstTarget(existing, target);
     expect(r.conflicts).toEqual([]);
+  });
+
+  describe("an @path credential", () => {
+    const folder = path.join(os.tmpdir(), "alcove-reconcile-folder");
+    const configFile = path.join(folder, "alcove.yaml");
+    const withPassword = (password: string): ConnectionConfig => ({
+      channel: "sftp",
+      server: { host: "host", password },
+    });
+    const targetWithPassword = (
+      password: string,
+    ): RunnableConnectionConfig => ({
+      channel: "sftp",
+      server: { host: "host", password },
+    });
+
+    test("names one file written relative to the config's folder and absolute on the command line", () => {
+      const r = diffConnectionAgainstTarget(
+        withPassword("@secrets/pw"),
+        targetWithPassword(`@${path.join(folder, "secrets", "pw")}`),
+        configFile,
+      );
+      expect(r.warnings).toEqual([]);
+    });
+
+    test("names one file where the command line reaches it through a linked folder", () => {
+      const real = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-diff-real-"));
+      const linkParent = fs.mkdtempSync(
+        path.join(os.tmpdir(), "alcove-diff-link-"),
+      );
+      const linked = path.join(linkParent, "folder");
+      fs.symlinkSync(real, linked);
+      fs.writeFileSync(path.join(real, "pw"), "x");
+      try {
+        const r = diffConnectionAgainstTarget(
+          withPassword("@pw"),
+          targetWithPassword(`@${path.join(linked, "pw")}`),
+          path.join(real, "alcove.yaml"),
+        );
+        expect(r.warnings).toEqual([]);
+      } finally {
+        fs.rmSync(real, { recursive: true, force: true });
+        fs.rmSync(linkParent, { recursive: true, force: true });
+      }
+    });
+
+    test("is judged by the file where the command line goes through a link and a ..", () => {
+      const base = fs.realpathSync(
+        fs.mkdtempSync(path.join(os.tmpdir(), "alcove-diff-dots-")),
+      );
+      const cwd = process.cwd();
+      try {
+        fs.mkdirSync(path.join(base, "e", "sub"), { recursive: true });
+        fs.mkdirSync(path.join(base, "w2"));
+        fs.writeFileSync(path.join(base, "e", "pw"), "x");
+        fs.writeFileSync(path.join(base, "w2", "pw"), "x");
+        fs.symlinkSync(
+          path.join(base, "e", "sub"),
+          path.join(base, "w2", "link"),
+        );
+        process.chdir(path.join(base, "w2"));
+        const configPath = path.join(base, "cfg", "alcove.yaml");
+        expect(
+          diffConnectionAgainstTarget(
+            withPassword(`@${path.join(base, "e", "pw")}`),
+            targetWithPassword("@link/../pw"),
+            configPath,
+          ).warnings,
+        ).toEqual([]);
+        expect(
+          diffConnectionAgainstTarget(
+            withPassword(`@${path.join(base, "w2", "pw")}`),
+            targetWithPassword("@link/../pw"),
+            configPath,
+          ).warnings,
+        ).toEqual(["password: differs from the saved value"]);
+      } finally {
+        process.chdir(cwd);
+        fs.rmSync(base, { recursive: true, force: true });
+      }
+    });
+
+    test("differs where the same relative text names a file under each folder", () => {
+      const r = diffConnectionAgainstTarget(
+        withPassword("@secrets/pw"),
+        targetWithPassword("@secrets/pw"),
+        configFile,
+      );
+      expect(r.warnings).toEqual(["password: differs from the saved value"]);
+    });
+
+    test("is the same where both are written relative and the working directory is the config's folder", () => {
+      const r = diffConnectionAgainstTarget(
+        withPassword("@secrets/pw"),
+        targetWithPassword("@secrets/pw"),
+        path.join(process.cwd(), "alcove.yaml"),
+      );
+      expect(r.warnings).toEqual([]);
+    });
   });
 
   test("a path the target omits is not flagged", () => {
@@ -5966,7 +6071,7 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
         expect(YAML.parse(raw).connection.server.provision).toEqual({
           host: "wake.example.org",
           path: "/start",
-          auth: { bearer: `@${tokenFile}` },
+          auth: { bearer: `@${path.basename(tokenFile)}` },
         });
         expect(raw).not.toContain("wake-token\n");
       } finally {

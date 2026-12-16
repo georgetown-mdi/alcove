@@ -564,6 +564,39 @@ describe("consoleOwnedCredentialField", () => {
     ).toBeUndefined();
   });
 
+  test("judges link/../x by the file the system opens, not the console file its text collapses onto", () => {
+    const { dir, dataRoot } = layout();
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.key), "{}");
+    fs.mkdirSync(path.join(dir, "elsewhere", "sub"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "elsewhere", JOB_FILE_NAMES.key), "pw");
+    fs.symlinkSync(
+      path.join(dir, "elsewhere", "sub"),
+      path.join(dataRoot, "link"),
+    );
+    const reference = `@link/../${JOB_FILE_NAMES.key}`;
+    expect(
+      fs.readFileSync(path.join(dataRoot, reference.slice(1)), "utf8"),
+    ).toBe("{}");
+    expect(fs.readFileSync(`${dataRoot}/${reference.slice(1)}`, "utf8")).toBe(
+      "pw",
+    );
+    expect(
+      consoleOwnedCredentialField({ password: reference }, dataRoot, {
+        folder: dataRoot,
+      }),
+    ).toBeUndefined();
+    fs.rmSync(path.join(dir, "elsewhere", JOB_FILE_NAMES.key));
+    fs.symlinkSync(
+      path.join(dataRoot, JOB_FILE_NAMES.key),
+      path.join(dir, "elsewhere", JOB_FILE_NAMES.key),
+    );
+    expect(
+      consoleOwnedCredentialField({ password: reference }, dataRoot, {
+        folder: dataRoot,
+      }),
+    ).toEqual({ field: "password", ownedName: JOB_FILE_NAMES.key });
+  });
+
   describe("a relative reference, judged from the run's workdir", () => {
     afterEach(() => {
       vi.unstubAllEnvs();

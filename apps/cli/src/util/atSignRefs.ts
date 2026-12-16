@@ -1,5 +1,6 @@
 import fs from "node:fs";
 
+import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import type {
   ConnectionConfig,
   ExchangeSpec,
@@ -15,14 +16,39 @@ import {
   UsageError,
 } from "@alcove/core";
 
+import { SFTP_CREDENTIAL_SETTING_NAMES } from "../config/configFilePaths";
 import { expandTilde } from "../fileUtils";
 
 /** The refusal of an `@path` reference whose file holds only whitespace. */
 export class EmptyAtSignRefError extends UsageError {
-  constructor(reference: string) {
-    super(`the @-file reference ${reference} resolved to an empty file`);
+  constructor(reference: string, setting?: string) {
+    super(
+      `the @-file reference ${reference}${inSetting(setting)} resolved to ` +
+        "an empty file",
+    );
     this.name = "EmptyAtSignRefError";
   }
+}
+
+function inSetting(setting: string | undefined): string {
+  return setting === undefined ? "" : ` in ${setting}`;
+}
+
+/**
+ * Each `@path` reference a configuration file writes, by setting, as the file
+ * writes it, for a refusal to name beside the absolute path read.
+ */
+export type ReferencesAsWritten = ReadonlyMap<string, string>;
+
+/**
+ * The `@path` reference `value` as a refusal names it: as written, `asWritten`
+ * where it came from a configuration file, and the absolute path tried where
+ * that differs.
+ */
+function referenceLabel(value: string, asWritten?: string): string {
+  const shown = asWritten ?? value;
+  const absolute = anchoredPath(expandTilde(value.slice(1)));
+  return absolute === shown.slice(1) ? shown : `${shown} (${absolute})`;
 }
 
 /**
@@ -39,8 +65,18 @@ export class EmptyAtSignRefError extends UsageError {
  * "Configuration"). An empty (or whitespace-only) referenced file is the same
  * class of error: an `@`-file names a file holding a credential or key, and an
  * empty one holds none.
+ *
+ * `setting` names the configuration setting, or the flag, the reference was
+ * given at, for the refusal to name; a relative reference is opened against the
+ * working directory, so one read from a configuration file is made absolute
+ * first (`resolveConfigFilePaths`), and `asWritten` is the reference as the
+ * file writes it.
  */
-export function resolveAtSignRef(value: string): string {
+export function resolveAtSignRef(
+  value: string,
+  setting?: string,
+  asWritten?: string,
+): string {
   if (!value.startsWith("@")) return value;
   const refPath = expandTilde(value.slice(1));
   let content: string;
@@ -48,7 +84,8 @@ export function resolveAtSignRef(value: string): string {
     content = fs.readFileSync(refPath, "utf8").trim();
   } catch (err) {
     throw new UsageError(
-      `cannot read the @-file reference ${value}: ` +
+      `cannot read the @-file reference ${referenceLabel(value, asWritten)}` +
+        `${inSetting(setting)}: ` +
         (err instanceof Error ? err.message : String(err)),
     );
   }
@@ -57,7 +94,8 @@ export function resolveAtSignRef(value: string): string {
   // parse, so e.g. turn.credential's min(1) has validated the literal "@path",
   // not the file contents) and show up only later as an opaque network-layer
   // auth failure with no reference to the offending field.
-  if (content === "") throw new EmptyAtSignRefError(value);
+  if (content === "")
+    throw new EmptyAtSignRefError(referenceLabel(value, asWritten), setting);
   return content;
 }
 
@@ -119,21 +157,59 @@ export function resolveAtSignRefs(obj: unknown): unknown {
  *
  * An SFTP credential field in `replaced` is left unread: a `--server-*` flag
  * replaces it for this run, so a reference the run cannot read does not stop
- * it.
+ * it. So is the auth of a `server.provision` block, where
+ * `provisionReplaced` says `--server-provision` replaces the block.
+ * `asWritten` holds each reference as the configuration file writes it, for a
+ * refusal to name.
  */
 export function resolveExchangeSpecRefs(
   spec: ExchangeSpec,
   replaced: ReadonlySet<SFTPCredentialField> = new Set(),
+  provisionReplaced = false,
+  asWritten: ReferencesAsWritten = new Map(),
 ): ExchangeSpec {
   return {
     ...spec,
-    connection: resolveConnectionAtSignRefs(spec.connection, replaced),
+    connection: resolveConnectionAtSignRefs(
+      spec.connection,
+      replaced,
+      provisionReplaced,
+      asWritten,
+    ),
   };
+}
+
+/**
+ * {@link resolveExchangeSpecRefs} leaving unread each SFTP credential and
+ * provision auth setting in `unread`, the settings a run does not read.
+ *
+ * @throws {UsageError} (exit 64) for a reference it reads and cannot read.
+ */
+export function resolveExchangeSpecRefsReadBy(
+  spec: ExchangeSpec,
+  unread: ReadonlySet<string>,
+  asWritten: ReferencesAsWritten = new Map(),
+): ExchangeSpec {
+  const fields = Object.keys(
+    SFTP_CREDENTIAL_SETTING_NAMES,
+  ) as SFTPCredentialField[];
+  return resolveExchangeSpecRefs(
+    spec,
+    new Set(
+      fields.filter((field) =>
+        unread.has(SFTP_CREDENTIAL_SETTING_NAMES[field]),
+      ),
+    ),
+    unread.has(PROVISION_AUTH_SETTING_NAMES.bearer),
+    asWritten,
+  );
 }
 
 function resolveConnectionAtSignRefs(
   connection: ConnectionConfig,
   replaced: ReadonlySet<SFTPCredentialField>,
+  provisionReplaced: boolean,
+  asWritten: ReferencesAsWritten,
 ): ConnectionConfig {
   const resolved = structuredClone(connection);
   switch (resolved.channel) {
@@ -142,6 +218,8 @@ function resolveConnectionAtSignRefs(
         if (!replaced.has(field))
           resolved.server[field] = resolveOptionalAtSignRef(
             resolved.server[field],
+            SFTP_CREDENTIAL_SETTING_NAMES[field],
+            asWritten.get(SFTP_CREDENTIAL_SETTING_NAMES[field]),
           );
       // The fingerprint is non-secret but supports @-file for operators who
       // manage it alongside other server config in a read-only secrets mount.
@@ -151,20 +229,41 @@ function resolveConnectionAtSignRefs(
       // single fingerprint or a list; each entry is resolved independently.
       resolved.server.hostKeyFingerprint = resolveHostKeyFingerprintRefs(
         resolved.server.hostKeyFingerprint,
+        asWritten,
       );
-      resolveHttpAuthAtSignRefs(resolved.server.provision?.auth);
-      resolveProviderOptionsAtSignRefs(resolved);
+      if (!provisionReplaced)
+        resolveHttpAuthAtSignRefs(
+          resolved.server.provision?.auth,
+          PROVISION_AUTH_SETTING_NAMES,
+          asWritten,
+        );
+      resolveProviderOptionsAtSignRefs(resolved, asWritten);
       break;
     case "webrtc":
       // A WebRTC server has no password/privateKey -- only the provisioning
       // endpoint's HTTP auth, the TURN credentials, and providerOptions.
-      resolveHttpAuthAtSignRefs(resolved.server.provision?.auth);
-      if (resolved.turn !== undefined)
-        for (const turn of resolved.turn)
-          if (isTurnProviderEntry(turn))
-            turn.apiToken = resolveTurnProviderToken(turn);
-          else turn.credential = resolveOptionalAtSignRef(turn.credential);
-      resolveProviderOptionsAtSignRefs(resolved);
+      if (!provisionReplaced)
+        resolveHttpAuthAtSignRefs(
+          resolved.server.provision?.auth,
+          PROVISION_AUTH_SETTING_NAMES,
+          asWritten,
+        );
+      resolved.turn?.forEach((turn, index) => {
+        const setting = `connection.turn[${index}]`;
+        if (isTurnProviderEntry(turn))
+          turn.apiToken = resolveTurnProviderToken(
+            turn,
+            `${setting}.api_token`,
+            asWritten.get(`${setting}.api_token`),
+          );
+        else
+          turn.credential = resolveOptionalAtSignRef(
+            turn.credential,
+            `${setting}.credential`,
+            asWritten.get(`${setting}.credential`),
+          );
+      });
+      resolveProviderOptionsAtSignRefs(resolved, asWritten);
       break;
     case "filedrop":
       // A filedrop connection has no credential or opaque-options fields.
@@ -201,24 +300,52 @@ export function turnProviderTokenCharacterRefusal(
 
 // A token written in the configuration is accepted; the loader warns of it
 // (`literalTurnProviderTokenWarning`).
-function resolveTurnProviderToken(entry: TurnProviderEntry): string {
+function resolveTurnProviderToken(
+  entry: TurnProviderEntry,
+  setting: string,
+  asWritten: string | undefined,
+): string {
   const reference = entry.apiToken.startsWith("@") ? entry.apiToken : undefined;
   const token =
     reference === undefined
       ? entry.apiToken.trim()
-      : resolveAtSignRef(reference);
+      : resolveAtSignRef(reference, setting, asWritten);
   if (!SENDABLE_API_TOKEN.test(token))
     throw new UsageError(
-      turnProviderTokenCharacterRefusal(entry.provider, reference),
+      turnProviderTokenCharacterRefusal(
+        entry.provider,
+        reference === undefined
+          ? undefined
+          : referenceLabel(reference, asWritten),
+      ),
     );
   return token;
 }
 
-function resolveOptionalAtSignRef(
+/** {@link resolveAtSignRef} of `value`, which may be absent. */
+export function resolveOptionalAtSignRef(
   value: string | undefined,
+  setting?: string,
+  asWritten?: string,
 ): string | undefined {
-  return value === undefined ? value : resolveAtSignRef(value);
+  return value === undefined
+    ? value
+    : resolveAtSignRef(value, setting, asWritten);
 }
+
+/** The setting or flag each field of an HTTP-auth block was given at. */
+export interface HttpAuthReferenceNames {
+  bearer: string;
+  password: string;
+}
+
+/** Where a configuration file writes the provisioning endpoint's auth. */
+export const PROVISION_AUTH_SETTING_NAMES: HttpAuthReferenceNames = {
+  bearer: "connection.server.provision.auth.bearer",
+  password: "connection.server.provision.auth.password",
+};
+
+const HOST_KEY_FINGERPRINT_SETTING = "connection.server.host_key_fingerprint";
 
 /**
  * Resolve `@path` references in a host-key fingerprint field -- a single
@@ -227,10 +354,23 @@ function resolveOptionalAtSignRef(
  */
 function resolveHostKeyFingerprintRefs(
   value: string | string[] | undefined,
+  asWritten: ReferencesAsWritten,
 ): string | string[] | undefined {
   if (value === undefined) return value;
-  if (Array.isArray(value)) return value.map(resolveHostKeyFingerprintRef);
-  return resolveHostKeyFingerprintRef(value);
+  if (Array.isArray(value))
+    return value.map((entry, index) => {
+      const setting = `${HOST_KEY_FINGERPRINT_SETTING}[${index}]`;
+      return resolveHostKeyFingerprintRef(
+        entry,
+        setting,
+        asWritten.get(setting),
+      );
+    });
+  return resolveHostKeyFingerprintRef(
+    value,
+    HOST_KEY_FINGERPRINT_SETTING,
+    asWritten.get(HOST_KEY_FINGERPRINT_SETTING),
+  );
 }
 
 /**
@@ -246,13 +386,18 @@ function resolveHostKeyFingerprintRefs(
  * (`hostKeyFingerprintFlag` in optionDefinitions.ts), so the @-file read and
  * re-validation live once.
  */
-export function resolveHostKeyFingerprintRef(ref: string): string {
+export function resolveHostKeyFingerprintRef(
+  ref: string,
+  setting?: string,
+  asWritten?: string,
+): string {
   if (!ref.startsWith("@")) return ref;
-  const resolved = resolveAtSignRef(ref);
+  const resolved = resolveAtSignRef(ref, setting, asWritten);
   if (!HOST_KEY_FINGERPRINT_REGEX.test(resolved))
     throw new UsageError(
-      `the @-file reference ${ref} resolved to a value that is not a valid ` +
-        `OpenSSH SHA256 host-key fingerprint (SHA256:<43 standard base64 chars>)`,
+      `the @-file reference ${referenceLabel(ref, asWritten)} resolved to a ` +
+        `value that is not a valid OpenSSH SHA256 host-key fingerprint ` +
+        `(SHA256:<43 standard base64 chars>)`,
     );
   return resolved;
 }
@@ -260,21 +405,36 @@ export function resolveHostKeyFingerprintRef(ref: string): string {
 /**
  * A `server.provision` block with its auth `@path` references read, for a
  * command that sends the call from a connection block it did not load through
- * {@link resolveExchangeSpecRefs}. The input is not mutated.
+ * {@link resolveExchangeSpecRefs}, its auth given at `names` and written as
+ * `asWritten` holds. The input is not mutated.
  */
 export function resolveServerProvisionAtSignRefs(
   provision: ServerProvision,
+  names: HttpAuthReferenceNames,
+  asWritten: ReferencesAsWritten = new Map(),
 ): ServerProvision {
   const resolved = structuredClone(provision);
-  resolveHttpAuthAtSignRefs(resolved.auth);
+  resolveHttpAuthAtSignRefs(resolved.auth, names, asWritten);
   return resolved;
 }
 
 /** Resolve the two `@`-eligible fields of an HTTP-auth block in place. */
-function resolveHttpAuthAtSignRefs(auth: HttpAuth | undefined): void {
+function resolveHttpAuthAtSignRefs(
+  auth: HttpAuth | undefined,
+  names: HttpAuthReferenceNames,
+  asWritten: ReferencesAsWritten,
+): void {
   if (auth === undefined) return;
-  auth.bearer = resolveOptionalAtSignRef(auth.bearer);
-  auth.password = resolveOptionalAtSignRef(auth.password);
+  auth.bearer = resolveOptionalAtSignRef(
+    auth.bearer,
+    names.bearer,
+    asWritten.get(names.bearer),
+  );
+  auth.password = resolveOptionalAtSignRef(
+    auth.password,
+    names.password,
+    asWritten.get(names.password),
+  );
 }
 
 /**
@@ -283,13 +443,37 @@ function resolveHttpAuthAtSignRefs(auth: HttpAuth | undefined): void {
  * map `@`-file capable, so every contained string is `@`-eligible -- the one
  * place the recursive walk is still correct.
  */
-function resolveProviderOptionsAtSignRefs(connection: {
-  providerOptions?: Record<string, unknown>;
-}): void {
+function resolveProviderOptionsAtSignRefs(
+  connection: { providerOptions?: Record<string, unknown> },
+  asWritten: ReferencesAsWritten,
+): void {
   if (connection.providerOptions !== undefined)
-    connection.providerOptions = resolveAtSignRefs(
+    connection.providerOptions = resolveProviderOptionRefs(
       connection.providerOptions,
+      "connection.provider_options",
+      asWritten,
     ) as Record<string, unknown>;
+}
+
+function resolveProviderOptionRefs(
+  value: unknown,
+  setting: string,
+  asWritten: ReferencesAsWritten,
+): unknown {
+  if (typeof value === "string")
+    return resolveAtSignRef(value, setting, asWritten.get(setting));
+  if (Array.isArray(value))
+    return value.map((entry, index) =>
+      resolveProviderOptionRefs(entry, `${setting}[${index}]`, asWritten),
+    );
+  if (value !== null && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
+        key,
+        resolveProviderOptionRefs(entry, `${setting}.${key}`, asWritten),
+      ]),
+    );
+  return value;
 }
 
 /**

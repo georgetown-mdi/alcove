@@ -1523,9 +1523,10 @@ export class JobManager {
     const runWorkdir = resolveWorkdir(this.dataRoot, id);
     if (runWorkdir === null)
       throw new Error("job id did not resolve to a path under the data root");
-    // A relative credential reference is judged from the directory the child
-    // runs in: the working folder for a run in place, else the job's folder.
-    const referenceBase = inPlace !== undefined ? this.dataRoot : runWorkdir;
+    // A relative credential reference is judged from the folder holding the
+    // configuration the run reads: a run in place or over a pair reads the
+    // working folder's alcove.yaml.
+    const referenceBase = this.dataRoot;
     // A run over a minted pair or of the opened configuration runs the
     // connection its alcove.yaml names, whatever the console holds now; every
     // other sftp run composes the authored one.
@@ -1626,7 +1627,7 @@ export class JobManager {
     if (
       intent.mode !== "zeroSetup" &&
       inPlaceIdentityFile !== undefined &&
-      !namesSigningIdentity(inPlaceIdentityFile, identityPath)
+      !namesSigningIdentity(inPlaceIdentityFile, identityPath, this.dataRoot)
     )
       throw new MountedSigningIdentityMismatchError();
     // Refused rather than warned: the run would copy this party's long-lived

@@ -13,10 +13,13 @@ import {
   OpenedConfigurationNotRunnableError,
 } from "@jobs/jobManager";
 import {
+  JOB_FILE_NAMES,
+  SIGNING_IDENTITY_FILE_NAME,
+} from "@jobContract/intentSchemas";
+import {
   SigningIdentityLocationError,
   signingIdentityPath,
 } from "@jobs/signingIdentity";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 
 import {
   STUB_CLI_PATH,
@@ -339,6 +342,47 @@ describe("a run of the sftp configuration the operator opened", () => {
       manager.createJob({ ...openedRun, signing: { mode: "certificate" } }),
     ).rejects.toBeInstanceOf(MountedSigningIdentityMismatchError);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
+
+  test("runs a file whose relative identity_file names the console's identity file", async () => {
+    const argvFile = path.join(scratchDir("sftp-argv"), "argv.json");
+    const { manager, dataRoot } = opened(
+      failingRunEnv(argvFile),
+      operatorConfiguration(
+        {},
+        {
+          signing: {
+            mode: "certificate",
+            identity_file: SIGNING_IDENTITY_FILE_NAME,
+          },
+        },
+      ),
+    );
+    const id = await manager.createJob({
+      ...openedRun,
+      signing: { mode: "certificate" },
+    });
+    await exited(manager, id);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+  });
+
+  test("is refused over a file whose relative identity_file names another file", async () => {
+    const { manager } = opened(
+      {},
+      operatorConfiguration(
+        {},
+        {
+          signing: {
+            mode: "certificate",
+            identity_file: "other-identity.json",
+          },
+        },
+      ),
+    );
+    await expect(
+      manager.createJob({ ...openedRun, signing: { mode: "certificate" } }),
+    ).rejects.toBeInstanceOf(MountedSigningIdentityMismatchError);
     expect(manager.occupiedSlotId()).toBeNull();
   });
 

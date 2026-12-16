@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import path from "node:path";
+import { anchoredPath, namesSameFile } from "@alcove/cli-contract/config-paths";
 import {
   getLogger,
   keepOperatorSuppliedText,
@@ -89,12 +89,12 @@ function throwIfConflicts(
   route?: ConflictRoute,
 ): void {
   // Config and key paths must differ, or saveKeyFile's write would silently
-  // overwrite saveConfig's. Resolve first so `./x` and `x` compare equal.
-  // Always runs, even when only one target is checked: a narrowed caller still
-  // writes both files.
-  if (path.resolve(configPath) === path.resolve(keyPath)) {
+  // overwrite saveConfig's. Compared by the file, so `./x` and `x`, or two
+  // spellings through a link, are one. Always runs, even when only one target
+  // is checked: a narrowed caller still writes both files.
+  if (namesSameFile(configPath, keyPath)) {
     const message = messageWithOperatorText`config file and key file must be different paths; both resolve to ${operatorSuppliedText(
-      path.resolve(configPath),
+      anchoredPath(configPath),
     )}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }

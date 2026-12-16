@@ -10,6 +10,7 @@ import {
   SIGNING_IDENTITY_VERSION,
   UsageError,
   computeCertificateFingerprint,
+  getLogger,
   generateSigningIdentity,
   serializeCertificate,
 } from "@alcove/core";
@@ -1808,6 +1809,41 @@ test.each([
   expect((caught as Error).message).not.toContain(SECRET);
 });
 
+test("readConfigHints reads a relative identity_file the working directory holds another file at from the configuration's folder and warns, unless --identity-file replaces it", () => {
+  const folder = fs.mkdtempSync(path.join(dir, "config-"));
+  const elsewhere = fs.mkdtempSync(path.join(dir, "elsewhere-"));
+  const cfg = path.join(folder, "alcove.yaml");
+  fs.writeFileSync(cfg, "signing:\n  identity_file: id.json\n");
+  fs.writeFileSync(path.join(folder, "id.json"), "{}");
+  fs.writeFileSync(path.join(elsewhere, "id.json"), "{}");
+  const warnings: string[] = [];
+  const warn = vi
+    .spyOn(getLogger("config"), "warn")
+    .mockImplementation((...args: unknown[]) => {
+      warnings.push(String(args[0]));
+    });
+  const cwd = process.cwd();
+  try {
+    process.chdir(elsewhere);
+    expect(readConfigHints(cfg, true, true)).toEqual({});
+    expect(warnings).toEqual([]);
+    expect(readConfigHints(cfg, true)).toEqual({
+      identityFile: path.join(folder, "id.json"),
+      identityFileAsWritten: "id.json",
+    });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(
+      `signing.identity_file in ${cfg} is written id.json, so this run reads ${path.join(folder, "id.json")}`,
+    );
+    expect(warnings[0]).toContain(
+      `Earlier releases read ${path.join(fs.realpathSync(elsewhere), "id.json")}`,
+    );
+  } finally {
+    process.chdir(cwd);
+    warn.mockRestore();
+  }
+});
+
 test("readConfigHints reads identity and identity_file from YAML", () => {
   const cfg = path.join(dir, "alcove.yaml");
   fs.writeFileSync(
@@ -1822,5 +1858,6 @@ test("readConfigHints reads identity and identity_file from YAML", () => {
   expect(readConfigHints(cfg, true)).toEqual({
     identity: "Party From Config",
     identityFile: "/keys/id.json",
+    identityFileAsWritten: "/keys/id.json",
   });
 });

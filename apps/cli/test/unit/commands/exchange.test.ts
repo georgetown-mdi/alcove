@@ -315,6 +315,26 @@ test("parseArgs passes a literal server-password through unchanged", () => {
   expect(args.serverPassword).toBe("inline-password");
 });
 
+test.each([
+  "server-password",
+  "server-private-key",
+  "server-private-key-passphrase",
+  "server-host-key-fingerprint",
+])(
+  "parseArgs names --%s and the absolute path of an @path it cannot read",
+  (flag) => {
+    const argv = {
+      _: [],
+      $0: "alcove",
+      input: "data.csv",
+      [flag]: "@no-such-credential-file",
+    } as unknown as Arguments;
+    expect(() => parseArgs(argv)).toThrow(
+      `@no-such-credential-file (${path.resolve("no-such-credential-file")}) in --${flag}`,
+    );
+  },
+);
+
 test("parseArgs resolves an @path server-private-key-passphrase and private key to the file contents", () => {
   const keyRef = path.join(dir, "id_ed25519");
   const passRef = path.join(dir, "passphrase");
@@ -536,8 +556,11 @@ test.each([
       }),
     );
     saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+    const absolute = path.resolve(dir, reference.slice(1));
     expect(() => loadConfig(baseOptions())).toThrow(
-      `cannot read the @-file reference ${reference}`,
+      absolute === reference.slice(1)
+        ? `cannot read the @-file reference ${reference} in`
+        : `cannot read the @-file reference ${reference} (${absolute}) in`,
     );
     const result = loadConfig({ ...baseOptions(), [option]: "replaced" });
     if (result.connection.channel !== "sftp") throw new Error("not sftp");
@@ -834,6 +857,167 @@ test("throws a UsageError at config load when a preserved @path credential file 
     message = (err as Error).message;
   }
   expect(message).not.toContain("is not a valid exchange spec");
+});
+
+// --- relative paths in the configuration file ---------------------------------
+
+function writeSftpServerConfig(server: Record<string, unknown>): void {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org", ...server },
+      },
+      linkage_terms: minimalLinkageTerms,
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+}
+
+/** Run `body` with the working directory set to a new empty folder. */
+function inOtherWorkingDirectory<T>(body: (cwd: string) => T): T {
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-exchange-cwd-"));
+  const previous = process.cwd();
+  process.chdir(other);
+  try {
+    return body(other);
+  } finally {
+    process.chdir(previous);
+    fs.rmSync(other, { recursive: true, force: true });
+  }
+}
+
+test("loadConfig reads a relative @path credential from the configuration's folder", () => {
+  fs.mkdirSync(path.join(dir, "secrets"));
+  fs.writeFileSync(path.join(dir, "secrets", "pw"), "folder-password\n");
+  fs.writeFileSync(path.join(dir, "id_ed25519"), "folder-private-key\n");
+  writeSftpServerConfig({ password: "@secrets/pw" });
+  const result = inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  if (result.connection.channel !== "sftp") throw new Error("not sftp");
+  expect(result.connection.server.password).toBe("folder-password");
+  writeSftpServerConfig({ private_key: "@id_ed25519" });
+  const keyed = inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  if (keyed.connection.channel !== "sftp") throw new Error("not sftp");
+  expect(keyed.connection.server.privateKey).toBe("folder-private-key");
+});
+
+test("loadConfig names the setting, the path as written, and the absolute path of a missing relative credential file", () => {
+  writeSftpServerConfig({ password: "@secrets/pw" });
+  const run = () => inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  expect(run).toThrow(UsageError);
+  expect(run).toThrow(
+    `cannot read the @-file reference @secrets/pw (${path.join(dir, "secrets", "pw")}) in connection.server.password`,
+  );
+});
+
+test("loadConfig names a relative reference with .. as written and as joined, uncollapsed", () => {
+  writeSftpServerConfig({ password: "@gone/../pw" });
+  const run = () => inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  expect(run).toThrow(
+    `cannot read the @-file reference @gone/../pw (${dir}${path.sep}gone/../pw) in connection.server.password`,
+  );
+});
+
+test("loadConfig names an empty relative credential file as written and as read", () => {
+  fs.writeFileSync(path.join(dir, "pw"), "\n");
+  writeSftpServerConfig({ password: "@pw" });
+  const run = () => inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  expect(run).toThrow(
+    `the @-file reference @pw (${path.join(dir, "pw")}) in connection.server.password resolved to an empty file`,
+  );
+});
+
+/**
+ * Run `body` from the folder `a` beside the folder `b` holding a configuration
+ * that writes `password: "@pw"`, with `b/pw` holding the folder's password.
+ */
+function fromSiblingFolder<T>(body: (a: string, b: string) => T): T {
+  const a = path.join(dir, "a");
+  const b = path.join(dir, "b");
+  fs.mkdirSync(a);
+  fs.mkdirSync(b);
+  fs.writeFileSync(path.join(b, "pw"), "folder-password\n");
+  fs.writeFileSync(
+    path.join(b, "alcove.yaml"),
+    YAML.stringify({
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org", password: "@pw" },
+      },
+      linkage_terms: minimalLinkageTerms,
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  const previous = process.cwd();
+  process.chdir(a);
+  try {
+    return body(a, b);
+  } finally {
+    process.chdir(previous);
+  }
+}
+
+test("loadConfig reads the configuration folder's file and warns once where the working directory holds a different file at a relative path", () => {
+  const result = fromSiblingFolder((a) => {
+    fs.writeFileSync(path.join(a, "pw"), "cwd-password\n");
+    const options = { configFile: "../b/alcove.yaml", keyFile };
+    loadConfig(options);
+    return loadConfig(options);
+  });
+  if (result.connection.channel !== "sftp") throw new Error("not sftp");
+  expect(result.connection.server.password).toBe("folder-password");
+  expect(mockState.errors).toEqual([]);
+  const conflicts = mockState.warnings.filter((line) =>
+    line.startsWith("connection.server.password in ../b/alcove.yaml"),
+  );
+  expect(conflicts).toHaveLength(1);
+  expect(conflicts[0]).toContain("is written @pw, so this run reads ");
+  expect(conflicts[0]).toContain(`b${path.sep}pw, beside the configuration.`);
+  expect(conflicts[0]).toContain(
+    `Earlier releases read ${path.join(fs.realpathSync(dir), "a", "pw")}, from the working directory.`,
+  );
+  expect(conflicts[0]).toContain(
+    "If you meant that file, write its path in connection.server.password.",
+  );
+  expect(conflicts[0]).not.toContain("absolute");
+});
+
+test("loadConfig does not warn where both readings of a relative path name one file", () => {
+  const result = fromSiblingFolder((a, b) => {
+    fs.symlinkSync(path.join(b, "pw"), path.join(a, "pw"));
+    return loadConfig({ configFile: "../b/alcove.yaml", keyFile });
+  });
+  if (result.connection.channel !== "sftp") throw new Error("not sftp");
+  expect(result.connection.server.password).toBe("folder-password");
+  expect(mockState.warnings).toEqual([]);
+});
+
+test("loadConfig resolves a relative signing identity against the configuration's folder", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalFiledropConfig,
+      signing: { mode: "certificate", identity_file: "identity.json" },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  const result = inOtherWorkingDirectory(() => loadConfig(baseOptions()));
+  expect(result.signing?.identityFile).toBe(path.join(dir, "identity.json"));
+});
+
+test("loadConfig refuses a relative shared-folder path", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalFiledropConfig,
+      connection: { channel: "filedrop", path: "drop" },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  expect(() => loadConfig(baseOptions())).toThrow(
+    "path must be an absolute path",
+  );
 });
 
 // --- key file errors ---------------------------------------------------------
@@ -4400,6 +4584,8 @@ test("handler: --server-provision replaces the config's block, its @path bearer 
 });
 
 // --- key_store: the shared secret kept in Vault ----------------------------
+// The service account token is written relative to the configuration's
+// folder, which is not the working directory of these runs.
 
 function keyStoreRun(): { argv: Arguments; vault: FakeVault } {
   const tokenFile = path.join(dir, "sa-token");
@@ -4415,7 +4601,7 @@ function keyStoreRun(): { argv: Arguments; vault: FakeVault } {
         auth: {
           method: "kubernetes",
           role: "alcove-agency-b",
-          service_account_token: `@${tokenFile}`,
+          service_account_token: "@sa-token",
         },
       },
     }),
@@ -4472,5 +4658,97 @@ test("loadConfig: a key_store config read through the key file is an internal fa
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() => loadConfig({ configFile, keyFile })).toThrow(
     InternalConsistencyError,
+  );
+});
+
+test("handler: a relative credential read from two files warns once and runs with the configuration folder's file", async () => {
+  const { argv, vault } = keyStoreRun();
+  fs.mkdirSync(path.join(dir, "secrets"));
+  fs.writeFileSync(path.join(dir, "secrets", "pw"), "folder-password\n");
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org", password: "@secrets/pw" },
+      },
+      linkage_terms: minimalLinkageTerms,
+      key_store: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: {
+          method: "kubernetes",
+          role: "alcove-agency-b",
+          service_account_token: "@sa-token",
+        },
+      },
+    }),
+  );
+  vault.seed(serializeKeyFile({ sharedSecret: TOKEN_B }));
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-exchange-cwd-"));
+  fs.mkdirSync(path.join(other, "secrets"));
+  fs.writeFileSync(path.join(other, "secrets", "pw"), "cwd-password\n");
+  const previous = process.cwd();
+  process.chdir(other);
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+  try {
+    await handler(argv);
+    const connection = vi.mocked(runProtocol).mock.calls[0][0].connection;
+    if (connection.channel !== "sftp") throw new Error("not sftp");
+    expect(connection.server.password).toBe("folder-password");
+    const conflicts = mockState.warnings.filter((line) =>
+      line.startsWith(`connection.server.password in ${configFile}`),
+    );
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]).toContain(path.join(dir, "secrets", "pw"));
+    expect(conflicts[0]).toContain(
+      path.join(fs.realpathSync(other), "secrets", "pw"),
+    );
+  } finally {
+    process.chdir(previous);
+    fs.rmSync(other, { recursive: true, force: true });
+    vi.unstubAllGlobals();
+  }
+});
+
+test("loadConfig reads nothing from a server.provision block --server-provision replaces", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          provision: {
+            host: "wake.example.org",
+            path: "/start",
+            auth: { bearer: "@missing/provision.token" },
+          },
+        },
+      },
+      linkage_terms: minimalLinkageTerms,
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  expect(() => loadConfig(baseOptions())).toThrow("missing/provision.token");
+  expect(() =>
+    loadConfig({
+      ...baseOptions(),
+      serverProvision: { host: "flag.example.org", path: "/wake" },
+    }),
+  ).not.toThrow();
+});
+
+test("parseArgs names the absolute path of a ~ @path it cannot read", () => {
+  const argv = {
+    _: [],
+    $0: "alcove",
+    input: "data.csv",
+    "server-password": "@~",
+  } as unknown as Arguments;
+  expect(() => parseArgs(argv)).toThrow(
+    `@~ (${os.homedir()}) in --server-password`,
   );
 });

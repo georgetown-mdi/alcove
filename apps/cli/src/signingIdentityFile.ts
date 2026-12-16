@@ -35,6 +35,21 @@ import { firstIssue } from "./util/firstIssue";
 // docs/notes/signing-identity-custody.md, "What a chosen location costs" and
 // "The posture".
 
+/**
+ * `signing.identity_file` and the path as the configuration file writes it,
+ * `asWritten`, ahead of a refusal naming `identityPath`, where the two differ.
+ */
+function identityFileAsWritten(
+  identityPath: string,
+  asWritten: string | undefined,
+): MessageWithOperatorText {
+  return asWritten === undefined || asWritten === identityPath
+    ? messageWithOperatorText``
+    : messageWithOperatorText`signing.identity_file '${operatorSuppliedText(
+        asWritten,
+      )}': `;
+}
+
 // The identity file read both loaders share, parsed only as far as JSON. A read
 // failure holds only a path and errno (no file content), safe to show. The
 // JSON parse can echo a span of the source, and this file holds the P-256
@@ -43,13 +58,17 @@ import { firstIssue } from "./util/firstIssue";
 // whose JSON is `null`.
 function readIdentityDocument(
   identityPath: string,
+  asWritten: string | undefined,
 ): { document: unknown } | undefined {
   let source: string;
   try {
     source = fs.readFileSync(identityPath, "utf8");
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    const message = messageWithOperatorText`signing identity at ${operatorSuppliedText(
+    const message = messageWithOperatorText`${identityFileAsWritten(
+      identityPath,
+      asWritten,
+    )}signing identity at ${operatorSuppliedText(
       identityPath,
     )} could not be read: ${err instanceof Error ? err.message : String(err)}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
@@ -60,7 +79,10 @@ function readIdentityDocument(
   warnIfFileOverPermissive(identityPath, "signing private key");
   const document = parseSensitiveJson(
     source,
-    messageWithOperatorText`signing identity at ${operatorSuppliedText(identityPath)}`,
+    messageWithOperatorText`${identityFileAsWritten(
+      identityPath,
+      asWritten,
+    )}signing identity at ${operatorSuppliedText(identityPath)}`,
   );
   const version =
     document !== null && typeof document === "object"
@@ -69,7 +91,7 @@ function readIdentityDocument(
   if (typeof version === "string") {
     const age = identityFormatAge(version);
     if (age !== undefined)
-      throw identityFormatVersionError(identityPath, version, age);
+      throw identityFormatVersionError(identityPath, version, age, asWritten);
   }
   return { document };
 }
@@ -162,13 +184,15 @@ function identityFormatVersionError(
   identityPath: string,
   foundVersion: string,
   age: IdentityFormatAge,
+  asWritten: string | undefined,
 ): IdentityFormatVersionError {
+  const setting = identityFileAsWritten(identityPath, asWritten);
   const message =
     age === "newer"
-      ? messageWithOperatorText`signing identity at ${operatorSuppliedText(
+      ? messageWithOperatorText`${setting}signing identity at ${operatorSuppliedText(
           identityPath,
         )} was written by a newer version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. Run the newer version of Alcove that wrote it.`
-      : messageWithOperatorText`signing identity at ${operatorSuppliedText(
+      : messageWithOperatorText`${setting}signing identity at ${operatorSuppliedText(
           identityPath,
         )} was written by an older version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. ${replaceIdentityStep(identityPath)}`;
   return keepOperatorSuppliedText(
@@ -186,20 +210,31 @@ function replaceIdentityStep(identityPath: string): MessageWithOperatorText {
 function unmovableIdentity(
   identityPath: string,
   err: FormatMigrationError,
+  asWritten: string | undefined,
 ): UsageError {
   // The reason holds no value from the file (FormatMigrationStep.migrate).
-  const message = messageWithOperatorText`signing identity at ${operatorSuppliedText(
+  const message = messageWithOperatorText`${identityFileAsWritten(
+    identityPath,
+    asWritten,
+  )}signing identity at ${operatorSuppliedText(
     identityPath,
   )} is format version ${operatorSuppliedText(String(err.fromVersion))}, and this version of Alcove could not move it to version ${String(err.toVersion)}: ${err.reason}. The file was not changed. ${replaceIdentityStep(identityPath)}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
-function malformedIdentity(identityPath: string, err: unknown): UsageError {
+function malformedIdentity(
+  identityPath: string,
+  err: unknown,
+  asWritten: string | undefined,
+): UsageError {
   if (err instanceof FormatMigrationError)
-    return unmovableIdentity(identityPath, err);
+    return unmovableIdentity(identityPath, err, asWritten);
   // A schema or signing error names paths and types, never the key value, so it
   // is kept.
-  const message = messageWithOperatorText`signing identity at ${operatorSuppliedText(
+  const message = messageWithOperatorText`${identityFileAsWritten(
+    identityPath,
+    asWritten,
+  )}signing identity at ${operatorSuppliedText(
     identityPath,
   )} is malformed or unsupported: ${firstIssue(err)}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
@@ -230,11 +265,15 @@ function unsignableDualIdentity(identityPath: string): UsageError {
  * For a caller that will SIGN with the identity. One that only needs to know
  * whose certificate the file holds takes {@link loadSigningCertificate}, which
  * never imports the private key.
+ *
+ * `asWritten` is the path as a configuration file's `signing.identity_file`
+ * writes it, where `identityPath` came from one, for a read refusal to name.
  */
 export async function loadSigningIdentity(
   identityPath: string,
+  asWritten?: string,
 ): Promise<SigningIdentity | undefined> {
-  const read = readIdentityDocument(identityPath);
+  const read = readIdentityDocument(identityPath, asWritten);
   if (read === undefined) return undefined;
   let identity: SigningIdentity;
   try {
@@ -242,7 +281,7 @@ export async function loadSigningIdentity(
   } catch (err: unknown) {
     if (err instanceof MlDsa87SigningUnavailableError)
       throw unsignableDualIdentity(identityPath);
-    throw malformedIdentity(identityPath, err);
+    throw malformedIdentity(identityPath, err, asWritten);
   }
   return identity;
 }
@@ -267,16 +306,19 @@ export async function loadSigningIdentity(
  * (`@alcove/core/testing`, this leg
  * `apps/cli/test/unit/boundIdentityParity.test.ts`): tightening what this
  * accepts fails that set until the console's reader follows.
+ *
+ * `asWritten` is as {@link loadSigningIdentity} takes it.
  */
 export async function loadSigningCertificate(
   identityPath: string,
+  asWritten?: string,
 ): Promise<SigningCertificate | undefined> {
-  const read = readIdentityDocument(identityPath);
+  const read = readIdentityDocument(identityPath, asWritten);
   if (read === undefined) return undefined;
   try {
     return await certificateFromIdentityDocument(read.document);
   } catch (err: unknown) {
-    throw malformedIdentity(identityPath, err);
+    throw malformedIdentity(identityPath, err, asWritten);
   }
 }
 
@@ -286,17 +328,19 @@ export async function loadSigningCertificate(
  * predecessor's where it has one ({@link ownCertificateFingerprints}). Read
  * and refused as {@link loadSigningCertificate} reads and refuses, and a
  * `succession` failing a load check is refused too. Resolves `undefined` if
- * the file does not exist.
+ * the file does not exist. `asWritten` is as {@link loadSigningIdentity}
+ * takes it.
  */
 export async function loadOwnCertificateFingerprints(
   identityPath: string,
+  asWritten?: string,
 ): Promise<OwnCertificateFingerprints | undefined> {
-  const read = readIdentityDocument(identityPath);
+  const read = readIdentityDocument(identityPath, asWritten);
   if (read === undefined) return undefined;
   try {
     return await ownCertificateFingerprints(read.document);
   } catch (err: unknown) {
-    throw malformedIdentity(identityPath, err);
+    throw malformedIdentity(identityPath, err, asWritten);
   }
 }
 

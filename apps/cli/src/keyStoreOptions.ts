@@ -15,9 +15,10 @@ import {
   type KeyStoreConfig,
 } from "@alcove/core";
 
+import { referencesNameOneFile } from "./config/configFilePaths";
 import type { KeyStore } from "./keyStore";
 import { singleValue } from "./util/flags";
-import { vaultKeyStore } from "./vaultKeyStore";
+import { configFileVaultKeyStore, vaultKeyStore } from "./vaultKeyStore";
 
 /** A flag naming one field of the `key_store` block. */
 export interface KeyStoreFlag {
@@ -176,10 +177,20 @@ function withKeyStoreDefaults(config: KeyStoreConfig): KeyStoreConfig {
   };
 }
 
+/** `config` without its service account token reference. */
+function withoutToken(config: KeyStoreConfig): KeyStoreConfig {
+  return {
+    ...config,
+    auth: { ...config.auth, serviceAccountToken: undefined },
+  };
+}
+
 /**
  * Refuse a key store the Vault flags name beside a configuration the command
  * keeps rather than writes, where that configuration's own `key_store`
- * differs: the command stores the key where the kept configuration says.
+ * differs: the command stores the key where the kept configuration says. The
+ * service account token compares by the file each names: the flag's against
+ * the working directory, the kept configuration's against its folder.
  *
  * @throws {UsageError} for one that differs.
  */
@@ -188,15 +199,20 @@ export function refuseKeyStoreFlagsBesideKeptConfig(
   kept: KeyStoreConfig | undefined,
   configPath: string,
 ): void {
-  if (
-    flagged === undefined ||
-    (kept !== undefined &&
-      isDeepStrictEqual(
-        withKeyStoreDefaults(flagged),
-        withKeyStoreDefaults(kept),
-      ))
-  )
-    return;
+  if (flagged === undefined) return;
+  if (kept !== undefined) {
+    const flaggedBlock = withKeyStoreDefaults(flagged);
+    const keptBlock = withKeyStoreDefaults(kept);
+    if (
+      isDeepStrictEqual(withoutToken(flaggedBlock), withoutToken(keptBlock)) &&
+      referencesNameOneFile(
+        keptBlock.auth.serviceAccountToken,
+        configPath,
+        flaggedBlock.auth.serviceAccountToken ?? "",
+      )
+    )
+      return;
+  }
   const message = messageWithOperatorText`the configuration at ${operatorSuppliedText(
     configPath,
   )} already exists and ${kept === undefined ? "names no key store" : "names another key store"}, so the Vault flags were refused and nothing was written. Set its key store with 'alcove config set' and the same flags, or name a new configuration with --config-file.`;
@@ -215,15 +231,19 @@ const HELD_KEY_STEPS = {
 /**
  * The Vault secret `config` names, signed in to and read, for a command
  * writing an exchange's first key there: a store the Vault flags name, or
- * the one a kept configuration names.
+ * the one a kept configuration names, read from `configFile`.
  *
  * @throws {UsageError} where the secret already holds a key, writing nothing.
  */
 export async function openEmptyKeyStore(
   config: KeyStoreConfig,
   namedBy: keyof typeof HELD_KEY_STEPS = "flags",
+  configFile?: string,
 ): Promise<KeyStore> {
-  const store = vaultKeyStore(config);
+  const store =
+    configFile === undefined
+      ? vaultKeyStore(config)
+      : configFileVaultKeyStore(config, configFile);
   await store.open();
   if (store.startingContents() === undefined) return store;
   const message = messageWithOperatorText`${operatorSuppliedText(

@@ -165,13 +165,14 @@ test("provisionConfigAndKey rejects the same path for config and key", () => {
 });
 
 test("assertNoProvisionConflicts rejects the same path for config and key", () => {
-  // Caught up front, before any network activity, with `./x` and `x` treated
-  // as the same path.
+  // Caught up front, before any network activity, with two spellings of one
+  // file treated as the same path.
   const both = path.join(dir, "shared.yaml");
+  fs.mkdirSync(path.join(dir, "sub"));
   expect(() =>
     assertNoProvisionConflicts({
       configPath: both,
-      keyPath: `${both}/../shared.yaml`,
+      keyPath: `${dir}/sub/../shared.yaml`,
     }),
   ).toThrow(UsageError);
 });
@@ -270,6 +271,43 @@ test("provisionConfigAndKey does not warn about a config the key-write failure r
   expect(() =>
     provisionConfigAndKey(
       { write: specWithPassword() },
+      { sharedSecret: "too-short" },
+      { configPath, keyPath },
+      { savedConfigWarning: { log: { warn: (m) => warnings.push(m) } } },
+    ),
+  ).toThrow("base64url-encoded 32-byte value");
+  expect(fs.existsSync(configPath)).toBe(false);
+  expect(warnings).toEqual([]);
+});
+
+function specWithIdentityFileOutside(): ExchangeSpec {
+  return {
+    ...sampleSpec(),
+    signing: {
+      mode: "certificate",
+      identityFile: path.join(os.tmpdir(), "alcove-outside-folder", "id.json"),
+    },
+  };
+}
+
+test("provisionConfigAndKey warns once of a path saved outside the folder, after the key is written", () => {
+  const warnings: string[] = [];
+  provisionConfigAndKey(
+    { write: specWithIdentityFileOutside() },
+    { sharedSecret: TOKEN },
+    { configPath, keyPath },
+    { savedConfigWarning: { log: { warn: (m) => warnings.push(m) } } },
+  );
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain("signing.identity_file");
+  expect(warnings[0]).toContain("is saved as");
+});
+
+test("provisionConfigAndKey does not warn of a path saved outside the folder in a config the key-write failure removed", () => {
+  const warnings: string[] = [];
+  expect(() =>
+    provisionConfigAndKey(
+      { write: specWithIdentityFileOutside() },
       { sharedSecret: "too-short" },
       { configPath, keyPath },
       { savedConfigWarning: { log: { warn: (m) => warnings.push(m) } } },

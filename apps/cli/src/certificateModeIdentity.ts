@@ -4,7 +4,11 @@ import {
   operatorSuppliedText,
   UsageError,
 } from "@alcove/core";
-import type { CertificateBody, SigningIdentity } from "@alcove/core";
+import type {
+  CertificateBody,
+  MessageWithOperatorText,
+  SigningIdentity,
+} from "@alcove/core";
 
 import { assertIdentityMatchesAgreedTerms } from "./signingIdentityDivergence";
 import { loadSigningIdentity } from "./signingIdentityFile";
@@ -14,20 +18,36 @@ const MISSING_SIGNING_IDENTITY_PREAMBLE =
   "signing is configured (mode: certificate) but no signing identity was " +
   "found at ";
 
-/** What {@link loadCertificateModeIdentity} states behind the identity path. */
+/** What {@link loadCertificateModeIdentity} states behind the setting. */
 const MISSING_SIGNING_IDENTITY_REMEDY =
-  ", the path signing.identity_file names; point signing.identity_file at " +
+  " names; point signing.identity_file at " +
   "the file you already hold, or create one there with 'alcove fingerprint " +
   "--identity-file <that path>'. If you lost the file a partner pinned, " +
   "they must trust your new fingerprint on their side, from their refusal " +
   "of it";
 
 /**
+ * `, the path signing.identity_file`, with the path as the configuration
+ * file writes it, `asWritten`, where it differs from `identityPath`.
+ */
+function identitySettingNaming(
+  identityPath: string,
+  asWritten: string | undefined,
+): MessageWithOperatorText {
+  return asWritten === undefined || asWritten === identityPath
+    ? messageWithOperatorText`, the path signing.identity_file`
+    : messageWithOperatorText`, the path signing.identity_file '${operatorSuppliedText(
+        asWritten,
+      )}'`;
+}
+
+/**
  * The signing identity a `certificate`-mode configuration names at
  * `identityPath`, refused on the same terms for `alcove exchange`, which signs
  * with it, and `alcove invite`, which states its fingerprint in the
  * invitation: an identity the run would refuse is never handed to a partner
- * to pin. `termsIdentity` is the configuration's `linkage_terms.identity`.
+ * to pin. `termsIdentity` is the configuration's `linkage_terms.identity`,
+ * and `asWritten` the path as its `signing.identity_file` writes it.
  *
  * @throws {UsageError} when no file is at `identityPath`, or it is malformed
  *   or unreadable ({@link loadSigningIdentity}).
@@ -37,17 +57,20 @@ const MISSING_SIGNING_IDENTITY_REMEDY =
 export async function loadCertificateModeIdentity(
   identityPath: string,
   termsIdentity: string | undefined,
+  asWritten?: string,
 ): Promise<SigningIdentity> {
   const identity = await loadExistingCertificateModeIdentity(
     identityPath,
     termsIdentity,
+    asWritten,
   );
-  // The path is named once: the field is bounded only by a min(1), and a
-  // second copy would spend the display budget on prose already read.
+  // The absolute path is named once, and the path as written only where it
+  // differs: the field is bounded only by a min(1), and each copy spends the
+  // display budget.
   if (identity === undefined) {
     const message = messageWithOperatorText`${MISSING_SIGNING_IDENTITY_PREAMBLE}${operatorSuppliedText(
       identityPath,
-    )}${MISSING_SIGNING_IDENTITY_REMEDY}`;
+    )}${identitySettingNaming(identityPath, asWritten)}${MISSING_SIGNING_IDENTITY_REMEDY}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   return identity;
@@ -63,12 +86,13 @@ export async function loadCertificateModeIdentity(
 export async function loadExistingCertificateModeIdentity(
   identityPath: string,
   termsIdentity: string | undefined,
+  asWritten?: string,
   assertMatchesTerms: (
     certificate: CertificateBody,
     termsIdentity: string | undefined,
   ) => void = assertIdentityMatchesAgreedTerms,
 ): Promise<SigningIdentity | undefined> {
-  const identity = await loadSigningIdentity(identityPath);
+  const identity = await loadSigningIdentity(identityPath, asWritten);
   if (identity === undefined) return undefined;
   assertMatchesTerms(identity.certificate, termsIdentity);
   return identity;

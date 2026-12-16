@@ -31,7 +31,7 @@ import {
 import { runOrExit } from "../util/exit";
 import { singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
-import { vaultKeyStore } from "../vaultKeyStore";
+import { configFileVaultKeyStore } from "../vaultKeyStore";
 
 /**
  * Whether `a` and `b` are the same key file contents, their serialized bytes
@@ -112,7 +112,7 @@ export async function moveKeyFileToStore(
     )}, so nothing was moved. Name the key file with --key-file.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
-  const store = vaultKeyStore(keyStoreConfig);
+  const store = configFileVaultKeyStore(keyStoreConfig, configPath);
   try {
     await store.open();
   } catch (err) {

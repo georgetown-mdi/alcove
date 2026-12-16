@@ -6,7 +6,9 @@ import type {
   SFTPConnectionConfig,
 } from "@alcove/core";
 
+import { referencesNameOneFile } from "./config/configFilePaths";
 import {
+  DEFAULT_CONFIG_PATH,
   RECONCILE_UNSET,
   reconcileClause,
   reconcileClauseConflict,
@@ -164,7 +166,9 @@ function pushDirectoryConflicts(
  * proceeds on the target, leaving the saved config unchanged. Only fields the
  * target actually sets are compared; host compares case-insensitively and
  * paths ignore a trailing slash, matching how DNS and FileSyncConnection
- * treat them. A credential value is never echoed in a warning, only that it
+ * treat them. An `@path` credential compares by the file it names: the
+ * target's against the working directory, the saved one against the folder
+ * of `configFile`. A credential value is never echoed in a warning, only that it
  * differs. A channel mismatch short-circuits the per-channel fields.
  *
  * @internal exported for testing
@@ -172,6 +176,7 @@ function pushDirectoryConflicts(
 export function diffConnectionAgainstTarget(
   existing: ConnectionConfig,
   target: RunnableConnectionConfig,
+  configFile: string = DEFAULT_CONFIG_PATH,
 ): { conflicts: ReconcileDiff[]; warnings: string[] } {
   const conflicts: ReconcileDiff[] = [];
   const warnings: string[] = [];
@@ -218,13 +223,23 @@ export function diffConnectionAgainstTarget(
     // credentials -> warn, value never echoed.
     if (want.username !== undefined && want.username !== have.username)
       warnings.push("username: differs from the saved value");
-    if (want.password !== undefined && want.password !== have.password)
+    if (
+      want.password !== undefined &&
+      !referencesNameOneFile(have.password, configFile, want.password)
+    )
       warnings.push("password: differs from the saved value");
-    if (want.privateKey !== undefined && want.privateKey !== have.privateKey)
+    if (
+      want.privateKey !== undefined &&
+      !referencesNameOneFile(have.privateKey, configFile, want.privateKey)
+    )
       warnings.push("private key: differs from the saved value");
     if (
       want.privateKeyPassphrase !== undefined &&
-      want.privateKeyPassphrase !== have.privateKeyPassphrase
+      !referencesNameOneFile(
+        have.privateKeyPassphrase,
+        configFile,
+        want.privateKeyPassphrase,
+      )
     )
       warnings.push("private key passphrase: differs from the saved value");
     // keyboard_interactive is a non-secret auth toggle (settable only via

@@ -1,10 +1,10 @@
 import fs from "node:fs";
-import path from "node:path";
 
 import type { Argv, Arguments } from "yargs";
 
 import { APPLY_DRY_RUN_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type { ApplyDryRunOutput } from "@alcove/cli-contract";
+import { namesSameFile } from "@alcove/cli-contract/config-paths";
 
 import {
   assertTermsRunnable,
@@ -172,8 +172,7 @@ function readUpdateArgument(raw: string): string {
 function namesFile(updateArgument: string, filePath: string): boolean {
   return (
     updateArgument.startsWith("@") &&
-    path.resolve(expandTilde(updateArgument.slice(1))) ===
-      path.resolve(filePath)
+    namesSameFile(expandTilde(updateArgument.slice(1)), filePath)
   );
 }
 

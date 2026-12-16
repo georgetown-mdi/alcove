@@ -5,6 +5,10 @@
 // Limit: Kubernetes service-account sign-in is not exercised, since the server
 // asks a stand-in TokenReview endpoint (docs/TESTING.md, The Vault key store).
 
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import { serializeKeyFile, UsageError } from "@alcove/core";
 import { describe, expect, test, vi } from "vitest";
 
@@ -13,7 +17,10 @@ import {
   keyStoreFailureOf,
 } from "../../src/keyStoreWords";
 import { exitCodeForError } from "../../src/util/exit";
-import { vaultKeyStore } from "../../src/vaultKeyStore";
+import {
+  configFileVaultKeyStore,
+  vaultKeyStore,
+} from "../../src/vaultKeyStore";
 import { fakeVault, type VaultServer } from "../fakeVault";
 import { describeAgainstOpenBao } from "../openBaoVault";
 
@@ -516,5 +523,31 @@ test("read failure: a timeout is unreachable even where the abort carries a trus
     expect(keyStoreFailureOf(err)?.cause).toBe("unreachable");
   } finally {
     timeout.mockRestore();
+  }
+});
+
+test("a configuration's relative token reference it cannot read is named as written and as tried", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-vault-token-"));
+  try {
+    const store = configFileVaultKeyStore(
+      {
+        backend: "vault",
+        address: "https://vault.example.org",
+        path: "alcove/x",
+        auth: {
+          method: "kubernetes",
+          role: ROLE,
+          serviceAccountToken: "@../tokens/sa",
+        },
+      },
+      path.join(dir, "alcove.yaml"),
+    );
+    const err = await failureOf(() => store.open());
+    expect(err.message).toContain(
+      `@../tokens/sa (${dir}${path.sep}../tokens/sa) in ` +
+        "key_store.auth.service_account_token",
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

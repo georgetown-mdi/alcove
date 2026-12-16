@@ -15,7 +15,14 @@ import type {
   ServerProvision,
 } from "@alcove/core";
 
-import { resolveServerProvisionAtSignRefs } from "./util/atSignRefs";
+import {
+  provisionPathsAsWritten,
+  resolveProvisionPaths,
+} from "./config/configFilePaths";
+import {
+  PROVISION_AUTH_SETTING_NAMES,
+  resolveServerProvisionAtSignRefs,
+} from "./util/atSignRefs";
 
 /**
  * The start-mode `server.provision` block a run wakes its server through, or
@@ -115,18 +122,23 @@ export function createModeProvisionOf(
 /**
  * Have a connection's create-mode `server.provision` endpoint make a new
  * server, and resolve to the address it returns; `undefined` when the
- * connection states no block or a start-mode one. The block's auth `@path`
- * references are read here, since the invite reads its connection block
- * without resolving them. Rejects with the classified failure
- * {@link requestProvisionedServerAddress} raises.
+ * connection, read from the configuration file `configFile`, states no block
+ * or a start-mode one. The block's auth `@path` references are read here,
+ * since the invite reads its connection block without resolving them. Rejects
+ * with the classified failure {@link requestProvisionedServerAddress} raises.
  */
 export async function createProvisionedServer(
   connection: ConnectionConfigAwaitingAddress,
+  configFile: string,
   log: { info: (message: string) => void },
 ): Promise<ProvisionedServerAddress | undefined> {
   const stated = createModeProvisionOf(connection);
   if (stated === undefined) return undefined;
-  const provision = resolveServerProvisionAtSignRefs(stated);
+  const provision = resolveServerProvisionAtSignRefs(
+    resolveProvisionPaths(stated, configFile),
+    PROVISION_AUTH_SETTING_NAMES,
+    provisionPathsAsWritten(stated),
+  );
   provisionRequest(provision);
   log.info(
     `creating a server through ${redactAndSanitizeForDisplay(provisionEndpointLabel(provision))}`,

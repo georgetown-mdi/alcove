@@ -71,4 +71,45 @@ describe("referencedCredentialPaths", () => {
     );
     expect(paths.size).toBe(0);
   });
+
+  test("a `..` after a link lists the file the system opens", () => {
+    const dataRoot = scratchDir("data");
+    const elsewhere = scratchDir("elsewhere");
+    fs.mkdirSync(path.join(elsewhere, "inner"));
+    fs.writeFileSync(path.join(elsewhere, "x"), "opened");
+    fs.writeFileSync(path.join(dataRoot, "x"), "collapsed");
+    fs.symlinkSync(path.join(elsewhere, "inner"), path.join(dataRoot, "link"));
+    const paths = referencedCredentialPaths(
+      dataRoot,
+      undefined,
+      openedDocument({ privateKey: "@link/../x" }),
+    );
+    expect([...paths]).toEqual([fs.realpathSync(path.join(elsewhere, "x"))]);
+  });
+
+  test("a `..` two segments after a link lists the file the system opens", () => {
+    const dataRoot = scratchDir("data");
+    const elsewhere = scratchDir("elsewhere");
+    fs.mkdirSync(path.join(elsewhere, "inner", "real"), { recursive: true });
+    fs.writeFileSync(path.join(elsewhere, "x"), "opened");
+    fs.writeFileSync(path.join(dataRoot, "x"), "collapsed");
+    fs.symlinkSync(path.join(elsewhere, "inner"), path.join(dataRoot, "link"));
+    const paths = referencedCredentialPaths(
+      dataRoot,
+      undefined,
+      openedDocument({ privateKey: "@link/real/../../x" }),
+    );
+    expect([...paths]).toEqual([fs.realpathSync(path.join(elsewhere, "x"))]);
+  });
+
+  test("a `..` after a missing folder lists nothing", () => {
+    const dataRoot = scratchDir("data");
+    fs.writeFileSync(path.join(dataRoot, "x"), "collapsed");
+    const paths = referencedCredentialPaths(
+      dataRoot,
+      undefined,
+      openedDocument({ privateKey: "@gone/../x" }),
+    );
+    expect(paths.size).toBe(0);
+  });
 });

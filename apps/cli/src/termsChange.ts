@@ -10,6 +10,7 @@
 
 import path from "node:path";
 
+import { besideFile } from "@alcove/cli-contract/config-paths";
 import {
   DISPLAY_TRUNCATION_MARKER,
   encodeTermsUpdate,
@@ -58,8 +59,10 @@ import { promptConfirm } from "./util/prompt";
  * beside the configuration, named after it.
  */
 export function termsProposalPath(configPath: string): string {
-  const { dir, name } = path.parse(configPath);
-  return path.join(dir, `${name}.proposed-terms`);
+  return besideFile(
+    configPath,
+    `${path.parse(configPath).name}.proposed-terms`,
+  );
 }
 
 /**

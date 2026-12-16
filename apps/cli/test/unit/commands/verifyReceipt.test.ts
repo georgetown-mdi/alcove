@@ -1,5 +1,10 @@
 import fs from "node:fs";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -1525,6 +1530,41 @@ describe("handler", () => {
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
 
+  test("a configured relative identity file the working directory holds another file at warns and anchors the configuration folder's file", async () => {
+    const { recordPath, signedPath, identityPath, pin } =
+      await exchangeArtifacts();
+    const configFile = writeYaml(
+      `signing:\n  mode: certificate\n  partner_fingerprint: ${pin}\n` +
+        `  identity_file: id.json\n`,
+    );
+    copyFileSync(identityPath, join(configFile, "..", "id.json"));
+    const elsewhere = tmp();
+    writeFileSync(join(elsewhere, "id.json"), "{}");
+    const cwd = process.cwd();
+    try {
+      process.chdir(elsewhere);
+      const { stdout, stderr, exits, exitCode } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "log-level": "warn",
+        "config-file": configFile,
+      });
+      expect(exits).toEqual([]);
+      expect(
+        stderr.split(
+          `signing.identity_file in ${configFile} is written id.json, so ` +
+            `this run reads ${join(configFile, "..", "id.json")}, beside ` +
+            "the configuration.",
+        ),
+      ).toHaveLength(2);
+      expect(stderr).not.toContain("anchors no certificate");
+      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   test("a configured identity file that cannot be read leaves the verdict incomplete", async () => {
     const { recordPath, signedPath, pin } = await exchangeArtifacts();
     const unreadable = join(tmp(), "identity.json");
@@ -1540,6 +1580,10 @@ describe("handler", () => {
     });
     expect(exits).toEqual([]);
     expect(stderr).toContain("could not be read, so it anchors no certificate");
+    const warning = stderr
+      .split("\n")
+      .find((line) => line.includes("so it anchors no certificate"));
+    expect(warning?.split(unreadable)).toHaveLength(2);
     expect(stdout).toContain("SIGNED RECEIPT INCOMPLETE");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });

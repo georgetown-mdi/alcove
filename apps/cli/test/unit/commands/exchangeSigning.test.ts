@@ -151,6 +151,20 @@ test("certificate mode with no identity file at the named path is a usage error"
   ).rejects.toThrow(/no signing identity was found/);
 });
 
+test("the not-found refusal names a relative path as written beside the absolute path tried", async () => {
+  const identityFile = `${dir}${path.sep}gone/../id.json`;
+  await expect(
+    resolveSigningPersist(
+      { mode: "certificate", identityFile },
+      "Party A",
+      configPath(),
+      "gone/../id.json",
+    ),
+  ).rejects.toThrow(
+    `found at ${identityFile}, the path signing.identity_file 'gone/../id.json' names`,
+  );
+});
+
 test("the not-found refusal names the configured path once", async () => {
   const identityFile = path.join(dir, "does-not-exist.json");
   const message = await resolveSigningPersist(

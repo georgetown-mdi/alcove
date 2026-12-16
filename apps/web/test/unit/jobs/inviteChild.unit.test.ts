@@ -696,14 +696,14 @@ describe("an sftp inviter's run", () => {
     await editPasswordDuringRun(
       manager,
       dataRoot,
-      `@../${path.relative(dataRoot, credentialPath)}`,
+      `@${path.relative(dataRoot, credentialPath)}`,
     );
     const id = await manager.createJob(runIntent());
     await exited(manager, id);
     expect(manager.getJob(id)?.terminal?.outcome).toBe("succeeded");
   });
 
-  test("counts a relative reference to the pasted credential as pasted", async () => {
+  test("counts a relative reference to the pasted credential as pasted, judged from the working folder", async () => {
     const { manager, dataRoot, pastedPath } = await pastedCredentialManager({
       STUB_DELAY_MS: "1500",
     });
@@ -711,7 +711,7 @@ describe("an sftp inviter's run", () => {
     await editPasswordDuringRun(
       manager,
       dataRoot,
-      `@../${path.relative(dataRoot, pastedPath)}`,
+      `@${path.relative(dataRoot, pastedPath)}`,
     );
     const id = await manager.createJob(runIntent());
     await exited(manager, id);

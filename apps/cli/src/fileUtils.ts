@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { expandHomePrefix } from "@alcove/cli-contract/config-paths";
 import {
   getLogger,
   keepOperatorSuppliedText,
@@ -829,20 +829,15 @@ export function createOwnerOnlyWriteStream(destPath: string): fs.WriteStream {
 
 /**
  * Expand a leading `~` (or `~/`) in a filesystem path to the current user's
- * home directory. A bare `~` becomes the home directory; `~/x` becomes
- * `<home>/x`. Any other form -- `~user` (another user's home; not resolved),
- * an embedded `~`, or `undefined` -- is returned unchanged. Node's `fs` does
- * not expand `~`, and a config-file path is never shell-expanded, so this
- * exists for the earlier default path under the home directory, given in
- * `alcove.yaml` or on the command line.
+ * home directory, as a path in `alcove.yaml` is expanded
+ * ({@link expandHomePrefix}): a bare `~` becomes the home directory and `~/x`
+ * becomes `<home>/x`, any `..` kept for the system to resolve. Any other form
+ * -- `~user` (another user's home; not resolved), an embedded `~`, or
+ * `undefined` -- is returned unchanged. Node's `fs` does not expand `~`, and a
+ * quoted or `--flag=~/path` argument reaches the CLI unexpanded.
  */
 export function expandTilde(p: string): string;
 export function expandTilde(p: string | undefined): string | undefined;
 export function expandTilde(p: string | undefined): string | undefined {
-  if (p === undefined) return undefined;
-  if (p === "~") return os.homedir();
-  if (p.startsWith("~/")) return path.join(os.homedir(), p.slice(2));
-  if (process.platform === "win32" && p.startsWith("~\\"))
-    return path.join(os.homedir(), p.slice(2));
-  return p;
+  return p === undefined ? undefined : expandHomePrefix(p);
 }

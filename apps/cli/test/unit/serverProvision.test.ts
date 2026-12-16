@@ -104,13 +104,14 @@ test("a start-mode block sends no create call", async () => {
   await expect(
     createProvisionedServer(
       withMode(sftpConnectionWithProvision("wake.example.org"), "start"),
+      "alcove.yaml",
       log,
     ),
   ).resolves.toBeUndefined();
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test("a create-mode block reads its bearer file, logs the call, and resolves to the returned address", async () => {
+test("a create-mode block reads its bearer file from the configuration's folder, logs the call, and resolves to the returned address", async () => {
   const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-create-server-"));
   try {
     const tokenFile = path.join(dir, "token");
@@ -129,10 +130,11 @@ test("a create-mode block reads its bearer file, logs the call, and resolves to 
           provision: {
             mode: "create",
             host: "create.example.org",
-            auth: { bearer: `@${tokenFile}` },
+            auth: { bearer: "@token" },
           },
         },
       },
+      path.join(dir, "alcove.yaml"),
       log,
     );
     expect(address).toEqual({ host: "sftp-3.example.org" });

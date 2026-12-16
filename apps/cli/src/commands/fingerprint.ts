@@ -1,7 +1,7 @@
 import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
-import path from "node:path";
 
+import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import {
   BIDI_CONTROL_PATTERN,
   computeCertificateFingerprint,
@@ -27,6 +27,7 @@ import {
 import type { SigningIdentity } from "@alcove/core";
 
 import { DEFAULT_CONFIG_PATH, readConfigDocument } from "../config";
+import { resolveConfigFilePath } from "../config/configFilePaths";
 import { expandTilde, FileExistsError, writeFileAtomic } from "../fileUtils";
 import {
   addLoggingOptions,
@@ -134,6 +135,8 @@ export function builder(cmd: Argv): Argv {
 
 interface ConfigHints {
   identityFile?: string;
+  /** `identityFile` as the config writes it. */
+  identityFileAsWritten?: string;
   identity?: string;
 }
 
@@ -142,14 +145,16 @@ interface ConfigHints {
 // the config exists. A missing default config is silently ignored; a missing
 // EXPLICIT --config-file, or malformed YAML, is a usage error.
 //
-// Tilde handling is split by design: the config-file path READ here is
-// tilde-expanded, but the returned `identityFile`/`identity` hints are NOT --
-// the handler expands the resolved identity path itself (it may instead come
-// from --identity-file or the default). Keep that contract if refactoring.
+// The returned `identityFile` is absolute, a relative one resolved against the
+// config's folder, while `--identity-file` resolves against the working
+// directory, so the handler expands only the flag's value. With
+// `identityFileReplaced` the config's value is not read, so it is neither
+// resolved nor refused.
 /** @internal exported for testing */
 export function readConfigHints(
   configFile: string | undefined,
   explicit: boolean,
+  identityFileReplaced = false,
 ): ConfigHints {
   const target = expandTilde(configFile ?? DEFAULT_CONFIG_PATH);
   const raw = readConfigDocument(target, {
@@ -162,8 +167,12 @@ export function readConfigHints(
     {}) as Record<string, unknown>;
   const identityFile = signing["identity_file"] ?? signing["identityFile"];
   const identity = linkageTerms["identity"];
+  const read = typeof identityFile === "string" && !identityFileReplaced;
   return {
-    identityFile: typeof identityFile === "string" ? identityFile : undefined,
+    identityFile: read
+      ? resolveConfigFilePath(target, "signing.identity_file", identityFile)
+      : undefined,
+    ...(read && { identityFileAsWritten: identityFile }),
     identity: typeof identity === "string" ? identity : undefined,
   };
 }
@@ -234,6 +243,8 @@ export type SigningIdentityAction = "Created" | "Regenerated" | "Loaded";
  * resolved from CLI flags and config hints. */
 export interface ResolveSigningIdentityInput {
   identityPath: string;
+  /** `identityPath` as the config's `signing.identity_file` writes it. */
+  identityFileAsWritten?: string;
   /** `--identity`; binds a new identity, or (with no existing file) names it. */
   identityArg?: string;
   /** `linkage_terms.identity` from the config, used when no `--identity`, and
@@ -284,7 +295,10 @@ export async function resolveSigningIdentity(
     existing =
       input.onDisk !== undefined
         ? input.onDisk.identity
-        : await loadSigningIdentity(input.identityPath);
+        : await loadSigningIdentity(
+            input.identityPath,
+            input.identityFileAsWritten,
+          );
   } catch (err) {
     if (!input.force) throw err;
     // The operator asked for this --force run, so the refusal's remedy is not
@@ -370,7 +384,10 @@ export async function resolveSigningIdentity(
         return { identity, action: "Created" };
       } catch (err) {
         if (!(err instanceof FileExistsError)) throw err;
-        const winner = await loadSigningIdentity(input.identityPath);
+        const winner = await loadSigningIdentity(
+          input.identityPath,
+          input.identityFileAsWritten,
+        );
         if (winner !== undefined) {
           input.log.info(
             "another process created the signing identity concurrently; " +
@@ -456,7 +473,7 @@ function exportReplacesIdentity(
   exportPath: string,
   identityPath: string,
 ): boolean {
-  if (path.resolve(exportPath) === path.resolve(identityPath)) return true;
+  if (anchoredPath(exportPath) === anchoredPath(identityPath)) return true;
   let exportStat: fs.Stats;
   let identityStat: fs.Stats;
   try {
@@ -537,11 +554,18 @@ export async function handler(argv: Arguments): Promise<void> {
       const force = argv["force"] as boolean;
       const exportCertificate = singleValue(argv, "export-certificate") as
         string | undefined;
-      const hints = readConfigHints(configFileArg, configFileArg !== undefined);
-      const namedIdentityFile = identityFileArg ?? hints.identityFile;
-      if (namedIdentityFile === undefined)
+      const hints = readConfigHints(
+        configFileArg,
+        configFileArg !== undefined,
+        identityFileArg !== undefined,
+      );
+      const identityPath =
+        identityFileArg !== undefined
+          ? expandTilde(identityFileArg)
+          : hints.identityFile;
+      const { identityFileAsWritten } = hints;
+      if (identityPath === undefined)
         throw new UsageError(NO_IDENTITY_PATH_REFUSAL);
-      const identityPath = expandTilde(namedIdentityFile);
       const exportPath =
         exportCertificate !== undefined
           ? expandTilde(exportCertificate)
@@ -564,7 +588,12 @@ export async function handler(argv: Arguments): Promise<void> {
       // identity.
       let onDisk: { identity: SigningIdentity | undefined } | undefined;
       if (exportPath !== undefined && !force) {
-        onDisk = { identity: await loadSigningIdentity(identityPath) };
+        onDisk = {
+          identity: await loadSigningIdentity(
+            identityPath,
+            identityFileAsWritten,
+          ),
+        };
         const existing = readExistingExport(exportPath);
         if (existing !== undefined) {
           if (
@@ -577,6 +606,7 @@ export async function handler(argv: Arguments): Promise<void> {
 
       const { identity, action } = await resolveSigningIdentity({
         identityPath,
+        ...(identityFileAsWritten !== undefined && { identityFileAsWritten }),
         identityArg,
         configIdentity: hints.identity,
         force,

@@ -1,11 +1,15 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 import {
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
   parseSensitiveJson,
 } from "@alcove/core";
+import {
+  anchoredPath,
+  resolveWrittenPath,
+  settledPath,
+} from "@alcove/cli-contract/config-paths";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -129,7 +133,7 @@ function consoleOwnedCredentialEntry(
   filePath: string,
   roots: { folder: string; secrets?: string; scratch?: string },
 ): string | undefined {
-  const candidates = [path.resolve(filePath)];
+  const candidates = [anchoredPath(filePath)];
   try {
     candidates.push(fs.realpathSync(candidates[0]));
   } catch {
@@ -172,12 +176,13 @@ export function consoleOwnedMountPath(
   return consoleOwnedEntryUnder(mount, realRoot, resolvedPath);
 }
 
-/** `filePath`'s realpath, or the path resolved when it has none. */
+/** `filePath`'s realpath, or the path as written ({@link anchoredPath}) when
+ * it has none. */
 function realpathOrResolved(filePath: string): string {
   try {
-    return fs.realpathSync(path.resolve(filePath));
+    return fs.realpathSync.native(filePath);
   } catch {
-    return path.resolve(filePath);
+    return anchoredPath(filePath);
   }
 }
 
@@ -185,8 +190,11 @@ function realpathOrResolved(filePath: string): string {
  * The absolute path of the file a credential `@path` value names, as the CLI
  * child reading it opens it, else undefined for a value that is not a
  * reference. The child expands a leading `~` to the home directory it inherits
- * from this server and opens a relative path against its own working
- * directory, `referenceBase`, not against the configuration file's folder.
+ * from this server and opens a relative path against `referenceBase`, the
+ * folder holding the configuration file the value was read from, by the rule
+ * the CLI applies (`@alcove/cli-contract/config-paths`). A `..` after a link is
+ * settled by the system ({@link settledPath}), so the text checks that follow
+ * judge the file the child opens.
  */
 export function credentialReferencePath(
   value: string | undefined,
@@ -194,13 +202,7 @@ export function credentialReferencePath(
 ): string | undefined {
   const reference = credentialFileReference(value);
   if (reference === undefined) return undefined;
-  const expanded =
-    reference === "~"
-      ? os.homedir()
-      : reference.startsWith("~/")
-        ? path.join(os.homedir(), reference.slice(2))
-        : reference;
-  return path.resolve(referenceBase, expanded);
+  return settledPath(resolveWrittenPath(referenceBase, reference));
 }
 
 /** Above any signing identity document the CLI writes, a dual identity with a

@@ -71,7 +71,6 @@ import type {
   SFTPConnectionAwaitingAddress,
   WebRTCConnectionAwaitingAddress,
 } from "../config";
-import { expandTilde } from "../fileUtils";
 import { invitedKeyContents } from "../keyFile";
 import type { KeyStore } from "../keyStore";
 import {
@@ -81,6 +80,10 @@ import {
   openEmptyKeyStore,
   refuseKeyStoreFlagsBesideKeptConfig,
 } from "../keyStoreOptions";
+import {
+  resolveConfigFilePath,
+  resolveProvisionPaths,
+} from "../config/configFilePaths";
 import { loadConfigKeyStore } from "../config/loaders";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
@@ -1342,9 +1345,10 @@ async function validateInviteFromConfig(
       { configPath: options.configFile, keyPath: options.keyFile },
       ["key"],
     );
+  assertInvitePathsAgree(options.configFile);
   const keyStore =
     configKeyStore !== undefined
-      ? await openEmptyKeyStore(configKeyStore, "kept")
+      ? await openEmptyKeyStore(configKeyStore, "kept", options.configFile)
       : undefined;
 
   if (resolved.input !== undefined) {
@@ -1443,7 +1447,7 @@ async function validateInviteFromConfig(
   // call leaves no token printed and no key file written.
   const provisionedAddress =
     configConnection !== undefined
-      ? await createProvisionedServer(configConnection, log)
+      ? await createProvisionedServer(configConnection, options.configFile, log)
       : undefined;
   const connection =
     configConnection === undefined
@@ -1562,22 +1566,54 @@ async function configuredSigningFingerprint(
   const signing = loadConfigSigning(configPath);
   if (signing?.mode !== "certificate" || signing.identityFile === undefined)
     return undefined;
-  const identityPath = expandTilde(signing.identityFile);
+  const identityPath = resolveConfigFilePath(
+    configPath,
+    "signing.identity_file",
+    signing.identityFile,
+  );
   const identity = await loadExistingCertificateModeIdentity(
     identityPath,
     termsIdentity,
+    signing.identityFile,
   );
   if (identity === undefined) {
+    const asWritten =
+      signing.identityFile === identityPath
+        ? ""
+        : ` '${redactAndRenderOperatorSuppliedText(operatorSuppliedText(signing.identityFile))}'`;
     log.info(
       "no signing identity was found at " +
         `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(identityPath))}, ` +
-        "the path signing.identity_file names, so the invitation carries no " +
-        "signing fingerprint and your partner's first exchange pins your " +
-        "certificate instead.",
+        `the path signing.identity_file${asWritten} names, so the invitation ` +
+        "carries no signing fingerprint and your partner's first exchange " +
+        "pins your certificate instead.",
     );
     return undefined;
   }
   return computeCertificateFingerprint(identity.certificate);
+}
+
+/**
+ * Warn, before the Vault key store is opened or any of the files is read, of
+ * each path in the configuration `configFile` -- its signing identity file and
+ * its create-mode `server.provision` auth -- that the configuration-folder
+ * rule and the working-directory rule read as different files. The invitation
+ * goes on and reads the file beside the configuration.
+ */
+function assertInvitePathsAgree(configFile: string): void {
+  const signing = loadConfigSigning(configFile);
+  if (signing?.mode === "certificate" && signing.identityFile !== undefined)
+    resolveConfigFilePath(
+      configFile,
+      "signing.identity_file",
+      signing.identityFile,
+    );
+  const connection =
+    loadConfigWebRTCConnection(configFile) ??
+    loadConfigProvisionedSFTPConnection(configFile);
+  const provision =
+    connection === undefined ? undefined : createModeProvisionOf(connection);
+  if (provision !== undefined) resolveProvisionPaths(provision, configFile);
 }
 
 /**

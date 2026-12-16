@@ -1,0 +1,469 @@
+import {
+  configFileFolder,
+  namesSameFile,
+  pathToSave,
+  resolveWrittenPath,
+  workingDirectoryConflict,
+  type PathRuleConflict,
+} from "@alcove/cli-contract/config-paths";
+import {
+  getLogger,
+  isTurnProviderEntry,
+  operatorSuppliedText,
+  redactAndRenderOperatorSuppliedText,
+} from "@alcove/core";
+import type {
+  ConnectionConfig,
+  ExchangeSpec,
+  HttpAuth,
+  KeyStoreConfig,
+  ServerProvision,
+} from "@alcove/core";
+
+import type { SavedConfigWarningOptions } from "../literalCredentials";
+
+// The local paths an exchange configuration file names: each `@path`
+// reference, `signing.identity_file`, and the Vault service account token. A
+// relative one resolves against the folder holding the file
+// (`@alcove/cli-contract/config-paths`); a writer copying a command-line path
+// into a file rebases it there.
+
+const PROVISION_AUTH_SETTING = "connection.server.provision.auth";
+
+/** The setting each SFTP credential field is written at. */
+export const SFTP_CREDENTIAL_SETTING_NAMES = {
+  password: "connection.server.password",
+  privateKey: "connection.server.private_key",
+  privateKeyPassphrase: "connection.server.private_key_passphrase",
+} as const;
+
+/**
+ * The settings of the SFTP credentials a `--server-*` flag in `flags`
+ * replaces for a run, which the run does not read.
+ */
+export function credentialSettingsReplacedBy(flags: {
+  serverPassword?: unknown;
+  serverPrivateKey?: unknown;
+  serverPrivateKeyPassphrase?: unknown;
+}): ReadonlySet<string> {
+  const replaced = new Set<string>();
+  if (flags.serverPassword !== undefined)
+    replaced.add(SFTP_CREDENTIAL_SETTING_NAMES.password);
+  if (flags.serverPrivateKey !== undefined)
+    replaced.add(SFTP_CREDENTIAL_SETTING_NAMES.privateKey);
+  if (flags.serverPrivateKeyPassphrase !== undefined)
+    replaced.add(SFTP_CREDENTIAL_SETTING_NAMES.privateKeyPassphrase);
+  return replaced;
+}
+
+/**
+ * The settings of `spec` a run under `flags` does not read: the SFTP
+ * credentials a `--server-*` flag replaces, the auth of a `server.provision`
+ * block `--server-provision` replaces, and the signing identity file of a
+ * mode that signs with none. A path at one of them is neither resolved nor
+ * refused.
+ */
+export function settingsUnreadBy(
+  spec: ExchangeSpec,
+  flags: Parameters<typeof credentialSettingsReplacedBy>[0] & {
+    serverProvision?: unknown;
+  },
+): ReadonlySet<string> {
+  const unread = new Set(credentialSettingsReplacedBy(flags));
+  if (flags.serverProvision !== undefined) {
+    unread.add(`${PROVISION_AUTH_SETTING}.bearer`);
+    unread.add(`${PROVISION_AUTH_SETTING}.password`);
+  }
+  if (spec.signing?.mode !== "certificate") unread.add("signing.identity_file");
+  return unread;
+}
+
+/**
+ * The settings `alcove doctor relay` and `alcove enroll-relay` do not read:
+ * the signing identity file, the SFTP credentials, and the auth of a
+ * `server.provision` block. They read the relay settings and the key store.
+ */
+export function settingsUnreadByRelayCommands(): ReadonlySet<string> {
+  return new Set([
+    "signing.identity_file",
+    ...Object.values(SFTP_CREDENTIAL_SETTING_NAMES),
+    `${PROVISION_AUTH_SETTING}.bearer`,
+    `${PROVISION_AUTH_SETTING}.password`,
+  ]);
+}
+
+/** Maps the local path `written` at `setting` to the path to use. */
+type PathMap = (setting: string, written: string, shown?: string) => string;
+
+function mappedReference(
+  map: PathMap,
+  setting: string,
+  value: string | undefined,
+): string | undefined {
+  if (value === undefined || !value.startsWith("@") || value.length === 1)
+    return value;
+  return `@${map(setting, value.slice(1), value)}`;
+}
+
+function mappedPath(
+  map: PathMap,
+  setting: string,
+  value: string | undefined,
+): string | undefined {
+  return value === undefined ? value : map(setting, value);
+}
+
+function mapHttpAuth(
+  map: PathMap,
+  setting: string,
+  auth: HttpAuth | undefined,
+): void {
+  if (auth === undefined) return;
+  auth.bearer = mappedReference(map, `${setting}.bearer`, auth.bearer);
+  auth.password = mappedReference(map, `${setting}.password`, auth.password);
+}
+
+function mapProviderOptions(
+  map: PathMap,
+  setting: string,
+  value: unknown,
+): unknown {
+  if (typeof value === "string") return mappedReference(map, setting, value);
+  if (Array.isArray(value))
+    return value.map((entry, index) =>
+      mapProviderOptions(map, `${setting}[${index}]`, entry),
+    );
+  if (value !== null && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
+        key,
+        mapProviderOptions(map, `${setting}.${key}`, entry),
+      ]),
+    );
+  return value;
+}
+
+function mapConnectionPaths(
+  connection: ConnectionConfig,
+  map: PathMap,
+): ConnectionConfig {
+  const mapped = structuredClone(connection);
+  switch (mapped.channel) {
+    case "sftp": {
+      const { server } = mapped;
+      for (const [field, setting] of Object.entries(
+        SFTP_CREDENTIAL_SETTING_NAMES,
+      ) as Array<[keyof typeof SFTP_CREDENTIAL_SETTING_NAMES, string]>)
+        server[field] = mappedReference(map, setting, server[field]);
+      const pin = server.hostKeyFingerprint;
+      const pinSetting = "connection.server.host_key_fingerprint";
+      if (Array.isArray(pin))
+        server.hostKeyFingerprint = pin.map(
+          (entry, index) =>
+            mappedReference(map, `${pinSetting}[${index}]`, entry) ?? entry,
+        );
+      else server.hostKeyFingerprint = mappedReference(map, pinSetting, pin);
+      mapHttpAuth(map, PROVISION_AUTH_SETTING, server.provision?.auth);
+      break;
+    }
+    case "webrtc":
+      mapHttpAuth(map, PROVISION_AUTH_SETTING, mapped.server.provision?.auth);
+      mapped.turn?.forEach((turn, index) => {
+        const setting = `connection.turn[${index}]`;
+        if (isTurnProviderEntry(turn))
+          turn.apiToken =
+            mappedReference(map, `${setting}.api_token`, turn.apiToken) ??
+            turn.apiToken;
+        else
+          turn.credential = mappedReference(
+            map,
+            `${setting}.credential`,
+            turn.credential,
+          );
+      });
+      break;
+    case "filedrop":
+      // Its shared-folder paths are absolute: the schema refuses a relative one.
+      break;
+  }
+  if ("providerOptions" in mapped && mapped.providerOptions !== undefined)
+    mapped.providerOptions = mapProviderOptions(
+      map,
+      "connection.provider_options",
+      mapped.providerOptions,
+    ) as Record<string, unknown>;
+  return mapped;
+}
+
+function mapKeyStorePaths(
+  keyStore: KeyStoreConfig,
+  map: PathMap,
+): KeyStoreConfig {
+  return {
+    ...keyStore,
+    auth: {
+      ...keyStore.auth,
+      serviceAccountToken: mappedReference(
+        map,
+        "key_store.auth.service_account_token",
+        keyStore.auth.serviceAccountToken,
+      ),
+    },
+  };
+}
+
+function mapSpecPaths(spec: ExchangeSpec, map: PathMap): ExchangeSpec {
+  return {
+    ...spec,
+    connection: mapConnectionPaths(spec.connection, map),
+    ...(spec.signing !== undefined && {
+      signing: {
+        ...spec.signing,
+        identityFile: mappedPath(
+          map,
+          "signing.identity_file",
+          spec.signing.identityFile,
+        ),
+      },
+    }),
+    ...(spec.keyStore !== undefined && {
+      keyStore: mapKeyStorePaths(spec.keyStore, map),
+    }),
+  };
+}
+
+/** A map that records each local path as written, by setting. */
+function recordingMap(record: Map<string, string>): PathMap {
+  return (setting, written, shown) => {
+    record.set(setting, shown ?? written);
+    return written;
+  };
+}
+
+/**
+ * Each local path `spec` writes, by setting, as the configuration file writes
+ * it: an `@path` reference with its `@`.
+ */
+export function pathsAsWritten(
+  spec: ExchangeSpec,
+): ReadonlyMap<string, string> {
+  const record = new Map<string, string>();
+  mapSpecPaths(spec, recordingMap(record));
+  return record;
+}
+
+/** {@link pathsAsWritten} for a `server.provision` block's auth. */
+export function provisionPathsAsWritten(
+  provision: ServerProvision,
+): ReadonlyMap<string, string> {
+  const record = new Map<string, string>();
+  mapHttpAuth(
+    recordingMap(record),
+    PROVISION_AUTH_SETTING,
+    structuredClone(provision.auth),
+  );
+  return record;
+}
+
+const shownPath = (filePath: string): string =>
+  redactAndRenderOperatorSuppliedText(operatorSuppliedText(filePath));
+
+// A run resolves one setting more than once (the loader, the key store, the
+// signing step), and each conflict is warned of once per process.
+const conflictsWarned = new Set<string>();
+
+function warnOfConflict(
+  configFile: string,
+  setting: string,
+  shown: string,
+  conflict: PathRuleConflict,
+): void {
+  const key = [
+    configFile,
+    setting,
+    shown,
+    conflict.inFolder,
+    conflict.inWorkingDirectory,
+  ].join("\0");
+  if (conflictsWarned.has(key)) return;
+  conflictsWarned.add(key);
+  getLogger("config").warn(
+    `${setting} in ${shownPath(configFile)} is written ` +
+      `${shownPath(shown)}, so this run reads ` +
+      `${shownPath(conflict.inFolder)}, beside the configuration. Earlier ` +
+      `releases read ${shownPath(conflict.inWorkingDirectory)}, from the ` +
+      `working directory. If you meant that file, write its path in ` +
+      `${setting}.`,
+  );
+}
+
+/**
+ * The absolute path the local path `written` at `setting` of the
+ * configuration file `configFile` names: a relative one against the folder
+ * holding the file. Where the working directory holds a different file at a
+ * relative `written`, which earlier releases read, it is warned of once.
+ */
+export function resolveConfigFilePath(
+  configFile: string,
+  setting: string,
+  written: string,
+  shown: string = written,
+): string {
+  const folder = configFileFolder(configFile);
+  const conflict = workingDirectoryConflict(folder, written);
+  if (conflict !== undefined)
+    warnOfConflict(configFile, setting, shown, conflict);
+  return resolveWrittenPath(folder, written);
+}
+
+/**
+ * `spec`, read from the configuration file `configFile`, with each local path
+ * it names made absolute ({@link resolveConfigFilePath}), except a setting in
+ * `unread`, which the run does not read and which is left as written.
+ */
+export function resolveConfigFilePaths(
+  spec: ExchangeSpec,
+  configFile: string,
+  unread: ReadonlySet<string> = new Set(),
+): ExchangeSpec {
+  return mapSpecPaths(spec, (setting, written, shown) =>
+    unread.has(setting)
+      ? written
+      : resolveConfigFilePath(configFile, setting, written, shown),
+  );
+}
+
+/**
+ * The `key_store` block of the configuration file `configFile` with its
+ * service account token reference made absolute.
+ */
+export function resolveKeyStorePaths(
+  keyStore: KeyStoreConfig,
+  configFile: string,
+): KeyStoreConfig {
+  return mapKeyStorePaths(keyStore, (setting, written, shown) =>
+    resolveConfigFilePath(configFile, setting, written, shown),
+  );
+}
+
+/**
+ * The `server.provision` block of the configuration file `configFile` with
+ * its auth `@path` references made absolute.
+ */
+export function resolveProvisionPaths(
+  provision: ServerProvision,
+  configFile: string,
+): ServerProvision {
+  const resolved = structuredClone(provision);
+  mapHttpAuth(
+    (setting, written, shown) =>
+      resolveConfigFilePath(configFile, setting, written, shown),
+    PROVISION_AUTH_SETTING,
+    resolved.auth,
+  );
+  return resolved;
+}
+
+/**
+ * Whether the local path `kept`, written in the configuration file
+ * `configFile`, and the path `stated`, given on the command line, name one
+ * file: each against its own base, and by the file, not the text.
+ */
+export function pathsNameOneFile(
+  kept: string,
+  configFile: string,
+  stated: string,
+): boolean {
+  return namesSameFile(
+    resolveWrittenPath(configFileFolder(configFile), kept),
+    resolveWrittenPath(process.cwd(), stated),
+  );
+}
+
+/**
+ * Whether the `@path` reference `kept`, written in the configuration file
+ * `configFile`, and the reference `stated`, given on the command line, name
+ * one file ({@link pathsNameOneFile}). Any other pair of values is the same
+ * where the text is.
+ */
+export function referencesNameOneFile(
+  kept: string | undefined,
+  configFile: string,
+  stated: string,
+): boolean {
+  if (
+    kept === undefined ||
+    !kept.startsWith("@") ||
+    !stated.startsWith("@") ||
+    kept.length === 1 ||
+    stated.length === 1
+  )
+    return kept === stated;
+  return pathsNameOneFile(kept.slice(1), configFile, stated.slice(1));
+}
+
+/**
+ * The path `given` on the command line as it is written into the
+ * configuration file `configFile`, naming the same file once read back
+ * (`pathToSave`).
+ */
+export function pathToWriteInConfigFile(
+  configFile: string,
+  given: string,
+): { written: string; outsideFolder: boolean } {
+  return pathToSave(configFileFolder(configFile), given);
+}
+
+/** A local path a writer saved because its file is outside the folder. */
+export interface SavedOutsideFolder {
+  setting: string;
+  /** The value as saved, an `@path` reference with its `@`. */
+  saved: string;
+}
+
+/**
+ * Warn, once the configuration file `configFile` is written, of each path
+ * `saved` holds because its file is outside the file's folder, through
+ * `options.log` where given.
+ */
+export function warnOfPathsSavedOutsideFolder(
+  configFile: string,
+  saved: readonly SavedOutsideFolder[],
+  options: SavedConfigWarningOptions = {},
+): void {
+  const log = options.log ?? getLogger("config");
+  for (const { setting, saved: value } of saved)
+    log.warn(
+      `${setting} in ${shownPath(configFile)} is saved as ` +
+        `${shownPath(value)}, because the file is outside the ` +
+        "configuration's folder. It will not be found if the folder moves " +
+        "or is mounted in a container. Moving the file into the folder " +
+        "keeps the configuration portable.",
+    );
+}
+
+/**
+ * `spec`, built from command-line values for a new configuration file at
+ * `configFile`, with each local path it names rewritten to name the same file
+ * once read back from that file, and each path whose file is outside the
+ * file's folder.
+ */
+export function rebaseConfigFilePaths(
+  spec: ExchangeSpec,
+  configFile: string,
+): { spec: ExchangeSpec; outsideFolder: SavedOutsideFolder[] } {
+  const outsideFolder: SavedOutsideFolder[] = [];
+  const rebased = mapSpecPaths(spec, (setting, given, shown) => {
+    const { written, outsideFolder: outside } = pathToWriteInConfigFile(
+      configFile,
+      given,
+    );
+    if (outside)
+      outsideFolder.push({
+        setting,
+        saved: shown === undefined ? written : `@${written}`,
+      });
+    return written;
+  });
+  return { spec: rebased, outsideFolder };
+}

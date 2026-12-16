@@ -22,6 +22,7 @@ import {
   resolveSigningIdentityPath,
   signingIdentityPath,
 } from "@jobs/signingIdentity";
+import { credentialReferencePath } from "@jobs/consoleOwnedFiles";
 
 import { route as FingerprintRoute } from "../../../server/console/routes/signing/fingerprint";
 import { route as JobsRoute } from "../../../server/console/routes/index";
@@ -927,9 +928,12 @@ describe("whether a configuration's identity file names the console's", () => {
       namesSigningIdentity(
         path.join(linkedMount, PICKED_IDENTITY_NAME),
         resolved,
+        scratchDir("data"),
       ),
     ).toBe(true);
-    expect(namesSigningIdentity(linkedFile, resolved)).toBe(true);
+    expect(namesSigningIdentity(linkedFile, resolved, scratchDir("data"))).toBe(
+      true,
+    );
   });
 
   test("a different file does not name it", () => {
@@ -938,18 +942,36 @@ describe("whether a configuration's identity file names the console's", () => {
     const other = path.join(secrets, "other.json");
     writeIdentity(identity);
     writeIdentity(other);
-    expect(namesSigningIdentity(other, identity)).toBe(false);
+    expect(namesSigningIdentity(other, identity, secrets)).toBe(false);
   });
 
-  test("a relative or ~ spelling never names it", () => {
+  test("a relative spelling names it from the configuration's folder only", () => {
     const dataRoot = scratchDir("data");
     const identity = signingIdentityPath(dataRoot);
     writeIdentity(identity);
-    expect(namesSigningIdentity(SIGNING_IDENTITY_FILE_NAME, identity)).toBe(
-      false,
-    );
     expect(
-      namesSigningIdentity(`~/${SIGNING_IDENTITY_FILE_NAME}`, identity),
+      namesSigningIdentity(SIGNING_IDENTITY_FILE_NAME, identity, dataRoot),
+    ).toBe(true);
+    expect(
+      namesSigningIdentity(
+        SIGNING_IDENTITY_FILE_NAME,
+        identity,
+        scratchDir("elsewhere"),
+      ),
+    ).toBe(false);
+    expect(namesSigningIdentity("other.json", identity, dataRoot)).toBe(false);
+  });
+
+  test("a ~ spelling names the file in the home directory, not the console's", () => {
+    const dataRoot = scratchDir("data");
+    const identity = signingIdentityPath(dataRoot);
+    writeIdentity(identity);
+    expect(
+      namesSigningIdentity(
+        `~/${SIGNING_IDENTITY_FILE_NAME}`,
+        identity,
+        dataRoot,
+      ),
     ).toBe(false);
   });
 
@@ -961,8 +983,33 @@ describe("whether a configuration's identity file names the console's", () => {
       namesSigningIdentity(
         path.join(linkedRoot, SIGNING_IDENTITY_FILE_NAME),
         signingIdentityPath(dataRoot),
+        dataRoot,
       ),
     ).toBe(true);
+  });
+
+  test("a relative spelling through a linked folder and a .. names the file the system opens", () => {
+    const dataRoot = scratchDir("data");
+    const other = scratchDir("other");
+    fs.mkdirSync(path.join(other, "sub"));
+    fs.symlinkSync(path.join(other, "sub"), path.join(dataRoot, "link"));
+    const own = signingIdentityPath(dataRoot);
+    const theirs = path.join(other, SIGNING_IDENTITY_FILE_NAME);
+    writeIdentity(own);
+    writeIdentity(theirs);
+    const spelled = `link/../${SIGNING_IDENTITY_FILE_NAME}`;
+    expect(namesSigningIdentity(spelled, own, dataRoot)).toBe(false);
+    expect(namesSigningIdentity(spelled, theirs, dataRoot)).toBe(true);
+  });
+
+  test("a credential reference through a linked folder and a .. names the file the system opens", () => {
+    const base = scratchDir("data");
+    const other = scratchDir("other");
+    fs.mkdirSync(path.join(other, "sub"));
+    fs.symlinkSync(path.join(other, "sub"), path.join(base, "link"));
+    expect(credentialReferencePath("@link/../token", base)).toBe(
+      path.join(fs.realpathSync(other), "token"),
+    );
   });
 
   test("is placed among the console's own locations", () => {
@@ -991,6 +1038,9 @@ describe("whether a configuration's identity file names the console's", () => {
     expect(
       consoleSigningIdentityLocation(PICKED_IDENTITY_NAME, mounts),
     ).toBeUndefined();
+    expect(
+      consoleSigningIdentityLocation(SIGNING_IDENTITY_FILE_NAME, mounts),
+    ).toEqual({ mount: "folder" });
     expect(
       consoleSigningIdentityLocation(picked, {
         dataRoot,

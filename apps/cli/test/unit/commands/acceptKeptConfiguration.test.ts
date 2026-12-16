@@ -1728,40 +1728,69 @@ describe("alcove accept over a kept configuration and its key file", () => {
       const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
       expect(surface).toContain(
         "  signing.mode: set to certificate, with signing.identity_file " +
-          identityFile,
+          path.basename(identityFile),
       );
       expect(surface).not.toContain("signs receipts");
       expect(runExchangeMock).toHaveBeenCalledTimes(1);
       expect(keptConfig(files)["signing"]).toEqual({
         mode: "certificate",
         partner_fingerprint: INVITER_FINGERPRINT,
-        identity_file: identityFile,
+        identity_file: path.basename(identityFile),
       });
     });
 
-    test("--identity-file naming the file the kept configuration states in another spelling is accepted, and the stated spelling stays", async () => {
-      const identityFile = path.join(dir, "signing-identity.json");
+    /**
+     * Kept files whose configuration states `signing.identity_file:
+     * signing-identity.json` against its own folder, `dir`, with an identity
+     * there, and the working directory moved to `dir/elsewhere`; the returned
+     * function moves it back.
+     */
+    async function keptRelativeIdentity(): Promise<{
+      files: KeptFiles;
+      restore: () => void;
+    }> {
       saveSigningIdentity(
-        identityFile,
+        path.join(dir, "signing-identity.json"),
         await generateSigningIdentity("Agency B"),
       );
-      const stated = path.relative(process.cwd(), identityFile);
-      expect(stated).not.toBe(identityFile);
-      const files = keptFiles({
-        extra: { signing: { mode: "none", identityFile: stated } },
-      });
+      const previous = process.cwd();
+      process.chdir(dir);
+      let files: KeptFiles;
+      try {
+        files = keptFiles({
+          extra: {
+            signing: { mode: "none", identityFile: "signing-identity.json" },
+          },
+        });
+      } finally {
+        process.chdir(previous);
+      }
+      const elsewhere = path.join(dir, "elsewhere");
+      fs.mkdirSync(elsewhere);
+      process.chdir(elsewhere);
+      return { files, restore: () => process.chdir(previous) };
+    }
+
+    test("--identity-file naming the file the kept configuration states, from another folder, is accepted, and the stated spelling stays", async () => {
+      const { files, restore } = await keptRelativeIdentity();
       const token = signingToken();
-      const { exitCalls, stderr } = await accept(
-        files,
-        token,
-        "yes",
-        { url: "sftp://sftp.example.org/drop", input: inputFile() },
-        { "identity-file": identityFile },
-      );
+      let result: Awaited<ReturnType<typeof accept>>;
+      try {
+        result = await accept(
+          files,
+          token,
+          "yes",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          { "identity-file": "../signing-identity.json" },
+        );
+      } finally {
+        restore();
+      }
+      const { exitCalls, stderr } = result;
       expect(exitCalls).toEqual([]);
       const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
       expect(surface).toContain(
-        `  signing.mode: set to certificate, with signing.identity_file ${stated}`,
+        "  signing.mode: set to certificate, with signing.identity_file signing-identity.json",
       );
       expect(stderr).not.toContain("has no effect");
       expect(runExchangeMock).toHaveBeenCalledTimes(1);
@@ -1769,8 +1798,135 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(keptConfig(files)["signing"]).toEqual({
         mode: "certificate",
         partner_fingerprint: INVITER_FINGERPRINT,
-        identity_file: stated,
+        identity_file: "signing-identity.json",
       });
+    });
+
+    test("--identity-file naming the kept configuration's path as written, from another folder, names another file and has no effect", async () => {
+      const { files, restore } = await keptRelativeIdentity();
+      saveSigningIdentity(
+        path.join(dir, "elsewhere", "signing-identity.json"),
+        await generateSigningIdentity("Agency B"),
+      );
+      let result: Awaited<ReturnType<typeof accept>>;
+      try {
+        result = await accept(
+          files,
+          signingToken(),
+          "yes",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          { "identity-file": "signing-identity.json" },
+        );
+      } finally {
+        restore();
+      }
+      expect(result.exitCalls).toEqual([]);
+      expect(result.stderr).toContain(
+        "--identity-file has no effect on this acceptance",
+      );
+      expect(keptConfig(files)["signing"]).toMatchObject({
+        identity_file: "signing-identity.json",
+      });
+    });
+
+    /**
+     * {@link keptRelativeIdentity} with a different identity at the stated
+     * name in the working directory, which earlier releases read.
+     */
+    async function keptConflictingIdentity(): Promise<{
+      files: KeptFiles;
+      restore: () => void;
+    }> {
+      const kept = await keptRelativeIdentity();
+      saveSigningIdentity(
+        path.join(dir, "elsewhere", "signing-identity.json"),
+        await generateSigningIdentity("Agency B"),
+      );
+      return kept;
+    }
+
+    const conflictWarning = (files: KeptFiles): string =>
+      `signing.identity_file in ${files.configFile} is written ` +
+      "signing-identity.json, so this run reads " +
+      `${path.join(dir, "signing-identity.json")}, beside the configuration. ` +
+      "Earlier releases read " +
+      `${path.join(dir, "elsewhere", "signing-identity.json")}, from the ` +
+      "working directory.";
+
+    test("--identity-file turning signing on warns of the identity file's two readings before anything is written, and a declined take writes nothing", async () => {
+      const { files, restore } = await keptConflictingIdentity();
+      let result: Awaited<ReturnType<typeof accept>>;
+      try {
+        result = await accept(
+          files,
+          signingToken(),
+          "no",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          { "identity-file": "../signing-identity.json" },
+        );
+      } finally {
+        restore();
+      }
+      expect(promptConfirmMock).toHaveBeenCalledOnce();
+      expect(result.stderr).toContain(conflictWarning(files));
+      expectUnchanged(files);
+      expect(saveKeyFileMock).not.toHaveBeenCalled();
+      expect(runExchangeMock).not.toHaveBeenCalled();
+    });
+
+    test("--identity-file turning signing on warns of the identity file's two readings ahead of the take, and runs", async () => {
+      const { files, restore } = await keptConflictingIdentity();
+      let result: Awaited<ReturnType<typeof accept>>;
+      try {
+        result = await accept(
+          files,
+          signingToken(),
+          "yes",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          { "identity-file": "../signing-identity.json" },
+        );
+      } finally {
+        restore();
+      }
+      const { exitCalls, stderr } = result;
+      expect(exitCalls).toEqual([]);
+      const warnedAt = stderr.indexOf(conflictWarning(files));
+      expect(warnedAt).toBeGreaterThanOrEqual(0);
+      expect(warnedAt).toBeLessThan(stderr.indexOf("took this invitation"));
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+      expect(keptConfig(files)["signing"]).toMatchObject({
+        mode: "certificate",
+        identity_file: "signing-identity.json",
+      });
+    });
+
+    test("a kept run whose credential reference cannot be read stops the take before anything is written", async () => {
+      const { files, restore } = await keptConflictingIdentity();
+      const doc = YAML.parse(files.config) as {
+        connection: { server: Record<string, unknown> };
+      };
+      doc.connection.server["password"] = "@missing/pw";
+      fs.writeFileSync(files.configFile, YAML.stringify(doc));
+      files.config = fs.readFileSync(files.configFile, "utf8");
+      let result: Awaited<ReturnType<typeof accept>>;
+      try {
+        result = await accept(
+          files,
+          signingToken(),
+          "yes",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          { "identity-file": "../signing-identity.json" },
+        );
+      } finally {
+        restore();
+      }
+      expect(result.exitCalls).toEqual([[64]]);
+      expect(result.stderr).toContain(
+        `@missing/pw (${path.join(dir, "missing", "pw")}) in connection.server.password`,
+      );
+      expectUnchanged(files);
+      expect(saveKeyFileMock).not.toHaveBeenCalled();
+      expect(runExchangeMock).not.toHaveBeenCalled();
     });
 
     test("the commands to copy quote a configuration and key file path holding a space", async () => {
@@ -1854,6 +2010,49 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
       { verifier: await deriveHistoryVerifier(files.current.sharedSecret) },
     ]);
     expect(fs.existsSync(files.keyFile)).toBe(false);
+  });
+
+  test("a relative credential read from two files warns once, naming the configuration folder's file, and the acceptance runs", async () => {
+    const files = keptFiles({ keyFile: false });
+    const vault = fakeVault();
+    vault.seed(serializeKeyFile(files.current));
+    keyInVault(files, vault);
+    const doc = YAML.parse(files.config) as {
+      connection: { server: Record<string, unknown> };
+    };
+    doc.connection.server["password"] = "@secrets/pw";
+    fs.writeFileSync(files.configFile, YAML.stringify(doc));
+    fs.mkdirSync(path.join(dir, "secrets"));
+    fs.writeFileSync(path.join(dir, "secrets", "pw"), "folder-password\n");
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      input,
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    );
+    const other = fs.mkdtempSync(path.join(tmpdir(), "alcove-accept-cwd-"));
+    fs.mkdirSync(path.join(other, "secrets"));
+    fs.writeFileSync(path.join(other, "secrets", "pw"), "cwd-password\n");
+    const previous = process.cwd();
+    process.chdir(other);
+    try {
+      const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+        url: "sftp://sftp.example.org/drop",
+        input,
+      });
+      expect(exitCalls).toEqual([]);
+      const warning =
+        `connection.server.password in ${files.configFile} is written ` +
+        "@secrets/pw, so this run reads " +
+        `${path.join(dir, "secrets", "pw")}, beside the configuration. ` +
+        "Earlier releases read " +
+        `${path.join(fs.realpathSync(other), "secrets", "pw")}, from the ` +
+        "working directory.";
+      expect(stderr.split(warning)).toHaveLength(2);
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+    } finally {
+      process.chdir(previous);
+      fs.rmSync(other, { recursive: true, force: true });
+    }
   });
 
   test("an online acceptance that stops for a requested column it does not send takes the invitation into the store and runs nothing", async () => {

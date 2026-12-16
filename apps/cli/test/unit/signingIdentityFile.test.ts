@@ -454,3 +454,57 @@ test("the module resolves no identity path of its own", () => {
     exported.filter((name) => /default|dir|path/i.test(name)),
   ).toHaveLength(0);
 });
+
+test("a read refusal names the setting and the path as written beside the path tried", async () => {
+  fs.writeFileSync(path.join(dir, "plain"), "x");
+  const identityPath = `${dir}${path.sep}plain/../id.json`;
+  for (const load of [loadSigningIdentity, loadSigningCertificate])
+    await expect(load(identityPath, "plain/../id.json")).rejects.toThrow(
+      `signing.identity_file 'plain/../id.json': signing identity at ${identityPath} could not be read: ENOTDIR`,
+    );
+  await expect(loadSigningIdentity(identityPath)).rejects.toThrow(
+    /^signing identity at /,
+  );
+});
+
+test.each([
+  {
+    refusal: "a malformed file",
+    document: async () => JSON.stringify({ version: SIGNING_IDENTITY_VERSION }),
+    says: "is malformed or unsupported",
+  },
+  {
+    refusal: "a file that is not JSON",
+    document: () => Promise.resolve("{ not json"),
+    says: "",
+  },
+  {
+    refusal: "a file of another format version",
+    document: async () =>
+      JSON.stringify({
+        ...(await generateSigningIdentity("Party A")),
+        version: identityVersion(READ_NUMBER + 1),
+      }),
+    says: "was written by a newer version of Alcove",
+  },
+])(
+  "the refusal of $refusal names the setting and the path as written beside the path tried",
+  async ({ document, says }) => {
+    fs.mkdirSync(path.join(dir, "sub"));
+    const identityPath = `${dir}${path.sep}sub/../id.json`;
+    fs.writeFileSync(path.join(dir, "id.json"), await document(), {
+      mode: 0o600,
+    });
+    for (const load of [loadSigningIdentity, loadSigningCertificate]) {
+      const err = await load(identityPath, "sub/../id.json").then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect(err).toBeInstanceOf(UsageError);
+      expect((err as Error).message).toMatch(
+        /^signing\.identity_file 'sub\/\.\.\/id\.json': signing identity at /,
+      );
+      expect((err as Error).message).toContain(`${identityPath} ${says}`);
+    }
+  },
+);

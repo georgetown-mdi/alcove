@@ -15,6 +15,7 @@ import {
 import type {
   ConnectionConfig,
   ExchangeDataSpec,
+  ExchangeSpec,
   FileSyncOptions,
 } from "@alcove/core";
 
@@ -30,7 +31,7 @@ import {
   VAULT_RE_INVITE_CLAUSE,
   type KeyStoreKind,
 } from "../keyStoreWords";
-import { vaultKeyStore, type VaultKeyStore } from "../vaultKeyStore";
+import { configFileVaultKeyStore, type VaultKeyStore } from "../vaultKeyStore";
 import {
   connectionOverridesFrom,
   warnConnectionPerPollShortInterval,
@@ -41,11 +42,13 @@ import {
 } from "../optionDefinitions";
 import { literalTurnProviderTokenWarning } from "../literalCredentials";
 import type { AuthPersist, ProtocolConnectionConfig } from "../protocol";
-import {
-  resolveExchangeSpecRefs,
-  type SFTPCredentialField,
-} from "../util/atSignRefs";
+import { resolveExchangeSpecRefsReadBy } from "../util/atSignRefs";
 
+import {
+  pathsAsWritten,
+  resolveConfigFilePaths,
+  settingsUnreadBy,
+} from "./configFilePaths";
 import {
   describeConfigSchemaError,
   loadConfigKeyStore,
@@ -254,7 +257,23 @@ function configReadRefusal(
 type LoadedExchangeConfig = {
   connection: ProtocolConnectionConfig;
   authentication: AuthPersist;
+  /** `signing.identity_file` as the file writes it, for a refusal to name. */
+  identityFileAsWritten?: string;
 } & ExchangeDataSpec;
+
+/** How {@link loadConfig} reads a configuration past its defaults. */
+interface LoadConfigSettings {
+  /**
+   * The caller has already made {@link reportConnectionFlags} on the
+   * connection this returns.
+   */
+  flagsReported?: boolean;
+  /**
+   * The settings the command does not read, in place of those
+   * {@link settingsUnreadBy} names for a run.
+   */
+  unread?: ReadonlySet<string>;
+}
 
 /**
  * Read and validate the configuration `options` names and the key in
@@ -263,8 +282,7 @@ type LoadedExchangeConfig = {
  * With `invitedKeyFile`, the key decoded from `--invitation` and not yet
  * written, that key stands in for the stored one and nothing is read from the
  * store. A configuration naming a `key_store` read through the key file is
- * an internal fault. With `flagsReported`, the caller has already made
- * {@link reportConnectionFlags} on the connection this returns.
+ * an internal fault.
  *
  * @throws {UsageError} for any failure to load them (exit 64), since nothing
  *   here touches a transport: a failure raised as some other class is wrapped
@@ -275,21 +293,80 @@ export function loadConfig(
   options: ExchangeConfigOptions,
   invitedKeyFile?: KeyFile,
   keyStore: KeyStore = fileKeyStore(options.keyFile),
-  { flagsReported }: { flagsReported?: boolean } = {},
+  settings: LoadConfigSettings = {},
 ): LoadedExchangeConfig {
   try {
-    return readExchangeConfig(options, invitedKeyFile, keyStore, flagsReported);
-  } catch (err) {
-    const failureClass = classifyFailure(err);
-    if (failureClass === "usage-error" || failureClass === "internal-fault")
-      throw err;
-    const message = messageWithOperatorText`config file ${operatorSuppliedText(
-      options.configFile,
-    )} could not be loaded`;
-    throw keepOperatorSuppliedText(
-      new UsageError(message.text, { cause: err }),
-      message,
+    return withStoredKey(
+      readExchangeConfig(options, keyStore.kind, settings),
+      invitedKeyFile,
+      keyStore,
     );
+  } catch (err) {
+    throw configLoadFailure(err, options.configFile);
+  }
+}
+
+/**
+ * {@link loadConfig} over the store {@link exchangeKeyStore} names, opened
+ * once every check the configuration alone decides has passed: its paths and
+ * the `@path` references the command reads are checked before a Vault store
+ * signs in.
+ */
+export async function loadConfigOpeningKeyStore(
+  options: ExchangeConfigOptions,
+  settings: LoadConfigSettings = {},
+): Promise<LoadedExchangeConfig> {
+  const keyStore = exchangeKeyStore(options);
+  let read: ReadExchangeConfig;
+  try {
+    read = readExchangeConfig(options, keyStore.kind, settings);
+  } catch (err) {
+    throw configLoadFailure(err, options.configFile);
+  }
+  await keyStore.open();
+  try {
+    return withStoredKey(read, undefined, keyStore);
+  } catch (err) {
+    throw configLoadFailure(err, options.configFile);
+  }
+}
+
+/** `err`, raised as {@link loadConfig} raises a failure to load `configFile`. */
+function configLoadFailure(err: unknown, configFile: string): unknown {
+  const failureClass = classifyFailure(err);
+  if (failureClass === "usage-error" || failureClass === "internal-fault")
+    return err;
+  const message = messageWithOperatorText`config file ${operatorSuppliedText(
+    configFile,
+  )} could not be loaded`;
+  return keepOperatorSuppliedText(
+    new UsageError(message.text, { cause: err }),
+    message,
+  );
+}
+
+/**
+ * The configuration at `configFile`, read and parsed to its spec, with
+ * `stripInjected` applied to a top-level `authentication` block before the
+ * schema sees it.
+ */
+function parseConfigSpec(
+  configFile: string,
+  stripInjected: (rawAuth: Record<string, unknown>) => void,
+): ReturnType<typeof parseExchangeSpec> {
+  const rawConfig = readConfigDocument(configFile, {
+    whenMissing: "refuse",
+    refusal: (failure) => configReadRefusal(configFile, failure),
+  });
+  const rawAuth = (rawConfig as Record<string, unknown>)?.["authentication"];
+  if (typeof rawAuth === "object" && rawAuth !== null)
+    stripInjected(rawAuth as Record<string, unknown>);
+  try {
+    return parseExchangeSpec(rawConfig);
+  } catch (err) {
+    // Well-formed YAML that fails schema validation is still invalid caller
+    // configuration (exit 64), not a transport failure.
+    throw invalidExchangeSpecError(configFile, err);
   }
 }
 
@@ -318,7 +395,9 @@ export function configuredVaultKeyStore(
   const config = loadConfigKeyStore(configFile, (failure) =>
     configReadRefusal(configFile, failure),
   );
-  return config === undefined ? undefined : vaultKeyStore(config);
+  return config === undefined
+    ? undefined
+    : configFileVaultKeyStore(config, configFile);
 }
 
 /**
@@ -332,18 +411,6 @@ export async function openExchangeKeyStore(
   const keyStore = exchangeKeyStore(options);
   await keyStore.open();
   return keyStore;
-}
-
-/** The SFTP credential fields a `--server-*` flag replaces for this run. */
-function replacedServerCredentials(
-  options: ExchangeConfigOptions,
-): ReadonlySet<SFTPCredentialField> {
-  const replaced = new Set<SFTPCredentialField>();
-  if (options.serverPassword !== undefined) replaced.add("password");
-  if (options.serverPrivateKey !== undefined) replaced.add("privateKey");
-  if (options.serverPrivateKeyPassphrase !== undefined)
-    replaced.add("privateKeyPassphrase");
-  return replaced;
 }
 
 /**
@@ -428,40 +495,33 @@ export function reportConnectionFlags(
   );
 }
 
+/** What {@link readExchangeConfig} reads from the configuration alone. */
+interface ReadExchangeConfig {
+  connection: ProtocolConnectionConfig;
+  specAuth: ExchangeSpec["authentication"];
+  exchangeDataSpec: ExchangeDataSpec;
+  identityFileAsWritten: string | undefined;
+}
+
 function readExchangeConfig(
   options: ExchangeConfigOptions,
-  invitedKeyFile: KeyFile | undefined,
-  keyStore: KeyStore,
-  flagsReported: boolean | undefined,
-): LoadedExchangeConfig {
+  keyStoreKind: KeyStoreKind,
+  { flagsReported, unread: unreadGiven }: LoadConfigSettings,
+): ReadExchangeConfig {
   const log = getLogger("exchange");
-
-  const rawConfig = readConfigDocument(options.configFile, {
-    whenMissing: "refuse",
-    refusal: (failure) => configReadRefusal(options.configFile, failure),
-  });
 
   // Warn about and strip the runtime-injected fields from the top-level
   // `authentication` block (their values come only from the key file). Operator-
   // policy fields under the same block are left for schema validation. Runs on
   // the raw config before parseExchangeSpec applies camelizeKeys + Zod.
-  const rawAuth = (rawConfig as Record<string, unknown>)?.["authentication"];
-  if (typeof rawAuth === "object" && rawAuth !== null)
+  const parsedSpec = parseConfigSpec(options.configFile, (rawAuth) =>
     warnAndStripInjectedAuthFields(
-      rawAuth as Record<string, unknown>,
+      rawAuth,
       options.configFile,
       log,
-      keyStore.kind,
-    );
-
-  let parsedSpec: ReturnType<typeof parseExchangeSpec>;
-  try {
-    parsedSpec = parseExchangeSpec(rawConfig);
-  } catch (err) {
-    // Well-formed YAML that fails schema validation is still invalid caller
-    // configuration (exit 64), not a transport failure.
-    throw invalidExchangeSpecError(options.configFile, err);
-  }
+      keyStoreKind,
+    ),
+  );
 
   // Resolve @-file references in the supported credential/opaque fields after
   // schema validation: a missing or unreadable referenced file is a UsageError
@@ -475,9 +535,11 @@ function readExchangeConfig(
     parsedSpec.connection,
   );
   if (typedTokenWarning !== undefined) log.warn(typedTokenWarning);
-  const resolvedSpec = resolveExchangeSpecRefs(
-    parsedSpec,
-    replacedServerCredentials(options),
+  const unread = unreadGiven ?? settingsUnreadBy(parsedSpec, options);
+  const resolvedSpec = resolveExchangeSpecRefsReadBy(
+    resolveConfigFilePaths(parsedSpec, options.configFile, unread),
+    unread,
+    pathsAsWritten(parsedSpec),
   );
   const {
     connection: baseConn,
@@ -485,7 +547,7 @@ function readExchangeConfig(
     keyStore: keyStoreConfig,
     ...exchangeDataSpec
   } = resolvedSpec;
-  if (keyStoreConfig !== undefined && keyStore.kind === "file")
+  if (keyStoreConfig !== undefined && keyStoreKind === "file")
     throw new InternalConsistencyError(
       "loadConfig: a configuration naming a key_store was read through the " +
         "key file; build its store with openExchangeKeyStore",
@@ -536,6 +598,29 @@ function readExchangeConfig(
         : undefined,
   });
 
+  // The channel guard above throws on any channel runProtocol cannot run, so
+  // the discriminated union narrows `connection` to ProtocolConnectionConfig
+  // here.
+  return {
+    connection,
+    specAuth,
+    exchangeDataSpec,
+    identityFileAsWritten: parsedSpec.signing?.identityFile,
+  };
+}
+
+/**
+ * The configuration `read` with the key `keyStore` holds, or `invitedKeyFile`
+ * in its place, refused where there is none or it has expired.
+ */
+function withStoredKey(
+  read: ReadExchangeConfig,
+  invitedKeyFile: KeyFile | undefined,
+  keyStore: KeyStore,
+): LoadedExchangeConfig {
+  const log = getLogger("exchange");
+  const { connection, specAuth, exchangeDataSpec, identityFileAsWritten } =
+    read;
   let keyData: KeyFile | undefined;
   try {
     keyData = invitedKeyFile ?? keyStore.startingContents();
@@ -610,12 +695,10 @@ function readExchangeConfig(
       invitationVerifier: keyData.invitationVerifier,
     }),
   };
-  // The channel guard above throws on any channel runProtocol cannot run, so
-  // the discriminated union narrows `connection` to ProtocolConnectionConfig
-  // here.
   return {
     connection,
     authentication: authPersist,
     ...exchangeDataSpec,
+    ...(identityFileAsWritten !== undefined && { identityFileAsWritten }),
   };
 }

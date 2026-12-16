@@ -8,6 +8,10 @@ import {
   UsageError,
 } from "@alcove/core";
 
+import {
+  rebaseConfigFilePaths,
+  warnOfPathsSavedOutsideFolder,
+} from "./config/configFilePaths";
 import { writeFileOwnerOnly } from "./fileUtils";
 import {
   type ConnectionCredentialFields,
@@ -238,7 +242,11 @@ export function writeConfigFile(
 /**
  * Write an {@link ExchangeSpec} to `configPath` as the snake_case YAML document
  * {@link serializeExchangeDocument} renders -- guidance comments and the
- * shared-secret strip included -- through {@link writeConfigFile}.
+ * shared-secret strip included -- through {@link writeConfigFile}. Each local
+ * path in `spec` is one given on the command line, relative to the working
+ * directory, and is written to name the same file from `configPath`'s folder
+ * ({@link rebaseConfigFilePaths}), with a warning for each whose file is
+ * outside that folder.
  *
  * Does not guard against overwriting an existing file; callers provision
  * through `provisionConfigAndKey`, which runs the conflict gate first.
@@ -248,10 +256,12 @@ export function saveConfig(
   spec: ExchangeSpec,
   options: { exclusive?: boolean } & SavedConfigWarningOptions = {},
 ): void {
+  const rebased = rebaseConfigFilePaths(spec, configPath);
   writeConfigFile(
     configPath,
-    serializeExchangeDocument(spec),
+    serializeExchangeDocument(rebased.spec),
     spec.connection,
     options,
   );
+  warnOfPathsSavedOutsideFolder(configPath, rebased.outsideFolder, options);
 }

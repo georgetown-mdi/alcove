@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import { describe, expect, test } from "vitest";
 import type { Arguments } from "yargs";
 import {
@@ -116,6 +120,105 @@ describe("the Vault flags", () => {
           "alcove.yaml",
         ),
       ).toThrow(/names another key store, so the Vault flags were refused/);
+    });
+
+    describe("with a service account token file", () => {
+      const folder = path.join(os.tmpdir(), "alcove-key-store-folder");
+      const configFile = path.join(folder, "alcove.yaml");
+      const keptWithToken = (token: string): KeyStoreConfig => ({
+        ...kept,
+        auth: { ...kept.auth, serviceAccountToken: token },
+      });
+
+      test("are accepted where the flag's absolute path and the kept relative one name one file", () => {
+        expect(() =>
+          refuseKeyStoreFlagsBesideKeptConfig(
+            flagged({
+              "vault-service-account-token": `@${path.join(folder, "sa", "token")}`,
+            }),
+            keptWithToken("@sa/token"),
+            configFile,
+          ),
+        ).not.toThrow();
+      });
+
+      test("are accepted where the flag names the kept file through a linked folder", () => {
+        const real = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-ks-real-"));
+        const linked = path.join(
+          fs.mkdtempSync(path.join(os.tmpdir(), "alcove-ks-link-")),
+          "folder",
+        );
+        fs.symlinkSync(real, linked);
+        fs.writeFileSync(path.join(real, "token"), "t");
+        try {
+          expect(() =>
+            refuseKeyStoreFlagsBesideKeptConfig(
+              flagged({
+                "vault-service-account-token": `@${path.join(linked, "token")}`,
+              }),
+              keptWithToken("@token"),
+              path.join(real, "alcove.yaml"),
+            ),
+          ).not.toThrow();
+        } finally {
+          fs.rmSync(real, { recursive: true, force: true });
+          fs.rmSync(path.dirname(linked), { recursive: true, force: true });
+        }
+      });
+
+      test("are judged by the file where the flag's relative path goes through a link and a ..", () => {
+        const base = fs.realpathSync(
+          fs.mkdtempSync(path.join(os.tmpdir(), "alcove-ks-dots-")),
+        );
+        const cwd = process.cwd();
+        try {
+          fs.mkdirSync(path.join(base, "e", "sub"), { recursive: true });
+          fs.mkdirSync(path.join(base, "w2"));
+          fs.writeFileSync(path.join(base, "e", "tok"), "t");
+          fs.writeFileSync(path.join(base, "w2", "tok"), "t");
+          fs.symlinkSync(
+            path.join(base, "e", "sub"),
+            path.join(base, "w2", "link"),
+          );
+          process.chdir(path.join(base, "w2"));
+          const configPath = path.join(base, "cfg", "alcove.yaml");
+          const accepted = (flag: string, keptToken: string) =>
+            refuseKeyStoreFlagsBesideKeptConfig(
+              flagged({ "vault-service-account-token": flag }),
+              keptWithToken(keptToken),
+              configPath,
+            );
+          expect(() =>
+            accepted("@link/../tok", `@${path.join(base, "e", "tok")}`),
+          ).not.toThrow();
+          expect(() =>
+            accepted("@link/../tok", `@${path.join(base, "w2", "tok")}`),
+          ).toThrow(/names another key store, so the Vault flags were refused/);
+        } finally {
+          process.chdir(cwd);
+          fs.rmSync(base, { recursive: true, force: true });
+        }
+      });
+
+      test("are refused where the same relative text names a file under each folder", () => {
+        expect(() =>
+          refuseKeyStoreFlagsBesideKeptConfig(
+            flagged({ "vault-service-account-token": "@sa/token" }),
+            keptWithToken("@sa/token"),
+            configFile,
+          ),
+        ).toThrow(/names another key store, so the Vault flags were refused/);
+      });
+
+      test("are accepted where the same relative text names one file from the config's folder", () => {
+        expect(() =>
+          refuseKeyStoreFlagsBesideKeptConfig(
+            flagged({ "vault-service-account-token": "@sa/token" }),
+            keptWithToken("@sa/token"),
+            path.join(process.cwd(), "alcove.yaml"),
+          ),
+        ).not.toThrow();
+      });
     });
 
     test("are refused beside a configuration naming no key store", () => {
