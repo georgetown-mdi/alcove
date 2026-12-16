@@ -47,8 +47,10 @@
 // The module links with exception catching disabled, so an allocation that
 // throws aborts the module: every later call throws a
 // WebAssembly.RuntimeError, which the package's wasm backend reports
-// (src/packed/wasm.ts). A buffer's own memory is allocated without throwing
-// and its failure is a RESOURCE_EXHAUSTED status.
+// (src/packed/wasm.ts). A buffer's data is allocated without throwing and its
+// failure is a RESOURCE_EXHAUSTED status. The fixed-size ModuleArray and
+// shared_ptr control block beside it use throwing new, so a failure there
+// aborts the module like one inside an operation.
 
 #include <cmath>
 #include <cstddef>

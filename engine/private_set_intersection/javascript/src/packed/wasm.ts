@@ -71,9 +71,10 @@ const STOPPED_MESSAGE =
  * The typed API over a WebAssembly module instance. Buffers live in module
  * memory. An allocation failure inside an operation aborts the module, which
  * links with exception catching disabled: the call that aborted and every
- * later call throw a PackedEngineError with engineStopped set. A buffer that
- * cannot be allocated is a RESOURCE_EXHAUSTED refusal and leaves the module
- * usable.
+ * later call throw a PackedEngineError with engineStopped set, as does a
+ * failure to allocate the fixed-size bookkeeping beside a buffer. A buffer
+ * whose data cannot be allocated is a RESOURCE_EXHAUSTED refusal and leaves
+ * the module usable.
  */
 export const createWasmPackedEngine = (
   module: WasmPackedModule
@@ -101,13 +102,46 @@ export const createWasmPackedEngine = (
   }
 
   // The caller's progress slot, in module memory for the call: it starts at
-  // the caller's value and is copied back once the call returns.
+  // the caller's value and is copied back once the call returns. The module
+  // sees only its own slot, so a slot overlapping one of the call's buffers
+  // is refused here with the native backend's message and ranges, in its
+  // order.
   let progressSlot: WasmPackedIndices | null = null
   const withProgress = <T>(
     progress: Int32Array | undefined,
+    buffers: () => ReadonlyArray<readonly [string, Uint8Array | Uint32Array]>,
     call: (slot: Slot) => RawResult<T>
   ): RawResult<T> => {
     if (progress === undefined) return call(null)
+    const ranges = [
+      ...buffers().map(([name, view]) => ({
+        name,
+        buffer: view.buffer,
+        start: view.byteOffset,
+        size: view.byteLength
+      })),
+      {
+        name: 'the progress slot',
+        buffer: progress.buffer,
+        start: progress.byteOffset,
+        size: Int32Array.BYTES_PER_ELEMENT
+      }
+    ]
+    for (const [i, a] of ranges.entries()) {
+      for (const b of ranges.slice(i + 1)) {
+        if (
+          a.buffer === b.buffer &&
+          a.size !== 0 &&
+          b.size !== 0 &&
+          a.start < b.start + b.size &&
+          b.start < a.start + a.size
+        )
+          throw new PackedEngineError(
+            PackedStatusCode.INVALID_ARGUMENT,
+            `${a.name} and ${b.name} must not share memory`
+          )
+      }
+    }
     if (progressSlot === null) {
       const allocated = module.PackedAllocateIndices(1)
       if (allocated.Status !== null)
@@ -146,21 +180,40 @@ export const createWasmPackedEngine = (
       module.PackedSortPoints(suite, points, permutation),
     exportKey: key => key.ExportBytes(),
     maskValues: (key, values, offsets, out, progress) =>
-      withProgress(progress, slot =>
-        key.MaskValues(values, offsets, out, slot)
+      withProgress(
+        progress,
+        () => [
+          ['the values', values.View()],
+          ['the value offsets', offsets.View()],
+          ['the output', out.View()]
+        ],
+        slot => key.MaskValues(values, offsets, out, slot)
       ),
     reMaskPoints: (key, points, out, progress) =>
-      withProgress(progress, slot => key.ReMaskPoints(points, out, slot)),
+      withProgress(
+        progress,
+        () => [
+          ['the points', points.View()],
+          ['the output', out.View()]
+        ],
+        slot => key.ReMaskPoints(points, out, slot)
+      ),
     deleteKey: key => key.delete(),
     createMatch: key => key.CreateMatch(),
     addSetupPiece: (match, bytes, length) => match.AddSetupPiece(bytes, length),
     sealSetup: match => match.SealSetup(),
     matchResponsePiece: (match, bytes, length, progress) =>
-      withProgress(progress, slot =>
-        match.MatchResponsePiece(bytes, length, slot)
+      withProgress(
+        progress,
+        () => [['the response piece', bytes.View()]],
+        slot => match.MatchResponsePiece(bytes, length, slot)
       ),
     finish: (match, progress) =>
-      withProgress(progress, slot => match.Finish(slot)),
+      withProgress(
+        progress,
+        () => [],
+        slot => match.Finish(slot)
+      ),
     copyMatches: (match, responseIndices, setupIndices) =>
       match.CopyMatches(responseIndices, setupIndices),
     deleteMatch: match => match.delete()

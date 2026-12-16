@@ -135,9 +135,13 @@ export interface PackedMatch {
 /** The packed core on one backend. */
 export interface PackedEngine {
   readonly backend: 'native' | 'wasm'
-  /** A zeroed buffer; RESOURCE_EXHAUSTED when it cannot be allocated. */
+  /**
+   * A zeroed buffer; RESOURCE_EXHAUSTED when its data cannot be allocated.
+   * On WebAssembly, failing to allocate the small bookkeeping beside the data
+   * stops the engine (engineStopped).
+   */
   allocateBytes(length: number): PackedBytes
-  /** A zeroed buffer; RESOURCE_EXHAUSTED when it cannot be allocated. */
+  /** As allocateBytes, for a buffer of 32-bit indices. */
   allocateIndices(length: number): PackedIndices
   generateKey(suite: number): PackedKey
   /** A key from the suite's keyBytes big-endian bytes; a key outside 1 to n-1 is refused. */

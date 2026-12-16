@@ -250,12 +250,32 @@ const outcome = (call: () => unknown): Outcome => {
   }
 }
 
+// A progress slot over the first word of `buffer`.
+const slotOver = (buffer: PackedBytes | PackedIndices): Int32Array => {
+  const view = buffer.view()
+  return new Int32Array(view.buffer, view.byteOffset, 1)
+}
+
+// The outcome of `call` given a progress slot over `buffer`, which a refused
+// call leaves as it was.
+const outcomeOver = (
+  buffer: PackedBytes | PackedIndices,
+  call: (progress: Int32Array) => unknown
+): Outcome => {
+  const view = buffer.view()
+  const before = new Uint8Array(view.buffer, view.byteOffset, view.byteLength)
+  const kept = before.slice()
+  const result = outcome(() => call(slotOver(buffer)))
+  expect(result).not.toBe('ok')
+  expect(before).toEqual(kept)
+  return result
+}
+
 // Calls each backend refuses, with the refusal each gives. The shared*
 // calls pass one buffer for two arguments of one element type, the only way
-// two arguments share memory through this API: each buffer is its own
-// array on native, and the wasm backend copies the progress slot into one of
-// its own. The addon's refusals of the other pairs are in
-// packed_native.test.ts.
+// two arguments of different buffers share memory through this API; the
+// progress* calls pass a progress slot laid over one of the call's buffers.
+// The addon's refusals of the other pairs are in packed_native.test.ts.
 const refusals = (
   engine: PackedEngine,
   other: PackedEngine
@@ -263,6 +283,7 @@ const refusals = (
   const key = engine.generateKey(P384)
   const [values, offsets] = packValues(engine, numbered(2))
   const out = engine.allocateBytes(2 * POINT_BYTES)
+  const reMaskOut = engine.allocateBytes(3 * POINT_BYTES)
   const freed = engine.allocateBytes(1)
   freed.free()
   const setupKey = engine.generateKey(P384)
@@ -317,6 +338,24 @@ const refusals = (
     sharedMaskBuffer: outcome(() => key.maskValues(out, offsets, out)),
     sharedReMaskBuffer: outcome(() => key.reMaskPoints(out, out)),
     sharedCopyBuffer: outcome(() => finished.copyMatches(pairs, pairs)),
+    progressOverValues: outcomeOver(values, progress =>
+      key.maskValues(values, offsets, out, { progress })
+    ),
+    progressOverOffsets: outcomeOver(offsets, progress =>
+      key.maskValues(values, offsets, out, { progress })
+    ),
+    progressOverMaskOutput: outcomeOver(out, progress =>
+      key.maskValues(values, offsets, out, { progress })
+    ),
+    progressOverPoints: outcomeOver(matched, progress =>
+      key.reMaskPoints(matched, reMaskOut, { progress })
+    ),
+    progressOverReMaskOutput: outcomeOver(reMaskOut, progress =>
+      key.reMaskPoints(matched, reMaskOut, { progress })
+    ),
+    progressOverPiece: outcomeOver(response, progress =>
+      sealed.matchResponsePiece(response, undefined, progress)
+    ),
     ...Object.fromEntries(
       vectorsFile.refusals.map(refusal => [
         `malformed ${refusal.name}`,
@@ -474,10 +513,43 @@ describe('Packed engine', () => {
     expect(fromWasm.sharedCopyBuffer).toEqual(
       shared('the response indices', 'the setup indices')
     )
+    expect({
+      values: fromWasm.progressOverValues,
+      offsets: fromWasm.progressOverOffsets,
+      maskOutput: fromWasm.progressOverMaskOutput,
+      points: fromWasm.progressOverPoints,
+      reMaskOutput: fromWasm.progressOverReMaskOutput,
+      piece: fromWasm.progressOverPiece
+    }).toEqual({
+      values: shared('the values', 'the progress slot'),
+      offsets: shared('the value offsets', 'the progress slot'),
+      maskOutput: shared('the output', 'the progress slot'),
+      points: shared('the points', 'the progress slot'),
+      reMaskOutput: shared('the output', 'the progress slot'),
+      piece: shared('the response piece', 'the progress slot')
+    })
     for (const [name, result] of Object.entries(fromWasm))
       expect([name, result]).not.toEqual([name, 'ok'])
     expect(refusals(native, wasm)).toEqual(fromWasm)
   })
+
+  const acceptsProgressOverOtherBuffer = (engine: PackedEngine): void => {
+    const key = engine.generateKey(P384)
+    const slot = engine.allocateIndices(1)
+    const progress = slotOver(slot)
+    mask(engine, key, numbered(3), progress)
+    expect(progress[0]).toBe(3)
+    key.delete()
+  }
+
+  test('WebAssembly accepts a progress slot over a buffer the call does not use', () => {
+    acceptsProgressOverOtherBuffer(wasm)
+  })
+
+  withNative(
+    'native accepts a progress slot over a buffer the call does not use',
+    () => acceptsProgressOverOtherBuffer(native)
+  )
 
   // An allocation inside an operation aborts the module, while a buffer the
   // module cannot allocate is a refusal that leaves it usable.
