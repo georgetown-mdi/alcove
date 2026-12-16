@@ -117,12 +117,62 @@ const uint32 = (value: unknown, what: string): number => {
   return value
 }
 
+// The getters of %TypedArray%.prototype read an array's internal slots, so
+// no property, subclass getter or Proxy trap of the caller's runs; the
+// Symbol.toStringTag getter never throws, and the others do not on an array
+// it names.
+const typedArrayGetter = (name: PropertyKey) => {
+  const getter = Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(Uint8Array.prototype),
+    name
+  )?.get
+  if (getter === undefined)
+    throw new PackedEngineError(
+      PackedStatusCode.INTERNAL,
+      'the runtime has no typed array getters'
+    )
+  return (array: unknown): unknown => getter.call(array)
+}
+const typedArrayType = typedArrayGetter(Symbol.toStringTag)
+const typedArrayLength = typedArrayGetter('length')
+const typedArrayBuffer = typedArrayGetter('buffer')
+const typedArrayByteOffset = typedArrayGetter('byteOffset')
+
+type TypedArrayOf<T> = {
+  new (length: number): T
+  new (buffer: ArrayBufferLike, byteOffset: number, length: number): T
+}
+
+// A new array over the elements `value` has when it is a `typeName`,
+// whatever its own properties say, or the refusal `otherwise`. A binding
+// reads only this array, never the caller's object.
+const typedArrayArg = <T>(
+  value: unknown,
+  type: TypedArrayOf<T>,
+  typeName: string,
+  otherwise: string
+): T => {
+  if (typedArrayType(value) !== typeName) throw refusal(otherwise)
+  const length = typedArrayLength(value) as number
+  return length === 0
+    ? new type(0)
+    : new type(
+        typedArrayBuffer(value) as ArrayBufferLike,
+        typedArrayByteOffset(value) as number,
+        length
+      )
+}
+
 const progressArg = (progress: unknown): Int32Array | undefined => {
   if (progress === undefined) return undefined
-  if (!(progress instanceof Int32Array))
-    throw refusal('the progress slot must be an Int32Array')
-  if (progress.length === 0) throw refusal('the progress slot has no elements')
-  return progress
+  const slot = typedArrayArg(
+    progress,
+    Int32Array,
+    'Int32Array',
+    'the progress slot must be an Int32Array'
+  )
+  if (slot.length === 0) throw refusal('the progress slot has no elements')
+  return slot
 }
 
 const maxThreadsArg = (maxThreads: unknown): number =>
@@ -146,27 +196,29 @@ export const createPackedEngine = <Bytes, Indices, Key, Match>(
   const bytesOf = new WeakMap<PackedBytes, { raw: Bytes | null }>()
   const indicesOf = new WeakMap<PackedIndices, { raw: Indices | null }>()
 
+  // `what` names the argument, or is absent for the buffer's own view().
   const rawBuffer = <Public extends object, Raw>(
     owners: WeakMap<Public, { raw: Raw | null }>,
     buffer: unknown,
-    what: string
+    what?: string
   ): Raw => {
+    const subject = what === undefined ? 'the buffer' : `the buffer for ${what}`
     const slot =
       typeof buffer === 'object' && buffer !== null
         ? owners.get(buffer as Public)
         : undefined
     if (slot === undefined)
-      throw refusal(`${what} is not a buffer this engine allocated`)
+      throw refusal(`${subject} is not one this engine allocated`)
     if (slot.raw === null)
       throw new PackedEngineError(
         PackedStatusCode.FAILED_PRECONDITION,
-        `${what} has been freed`
+        `${subject} has been freed`
       )
     return slot.raw
   }
-  const rawBytes = (buffer: unknown, what: string): Bytes =>
+  const rawBytes = (buffer: unknown, what?: string): Bytes =>
     rawBuffer(bytesOf, buffer, what)
-  const rawIndices = (buffer: unknown, what: string): Indices =>
+  const rawIndices = (buffer: unknown, what?: string): Indices =>
     rawBuffer(indicesOf, buffer, what)
 
   const pieceLength = (
@@ -285,8 +337,7 @@ export const createPackedEngine = <Bytes, Indices, Key, Match>(
       const slot: { raw: Bytes | null } = { raw }
       const buffer: PackedBytes = {
         length,
-        view: () =>
-          guard(() => backend.bytesView(rawBytes(buffer, 'the buffer'))),
+        view: () => guard(() => backend.bytesView(rawBytes(buffer))),
         free() {
           if (slot.raw === null) return
           const freed = slot.raw
@@ -306,8 +357,7 @@ export const createPackedEngine = <Bytes, Indices, Key, Match>(
       const slot: { raw: Indices | null } = { raw }
       const buffer: PackedIndices = {
         length,
-        view: () =>
-          guard(() => backend.indicesView(rawIndices(buffer, 'the buffer'))),
+        view: () => guard(() => backend.indicesView(rawIndices(buffer))),
         free() {
           if (slot.raw === null) return
           const freed = slot.raw
@@ -322,9 +372,13 @@ export const createPackedEngine = <Bytes, Indices, Key, Match>(
       return wrapKey(unwrap(guard(() => backend.generateKey(suite))))
     },
     keyFromBytes(suite, key) {
-      if (!(key instanceof Uint8Array))
-        throw refusal('the key must be a Uint8Array')
-      return wrapKey(unwrap(guard(() => backend.keyFromBytes(suite, key))))
+      const bytes = typedArrayArg(
+        key,
+        Uint8Array,
+        'Uint8Array',
+        'the key must be a Uint8Array'
+      )
+      return wrapKey(unwrap(guard(() => backend.keyFromBytes(suite, bytes))))
     },
     sortPoints(suite, points, permutation) {
       const input = rawBytes(points, 'the points')

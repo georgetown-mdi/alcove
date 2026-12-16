@@ -39,18 +39,20 @@
 // Each call but View returns { Value, Status } as the native addon's
 // `Packed` export does (napi/packed_napi.cpp), through the same
 // packed_binding layer. A view is valid until the next call that can
-// allocate, which may grow module memory and detach it. A piece is the
-// first `length` bytes of its buffer. The progress slot is the first entry
-// of an index buffer. A call given one buffer for two of its arguments of
-// the same element type is refused. The module runs one thread.
+// allocate, which may grow module memory and detach it, or until its buffer
+// is deleted, which embind's finalizer does once the handle is collected.
+// A piece is the first `length` bytes of its buffer. The progress slot is
+// the first entry of an index buffer. A call given one buffer for two of its
+// arguments of the same element type is refused. The module runs one thread.
 //
-// The module links with exception catching disabled, so an allocation that
-// throws aborts the module: every later call throws a
+// The module links with exception catching disabled, so a C++ allocation
+// that throws aborts the module: every later call throws a
 // WebAssembly.RuntimeError, which the package's wasm backend reports
-// (src/packed/wasm.ts). A buffer's data is allocated without throwing and its
-// failure is a RESOURCE_EXHAUSTED status. The fixed-size ModuleArray and
-// shared_ptr control block beside it use throwing new, so a failure there
-// aborts the module like one inside an operation.
+// (src/packed/wasm.ts). An allocation the curve library fails is a status,
+// RESOURCE_EXHAUSTED or INTERNAL, and leaves the module usable. A buffer's
+// data is allocated without throwing and its failure is a RESOURCE_EXHAUSTED
+// status. The fixed-size ModuleArray and shared_ptr control block beside it
+// use throwing new, so a failure there aborts the module.
 
 #include <cmath>
 #include <cstddef>
@@ -214,18 +216,43 @@ val GenerateKey(const val& suite_id) {
   return KeyResult(binding::GenerateKey(**suite));
 }
 
+// The getter `name` of %TypedArray%.prototype, called on `array`. It reads
+// the array's internal slots, so no property or Proxy trap the caller defines
+// runs: a JavaScript exception crossing a binding frame leaks module stack.
+// The Symbol.toStringTag getter never throws, and the others do not on an
+// array it names.
+val TypedArrayGetter(const val& array, const val& name) {
+  const val object = val::global("Object");
+  const val prototype = object.call<val>(
+      "getPrototypeOf", val::global("Uint8Array")["prototype"]);
+  return object.call<val>("getOwnPropertyDescriptor", prototype, name)["get"]
+      .call<val>("call", array);
+}
+
+bool IsUint8Array(const val& value) {
+  const val type =
+      TypedArrayGetter(value, val::global("Symbol")["toStringTag"]);
+  return type.isString() && type.as<std::string>() == "Uint8Array";
+}
+
 val KeyFromBytes(const val& suite_id, const val& key) {
   absl::StatusOr<const Suite*> suite = SuiteArg(suite_id);
   if (!suite.ok()) return StatusResult(suite.status());
-  if (!key.instanceof(val::global("Uint8Array"))) {
+  if (!IsUint8Array(key)) {
     return StatusResult(
         absl::InvalidArgumentError("the key must be a Uint8Array"));
   }
-  const std::size_t length = key["length"].as<std::size_t>();
-  if (length > kMaxKeyBytes) {
+  // Refused before the copy, which throws for a detached array.
+  const std::size_t length =
+      TypedArrayGetter(key, val("length")).as<std::size_t>();
+  if (length != (*suite)->key_bytes) {
     return StatusResult(absl::InvalidArgumentError(
         absl::StrCat("a ", (*suite)->curve_name, " masking key is ",
                      (*suite)->key_bytes, " bytes, not ", length)));
+  }
+  if (length > kMaxKeyBytes) {
+    return StatusResult(
+        absl::Status(absl::StatusCode::kInternal, absl::string_view()));
   }
   uint8_t bytes[kMaxKeyBytes];
   val(emscripten::typed_memory_view(length, bytes)).call<void>("set", key);

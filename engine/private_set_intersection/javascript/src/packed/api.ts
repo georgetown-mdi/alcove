@@ -27,7 +27,9 @@ export class PackedEngineError extends Error {
   readonly code: number
   /**
    * True when the engine can take no further call: a WebAssembly module that
-   * aborted, most often because an allocation failed. A new engine is needed.
+   * aborted, most often because one of its C++ allocations failed. A failed
+   * allocation inside the curve library is a RESOURCE_EXHAUSTED or INTERNAL
+   * error instead, and leaves the engine usable. A new engine is needed.
    */
   readonly engineStopped: boolean
 
@@ -45,7 +47,9 @@ export interface PackedBytes {
   readonly length: number
   /**
    * A writable view of the buffer. In WebAssembly it is valid until the next
-   * engine call, which may grow module memory; take a new one after a call.
+   * engine call, which may grow module memory, until free(), or until this
+   * buffer is no longer referenced and is collected; take a new one after a
+   * call.
    */
   view(): Uint8Array
   /** Releases the buffer; later use of it is refused. */

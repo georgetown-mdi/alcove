@@ -69,12 +69,13 @@ const STOPPED_MESSAGE =
 
 /**
  * The typed API over a WebAssembly module instance. Buffers live in module
- * memory. An allocation failure inside an operation aborts the module, which
- * links with exception catching disabled: the call that aborted and every
- * later call throw a PackedEngineError with engineStopped set, as does a
- * failure to allocate the fixed-size bookkeeping beside a buffer. A buffer
- * whose data cannot be allocated is a RESOURCE_EXHAUSTED refusal and leaves
- * the module usable.
+ * memory. The module links with exception catching disabled, so a failed C++
+ * allocation that throws, inside an operation or in the fixed-size
+ * bookkeeping beside a buffer, aborts it: the call that aborted and every
+ * later call throw a PackedEngineError with engineStopped set. A failed
+ * allocation inside the curve library is a RESOURCE_EXHAUSTED or INTERNAL
+ * error, and a buffer whose data cannot be allocated a RESOURCE_EXHAUSTED
+ * refusal; both leave the module usable.
  */
 export const createWasmPackedEngine = (
   module: WasmPackedModule

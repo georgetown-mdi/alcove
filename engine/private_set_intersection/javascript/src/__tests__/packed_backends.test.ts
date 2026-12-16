@@ -10,9 +10,12 @@ import {
   PackedKey,
   PackedStatusCode,
   PackedSuites,
-  createNativePackedEngine
+  WasmPackedModule,
+  createNativePackedEngine,
+  createWasmPackedEngine
 } from '../packed'
 import loadWasmEngine from '../packed_wasm_node'
+import psi from 'psi_wasm_node'
 
 // The typed packed API on both backends: the WebAssembly module against the
 // P-384 known answers, and the native addon against the module, byte for
@@ -271,6 +274,71 @@ const outcomeOver = (
   return result
 }
 
+// A Uint8Array of `bytes` whose own `length` property says `length`.
+const withLength = (bytes: Uint8Array, length: number): Uint8Array =>
+  Object.defineProperty(new Uint8Array(bytes), 'length', { value: length })
+
+class ClaimsKeyLength extends Uint8Array {
+  get length(): number {
+    return PackedSuites.P384.keyBytes
+  }
+}
+
+const detached = (): Uint8Array => {
+  const bytes = new Uint8Array(PackedSuites.P384.keyBytes)
+  structuredClone(bytes.buffer, { transfer: [bytes.buffer] })
+  return bytes
+}
+
+const throwingProxy = <T extends object>(target: T): T =>
+  new Proxy(target, {
+    get: () => {
+      throw new Error('a trap ran')
+    },
+    getPrototypeOf: () => {
+      throw new Error('a trap ran')
+    }
+  })
+
+const keyLengthMessage = (length: number): string =>
+  `a P-384 masking key is ${PackedSuites.P384.keyBytes} bytes, not ${length}`
+
+// Keys whose properties disagree with their bytes, or that are no Uint8Array,
+// each with the refusal a key import gives.
+const malformedKeys = (): Array<[string, unknown, Outcome]> => [
+  [
+    'overstated length',
+    withLength(new Uint8Array(10).fill(1), 64),
+    { code: PackedStatusCode.INVALID_ARGUMENT, message: keyLengthMessage(10) }
+  ],
+  [
+    'subclass length getter',
+    new ClaimsKeyLength(10).fill(1),
+    { code: PackedStatusCode.INVALID_ARGUMENT, message: keyLengthMessage(10) }
+  ],
+  [
+    'detached',
+    detached(),
+    { code: PackedStatusCode.INVALID_ARGUMENT, message: keyLengthMessage(0) }
+  ],
+  [
+    'Uint8Array prototype',
+    Object.create(Uint8Array.prototype),
+    {
+      code: PackedStatusCode.INVALID_ARGUMENT,
+      message: 'the key must be a Uint8Array'
+    }
+  ],
+  [
+    'proxy',
+    throwingProxy(new Uint8Array(PackedSuites.P384.keyBytes).fill(1)),
+    {
+      code: PackedStatusCode.INVALID_ARGUMENT,
+      message: 'the key must be a Uint8Array'
+    }
+  ]
+]
+
 // Calls each backend refuses, with the refusal each gives. The shared*
 // calls pass one buffer for two arguments of one element type, the only way
 // two arguments of different buffers share memory through this API; the
@@ -303,6 +371,8 @@ const refusals = (
   finished.sealSetup()
   finished.matchResponsePiece(matched)
   const pairs = engine.allocateIndices(finished.finish().matchCount)
+  const freedIndices = engine.allocateIndices(pairs.length)
+  freedIndices.free()
   const deletedKey = engine.generateKey(P384)
   deletedKey.delete()
   const results: Record<string, Outcome> = {
@@ -323,9 +393,22 @@ const refusals = (
     negativeThreads: outcome(() =>
       key.maskValues(values, offsets, out, { maxThreads: -1 })
     ),
+    shadowedProgress: outcome(() =>
+      key.maskValues(values, offsets, out, {
+        progress: Object.create(Int32Array.prototype)
+      })
+    ),
     freedBuffer: outcome(() => key.reMaskPoints(freed, out)),
+    freedIndices: outcome(() => finished.copyMatches(freedIndices, pairs)),
+    freedView: outcome(() => freed.view()),
     otherEngine: outcome(() =>
       key.reMaskPoints(other.allocateBytes(POINT_BYTES), out)
+    ),
+    ...Object.fromEntries(
+      malformedKeys().map(([name, malformed]) => [
+        `key: ${name}`,
+        outcome(() => engine.keyFromBytes(P384, malformed as Uint8Array))
+      ])
     ),
     longPiece: outcome(() => sealed.matchResponsePiece(response, 1000)),
     deletedKey: outcome(() => deletedKey.exportBytes()),
@@ -487,6 +570,92 @@ describe('Packed engine', () => {
     for (const instance of [streamed, key, setupKey]) instance.delete()
   })
 
+  // Called raw, the module's key import reads the key through the typed
+  // array's own slots, so no caller code runs inside it: a JavaScript
+  // exception crossing the module's frame would leak its stack until it trapped.
+  test('the WebAssembly key import reads only the bytes a key has', async () => {
+    const module = (await psi()) as unknown as WasmPackedModule
+    for (let i = 0; i < 300; i += 1) {
+      for (const [name, malformed, expected] of malformedKeys()) {
+        const result = module.PackedKeyFromBytes(P384, malformed as Uint8Array)
+        const status = expected as { code: number; message: string }
+        expect([name, result]).toEqual([
+          name,
+          {
+            Value: null,
+            Status: { StatusCode: status.code, Message: status.message }
+          }
+        ])
+      }
+    }
+    const bytes = fromHex('01'.repeat(PackedSuites.P384.keyBytes))
+    const understated = module.PackedKeyFromBytes(P384, withLength(bytes, 10))
+    expect(understated.Status).toBeNull()
+    const key = understated.Value as NonNullable<typeof understated.Value>
+    expect(hex(key.ExportBytes().Value as Uint8Array)).toBe(hex(bytes))
+    key.delete()
+    expect(vectorOutputs(createWasmPackedEngine(module))).toEqual(
+      vectorOutputs(wasm)
+    )
+  })
+
+  test('malformed arguments leave the WebAssembly engine running', async () => {
+    const engine = await loadWasmEngine()
+    const key = engine.generateKey(P384)
+    const [values, offsets] = packValues(engine, numbered(2))
+    const out = engine.allocateBytes(2 * POINT_BYTES)
+    const progressSlots = (): unknown[] => [
+      Object.create(Int32Array.prototype),
+      throwingProxy(new Int32Array(1)),
+      new Uint32Array(1)
+    ]
+    for (let i = 0; i < 300; i += 1) {
+      for (const [, malformed] of malformedKeys())
+        expect(
+          outcome(() => engine.keyFromBytes(P384, malformed as Uint8Array))
+        ).not.toBe('ok')
+      for (const progress of progressSlots())
+        expect(
+          outcome(() =>
+            key.maskValues(values, offsets, out, {
+              progress: progress as Int32Array
+            })
+          )
+        ).toEqual({
+          code: PackedStatusCode.INVALID_ARGUMENT,
+          message: 'the progress slot must be an Int32Array'
+        })
+    }
+    for (const buffer of [values, offsets, out]) buffer.free()
+    key.delete()
+    expect(vectorOutputs(engine)).toEqual(vectorOutputs(wasm))
+  })
+
+  // The key's own bytes, whatever its `length` property says, as the native
+  // addon reads them.
+  const understatedKey = (engine: PackedEngine): string => {
+    const key = engine.keyFromBytes(
+      P384,
+      withLength(fromHex('01'.repeat(PackedSuites.P384.keyBytes)), 10)
+    )
+    const exported = hex(key.exportBytes())
+    key.delete()
+    return exported
+  }
+
+  test('WebAssembly imports a key from its bytes, not its length property', () => {
+    expect(understatedKey(wasm)).toBe('01'.repeat(PackedSuites.P384.keyBytes))
+  })
+
+  withNative(
+    'native imports a key from its bytes, not its length property',
+    () => {
+      expect(understatedKey(native)).toBe(
+        '01'.repeat(PackedSuites.P384.keyBytes)
+      )
+    }
+  )
+
   withNative('both backends refuse the same calls the same way', async () => {
     const fromWasm = refusals(wasm, native)
     expect(fromWasm.unknownSuite).toMatchObject({
@@ -496,6 +665,36 @@ describe('Packed engine', () => {
       code: PackedStatusCode.FAILED_PRECONDITION,
       message: 'the key has been deleted'
     })
+    expect({
+      freedBuffer: fromWasm.freedBuffer,
+      freedIndices: fromWasm.freedIndices,
+      freedView: fromWasm.freedView,
+      otherEngine: fromWasm.otherEngine,
+      shadowedProgress: fromWasm.shadowedProgress
+    }).toEqual({
+      freedBuffer: {
+        code: PackedStatusCode.FAILED_PRECONDITION,
+        message: 'the buffer for the points has been freed'
+      },
+      freedIndices: {
+        code: PackedStatusCode.FAILED_PRECONDITION,
+        message: 'the buffer for the response indices has been freed'
+      },
+      freedView: {
+        code: PackedStatusCode.FAILED_PRECONDITION,
+        message: 'the buffer has been freed'
+      },
+      otherEngine: {
+        code: PackedStatusCode.INVALID_ARGUMENT,
+        message: 'the buffer for the points is not one this engine allocated'
+      },
+      shadowedProgress: {
+        code: PackedStatusCode.INVALID_ARGUMENT,
+        message: 'the progress slot must be an Int32Array'
+      }
+    })
+    for (const [name, , expected] of malformedKeys())
+      expect([name, fromWasm[`key: ${name}`]]).toEqual([name, expected])
     expect(fromWasm.refusedAgain).toEqual(fromWasm.refusedResponse)
     expect((fromWasm.refusedResponse as { message: string }).message).toContain(
       'response element 1'
@@ -603,8 +802,8 @@ describe('Packed engine', () => {
     }
   )
 
-  // An allocation inside an operation aborts the module, while a buffer the
-  // module cannot allocate is a refusal that leaves it usable.
+  // A throwing allocation inside an operation aborts the module, while a
+  // buffer the module cannot allocate is a refusal that leaves it usable.
   test('a WebAssembly allocation failure stops the engine and a new one works', async () => {
     const engine = await loadWasmEngine()
     const count = 1 << 22
