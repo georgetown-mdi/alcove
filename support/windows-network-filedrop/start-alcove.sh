@@ -56,6 +56,11 @@ ALCOVE_HELP_ONLY='no'
 ALCOVE_DATA_ROOT=''
 ALCOVE_INPUT_DIR=''
 ALCOVE_RENDEZVOUS_DIR=''
+# Each folder with its symlinks followed, for comparing one folder with another;
+# the three above keep the folder as it was given.
+ALCOVE_DATA_ROOT_REAL=''
+ALCOVE_INPUT_DIR_REAL=''
+ALCOVE_RENDEZVOUS_DIR_REAL=''
 ALCOVE_CONTAINER_NAME=''
 ALCOVE_CONSOLE_PID=''
 ALCOVE_ANSWER=''
@@ -497,19 +502,19 @@ alcove_check_input_directory() {
 alcove_check_console_directories() {
   alcove_doctor_loop 'working folder' "$ALCOVE_DATA_ROOT" || return 1
   if [ -n "$ALCOVE_INPUT_DIR" ] &&
-    [ "$ALCOVE_INPUT_DIR" != "$ALCOVE_DATA_ROOT" ]; then
+    [ "$ALCOVE_INPUT_DIR_REAL" != "$ALCOVE_DATA_ROOT_REAL" ]; then
     alcove_say ''
     # One folder given as both input and rendezvous is the rendezvous folder as
     # well, and that one is written: the stricter check is the one that applies.
-    if [ "$ALCOVE_INPUT_DIR" = "$ALCOVE_RENDEZVOUS_DIR" ]; then
+    if [ "$ALCOVE_INPUT_DIR_REAL" = "$ALCOVE_RENDEZVOUS_DIR_REAL" ]; then
       alcove_doctor_loop 'input and rendezvous folder' "$ALCOVE_INPUT_DIR" || return 1
     else
       alcove_check_input_directory 'input folder' "$ALCOVE_INPUT_DIR" || return 1
     fi
   fi
   if [ -n "$ALCOVE_RENDEZVOUS_DIR" ] &&
-    [ "$ALCOVE_RENDEZVOUS_DIR" != "$ALCOVE_DATA_ROOT" ] &&
-    [ "$ALCOVE_RENDEZVOUS_DIR" != "$ALCOVE_INPUT_DIR" ]; then
+    [ "$ALCOVE_RENDEZVOUS_DIR_REAL" != "$ALCOVE_DATA_ROOT_REAL" ] &&
+    [ "$ALCOVE_RENDEZVOUS_DIR_REAL" != "$ALCOVE_INPUT_DIR_REAL" ]; then
     alcove_say ''
     alcove_doctor_loop 'rendezvous folder' "$ALCOVE_RENDEZVOUS_DIR" || return 1
   fi
@@ -578,23 +583,30 @@ alcove_require_directory() {
   local label="$1" directory="$2"
   [ -z "$directory" ] && return 0
   [ -d "$directory" ] && return 0
+  (CDPATH='' cd -L -- "$directory") 2>/dev/null && return 0
   alcove_bad "There is no folder at $directory ($label)."
   return 1
 }
 
-# Replaces the folder the variable named by $2 holds, when it holds one, with its
-# absolute path, symlinks and `.` and `..` resolved. A relative folder is taken
-# from the working directory. Every later use then reads one spelling: the engine
-# reads a bare name in --volume as a named volume, and the folder's own name and
-# the same-folder comparisons have to agree on which folder it is.
+# Replaces the folder the variable named by $2, when it holds one, with its
+# absolute path, `.` and `..` resolved and symlinks left in place: a relative
+# folder is taken from the working directory as the shell names it. Every later
+# use then reads one spelling of the folder the operator gave: the engine reads
+# a bare name in --volume as a named volume, and the lines the operator reads
+# name the folder they know rather than where a link leads. The folder with its
+# symlinks followed goes in the variable's _REAL twin, which is what two folders
+# are compared by: a link to another folder's target is the same folder.
 alcove_resolve_directory() {
-  local label="$1" name="$2" resolved=''
+  local label="$1" name="$2" recorded='' followed=''
   [ -n "${!name}" ] || return 0
-  if ! resolved="$(CDPATH='' cd -P -- "${!name}" 2>/dev/null && pwd -P)"; then
+  if ! recorded="$(CDPATH='' cd -L -- "${!name}" 2>/dev/null && pwd -L)" ||
+    ! followed="$(CDPATH='' cd -P -- "$recorded" 2>/dev/null && pwd -P)"; then
     alcove_bad "The folder at ${!name} ($label) cannot be opened."
+    alcove_note 'Check that the folder exists and that your user can open it, or give another folder.'
     return 1
   fi
-  printf -v "$name" '%s' "$resolved"
+  printf -v "$name" '%s' "$recorded"
+  printf -v "${name}_REAL" '%s' "$followed"
 }
 
 alcove_collect_directories() {
