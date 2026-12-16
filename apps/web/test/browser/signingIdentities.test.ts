@@ -799,7 +799,7 @@ describe("the list", () => {
     await expect
       .element(
         page.getByText(
-          `Replaced by the upgraded identity whose fingerprint starts ${fingerprintStart(successor.fingerprint)}`,
+          `Replaced by the upgraded identity whose fingerprint starts with ${fingerprintStart(successor.fingerprint)}`,
         ),
       )
       .toBeInTheDocument();
@@ -852,7 +852,7 @@ describe("the list", () => {
     await expect
       .element(
         dialog.getByText(
-          `The upgraded identity whose fingerprint starts ${fingerprintStart(successor.fingerprint)} stays in this browser. An exchange that still signs with this identity, saved or from an invitation you already sent, cannot sign once it is deleted. If you saved its file, you can load it again.`,
+          `The upgraded identity whose fingerprint starts with ${fingerprintStart(successor.fingerprint)} stays in this browser. An exchange that still signs with this identity, saved or from an invitation you already sent, cannot sign once it is deleted. If you saved its file, you can load it again.`,
           { exact: true },
         ),
       )
