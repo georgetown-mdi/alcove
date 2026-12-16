@@ -1,4 +1,4 @@
-# Find the people you have in common, share data about only them.
+# Find the people you have in common. Share data about only them.
 
 Alcove encrypts your data before it leaves your machine and looks for matches using data that remains encrypted.
 Nothing is revealed about people who are not matched.
