@@ -541,8 +541,7 @@ function refuseFieldsOutsideComposableDocument(
  * Refuse a stored exchange document -- the one a backup file embeds -- holding
  * what a command-line import of the same document refuses: a connection field
  * outside its channel's allowlist, a literal credential, or a top-level field
- * this app does not keep, each worded for a backup file; and a replaced partner
- * fingerprint ({@link PARTNER_PREDECESSOR_NOT_HELD_REFUSAL}). `raw` is the
+ * this app does not keep, each worded for a backup file. `raw` is the
  * document before the schema parse, so a `server` key the parse strips is
  * still measured.
  *
@@ -552,30 +551,8 @@ export function refuseDocumentNotHeld(
   document: ExchangeSpec,
   raw: unknown,
 ): void {
-  refusePartnerPredecessor(document);
   importedConnection(document, raw, "backup");
   refuseFieldsOutsideComposableDocument(document, "backup");
-}
-
-/** The refusal of a configuration holding a replaced partner fingerprint. */
-export const PARTNER_PREDECESSOR_NOT_HELD_REFUSAL =
-  "This configuration holds signing.partner_predecessor, the partner " +
-  "fingerprint a change of your partner's signing certificate replaced, " +
-  "which this app does not keep. Run this exchange with Alcove on the command line.";
-
-/**
- * Refuse a document holding `signing.partner_predecessor`: a saved exchange
- * has no place for it, and dropping it would lose the anchor of receipts
- * signed under the replaced certificate (docs/spec/EXCHANGE_FILE.md, "The
- * three outcomes").
- *
- * @throws {ManagedConfigurationRefusedError}
- */
-function refusePartnerPredecessor(document: ExchangeSpec): void {
-  if (document.signing?.partnerPredecessor !== undefined)
-    throw new ManagedConfigurationRefusedError(
-      PARTNER_PREDECESSOR_NOT_HELD_REFUSAL,
-    );
 }
 
 /**
@@ -586,7 +563,6 @@ function refusePartnerPredecessor(document: ExchangeSpec): void {
 function commandLineExchange(source: string): { fields: NewManagedExchange } {
   const raw = parseSensitiveYaml(source, "command-line exchange configuration");
   const document = importedDocument(raw);
-  refusePartnerPredecessor(document);
   const connection = importedConnection(document, raw, "command line");
   const side = importedSide(connection);
   const tokenMaxAgeDays = importedTokenMaxAgeDays(document);

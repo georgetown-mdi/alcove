@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-14"
+last_reviewed: "2026-12-16"
 ---
 
 # Alcove security
@@ -500,7 +500,7 @@ The hosted web application has no pin setting. An invitation it mints for an exc
 **A pin moved by its own key.** A partner that replaces its identity with a dual one signs, with the replaced certificate's key, a succession statement naming the new certificate ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)). This is the fourth pin provenance, beside an operator's pin, an invitation's, and first contact's:
 
 - A run whose pin is the replaced certificate's fingerprint, and whose partner presents the new certificate with a statement that verifies against that pin, continues with the new certificate.
-- `alcove exchange` replaces the pin in its configuration file, only while the file still holds the pin the statement verified against, and keeps the replaced fingerprint beside it as `signing.partner_predecessor`. A run that cannot write the file, and every web app run, leaves the pin unchanged and tells the operator both fingerprints.
+- `alcove exchange` replaces the pin in its configuration file, only while the file still holds the pin the statement verified against, and keeps the replaced fingerprint beside it as `signing.partner_predecessor`. A run of a web app saved exchange does the same in the saved exchange, in one storage write, only while it still holds that pin. A run that cannot write the file or the saved exchange, and a one-off web app run, leaves the pin unchanged and tells the operator both fingerprints.
 - No operator act is needed: only the holder of the pinned key can sign the statement, and that holder could already sign any receipt the pin would accept.
 - A statement is as strong as the predecessor's P-256 key. After a break of P-256, or with that key stolen, a statement can be made for any successor, and it moves the pin of every partner still holding the predecessor's fingerprint.
 

@@ -37,6 +37,7 @@ import {
   applyManagedExchangeImportReplace,
   applyManagedExchangeLastRun,
   applyManagedExchangeLocalEdits,
+  applyManagedExchangePartnerCertificateMove,
   applyManagedExchangePartnerSigningPin,
   applyManagedExchangePayloadReceiveFill,
   applyManagedExchangePreviousSecretDropped,
@@ -552,6 +553,48 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
       }
     },
   );
+
+  test("a v8 record that signs reads as v9 and takes a moved pin beside its replaced fingerprint", () => {
+    const pin = `${"P".repeat(42)}A`;
+    const successor = `${"N".repeat(42)}A`;
+    const record = buildManagedExchangeRecord(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          signing: { mode: "certificate", partnerFingerprint: pin },
+        }),
+        signingIdentity: { kind: "browser", fingerprint: `${"S".repeat(42)}A` },
+      }),
+    );
+
+    const read = runnableManagedExchangeOrRefuse(
+      parseManagedExchangeRecord({
+        ...record,
+        schemaVersion: "alcove-managed-exchange/v8",
+      }),
+    );
+    const moved = applyManagedExchangePartnerCertificateMove(
+      read,
+      { predecessor: pin, successor },
+      "2026-12-15",
+    );
+
+    expect(moved?.record.schemaVersion).toBe(MANAGED_EXCHANGE_SCHEMA_VERSION);
+    expect(moved?.record.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: successor,
+      partnerPredecessor: { fingerprint: pin, replacedOn: "2026-12-15" },
+    });
+    expect(parseManagedExchangeRecord(moved?.record)).toEqual(moved?.record);
+    expect(
+      applyManagedExchangePartnerCertificateMove(
+        read,
+        { predecessor: successor, successor: pin },
+        "2026-12-15",
+      ),
+    ).toBeUndefined();
+  });
 
   test("keeps the @ reference credentials and the connection's relay through the v7 step", () => {
     const withReference = parseManagedExchangeRecord({

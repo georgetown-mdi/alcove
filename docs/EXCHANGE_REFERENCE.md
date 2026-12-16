@@ -1418,7 +1418,7 @@ signing:
 ### `signing.partner_predecessor`
 
 *Type:* mapping of `fingerprint` (43-character unpadded base64url SHA-256) and `replaced_on` (a `YYYY-MM-DD` date)  
-*Required:* no; written only by `alcove exchange`, beside the pin it moves
+*Required:* no; written only by `alcove exchange`, or a run of a saved exchange in the web application, beside the pin it moves
 
 The partner's replaced fingerprint: the pin a verified succession moved off, with the UTC date of the write that moved it ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement), The replaced fingerprint). It records the replaced pin and its date.
 
@@ -2030,8 +2030,8 @@ The cells:
 | **[Signing](#signing)** | | | |
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
 | `signing.identity_file` | authored (`alcove config set`, only where the file names none) | carried with a notice (a shared-folder file's signed run waits for converting, which replaces it with a location you pick in the console; an `sftp` or `webrtc` file's signed run starts only where it names the console's own identity) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
-| `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set --partner-fingerprint`) | authored (recorded on accept, or pinned on first contact or moved by a verified succession by any run but one of an opened SFTP or shared-folder file; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file; a run that meets a verified succession goes on and leaves it unchanged), and authored where none is set (pinned on first contact) |
-| `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; held unchanged in the hand-off) | refused |
+| `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set --partner-fingerprint`) | authored (recorded on accept, or pinned on first contact or moved by a verified succession by any run but one of an opened SFTP or shared-folder file; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) or where a run meets a verified succession (moved, with the replaced one kept) |
+| `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; held unchanged in the hand-off) | authored (written with a moved pin by a run of the saved exchange; kept by its imports and written back by its export) |
 | **Other top-level settings** | | | |
 | `key_store` | carried | carried with a notice | refused |
 | `retention_disposition` | authored (`alcove config set`) | authored | authored |

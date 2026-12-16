@@ -816,6 +816,15 @@ both fingerprints and how to record it. The old identity stays in this
 browser until you delete it. If you sign with the identity in the command line
 app, save the new file and set `signing.identity_file` to it.
 
+When your partner upgrades their identity, the next run of the exchange goes on
+with their new certificate, saves its fingerprint as the one the exchange
+checks, and keeps the replaced fingerprint beside it, with the date. A run you
+start names both on the run screen; a scheduled run writes them to the
+diagnostic log. To verify a receipt signed before the change, give the
+replaced fingerprint as your partner's fingerprint. If the exchange's signing
+setting changed during that run, or the save failed, nothing is saved, and the
+run says so and names a new invitation as the way to pin the new fingerprint.
+
 #### Partner data that does not follow the protocol
 
 This browser refuses partner data that does not follow the exchange protocol: a

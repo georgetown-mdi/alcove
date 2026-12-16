@@ -26,7 +26,6 @@ import {
 } from "@psi/managed/managedRelayRegistration";
 import {
   ManagedConfigurationRefusedError,
-  PARTNER_PREDECESSOR_NOT_HELD_REFUSAL,
   readManagedCommandLineConfiguration,
 } from "@psi/managed/managedCommandLineImport";
 import {
@@ -623,20 +622,6 @@ describe("rejection of malformed or tampered imports", () => {
     ).toThrow();
   });
 
-  test("a document holding a replaced partner fingerprint is refused, naming the key", () => {
-    const artifact = JSON.parse(goodBytes());
-    artifact.exchangeDocument = `${artifact.exchangeDocument}\nsigning:\n  mode: certificate\n  partner_predecessor:\n    fingerprint: ${"P".repeat(42)}A\n    replaced_on: "2026-12-14"\n`;
-    expect(() =>
-      reconstructRecordFromArtifact(
-        parseManagedExchangeArtifact(JSON.stringify(artifact)),
-      ),
-    ).toThrow(
-      new ManagedConfigurationRefusedError(
-        PARTNER_PREDECESSOR_NOT_HELD_REFUSAL,
-      ),
-    );
-  });
-
   test("a non-parseable embedded document is rejected", () => {
     const artifact = JSON.parse(goodBytes());
     artifact.exchangeDocument = "key: : : not yaml";
@@ -1145,6 +1130,38 @@ describe("the signing identity", () => {
       mode: "certificate",
       partnerFingerprint: PARTNER,
     });
+  });
+
+  test("a backup holds the partner's replaced fingerprint beside the pin, and restores it", () => {
+    const partnerPredecessor = {
+      fingerprint: `${"R".repeat(42)}A`,
+      replacedOn: "2026-12-14",
+    };
+    const signing = {
+      mode: "certificate",
+      partnerFingerprint: PARTNER,
+      partnerPredecessor,
+    } as const;
+    const artifact = encodeManagedExchangeArtifact(
+      runnableRecord(
+        newExchange({
+          exchangeFile: composeManagedExchangeFile({
+            connection: webrtcLocator,
+            linkageTerms,
+            signing,
+          }),
+          signingIdentity: { kind: "browser", fingerprint: OWN },
+        }),
+      ),
+    );
+    expect(artifact.exchangeDocument).toContain("partner_predecessor:");
+    expect(artifact.exchangeDocument).toContain("format_version: 3");
+
+    const restored = importManagedExchangeArtifact(
+      serializeManagedExchangeArtifact(artifact),
+    ).record;
+
+    expect(restored.exchangeFile.signing).toEqual(signing);
   });
 
   test("a backup of an exchange that signs nothing holds no identity", () => {

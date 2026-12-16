@@ -13,12 +13,16 @@ import {
 import {
   createManagedExchange,
   getManagedExchange,
+  persistManagedRunPartnerCertificateMove,
   persistManagedRunPartnerSigningPin,
   recordManagedExchangeLastRun,
   trustManagedExchangePartnerCertificate,
+  updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
+
+import type { FakeIndexedDb } from "../../utils/fakeIndexedDb";
 
 const OWN = `${"S".repeat(42)}A`;
 const PARTNER = `${"P".repeat(42)}A`;
@@ -27,8 +31,11 @@ const PARTNER = `${"P".repeat(42)}A`;
 // so the next run reads it from the record and checks the partner against it.
 
 describe("persistManagedRunPartnerSigningPin", () => {
+  let fake: FakeIndexedDb;
+
   beforeEach(() => {
-    vi.stubGlobal("indexedDB", createFakeIndexedDb().factory);
+    fake = createFakeIndexedDb();
+    vi.stubGlobal("indexedDB", fake.factory);
   });
 
   afterEach(() => {
@@ -211,9 +218,172 @@ describe("persistManagedRunPartnerSigningPin", () => {
     });
   });
 
+  describe("a pin a verified succession moved", () => {
+    const SUCCESSOR = `${"N".repeat(42)}A`;
+    const MOVE = { predecessor: PARTNER, successor: SUCCESSOR };
+
+    async function pinnedExchange(): Promise<string> {
+      const id = await unpinnedSigningExchange();
+      await persistManagedRunPartnerSigningPin(id, PARTNER);
+      return id;
+    }
+
+    test("stores the new pin and the replaced fingerprint with its date in one write", async () => {
+      const id = await pinnedExchange();
+      const writesBefore = fake.transactions.filter(
+        ({ mode }) => mode === "readwrite",
+      ).length;
+
+      const write = await persistManagedRunPartnerCertificateMove(
+        id,
+        MOVE,
+        "2026-12-15",
+      );
+
+      expect(write).toEqual({ recorded: true });
+      expect(
+        fake.transactions.filter(({ mode }) => mode === "readwrite").length,
+      ).toBe(writesBefore + 1);
+      const stored = await getManagedExchange(id);
+      expect(stored?.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: SUCCESSOR,
+        partnerPredecessor: { fingerprint: PARTNER, replacedOn: "2026-12-15" },
+      });
+      expect(stored?.signingIdentity).toEqual({
+        kind: "browser",
+        fingerprint: OWN,
+      });
+    });
+
+    test("a later move replaces the replaced fingerprint kept, and names the one it drops", async () => {
+      const id = await pinnedExchange();
+      await persistManagedRunPartnerCertificateMove(id, MOVE, "2026-12-15");
+      const third = `${"T".repeat(42)}A`;
+
+      const write = await persistManagedRunPartnerCertificateMove(
+        id,
+        { predecessor: SUCCESSOR, successor: third },
+        "2027-01-04",
+      );
+
+      expect(write).toEqual({ recorded: true, dropped: PARTNER });
+      expect((await getManagedExchange(id))?.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: third,
+        partnerPredecessor: {
+          fingerprint: SUCCESSOR,
+          replacedOn: "2027-01-04",
+        },
+      });
+    });
+
+    test("writes nothing where another tab's trust changed the pin during the run", async () => {
+      const id = await pinnedExchange();
+      const presented = `${"Q".repeat(42)}A`;
+      await recordManagedExchangeLastRun(
+        id,
+        {
+          at: "2026-01-06T14:30:00.000Z",
+          outcome: "failed",
+          failureKind: "refused-partner-certificate",
+          partnerCertificate: { pinned: PARTNER, presented },
+        },
+        0,
+      );
+      await trustManagedExchangePartnerCertificate(id, {
+        pinned: PARTNER,
+        presented,
+      });
+      const before = await getManagedExchange(id);
+
+      const write = await persistManagedRunPartnerCertificateMove(
+        id,
+        MOVE,
+        "2026-12-15",
+      );
+
+      expect(write).toEqual({ recorded: false, reason: "pinChanged" });
+      expect(await getManagedExchange(id)).toEqual(before);
+    });
+
+    test("writes nothing where another tab turned signing off during the run", async () => {
+      const id = await pinnedExchange();
+      await updateManagedExchangeLocalFields(id, { signingIdentity: null });
+      const before = await getManagedExchange(id);
+
+      const write = await persistManagedRunPartnerCertificateMove(
+        id,
+        MOVE,
+        "2026-12-15",
+      );
+
+      expect(write).toEqual({ recorded: false, reason: "pinChanged" });
+      expect(await getManagedExchange(id)).toEqual(before);
+    });
+
+    test("a second run racing with the same move keeps the first one's write", async () => {
+      // A scheduled run and an attended one in another tab, each having read
+      // the predecessor as the pin: the second write finds the pin moved.
+      const id = await pinnedExchange();
+      await persistManagedRunPartnerCertificateMove(id, MOVE, "2026-12-15");
+      const before = await getManagedExchange(id);
+
+      const write = await persistManagedRunPartnerCertificateMove(
+        id,
+        MOVE,
+        "2026-12-16",
+      );
+
+      expect(write).toEqual({ recorded: false, reason: "pinChanged" });
+      expect(await getManagedExchange(id)).toEqual(before);
+    });
+
+    test("a write that fails leaves the stored record unchanged and is answered, not thrown", async () => {
+      const id = await pinnedExchange();
+      const before = await getManagedExchange(id);
+      fake.failRequests(
+        ({ operation }) => operation === "put",
+        new DOMException("quota exceeded", "QuotaExceededError"),
+      );
+
+      const write = await persistManagedRunPartnerCertificateMove(
+        id,
+        MOVE,
+        "2026-12-15",
+      );
+
+      fake.failRequests(() => false, new DOMException("unused"));
+      expect(write).toEqual({ recorded: false, reason: "writeFailed" });
+      expect(await getManagedExchange(id)).toEqual(before);
+    });
+
+    test("turning signing off and on again keeps the replaced fingerprint", async () => {
+      const id = await pinnedExchange();
+      await persistManagedRunPartnerCertificateMove(id, MOVE, "2026-12-15");
+      const kept = {
+        partnerFingerprint: SUCCESSOR,
+        partnerPredecessor: { fingerprint: PARTNER, replacedOn: "2026-12-15" },
+      };
+
+      await updateManagedExchangeLocalFields(id, { signingIdentity: null });
+      expect((await getManagedExchange(id))?.exchangeFile.signing).toEqual({
+        mode: "none",
+        ...kept,
+      });
+
+      await updateManagedExchangeLocalFields(id, { signingIdentity: OWN });
+      expect((await getManagedExchange(id))?.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        ...kept,
+      });
+    });
+  });
+
   test("only the exchange page trusts a refused certificate, so no scheduled run replaces a pin", () => {
-    // A run stores a pin only where none is on file (the refusal above); the
-    // one write that replaces a pin is the operator's trust, which only the
+    // A run stores a pin only where none is on file (the refusal above), or
+    // moves it by a verified succession; the one write that replaces a pin
+    // with an unvouched certificate is the operator's trust, which only the
     // attended page's host command calls.
     const src = fileURLToPath(new URL("../../../src", import.meta.url));
     const files = (dir: string): Array<string> =>
