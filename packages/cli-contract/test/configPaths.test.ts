@@ -11,7 +11,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import * as path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   besideFile,
@@ -153,12 +153,12 @@ describe("pathToWrite", () => {
     );
   });
 
-  it("keeps ../current/pw typed in the folder as typed, current a link", () => {
+  it("writes ../current/pw typed in the folder as the joined text, current a link outside it", () => {
     mkdirSync(path.join(root, "releases", "v3"), { recursive: true });
     writeFileSync(path.join(root, "releases", "v3", "pw"), "v3");
     symlinkSync(path.join(root, "releases", "v3"), path.join(root, "current"));
     const written = pathToWrite(folder, "../current/pw", folder);
-    expect(written).toBe("../current/pw");
+    expect(written).toBe(`${folder}/../current/pw`);
     expect(readFileSync(resolveWrittenPath(folder, written), "utf8")).toBe(
       "v3",
     );
@@ -227,8 +227,8 @@ describe("pathToWrite", () => {
       outsideFolder: false,
     });
     expect(pathToSave(folder, "../elsewhere/pw", folder)).toEqual({
-      written: "../elsewhere/pw",
-      outsideFolder: false,
+      written: `${folder}/../elsewhere/pw`,
+      outsideFolder: true,
     });
     expect(pathToSave(folder, "/abs/pw", workingDirectory)).toEqual({
       written: "/abs/pw",
@@ -240,14 +240,24 @@ describe("pathToWrite", () => {
     });
   });
 
-  describe("by file identity, the operator's words kept", () => {
+  describe("inside or outside by where the file is, the operator's words kept", () => {
+    let cfg: string;
+    let other: string;
+
     beforeEach(() => {
-      mkdirSync(path.join(root, "other"));
-      mkdirSync(path.join(root, "cfg", "sub"), { recursive: true });
-      writeFileSync(path.join(root, "cfg", "sub", "id.json"), "x");
+      cfg = path.join(root, "cfg");
+      other = path.join(root, "other");
+      mkdirSync(other);
+      mkdirSync(path.join(cfg, "sub"), { recursive: true });
+      writeFileSync(path.join(cfg, "sub", "id.json"), "x");
+      writeFileSync(path.join(root, "elsewhere", "id.json"), "elsewhere");
     });
 
-    it("(a) saves sub/id.json for a folder text and a path holding ..", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("(1) saves sub/id.json for a folder text and a path holding ..", () => {
       expect(
         pathToSave(
           `${root}/other/../cfg`,
@@ -264,7 +274,7 @@ describe("pathToWrite", () => {
       ).toEqual({ written: "sub/id.json", outsideFolder: false });
     });
 
-    it("(b) keeps the joined text, absolute, where a link before .. leads elsewhere", () => {
+    it("(2) keeps the joined text, absolute, where a link before .. leads elsewhere", () => {
       mkdirSync(path.join(root, "deep", "inner"), { recursive: true });
       mkdirSync(path.join(root, "deep", "cfg", "sub"), { recursive: true });
       writeFileSync(path.join(root, "deep", "cfg", "sub", "id.json"), "other");
@@ -281,7 +291,7 @@ describe("pathToWrite", () => {
       expect(readFileSync(saved.written, "utf8")).toBe("other");
     });
 
-    it("(c) saves sub/id.json for an absolute path inside a folder text holding ..", () => {
+    it("(3) saves sub/id.json for an absolute path inside a folder text holding ..", () => {
       expect(
         pathToSave(
           `${root}/other/../cfg`,
@@ -291,7 +301,7 @@ describe("pathToWrite", () => {
       ).toEqual({ written: "sub/id.json", outsideFolder: false });
     });
 
-    it("(d) saves a file not there yet by its ancestors", () => {
+    it("(4) saves a file not there yet by its ancestors", () => {
       expect(
         pathToSave(
           `${root}/other/../cfg`,
@@ -301,7 +311,7 @@ describe("pathToWrite", () => {
       ).toEqual({ written: "sub/new.key", outsideFolder: false });
     });
 
-    it("(e) keeps the link name typed for a path through a link inside the folder", () => {
+    it("(5) keeps the link name typed for a path through a link inside the folder", () => {
       symlinkSync(
         path.join(root, "cfg", "sub"),
         path.join(root, "cfg", "sublink"),
@@ -315,21 +325,128 @@ describe("pathToWrite", () => {
       ).toEqual({ written: "sublink/id.json", outsideFolder: false });
     });
 
-    it("(f) writes a file outside the folder as it names it, and says so", () => {
+    it("(6) writes a file outside the folder as it names it, and says so", () => {
+      expect(pathToSave(cfg, "../elsewhere/id.json", other)).toEqual({
+        written: `${other}/../elsewhere/id.json`,
+        outsideFolder: true,
+      });
+      const absolute = path.join(root, "elsewhere", "id.json");
+      expect(pathToSave(cfg, absolute, other)).toEqual({
+        written: absolute,
+        outsideFolder: true,
+      });
+      vi.stubEnv("HOME", root);
+      expect(pathToSave(cfg, "~/elsewhere/id.json", other)).toEqual({
+        written: "~/elsewhere/id.json",
+        outsideFolder: true,
+      });
       expect(pathToSave(`${root}/other/../cfg`, "elsewhere/x", root)).toEqual({
         written: path.join(root, "elsewhere", "x"),
         outsideFolder: true,
       });
-      expect(
-        pathToSave(`${root}/other/../cfg`, `${root}/elsewhere/../x`, root),
-      ).toEqual({ written: `${root}/elsewhere/../x`, outsideFolder: true });
     });
 
-    it("does not save a path that climbs out of the folder below it as inside", () => {
-      expect(
-        pathToSave(path.join(root, "cfg"), "cfg/sub/../../other/x", root),
-      ).toEqual({
+    it("(7) does not save a path that climbs out of the folder below it as inside", () => {
+      expect(pathToSave(cfg, "cfg/sub/../../other/x", root)).toEqual({
         written: `${root}/cfg/sub/../../other/x`,
+        outsideFolder: true,
+      });
+      expect(pathToSave(cfg, `${root}/cfg/sub/../../other/x`, root)).toEqual({
+        written: `${root}/cfg/sub/../../other/x`,
+        outsideFolder: true,
+      });
+    });
+
+    it("(8) keeps a .. below the folder for a file inside it", () => {
+      mkdirSync(path.join(cfg, "a", "b"), { recursive: true });
+      writeFileSync(path.join(cfg, "a", "c"), "c");
+      const fromOther = pathToSave(cfg, "../cfg/a/b/../c", other);
+      expect(fromOther).toEqual({ written: "a/b/../c", outsideFolder: false });
+      expect(
+        readFileSync(resolveWrittenPath(cfg, fromOther.written), "utf8"),
+      ).toBe("c");
+      expect(pathToSave(cfg, `${root}/cfg/a/b/../c`, root)).toEqual({
+        written: "a/b/../c",
+        outsideFolder: false,
+      });
+    });
+
+    it("(9) treats a path through a link in the folder that leads out of it as outside", () => {
+      symlinkSync(path.join(root, "elsewhere"), path.join(cfg, "out"));
+      expect(pathToSave(cfg, "../cfg/out/id.json", other)).toEqual({
+        written: `${other}/../cfg/out/id.json`,
+        outsideFolder: true,
+      });
+      const absolute = path.join(cfg, "out", "id.json");
+      expect(pathToSave(cfg, absolute, other)).toEqual({
+        written: absolute,
+        outsideFolder: true,
+      });
+    });
+
+    it("(10) treats a link in the folder to a file outside it as outside", () => {
+      symlinkSync(
+        path.join(root, "elsewhere", "id.json"),
+        path.join(cfg, "lnk.json"),
+      );
+      const absolute = path.join(cfg, "lnk.json");
+      expect(pathToSave(cfg, absolute, other)).toEqual({
+        written: absolute,
+        outsideFolder: true,
+      });
+      expect(pathToSave(cfg, "lnk.json", cfg)).toEqual({
+        written: absolute,
+        outsideFolder: true,
+      });
+    });
+
+    it("(11) writes ../elsewhere/id.json typed in the folder as the joined text, and says so", () => {
+      expect(pathToSave(cfg, "../elsewhere/id.json", cfg)).toEqual({
+        written: `${cfg}/../elsewhere/id.json`,
+        outsideFolder: true,
+      });
+    });
+
+    it("(12) keeps a path with .. typed in the folder as typed, its file inside", () => {
+      mkdirSync(path.join(cfg, "a"));
+      writeFileSync(path.join(cfg, "a", "c"), "c");
+      expect(pathToSave(cfg, "sub/../a/c", cfg)).toEqual({
+        written: "sub/../a/c",
+        outsideFolder: false,
+      });
+    });
+
+    it("(13) writes a path typed in the folder through a link leading out as the joined text", () => {
+      symlinkSync(path.join(root, "elsewhere"), path.join(cfg, "out"));
+      expect(pathToSave(cfg, "out/id.json", cfg)).toEqual({
+        written: path.join(cfg, "out", "id.json"),
+        outsideFolder: true,
+      });
+    });
+
+    it("(14) keeps a path typed in the folder as typed", () => {
+      expect(pathToSave(cfg, "sub/id.json", cfg)).toEqual({
+        written: "sub/id.json",
+        outsideFolder: false,
+      });
+    });
+
+    it("(15) saves a path reaching the folder only through a link outside it by where the file is", () => {
+      symlinkSync(path.join(cfg, "sub"), path.join(root, "elsewhere", "tocfg"));
+      const saved = pathToSave(
+        cfg,
+        path.join(root, "elsewhere", "tocfg", "id.json"),
+        other,
+      );
+      expect(saved).toEqual({ written: "sub/id.json", outsideFolder: false });
+      expect(readFileSync(resolveWrittenPath(cfg, saved.written), "utf8")).toBe(
+        "x",
+      );
+    });
+
+    it("(16) treats a path the system cannot open, a .. after a missing folder, as outside", () => {
+      expect(pathToSave(cfg, "../cfg/missing/../x", other)).toEqual({
+        written: `${other}/../cfg/missing/../x`,
         outsideFolder: true,
       });
     });

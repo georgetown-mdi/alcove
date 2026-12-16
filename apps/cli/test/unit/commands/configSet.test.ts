@@ -884,12 +884,56 @@ describe("signing.identity_file", () => {
     }
   });
 
-  test("a relative path with .. given from the file's folder is written as given", async () => {
+  test("a relative path to a file outside the folder, given from the folder, is written absolute and warned of once", async () => {
     dir = fs.realpathSync(dir);
-    configFile = path.join(dir, "alcove.yaml");
-    expect(await identityFileWrittenFrom(dir, "../keys/identity.json")).toBe(
-      "../keys/identity.json",
-    );
+    const folder = path.join(dir, "cfg");
+    fs.mkdirSync(folder);
+    fs.mkdirSync(path.join(dir, "elsewhere"));
+    fs.writeFileSync(path.join(dir, "elsewhere", "id.json"), "{}");
+    configFile = path.join(folder, "alcove.yaml");
+    const stderr = await setIdentityFileFrom(folder, "../elsewhere/id.json");
+    const saved = `${folder}/../elsewhere/id.json`;
+    expect(
+      (
+        YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+          signing: { identity_file: string };
+        }
+      ).signing.identity_file,
+    ).toBe(saved);
+    const warning =
+      `signing.identity_file in ${configFile} is saved as ${saved}, ` +
+      "because the file is outside the configuration's folder.";
+    expect(stderr.split(warning)).toHaveLength(2);
+  });
+
+  test("a path with .. to a file inside the folder, given from a sibling folder, keeps the operator's words and reads the file from a third folder", async () => {
+    dir = fs.realpathSync(dir);
+    const folder = path.join(dir, "cfg");
+    const sibling = path.join(dir, "other");
+    const third = path.join(dir, "third");
+    fs.mkdirSync(path.join(folder, "a", "b"), { recursive: true });
+    fs.mkdirSync(sibling);
+    fs.mkdirSync(third);
+    fs.writeFileSync(path.join(folder, "a", "c"), "the identity");
+    configFile = path.join(folder, "alcove.yaml");
+    const stderr = await setIdentityFileFrom(sibling, "../cfg/a/b/../c");
+    expect(stderr).not.toContain("is saved as");
+    expect(
+      (
+        YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+          signing: { identity_file: string };
+        }
+      ).signing.identity_file,
+    ).toBe("a/b/../c");
+    const previous = process.cwd();
+    process.chdir(third);
+    try {
+      const identityFile = loaded().signing?.identityFile;
+      expect(identityFile).toBeDefined();
+      expect(fs.readFileSync(identityFile ?? "", "utf8")).toBe("the identity");
+    } finally {
+      process.chdir(previous);
+    }
   });
 
   test("a path naming the file the configuration states, in another spelling, is no change", async () => {

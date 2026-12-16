@@ -11,8 +11,10 @@ The `cause` field is built from one row per kind of core's failure-cause catalog
 The kinds the stream states are that record's keys, and a cause whose kind has no row is dropped rather than built.
 
 The `@alcove/cli-contract/config-paths` subpath is the rule for a local path written in an exchange configuration file, which the CLI applies when it reads the file and the console when it checks the same paths: a relative path is joined to the folder holding the file as text, and each `..` is left for the system to resolve.
-A path a command saves into the file is kept as typed where the command runs in that folder, and otherwise saved relative to the folder where it lies inside it with no `..`, else as the working directory and the path joined as text; nothing is resolved.
-To keep a saved path relative, run the command from the configuration's folder or write the path in the file.
+Whether a path a command saves into the file lies inside that folder is decided by where the system finds the file, links followed, not by the text.
+Inside, the path is saved relative to the folder: as typed where the command runs in that folder, otherwise the operator's text below the folder, any `..` kept.
+Outside, a relative path is saved as the working directory and the path joined as text, and an absolute or `~/` path as typed; nothing is collapsed.
+To keep a saved path relative, keep its file inside the configuration's folder or write the path in the file.
 It uses Node's `path` and `fs`, so it is kept out of the main entry, which a browser bundle imports.
 
 This is a workspace-internal package.

@@ -154,17 +154,55 @@ function remainderBelow(folder: string, text: string): string[] | undefined {
 }
 
 /**
+ * Where the system finds `absolutePath`: its real path, a final link
+ * followed; where it is not there, the real path of its deepest ancestor that
+ * is, joined to the names below it. Undefined where a `..` is among those
+ * names, since the system cannot open such a path.
+ */
+function realLocation(absolutePath: string): string | undefined {
+  const names: string[] = [];
+  let current = absolutePath;
+  for (;;) {
+    try {
+      const real = realpathSync.native(current);
+      if (names.includes("..")) return undefined;
+      return path.join(real, ...names);
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return undefined;
+      names.unshift(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+/** `location` relative to `folder`, where it lies strictly below it. */
+function relativeBelow(folder: string, location: string): string | undefined {
+  const relative = path.relative(folder, location);
+  if (
+    relative === "" ||
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  )
+    return undefined;
+  return relative;
+}
+
+/**
  * A path given on the command line, relative to `workingDirectory`, as it is
  * written into the configuration file in `folder` so it names the same file.
- * A relative path is kept as given where `workingDirectory` is `folder`
- * ({@link namesSameFile}). Otherwise the text the configuration would read is
- * taken (a relative path joined to `workingDirectory`, a `~/` path expanded,
- * an absolute one as is) and each ancestor of it is compared with `folder` by
- * file identity, with no `..` collapsed. Where one is `folder` and no `..`
- * segment remains below it, the part below it is written, relative to
- * `folder`. Else the file is outside `folder`: the joined path is written for
- * a relative path, with each `..` kept for the system to resolve, and a `~/`
- * or absolute path as given.
+ * The text the configuration would read is taken (a relative path joined to
+ * `workingDirectory`, a `~/` path expanded, an absolute one as is), and where
+ * the system finds it ({@link realLocation}) decides whether the file lies
+ * inside `folder`, not the shape of the text.
+ *
+ * Inside, the path is written relative to `folder`: a relative path as given
+ * where `workingDirectory` is `folder` ({@link namesSameFile}); else the part
+ * of the text below its nearest ancestor that is `folder` by file identity,
+ * any `..` kept; else the file's real location below `folder`'s. Outside, the
+ * joined text is written for a relative path, each `..` kept, and a `~/` or
+ * absolute path as given.
  */
 export function pathToSave(
   folder: string,
@@ -172,15 +210,22 @@ export function pathToSave(
   workingDirectory: string = process.cwd(),
 ): PathToSave {
   const relativeGiven = isFolderRelative(given);
-  if (relativeGiven && namesSameFile(folder, workingDirectory))
-    return { written: given, outsideFolder: false };
   const text = relativeGiven
     ? joinAsWritten(workingDirectory, given)
     : expandHomePrefix(given);
+  const fileLocation = realLocation(text);
+  const folderLocation = realLocation(anchoredPath(folder));
+  const realBelow =
+    fileLocation === undefined || folderLocation === undefined
+      ? undefined
+      : relativeBelow(folderLocation, fileLocation);
+  if (realBelow === undefined)
+    return { written: relativeGiven ? text : given, outsideFolder: true };
+  if (relativeGiven && namesSameFile(folder, workingDirectory))
+    return { written: given, outsideFolder: false };
   const below = remainderBelow(folder, text);
-  if (below !== undefined && !below.includes(".."))
-    return { written: below.join("/"), outsideFolder: false };
-  return { written: relativeGiven ? text : given, outsideFolder: true };
+  const written = below ?? realBelow.split(path.sep);
+  return { written: written.join("/"), outsideFolder: false };
 }
 
 /** {@link pathToSave}'s written path alone. */
