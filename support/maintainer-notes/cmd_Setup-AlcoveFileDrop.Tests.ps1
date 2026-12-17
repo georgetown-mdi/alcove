@@ -140,13 +140,16 @@ public static class AlcoveCmdEngineStandIn {
             the stand-ins recorded. Standard input is a file holding the
             password, the one prompt the arguments leave; at its end a prompt
             reads nothing, so a run that reaches another one ends.
-            -Environment sets any of the stand-ins' variables and
-            ALCOVE_IMAGE_REGISTRY for the run, which every other run has
-            unset. #>
+            -Arguments and -Answers replace the arguments and the lines of
+            standard input, one per prompt. -Environment sets any of the
+            stand-ins' variables and ALCOVE_IMAGE_REGISTRY for the run, which
+            every other run has unset. #>
         param(
             [string[]] $Installed = @(),
             [string[]] $Stopped = @(),
             [string] $Script = $script:StampedCmdScript,
+            [string] $Arguments = '-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username alcoveci -Domain AGENCY',
+            [string[]] $Answers = @('hunter2'),
             [hashtable] $Environment = @{},
             [int] $TimeoutSeconds = 120
         )
@@ -160,7 +163,7 @@ public static class AlcoveCmdEngineStandIn {
         $inFile = Join-Path $folder 'input.txt'
         $outFile = Join-Path $folder 'stdout.txt'
         $errFile = Join-Path $folder 'stderr.txt'
-        Set-Content -LiteralPath $inFile -Value @('hunter2') -Encoding Ascii
+        Set-Content -LiteralPath $inFile -Value $Answers -Encoding Ascii
         $pathFolders = @($folder, $script:Tools)
         Assert-EngineAbsent -Folders $pathFolders -Absent @(@('docker', 'podman') | Where-Object { $Installed -notcontains $_ })
 
@@ -181,9 +184,8 @@ public static class AlcoveCmdEngineStandIn {
                 if ($Stopped -contains $engine) { $value = '1' }
                 Set-ProcessVariable -Name ('ALCOVE_STANDIN_STOPPED_' + $engine.ToUpperInvariant()) -Value $value
             }
-            $arguments = '-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username alcoveci -Domain AGENCY'
             $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
-                -ArgumentList "/d /s /c `"`"$Script`" $arguments`"" `
+                -ArgumentList "/d /s /c `"`"$Script`" $Arguments`"" `
                 -WorkingDirectory $folder -NoNewWindow -PassThru `
                 -RedirectStandardInput $inFile -RedirectStandardOutput $outFile -RedirectStandardError $errFile
             # As Setup-AlcoveFileDrop.Tests.ps1's Start-PowerShellChild: the
@@ -401,5 +403,22 @@ Describe 'The Command Prompt setup script running its release''s image' {
                 '  FAIL  Docker Hub sent an image that does not match the pinned digest.'))
         $run.Lines | Should -Not -Match 'downloading the same image from'
         @($run.Calls | Where-Object { $_ -like 'docker pull *' }).Count | Should -Be 1 -Because $shape
+    }
+}
+
+Describe 'The Command Prompt setup script given a DOMAIN\user username' {
+    # The kernel takes the volume's username option as it stands, so a
+    # DOMAIN\user one fails the mount after the checks in part 3 passed.
+    It 'creates the volume for the user alone, with <Domain> as its domain, when <Case>' -ForEach @(
+        @{ Case = 'the domain prompt is left empty'; Arguments = '-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username AGENCY\alcoveci'; Answers = @('', 'hunter2'); Domain = 'AGENCY' }
+        @{ Case = 'a domain is given as well'; Arguments = '-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username AGENCY\alcoveci -Domain OTHER'; Answers = @('hunter2'); Domain = 'OTHER' }
+    ) {
+        $run = Invoke-CmdSetup -Installed @('docker') -Arguments $Arguments -Answers $Answers
+        $shape = "exit=$($run.Exit) calls=$($run.Calls -join ' | ')"
+
+        $run.Exit | Should -Be 0 -Because $shape
+        $run.Lines | Should -Match ([regex]::Escape("Using domain '$Domain' and username 'alcoveci'."))
+        @($run.Calls | Where-Object { $_ -like 'docker volume create *' }) |
+            Should -BeLike "* --opt o=username=alcoveci,password=hunter2,uid=1000,gid=1000,domain=$Domain alcove-sync" -Because $shape
     }
 }
