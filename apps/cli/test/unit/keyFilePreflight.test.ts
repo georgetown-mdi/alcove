@@ -3,7 +3,12 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { UsageError, type getLogger } from "@alcove/core";
+import {
+  sanitizeErrorForDisplay,
+  UsageError,
+  type getLogger,
+} from "@alcove/core";
+import { operatorSuppliedSpans } from "@alcove/core/testing";
 
 import { writeFileOwnerOnly } from "../../src/fileUtils";
 import { preflightKeyFilePath } from "../../src/keyFilePreflight";
@@ -243,6 +248,34 @@ test("rejects when the parent exists but is a regular file", () => {
     preflightKeyFilePath(path.join(fileParent, "key.json"), log),
   ).toThrow("exists but is not a directory");
 });
+
+test.skipIf(process.platform === "win32")(
+  "renders a parent folder's name as typed, with a control character escaped",
+  () => {
+    const { log } = makeLogger();
+    const fileParent = path.join(dir, "C:\\not-a-dir\u001b[31m");
+    fs.writeFileSync(fileParent, "");
+    let thrown: unknown;
+    try {
+      preflightKeyFilePath(path.join(fileParent, "key.json"), log);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(UsageError);
+    const error = thrown as Error;
+    expect(
+      (operatorSuppliedSpans(error, error.message) ?? [])
+        .filter((span) => span.operatorSupplied)
+        .map((span) => span.text),
+    ).toEqual([fileParent]);
+    const rendered = sanitizeErrorForDisplay(error);
+    expect(rendered).toContain(
+      `key file parent ${path.join(dir, "C:\\not-a-dir")}<1b>[31m exists but is not a directory.`,
+    );
+    expect(rendered).not.toContain("\u001b");
+    expect(rendered).not.toContain("C:\\\\not-a-dir");
+  },
+);
 
 test("creates the parent directory when it does not yet exist", () => {
   const { log, infos } = makeLogger();

@@ -17,6 +17,11 @@ const FAILS_AFTER_KEY_EXCHANGE =
   "otherwise saving the rotated key would fail after the key exchange and " +
   "both parties would need to re-invite";
 
+/** The refusal for `message`, keeping the spans the operator supplied. */
+function refusal(message: ReturnType<typeof messageWithOperatorText>) {
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
 /** Refuse a key path whose own name, or temp sibling `name`, is too long. */
 function nameTooLongError(keyFilePath: string, name: string): UsageError {
   const which =
@@ -211,6 +216,7 @@ export function preflightKeyFilePath(
   // `mkdirSync({ recursive: true })`) and confirm it is a directory, so
   // saveKeyFile cannot fail here after the handshake (see the JSDoc above).
   const parent = path.dirname(target);
+  const parentText = operatorSuppliedText(parent);
   let parentStat: fs.Stats | undefined;
   try {
     parentStat = fs.statSync(parent);
@@ -221,11 +227,8 @@ export function preflightKeyFilePath(
     // dangling symlink whose target cannot be created) is the real
     // misconfiguration and is reported with a clearer message.
     if ((err as NodeJS.ErrnoException).code !== "ENOENT")
-      throw new UsageError(
-        `key file parent directory ${parent} is not accessible: ` +
-          (err instanceof Error ? err.message : String(err)) +
-          ". Make the directory reachable, or choose a key file path " +
-          `elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+      throw refusal(
+        messageWithOperatorText`key file parent directory ${parentText} is not accessible: ${err instanceof Error ? err.message : String(err)}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     try {
       fs.mkdirSync(parent, { recursive: true });
@@ -246,20 +249,14 @@ export function preflightKeyFilePath(
       } catch {
         /* lstat failure: parent truly absent; default message applies. */
       }
-      throw new UsageError(
-        `key file parent directory ${parent} cannot be created${hint}: ` +
-          (createErr instanceof Error ? createErr.message : String(createErr)) +
-          ". Create the directory, or choose a key file path in an existing " +
-          `writable directory, before running the exchange; ` +
-          `${FAILS_AFTER_KEY_EXCHANGE}.`,
+      throw refusal(
+        messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${createErr instanceof Error ? createErr.message : String(createErr)}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     }
   }
   if (!parentStat.isDirectory())
-    throw new UsageError(
-      `key file parent ${parent} exists but is not a directory. Choose a key ` +
-        "file path inside a directory before running the exchange; " +
-        `${FAILS_AFTER_KEY_EXCHANGE}.`,
+    throw refusal(
+      messageWithOperatorText`key file parent ${parentText} exists but is not a directory. Choose a key file path inside a directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
     );
   // Only once the parent exists: under a missing directory lstat fails ENOENT
   // before it measures the final component. The write's first act is on
@@ -315,13 +312,8 @@ export function preflightKeyFilePath(
       fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
     );
   } catch (err) {
-    throw new UsageError(
-      `key file parent directory ${parent} is not writable: ` +
-        (err instanceof Error ? err.message : String(err)) +
-        ". Restore write access - the directory's owner as well as its " +
-        "permissions, since in a container Alcove runs as its own account " +
-        "and a mounted directory keeps the owner it has outside - before " +
-        `running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+    throw refusal(
+      messageWithOperatorText`key file parent directory ${parentText} is not writable: ${err instanceof Error ? err.message : String(err)}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
     );
   } finally {
     if (probeFd !== undefined) {
@@ -350,11 +342,8 @@ export function preflightKeyFilePath(
     try {
       parentReadFd = fs.openSync(parent, "r");
     } catch (err) {
-      throw new UsageError(
-        `key file parent directory ${parent} is not readable: ` +
-          (err instanceof Error ? err.message : String(err)) +
-          ". Restore read permission on the directory before running the " +
-          `exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+      throw refusal(
+        messageWithOperatorText`key file parent directory ${parentText} is not readable: ${err instanceof Error ? err.message : String(err)}. Restore read permission on the directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     } finally {
       if (parentReadFd !== undefined) {
