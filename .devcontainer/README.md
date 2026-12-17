@@ -443,6 +443,9 @@ Limits:
   is not sent again later.
 - Remote Control needs Claude Code 2.1.283 or later while `DISABLE_TELEMETRY` is set,
   and is unavailable with that variable when the account requires Trusted Devices.
+  The image caches the Claude Code install and the updater is off, so an older image
+  keeps its version: check `claude --version`, and if it is older, run Dev Containers:
+  Rebuild Container Without Cache.
 - To keep a container off Remote Control, turn off **Enable Remote Control for all
   sessions** in its `/config`; the choice persists across re-creation.
 

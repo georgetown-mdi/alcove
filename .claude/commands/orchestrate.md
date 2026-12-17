@@ -55,7 +55,7 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
 The owner, 2026-12-17: "I'd like it if agents could notify me if they needed my input for a blocker, if a host-handoff was ready, or if Fable use needed to be authorized."
 
 - Call `PushNotification` once for each question that blocks a branch in flight and once for each host launch line, naming the branch or the brief, just before the final message that states it in full.
-  With Remote Control connected, the ping reaches the owner's phone, so an owner who is AFK is pinged too.
+  With Remote Control connected, the ping reaches the owner's phone, so an owner who is AFK is pinged too; only a docket holds blockers while he is AFK.
 - The ping never replaces that message: the tool skips it while the owner is at the terminal, and a skipped ping is not sent again.
 - A Fable spawn takes no call: its approval is a permission prompt, which Claude Code notifies him of itself.
 - Nothing else is pinged: not progress, a finished branch, or a decision parked for the docket.
