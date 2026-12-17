@@ -70,8 +70,8 @@ unrestricted.
 No other port is opened, TCP 3478 among them. coturn listens on `127.0.0.1`
 for the plain TURN over TCP port the front passes TURN to (5350), and on the
 instance's private address for STUN on 3478 (`listening-ip` in
-`turnserver.conf.tmpl`), where it also opens TCP 3478 and 5350, which the group
-does not admit. The front's own servers behind 443 (5347, 5348) and the ACME
+`turnserver.conf.tmpl`), where it is expected to open TCP 3478 and 5350 too
+(not measured yet), which the group does not admit. The front's own servers behind 443 (5347, 5348) and the ACME
 client's TLS-ALPN-01 listener (444) bind `127.0.0.1`, so none is in the group,
 and none would be reachable from outside if one were added.
 

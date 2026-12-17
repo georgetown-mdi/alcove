@@ -327,8 +327,9 @@ A web application build can name it as its default relay's STUN url
   443 front, which names a TCP client's address in a PROXY header and has no
   such header for UDP, so coturn listens on the private address itself.
   `no-software-attribute` keeps coturn's name and version out of each answer.
-- **What else listens there.** coturn also opens TCP 3478 and its proxy port
-  on the private address. The cloud firewall admits neither.
+- **What else listens there.** coturn is expected to open TCP 3478 and its
+  proxy port on the private address too (not measured yet, below). The cloud
+  firewall admits neither.
 - **Not measured yet:**
   - whether coturn refuses a TURN allocation over UDP 3478 made with a valid
     credential; the template sets nothing that refuses one, so a party
