@@ -258,8 +258,12 @@ import {
   exchangeFileName,
   liveRunLedgerFooter,
   saveExchangeError,
-  saveRailNote,
+  saveStepRailNote,
 } from "./saveExchangeModel";
+import {
+  committedMint,
+  shareStepStatements,
+} from "./keptConfigurationShareStep";
 import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,
@@ -286,7 +290,6 @@ import { SamplePartnerFileStatus } from "./SamplePartnerFileStatus";
 import { SaveExchangeSection } from "./SaveExchangeSection";
 import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
-import { shareStepStatements } from "./keptConfigurationShareStep";
 import { timelineSteps } from "./exchangeRun";
 import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
@@ -1330,9 +1333,14 @@ export function InviterScreen() {
     connectionTuning,
     tuningCapabilities,
   );
+  const committed = committedMint({
+    shareInvitation: invitationMinted,
+    shareMintedOverKeptConfiguration: mintedOverKeptConfigurationState,
+    saved: savedExchange,
+  });
   const shareStatements = shareStepStatements({
-    invitation: invitationMinted,
-    mintedOverKeptConfiguration: mintedOverKeptConfigurationState,
+    invitation: committed.invitation,
+    mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration,
     pageTransport: transport,
     runMode: chosenRunMode,
     pagePeerTimeoutMs: runOptions?.peerTimeoutMs,
@@ -2459,6 +2467,8 @@ export function InviterScreen() {
             invitation: minted,
             fileName: "alcove.yaml and .alcove.key",
             workingFolderInput,
+            mintedOverKeptConfiguration:
+              mintedOverKeptConfiguration(savedFilesKept),
             ...(savedNotice !== undefined
               ? { keptFilesNotice: savedNotice }
               : {}),
@@ -2477,7 +2487,11 @@ export function InviterScreen() {
       triggerBlobDownload(fileName, yaml, "application/yaml");
       dispatch({
         type: "exchange-file-saved",
-        saved: { invitation: minted, fileName },
+        saved: {
+          invitation: minted,
+          fileName,
+          mintedOverKeptConfiguration: false,
+        },
       });
     } catch (error) {
       if (error instanceof InvitationFileError) {
@@ -2645,7 +2659,7 @@ export function InviterScreen() {
           <TopBar
             navLabel="Exchange progress"
             steps={saveSteps}
-            transportNote={saveRailNote(transport)}
+            transportNote={saveStepRailNote(shareStatements.transport)}
           />
         ) : (
           <TopBar navLabel="Exchange setup" steps={steps} />
@@ -3273,7 +3287,8 @@ export function InviterScreen() {
                 (transport === "webrtc" || transport === "sftp")
               }
               relayCheckOffered={
-                chosenRunMode === "server-job" && transport === "webrtc"
+                chosenRunMode === "server-job" &&
+                shareStatements.transport === "webrtc"
               }
               jobId={jobId}
               reattached={reattached}

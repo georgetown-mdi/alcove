@@ -3,16 +3,22 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/core";
 
 import {
+  committedMint,
+  shareStepStatements,
+} from "@exchange/keptConfigurationShareStep";
+import {
   keptConfigurationPeerWindowBody,
   serverJobPeerWindowBody,
 } from "@exchange/RunSurface";
+import { saveRailNote, saveStepRailNote } from "@exchange/saveExchangeModel";
+import { TRANSPORT_RAIL_NOTES } from "@psi/transportChooser";
 import { editorFromCsv } from "@psi/inviterEditor";
 import { inviterLedgerRows } from "@psi/ledger";
-import { shareStepStatements } from "@exchange/keptConfigurationShareStep";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { ConnectionEndpoint, LinkageTerms } from "@alcove/core";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { SavedExchange } from "@exchange/SaveExchangeSection";
 import type { Transport } from "@psi/transportChooser";
 
 const csv: AcquiredCsv = {
@@ -185,6 +191,126 @@ describe("the share step over a kept alcove.yaml", () => {
       keptConfigurationPeerWindowBody("webrtc"),
     );
     expect(webrtc.peerWindowBody).toContain("their Alcove web app page");
+  });
+});
+
+function savedOf(
+  invitation: GeneratedInvitation,
+  mintedOverKeptConfiguration: boolean,
+): SavedExchange {
+  return {
+    invitation,
+    fileName: "alcove.yaml and .alcove.key",
+    workingFolderInput: "clients.csv",
+    mintedOverKeptConfiguration,
+  };
+}
+
+/** The statements the screen derives for a save, as `InviterScreen` does. */
+function saveStatements(
+  saved: SavedExchange | undefined,
+  pageTransport: Transport,
+): ReturnType<typeof shareStepStatements> {
+  const committed = committedMint({
+    shareInvitation: undefined,
+    shareMintedOverKeptConfiguration: false,
+    saved,
+  });
+  return shareStepStatements({
+    invitation: committed.invitation,
+    mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration,
+    pageTransport,
+    runMode: "server-job",
+    pagePeerTimeoutMs: undefined,
+  });
+}
+
+describe("the save step over a kept alcove.yaml", () => {
+  const editor = pageEditor();
+  const kept = savedOf(
+    invitationOf(keptTerms(), {
+      channel: "webrtc",
+      host: "signal.example.org",
+      path: "/",
+    }),
+    true,
+  );
+
+  test("the ledger states the token's terms, not the page's draft", () => {
+    const statements = saveStatements(kept, "sftp");
+    expect(statements.ledgerTerms).toEqual(keptTerms());
+    const rows = ledgerFor(editor, statements);
+    expect(rowValue(rows, "Matched on")).toEqual(["1. kept_file_key"]);
+    expect(rowValue(rows, "Agreement")).toBe("DUA-KEPT-7");
+    expect(rows).not.toEqual(
+      inviterLedgerRows(editor, "sftp", "server-job", EXPIRES),
+    );
+  });
+
+  test("the top bar's note is the token's channel, not the page's", () => {
+    const statements = saveStatements(kept, "sftp");
+    expect(statements.transport).toBe("webrtc");
+    expect(saveStepRailNote(statements.transport)).toBe(
+      TRANSPORT_RAIL_NOTES.webrtc,
+    );
+    expect(saveStepRailNote(statements.transport)).not.toBe(
+      saveStepRailNote("sftp"),
+    );
+  });
+
+  test("a command-line token channel takes the save rail's note", () => {
+    const statements = saveStatements(
+      savedOf(
+        invitationOf(keptTerms(), { channel: "filedrop", path: "in" }),
+        true,
+      ),
+      "sftp",
+    );
+    expect(statements.transport).toBe("filedrop");
+    expect(saveStepRailNote(statements.transport)).toBe(
+      saveRailNote("filedrop"),
+    );
+  });
+
+  test("the share flow's mint, where it holds one, is what is stated", () => {
+    const committed = committedMint({
+      shareInvitation: invitationOf(keptTerms()),
+      shareMintedOverKeptConfiguration: true,
+      saved: savedOf(invitationOf(getDefaultLinkageTerms("Saved Org")), false),
+    });
+    expect(committed.mintedOverKeptConfiguration).toBe(true);
+    expect(committed.invitation?.linkageTerms).toEqual(keptTerms());
+  });
+});
+
+describe("the save step of a fresh save", () => {
+  const editor = pageEditor();
+
+  test.each<[Exclude<Transport, "browser" | "webrtc">]>([
+    ["sftp"],
+    ["filedrop"],
+  ])("states the page's own values: %s", (pageTransport) => {
+    const fresh = savedOf(
+      invitationOf(keptTerms(), {
+        channel: "webrtc",
+        host: "signal.example.org",
+        path: "/",
+      }),
+      false,
+    );
+    const statements = saveStatements(fresh, pageTransport);
+    expect(statements.ledgerTerms).toBeUndefined();
+    expect(statements.transport).toBe(pageTransport);
+    expect(saveStepRailNote(statements.transport)).toBe(
+      saveRailNote(pageTransport),
+    );
+    expect(ledgerFor(editor, statements)).toEqual(
+      inviterLedgerRows(editor, pageTransport, "server-job", EXPIRES),
+    );
+  });
+
+  test("before any save, the page's values", () => {
+    expect(saveStatements(undefined, "filedrop").transport).toBe("filedrop");
   });
 });
 
