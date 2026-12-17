@@ -19,6 +19,7 @@ import {
   keyStoreFromFlags,
   refuseKeyStoreFlagsBesideKeptConfig,
 } from "../../src/keyStoreOptions";
+import { parentThroughLink } from "../platformPaths";
 
 type SchemaNode = {
   def?: { type?: string };
@@ -176,10 +177,14 @@ describe("the Vault flags", () => {
           fs.mkdirSync(path.join(base, "w2"));
           fs.writeFileSync(path.join(base, "e", "tok"), "t");
           fs.writeFileSync(path.join(base, "w2", "tok"), "t");
-          fs.symlinkSync(
-            path.join(base, "e", "sub"),
-            path.join(base, "w2", "link"),
-          );
+          const target = path.join(base, "e", "sub");
+          const link = path.join(base, "w2", "link");
+          fs.symlinkSync(target, link);
+          const opened = parentThroughLink(link, target);
+          const other =
+            opened === path.join(base, "e")
+              ? path.join(base, "w2")
+              : path.join(base, "e");
           process.chdir(path.join(base, "w2"));
           const configPath = path.join(base, "cfg", "alcove.yaml");
           const accepted = (flag: string, keptToken: string) =>
@@ -189,10 +194,10 @@ describe("the Vault flags", () => {
               configPath,
             );
           expect(() =>
-            accepted("@link/../tok", `@${path.join(base, "e", "tok")}`),
+            accepted("@link/../tok", `@${path.join(opened, "tok")}`),
           ).not.toThrow();
           expect(() =>
-            accepted("@link/../tok", `@${path.join(base, "w2", "tok")}`),
+            accepted("@link/../tok", `@${path.join(other, "tok")}`),
           ).toThrow(/names another key store, so the Vault flags were refused/);
         } finally {
           process.chdir(cwd);

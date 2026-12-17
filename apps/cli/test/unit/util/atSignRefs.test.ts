@@ -628,7 +628,7 @@ test("names the path the system tried for a relative reference through a link an
   try {
     expect(() =>
       resolveAtSignRef("@link/../missing", "--server-password"),
-    ).toThrow(`(${process.cwd()}/link/../missing)`);
+    ).toThrow(`(${process.cwd()}${path.sep}link/../missing)`);
   } finally {
     process.chdir(previous);
   }

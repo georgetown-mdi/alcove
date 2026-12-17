@@ -2166,7 +2166,9 @@ describe("expandTilde", () => {
   });
 
   test("keeps a .. after ~/ for the system to resolve", () => {
-    expect(expandTilde("~/lnk/../id.json")).toBe(`${home}/lnk/../id.json`);
+    expect(expandTilde("~/lnk/../id.json")).toBe(
+      `${home}${path.sep}lnk/../id.json`,
+    );
   });
 
   test("leaves an absolute path unchanged", () => {

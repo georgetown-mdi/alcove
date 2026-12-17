@@ -14,6 +14,7 @@ import { persistOwnSettings } from "../../../src/config/settingsEdit";
 import { saveKeyFile } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
+import { parentThroughLink } from "../../platformPaths";
 
 const PARTNER_FINGERPRINT = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
 
@@ -851,7 +852,7 @@ describe("signing.identity_file", () => {
     configFile = path.join(dir, "alcove.yaml");
     const given = path.join(path.basename(dir), "keys", "identity.json");
     expect(await identityFileWrittenFrom(path.dirname(dir), given)).toBe(
-      path.join("keys", "identity.json"),
+      "keys/identity.json",
     );
     expect(loaded().signing?.identityFile).toBe(
       path.join(dir, "keys", "identity.json"),
@@ -922,7 +923,7 @@ describe("signing.identity_file", () => {
     fs.writeFileSync(path.join(dir, "elsewhere", "id.json"), "{}");
     configFile = path.join(folder, "alcove.yaml");
     const stderr = await setIdentityFileFrom(folder, "../elsewhere/id.json");
-    const saved = `${folder}/../elsewhere/id.json`;
+    const saved = `${folder}${path.sep}../elsewhere/id.json`;
     expect(
       (
         YAML.parse(fs.readFileSync(configFile, "utf8")) as {
@@ -1006,7 +1007,7 @@ describe("signing.identity_file", () => {
     try {
       const given = `../../${path.basename(dir)}-other/id.json`;
       const stderr = await setIdentityFileFrom(below, given);
-      const saved = `${below}/${given}`;
+      const saved = `${below}${path.sep}${given}`;
       expect(
         (
           YAML.parse(fs.readFileSync(configFile, "utf8")) as {
@@ -1096,10 +1097,16 @@ describe("a ~/ path with a .. through a linked folder", () => {
 
   test("names one file on the command line and in the configuration, so a config set and a run use one identity", async () => {
     const home = fs.realpathSync(dir);
-    fs.mkdirSync(path.join(home, "deep", "inner"), { recursive: true });
-    fs.symlinkSync(path.join(home, "deep", "inner"), path.join(home, "lnk"));
+    const target = path.join(home, "deep", "inner");
+    const link = path.join(home, "lnk");
+    fs.mkdirSync(target, { recursive: true });
+    fs.symlinkSync(target, link);
+    const opened = parentThroughLink(link, target);
+    const other = opened === home ? path.join(home, "deep") : home;
     const previousHome = process.env["HOME"];
+    const previousProfile = process.env["USERPROFILE"];
     process.env["HOME"] = home;
+    process.env["USERPROFILE"] = home;
     try {
       const minted = await fingerprintOf([
         "--identity",
@@ -1108,8 +1115,8 @@ describe("a ~/ path with a .. through a linked folder", () => {
         "~/lnk/../id.json",
       ]);
       expect(minted).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      expect(fs.existsSync(path.join(home, "deep", "id.json"))).toBe(true);
-      expect(fs.existsSync(path.join(home, "id.json"))).toBe(false);
+      expect(fs.existsSync(path.join(opened, "id.json"))).toBe(true);
+      expect(fs.existsSync(path.join(other, "id.json"))).toBe(false);
       seed(FILEDROP);
       expect(
         (
@@ -1120,12 +1127,18 @@ describe("a ~/ path with a .. through a linked folder", () => {
           ])
         ).exit,
       ).toBe("");
-      expect(loaded().signing?.identityFile).toBe(`${home}/lnk/../id.json`);
+      expect(loaded().signing?.identityFile).toBe(
+        opened === home
+          ? path.join(dir, "id.json")
+          : `${dir}${path.sep}lnk/../id.json`,
+      );
       expect(await fingerprintOf(["--config-file", configFile])).toBe(minted);
-      expect(fs.existsSync(path.join(home, "id.json"))).toBe(false);
+      expect(fs.existsSync(path.join(other, "id.json"))).toBe(false);
     } finally {
       if (previousHome === undefined) delete process.env["HOME"];
       else process.env["HOME"] = previousHome;
+      if (previousProfile === undefined) delete process.env["USERPROFILE"];
+      else process.env["USERPROFILE"] = previousProfile;
     }
   });
 });
