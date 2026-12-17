@@ -43,14 +43,16 @@
   "containerEnv": {
     "NODE_OPTIONS": "--max-old-space-size=4096",
     "CLAUDE_CONFIG_DIR": "/home/node/.claude",
-    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "DISABLE_TELEMETRY": "1",
+    "DISABLE_ERROR_REPORTING": "1",
+    "DISABLE_FEEDBACK_COMMAND": "1",
     "DISABLE_AUTOUPDATER": "1",
     "HTTP_PROXY": "http://127.0.0.1:8888",
     "HTTPS_PROXY": "http://127.0.0.1:8888",
     "http_proxy": "http://127.0.0.1:8888",
     "https_proxy": "http://127.0.0.1:8888",
-    "NO_PROXY": "localhost,127.0.0.1,::1,host.docker.internal,gateway.docker.internal,github.com,.github.com,.githubusercontent.com,registry.npmjs.org,.registry.npmjs.org,nodejs.org,.nodejs.org,api.anthropic.com,.api.anthropic.com,claude.ai,.claude.ai,console.anthropic.com,.console.anthropic.com,.visualstudio.com,.blob.core.windows.net",
-    "no_proxy": "localhost,127.0.0.1,::1,host.docker.internal,gateway.docker.internal,github.com,.github.com,.githubusercontent.com,registry.npmjs.org,.registry.npmjs.org,nodejs.org,.nodejs.org,api.anthropic.com,.api.anthropic.com,claude.ai,.claude.ai,console.anthropic.com,.console.anthropic.com,.visualstudio.com,.blob.core.windows.net"
+    "NO_PROXY": "localhost,127.0.0.1,::1,host.docker.internal,gateway.docker.internal,github.com,.github.com,.githubusercontent.com,registry.npmjs.org,.registry.npmjs.org,nodejs.org,.nodejs.org,api.anthropic.com,.api.anthropic.com,claude.ai,.claude.ai,console.anthropic.com,.console.anthropic.com,platform.claude.com,.platform.claude.com,.visualstudio.com,.blob.core.windows.net",
+    "no_proxy": "localhost,127.0.0.1,::1,host.docker.internal,gateway.docker.internal,github.com,.github.com,.githubusercontent.com,registry.npmjs.org,.registry.npmjs.org,nodejs.org,.nodejs.org,api.anthropic.com,.api.anthropic.com,claude.ai,.claude.ai,console.anthropic.com,.console.anthropic.com,platform.claude.com,.platform.claude.com,.visualstudio.com,.blob.core.windows.net"
   },
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=delegated",
   "workspaceFolder": "/workspace",

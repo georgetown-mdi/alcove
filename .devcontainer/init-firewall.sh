@@ -16,8 +16,9 @@ IFS=$'\n\t'        # vars, and pipeline failures; stricter word splitting.
 #     published ranges above, so enumerated and resolved at start (rationale and
 #     limits at the block below).
 #   - api.anthropic.com -- the Claude model API.
-#   - claude.ai / console.anthropic.com -- interactive Claude login (API-key auth
-#     via ANTHROPIC_API_KEY needs neither; these are best-effort).
+#   - claude.ai / console.anthropic.com / platform.claude.com -- interactive Claude
+#     login, and the last its token refresh (API-key auth via ANTHROPIC_API_KEY
+#     needs none of them; these are best-effort).
 #   - the VS Code extension CDN -- only used when opened through the VS Code UI.
 #
 # The Playwright browser-download hosts are NOT here. They are Azure Front Door
@@ -26,8 +27,8 @@ IFS=$'\n\t'        # vars, and pipeline failures; stricter word splitting.
 # the proxy lane instead (init-egress-proxy.sh, which both profiles run).
 #
 # Telemetry and error-reporting hosts are deliberately absent: the container sets
-# CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC and DISABLE_AUTOUPDATER, so Claude makes
-# no telemetry/Sentry/updater calls. Applied on container start via passwordless
+# DISABLE_TELEMETRY, DISABLE_ERROR_REPORTING and DISABLE_AUTOUPDATER, so Claude
+# makes no telemetry/Sentry/updater calls. Applied on container start via passwordless
 # sudo. The SFTP backends and the web dev server bind loopback, covered by the lo
 # allow below; they need no outbound rule.
 
@@ -125,9 +126,9 @@ while read -r cidr; do
 done <<<"$gh_cidrs"
 
 # Resolve a domain's A records and add them. `-exist` keeps the add idempotent --
-# several of these hosts share an IP (api.anthropic.com, claude.ai, and
-# console.anthropic.com currently all resolve to the same address), which would
-# otherwise make the second add fail under `set -e`.
+# several of these hosts share an IP (api.anthropic.com, claude.ai,
+# console.anthropic.com, and platform.claude.com currently all resolve to the same
+# address), which would otherwise make the second add fail under `set -e`.
 add_domain() { # $1 = domain, $2 = "required" | "optional"
   echo "Resolving $1..."
   local ips
@@ -154,6 +155,7 @@ done
 for domain in \
   "claude.ai" \
   "console.anthropic.com" \
+  "platform.claude.com" \
   "marketplace.visualstudio.com" \
   "vscode.blob.core.windows.net" \
   "update.code.visualstudio.com"; do

@@ -49,3 +49,14 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
 - For a single step that needs resources outside the container -- Docker, the open internet -- stop and ask:
   the owner runs it or hands it to a host session (`CLAUDE.md`, Spawns and reports).
 - The rest -- working on as pull requests merge and across compactions, parking decisions, and the docket and follow-ups only on the owner's trigger -- is `.claude/orchestration/ruleset.md`, Session lifecycle.
+
+## Pings
+
+The owner, 2026-12-17: "I'd like it if agents could notify me if they needed my input for a blocker, if a host-handoff was ready, or if Fable use needed to be authorized."
+
+- Call `PushNotification` once for each question that blocks a branch in flight and once for each host launch line, naming the branch or the brief, just before the final message that states it in full.
+  With Remote Control connected, the ping reaches the owner's phone, so an owner who is AFK is pinged too.
+- The ping never replaces that message: the tool skips it while the owner is at the terminal, and a skipped ping is not sent again.
+- A Fable spawn takes no call: its approval is a permission prompt, which Claude Code notifies him of itself.
+- Nothing else is pinged: not progress, a finished branch, or a decision parked for the docket.
+- Only the orchestrating session pings. A spawned agent returns its blocker to its caller.

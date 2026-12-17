@@ -39,7 +39,8 @@ npm run build -w packages/cli-contract
 # container's egress firewall plus the checked-in deny-list and protected-branch
 # push hook are the safety floor, and both deny rules and PreToolUse hooks apply
 # even in that mode), the session model and effort, the editor and TUI
-# preferences, transcript retention, and the statusline.
+# preferences, Remote Control and its phone notifications, transcript retention,
+# and the statusline.
 #
 # The template holds defaults. A setting changed inside the container (/model,
 # /config) survives a re-create; a setting never changed follows the template.

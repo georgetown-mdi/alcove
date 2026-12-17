@@ -55,10 +55,12 @@ Four layers, so prompt-free operation inside is safe:
    enumeration at start, since GitHub publishes no ranges for them -- that the
    API redirects Actions log bodies and run artifacts to), the Anthropic API and
    login, and the VS Code extension CDN. Telemetry and updater hosts are absent:
-   the container sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` and
-   `DISABLE_AUTOUPDATER`, so Claude makes no such calls. It is safe to re-run by
-   hand: it flushes and rebuilds the ruleset from scratch each time, resetting
-   the chain policies as it goes.
+   the container sets `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING` and
+   `DISABLE_AUTOUPDATER`, so Claude makes no such calls. The broader
+   `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is not used because it also turns
+   off [Remote Control](#remote-control-and-phone-notifications). The script is
+   safe to re-run by hand: it flushes and rebuilds the ruleset from scratch each
+   time, resetting the chain policies as it goes.
 3. **A hostname-gated second lane** (`init-egress-proxy.sh`, run via the same
    sudo grant immediately after the firewall): a `tinyproxy` HTTP CONNECT proxy
    on `127.0.0.1:8888`, default-deny, admitting a destination by HOSTNAME and
@@ -122,7 +124,8 @@ Four layers, so prompt-free operation inside is safe:
 `post-create.sh` applies `claude-settings.json`, the tracked template beside it,
 to the container's *user* settings: `permissions.defaultMode: bypassPermissions`
 so sessions inside start prompt-free, the session model (`opus`) and its
-per-model effort, the editor and TUI preferences, the statusline command
+per-model effort, the editor and TUI preferences, Remote Control and its phone
+notifications ([below](#remote-control-and-phone-notifications)), the statusline command
 pointing at `/workspace/.claude/statusline.mjs` on the bind-mounted workspace,
 and `cleanupPeriodDays: 60`, which keeps session transcripts past Claude Code's
 30-day default so a retro that runs late still has its window. None of this
@@ -197,6 +200,12 @@ the host filesystem, not an airtight seal:
   credentials, and Dev Containers relays Docker registry credentials from the
   host. Keep keys and credentials you would not hand a session out of the
   host's agent and credential stores before attaching.
+- **A `/login` credential is broader than the setup token.** It is stored in the
+  `~/.claude` volume, where anything running in the container can read it, and it
+  is not limited to inference as `CLAUDE_CODE_OAUTH_TOKEN` is. With Remote Control
+  connected, anyone signed in to that Claude account can also steer a session that
+  runs without permission prompts. Log out of a container you are retiring
+  (`/logout`), and end a lost device's access from the Claude account settings.
 - **The push hook is not a security boundary.** It blocks direct or accidental
   pushes to `staging`/`main`, but a wrapped command (`sh -c`, `eval`, a subshell,
   `git -c remote.origin.push=...`) bypasses it, and it does not gate `gh` API
@@ -344,10 +353,13 @@ What it does not protect against:
   later, at push time). `GITHUB_TOKEN` is accepted as an alternative name. With no
   `.env` (an empty one is created automatically so the container always starts),
   push/PR stay unauthenticated.
-- Claude credentials (optional): each container's `~/.claude` is a separate
-  per-`${devcontainerId}` volume, so by default every container needs its own
-  one-time browser `/login` -- friction once several agents run in parallel. To
-  reuse one host-side login instead, run `claude setup-token` on the host and add
+- Claude credentials: run `/login` once in each container. The login is kept in
+  that container's own `~/.claude` volume (per-`${devcontainerId}`), so it survives
+  a rebuild. When the browser cannot return to the container after sign-in, paste
+  the code it shows into the terminal. This is the login
+  [Remote Control](#remote-control-and-phone-notifications) needs.
+- Claude setup token (optional, instead of `/login`, and without Remote Control):
+  to share one login across several containers, run `claude setup-token` on the host and add
   the resulting `CLAUDE_CODE_OAUTH_TOKEN=<token>` to `.env` at the repository root
   -- the same gitignored file and `--env-file` path as `GH_TOKEN` above, with the
   same literal rules (unquoted, no `export`, no inline `# comment`). Claude then
@@ -355,9 +367,9 @@ What it does not protect against:
   draws on your Claude subscription (Pro/Max/Team/Enterprise) rather than per-token
   API billing. Set only this credential, not `ANTHROPIC_API_KEY`: Claude Code's
   auth precedence lets an API key silently override an OAuth token when both are
-  present, so setting both invites a surprise-billing footgun. With no token in
-  `.env` (an empty one is created automatically so the container always starts),
-  Claude falls back to the per-container `/login`. No firewall change is needed:
+  present, so setting both invites a surprise-billing footgun. The token also takes
+  precedence over a saved `/login`, so remove it from `.env` and re-create the
+  container to go back to one. No firewall change is needed:
   the token authenticates against `api.anthropic.com`, already on the egress
   allowlist (`init-firewall.sh`). It is readable by anything running inside the
   container -- the same posture as `GH_TOKEN` -- so use a dedicated token and
@@ -404,6 +416,35 @@ git -C <tree> push https://github.com/georgetown-mdi/alcove.git <branch>:<branch
 ```
 
 With no token, push/PR are unauthenticated and fail.
+
+### Remote Control and phone notifications
+
+An interactive session in the container connects to Claude Code's
+[Remote Control](https://code.claude.com/docs/en/remote-control) at startup, so it
+can be followed and steered from claude.ai/code or the Claude phone app, and it can
+send notifications to the phone. The settings template turns on all three settings:
+`remoteControlAtStartup`, `agentPushNotifEnabled` (a notification the session
+decides to send) and `inputNeededNotifEnabled` (a permission prompt or question is
+waiting). When an orchestration session sends one is set in
+`.claude/commands/orchestrate.md`, Pings.
+
+Setup, once per container:
+
+1. Remove `CLAUDE_CODE_OAUTH_TOKEN` from `.env` and re-create the container. A setup
+   token cannot open a Remote Control session.
+2. Run `/login` in the container and sign in to the Claude account the phone app uses.
+3. Restart `claude`, then check in `/config` that **Push when Claude decides** and
+   **Push when actions required** are on. The second follows a value saved to the
+   Claude account: if it already shows on and nothing arrives, turn it off and on.
+
+Limits:
+
+- A notification is skipped while you are typing in the session's terminal, and it
+  is not sent again later.
+- Remote Control needs Claude Code 2.1.283 or later while `DISABLE_TELEMETRY` is set,
+  and is unavailable with that variable when the account requires Trusted Devices.
+- To keep a container off Remote Control, turn off **Enable Remote Control for all
+  sessions** in its `/config`; the choice persists across re-creation.
 
 ## Playwright and the baked browser
 
@@ -588,7 +629,7 @@ Both profiles set `HTTP_PROXY` and `HTTPS_PROXY` (and the lowercase pair) to the
 lane, and `NO_PROXY` names loopback and the hosts the IP allowlist already
 admits (`github.com` and its subdomains, `*.githubusercontent.com`,
 `registry.npmjs.org`, `nodejs.org`, `api.anthropic.com`, `claude.ai`,
-`console.anthropic.com`). Those go direct; only a NEW destination takes the
+`console.anthropic.com`, `platform.claude.com`). Those go direct; only a NEW destination takes the
 proxy. The default profile also lists `.visualstudio.com` and
 `.blob.core.windows.net`, the editor's hosts and the Actions log storage the
 firewall admits by address, so a session reading a failed job's log keeps going
