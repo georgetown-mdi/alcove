@@ -53,6 +53,7 @@ jobs:
       contents: read
     defaults:
       run:
+        shell: bash
         working-directory: engine
     strategy:
       fail-fast: false
@@ -350,6 +351,7 @@ jobs:
       contents: read
     defaults:
       run:
+        shell: bash
         working-directory: engine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -393,6 +395,7 @@ jobs:
       contents: read
     defaults:
       run:
+        shell: bash
         working-directory: engine
     # Runs no registry code, so the sha256 is taken before any unlocked
     # install can touch the tarball.
@@ -454,6 +457,7 @@ jobs:
       contents: read
     defaults:
       run:
+        shell: bash
         working-directory: engine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
