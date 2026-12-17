@@ -1419,6 +1419,95 @@ test("in the image with nothing mounted, the handler keeps the identity beside t
   expect(fs.existsSync(signingFolder)).toBe(false);
 });
 
+/** Write `alcove.yaml` in `dir` naming `sharedFolder` as its file-drop folder. */
+function writeFileDropConfig(sharedFolder: string): void {
+  fs.writeFileSync(
+    path.join(dir, "alcove.yaml"),
+    "linkage_terms:\n  identity: Party A\n" +
+      `connection:\n  channel: filedrop\n  path: ${JSON.stringify(sharedFolder)}\n`,
+  );
+}
+
+test("in the image with nothing mounted, the handler writes no identity beside a configuration inside the shared folder, naming both remedies", async () => {
+  const signingFolder = path.join(dir, "run-signing");
+  const shared = fs.realpathSync(dir);
+  writeFileDropConfig(shared);
+  const { stdout, stderr, thrown } = await withSigningEnvironment(
+    { ALCOVE_SIGNING_DIR: signingFolder },
+    () => runFingerprint({}),
+  );
+  expect((thrown as Error).message).toBe("exit:64");
+  expect(stdout).toBe("");
+  expect(stderr).toContain(
+    "your signing identity would be written beside your configuration, at " +
+      `${path.join(shared, ".alcove-signing-identity.json")}, which is inside ` +
+      `the shared folder ${shared}, where your partner can read its private ` +
+      "key and sign as you; nothing was written.",
+  );
+  expect(stderr).toContain(
+    `Mount a folder at ${signingFolder} to keep it in, or name a path ` +
+      "outside the shared folder with signing.identity_file or " +
+      "--identity-file.",
+  );
+  expect(stderr).not.toContain("Nothing is mounted");
+  expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
+});
+
+test("in the image with nothing mounted, --force does not regenerate an identity beside a configuration inside the shared folder", async () => {
+  const signingFolder = path.join(dir, "run-signing");
+  const shared = fs.realpathSync(dir);
+  writeFileDropConfig(shared);
+  const beside = path.join(shared, ".alcove-signing-identity.json");
+  await writeIdentityOfVersion(beside, SIGNING_IDENTITY_V2_VERSION);
+  const before = fs.readFileSync(beside);
+  const { stdout, stderr, thrown } = await withSigningEnvironment(
+    { ALCOVE_SIGNING_DIR: signingFolder },
+    () => runFingerprint({ force: true }),
+  );
+  expect((thrown as Error).message).toBe("exit:64");
+  expect(stdout).toBe("");
+  expect(stderr).toContain("nothing was written.");
+  expect(fs.readFileSync(beside).equals(before)).toBe(true);
+});
+
+test("in the image with nothing mounted, --identity-file inside the shared folder is still written there", async () => {
+  const signingFolder = path.join(dir, "run-signing");
+  const shared = fs.realpathSync(dir);
+  writeFileDropConfig(shared);
+  const idPath = path.join(shared, "named.json");
+  const { stdout, thrown } = await withSigningEnvironment(
+    { ALCOVE_SIGNING_DIR: signingFolder },
+    () => runFingerprint({ "identity-file": idPath }),
+  );
+  expect(thrown).toBeUndefined();
+  const stored = await loadSigningIdentity(idPath);
+  if (stored === undefined) throw new Error("the identity was not persisted");
+  expect(stdout).toBe(
+    `${await computeCertificateFingerprint(stored.certificate)}\n`,
+  );
+});
+
+test("in the image with nothing mounted, a configuration outside its shared folder still keeps the identity beside it", async () => {
+  const signingFolder = path.join(dir, "run-signing");
+  const shared = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-fp-shared-"));
+  try {
+    writeFileDropConfig(shared);
+    const { thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () => runFingerprint({}),
+    );
+    expect(thrown).toBeUndefined();
+    expect(
+      await loadSigningIdentity(
+        path.join(dir, ".alcove-signing-identity.json"),
+      ),
+    ).toBeDefined();
+    expect(fs.readdirSync(shared)).toEqual([]);
+  } finally {
+    fs.rmSync(shared, { recursive: true, force: true });
+  }
+});
+
 test("in the image with a folder mounted, the handler creates the identity there and leaves the folder's mode alone", async () => {
   const signingFolder = fs.mkdtempSync(path.join(dir, "run-signing-"));
   fs.chmodSync(signingFolder, 0o750);

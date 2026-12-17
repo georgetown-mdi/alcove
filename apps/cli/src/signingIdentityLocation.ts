@@ -152,6 +152,31 @@ export function unavailableSigningIdentityError(
 }
 
 /**
+ * The refusal of `alcove fingerprint` to write a signing key to the identity
+ * file beside the configuration where that file is inside `sharedFolder`, a
+ * folder the exchange shares with the partner.
+ */
+export function identityInSharedFolderError(
+  location: SigningIdentityLocation,
+  sharedFolder: string,
+): UsageError {
+  const instead =
+    location.unmountedFolder !== undefined
+      ? messageWithOperatorText`Mount a folder at ${operatorSuppliedText(
+          location.unmountedFolder,
+        )} to keep it in`
+      : messageWithOperatorText`Move the file into your signing folder, ${operatorSuppliedText(
+          location.folder?.folder ?? "",
+        )}, renamed to ${SIGNING_IDENTITY_FILE_NAME}`;
+  const message = messageWithOperatorText`your signing identity would be written beside your configuration, at ${operatorSuppliedText(
+    location.path,
+  )}, which is inside the shared folder ${operatorSuppliedText(
+    sharedFolder,
+  )}, where your partner can read its private key and sign as you; nothing was written. ${instead}, or name a path outside the shared folder with signing.identity_file or --identity-file.`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
  * The refusal of a run that signs from a default location with no identity
  * there, with the `alcove fingerprint` command that makes one on a line of
  * its own. `configPath` is the configuration the run was given.

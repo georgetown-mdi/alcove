@@ -244,9 +244,14 @@ An identity found beside the configuration is read from wherever the
 configuration is kept. A configuration kept in a folder a partner can write,
 such as an exchange's shared folder, lets that partner supply the identity this
 party signs with. In the image with nothing mounted at /run/signing, alcove
-fingerprint also writes a new identity's private key beside the configuration,
-where such a partner can read it and sign as this party; it checks no shared
-folder when it writes. A run warns that its identity is beside the
+fingerprint creates a new identity beside the configuration, except where that
+file is inside a folder the configuration's filedrop connection shares (path,
+inbound_path or outbound_path), where a partner could read its private key and
+sign as this party. There it writes nothing and exits 64, naming /run/signing
+and signing.identity_file, and it refuses a --force regeneration or an upgrade
+of an identity already there the same way. It decides this with the test
+alcove exchange warns by, over the folders the configuration file names; a
+folder a later run is given with --outbound-path is not checked. A run warns that its identity is beside the
 configuration, and alcove exchange also warns of an identity inside its shared
 folder; neither refuses it. Keep the configuration out of the shared folder, or
 name the identity with signing.identity_file. When an identity is both there

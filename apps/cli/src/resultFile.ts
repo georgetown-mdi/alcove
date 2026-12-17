@@ -64,20 +64,39 @@ function isSameOrInside(child: string, parent: string): boolean {
   );
 }
 
+/** The fields of a connection that name the folders a file-drop run shares. */
+export interface SharedFolderConnection {
+  channel: string;
+  path?: string;
+  inboundPath?: string;
+  outboundPath?: string;
+}
+
+/**
+ * The folder of a file-drop `connection` (`path`, `inbound_path` or
+ * `outbound_path`) that `filePath` is the same as or inside, compared after
+ * resolving each through the filesystem; `undefined` on any other channel.
+ */
+export function sharedFolderHolding(
+  connection: SharedFolderConnection,
+  filePath: string,
+): string | undefined {
+  if (connection.channel !== "filedrop") return undefined;
+  const canonical = canonicalPath(filePath);
+  return [connection.path, connection.inboundPath, connection.outboundPath]
+    .filter((folder): folder is string => folder !== undefined)
+    .find((folder) => isSameOrInside(canonical, canonicalPath(folder)));
+}
+
 /**
  * The warnings a file-drop run gets for each of its own files placed inside a
- * folder the channel shares (`path`, `inbound_path` or `outbound_path`): the
- * output folder, or the working directory when the run writes its record
- * there, the key file, the signing identity file, and the log file. Empty on
- * any other channel or placement.
+ * folder the channel shares ({@link sharedFolderHolding}): the output folder,
+ * or the working directory when the run writes its record there, the key
+ * file, the signing identity file, and the log file. Empty on any other
+ * channel or placement.
  */
 export function runFilesInSharedFolderWarnings(params: {
-  connection: {
-    channel: string;
-    path?: string;
-    inboundPath?: string;
-    outboundPath?: string;
-  };
+  connection: SharedFolderConnection;
   output: string | undefined;
   writeRecord: boolean;
   keyFilePath: string | undefined;
@@ -93,23 +112,14 @@ export function runFilesInSharedFolderWarnings(params: {
     logFilePath,
   } = params;
   if (connection.channel !== "filedrop") return [];
-  const shared = [
-    connection.path,
-    connection.inboundPath,
-    connection.outboundPath,
-  ].filter((folder): folder is string => folder !== undefined);
-  const sharedFolderHolding = (filePath: string): string | undefined => {
-    const canonical = canonicalPath(filePath);
-    return shared.find((folder) =>
-      isSameOrInside(canonical, canonicalPath(folder)),
-    );
-  };
+  const holding = (filePath: string): string | undefined =>
+    sharedFolderHolding(connection, filePath);
   const shown = (text: string): string =>
     redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
   const warnings: string[] = [];
   const runFolderShared =
     output !== undefined || writeRecord
-      ? sharedFolderHolding(runArtifactFolder(output))
+      ? holding(runArtifactFolder(output))
       : undefined;
   if (runFolderShared !== undefined)
     warnings.push(
@@ -125,7 +135,7 @@ export function runFilesInSharedFolderWarnings(params: {
             "output folder outside it.",
     );
   const keyFileShared =
-    keyFilePath !== undefined ? sharedFolderHolding(keyFilePath) : undefined;
+    keyFilePath !== undefined ? holding(keyFilePath) : undefined;
   if (keyFilePath !== undefined && keyFileShared !== undefined)
     warnings.push(
       `the key file ${shown(keyFilePath)} is inside the shared folder ` +
@@ -135,7 +145,7 @@ export function runFilesInSharedFolderWarnings(params: {
     );
   const identityFileShared =
     signingIdentityFilePath !== undefined
-      ? sharedFolderHolding(signingIdentityFilePath)
+      ? holding(signingIdentityFilePath)
       : undefined;
   if (signingIdentityFilePath !== undefined && identityFileShared !== undefined)
     warnings.push(
@@ -146,7 +156,7 @@ export function runFilesInSharedFolderWarnings(params: {
         "and set signing.identity_file to its new path.",
     );
   const logFileShared =
-    logFilePath !== undefined ? sharedFolderHolding(logFilePath) : undefined;
+    logFilePath !== undefined ? holding(logFilePath) : undefined;
   if (logFilePath !== undefined && logFileShared !== undefined)
     warnings.push(
       `the log file ${shown(logFilePath)} is inside the shared folder ` +

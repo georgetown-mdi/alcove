@@ -53,6 +53,8 @@ import {
   EXCHANGE_CONFIG_FILE_DESCRIPTION,
   namedConfigFileFlag,
 } from "../optionDefinitions";
+import { sharedFolderHolding } from "../resultFile";
+import type { SharedFolderConnection } from "../resultFile";
 import { parseSensitiveJson } from "../sensitiveFile";
 import { declarePositionals } from "../util/positionals";
 import { warnOnIdentityDivergence } from "../signingIdentityDivergence";
@@ -65,6 +67,7 @@ import {
 } from "../signingIdentityFile";
 import type { LoadedSigningIdentityFile } from "../signingIdentityFile";
 import {
+  identityInSharedFolderError,
   isDefaultLocation,
   locateOwnSigningIdentity,
   SIGNING_IDENTITY_EXPLAINED,
@@ -164,6 +167,28 @@ interface ConfigHints {
   /** `identityFile` as the config writes it. */
   identityFileAsWritten?: string;
   identity?: string;
+  /** The config's `connection` channel and the folders it shares. */
+  connection?: SharedFolderConnection;
+}
+
+function sharedFolderConnection(
+  value: unknown,
+): SharedFolderConnection | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const fields = value as Record<string, unknown>;
+  const channel = fields["channel"];
+  if (typeof channel !== "string") return undefined;
+  const connection: SharedFolderConnection = { channel };
+  const folders = [
+    ["path", "path", "path"],
+    ["inboundPath", "inbound_path", "inboundPath"],
+    ["outboundPath", "outbound_path", "outboundPath"],
+  ] as const;
+  for (const [field, snake, camel] of folders) {
+    const folder = fields[snake] ?? fields[camel];
+    if (typeof folder === "string") connection[field] = folder;
+  }
+  return connection;
 }
 
 // Read identity-file and identity hints from the config without requiring a
@@ -194,7 +219,9 @@ export function readConfigHints(
   const identityFile = signing["identity_file"] ?? signing["identityFile"];
   const identity = linkageTerms["identity"];
   const read = typeof identityFile === "string" && !identityFileReplaced;
+  const connection = sharedFolderConnection(root["connection"]);
   return {
+    ...(connection !== undefined && { connection }),
     ...(raw !== undefined && { configFile: target }),
     identityFile: read
       ? resolveConfigFilePath(target, "signing.identity_file", identityFile)
@@ -805,6 +832,8 @@ async function runUpgrade(input: {
   mlDsa87: MlDsa87Support;
   writeIdentity: IdentityWriter;
   log: ReturnType<typeof getLogger>;
+  /** Thrown, with nothing written, where the upgrade would write. */
+  writeRefusal: UsageError | undefined;
 }): Promise<void> {
   const { identityPath, exportPath, mlDsa87, writeIdentity, log } = input;
   const loaded = await loadSigningIdentityFile(
@@ -820,6 +849,8 @@ async function runUpgrade(input: {
     );
   const before = loaded.identity;
   const alreadyDual = isDualCertificate(before.certificate);
+  if (!alreadyDual && input.writeRefusal !== undefined)
+    throw input.writeRefusal;
   const replacesExport =
     exportPath === undefined
       ? undefined
@@ -985,6 +1016,16 @@ function writeExport(
     );
 }
 
+/** Whether no entry, not even a link, is at `filePath`. */
+function nothingAt(filePath: string): boolean {
+  try {
+    fs.lstatSync(filePath);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 /** Whether two stats describe one inode. */
 function sameInode(statA: fs.Stats, statB: fs.Stats): boolean {
   return statA.ino !== 0 && statA.dev === statB.dev && statA.ino === statB.ino;
@@ -1117,6 +1158,23 @@ export async function handler(
         throw unavailableSigningIdentityError(location);
       const identityPath = location.path;
       const { identityFileAsWritten } = hints;
+      // Only the default location is refused inside a shared folder: a path
+      // the operator names is written where it names.
+      const sharedFolder =
+        location.source === "besideConfiguration" &&
+        hints.connection !== undefined
+          ? sharedFolderHolding(hints.connection, identityPath)
+          : undefined;
+      const writeRefusal =
+        sharedFolder === undefined
+          ? undefined
+          : identityInSharedFolderError(location, sharedFolder);
+      if (
+        writeRefusal !== undefined &&
+        !upgrade &&
+        (force || nothingAt(identityPath))
+      )
+        throw writeRefusal;
       warnOfSigningIdentityLocation(location, log);
       const exportPath =
         exportCertificate !== undefined
@@ -1142,6 +1200,7 @@ export async function handler(
           mlDsa87,
           writeIdentity: options.writeIdentity ?? rewriteFileOwnerOnly,
           log,
+          writeRefusal,
         });
         return;
       }
