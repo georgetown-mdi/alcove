@@ -2069,8 +2069,9 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       "the invitation does not say whether your partner signs receipts, and " +
       `your configuration at ${configFile} does (signing.mode: ` +
       "certificate). If your partner does not sign, the exchange stops " +
-      "before any of your data is sent. Check with your partner, or set " +
-      `signing.mode to "none" in ${configFile} to run without a receipt.\n`;
+      "before any of your data is sent. Check with your partner whether " +
+      'they sign receipts for this exchange, or set signing.mode to "none" ' +
+      "in that configuration to run without a receipt.\n";
 
     test.each([
       { flag: false, case: "without --identity-file" },

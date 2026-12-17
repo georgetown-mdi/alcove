@@ -107,13 +107,11 @@ const PARTNER_STOPS_SIGNING_STEP =
 
 /**
  * The `absent` remedy on an online setup that kept no configuration, which
- * has no setting to change: the two ways forward, above the setup step
- * ({@link keyFileSavedConfigNotWrittenRemedy}) that names the new invitation.
+ * has no setting to change: the one step that leads to a run, above the setup
+ * step ({@link keyFileSavedConfigNotWrittenRemedy}) that names the new
+ * invitation.
  */
-export const PARTNER_SIGNS_NO_CONFIGURATION_STEP =
-  `Either ${PARTNER_STOPS_SIGNING_STEP}, or sign too: make a signing ` +
-  "identity with 'alcove fingerprint' (it is saved in your signing folder) " +
-  "and set up the exchange again.";
+export const PARTNER_SIGNS_NO_CONFIGURATION_STEP = `To go on, ${PARTNER_STOPS_SIGNING_STEP}, then set up the exchange again.`;
 
 const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
   absent:
@@ -429,14 +427,14 @@ export type RunEnding =
  * appeared at the configuration path, the step is {@link
  * configAppearedLateStep}, the one the refusal itself states.
  *
- * `precondition` ({@link partnerUnsignedPrecondition}) leads the kept
- * branch's `alcove exchange` sentence, and adds the step for a partner whose
- * run kept nothing.
+ * `partnerUnsigned` marks an acceptance stopped because the partner does not
+ * sign: the kept branch's `alcove exchange` waits on one side's signing
+ * setting, and the step adds what a partner whose run kept nothing does.
  */
 export function keyFileSavedConfigNotWrittenRemedy(
   state: KeyFileSavedConfigNotWritten,
   ending: RunEnding,
-  precondition?: string,
+  options: { readonly partnerUnsigned?: boolean } = {},
 ): string {
   const key = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(state.keyPath),
@@ -470,15 +468,15 @@ export function keyFileSavedConfigNotWrittenRemedy(
   const happened = `${saved} and the configuration ${config} kept before the run ${stopped}.`;
   if (errorStep)
     return `${happened} If you accept a new invitation, 'alcove accept' replaces ${key} in place.`;
-  const run =
-    precondition === undefined
-      ? "Run 'alcove exchange' again."
-      : `${precondition}run 'alcove exchange'.`;
-  const partnerKeptNothing =
-    precondition === undefined
-      ? ""
-      : " If your partner's run kept nothing, they send a new invitation, " +
-        "which you take with 'alcove accept'.";
+  const partnerUnsigned = options.partnerUnsigned === true;
+  const run = partnerUnsigned
+    ? "Once your partner signs receipts, or you set signing.mode to " +
+      `"none" in ${config}, run 'alcove exchange'.`
+    : "Run 'alcove exchange' again.";
+  const partnerKeptNothing = partnerUnsigned
+    ? " If your partner's run kept nothing, they send a new invitation, " +
+      "which you take with 'alcove accept'."
+    : "";
   return (
     `${happened} ${run} If it stops because your ` +
     `partner's deduplicate differs from the one ${config} records, run ` +
@@ -486,23 +484,6 @@ export function keyFileSavedConfigNotWrittenRemedy(
     "If it fails to authenticate or never meets your partner, ask your " +
     "partner for a new invitation and accept it with 'alcove accept', " +
     `which replaces ${key} in place.${partnerKeptNothing}`
-  );
-}
-
-/**
- * The leading clause of the kept setup's step ({@link
- * keyFileSavedConfigNotWrittenRemedy}) on an acceptance stopped because the
- * partner does not sign: the next run waits on one side's signing setting.
- */
-export function partnerUnsignedPrecondition(
-  state: KeyFileSavedConfigNotWritten,
-): string {
-  const config = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.configPath),
-  );
-  return (
-    "Once your partner signs receipts, or you set signing.mode to " +
-    `"none" in ${config}, `
   );
 }
 

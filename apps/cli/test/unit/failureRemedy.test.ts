@@ -36,6 +36,7 @@ import {
   markKeyFileSavedConfigNotWritten,
   markKeyStoreKind,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
+  PARTNER_SIGNS_NO_CONFIGURATION_STEP,
   remedyForCause,
   type ArrivalWait,
 } from "../../src/failureRemedy";
@@ -425,15 +426,18 @@ test("a partner's stop over this party not signing, on an online setup that kept
   );
   const step = nextStepBeneathFailure(err);
   expect(step).toBe(
-    "Either ask your partner to stop signing receipts for this exchange, or " +
-      "sign too: make a signing identity with 'alcove fingerprint' (it is " +
-      "saved in your signing folder) and set up the exchange again.\n" +
+    "To go on, ask your partner to stop signing receipts for this " +
+      "exchange, then set up the exchange again.\n" +
       "The key file /k/.alcove.key was saved, but the run stopped before it " +
       "wrote the configuration /k/alcove.yaml. Delete /k/.alcove.key before " +
       "you start again. Ask your partner for a new invitation, or create one " +
       "with 'alcove invite' and have your partner accept it.",
   );
   expect(step).not.toContain("Nothing from this run was kept");
+  expect(step).not.toContain("fingerprint");
+  expect(PARTNER_SIGNS_NO_CONFIGURATION_STEP).not.toMatch(
+    /fingerprint|sign too/,
+  );
 });
 
 /** This party's own refusal of a partner that presented no certificate, as
@@ -739,6 +743,31 @@ test("a frozen error is marked like any other", () => {
 
 // The step is appended at the display sink after the error chain is escaped,
 // so the paths in it are escaped where it is composed.
+test("the kept-setup step names the signing clause and the partner-kept-nothing sentence only with partnerUnsigned", () => {
+  const state = {
+    keyPath: "/k/.alcove.key",
+    configPath: "/k/alcove.yaml",
+    kept: true,
+    configWriteFailed: false,
+  };
+  const ending = { kind: "failed", errorStatesItsStep: false } as const;
+  const plain = keyFileSavedConfigNotWrittenRemedy(state, ending);
+  const unsigned = keyFileSavedConfigNotWrittenRemedy(state, ending, {
+    partnerUnsigned: true,
+  });
+  expect(plain).toContain(" Run 'alcove exchange' again. ");
+  expect(plain).not.toContain("Once your partner signs");
+  expect(plain).not.toContain("kept nothing");
+  expect(unsigned).toContain(
+    'Once your partner signs receipts, or you set signing.mode to "none" in ' +
+      "/k/alcove.yaml, run 'alcove exchange'. ",
+  );
+  expect(unsigned).toContain(
+    " If your partner's run kept nothing, they send a new invitation, which " +
+      "you take with 'alcove accept'.",
+  );
+});
+
 test("the step for a key file saved before its configuration escapes both paths", () => {
   const state = {
     keyPath: "/keys/\x1b[31mEVIL\n.alcove.key",
