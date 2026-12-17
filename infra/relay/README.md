@@ -332,8 +332,8 @@ A web application build can name it as its default relay's STUN url
   it two IPv4 listening addresses, coturn's documentation says it also
   listens on the next port, 3479, for RFC 5780 NAT behavior discovery, where
   a Binding answer may carry an OTHER-ADDRESS or RESPONSE-ORIGIN attribute
-  naming a relay address. The cloud firewall admits none of these (not
-  measured yet, below).
+  naming a relay address (not measured yet, below). The cloud firewall
+  admits none of these.
 - **Not measured yet:**
   - whether coturn refuses a TURN allocation over UDP 3478 made with a valid
     credential; the template sets nothing that refuses one, so a party
