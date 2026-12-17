@@ -3,7 +3,7 @@
 - No live run reads it: the terms exchange and the swap resolve and check only the pin, so a partner presenting the predecessor certificate after the move is refused as a divergent certificate, and check 1 of a later succession statement compares the predecessor against the pin alone. -> A live run reads the replaced fingerprint only to word the refusal of a certificate other than the pin, and never accepts it.
 - - -> **The divergent refusal's remedy.**
 - - -> It asks the operator to check with the partner before that step, and names the step for a partner that did not change signing identity: sign with the identity whose fingerprint is pinned.
-- - -> Where the presented certificate is the one the replaced fingerprint records ([In a live run](#the-succession-statement)), the CLI's refusal and the console say so, with the date of the move, and name going back to the current identity before the trust step.
+- - -> Where the presented certificate is the one the replaced fingerprint records ([In a live run](#the-succession-statement)), the CLI's refusal, the console, and a saved exchange in the web app say so, with the date of the move, and name going back to the current identity before the trust step.
 - - -> **In a live run.**
 - - -> The terms exchange and the swap resolve and check only the pin, so a partner presenting the predecessor certificate after the move is refused as a divergent certificate, with the same abort reason and the same two fingerprints stated for a display layer.
 - - -> The comparison with the replaced fingerprint runs only once the run is refused, in constant time over the decoded digest bytes, and a malformed value matches nothing.

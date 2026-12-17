@@ -789,9 +789,15 @@ offers a retry:
   and a scheduled run never takes a different certificate. Where it is not
   the one held, the run screen and the exchange's page at the next visit show
   both fingerprints, the one on file and the presented one, with **Trust the
-  presented fingerprint**: check with your partner that the presented one is
-  theirs, choose it, then run the exchange again. It changes the fingerprint
-  only while the exchange still holds the one the run was refused against.
+  presented fingerprint**. Check with your partner first: if they changed
+  signing identity and the presented one is theirs, choose it, then run the
+  exchange again; if they did not, ask them to sign with the identity whose
+  fingerprint is on file. It changes the fingerprint only while the exchange
+  still holds the one the run was refused against. Where the presented
+  fingerprint is the one your partner replaced (the replaced fingerprint in
+  the exchange's details), the run screen, the page, the list, and the
+  notification say so, with its date, and ask them to sign with their current
+  identity first.
   The list and the notification say to open the exchange's page for it. A
   re-invite keeps the fingerprint on file. For any other refusal, the run
   screen, the next visit, the list, and the notification say to ask your

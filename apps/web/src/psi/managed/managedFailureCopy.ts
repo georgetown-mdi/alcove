@@ -24,6 +24,7 @@ import {
   PARTNER_SILENCE_BOUND_MS,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT,
   failureCauseOf,
   failureCauseSentence,
   isPartnerStopAtMatchingStart,
@@ -340,13 +341,30 @@ export const TRUST_PRESENTED_FINGERPRINT_LABEL =
   "Trust the presented fingerprint";
 
 /** The step after such a run, bound to the fingerprint the partner presented:
- * a new invitation leaves the pin as it is, so it is never the route. */
+ * a new invitation leaves the pin as it is, so it is never the route. The
+ * check with the partner comes first, then a step for a partner that changed
+ * signing identity and one for a partner that did not. */
 export const TRUST_PRESENTED_FINGERPRINT_STEP =
-  "If your partner changed signing identity, check with them that the " +
-  "presented fingerprint is theirs (the command line prints it with " +
-  "'alcove fingerprint', and the web app shows it under 'Signed receipt'), " +
-  `then choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this exchange's ` +
-  "page and run it again. If they did not, keep the fingerprint on file.";
+  "Check with your partner before you change the fingerprint on file " +
+  `(${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}). If they changed signing ` +
+  "identity and the presented fingerprint is theirs, choose " +
+  `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this exchange's page and run ` +
+  "it again. If they did not change it, ask them to sign with the identity " +
+  "whose fingerprint is on file, then run this exchange again.";
+
+/** The step after such a run where the presented fingerprint is the one the
+ * partner replaced on `replacedOn`, the exchange's own `YYYY-MM-DD` date:
+ * the partner goes back to its current identity first, and the trust step
+ * stays for a partner that went back to the replaced one on purpose. */
+export function replacedPartnerCertificateStep(replacedOn: string): string {
+  return (
+    "The presented fingerprint is the one your partner replaced on " +
+    `${replacedOn}. Ask them to sign with their current signing identity, ` +
+    "whose fingerprint is on file, then run this exchange again. If they " +
+    "tell you they went back to the replaced identity on purpose, choose " +
+    `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this exchange's page.`
+  );
+}
 
 /** The step once the operator has trusted the presented fingerprint. */
 export const TRUSTED_PARTNER_CERTIFICATE_STEP =

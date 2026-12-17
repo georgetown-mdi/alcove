@@ -145,12 +145,46 @@ const REFUSED_MESSAGE =
 const DIVERGENT_MESSAGE =
   "The run stopped because your partner presented a signing certificate " +
   "other than the one this exchange holds for them. It stopped before any " +
-  "linkage key or data was sent. Running it again stops the same way. If " +
-  "your partner changed signing identity, check with them that the " +
-  "presented fingerprint is theirs (the command line prints it with " +
-  "'alcove fingerprint', and the web app shows it under 'Signed receipt'), " +
-  "then choose 'Trust the presented fingerprint' on this exchange's page " +
-  "and run it again. If they did not, keep the fingerprint on file.";
+  "linkage key or data was sent. Running it again stops the same way. Check " +
+  "with your partner before you change the fingerprint on file (the " +
+  "command line prints it with 'alcove fingerprint', and the web app shows " +
+  "it under 'Signed receipt'). If they changed signing identity and the " +
+  "presented fingerprint is theirs, choose 'Trust the presented " +
+  "fingerprint' on this exchange's page and run it again. If they did not " +
+  "change it, ask them to sign with the identity whose fingerprint is on " +
+  "file, then run this exchange again.";
+
+const REPLACED_ON = "2026-06-30";
+
+const REPLACED_MESSAGE =
+  "The run stopped because your partner presented a signing certificate " +
+  "other than the one this exchange holds for them. It stopped before any " +
+  "linkage key or data was sent. Running it again stops the same way. The " +
+  `presented fingerprint is the one your partner replaced on ${REPLACED_ON}. ` +
+  "Ask them to sign with their current signing identity, whose fingerprint " +
+  "is on file, then run this exchange again. If they tell you they went " +
+  "back to the replaced identity on purpose, choose 'Trust the presented " +
+  "fingerprint' on this exchange's page.";
+
+/** {@link signingRecord} whose replaced fingerprint is `replaced`, as a
+ * verified succession leaves it. */
+function recordWithPredecessor(
+  replaced: string,
+  overrides: Partial<ManagedExchangeRecord> = {},
+): ManagedExchangeRecord {
+  return signingRecord({
+    exchangeFile: composeManagedExchangeFile({
+      connection: { channel: "webrtc", host: "signaling.example.org" },
+      linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+      signing: {
+        mode: "certificate",
+        partnerFingerprint: PARTNER,
+        partnerPredecessor: { fingerprint: replaced, replacedOn: REPLACED_ON },
+      },
+    }),
+    ...overrides,
+  });
+}
 
 /** The refusals of a certificate the partner presented; the refusal of none
  * at all is the partner that stopped signing, below. */
@@ -238,6 +272,67 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     },
   );
 
+  test.each(["inviter", "acceptor"] as const)(
+    "the %s's live alert for the certificate the partner replaced asks for the current identity first, and keeps the trust step",
+    (side) => {
+      const error = divergentRefusal();
+      const atLaunch = recordWithPredecessor(PRESENTED, { side });
+      const failure = classifyManagedRunFailure(
+        error,
+        {
+          atLaunch,
+          afterRun: {
+            ...atLaunch,
+            lastRun: rerunFailureLastRun(error, RUN_AT, false, false),
+          },
+        },
+        undefined,
+        NOW,
+        false,
+      );
+      expect(failure.kind).toBe("refused-partner-certificate");
+      expect(failure.message).toBe(REPLACED_MESSAGE);
+      expect(failure.message).not.toMatch(/invit/);
+      expect(failure.recovery).toBe("trust-certificate");
+      expect(failure.partnerCertificate).toEqual({
+        pinned: PARTNER,
+        presented: PRESENTED,
+      });
+    },
+  );
+
+  test("a replaced fingerprint other than the presented one leaves the plain trust step", () => {
+    const stored = recordWithPredecessor(`${"R".repeat(42)}A`, {
+      lastRun: refusedDivergent,
+    });
+    expect(recordedPartnerCertificateRefusal(stored)?.failure.message).toBe(
+      DIVERGENT_MESSAGE,
+    );
+  });
+
+  test("a scheduled run's refusal of the replaced certificate says so at the next visit and in the list, and trusting it is unchanged", () => {
+    const stored = recordWithPredecessor(PRESENTED, {
+      lastRun: refusedDivergent,
+    });
+    const recorded = recordedPartnerCertificateRefusal(stored);
+    expect(recorded?.failure.message).toBe(REPLACED_MESSAGE);
+    expect(recorded?.failure.recovery).toBe("trust-certificate");
+    expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
+      /^Last run stopped: your partner presented the signing certificate they replaced \(.*\); ask them to sign with their current one$/,
+    );
+    const trusted = applyManagedExchangeTrustedPartnerCertificate(
+      runnableManagedExchangeOrRefuse(stored),
+      { pinned: PARTNER, presented: PRESENTED },
+    );
+    expect(trusted.exchangeFile.signing?.partnerFingerprint).toBe(PRESENTED);
+    expect(recordedPartnerCertificateRefusal(trusted)?.failure.recovery).toBe(
+      "retry",
+    );
+    expect(savedExchangeRow(trusted, undefined, NOW).status).toMatch(
+      /you trusted its fingerprint, so run this exchange again$/,
+    );
+  });
+
   test("a refusal holding no fingerprints asks the partner and offers neither a trust nor a re-invite", () => {
     const error = ownRefusal("unverified");
     const atLaunch = signingRecord();
@@ -303,7 +398,7 @@ describe("this browser's refusal of the partner's certificate on a recurring run
       recorded?.failure,
     );
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: your partner presented a different signing certificate \(.*\); check its fingerprint with your partner, then trust it on the exchange's page$/,
+      /^Last run stopped: your partner presented a different signing certificate \(.*\); check it with your partner, then trust it on the exchange's page or ask them to sign with the one on file$/,
     );
 
     const trusted = applyManagedExchangeTrustedPartnerCertificate(
