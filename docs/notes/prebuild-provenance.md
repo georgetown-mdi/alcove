@@ -137,8 +137,14 @@ not to the review of what that run built: a change merged into `staging` that
 alters the engine or that workflow is attested like any other, as a change
 merged into the fork's `master` was. What stands over that change is the
 `staging` ruleset and the review of the merge, not the attestation. The rebuild
-check compares only tarballs the fork built, so it does not yet cover one this
-repository built.
+check covers a tarball this repository built as it covers one the fork built,
+and for this repository's tarball it first holds the attested commit to the
+history of `staging`, the check the re-vendor workflow also runs before it
+downloads a Release.
+
+The re-vendor and rebuild workflows read this repository's identity from the
+same list, through `node scripts/revendor-psi.mjs --producer`, rather than
+spelling it out, so neither workflow names this repository's identity itself.
 
 ## Enforcement points
 
@@ -164,6 +170,9 @@ and Windows addons rest on the attestation alone
 ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
 That `source_digest` is reviewed source stays a step the reviewer
 performs, not one a tool performs -- the one part of this chain no tool closes.
+For a tarball this repository built, the staging-history check narrows it to
+a commit that reached `staging` through that branch's ruleset; whether the
+merge's review covered what the engine needs stays the reviewer's question.
 
 The rest is settled and recorded rather than assumed. The positive path runs:
 the fork attests and the armed check verifies a real attestation, so the

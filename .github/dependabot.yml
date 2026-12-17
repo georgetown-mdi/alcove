@@ -84,8 +84,8 @@ updates:
     ignore:
       # The OpenMined PSI module is vendored, not installed from the registry.
       # Its route is .github/workflows/psi_revendor.yaml, which opens the
-      # re-vendor pull request when the fork publishes a Release; the manual
-      # route is docs/PREBUILD_REVENDOR.md.
+      # re-vendor pull request when psi_engine_release.yaml publishes an
+      # engine-v Release; the manual route is docs/PREBUILD_REVENDOR.md.
       - dependency-name: "@openmined/psi.js"
         update-types:
           [

@@ -13,7 +13,17 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { PRODUCER, REFERENCE_FILES, revendor } from "./revendor-psi.mjs";
+import { parseWorkflow } from "./lib/workflows.mjs";
+import {
+  PRODUCER,
+  REFERENCE_FILES,
+  releaseProducer,
+  revendor,
+} from "./revendor-psi.mjs";
+import {
+  ACCEPTED_IDENTITIES,
+  identityProblem,
+} from "./verify-prebuild-provenance.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LOCK_ENTRY = "node_modules/@openmined/psi.js";
@@ -71,6 +81,12 @@ describe("revendor", () => {
     expect(read(root, `lib/${NEW_NAME}.sha256`)).toBe(
       `${sha256}  lib/${NEW_NAME}\n`,
     );
+    expect(
+      identityProblem(
+        JSON.parse(read(root, `lib/${NEW_NAME}.provenance.json`)),
+        sha256,
+      ),
+    ).toBeUndefined();
 
     const written = JSON.parse(read(root, "package-lock.json"));
     expect(written.packages[LOCK_ENTRY]).toMatchObject({
@@ -158,5 +174,152 @@ describe("REFERENCE_FILES", () => {
           !file.startsWith("docs/spec/wording-changes/"),
       );
     expect(naming.sort()).toEqual([...REFERENCE_FILES].sort());
+  });
+});
+
+const IDENTITY_KEYS = ["producer_repository", "signer_workflow", "source_ref"];
+
+describe("the producer a re-vendor verifies against and writes", () => {
+  it("is this repository's release workflow on staging", () => {
+    expect(PRODUCER).toEqual({
+      producer_repository: "georgetown-mdi/alcove",
+      signer_workflow:
+        "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml",
+      source_ref: "refs/heads/staging",
+    });
+    expect(Object.isFrozen(PRODUCER)).toBe(true);
+  });
+
+  it("is the one accepted identity pinned to no digest, without the digest key", () => {
+    const unpinned = ACCEPTED_IDENTITIES.filter(
+      (entry) => entry.sha256 === undefined,
+    );
+    expect(unpinned).toHaveLength(1);
+    expect(PRODUCER).toEqual(unpinned[0]);
+    expect(
+      releaseProducer([
+        { ...PRODUCER, source_ref: "refs/heads/other", sha256: "a".repeat(64) },
+        PRODUCER,
+      ]),
+    ).toEqual(PRODUCER);
+  });
+
+  it.each([
+    ["none", [{ ...PRODUCER, sha256: "a".repeat(64) }]],
+    ["two", [PRODUCER, { ...PRODUCER, source_ref: "refs/heads/other" }]],
+  ])("is refused when %s of the identities is unpinned", (_, identities) => {
+    expect(() => releaseProducer(identities)).toThrow(/needs exactly one/);
+  });
+
+  it("is what --producer prints, from a copy beside no node_modules", () => {
+    // The re-vendor's check job and the rebuild's locate job run it with no
+    // install, so it must load from node's own modules alone.
+    scratch = mkdtempSync(join(tmpdir(), "revendor-producer-"));
+    for (const file of ["revendor-psi.mjs", "verify-prebuild-provenance.mjs"]) {
+      cpSync(join(repoRoot, "scripts", file), join(scratch, file));
+    }
+    const run = spawnSync(
+      process.execPath,
+      [join(scratch, "revendor-psi.mjs"), "--producer"],
+      { cwd: scratch, encoding: "utf8" },
+    );
+    expect(run.stderr).toBe("");
+    expect(run.status).toBe(0);
+    expect(run.stdout.endsWith("\n")).toBe(true);
+    expect(run.stdout.trim().split("\n")).toHaveLength(1);
+    expect(JSON.parse(run.stdout)).toEqual(PRODUCER);
+  });
+});
+
+// Each line of a run script that runs `gh attestation verify`, its backslash
+// continuations joined onto it; a line that only prints or comments on the
+// command is not one.
+const verifyCommands = (run) =>
+  run
+    .replace(/\\\n\s*/g, " ")
+    .split("\n")
+    .filter(
+      (line) =>
+        /\bgh attestation verify\b/.test(line) &&
+        !/^\s*(?:#|printf\b|echo\b)/.test(line),
+    );
+
+const flagValue = (command, flag) =>
+  command.match(new RegExp(`(?:^|\\s)${flag}\\s+(\\S+)`))?.[1];
+
+const loadWorkflow = (name) => {
+  const path = `.github/workflows/${name}`;
+  const source = readFileSync(join(repoRoot, path), "utf8");
+  return { source, document: parseWorkflow(path, source) };
+};
+
+describe("the workflows take the producer identity from this script", () => {
+  it("psi_revendor.yaml's check job reads it with --producer and outputs it", () => {
+    const { check } = loadWorkflow("psi_revendor.yaml").document.jobs;
+    const step = check.steps.find((candidate) => candidate.id === "producer");
+    expect(step?.run).toContain("node scripts/revendor-psi.mjs --producer");
+    for (const key of IDENTITY_KEYS) {
+      expect(check.outputs[key]).toBe(`\${{ steps.producer.outputs.${key} }}`);
+    }
+  });
+
+  it("psi_revendor.yaml verifies every attestation against the check job's outputs", () => {
+    const { jobs } = loadWorkflow("psi_revendor.yaml").document;
+    const flags = {
+      producer_repository: "--repo",
+      signer_workflow: "--signer-workflow",
+      source_ref: "--source-ref",
+    };
+    let commands = 0;
+    for (const [jobName, job] of Object.entries(jobs)) {
+      for (const step of job.steps ?? []) {
+        for (const command of verifyCommands(step.run ?? "")) {
+          commands += 1;
+          expect([job.needs].flat(), jobName).toContain("check");
+          const env = { ...job.env, ...step.env };
+          for (const key of IDENTITY_KEYS) {
+            const variable = key.toUpperCase();
+            expect(flagValue(command, flags[key]), `${jobName} ${key}`).toBe(
+              `"$${variable}"`,
+            );
+            expect(env[variable], `${jobName} ${variable}`).toBe(
+              `\${{ needs.check.outputs.${key} }}`,
+            );
+          }
+        }
+      }
+    }
+    // prepare's verify before the tree is written, and publish's own.
+    expect(commands).toBe(2);
+  });
+
+  it("psi_revendor.yaml names no accepted producer itself", () => {
+    const { source } = loadWorkflow("psi_revendor.yaml");
+    for (const entry of ACCEPTED_IDENTITIES) {
+      expect(source).not.toContain(entry.producer_repository);
+      expect(source).not.toContain(entry.signer_workflow);
+    }
+  });
+
+  it("psi_engine_rebuild.yaml's locate job reads it with --producer", () => {
+    const { source, document } = loadWorkflow("psi_engine_rebuild.yaml");
+    const { locate, build } = document.jobs;
+    const checkout = locate.steps.find((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    );
+    expect(
+      String(checkout?.with?.["sparse-checkout"] ?? "")
+        .split("\n")
+        .map((line) => line.trim()),
+    ).toContain("scripts");
+    const read = locate.steps.find((step) => step.id === "read");
+    expect(read?.run).toContain("node scripts/revendor-psi.mjs --producer");
+    expect(source).not.toContain(PRODUCER.producer_repository);
+    expect(source).not.toContain(PRODUCER.signer_workflow);
+    expect(build).toMatchObject({
+      if: "needs.locate.outputs.producer == 'release'",
+      uses: "./.github/workflows/psi_engine_build.yaml",
+      with: { commit: "${{ needs.locate.outputs.commit }}" },
+    });
   });
 });

@@ -3,20 +3,27 @@
 // @openmined/psi.js tarball, as `.github/workflows/psi_revendor.yaml` runs
 // them:
 //
-//   node scripts/revendor-psi.mjs <version> <fork commit>
+//   node scripts/revendor-psi.mjs <version> <source commit>
+//   node scripts/revendor-psi.mjs --producer
 //
 // It expects lib/ to hold the new tarball, `openmined-psi.js-<version>.tgz`,
 // and nothing of the one it replaces (step 1), and its attestation to have
-// verified against <fork commit> already (step 2): the marker it writes is
+// verified against <source commit> already (step 2): the marker it writes is
 // armed for that commit. It writes the marker and the sidecar, renames the
 // tarball in every file that names it, and sets the lockfile's version and
 // sha512 integrity for it. The reinstall confirmation and the checks of steps
 // 5 and 6 stay the caller's. Exit 0 on success, 1 with the reason otherwise.
+//
+// `--producer` prints PRODUCER as one line of JSON: the identity a re-vendor
+// verifies against and writes, which the workflows read here rather than
+// spelling it out themselves.
 
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { ACCEPTED_IDENTITIES } from "./verify-prebuild-provenance.mjs";
 
 /** The version form a re-vendor accepts: upstream semver plus an `alcove.N` suffix. */
 export const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}-alcove\.\d{1,4}$/;
@@ -27,13 +34,24 @@ const LOCK_ENTRY = "node_modules/@openmined/psi.js";
 const CORE_MANIFEST = "packages/core/package.json";
 const CORE_SPEC = /^file:\.\.\/\.\.\/lib\/openmined-psi\.js-(.+)\.tgz$/;
 
+/**
+ * The one entry of `identities` accepted for any tarball, without its digest
+ * pin: the producer a new release comes from. Throws when there is not exactly
+ * one, since a re-vendor could then not tell which to verify against.
+ */
+export function releaseProducer(identities) {
+  const unpinned = identities.filter((entry) => entry.sha256 === undefined);
+  if (unpinned.length !== 1) {
+    throw new Error(
+      `ACCEPTED_IDENTITIES lists ${unpinned.length} identities accepted for any tarball; a re-vendor needs exactly one`,
+    );
+  }
+  const { producer_repository, signer_workflow, source_ref } = unpinned[0];
+  return Object.freeze({ producer_repository, signer_workflow, source_ref });
+}
+
 /** The producer identity the armed marker records; docs/PREBUILD_REVENDOR.md, step 2. */
-export const PRODUCER = {
-  producer_repository: "georgetown-mdi/OpenMinedPSI",
-  signer_workflow:
-    "georgetown-mdi/OpenMinedPSI/.github/workflows/native-prebuilds.yml",
-  source_ref: "refs/heads/master",
-};
+export const PRODUCER = releaseProducer(ACCEPTED_IDENTITIES);
 
 /**
  * Every file besides the lockfile and lib/ that names the vendored tarball by
@@ -64,7 +82,7 @@ export function revendor({ root, version, sourceDigest }) {
   }
   if (!COMMIT.test(sourceDigest)) {
     throw new Error(
-      `fork commit '${sourceDigest}' is not 40 lowercase hex characters`,
+      `source commit '${sourceDigest}' is not 40 lowercase hex characters`,
     );
   }
 
@@ -136,7 +154,10 @@ export function revendor({ root, version, sourceDigest }) {
   return { oldName, newName, sha256, integrity };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+const invokedDirectly = process.argv[1] === fileURLToPath(import.meta.url);
+if (invokedDirectly && process.argv[2] === "--producer") {
+  console.log(JSON.stringify(PRODUCER));
+} else if (invokedDirectly) {
   const [version = "", sourceDigest = ""] = process.argv.slice(2);
   try {
     const result = revendor({
