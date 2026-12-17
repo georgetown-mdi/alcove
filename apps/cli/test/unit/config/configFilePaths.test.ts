@@ -6,6 +6,8 @@ import type { ExchangeSpec } from "@alcove/core";
 import { getLogger, sanitizeErrorForDisplay, UsageError } from "@alcove/core";
 
 import {
+  assertPathsSavable,
+  assertSavablePathForm,
   assertUsablePathForm,
   credentialSettingsReplacedBy,
   pathsAsWritten,
@@ -354,6 +356,130 @@ describe("a path in a form that cannot name its file here", () => {
   );
 });
 
+describe("a path a command would save in a form the load refuses", () => {
+  test.skipIf(process.platform === "win32").each([
+    ["C:id.json", "--identity-file"],
+    ["C:\\data\\id.json", "--identity-file"],
+  ])(
+    "refuses %j off Windows, naming the flag, the path and the remedy",
+    (given, flag) => {
+      process.chdir(folder);
+      const rendered = refusalOf(() =>
+        pathToWriteInConfigFile(configFile, flag, given),
+      );
+      expect(rendered).toBe(
+        `${flag} is ${given}, a Windows path, which this system cannot open as ` +
+          "written. Write the path where this system sees the file (in a " +
+          "container, where the file is mounted), or a path relative to the " +
+          `configuration's folder, ${folder}. For a file of that name, write ` +
+          `./${given}. Nothing was written.`,
+      );
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "refuses a reference by its flag and the reference as typed, and offers the reference form",
+    () => {
+      process.chdir(folder);
+      const rendered = refusalOf(() =>
+        pathToWriteInConfigFile(
+          configFile,
+          "--vault-service-account-token",
+          "C:token",
+          "@C:token",
+        ),
+      );
+      expect(rendered).toContain("--vault-service-account-token is @C:token, ");
+      expect(rendered).toContain("write @./C:token.");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "refuses a drive form saved from the file's folder in each setting a command writes, by flag",
+    () => {
+      process.chdir(folder);
+      const refused = (spec: ExchangeSpec): string =>
+        refusalOf(() => assertPathsSavable(spec, configFile));
+      expect(refused(sftpSpec({ password: "@C:pw" }))).toContain(
+        "--server-password is @C:pw, ",
+      );
+      expect(refused(sftpSpec({ privateKey: "@C:key" }))).toContain(
+        "--server-private-key is @C:key, ",
+      );
+      expect(
+        refused(
+          sftpSpec({
+            provision: {
+              url: "https://p.example.org",
+              auth: { bearer: "@C:b" },
+            },
+          }),
+        ),
+      ).toContain("--server-provision-bearer is @C:b, ");
+      const signing = sftpSpec({});
+      signing.signing = { mode: "certificate", identityFile: "C:id.json" };
+      expect(refused(signing)).toContain("--identity-file is C:id.json, ");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "saves ./C:id.json as typed, and the load reads the file of that name",
+    () => {
+      process.chdir(folder);
+      expect(
+        pathToWriteInConfigFile(configFile, "--identity-file", "./C:id.json")
+          .written,
+      ).toBe("./C:id.json");
+      expect(
+        resolveConfigFilePath(
+          configFile,
+          "signing.identity_file",
+          "./C:id.json",
+        ),
+      ).toBe(path.join(folder, "C:id.json"));
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "saves a drive form from outside the file's folder as the file it names there, which the load accepts",
+    () => {
+      const { written } = pathToWriteInConfigFile(
+        configFile,
+        "--identity-file",
+        "C:id.json",
+      );
+      expect(written).toBe(path.join(elsewhere, "C:id.json"));
+      expect(() =>
+        assertSavablePathForm(
+          configFile,
+          "--identity-file",
+          "C:id.json",
+          written,
+        ),
+      ).not.toThrow();
+    },
+  );
+
+  test("words a drive-relative path on Windows as the load does, from the current folder of a drive", () => {
+    const rendered = refusalOf(() =>
+      assertSavablePathForm(
+        configFile,
+        "--identity-file",
+        "C:id.json",
+        "C:id.json",
+        "C:id.json",
+        "win32",
+      ),
+    );
+    expect(rendered).toBe(
+      "--identity-file is C:id.json, a path from the current folder of a " +
+        "drive, not from the configuration's folder. Write the full path, " +
+        "starting with its drive letter, or a path relative to the " +
+        `configuration's folder, ${folder}. Nothing was written.`,
+    );
+  });
+});
+
 describe("pathsAsWritten", () => {
   test("records each local path by setting as the file writes it", () => {
     const written = pathsAsWritten(
@@ -432,7 +558,13 @@ describe("rebaseConfigFilePaths", () => {
 
   test("keeps a path as given when the working directory is the file's folder", () => {
     process.chdir(folder);
-    expect(pathToWriteInConfigFile("alcove.yaml", "./secrets/pw")).toEqual({
+    expect(
+      pathToWriteInConfigFile(
+        "alcove.yaml",
+        "--server-password",
+        "./secrets/pw",
+      ),
+    ).toEqual({
       written: "./secrets/pw",
       outsideFolder: false,
       climbsAboveFolder: false,
@@ -573,7 +705,11 @@ describe("a relative path through a linked folder and a .. segment", () => {
 
   test("writes a command-line path to read the same file from the file's folder", () => {
     fs.writeFileSync(path.join(linkToSub("d"), "id.json"), "system");
-    const { written } = pathToWriteInConfigFile(configFile, "link/../id.json");
+    const { written } = pathToWriteInConfigFile(
+      configFile,
+      "--identity-file",
+      "link/../id.json",
+    );
     expect(
       fs.readFileSync(
         resolveConfigFilePath(configFile, "signing.identity_file", written),

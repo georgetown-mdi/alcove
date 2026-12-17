@@ -35,6 +35,7 @@ import { displayZeroSetupDisclosure } from "../exchangeDisclosure";
 import { outcomeLineWriter } from "../exchangeOutcome";
 import { assertFirstRoundFits } from "../firstRoundFits";
 import { withFirstRoundCountDisplay } from "../psiProgressDisplay";
+import { assertPathsSavable } from "../config/configFilePaths";
 import { detectFileConflicts, FileExistsError } from "../fileUtils";
 import {
   assertBootstrapUrlPasswordStorable,
@@ -863,6 +864,9 @@ export async function handler(argv: Arguments): Promise<void> {
       }
 
       const connection: ConnectionConfig = createConnection(server, options);
+      // The save below keeps these paths, so one the configuration could not
+      // keep is refused before the exchange rather than lost after it.
+      if (options.save) assertPathsSavable({ connection }, options.configFile);
       // The quick path asks nothing and requires nothing: `--identity` rides
       // into the terms when it names this party, and the terms have none when
       // it does not. A blank value is what a scripted `--identity "$ORG"` sends

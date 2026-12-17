@@ -223,10 +223,17 @@ function mapKeyStorePaths(
   };
 }
 
-function mapSpecPaths(spec: ExchangeSpec, map: PathMap): ExchangeSpec {
+/** The parts of an exchange configuration that name local paths. */
+type PathBearingSpec = Partial<
+  Pick<ExchangeSpec, "connection" | "signing" | "keyStore">
+>;
+
+function mapSpecPaths<S extends PathBearingSpec>(spec: S, map: PathMap): S {
   return {
     ...spec,
-    connection: mapConnectionPaths(spec.connection, map),
+    ...(spec.connection !== undefined && {
+      connection: mapConnectionPaths(spec.connection, map),
+    }),
     ...(spec.signing !== undefined && {
       signing: {
         ...spec.signing,
@@ -397,20 +404,87 @@ export function assertUsablePathForm(
 ): void {
   const form = unusablePathForm(written, platform);
   if (form === undefined) return;
+  const { reason, instead } = unusablePathAdvice(form, platform);
   const folder = operatorSuppliedText(configFileFolder(configFile));
-  const fromCurrentDrive = platform === "win32" && form !== "drive";
-  const reason = fromCurrentDrive
-    ? `${WINDOWS_FORM_REASON[form]}, not from the configuration's folder`
-    : "a Windows path, which this system cannot open";
-  const instead = fromCurrentDrive
-    ? "Write the full path, starting with its drive letter, or a path " +
-      "relative to the configuration's folder, "
-    : "Write the path where this system sees the file (in a container, " +
-      "where the file is mounted), or a path relative to the " +
-      "configuration's folder, ";
   const message = messageWithOperatorText`${setting} in ${operatorSuppliedText(
     configFile,
   )} is written ${operatorSuppliedText(shown)}, ${reason}. ${instead}${folder}.`;
+  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/** What a refusal of `form` on `platform` says it is, and what to write. */
+function unusablePathAdvice(
+  form: UnusablePathForm,
+  platform: NodeJS.Platform,
+): { reason: string; instead: string; fromCurrentDrive: boolean } {
+  const fromCurrentDrive = platform === "win32" && form !== "drive";
+  return {
+    fromCurrentDrive,
+    reason: fromCurrentDrive
+      ? `${WINDOWS_FORM_REASON[form as Exclude<UnusablePathForm, "drive">]}, not from the configuration's folder`
+      : "a Windows path, which this system cannot open",
+    instead: fromCurrentDrive
+      ? "Write the full path, starting with its drive letter, or a path " +
+        "relative to the configuration's folder, "
+      : "Write the path where this system sees the file (in a container, " +
+        "where the file is mounted), or a path relative to the " +
+        "configuration's folder, ",
+  };
+}
+
+/** The flag each setting a command line writes into a configuration is given by. */
+const SAVED_PATH_FLAGS: Readonly<Record<string, string>> = {
+  [SFTP_CREDENTIAL_SETTING_NAMES.password]: "--server-password",
+  [SFTP_CREDENTIAL_SETTING_NAMES.privateKey]: "--server-private-key",
+  [SFTP_CREDENTIAL_SETTING_NAMES.privateKeyPassphrase]:
+    "--server-private-key-passphrase",
+  [`${PROVISION_AUTH_SETTING}.bearer`]: "--server-provision-bearer",
+  [`${PROVISION_AUTH_SETTING}.password`]: "--server-provision-password",
+  "signing.identity_file": "--identity-file",
+  "key_store.auth.service_account_token": "--vault-service-account-token",
+};
+
+/** What a refusal of a path to save calls the setting: its flag, else its key. */
+function savedPathLabel(setting: string): string {
+  return Object.hasOwn(SAVED_PATH_FLAGS, setting)
+    ? SAVED_PATH_FLAGS[setting]
+    : setting;
+}
+
+/**
+ * Refuse the path `given` on the command line at `label` (a flag, or a
+ * setting that has none) where `saved`, the text a command would write into
+ * the configuration file `configFile` for it, begins in a form that file's
+ * load refuses ({@link assertUsablePathForm}). `shown` is the value as typed,
+ * with its `@` for a reference.
+ *
+ * @throws {UsageError} for such a path (exit 64), before anything is written.
+ */
+export function assertSavablePathForm(
+  configFile: string,
+  label: string,
+  given: string,
+  saved: string,
+  shown: string = given,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  const form = unusablePathForm(saved, platform);
+  if (form === undefined) return;
+  const { reason, instead, fromCurrentDrive } = unusablePathAdvice(
+    form,
+    platform,
+  );
+  const folder = operatorSuppliedText(configFileFolder(configFile));
+  const asWritten = fromCurrentDrive ? "" : " as written";
+  const prefix = shown === given ? "" : "@";
+  const literal = fromCurrentDrive
+    ? ""
+    : messageWithOperatorText` For a file of that name, write ${operatorSuppliedText(
+        `${prefix}./${given}`,
+      )}.`;
+  const message = messageWithOperatorText`${label} is ${operatorSuppliedText(
+    shown,
+  )}, ${reason}${asWritten}. ${instead}${folder}.${literal} Nothing was written.`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
@@ -523,15 +597,24 @@ export function referencesNameOneFile(
 }
 
 /**
- * The path `given` on the command line as it is written into the
- * configuration file `configFile`, naming the same file once read back
- * (`pathToSave`).
+ * The path `given` at `label` (a flag) on the command line as it is written
+ * into the configuration file `configFile`, naming the same file once read
+ * back (`pathToSave`). Where the text written is one the file's load refuses
+ * ({@link assertSavablePathForm}), the path is refused here instead, so no
+ * command saves what the next run would not accept. `shown` is the value as
+ * typed, with its `@` for a reference.
+ *
+ * @throws {UsageError} for such a path (exit 64).
  */
 export function pathToWriteInConfigFile(
   configFile: string,
+  label: string,
   given: string,
+  shown: string = given,
 ): PathToSave {
-  return pathToSave(configFileFolder(configFile), given);
+  const saved = pathToSave(configFileFolder(configFile), given);
+  assertSavablePathForm(configFile, label, given, saved.written, shown);
+  return saved;
 }
 
 /**
@@ -597,17 +680,38 @@ export function warnOfNonPortableSavedPaths(
 }
 
 /**
+ * Refuse, before anything is written, a local path `spec` holds that the
+ * configuration file `configFile` could not keep: one a command would save in
+ * a form the file's load refuses ({@link assertSavablePathForm}). For a
+ * command that learns of its paths before it begins a run that saves them, so
+ * the refusal comes ahead of the run.
+ *
+ * @throws {UsageError} for such a path (exit 64).
+ */
+export function assertPathsSavable(
+  spec: PathBearingSpec,
+  configFile: string,
+): void {
+  rebaseConfigFilePaths(spec, configFile);
+}
+
+/**
  * `spec`, built from command-line values for a new configuration file at
  * `configFile`, with each local path it names rewritten to name the same file
  * once read back from that file, and each path that is not portable.
  */
-export function rebaseConfigFilePaths(
-  spec: ExchangeSpec,
+export function rebaseConfigFilePaths<S extends PathBearingSpec>(
+  spec: S,
   configFile: string,
-): { spec: ExchangeSpec; nonPortable: NonPortableSavedPath[] } {
+): { spec: S; nonPortable: NonPortableSavedPath[] } {
   const nonPortable: NonPortableSavedPath[] = [];
   const rebased = mapSpecPaths(spec, (setting, given, shown) => {
-    const saved = pathToWriteInConfigFile(configFile, given);
+    const saved = pathToWriteInConfigFile(
+      configFile,
+      savedPathLabel(setting),
+      given,
+      shown ?? given,
+    );
     const problem = savedPathProblem(saved);
     if (problem !== undefined)
       nonPortable.push({
