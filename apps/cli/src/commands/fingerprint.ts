@@ -680,8 +680,9 @@ function identityFolderMustBeWritable(
   let written = identityPath;
   let throughLink = false;
   try {
-    throughLink = fs.lstatSync(identityPath).isSymbolicLink();
+    const isLink = fs.lstatSync(identityPath).isSymbolicLink();
     written = fs.realpathSync(identityPath);
+    throughLink = isLink;
   } catch {
     /* the folder of the path as given is the best that can be named */
   }
