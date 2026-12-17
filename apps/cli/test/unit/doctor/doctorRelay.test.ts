@@ -14,11 +14,11 @@ import {
 
 import type { RTCIceServer } from "werift";
 
+import { mountHandler } from "../../../src/commands/doctor";
 import {
   checkRelay,
-  mountHandler,
-  relayHandler,
-} from "../../../src/commands/doctor";
+  handler as relayHandler,
+} from "../../../src/commands/relayCheck";
 import { NO_RELAY_CANDIDATE_GATHERED } from "../../../src/connection/webrtc/iceDiagnostics";
 import { runProbe } from "../../../src/doctor/probe";
 import type { ProbeDeps } from "../../../src/doctor/probe";
@@ -74,7 +74,7 @@ vi.mock("werift", () => ({
   },
 }));
 
-// The gathering `doctor relay` uses when a handler runs it: a test installs its
+// The gathering `relay check` uses when a handler runs it: a test installs its
 // own stub for the run.
 const handlerGathering = vi.hoisted(() => ({
   stub: undefined as RelayCandidateGathering | undefined,
@@ -134,7 +134,7 @@ let keyFile: string;
 let fetchSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-doctor-relay-"));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-relay-check-"));
   configFile = path.join(dir, "alcove.yaml");
   keyFile = path.join(dir, ".alcove.key");
   saveKeyFile(keyFile, { sharedSecret: SECRET });
@@ -746,7 +746,7 @@ test("the relay a run allocates on that gives none fails the check, with the run
       `${NO_RELAY_CANDIDATE_GATHERED} within 30 s.`,
   );
   expect(own.meaning).toContain("the reason is not reported");
-  expect(own.meaning).toContain("alcove enroll-relay");
+  expect(own.meaning).toContain("alcove relay enroll");
   const lines = verdictLines(report).join("\n");
   expect(lines).toContain(`FAIL: ${OWN_TURN} over TCP`);
   expect(lines).toContain("ACTION:  Fix the relay, or arrange a direct path;");
@@ -1371,7 +1371,7 @@ test("a webrtc configuration listing no TURN url and no WebSocket relay is refus
   expect(requests).toEqual([]);
 });
 
-test("doctor relay on a configuration it refuses exits 64 and prints no verdict", async () => {
+test("relay check on a configuration it refuses exits 64 and prints no verdict", async () => {
   writeConfig({ channel: "filedrop", path: path.join(dir, "drop") });
   const { stdoutWrites, stderrWrites, restore } = captureStdio();
   const logSpy = vi

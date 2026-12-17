@@ -35,7 +35,7 @@ export const KEY_MOVE_DOC_URL = docsSectionUrl(
   "moving-a-key-file-into-vault",
 );
 
-/** The CLI guide's section on `alcove doctor relay`. */
+/** The CLI guide's section on `alcove relay check`. */
 export const RELAY_CHECK_DOC_URL = docsSectionUrl(
   "CLI",
   "checking-the-relay-of-a-webrtc-exchange",

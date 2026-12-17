@@ -1264,6 +1264,7 @@ export type {
   WebSocketRelayCheckOutcome,
 } from "./relayCheck";
 export {
+  askPartnerToEnrollRelayKey,
   INVITATION_RELAY_REFUSES_UNTIL_ENROLLED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
   RELAY_NOT_REACHED_REMEDY,

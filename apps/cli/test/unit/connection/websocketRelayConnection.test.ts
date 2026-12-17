@@ -687,7 +687,7 @@ async function refuseEachDial(
 }
 
 test.each([
-  [4003, false, "holds no key for this exchange", "alcove enroll-relay"],
+  [4003, false, "holds no key for this exchange", "alcove relay enroll"],
   [4006, false, "already holds a connection in this side's role", "role"],
   [4000, true, "partner left the WebSocket relay", "Agree on a time"],
   [1000, true, "partner left the WebSocket relay", "Agree on a time"],

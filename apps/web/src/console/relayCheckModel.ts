@@ -35,7 +35,7 @@ export const RELAY_CHECK_RUNNING =
 
 /** The operator's way to see what the console could not show. */
 const RUN_IT_YOURSELF =
-  "Run alcove doctor relay in your working folder to see why.";
+  "Run alcove relay check in your working folder to see why.";
 
 const UNAVAILABLE_TEXT: Record<RelayCheckUnavailableReason, string> = {
   "no-configuration":
@@ -113,7 +113,7 @@ export function relayCheckOutcomeText(
     case "timeout":
       return (
         "The check did not finish in time, so the console stopped it. " +
-        "Check again; if it stops again, run alcove doctor relay in your " +
+        "Check again; if it stops again, run alcove relay check in your " +
         "working folder."
       );
     case "configuration-changed":

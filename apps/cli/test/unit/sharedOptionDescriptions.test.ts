@@ -49,9 +49,9 @@ const COMMANDS: Record<string, (cmd: Argv) => Argv> = {
   update: updateBuilder,
   apply: applyBuilder,
   fingerprint: fingerprintBuilder,
-  "enroll-relay": enrollRelayBuilder,
+  "relay enroll": enrollRelayBuilder,
   "verify-receipt": verifyReceiptBuilder,
-  "probe-host-key": probeHostKeyBuilder,
+  "doctor host-key": probeHostKeyBuilder,
   "config set": configSetBuilder,
   "config move-key": configMoveKeyBuilder,
 };

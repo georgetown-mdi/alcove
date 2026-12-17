@@ -31,11 +31,11 @@ import { loadConfigOpeningKeyStore } from "../config/exchangeConfig";
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = declarePositionals(cmd, {
-    command: "enroll-relay",
+    command: "relay enroll",
     usage: "",
   })
     .usage(
-      "Usage: $0 enroll-relay [options]\n\n" +
+      "Usage: $0 relay enroll [options]\n\n" +
         "Register this exchange's relay key with the relay named in\n" +
         "alcove.yaml. Asks for the relay owner's token on the terminal, or\n" +
         "reads it from the first line of standard input, and stores it\n" +
@@ -225,7 +225,7 @@ export async function handler(argv: Arguments): Promise<void> {
     configureLogging({
       logLevel,
       logFile: singleValue(argv, "log-file") as string | undefined,
-      name: "enroll-relay",
+      name: "relay-enroll",
     }),
   );
   try {

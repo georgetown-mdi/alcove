@@ -277,7 +277,7 @@ describe("the hosts stated before a check", () => {
 });
 
 describe("a started check", () => {
-  test("spawns doctor relay over the working folder's two files", async () => {
+  test("spawns relay check over the working folder's two files", async () => {
     const root = workingFolder();
     const argvFile = path.join(scratchDir("argv"), "argv.json");
     const manager = managerFor(root, {
@@ -291,8 +291,8 @@ describe("a started check", () => {
     expect(result.kind).toBe("verdict");
     const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
     expect(argv.slice(2)).toEqual([
-      "doctor",
       "relay",
+      "check",
       "--json",
       `--config-file=${path.join(root, "alcove.yaml")}`,
       `--key-file=${path.join(root, ".alcove.key")}`,
@@ -584,7 +584,7 @@ describe("the verdict is held to closed sets at the boundary", () => {
         turn,
       ],
     ],
-    ["fields no check of doctor relay has", [{ ...turn, status: "warn" }]],
+    ["fields no check of relay check has", [{ ...turn, status: "warn" }]],
     ["an unknown outcome", [{ ...websocket, outcome: "maybe" }]],
     [
       "a close code that is not a whole number",

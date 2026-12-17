@@ -1,0 +1,159 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+
+import { afterEach, expect, test, vi } from "vitest";
+
+import { buildCli } from "../../src/cliParser";
+import { MOVED_COMMANDS, movedCommandMessage } from "../../src/movedCommands";
+import { COMMAND_NAMES } from "../../src/usageHints";
+import { captureProcessExit } from "../exitCapture";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// Drives the real yargs parser with process.exit trapped and the console
+// captured, as cliParser.test.ts does.
+async function parse(
+  argv: string[],
+): Promise<{ exit: string; stderr: string; stdout: string }> {
+  const stderr: string[] = [];
+  const stdout: string[] = [];
+  vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    stderr.push(args.map(String).join(" "));
+  });
+  vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+    stdout.push(args.map(String).join(" "));
+  });
+  vi.spyOn(process.stdout, "write").mockImplementation((() => true) as never);
+  vi.spyOn(process.stderr, "write").mockImplementation((() => true) as never);
+  captureProcessExit();
+  let exit = "";
+  try {
+    await buildCli(argv).parseAsync();
+  } catch (err) {
+    exit = err instanceof Error ? err.message : String(err);
+  }
+  return { exit, stderr: stderr.join("\n"), stdout: stdout.join("\n") };
+}
+
+function moved(from: string): (typeof MOVED_COMMANDS)[number] {
+  const row = MOVED_COMMANDS.find((entry) => entry.from === from);
+  if (row === undefined) throw new Error(`no moved command ${from}`);
+  return row;
+}
+
+const OLD_COMMAND_LINES: ReadonlyArray<[string, string[]]> = [
+  ["enroll-relay", ["enroll-relay"]],
+  ["enroll-relay", ["enroll-relay", "--config-file", "a.yaml"]],
+  ["enroll-relay", ["enroll-relay", "--replace-relay-key", "--no-such-flag"]],
+  ["enroll-relay", ["enroll-relay", "--help"]],
+  ["enroll-relay", ["enroll-relay", "-h"]],
+  ["enroll-relay", ["--log-level", "debug", "enroll-relay"]],
+  ["enroll-relay", ["--no-such-flag", "enroll-relay"]],
+  ["enroll-relay", ["--unknown=x", "enroll-relay"]],
+  ["enroll-relay", ["--help", "enroll-relay"]],
+  ["doctor relay", ["doctor", "relay"]],
+  ["doctor relay", ["doctor", "relay", "--json"]],
+  ["doctor relay", ["doctor", "relay", "--json", "--help"]],
+  ["doctor relay", ["doctor", "--json=true", "relay"]],
+  ["doctor relay", ["--log-level", "debug", "doctor", "relay", "extra"]],
+  ["doctor relay", ["doctor", "relay", "--no-such-flag"]],
+  ["probe-host-key", ["probe-host-key"]],
+  ["probe-host-key", ["probe-host-key", "sftp://sftp.example.org"]],
+  [
+    "probe-host-key",
+    [
+      "probe-host-key",
+      "sftp://sftp.example.org",
+      "--connect-timeout",
+      "10s",
+      "--json",
+    ],
+  ],
+  ["probe-host-key", ["probe-host-key", "--help"]],
+  ["probe-host-key", ["probe-host-key", "sftp://h", "a", "b", "c"]],
+];
+
+test.each(OLD_COMMAND_LINES)(
+  "'%s' given as %j exits 64 naming the new form",
+  async (from, argv) => {
+    const { exit, stderr, stdout } = await parse(argv);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toBe(movedCommandMessage(moved(from)));
+    expect(stdout).toBe("");
+  },
+);
+
+// yargs gives a flag it does not know at that level the next word as its
+// value, so the old name is no longer in command position: the command line
+// is refused as it is for any command, naming the unknown option.
+test.each([
+  [["--unknown", "enroll-relay"]],
+  [["--no-such-flag", "x", "enroll-relay"]],
+  [["doctor", "--json", "relay"]],
+])(
+  "%j, where a flag takes the old name as its value, exits 64 naming the flag",
+  async (argv) => {
+    const { exit, stderr } = await parse(argv);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toMatch(/^Unknown option --/);
+  },
+);
+
+test("each refusal names the new form and where to read its options", () => {
+  expect(movedCommandMessage(moved("enroll-relay"))).toBe(
+    "'alcove enroll-relay' is 'alcove relay enroll' in this version of " +
+      "Alcove. Run 'alcove relay enroll --help' for its options.",
+  );
+  expect(movedCommandMessage(moved("doctor relay"))).toContain(
+    "'alcove relay check'",
+  );
+  expect(movedCommandMessage(moved("probe-host-key"))).toContain(
+    "'alcove doctor host-key'",
+  );
+});
+
+test("an old name writes nothing, not even the log file it names", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-moved-"));
+  try {
+    const logFile = path.join(dir, "run.log");
+    for (const argv of [
+      ["enroll-relay", "--log-file", logFile],
+      ["doctor", "relay", "--log-file", logFile],
+      ["probe-host-key", "sftp://h", "--log-file", logFile],
+    ]) {
+      const { exit } = await parse(argv);
+      expect(exit).toBe("exit:64");
+    }
+    expect(fs.readdirSync(dir)).toEqual([]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the old names are left out of the help and the command names", async () => {
+  const { stdout } = await parse(["--help"]);
+  for (const { from } of MOVED_COMMANDS) {
+    expect(COMMAND_NAMES).not.toContain(from);
+    if (!from.includes(" ")) expect(stdout).not.toContain(from);
+  }
+  const doctorHelp = await parse(["doctor", "--help"]);
+  expect(doctorHelp.stdout).toContain("host-key");
+  expect(doctorHelp.stdout).not.toMatch(/doctor relay/);
+});
+
+test("each new form is registered: its --help prints its usage", async () => {
+  for (const { to } of MOVED_COMMANDS) {
+    const { exit, stdout } = await parse([...to.split(" "), "--help"]);
+    expect(exit).toBe("exit:0");
+    expect(stdout).toContain(`Usage: alcove ${to}`);
+  }
+});
+
+test("a mistyped new name is still answered by the quick exchange's typo hint", async () => {
+  const { exit, stderr } = await parse(["rela"]);
+  expect(exit).toBe("exit:64");
+  expect(stderr).toContain("did you mean 'alcove relay'?");
+});

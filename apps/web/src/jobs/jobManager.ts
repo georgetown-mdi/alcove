@@ -2909,7 +2909,7 @@ export class JobManager {
 
   /**
    * Read the host-key fingerprint an SFTP server at `host[:port]` presents,
-   * by spawning the CLI's `probe-host-key` subcommand. Stateless: touches no
+   * by spawning the CLI's `doctor host-key` subcommand. Stateless: touches no
    * authored connection and records nothing -- the console offers the
    * observation beside the paste field for comparison, never trusting it.
    * Single-flight ({@link runSingleFlight}): a concurrent probe is
@@ -2992,7 +2992,7 @@ export class JobManager {
   }
 
   /**
-   * Run the CLI's `doctor relay` over the working folder's pair, when the
+   * Run the CLI's `relay check` over the working folder's pair, when the
    * `alcove.yaml` there is the one `configurationDigest` names
    * ({@link relayCheckOffer}). `exchange-running` while the slot holds an
    * exchange whose child has not exited, so the check never reads a pair a

@@ -1,4 +1,4 @@
-// The words and the plan of `alcove doctor relay`, held here so every surface
+// The words and the plan of `alcove relay check`, held here so every surface
 // that runs the check states it alike: the hosts the check contacts and those
 // it does not, and the headline of each check its verdict reports, composed
 // from the verdict's closed `--json` fields. Contract:
@@ -39,13 +39,13 @@ export const INVITATION_RELAY_ENROLLMENT_WAIT_MS = 3_000;
 
 /**
  * The clause a failure states when this side gathered no relay candidate,
- * shared by a CLI run's ICE diagnosis and `alcove doctor relay`.
+ * shared by a CLI run's ICE diagnosis and `alcove relay check`.
  */
 export const NO_RELAY_CANDIDATE_GATHERED = "no relay candidate gathered";
 
 /**
  * The mark of a relay url `connection.allowed_relays` leaves out, as a CLI
- * run and `alcove doctor relay` state it.
+ * run and `alcove relay check` state it.
  */
 export const LEFT_OUT_BY_CONNECTION_ALLOWED_RELAYS =
   "left out by connection.allowed_relays";
@@ -546,7 +546,7 @@ function webSocketRelayHeadline(
 
 /**
  * The headline of one check of a `relay` verdict: the summary line the CLI
- * prints after its label. Undefined for fields `doctor relay` never reports
+ * prints after its label. Undefined for fields `relay check` never reports
  * together, or a registrar that is not a url. Raw: the url and the registrar
  * are configuration text, escaped where shown.
  */

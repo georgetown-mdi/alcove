@@ -8,7 +8,7 @@ import { RELAY_CHECK_ENROLLMENT_ID, relayCheckHeadline } from "@alcove/core";
 import type { RelayCheckFields } from "@alcove/core";
 import type { RTCIceServer } from "werift";
 
-import { checkRelay } from "../../../src/commands/doctor";
+import { checkRelay } from "../../../src/commands/relayCheck";
 import type { RelayCandidateGathering } from "../../../src/doctor/relay";
 import { verdictJson, verdictLines } from "../../../src/doctor/verdict";
 import type { WebSocketRelayAnswer } from "../../../src/doctor/websocketRelay";
@@ -20,7 +20,7 @@ import {
   registrationAnswer,
 } from "../relayRegistrarFake";
 
-// What `alcove doctor relay` prints for each kind of verdict -- the host
+// What `alcove relay check` prints for each kind of verdict -- the host
 // statement, the check lines and the --json line -- held to the output
 // recorded in doctorRelayOutput.json, so moving where any of that wording is
 // composed cannot change what the command prints.
@@ -192,7 +192,7 @@ test.each([
   ],
   ["ownOnlyReached", { turn: [{ url: OWN_TURN }] }, [], [OWN_TURN]],
 ] as const)(
-  "doctor relay prints the recorded output for %s",
+  "relay check prints the recorded output for %s",
   async (name, connection, registrarAnswers, reached) => {
     writeConnection(connection);
 
@@ -241,7 +241,7 @@ test.each([
     { [OWN_WEBSOCKET]: { outcome: "certificate_not_verified" } },
   ],
 ] as const)(
-  "doctor relay prints the recorded output for %s",
+  "relay check prints the recorded output for %s",
   async (name, connection, reached, websocketAnswers) => {
     writeConnection(connection);
 

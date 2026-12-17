@@ -5,9 +5,9 @@
 // through environment variables so a test can drive one binary through many
 // scenarios without a separate script per case.
 //
-// It also emulates the `probe-host-key`, `fingerprint`, `apply`, `doctor`,
-// `invite`, `accept`, `config set`, `update`, and `verify-receipt` subcommands the
-// console spawns (self-contained branches that never touch the exchange
+// It also emulates the `doctor host-key`, `fingerprint`, `apply`,
+// `relay check`, `invite`, `accept`, `config set`, `update`, and
+// `verify-receipt` subcommands the console spawns (self-contained branches that never touch the exchange
 // emulation).
 //
 // Environment variables (all optional):
@@ -108,7 +108,7 @@
 //   STUB_ARGV_FILE    When set, the process argv (JSON array) is written to this
 //                     path, so a test can assert exactly how the driver invoked
 //                     the CLI (subcommand, flags, and positional order).
-//   STUB_PROBE_STDOUT When the `probe-host-key` subcommand is invoked, this raw
+//   STUB_PROBE_STDOUT When the `doctor host-key` subcommand is invoked, this raw
 //                     string is written to stdout (so a test can feed a valid
 //                     JSON line, a malformed line, or an oversized flood). When
 //                     unset, a default valid line is emitted, so a driver spawned
@@ -116,12 +116,12 @@
 //                     gets a well-formed probe result. The probe branch honors
 //                     STUB_EXIT_CODE, STUB_DELAY_MS, and STUB_IGNORE_SIGTERM, and
 //                     never runs the exchange emulation.
-//   STUB_DOCTOR_STDOUT When the `doctor` subcommand is invoked, this raw
+//   STUB_DOCTOR_STDOUT When the `relay check` subcommand is invoked, this raw
 //                     string is written to stdout; when unset, a default relay
 //                     verdict whose one TURN url was reached. The branch honors
 //                     STUB_EXIT_CODE, STUB_DELAY_MS, and STUB_IGNORE_SIGTERM.
-//   STUB_PID_FILE     When set, the `probe-host-key`, `fingerprint`, `apply`,
-//                     `doctor`, and `verify-receipt` branches write their own
+//   STUB_PID_FILE     When set, the `doctor host-key`, `fingerprint`, `apply`,
+//                     `relay check`, and `verify-receipt` branches write their own
 //                     pid to this path once their signal handler is installed,
 //                     so a test can wait for the child and then ask whether it
 //                     still runs.
@@ -219,7 +219,7 @@ const DEFAULT_PROBE_LINE =
     key_type: "ssh-ed25519",
   }) + "\n";
 
-// The default verdict emitted by `doctor` when STUB_DOCTOR_STDOUT is unset: a
+// The default verdict `relay check` emits when STUB_DOCTOR_STDOUT is unset: a
 // relay check whose one TURN url was reached.
 const DEFAULT_DOCTOR_RELAY_LINE =
   JSON.stringify({
@@ -304,10 +304,10 @@ function prepareSubcommand() {
     fs.writeFileSync(process.env.STUB_PID_FILE, String(process.pid));
 }
 
-// The probe-host-key subcommand the console's host-key probe driver spawns is
+// The doctor host-key subcommand the console's host-key probe driver spawns is
 // self-contained: emit a chosen stdout line and exit, never touching the
 // exchange emulation below.
-if (process.argv[2] === "probe-host-key") {
+if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
   prepareSubcommand();
   writeStdio(
     process.stdout,
@@ -356,7 +356,7 @@ if (process.argv[2] === "probe-host-key") {
 } else if (process.argv[2] === "apply") {
   prepareSubcommand();
   runApplyStub();
-} else if (process.argv[2] === "doctor") {
+} else if (process.argv[2] === "relay" && process.argv[3] === "check") {
   prepareSubcommand();
   writeStdio(
     process.stdout,

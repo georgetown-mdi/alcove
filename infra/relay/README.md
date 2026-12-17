@@ -499,7 +499,7 @@ below are the host's side.
   loopback only, so only a process on the host can name an address there.
   The certificate is issued for the name beside the realm.
 - **Who must reach it.** Every machine that registers: the machine
-  `alcove enroll-relay` runs on, and every CLI or browser that runs an
+  `alcove relay enroll` runs on, and every CLI or browser that runs an
   exchange through this relay, since each run registers its rotated key. At
   the registrar's own name, that is outbound TCP to 443, the port TURNS uses,
   so a network that allows only 443 out both relays and registers. At the

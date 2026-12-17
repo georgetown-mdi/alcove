@@ -19,7 +19,7 @@ Targeting is aspirational; the maintainers do not commit to a release date for a
 - P-384 in place of P-256 for the private set intersection's masking, on a rebuilt PSI engine, as a flag day: a party on an earlier build and one on 0.9.0 refuse each other before any linkage data moves, naming the side to update ([psi-p384-data-path.md](notes/psi-p384-data-path.md))
 - Console invitations created by the CLI's `alcove invite`, so a console invitation can use a server provisioning endpoint as the CLI does, and console settings saved to the working folder's configuration file
 - Cloudflare TURN as a relay provider, with credentials minted from the operator's own Cloudflare account, in the CLI and the web application
-- `alcove doctor relay` reporting a refused credential, an unreachable relay, and a certificate failure as separate causes, each with its own action
+- `alcove relay check` reporting a refused credential, an unreachable relay, and a certificate failure as separate causes, each with its own action
 - Removal of the unused `connection.ice_provision` setting: a configuration that states it is refused at load
 - Fewer warnings: a warning shown only where the operator has something to do, and failure advice written the same way on every path that ends a run
 - The one-field key warning on the CLI's own displays

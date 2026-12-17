@@ -36,7 +36,7 @@ export type { RelayRegistrationEnvironment } from "@alcove/core";
 /** The step every lost-key outcome names. */
 export const RELAY_REENROLLMENT_STEP =
   "enroll the exchange again with the relay-owner token: run " +
-  "'alcove enroll-relay --replace-relay-key' with this run's --config-file " +
+  "'alcove relay enroll --replace-relay-key' with this run's --config-file " +
   "and --key-file, and enter the token when asked";
 
 /**

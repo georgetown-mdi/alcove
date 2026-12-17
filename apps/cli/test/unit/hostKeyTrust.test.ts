@@ -737,9 +737,9 @@ const REFUSAL_SUMMARY =
   "no host_key_fingerprint is pinned for this SFTP server and this run is " +
   "not interactive, so its identity cannot be confirmed; refusing to connect.";
 const PROBE_REMEDY =
-  "  - read the server's key with probe-host-key sftp://HOST[:PORT], HOST " +
-  "being the configured host below (as 'alcove probe-host-key ...', or with " +
-  "docker as 'docker run --rm IMAGE probe-host-key ...'), confirm it with " +
+  "  - read the server's key with doctor host-key sftp://HOST[:PORT], HOST " +
+  "being the configured host below (as 'alcove doctor host-key ...', or with " +
+  "docker as 'docker run --rm IMAGE doctor host-key ...'), confirm it with " +
   "the server's administrator, then pass it as " +
   "--server-host-key-fingerprint SHA256:...";
 const REFUSAL_WITH_CONFIG = [

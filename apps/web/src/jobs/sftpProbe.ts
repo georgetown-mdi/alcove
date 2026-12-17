@@ -11,7 +11,7 @@ import type { CapturedChildStop } from "./capturedCliChild";
 
 /**
  * The console's SFTP host-key probe driver. It spawns the CLI's
- * `probe-host-key` subcommand -- the same binary the exchange runs -- to read
+ * `doctor host-key` subcommand -- the same binary the exchange runs -- to read
  * the server's presented host-key fingerprint over the same untrusted network
  * the exchange will use, so the console can offer it beside the paste field
  * for a COMPARISON against the value the server operator published. It never
@@ -240,7 +240,7 @@ export function parseProbeStdout(stdout: string): SftpProbeResult {
 }
 
 /**
- * Spawn the CLI's `probe-host-key` subcommand and reconcile its outcome.
+ * Spawn the CLI's `doctor host-key` subcommand and reconcile its outcome.
  * The argv is a fixed template plus the server-built `sftp://` URL; the
  * shared spawn boundary ({@link runCapturedCliChild}) passes it as an array
  * with no shell, caps the stdout read, discards stderr (it can contain
@@ -268,7 +268,8 @@ export async function probeSftpHostKey(args: {
   const outcome = await runCapturedCliChild({
     argv: [
       args.binaryPath,
-      "probe-host-key",
+      "doctor",
+      "host-key",
       url,
       "--json",
       "--connect-timeout",

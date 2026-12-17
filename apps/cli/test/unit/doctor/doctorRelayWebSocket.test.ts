@@ -15,7 +15,10 @@ import {
 
 import type { RTCIceServer } from "werift";
 
-import { checkRelay, relayHandler } from "../../../src/commands/doctor";
+import {
+  checkRelay,
+  handler as relayHandler,
+} from "../../../src/commands/relayCheck";
 import { webSocketRelayDialFor } from "../../../src/connection/webrtc/websocketRelayDial";
 import type { WebSocketRelayDial } from "../../../src/connection/webrtc/websocketRelayConnection";
 import {
@@ -44,7 +47,7 @@ import {
 } from "../../loggingTestSupport";
 import { fakeRegistrar, registrationAnswer } from "../relayRegistrarFake";
 
-// `alcove doctor relay` against a WebSocket relay: the check a run's
+// `alcove relay check` against a WebSocket relay: the check a run's
 // WebSocket relay gets, alone and beside the TURN relay, each answer the
 // relay can give, and the console-facing fields it reports. The real relay is
 // driven in test/integration/webrtc/doctorWebSocketRelay.test.ts.
@@ -604,7 +607,7 @@ test("a relay that refuses the proof as not enrolled fails the check with the co
   expect(overallOf(report)).toBe("fix_and_retry");
 });
 
-test("an own relay that refuses the proof as not enrolled points at alcove enroll-relay", async () => {
+test("an own relay that refuses the proof as not enrolled points at alcove relay enroll", async () => {
   writeConfig(webrtcConnection({ websocket_relay: OWN_WEBSOCKET }));
 
   const { report } = await check({
@@ -613,7 +616,7 @@ test("an own relay that refuses the proof as not enrolled points at alcove enrol
 
   expect(only(report, "websocket_1").action).toBe(
     "Enroll this exchange's relay key at the relay's registrar with alcove " +
-      "enroll-relay, then run this check again.",
+      "relay enroll, then run this check again.",
   );
 });
 
@@ -625,7 +628,7 @@ test("a relay holding another key points at replacing it", async () => {
   });
 
   expect(only(report, "websocket_1").action).toContain(
-    "alcove enroll-relay --replace-relay-key",
+    "alcove relay enroll --replace-relay-key",
   );
 });
 
@@ -673,8 +676,9 @@ test("the invitation's relay under an exchange id the invitation names asks the 
   expect(record.meaning).not.toContain("failed enrollment");
   expect(record.action).toBe(
     "Ask your partner to enroll this exchange's relay key at their relay's " +
-      "registrar by running alcove enroll-relay with their relay-owner " +
-      "token, which this side does not hold, then run this check again.",
+      "registrar with their relay-owner token, which this side does not " +
+      "hold: they run alcove relay enroll, or alcove enroll-relay on Alcove " +
+      "0.9.0-beta.1. Then run this check again.",
   );
 });
 
@@ -698,7 +702,7 @@ test("an own relay naming the invitation's url under the exchange id the invitat
   );
 });
 
-test("an own relay beside the invitation's, under an exchange id the invitation names, still points at alcove enroll-relay", async () => {
+test("an own relay beside the invitation's, under an exchange id the invitation names, still points at alcove relay enroll", async () => {
   writeConfig(
     webrtcConnection({
       websocket_relay: OWN_WEBSOCKET,
@@ -717,7 +721,7 @@ test("an own relay beside the invitation's, under an exchange id the invitation 
 
   expect(only(report, "websocket_1").action).toBe(
     "Enroll this exchange's relay key at the relay's registrar with alcove " +
-      "enroll-relay, then run this check again.",
+      "relay enroll, then run this check again.",
   );
   expect(only(report, "websocket_2").action).toMatch(
     /^Ask your partner to enroll/,

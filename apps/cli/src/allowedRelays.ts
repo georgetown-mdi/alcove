@@ -1,4 +1,4 @@
-// The words a CLI run, the acceptance review and `alcove doctor relay` use for
+// The words a CLI run, the acceptance review and `alcove relay check` use for
 // the TURN and WebSocket relay urls `connection.allowed_relays` keeps and
 // leaves out (`selectRunRelay` in core). Operator page:
 // docs/EXCHANGE_REFERENCE.md, connection.allowed_relays.

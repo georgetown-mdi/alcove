@@ -252,7 +252,7 @@ export function relayRefusalError(
     case RELAY_CLOSE.notEnrolled:
       return withNextStep(
         `${relay} holds no key for this exchange. Enroll the exchange at the ` +
-          "relay's registrar with 'alcove enroll-relay', and run the exchange " +
+          "relay's registrar with 'alcove relay enroll', and run the exchange " +
           "again.",
         "transport",
       );
@@ -270,7 +270,7 @@ export function relayRefusalError(
       return withNextStep(
         `${relay} holds a key for this exchange other than the one this ` +
           "side's shared secret derives. Register the current key with " +
-          "'alcove enroll-relay --replace-relay-key', and run the exchange " +
+          "'alcove relay enroll --replace-relay-key', and run the exchange " +
           "again.",
         "transport",
       );

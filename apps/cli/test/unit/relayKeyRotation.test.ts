@@ -289,7 +289,7 @@ describe("registerRotatedRelayKey", () => {
     expect(exitCodeForError(error)).toBe(77);
     expect(error.message).toContain("relay.example.org:8443");
     expect(error.message).toContain("exchange-1");
-    expect(error.message).toContain("alcove enroll-relay --replace-relay-key");
+    expect(error.message).toContain("alcove relay enroll --replace-relay-key");
     expect(loadKeyFile(keyFile)).toEqual({
       sharedSecret: ROTATED,
       relayRegistrationPendingSince: pendingSince,
@@ -378,7 +378,7 @@ describe("retryPendingRelayRegistration", () => {
     );
     expect((failure as Error).message).toContain("Nothing was sent");
     expect((failure as Error).message).toContain(
-      "alcove enroll-relay --replace-relay-key",
+      "alcove relay enroll --replace-relay-key",
     );
     expect(loadKeyFile(keyFile)).toEqual(pending);
   });

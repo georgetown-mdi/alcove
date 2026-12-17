@@ -28,12 +28,12 @@ import { configureLogging, logLevelFlag } from "../util/logging";
 import { asciiSafeJsonLine } from "../util/jsonLine";
 import { addLoggingOptions, addVerboseOption } from "../optionDefinitions";
 
-// `alcove probe-host-key` is the ssh-keyscan analogue: it connects only far
+// `alcove doctor host-key` is the ssh-keyscan analogue: it connects only far
 // enough to read the SFTP server's presented host key, then refuses before any
 // credential is offered (see FileSyncConnection.probeHostKeyFingerprint). It
 // establishes no trust on its own -- reading a key over the same untrusted
 // network the exchange will use is not a substitute for verifying it. Full
-// behavior: docs/CLI.md, "Reading a host key with probe-host-key".
+// behavior: docs/CLI.md, "Reading a host key with doctor host-key".
 
 /**
  * The single external effect the probe performs, injectable so the URL/format
@@ -61,12 +61,12 @@ const REAL_DEPS: ProbeHostKeyDeps = {
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = declarePositionals(cmd, {
-    command: "probe-host-key",
+    command: "doctor host-key",
     usage: "SFTP_URL [options]",
     required: ["sftp-url"],
   })
     .usage(
-      "Usage: $0 probe-host-key SFTP_URL [options]\n\n" +
+      "Usage: $0 doctor host-key SFTP_URL [options]\n\n" +
         "Connect to an SFTP server and print its host-key fingerprint, without\n" +
         "sending a credential, so you can pin it in the configuration.",
     )
@@ -134,7 +134,7 @@ export function buildProbeConfig(
   // does not probe, so anything but sftp is rejected here with a clear message.
   if (channelFromURL(url) !== "sftp")
     throw new UsageError(
-      `probe-host-key requires an sftp:// URL; got ` +
+      `doctor host-key requires an sftp:// URL; got ` +
         `${redactUrlCredentials(url)}`,
     );
   const { host, port } = parseSftpServerAddress(url);
@@ -272,7 +272,7 @@ export async function handler(argv: Arguments): Promise<void> {
     configureLogging({
       logLevel,
       logFile: singleValue(argv, "log-file") as string | undefined,
-      name: "probe-host-key",
+      name: "doctor-host-key",
     }),
   );
 

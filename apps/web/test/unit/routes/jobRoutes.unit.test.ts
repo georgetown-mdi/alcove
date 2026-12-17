@@ -2611,7 +2611,7 @@ describe("PUT/DELETE /api/jobs/sftp (authoring the connection)", () => {
   });
 });
 
-/** One valid probe stdout line for the stub CLI's `probe-host-key` branch. */
+/** One valid probe stdout line for the stub CLI's `doctor host-key` branch. */
 function okProbeLine(keyType = "ssh-ed25519"): string {
   return (
     JSON.stringify({

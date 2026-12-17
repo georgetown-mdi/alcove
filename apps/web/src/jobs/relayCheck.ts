@@ -43,7 +43,7 @@ import type {
 import type { CapturedChildStop } from "./capturedCliChild";
 
 /**
- * The console's relay check driver. It spawns the CLI's `doctor relay --json`
+ * The console's relay check driver. It spawns the CLI's `relay check --json`
  * against the working folder's `alcove.yaml` and `.alcove.key` -- the files a
  * run of the exchange uses -- so the check asks the relay from where the run
  * connects. Before the spawn, the console states the hosts the check
@@ -321,10 +321,10 @@ export function reconcileRelayCheckExit(
 }
 
 /**
- * Spawn `doctor relay --json` over the working folder's pair through the
+ * Spawn `relay check --json` over the working folder's pair through the
  * shared captured-child boundary and reconcile what it printed. The argv is
  * a fixed template plus the two server-resolved paths; the child runs in the
- * working folder, as `alcove doctor relay` run there does. `stop` ends the
+ * working folder, as `alcove relay check` run there does. `stop` ends the
  * child before its watchdog, as server shutdown does.
  */
 export async function runRelayCheck(args: {
@@ -341,8 +341,8 @@ export async function runRelayCheck(args: {
   const outcome = await runCapturedCliChild({
     argv: [
       args.binaryPath,
-      "doctor",
       "relay",
+      "check",
       "--json",
       `--config-file=${configPath}`,
       `--key-file=${keyPath}`,

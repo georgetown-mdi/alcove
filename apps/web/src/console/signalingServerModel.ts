@@ -273,7 +273,7 @@ export function ownRelaySummary(relay: JobOwnRelay): string {
  * What the operator is told before the run about a relay whose key must be
  * enrolled: the relay accepts the run's credential only once it holds the key
  * derived from this exchange's shared secret. With a registrar, the step is
- * `alcove enroll-relay` in the working folder once the console wrote the
+ * `alcove relay enroll` in the working folder once the console wrote the
  * exchange's files; with none, the relay's owner registers the key, and a
  * relay with a TURN url is offered the registrar, which needs one.
  * Undefined where no relay is set.
@@ -293,7 +293,7 @@ export function ownRelayEnrollmentNotice(
   return (
     `${accepts} When you create the invitation, the console writes ` +
     "alcove.yaml and .alcove.key into your working folder. Before your " +
-    "partner connects, run alcove enroll-relay in that folder to enroll the " +
+    "partner connects, run alcove relay enroll in that folder to enroll the " +
     `exchange at your relay's registrar. ${ENROLL_RELAY_TOKEN_STEP} Each run ` +
     "after that registers its new key without the token."
   );

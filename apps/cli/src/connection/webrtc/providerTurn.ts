@@ -170,7 +170,7 @@ async function mintProviderEntry(
 }
 
 /**
- * The line `doctor relay` states before it mints a provider entry's servers,
+ * The line `relay check` states before it mints a provider entry's servers,
  * since the mint contacts the provider before the check's host statement.
  */
 export function providerTurnMintStatement(

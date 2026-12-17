@@ -497,7 +497,7 @@ browser's relay entry can come only from the deployment.
   conduit determination, and set its credential lifetime.
 - **Every profile:** name the relay in the data sharing agreement, as the SFTP
   server is. A command line party can check the egress question at onboarding
-  with `alcove doctor relay`, which dials the relay a run allocates on, the
+  with `alcove relay check`, which dials the relay a run allocates on, the
   first the configuration lists, from the operator's host. It is opt-in:
   `alcove doctor probe` and `alcove doctor mount` contact no relay. The check
   contacts only the hosts a run of the configuration contacts, and names them,

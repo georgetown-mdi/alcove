@@ -124,7 +124,8 @@ describe("probeSftpHostKey drives the CLI probe subcommand", () => {
     const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
     // argv[0] is node, argv[1] the CLI binary; the driven arguments follow.
     expect(argv.slice(2)).toEqual([
-      "probe-host-key",
+      "doctor",
+      "host-key",
       "sftp://sftp.example.org:2222",
       "--json",
       "--connect-timeout",

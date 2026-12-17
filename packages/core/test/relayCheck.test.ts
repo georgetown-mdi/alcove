@@ -430,7 +430,7 @@ describe("relayCheckHeadline", () => {
       `${OWN_WEBSOCKET}, a WebSocket relay a run dials: did not answer as ` +
         "an Alcove WebSocket relay.",
     ],
-  ] as const)("%o is worded as doctor relay prints it", (fields, expected) => {
+  ] as const)("%o is worded as relay check prints it", (fields, expected) => {
     expect(relayCheckHeadline(fields)).toBe(expected);
   });
 
@@ -548,7 +548,7 @@ describe("relayCheckHeadline", () => {
       url: OWN_WEBSOCKET,
       outcome: "admitted",
     },
-  ] as const)("%o is no check doctor relay reports", (fields) => {
+  ] as const)("%o is no check relay check reports", (fields) => {
     expect(relayCheckHeadline(fields)).toBeUndefined();
   });
 

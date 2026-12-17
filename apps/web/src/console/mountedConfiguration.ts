@@ -440,7 +440,7 @@ export const CONFIGURATION_OPENED =
   "Opened the configuration in your folder. Every step below starts from it, " +
   "and you can change anything before you run the exchange.";
 
-/** How `alcove enroll-relay` takes the relay-owner token, as each enrollment
+/** How `alcove relay enroll` takes the relay-owner token, as each enrollment
  * step the console states says it. */
 export const ENROLL_RELAY_TOKEN_STEP =
   "The command asks for the relay-owner token, or reads it from the first " +
@@ -451,7 +451,7 @@ export const ENROLL_RELAY_TOKEN_STEP =
 export const RELAY_ENROLLMENT_NOTICE =
   "If this exchange is not yet enrolled at your relay, enroll it before its " +
   "first run: after alcove invite or alcove accept has written its " +
-  ".alcove.key, run alcove enroll-relay in the folder holding alcove.yaml " +
+  ".alcove.key, run alcove relay enroll in the folder holding alcove.yaml " +
   `and that key file. ${ENROLL_RELAY_TOKEN_STEP}`;
 
 /** What the operator is told about a relay whose owner registers the key of

@@ -83,7 +83,7 @@ export function settingsUnreadBy(
 }
 
 /**
- * The settings `alcove doctor relay` and `alcove enroll-relay` do not read:
+ * The settings `alcove relay check` and `alcove relay enroll` do not read:
  * the signing identity file, the SFTP credentials, and the auth of a
  * `server.provision` block. They read the relay settings and the key store.
  */

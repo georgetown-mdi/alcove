@@ -21,7 +21,6 @@ import {
   keyStoreHandler,
   mountHandler,
   probeHandler,
-  relayHandler,
 } from "../../../src/commands/doctor";
 import { handler as enrollRelayHandler } from "../../../src/commands/enrollRelay";
 import { handler as exchangeHandler } from "../../../src/commands/exchange";
@@ -29,6 +28,7 @@ import { handler as fingerprintHandler } from "../../../src/commands/fingerprint
 import { handler as initHandler } from "../../../src/commands/init";
 import { handler as inviteHandler } from "../../../src/commands/invite";
 import { handler as probeHostKeyHandler } from "../../../src/commands/probeHostKey";
+import { handler as relayCheckHandler } from "../../../src/commands/relayCheck";
 import { handler as updateHandler } from "../../../src/commands/update";
 import { handler as verifyReceiptHandler } from "../../../src/commands/verifyReceipt";
 import { handler as zeroSetupHandler } from "../../../src/commands/zeroSetup";
@@ -124,13 +124,13 @@ const COMMAND_ENTRY_POINTS: CommandEntryPoint[] = [
   { entryPoint: "doctor.ts#keyStoreHandler", run: keyStoreHandler },
   { entryPoint: "doctor.ts#mountHandler", run: mountHandler },
   { entryPoint: "doctor.ts#probeHandler", run: probeHandler },
-  { entryPoint: "doctor.ts#relayHandler", run: relayHandler },
   { entryPoint: "enrollRelay.ts#handler", run: enrollRelayHandler },
   { entryPoint: "exchange.ts#handler", run: exchangeHandler },
   { entryPoint: "fingerprint.ts#handler", run: fingerprintHandler },
   { entryPoint: "init.ts#handler", run: initHandler },
   { entryPoint: "invite.ts#handler", run: inviteHandler },
   { entryPoint: "probeHostKey.ts#handler", run: probeHostKeyHandler },
+  { entryPoint: "relayCheck.ts#handler", run: relayCheckHandler },
   { entryPoint: "update.ts#handler", run: updateHandler },
   { entryPoint: "verifyReceipt.ts#handler", run: verifyReceiptHandler },
   { entryPoint: "zeroSetup.ts#handler", run: zeroSetupHandler },

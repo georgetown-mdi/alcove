@@ -6,7 +6,10 @@ import YAML from "yaml";
 
 import type { RTCIceServer } from "werift";
 
-import { checkRelay, relayHandler } from "../../../src/commands/doctor";
+import {
+  checkRelay,
+  handler as relayHandler,
+} from "../../../src/commands/relayCheck";
 import {
   RELAY_NOT_REACHED_REMEDY,
   TURN_SERVER_NOT_REACHED_CODE,
@@ -24,7 +27,7 @@ import {
   registrationAnswer,
 } from "../relayRegistrarFake";
 
-// `alcove doctor relay` reporting what the first TURN url's gathering
+// `alcove relay check` reporting what the first TURN url's gathering
 // reported: the error code of werift's `icecandidateerror` picks the outcome,
 // and the event's text, which the relay writes, reaches no output.
 
@@ -216,7 +219,7 @@ const CAUSE_NOT_REPORTED =
 const OWN_RELAY_ENROLL =
   "A relay that takes enrolled keys refuses the credential derived from " +
   "the exchange's shared secret until the exchange's relay key is enrolled " +
-  "there with alcove enroll-relay.";
+  "there with alcove relay enroll.";
 
 describe("a refused credential, error code 401", () => {
   test("names the static username and credential of the entry", async () => {
@@ -245,7 +248,7 @@ describe("a refused credential, error code 401", () => {
       meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
       action:
         "Enroll this exchange's relay key at the relay's registrar with " +
-        "alcove enroll-relay, then run this check again.",
+        "alcove relay enroll, then run this check again.",
     });
   });
 
@@ -260,9 +263,9 @@ describe("a refused credential, error code 401", () => {
         "enrolled there.",
       action:
         "Ask your partner to enroll this exchange's relay key at their " +
-        "relay's registrar by running alcove enroll-relay with their " +
-        "relay-owner token, which this side does not hold, then run this " +
-        "check again.",
+        "relay's registrar with their relay-owner token, which this side " +
+        "does not hold: they run alcove relay enroll, or alcove " +
+        "enroll-relay on Alcove 0.9.0-beta.1. Then run this check again.",
     });
   });
 
@@ -344,7 +347,7 @@ describe("a refused credential, error code 441", () => {
       meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
       action:
         "Enroll this exchange's relay key at the relay's registrar with " +
-        "alcove enroll-relay, then run this check again.",
+        "alcove relay enroll, then run this check again.",
     });
   });
 
@@ -444,7 +447,7 @@ test.each([
 describe("an enrollment a run makes for the invitation's WebSocket relay alone", () => {
   const OWN_RELAY_ENROLL_ACTION =
     "Enroll this exchange's relay key at the relay's registrar with alcove " +
-    "enroll-relay, then run this check again.";
+    "relay enroll, then run this check again.";
   const WEBSOCKET_LINE_BELOW =
     "Each WebSocket relay line below shows whether the exchange can still " +
     "go that way.";
@@ -566,7 +569,7 @@ test("a relay candidate gathered is ok whatever error codes came with it", async
 
 // --- the event's text -----------------------------------------------------------
 
-/** Run `doctor relay` through its handler, capturing every output. */
+/** Run `relay check` through its handler, capturing every output. */
 async function runHandler(flags: Record<string, unknown>) {
   const { stdoutWrites, stderrWrites, restore } = captureStdio();
   const logSpy = vi

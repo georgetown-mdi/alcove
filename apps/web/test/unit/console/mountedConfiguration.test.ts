@@ -380,7 +380,7 @@ describe("a webrtc configuration stating a relay", () => {
     });
     expect(RELAY_ENROLLMENT_NOTICE).toMatch(/^If this exchange is not yet/);
     expect(RELAY_ENROLLMENT_NOTICE).toContain("alcove invite or alcove accept");
-    expect(RELAY_ENROLLMENT_NOTICE).toContain("alcove enroll-relay");
+    expect(RELAY_ENROLLMENT_NOTICE).toContain("alcove relay enroll");
     expect(RELAY_ENROLLMENT_NOTICE).toMatch(
       /standard input when there is no terminal/,
     );

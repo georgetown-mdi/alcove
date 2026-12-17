@@ -34,7 +34,7 @@ function offerEnvelope(offer: RelayCheckOffer): Record<string, unknown> {
  * `GET /api/jobs/relay-check` -- the hosts a relay check of the working
  * folder's `alcove.yaml` and `.alcove.key` contacts and those it does not,
  * read from the file and contacting nothing, or why there is nothing to
- * check. `POST /api/jobs/relay-check` -- run the CLI's `doctor relay --json`
+ * check. `POST /api/jobs/relay-check` -- run the CLI's `relay check --json`
  * over that pair, when the file is still the one the digest names, and
  * answer the verdict with each check's headline composed by core and every
  * string escaped and bounded (docs/spec/SERVER_JOB_API.md, Checking the

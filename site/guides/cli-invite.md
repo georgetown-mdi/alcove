@@ -281,7 +281,7 @@ Make one directory both accounts can read and write, used by this exchange only.
 ### 3. Read the fingerprint
 
 ```sh
-alcove probe-host-key sftp://sftp.example.org
+alcove doctor host-key sftp://sftp.example.org
 ```
 
 It prints `sftp.example.org presented a ... host key with fingerprint SHA256:...`. Confirm it against the server itself, then send it to your partner and put it in your own `host_key_fingerprint`.

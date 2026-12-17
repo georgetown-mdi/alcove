@@ -1,5 +1,5 @@
 // What a relay check says a cause means and what to do about it, held here so
-// `alcove doctor relay` and the console that shows its verdict state each
+// `alcove relay check` and the console that shows its verdict state each
 // cause alike. The web app's check of an exchange's relays words each cause
 // itself. Contract: docs/spec/CLI_DOCTOR.md, The relay check.
 
@@ -39,7 +39,21 @@ export const INVITATION_RELAY_REFUSES_UNTIL_ENROLLED =
 export const OWN_RELAY_REFUSES_UNTIL_ENROLLED =
   "A relay that takes enrolled keys refuses the credential derived from " +
   "the exchange's shared secret until the exchange's relay key is enrolled " +
-  "there with alcove enroll-relay.";
+  "there with alcove relay enroll.";
+
+/**
+ * The step that asks the partner to enroll the exchange at their relay's
+ * registrar, naming the command in this version's words and in 0.9.0-beta.1's,
+ * since the partner may run either. `then` is the step after it.
+ */
+export function askPartnerToEnrollRelayKey(then: string): string {
+  return (
+    "Ask your partner to enroll this exchange's relay key at their relay's " +
+    "registrar with their relay-owner token, which this side does not " +
+    "hold: they run alcove relay enroll, or alcove enroll-relay on Alcove " +
+    `0.9.0-beta.1. Then ${then}`
+  );
+}
 
 const WEBSOCKET_RELAY_RETRY = "then run this check again.";
 
@@ -103,12 +117,9 @@ export function webSocketRelayRefusalWords(
             "names is up, since either of you enrolling the exchange there " +
             "lets the relay admit it."
           : context.partnersUnderInvitationExchangeId
-            ? "Ask your partner to enroll this exchange's relay key at " +
-              "their relay's registrar by running alcove enroll-relay with " +
-              "their relay-owner token, which this side does not hold, " +
-              WEBSOCKET_RELAY_RETRY
+            ? askPartnerToEnrollRelayKey("run this check again.")
             : "Enroll this exchange's relay key at the relay's registrar " +
-              `with alcove enroll-relay, ${WEBSOCKET_RELAY_RETRY}`,
+              `with alcove relay enroll, ${WEBSOCKET_RELAY_RETRY}`,
       };
     case 4004:
       return {
@@ -117,7 +128,7 @@ export function webSocketRelayRefusalWords(
           "side's shared secret derives, so it refuses the proof a run " +
           "presents.",
         action:
-          "Register the current key with alcove enroll-relay " +
+          "Register the current key with alcove relay enroll " +
           `--replace-relay-key, ${WEBSOCKET_RELAY_RETRY}`,
       };
     case 4005:
