@@ -124,8 +124,8 @@ Four layers, so prompt-free operation inside is safe:
 `post-create.sh` applies `claude-settings.json`, the tracked template beside it,
 to the container's *user* settings: `permissions.defaultMode: bypassPermissions`
 so sessions inside start prompt-free, the session model (`opus`) and its
-per-model effort, the editor and TUI preferences, Remote Control and its phone
-notifications ([below](#remote-control-and-phone-notifications)), the statusline command
+per-model effort, the editor and TUI preferences, phone notifications over Remote
+Control ([below](#remote-control-and-phone-notifications)), the statusline command
 pointing at `/workspace/.claude/statusline.mjs` on the bind-mounted workspace,
 and `cleanupPeriodDays: 60`, which keeps session transcripts past Claude Code's
 30-day default so a retro that runs late still has its window. None of this
@@ -419,13 +419,14 @@ With no token, push/PR are unauthenticated and fail.
 
 ### Remote Control and phone notifications
 
-An interactive session in the container connects to Claude Code's
-[Remote Control](https://code.claude.com/docs/en/remote-control) at startup, so it
-can be followed and steered from claude.ai/code or the Claude phone app, and it can
-send notifications to the phone. The settings template turns on all three settings:
-`remoteControlAtStartup`, `agentPushNotifEnabled` (a notification the session
-decides to send) and `inputNeededNotifEnabled` (a permission prompt or question is
-waiting). When an orchestration session sends one is set in
+Type `/remote-control` in a session to connect it to Claude Code's
+[Remote Control](https://code.claude.com/docs/en/remote-control). It can then be
+followed and steered from claude.ai/code or the Claude phone app, and can send
+notifications to the phone. The settings template leaves Remote Control off at
+startup (`remoteControlAtStartup`) and turns on both notification settings, which
+take effect while it is connected: `agentPushNotifEnabled` (a notification the
+session decides to send) and `inputNeededNotifEnabled` (a permission prompt or
+question is waiting). When an orchestration session sends one is set in
 `.claude/commands/orchestrate.md`, Pings.
 
 Setup, once per container:
@@ -433,7 +434,7 @@ Setup, once per container:
 1. Remove `CLAUDE_CODE_OAUTH_TOKEN` from `.env` and re-create the container. A setup
    token cannot open a Remote Control session.
 2. Run `/login` in the container and sign in to the Claude account the phone app uses.
-3. Restart `claude`, then check in `/config` that **Push when Claude decides** and
+3. Restart `claude`, type `/remote-control`, then check in `/config` that **Push when Claude decides** and
    **Push when actions required** are on. The second follows a value saved to the
    Claude account: if it already shows on and nothing arrives, turn it off and on.
 
@@ -446,8 +447,8 @@ Limits:
   The image caches the Claude Code install and the updater is off, so an older image
   keeps its version: check `claude --version`, and if it is older, run Dev Containers:
   Rebuild Container Without Cache.
-- To keep a container off Remote Control, turn off **Enable Remote Control for all
-  sessions** in its `/config`; the choice persists across re-creation.
+- To connect every session in a container at startup, turn on **Enable Remote Control
+  for all sessions** in its `/config`; the choice persists across re-creation.
 
 ## Playwright and the baked browser
 

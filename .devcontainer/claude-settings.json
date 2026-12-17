@@ -15,7 +15,7 @@
   "effortLevel": "xhigh",
   "cleanupPeriodDays": 60,
   "awaySummaryEnabled": false,
-  "remoteControlAtStartup": true,
+  "remoteControlAtStartup": false,
   "agentPushNotifEnabled": true,
   "inputNeededNotifEnabled": true,
   "tui": "fullscreen",
