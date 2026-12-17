@@ -595,7 +595,8 @@ function Read-ShareCredential {
 function New-ShareVolume {
     <#  Create the Docker volume that mounts //Server/Share[/SubPath] over
         CIFS, replacing one an earlier run of this script made and refusing one
-        it did not.
+        it did not. Replacing one made for another share warns first, naming
+        both shares, and goes on.
 
         -MountVersion is the "vers=" option for a pinned dialect, empty to let
         the mount negotiate. -Engine is the engine the caller chose. Returns
@@ -641,8 +642,12 @@ function New-ShareVolume {
         # reaches Docker as {{index .Options type}} and fails to parse -- for
         # every volume, which disables the check entirely.
         $existing = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'inspect', '--format',
-                                                                '{{.Driver}} {{.Options.type}}', $VolumeName)
-        if ($existing.ExitCode -ne 0 -or $existing.Output.Trim() -ne 'local cifs') {
+                                                                '{{.Driver}} {{.Options.type}} {{.Options.device}}', $VolumeName)
+        $heldDevice = $null
+        if ($existing.ExitCode -eq 0 -and $existing.Output.Trim() -match '^local cifs(?: (.*))?$') {
+            $heldDevice = ([string] $Matches[1]).Trim()
+        }
+        if ($null -eq $heldDevice) {
             Write-Bad "A volume called '$VolumeName' already exists and was not"
             Write-Note 'made by this script -- it is not a network-share volume. It has'
             Write-Note 'been left alone; removing it could destroy data belonging to'
@@ -651,6 +656,14 @@ function New-ShareVolume {
             Write-Info 'Run this script again with -VolumeName <another-name>, or remove'
             Write-Info "that volume yourself if you are certain: $Engine volume rm $VolumeName"
             return $false
+        }
+        # A warning, not a refusal: the operator may mean to move the volume
+        # to the new share.
+        if ($heldDevice -and $heldDevice -ne $device) {
+            Write-Warn "The volume '$VolumeName' was made for the share $heldDevice."
+            Write-Note "It will be replaced with one for $device, so anything that"
+            Write-Note "uses '$VolumeName' for the other share stops working. To keep"
+            Write-Note 'both, give each share its own volume name with -VolumeName.'
         }
         # docker volume create on an existing name exits 0 and silently keeps
         # the options the volume already has, so a run after a password change

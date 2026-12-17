@@ -637,11 +637,19 @@ both runs will sit waiting for a partner that is no longer there. Agree who goes
 first. That person runs with the flag; the other waits until that run has
 started, then uses the ordinary command.
 
-**Setting up a second file drop replaces the first.** The volume name is
-`alcove-sync` unless you say otherwise, so running the script again for a
-different partner overwrites the first one's settings. Give each its own with
+**Setting up a second file drop replaces the first.** The setup script's
+volume name is `alcove-sync` unless you say otherwise, so running the script
+again for a different partner overwrites the first one's settings. It warns
+first, naming both shares. Give each its own with
 `-VolumeName alcove-partner-b`, and pass that name to `-v` when you run that
-exchange.
+exchange. The launcher, `Start-Alcove.ps1`, gives each exchange a volume of
+its own already, named after its working folder.
+
+**A scheduled run says its volume was made for another share.** Another
+exchange's setup replaced the volume this exchange used. Start the console
+once over this exchange's folders with the `-VolumeName` the message suggests,
+so it gets a volume of its own, and schedule the new line the console shows in
+place of the old one.
 
 ## Synced folders
 

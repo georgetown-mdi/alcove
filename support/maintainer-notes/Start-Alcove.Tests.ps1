@@ -1614,6 +1614,128 @@ Describe 'The volumes a run made, named on the way out' {
     }
 }
 
+Describe 'The volume name an exchange gets' {
+    BeforeAll {
+        # An engine holding the volumes in $script:StubVolumes, each name
+        # answered with what its inspection prints. Each case below puts it in
+        # place of Invoke-EngineQuiet for the calls it makes.
+        $script:StubEngine = {
+            param([string[]] $EngineArgs)
+            $script:EngineCalls += ($EngineArgs -join ' ')
+            if ($EngineArgs[0] -eq 'volume' -and $EngineArgs[1] -eq 'ls') {
+                return @{ Ran = $true; Output = (@($script:StubVolumes.Keys) -join "`n"); ExitCode = 0 }
+            }
+            if ($EngineArgs[0] -eq 'volume' -and $EngineArgs[1] -eq 'inspect') {
+                $answer = $script:StubVolumes[$EngineArgs[-1]]
+                if ($null -eq $answer) { return @{ Ran = $true; Output = 'no such volume'; ExitCode = 1 } }
+                return @{ Ran = $true; Output = $answer; ExitCode = 0 }
+            }
+            return @{ Ran = $true; Output = ''; ExitCode = 0 }
+        }
+
+        function Get-SaidText {
+            <#  What a call printed, as one line, without what it returned. #>
+            param($Records)
+            return ((@($Records | Where-Object { $_ -isnot [bool] } | ForEach-Object { [string] $_ }) -join ' ') -replace '\s+', ' ')
+        }
+    }
+
+    BeforeEach {
+        $script:EngineCalls = @()
+        $script:StubVolumes = @{}
+    }
+
+    It 'names a new exchange''s volume after its working folder, the same way on every run' {
+        Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-b' | Should -BeExactly 'alcove-c-alcove-partner-b'
+        Get-ExchangeVolumeName -DataRoot 'C:\Users\Dana Lee\Alcove\Partner B\' |
+            Should -BeExactly 'alcove-c-users-dana-lee-alcove-partner-b'
+        Get-ExchangeVolumeName -DataRoot 'c:\users\dana lee\alcove\partner b' |
+            Should -BeExactly 'alcove-c-users-dana-lee-alcove-partner-b'
+        Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-c' |
+            Should -Not -Be (Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-b')
+    }
+
+    It 'gives a name Docker accepts, whatever the folder is called' {
+        foreach ($folder in @("C:\Donn$([char] 0x00E9)es\$([char] 0x00E9)t$([char] 0x00E9) 2026",
+                'D:\(test) & co\x$y', 'C:\_\.', 'C:\')) {
+            Get-ExchangeVolumeName -DataRoot $folder |
+                Should -Match '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$' -Because $folder
+        }
+    }
+
+    It 'keeps alcove-sync for a setup whose alcove-sync volume is for this exchange''s share' {
+        function Invoke-EngineQuiet { param([string[]] $EngineArgs, [string] $Engine) & $script:StubEngine $EngineArgs }
+        $script:StubVolumes = @{
+            'alcove-sync'          = 'local cifs //fs-04/exchange/drop'
+            'alcove-sync-outbound' = 'local cifs //fs-09/outbound/to-clinic'
+        }
+
+        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work' -AlcoveSyncShares @(
+            @{ Volume = 'alcove-sync'; Device = '//fs-04/exchange/drop' }) |
+            Should -BeExactly 'alcove-sync'
+        # The folder you write into, on a share of its own, kept its volume.
+        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work' -AlcoveSyncShares @(
+            @{ Volume = 'alcove-sync'; Device = '//fs-04/exchange/other' },
+            @{ Volume = 'alcove-sync-outbound'; Device = '//fs-09/outbound/to-clinic' }) |
+            Should -BeExactly 'alcove-sync'
+    }
+
+    It 'gives a new setup its own name where alcove-sync is missing or made for another share' {
+        function Invoke-EngineQuiet { param([string[]] $EngineArgs, [string] $Engine) & $script:StubEngine $EngineArgs }
+        $shares = @(@{ Volume = 'alcove-sync'; Device = '//fs-04/exchange/other' })
+
+        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work' -AlcoveSyncShares $shares |
+            Should -BeExactly 'alcove-c-work'
+
+        $script:StubVolumes = @{ 'alcove-sync' = 'local cifs //fs-04/exchange/drop' }
+        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work' -AlcoveSyncShares $shares |
+            Should -BeExactly 'alcove-c-work'
+
+        $script:StubVolumes = @{ 'alcove-sync' = 'local ' }
+        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work' -AlcoveSyncShares $shares |
+            Should -BeExactly 'alcove-c-work'
+    }
+
+    It 'refuses a kept volume made for another share, naming both shares and the remedy' {
+        function Invoke-EngineQuiet { param([string[]] $EngineArgs, [string] $Engine) & $script:StubEngine $EngineArgs }
+        $script:BatteriesRun = 0
+        function Invoke-DoctorBattery { $script:BatteriesRun++; return 0 }
+        $script:StubVolumes = @{ 'alcove-sync' = 'local cifs //fs-01/exchange/clinic-a' }
+
+        $records = @(Test-KeptShareVolume -VolumeName 'alcove-sync' -Server 'fs-02' -Share 'exchange' `
+                -SubPath 'clinic-b' -Legs @(@{ Label = 'the shared folder'; Path = '' }) `
+                -SuggestedName 'alcove-c-alcove-clinic-b' 6>&1)
+        $said = Get-SaidText -Records $records
+
+        $verdicts = @($records | Where-Object { $_ -is [bool] })
+        $verdicts.Count | Should -Be 1 -Because $said
+        $verdicts[0] | Should -BeFalse -Because $said
+        $said | Should -BeLike '*The volume ''alcove-sync'' on this PC was made for the share //fs-01/exchange/clinic-a.*'
+        $said | Should -BeLike '*This exchange uses the share //fs-02/exchange/clinic-b.*'
+        $said | Should -BeLike '*Give this exchange its own volume name*'
+        $said | Should -BeLike '*-VolumeName alcove-c-alcove-clinic-b (run this script without -Exchange)*'
+        $said | Should -BeLike '*schedule the new line the console shows in place of this one*'
+        $script:BatteriesRun | Should -Be 0 -Because $said
+        ($script:EngineCalls -join ' :: ') | Should -Not -Match 'volume (rm|create)' -Because $said
+    }
+
+    It 'asks for a name no other exchange uses where it has none to suggest' {
+        function Invoke-EngineQuiet { param([string[]] $EngineArgs, [string] $Engine) & $script:StubEngine $EngineArgs }
+        $script:StubVolumes = @{ 'alcove-c-work' = 'local cifs //fs-01/exchange/clinic-a' }
+
+        $records = @(Test-KeptShareVolume -VolumeName 'alcove-c-work' -Server 'fs-02' -Share 'exchange' `
+                -Legs @(@{ Label = 'the shared folder'; Path = '' }) 6>&1)
+        $said = Get-SaidText -Records $records
+
+        $verdicts = @($records | Where-Object { $_ -is [bool] })
+        $verdicts.Count | Should -Be 1 -Because $said
+        $verdicts[0] | Should -BeFalse -Because $said
+        $said | Should -BeLike '*made for the share //fs-01/exchange/clinic-a*'
+        $said | Should -BeLike '*uses the share //fs-02/exchange.*'
+        $said | Should -BeLike '*-VolumeName and a name no other exchange uses*'
+    }
+}
+
 Describe 'The name the launcher gives a folder on this PC' {
     It 'names a folder by its own last segment' {
         Get-LocalFolderName -Path 'C:\Users\dana\Egnyte\agency-a-agency-b' |
@@ -1707,6 +1829,14 @@ Describe 'The launcher flow, driven against a stub engine' {
         $script:KeptMissingStub = Join-Path $script:FlowRoot 'kept-missing-stub'
         $script:KeptOtherStub = Join-Path $script:FlowRoot 'kept-other-stub'
         $script:KeptRefusedStub = Join-Path $script:FlowRoot 'kept-refused-stub'
+        # The volume name a start not given -VolumeName chooses: an engine
+        # holding an alcove-sync volume made for //alcove-ci-server/exchange/drop,
+        # and a start that replaces a volume made for another share.
+        $script:SyncBin = Join-Path $script:FlowRoot 'sync-bin'
+        $script:OwnNameStub = Join-Path $script:FlowRoot 'own-name-stub'
+        $script:SyncConsoleStub = Join-Path $script:FlowRoot 'sync-console-stub'
+        $script:SyncRunStub = Join-Path $script:FlowRoot 'sync-run-stub'
+        $script:ReplaceOtherStub = Join-Path $script:FlowRoot 'replace-other-stub'
         # Relative folders typed with the setup script beside the launcher.
         $script:RelativeSetupConsoleStub = Join-Path $script:FlowRoot 'relative-setup-console-stub'
         $script:RelativeSetupRunStub = Join-Path $script:FlowRoot 'relative-setup-run-stub'
@@ -1715,6 +1845,8 @@ Describe 'The launcher flow, driven against a stub engine' {
                 $script:MountFailStub, $script:MountFailBin,
                 $script:KeptBin, $script:KeptRefusedBin, $script:KeptStub, $script:KeptMissingStub,
                 $script:KeptOtherStub, $script:KeptRefusedStub,
+                $script:SyncBin, $script:OwnNameStub, $script:SyncConsoleStub, $script:SyncRunStub,
+                $script:ReplaceOtherStub,
                 $script:RunStub, $script:ExchangeFailStub, $script:ExchangeFailBin,
                 $script:RelativeSetupConsoleStub, $script:RelativeSetupRunStub,
                 $script:LocalInbound, $script:LocalOutbound)) {
@@ -1837,9 +1969,11 @@ Describe 'The launcher flow, driven against a stub engine' {
 
         # An engine holding the volume 'alcoveci-kept', made for
         # //alcove-ci-server/exchange/drop, and answering every battery with a
-        # pass; and the same engine with its mount of that volume refused.
-        foreach ($kept in @(@{ Bin = $script:KeptBin; Refused = $false },
-                @{ Bin = $script:KeptRefusedBin; Refused = $true })) {
+        # pass; the same engine with its mount of that volume refused; and the
+        # first engine with the volume called 'alcove-sync' instead.
+        foreach ($kept in @(@{ Bin = $script:KeptBin; Refused = $false; Volume = 'alcoveci-kept' },
+                @{ Bin = $script:KeptRefusedBin; Refused = $true; Volume = 'alcoveci-kept' },
+                @{ Bin = $script:SyncBin; Refused = $false; Volume = 'alcove-sync' })) {
             $mountLines = @()
             if ($kept.Refused) {
                 $mountLines = @(
@@ -1860,7 +1994,7 @@ Describe 'The launcher flow, driven against a stub engine' {
                     'if not errorlevel 1 echo READY 1>&2',
                     'exit /b 0',
                     ':list',
-                    'echo alcoveci-kept',
+                    "echo $($kept.Volume)",
                     'exit /b 0',
                     ':inspect',
                     'echo local cifs //alcove-ci-server/exchange/drop',
@@ -2275,11 +2409,20 @@ Describe 'The launcher flow, driven against a stub engine' {
     }
 
     It 'refuses a run with -Exchange whose volume is missing or made for another share' {
+        # The volume made for another share is named with both shares, and
+        # its remedy is a volume name of this exchange's own rather than the
+        # start that would replace the other exchange's volume.
         foreach ($case in @(
                 @{ Bin = $script:FlowBin; Stub = $script:KeptMissingStub
-                   Folder = '\\alcove-ci-server\exchange\drop'; Cause = '*There is no volume called ''alcoveci-kept''*' },
+                   Folder = '\\alcove-ci-server\exchange\drop'
+                   Said = @('*There is no volume called ''alcoveci-kept''*', '*the share up again*') },
                 @{ Bin = $script:KeptBin; Stub = $script:KeptOtherStub
-                   Folder = '\\alcove-ci-server\exchange\other'; Cause = '*was not made for //alcove-ci-server/exchange/other*' })) {
+                   Folder = '\\alcove-ci-server\exchange\other'
+                   Said = @('*''alcoveci-kept'' on this PC was made for the share //alcove-ci-server/exchange/drop*',
+                       '*This exchange uses the share //alcove-ci-server/exchange/other*',
+                       '*Give this exchange its own volume name*',
+                       '*-VolumeName alcove-*-data*',
+                       '*schedule the new line*') })) {
             $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $case.Stub `
                 -BinDir $case.Bin -NonInteractive -TimeoutSeconds 60 `
                 -Arguments @(
@@ -2294,8 +2437,7 @@ Describe 'The launcher flow, driven against a stub engine' {
 
             $run.TimedOut | Should -BeFalse -Because $shape
             $run.Exit | Should -Be 1 -Because $shape
-            $output | Should -BeLike $case.Cause -Because $shape
-            $output | Should -BeLike '*the share up again*' -Because $shape
+            foreach ($said in $case.Said) { $output | Should -BeLike $said -Because $shape }
             $calls | Should -Not -BeLike '*volume create*' -Because $shape
             $calls | Should -Not -BeLike '*volume rm*' -Because $shape
             @(Get-ExchangeCalls -Calls $calls).Count | Should -Be 0 -Because $shape
@@ -2321,6 +2463,103 @@ Describe 'The launcher flow, driven against a stub engine' {
         $output | Should -BeLike '*the share up again*' -Because $shape
         $calls | Should -Not -BeLike '*volume create*' -Because $shape
         @(Get-ExchangeCalls -Calls $calls).Count | Should -Be 0 -Because $shape
+    }
+
+    It 'gives a new setup a volume of its own, named after its working folder' {
+        $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $script:OwnNameStub `
+            -Arguments @(
+                '-DataRoot', "`"$script:FlowData`"",
+                '-RendezvousDir', '\\alcove-ci-server\exchange\drop',
+                '-Port', $script:FlowPort,
+                '-NoBrowser') `
+            -InputLines @('y', '', '', '')
+
+        $calls = [string] $run.Calls
+        $output = [string] $run.Output
+        $shape = Get-FlowShape -Run $run
+
+        $run.TimedOut | Should -BeFalse -Because $shape
+        $output | Should -Match 'The console is at' -Because $shape
+
+        $created = @($calls -split '\r?\n' | Where-Object { $_ -like '*volume create*' })
+        $created.Count | Should -Be 1 -Because $shape
+        $volumeName = ($created[0].Trim() -split '\s+')[-1]
+        $volumeName | Should -BeLike 'alcove-*-data' -Because $shape
+        $volumeName | Should -Match '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$' -Because $shape
+
+        $served = @(Get-ConsoleCalls -Calls $calls) -join ' :: '
+        $served | Should -BeLike "*--volume ${volumeName}:/rendezvous *" -Because $shape
+        $served | Should -BeLike "*JOB_LAUNCHER_VOLUME_NAME=$volumeName *" -Because $shape
+        $output | Should -BeLike "*volume rm $volumeName*" -Because $shape
+        $calls | Should -Not -BeLike '*alcove-sync:*' -Because $shape
+    }
+
+    It 'keeps alcove-sync for a setup whose alcove-sync volume is for this share' {
+        # A scheduled line that names no volume still finds the alcove-sync
+        # volume its start made.
+        $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $script:SyncRunStub `
+            -BinDir $script:SyncBin -NonInteractive `
+            -Arguments @(
+                '-DataRoot', "`"$script:FlowData`"",
+                '-RendezvousDir', '\\alcove-ci-server\exchange\drop',
+                '-Exchange', 'clients.csv')
+
+        $calls = [string] $run.Calls
+        $shape = Get-FlowShape -Run $run
+
+        $run.TimedOut | Should -BeFalse -Because $shape
+        $run.Exit | Should -Be 0 -Because $shape
+        $calls | Should -Not -BeLike '*volume create*' -Because $shape
+        $ran = @(Get-ExchangeCalls -Calls $calls)
+        $ran.Count | Should -Be 1 -Because $shape
+        $ran[0] | Should -BeLike '*--volume alcove-sync:/rendezvous *' -Because $shape
+
+        # A start over the same folders makes the volume again under that name,
+        # with no warning, and hands it to the console's lines.
+        $start = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $script:SyncConsoleStub `
+            -BinDir $script:SyncBin `
+            -Arguments @(
+                '-DataRoot', "`"$script:FlowData`"",
+                '-RendezvousDir', '\\alcove-ci-server\exchange\drop',
+                '-Port', $script:FlowPort,
+                '-NoBrowser') `
+            -InputLines @('y', '', '', '')
+
+        $startCalls = [string] $start.Calls
+        $startOutput = [string] $start.Output
+        $startShape = Get-FlowShape -Run $start
+
+        $start.TimedOut | Should -BeFalse -Because $startShape
+        $startOutput | Should -Match 'The console is at' -Because $startShape
+        $startOutput | Should -Not -BeLike '*was made for the share*' -Because $startShape
+        $created = @($startCalls -split '\r?\n' | Where-Object { $_ -like '*volume create*' })
+        $created.Count | Should -Be 1 -Because $startShape
+        ($created[0].Trim() -split '\s+')[-1] | Should -BeExactly 'alcove-sync' -Because $startShape
+        (@(Get-ConsoleCalls -Calls $startCalls) -join ' :: ') |
+            Should -BeLike '*JOB_LAUNCHER_VOLUME_NAME=alcove-sync *' -Because $startShape
+    }
+
+    It 'warns before replacing a volume made for another share, and goes on' {
+        $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $script:ReplaceOtherStub `
+            -BinDir $script:KeptBin `
+            -Arguments @(
+                '-DataRoot', "`"$script:FlowData`"",
+                '-RendezvousDir', '\\alcove-ci-server\exchange\other',
+                '-VolumeName', 'alcoveci-kept',
+                '-Port', $script:FlowPort,
+                '-NoBrowser') `
+            -InputLines @('y', '', '', '')
+
+        $calls = [string] $run.Calls
+        $output = [string] $run.Output
+        $shape = Get-FlowShape -Run $run
+
+        $run.TimedOut | Should -BeFalse -Because $shape
+        $output | Should -BeLike '*WARN  The volume ''alcoveci-kept'' was made for the share //alcove-ci-server/exchange/drop.*' -Because $shape
+        $output | Should -BeLike '*replaced with one for //alcove-ci-server/exchange/other*' -Because $shape
+        $calls | Should -BeLike '*volume rm alcoveci-kept*' -Because $shape
+        @($calls -split '\r?\n' | Where-Object { $_ -like '*volume create*' }).Count | Should -Be 1 -Because $shape
+        $output | Should -Match 'The console is at' -Because $shape
     }
 
     It 'refuses a pair with only one folder given, and names what to give' {
