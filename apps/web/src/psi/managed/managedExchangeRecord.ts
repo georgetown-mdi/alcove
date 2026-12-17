@@ -2840,6 +2840,22 @@ export function recordedPartnerCertificateTrust(
 }
 
 /**
+ * The date `record`'s replaced fingerprint (`partnerPredecessor`) states,
+ * where `refused.presented` is that fingerprint: the partner presented the
+ * certificate a verified succession replaced. `undefined` otherwise. It
+ * selects copy only; the trust step and its write are the same either way.
+ */
+export function replacedPartnerCertificateOn(
+  record: ManagedExchangeRecord,
+  refused: DivergentPartnerCertificate,
+): string | undefined {
+  const predecessor = record.exchangeFile.signing?.partnerPredecessor;
+  return predecessor?.fingerprint === refused.presented
+    ? predecessor.replacedOn
+    : undefined;
+}
+
+/**
  * Where `record` stands on the divergent refusal `refused`: `"trustable"`
  * while it signs in certificate mode and still pins `refused.pinned`,
  * `"trusted"` once it pins `refused.presented`, and `undefined` otherwise.

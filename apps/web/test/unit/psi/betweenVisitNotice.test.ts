@@ -445,12 +445,61 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     expect(notice?.body).toBe(
       "Riverbend quarterly stopped because your partner presented a signing " +
         "certificate other than the one this exchange holds for them, and " +
-        "every later window stops the same way. If your partner changed " +
-        "signing identity, open this exchange's page to check the presented " +
-        "fingerprint with them and choose 'Trust the presented fingerprint'.",
+        "every later window stops the same way. Open this exchange's page " +
+        "and check the presented fingerprint with your partner: choose " +
+        "'Trust the presented fingerprint' there if they changed signing " +
+        "identity, or ask them to sign with the identity on file.",
     );
     expect(stored.exchangeFile.signing?.partnerFingerprint).toBe(pinned);
   });
+
+  test.each(["inviter", "acceptor"] as const)(
+    "the %s's scheduled run that met the certificate its partner replaced asks for the current one",
+    (side) => {
+      const pinned = `${"P".repeat(42)}A`;
+      const presented = `${"Q".repeat(42)}A`;
+      const notice = betweenVisitNotice({
+        record: record({
+          side,
+          exchangeFile: composeManagedExchangeFile({
+            connection: { channel: "webrtc", host: "signaling.example.org" },
+            linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+            signing: {
+              mode: "certificate",
+              partnerFingerprint: pinned,
+              partnerPredecessor: {
+                fingerprint: presented,
+                replacedOn: "2026-06-30",
+              },
+            },
+          }),
+          signingIdentity: {
+            kind: "browser",
+            fingerprint: `${"S".repeat(42)}A`,
+          },
+          lastRun: {
+            ...failed("refused-partner-certificate"),
+            partnerCertificate: { pinned, presented },
+          },
+        }),
+        local: undefined,
+        caughtUpMisses: 0,
+        disposition: "failed",
+        now: NOW,
+      });
+      expect(notice?.title).toBe(
+        "Your partner presented a different signing certificate",
+      );
+      expect(notice?.body).toBe(
+        "Riverbend quarterly stopped because your partner presented a " +
+          "signing certificate other than the one this exchange holds for " +
+          "them, and every later window stops the same way. Your partner " +
+          "presented the signing certificate they replaced, which this " +
+          "exchange records as replaced on 2026-06-30. Ask them to sign " +
+          "with their current one.",
+      );
+    },
+  );
 
   test("once the operator trusts the presented fingerprint, the notice says it is trusted and to run again", () => {
     const pinned = `${"P".repeat(42)}A`;

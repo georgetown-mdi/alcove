@@ -62,6 +62,7 @@ import {
   partitionReadableManagedExchanges,
   partnerCertificateTrust,
   recentRunsOf,
+  replacedPartnerCertificateOn,
   rotationHistoryAfterRetiring,
   runRotationPrevious,
   runnableManagedExchange,
@@ -5068,6 +5069,76 @@ describe("an exchange that signs its receipts", () => {
           refused,
         ),
       ).toBeUndefined();
+    });
+  });
+
+  describe("the certificate a succession replaced", () => {
+    const refused = {
+      pinned: PARTNER_FINGERPRINT,
+      presented: OTHER_FINGERPRINT,
+    };
+    const withPredecessor = (fingerprint: string) =>
+      buildManagedExchangeRecord(
+        newExchange({
+          exchangeFile: composeManagedExchangeFile({
+            connection: webrtcLocator,
+            linkageTerms,
+            signing: {
+              mode: "certificate",
+              partnerFingerprint: PARTNER_FINGERPRINT,
+              partnerPredecessor: { fingerprint, replacedOn: "2026-06-30" },
+            },
+          }),
+          signingIdentity: {
+            kind: "browser",
+            fingerprint: SIGNING_FINGERPRINT,
+          },
+        }),
+      );
+
+    test("is named, with its date, where the refusal presented it", () => {
+      expect(
+        replacedPartnerCertificateOn(
+          withPredecessor(OTHER_FINGERPRINT),
+          refused,
+        ),
+      ).toBe("2026-06-30");
+    });
+
+    test("is not named for another presented certificate, or with no replaced fingerprint", () => {
+      expect(
+        replacedPartnerCertificateOn(
+          withPredecessor(`${"R".repeat(42)}A`),
+          refused,
+        ),
+      ).toBeUndefined();
+      expect(
+        replacedPartnerCertificateOn(
+          buildManagedExchangeRecord(signingFields()),
+          refused,
+        ),
+      ).toBeUndefined();
+    });
+
+    test("changes neither the trust state nor what a trust writes", () => {
+      const record = withPredecessor(OTHER_FINGERPRINT);
+      expect(partnerCertificateTrust(record, refused)).toBe("trustable");
+      const trusted = applyManagedExchangeTrustedPartnerCertificate(
+        runnableManagedExchangeOrRefuse({
+          ...record,
+          lastRun: {
+            at: "2026-07-01T09:00:00.000Z",
+            outcome: "failed",
+            failureKind: "refused-partner-certificate",
+            partnerCertificate: refused,
+          },
+        }),
+        refused,
+      );
+      expect(trusted.exchangeFile.signing).toEqual({
+        ...record.exchangeFile.signing,
+        partnerFingerprint: OTHER_FINGERPRINT,
+      });
     });
   });
 });

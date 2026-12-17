@@ -1753,6 +1753,42 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       ).toBe(INVITER_SIGNING_FINGERPRINT);
     });
 
+    test.each([
+      { route: "the configured identity", flag: false },
+      { route: "--identity-file naming the configured file", flag: true },
+    ])(
+      "the kept replaced fingerprint reaches the run beside the pin, signing with $route",
+      async ({ flag }) => {
+        const input = writeInput();
+        const identityFile = await writeSigningIdentity();
+        const options = await keptSigningConfiguration(input, identityFile);
+        const replaced = `${"R".repeat(42)}A`;
+        fs.appendFileSync(
+          options.configFile,
+          `  partner_fingerprint: ${INVITER_SIGNING_FINGERPRINT}\n` +
+            "  partner_predecessor:\n" +
+            `    fingerprint: ${replaced}\n` +
+            "    replaced_on: 2026-11-02\n",
+        );
+        await runHandler(
+          keptArgv(
+            options,
+            await encodeInvitation(
+              flag
+                ? signingToken(undefined, [REQUESTED])
+                : requestingToken([REQUESTED], undefined),
+            ),
+            input,
+            flag ? { "identity-file": identityFile } : {},
+          ),
+        );
+        expect(
+          runOnlineBootstrapMock.mock.calls[0][0].acceptorSigning?.persist
+            .partnerPredecessor,
+        ).toStrictEqual({ fingerprint: replaced, replacedOn: "2026-11-02" });
+      },
+    );
+
     test("--identity-file naming the configured file signs with the flag's identity", async () => {
       const input = writeInput();
       const identityFile = await writeSigningIdentity();

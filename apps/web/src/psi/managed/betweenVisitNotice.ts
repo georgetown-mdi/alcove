@@ -88,7 +88,9 @@ import {
   managedSigningFingerprint,
   parseStoredInstant,
   recordedPartnerCertificateTrust,
+  replacedPartnerCertificateOn,
   standingCompromiseResponse,
+  trustablePartnerCertificate,
 } from "./managedExchangeRecord";
 
 import type {
@@ -487,6 +489,11 @@ function failureNotice(
         tag: noticeTag(record.id, "refused-partner-certificate"),
       };
     const trustable = trust === "trustable";
+    const refused = trustablePartnerCertificate(record);
+    const replacedOn =
+      refused === undefined
+        ? undefined
+        : replacedPartnerCertificateOn(record, refused);
     return {
       kind: "refused-partner-certificate",
       title: trustable
@@ -498,11 +505,17 @@ function failureNotice(
           ? DIVERGENT_PARTNER_CERTIFICATE_PROBLEM
           : REFUSED_PARTNER_CERTIFICATE_PROBLEM) +
         ", and every later window stops the same way. " +
-        (trustable
-          ? "If your partner changed signing identity, open this " +
-            "exchange's page to check the presented fingerprint with them " +
-            `and choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}'.`
-          : REFUSED_PARTNER_CERTIFICATE_REMEDY),
+        (replacedOn !== undefined
+          ? "Your partner presented the signing certificate they replaced, " +
+            `which this exchange records as replaced on ${replacedOn}. Ask ` +
+            "them to sign with their current one."
+          : trustable
+            ? "Open this exchange's page and check the presented " +
+              "fingerprint with your partner: choose " +
+              `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' there if they changed ` +
+              "signing identity, or ask them to sign with the identity on " +
+              "file."
+            : REFUSED_PARTNER_CERTIFICATE_REMEDY),
       tag: noticeTag(record.id, "refused-partner-certificate"),
     };
   }

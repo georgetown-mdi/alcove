@@ -16,7 +16,9 @@ import {
   managedSigningFingerprint,
   raisedStandingCondition,
   recordedPartnerCertificateTrust,
+  replacedPartnerCertificateOn,
   runnableManagedExchange,
+  trustablePartnerCertificate,
 } from "@psi/managed/managedExchangeRecord";
 import {
   managedStandingConditionTier,
@@ -186,7 +188,9 @@ export function relayRegistrationPendingLine(
  * partner-storage tiers' next run can do; `signs` is whether the exchange
  * signs its receipts; `trust` is where the exchange stands on a partner
  * certificate its last run refused: `trustable` where the exchange's page
- * offers to trust its fingerprint, `trusted` once the operator has. */
+ * offers to trust its fingerprint, `trusted` once the operator has;
+ * `replacedOn` is the date of the exchange's replaced fingerprint where a
+ * trustable refusal presented it. */
 function tierStatus(
   tier: ManagedFailureTier,
   at: string,
@@ -195,6 +199,7 @@ function tierStatus(
   reach: SavedExchangeReach,
   signs: boolean,
   trust: ReturnType<typeof recordedPartnerCertificateTrust>,
+  replacedOn: string | undefined,
 ): string {
   switch (tier) {
     case "expired":
@@ -222,8 +227,10 @@ function tierStatus(
         ? `Last run stopped: your partner has a different fingerprint for you (${at}); ask your partner to check your fingerprint with you and trust it`
         : `Last run stopped: your partner signs receipts and this exchange does not (${at}); ask your partner to stop signing receipts for it`;
     case "refused-partner-certificate":
+      if (trust === "trustable" && replacedOn !== undefined)
+        return `Last run stopped (${at}): your partner presented the signing certificate they replaced; ask them to sign with their current one`;
       if (trust === "trustable")
-        return `Last run stopped: your partner presented a different signing certificate (${at}); check its fingerprint with your partner, then trust it on the exchange's page`;
+        return `Last run stopped: your partner presented a different signing certificate (${at}); check it with your partner, then trust it on the exchange's page or ask them to sign with the one on file`;
       if (trust === "trusted")
         return `Last run stopped: your partner presented a different signing certificate (${at}); you trusted its fingerprint, so run this exchange again`;
       return `Last run stopped: your partner's signing certificate was refused (${at}); ask your partner to check how they sign`;
@@ -365,6 +372,11 @@ function lastRunStatus(
     record.lastRun !== undefined
       ? dateTimeLabel(new Date(record.lastRun.at))
       : "";
+  const refused = trustablePartnerCertificate(record);
+  const replacedOn =
+    refused === undefined
+      ? undefined
+      : replacedPartnerCertificateOn(record, refused);
   return tierStatus(
     tier,
     at,
@@ -373,6 +385,7 @@ function lastRunStatus(
     reach,
     managedSigningFingerprint(record) !== undefined,
     recordedPartnerCertificateTrust(record),
+    replacedOn,
   );
 }
 

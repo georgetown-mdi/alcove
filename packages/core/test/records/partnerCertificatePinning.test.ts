@@ -889,7 +889,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
     // The claim the mark makes: the message names what to do, not only what
     // went wrong. Every one of the five ends in an instruction.
     expect((raised as Error).message).toMatch(
-      /Ask your partner |and run the exchange again\.$/,
+      /Ask your partner |run the exchange again\.$/,
     );
   });
 
@@ -997,6 +997,27 @@ describe("every terms-time pin refusal states its own next step and condition", 
     );
     expect(message).not.toContain(pinned + "'");
     expect(message).not.toMatch(/invit/);
+  });
+
+  test("the divergent refusal asks for the check first, then covers a partner that changed identity and one that did not", () => {
+    const message = divergentPartnerCertificateMessage({
+      pinned: fingerprintA,
+      presented: fingerprintB,
+    });
+    const check = message.indexOf(
+      "Before you change the pin, ask your partner for their fingerprint",
+    );
+    const changed = message.indexOf(
+      "If they changed signing identity and the presented fingerprint is theirs",
+    );
+    const didNot = message.indexOf(
+      "If they did not change it, keep the pin and ask them to sign with the " +
+        "identity whose fingerprint is pinned, then run the exchange again.",
+    );
+    expect(check).toBeGreaterThan(0);
+    expect(changed).toBeGreaterThan(check);
+    expect(didNot).toBeGreaterThan(changed);
+    expect(message.indexOf("alcove config set")).toBeGreaterThan(check);
   });
 
   test("the absent refusal names how a web partner turns signing on", () => {

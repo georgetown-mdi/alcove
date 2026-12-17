@@ -81,6 +81,7 @@ import {
   partnerProtocolRefusalMessage,
   partnerStoppedRespondingCopy,
   recordedSigningIdentityMissingMessage,
+  replacedPartnerCertificateStep,
   signingIdentityMissingMessage,
   tooLargeFailureTitle,
   tooLargeSetProblem,
@@ -104,6 +105,7 @@ import {
 import {
   managedSigningFingerprint,
   partnerCertificateTrust,
+  replacedPartnerCertificateOn,
 } from "@psi/managed/managedExchangeRecord";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
@@ -758,7 +760,9 @@ function recordedPartnerRefusedCertificateFailure(
  * partner's signing changes. Where the partner presented a certificate other
  * than the pin (`refused`) and `record` still pins `refused.pinned`, the
  * state names both fingerprints and the trust step bound to the presented
- * one; once `record` pins that one, it is the retry state. No state here
+ * one, after the step back to the current identity where the presented one is
+ * the record's replaced fingerprint; once `record` pins that one, it is the
+ * retry state. No state here
  * names a new invitation, which leaves the pin as it is. */
 function refusedPartnerCertificateFailure(
   record: ManagedExchangeRecord,
@@ -771,17 +775,21 @@ function refusedPartnerCertificateFailure(
     refused === undefined
       ? undefined
       : partnerCertificateTrust(record, refused);
-  if (refused !== undefined && trust === "trustable")
+  if (refused !== undefined && trust === "trustable") {
+    const replacedOn = replacedPartnerCertificateOn(record, refused);
     return {
       kind: "refused-partner-certificate",
       title: DIVERGENT_PARTNER_CERTIFICATE_TITLE,
       message:
         `The run stopped because ${DIVERGENT_PARTNER_CERTIFICATE_PROBLEM}. ` +
         stopped +
-        TRUST_PRESENTED_FINGERPRINT_STEP,
+        (replacedOn === undefined
+          ? TRUST_PRESENTED_FINGERPRINT_STEP
+          : replacedPartnerCertificateStep(replacedOn)),
       recovery: "trust-certificate",
       partnerCertificate: refused,
     };
+  }
   if (trust === "trusted")
     return {
       kind: "refused-partner-certificate",
