@@ -510,7 +510,6 @@ inProcessOnly(
         host: srv.host,
         port: srv.port,
         ...serverAuth(srv.usera),
-        retries: 0,
       });
       // Reach the raw ssh2 SFTPWrapper exactly as the adapter does: ssh2-sftp-client
       // stores it on `this.sftp`. This is the same internal coupling the adapter
