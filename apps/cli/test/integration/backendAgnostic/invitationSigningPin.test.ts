@@ -405,17 +405,15 @@ test(
     expect(accept.exitCode, accept.stderr).toBe(0);
     expect(accept.stderr).toContain(
       "signing.mode: your partner signs receipts, so the " +
-        "exchange is refused until you sign too: set signing.mode to " +
-        "certificate and signing.identity_file to your signing identity " +
-        "file ('alcove fingerprint' makes one)",
+        "exchange is refused until you sign too: make a signing identity " +
+        "with 'alcove fingerprint' and set signing.mode to certificate",
     );
     expect(accept.stderr).toContain(
       "this acceptance did not run the exchange: your partner signs " +
         "receipts and the exchange is refused until you sign too",
     );
     expect(accept.stderr).toContain(
-      "To sign, choose a path for your signing identity file and run, " +
-        "with PATH replaced by it:",
+      "To create a signing identity and sign, run:",
     );
     expect(accept.stderr).toContain(
       `alcove exchange --config-file ${path.join(work, "b.yaml")} ` +

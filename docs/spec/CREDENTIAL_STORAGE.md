@@ -240,6 +240,30 @@ Stated limit: the link is resolved once, before the write. A link changed
 between that and the rename does not move the write, which lands beside the
 file first resolved.
 
+An identity found beside the configuration is read from wherever the
+configuration is kept. A configuration kept in a folder a partner can write,
+such as an exchange's shared folder, lets that partner supply the identity this
+party signs with. In the image with nothing mounted at /run/signing, alcove
+fingerprint creates a new identity beside the configuration, except where that
+file is inside a folder the configuration's filedrop connection shares (path,
+inbound_path or outbound_path), where a partner could read its private key and
+sign as this party. There it writes nothing and exits 64, naming /run/signing
+and signing.identity_file, and it refuses a --force regeneration or an upgrade
+of an identity already there the same way. It decides this with the test
+alcove exchange warns by, over the folders the configuration file names; a
+folder a later run is given with --outbound-path is not checked. A run warns that its identity is beside the
+configuration, and alcove exchange also warns of an identity inside its shared
+folder; neither refuses it. Keep the configuration out of the shared folder, or
+name the identity with signing.identity_file. When an identity is both there
+and in the signing folder, the lookup reads both files whole, so one that is
+not a regular file, such as a named pipe, stalls every command that looks for
+the identity.
+
+A path named with --identity-file or signing.identity_file is written where it
+names: alcove fingerprint creates the folders missing on the way, /run/signing
+included where nothing is mounted there, and an identity written into the
+container's own filesystem is lost with the container.
+
 ## macOS durability
 
 The macOS statements in this section and the next (the `F_FULLFSYNC` caveat and the NFSv4 ACL behavior) were not run on macOS and are unverified as of 2026-09-29: the documentation audit that day ran on Linux only.

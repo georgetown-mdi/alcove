@@ -1,0 +1,218 @@
+// Where this party's signing identity is read and created, for the CLI that
+// signs with it and the console that runs the CLI: a path the operator names
+// first, then the default folder, then a file beside the configuration. A
+// named path is never replaced by a default one. Node-only, so it is a
+// subpath of its own and not part of the package's browser-safe index.
+
+import { lstatSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import * as path from "node:path";
+
+import { configFileFolder } from "./configPaths.js";
+
+/**
+ * The environment variable the container images set to the folder they keep
+ * the signing identity in. An empty value is treated as unset.
+ */
+export const SIGNING_FOLDER_VARIABLE = "ALCOVE_SIGNING_DIR";
+
+/** The identity file's name in the default folder. */
+export const SIGNING_IDENTITY_FILE_NAME = "alcove-signing-identity.json";
+
+/** The identity file's name beside the configuration. */
+export const BESIDE_CONFIGURATION_IDENTITY_FILE_NAME =
+  ".alcove-signing-identity.json";
+
+/**
+ * Where a resolved path came from: `--identity-file`, the configuration's
+ * `signing.identity_file`, the default folder, or the folder holding the
+ * configuration.
+ */
+export type SigningIdentitySource =
+  "flag" | "configuration" | "signingFolder" | "besideConfiguration";
+
+/** What {@link locateSigningIdentity} reads the environment through. */
+export interface SigningIdentityEnvironment {
+  /** The environment variables; the process's by default. */
+  environment?: Readonly<Record<string, string | undefined>>;
+  /** The platform the paths are built for; the process's by default. */
+  platform?: NodeJS.Platform;
+  /** The home folder; the process's by default. */
+  homeDirectory?: string;
+}
+
+/** The default folder and whether the image's variable named it. */
+export interface DefaultSigningFolder {
+  folder: string;
+  /** The folder is the one `ALCOVE_SIGNING_DIR` names, which is not created. */
+  inImage: boolean;
+}
+
+function nonEmpty(value: string | undefined): string | undefined {
+  return value === undefined || value === "" ? undefined : value;
+}
+
+/**
+ * The default signing folder: `ALCOVE_SIGNING_DIR` where set; on Windows
+ * `%LOCALAPPDATA%\alcove`, never the roaming `%APPDATA%`; elsewhere
+ * `$XDG_CONFIG_HOME/alcove`, or `~/.config/alcove` where that variable is
+ * unset or not absolute.
+ */
+export function defaultSigningFolder(
+  options: SigningIdentityEnvironment = {},
+): DefaultSigningFolder {
+  const environment = options.environment ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const paths = platform === "win32" ? path.win32 : path.posix;
+  const inImage = nonEmpty(environment[SIGNING_FOLDER_VARIABLE]);
+  if (inImage !== undefined) return { folder: inImage, inImage: true };
+  const home = options.homeDirectory ?? homedir();
+  if (platform === "win32") {
+    const localAppData = nonEmpty(environment["LOCALAPPDATA"]);
+    return {
+      folder: paths.join(
+        localAppData !== undefined && paths.isAbsolute(localAppData)
+          ? localAppData
+          : paths.join(home, "AppData", "Local"),
+        "alcove",
+      ),
+      inImage: false,
+    };
+  }
+  const xdg = nonEmpty(environment["XDG_CONFIG_HOME"]);
+  return {
+    folder: paths.join(
+      xdg !== undefined && paths.isAbsolute(xdg)
+        ? xdg
+        : paths.join(home, ".config"),
+      "alcove",
+    ),
+    inImage: false,
+  };
+}
+
+/** Where to read a signing identity, and where `alcove fingerprint` creates one. */
+export interface SigningIdentityLocation {
+  kind: "located";
+  path: string;
+  source: SigningIdentitySource;
+  /** The default folder, where `source` is one of the two defaults. */
+  folder?: DefaultSigningFolder;
+  /**
+   * Where `source` is `besideConfiguration` because nothing is at the image's
+   * folder: that folder, which a warning names on every run.
+   */
+  unmountedFolder?: string;
+  /**
+   * Where `source` is `signingFolder` and a different identity file is also
+   * beside the configuration: that file, which a warning names.
+   */
+  alsoBesideConfiguration?: string;
+}
+
+/**
+ * The image's folder is not there and no configuration is in use, so there
+ * is nowhere to keep an identity that outlives the run.
+ */
+export interface SigningIdentityUnavailable {
+  kind: "unavailable";
+  unmountedFolder: string;
+}
+
+/** What {@link locateSigningIdentity} takes. */
+export interface SigningIdentityLocationInput extends SigningIdentityEnvironment {
+  /** `--identity-file`, already made absolute or as the caller reads it. */
+  flagPath?: string;
+  /** `signing.identity_file`, resolved against the configuration's folder. */
+  configuredPath?: string;
+  /** The configuration file in use, where one is. */
+  configFile?: string;
+}
+
+function entryAt(filePath: string): boolean {
+  try {
+    lstatSync(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isFolder(folder: string): boolean {
+  try {
+    return statSync(folder).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function sameContent(first: string, second: string): boolean {
+  try {
+    return readFileSync(first).equals(readFileSync(second));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Where this party's signing identity is: `flagPath`, else `configuredPath`,
+ * each as given whether or not a file is there. Else the identity file in the
+ * default folder ({@link defaultSigningFolder}), which in the image counts only
+ * where that folder exists; where no file is there and one is beside the
+ * configuration, that one. In the image with no folder there, the file beside
+ * the configuration, and with no configuration, nothing.
+ */
+export function locateSigningIdentity(
+  input: SigningIdentityLocationInput,
+): SigningIdentityLocation | SigningIdentityUnavailable {
+  if (input.flagPath !== undefined)
+    return { kind: "located", path: input.flagPath, source: "flag" };
+  if (input.configuredPath !== undefined)
+    return {
+      kind: "located",
+      path: input.configuredPath,
+      source: "configuration",
+    };
+  const folder = defaultSigningFolder(input);
+  const paths =
+    (input.platform ?? process.platform) === "win32" ? path.win32 : path.posix;
+  const besideConfiguration =
+    input.configFile === undefined
+      ? undefined
+      : path.join(
+          configFileFolder(input.configFile),
+          BESIDE_CONFIGURATION_IDENTITY_FILE_NAME,
+        );
+  if (folder.inImage && !isFolder(folder.folder))
+    return besideConfiguration === undefined
+      ? { kind: "unavailable", unmountedFolder: folder.folder }
+      : {
+          kind: "located",
+          path: besideConfiguration,
+          source: "besideConfiguration",
+          folder,
+          unmountedFolder: folder.folder,
+        };
+  const inFolder = paths.join(folder.folder, SIGNING_IDENTITY_FILE_NAME);
+  const besideFound =
+    besideConfiguration !== undefined && entryAt(besideConfiguration)
+      ? besideConfiguration
+      : undefined;
+  if (besideFound !== undefined && !entryAt(inFolder))
+    return {
+      kind: "located",
+      path: besideFound,
+      source: "besideConfiguration",
+      folder,
+    };
+  return {
+    kind: "located",
+    path: inFolder,
+    source: "signingFolder",
+    folder,
+    ...(besideFound !== undefined &&
+      !sameContent(inFolder, besideFound) && {
+        alsoBesideConfiguration: besideFound,
+      }),
+  };
+}

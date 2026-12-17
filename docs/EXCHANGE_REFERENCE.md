@@ -1371,21 +1371,21 @@ The receipt signing mode:
 ### `signing.identity_file`
 
 *Type:* string (path)  
-*Required:* yes under `certificate` mode; not otherwise
+*Required:* no
 
-Path to this party's signing identity file (the P-256 private key, the ML-DSA-87 one where the identity signs with both, and its self-signed certificate). There is no default; Alcove resolves no location of its own. Keep it in a mounted directory of its own, separate from the read-write one the rotating key file needs, so this one can be read-only (custody: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence); container mounting: [DEPLOYMENT.md](DEPLOYMENT.md#mounting-the-signing-identity)):
+Path to this party's signing identity file (the P-256 private key, the ML-DSA-87 one where the identity signs with both, and its self-signed certificate). Without it, the identity is the one in your signing folder, `~/.config/alcove` on your own machine and the folder mounted at `/run/signing` in the container image, or beside the configuration ([Where the signing identity lives](CLI.md#where-the-signing-identity-lives)). Set it to keep the identity somewhere else. In a container, keep it in a mounted folder of its own, separate from the read-write one the rotating key file needs, so this one can be read-only (custody: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence); container mounting: [DEPLOYMENT.md](DEPLOYMENT.md#mounting-the-signing-identity)):
 
 ```yaml
 signing:
   mode: certificate
-  identity_file: /run/signing/alcove-signing-identity.json
+  identity_file: /srv/alcove/signing/alcove-signing-identity.json
 ```
 
 This is a local path, not an [`@`-file reference](#file-references). A leading `~` (or `~/`) is expanded to the home directory, and a relative path is resolved against the folder holding the configuration; a run whose working directory holds a different file at that path reads the one beside the configuration and warns. Where the file cannot be read or is not there, the error names `signing.identity_file`, the path as written, and the absolute path tried.
 
-[`alcove fingerprint --identity-file`](CLI.md#where-the-signing-identity-lives) is the one command that writes the file, owner-read-only. An exchange and [`alcove verify-receipt`](CLI.md#a-verified-verdict-needs-both-certificates-anchored) only read it, so the directory can be mounted read-only for every run but the creating one, an upgrade, and a regeneration. `alcove fingerprint --force` regenerates the identity and invalidates any fingerprint a partner has pinned. [`alcove fingerprint --upgrade`](CLI.md#upgrading-to-ml-dsa-87) replaces an identity that signs with ECDSA P-256 alone with one that also signs with ML-DSA-87, and a partner's pin on the old fingerprint moves to the new one at its next signed exchange, as described under [`signing.partner_fingerprint`](#signingpartner_fingerprint).
+[`alcove fingerprint`](CLI.md#where-the-signing-identity-lives) is the one command that writes the file, owner-read-only. An exchange and [`alcove verify-receipt`](CLI.md#a-verified-verdict-needs-both-certificates-anchored) only read it, so the directory can be mounted read-only for every run but the creating one, an upgrade, and a regeneration. `alcove fingerprint --force` regenerates the identity and invalidates any fingerprint a partner has pinned. [`alcove fingerprint --upgrade`](CLI.md#upgrading-to-ml-dsa-87) replaces an identity that signs with ECDSA P-256 alone with one that also signs with ML-DSA-87, and a partner's pin on the old fingerprint moves to the new one at its next signed exchange, as described under [`signing.partner_fingerprint`](#signingpartner_fingerprint).
 
-Certificate mode with no `identity_file` is refused before the exchange runs (exit 64), naming both spellings of the path and `mode: none` as the way to run unsigned meanwhile. The rule is cross-field, not part of the block's schema, so a partially written config still parses. `alcove verify-receipt` with no path configured leaves this party's own certificate unanchored and grades the verdict `INCOMPLETE` (exit 66).
+Certificate mode with no identity at the path, named or default, is refused before the exchange reaches the server (exit 64), with the `alcove fingerprint` command that creates it and `mode: none` as the way to run unsigned meanwhile. A path named here that holds no file is never replaced by the default one. `alcove verify-receipt` with no identity found leaves this party's own certificate unanchored and grades the verdict `INCOMPLETE` (exit 66).
 
 ### `signing.partner_fingerprint`
 
@@ -1411,7 +1411,6 @@ An offline `alcove invite` from the configuration leaves the field as it is. No 
 ```yaml
 signing:
   mode: certificate
-  identity_file: /run/signing/alcove-signing-identity.json
   partner_fingerprint: iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg
 ```
 

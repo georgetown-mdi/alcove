@@ -453,16 +453,15 @@ export const OPTIONAL_SECTIONS = `# --- Optional sections (uncomment and edit to
 
 # signing: receipt signing and partner-certificate trust. mode is none or
 # certificate (third-party verifiable); the session-derived mode is not yet
-# implemented and an exchange configured with it is refused. Under certificate
-# mode identity_file is required: the signing identity is a long-lived
-# credential, so you choose where it lives and Alcove never does. A mount of
-# its own is the usual home, read-only for every run except the one that creates
-# the file. Create it with
-# 'alcove fingerprint --identity-file <the path below>'. A signed run writes its
+# implemented and an exchange configured with it is refused. Create your
+# signing identity with 'alcove fingerprint': it is kept in
+# ~/.config/alcove/alcove-signing-identity.json, or in the container image in
+# the folder mounted at /run/signing (with nothing mounted there, beside this
+# file). identity_file names another file instead. A signed run writes its
 # receipt into the output folder beside the result and record.
 # signing:
 #   mode: none
-#   # identity_file: /run/signing/alcove-signing-identity.json
+#   # identity_file: /path/to/alcove-signing-identity.json
 #   # partner_fingerprint: <43-char base64url>  # pin the partner's certificate
 
 # retention_disposition: a local note (recorded in your own exchange record

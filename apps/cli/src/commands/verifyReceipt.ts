@@ -92,6 +92,10 @@ import { agreedTermsPathFor, keysPathFor } from "../recordFile";
 import { parseSensitiveJson } from "../sensitiveFile";
 import { loadOwnCertificateFingerprints } from "../signingIdentityFile";
 import { openInputSource } from "../util/dataIo";
+import {
+  locateOwnSigningIdentity,
+  warnOfSigningIdentityLocation,
+} from "../signingIdentityLocation";
 import { runOrExit, worseReceiptVerdictExitCode } from "../util/exit";
 import { firstIssue } from "../util/firstIssue";
 import { declarePositionals } from "../util/positionals";
@@ -162,8 +166,8 @@ export function builder(cmd: Argv): Argv {
       describe:
         "path to your signing identity file, whose certificate anchors your " +
         "own certificate in the signed receipt; overrides signing.identity_file " +
-        "in --config-file. With neither, your own certificate is left " +
-        "unanchored",
+        "in --config-file and the identity 'alcove fingerprint' keeps for " +
+        "you. With none of them, your own certificate is left unanchored",
     })
     .option("config-file", {
       type: "string",
@@ -1285,11 +1289,37 @@ async function foundLocalIdentity(
 }
 
 /**
+ * This party's own anchor from the signing identity at the default location,
+ * beside `configFile` where a configuration was given. Nothing there leaves
+ * the slot unanchored, as a verification run needs no identity to reach a
+ * verdict; an unreadable file is warned of, as {@link foundLocalIdentity}
+ * warns. An identity found there is warned of where it is, as every run that
+ * uses a default location warns.
+ */
+async function defaultLocalIdentity(
+  configFile: string | undefined,
+  log: { warn: (message: string) => void },
+): Promise<LocalIdentityAnchor | undefined> {
+  const location = locateOwnSigningIdentity({ configFile });
+  if (location.kind === "unavailable") return undefined;
+  try {
+    const anchor = await identityAnchorAt(location.path, "resolved");
+    if (anchor !== undefined) warnOfSigningIdentityLocation(location, log);
+    return anchor;
+  } catch (err) {
+    log.warn(
+      "your signing identity at the default location could not be read, so " +
+        "it anchors no certificate in this record: " +
+        sanitizeErrorForDisplay(err),
+    );
+    return undefined;
+  }
+}
+
+/**
  * This party's own anchor from the identity file the operator chose:
- * `--identity-file` first, then the config's `signing.identity_file`. With
- * neither, the slot is simply left unanchored -- Alcove resolves no identity
- * path of its own, so there is nowhere else to look, and a verification run
- * needs no identity to reach a verdict.
+ * `--identity-file` first, then the config's `signing.identity_file`, then
+ * the default location ({@link defaultLocalIdentity}).
  */
 async function chosenLocalIdentity(
   identityFileArg: string | undefined,
@@ -1299,7 +1329,8 @@ async function chosenLocalIdentity(
   if (identityFileArg !== undefined)
     return await namedLocalIdentity(identityFileArg);
   const configured = signingIdentityPathFrom(signing);
-  if (configured === undefined) return undefined;
+  if (configured === undefined)
+    return await defaultLocalIdentity(signing?.configFile, log);
   return await foundLocalIdentity(
     configured.identityPath,
     configured.asWritten,

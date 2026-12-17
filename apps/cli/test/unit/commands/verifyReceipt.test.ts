@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import {
   copyFileSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   writeFileSync,
@@ -2743,8 +2744,8 @@ describe("handler", () => {
   );
 
   test("with no identity path named, the own slot is unanchored and the verdict incomplete", async () => {
-    // No --identity-file and no config, so nothing names this party's identity
-    // and Alcove looks nowhere on its own. The verdict grades INCOMPLETE and
+    // No --identity-file and no config, and no identity at the default
+    // location, so nothing anchors this party's slot. The verdict grades INCOMPLETE and
     // names the slot; it is not a refusal, since a verification run reaches a
     // verdict without an identity of its own.
     const { signedPath, pin } = await exchangeArtifacts();
@@ -2763,71 +2764,173 @@ describe("handler", () => {
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
 
-  test("with no identity path named, no signing identity file is read at all", async () => {
-    // The narrow reading of the above: not merely "no anchor found" but "no
-    // candidate location opened". A reinstated default -- under the home
-    // directory or anywhere else -- shows up here as a read of a file holding a
-    // private key that the operator never named.
+  /** Run `body` with the default signing folder at `<configHome>/alcove`. */
+  async function withConfigHome<T>(
+    configHome: string,
+    body: () => Promise<T>,
+  ): Promise<T> {
+    const previous = process.env["XDG_CONFIG_HOME"];
+    process.env["XDG_CONFIG_HOME"] = configHome;
+    try {
+      return await body();
+    } finally {
+      if (previous === undefined) delete process.env["XDG_CONFIG_HOME"];
+      else process.env["XDG_CONFIG_HOME"] = previous;
+    }
+  }
+
+  test("with no identity path named, no signing identity file but the one at the default location is read", async () => {
+    // A run naming no identity looks only where `alcove fingerprint` would
+    // have put one: a read anywhere else would open a file holding a private
+    // key that the operator never named.
     const { signedPath, identityPath, pin } = await exchangeArtifacts();
+    const configHome = tmp();
+    const defaultPath = join(
+      configHome,
+      "alcove",
+      "alcove-signing-identity.json",
+    );
     const readFile = vi.spyOn(fs, "readFileSync");
     try {
-      const { stdout, exits } = await runVerify({
-        record: signedPath,
-        "partner-fingerprint": pin,
-      });
+      const { stdout, exits } = await withConfigHome(configHome, () =>
+        runVerify({ record: signedPath, "partner-fingerprint": pin }),
+      );
       expect(exits).toEqual([]);
       expect(stdout).toContain("SIGNED RECEIPT INCOMPLETE");
       const opened = readFile.mock.calls.map(([target]) => String(target));
       expect(opened).not.toContain(identityPath);
-      expect(opened.filter((p) => /signing-identity|\.alcove/.test(p))).toEqual(
-        [],
-      );
+      for (const candidate of opened.filter((p) =>
+        /signing-identity|\.alcove/.test(p),
+      ))
+        expect(candidate).toBe(defaultPath);
     } finally {
       readFile.mockRestore();
     }
   });
 
-  test.each([
-    ["absent", undefined],
-    ["a path that does not exist", join(tmpdir(), "alcove-no-such-home")],
-  ])(
-    "a HOME that is %s changes nothing about the verdict",
-    async (_label, home) => {
-      // Alcove resolves no identity out of the home directory, so neither an
-      // unset HOME nor one pointing nowhere can change what a run anchors. The
-      // ephemeral-container case is exactly this: a home that is not the
-      // operator's own must not be reached for at all.
-      const { signedPath, pin } = await exchangeArtifacts();
-      const previousHome = process.env["HOME"];
-      const previousProfile = process.env["USERPROFILE"];
-      try {
-        if (home === undefined) {
-          delete process.env["HOME"];
-          delete process.env["USERPROFILE"];
-        } else {
-          process.env["HOME"] = home;
-          process.env["USERPROFILE"] = home;
-        }
-        const { stdout, stderr, exits, exitCode } = await runVerify({
-          record: signedPath,
-          "log-level": "warn",
-          "partner-fingerprint": pin,
+  test("an identity at the default location anchors the own slot with no path named", async () => {
+    const { signedPath, identityPath, pin } = await exchangeArtifacts();
+    const configHome = tmp();
+    mkdirSync(join(configHome, "alcove"), { mode: 0o700 });
+    writeFileSync(
+      join(configHome, "alcove", "alcove-signing-identity.json"),
+      readFileSync(identityPath, "utf8"),
+      { mode: 0o600 },
+    );
+    const { stdout, exits } = await withConfigHome(configHome, () =>
+      runVerify({ record: signedPath, "partner-fingerprint": pin }),
+    );
+    expect(exits).toEqual([]);
+    expect(stdout).toContain("is your own signing identity's certificate");
+  });
+
+  describe("an identity beside the configuration at the default location", () => {
+    /** A configuration in its own folder, with the signed receipt and, where
+     * `withIdentity`, this party's identity beside it. */
+    async function besideConfiguration(withIdentity: boolean) {
+      const { signedPath, identityPath, pin } = await exchangeArtifacts();
+      const configPath = writeYaml(
+        `signing:\n  mode: certificate\n  partner_fingerprint: ${pin}\n`,
+      );
+      const beside = join(
+        fs.realpathSync(join(configPath, "..")),
+        ".alcove-signing-identity.json",
+      );
+      if (withIdentity)
+        writeFileSync(beside, readFileSync(identityPath, "utf8"), {
+          mode: 0o600,
         });
-        expect(exits).toEqual([]);
-        expect(stdout).toContain("SIGNED RECEIPT INCOMPLETE");
-        expect(stdout).toContain(
-          "Nothing you supplied confirms who holds the initiator's certificate",
-        );
-        expect(stderr).toBe("");
-        expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
-      } finally {
-        if (previousHome === undefined) delete process.env["HOME"];
-        else process.env["HOME"] = previousHome;
-        if (previousProfile === undefined) delete process.env["USERPROFILE"];
-        else process.env["USERPROFILE"] = previousProfile;
+      return { signedPath, configPath, beside };
+    }
+
+    /** Run with the signing folder variables as given, `undefined` deleting one. */
+    async function withSigningVariables<T>(
+      variables: Record<string, string | undefined>,
+      body: () => Promise<T>,
+    ): Promise<T> {
+      const previous = Object.fromEntries(
+        Object.keys(variables).map((name) => [name, process.env[name]]),
+      );
+      for (const [name, value] of Object.entries(variables)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
       }
-    },
-  );
+      try {
+        return await body();
+      } finally {
+        for (const [name, value] of Object.entries(previous)) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
+      }
+    }
+
+    test("in the image with nothing mounted, it warns of the unmounted folder and the file, and still anchors", async () => {
+      const { signedPath, configPath, beside } =
+        await besideConfiguration(true);
+      const unmounted = join(tmp(), "run-signing");
+      const { stdout, stderr, exits } = await withSigningVariables(
+        { ALCOVE_SIGNING_DIR: unmounted },
+        () =>
+          runVerify({
+            record: signedPath,
+            "log-level": "warn",
+            "config-file": configPath,
+          }),
+      );
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stderr).toContain(
+        `Nothing is mounted at ${unmounted}, so your signing identity is ` +
+          `kept beside your configuration, at ${beside}.`,
+      );
+    });
+
+    test("on a host with the signing folder present, it warns naming both and still anchors", async () => {
+      const { signedPath, configPath, beside } =
+        await besideConfiguration(true);
+      const configHome = tmp();
+      const folder = join(configHome, "alcove");
+      mkdirSync(folder, { mode: 0o700 });
+      const { stdout, stderr, exits } = await withSigningVariables(
+        {
+          XDG_CONFIG_HOME: configHome,
+          LOCALAPPDATA: configHome,
+          ALCOVE_SIGNING_DIR: undefined,
+        },
+        () =>
+          runVerify({
+            record: signedPath,
+            "log-level": "warn",
+            "config-file": configPath,
+          }),
+      );
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stderr).toContain(
+        `Your signing identity is beside your configuration, at ${beside}, ` +
+          `not in your signing folder, ${folder}.`,
+      );
+    });
+
+    test("with no identity there, it gives no location warning", async () => {
+      const { signedPath, configPath } = await besideConfiguration(false);
+      const unmounted = join(tmp(), "run-signing");
+      const { stdout, stderr, exits } = await withSigningVariables(
+        { ALCOVE_SIGNING_DIR: unmounted },
+        () =>
+          runVerify({
+            record: signedPath,
+            "log-level": "warn",
+            "config-file": configPath,
+          }),
+      );
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("SIGNED RECEIPT INCOMPLETE");
+      expect(stderr).not.toContain("Nothing is mounted");
+      expect(stderr).not.toContain("beside your configuration");
+    });
+  });
 
   test.skipIf(process.platform === "win32")(
     "an identity on a read-only directory anchors the slot and is not written",

@@ -2,8 +2,8 @@ import type { Argv, Arguments } from "yargs";
 
 import {
   getLogger,
+  InternalConsistencyError,
   matchingKeyUnavailableReason,
-  OperatorConfigError,
   prepareForExchange,
   resolveExchangeInputs,
   sanitizeErrorForDisplay,
@@ -80,6 +80,12 @@ import {
 import { keyStoreWords } from "../keyStoreWords";
 import { optionalIdentity } from "../partyIdentity";
 import { loadCertificateModeIdentity } from "../certificateModeIdentity";
+import {
+  locateOwnSigningIdentity,
+  signingWithLine,
+  warnOfSigningIdentityLocation,
+} from "../signingIdentityLocation";
+import type { SigningIdentityLocation } from "../signingIdentityLocation";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import {
   payloadReceiveFillConfirmation,
@@ -543,73 +549,27 @@ export async function prepareDataset(
 }
 
 /**
- * What a `certificate`-mode config that names no signing identity is told,
- * before it connects.
- *
- * Fixed prose over this party's own config: names no partner-authored content
- * and no path of its own beyond the illustrative example, under a mount of the
- * identity's own -- the shape docs/DEPLOYMENT.md gives it, kept clear of the
- * read-write mount the rotating key file needs. Names both spellings the
- * operator writes the path in, and the mode that makes the run legal without
- * one.
+ * Where a `certificate`-mode run's signing identity is: the configuration's
+ * `signing.identity_file`, else the default location
+ * ({@link locateOwnSigningIdentity}), with `configPath` the configuration the
+ * run was given. Undefined for every other mode and for a config with no
+ * `signing` block: neither signs, so neither needs an identity.
  */
-const SIGNING_IDENTITY_FILE_UNSET_REFUSAL =
-  "this exchange signs receipts (signing.mode: certificate) but names no " +
-  "signing identity. Set signing.identity_file to the path where the " +
-  "identity lives - a mount of its own is the usual home, for example " +
-  "/run/signing/alcove-signing-identity.json - and create the file there " +
-  "with 'alcove fingerprint --identity-file " +
-  "/run/signing/alcove-signing-identity.json'. The run reads it and writes " +
-  "nothing to it, so a read-only mount is enough. If you lost the file a " +
-  "partner pinned, they must trust your new fingerprint on their side, from " +
-  "their refusal of it. Or set signing.mode to " +
-  '"none" to run unsigned.';
-
-/**
- * The identity file a `certificate`-mode signing block names, as written,
- * refusing the block that names none.
- *
- * @throws {OperatorConfigError} when `identityFile` is absent.
- */
-export function namedSigningIdentityFile(
-  identityFile: string | undefined,
-): string {
-  if (identityFile === undefined)
-    throw new OperatorConfigError(SIGNING_IDENTITY_FILE_UNSET_REFUSAL);
-  return identityFile;
-}
-
-/**
- * The tilde-expanded path a `certificate`-mode signing block names, refusing the
- * block that names none.
- *
- * @throws {OperatorConfigError} when `identityFile` is absent.
- */
-function certificateModeIdentityPath(identityFile: string | undefined): string {
-  return expandTilde(namedSigningIdentityFile(identityFile));
-}
-
-/**
- * Refuse a `certificate`-mode signing block that names no identity file, from
- * the parsed configuration alone -- no disk read, no prompt, no connection.
- *
- * The exchange handler runs this as a pre-flight, ahead of both the dataset
- * preparation and the first-use host-key step whose probe opens a transport to
- * the server and whose accepted pin is written into the operator's
- * `alcove.yaml`. A run this refuses could never have finished, so none of that
- * should have happened on its way to being told so.
- * {@link resolveSigningPersist} raises the same refusal where it loads the
- * identity, which is where a caller outside the handler meets it.
- *
- * A no-op for every other mode and for a config with no `signing` block: neither
- * signs, so neither needs an identity.
- *
- * @throws {OperatorConfigError} when `mode: certificate` is set and
- *   `signing.identity_file` names no path (exit 64).
- */
-function assertSigningIdentityNamed(signing: SigningConfig | undefined): void {
-  if (signing?.mode !== "certificate") return;
-  certificateModeIdentityPath(signing.identityFile);
+export function certificateModeIdentityLocation(
+  signing: SigningConfig | undefined,
+  configPath: string,
+): SigningIdentityLocation | undefined {
+  if (signing?.mode !== "certificate") return undefined;
+  const located = locateOwnSigningIdentity({
+    configured: signing.identityFile,
+    configFile: configPath,
+  });
+  if (located.kind === "unavailable")
+    throw new InternalConsistencyError(
+      "internal error: a run with a configuration found no place for its " +
+        "signing identity",
+    );
+  return located;
 }
 
 /**
@@ -624,17 +584,9 @@ function assertSigningIdentityNamed(signing: SigningConfig | undefined): void {
  * receipts but has no identity should be told, not silently given an unsigned
  * exchange.
  *
- * The identity-file path is the config's `signing.identity_file` (tilde-expanded
- * at use, as `alcove fingerprint` does) and nothing else: the signing identity
- * is a credential, so where it lives is the operator's custody decision and no
- * location is resolved on their behalf. A `certificate`-mode block that names
- * none is refused here as well, in the one wording
- * {@link assertSigningIdentityNamed} uses -- an {@link OperatorConfigError}
- * joining the pre-flight family that refuses an unnamed local party and a
- * first contact whose configuration cannot take the pin it would adopt, and
- * the same exit 64. The exchange handler raises it earlier
- * still, from the parsed configuration alone, so an operator never reaches this
- * point by way of a prompt or a connection the refusal makes pointless.
+ * The identity is read from `location`, else from where
+ * {@link certificateModeIdentityLocation} finds it: the config's
+ * `signing.identity_file`, else the default location.
  *
  * The pinned partner fingerprint is passed through verbatim, and this resolver
  * states no rule about its absence: a block with no pin is a first
@@ -655,27 +607,30 @@ function assertSigningIdentityNamed(signing: SigningConfig | undefined): void {
  * which a refusal names beside the absolute path read.
  *
  * @throws {UsageError} when `mode: certificate` is set but no signing identity
- *   exists at the named path, or the file is malformed/unreadable.
- * @throws {OperatorConfigError} when `mode: certificate` is set and
- *   `signing.identity_file` names no path, or the loaded certificate is bound to
- *   an identity other than `termsIdentity`.
+ *   exists at the location, or the file is malformed/unreadable.
+ * @throws {OperatorConfigError} when the loaded certificate is bound to an
+ *   identity other than `termsIdentity`.
  */
 export async function resolveSigningPersist(
   signing: SigningConfig | undefined,
   termsIdentity: string | undefined,
   configPath: string,
   identityFileAsWritten?: string,
+  location?: SigningIdentityLocation,
 ): Promise<SigningPersist | null> {
   if (signing === undefined || signing.mode !== "certificate") return null;
-  const identityPath = certificateModeIdentityPath(signing.identityFile);
+  const identityLocation =
+    location ?? certificateModeIdentityLocation(signing, configPath);
+  if (identityLocation === undefined) return null;
   const identity = await loadCertificateModeIdentity(
-    identityPath,
+    identityLocation,
     termsIdentity,
+    configPath,
     identityFileAsWritten,
   );
   return {
     signer: await signingKeyHandleFromIdentity(identity),
-    identityFilePath: identityPath,
+    identityFilePath: identityLocation.path,
     partnerFingerprint: signing.partnerFingerprint,
     partnerPredecessor: signing.partnerPredecessor,
     configPath,
@@ -854,16 +809,17 @@ export async function runExchangeFromConfiguration(
     },
   });
 
-  // A certificate-mode run naming no signing identity is unrunnable from the
-  // parsed configuration alone, so it is refused here: ahead of the dataset
-  // preparation, and ahead of the first-use host-key step that opens a probe
-  // transport to the server and writes an accepted pin into alcove.yaml.
-  // Neither should happen on the way to telling an operator the run could
-  // never have finished.
-
-  // Beside it, the first contact whose configuration file cannot take the pin
-  // it would record: same inputs, same exit code.
-  assertSigningIdentityNamed(exchangeDataSpec.signing);
+  // Where a certificate-mode run's signing identity is, and the warnings a
+  // default location brings, ahead of the dataset preparation and the
+  // first-use host-key step that opens a probe transport to the server.
+  const signingLocation = certificateModeIdentityLocation(
+    exchangeDataSpec.signing,
+    options.configFile,
+  );
+  if (signingLocation !== undefined)
+    warnOfSigningIdentityLocation(signingLocation, log);
+  // The first contact whose configuration file cannot take the pin it would
+  // record is refused from the parsed configuration alone.
   // Where the invitation states a signing fingerprint, this check and the
   // invitation's own checks run after the input is prepared and the signing
   // identity loaded, which tells whose fingerprint it is: still before the
@@ -961,8 +917,8 @@ export async function runExchangeFromConfiguration(
   if (includeMatchingKey !== undefined)
     prepared.includeMatchingKey = includeMatchingKey;
 
-  // Load the signing identity from the path the pre-flight above established
-  // the config names, before any credential, terms, or data are sent: a path
+  // Load the signing identity from the location the pre-flight above found,
+  // before any credential, terms, or data are sent: a path
   // holding no identity file fails here (exit 64) rather than after the
   // handshake, and an identity bound to something other than this run's terms
   // identity is refused while the run can still be stopped rather than after
@@ -974,7 +930,10 @@ export async function runExchangeFromConfiguration(
     termsIdentity,
     options.configFile,
     identityFileAsWritten,
+    signingLocation,
   );
+  if (signing !== null && signingLocation !== undefined)
+    log.info(signingWithLine(signingLocation));
 
   // The run that writes the key an invitation provides checks the invitation
   // against the configuration, and holds this run to the partner's

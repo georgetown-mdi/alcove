@@ -501,7 +501,7 @@ A bind mount keeps its host directory's ownership inside the container, so every
 
 - **A CIFS network-share volume** -- the Docker volume the Windows shared-folder scripts create over `//server/share` -- presents the whole tree as owned by the volume's `uid=` and `gid=` mount options, and root when they name nothing. The volume must pin `uid=1000,gid=1000`, which is what `Setup-AlcoveFileDrop.ps1` and its Command Prompt counterpart create it with; a volume made by hand without them mounts and then refuses every write. The share's own access control still decides what the mount credential may do.
 
-**When the container runs as your own account,** Alcove chooses no path under the home directory; it uses the home directory only to expand a `~` you wrote yourself, which in an ephemeral home is a different directory on every run, so write those paths out in full. The signing identity is written and read only where you name it (see [Mounting the signing identity](#mounting-the-signing-identity)).
+**When the container runs as your own account,** Alcove chooses no path under the home directory; it uses the home directory only to expand a `~` you wrote yourself, which in an ephemeral home is a different directory on every run, so write those paths out in full. The signing identity is kept in the folder mounted at `/run/signing`, never under the home directory (see [Mounting the signing identity](#mounting-the-signing-identity)).
 
 **The console takes the same route.** Its one container-internal write outside the mounts is the directory a pasted SFTP credential is written to, which the image creates under root-owned `/run` for its own account. Under `--user`, point `JOB_SFTP_CREDENTIAL_DIR` at a path that account can create:
 
@@ -722,7 +722,7 @@ narrow ACLs correctly is in [TESTING.md](TESTING.md#verifying-windows-owner-only
 
 The signing identity is a long-lived private key, P-256 and, where it signs with both, ML-DSA-87, that must stay byte-for-byte stable, because a partner pins its fingerprint; the key file rotates and must be written back. Mount them differently. Its custody properties are in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence).
 
-Alcove resolves no location for it. Name the path with `signing.identity_file` in the configuration, or `--identity-file` on the command line; a certificate-mode exchange configured with neither is refused before it connects. See [CLI.md](CLI.md#where-the-signing-identity-lives).
+In the image, Alcove keeps it in the folder mounted at `/run/signing` (the image sets `ALCOVE_SIGNING_DIR=/run/signing` and never creates that folder), unless `signing.identity_file` or `--identity-file` names another path. With nothing mounted there, `alcove fingerprint` keeps it beside the configuration, as `.alcove-signing-identity.json` in `/work`, and every run that uses it warns and names the `mv` command that moves it into a mounted folder. With nothing mounted and no configuration, `alcove fingerprint` refuses (exit 64) rather than write the key where it is lost when the container ends. See [CLI.md](CLI.md#where-the-signing-identity-lives).
 
 **Give it a mount of its own, and mount that read-only.** `alcove fingerprint` is the only command that writes it; an exchange and an `alcove verify-receipt` write neither the file, its directory, nor anything beside it. So it does not go in the read-write `/run/secrets` mount above. The console creates an identity only at its own default location in the data root and reads one it is pointed at elsewhere (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)); mount that directory read-only there too.
 
@@ -732,11 +732,10 @@ Provision it once, against a directory writable for that one command:
 docker run --rm \
   --mount type=bind,src=/data/signing,dst=/run/signing \
   docker.io/gumdi/alcove fingerprint \
-  --identity-file /run/signing/alcove-signing-identity.json \
   --identity "Agency A, a@agency-a.gov"
 ```
 
-Then mount it read-only for every exchange, beside the read-write mount the key file needs, with `signing.identity_file: /run/signing/alcove-signing-identity.json` in the mounted `alcove.yaml`. Give the exchange a writable output folder too: the image's `WORKDIR` is `/work`, which this example mounts read-only, and a run with no output folder writes its record and receipt to the working directory, where a failed write only warns, so the exchange would complete while landing neither. In the output folder each run writes its result, record, verification keys, and receipt under its own time-stamped names ([Where a run's files go](spec/EXCHANGE_RECORD.md#where-a-runs-files-go)).
+Then mount it read-only at `/run/signing` for every exchange, beside the read-write mount the key file needs, with `signing.mode: certificate` in the mounted `alcove.yaml`. Give the exchange a writable output folder too: the image's `WORKDIR` is `/work`, which this example mounts read-only, and a run with no output folder writes its record and receipt to the working directory, where a failed write only warns, so the exchange would complete while landing neither. In the output folder each run writes its result, record, verification keys, and receipt under its own time-stamped names ([Where a run's files go](spec/EXCHANGE_RECORD.md#where-a-runs-files-go)).
 
 ```sh
 docker run \

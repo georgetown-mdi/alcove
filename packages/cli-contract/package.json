@@ -15,6 +15,10 @@
       "types": "./dist/configPaths.d.ts",
       "default": "./dist/configPaths.js"
     },
+    "./signing-identity-location": {
+      "types": "./dist/signingIdentityLocation.d.ts",
+      "default": "./dist/signingIdentityLocation.js"
+    },
     "./test-support": {
       "types": "./dist/testSupport.d.ts",
       "default": "./dist/testSupport.js"

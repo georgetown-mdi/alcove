@@ -914,6 +914,69 @@ jobs:
             exit 1
           fi
 
+      # Where `fingerprint` keeps the signing identity with no path named: the
+      # folder mounted at /run/signing (the image's ALCOVE_SIGNING_DIR); with
+      # nothing mounted, beside the configuration, with a warning; with no
+      # configuration either, nowhere, exit 64. The image never creates
+      # /run/signing: `docker diff` on each unmounted run's container shows no
+      # entry there, as uid 1000, as an arbitrary uid with gid 0, and as uid
+      # 0, and the refused run adds nothing under /work, /home/node or /tmp.
+      - name: Smoke the signing identity's default location
+        run: |
+          set -euo pipefail
+          signing="$RUNNER_TEMP/signing-mounted"
+          mkdir -p "$signing"
+          sudo chown 1000:1000 "$signing"
+          docker run --rm --read-only --tmpfs /tmp -v "$signing:/run/signing" \
+            ${{ matrix.tag }} fingerprint --identity "Smoke Party"
+          sudo test -f "$signing/alcove-signing-identity.json" || {
+            echo "fingerprint wrote no identity into the folder mounted at /run/signing" >&2
+            exit 1
+          }
+
+          refuse_created() {
+            if docker diff "$1" | grep -E "^A /run/signing(/|\$)"; then
+              echo "$1 created /run/signing" >&2
+              exit 1
+            fi
+          }
+          for user in 1000:1000 1000650000:0 0:0
+          do
+            uid=${user%%:*}
+            work="$RUNNER_TEMP/signing-unmounted-$uid"
+            mkdir -p "$work"
+            printf 'linkage_terms:\n  identity: Smoke Party\n' >"$work/alcove.yaml"
+            sudo chown -R "$user" "$work"
+            docker run --name "signing-beside-$uid" --user "$user" \
+              -v "$work:/work" ${{ matrix.tag }} fingerprint \
+              2>"$RUNNER_TEMP/signing-beside-$uid.err"
+            cat "$RUNNER_TEMP/signing-beside-$uid.err"
+            refuse_created "signing-beside-$uid"
+            docker rm "signing-beside-$uid" >/dev/null
+            sudo test -f "$work/.alcove-signing-identity.json" || {
+              echo "fingerprint as $user kept no identity beside the configuration" >&2
+              exit 1
+            }
+            grep -q 'Nothing is mounted at /run/signing' "$RUNNER_TEMP/signing-beside-$uid.err" || {
+              echo "fingerprint as $user did not warn that nothing is mounted at /run/signing" >&2
+              exit 1
+            }
+
+            status=0
+            docker run --name "signing-none-$uid" --user "$user" \
+              ${{ matrix.tag }} fingerprint --identity "Smoke Party" || status=$?
+            if [ "$status" != "64" ]; then
+              echo "fingerprint as $user with no mount and no configuration exited $status, expected 64" >&2
+              exit 1
+            fi
+            refuse_created "signing-none-$uid"
+            if docker diff "signing-none-$uid" | grep -E "^[AC] /(work|home/node|tmp)(/|\$)"; then
+              echo "the refused fingerprint as $user wrote into the container" >&2
+              exit 1
+            fi
+            docker rm "signing-none-$uid" >/dev/null
+          done
+
       # Which packages the built image's /app/node_modules actually carries,
       # against the production resolution the builder installs. The freeze test
       # holds the install command's shape, and no reading of an instruction

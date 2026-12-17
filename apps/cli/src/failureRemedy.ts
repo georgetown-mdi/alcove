@@ -104,9 +104,9 @@ const IGNORED_HELLO_REMEDY =
 
 const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
   absent:
-    'To sign too, set signing.mode to "certificate" and ' +
-    "signing.identity_file to your signing identity ('alcove fingerprint' " +
-    "makes one), then run again.",
+    "To sign too, make a signing identity with 'alcove fingerprint', set " +
+    'signing.mode to "certificate" (\'alcove config set ' +
+    "signing.mode=certificate'), then run again.",
   divergent:
     "If your partner pinned another of your signing identities, set " +
     "signing.identity_file to it and run again. If you changed signing " +

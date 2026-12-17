@@ -4,7 +4,7 @@ title: "Resolving the Signing Identity Like a Credential"
 
 # Resolving the signing identity like a credential: why Alcove chooses no location
 
-_Status: decided and built, by a 3-panelist design panel converging 3-0 on the two questions the issue left open. The behaviour is specified in [CLI.md](../CLI.md#where-the-signing-identity-lives), [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingidentity_file), and [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#custody-and-persistence); this note records the posture and why it was taken rather than restating those rows. See [docs/notes/README.md](README.md)._
+_Status: withdrawn. The CLI resolves a default location again, with a fallback, on the maintainer's later ruling (see [Why the decision was reversed](#why-the-decision-was-reversed)); the rest of this note is the record of the earlier posture. The current behaviour is specified in [CLI.md](../CLI.md#where-the-signing-identity-lives), [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingidentity_file), and [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#custody-and-persistence); this note records the posture and why it was taken rather than restating those rows. See [docs/notes/README.md](README.md)._
 
 The signing identity is a long-lived P-256 private key reused across every exchange and every partner. It is the same class of file as the SFTP credential the console browses out of a mounted read-only directory, and it was the one Alcove resolved for the operator -- out of the user's home directory, created on first `alcove fingerprint`. This note records what replaced that and why the replacement invents nothing in its place.
 
@@ -33,6 +33,16 @@ That leaves each command with a question about what to do when nothing is config
 ## Why the asymmetry is the right shape
 
 The three answers are one rule read against three situations: refuse where the missing input makes the command's own purpose unachievable, and report where it does not. Signing needs a key and cannot proceed without one. Verifying needs no key of its own -- an anchor it lacks is a check that did not run, and the module's standing rule is that a check which did not run is never reported as one that passed. Creating needs a destination, and inventing one is the defect.
+
+## Why the decision was reversed
+
+The maintainer later ruled for a per-operator default outside any exchange folder, with a fallback when nothing is mounted for it. The cost the posture above avoided was real, and the cost it carried was larger:
+
+- **Every command needed a path.** A first-time operator chose and carried one through `fingerprint`, `invite`, `accept` and `exchange`, and the refusals that taught it were long.
+- **The two wrong guesses have answers that are not guesses.** On a host, the account's own configuration folder (`~/.config/alcove`, `%LOCALAPPDATA%\alcove`) is durable and outside every exchange folder. In the container image, the image names the folder (`ALCOVE_SIGNING_DIR=/run/signing`) and never creates it, so the temporary home that caused the earlier failure is never chosen.
+- **Nothing mounted is a fallback, not a refusal.** With no folder at `/run/signing`, the identity is kept beside the configuration and every run that uses it warns, naming where it went and how to give it a folder of its own. With no configuration either, `alcove fingerprint` refuses rather than write the key where it is lost.
+
+A path the operator names still wins, and a named path that holds no file is still refused rather than replaced by the default.
 
 ## The label bound at creation
 

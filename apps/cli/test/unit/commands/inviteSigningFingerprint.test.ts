@@ -23,6 +23,7 @@ import {
 } from "../../../src/commands/invite";
 import { saveConfig } from "../../../src/config";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
+import { nextStepBeneathFailure } from "../../../src/util/exit";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 
@@ -93,12 +94,10 @@ test("validateInvite: a certificate-mode config states its identity's fingerprin
   expect(token.version).toBe("3");
 });
 
-test("validateInvite: a config naming no signing identity states no fingerprint and is not refused", async () => {
-  for (const signing of [
-    undefined,
-    { mode: "none" },
-    { mode: "certificate" },
-  ] satisfies Array<SigningConfig | undefined>) {
+test("validateInvite: a config that does not sign states no fingerprint and is not refused", async () => {
+  for (const signing of [undefined, { mode: "none" }] satisfies Array<
+    SigningConfig | undefined
+  >) {
     const { configPath, keyPath } = configWithSigning(signing);
     const token = await inviteFrom(configPath, keyPath);
     expect(token.inviterSigningFingerprint).toBeUndefined();
@@ -106,27 +105,94 @@ test("validateInvite: a config naming no signing identity states no fingerprint 
   }
 });
 
-test("validateInvite: a named signing identity file that does not exist yet mints a token without the fingerprint and says so", async () => {
+/** Run `body` with the default signing folder at `<configHome>/alcove`. */
+async function withConfigHome<T>(
+  configHome: string,
+  body: () => Promise<T>,
+): Promise<T> {
+  const previous = process.env["XDG_CONFIG_HOME"];
+  process.env["XDG_CONFIG_HOME"] = configHome;
+  try {
+    return await body();
+  } finally {
+    if (previous === undefined) delete process.env["XDG_CONFIG_HOME"];
+    else process.env["XDG_CONFIG_HOME"] = previous;
+  }
+}
+
+test("validateInvite: certificate mode naming no identity file states the fingerprint of the one in the signing folder", async () => {
+  const configHome = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-xdg-"));
+  tmpDirs.push(configHome);
+  const folder = path.join(configHome, "alcove");
+  fs.mkdirSync(folder, { mode: 0o700 });
+  const identityPath = path.join(folder, "alcove-signing-identity.json");
+  const identity = await generateSigningIdentity("Agency A");
+  saveSigningIdentity(identityPath, identity);
+  const { configPath, keyPath } = configWithSigning({ mode: "certificate" });
+  const before = fs.readFileSync(configPath, "utf8");
+  const log = getLogger("invite-signing-default-test");
+  log.setLevel("silent");
+  const infoSpy = vi.spyOn(log, "info");
+  const token = await withConfigHome(configHome, () =>
+    inviteFrom(configPath, keyPath, log),
+  );
+  expect(token.inviterSigningFingerprint).toBe(
+    await computeCertificateFingerprint(identity.certificate),
+  );
+  expect(infoSpy.mock.calls.map(([message]) => String(message))).toContain(
+    `signing with ${identityPath} (in your signing folder)`,
+  );
+  // The default-resolved path is never written into the configuration.
+  expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+});
+
+test("validateInvite: certificate mode with no identity at the default location is refused before the mint, naming the command that makes one", async () => {
+  const configHome = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-xdg-"));
+  tmpDirs.push(configHome);
+  const { configPath, keyPath } = configWithSigning({ mode: "certificate" });
+  const thrown = await withConfigHome(configHome, () =>
+    inviteFrom(configPath, keyPath),
+  ).then(
+    () => undefined,
+    (err: unknown) => err,
+  );
+  expect(thrown).toBeInstanceOf(UsageError);
+  expect((thrown as Error).message).toContain(
+    "no signing identity was found at " +
+      path.join(configHome, "alcove", "alcove-signing-identity.json") +
+      ", in your signing folder.",
+  );
+  expect(nextStepBeneathFailure(thrown)).toBe(
+    `  alcove fingerprint --config-file ${configPath}`,
+  );
+  expect(fs.existsSync(keyPath)).toBe(false);
+  expect(fs.readdirSync(configHome)).toEqual([]);
+});
+
+test("validateInvite: a named signing identity file that does not exist is refused before the mint, never replaced by the default", async () => {
+  const configHome = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-xdg-"));
+  tmpDirs.push(configHome);
+  fs.mkdirSync(path.join(configHome, "alcove"), { mode: 0o700 });
+  saveSigningIdentity(
+    path.join(configHome, "alcove", "alcove-signing-identity.json"),
+    await generateSigningIdentity("Agency A"),
+  );
   const missing = "/nonexistent/alcove-signing.json";
   const { configPath, keyPath } = configWithSigning({
     mode: "certificate",
     identityFile: missing,
   });
-  const log = getLogger("invite-signing-missing-test");
-  log.setLevel("silent");
-  const infoSpy = vi.spyOn(log, "info");
-  const token = await inviteFrom(configPath, keyPath, log);
-  expect(token.inviterSigningFingerprint).toBeUndefined();
-  expect(token.version).toBe("1");
-  const notices = infoSpy.mock.calls
-    .map(([message]) => String(message))
-    .filter((message) => message.includes("no signing identity was found"));
-  expect(notices).toEqual([
-    `no signing identity was found at ${missing}, the path ` +
-      "signing.identity_file names, so the invitation carries no signing " +
-      "fingerprint and your partner's first exchange pins your certificate " +
-      "instead.",
-  ]);
+  const thrown = await withConfigHome(configHome, () =>
+    inviteFrom(configPath, keyPath),
+  ).then(
+    () => undefined,
+    (err: unknown) => err,
+  );
+  expect(thrown).toBeInstanceOf(UsageError);
+  expect((thrown as Error).message).toContain(
+    `no signing identity was found at ${missing}, the path signing.identity_file names`,
+  );
+  expect(fs.existsSync(keyPath)).toBe(false);
 });
 
 test("validateInvite: a signing identity file that is malformed is refused before the mint", async () => {
@@ -165,10 +231,14 @@ test("validateInvite: a signing identity bound to another name than the terms' i
 
 test("handler: an offline invite from a config pinning a partner leaves the pin and the rest of the file as they are", async () => {
   const partnerFingerprint = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
-  const { configPath, keyPath } = configWithSigning({
+  const { dir, configPath, keyPath } = configWithSigning({
     mode: "certificate",
     partnerFingerprint,
   });
+  saveSigningIdentity(
+    path.join(dir, ".alcove-signing-identity.json"),
+    await generateSigningIdentity("Agency A"),
+  );
   const before = fs.readFileSync(configPath, "utf8");
   const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
   const exit = captureProcessExit();

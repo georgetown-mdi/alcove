@@ -40,7 +40,10 @@ export default defineConfig({
     include: ["apps/cli/test/unit/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
     // Carry every setup file the unit project runs: a reporter one test leaves
     // behind fails the next file's fd 3 assertion.
-    setupFiles: ["apps/cli/test/terminalFailureReporter.setup.ts"],
+    setupFiles: [
+      "apps/cli/test/terminalFailureReporter.setup.ts",
+      "apps/cli/test/signingFolder.setup.ts",
+    ],
     // Flattening `projects` drops the unit project's timeout, which would
     // leave this run at vitest's 5 s default.
     testTimeout: unitTestTimeoutMs,

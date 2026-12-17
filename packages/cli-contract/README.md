@@ -18,6 +18,11 @@ Outside, a relative path is saved as the working directory and the path joined a
 To keep a saved path relative, keep its file inside the configuration's folder or write the path in the file.
 It uses Node's `path` and `fs`, so it is kept out of the main entry, which a browser bundle imports.
 
+The `@alcove/cli-contract/signing-identity-location` subpath is the rule for where this party's signing identity is: `--identity-file`, then `signing.identity_file`, then the default folder, then a file beside the configuration.
+The default folder is `ALCOVE_SIGNING_DIR` where the image sets it, counted only where that folder exists; otherwise `$XDG_CONFIG_HOME/alcove` or `~/.config/alcove`, and `%LOCALAPPDATA%\alcove` on Windows.
+A named path is returned whether or not a file is there, so it is never replaced by a default one.
+It is Node-only for the same reason.
+
 This is a workspace-internal package.
 It imports `@alcove/core` and nothing from an application.
 

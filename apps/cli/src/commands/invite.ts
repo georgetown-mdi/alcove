@@ -87,7 +87,12 @@ import {
 } from "../config/configFilePaths";
 import { loadConfigKeyStore } from "../config/loaders";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
-import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
+import { loadCertificateModeIdentity } from "../certificateModeIdentity";
+import {
+  locateOwnSigningIdentity,
+  signingWithLine,
+  warnOfSigningIdentityLocation,
+} from "../signingIdentityLocation";
 import {
   createModeProvisionOf,
   createProvisionedServer,
@@ -1560,48 +1565,46 @@ async function validateInviteFromConfig(
 /**
  * The fingerprint of the signing identity the config at `configPath` signs
  * with, for the invitation to state so the acceptor pins it at accept, or
- * `undefined` where the config signs with no named identity: no `signing`
- * block, a mode other than `certificate`, or no `identity_file`, or where no
- * file is yet at the path `identity_file` names, which `log` notes. The
- * acceptor then pins at first contact, and nothing is refused here.
+ * `undefined` where the config does not sign: no `signing` block, or a mode
+ * other than `certificate`. The identity is at `signing.identity_file`, else
+ * at the default location, and `log` names the file.
  *
- * A file at the path is loaded as `alcove exchange` loads it
- * ({@link loadExistingCertificateModeIdentity}), so one the run would refuse --
- * malformed, unreadable, or bound to a name other than `termsIdentity` -- is
- * refused before the invitation is minted.
+ * The file is loaded as `alcove exchange` loads it
+ * ({@link loadCertificateModeIdentity}), so one the run would refuse --
+ * missing, malformed, unreadable, or bound to a name other than
+ * `termsIdentity` -- is refused before the invitation is minted.
  */
 async function configuredSigningFingerprint(
   configPath: string,
   termsIdentity: string,
-  log: { info: (message: string) => void },
+  log: { info: (message: string) => void; warn: (message: string) => void },
 ): Promise<string | undefined> {
   const signing = loadConfigSigning(configPath);
-  if (signing?.mode !== "certificate" || signing.identityFile === undefined)
-    return undefined;
-  const identityPath = resolveConfigFilePath(
-    configPath,
-    "signing.identity_file",
-    signing.identityFile,
-  );
-  const identity = await loadExistingCertificateModeIdentity(
-    identityPath,
-    termsIdentity,
-    signing.identityFile,
-  );
-  if (identity === undefined) {
-    const asWritten =
-      signing.identityFile === identityPath
-        ? ""
-        : ` '${redactAndRenderOperatorSuppliedText(operatorSuppliedText(signing.identityFile))}'`;
-    log.info(
-      "no signing identity was found at " +
-        `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(identityPath))}, ` +
-        `the path signing.identity_file${asWritten} names, so the invitation ` +
-        "carries no signing fingerprint and your partner's first exchange " +
-        "pins your certificate instead.",
+  if (signing?.mode !== "certificate") return undefined;
+  const location = locateOwnSigningIdentity({
+    configured:
+      signing.identityFile === undefined
+        ? undefined
+        : resolveConfigFilePath(
+            configPath,
+            "signing.identity_file",
+            signing.identityFile,
+          ),
+    configFile: configPath,
+  });
+  if (location.kind === "unavailable")
+    throw new InternalConsistencyError(
+      "internal error: an invitation with a configuration found no place " +
+        "for its signing identity",
     );
-    return undefined;
-  }
+  warnOfSigningIdentityLocation(location, log);
+  const identity = await loadCertificateModeIdentity(
+    location,
+    termsIdentity,
+    configPath,
+    signing.identityFile,
+  );
+  log.info(signingWithLine(location));
   return computeCertificateFingerprint(identity.certificate);
 }
 

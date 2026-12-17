@@ -50,21 +50,24 @@ export function partnerPinReplacement(
  * The `signing` block a configuration an acceptance writes takes from an
  * invitation stating the inviter's fingerprint: the pin, under `mode: none`
  * until the operator turns signing on, so the first signed run already
- * verifies against it. Given `identityFile` (`accept --identity-file`), the
- * block signs with that file, as `alcove config set --identity-file
- * IDENTITY_FILE signing.mode=certificate` would set it.
+ * verifies against it. Given `ownSigning`, the identity this acceptance signs
+ * with, the block signs: with its `identityFile` (`accept --identity-file`),
+ * as `alcove config set --identity-file IDENTITY_FILE signing.mode=certificate`
+ * would set it, or with no path for an identity at the default location.
  */
 export function acceptedSigningBlock(
   inviterSigningFingerprint: string,
-  identityFile?: string,
+  ownSigning?: { identityFile?: string | undefined },
 ): SigningConfig {
-  return identityFile === undefined
-    ? { mode: "none", partnerFingerprint: inviterSigningFingerprint }
-    : {
-        mode: "certificate",
-        partnerFingerprint: inviterSigningFingerprint,
-        identityFile,
-      };
+  if (ownSigning === undefined)
+    return { mode: "none", partnerFingerprint: inviterSigningFingerprint };
+  return {
+    mode: "certificate",
+    partnerFingerprint: inviterSigningFingerprint,
+    ...(ownSigning.identityFile !== undefined && {
+      identityFile: ownSigning.identityFile,
+    }),
+  };
 }
 
 /**

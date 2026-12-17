@@ -1330,11 +1330,12 @@ export async function runOnlineBootstrap(params: {
    */
   inviterSigningFingerprint?: string;
   /**
-   * The online ACCEPTOR's own signing identity, from `accept --identity-file`:
-   * the run signs with `persist`, and a fresh configuration is written
-   * signing with `identityFile`, as given. Absent, the run does not sign.
+   * The online ACCEPTOR's own signing identity: the run signs with
+   * `persist`, and a fresh configuration is written signing with
+   * `identityFile`, as given, or with no path where the identity is at the
+   * default location. Absent, the run does not sign.
    */
-  acceptorSigning?: { persist: SigningPersist; identityFile: string };
+  acceptorSigning?: { persist: SigningPersist; identityFile?: string };
   /**
    * The arrival wait THIS run alone is bounded by, in seconds: the online
    * inviter's `--accept-timeout`, which bounds its wait for the partner at the
@@ -1614,7 +1615,7 @@ export async function runOnlineBootstrap(params: {
               ? {
                   signing: acceptedSigningBlock(
                     params.inviterSigningFingerprint,
-                    params.acceptorSigning?.identityFile,
+                    params.acceptorSigning,
                   ),
                 }
               : {}),
