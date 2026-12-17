@@ -1018,8 +1018,9 @@ describe("signing.identity_file", () => {
       const warning =
         `signing.identity_file in ${configFile} is saved as ${saved}, ` +
         "because the file is outside the configuration's folder. It will " +
-        "not be found if the folder moves or is mounted in a container. " +
-        "Moving the file into the folder keeps the configuration portable.";
+        "not be found if the configuration is used on another machine or " +
+        "mounted in a container. Moving the file into the folder keeps the " +
+        "configuration portable.";
       expect(stderr.split(warning)).toHaveLength(2);
     } finally {
       fs.rmSync(other, { recursive: true, force: true });

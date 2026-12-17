@@ -370,8 +370,9 @@ describe("warnOfNonPortableSavedPaths", () => {
     expect(warnings).toEqual([
       `signing.identity_file in ${configFile} is saved as /elsewhere/id.json, ` +
         "because the file is outside the configuration's folder. It will not " +
-        "be found if the folder moves or is mounted in a container. Moving " +
-        "the file into the folder keeps the configuration portable.",
+        "be found if the configuration is used on another machine or mounted " +
+        "in a container. Moving the file into the folder keeps the " +
+        "configuration portable.",
       `connection.server.password in ${configFile} is saved as ` +
         "@../exchange/pw, which leaves the configuration's folder and comes " +
         "back in by the folder's name. It will not be found if the folder " +

@@ -483,10 +483,10 @@ export function pathToWriteInConfigFile(
 }
 
 /**
- * Why a saved local path is not found once the configuration's folder moves
- * or is renamed:
- * its file is outside the folder, or its text goes above the folder and comes
- * back in by the folder's name.
+ * Why a saved local path is not portable: its file is outside the
+ * configuration's folder, or its text goes above the folder and comes back in
+ * by the folder's name, so it is not found if the folder is renamed or mounted
+ * under another name.
  */
 export type SavedPathProblem = "outsideFolder" | "climbsAboveFolder";
 
@@ -499,7 +499,7 @@ export function savedPathProblem(
   return undefined;
 }
 
-/** A local path a writer saved that is not found once the folder moves. */
+/** A local path a writer saved that is not portable. */
 export interface NonPortableSavedPath {
   setting: string;
   /** The value as saved, an `@path` reference with its `@`. */
@@ -516,9 +516,9 @@ function nonPortableSavedPathWarning(
     case "outsideFolder":
       return (
         `${savedAs}, because the file is outside the configuration's ` +
-        "folder. It will not be found if the folder moves or is mounted in " +
-        "a container. Moving the file into the folder keeps the " +
-        "configuration portable."
+        "folder. It will not be found if the configuration is used on another " +
+        "machine or mounted in a container. Moving the file into the folder " +
+        "keeps the configuration portable."
       );
     case "climbsAboveFolder":
       return (
@@ -532,8 +532,7 @@ function nonPortableSavedPathWarning(
 
 /**
  * Warn, once the configuration file `configFile` is written, of each path
- * `saved` holds that is not found once the file's folder moves, through
- * `options.log` where given.
+ * `saved` holds that is not portable, through `options.log` where given.
  */
 export function warnOfNonPortableSavedPaths(
   configFile: string,
@@ -548,8 +547,7 @@ export function warnOfNonPortableSavedPaths(
 /**
  * `spec`, built from command-line values for a new configuration file at
  * `configFile`, with each local path it names rewritten to name the same file
- * once read back from that file, and each path that is not found once the
- * file's folder moves.
+ * once read back from that file, and each path that is not portable.
  */
 export function rebaseConfigFilePaths(
   spec: ExchangeSpec,
