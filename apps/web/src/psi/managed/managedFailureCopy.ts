@@ -345,23 +345,26 @@ export const TRUST_PRESENTED_FINGERPRINT_LABEL =
  * check with the partner comes first, then a step for a partner that changed
  * signing identity and one for a partner that did not. */
 export const TRUST_PRESENTED_FINGERPRINT_STEP =
-  "Check with your partner before you change the fingerprint on file " +
-  `(${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}). If they changed signing ` +
+  "Before you change the fingerprint on file, ask your partner for their " +
+  `fingerprint (${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}) and check it ` +
+  "against the presented one. If they changed signing " +
   "identity and the presented fingerprint is theirs, choose " +
   `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this exchange's page and run ` +
   "it again. If they did not change it, ask them to sign with the identity " +
   "whose fingerprint is on file, then run this exchange again.";
 
 /** The step after such a run where the presented fingerprint is the one the
- * partner replaced on `replacedOn`, the exchange's own `YYYY-MM-DD` date:
- * the partner goes back to its current identity first, and the trust step
- * stays for a partner that went back to the replaced one on purpose. */
+ * partner replaced, which the exchange records as replaced on `replacedOn`,
+ * its own `YYYY-MM-DD` date and not the partner's statement: the partner goes
+ * back to its current identity first, and the trust step stays for a partner
+ * that went back to the replaced one on purpose. */
 export function replacedPartnerCertificateStep(replacedOn: string): string {
   return (
-    "The presented fingerprint is the one your partner replaced on " +
-    `${replacedOn}. Ask them to sign with their current signing identity, ` +
-    "whose fingerprint is on file, then run this exchange again. If they " +
-    "tell you they went back to the replaced identity on purpose, choose " +
+    "The presented fingerprint is your partner's replaced one, which this " +
+    `exchange records as replaced on ${replacedOn}. Ask them to sign with ` +
+    "their current signing identity, whose fingerprint is on file, then run " +
+    "this exchange again. Its signatures are only as strong as P-256. If " +
+    "they tell you they went back to the replaced identity on purpose, choose " +
     `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this exchange's page.`
   );
 }

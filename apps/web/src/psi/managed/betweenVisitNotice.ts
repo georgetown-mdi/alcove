@@ -506,9 +506,9 @@ function failureNotice(
           : REFUSED_PARTNER_CERTIFICATE_PROBLEM) +
         ", and every later window stops the same way. " +
         (replacedOn !== undefined
-          ? "Your partner presented the signing certificate they replaced. " +
-            `They replaced it on ${replacedOn}; ask them to sign with ` +
-            "their current one."
+          ? "Your partner presented the signing certificate they replaced, " +
+            `which this exchange records as replaced on ${replacedOn}. Ask ` +
+            "them to sign with their current one."
           : trustable
             ? "Open this exchange's page and check the presented " +
               "fingerprint with your partner: choose " +

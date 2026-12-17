@@ -454,8 +454,10 @@ export function divergentPartnerCertificateMessage({
 }: DivergentPartnerCertificate): string {
   return (
     `${PARTNER_CERTIFICATE_REFUSALS.divergent.message} Pinned fingerprint: ` +
-    `${pinned}. Presented fingerprint: ${presented}. Check with your partner ` +
-    `before you change the pin (${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}). ` +
+    `${pinned}. Presented fingerprint: ${presented}. Before you change the ` +
+    "pin, ask your partner for their fingerprint " +
+    `(${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}) and check it against the ` +
+    "presented one. " +
     "If they changed signing identity and the presented fingerprint is " +
     "theirs, trust it with " +
     `'alcove config set --partner-fingerprint=${presented}', giving it the ` +
@@ -490,11 +492,11 @@ export function replacedPartnerCertificateMessage(
 ): string {
   return (
     `${PARTNER_CERTIFICATE_REFUSALS.divergent.message} ` +
-    `${REPLACED_PARTNER_CERTIFICATE_SENTENCE} It was replaced on ` +
-    `${replacedOn}. Pinned fingerprint: ${pinned}. Presented fingerprint: ` +
-    `${presented}. Ask your partner to sign with their current signing ` +
-    "identity, the one whose fingerprint is pinned, then run the exchange " +
-    "again. If they tell you they went back to the replaced identity on " +
+    `${REPLACED_PARTNER_CERTIFICATE_SENTENCE} Your configuration records it ` +
+    `as replaced on ${replacedOn}. Pinned fingerprint: ${pinned}. Presented ` +
+    `fingerprint: ${presented}. Ask your partner to sign with their current ` +
+    "signing identity, the one whose fingerprint is pinned, then run the " +
+    "exchange again. Its signatures are only as strong as P-256. If they tell you they went back to the replaced identity on " +
     "purpose, trust it with " +
     `'alcove config set --partner-fingerprint=${presented}', giving it the ` +
     "same --config-file if this run was given one."

@@ -291,8 +291,9 @@ describe("the certificate the partner replaced", () => {
           "the one pinned for this exchange, so the exchange stopped and sent " +
           "none of your data. The pin on file is unchanged. Ask your partner " +
           "to sign with their current signing identity, whose fingerprint is " +
-          "pinned, then run the exchange again. If they tell you they went " +
-          "back to the replaced identity on purpose, choose " +
+          "pinned, then run the exchange again. Its signatures are only as " +
+          "strong as P-256. If they tell you they went back to the replaced " +
+          "identity on purpose, choose " +
           `'${TRUST_PRESENTED_FINGERPRINT_LABEL}'.`,
       );
       for (const key of [...CONFIGURATION_KEYS, "signing.partner_predecessor"])

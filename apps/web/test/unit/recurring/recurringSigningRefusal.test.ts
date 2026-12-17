@@ -145,10 +145,11 @@ const REFUSED_MESSAGE =
 const DIVERGENT_MESSAGE =
   "The run stopped because your partner presented a signing certificate " +
   "other than the one this exchange holds for them. It stopped before any " +
-  "linkage key or data was sent. Running it again stops the same way. Check " +
-  "with your partner before you change the fingerprint on file (the " +
-  "command line prints it with 'alcove fingerprint', and the web app shows " +
-  "it under 'Signed receipt'). If they changed signing identity and the " +
+  "linkage key or data was sent. Running it again stops the same way. " +
+  "Before you change the fingerprint on file, ask your partner for their " +
+  "fingerprint (the command line prints it with 'alcove fingerprint', and " +
+  "the web app shows it under 'Signed receipt') and check it against the " +
+  "presented one. If they changed signing identity and the " +
   "presented fingerprint is theirs, choose 'Trust the presented " +
   "fingerprint' on this exchange's page and run it again. If they did not " +
   "change it, ask them to sign with the identity whose fingerprint is on " +
@@ -160,9 +161,11 @@ const REPLACED_MESSAGE =
   "The run stopped because your partner presented a signing certificate " +
   "other than the one this exchange holds for them. It stopped before any " +
   "linkage key or data was sent. Running it again stops the same way. The " +
-  `presented fingerprint is the one your partner replaced on ${REPLACED_ON}. ` +
+  "presented fingerprint is your partner's replaced one, which this " +
+  `exchange records as replaced on ${REPLACED_ON}. ` +
   "Ask them to sign with their current signing identity, whose fingerprint " +
-  "is on file, then run this exchange again. If they tell you they went " +
+  "is on file, then run this exchange again. Its signatures are only as " +
+  "strong as P-256. If they tell you they went " +
   "back to the replaced identity on purpose, choose 'Trust the presented " +
   "fingerprint' on this exchange's page.";
 

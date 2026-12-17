@@ -9,3 +9,4 @@
 - - -> The comparison with the replaced fingerprint runs only once the run is refused, in constant time over the decoded digest bytes, and a malformed value matches nothing.
 - - -> Where it matches, the refusal's message says the partner presented the certificate it replaced, with the date `replaced_on` states, and asks the operator to have the partner sign with its current identity before it names the trust step.
 - - -> Check 1 of a later succession statement compares the predecessor against the pin alone.
+- - -> An invitation stating the replaced fingerprint is refused with the same wording as any other fingerprint that differs from the pin: only a live run's refusal names the replaced certificate.

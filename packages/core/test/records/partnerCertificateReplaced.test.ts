@@ -155,7 +155,10 @@ describe("the replaced certificate presented against the pin", () => {
         `${PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent} ${REPLACED_PARTNER_CERTIFICATE_SENTENCE}`,
       ),
     ).toBe(true);
-    expect(message).toContain("It was replaced on 2026-11-02.");
+    expect(message).toContain(
+      "Your configuration records it as replaced on 2026-11-02.",
+    );
+    expect(message).toContain("Its signatures are only as strong as P-256.");
   });
 
   test("with a succession statement that fails its checks, still gets the replaced message", async () => {

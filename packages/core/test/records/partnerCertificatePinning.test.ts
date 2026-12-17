@@ -1004,7 +1004,9 @@ describe("every terms-time pin refusal states its own next step and condition", 
       pinned: fingerprintA,
       presented: fingerprintB,
     });
-    const check = message.indexOf("Check with your partner before you change");
+    const check = message.indexOf(
+      "Before you change the pin, ask your partner for their fingerprint",
+    );
     const changed = message.indexOf(
       "If they changed signing identity and the presented fingerprint is theirs",
     );
