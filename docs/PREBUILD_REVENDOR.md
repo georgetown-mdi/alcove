@@ -277,8 +277,8 @@ procedure. Against the branch:
 The positive path has run end to end for the fork's tarball: the fork attests,
 and `npm run check:prebuild-provenance` passes against a real attestation
 rather than only in its failing direction. Two things still need watching on
-the pull request that arms a marker, the first naming this repository among
-them:
+the pull request that arms a marker, and above all on the first one naming this
+repository:
 
 - **The verifier passes in CI, not only locally**, which only CI's own run can
   exercise. CI authenticates with the workflow's `GITHUB_TOKEN` against the

@@ -144,7 +144,7 @@ downloads a Release.
 
 The re-vendor and rebuild workflows read this repository's identity from the
 same list, through `node scripts/revendor-psi.mjs --producer`, rather than
-spelling it out, so the list is the one place a producer is named.
+spelling it out, so neither workflow names this repository's identity itself.
 
 ## Enforcement points
 
