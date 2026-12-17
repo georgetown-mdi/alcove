@@ -6,6 +6,7 @@ import {
   LATER_TURN_URL_NOT_CONTACTED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
   partnerEnrollRelayKeyWords,
+  partnerStepSentence,
   providerTurnEntryToMint,
   RELAY_CHECK_BOUND_MS,
   RELAY_CHECK_ENROLLMENT_ID,
@@ -522,21 +523,21 @@ function relayCheckRecord(
     meaning: causeNotReportedMeaning(target, enrollment),
     action: RELAY_NOT_REACHED_REMEDY,
   };
+  const withLineBelow = (text: string): string =>
+    dialsWebSocketRelay ? `${text} ${WEBSOCKET_RELAY_LINE_BELOW}` : text;
   const partnerStep =
-    words.partnerStep === undefined || !dialsWebSocketRelay
-      ? words.partnerStep
-      : {
-          ...words.partnerStep,
-          then: `${words.partnerStep.then} ${WEBSOCKET_RELAY_LINE_BELOW}`,
-        };
+    words.partnerStep === undefined
+      ? undefined
+      : { ...words.partnerStep, then: withLineBelow(words.partnerStep.then) };
   return withHeadline(
     {
       id,
       status: "fail",
       meaning: words.meaning,
-      action: dialsWebSocketRelay
-        ? `${words.action} ${WEBSOCKET_RELAY_LINE_BELOW}`
-        : words.action,
+      action:
+        partnerStep === undefined
+          ? withLineBelow(words.action)
+          : partnerStepSentence(partnerStep),
       ...(partnerStep === undefined ? {} : { partnerStep }),
       url: server.url,
       transport,

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { MOVED_COMMANDS } from "../../../src/movedCommands";
+import { CLI_COMMAND_PATHS } from "../../../src/usageHints";
 import {
   DOCTOR_EXIT_CODE,
   DOCTOR_VERDICT_VERSION,
@@ -571,32 +573,52 @@ describe("a key marker straddling the MEANING/ACTION wrap", () => {
 
 describe("a command a check names stays whole under the wrap", () => {
   const COMMANDS = [
-    "alcove relay enroll",
-    "alcove relay check",
-    "alcove enroll-relay",
+    ...CLI_COMMAND_PATHS.map((commandPath) => `alcove ${commandPath}`),
+    ...MOVED_COMMANDS.map(({ from }) => `alcove ${from}`),
     "alcove relay enroll --replace-relay-key",
+    "alcove exchange --invitation INVITATION",
   ];
+
+  function linesOf(text: string): string[] {
+    return verdictLines(
+      report([
+        {
+          id: "share_open",
+          status: "fail",
+          summary: "the share would not open.",
+          meaning: text,
+          action: text,
+        },
+      ]),
+    );
+  }
 
   test.each(COMMANDS)(
     "%s is on one line wherever it falls in a MEANING or an ACTION",
     (command) => {
       for (let padding = 0; padding < 70; padding++) {
-        const text = `${"x".repeat(padding)} with ${command}, then run it.`;
-        const lines = verdictLines(
-          report([
-            {
-              id: "share_open",
-              status: "fail",
-              summary: "the share would not open.",
-              meaning: text,
-              action: text,
-            },
-          ]),
+        const lines = linesOf(
+          `${"x".repeat(padding)} with ${command}, then run it.`,
         );
         expect(lines.filter((line) => line.includes(command))).toHaveLength(2);
       }
     },
   );
+
+  test("prose after a command is not glued to it", () => {
+    for (const command of [
+      "alcove relay check",
+      "alcove doctor mount --json",
+      "alcove exchange --invitation INVITATION",
+    ]) {
+      const splits = Array.from({ length: 70 }, (_, padding) =>
+        linesOf(`${"x".repeat(padding)} with ${command} and run it.`).some(
+          (line) => line.endsWith(command),
+        ),
+      );
+      expect(splits).toContain(true);
+    }
+  });
 });
 
 describe("a check that asks the partner to run a command", () => {
@@ -622,7 +644,7 @@ describe("a check that asks the partner to run a command", () => {
       "FAIL: the share would not open.",
       "MEANING: the relay holds no key.",
       "ACTION:  Ask your partner to enroll the key, which this side does not hold.",
-      "         They run either of these commands:",
+      "         They run the command for their version of Alcove:",
       "             alcove relay enroll",
       "             alcove enroll-relay   (Alcove 0.9.0-beta.1)",
       "         Then run this check again.",

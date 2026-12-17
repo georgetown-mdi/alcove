@@ -86,7 +86,7 @@ function askPartnerToEnrollRelayKey(then: string): PartnerCommandStep {
  * A partner step as one sentence: the `action` text a `--json` verdict states.
  * The commands are in the sentence, so a reader of that text alone has them.
  */
-function partnerStepSentence(step: PartnerCommandStep): string {
+export function partnerStepSentence(step: PartnerCommandStep): string {
   const [current, ...earlier] = step.commands;
   if (current === undefined) return `${step.ask}. Then ${step.then}`;
   const alternatives = earlier.map(

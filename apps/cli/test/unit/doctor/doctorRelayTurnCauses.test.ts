@@ -288,7 +288,7 @@ describe("a refused credential, error code 401", () => {
     expect(actionLines(record)).toEqual([
       "ACTION:  Ask your partner to enroll this exchange's relay key at their",
       "         relay's registrar with their relay-owner token, which this side",
-      "         does not hold. They run either of these commands:",
+      "         does not hold. They run the command for their version of Alcove:",
       "             alcove relay enroll",
       "             alcove enroll-relay   (Alcove 0.9.0-beta.1)",
       "         Then run this check again.",

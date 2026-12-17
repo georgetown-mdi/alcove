@@ -14,6 +14,8 @@ import type {
   WebSocketRelayCheckOutcome,
 } from "@alcove/core";
 
+import { MOVED_COMMANDS } from "../movedCommands";
+import { CLI_COMMAND_PATHS } from "../usageHints";
 import { asciiSafeJsonLine } from "../util/jsonLine";
 
 export type { RelayTransport };
@@ -291,10 +293,21 @@ export function clampDetail(detail: string): string[] {
 const WRAP_COLUMNS = 76;
 
 // The commands a check's text names, kept on one line by the wrap: a command
-// split across two lines cannot be copied whole. A command a check names is
-// added here.
-const COMMAND_IN_TEXT =
-  /\balcove (?:relay (?:enroll|check)|enroll-relay)(?: --[a-z][a-z-]*)*/g;
+// split across two lines cannot be copied whole. Built from the CLI's own
+// command paths and the old names it refuses, longest first so `doctor probe`
+// is matched whole rather than as `doctor`. A command keeps the flags after it,
+// each with its upper-case placeholder (`--invitation INVITATION`).
+const COMMAND_IN_TEXT = new RegExp(
+  `\\balcove (?:${[
+    ...CLI_COMMAND_PATHS,
+    ...MOVED_COMMANDS.map(({ from }) => from),
+  ]
+    .sort((a, b) => b.length - a.length)
+    .map((path) => path.replaceAll(/[\\^$.*+?()[\]{}|-]/g, String.raw`\$&`))
+    .join("|")})(?![\\w-])` +
+    "(?: --[a-z][a-z-]*(?: [A-Z][A-Z0-9_]+(?![\\w-]))?)*",
+  "g",
+);
 const COMMAND_SPACE = "\u0001";
 
 // Wrap `text` under a fixed-width label so the continuation lines align beneath
@@ -346,7 +359,7 @@ function partnerStepLines(label: string, step: PartnerCommandStep): string[] {
   return [
     ...wrapLabelled(
       label,
-      `${step.ask}. They run ${step.commands.length === 1 ? "this command" : "either of these commands"}:`,
+      `${step.ask}. They run ${step.commands.length === 1 ? "this command" : "the command for their version of Alcove"}:`,
     ),
     ...step.commands.map(({ command, release }) =>
       release === undefined

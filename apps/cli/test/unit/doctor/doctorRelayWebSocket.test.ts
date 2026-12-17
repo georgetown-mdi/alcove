@@ -702,7 +702,7 @@ test("the human rendering of the partner's enrollment lists each command on a li
   expect(lines.slice(start, lines.indexOf(""))).toEqual([
     "ACTION:  Ask your partner to enroll this exchange's relay key at their",
     "         relay's registrar with their relay-owner token, which this side",
-    "         does not hold. They run either of these commands:",
+    "         does not hold. They run the command for their version of Alcove:",
     "             alcove relay enroll",
     "             alcove enroll-relay   (Alcove 0.9.0-beta.1)",
     "         Then run this check again.",
