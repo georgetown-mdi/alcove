@@ -75,12 +75,13 @@ const WORKING_FOLDER_FILES_FAULT_MESSAGES: Record<
 };
 
 /**
- * Thrown when a webrtc run cannot run over or write its files in the working
- * folder: `present` when an `alcove.yaml` or `.alcove.key` is already there
- * and is not the run's own, `unwritable` when the folder refused the write,
- * `absent` when an inviter's run finds neither file its invitation's mint
- * left. `heldByConsoleExchange` says both files are there with the bytes an
- * earlier exchange on this console left. Nothing is left behind.
+ * Thrown when a run cannot run over or write its files in the working
+ * folder: `present` when an inviter's run finds an `alcove.yaml` or
+ * `.alcove.key` there that its invitation's mint did not leave, or a retry
+ * finds its `alcove.yaml` changed, `unwritable` when the folder refused the
+ * write, `absent` when an inviter's run finds neither file its invitation's
+ * mint left. `heldByConsoleExchange` says both files are there with the
+ * bytes an earlier exchange on this console left. Nothing is left behind.
  */
 export class WorkingFolderFilesRefusedError extends Error {
   readonly fault: WorkingFolderFilesFault;
@@ -191,37 +192,43 @@ export function createWorkingFolderExchangeFiles(
 }
 
 /**
- * Write `config` into the working folder as `alcove.yaml`, owner-only and
- * only where nothing is at either exchange file name, for `alcove invite` to
- * mint over and write `.alcove.key` beside.
+ * Write `config` into the working folder as `alcove.yaml`, owner-only, for
+ * `alcove invite` to mint over and write `.alcove.key` beside. Where anything
+ * is already at the name, a link included, it is left as it is, and
+ * `alcove invite` reads it as an operator's run there would.
  *
- * @throws {WorkingFolderFilesRefusedError} when either name is taken or the
- *   folder cannot be written.
+ * @returns whether the file was written.
+ * @throws {WorkingFolderFilesRefusedError} `unwritable` when the folder
+ *   cannot be written.
  */
 export function createWorkingFolderConfiguration(
   dataRoot: string,
   config: string,
-): void {
-  if (workingFolderExchangeFilesPresent(dataRoot))
-    throw new WorkingFolderFilesRefusedError("present");
+): boolean {
   const { configPath } = workingFolderExchangeFilePaths(dataRoot);
   try {
     createOwnerOnly(configPath, Buffer.from(config, "utf8"));
+    return true;
   } catch (error) {
-    throw new WorkingFolderFilesRefusedError(
-      (error as NodeJS.ErrnoException).code === "EEXIST"
-        ? "present"
-        : "unwritable",
-    );
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw new WorkingFolderFilesRefusedError("unwritable");
   }
 }
 
-/** Remove both of the working folder's exchange file names, whatever is at
- * them: for a mint that failed, whose files only it and its child wrote. */
-export function removeWorkingFolderExchangeFiles(dataRoot: string): void {
+/** Remove the working folder's exchange file names `names` lists, whatever
+ * is at them: for a mint or an acceptance that failed, whose files only it
+ * and its child wrote. */
+export function removeWorkingFolderExchangeFiles(
+  dataRoot: string,
+  names: ReadonlyArray<WorkingFolderExchangeFileName> = [
+    JOB_FILE_NAMES.config,
+    JOB_FILE_NAMES.key,
+  ],
+): void {
   const { configPath, keyPath } = workingFolderExchangeFilePaths(dataRoot);
-  fs.rmSync(keyPath, { force: true });
-  fs.rmSync(configPath, { force: true });
+  if (names.includes(JOB_FILE_NAMES.key)) fs.rmSync(keyPath, { force: true });
+  if (names.includes(JOB_FILE_NAMES.config))
+    fs.rmSync(configPath, { force: true });
 }
 
 /** The shared secret the working folder's `.alcove.key` holds, read without

@@ -29,8 +29,9 @@ import type {
  *
  * The body is a {@link JobInvitationRequest}, read under the create's
  * byte cap. `201 { token }`. A child that exited non-zero is a `400 { reason:
- * "invitation-refused", cliMessage, filesLeft }`, `filesLeft` naming the
- * exchange files the console could not remove after it. Any other failure
+ * "invitation-refused", cliMessage, filesLeft, filesKept }`, `filesLeft`
+ * naming the exchange files the console could not remove after it and
+ * `filesKept` those already there before it ran. Any other failure
  * that left such files is a `500 { filesLeft }`. Every refusal about console
  * state answers as `POST /api/jobs` does, a mint already running among them.
  */
@@ -56,6 +57,7 @@ export const route = defineJobRoute({
             reason: INVITATION_REFUSED_REASON,
             cliMessage: error.cliMessage,
             filesLeft: [...error.filesLeft],
+            filesKept: [...error.filesKept],
           };
           return jobJsonResponse(refused, 400);
         }

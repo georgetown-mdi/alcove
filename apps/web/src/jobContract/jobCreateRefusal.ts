@@ -63,15 +63,15 @@ export const OPENED_CONFIGURATION_CHANNEL_REFUSAL =
 export const SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL =
   "sftp-credential-console-file";
 
-/** The token for a webrtc run refused because the working folder already
- * holds an `alcove.yaml` or `.alcove.key`, which the run would write when it
- * starts. */
+/** The token for an inviter's run refused because the working folder holds
+ * an `alcove.yaml` or `.alcove.key` its invitation's mint did not leave, or
+ * for a retry whose `alcove.yaml` changed since its last run. */
 export const WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL =
   "working-folder-configuration-present";
 
-/** The token for a webrtc run refused because the working folder holds the
- * `alcove.yaml` and `.alcove.key` an earlier exchange on this console wrote,
- * and the run is not a retry of that exchange's invitation. */
+/** The token for an inviter's run refused because the working folder holds
+ * the `alcove.yaml` and `.alcove.key` an earlier exchange on this console
+ * wrote, and the run is not a retry of that exchange's invitation. */
 export const WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL =
   "working-folder-console-exchange";
 

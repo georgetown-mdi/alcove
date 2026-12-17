@@ -127,12 +127,14 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   // A terms update is being made from the working folder's file.
   answering(TermsUpdateBusyError, () => answerEmpty(409)),
   // `alcove accept` refused the invitation: its message, which the one sink
-  // showing it escapes, and the files the console could not remove.
+  // showing it escapes, the files the console could not remove, and those
+  // already in the working folder before it ran.
   answering(AcceptanceRefusedError, (error) => {
     const refused: AcceptanceRefusedBody = {
       reason: ACCEPTANCE_REFUSED_REASON,
       cliMessage: error.cliMessage,
       filesLeft: [...error.filesLeft],
+      filesKept: [...error.filesKept],
     };
     return answerJson(refused, 400);
   }),
@@ -195,12 +197,12 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(JobRendezvousRetainRequiredError, () =>
     refusalAnswer(RENDEZVOUS_RETAIN_REQUIRED_REFUSAL),
   ),
-  // The working folder already holds an alcove.yaml or .alcove.key a webrtc
-  // run would write when it starts, or that is not the run's invitation's:
-  // the token says whether they are the pair an earlier exchange on this
-  // console left. An inviter's run finding neither file of its invitation's
-  // mint is refused by its own token. A folder that refused the write is a
-  // server-side 500, named so the operator is sent to the mount.
+  // An inviter's run finds an alcove.yaml or .alcove.key that is not its
+  // invitation's mint, or a retry finds its alcove.yaml changed: the token
+  // says whether they are the pair an earlier exchange on this console left.
+  // An inviter's run finding neither file of its invitation's mint is refused
+  // by its own token. A folder that refused the write is a server-side 500,
+  // named so the operator is sent to the mount.
   answering(WorkingFolderFilesRefusedError, (error) => {
     switch (error.fault) {
       case "present":

@@ -8,16 +8,16 @@ import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
-  WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
-  WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
 } from "@jobContract/jobCreateRefusal";
+import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 
 import {
   SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP,
   SFTP_CREDENTIAL_CONSOLE_FILE_FAULT,
   SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
 } from "./sftpConnectionForm";
+import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
 import { SIGNALING_SERVER_CHANGED_ALERT } from "./signalingServerModel";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "./filedropRendezvousChoice";
 
@@ -52,6 +52,40 @@ function upperFirst(text: string): string {
 }
 
 /**
+ * What the operator is told about the exchange files `files` names, which
+ * were in the working folder before the CLI ran and which the console left
+ * as they are, and what to do next: the same sentences for a refused mint, a
+ * refused acceptance, and a run refused at its start. `whose`, where given,
+ * is a sentence saying what the files belong to.
+ */
+export function keptWorkingFolderFilesSteps(
+  files: ReadonlyArray<WorkingFolderExchangeFileName>,
+  whose?: string,
+): string {
+  const { names, pronoun } = namedFiles(files);
+  const steps = [
+    `Your working folder already has ${names}, and the console left ` +
+      `${pronoun} as ${pronoun === "it" ? "it is" : "they are"}.`,
+    ...(whose !== undefined ? [whose] : []),
+    ...(files.includes(JOB_FILE_NAMES.config)
+      ? [
+          "To run the exchange set up there, choose " +
+            `${OPEN_CONFIGURATION_LABEL} on the first step of a new exchange.`,
+        ]
+      : []),
+    `To start a new exchange instead, move ${names} out of the folder, ` +
+      "then try again.",
+    ...(files.includes(JOB_FILE_NAMES.key)
+      ? [
+          `Keep the ${JOB_FILE_NAMES.key} you move: the exchange it belongs ` +
+            "to cannot run without it.",
+        ]
+      : []),
+  ];
+  return steps.join(" ");
+}
+
+/**
  * The CLI's message, escaped, as a sentence of its own. The server fits the
  * message to {@link PARTNER_LABELLED_VALUE_BUDGET} keeping its end, and the
  * alert shows that much: a longer message loses its beginning and keeps its
@@ -68,10 +102,25 @@ export function cliMessageSentence(cliMessage: string | null): string {
   return /[.!?]$/.test(shown) ? shown : `${shown}.`;
 }
 
+/** The sentence naming the files a refusal left that the console could not
+ * remove, with a space after it, or nothing where it left none. */
+function couldNotRemoveSentence(
+  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+): string {
+  if (filesLeft.length === 0) return "";
+  const { names, pronoun } = namedFiles(filesLeft);
+  return (
+    `The console could not remove ${names}, which it wrote, from your ` +
+    `working folder. Remove ${pronoun} first. `
+  );
+}
+
 /**
  * The alert for a console invitation the server did not mint. The CLI's own
  * message is escaped here, its one sink. Where the console could not remove
- * the files the mint wrote, the alert names them and says to remove them.
+ * the files the mint wrote, the alert names them and says to remove them;
+ * where files were already in the working folder, it says what to do with
+ * them ({@link keptWorkingFolderFilesSteps}).
  */
 export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
   title: string;
@@ -80,6 +129,14 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
   switch (refusal.kind) {
     case "cli-refused": {
       const cli = cliMessageSentence(refusal.cliMessage);
+      if (refusal.filesKept.length > 0)
+        return {
+          title: "The invitation was not created",
+          message:
+            `The CLI refused to create the invitation. ${cli} ` +
+            couldNotRemoveSentence(refusal.filesLeft) +
+            keptWorkingFolderFilesSteps(refusal.filesKept),
+        };
       if (refusal.filesLeft.length === 0)
         return {
           title: "The invitation was not created",
@@ -110,22 +167,6 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
       };
     case "console-state":
       switch (refusal.reason) {
-        case WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL:
-          return {
-            title: "Your working folder already holds an exchange",
-            message:
-              "Your working folder already holds an alcove.yaml or " +
-              ".alcove.key, so no invitation was created. Move them out of " +
-              "the folder, then create the invitation again.",
-          };
-        case WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL:
-          return {
-            title: "Your working folder already holds an exchange",
-            message:
-              "Your working folder holds the alcove.yaml and .alcove.key of " +
-              "an exchange this console ran, so no invitation was created. " +
-              "Move them out of the folder, then create the invitation again.",
-          };
         case WORKING_FOLDER_UNWRITABLE_REFUSAL:
           return {
             title: "The console could not write to your working folder",
@@ -172,13 +213,23 @@ const ACCEPTANCE_NOT_ACCEPTED_TITLE = "The invitation was not accepted";
  * not remove the files the CLI wrote, the alert names them and says to
  * remove them. Both an invitation the CLI refuses for itself and an input of
  * this party's exit 64, so the CLI's message says which applies and the
- * seat offers a button for each.
+ * seat offers a button for each. Where files were already in the working
+ * folder, it says what to do with them ({@link keptWorkingFolderFilesSteps}).
  */
 export function consoleAcceptanceRefusedAlert(
   cliMessage: string | null,
   filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+  filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
 ): { title: string; message: string } {
   const cli = cliMessageSentence(cliMessage);
+  if (filesKept.length > 0)
+    return {
+      title: ACCEPTANCE_NOT_ACCEPTED_TITLE,
+      message:
+        `The CLI refused to accept the invitation. ${cli} ` +
+        couldNotRemoveSentence(filesLeft) +
+        keptWorkingFolderFilesSteps(filesKept),
+    };
   if (filesLeft.length === 0)
     return {
       title: ACCEPTANCE_NOT_ACCEPTED_TITLE,

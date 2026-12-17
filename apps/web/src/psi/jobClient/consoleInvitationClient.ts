@@ -32,12 +32,15 @@ import type { JobInvitationRequest } from "@jobContract/intentSchemas";
  *
  * `filesLeft` names the exchange files the console could not remove after a
  * refused or failed mint; empty where it removed them, or did not say.
+ * `filesKept` names those already in the working folder before a refused
+ * mint ran, which the console left as they are.
  */
 export type ConsoleInvitationRefusal =
   | {
       kind: "cli-refused";
       cliMessage: string | null;
       filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>;
+      filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
     }
   | { kind: "console-state"; reason: JobCreateRefusalReason }
   | { kind: "busy" }
@@ -68,12 +71,14 @@ function filesLeftOf(
   );
 }
 
-/** A refused acceptance's CLI message and the files left after it, read off
- * a create's `400` body, or undefined where the body is not one. */
+/** A refused acceptance's CLI message, the files left after it, and those
+ * kept from before it, read off a create's `400` body, or undefined where the
+ * body is not one. */
 export function acceptanceRefusalOf(body: unknown):
   | {
       cliMessage: string | null;
       filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>;
+      filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
     }
   | undefined {
   if (
@@ -85,6 +90,7 @@ export function acceptanceRefusalOf(body: unknown):
   return {
     cliMessage: body.cliMessage,
     filesLeft: filesLeftOf(body.filesLeft),
+    filesKept: filesLeftOf(body.filesKept),
   };
 }
 
@@ -114,6 +120,7 @@ function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {
       kind: "cli-refused",
       cliMessage: body.cliMessage,
       filesLeft: filesLeftOf(body.filesLeft),
+      filesKept: filesLeftOf(body.filesKept),
     };
   if (
     (status === 400 || status === 500) &&

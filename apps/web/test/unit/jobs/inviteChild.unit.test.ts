@@ -11,6 +11,8 @@ import {
 
 import {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
+  HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
+  HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
   HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
 } from "@jobs/handoff";
 import {
@@ -469,6 +471,42 @@ describe("a file-drop invitation", () => {
     expect(folderFlags(argvFile)).toEqual([]);
   });
 
+  test("an opened alcove.yaml with no .alcove.key beside it reaches alcove invite unchanged, and its run's hand-off is that file's", async () => {
+    // A configuration naming separate inbound and outbound folders, opened on
+    // a console with one shared folder.
+    const split = await filedropManager({}, true);
+    await split.manager.mintInvitation(filedropInvitationRequest(RETAINED));
+    const opened = fs.readFileSync(
+      path.join(split.dataRoot, JOB_FILE_NAMES.config),
+      "utf8",
+    );
+    const { manager, dataRoot, argvFile } = await filedropManager({}, false);
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), opened);
+
+    await manager.mintInvitation(filedropInvitationRequest());
+    expect(argvOf(argvFile)).toContain("invite");
+    expect(argvOf(argvFile)).toContain(
+      `--config-file=${path.join(dataRoot, JOB_FILE_NAMES.config)}`,
+    );
+    expect(
+      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    ).toBe(opened);
+    expect(fs.existsSync(path.join(dataRoot, JOB_FILE_NAMES.key))).toBe(true);
+
+    const intent: JobFiledropExchangeIntent = {
+      channel: "filedrop",
+      side: "inviter",
+      linkageTerms: validLinkageTerms(),
+      sharedSecret: VALID_SHARED_SECRET,
+      inputFile: { name: TEST_INVITE_INPUT_NAME },
+    };
+    const id = await manager.createJob(intent);
+    expect(manager.getJobHandoff(id)?.bindPaths).toEqual([
+      { path: HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
+      { path: HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
+    ]);
+  });
+
   test("is refused with no shared folder, and nothing is written", async () => {
     const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
     await expect(
@@ -615,7 +653,7 @@ describe("an sftp inviter's run", () => {
     };
   }
 
-  test("keeps the pasted credential its alcove.yaml names when the connection is re-authored or cleared, until the pair is replaced", async () => {
+  test("keeps the pasted credential its alcove.yaml names when the connection is re-authored or cleared, until a mint after the files are moved out replaces the pair", async () => {
     const { manager, dataRoot, pastedPath } = await pastedCredentialManager();
     await manager.mintInvitation(sftpInvitationRequest());
     expect(configIn(dataRoot)).toHaveProperty(
@@ -638,6 +676,8 @@ describe("an sftp inviter's run", () => {
     expect(manager.getJob(afterClear)?.terminal?.outcome).toBe("succeeded");
     await discard(manager, afterClear);
 
+    fs.rmSync(path.join(dataRoot, JOB_FILE_NAMES.key));
+    fs.rmSync(path.join(dataRoot, JOB_FILE_NAMES.config));
     await manager.mintInvitation(validWebrtcInvitationRequest());
     expect(fs.existsSync(pastedPath)).toBe(false);
   });

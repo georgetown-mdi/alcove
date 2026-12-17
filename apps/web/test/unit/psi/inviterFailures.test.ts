@@ -51,6 +51,7 @@ import {
 } from "@psi/transport/iceGathering";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
+import { keptWorkingFolderFilesSteps } from "@console/consoleInvitationModel";
 
 import type { CSVRow, LinkageTerms, Metadata } from "@alcove/core";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
@@ -625,7 +626,7 @@ describe("failureFor", () => {
     ],
     [
       WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
-      "already holds an alcove.yaml or .alcove.key.",
+      "already has alcove.yaml and .alcove.key, and the console left them",
     ],
   ] as const)(
     "a WebRTC run refused over the working folder's files (%s) says what is there and what to move",
@@ -638,14 +639,35 @@ describe("failureFor", () => {
       expect(failure.category).toBe("config");
       expect(failure.retry).toBe("withheld");
       expect(failure.title).toBe(
-        "Your working folder already holds an exchange",
+        "Your working folder already has exchange files",
       );
       expect(failure.message).toContain(whose);
       expect(failure.message).toContain(
         "move alcove.yaml and .alcove.key out of the folder",
       );
+      expect(failure.message).toContain(
+        "choose Open the configuration in my folder",
+      );
+      expect(failure.message).toContain("Keep the .alcove.key you move");
     },
   );
+
+  test("a run refused at its start over the working folder's files is worded as a refused mint", () => {
+    const failure = failureFor(
+      "exchange",
+      new JobApiRequestError(
+        400,
+        "refused",
+        undefined,
+        WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
+      ),
+      { inputSource: WORK_FILE, channel: "webrtc" },
+    );
+    expect(failure.message).toBe(
+      "The console did not start this exchange. " +
+        keptWorkingFolderFilesSteps(["alcove.yaml", ".alcove.key"]),
+    );
+  });
 
   test("a WebRTC run whose working folder refused its files names the files and the mount, and offers a retry", () => {
     const failure = failureFor(

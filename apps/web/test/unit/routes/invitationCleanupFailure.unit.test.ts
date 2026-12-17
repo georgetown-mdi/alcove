@@ -98,6 +98,7 @@ describe("a failed invitation mint whose files the console could not remove", ()
       reason: "invitation-refused",
       cliMessage: null,
       filesLeft: [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key],
+      filesKept: [],
     });
     expect(fs.readdirSync(root).sort()).toEqual(
       [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
@@ -140,6 +141,7 @@ describe("a failed invitation mint whose files the console could not remove", ()
       reason: "invitation-refused",
       cliMessage: null,
       filesLeft: [],
+      filesKept: [],
     });
     expect(fs.readdirSync(root)).toEqual([]);
   });

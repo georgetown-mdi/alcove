@@ -25,12 +25,14 @@ export type WorkingFolderExchangeFileName =
 
 /** A refused mint's body: the reason, the cause link naming what the CLI last
  * wrote on stderr, raw apart from its control characters, or null where it
- * wrote nothing, and the exchange files the console could not remove after
- * it. */
+ * wrote nothing, the exchange files the console could not remove after it,
+ * and those already in the working folder before it ran, which the console
+ * left as they are. */
 export interface InvitationRefusedBody {
   reason: typeof INVITATION_REFUSED_REASON;
   cliMessage: string | null;
   filesLeft: Array<WorkingFolderExchangeFileName>;
+  filesKept: Array<WorkingFolderExchangeFileName>;
 }
 
 /** The refusal an acceptance's create answers when `alcove accept`
@@ -44,6 +46,7 @@ export interface AcceptanceRefusedBody {
   reason: typeof ACCEPTANCE_REFUSED_REASON;
   cliMessage: string | null;
   filesLeft: Array<WorkingFolderExchangeFileName>;
+  filesKept: Array<WorkingFolderExchangeFileName>;
 }
 
 /** The body of a mint that failed past the CLI's own refusals, where the

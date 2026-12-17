@@ -740,7 +740,11 @@ export function useAcceptorExchange({
       if (error instanceof JobAcceptanceRefusedError) {
         setFailure({
           category: "config",
-          ...consoleAcceptanceRefusedAlert(error.cliMessage, error.filesLeft),
+          ...consoleAcceptanceRefusedAlert(
+            error.cliMessage,
+            error.filesLeft,
+            error.filesKept,
+          ),
           invitationMayResolve: true,
           retry: "withheld",
         });

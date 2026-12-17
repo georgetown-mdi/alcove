@@ -104,7 +104,7 @@ describe("the job-create refusal copy", () => {
     expect(unpicked.message).not.toContain("the location you picked");
   });
 
-  test("a WebRTC inviter's working-folder refusals say what to move before a fresh invitation", () => {
+  test("a WebRTC inviter's working-folder refusals say what to move before trying again", () => {
     const copy = (reason: JobCreateRefusalReason) =>
       failureFor(
         "config",
@@ -116,7 +116,7 @@ describe("the job-create refusal copy", () => {
       "working-folder-console-exchange",
     ] as const)
       expect(copy(reason)).toMatch(
-        /Move alcove\.yaml and \.alcove\.key out of the folder, then start over with a fresh invitation\.$/i,
+        /move alcove\.yaml and \.alcove\.key out of the folder, then try again\. Keep the \.alcove\.key you move: the exchange it belongs to cannot run without it\.$/,
       );
     expect(copy("working-folder-invitation-absent")).toBe(
       "The console did not start this exchange. The alcove.yaml and " +

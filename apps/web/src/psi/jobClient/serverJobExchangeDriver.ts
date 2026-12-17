@@ -368,13 +368,15 @@ export class JobApiRequestError extends Error {
 /**
  * A console acceptance's create refused because `alcove accept` exited
  * non-zero: `cliMessage` is its labelled stderr link, raw apart from control
- * characters, or null where it wrote nothing, and `filesLeft` the exchange
- * files the console could not remove after it.
+ * characters, or null where it wrote nothing, `filesLeft` the exchange
+ * files the console could not remove after it, and `filesKept` those already
+ * in the working folder before it ran, which the console left as they are.
  */
 export class JobAcceptanceRefusedError extends JobApiRequestError {
   constructor(
     readonly cliMessage: string | null,
     readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+    readonly filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
   ) {
     super(400, "alcove accept refused the invitation");
     this.name = "JobAcceptanceRefusedError";
@@ -586,6 +588,7 @@ export function createFetchJobApiClient(
           throw new JobAcceptanceRefusedError(
             acceptance.cliMessage,
             acceptance.filesLeft,
+            acceptance.filesKept,
           );
         const failed =
           response.status === 500 ? acceptanceFilesLeftOf(body) : undefined;

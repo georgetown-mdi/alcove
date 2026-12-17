@@ -152,8 +152,10 @@
 //   STUB_ACCEPT_CONFIG, STUB_ACCEPT_KEY
 //                     When the `accept` subcommand exits 0, this content is
 //                     written exclusively to the file --config-file, and
-//                     --key-file, names. The branch refuses a --key-file
-//                     already there with exit 64, and honors
+//                     --key-file, names. Where a --config-file is already
+//                     there, it is kept and the key written in place. The
+//                     branch refuses a --key-file already there with no
+//                     --config-file with exit 64, and honors
 //                     STUB_IGNORE_SIGTERM and STUB_PID_FILE.
 //   STUB_ACCEPT_EXIT_CODE, STUB_ACCEPT_STDERR, STUB_ACCEPT_DELAY_MS
 //                     The `accept` subcommand's exit code (default 0), its
@@ -424,10 +426,13 @@ function runInviteStub() {
 }
 
 // The offline `alcove accept --no-run` the console's acceptance spawns:
-// record what it was given, refuse an existing --key-file as the real command
-// does, then exit STUB_ACCEPT_EXIT_CODE, writing STUB_ACCEPT_CONFIG and
-// STUB_ACCEPT_KEY exclusively only on 0. Its own variables, since one child
-// environment serves the exchange run that follows it.
+// record what it was given, refuse an existing --key-file with no
+// --config-file beside it as the real command does, then exit
+// STUB_ACCEPT_EXIT_CODE, writing only on 0: a --config-file already there is
+// kept and STUB_ACCEPT_KEY written over the key in place, as a take into a
+// kept configuration does; otherwise STUB_ACCEPT_CONFIG and STUB_ACCEPT_KEY
+// are written exclusively. Its own variables, since one child environment
+// serves the exchange run that follows it.
 function runAcceptStub() {
   const configFile = flagValue(process.argv, "--config-file");
   const keyFile = flagValue(process.argv, "--key-file");
@@ -446,7 +451,8 @@ function runAcceptStub() {
       }),
     );
   }
-  if (keyFile !== undefined && fs.existsSync(keyFile)) {
+  const configKept = configFile !== undefined && fs.existsSync(configFile);
+  if (keyFile !== undefined && fs.existsSync(keyFile) && !configKept) {
     writeStdio(
       process.stderr,
       `refusing to overwrite existing file: ${keyFile}\n`,
@@ -461,14 +467,21 @@ function runAcceptStub() {
     10,
   );
   if (exitCode === 0) {
-    for (const [file, content] of [
-      [configFile, process.env.STUB_ACCEPT_CONFIG],
-      [keyFile, process.env.STUB_ACCEPT_KEY],
-    ])
-      if (file !== undefined && content !== undefined)
-        fs.writeFileSync(file, content, { flag: "wx", mode: 0o600 });
+    if (!configKept && configFile !== undefined)
+      writeAcceptFile(configFile, process.env.STUB_ACCEPT_CONFIG, "wx");
+    if (keyFile !== undefined)
+      writeAcceptFile(
+        keyFile,
+        process.env.STUB_ACCEPT_KEY,
+        configKept ? "w" : "wx",
+      );
   }
   exitAfterDelay(exitCode, "STUB_ACCEPT_DELAY_MS");
+}
+
+function writeAcceptFile(file, content, flag) {
+  if (content !== undefined)
+    fs.writeFileSync(file, content, { flag, mode: 0o600 });
 }
 
 // The `terms apply` subcommand the console's terms-proposal apply spawns: with

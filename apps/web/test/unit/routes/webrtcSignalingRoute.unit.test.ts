@@ -33,6 +33,7 @@ import {
   TEST_SIGNALING_SERVER,
   VALID_SHARED_SECRET,
   acceptStubEnv,
+  acceptedConfigDocument,
   awaitChildSettled,
   inviteInputDir,
   inviteStubEnv,
@@ -782,6 +783,7 @@ describe("POST /api/jobs on the webrtc channel", () => {
       reason: "acceptance-refused",
       cliMessage: null,
       filesLeft: [],
+      filesKept: [],
     });
     expect(fs.readdirSync(root)).toEqual([]);
   });
@@ -1191,26 +1193,45 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     expect(manager.getJobHandoff(id)?.keyFileBesideConfiguration).toBe(true);
   });
 
-  test.each([JOB_FILE_NAMES.config, JOB_FILE_NAMES.key])(
-    "refuses with the reason alone when %s is already there",
-    async (name) => {
-      const { manager, root } = seedAccepting();
-      await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
-      fs.writeFileSync(path.join(root, name), "another exchange's file\n");
-      const response = await postJob(validWebrtcAcceptanceIntent());
-      expect(response.status).toBe(400);
-      expect(await response.text()).toBe(
-        JSON.stringify({ reason: "working-folder-configuration-present" }),
-      );
-      expect(fs.readdirSync(root)).toEqual([name]);
-      expect(fs.readFileSync(path.join(root, name), "utf8")).toBe(
-        "another exchange's file\n",
-      );
-      expect(manager.occupiedSlotId()).toBeNull();
-    },
-  );
+  test("answers alcove accept's refusal over a .alcove.key already there alone, naming it as kept and leaving it", async () => {
+    const { manager, root } = seedAccepting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    fs.writeFileSync(
+      path.join(root, JOB_FILE_NAMES.key),
+      "another exchange's file\n",
+    );
+    const response = await postJob(validWebrtcAcceptanceIntent());
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      reason: "acceptance-refused",
+      filesLeft: [],
+      filesKept: [JOB_FILE_NAMES.key],
+    });
+    expect(body.cliMessage).toContain("refusing to overwrite existing file");
+    expect(fs.readdirSync(root)).toEqual([JOB_FILE_NAMES.key]);
+    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.key), "utf8")).toBe(
+      "another exchange's file\n",
+    );
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
 
-  test("refuses a fresh invitation over the files an earlier exchange on this console left", async ({
+  test("starts the run over an alcove.yaml already there alone, which alcove accept keeps", async () => {
+    const { manager, root } = seedAccepting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const kept = `${acceptedConfigDocument()}# the operator's note\n`;
+    fs.writeFileSync(path.join(root, JOB_FILE_NAMES.config), kept);
+    const response = await postJob(validWebrtcAcceptanceIntent());
+    expect(response.status).toBe(201);
+    expect(
+      fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8"),
+    ).toBe(kept);
+    expect(
+      JSON.parse(fs.readFileSync(path.join(root, JOB_FILE_NAMES.key), "utf8")),
+    ).toEqual({ sharedSecret: VALID_SHARED_SECRET });
+  });
+
+  test("runs alcove accept over the files an earlier exchange on this console left, keeping them", async ({
     signal,
   }) => {
     const { manager, root } = seedAccepting(
@@ -1239,15 +1260,16 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     await manager.deleteJob(id);
     await awaitChildSettled(() => manager.occupiedSlotId() === null, signal);
     expect(fs.existsSync(path.join(root, JOB_FILE_NAMES.key))).toBe(true);
+    const config = fs.readFileSync(path.join(root, JOB_FILE_NAMES.config));
 
     const fresh = await postJob(
       validWebrtcAcceptanceIntent({
         invitationReference: OTHER_INVITATION_REFERENCE,
       }),
     );
-    expect(fresh.status).toBe(400);
-    expect(await fresh.text()).toBe(
-      JSON.stringify({ reason: "working-folder-console-exchange" }),
+    expect(fresh.status).toBe(201);
+    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.config))).toEqual(
+      config,
     );
   });
 
@@ -1378,13 +1400,42 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("a later mint replaces the earlier one's unchanged files", async () => {
+  test("a later mint over the earlier one's files is alcove invite's refusal, which leaves them, and the earlier invitation still runs", async () => {
     const { manager, root } = await seedMinting();
     await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
     await minted();
-    await minted();
-    expect(fs.readdirSync(root).sort()).toEqual(
-      [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
+    const config = fs.readFileSync(path.join(root, JOB_FILE_NAMES.config));
+    const key = fs.readFileSync(path.join(root, JOB_FILE_NAMES.key));
+    const later = await postInvitation(validWebrtcInvitationRequest());
+    expect(later.status).toBe(400);
+    const body = (await later.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      reason: "invitation-refused",
+      filesLeft: [],
+      filesKept: [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key],
+    });
+    expect(body.cliMessage).toContain("refusing to overwrite existing file");
+    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.config))).toEqual(
+      config,
+    );
+    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.key))).toEqual(key);
+    expect((await postJob(inviterRun())).status).toBe(201);
+  });
+
+  test("a mint over a .alcove.key already there alone is alcove invite's refusal, which removes only the alcove.yaml the console wrote", async () => {
+    const { manager, root } = await seedMinting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    fs.writeFileSync(path.join(root, JOB_FILE_NAMES.key), "theirs\n");
+    const response = await postInvitation(validWebrtcInvitationRequest());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      reason: "invitation-refused",
+      filesLeft: [],
+      filesKept: [JOB_FILE_NAMES.key],
+    });
+    expect(fs.readdirSync(root)).toEqual([JOB_FILE_NAMES.key]);
+    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.key), "utf8")).toBe(
+      "theirs\n",
     );
   });
 
@@ -1452,19 +1503,34 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
-  test("refuses a mint over another exchange's file, leaving it as it is", async () => {
-    const { manager, root } = await seedMinting();
-    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
-    fs.writeFileSync(path.join(root, JOB_FILE_NAMES.config), "theirs\n");
-    const response = await postInvitation(validWebrtcInvitationRequest());
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({
-      reason: "working-folder-configuration-present",
+  test("a mint over an alcove.yaml with no .alcove.key, as an opened configuration offers, runs alcove invite over that file unchanged, and the invitation's run uses it", async () => {
+    const argvFile = path.join(
+      path.dirname(configSetRecordPath()),
+      "invite.json",
+    );
+    const { manager, root } = await seedMinting({
+      ...(await inviteStubEnv()),
+      STUB_ARGV_FILE: argvFile,
     });
-    expect(fs.readdirSync(root)).toEqual([JOB_FILE_NAMES.config]);
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    await minted();
+    const opened = `${fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8")}# the operator's own settings\n`;
+    fs.rmSync(path.join(root, JOB_FILE_NAMES.key));
+    fs.rmSync(path.join(root, JOB_FILE_NAMES.config));
+    fs.writeFileSync(path.join(root, JOB_FILE_NAMES.config), opened);
+
+    const body = await minted();
+    expect(body.token).toBeTruthy();
+    const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
+    expect(argv).toContain("invite");
+    expect(argv).toContain(
+      `--config-file=${path.join(root, JOB_FILE_NAMES.config)}`,
+    );
     expect(
       fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8"),
-    ).toBe("theirs\n");
+    ).toBe(opened);
+    expect(fs.existsSync(path.join(root, JOB_FILE_NAMES.key))).toBe(true);
+    expect((await postJob(inviterRun())).status).toBe(201);
   });
 
   test("refuses an invitation naming the accepted invitation's relay", async () => {
@@ -1525,6 +1591,7 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
       kind: "cli-refused",
       cliMessage: body.cliMessage,
       filesLeft: [],
+      filesKept: [],
     });
     const afterReason = message.slice(message.indexOf(reason) + reason.length);
     expect(message).toContain(reason);
@@ -1539,6 +1606,7 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
       reason: "invitation-refused",
       cliMessage: null,
       filesLeft: [],
+      filesKept: [],
     });
     expect(fs.readdirSync(root)).toEqual([]);
   });
