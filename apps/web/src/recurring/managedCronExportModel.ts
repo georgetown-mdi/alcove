@@ -19,9 +19,12 @@
  */
 
 import {
+  providerTurnEntryToMint,
   runEnrollsAtInvitationRegistrar,
   sanitizeErrorForDisplay,
   sanitizeForDisplay,
+  selectRunRelay,
+  turnUrlStunUrl,
 } from "@alcove/core";
 
 import {
@@ -74,25 +77,51 @@ import type { RunSchedule } from "./scheduleTemplates";
 export const CLI_BUILT_IN_STUN_URI = "stun:stun.l.google.com:19302";
 
 /**
- * Which STUN servers a command-line run of `connection`, the connection the
- * export writes, contacts and what they learn: the ones its `invitation_relay`
- * names, which the partner chose and so are escaped, or the built-in default
- * where it names none. The export writes no `stun` entry of its own.
+ * Which server a command-line run of `connection`, the connection the export
+ * writes, asks for its public address, and what that server learns, in the
+ * order the run chooses: the first STUN url of the relay selection, else the
+ * `stun:` url the first selected TURN url derives, else the built-in default
+ * (a minted TURN url is `turns:` and derives none). Urls the partner chose are
+ * escaped.
  */
 export function stunExportLine(
   connection: ConnectionConfig,
   configFileName: string,
 ): string {
-  const named =
-    connection.channel === "webrtc"
-      ? (connection.invitationRelay?.stun ?? [])
-      : [];
-  if (named.length > 0)
-    return (
-      "A command-line run uses the invitation's STUN servers " +
-      `(${named.map((url) => sanitizeForDisplay(url)).join(", ")}), which ` +
-      "learn this machine's public address and that a session is happening."
-    );
+  if (connection.channel === "webrtc") {
+    const selection = selectRunRelay(connection);
+    const stun = selection.stun?.[0];
+    if (stun !== undefined) {
+      const url = sanitizeForDisplay(stun);
+      const invitationsOwn =
+        (connection.invitationRelay?.stun ?? []).includes(stun) &&
+        !(connection.stun ?? []).includes(stun);
+      return invitationsOwn
+        ? `A command-line run uses the invitation's STUN server (${url}), ` +
+            "which learns this machine's public address and that a session " +
+            "is happening."
+        : `A command-line run uses the STUN server ${configFileName} names ` +
+            `(${url}), which learns this machine's public address and that ` +
+            "a session is happening.";
+    }
+    const first = selection.turn?.[0];
+    const derived =
+      providerTurnEntryToMint(connection) === undefined && first !== undefined
+        ? turnUrlStunUrl(first.url)
+        : undefined;
+    if (first !== undefined && derived !== undefined) {
+      const fromInvitation = first.source === "invitation";
+      const who = fromInvitation ? "the invitation's relay" : "your relay";
+      const advice = fromInvitation
+        ? ` Add a stun entry in ${configFileName} to use your own.`
+        : "";
+      return (
+        `A command-line run asks ${who} (${sanitizeForDisplay(derived)}) for ` +
+        "this machine's public address, so that relay learns the address and " +
+        `that a session is happening.${advice}`
+      );
+    }
+  }
   return (
     "A command-line run uses the built-in STUN default " +
     `(${CLI_BUILT_IN_STUN_URI}), which learns this machine's public address ` +

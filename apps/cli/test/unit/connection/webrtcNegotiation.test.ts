@@ -36,7 +36,7 @@ import {
   ID_TAKEN_RETRY_FIRST_DELAY_MS,
   ID_TAKEN_RETRY_MAX_DELAY_MS,
   MIN_OFFER_RESEND_INTERVAL_MS,
-  NO_ICE_SERVERS_WARNING,
+  NO_STUN_URL_WARNING,
   idTakenAfterRetryMessage,
   openWebRtcPeerSession,
   relayCredentialAttemptNotice,
@@ -2774,9 +2774,10 @@ test("each attempt after the first is built from freshly resolved ICE servers", 
   await vi.advanceTimersByTimeAsync(ONE_MINUTE_MS);
   await settleRegistration(sockets, 3);
   expect(attemptIceServers).toHaveBeenCalledTimes(2);
+  const handed = [...ATTEMPT_RELAY, { urls: ["stun:relay.example:3478"] }];
   expect(
     configurations.map((configuration) => configuration.iceServers),
-  ).toEqual([[{ urls: "stun:127.0.0.1:3478" }], ATTEMPT_RELAY, ATTEMPT_RELAY]);
+  ).toEqual([[{ urls: "stun:127.0.0.1:3478" }], handed, handed]);
   expect(reasons).toEqual([
     { kind: "partner-not-connected", waitedMs: expect.any(Number) },
     { kind: "partner-not-connected", waitedMs: expect.any(Number) },
@@ -2789,7 +2790,7 @@ test("each attempt after the first is built from freshly resolved ICE servers", 
   expect(lines.filter((line) => line.includes(ATTEMPT_NOTICE))).toHaveLength(2);
 });
 
-test("the no-ICE-servers warning is given once, not per attempt", async () => {
+test("the no-stun-url warning is given once, not per attempt", async () => {
   const lines = captureDiagnostics();
   holdAttemptClock();
   const { sockets } = await startRendezvous({
@@ -2801,7 +2802,7 @@ test("the no-ICE-servers warning is given once, not per attempt", async () => {
   await vi.advanceTimersByTimeAsync(2 * ONE_MINUTE_MS);
   await settleRegistration(sockets, 3);
   expect(
-    lines.filter((line) => line.includes(NO_ICE_SERVERS_WARNING)),
+    lines.filter((line) => line.includes(NO_STUN_URL_WARNING)),
   ).toHaveLength(1);
 });
 

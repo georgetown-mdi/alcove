@@ -5,6 +5,7 @@ import {
   safeParseConnectionConfig,
   turnUrlIsAllowed,
   turnUrlRelay,
+  turnUrlStunUrl,
   webSocketRelayUrlIsAllowed,
   webSocketRelayUrlRelay,
 } from "../../src/config/connection";
@@ -83,6 +84,43 @@ describe("matching a TURN url against allowed_relays", () => {
       host: "[2001:db8::1]",
       port: 3479,
     });
+  });
+
+  test("a turn: url over UDP names the stun: url at its host and port, 3478 where it names none", () => {
+    expect(turnUrlStunUrl("turn:relay.example.org")).toBe(
+      "stun:relay.example.org:3478",
+    );
+    expect(turnUrlStunUrl("turn:Relay.example.org:3479")).toBe(
+      "stun:relay.example.org:3479",
+    );
+    expect(turnUrlStunUrl("turn:relay.example.org?transport=udp")).toBe(
+      "stun:relay.example.org:3478",
+    );
+    expect(turnUrlStunUrl("turn:[2001:db8::1]:3479?transport=udp")).toBe(
+      "stun:[2001:db8::1]:3479",
+    );
+    expect(turnUrlStunUrl("turn:Relay.example.:3478")).toBe(
+      "stun:relay.example.:3478",
+    );
+    expect(turnUrlStunUrl("turn:relay.example.?transport=udp")).toBe(
+      "stun:relay.example.:3478",
+    );
+  });
+
+  test("a turns: url, a non-UDP transport, and a url the grammar refuses name no stun: url", () => {
+    expect(turnUrlStunUrl("turns:relay.example.org:443")).toBeUndefined();
+    expect(
+      turnUrlStunUrl("turn:relay.example.org?transport=tcp"),
+    ).toBeUndefined();
+    expect(
+      turnUrlStunUrl("turn:relay.example.org?transport=udp&transport=tcp"),
+    ).toBeUndefined();
+    expect(
+      turnUrlStunUrl("turn:relay.example.org?transport=tcp&transport=udp"),
+    ).toBeUndefined();
+    expect(turnUrlStunUrl("turn:")).toBeUndefined();
+    expect(turnUrlStunUrl("turn:relay.example.org:99999")).toBeUndefined();
+    expect(turnUrlStunUrl("stun:relay.example.org")).toBeUndefined();
   });
 
   test("a host entry matches the turn: and turns: forms and every transport of that host", () => {

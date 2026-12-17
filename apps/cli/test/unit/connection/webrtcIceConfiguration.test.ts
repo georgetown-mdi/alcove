@@ -4,12 +4,13 @@ import { parseIceServers } from "werift";
 import { UsageError, mintRunRelayCredential } from "@alcove/core";
 
 import {
-  NO_ICE_SERVERS_WARNING,
+  NO_STUN_URL_WARNING,
   relaysLeftOutWarning,
   PLAINTEXT_SIGNALING_NOTICE,
   WERIFT_BUILT_IN_STUN_URI,
   brokerLocationFromConnection,
   buildPeerConfiguration,
+  derivedStunUrls,
   iceServersFromConnection,
   relayCredentialForRun,
   relayCredentialNotice,
@@ -487,7 +488,7 @@ test.each([
   // absent one both mean "use the built-in default", so omitting it keeps the
   // two from looking different when they are not.
   expect(configuration).toEqual(VERIFIED_INCOMING_CHECKS);
-  expect(warnings).toEqual([NO_ICE_SERVERS_WARNING]);
+  expect(warnings).toEqual([NO_STUN_URL_WARNING]);
   expect(infos).toEqual([]);
 });
 
@@ -496,14 +497,14 @@ test("the warning names the default, what it discloses, and how to override", ()
   // content rather than merely that something was logged. The endpoint it names
   // is the measured one -- what werift actually falls back to is held by the
   // integration suite, and this holds the warning to that value.
-  expect(NO_ICE_SERVERS_WARNING).toBe(
+  expect(NO_STUN_URL_WARNING).toBe(
     `No stun server is set, so the built-in default (${WERIFT_BUILT_IN_STUN_URI}) ` +
       "learns this host's public address and that a session took place. " +
       "Set stun to use your own.",
   );
-  // werift uses its default whenever the list holds no STUN url, so `turn`
-  // alone is not a remedy.
-  expect(NO_ICE_SERVERS_WARNING).not.toContain("turn");
+  // A `turn` url replaces the default only over UDP, so the line offers `stun`
+  // alone as the remedy.
+  expect(NO_STUN_URL_WARNING).not.toContain("turn");
 });
 
 test.each([
@@ -522,8 +523,8 @@ test.each([
     // The line holds the built-in default's disclosure, so it stays a warning.
     expect(warnings).toEqual([relaysLeftOutWarning(leftOut, true)]);
     expect(infos).toEqual([]);
-    expect(warnings[0]).not.toBe(NO_ICE_SERVERS_WARNING);
-    expect(warnings[0]).not.toContain(NO_ICE_SERVERS_WARNING);
+    expect(warnings[0]).not.toBe(NO_STUN_URL_WARNING);
+    expect(warnings[0]).not.toContain(NO_STUN_URL_WARNING);
     expect(warnings[0]).toContain(
       `With no \`stun\` url listed, the built-in default (${WERIFT_BUILT_IN_STUN_URI}) ` +
         "will be used to discover this host's public address. That address, " +
@@ -670,7 +671,10 @@ test.each([
       { urls: "turn:a.example:3478", username: "u", credential: "c" },
       { urls: "turn:b.example:3478", username: "u", credential: "c" },
     ],
-    [{ urls: "turn:a.example:3478", username: "u", credential: "c" }],
+    [
+      { urls: "turn:a.example:3478", username: "u", credential: "c" },
+      { urls: ["stun:a.example:3478"] },
+    ],
   ],
   [
     "only STUN urls, as a string and a list",
@@ -694,6 +698,124 @@ test.each([
     expect(buildPeerConfiguration(servers).iceServers).toEqual(handed);
   },
 );
+
+// --- a STUN url derived from the run's TURN url -----------------------------
+
+test.each([
+  ["a port given", "turn:relay.example:3479", "stun:relay.example:3479"],
+  ["no port", "turn:relay.example", "stun:relay.example:3478"],
+  [
+    "transport=udp",
+    "turn:relay.example:3479?transport=udp",
+    "stun:relay.example:3479",
+  ],
+  ["an IPv6 host", "turn:[2001:db8::1]:3479", "stun:[2001:db8::1]:3479"],
+])(
+  "a turn-only list over UDP with %s lists the derived stun url, with no credential and no warning",
+  (_label, turnUrl, stunUrl) => {
+    const { warnings, infos, notices } = recordedNotices();
+    const turn = { urls: turnUrl, username: "u", credential: "c" };
+    const configuration = buildPeerConfiguration([turn], notices);
+    expect(configuration).toEqual({
+      iceServers: [turn, { urls: [stunUrl] }],
+      ...VERIFIED_INCOMING_CHECKS,
+    });
+    expect(warnings).toEqual([]);
+    expect(infos).toEqual([]);
+    const options = parseIceServers(configuration.iceServers ?? []);
+    expect(options.stunServers).toHaveLength(1);
+    expect(`stun:${options.stunServers[0]?.join(":")}`).toBe(
+      stunUrl.replace(/[[\]]/g, ""),
+    );
+  },
+);
+
+test.each([
+  ["a turns: url", "turns:relay.example:443"],
+  ["a turns: url over tcp", "turns:relay.example:443?transport=tcp"],
+  ["a turn: url over tcp", "turn:relay.example:3478?transport=tcp"],
+])(
+  "a turn-only list holding %s derives no stun url and warns",
+  (_label, turnUrl) => {
+    const { warnings, infos, notices } = recordedNotices();
+    const turn = { urls: turnUrl, username: "u", credential: "c" };
+    expect(buildPeerConfiguration([turn], notices)).toEqual({
+      iceServers: [turn],
+      ...VERIFIED_INCOMING_CHECKS,
+    });
+    expect(warnings).toEqual([NO_STUN_URL_WARNING]);
+    expect(infos).toEqual([]);
+  },
+);
+
+test("a list holding a stun url is handed on unchanged, with no derived url and no warning", () => {
+  const { warnings, infos, notices } = recordedNotices();
+  const iceServers = [
+    { urls: "turn:relay.example:3478", username: "u", credential: "c" },
+    { urls: ["stuns:stun.example:5349"] },
+  ];
+  expect(buildPeerConfiguration(iceServers, notices)).toEqual({
+    iceServers,
+    ...VERIFIED_INCOMING_CHECKS,
+  });
+  expect(warnings).toEqual([]);
+  expect(infos).toEqual([]);
+});
+
+test("a stun url is derived from the TURN url the run keeps, not from a later one", () => {
+  const { warnings, notices } = recordedNotices();
+  const first = {
+    urls: "turns:relay.example:443?transport=tcp",
+    username: "u",
+    credential: "c",
+  };
+  expect(
+    buildPeerConfiguration(
+      [
+        first,
+        { urls: "turn:other.example:3478", username: "u", credential: "c" },
+      ],
+      notices,
+    ).iceServers,
+  ).toEqual([first]);
+  expect(warnings).toEqual([NO_STUN_URL_WARNING]);
+});
+
+test("a TCP TURN url kept beside one allowed_relays left out warns once, of the built-in default", () => {
+  const { warnings, infos, notices } = recordedNotices();
+  buildPeerConfiguration(
+    [
+      {
+        urls: "turns:relay.example:443?transport=tcp",
+        username: "u",
+        credential: "c",
+      },
+    ],
+    notices,
+    ["turn:left-out.example:3478"],
+  );
+  expect(warnings).toEqual([NO_STUN_URL_WARNING]);
+  expect(infos).toEqual([]);
+});
+
+test("each UDP turn url derives one stun url, in list order, without its credential", () => {
+  const derived = derivedStunUrls([
+    { urls: "turns:tls.example:443", username: "u", credential: "c" },
+    {
+      urls: ["turn:a.example:3478?transport=tcp", "turn:B.example."],
+      username: "u",
+      credential: "c",
+    },
+    { urls: "turn:a.example", username: "u", credential: "c" },
+    { urls: "turn:a.example:3478?transport=udp", username: "u2" },
+    { urls: "stun:stun.example:3478" },
+  ]);
+  expect(derived).toEqual(["stun:b.example.:3478", "stun:a.example:3478"]);
+  for (const url of derived) {
+    expect(url).not.toContain("u@");
+    expect(url).not.toContain("?");
+  }
+});
 
 // --- plaintext signaling ----------------------------------------------------
 

@@ -19,6 +19,7 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
   selectRunRelay,
+  turnUrlStunUrl,
 } from "@alcove/core";
 
 import { REPORT_LIBRARY_INCOMPATIBILITY } from "../libraryIncompatibility";
@@ -77,7 +78,8 @@ import type {
  * queued until this side's description is sent to the broker, and an
  * `iceServers` list holding a `stun` url replaces rather than extends werift's
  * built-in STUN default, while a list with no `stun` url, `turn` alone
- * included, still uses it -- and one measured PeerJS behaviour: a second `OFFER` for a
+ * included, still uses it, so a run lists a `stun` url derived from a UDP
+ * `turn` url ({@link derivedStunUrls}) -- and one measured PeerJS behaviour: a second `OFFER` for a
  * connection id a browser peer holds replaces that connection. Each has its
  * assumptions and re-verification in docs/spec/WEBRTC_STACK.md. The broker's hold and expiry of frames for an
  * unregistered peer, which decides when the dialer offers again, is in
@@ -217,8 +219,12 @@ export const DEFAULT_CHANNEL_OPEN_TIMEOUT_MS = 30_000;
  */
 export const WERIFT_BUILT_IN_STUN_URI = "stun:stun.l.google.com:19302";
 
-/** The warning line emitted when no ICE servers are configured (see below). */
-export const NO_ICE_SERVERS_WARNING =
+/**
+ * The warning line for a run that uses the built-in default: its list holds no
+ * `stun` url and no `turn` url a `stun` url is derived from
+ * ({@link buildPeerConfiguration}).
+ */
+export const NO_STUN_URL_WARNING =
   `No stun server is set, so the built-in default (${WERIFT_BUILT_IN_STUN_URI}) ` +
   "learns this host's public address and that a session took place. Set " +
   "stun to use your own.";
@@ -234,11 +240,11 @@ const BUILT_IN_STUN_DISCLOSURE =
   "is. Set `stun` on the connection to use your own server instead.";
 
 /**
- * The warning line for a run whose every TURN url `allowed_relays` left out,
- * in place of {@link NO_ICE_SERVERS_WARNING} when the list is empty as well,
- * since the operator did set `turn`. Where the list holds no `stun` url
- * (`builtInStun`), werift uses its built-in default, so the warning gives that
- * disclosure too. Escaped by the caller, which holds the urls.
+ * The warning line for a run whose every TURN url `allowed_relays` left out.
+ * Where the list holds no `stun` url (`builtInStun`), werift uses its built-in
+ * default, so the line gives that disclosure too, in place of
+ * {@link NO_STUN_URL_WARNING}, since the operator did set `turn`. Escaped by
+ * the caller, which holds the urls.
  */
 export function relaysLeftOutWarning(
   leftOut: ReadonlyArray<string>,
@@ -913,7 +919,7 @@ const SILENT_PEER_CONFIGURATION_NOTICES: PeerConfigurationNotices = {
 
 /**
  * The configuration object the peer connection is constructed with, and the
- * point the no-servers warning is emitted from.
+ * point the built-in STUN warning is emitted from.
  *
  * An empty list is NOT passed through as an empty list: to werift an empty
  * `iceServers` and an absent one both mean "use the built-in default", so
@@ -925,29 +931,55 @@ const SILENT_PEER_CONFIGURATION_NOTICES: PeerConfigurationNotices = {
  *
  * A non-empty list is cut to its first STUN url and its first TURN url
  * ({@link firstStunAndTurnUrl}): a run allocates on, presents a credential to,
- * and enrolls for that one TURN url alone.
+ * and enrolls for that one TURN url alone. Where the cut list holds no STUN
+ * url, the STUN url derived from that TURN url ({@link derivedStunUrls}) is
+ * added, so the run's own relay answers the address lookup in place of the
+ * built-in default. A run left on the default warns, in the `allowed_relays`
+ * line where that setting emptied the TURN list.
  */
 export function buildPeerConfiguration(
   iceServers: Array<RTCIceServer> | undefined,
   notices: PeerConfigurationNotices = log,
   relaysLeftOut: ReadonlyArray<string> = [],
 ): WeriftPeerConfiguration {
-  const noServers = iceServers === undefined || iceServers.length === 0;
+  const kept = firstStunAndTurnUrl(iceServers ?? []);
+  const derived = kept.some(listsStunUrl) ? [] : derivedStunUrls(kept);
+  const used = derived.length > 0 ? [...kept, { urls: derived }] : kept;
+  const builtInStun = !used.some(listsStunUrl);
   const relaysEmptied =
     relaysLeftOut.length > 0 && !(iceServers ?? []).some(listsTurnUrl);
   if (relaysEmptied) {
-    const line = relaysLeftOutWarning(relaysLeftOut, noServers);
-    // With no servers the line also gives the built-in STUN disclosure, which
-    // stays at warn as NO_ICE_SERVERS_WARNING does.
-    if (noServers) notices.warn(line);
+    const line = relaysLeftOutWarning(relaysLeftOut, builtInStun);
+    // On the built-in default the line also gives its disclosure, which stays
+    // at warn as NO_STUN_URL_WARNING does.
+    if (builtInStun) notices.warn(line);
     else notices.info(line);
-  } else if (noServers) notices.warn(NO_ICE_SERVERS_WARNING);
-  return noServers
+  } else if (builtInStun) notices.warn(NO_STUN_URL_WARNING);
+  return used.length === 0
     ? incomingCheckVerification()
-    : {
-        iceServers: firstStunAndTurnUrl(iceServers),
-        ...incomingCheckVerification(),
-      };
+    : { iceServers: used, ...incomingCheckVerification() };
+}
+
+/**
+ * The `stun:` url each `turn:` url of `iceServers` that runs over UDP names,
+ * in list order and each once: a `turn:` url whose `transport` is unset or
+ * `udp`, at its host and port, 3478 where it names none. A `turns:` url and a
+ * `transport=tcp` one give none, since werift gathers a server-reflexive
+ * address over UDP alone (docs/spec/WEBRTC_STACK.md). The entry's username and
+ * credential are not carried: a STUN Binding request takes none.
+ */
+export function derivedStunUrls(
+  iceServers: ReadonlyArray<RTCIceServer>,
+): Array<string> {
+  const derived: Array<string> = [];
+  for (const server of iceServers) {
+    const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+    for (const url of urls) {
+      const stun = turnUrlStunUrl(url);
+      if (stun !== undefined && !derived.includes(stun)) derived.push(stun);
+    }
+  }
+  return derived;
 }
 
 /**
@@ -982,6 +1014,12 @@ function firstStunAndTurnUrl(
 function listsTurnUrl(server: RTCIceServer): boolean {
   const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
   return urls.some((url) => /^turns?:/i.test(url));
+}
+
+/** Whether a server entry lists a `stun:` or `stuns:` url. */
+function listsStunUrl(server: RTCIceServer): boolean {
+  const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+  return urls.some((url) => /^stuns?:/i.test(url));
 }
 
 /**

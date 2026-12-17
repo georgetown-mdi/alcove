@@ -639,17 +639,25 @@ function urlGrammarMessage(
 // the first. Measured in
 // apps/cli/test/integration/webrtc/webrtcTurnUrlTransport.test.ts.
 function turnUrlTransportIsSupported(url: string): boolean {
-  const queryStart = url.indexOf("?");
-  if (queryStart === -1) return true;
   const overTls = url.startsWith("turns:");
+  return turnUrlTransports(url).every(
+    (value) => value === "tcp" || (value === "udp" && !overTls),
+  );
+}
+
+// The value of every `transport` parameter of a TURN url, in order, an empty
+// string where the parameter has no value; none where the url sets none.
+function turnUrlTransports(url: string): string[] {
+  const queryStart = url.indexOf("?");
+  if (queryStart === -1) return [];
+  const values: string[] = [];
   for (const parameter of url.slice(queryStart + 1).split("&")) {
     const separator = parameter.indexOf("=");
     const name = separator === -1 ? parameter : parameter.slice(0, separator);
     if (name !== "transport") continue;
-    const value = separator === -1 ? "" : parameter.slice(separator + 1);
-    if (value !== "tcp" && !(value === "udp" && !overTls)) return false;
+    values.push(separator === -1 ? "" : parameter.slice(separator + 1));
   }
-  return true;
+  return values;
 }
 
 // A TURN uri defines one query parameter, `transport` (RFC 7065), and a STUN
@@ -1570,6 +1578,30 @@ export function turnUrlRelay(url: string): RelayHostAndPort | undefined {
       relay.port ??
       (scheme === "turns:" ? TURNS_DEFAULT_PORT : TURN_DEFAULT_PORT),
   };
+}
+
+/**
+ * The `stun:` url a TURN url names, the same host and port: for a `turn:` url
+ * that runs over UDP, where every `transport` parameter it sets is `udp`, since
+ * a relay answers a STUN Binding request on its UDP port. A host written with
+ * a trailing dot keeps it, so the stun host resolves as the TURN host does,
+ * outside the DNS search list. `undefined` for a
+ * `turns:` url, a url setting any other transport, and a url {@link turnUrlRelay}
+ * does not admit.
+ */
+export function turnUrlStunUrl(url: string): string | undefined {
+  if (!url.startsWith("turn:")) return undefined;
+  if (!turnUrlTransports(url).every((value) => value === "udp"))
+    return undefined;
+  const relay = turnUrlRelay(url);
+  if (relay === undefined) return undefined;
+  const queryStart = url.indexOf("?");
+  const hostAndPort = url.slice(
+    "turn:".length,
+    queryStart === -1 ? undefined : queryStart,
+  );
+  const absolute = /\.(?::\d+)?$/.test(hostAndPort) ? "." : "";
+  return `stun:${relay.host}${absolute}:${relay.port}`;
 }
 
 /**

@@ -1,0 +1,13 @@
+- The transport warns when no list is configured, naming the default it is about to use; a list holding only `turn` urls uses the default without that warning. -> The transport warns when the list it hands werift holds no `stun` url, naming the default it is about to use.
+- - -> **werift gathers a server-reflexive address from a STUN url over UDP only, and a TURN server's UDP port answers it.**
+- - -> So a run whose list holds no `stun` url adds a `stun:` url at the host and port of the TURN url it keeps, where that url is a `turn:` url whose `transport` is unset or `udp`, port 3478 where it names none, with no username or credential (`turnUrlStunUrl` in `packages/core/src/config/connection.ts`, applied by `derivedStunUrls` in `apps/cli/src/connection/webrtc/weriftPeer.ts`).
+- - -> From a `turns:` url, or one setting `transport=tcp`, it adds none, and the run uses the default and warns.
+- - -> Measured on 2026-12-16 with werift 0.29.3, three runs per url, from one host on one network: `stun:turn.cloudflare.com:3478` gave a server-reflexive address in 3 of 3 runs, with no lookup of `stun.l.google.com` and no datagram to it.
+- - -> The same runs gave none from `stun:` or `stuns:` on `turn.data-bridge.org:443`, a relay that publishes only `turns:` on TCP 443 and serves no UDP, nor from either scheme on `turn.cloudflare.com:5349`, each failing with candidate error 701, although both relays answer a STUN Binding request sent over TLS.
+- - -> `stun:` and `stuns:` on `turn.cloudflare.com:443` gave one in 2 of 3 runs each.
+- - -> No run opened a TCP connection.
+- - -> Not measured: other networks, NAT types, or werift releases, or any relay other than `turn.cloudflare.com`.
+- - -> A relay that does not answer STUN Binding requests on its UDP port would leave a run that derives its STUN url from it with no server-reflexive address and no warning.
+- The no-ICE-servers warning is given once per run. -> The no-stun-url warning is given once per run.
+- - -> `test/integration/webrtc/transport.test.ts` asserts that the list a run builds from a UDP `turn` url alone resolves no `stun.l.google.com`, and that the list from a `transport=tcp` one does.
+- - -> A werift release that gathers a server-reflexive address over TCP or TLS would let a `turns:` url serve too; re-measure before widening the rule.

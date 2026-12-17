@@ -840,7 +840,7 @@ connection:
 
 STUN servers for ICE candidate gathering. Each entry is a `stun:` or `stuns:` URI that names a host. Refused, with an error naming the entry and the refused part but never the url: a scheme with no host (`stun:`), a user before the host (`stun:user@host`), a query string (`stun:host:3478?x=1`), a path (`stun:host:3478/x`), or a fragment (`stun:host:3478#x`).
 
-> **Honored by the CLI only.** A `stun` list replaces the CLI's built-in default; a run that lists no STUN url, including one that lists only `turn`, uses the default. The CLI queries only the first STUN url it lists ([the stated limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)). The browser takes its servers from the exchange's own Connection settings ([WEB_APP.md](WEB_APP.md#connection-settings)), so these fields change nothing a browser gathers. The default, what it discloses, and the idiom for gathering host candidates only are in [CLI.md](CLI.md#stun-and-what-it-discloses).
+> **Honored by the CLI only.** A `stun` list replaces the CLI's built-in default; a run that lists no STUN url asks its first TURN url's host where that url runs over UDP, and uses the default otherwise. The CLI queries only the first STUN url it lists ([the stated limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)). The browser takes its servers from the exchange's own Connection settings ([WEB_APP.md](WEB_APP.md#connection-settings)), so these fields change nothing a browser gathers. The default, what it discloses, and the idiom for gathering host candidates only are in [CLI.md](CLI.md#stun-and-what-it-discloses).
 
 ```yaml
 connection:

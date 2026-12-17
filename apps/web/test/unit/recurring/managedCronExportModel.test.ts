@@ -355,9 +355,10 @@ describe("the line naming the invitation relay's registrar", () => {
   });
 });
 
-describe("the line naming the STUN servers a command-line run contacts", () => {
-  function withInvitationStun(
-    stun: Array<string>,
+describe("the line naming the server a command-line run asks for its public address", () => {
+  function withInvitationRelay(
+    invitationRelay: { turn?: Array<string>; stun?: Array<string> },
+    connectionFields: { allowedRelays?: Array<string> } = {},
   ): RunnableManagedExchangeRecord {
     const record = managedRecord();
     const connection = record.exchangeFile.connection;
@@ -366,51 +367,158 @@ describe("the line naming the STUN servers a command-line run contacts", () => {
       ...record,
       exchangeFile: {
         ...record.exchangeFile,
-        connection: {
-          ...connection,
-          invitationRelay: {
-            turn: ["turns:relay.partner.example.org:443"],
-            stun,
-          },
-        },
+        connection: { ...connection, ...connectionFields, invitationRelay },
       },
     };
   }
 
-  test("names the built-in default and what it learns where the invitation names no STUN server", () => {
-    const { composed } = exportableState(managedRecord());
-    expect(stunExportLine(composed.connection, composed.config.fileName)).toBe(
-      "A command-line run uses the built-in STUN default " +
-        `(${CLI_BUILT_IN_STUN_URI}), which learns this machine's public ` +
-        "address and that a session is happening. Add a stun entry in " +
-        "alcove.yaml to use your own.",
-    );
+  function withInvitationStun(
+    stun: Array<string>,
+  ): RunnableManagedExchangeRecord {
+    return withInvitationRelay({
+      turn: ["turns:relay.partner.example.org:443"],
+      stun,
+    });
+  }
+
+  function lineFor(record: RunnableManagedExchangeRecord): string {
+    const { composed } = exportableState(record);
+    return stunExportLine(composed.connection, composed.config.fileName);
+  }
+
+  const BUILT_IN_DEFAULT_LINE =
+    "A command-line run uses the built-in STUN default " +
+    `(${CLI_BUILT_IN_STUN_URI}), which learns this machine's public ` +
+    "address and that a session is happening. Add a stun entry in " +
+    "alcove.yaml to use your own.";
+
+  test("names the built-in default and what it learns where the invitation names no relay", () => {
+    expect(lineFor(managedRecord())).toBe(BUILT_IN_DEFAULT_LINE);
   });
 
-  test("names the servers the invitation lists, not the default", () => {
-    const { composed } = exportableState(
+  test("names the first STUN server the invitation lists alone, not the default", () => {
+    const line = lineFor(
       withInvitationStun([
         "stun:stun.partner.example.org:3478",
         "stun:stun2.partner.example.org:3478",
       ]),
     );
-    const line = stunExportLine(composed.connection, composed.config.fileName);
     expect(line).toBe(
-      "A command-line run uses the invitation's STUN servers " +
-        "(stun:stun.partner.example.org:3478, " +
-        "stun:stun2.partner.example.org:3478), which learn this machine's " +
+      "A command-line run uses the invitation's STUN server " +
+        "(stun:stun.partner.example.org:3478), which learns this machine's " +
         "public address and that a session is happening.",
+    );
+    expect(line).not.toContain("stun2");
+    expect(line).not.toContain(CLI_BUILT_IN_STUN_URI);
+  });
+
+  test("names the connection's own STUN server ahead of the invitation's", () => {
+    const { composed } = exportableState(
+      withInvitationStun(["stun:stun.partner.example.org:3478"]),
+    );
+    const connection = composed.connection;
+    if (connection.channel !== "webrtc") throw new Error("expected webrtc");
+    expect(
+      stunExportLine(
+        { ...connection, stun: ["stun:stun.own.example.org:3478"] },
+        composed.config.fileName,
+      ),
+    ).toBe(
+      "A command-line run uses the STUN server alcove.yaml names " +
+        "(stun:stun.own.example.org:3478), which learns this machine's " +
+        "public address and that a session is happening.",
+    );
+  });
+
+  test("names the relay the invitation's UDP turn url derives where no STUN server is listed", () => {
+    const line = lineFor(
+      withInvitationRelay({ turn: ["turn:relay.partner.example.org:3478"] }),
+    );
+    expect(line).toBe(
+      "A command-line run asks the invitation's relay " +
+        "(stun:relay.partner.example.org:3478) for this machine's public " +
+        "address, so that relay learns the address and that a session is " +
+        "happening. Add a stun entry in alcove.yaml to use your own.",
     );
     expect(line).not.toContain(CLI_BUILT_IN_STUN_URI);
   });
 
-  test("escapes the control characters a partner-named server holds", () => {
+  test("names the connection's own relay where its own turn url comes first", () => {
     const { composed } = exportableState(
-      withInvitationStun(["stun:host.example.org\u001b[2J‮"]),
+      withInvitationRelay({ turn: ["turn:relay.partner.example.org:3478"] }),
     );
+    const connection = composed.connection;
+    if (connection.channel !== "webrtc") throw new Error("expected webrtc");
     expect(
-      stunExportLine(composed.connection, composed.config.fileName),
+      stunExportLine(
+        { ...connection, turn: [{ url: "turn:relay.own.example.org" }] },
+        composed.config.fileName,
+      ),
+    ).toBe(
+      "A command-line run asks your relay (stun:relay.own.example.org:3478) " +
+        "for this machine's public address, so that relay learns the " +
+        "address and that a session is happening.",
+    );
+  });
+
+  test("names the default where the invitation's relay is a turns: url, which derives none", () => {
+    expect(
+      lineFor(
+        withInvitationRelay({
+          turn: ["turns:relay.partner.example.org:443"],
+        }),
+      ),
+    ).toBe(BUILT_IN_DEFAULT_LINE);
+  });
+
+  test("names the default where allowed_relays leaves out the invitation's UDP turn url", () => {
+    expect(
+      lineFor(
+        withInvitationRelay(
+          { turn: ["turn:relay.partner.example.org:3478"] },
+          { allowedRelays: ["other.example.org"] },
+        ),
+      ),
+    ).toBe(BUILT_IN_DEFAULT_LINE);
+  });
+
+  test("names the default where the first turn entry is a provider's minted turns: url", () => {
+    const { composed } = exportableState(
+      withInvitationRelay({ turn: ["turn:relay.partner.example.org:3478"] }),
+    );
+    const connection = composed.connection;
+    if (connection.channel !== "webrtc") throw new Error("expected webrtc");
+    expect(
+      stunExportLine(
+        {
+          ...connection,
+          turn: [
+            {
+              provider: "cloudflare",
+              keyId: "0123456789abcdef0123456789abcdef",
+              apiToken: "@./alcove.turn-token",
+            },
+          ],
+        },
+        composed.config.fileName,
+      ),
+    ).toBe(BUILT_IN_DEFAULT_LINE);
+  });
+
+  test("escapes the control characters a partner-named server holds", () => {
+    expect(
+      lineFor(withInvitationStun(["stun:host.example.org\u001b[2J‮"])),
     ).not.toMatch(/[\p{Cc}‮]/u);
+  });
+
+  test("escapes the control characters a partner-named relay host holds in the derived url", () => {
+    const line = lineFor(
+      withInvitationRelay({
+        turn: ["turn:relay.example.org\u001b\u202e:3478"],
+      }),
+    );
+    expect(line).toContain("stun:relay.example.org\\x1b\\u202e:3478");
+    expect(line).not.toMatch(/[\p{Cc}‮]/u);
   });
 });
 
