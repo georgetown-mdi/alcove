@@ -1388,7 +1388,7 @@ test("in the image with nothing mounted and no configuration, the handler refuse
   expect(fs.readdirSync(dir)).toEqual([]);
 });
 
-test("in the image with nothing mounted, the handler keeps the identity beside the configuration and warns how to give it a folder", async () => {
+test("in the image with nothing mounted, the handler keeps the identity beside the configuration and says once that a folder of its own is optional", async () => {
   const signingFolder = path.join(dir, "run-signing");
   fs.writeFileSync(
     path.join(dir, "alcove.yaml"),
@@ -1405,18 +1405,29 @@ test("in the image with nothing mounted, the handler keeps the identity beside t
   expect(stdout).toBe(
     `${await computeCertificateFingerprint(stored.certificate)}\n`,
   );
-  expect(stderr).toContain(
-    `Nothing is mounted at ${signingFolder}, so your signing identity is ` +
-      "kept beside your configuration",
+  const shown = path.join(
+    fs.realpathSync(dir),
+    ".alcove-signing-identity.json",
   );
   expect(stderr).toContain(
-    `, at ${path.join(fs.realpathSync(dir), ".alcove-signing-identity.json")}. ` +
-      `To give it a folder of its own, mount a folder at ${signingFolder} and ` +
-      "move the file into it, renamed to alcove-signing-identity.json.",
+    `Your signing identity was saved beside your configuration, at ${shown}, ` +
+      `because nothing is mounted at ${signingFolder}. A folder of its own is ` +
+      `optional. To give it one, mount a folder at ${signingFolder} and move ` +
+      "the file into it, renamed to alcove-signing-identity.json.",
   );
+  expect(stderr.split("A folder of its own is optional")).toHaveLength(2);
+  expect(stderr).not.toContain("Nothing is mounted");
   expect(stderr).not.toContain("mv ");
   expect(stderr).toContain(", beside your configuration.");
   expect(fs.existsSync(signingFolder)).toBe(false);
+
+  const again = await withSigningEnvironment(
+    { ALCOVE_SIGNING_DIR: signingFolder },
+    () => runFingerprint({}),
+  );
+  expect(again.thrown).toBeUndefined();
+  expect(again.stderr).not.toContain("A folder of its own is optional");
+  expect(again.stderr).not.toContain("Nothing is mounted");
 });
 
 /** Write `alcove.yaml` in `dir` naming `sharedFolder` as its file-drop folder. */

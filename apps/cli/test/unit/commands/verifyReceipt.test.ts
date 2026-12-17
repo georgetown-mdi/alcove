@@ -2865,9 +2865,8 @@ describe("handler", () => {
       }
     }
 
-    test("in the image with nothing mounted, it warns of the unmounted folder and the file, and still anchors", async () => {
-      const { signedPath, configPath, beside } =
-        await besideConfiguration(true);
+    test("in the image with nothing mounted, it draws no warning about the unmounted folder, and still anchors", async () => {
+      const { signedPath, configPath } = await besideConfiguration(true);
       const unmounted = join(tmp(), "run-signing");
       const { stdout, stderr, exits } = await withSigningVariables(
         { ALCOVE_SIGNING_DIR: unmounted },
@@ -2880,10 +2879,8 @@ describe("handler", () => {
       );
       expect(exits).toEqual([]);
       expect(stdout).toContain("is your own signing identity's certificate");
-      expect(stderr).toContain(
-        `Nothing is mounted at ${unmounted}, so your signing identity is ` +
-          `kept beside your configuration, at ${beside}.`,
-      );
+      expect(stderr).not.toContain("Nothing is mounted");
+      expect(stderr).not.toContain("beside your configuration");
     });
 
     test("on a host with the signing folder present, it warns naming both and still anchors", async () => {

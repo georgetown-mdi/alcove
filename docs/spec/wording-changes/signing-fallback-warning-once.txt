@@ -1,0 +1,2 @@
+- A run warns that its identity is beside the configuration, and alcove exchange also warns of an identity inside its shared folder; neither refuses it. -> A run warns that its identity is beside the configuration, except in the image with nothing mounted at /run/signing, and alcove exchange also warns of an identity inside its shared folder; neither refuses it.
+- - -> Where it creates the identity there, alcove fingerprint says once that a signing folder of its own is optional and how to mount one.

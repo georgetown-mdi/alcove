@@ -90,27 +90,38 @@ export function signingWithLine(location: SigningIdentityLocation): string {
 }
 
 /**
+ * What `alcove fingerprint` says once, when it creates the identity beside the
+ * configuration for want of a mount at the image's signing folder: where the
+ * file went, that a folder of its own is optional, and how to give it one.
+ */
+export function signingFolderOptionalNote(
+  location: SigningIdentityLocation,
+): string | undefined {
+  if (location.unmountedFolder === undefined) return undefined;
+  return (
+    `Your signing identity was saved beside your configuration, at ` +
+    `${shownPath(location.path)}, because nothing is mounted at ` +
+    `${shownPath(location.unmountedFolder)}. A folder of its own is optional. ` +
+    `To give it one, mount a folder at ${shownPath(location.unmountedFolder)} ` +
+    `and move the file into it, renamed to ${SIGNING_IDENTITY_FILE_NAME}.`
+  );
+}
+
+/**
  * Warn, on every run that uses it, of a default location the operator should
- * know about: the image's folder had nothing mounted, so the identity is kept
- * beside the configuration; the identity is beside the configuration though
- * the signing folder is there; or a different identity is beside the
- * configuration from the one in the signing folder.
+ * know about: the identity is beside the configuration though the signing
+ * folder is there, or a different identity is beside the configuration from
+ * the one in the signing folder. An identity beside the configuration because
+ * nothing is mounted at the image's folder draws no warning on a run.
  */
 export function warnOfSigningIdentityLocation(
   location: SigningIdentityLocation,
   log: { warn: (message: string) => void },
 ): void {
-  if (location.unmountedFolder !== undefined) {
-    log.warn(
-      `Nothing is mounted at ${shownPath(location.unmountedFolder)}, so your ` +
-        "signing identity is kept beside your configuration, at " +
-        `${shownPath(location.path)}. To give it a folder of its own, mount a ` +
-        `folder at ${shownPath(location.unmountedFolder)} and move the file ` +
-        `into it, renamed to ${SIGNING_IDENTITY_FILE_NAME}.`,
-    );
-  } else if (
+  if (
     location.source === "besideConfiguration" &&
-    location.folder !== undefined
+    location.folder !== undefined &&
+    location.unmountedFolder === undefined
   ) {
     log.warn(
       location.folder.inImage

@@ -71,6 +71,7 @@ import {
   isDefaultLocation,
   locateOwnSigningIdentity,
   SIGNING_IDENTITY_EXPLAINED,
+  signingFolderOptionalNote,
   signingIdentitySourceWords,
   unavailableSigningIdentityError,
   warnOfSigningIdentityLocation,
@@ -594,7 +595,11 @@ async function report(
     )}${where}. It signs with ${signsWith(cert)}.`,
   );
   log.info(`  Identity: ${cert.identity}`);
-  if (action === "Created") log.info(SIGNING_IDENTITY_EXPLAINED);
+  if (action === "Created") {
+    log.info(SIGNING_IDENTITY_EXPLAINED);
+    const optional = signingFolderOptionalNote(location);
+    if (optional !== undefined) log.info(optional);
+  }
   // The regeneration warning goes through the logger, not an ungated stderr
   // write: it obeys --log-level and --log-file like every other warning, and
   // leaves stdout holding only the value a caller captures.

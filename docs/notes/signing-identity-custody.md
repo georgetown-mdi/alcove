@@ -40,7 +40,7 @@ The maintainer later ruled for a per-operator default outside any exchange folde
 
 - **Every command needed a path.** A first-time operator chose and carried one through `fingerprint`, `invite`, `accept` and `exchange`, and the refusals that taught it were long.
 - **The two wrong guesses have answers that are not guesses.** On a host, the account's own configuration folder (`~/.config/alcove`, `%LOCALAPPDATA%\alcove`) is durable and outside every exchange folder. In the container image, the image names the folder (`ALCOVE_SIGNING_DIR=/run/signing`) and never creates it, so the temporary home that caused the earlier failure is never chosen.
-- **Nothing mounted is a fallback, not a refusal.** With no folder at `/run/signing`, the identity is kept beside the configuration and every run that uses it warns, naming where it went and how to give it a folder of its own. With no configuration either, `alcove identity fingerprint` refuses rather than write the key where it is lost.
+- **Nothing mounted is a fallback, not a refusal.** With no folder at `/run/signing`, the identity is kept beside the configuration, and `alcove identity fingerprint` says once, when it creates it, where it went and how to give it a folder of its own; a run that uses it does not warn. With no configuration either, `alcove identity fingerprint` refuses rather than write the key where it is lost.
 
 A path the operator names still wins, and a named path that holds no file is still refused rather than replaced by the default.
 
