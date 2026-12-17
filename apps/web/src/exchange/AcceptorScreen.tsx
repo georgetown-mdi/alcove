@@ -172,6 +172,11 @@ import {
 } from "./acceptorScreenModel";
 import { APPLIANCE_FILE_ASSURANCE, FILE_ASSURANCE_LINE } from "./fileAssurance";
 import {
+  KEPT_CONFIGURATION_CONSENT,
+  acceptorOfferedControls,
+  keptConfigurationOf,
+} from "./keptConfigurationReviewModel";
+import {
   acceptorCleaningAttention,
   acceptorColumnsEditorState,
   acceptorLaunchPayload,
@@ -201,6 +206,7 @@ import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
 import { ExchangeRelayCheck } from "./ExchangeRelayCheck";
+import { KeptConfigurationReview } from "./KeptConfigurationReview";
 import { SignedReceiptCard } from "./SignedReceiptCard";
 import { WorkShell } from "./WorkShell";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
@@ -922,6 +928,15 @@ function AcceptorInvitationScreen({
 
   const ready = decode.status === "ready";
   const terms = ready ? decode.invitation.terms : undefined;
+  // Over an alcove.yaml kept in the console's working folder, the CLI's
+  // review states what accepting changes in it, and that file's settings,
+  // not this page's controls, govern the run, so `offered` withholds them.
+  const keptConfiguration = ready
+    ? keptConfigurationOf(decode.invitation)
+    : undefined;
+  const offered = ready
+    ? acceptorOfferedControls(decode.invitation)
+    : undefined;
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
   // and the settled footer's "encrypted locally in your browser" claim.
@@ -1228,19 +1243,21 @@ function AcceptorInvitationScreen({
           onSelect: entry.navigable ? () => goToStep(entry.step) : undefined,
         }));
 
-  const customizeFacts = acceptorRailFacts(cleaningAttention?.railValue).map(
-    (fact) => ({
-      ...fact,
-      // The Cleaning tab is reachable only once a file is acquired (the
-      // columns step exists). Selecting it navigates the columns
-      // sub-section, as InviterScreen mounts its CleaningTab.
-      onSelect:
-        editorState !== undefined && step === "columns"
-          ? () => goToStep("columns", "cleaning")
-          : undefined,
-      current: step === "columns" && columnsSection === "cleaning",
-    }),
-  );
+  const customizeFacts = (
+    offered?.cleaning === false
+      ? []
+      : acceptorRailFacts(cleaningAttention?.railValue)
+  ).map((fact) => ({
+    ...fact,
+    // The Cleaning tab is reachable only once a file is acquired (the
+    // columns step exists). Selecting it navigates the columns
+    // sub-section, as InviterScreen mounts its CleaningTab.
+    onSelect:
+      editorState !== undefined && step === "columns"
+        ? () => goToStep("columns", "cleaning")
+        : undefined,
+    current: step === "columns" && columnsSection === "cleaning",
+  }));
 
   const topBar =
     step === "launched" ? (
@@ -1594,8 +1611,15 @@ function AcceptorInvitationScreen({
               perspective="review"
               headingOrder={1}
               headingRef={termsHeadingRef}
-              allowedRelays={markedAllowedRelays}
+              allowedRelays={
+                offered?.allowedRelays === false
+                  ? undefined
+                  : markedAllowedRelays
+              }
             />
+            {keptConfiguration !== undefined && (
+              <KeptConfigurationReview kept={keptConfiguration} />
+            )}
             {acceptSignaling !== undefined && (
               <AcceptorSignalingServerNotice accepted={acceptSignaling} />
             )}
@@ -1650,6 +1674,7 @@ function AcceptorInvitationScreen({
                 </>
               )}
             {!takenIntoSaved &&
+              offered?.allowedRelays !== false &&
               acceptOffersAllowedRelays(
                 decode.invitation.endpoint,
                 consoleBuild,
@@ -1781,7 +1806,11 @@ function AcceptorInvitationScreen({
                   consented: event.currentTarget.checked,
                 })
               }
-              label="I have reviewed the terms my partner proposed and I consent to this exchange"
+              label={
+                keptConfiguration === undefined
+                  ? "I have reviewed the terms my partner proposed and I consent to this exchange"
+                  : KEPT_CONFIGURATION_CONSENT
+              }
             />
             <TextInput
               mt="md"
@@ -2053,6 +2082,9 @@ function AcceptorInvitationScreen({
           verdict !== undefined &&
           linkageTerms !== undefined && (
             <AcceptorColumnsStep
+              {...(keptConfiguration !== undefined
+                ? { keptConfiguration }
+                : {})}
               linkageTerms={linkageTerms}
               columns={acquired.columns}
               sanitizedColumnPositions={sanitizedColumnPositions}
@@ -2098,7 +2130,7 @@ function AcceptorInvitationScreen({
               exchangeFilesSection={
                 acceptServerJob ? (
                   <>
-                    {fileSyncAccept && (
+                    {fileSyncAccept && offered?.fileHandling !== false && (
                       <ExchangeFilesCard
                         draft={exchangeFiles}
                         capabilities={CONFIG_EXCHANGE_FILES}
@@ -2127,17 +2159,19 @@ function AcceptorInvitationScreen({
                         dispatch({ type: "run-diagnostics-chosen", draft })
                       }
                     />
-                    <ReceiptsCard
-                      draft={receipts}
-                      identity={committedName}
-                      rendezvous={rendezvous}
-                      partnerFingerprint={invitationPartnerFingerprint(
-                        terms?.inviterSigningFingerprint,
-                      )}
-                      onChange={(draft) =>
-                        dispatch({ type: "receipts-chosen", draft })
-                      }
-                    />
+                    {offered?.receipts !== false && (
+                      <ReceiptsCard
+                        draft={receipts}
+                        identity={committedName}
+                        rendezvous={rendezvous}
+                        partnerFingerprint={invitationPartnerFingerprint(
+                          terms?.inviterSigningFingerprint,
+                        )}
+                        onChange={(draft) =>
+                          dispatch({ type: "receipts-chosen", draft })
+                        }
+                      />
+                    )}
                   </>
                 ) : consoleBuild ? undefined : (
                   <SignedReceiptCard
@@ -2152,6 +2186,7 @@ function AcceptorInvitationScreen({
               exchangeFilesBlocked={
                 acceptServerJob &&
                 fileSyncAccept &&
+                offered?.fileHandling !== false &&
                 exchangeFilesProblems(runExchangeFiles, CONFIG_EXCHANGE_FILES)
                   .length > 0
               }
@@ -2166,14 +2201,17 @@ function AcceptorInvitationScreen({
               }
               receiptsBlocked={
                 acceptServerJob &&
+                offered?.receipts !== false &&
                 receiptsProblems(receipts, committedName).length > 0
               }
               signingIdentityDivergence={
-                acceptServerJob
-                  ? signingIdentityDivergence(receipts, committedName)
-                  : consoleBuild
-                    ? undefined
-                    : browserSigningProblem(browserSigning, committedName)
+                offered?.receipts === false
+                  ? undefined
+                  : acceptServerJob
+                    ? signingIdentityDivergence(receipts, committedName)
+                    : consoleBuild
+                      ? undefined
+                      : browserSigningProblem(browserSigning, committedName)
               }
               onMetadataChange={changeMetadata}
               onRemap={remapColumn}

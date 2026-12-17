@@ -5228,6 +5228,7 @@ function runSigningParty(
   machineInterface: { eventStream?: boolean } = {},
   configPath?: string,
   writeRecord = outputFolder !== undefined,
+  identityFilePath?: string,
 ): Promise<unknown> {
   return runProtocol({
     connection: {
@@ -5242,7 +5243,7 @@ function runSigningParty(
     loggerName: name,
     writeRecord,
     fileSyncRuntime: machineInterface,
-    signing: signingPersistFixture(configPath),
+    signing: signingPersistFixture(configPath, identityFilePath),
   }) as unknown as Promise<unknown>;
 }
 
@@ -5323,6 +5324,47 @@ test("a first-contact pin is recorded and stated on both sinks, unattended", asy
   // The invitation's channel is trusted, so the line asks for no comparison
   // over another one.
   expect(stated).not.toMatch(/compare/i);
+}, 20_000);
+
+test("a signing identity file inside the shared folder is warned of on both sinks", async () => {
+  // The run's own check, which a supervisor reading only fd 3 (the console
+  // among them) sees as well as stderr.
+  const keyFileA = path.join(tmpDir, "a.key");
+  const keyFileB = path.join(tmpDir, "b.key");
+  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+  const sharedIdentity = path.join(dropDir, "identity.json");
+  mockState.warnings.length = 0;
+  mockFd3Open();
+  try {
+    await Promise.allSettled([
+      runSigningParty(
+        keyFileA,
+        "test-a",
+        undefined,
+        { eventStream: true },
+        undefined,
+        true,
+        sharedIdentity,
+      ),
+      runSigningParty(keyFileB, "test-b", undefined, {}, undefined, true),
+    ]);
+  } finally {
+    vi.mocked(fs.fstatSync).mockRestore();
+  }
+  const events = takeFd3Lines().filter(
+    (line) => line.source === "runFilesInSharedFolder",
+  );
+  const identityEvents = events.filter((line) =>
+    String(line.message).includes("signing identity file"),
+  );
+  expect(identityEvents).toHaveLength(1);
+  expect(identityEvents[0].message).toContain(pathAsDisplayed(sharedIdentity));
+  expect(
+    mockState.warnings.filter((m) =>
+      m.includes(`signing identity file ${pathAsDisplayed(sharedIdentity)}`),
+    ),
+  ).toHaveLength(1);
 }, 20_000);
 
 test("a partner's ML-DSA-87 signatures left unchecked are stated on both sinks", async () => {

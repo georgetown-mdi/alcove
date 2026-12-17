@@ -1,5 +1,7 @@
 // `alcove accept --review-only`: the invitation's checks and the one line it
-// prints on stdout (docs/spec/CLI_EVENTS.md#the-invitation-review-line).
+// prints on stdout (docs/spec/CLI_EVENTS.md#the-invitation-review-line). The
+// checks over a kept configuration are accept's own, passed in by its
+// handler.
 
 import { isDemoSiteLinkOrigin } from "@alcove/core";
 import type {
@@ -19,6 +21,7 @@ import type {
   ReviewedEndpoint,
   ReviewedFieldConstraints,
   ReviewedInvitation,
+  ReviewedKeptConfiguration,
   ReviewedLinkageField,
   ReviewedLinkageKey,
   ReviewedLinkageTerms,
@@ -36,15 +39,31 @@ import {
 import { asciiSafeJsonText } from "./util/jsonLine";
 
 /**
+ * The review of a configuration kept at `--config-file`: the checks `accept`
+ * runs over it and its stored key before its prompt, the invitation's own
+ * terms check among them, and what accepting would write into it; undefined
+ * where no configuration is there. A refusal tells `refused` its reason
+ * before it is rethrown.
+ */
+export type KeptConfigurationReviewer = (
+  token: InvitationToken,
+  refused: (reason: InvitationRefusalReason) => void,
+) => Promise<ReviewedKeptConfiguration | undefined>;
+
+/**
  * Check the invitation `rawArg` names as `alcove accept` checks it before its
  * prompt, apart from anything this party supplies, and write the one
- * {@link InvitationReviewOutput} line to `write`. A refusal writes its
- * classified reason and is rethrown, so the command exits as `accept` does
- * on it; a failure no check classifies writes nothing.
+ * {@link InvitationReviewOutput} line to `write`. Where `reviewKept` finds a
+ * kept configuration, it checks the invitation against that configuration
+ * in place of the checks a new one takes, and the line states what accepting
+ * would write. A refusal writes its classified reason and is rethrown, so
+ * the command exits as `accept` does on it; a failure no check classifies
+ * writes nothing.
  */
 export async function reviewInvitationOnly(
   rawArg: string,
   write: (line: string) => void,
+  reviewKept?: KeptConfigurationReviewer,
 ): Promise<void> {
   const refused = (reason: InvitationRefusalReason): void =>
     write(invitationReviewLine(refusedOutput(reason)));
@@ -55,20 +74,24 @@ export async function reviewInvitationOnly(
     if (error instanceof InvitationRefusedError) refused(error.reason);
     throw error;
   }
-  checkDecodedInvitation(read.token, {
-    // A placeholder identity: only the invitation's own terms are checked here.
-    identity: "you",
-    // No configuration is kept, so the endpoint governs, as it does for an
-    // acceptance writing a new one.
-    checksEndpointBroker: true,
-    onRefusal: refused,
-  });
+  const keptConfiguration = await reviewKept?.(read.token, refused);
+  if (keptConfiguration === undefined)
+    checkDecodedInvitation(read.token, {
+      // A placeholder identity: only the invitation's own terms are checked
+      // here.
+      identity: "you",
+      // No configuration is kept, so the endpoint governs, as it does for an
+      // acceptance writing a new one.
+      checksEndpointBroker: true,
+      onRefusal: refused,
+    });
   write(
     invitationReviewLine({
       version: INVITATION_REVIEW_OUTPUT_VERSION,
       status: "review",
       invitation: reviewedInvitation(read.token),
       demoSiteLink: isDemoSiteLinkOrigin(read.linkOrigin),
+      ...(keptConfiguration !== undefined ? { keptConfiguration } : {}),
     }),
   );
 }

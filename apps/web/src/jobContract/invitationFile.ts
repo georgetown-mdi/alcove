@@ -13,6 +13,7 @@ import { isAdmissibleInputName } from "./workInputName";
 import type {
   InvitationRefusalReason,
   ReviewedInvitation,
+  ReviewedKeptConfiguration,
 } from "@alcove/cli-contract";
 
 import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
@@ -147,12 +148,15 @@ export type JobInvitationFileResponse =
   JobInvitationReviewResponse | { status: WorkingFolderFileStatus };
 
 /** An invitation the console reviewed and holds, as a review answers it and
- * `POST /api/jobs/invitation/held` answers it again. */
+ * `POST /api/jobs/invitation/held` answers it again: over an `alcove.yaml`
+ * kept in the working folder, with what the CLI's review states accepting
+ * would write into it, `keptConfiguration`. */
 export interface JobHeldInvitationResponse {
   status: "read";
   invitationReference: string;
   demoSiteLink: boolean;
   review: ReviewedInvitation;
+  keptConfiguration?: ReviewedKeptConfiguration;
 }
 
 /** The `200` answer of `POST /api/jobs/invitation/held`: the invitation, or

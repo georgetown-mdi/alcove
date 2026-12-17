@@ -13,6 +13,7 @@ import {
 } from "@alcove/core";
 
 import type { DeploymentProfile } from "@utils/clientConfig";
+import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
 
 import type {
   ConnectionEndpoint,
@@ -66,7 +67,9 @@ interface AcceptableInvitationCommon {
  * `decoded` in this browser, which holds its `token`, secret included, and
  * the `encoded` invitation, for a run here; or `reviewed` by the console's
  * CLI, whose page holds only the review and the `invitationReference` the
- * console holds the invitation under, which a console acceptance sends.
+ * console holds the invitation under, which a console acceptance sends, and,
+ * where an `alcove.yaml` is kept in the working folder, the CLI's
+ * `keptConfiguration` account of what accepting would change in it.
  */
 export type AcceptableInvitation =
   | (AcceptableInvitationCommon & {
@@ -77,6 +80,7 @@ export type AcceptableInvitation =
   | (AcceptableInvitationCommon & {
       source: "reviewed";
       invitationReference: string;
+      keptConfiguration?: ReviewedKeptConfiguration;
     });
 
 /** An {@link AcceptableInvitation} this browser decoded. */

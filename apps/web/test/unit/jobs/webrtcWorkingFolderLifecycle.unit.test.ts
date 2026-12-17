@@ -273,9 +273,10 @@ describe("when the run starts", () => {
       expect(manager.occupiedSlotId()).toBeNull();
     });
 
-    test("removes nothing where both files were kept", async () => {
+    test("removes nothing where both files were kept, and leaves what the take wrote into them", async () => {
       const { manager, dataRoot } = await managerFor({
         STUB_FD3_EVENTS: JSON.stringify([]),
+        STUB_ACCEPT_KEY: ROTATED_KEY,
       });
       fs.writeFileSync(configPathIn(dataRoot), UNRUNNABLE_CONFIG);
       fs.writeFileSync(keyPathIn(dataRoot), ORIGINAL_KEY);
@@ -283,10 +284,10 @@ describe("when the run starts", () => {
         manager.createJob(validWebrtcAcceptanceIntent()),
       ).rejects.toThrow();
       expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
-      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(
-        UNRUNNABLE_CONFIG,
-      );
-      expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
+      expect(
+        parseYaml(fs.readFileSync(configPathIn(dataRoot), "utf8")),
+      ).toEqual({ linkage_terms: 1, expected_partner_deduplicate: false });
+      expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
       expect(manager.occupiedSlotId()).toBeNull();
     });
 
@@ -398,6 +399,46 @@ describe("when the run starts", () => {
       expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
       expect(manager.occupiedSlotId()).toBeNull();
     }
+  });
+});
+
+describe("alcove accept over a kept alcove.yaml naming a key_store", () => {
+  const KEY_STORE = {
+    backend: "vault",
+    address: "https://vault.example.org:8200",
+    path: "alcove/county",
+    auth: { method: "kubernetes", role: "alcove-county" },
+  };
+
+  test("saves the secret in the store and writes no key file, and the console starts the run and a retry over it", async () => {
+    const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+    const { manager, dataRoot } = await managerFor({
+      STUB_ARGV_FILE: argvFile,
+      STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
+      STUB_EXIT_CODE: "69",
+    });
+    fs.writeFileSync(
+      configPathIn(dataRoot),
+      stringifyYaml({
+        ...(parseYaml(acceptedConfigDocument()) as Record<string, unknown>),
+        key_store: KEY_STORE,
+      }),
+    );
+    const id = await manager.createJob(validWebrtcAcceptanceIntent());
+    await exited(manager, id);
+    expect(exchangeFilesIn(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    await discard(manager, id);
+    expect(exchangeFilesIn(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+
+    fs.rmSync(argvFile);
+    const retry = await manager.createJob(validWebrtcAcceptanceIntent());
+    await exited(manager, retry);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    expect(
+      JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>,
+    ).not.toContain("accept");
+    expect(exchangeFilesIn(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
   });
 });
 
@@ -848,12 +889,15 @@ describe("after the handshake", () => {
     }
   });
 
-  test("a fresh invitation is taken into the pair in place by alcove accept, and discarding its run leaves both files", async () => {
+  test("a fresh invitation is taken into the pair in place by alcove accept, and discarding its run leaves both files as the take wrote them", async () => {
     const acceptRecord = path.join(scratchDir("accept-record"), "accept.json");
     const { manager, dataRoot } = await afterRotatedRun({
       STUB_ACCEPT_RECORD_FILE: acceptRecord,
+      STUB_ACCEPT_TAKE_PIN: ADOPTED_FINGERPRINT,
     });
-    const config = fs.readFileSync(configPathIn(dataRoot), "utf8");
+    const config = parseYaml(
+      fs.readFileSync(configPathIn(dataRoot), "utf8"),
+    ) as Record<string, unknown>;
     fs.rmSync(acceptRecord);
     const fresh = await manager.createJob(
       validWebrtcAcceptanceIntent({
@@ -861,11 +905,20 @@ describe("after the handshake", () => {
       }),
     );
     expect(fs.existsSync(acceptRecord)).toBe(true);
-    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(config);
+    const taken = parseYaml(
+      fs.readFileSync(configPathIn(dataRoot), "utf8"),
+    ) as Record<string, unknown>;
+    expect(taken).toMatchObject({
+      ...config,
+      signing: { partner_fingerprint: ADOPTED_FINGERPRINT },
+    });
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
     await exited(manager, fresh);
     await discard(manager, fresh);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
+    expect(
+      parseYaml(fs.readFileSync(configPathIn(dataRoot), "utf8")),
+    ).toMatchObject({ signing: { partner_fingerprint: ADOPTED_FINGERPRINT } });
   });
 
   test("a fresh invitation alcove accept refuses over the pair leaves both files as they are", async () => {

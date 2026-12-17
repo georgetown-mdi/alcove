@@ -4,7 +4,9 @@
  * reaches the CLI as an `@path` file, so the CLI reads, decodes and checks
  * it; the console answers from the line it prints and its exit code, reads
  * nothing of the text itself, and writes nothing but that file, which it
- * removes once the child exits.
+ * removes once the child exits. Over an `alcove.yaml` kept in the working
+ * folder, the child is given the folder's exchange file paths, so its line
+ * also states what accepting would write into those files.
  * Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Invitation review
  * invocation".
  */
@@ -26,6 +28,7 @@ import { runCapturedCliChild } from "./capturedCliChild";
 import type {
   InvitationRefusalReason,
   ReviewedInvitation,
+  ReviewedKeptConfiguration,
 } from "@alcove/cli-contract";
 import type {
   InvitationTextStatus,
@@ -58,7 +61,12 @@ const REVIEWED_FILE_NAME = "invitation";
  * contradicts.
  */
 export type InvitationReviewChildResult =
-  | { kind: "review"; invitation: ReviewedInvitation; demoSiteLink: boolean }
+  | {
+      kind: "review";
+      invitation: ReviewedInvitation;
+      demoSiteLink: boolean;
+      keptConfiguration?: ReviewedKeptConfiguration;
+    }
   | {
       kind: "refused";
       reason: InvitationRefusalReason;
@@ -67,38 +75,62 @@ export type InvitationReviewChildResult =
   | { kind: "timeout" }
   | { kind: "failed" };
 
+/** The working folder's `alcove.yaml` and `.alcove.key` paths, given to a
+ * review over a kept `alcove.yaml`. */
+export interface KeptExchangeFilePaths {
+  configPath: string;
+  keyPath: string;
+}
+
 /**
  * The child's argv: a fixed template whose every element is a server
- * constant or the server-chosen path the text was written to. No request
- * value reaches it, and the text is read from its file, never from the
- * command line. The log level keeps stderr to warnings and the refusal.
+ * constant or a server-chosen path: the file the text was written to, and,
+ * over a kept `alcove.yaml`, the working folder's two exchange file paths. No
+ * request value reaches it, and the text is read from its file, never from
+ * the command line. The log level keeps stderr to warnings and the refusal.
+ *
+ * @internal exported for testing
  */
-function invitationReviewArgv(args: {
+export function invitationReviewArgv(args: {
   binaryPath: string;
   invitationPath: string;
+  keptFiles?: KeptExchangeFilePaths;
 }): Array<string> {
   return [
     args.binaryPath,
     "accept",
     "--log-level=warn",
     "--review-only",
+    ...(args.keptFiles !== undefined
+      ? [
+          `--config-file=${args.keptFiles.configPath}`,
+          `--key-file=${args.keptFiles.keyPath}`,
+        ]
+      : []),
     `@${args.invitationPath}`,
   ];
 }
 
 const REFUSAL_REASONS: ReadonlyArray<unknown> = INVITATION_REFUSAL_REASONS;
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 /**
  * The status, and the reviewed invitation or the refusal reason, of the line
  * a review child printed, or undefined unless stdout is one line holding an
  * invitation review line of the version this reader takes. The reviewed
- * invitation is checked to be an object and passed on as the CLI printed it;
- * the accept page reads its members.
+ * invitation, and what accepting would write into kept files, are each
+ * checked to be an object and passed on as the CLI printed them; the accept
+ * page reads their members.
  */
-function reviewLineOf(
-  stdout: string,
-):
-  | { status: "review"; invitation: ReviewedInvitation; demoSiteLink: boolean }
+function reviewLineOf(stdout: string):
+  | {
+      status: "review";
+      invitation: ReviewedInvitation;
+      demoSiteLink: boolean;
+      keptConfiguration?: ReviewedKeptConfiguration;
+    }
   | { status: "refused"; reason: InvitationRefusalReason }
   | undefined {
   const line = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
@@ -109,17 +141,31 @@ function reviewLineOf(
   } catch {
     return undefined;
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
-    return undefined;
-  const { version, status, reason, invitation, demoSiteLink } =
-    parsed as Record<string, unknown>;
+  if (!isObject(parsed)) return undefined;
+  const {
+    version,
+    status,
+    reason,
+    invitation,
+    demoSiteLink,
+    keptConfiguration,
+  } = parsed;
   if (version !== INVITATION_REVIEW_OUTPUT_VERSION) return undefined;
   if (status === "review")
-    return typeof invitation === "object" &&
-      invitation !== null &&
-      !Array.isArray(invitation) &&
-      typeof demoSiteLink === "boolean"
-      ? { status, invitation: invitation as ReviewedInvitation, demoSiteLink }
+    return isObject(invitation) &&
+      typeof demoSiteLink === "boolean" &&
+      (keptConfiguration === undefined || isObject(keptConfiguration))
+      ? {
+          status,
+          invitation: invitation as unknown as ReviewedInvitation,
+          demoSiteLink,
+          ...(keptConfiguration !== undefined
+            ? {
+                keptConfiguration:
+                  keptConfiguration as unknown as ReviewedKeptConfiguration,
+              }
+            : {}),
+        }
       : undefined;
   if (status === "refused" && REFUSAL_REASONS.includes(reason))
     return { status, reason: reason as InvitationRefusalReason };
@@ -129,12 +175,14 @@ function reviewLineOf(
 /**
  * Write `text` to an owner-only file in a new directory under `tempRoot`
  * (the system temporary directory by default), run `alcove accept
- * --review-only` on it through the shared captured-child boundary, and
- * remove the directory once the child has exited, however it ended.
+ * --review-only` on it through the shared captured-child boundary, over
+ * `keptFiles` where given, and remove the directory once the child has
+ * exited, however it ended.
  */
 export async function runInvitationReview(args: {
   binaryPath: string;
   invitationText: string;
+  keptFiles?: KeptExchangeFilePaths;
   tempRoot?: string;
   childEnv?: NodeJS.ProcessEnv;
   stop?: CapturedChildStop;
@@ -157,6 +205,7 @@ export async function runInvitationReview(args: {
       argv: invitationReviewArgv({
         binaryPath: args.binaryPath,
         invitationPath,
+        ...(args.keptFiles !== undefined ? { keptFiles: args.keptFiles } : {}),
       }),
       cwd: reviewDir,
       ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
@@ -179,6 +228,9 @@ export async function runInvitationReview(args: {
         kind: "review",
         invitation: line.invitation,
         demoSiteLink: line.demoSiteLink,
+        ...(line.keptConfiguration !== undefined
+          ? { keptConfiguration: line.keptConfiguration }
+          : {}),
       };
     if (line?.status === "refused" && outcome.code !== 0)
       return {
@@ -216,6 +268,7 @@ const REFUSAL_ANSWER = {
   expired: "refused",
   terms: "refused",
   brokerLocation: "refused",
+  keptConfiguration: "refused",
 } as const satisfies Record<
   InvitationRefusalReason,
   InvitationTextStatus | "refused" | "failed"
@@ -233,10 +286,15 @@ export function invitationReviewAnswer(
   hold: (reviewed: {
     review: ReviewedInvitation;
     demoSiteLink: boolean;
+    keptConfiguration?: ReviewedKeptConfiguration;
   }) => string,
 ): InvitationReviewAnswer {
   switch (result.kind) {
-    case "review":
+    case "review": {
+      const kept =
+        result.keptConfiguration !== undefined
+          ? { keptConfiguration: result.keptConfiguration }
+          : {};
       return {
         kind: "answer",
         answer: {
@@ -244,11 +302,14 @@ export function invitationReviewAnswer(
           invitationReference: hold({
             review: result.invitation,
             demoSiteLink: result.demoSiteLink,
+            ...kept,
           }),
           demoSiteLink: result.demoSiteLink,
           review: result.invitation,
+          ...kept,
         },
       };
+    }
     case "refused": {
       const answer = REFUSAL_ANSWER[result.reason];
       if (answer === "refused") return result;

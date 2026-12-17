@@ -826,8 +826,10 @@ export async function prepareTransport(
     signingIdentityFilePath: signing?.identityFilePath,
     logFilePath:
       logFile === undefined ? undefined : normalizeLogFilePath(logFile),
-  }))
+  })) {
     log.warn(warning);
+    emit((e) => e.warning("runFilesInSharedFolder", warning));
+  }
   if (connection.channel === "webrtc") {
     // The file-sync construction below has no webrtc counterpart: on this
     // channel there is no client to build.

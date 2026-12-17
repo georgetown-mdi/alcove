@@ -81,6 +81,7 @@ import {
   workingFolderExchangeFilesMatch,
   workingFolderExchangeFilesPresent,
   workingFolderKeySecret,
+  workingFolderNamesKeyStore,
   workingFolderServerCredentials,
 } from "./workingFolderExchangeFiles";
 import {
@@ -1015,8 +1016,10 @@ export interface WorkingFolderPair {
    * {@link JobManager.mintInvitation} left, rather than the one an
    * acceptance wrote. */
   minted: boolean;
-  /** The invitation the pair belongs to ({@link invitationIdOf}). */
-  invitation: string;
+  /** The invitation the pair belongs to ({@link invitationIdOf}); undefined
+   * for an acceptance's pair whose secret the CLI saved in the `key_store`
+   * its kept `alcove.yaml` names, which the console does not read. */
+  invitation: string | undefined;
   /** For an acceptance's pair, a digest of the invitation it was accepted
    * from ({@link HeldInvitation.invitationId}), which a retry, or a new review
    * of the same invitation in whatever text, states. */
@@ -2023,8 +2026,10 @@ export class JobManager {
     const { latest } = pair;
     if (latest === undefined)
       throw new Error("a run reached the console's pair with no content held");
+    const keyStored = latest.key === null;
     if (
-      workingFolderExchangeFileDigests(this.dataRoot)?.config !== latest.config
+      workingFolderExchangeFileDigests(this.dataRoot, keyStored)?.config !==
+      latest.config
     )
       throw new WorkingFolderFilesRefusedError("present");
     const result = await this.runStoppableChild((stop) =>
@@ -2044,7 +2049,7 @@ export class JobManager {
       );
     if (result.kind === "failed")
       throw new Error("alcove config set did not complete");
-    const written = workingFolderExchangeFileDigests(this.dataRoot);
+    const written = workingFolderExchangeFileDigests(this.dataRoot, keyStored);
     if (written === undefined)
       throw new Error("alcove config set left no exchange files");
     pair.latest = { ...latest, config: written.config };
@@ -2178,9 +2183,12 @@ export class JobManager {
     });
   }
 
-  /** The pair an accept child took an invitation into, over the files
-   * `kept` names, which were in the working folder before it ran: recorded
-   * as the CLI left them, and never removed. */
+  /** The pair an accept child took the invitation `invitationId` identifies
+   * into, over the files `kept` names, which were in the working folder
+   * before it ran: recorded as the CLI left them, and never removed. Where
+   * the kept `alcove.yaml` names a `key_store`, the CLI saved the secret
+   * there and wrote no key file, and its exit alone says the take
+   * succeeded. */
   private acceptedOverKeptFiles(
     result: AcceptChildResult,
     kept: ReadonlyArray<WorkingFolderExchangeFileName>,
@@ -2194,14 +2202,17 @@ export class JobManager {
       );
     if (result.kind === "failed")
       throw new Error("alcove accept did not complete");
-    const secret = workingFolderKeySecret(this.dataRoot);
-    const written = workingFolderExchangeFileDigests(this.dataRoot);
-    if (secret === undefined || written === undefined)
+    const keyStored = workingFolderNamesKeyStore(this.dataRoot);
+    const secret = keyStored
+      ? undefined
+      : workingFolderKeySecret(this.dataRoot);
+    const written = workingFolderExchangeFileDigests(this.dataRoot, keyStored);
+    if ((!keyStored && secret === undefined) || written === undefined)
       throw new Error("alcove accept left no key file");
     const pastedCredentialPath = this.keptPastedCredentialPath();
     return {
       minted: false,
-      invitation: invitationIdOf(secret),
+      invitation: secret === undefined ? undefined : invitationIdOf(secret),
       acceptedInvitation: invitationId,
       overKeptFiles: true,
       keptFiles: [...kept],
@@ -2603,9 +2614,15 @@ export class JobManager {
       );
     if (result.kind === "failed")
       throw new Error("alcove invite did not complete");
-    const secret = workingFolderKeySecret(this.dataRoot);
+    // Over a kept alcove.yaml naming a key_store the CLI saved the secret
+    // there and wrote no key file, so only its token states the secret.
+    const keyStored =
+      overKeptFiles && workingFolderNamesKeyStore(this.dataRoot);
     const decoded = await decodeInvitation(result.token);
-    const written = workingFolderExchangeFileDigests(this.dataRoot);
+    const secret = keyStored
+      ? decoded.sharedSecret
+      : workingFolderKeySecret(this.dataRoot);
+    const written = workingFolderExchangeFileDigests(this.dataRoot, keyStored);
     if (
       secret === undefined ||
       decoded.sharedSecret !== secret ||
@@ -4073,8 +4090,10 @@ export class JobManager {
    * pasted or chose at the top of the working folder
    * ({@link runInvitationReview}, {@link invitationReviewAnswer}). A chosen
    * file is read once, under {@link MAX_INVITATION_FILE_BYTES}, and its text
-   * reviewed as a paste is. It takes no claim on the working folder's files
-   * and writes none, so it runs beside a run or any other request. Aborting
+   * reviewed as a paste is. Where an `alcove.yaml` is in the working folder,
+   * the CLI is given the folder's two exchange file paths and also states what
+   * accepting would change in them. It takes no claim on the working folder's
+   * files and writes none, so it runs beside a run or any other request. Aborting
    * `requestSignal` stops the child as a shutdown does.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
@@ -4094,10 +4113,16 @@ export class JobManager {
           );
     if (read.kind !== "text") return read;
     const text = read.contents;
+    const keptFiles = workingFolderExchangeFilesLeft(this.dataRoot).includes(
+      JOB_FILE_NAMES.config,
+    )
+      ? workingFolderExchangeFilePaths(this.dataRoot)
+      : undefined;
     const result = await this.runStoppableChild((shutdownStop) =>
       runInvitationReview({
         binaryPath: this.binaryPath,
         invitationText: text,
+        ...(keptFiles !== undefined ? { keptFiles } : {}),
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop:
           requestSignal === undefined
@@ -4124,6 +4149,9 @@ export class JobManager {
           invitationReference,
           demoSiteLink: held.demoSiteLink,
           review: held.review,
+          ...(held.keptConfiguration !== undefined
+            ? { keptConfiguration: held.keptConfiguration }
+            : {}),
         };
   }
 
@@ -4375,13 +4403,17 @@ export class JobManager {
       opened !== undefined &&
       mountedConfigurationUnchanged(this.dataRoot, opened.source);
     const pair = this.workingFolderPair;
+    const keyStored = pair?.written.key === null;
     const pairCurrent =
       pair?.latest !== undefined &&
-      workingFolderExchangeFileDigests(this.dataRoot)?.config ===
+      workingFolderExchangeFileDigests(this.dataRoot, keyStored)?.config ===
         pair.latest.config;
     const recordTrusted = (): PartnerCertificateTrustResult => {
       refusal.trusted = true;
-      const written = workingFolderExchangeFileDigests(this.dataRoot);
+      const written = workingFolderExchangeFileDigests(
+        this.dataRoot,
+        keyStored,
+      );
       if (pairCurrent && pair.latest !== undefined && written !== undefined)
         pair.latest = { ...pair.latest, config: written.config };
       if (openedCurrent) this.reopenWhereWritten(opened.source);
@@ -4496,6 +4528,7 @@ export class JobManager {
     if (record.workingFolderPair !== null) {
       record.workingFolderPair.latest = workingFolderExchangeFileDigests(
         this.dataRoot,
+        record.workingFolderPair.written.key === null,
       );
       if (this.slotDeleted(record)) this.discardPair(record.workingFolderPair);
     }

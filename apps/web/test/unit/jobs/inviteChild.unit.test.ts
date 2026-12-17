@@ -507,6 +507,46 @@ describe("a file-drop invitation", () => {
     ]);
   });
 
+  test("an opened alcove.yaml naming a key_store is minted over with no key file written, and its run starts over it", async () => {
+    const split = await filedropManager({}, true);
+    await split.manager.mintInvitation(filedropInvitationRequest(RETAINED));
+    const opened = parseDocument(
+      fs.readFileSync(path.join(split.dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    );
+    opened.set("key_store", {
+      backend: "vault",
+      address: "https://vault.example.org:8200",
+      path: "alcove/county",
+      auth: { method: "kubernetes", role: "alcove-county" },
+    });
+    const { manager, dataRoot, argvFile } = await filedropManager({}, false);
+    fs.writeFileSync(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+      opened.toString(),
+    );
+
+    await manager.mintInvitation(filedropInvitationRequest());
+    expect(argvOf(argvFile)).toContain("invite");
+    expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+
+    const id = await manager.createJob({
+      channel: "filedrop",
+      side: "inviter",
+      linkageTerms: validLinkageTerms(),
+      sharedSecret: VALID_SHARED_SECRET,
+      inputFile: { name: TEST_INVITE_INPUT_NAME },
+    });
+    await vi.waitFor(
+      () => expect(manager.getJob(id)?.terminal).not.toBeNull(),
+      { timeout: 20_000 },
+    );
+    expect(argvOf(argvFile)).not.toContain("invite");
+    expect(argvOf(argvFile).join(" ")).toContain(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+    );
+    expect(fs.existsSync(path.join(dataRoot, JOB_FILE_NAMES.key))).toBe(false);
+  });
+
   test("is refused with no shared folder, and nothing is written", async () => {
     const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
     await expect(

@@ -47,6 +47,7 @@ import { INVITATION_REVIEW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { JobManager } from "@jobs/jobManager";
 import { consoleAcceptReview } from "@exchange/consoleAcceptReview";
 import { deepLinkFor } from "@psi/invitation";
+import { workingFolderExchangeFilePaths } from "@jobs/workingFolderExchangeFiles";
 
 import { route as InvitationFileRoute } from "../../../server/console/routes/invitation/file";
 import { route as InvitationHeldRoute } from "../../../server/console/routes/invitation/held";
@@ -62,6 +63,7 @@ import type * as CapturedCliChild from "@jobs/capturedCliChild";
 import type {
   InvitationRefusalReason,
   ReviewedInvitation,
+  ReviewedKeptConfiguration,
 } from "@alcove/cli-contract";
 import type { InvitationFileRead } from "@psi/jobClient/invitationFileClient";
 
@@ -125,10 +127,12 @@ function cliLine(value: unknown): string {
 }
 
 /** The stub prints a review of `invitation`, read from a demo-site link
- * where `demoSiteLink` is set, exit 0. */
+ * where `demoSiteLink` is set, and of what accepting would change in a kept
+ * configuration where `keptConfiguration` is given, exit 0. */
 function cliReviews(
   demoSiteLink = false,
   invitation: ReviewedInvitation = REVIEWED_INVITATION,
+  keptConfiguration?: unknown,
 ): void {
   child.outcome = {
     kind: "exited",
@@ -138,6 +142,7 @@ function cliReviews(
       status: "review",
       invitation,
       demoSiteLink,
+      ...(keptConfiguration !== undefined ? { keptConfiguration } : {}),
     }),
     stderrTail: null,
   } satisfies Outcome;
@@ -781,6 +786,107 @@ describe("POST /api/jobs/invitation/held", () => {
         )
       ).status,
     ).toBe(413);
+  });
+});
+
+/** What the CLI states accepting would change in a kept configuration. */
+const KEPT_CONFIGURATION: ReviewedKeptConfiguration = {
+  secret: "replaced",
+  secretExpires: "2099-01-01T00:00:00.000Z",
+  partnerPinReplaced: { pinned: "A".repeat(43), invitation: "B".repeat(43) },
+  invitationRelay: "set",
+  keptSettings: [
+    {
+      setting: "coordinationServer",
+      invitation: "peers.partner.test:443/peerjs",
+      kept: "peers.own.test:443/peerjs",
+    },
+  ],
+  allowedRelays: ["relay.own.test:3478"],
+  relayAllowances: [
+    { kind: "turn", url: "turn:relay.partner.test:3478", allowed: false },
+  ],
+  columnsSent: ["email"],
+  signing: { mode: "certificate", identityFile: "/run/signing/id.json" },
+};
+
+describe("a review over an alcove.yaml kept in the working folder", () => {
+  test("gives the CLI the working folder's two exchange files and carries what it states to the accept page", async () => {
+    const root = seedFolder();
+    const { configPath, keyPath } = workingFolderExchangeFilePaths(root);
+    fs.writeFileSync(configPath, "kept: true\n");
+    cliReviews(false, REVIEWED_INVITATION, KEPT_CONFIGURATION);
+    const reviewed = consoleAcceptReview(
+      await reviewConsoleInvitationPaste(token, routeFetch),
+    );
+    const [call] = calls();
+    expect(call.argv).toEqual([
+      STUB_CLI_PATH,
+      "accept",
+      "--log-level=warn",
+      "--review-only",
+      `--config-file=${configPath}`,
+      `--key-file=${keyPath}`,
+      `@${call.invitationPath}`,
+    ]);
+    if (reviewed.kind !== "ready" || reviewed.invitation.source !== "reviewed")
+      throw new Error("not opened");
+    expect(reviewed.invitation.keptConfiguration).toEqual(KEPT_CONFIGURATION);
+    const held = consoleAcceptReview(
+      await readHeldConsoleInvitation(
+        reviewed.invitation.invitationReference,
+        routeFetch,
+      ),
+    );
+    if (held.kind !== "ready" || held.invitation.source !== "reviewed")
+      throw new Error("not held");
+    expect(held.invitation.keptConfiguration).toEqual(KEPT_CONFIGURATION);
+    expect(fs.readFileSync(configPath, "utf8")).toBe("kept: true\n");
+    expect(calls()).toHaveLength(1);
+  });
+
+  test("a key file alone is no kept configuration, so the review is a fresh folder's", async () => {
+    const root = seedFolder();
+    fs.writeFileSync(workingFolderExchangeFilePaths(root).keyPath, "{}\n");
+    const reviewed = consoleAcceptReview(
+      await reviewConsoleInvitationPaste(token, routeFetch),
+    );
+    expect(calls()[0].argv).not.toContainEqual(
+      expect.stringMatching(/^--(config|key)-file=/),
+    );
+    if (reviewed.kind !== "ready" || reviewed.invitation.source !== "reviewed")
+      throw new Error("not opened");
+    expect(reviewed.invitation.keptConfiguration).toBeUndefined();
+  });
+
+  test("a kept configuration that does not take the invitation is refused with the CLI's message", async () => {
+    const root = seedFolder();
+    fs.writeFileSync(workingFolderExchangeFilePaths(root).configPath, "x\n");
+    cliRefuses(
+      "keptConfiguration",
+      "the invitation's terms differ from alcove.yaml's",
+    );
+    const answer = (await readPaste(token)) as { cliMessage: string };
+    expect(answer).toMatchObject({
+      status: "refused",
+      reason: "keptConfiguration",
+    });
+    expect(answer.cliMessage).toContain("terms differ");
+  });
+
+  test("an account the client cannot read whole opens nothing", async () => {
+    const root = seedFolder();
+    fs.writeFileSync(workingFolderExchangeFilePaths(root).configPath, "x\n");
+    for (const keptConfiguration of [
+      { ...KEPT_CONFIGURATION, secret: "kept" },
+      { ...KEPT_CONFIGURATION, relayAllowances: [{ url: "turn:x" }] },
+      { ...KEPT_CONFIGURATION, signing: undefined },
+    ]) {
+      cliReviews(false, REVIEWED_INVITATION, keptConfiguration);
+      expect(await reviewConsoleInvitationPaste(token, routeFetch)).toEqual({
+        kind: "error",
+      });
+    }
   });
 });
 

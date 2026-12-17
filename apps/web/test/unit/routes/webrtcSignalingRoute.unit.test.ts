@@ -1234,7 +1234,7 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     ).toEqual({ sharedSecret: VALID_SHARED_SECRET });
   });
 
-  test("runs alcove accept over the files an earlier exchange on this console left, keeping them", async ({
+  test("runs alcove accept over the files an earlier exchange on this console left, keeping them with what the take wrote", async ({
     signal,
   }) => {
     const { manager, root } = seedAccepting(
@@ -1263,7 +1263,9 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     await manager.deleteJob(id);
     await awaitChildSettled(() => manager.occupiedSlotId() === null, signal);
     expect(fs.existsSync(path.join(root, JOB_FILE_NAMES.key))).toBe(true);
-    const config = fs.readFileSync(path.join(root, JOB_FILE_NAMES.config));
+    const config = parseYaml(
+      fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8"),
+    ) as Record<string, unknown>;
 
     const fresh = await postJob(
       validWebrtcAcceptanceIntent({
@@ -1271,9 +1273,15 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
       }),
     );
     expect(fresh.status).toBe(201);
-    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.config))).toEqual(
-      config,
-    );
+    expect(
+      parseYaml(
+        fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8"),
+      ),
+    ).toEqual({
+      ...config,
+      expected_partner_deduplicate:
+        config.expected_partner_deduplicate ?? false,
+    });
   });
 
   test.skipIf(process.getuid?.() === 0)(
