@@ -14,6 +14,7 @@ import {
   CRON_PERCENT_NOTE,
   FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE,
   PASTED_TEXT_ESCAPING_NOTE,
+  PODMAN_CRON_LINGERING_COMMAND,
   PODMAN_CRON_LINGERING_NOTE,
 } from "@recurring/scheduledRunCommand";
 import { RecurringHandoff } from "@console/RecurringHandoff";
@@ -183,6 +184,11 @@ describe("RecurringHandoff panel", () => {
     expect(text()).toContain(PASTED_TEXT_ESCAPING_NOTE);
     expect(text()).toContain(CRON_PERCENT_NOTE);
     expect(text()).toContain(PODMAN_CRON_LINGERING_NOTE);
+    expect(
+      Array.from(app.container.querySelectorAll("pre")).map(
+        (block) => block.textContent,
+      ),
+    ).toContain(PODMAN_CRON_LINGERING_COMMAND);
     expect(text()).toContain(FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE);
     // The input file the command reads is named as one to put in the folder.
     expect(text()).toContain("Put your input file in that folder as input.csv");

@@ -59,9 +59,13 @@ export const CRONTAB_ACCOUNT_NOTE =
 
 /** The panels' sentence on what the Podman cron line needs on Linux. */
 export const PODMAN_CRON_LINGERING_NOTE =
-  "On Linux, enable lingering once for the account that runs the job, with " +
-  "sudo loginctl enable-linger <user>. Without it, a rootless Podman job " +
-  "started by cron stops before the exchange runs.";
+  "On Linux, enable lingering once for the account that runs the job, " +
+  "replacing <user> with its name. Without it, a rootless Podman job " +
+  "started by cron stops before the exchange runs:";
+
+/** The command the lingering sentence introduces, shown on its own line. */
+export const PODMAN_CRON_LINGERING_COMMAND =
+  "sudo loginctl enable-linger <user>";
 
 /**
  * What a shell still reads inside the double quotes a pasted path or name goes

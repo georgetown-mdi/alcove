@@ -12,6 +12,7 @@ import {
   FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE,
   INSTALLED_ALCOVE_PLACEHOLDER,
   PASTED_TEXT_ESCAPING_NOTE,
+  PODMAN_CRON_LINGERING_COMMAND,
   PODMAN_CRON_LINGERING_NOTE,
   dockerCronLine,
   dockerRunCommand,
@@ -85,11 +86,14 @@ describe("the scheduled-run panels' notes", () => {
     );
   });
 
-  test("the Podman note names the lingering command and what fails without it", () => {
+  test("the Podman note names what fails without lingering, and the command is its own line", () => {
     expect(PODMAN_CRON_LINGERING_NOTE).toBe(
       "On Linux, enable lingering once for the account that runs the job, " +
-        "with sudo loginctl enable-linger <user>. Without it, a rootless " +
-        "Podman job started by cron stops before the exchange runs.",
+        "replacing <user> with its name. Without it, a rootless Podman job " +
+        "started by cron stops before the exchange runs:",
+    );
+    expect(PODMAN_CRON_LINGERING_COMMAND).toBe(
+      "sudo loginctl enable-linger <user>",
     );
   });
 

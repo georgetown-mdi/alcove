@@ -3,7 +3,10 @@ import styles from "@styles/app.module.css";
 
 import { PODMAN_USER_NAMESPACE_FLAG } from "@psi/containerAccount";
 
-import { PODMAN_CRON_LINGERING_NOTE } from "./scheduledRunCommand";
+import {
+  PODMAN_CRON_LINGERING_COMMAND,
+  PODMAN_CRON_LINGERING_NOTE,
+} from "./scheduledRunCommand";
 
 import type { ShownRunLines } from "./scheduledRunCommand";
 
@@ -35,6 +38,10 @@ export function PodmanLines({
         ariaLabel="cron schedule line for rootless Podman"
       />
       <p className={styles.small}>{PODMAN_CRON_LINGERING_NOTE}</p>
+      <CopyableCode
+        code={PODMAN_CRON_LINGERING_COMMAND}
+        ariaLabel="command to enable lingering for the account that runs the Podman job"
+      />
     </>
   );
 }
