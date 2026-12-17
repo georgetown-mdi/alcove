@@ -1,0 +1,163 @@
+import path from "node:path";
+
+import {
+  locateSigningIdentity,
+  SIGNING_IDENTITY_FILE_NAME,
+} from "@alcove/cli-contract/signing-identity-location";
+import type {
+  SigningIdentityLocation,
+  SigningIdentityLocationInput,
+  SigningIdentitySource,
+  SigningIdentityUnavailable,
+} from "@alcove/cli-contract/signing-identity-location";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+  UsageError,
+} from "@alcove/core";
+
+import { expandTilde } from "./fileUtils";
+import {
+  configFileArgument,
+  shownCommandArgument,
+  shownPath,
+} from "./util/commandLine";
+import { withCommandsToCopy } from "./util/exit";
+
+// The CLI's side of the shared rule for where the signing identity is
+// (@alcove/cli-contract/signing-identity-location): the words a run uses to
+// name the file it signs with, and the warnings and refusals a default
+// location brings.
+
+export type { SigningIdentityLocation, SigningIdentityUnavailable };
+
+/**
+ * What the operator reads about signing when an identity is first made: what
+ * it is, and that it is optional.
+ */
+export const SIGNING_IDENTITY_EXPLAINED =
+  "Your signing identity is the private key that signs a receipt of each " +
+  "exchange, so someone else can check later what you and your partner " +
+  "agreed. It is optional: an exchange that does not sign still writes its " +
+  "own record. A partner who signs refuses a partner who does not.";
+
+const SOURCE_WORDS: Readonly<Record<SigningIdentitySource, string>> = {
+  flag: "named by --identity-file",
+  configuration: "named by signing.identity_file",
+  signingFolder: "your signing folder",
+  besideConfiguration: "beside your configuration",
+};
+
+/** Where a resolved path came from, as a line naming the file says it. */
+export function signingIdentitySourceWords(
+  source: SigningIdentitySource,
+): string {
+  return SOURCE_WORDS[source];
+}
+
+/** Whether no flag or setting named the path. */
+export function isDefaultLocation(location: SigningIdentityLocation): boolean {
+  return (
+    location.source === "signingFolder" ||
+    location.source === "besideConfiguration"
+  );
+}
+
+/**
+ * This party's signing identity location: `--identity-file` (`flag`, a `~`
+ * expanded), else `signing.identity_file` (`configured`, already resolved
+ * against the configuration's folder), else a default one, with `configFile`
+ * the configuration in use.
+ */
+export function locateOwnSigningIdentity(params: {
+  flag?: string | undefined;
+  configured?: string | undefined;
+  configFile?: string | undefined;
+  environment?: SigningIdentityLocationInput["environment"];
+}): SigningIdentityLocation | SigningIdentityUnavailable {
+  return locateSigningIdentity({
+    ...(params.flag !== undefined && { flagPath: expandTilde(params.flag) }),
+    ...(params.configured !== undefined && {
+      configuredPath: expandTilde(params.configured),
+    }),
+    ...(params.configFile !== undefined && { configFile: params.configFile }),
+    ...(params.environment !== undefined && {
+      environment: params.environment,
+    }),
+  });
+}
+
+/** The line a signing run logs before it connects, naming the file. */
+export function signingWithLine(location: SigningIdentityLocation): string {
+  return `signing with ${shownPath(location.path)} (${signingIdentitySourceWords(
+    location.source,
+  )})`;
+}
+
+/**
+ * Warn, on every run that uses it, of a default location the operator should
+ * know about: the image's folder had nothing mounted, so the identity is kept
+ * beside the configuration, or a different identity is beside the
+ * configuration from the one in the signing folder.
+ */
+export function warnOfSigningIdentityLocation(
+  location: SigningIdentityLocation,
+  log: { warn: (message: string) => void },
+): void {
+  if (location.unmountedFolder !== undefined) {
+    const moved = path.posix.join(
+      location.unmountedFolder,
+      SIGNING_IDENTITY_FILE_NAME,
+    );
+    log.warn(
+      `Nothing is mounted at ${shownPath(location.unmountedFolder)}, so your ` +
+        "signing identity is kept beside your configuration, at " +
+        `${shownPath(location.path)}. To give it a folder of its own, mount ` +
+        `one at ${shownPath(location.unmountedFolder)} and move it there: mv ` +
+        `${shownCommandArgument(location.path)} ${shownCommandArgument(moved)}`,
+    );
+  }
+  if (location.alsoBesideConfiguration !== undefined)
+    log.warn(
+      `this run uses the signing identity in your signing folder, ` +
+        `${shownPath(location.path)}, and a different one is beside your ` +
+        `configuration, at ${shownPath(location.alsoBesideConfiguration)}. ` +
+        "Keep the one your partner pinned in your signing folder and remove " +
+        "the other.",
+    );
+}
+
+/**
+ * The refusal of `alcove fingerprint` in the image with nothing at its
+ * signing folder and no configuration: the identity would be written where
+ * it is lost when the run ends.
+ */
+export function unavailableSigningIdentityError(
+  unavailable: SigningIdentityUnavailable,
+): UsageError {
+  const message = messageWithOperatorText`nothing is mounted at ${operatorSuppliedText(
+    unavailable.unmountedFolder,
+  )} and no configuration was found, so there is nowhere to keep a signing identity after this run ends; nothing was written. Mount a folder at ${operatorSuppliedText(
+    unavailable.unmountedFolder,
+  )}, or run this where your alcove.yaml is (or give --config-file) to keep it beside your configuration.`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
+ * The refusal of a run that signs from a default location with no identity
+ * there, with the `alcove fingerprint` command that makes one on a line of
+ * its own. `configPath` is the configuration the run was given.
+ */
+export function missingDefaultIdentityError(
+  location: SigningIdentityLocation,
+  configPath: string,
+): UsageError {
+  const message = messageWithOperatorText`signing is configured (mode: certificate) but no signing identity was found at ${operatorSuppliedText(
+    location.path,
+  )}, ${signingIdentitySourceWords(location.source)}. Create one with the command below, then run this command again. If you lost the file a partner pinned, they must trust your new fingerprint on their side, from their refusal of it. Or set signing.mode to "none" to run unsigned.`;
+  return withCommandsToCopy(
+    keepOperatorSuppliedText(new UsageError(message.text), message),
+    [`alcove fingerprint${configFileArgument(configPath)}`],
+  );
+}

@@ -64,6 +64,15 @@ import {
   saveSigningIdentity,
 } from "../signingIdentityFile";
 import type { LoadedSigningIdentityFile } from "../signingIdentityFile";
+import {
+  isDefaultLocation,
+  locateOwnSigningIdentity,
+  SIGNING_IDENTITY_EXPLAINED,
+  signingIdentitySourceWords,
+  unavailableSigningIdentityError,
+  warnOfSigningIdentityLocation,
+} from "../signingIdentityLocation";
+import type { SigningIdentityLocation } from "../signingIdentityLocation";
 import { runOrExit } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
@@ -74,33 +83,10 @@ import { configureLogging, logLevelFlag } from "../util/logging";
 // announced, never silent; regeneration is a gated action (`--force`) because
 // it invalidates pins.
 //
-// Where the identity is kept is the OPERATOR's decision, never this
-// command's: the file is a credential, so a run given no path refuses and
-// says how to name one, rather than creating the identity somewhere the
-// operator did not choose.
-
-/**
- * What a run that names no identity path is told, in place of creating one.
- *
- * A single line: it renders through the display-boundary sanitizer, which
- * escapes a newline and truncates past `COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH`.
- * Holds the whole remedy -- both spellings of the path, the directory's
- * requirements, and the reuse-vs-new-identity guidance -- because Alcove has
- * no way to tell the operator whether an earlier identity exists elsewhere.
- */
-const NO_IDENTITY_PATH_REFUSAL =
-  "no signing identity path is configured. Name the path and re-run - " +
-  "'alcove fingerprint --identity-file " +
-  "/run/signing/alcove-signing-identity.json', or signing.identity_file in " +
-  "the configuration. Its directory must be writable for this creating run; " +
-  "every run after it only reads the file, so a read-only mount of its own " +
-  "is right from then on. Choose somewhere " +
-  "durable, and never a directory your partner syncs into. That would put " +
-  "your private signing key in their hands. If you already hold an identity " +
-  "from an earlier release, name THAT file rather than creating a second one: " +
-  "a new identity has a new fingerprint, which every partner who pinned the " +
-  "old one refuses until they trust the new one on their side, from their " +
-  "refusal of it.";
+// Where the identity is kept: the path --identity-file or
+// signing.identity_file names, else the default location
+// (@alcove/cli-contract/signing-identity-location). This command is the only
+// one that creates an identity.
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = declarePositionals(cmd, {
@@ -110,9 +96,11 @@ export function builder(cmd: Argv): Argv {
     .usage(
       "Usage: $0 fingerprint [options]\n\n" +
         "Print the fingerprint of this party's signing certificate, creating\n" +
-        "the signing identity at --identity-file (or signing.identity_file)\n" +
-        "first if it does not exist yet. An invitation you create states the\n" +
-        "fingerprint, and a partner who accepts it pins it.\n\n" +
+        "the signing identity first if it does not exist yet. It is kept in\n" +
+        "~/.config/alcove (%LOCALAPPDATA%\\alcove on Windows, /run/signing in\n" +
+        "the container image), or at --identity-file or signing.identity_file.\n" +
+        "An invitation you create states the fingerprint, and a partner who\n" +
+        "accepts it pins it.\n\n" +
         "With --upgrade, replace an identity that signs with ECDSA P-256\n" +
         "alone with one that also signs with ML-DSA-87. Partners who pinned\n" +
         "the old fingerprint accept the new one on their next exchange.",
@@ -128,9 +116,8 @@ export function builder(cmd: Argv): Argv {
       type: "string",
       describe:
         "path to the signing identity file, created there if absent; " +
-        "overrides signing.identity_file in the config. Required unless the " +
-        "config sets that field (example: " +
-        "/run/signing/alcove-signing-identity.json)",
+        "overrides signing.identity_file in the config and the default " +
+        "location",
     })
     .option("config-file", {
       type: "string",
@@ -171,6 +158,8 @@ export function builder(cmd: Argv): Argv {
 }
 
 interface ConfigHints {
+  /** The configuration file read, where one was there. */
+  configFile?: string;
   identityFile?: string;
   /** `identityFile` as the config writes it. */
   identityFileAsWritten?: string;
@@ -206,6 +195,7 @@ export function readConfigHints(
   const identity = linkageTerms["identity"];
   const read = typeof identityFile === "string" && !identityFileReplaced;
   return {
+    ...(raw !== undefined && { configFile: target }),
     identityFile: read
       ? resolveConfigFilePath(target, "signing.identity_file", identityFile)
       : undefined,
@@ -317,6 +307,9 @@ export interface ResolveSigningIdentityInput {
   /** What this runtime does with ML-DSA-87; the process's probes by default.
    * A new identity is dual where it signs, and ECDSA-only where it cannot. */
   mlDsa87?: MlDsa87Support;
+  /** The default folder `identityPath` is in, made owner-only where it is
+   * missing before a new identity is written. */
+  ownerOnlyFolder?: string;
 }
 
 /**
@@ -424,6 +417,8 @@ export async function resolveSigningIdentity(
     );
   assertBindableIdentity(identityString);
   assertIdentityPathCanBeWritten(input.identityPath);
+  if (input.ownerOnlyFolder !== undefined)
+    fs.mkdirSync(input.ownerOnlyFolder, { recursive: true, mode: 0o700 });
   const identity = await generateSigningIdentity(identityString, {
     format: "v2",
     mlDsa87,
@@ -555,18 +550,22 @@ const UPGRADE_AVAILABLE_NOTICE =
 async function report(
   log: ReturnType<typeof getLogger>,
   action: SigningIdentityAction,
-  identityPath: string,
+  location: SigningIdentityLocation,
   identity: SigningIdentity,
   fingerprint: string,
   mlDsa87: MlDsa87Support,
 ): Promise<void> {
   const cert = identity.certificate;
+  const where = isDefaultLocation(location)
+    ? `, ${signingIdentitySourceWords(location.source)}`
+    : "";
   log.info(
     `${action} signing identity at ${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(identityPath),
-    )}. It signs with ${signsWith(cert)}.`,
+      operatorSuppliedText(location.path),
+    )}${where}. It signs with ${signsWith(cert)}.`,
   );
   log.info(`  Identity: ${cert.identity}`);
+  if (action === "Created") log.info(SIGNING_IDENTITY_EXPLAINED);
   // The regeneration warning goes through the logger, not an ungated stderr
   // write: it obeys --log-level and --log-file like every other warning, and
   // leaves stdout holding only the value a caller captures.
@@ -1109,13 +1108,16 @@ export async function handler(
         configFileArg !== undefined,
         identityFileArg !== undefined,
       );
-      const identityPath =
-        identityFileArg !== undefined
-          ? expandTilde(identityFileArg)
-          : hints.identityFile;
+      const location = locateOwnSigningIdentity({
+        flag: identityFileArg,
+        configured: hints.identityFile,
+        configFile: hints.configFile,
+      });
+      if (location.kind === "unavailable")
+        throw unavailableSigningIdentityError(location);
+      const identityPath = location.path;
       const { identityFileAsWritten } = hints;
-      if (identityPath === undefined)
-        throw new UsageError(NO_IDENTITY_PATH_REFUSAL);
+      warnOfSigningIdentityLocation(location, log);
       const exportPath =
         exportCertificate !== undefined
           ? expandTilde(exportCertificate)
@@ -1174,6 +1176,10 @@ export async function handler(
         log,
         mlDsa87,
         ...(onDisk !== undefined ? { onDisk } : {}),
+        ...(location.source === "signingFolder" &&
+          location.folder?.inImage === false && {
+            ownerOnlyFolder: path.dirname(identityPath),
+          }),
       });
 
       const fingerprint = await computeCertificateFingerprint(
@@ -1187,7 +1193,7 @@ export async function handler(
           log,
         });
 
-      await report(log, action, identityPath, identity, fingerprint, mlDsa87);
+      await report(log, action, location, identity, fingerprint, mlDsa87);
     });
   } finally {
     closeLogging();

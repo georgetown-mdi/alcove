@@ -439,9 +439,10 @@ test.runIf(process.platform === "win32")(
 );
 
 test("the module resolves no identity path of its own", () => {
-  // The identity is a credential: every path it is read from or written to is
-  // the operator's, so this module exports no resolver a caller could reach for
-  // when none was named. A reinstated default is what this catches.
+  // This module reads and writes only the path it is handed. Where the
+  // identity is when no path was named is decided in one place,
+  // @alcove/cli-contract/signing-identity-location, so a second rule here
+  // could not drift from it.
   const exported = Object.keys(signingIdentityFile);
   expect(exported).toEqual(
     expect.arrayContaining([

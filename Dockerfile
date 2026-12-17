@@ -245,11 +245,15 @@ RUN mkdir -p /work /run/alcove/sftp-credentials \
   && chown -R 1000:0 /work /home/node \
   && chmod -R g=u /work /home/node
 
-# Stated rather than left to the runtime's passwd lookup: the CLI derives its
-# default signing-identity directory from the home directory while its module
-# loads, ahead of any command, so an operator who overrides the account with
-# `docker run --user` gets a resolvable home rather than a startup failure.
+# Stated rather than left to the runtime's passwd lookup, so a `~` in a path
+# resolves under an account `docker run --user` names with no passwd entry.
 ENV HOME=/home/node
+
+# The folder the CLI keeps the signing identity in, in place of the home
+# folder, which is lost when the container ends. The image never creates it:
+# with nothing mounted there, the identity is kept beside the configuration,
+# with a warning on every run (docs/DEPLOYMENT.md).
+ENV ALCOVE_SIGNING_DIR=/run/signing
 
 # Drop to the base image's `node` account (uid 1000, gid 1000) for both roles.
 # Nothing the entrypoint dispatches to needs privilege: the CLI writes only into

@@ -36,10 +36,8 @@ import { firstIssue } from "./util/firstIssue";
 // the shared secret rotates every exchange; the signing key must stay stable
 // so a partner's pinned fingerprint keeps matching.
 //
-// The path is always the operator's (`signing.identity_file` /
-// `--identity-file`); this module resolves no location of its own. Why:
-// docs/notes/signing-identity-custody.md, "What a chosen location costs" and
-// "The posture".
+// This module reads and writes the path it is given; where that path is comes
+// from signingIdentityLocation.ts.
 
 /**
  * `signing.identity_file` and the path as the configuration file writes it,

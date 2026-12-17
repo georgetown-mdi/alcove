@@ -2901,12 +2901,12 @@ const LOCALLY_REFUSED_RUNS: Array<{
     says: "The SFTP username is still REPLACE_WITH_SSH_USERNAME.",
   },
   {
-    name: "that signs receipts and names no signing identity",
+    name: "that signs receipts with no signing identity at its default location",
     seed: seedConfig({
       ...minimalFiledropConfig,
       signing: { mode: "certificate" },
     }),
-    says: "names no signing identity",
+    says: "no signing identity was found at",
   },
   {
     name: "with a placeholder identity",
@@ -3725,14 +3725,12 @@ test("handler: a first round over the per-set maximum exits 64 with no host-key 
   }
 });
 
-test("handler: certificate mode naming no identity file is refused before either", async () => {
-  // A run the parsed configuration alone shows cannot finish, so it is refused
-  // ahead of BOTH steps: the preparation, and the first-use host-key step,
-  // whose probe connects and writes an accepted pin into alcove.yaml. The
-  // config below is unpinned sftp and pins the partner's certificate, so the
-  // missing identity file is the only thing that makes it unrunnable; the
-  // host-key step is stubbed file-wide, so the config-file assertion adds that
-  // nothing else on the handler's path wrote it.
+test("handler: certificate mode with no identity at the default location exits 64 with no host-key probe and creates nothing", async () => {
+  // A configuration naming no identity file signs with the one at its default
+  // location; none there is refused as a named path holding none is, before
+  // the first-use host-key step, whose probe connects and writes an accepted
+  // pin into alcove.yaml. Only `alcove fingerprint` creates an identity, so
+  // the refusal leaves the signing folder uncreated.
   fs.writeFileSync(
     configFile,
     YAML.stringify({
@@ -3744,9 +3742,9 @@ test("handler: certificate mode naming no identity file is refused before either
   const input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n123456789\n");
   const configBytes = fs.readFileSync(configFile, "utf8");
-  const configMtimeMs = fs.statSync(configFile).mtimeMs;
+  const listing = fs.readdirSync(dir).sort();
+  const signingFolder = path.join(process.env["XDG_CONFIG_HOME"]!, "alcove");
 
-  vi.mocked(prepareForExchange).mockClear();
   vi.mocked(establishHostKeyTrust).mockClear();
   vi.mocked(runProtocol).mockReset();
   const exitSpy = captureProcessExit();
@@ -3761,14 +3759,73 @@ test("handler: certificate mode naming no identity file is refused before either
         "log-level": "silent",
       } as unknown as Arguments),
     ).rejects.toThrow("exit:64");
-    expect(mockState.errors.join("\n")).toContain("names no signing identity");
-    expect(vi.mocked(prepareForExchange)).not.toHaveBeenCalled();
+    expect(mockState.errors.join("\n")).toContain(
+      "no signing identity was found at " +
+        path.join(signingFolder, "alcove-signing-identity.json") +
+        ", your signing folder.",
+    );
     expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
     expect(fs.readFileSync(configFile, "utf8")).toBe(configBytes);
-    expect(fs.statSync(configFile).mtimeMs).toBe(configMtimeMs);
+    expect(fs.readdirSync(dir).sort()).toEqual(listing);
+    expect(fs.existsSync(signingFolder)).toBe(false);
   } finally {
     exitSpy.mockRestore();
+  }
+});
+
+test("handler: an identity kept beside the configuration for want of a mount is warned of before host-key trust, and named before the run", async () => {
+  // In the image with nothing mounted at its signing folder, the identity is
+  // the one beside the configuration: the warning saying so reaches the
+  // operator before the step that first connects.
+  const unmounted = path.join(dir, "run-signing");
+  const beside = path.join(dir, ".alcove-signing-identity.json");
+  saveSigningIdentity(beside, await generateSigningIdentity("Test Party"));
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalSFTPConfig,
+      signing: { mode: "certificate", partnerFingerprint: PARTNER_FINGERPRINT },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  const input = path.join(dir, "in.csv");
+  fs.writeFileSync(input, "ssn\n123456789\n");
+
+  let warningsAtTrust: string[] | undefined;
+  vi.mocked(establishHostKeyTrust).mockClear();
+  vi.mocked(establishHostKeyTrust).mockImplementationOnce(async () => {
+    warningsAtTrust = [...mockState.warnings];
+  });
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+  const previous = process.env["ALCOVE_SIGNING_DIR"];
+  process.env["ALCOVE_SIGNING_DIR"] = unmounted;
+  const exitSpy = captureProcessExit();
+  try {
+    await handler({
+      _: [],
+      $0: "alcove",
+      input,
+      "config-file": configFile,
+      "key-file": keyFile,
+      "log-level": "silent",
+    } as unknown as Arguments);
+    expect(exitSpy).not.toHaveBeenCalled();
+    expect(warningsAtTrust).toBeDefined();
+    expect(
+      warningsAtTrust!.filter((line) =>
+        line.startsWith(`Nothing is mounted at ${unmounted}`),
+      ),
+    ).toHaveLength(1);
+    expect(mockState.infos).toContain(
+      `signing with ${beside} (beside your configuration)`,
+    );
+    expect(fs.existsSync(unmounted)).toBe(false);
+  } finally {
+    exitSpy.mockRestore();
+    if (previous === undefined) delete process.env["ALCOVE_SIGNING_DIR"];
+    else process.env["ALCOVE_SIGNING_DIR"] = previous;
   }
 });
 

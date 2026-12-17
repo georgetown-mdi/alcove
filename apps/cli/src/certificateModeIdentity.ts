@@ -12,6 +12,13 @@ import type {
 
 import { assertIdentityMatchesAgreedTerms } from "./signingIdentityDivergence";
 import { loadSigningIdentity } from "./signingIdentityFile";
+import {
+  isDefaultLocation,
+  missingDefaultIdentityError,
+} from "./signingIdentityLocation";
+import type { SigningIdentityLocation } from "./signingIdentityLocation";
+import { configFileArgument } from "./util/commandLine";
+import { withCommandsToCopy } from "./util/exit";
 
 /** What {@link loadCertificateModeIdentity} states ahead of the identity path. */
 const MISSING_SIGNING_IDENTITY_PREAMBLE =
@@ -21,8 +28,8 @@ const MISSING_SIGNING_IDENTITY_PREAMBLE =
 /** What {@link loadCertificateModeIdentity} states behind the setting. */
 const MISSING_SIGNING_IDENTITY_REMEDY =
   " names; point signing.identity_file at " +
-  "the file you already hold, or create one there with 'alcove fingerprint " +
-  "--identity-file <that path>'. If you lost the file a partner pinned, " +
+  "the file you already hold, or create one there with the command below. " +
+  "If you lost the file a partner pinned, " +
   "they must trust your new fingerprint on their side, from their refusal " +
   "of it";
 
@@ -42,38 +49,44 @@ function identitySettingNaming(
 }
 
 /**
- * The signing identity a `certificate`-mode configuration names at
- * `identityPath`, refused on the same terms for `alcove exchange`, which signs
+ * The signing identity a `certificate`-mode configuration signs with, at
+ * `location`, refused on the same terms for `alcove exchange`, which signs
  * with it, and `alcove invite`, which states its fingerprint in the
  * invitation: an identity the run would refuse is never handed to a partner
  * to pin. `termsIdentity` is the configuration's `linkage_terms.identity`,
- * and `asWritten` the path as its `signing.identity_file` writes it.
+ * `asWritten` the path as its `signing.identity_file` writes it, and
+ * `configPath` the configuration the run was given.
  *
- * @throws {UsageError} when no file is at `identityPath`, or it is malformed
+ * @throws {UsageError} when no file is at the location, or it is malformed
  *   or unreadable ({@link loadSigningIdentity}).
  * @throws {OperatorConfigError} when its certificate is bound to a name other
  *   than `termsIdentity` ({@link assertIdentityMatchesAgreedTerms}).
  */
 export async function loadCertificateModeIdentity(
-  identityPath: string,
+  location: SigningIdentityLocation,
   termsIdentity: string | undefined,
+  configPath: string,
   asWritten?: string,
 ): Promise<SigningIdentity> {
+  const identityPath = location.path;
   const identity = await loadExistingCertificateModeIdentity(
     identityPath,
     termsIdentity,
     asWritten,
   );
+  if (identity !== undefined) return identity;
+  if (isDefaultLocation(location))
+    throw missingDefaultIdentityError(location, configPath);
   // The absolute path is named once, and the path as written only where it
   // differs: the field is bounded only by a min(1), and each copy spends the
   // display budget.
-  if (identity === undefined) {
-    const message = messageWithOperatorText`${MISSING_SIGNING_IDENTITY_PREAMBLE}${operatorSuppliedText(
-      identityPath,
-    )}${identitySettingNaming(identityPath, asWritten)}${MISSING_SIGNING_IDENTITY_REMEDY}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
-  return identity;
+  const message = messageWithOperatorText`${MISSING_SIGNING_IDENTITY_PREAMBLE}${operatorSuppliedText(
+    identityPath,
+  )}${identitySettingNaming(identityPath, asWritten)}${MISSING_SIGNING_IDENTITY_REMEDY}`;
+  throw withCommandsToCopy(
+    keepOperatorSuppliedText(new UsageError(message.text), message),
+    [`alcove fingerprint${configFileArgument(configPath)}`],
+  );
 }
 
 /**

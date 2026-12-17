@@ -306,15 +306,6 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "the same split assertFanOutImplemented above keeps.",
   },
   {
-    file: "apps/cli/src/commands/exchange.ts",
-    anchor: "namedSigningIdentityFile",
-    raises: "OperatorConfigError",
-    interpolates: [],
-    provenance:
-      "the message is SIGNING_IDENTITY_FILE_UNSET_REFUSAL, a module constant of " +
-      "fixed prose; not even the configured path is quoted.",
-  },
-  {
     file: "apps/cli/src/config/exchangeConfig.ts",
     anchor: "configReadRefusal",
     raises: "OperatorConfigError",

@@ -23,6 +23,7 @@ import type { ReceiptContent } from "@alcove/core/testing";
 
 import { resolveSigningPersist } from "../../../src/commands/exchange";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
+import { nextStepBeneathFailure } from "../../../src/util/exit";
 
 let dir: string;
 
@@ -166,19 +167,22 @@ test("the not-found refusal names a relative path as written beside the absolute
   );
 });
 
-test("the not-found refusal names the configured path once", async () => {
+test("the not-found refusal names the configured path once and the command that creates it", async () => {
   const identityFile = path.join(dir, "does-not-exist.json");
-  const message = await resolveSigningPersist(
+  const err = await resolveSigningPersist(
     { mode: "certificate", identityFile },
     "Party A",
     configPath(),
   ).then(
-    () => "",
-    (err: unknown) => (err as Error).message,
+    () => undefined,
+    (thrown: unknown) => thrown,
   );
+  const message = (err as Error).message;
   expect(message.split(identityFile)).toHaveLength(2);
-  // The remedy refers back to the one mention rather than repeating it.
-  expect(message).toContain("--identity-file <that path>");
+  expect(message).toContain("or create one there with the command below");
+  expect(nextStepBeneathFailure(err)).toBe(
+    `  alcove fingerprint --config-file ${configPath()}`,
+  );
 });
 
 test("a long configured path leaves the remedy inside the display cap", async () => {
@@ -248,58 +252,73 @@ test.skipIf(process.platform === "win32")(
 );
 
 // --- certificate mode naming no identity path --------------------------------
-// The pre-flight family's newest member: like the unpinned-partner and unnamed-
-// party refusals it fires before any credential, terms, or data are sent, as an
-// OperatorConfigError (exit 64) composed only of this operator's own content.
+// The identity is then at its default location: the signing folder, else a
+// file beside the configuration. No file there is the same usage error (exit
+// 64) as a named path holding none, and it names `alcove fingerprint` as the
+// command that makes one.
 
-test("certificate mode that names no identity file is refused, not defaulted", async () => {
-  const config: SigningConfig = { mode: "certificate" };
-  await expect(
-    resolveSigningPersist(config, "Party A", configPath()),
-  ).rejects.toThrow(OperatorConfigError);
+/** Run `body` with the default signing folder at `<configHome>/alcove`. */
+async function withConfigHome<T>(
+  configHome: string,
+  body: () => Promise<T>,
+): Promise<T> {
+  const previous = process.env["XDG_CONFIG_HOME"];
+  process.env["XDG_CONFIG_HOME"] = configHome;
+  try {
+    return await body();
+  } finally {
+    if (previous === undefined) delete process.env["XDG_CONFIG_HOME"];
+    else process.env["XDG_CONFIG_HOME"] = previous;
+  }
+}
+
+test("certificate mode naming no identity file signs with the one in the signing folder", async () => {
+  const configHome = fs.mkdtempSync(path.join(dir, "config-home-"));
+  const folder = path.join(configHome, "alcove");
+  fs.mkdirSync(folder, { mode: 0o700 });
+  const identityPath = path.join(folder, "alcove-signing-identity.json");
+  saveSigningIdentity(identityPath, identity, { exclusive: true });
+  const resolved = await withConfigHome(configHome, () =>
+    resolveSigningPersist({ mode: "certificate" }, "Party A", configPath()),
+  );
+  expect(resolved!.signer.certificate).toEqual(identity.certificate);
+  expect(resolved!.identityFilePath).toBe(identityPath);
 });
 
-test("the refusal names both spellings, a mounted example, and the unsigned exit", async () => {
-  const config: SigningConfig = { mode: "certificate" };
-  const rendered = await resolveSigningPersist(
-    config,
-    "Party A",
-    configPath(),
-  ).then(
-    () => "",
-    (err: unknown) => sanitizeErrorForDisplay(err),
+test("certificate mode naming no identity file signs with one beside the configuration when the signing folder holds none", async () => {
+  const configHome = fs.mkdtempSync(path.join(dir, "config-home-"));
+  const identityPath = path.join(dir, ".alcove-signing-identity.json");
+  saveSigningIdentity(identityPath, identity, { exclusive: true });
+  const resolved = await withConfigHome(configHome, () =>
+    resolveSigningPersist({ mode: "certificate" }, "Party A", configPath()),
   );
-  expect(rendered).toContain("signing.mode: certificate");
-  expect(rendered).toContain("The run reads it and writes nothing to it");
-  // Why Alcove leaves the location to the operator is contributor-tier, kept in
-  // the constant's JSDoc rather than spent on the terminal.
-  expect(rendered).not.toContain("yours to decide");
-  expect(rendered).toContain("signing.identity_file");
-  expect(rendered).toContain("--identity-file");
-  expect(rendered).toContain("/run/signing/alcove-signing-identity.json");
-  expect(rendered).toContain("read-only mount");
+  expect(resolved!.identityFilePath).toBe(identityPath);
+  expect(fs.readdirSync(configHome)).toEqual([]);
+});
+
+test("certificate mode with no identity at the default location is refused, naming the folder and the command that makes one", async () => {
+  const configHome = fs.mkdtempSync(path.join(dir, "config-home-"));
+  const err = await withConfigHome(configHome, () =>
+    resolveSigningPersist({ mode: "certificate" }, "Party A", configPath()),
+  ).then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  );
+  expect(err).toBeInstanceOf(UsageError);
+  const rendered = sanitizeErrorForDisplay(err);
+  expect(rendered).toContain(
+    "no signing identity was found at " +
+      path.join(configHome, "alcove", "alcove-signing-identity.json") +
+      ", your signing folder.",
+  );
   expect(rendered).toContain('signing.mode to "none"');
-  // Read at the sink that caps a composed link, so the whole remedy is what the
-  // operator sees rather than the head of it.
   expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
-});
-
-test("the refusal names no path of its own beyond the illustrative one", async () => {
-  // A message that guessed at a location -- a home directory, a working
-  // directory -- would reinstate the default this refusal exists to remove, and
-  // would send the operator to a path Alcove does not read.
-  const config: SigningConfig = { mode: "certificate" };
-  const message = await resolveSigningPersist(
-    config,
-    "Party A",
-    configPath(),
-  ).then(
-    () => "",
-    (err: unknown) => (err as Error).message,
+  expect(nextStepBeneathFailure(err)).toBe(
+    `  alcove fingerprint --config-file ${configPath()}`,
   );
-  const paths = new Set(message.match(/(~|\.)?\/[\w./-]+/g) ?? []);
-  expect([...paths]).toEqual(["/run/signing/alcove-signing-identity.json"]);
-  expect(message).not.toContain(os.homedir());
+  // Refusing creates nothing: only `alcove fingerprint` writes an identity.
+  expect(fs.readdirSync(configHome)).toEqual([]);
+  expect(fs.readdirSync(dir).sort()).toEqual([path.basename(configHome)]);
 });
 
 test("certificate mode with no pin resolves as a first contact", async () => {

@@ -1440,16 +1440,14 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
   const SIGN_TOO_LINE =
     "signing.mode: your partner signs receipts, so the " +
-    "exchange is refused until you sign too: set signing.mode to " +
-    "certificate and signing.identity_file to your signing identity file " +
-    "('alcove fingerprint' makes one)";
+    "exchange is refused until you sign too: make a signing identity with " +
+    "'alcove fingerprint' and set signing.mode to certificate";
   /** The commands that sign, for the configuration at `configPath` and the
    * key file at `keyPath`, or a key store where it is undefined. */
   const signTooCommands = (configPath: string, keyPath?: string): string =>
-    " does not sign. To sign, choose a path for your signing identity file " +
-    "and run, with PATH replaced by it:\n" +
-    `  alcove fingerprint --config-file ${pathAsShellWord(configPath)} --identity-file PATH\n` +
-    `  alcove config set --config-file ${pathAsShellWord(configPath)} --identity-file PATH ` +
+    " does not sign. To create a signing identity and sign, run:\n" +
+    `  alcove fingerprint --config-file ${pathAsShellWord(configPath)}\n` +
+    `  alcove config set --config-file ${pathAsShellWord(configPath)} ` +
     "signing.mode=certificate\n" +
     `  alcove exchange --config-file ${pathAsShellWord(configPath)}` +
     (keyPath === undefined ? "" : ` --key-file ${pathAsShellWord(keyPath)}`) +
@@ -1562,7 +1560,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(connectToBroker).not.toHaveBeenCalled();
       expect(stderr).toContain(
         `${NOT_RUN}your partner signs receipts and the exchange is refused ` +
-          "until you sign too, but the configuration written to ",
+          "until you sign too, but no signing identity of yours was found, so " +
+          "the configuration written to ",
       );
       expect(stderr).toContain(argvSignTooCommands(argv));
       expect(writtenSpec(argv).signing).toEqual({
@@ -1594,7 +1593,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     expect(stderr).toContain(SIGN_TOO_LINE);
     expect(stderr).toContain(
       "your partner signs receipts and the exchange is refused until you " +
-        "sign too, but the configuration written to ",
+        "sign too, but no signing identity of yours was found, so the " +
+        "configuration written to ",
     );
     expect(stderr).not.toContain("did not run the exchange");
   });
@@ -1609,6 +1609,70 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     expect(stderr).toContain(SIGN_TOO_LINE);
     expect(stderr).toContain(argvSignTooCommands(argv));
     expect(stderr).not.toContain("did not run the exchange");
+  });
+
+  describe("with a signing identity at the default location", () => {
+    let configHome: string;
+    let previousConfigHome: string | undefined;
+    let identityPath: string;
+    beforeEach(async () => {
+      configHome = fs.mkdtempSync(path.join(dir, "config-home-"));
+      fs.mkdirSync(path.join(configHome, "alcove"), { mode: 0o700 });
+      identityPath = path.join(
+        configHome,
+        "alcove",
+        "alcove-signing-identity.json",
+      );
+      await writeSigningIdentity("Agency B", identityPath);
+      previousConfigHome = process.env["XDG_CONFIG_HOME"];
+      process.env["XDG_CONFIG_HOME"] = configHome;
+    });
+    afterEach(() => {
+      if (previousConfigHome === undefined)
+        delete process.env["XDG_CONFIG_HOME"];
+      else process.env["XDG_CONFIG_HOME"] = previousConfigHome;
+    });
+
+    test("a fresh webrtc acceptance signs with it, says so, and writes no identity_file", async () => {
+      const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+      const argv = handlerArgv([encoded, writeInput()], {
+        "consent-to-terms": true,
+        run: false,
+      });
+      const stderr = await runHandler(argv);
+      expect(stderr).not.toContain(SIGN_TOO_LINE);
+      expect(stderr).toContain(
+        "accepting sets signing.mode to certificate in " +
+          `${argv["config-file"] as string}, so your exchanges sign receipts ` +
+          `with the signing identity at ${identityPath} (your signing folder)`,
+      );
+      expect(writtenSpec(argv).signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
+      });
+      expect(
+        fs.readFileSync(argv["config-file"] as string, "utf8"),
+      ).not.toContain("identity_file");
+    });
+
+    test("a fresh URL acceptance hands the run its path, never a path to write", async () => {
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      const encoded = await encodeInvitation(signingToken(undefined));
+      await runHandler(
+        handlerArgv(["sftp://host/drop", encoded, writeInput()], {
+          "consent-to-terms": true,
+        }),
+      );
+      expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+      const [passed] = runOnlineBootstrapMock.mock.calls[0];
+      expect(passed.acceptorSigning?.persist.identityFilePath).toBe(
+        identityPath,
+      );
+      expect(passed.acceptorSigning?.identityFile).toBeUndefined();
+    });
   });
 
   test("an invitation stating no fingerprint runs as before and names nothing to sign", async () => {
@@ -1645,7 +1709,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     expect(stderr).toContain(SIGN_TOO_LINE);
     expect(stderr).toContain(
       "your partner signs receipts and the exchange is refused until you " +
-        "sign too, but the configuration written to ",
+        "sign too, but no signing identity of yours was found, so the " +
+        "configuration written to ",
     );
   });
 
@@ -1851,7 +1916,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           `signing.identity_file in ${configFile} names, so nothing was ` +
           "written. Create one there with the command below, then run this " +
           "command again.\n" +
-          `  alcove fingerprint --identity-file ${pathAsShellWord(file)} --identity 'Agency B'\n`,
+          `  alcove fingerprint --config-file ${pathAsShellWord(configFile)}\n`,
       },
       {
         file: "malformed",
@@ -1917,10 +1982,14 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(fs.existsSync(options.keyFile)).toBe(false);
     });
 
-    test("a configuration in certificate mode naming no identity file is refused before any data", async () => {
+    test("a configuration in certificate mode with no identity at the default location is refused before any data", async () => {
       const input = writeInput();
       const options = await keptConfiguration(true, input);
       fs.appendFileSync(options.configFile, "signing:\n  mode: certificate\n");
+      const signingFolder = path.join(
+        process.env["XDG_CONFIG_HOME"]!,
+        "alcove",
+      );
       const { exitCalls, stderr } = await refusedRun(
         keptArgv(
           options,
@@ -1930,11 +1999,46 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
-        "signs receipts (signing.mode: certificate) but names no signing " +
-          "identity",
+        "no signing identity file is at " +
+          path.join(signingFolder, "alcove-signing-identity.json") +
+          ", the default location for your signing identity, so nothing was " +
+          "written. Create one there with the command below, then run this " +
+          "command again.\n" +
+          `  alcove fingerprint --config-file ${pathAsShellWord(options.configFile)}\n`,
       );
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
       expect(fs.existsSync(options.keyFile)).toBe(false);
+      expect(fs.existsSync(signingFolder)).toBe(false);
+    });
+
+    test("a configuration in certificate mode signs with the identity at the default location, and no path is written into it", async () => {
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      fs.appendFileSync(options.configFile, "signing:\n  mode: certificate\n");
+      const beside = path.join(
+        path.dirname(options.configFile),
+        ".alcove-signing-identity.json",
+      );
+      fs.copyFileSync(await writeSigningIdentity(), beside);
+      await runHandler(
+        keptArgv(
+          options,
+          await encodeInvitation(signingToken(undefined, [REQUESTED])),
+          input,
+        ),
+      );
+      expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+      expect(
+        runOnlineBootstrapMock.mock.calls[0][0].acceptorSigning?.persist
+          .identityFilePath,
+      ).toBe(beside);
+      expect(fs.readFileSync(options.configFile, "utf8")).not.toContain(
+        "identity_file",
+      );
     });
 
     test("--identity-file where the invitation states no fingerprint suggests nothing that turns signing on", async () => {
@@ -2108,7 +2212,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     expect(stderr).toContain(SIGN_TOO_LINE);
     expect(stderr).toContain(
       `${NOT_RUN}your partner signs receipts and the exchange is refused ` +
-        `until you sign too, but the existing configuration at ${options.configFile}` +
+        "until you sign too, but no signing identity of yours was found, so " +
+        `the existing configuration at ${options.configFile}` +
         signTooCommands(options.configFile, options.keyFile),
     );
     expect(
@@ -2409,8 +2514,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
       expect(stderr).toContain(
-        " does not sign. To sign with the signing identity file it names, " +
-          "run:\n" +
+        " does not sign. To create the signing identity file it names and " +
+          "sign, run:\n" +
           `  alcove fingerprint --config-file ${pathAsShellWord(options.configFile)}\n` +
           `  alcove config set --config-file ${pathAsShellWord(options.configFile)} ` +
           "signing.mode=certificate\n",
@@ -2737,20 +2842,12 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           );
           const stderr = await runHandler(argv);
           expect(pastedCalls(commandLines(stderr))).toEqual([
-            [
-              "fingerprint",
-              "--config-file",
-              configFile,
-              "--identity-file",
-              "PATH",
-            ],
+            ["fingerprint", "--config-file", configFile],
             [
               "config",
               "set",
               "--config-file",
               configFile,
-              "--identity-file",
-              "PATH",
               "signing.mode=certificate",
             ],
             [
@@ -2873,20 +2970,12 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             );
             expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
             expect(pastedCalls(commandLines(stderr))).toEqual([
-              [
-                "fingerprint",
-                "--config-file",
-                shown(configFile),
-                "--identity-file",
-                "PATH",
-              ],
+              ["fingerprint", "--config-file", shown(configFile)],
               [
                 "config",
                 "set",
                 "--config-file",
                 shown(configFile),
-                "--identity-file",
-                "PATH",
                 "signing.mode=certificate",
               ],
               [

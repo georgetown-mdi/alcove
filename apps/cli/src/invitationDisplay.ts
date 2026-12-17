@@ -1224,6 +1224,9 @@ export interface KeptConfigurationTakeOnSurface {
   /** The signing identity file `accept --identity-file` writes, with
    * `signing.mode: certificate`; absent where the take leaves signing. */
   signingIdentityFile?: Displayable;
+  /** The signing identity at the default location the take signs with,
+   * with `signing.mode: certificate` and no `signing.identity_file`. */
+  signingIdentityDefault?: Displayable;
   /** The acceptance runs the exchange from the two once the take is
    * written. */
   runsExchange?: boolean;
@@ -1306,6 +1309,7 @@ function logKeptConfigurationTake(
     configPath,
     keyLocation,
     signingIdentityFile,
+    signingIdentityDefault,
     runsExchange = false,
     runWrites,
   }: KeptConfigurationTakeOnSurface,
@@ -1334,6 +1338,11 @@ function logKeptConfigurationTake(
     emit(
       "  signing.mode: set to certificate, with signing.identity_file " +
         signingIdentityFile,
+    );
+  if (signingIdentityDefault !== undefined)
+    emit(
+      "  signing.mode: set to certificate, signing with your signing " +
+        `identity at ${signingIdentityDefault}`,
     );
   if (take.recordsPartnerDeduplicate !== undefined)
     emit(
@@ -1375,8 +1384,8 @@ function logKeptConfigurationTake(
  * refuse the exchange ({@link SIGN_TOO_STEP}), for the lines that say so.
  */
 export const SIGN_TOO_STEP =
-  "set signing.mode to certificate and signing.identity_file to your " +
-  "signing identity file ('alcove fingerprint' makes one)";
+  "make a signing identity with 'alcove fingerprint' and set signing.mode " +
+  "to certificate";
 
 /**
  * The line saying the partner signs receipts where the configuration the
