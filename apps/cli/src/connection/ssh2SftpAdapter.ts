@@ -3,7 +3,10 @@
 // per the checklist in docs/spec/SFTP_STACK.md
 // before it merges -- a "compatible" bump can silently break an assumption no
 // normal-path test exercises.
+import type { Readable } from "node:stream";
 import Ssh2SftpClient from "ssh2-sftp-client";
+import type { SftpConnectConfig } from "ssh2-sftp-client";
+import type { WriteStreamOptions } from "ssh2";
 import {
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
   DirectoryListingBoundsError,
@@ -417,9 +420,23 @@ type SessionTransition<T> =
       abandoned: () => T;
     };
 
+// `retries` is this adapter's own put()/rename() retry budget
+// ({@link SSH2SFTPClientAdapter.dataOperationRetries}); ssh2-sftp-client and
+// ssh2 do not read it.
+type AdapterConnectOptions = SftpConnectConfig & { retries?: number };
+
+// Core's PutOptions admits `encoding: null` (raw bytes, every frame write) and
+// a string `mode`, which ssh2's WriteStreamOptions typing omits; the options
+// reach ssh2's write stream unchanged.
+function writeStreamOptionsOf(
+  options: PutOptions | undefined,
+): WriteStreamOptions | undefined {
+  return options as WriteStreamOptions | undefined;
+}
+
 export class SSH2SFTPClientAdapter implements FileTransportClient {
   private client: Ssh2SftpClient;
-  private options: Ssh2SftpClient.ConnectOptions | undefined;
+  private options: AdapterConnectOptions | undefined;
   // The FULL, unmodified options the last connect() was called with -- including
   // the alcove-specific maxReconnectAttempts that connect() strips before
   // storing this.options, plus the enforcing hostVerifier and the stored
@@ -1631,7 +1648,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // FileTransportClient uses Record<string,unknown> so the interface stays
     // transport-agnostic; cast here is intentional.
     const { maxReconnectAttempts: _, ...rest } = options;
-    const connectOptions = rest as Ssh2SftpClient.ConnectOptions;
+    const connectOptions = rest as AdapterConnectOptions;
     // Route the SSH stack's own diagnostics into Alcove's logger for the
     // life of the connection this dial opens, at the trace level and nowhere
     // else (see ./sftpWireTrace). A recovery re-dial and a connection-per-poll
@@ -1877,7 +1894,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // subsystem request that follows is bounded here instead (see
   // ./sftpSubsystemOpen for the bound and its derivation).
   private async dialOnce(
-    connectOptions: Ssh2SftpClient.ConnectOptions,
+    connectOptions: AdapterConnectOptions,
     held: HeldSessionTransition,
   ): Promise<void> {
     const internals = this.client as unknown as Ssh2SftpClientInternals;
@@ -2050,7 +2067,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // "Diagnosing a peer that never identifies itself".
   private async diagnoseDialFailure(
     error: unknown,
-    connectOptions: Ssh2SftpClient.ConnectOptions,
+    connectOptions: AdapterConnectOptions,
   ): Promise<unknown> {
     if (this.session.peerAnswerDiagnosisSpent) return error;
     if (this.session.isClosing || this.session.isTearingDown) return error;
@@ -3160,7 +3177,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
             this.stallDeadlineMs,
           );
           void this.client
-            .put(source, dest, { writeStreamOptions: options })
+            .put(source, dest, {
+              writeStreamOptions: writeStreamOptionsOf(options),
+            })
             .then(complete, fail);
           return result;
         }, isRetryableWriteStatus),
@@ -3175,7 +3194,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // FileTransportClient.put signature but never produced by this app. A failed
   // attempt half-drains it, so it gets a single attempt and no per-op idle
   // window (which needs a re-runnable source); it stays bounded only by the
-  // whole-exchange budget, with an elapsed-only slow-op warning.
+  // whole-exchange budget, with an elapsed-only slow-op warning. put() pipes
+  // any source that is not a string or Buffer, so the `Readable` its typing
+  // names asks for nothing beyond the `pipe()` this interface has.
   private putStreamOnce(
     src: NodeJS.ReadableStream,
     dest: string,
@@ -3185,7 +3206,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     if (dead) return Promise.reject(dead);
     return this.tracked(
       this.warnIfSlow(
-        this.client.put(src, dest, { writeStreamOptions: options }),
+        this.client.put(src as Readable, dest, {
+          writeStreamOptions: writeStreamOptionsOf(options),
+        }),
         "file write",
         dest,
       ),

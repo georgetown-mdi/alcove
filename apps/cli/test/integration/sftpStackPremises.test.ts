@@ -8,6 +8,7 @@ import type { AddressInfo, Socket } from "node:net";
 
 import { expect, test } from "vitest";
 import type Ssh2SftpClient from "ssh2-sftp-client";
+import type { SftpConnectConfig } from "ssh2-sftp-client";
 import type { SFTPWrapper, WriteStream } from "ssh2";
 
 import { SFTP_PUT_PROGRESS_CHUNK_BYTES } from "../../src/connection/sftpLivenessGuard";
@@ -95,7 +96,7 @@ function internalsOf(client: Ssh2SftpClient): RawClientInternals {
   return client as unknown as RawClientInternals;
 }
 
-function dialOptions(srv: InProcessSftpServer): Ssh2SftpClient.ConnectOptions {
+function dialOptions(srv: InProcessSftpServer): SftpConnectConfig {
   const { host, port, usera } = srv.handle;
   return {
     host,
@@ -103,10 +104,6 @@ function dialOptions(srv: InProcessSftpServer): Ssh2SftpClient.ConnectOptions {
     username: usera.username,
     password: usera.password,
     readyTimeout: READY_TIMEOUT_MS,
-    // ssh2-sftp-client's own dial retry, held to a single attempt: a re-dial
-    // would mint a fresh socket and park again, so a case measuring what one
-    // attempt does with the socket beneath it would never see its outcome.
-    retries: 1,
   };
 }
 
@@ -783,9 +780,6 @@ async function preIdentificationDialOutcome(
       // Inert: none of these dials reaches userauth.
       username: "unused",
       readyTimeout: READY_TIMEOUT_MS,
-      // One attempt, as dialOptions above holds itself to, so the verdict below
-      // reads a single rejection rather than the last of a retried series.
-      retries: 1,
     });
     return "connected";
   } catch (err) {
@@ -848,7 +842,6 @@ async function portlessDialTarget(): Promise<
       // that sets none.
       username: "unused",
       readyTimeout: READY_TIMEOUT_MS,
-      retries: 1,
     });
     return undefined;
   } catch (err) {
@@ -1384,7 +1377,6 @@ const PARKED_SUBSYSTEM_CHILD_SCRIPT = `
       username: process.env.ALCOVE_SFTP_USER,
       password: process.env.ALCOVE_SFTP_PASSWORD,
       readyTimeout: Number(process.env.ALCOVE_SFTP_READY_TIMEOUT_MS),
-      retries: 1,
     })
     .catch(quiet);
 `;
@@ -1477,7 +1469,7 @@ inProcessOnly(
   async () => {
     const srv = await startInProcessSftpServer();
     const restricted = await startKexRestrictedListener();
-    const refusedOptions: Ssh2SftpClient.ConnectOptions = {
+    const refusedOptions: SftpConnectConfig = {
       ...dialOptions(srv),
       host: restricted.host,
       port: restricted.port,
@@ -1568,7 +1560,6 @@ async function failedDialReading(answer: (socket: Socket) => void): Promise<{
         port: peer.port,
         username: "unused",
         readyTimeout: HANDSHAKE_TIMEOUT_READY_TIMEOUT_MS,
-        retries: 1,
       })
       .then(
         () => "connected",

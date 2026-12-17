@@ -112,6 +112,7 @@ export const shipsLicenseFile = (dir) =>
 export const NO_LICENSE_FILE = new Set([
   "@microsoft/dev-tunnels-ssh",
   "react-remove-scroll-bar",
+  "undici-types",
   "werift",
 ]);
 
