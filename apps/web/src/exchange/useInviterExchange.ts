@@ -761,8 +761,9 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "alcove.yaml in your working folder is not a key file Alcove can " +
       "read. Check that it is a regular file with read permission, holding " +
       "the key Alcove wrote for this exchange, then start the run again. " +
-      "If you no longer have that key, start over, open the configuration " +
-      "again, and choose Create an invitation from these settings.",
+      "If you no longer have that key, start over, move .alcove.key out of " +
+      "your working folder, open the configuration again, and choose Create " +
+      "an invitation from these settings.",
   }),
   [MOUNTED_KEY_FILE_NEWER_REFUSAL]: () => ({
     category: "config",
