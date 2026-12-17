@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // PreToolUse hook on Bash: refuse a `gh pr create` or `gh pr edit` call whose
-// `--title` is longer than the squash-merge subject budget. A pull request's
+// `--title` is longer than the squash-merge subject budget, and a `gh pr
+// comment` whose fenced squash body is over the body budget. A pull request's
 // title becomes the commit subject with GitHub's " (#NNNN)" appended, and the
 // subject limit in `CONTRIBUTING.md`, Commit Messages, counts that suffix.
 //
@@ -13,16 +14,41 @@
 // assume a four-digit number. The flag is read as `--title V`, `--title=V`,
 // `-t V`, `-t=V` or `-tV`, with quotes removed and nothing expanded.
 //
+// THE SQUASH COMMENT. A `gh pr comment` whose body is one fenced code block
+// (the form ../scripts/format-squash-message.mjs --fenced prints, judged by
+// `isSquashComment` in block-premature-pr-ready.mjs) is measured with that
+// script's own `refusals` (word count, indented lines) and `overlongBodyLines`
+// (wrap), so a hand-fenced body is held to what the normalizer enforces. A
+// comment that is not a fenced block is not a squash comment and is left alone.
+// The body is read from `--body`/`-b` (quoted, or `"$(cat <<'EOF' ...)"`), from a
+// heredoc on a `--body-file -` call, or from the file a `--body-file` names when
+// it exists when the call is made.
+//
+// STATED GAP: a comment posted with `gh api`, or edited after it is posted, is
+// not checked; nor is a body this hook cannot read from the command line (one
+// piped in from another command, a file the same command writes, a variable or
+// command substitution other than `$(cat <<EOF)`). The normalizer pipeline the
+// reminder prints holds no body text, so it passes through unmeasured.
+//
 // Exit 0 allows the call; exit 2 blocks it and feeds stderr back to Claude. Any
 // unexpected failure falls through to exit 0 (fail open). Rationale and limits:
 // docs/notes/agent-hooks-and-scripts.md.
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import {
+  BODY_MAX_WORDS,
+  BODY_WRAP_COLUMNS,
+  overlongBodyLines,
+  refusals,
+} from "../scripts/format-squash-message.mjs";
 import {
   SUBJECT_LIMIT,
   squashSuffix,
   subjectBudget,
 } from "../../scripts/lib/squashSubjectBudget.mjs";
-import { commandOf, eventForTools } from "./lib/event.mjs";
+import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
 import { splitSegments, tokenize, tokenizeRaw } from "./lib/shell.mjs";
 
 /** The last date, YYYY-MM-DD, this hook stands before it is renewed or deleted. */
@@ -31,8 +57,11 @@ export const EXPIRES_ON = "2027-06-30";
 /** The `gh pr` subcommands that take a title. `new` is an alias of `create`. */
 const TITLED_SUBCOMMANDS = new Set(["create", "new", "edit"]);
 
-const LONG_FLAG = "--title";
-const SHORT_FLAG = "-t";
+const COMMENT_SUBCOMMANDS = new Set(["comment"]);
+
+const TITLE_FLAGS = { long: "--title", short: "-t" };
+const BODY_FLAGS = { long: "--body", short: "-b" };
+const BODY_FILE_FLAGS = { long: "--body-file", short: "-F" };
 
 /**
  * A word with its quote characters removed the way a shell removes them: a pair
@@ -68,32 +97,28 @@ function wordsOf(segment) {
   return stripped.map((text, index) => ({ text, written: written[index] }));
 }
 
-/** The title a single word carries, or null when it carries none of its own. */
-function attachedTitle({ text, written }) {
+/** The value a single word carries for a flag, or null when it carries none. */
+function attachedValue({ text, written }, { long, short }) {
   const value = unquote(written);
-  if (text.startsWith(`${LONG_FLAG}=`)) {
-    return value.slice(LONG_FLAG.length + 1);
-  }
-  if (!text.startsWith(SHORT_FLAG) || text.length === SHORT_FLAG.length) {
-    return null;
-  }
-  const attached = value.slice(SHORT_FLAG.length);
+  if (text.startsWith(`${long}=`)) return value.slice(long.length + 1);
+  if (!text.startsWith(short) || text.length === short.length) return null;
+  const attached = value.slice(short.length);
   return attached.startsWith("=") ? attached.slice(1) : attached;
 }
 
-/** Every title the words set, in the order they were written. */
-function titlesIn(words) {
-  const titles = [];
+/** Every value the words give a flag, in the order they were written. */
+function flagValuesIn(words, flags) {
+  const values = [];
   for (const [index, word] of words.entries()) {
-    if (word.text === LONG_FLAG || word.text === SHORT_FLAG) {
+    if (word.text === flags.long || word.text === flags.short) {
       const value = words[index + 1];
-      if (value !== undefined) titles.push(unquote(value.written));
+      if (value !== undefined) values.push(unquote(value.written));
       continue;
     }
-    const attached = attachedTitle(word);
-    if (attached !== null) titles.push(attached);
+    const attached = attachedValue(word, flags);
+    if (attached !== null) values.push(attached);
   }
-  return titles;
+  return values;
 }
 
 /** The pull request a word names, or null when it names none as a number. */
@@ -105,16 +130,16 @@ function prNumberOf(word) {
 }
 
 /**
- * Where a `gh pr create` or `gh pr edit` invocation starts in the words, and the
- * pull request it names, or null when the segment holds no such invocation. A
- * quoted span is one word, so the command quoted inside a `--body` is not one.
+ * Where a `gh pr` invocation of one of the subcommands starts in the words, and
+ * the pull request it names, or null when the segment holds no such invocation.
+ * A quoted span is one word, so the command quoted inside a `--body` is not one.
  */
-function invocationIn(words) {
+function invocationIn(words, subcommands) {
   for (let index = 0; index + 2 < words.length; index++) {
     const namesInvocation =
       words[index].text === "gh" &&
       words[index + 1].text === "pr" &&
-      TITLED_SUBCOMMANDS.has(words[index + 2].text);
+      subcommands.has(words[index + 2].text);
     if (namesInvocation) {
       return { from: index + 3, prNumber: prNumberOf(words[index + 3]) };
     }
@@ -140,7 +165,145 @@ function block(title, prNumber) {
   process.exit(2);
 }
 
-function main() {
+// A heredoc opener: `<<`, an optional `-`, and a delimiter bare, escaped or
+// quoted. A here-string (`<<<`) is not one.
+const HEREDOC_OPENER =
+  /(?<!<)<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_]\w*))/g;
+
+const HEREDOC_MARK = /\u0001(\d+)\u0001/g;
+
+/**
+ * The command with each heredoc's body and closing line replaced by a mark, and
+ * the bodies in the order they were written. A heredoc with no closing line is
+ * left in the text, unread.
+ */
+function peelHeredocs(command) {
+  const bodies = [];
+  let skeleton = "";
+  let from = 0;
+  const opener = new RegExp(HEREDOC_OPENER.source, "g");
+  for (let match = opener.exec(command); match !== null;) {
+    const delimiter = match[2] ?? match[3] ?? match[4];
+    const lineEnd = command.indexOf("\n", opener.lastIndex);
+    if (lineEnd === -1) break;
+    const bodyStart = lineEnd + 1;
+    const body = [];
+    let closeAt = null;
+    let offset = bodyStart;
+    for (const line of command.slice(bodyStart).split("\n")) {
+      const bare = match[1] === "-" ? line.replace(/^\t+/, "") : line;
+      if (bare.replace(/\r$/, "") === delimiter) {
+        closeAt = offset + line.length;
+        break;
+      }
+      body.push(line);
+      offset += line.length + 1;
+    }
+    if (closeAt === null) break;
+    skeleton += `${command.slice(from, bodyStart)}\u0001${bodies.length}\u0001`;
+    bodies.push(body.join("\n"));
+    from = closeAt;
+    opener.lastIndex = closeAt;
+    match = opener.exec(command);
+  }
+  return { skeleton: skeleton + command.slice(from), bodies };
+}
+
+/**
+ * A command's statements, split on `;`, `&&`, `||`, a pipe and a newline that
+ * stand outside quotes, so a quoted value spanning lines stays one statement.
+ * A backslash before a newline joins the lines.
+ */
+function statementsOf(command) {
+  const statements = [];
+  let current = "";
+  let open = null;
+  const end = () => {
+    if (current.trim() !== "") statements.push(current);
+    current = "";
+  };
+  for (let index = 0; index < command.length; index++) {
+    const character = command[index];
+    if (character === "\\" && open !== "'") {
+      const escaped = command[index + 1] ?? "";
+      current += escaped === "\n" ? " " : character + escaped;
+      index++;
+    } else if (open !== null) {
+      if (character === open) open = null;
+      current += character;
+    } else if (character === '"' || character === "'") {
+      open = character;
+      current += character;
+    } else if (/[;\n|]/.test(character)) {
+      end();
+    } else if (character === "&" && command[index + 1] === "&") {
+      end();
+      index++;
+    } else {
+      current += character;
+    }
+  }
+  end();
+  return statements;
+}
+
+/** The text an inline `--body` value stands for, or null when it is not text. */
+function inlineBody(value, bodies) {
+  const marked = new RegExp(HEREDOC_MARK.source).exec(value);
+  return marked === null ? value : (bodies[Number(marked[1])] ?? null);
+}
+
+/** What a `--body-file` value names: stdin is the command's heredocs. */
+function fileBodies(path, bodies, cwd) {
+  if (path === "-") return bodies;
+  try {
+    return [readFileSync(resolve(cwd, path), "utf8")];
+  } catch {
+    return [];
+  }
+}
+
+/** Every body a `gh pr comment` invocation's words post that can be read now. */
+function commentBodiesIn(words, bodies, cwd) {
+  return [
+    ...flagValuesIn(words, BODY_FLAGS).map((value) =>
+      inlineBody(value, bodies),
+    ),
+    ...flagValuesIn(words, BODY_FILE_FLAGS).flatMap((path) =>
+      fileBodies(path, bodies, cwd),
+    ),
+  ].filter((body) => body !== null);
+}
+
+/** What a fenced squash body breaks that the normalizer checks for. */
+function squashProblems(body) {
+  const problems = refusals(body);
+  const wide = overlongBodyLines(body);
+  if (wide.length > 0) {
+    const widest = Math.max(...wide.map((line) => line.length));
+    problems.push(
+      `${wide.length} body line${wide.length === 1 ? " is" : "s are"} wider than ` +
+        `${BODY_WRAP_COLUMNS} columns, the widest ${widest}, and ` +
+        `CONTRIBUTING.md wraps a body at ${BODY_WRAP_COLUMNS}.`,
+    );
+  }
+  return problems;
+}
+
+function blockSquash(problems) {
+  process.stderr.write(
+    "Blocked by block-over-budget-pr-title hook: this squash comment breaks the " +
+      "body rules in `CONTRIBUTING.md`, Commit Messages (at most " +
+      `${BODY_MAX_WORDS} words, wrapped at ${BODY_WRAP_COLUMNS}):\n` +
+      problems.map((problem) => `  - ${problem}\n`).join("") +
+      "Shorten or rewrap the body, or post it through the normalizer: `node " +
+      ".claude/scripts/format-squash-message.mjs <draft> --fenced | gh pr comment " +
+      "<pr-number> --body-file -`.\n",
+  );
+  process.exit(2);
+}
+
+async function main() {
   const event = eventForTools("Bash");
   if (event === null) process.exit(0); // unreadable, or another tool
   const command = commandOf(event);
@@ -148,18 +311,40 @@ function main() {
 
   for (const segment of splitSegments(command)) {
     const words = wordsOf(segment);
-    const invocation = invocationIn(words);
+    const invocation = invocationIn(words, TITLED_SUBCOMMANDS);
     if (invocation === null) continue;
     const budget = subjectBudget(invocation.prNumber);
-    for (const title of titlesIn(words.slice(invocation.from))) {
+    for (const title of flagValuesIn(
+      words.slice(invocation.from),
+      TITLE_FLAGS,
+    )) {
       if (title.length > budget) block(title, invocation.prNumber);
+    }
+  }
+
+  const { skeleton, bodies } = peelHeredocs(command);
+  const cwd = eventCwd(event) ?? process.cwd();
+  let isSquashComment = null;
+  for (const statement of statementsOf(skeleton)) {
+    const words = wordsOf(statement);
+    const invocation = invocationIn(words, COMMENT_SUBCOMMANDS);
+    if (invocation === null) continue;
+    for (const body of commentBodiesIn(
+      words.slice(invocation.from),
+      bodies,
+      cwd,
+    )) {
+      // Loaded here: the ready hook pulls in modules a title check never needs.
+      isSquashComment ??= (await import("./block-premature-pr-ready.mjs"))
+        .isSquashComment;
+      if (!isSquashComment(body)) continue;
+      const problems = squashProblems(body);
+      if (problems.length > 0) blockSquash(problems);
     }
   }
   process.exit(0);
 }
 
-try {
-  main();
-} catch {
+main().catch(() => {
   process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-}
+});

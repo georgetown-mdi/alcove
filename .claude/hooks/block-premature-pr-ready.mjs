@@ -463,7 +463,7 @@ function ledgerFinding(pr, cwd, scratch) {
  * line of three or more backticks, a closing line of at least as many, at least
  * one non-blank line between, and no line between that would close it early.
  */
-function isSquashComment(body) {
+export function isSquashComment(body) {
   if (typeof body !== "string") return false;
   const lines = body.replace(/\r\n?/g, "\n").trim().split("\n");
   const opening = /^(`{3,})[^`]*$/.exec(lines[0]);
