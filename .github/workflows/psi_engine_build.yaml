@@ -17,11 +17,22 @@ name: PSI Engine Build
 #                    outputs the tarball's name and sha256.
 #   validate-tarball installs the tarball and runs the worker-teardown gate.
 #
-# Each job builds the caller's ref. Bazel runs with every cache off, so a
-# build reads nothing another run wrote.
+# Each job builds the caller's ref, or the `commit` input when the caller
+# names one (psi_engine_rebuild.yaml does): the steps are this file as the
+# caller's ref has it either way, and what they run from the tree -- engine/,
+# its scripts and its toolchain pins -- is the commit's. The commit is fetched
+# by git rather than by a checkout `ref`, so a pull request's checkout names
+# no ref (scripts/check-checkout-ref-override.mjs). Bazel runs with every
+# cache off, so a build reads nothing another run wrote.
 
 on:
   workflow_call:
+    inputs:
+      commit:
+        description: "A commit of this repository to build in place of the caller's ref, as 40 lowercase hex characters; empty builds the caller's ref"
+        type: string
+        required: false
+        default: ""
     secrets:
       DOCKERHUB_USERNAME:
         description: "Docker Hub login for validate-linux's image pulls; absent, it pulls anonymously"
@@ -100,6 +111,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Check out the commit to build
+        if: inputs.commit != ''
+        working-directory: .
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the commit input is not 40 lowercase hex characters"
+            exit 1
+          fi
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          fetched=$(git rev-parse HEAD)
+          if [ "$fetched" != "$COMMIT" ]; then
+            echo "::error::fetched $fetched, not the commit to build $COMMIT"
+            exit 1
+          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -358,6 +387,24 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check out the commit to build
+        if: inputs.commit != ''
+        working-directory: .
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the commit input is not 40 lowercase hex characters"
+            exit 1
+          fi
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          fetched=$(git rev-parse HEAD)
+          if [ "$fetched" != "$COMMIT" ]; then
+            echo "::error::fetched $fetched, not the commit to build $COMMIT"
+            exit 1
+          fi
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # engine/.npmrc refuses an npm older than engine/package.json's
@@ -406,6 +453,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Check out the commit to build
+        if: inputs.commit != ''
+        working-directory: .
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the commit input is not 40 lowercase hex characters"
+            exit 1
+          fi
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          fetched=$(git rev-parse HEAD)
+          if [ "$fetched" != "$COMMIT" ]; then
+            echo "::error::fetched $fetched, not the commit to build $COMMIT"
+            exit 1
+          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -463,6 +528,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Check out the commit to build
+        if: inputs.commit != ''
+        working-directory: .
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the commit input is not 40 lowercase hex characters"
+            exit 1
+          fi
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          fetched=$(git rev-parse HEAD)
+          if [ "$fetched" != "$COMMIT" ]; then
+            echo "::error::fetched $fetched, not the commit to build $COMMIT"
+            exit 1
+          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
