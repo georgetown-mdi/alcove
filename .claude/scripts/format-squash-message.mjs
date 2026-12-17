@@ -349,6 +349,25 @@ export function fenced(text) {
 }
 
 /**
+ * Whether a comment body is one fenced code block and nothing else: an opening
+ * line of three or more backticks, a closing line of at least as many, at least
+ * one non-blank line between, and no line between that would close it early.
+ */
+export function isSquashComment(body) {
+  if (typeof body !== "string") return false;
+  const lines = body.replace(/\r\n?/g, "\n").trim().split("\n");
+  const opening = /^(`{3,})[^`]*$/.exec(lines[0]);
+  if (opening === null || lines.length < 3) return false;
+  const closes = new RegExp(`^ {0,3}\`{${opening[1].length},}\\s*$`);
+  const inner = lines.slice(1, -1);
+  return (
+    closes.test(lines.at(-1)) &&
+    inner.some((line) => line.trim() !== "") &&
+    !inner.some((line) => closes.test(line))
+  );
+}
+
+/**
  * The arguments in `argv`, or null when they are not at most one draft path
  * and an optional `--fenced`. A path of `-` is stdin.
  */

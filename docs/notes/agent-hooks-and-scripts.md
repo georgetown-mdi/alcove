@@ -555,7 +555,7 @@ Re-analyzing a recorded sample, or changing the output, then costs no API calls.
 `--offline` fails on a cache miss, so a re-analysis shows it re-read the recorded sample rather than quietly measuring today's runs.
 The computation sits above the fetch layer so the colocated test drives it on a fixture.
 
-## Over-budget pull-request title guard
+## Over-budget pull-request title and squash comment guard
 
 [`.claude/hooks/block-over-budget-pr-title.mjs`](../../.claude/hooks/block-over-budget-pr-title.mjs)
 
@@ -565,8 +565,16 @@ The PR Checklist workflow fails a pull request that is not a draft and whose tit
 so a session reusing a board item's own title pays a red run and a retitle.
 The hook applies the same rule when the title is written.
 
+The same hook measures a squash comment when it is posted.
+Squash comments of 158 to 191 words, fenced by hand, were posted past the 100-word bound, because the length check lived only in the normalizer a session may skip.
+A `gh pr comment` whose body is one fenced code block is held to the normalizer's own word count and wrap checks, imported from `.claude/scripts/format-squash-message.mjs`; a comment that is not one fenced block is not a squash comment and passes.
+The posting-time hook carries this rather than the premature-ready guard, which stays at its one presence check for the squash comment.
+
 ### What it does not cover
 
+- A squash comment posted with `gh api`, or edited after it was posted, is not checked, and nor is a body the hook cannot read from the command line: one piped in from another command, or a variable or command substitution other than `$(cat <<EOF)`.
+  A `--body-file` is read only when the file exists as the call is made and no earlier statement of the same command writes it (a `>` or `>>` redirect, or `tee`); `--body-file -` is read only from a heredoc on the comment's own statement or on a bare `cat` piped into it.
+  A body the hook cannot attribute to the comment passes unmeasured, since a false refusal costs more than a missed check; a file written by another command (`cp`, `sed -i`, a script) is still read as it stands before the call.
 - A title the hook cannot see stays the PR Checklist workflow's to catch: one typed at `gh`'s prompt, written in the editor `--editor` opens, taken from the commits by `--fill`, or set in GitHub's web interface.
 - At create time the suffix is an estimate, since the pull request has no number yet.
   Four digits is what every pull request in this repository has; past #9999 the real budget is one character tighter, and the checklist run measures it against the number GitHub assigned.

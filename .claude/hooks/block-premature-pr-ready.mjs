@@ -54,6 +54,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseRepositorySlug } from "../../scripts/check-merge-gate-identities.mjs";
+import { isSquashComment } from "../scripts/format-squash-message.mjs";
 import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
 import { ledgerPath } from "./lib/reviewLock.mjs";
 import {
@@ -455,25 +456,6 @@ function ledgerFinding(pr, cwd, scratch) {
     `Review ledger: ${failure ?? firstLine(result.stderr, `the check exited ${result.status}`)}. ` +
     `If head ${pr.headRefOid.slice(0, 9)} is not in this clone, run ` +
     "`git fetch origin`, then retry."
-  );
-}
-
-/**
- * Whether a comment body is one fenced code block and nothing else: an opening
- * line of three or more backticks, a closing line of at least as many, at least
- * one non-blank line between, and no line between that would close it early.
- */
-function isSquashComment(body) {
-  if (typeof body !== "string") return false;
-  const lines = body.replace(/\r\n?/g, "\n").trim().split("\n");
-  const opening = /^(`{3,})[^`]*$/.exec(lines[0]);
-  if (opening === null || lines.length < 3) return false;
-  const closes = new RegExp(`^ {0,3}\`{${opening[1].length},}\\s*$`);
-  const inner = lines.slice(1, -1);
-  return (
-    closes.test(lines.at(-1)) &&
-    inner.some((line) => line.trim() !== "") &&
-    !inner.some((line) => closes.test(line))
   );
 }
 
