@@ -44,7 +44,7 @@ function keyPathUncheckableError(
 ): UsageError {
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
-  )} cannot be checked: ${err instanceof Error ? err.message : String(err)}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+  )} cannot be checked: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
@@ -228,7 +228,7 @@ export function preflightKeyFilePath(
     // misconfiguration and is reported with a clearer message.
     if ((err as NodeJS.ErrnoException).code !== "ENOENT")
       throw refusal(
-        messageWithOperatorText`key file parent directory ${parentText} is not accessible: ${err instanceof Error ? err.message : String(err)}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+        messageWithOperatorText`key file parent directory ${parentText} is not accessible: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     try {
       fs.mkdirSync(parent, { recursive: true });
@@ -250,7 +250,7 @@ export function preflightKeyFilePath(
         /* lstat failure: parent truly absent; default message applies. */
       }
       throw refusal(
-        messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${createErr instanceof Error ? createErr.message : String(createErr)}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+        messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${operatorSuppliedText(createErr instanceof Error ? createErr.message : String(createErr))}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     }
   }
@@ -313,7 +313,7 @@ export function preflightKeyFilePath(
     );
   } catch (err) {
     throw refusal(
-      messageWithOperatorText`key file parent directory ${parentText} is not writable: ${err instanceof Error ? err.message : String(err)}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} is not writable: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
     );
   } finally {
     if (probeFd !== undefined) {
@@ -343,7 +343,7 @@ export function preflightKeyFilePath(
       parentReadFd = fs.openSync(parent, "r");
     } catch (err) {
       throw refusal(
-        messageWithOperatorText`key file parent directory ${parentText} is not readable: ${err instanceof Error ? err.message : String(err)}. Restore read permission on the directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+        messageWithOperatorText`key file parent directory ${parentText} is not readable: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Restore read permission on the directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     } finally {
       if (parentReadFd !== undefined) {

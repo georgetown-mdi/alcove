@@ -277,6 +277,33 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "renders a non-ASCII parent folder's name as typed in the system's error text too",
+  () => {
+    const { log } = makeLogger();
+    const lockedDir = path.join(dir, "dossier-\u00e9");
+    fs.mkdirSync(lockedDir);
+    fs.chmodSync(lockedDir, 0o500);
+    let thrown: unknown;
+    try {
+      preflightKeyFilePath(path.join(lockedDir, "key.json"), log);
+    } catch (err) {
+      thrown = err;
+    } finally {
+      fs.chmodSync(lockedDir, 0o700);
+    }
+    expect(thrown).toBeInstanceOf(UsageError);
+    const error = thrown as Error;
+    expect(error.message).toContain("EACCES");
+    const rendered = sanitizeErrorForDisplay(error);
+    expect(rendered).toContain(
+      `key file parent directory ${lockedDir} is not writable: EACCES`,
+    );
+    expect(rendered.split(lockedDir).length - 1).toBeGreaterThanOrEqual(2);
+    expect(rendered).not.toContain("<c3>");
+  },
+);
+
 test("creates the parent directory when it does not yet exist", () => {
   const { log, infos } = makeLogger();
   const createdParent = path.join(dir, "newly-created", "nested");
