@@ -2208,7 +2208,8 @@ function partnerSigningUnknownLine(configPath: string): string {
     "the invitation does not say whether your partner signs receipts, and " +
     `your configuration at ${shownPath(configPath)} does (signing.mode: ` +
     "certificate). If your partner does not sign, the exchange stops before " +
-    "any of your data is sent."
+    "any of your data is sent. Check with your partner, or set signing.mode " +
+    `to "none" in ${shownPath(configPath)} to run without a receipt.`
   );
 }
 

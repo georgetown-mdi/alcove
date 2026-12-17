@@ -36,10 +36,10 @@ import {
   configLeftWithoutKeyOf,
   configLeftWithoutKeyStep,
   failureRemedy,
-  keptSetupPartnerUnsignedStep,
   keyFileSavedConfigNotWrittenOf,
   keyFileSavedConfigNotWrittenRemedy,
   PARTNER_SIGNS_NO_CONFIGURATION_STEP,
+  partnerUnsignedPrecondition,
 } from "../failureRemedy";
 import { termsRefusalNextStep } from "../termsRefusalRemedy";
 
@@ -170,8 +170,8 @@ export function withCommandsToCopy<E extends object>(
  * signs and this party does not puts
  * {@link PARTNER_SIGNS_NO_CONFIGURATION_STEP} above the setup step. An
  * acceptance into a kept configuration that stopped because the partner does
- * not sign takes {@link keptSetupPartnerUnsignedStep} in place of the setup
- * step. A
+ * not sign takes the setup step with {@link partnerUnsignedPrecondition}
+ * leading its `alcove exchange` sentence. A
  * configuration a failed key write left on disk
  * ({@link configLeftWithoutKeyOf}) adds its step last.
  */
@@ -191,7 +191,11 @@ function nextStepForRun(err: unknown): string | undefined {
   const setup = keyFileSavedConfigNotWrittenOf(err);
   if (setup === undefined) return fixed ?? failureRemedy(err);
   if (setup.kept && partnerCertificateCondition(err) === "absent")
-    return keptSetupPartnerUnsignedStep(setup);
+    return keyFileSavedConfigNotWrittenRemedy(
+      setup,
+      { kind: "failed", errorStatesItsStep: false },
+      partnerUnsignedPrecondition(setup),
+    );
   const cause = failureCauseOf(err);
   const signingChoices =
     !setup.kept &&

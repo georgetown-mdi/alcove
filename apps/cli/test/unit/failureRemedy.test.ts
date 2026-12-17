@@ -426,9 +426,8 @@ test("a partner's stop over this party not signing, on an online setup that kept
   const step = nextStepBeneathFailure(err);
   expect(step).toBe(
     "Either ask your partner to stop signing receipts for this exchange, or " +
-      "sign too: make a signing identity with 'alcove fingerprint', then " +
-      "name its file with --identity-file when you next run 'alcove " +
-      "accept'.\n" +
+      "sign too: make a signing identity with 'alcove fingerprint' (it is " +
+      "saved in your signing folder) and set up the exchange again.\n" +
       "The key file /k/.alcove.key was saved, but the run stopped before it " +
       "wrote the configuration /k/alcove.yaml. Delete /k/.alcove.key before " +
       "you start again. Ask your partner for a new invitation, or create one " +
@@ -472,9 +471,10 @@ test("an acceptance into a kept configuration stopped by a partner that does not
       "the command line, or 'Sign a receipt' turned on under 'Signed " +
       'receipt\' in the web app), or set signing.mode to "none" to run ' +
       "without a receipt.\n" +
-      "Your setup is kept: the configuration /k/alcove.yaml and the key file " +
-      "/k/.alcove.key. Once your partner signs receipts, or you set " +
-      "signing.mode to \"none\" in /k/alcove.yaml, run 'alcove exchange'. " +
+      "The key file /k/.alcove.key was saved and the configuration " +
+      "/k/alcove.yaml kept before the run stopped. Once your partner signs " +
+      'receipts, or you set signing.mode to "none" in /k/alcove.yaml, run ' +
+      "'alcove exchange'. " +
       "If it stops because your partner's deduplicate differs from the one " +
       "/k/alcove.yaml records, run the 'alcove terms apply' command it " +
       "prints, then 'alcove exchange' again. If it fails to authenticate or " +
@@ -497,7 +497,7 @@ test("the kept-setup step for a partner that does not sign names a key held in V
     },
   );
   expect(nextStepBeneathFailure(err)).toContain(
-    `the configuration /k/alcove.yaml and the key saved in ${VAULT_SECRET}.`,
+    `The rotated key was saved in ${VAULT_SECRET} and the configuration /k/alcove.yaml kept before the run stopped.`,
   );
 });
 

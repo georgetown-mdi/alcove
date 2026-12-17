@@ -109,12 +109,11 @@ const PARTNER_STOPS_SIGNING_STEP =
  * The `absent` remedy on an online setup that kept no configuration, which
  * has no setting to change: the two ways forward, above the setup step
  * ({@link keyFileSavedConfigNotWrittenRemedy}) that names the new invitation.
- * Only `alcove accept` takes `--identity-file`.
  */
 export const PARTNER_SIGNS_NO_CONFIGURATION_STEP =
   `Either ${PARTNER_STOPS_SIGNING_STEP}, or sign too: make a signing ` +
-  "identity with 'alcove fingerprint', then name its file with " +
-  "--identity-file when you next run 'alcove accept'.";
+  "identity with 'alcove fingerprint' (it is saved in your signing folder) " +
+  "and set up the exchange again.";
 
 const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
   absent:
@@ -429,10 +428,15 @@ export type RunEnding =
  * states its own step keeps it, and gets only the key file's part. Where a file
  * appeared at the configuration path, the step is {@link
  * configAppearedLateStep}, the one the refusal itself states.
+ *
+ * `precondition` ({@link partnerUnsignedPrecondition}) leads the kept
+ * branch's `alcove exchange` sentence, and adds the step for a partner whose
+ * run kept nothing.
  */
 export function keyFileSavedConfigNotWrittenRemedy(
   state: KeyFileSavedConfigNotWritten,
   ending: RunEnding,
+  precondition?: string,
 ): string {
   const key = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(state.keyPath),
@@ -464,47 +468,41 @@ export function keyFileSavedConfigNotWrittenRemedy(
       : `${happened} ${deleteKey} ${newSetupRemedy(kind)}`;
   }
   const happened = `${saved} and the configuration ${config} kept before the run ${stopped}.`;
-  return errorStep
-    ? `${happened} If you accept a new invitation, 'alcove accept' replaces ${key} in place.`
-    : `${happened} Run 'alcove exchange' again. If it stops because your ` +
-        `partner's deduplicate differs from the one ${config} records, run ` +
-        "the 'alcove terms apply' command it prints, then 'alcove exchange' again. " +
-        "If it fails to authenticate or never meets your partner, ask your " +
-        "partner for a new invitation and accept it with 'alcove accept', " +
-        `which replaces ${key} in place.`;
+  if (errorStep)
+    return `${happened} If you accept a new invitation, 'alcove accept' replaces ${key} in place.`;
+  const run =
+    precondition === undefined
+      ? "Run 'alcove exchange' again."
+      : `${precondition}run 'alcove exchange'.`;
+  const partnerKeptNothing =
+    precondition === undefined
+      ? ""
+      : " If your partner's run kept nothing, they send a new invitation, " +
+        "which you take with 'alcove accept'.";
+  return (
+    `${happened} ${run} If it stops because your ` +
+    `partner's deduplicate differs from the one ${config} records, run ` +
+    "the 'alcove terms apply' command it prints, then 'alcove exchange' again. " +
+    "If it fails to authenticate or never meets your partner, ask your " +
+    "partner for a new invitation and accept it with 'alcove accept', " +
+    `which replaces ${key} in place.${partnerKeptNothing}`
+  );
 }
 
 /**
- * The step beneath an acceptance into a kept configuration that signs,
- * stopped because the partner does not sign: the key it saved holds the new
- * secret, so the next run is `alcove exchange`, once one side's signing
- * setting changes, with the kept branch's caveats of
- * {@link keyFileSavedConfigNotWrittenRemedy}, or a new invitation where the
- * partner's run kept nothing.
+ * The leading clause of the kept setup's step ({@link
+ * keyFileSavedConfigNotWrittenRemedy}) on an acceptance stopped because the
+ * partner does not sign: the next run waits on one side's signing setting.
  */
-export function keptSetupPartnerUnsignedStep(
+export function partnerUnsignedPrecondition(
   state: KeyFileSavedConfigNotWritten,
 ): string {
-  const key = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.keyPath),
-  );
   const config = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(state.configPath),
   );
-  const keyHeld =
-    (state.keyStoreKind ?? "file") === "file"
-      ? `the key file ${key}`
-      : `the key saved in ${key}`;
   return (
-    `Your setup is kept: the configuration ${config} and ${keyHeld}. Once ` +
-    `your partner signs receipts, or you set signing.mode to "none" in ` +
-    `${config}, run 'alcove exchange'. If it stops because your partner's ` +
-    `deduplicate differs from the one ${config} records, run the 'alcove ` +
-    "terms apply' command it prints, then 'alcove exchange' again. If it " +
-    "fails to authenticate or never meets your partner, ask your partner " +
-    "for a new invitation and accept it with 'alcove accept', which " +
-    `replaces ${key} in place. If your partner's run kept nothing, they ` +
-    "send a new invitation, which you take with 'alcove accept'."
+    "Once your partner signs receipts, or you set signing.mode to " +
+    `"none" in ${config}, `
   );
 }
 
