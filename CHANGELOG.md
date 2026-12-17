@@ -10,23 +10,23 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ### Added
 
-- The hosted web app runs SFTP exchanges in the browser, as either party, through an SFTP relay published as a signed container image, and saves a completed one as recurring to run again, on a schedule too. See `docs/WEB_APP.md` and `docs/MANAGED_EXCHANGE.md`.
+- The hosted web app runs SFTP exchanges in the browser, as either party, through an SFTP relay published as a signed container image, and saves a completed one as recurring to run again, on a schedule too. See `docs/WEB_APP.md`, `docs/MANAGED_EXCHANGE.md`, and `docs/DEPLOYMENT.md`.
 - The web app signs exchange receipts, recurring runs included, with a signing identity it makes or loads from a command line identity file. See `docs/WEB_APP.md`.
-- A partner's signing identity is pinned from the invitation on, and a changed one stops the run before any data is sent until you check it with your partner and trust it. See `docs/CLI.md`.
+- In exchanges that sign receipts, a partner's signing identity is pinned, and a changed one stops the run before any data is sent until you check it with your partner and trust it. See `docs/CLI.md`.
 - The console accepts SFTP and shared-folder invitations as well as WebRTC ones, and its launchers run the exchange it set up from cron or Task Scheduler. See `docs/CONSOLE.md`.
 - The CLI runs on Kubernetes, with a signed Helm chart published with each release, and can keep the shared secret in Vault or OpenBao in place of a key file. See `docs/DEPLOYMENT.md`.
 
 ### Changed
 
-- BREAKING: the hosted web app is at `https://psi.alcoveproject.org` and the documentation at `alcoveproject.org`; the `data-bridge.org` names redirect there. Give `alcove invite` and an SFTP relay's `--allowed-origin` the new address. What the web app saved at the earlier address stays there. See `docs/WEB_APP.md` to bring it over.
+- BREAKING: the hosted web app is at `https://psi.alcoveproject.org`, the demo site at `demo.alcoveproject.org`, and the documentation at `alcoveproject.org`; each `data-bridge.org` name redirects to its counterpart. Give `alcove invite` and an SFTP relay's `--allowed-origin` the new address. What the web app saved at the earlier address stays there. See `docs/WEB_APP.md` to bring it over.
 - BREAKING: relative paths written in `alcove.yaml`, and the default key file with `--config-file`, resolve against the configuration's folder rather than the directory the CLI runs in. See `docs/CLI.md`.
 - BREAKING: 0.9.0-beta.1 refuses some configuration, key, and invitation files this release writes. Update both parties, and every machine that runs the exchange, to this release. See `docs/spec/EXCHANGE_FILE.md`.
-- BREAKING: CLI commands are grouped by what they work on: `alcove update` and `alcove apply` are `alcove terms update` and `alcove terms apply`, `alcove enroll-relay` and `alcove doctor relay` are `alcove relay enroll` and `alcove relay check`, and `alcove probe-host-key` is `alcove doctor host-key`. An old name prints the new one. See `docs/CLI.md`.
+- BREAKING: CLI commands are grouped by what they work on: `alcove update` and `alcove apply` are `alcove terms update` and `alcove terms apply`, `alcove enroll-relay` and `alcove doctor relay` are `alcove relay enroll` and `alcove relay check`, and `alcove probe-host-key` is `alcove doctor host-key`. An old name runs nothing and prints the new one. See `docs/CLI.md`.
 
 ### Security
 
-- Exchanges add the post-quantum ML-KEM-1024 key exchange beside P-256 where both parties' runtimes support it, as the CLI and Chromium-based browsers do outside the FIPS image, so a recorded exchange stays confidential against a later quantum computer. See `docs/spec/KEY_EXCHANGE.md`.
-- Signed receipts add a post-quantum ML-DSA-87 signature beside ECDSA P-256 where the runtime supports it, outside the FIPS image. The CLI, the console, and the web app add the key to an existing signing identity, and a partner's pin accepts it on the next exchange. See `docs/spec/SIGNED_RECEIPT.md`.
+- Exchanges add the post-quantum ML-KEM-1024 key exchange beside P-256 where both parties' runtimes support it, as the standard CLI image and Chromium-based browsers do, so a recorded exchange stays confidential against a later quantum computer. See `docs/spec/KEY_EXCHANGE.md`.
+- Signed receipts add a post-quantum ML-DSA-87 signature beside ECDSA P-256 where the runtime supports it, outside the FIPS image. The CLI, the console, and the web app add the key to an existing signing identity, and a partner's pin accepts it on the next exchange. See `docs/CLI.md` and `docs/spec/SIGNED_RECEIPT.md`.
 
 ## [0.9.0-beta.1] - 2026-11-11
 
