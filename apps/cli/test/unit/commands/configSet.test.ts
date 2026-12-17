@@ -996,6 +996,25 @@ describe("signing.identity_file", () => {
   }
 
   test.skipIf(process.platform === "win32")(
+    "a signing identity path in a Windows drive path form is refused, naming the flag and the path as given, with the file unchanged",
+    async () => {
+      const text = `${FILEDROP}signing:\n  mode: certificate\n`;
+      seed(text);
+      const { exit, stderr } = await runSetInFolder([
+        "--identity-file",
+        "C:\\data\\id.json",
+      ]);
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain("--identity-file is C:\\data\\id.json, ");
+      expect(stderr).toContain(
+        "Write the path where this system sees the file",
+      );
+      expect(stderr).toContain("Nothing was written.");
+      expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
     "a signing identity path typed in the folder in a Windows drive form is saved with ./ in front, and read back as the file of that name",
     async () => {
       seed(`${FILEDROP}signing:\n  mode: certificate\n`);

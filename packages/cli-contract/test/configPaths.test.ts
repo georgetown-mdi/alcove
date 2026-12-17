@@ -642,13 +642,17 @@ describe("pathToWrite", () => {
           ["C:id.json", "./C:id.json"],
           ["C:x", "./C:x"],
           ["C:sub/id.json", "./C:sub/id.json"],
-          ["C:\\id.json", "./C:\\id.json"],
         ])
           expect(pathToSave(cfg, given, cfg)).toEqual({
             written,
             outsideFolder: false,
             climbsAboveFolder: false,
           });
+      });
+
+      it("keeps a drive path typed where the command ran in the folder as given, for the caller to refuse", () => {
+        for (const given of ["C:\\data\\id.json", "C:/data/id.json"])
+          expect(pathToSave(cfg, given, cfg).written).toBe(given);
       });
 
       it("reads a drive form typed in the folder back as the file it names", () => {

@@ -365,7 +365,7 @@ describe("a path a command would save in a form the load refuses", () => {
     "saves a drive form typed in the file's folder with ./ in front, and the load reads the file of that name",
     () => {
       process.chdir(folder);
-      for (const given of ["C:id.json", "C:x", "C:\\data\\id.json"]) {
+      for (const given of ["C:id.json", "C:x"]) {
         const { written } = pathToWriteInConfigFile(
           configFile,
           "--identity-file",
@@ -376,6 +376,45 @@ describe("a path a command would save in a form the load refuses", () => {
           resolveConfigFilePath(configFile, "signing.identity_file", written),
         ).toBe(path.join(folder, given));
       }
+    },
+  );
+
+  test
+    .skipIf(process.platform === "win32")
+    .each(["C:\\data\\id.json", "C:/data/id.json"])(
+    "refuses %j typed in the file's folder off Windows, advising where the system sees the file and offering no file of that name",
+    (given) => {
+      process.chdir(folder);
+      const rendered = refusalOf(() =>
+        pathToWriteInConfigFile(configFile, "--identity-file", given),
+      );
+      expect(rendered).toBe(
+        `--identity-file is ${given}, which reads as a Windows drive path. ` +
+          "Write the path where this system sees the file (in a container, " +
+          "where the file is mounted), or a path relative to the " +
+          `configuration's folder, ${folder}. Nothing was written.`,
+      );
+      expect(rendered).not.toContain("For a file of that name");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "refuses a drive path typed in the file's folder in each setting a command writes, by flag",
+    () => {
+      process.chdir(folder);
+      const refused = (spec: ExchangeSpec): string =>
+        refusalOf(() => assertPathsSavable(spec, configFile));
+      expect(refused(sftpSpec({ password: "@C:\\pw" }))).toContain(
+        "--server-password is @C:\\pw, ",
+      );
+      const signing = sftpSpec({});
+      signing.signing = {
+        mode: "certificate",
+        identityFile: "C:\\data\\id.json",
+      };
+      expect(refused(signing)).toContain(
+        "--identity-file is C:\\data\\id.json, ",
+      );
     },
   );
 
