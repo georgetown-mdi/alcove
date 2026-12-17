@@ -671,6 +671,32 @@ test("rejects a key file that is a mount point of its own", () => {
   });
 });
 
+test.skipIf(process.platform === "win32")(
+  "warns of a second hard link only once every refusal has passed",
+  () => {
+    const keyFilePath = path.join(dir, "the key");
+    writeFileOwnerOnly(keyFilePath, "{}");
+    fs.linkSync(keyFilePath, path.join(dir, "other-name.key"));
+    const entry = path
+      .join(fs.realpathSync(dir), "the key")
+      .replace(/ /g, "\\040");
+    const mountinfo = `166 148 0:47 /secrets/key ${entry} rw,relatime - virtiofs virtiofs2 rw\n`;
+
+    const refused = makeLogger();
+    withMountInfo(mountinfo, () =>
+      expect(() => preflightKeyFilePath(keyFilePath, refused.log)).toThrow(
+        /is a mount point of its own/,
+      ),
+    );
+    expect(refused.warns).toEqual([]);
+
+    const passed = makeLogger();
+    expect(preflightKeyFilePath(keyFilePath, passed.log)).toBe(keyFilePath);
+    expect(passed.warns).toHaveLength(1);
+    expect(passed.warns[0]).toContain("has another name (a hard link)");
+  },
+);
+
 test("accepts a key file inside a mounted directory", () => {
   const { log } = makeLogger();
   const keyFilePath = path.join(dir, "key.json");
