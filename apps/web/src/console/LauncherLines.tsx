@@ -64,7 +64,7 @@ export function LauncherLines({
           />
           {lines.networkShare && (
             <p className={styles.small}>
-              {launcherNetworkShareNote(lines.mappedDrive)}
+              {launcherNetworkShareNote(lines.mappedDrive, launcher.volumeName)}
             </p>
           )}
         </>

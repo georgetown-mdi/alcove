@@ -33,6 +33,12 @@
     Docker needs. A folder on this PC needs none of that and is mounted as it
     stands.
 
+    Each exchange gets a volume of its own, named after its working folder:
+    C:\alcove\partner-b gives alcove-c-alcove-partner-b-4e19d7e7, ending in
+    digits worked out from the folder's path. -VolumeName chooses the name
+    instead. An exchange whose alcove-sync volume is already for its
+    share keeps that name.
+
     With -Exchange it runs the exchange once over the same folders instead of
     starting the console, which is the line a scheduler runs: alcove exchange
     on the alcove.yaml in the working folder, on the input file -Exchange
@@ -62,7 +68,8 @@ param(
     [string] $RendezvousOutboundDir,
     [ValidateRange(1, 65535)]
     [int] $Port = 3000,
-    [string] $VolumeName = 'alcove-sync',
+    # Empty for the exchange's own name, which Select-DefaultVolumeName chooses.
+    [string] $VolumeName = '',
     [switch] $NoBrowser,
     # The input file to run the exchange on once, instead of starting the
     # console: a file name in the input folder, or the working folder without one.
@@ -819,6 +826,131 @@ function Show-ShareSetUpAgain {
     Show-Note 'the share up again, then run the exchange again.'
 }
 
+function Get-ShareDevice {
+    <#  A share and the folder within it as a network-share volume's device
+        option names them: //server/share[/folder]. #>
+    param(
+        [Parameter(Mandatory = $true)][string] $Server,
+        [Parameter(Mandatory = $true)][string] $Share,
+        [string] $SubPath = ''
+    )
+
+    $device = "//$Server/$Share"
+    if ($SubPath) { $device = "$device/$SubPath" }
+    return $device
+}
+
+function Get-ShareVolumeDevice {
+    <#  Whether a volume of this name is on this PC, and the share it was made
+        for: @{ Exists; Device }. Device is empty for a volume that is not a
+        network-share volume or could not be read. Existence comes from the
+        volume list rather than the inspection's exit code, for the reason
+        New-ShareVolume gives, and the template holds no quotes, for the
+        reason it gives too. #>
+    param([Parameter(Mandatory = $true)][string] $VolumeName)
+
+    $listed = Invoke-EngineQuiet -EngineArgs @('volume', 'ls', '--quiet')
+    $volumeExists = ($listed.ExitCode -eq 0 -and
+        (@($listed.Output -split '\r?\n' | Where-Object { $_.Trim() -eq $VolumeName }).Count -gt 0))
+    if (-not $volumeExists) { return @{ Exists = $false; Device = '' } }
+
+    $existing = Invoke-EngineQuiet -EngineArgs @('volume', 'inspect', '--format',
+        '{{.Driver}} {{.Options.type}} {{.Options.device}}', $VolumeName)
+    $device = ''
+    if ($existing.ExitCode -eq 0 -and $existing.Output.Trim() -match '^local cifs (.+)$') {
+        $device = $Matches[1].Trim()
+    }
+    return @{ Exists = $true; Device = $device }
+}
+
+function Get-ExchangeVolumeName {
+    <#  The volume name an exchange gets by default: alcove-, a readable part,
+        and 8 hex digits worked out from its working folder's full path in
+        lower case, without a trailing backslash. The readable part is that
+        path with each run of characters a volume name cannot hold made one
+        hyphen, cut to its last 40 characters and then to the first whole
+        word in them, so the folder's own name stays.
+        The digits are the 32-bit FNV-1a hash of the path's characters, worked
+        out with arithmetic alone because a PC under an application-control
+        policy runs this script in a language mode that refuses method calls
+        on most .NET types. They keep two folders whose readable parts match,
+        or are empty, apart, and the name stays within the volume directory's
+        file name limit. One working folder holds one exchange, and the same
+        folder gives the same name on every run. #>
+    param([Parameter(Mandatory = $true)][string] $DataRoot)
+
+    $path = $DataRoot.ToLowerInvariant().TrimEnd('\', '/')
+    $readable = $path -creplace '[^a-z0-9_.-]+', '-'
+    $readable = $readable -creplace '^[-_.]+|[-_.]+$', ''
+    if ($readable.Length -gt 40) {
+        $tail = $readable.Substring($readable.Length - 40)
+        if ($readable[$readable.Length - 41] -notmatch '[-_.]') {
+            $whole = $tail -creplace '^[^-_.]*[-_.]+', ''
+            if ($whole) { $tail = $whole }
+        }
+        $readable = $tail -creplace '^[-_.]+', ''
+    }
+
+    [long] $hash = 2166136261
+    foreach ($character in $path.ToCharArray()) {
+        $hash = $hash -bxor [int] $character
+        $hash = ($hash * 16777619) -band 4294967295
+    }
+    $hex = '{0:x8}' -f $hash
+
+    if (-not $readable) { return "alcove-$hex" }
+    return "alcove-$readable-$hex"
+}
+
+function Select-DefaultVolumeName {
+    <#  The volume name for a run not given -VolumeName. An exchange already
+        set up under alcove-sync keeps that name, so that a scheduled line
+        already registered still finds its volume: $AlcoveSyncShares lists
+        each share this exchange reaches with the name that setup gave its
+        volume (alcove-sync, or alcove-sync-outbound for the folder you write
+        into on a share of its own), and alcove-sync is kept when one of them
+        is on this PC for that share. Any other exchange gets its own. #>
+    param(
+        [Parameter(Mandatory = $true)][string] $OwnVolumeName,
+        [hashtable[]] $AlcoveSyncShares = @()
+    )
+
+    foreach ($share in $AlcoveSyncShares) {
+        $held = Get-ShareVolumeDevice -VolumeName $share.Volume
+        if ($held.Exists -and $held.Device -eq $share.Device) { return 'alcove-sync' }
+    }
+    return $OwnVolumeName
+}
+
+function Show-OtherShareVolume {
+    <#  The refusal of a volume made for another share, and its remedy: a
+        volume name of this exchange's own, which only an attended start can
+        set up, and the scheduled line that start shows. -SuggestedName is a
+        name to give, or empty where there is none to suggest. #>
+    param(
+        [Parameter(Mandatory = $true)][string] $VolumeName,
+        [string] $MadeFor = '',
+        [Parameter(Mandatory = $true)][string] $Device,
+        [string] $SuggestedName = ''
+    )
+
+    if ($MadeFor) {
+        Show-Fail "The volume '$VolumeName' on this PC was made for the share $MadeFor."
+    } else {
+        Show-Fail "The volume '$VolumeName' on this PC was not made for a network share."
+    }
+    Show-Note "This exchange uses the share $Device."
+    Show-Note 'Another exchange may use that volume, so it was left as it is.'
+    Show-Note 'Give this exchange its own volume name: start the console once over'
+    if ($SuggestedName) {
+        Show-Note "the same folders with -VolumeName $SuggestedName"
+    } else {
+        Show-Note 'the same folders with -VolumeName and a name no other exchange uses'
+    }
+    Show-Note '(run this script without -Exchange). Then schedule the new line the'
+    Show-Note 'console shows in place of this one.'
+}
+
 function Test-KeptShareVolume {
     <#  A run with -Exchange reaches a network folder through the volume the
         console's start made for it, as it stands: that start confirmed the
@@ -826,37 +958,32 @@ function Test-KeptShareVolume {
         volume that is missing or made for another share is refused, never
         replaced. Each folder is then checked through it, as the start did.
 
+        -SuggestedName is the volume name the refusal of another share's
+        volume suggests, as Show-OtherShareVolume takes it.
+
         Returns whether every folder passed. #>
     param(
         [Parameter(Mandatory = $true)][string] $VolumeName,
         [Parameter(Mandatory = $true)][string] $Server,
         [Parameter(Mandatory = $true)][string] $Share,
         [string] $SubPath = '',
-        [Parameter(Mandatory = $true)][hashtable[]] $Legs
+        [Parameter(Mandatory = $true)][hashtable[]] $Legs,
+        [string] $SuggestedName = ''
     )
 
-    $device = "//$Server/$Share"
-    if ($SubPath) { $device = "$device/$SubPath" }
+    $device = Get-ShareDevice -Server $Server -Share $Share -SubPath $SubPath
 
-    # From the volume list rather than the inspection's exit code, for the
-    # reason New-ShareVolume gives.
-    $listed = Invoke-EngineQuiet -EngineArgs @('volume', 'ls', '--quiet')
-    $volumeExists = ($listed.ExitCode -eq 0 -and
-        (@($listed.Output -split '\r?\n' | Where-Object { $_.Trim() -eq $VolumeName }).Count -gt 0))
-    if (-not $volumeExists) {
+    $held = Get-ShareVolumeDevice -VolumeName $VolumeName
+    if (-not $held.Exists) {
         Show-Fail "There is no volume called '$VolumeName' on this PC for $device."
         Show-Note 'A run with -Exchange uses the volume the console made when it'
         Show-Note 'started, and asks for no password.'
         Show-ShareSetUpAgain
         return $false
     }
-
-    # No quotes inside the template, for the reason New-ShareVolume gives.
-    $existing = Invoke-EngineQuiet -EngineArgs @('volume', 'inspect', '--format',
-        '{{.Driver}} {{.Options.type}} {{.Options.device}}', $VolumeName)
-    if ($existing.ExitCode -ne 0 -or $existing.Output.Trim() -ne "local cifs $device") {
-        Show-Fail "The volume '$VolumeName' on this PC was not made for $device."
-        Show-ShareSetUpAgain
+    if ($held.Device -ne $device) {
+        Show-OtherShareVolume -VolumeName $VolumeName -MadeFor $held.Device -Device $device `
+            -SuggestedName $SuggestedName
         return $false
     }
     Show-Ok "Using the volume '$VolumeName' for $device."
@@ -1719,6 +1846,31 @@ if ($splitRendezvous) {
     $sharedMount = Resolve-SharedShareMount -Inbound $rendezvousResolved -Outbound $outboundResolved
 }
 
+$ownVolumeName = Get-ExchangeVolumeName -DataRoot $DataRoot
+$alcoveSyncShares = @()
+if ($sharedMount.Shared) {
+    $alcoveSyncShares += @{ Volume = 'alcove-sync'
+        Device = (Get-ShareDevice -Server $sharedMount.Server -Share $sharedMount.Share -SubPath $sharedMount.SubPath) }
+} else {
+    if ($rendezvousResolved.Kind -eq 'Network') {
+        $alcoveSyncShares += @{ Volume = 'alcove-sync'
+            Device = (Get-ShareDevice -Server $rendezvousResolved.Server -Share $rendezvousResolved.Share `
+                    -SubPath $rendezvousResolved.SubPath) }
+    }
+    if ($splitRendezvous -and $outboundResolved.Kind -eq 'Network') {
+        $alcoveSyncShares += @{ Volume = 'alcove-sync-outbound'
+            Device = (Get-ShareDevice -Server $outboundResolved.Server -Share $outboundResolved.Share `
+                    -SubPath $outboundResolved.SubPath) }
+    }
+}
+if (-not $VolumeName -and $alcoveSyncShares.Count -gt 0) {
+    $VolumeName = Select-DefaultVolumeName -OwnVolumeName $ownVolumeName -AlcoveSyncShares $alcoveSyncShares
+}
+# The name a refusal of another share's volume suggests, unless it is the
+# refused name itself.
+$suggestedVolumeName = ''
+if ($ownVolumeName -cne $VolumeName) { $suggestedVolumeName = $ownVolumeName }
+
 if ($rendezvousResolved.Kind -eq 'Network' -or $outboundResolved.Kind -eq 'Network') {
     if ($splitRendezvous) { Show-Head 'Part 2: the network folders' } else { Show-Head 'Part 2: the network folder' }
     if ($script:AlcoveRunMode) {
@@ -1748,7 +1900,8 @@ try {
             @{ Label = 'the folder you write into'; Path = $sharedMount.OutboundLeg })
         if ($script:AlcoveRunMode) {
             if (-not (Test-KeptShareVolume -VolumeName $VolumeName -Server $sharedMount.Server `
-                        -Share $sharedMount.Share -SubPath $sharedMount.SubPath -Legs $sharedLegs)) { exit 1 }
+                        -Share $sharedMount.Share -SubPath $sharedMount.SubPath -Legs $sharedLegs `
+                        -SuggestedName $suggestedVolumeName)) { exit 1 }
         } else {
             $confirmed = Confirm-ShareTarget -Server $sharedMount.Server -Share $sharedMount.Share `
                 -SubPaths @((Join-SharePath -Parent $sharedMount.SubPath -Child $sharedMount.InboundLeg),
@@ -1786,7 +1939,8 @@ try {
             if ($leg.Resolved.Kind -eq 'Network' -and $script:AlcoveRunMode) {
                 if (-not (Test-KeptShareVolume -VolumeName $leg.Volume -Server $leg.Resolved.Server `
                             -Share $leg.Resolved.Share -SubPath $leg.Resolved.SubPath `
-                            -Legs @(@{ Label = $leg.Label; Path = '' }))) { exit 1 }
+                            -Legs @(@{ Label = $leg.Label; Path = '' }) `
+                            -SuggestedName $suggestedVolumeName)) { exit 1 }
                 $mount = $leg.Volume
             } elseif ($leg.Resolved.Kind -eq 'Network') {
                 $confirmed = Confirm-ShareTarget -Server $leg.Resolved.Server -Share $leg.Resolved.Share `

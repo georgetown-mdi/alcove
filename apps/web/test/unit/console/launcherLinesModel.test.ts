@@ -149,15 +149,22 @@ describe("the launcher lines on Windows", () => {
     );
   });
 
-  test("carry the default volume name, and no -VolumeName for none", () => {
-    const named = launcherLines(
-      { ...WINDOWS, networkShare: true, volumeName: "alcove-sync" },
-      "clients.csv",
-    );
-    expect(named?.runCommand).toMatch(/-VolumeName "?alcove-sync"?/);
-    expect(named?.platform === "windows" && named.taskSchedulerLine).toMatch(
-      /-VolumeName "?alcove-sync"?/,
-    );
+  test("carry the exchange's own volume name, or alcove-sync for a setup that kept it", () => {
+    for (const volumeName of ["alcove-c-alcove-work-1a2b3c4d", "alcove-sync"]) {
+      const named = launcherLines(
+        { ...WINDOWS, networkShare: true, volumeName },
+        "clients.csv",
+      );
+      expect(named?.runCommand).toContain(
+        `-VolumeName ${volumeName} -Exchange clients.csv`,
+      );
+      expect(
+        named?.platform === "windows" && named.taskSchedulerLine,
+      ).toContain(`-VolumeName ${volumeName} -Exchange clients.csv`);
+    }
+  });
+
+  test("put no -VolumeName on a line the launcher named no volume for", () => {
     const none = launcherLines(
       { ...WINDOWS, networkShare: true },
       "clients.csv",
@@ -241,6 +248,29 @@ describe("the launcher lines' text", () => {
         "volume is removed, the run stops: start the console again once to " +
         "set the share up again.",
     );
+  });
+
+  test("name the exchange's own volume, and the -VolumeName that sets it up again", () => {
+    expect(
+      launcherNetworkShareNote(false, "alcove-c-alcove-work-1a2b3c4d"),
+    ).toBe(
+      "Each run reaches your network share through the volume " +
+        "alcove-c-alcove-work-1a2b3c4d, which the launcher made for this exchange " +
+        "when it started the console, with the username and password you " +
+        "gave then, and asks nothing. If that password changes or the " +
+        "volume is removed, the run stops: start the console again once " +
+        "with -VolumeName alcove-c-alcove-work-1a2b3c4d to set the share up again.",
+    );
+    const mapped = launcherNetworkShareNote(
+      true,
+      "alcove-c-alcove-work-1a2b3c4d",
+    );
+    expect(
+      mapped.startsWith(
+        launcherNetworkShareNote(false, "alcove-c-alcove-work-1a2b3c4d"),
+      ),
+    ).toBe(true);
+    expect(mapped).toContain("that drive has to be connected");
   });
 
   test("add what a mapped drive needs when a shared folder is a drive letter", () => {

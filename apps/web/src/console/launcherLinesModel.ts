@@ -143,15 +143,27 @@ export const LAUNCHER_CRON_NOTE =
   "PATH= line naming that folder above this line in the crontab.";
 
 /** The note under the Task Scheduler line where a shared folder is on a
- * network share: how a run reaches the share, and what to do when it cannot.
- * A shared folder given as a drive letter adds what a mapped drive needs. */
-export function launcherNetworkShareNote(mappedDrive: boolean): string {
+ * network share: how a run reaches the share through `volumeName`, the
+ * exchange's own volume where the launcher named it, and what to do when it
+ * cannot. A shared folder given as a drive letter adds what a mapped drive
+ * needs. */
+export function launcherNetworkShareNote(
+  mappedDrive: boolean,
+  volumeName?: string,
+): string {
   const note =
-    "Each run reaches your network share through the volume the launcher " +
-    "made when it started the console, with the username and password you " +
-    "gave then, and asks nothing. If that password changes or the volume is " +
-    "removed, the run stops: start the console again once to set the share " +
-    "up again.";
+    volumeName === undefined
+      ? "Each run reaches your network share through the volume the launcher " +
+        "made when it started the console, with the username and password " +
+        "you gave then, and asks nothing. If that password changes or the " +
+        "volume is removed, the run stops: start the console again once to " +
+        "set the share up again."
+      : `Each run reaches your network share through the volume ${volumeName}, ` +
+        "which the launcher made for this exchange when it started the " +
+        "console, with the username and password you gave then, and asks " +
+        "nothing. If that password changes or the volume is removed, the run " +
+        "stops: start the console again once with -VolumeName " +
+        `${volumeName} to set the share up again.`;
   if (!mappedDrive) return note;
   return (
     `${note} If a shared folder is on a mapped drive such as Z:, that drive ` +

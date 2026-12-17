@@ -60,6 +60,15 @@ says so: start the console once to set the share up again. A mapped drive such
 as `Z:` has to be connected when the task runs; start the console with the
 folder's network path (`\\server\share\folder`) instead to avoid that.
 
+Each exchange gets a volume of its own, named after its working folder: a
+working folder of `C:\alcove\partner-b` gives the volume
+`alcove-c-alcove-partner-b-4e19d7e7`, where the last eight characters are
+worked out from the folder's full path to tell folders apart. Give
+`-VolumeName` when you start the console to choose the name yourself. An
+exchange already set up with the volume `alcove-sync` for its share keeps that
+name, so a task you scheduled for it keeps working. The console's scheduled-run
+panel names the volume, and its lines pass it with `-VolumeName`.
+
 The rest of this page is the setup script on its own, which makes the volume and
 stops there. That is what you want if you run your exchanges from the command
 line, or if the launcher will not run here.
@@ -183,12 +192,18 @@ network path.
 
 ## When you are done with this partner
 
-Remove the volume. The script prints this command with your volume name in it
-when it finishes, and it is the same in either shell:
+Remove the exchange's volume. The setup script prints this command with your
+volume name in it when it finishes, and the launcher prints it when the console
+stops. It is the same in either shell; for the exchange whose working folder is
+`C:\alcove\partner-b`:
 
 ```text
-docker volume rm alcove-sync
+docker volume rm alcove-c-alcove-partner-b-4e19d7e7
 ```
+
+The setup script on its own names the volume `alcove-sync` unless you gave
+`-VolumeName`, so for a volume it made the command is
+`docker volume rm alcove-sync`.
 
 That does not end the exposure of the password you gave it. Having that password
 changed, or the account switched off, is what does --

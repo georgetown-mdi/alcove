@@ -692,6 +692,81 @@ Describe 'Invoke-Docker' {
     }
 }
 
+Describe 'Replacing a volume already on this PC' {
+    BeforeAll {
+        # An engine holding one volume, 'alcove-sync', whose inspection prints
+        # $script:HeldVolume, and recording every call. Each case below puts
+        # it in place of Invoke-Docker for the calls New-ShareVolume makes.
+        $script:StubDocker = {
+            param([string[]] $DockerArgs)
+            $script:DockerCalls += ($DockerArgs -join ' ')
+            if ($DockerArgs[0] -eq 'volume' -and $DockerArgs[1] -eq 'ls') {
+                return @{ Ran = $true; Output = 'alcove-sync'; ExitCode = 0 }
+            }
+            if ($DockerArgs[0] -eq 'volume' -and $DockerArgs[1] -eq 'inspect') {
+                return @{ Ran = $true; Output = $script:HeldVolume; ExitCode = 0 }
+            }
+            return @{ Ran = $true; Output = ''; ExitCode = 0 }
+        }
+
+        function Invoke-StubVolume {
+            <#  New-ShareVolume for //fs-02/exchange/clinic-b over the stub:
+                what it returned, and what it printed as one line. #>
+            $records = @(New-ShareVolume -VolumeName 'alcove-sync' -Server 'fs-02' -Share 'exchange' `
+                    -SubPath 'clinic-b' -Username 'alcoveci' -Password 'hunter2' 6>&1)
+            return @{
+                Made = @($records | Where-Object { $_ -is [bool] })
+                Said = ((@($records | Where-Object { $_ -isnot [bool] } |
+                                ForEach-Object { [string] $_ }) -join ' ') -replace '\s+', ' ')
+            }
+        }
+    }
+
+    BeforeEach {
+        $script:DockerCalls = @()
+    }
+
+    It 'warns before replacing a volume made for another share, naming both, and goes on' {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local cifs //fs-01/exchange/clinic-a'
+
+        $result = Invoke-StubVolume
+        $calls = $script:DockerCalls -join ' :: '
+
+        $result.Made.Count | Should -Be 1 -Because $result.Said
+        $result.Made[0] | Should -BeTrue -Because $result.Said
+        $result.Said | Should -BeLike '*WARN The volume ''alcove-sync'' was made for the share //fs-01/exchange/clinic-a.*'
+        $result.Said | Should -BeLike '*replaced with one for //fs-02/exchange/clinic-b*'
+        $result.Said | Should -BeLike '*own volume name with -VolumeName*'
+        $calls | Should -BeLike '*volume rm alcove-sync*' -Because $result.Said
+        $calls | Should -BeLike '*volume create *device=//fs-02/exchange/clinic-b*' -Because $result.Said
+    }
+
+    It 'replaces a volume made for the same share without a warning' {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local cifs //fs-02/exchange/clinic-b'
+
+        $result = Invoke-StubVolume
+
+        $result.Made[0] | Should -BeTrue -Because $result.Said
+        $result.Said | Should -Not -BeLike '*WARN*' -Because $result.Said
+        ($script:DockerCalls -join ' :: ') | Should -BeLike '*volume create*' -Because $result.Said
+    }
+
+    It 'leaves a volume that is not a network-share volume alone' {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local '
+
+        $result = Invoke-StubVolume
+        $calls = $script:DockerCalls -join ' :: '
+
+        $result.Made[0] | Should -BeFalse -Because $result.Said
+        $result.Said | Should -BeLike '*not a network-share volume*'
+        $calls | Should -Not -BeLike '*volume rm*' -Because $result.Said
+        $calls | Should -Not -BeLike '*volume create*' -Because $result.Said
+    }
+}
+
 Describe 'The engine the setup script chooses' {
     BeforeEach {
         $script:EnginesAsked = @()

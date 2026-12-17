@@ -1351,6 +1351,7 @@ The script creates a Docker volume named `alcove-sync`; `-VolumeName`
 overrides it. An existing volume of that name is replaced, but only after
 inspecting it -- one that is not a CIFS volume is left alone and the run
 refuses, because the name is unvalidated and a typo would otherwise destroy
-something unrelated. Docker stores the share password in cleartext in the
+something unrelated. A CIFS volume made for another share is replaced after a
+warning naming both shares. Docker stores the share password in cleartext in the
 volume metadata; the passwords page, "Where the password ends up", is the full
 account, including the residue that survives `docker volume rm`.
