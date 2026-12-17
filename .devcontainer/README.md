@@ -263,11 +263,10 @@ Granting, once per container:
    the lab's list, which lives with the lab's configuration outside this
    repository, and run that list's push command.
 
-The Linux bench box is for timing runs. Lab SSH is never a route around the
-egress allowlist: do not use a lab host to reach what the allowlist refuses.
-The Windows test VMs and the Proxmox host have their own uses (Windows
-testing; starting and stopping the guests), and this limit does not restrict
-them.
+Lab SSH is never a route around the egress allowlist: do not use any lab host
+to reach what the allowlist refuses. The Linux bench box is for timing runs
+only; the Windows test VMs and the Proxmox host have their own uses (Windows
+testing; starting and stopping the guests).
 
 The procedure touches the lab hosts only: no hosted instance, the relay, the
 SFTP demo host, or any AWS- or Cloudflare-hosted machine.
@@ -299,12 +298,12 @@ What it does not protect against:
 - From a lab host it reaches what that host reaches -- the home network and the
   internet -- outside this container's egress controls.
 - It holds no credential for a hosted instance, the relay, or the owner's
-  accounts, with one exception the owner controls: VS Code forwards the host's
+  accounts, with exceptions the owner controls: VS Code forwards the host's
   `ssh-agent` into a container it attaches to (`SSH_AUTH_SOCK` names a socket
   under `/tmp`), so any key in that agent that a lab host trusts is usable from
-  the container. Keep such keys out of the agent; the other channels to the
-  host are listed under [What it does not protect
-  against](#what-it-does-not-protect-against).
+  the container. Keep such keys out of the agent. The Security model lists the other
+  channels to the host in its [What it does not protect
+  against](#what-it-does-not-protect-against) section.
 - Each listed host is reachable on ports 22 and 443. The Proxmox host's `sshd`
   is a login target for any other credential; it accepts keys only.
 - In either profile, anything running as `node` can re-run the proxy script
@@ -333,7 +332,7 @@ What it does not protect against:
   `runArgs`) and `post-create.sh` runs `gh auth setup-git`, so a push to the repository's HTTPS
   URL and `gh pr create` authenticate with no prompt. A bare `git push` does
   not: a checkout's `.git/config` can carry an SSH `pushurl`, and a container
-  has no GitHub SSH key. Push by URL, as [Using it](#using-it) shows. Use a fine-grained PAT
+  is not meant to hold a GitHub SSH key. Push by URL, as [Using it](#using-it) shows. Use a fine-grained PAT
   scoped to this repo (contents + pull-requests write); add the organization
   Projects (read and write) permission as well if the session uses the
   `.claude/scripts` board tooling, since those hit the org's GitHub Projects
