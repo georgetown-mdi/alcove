@@ -54,6 +54,7 @@ import type {
   PartnerCertificateMoveRecorder,
   PartnerCertificateMoveUnrecordedNotice,
   PartnerCertificatePinRecorder,
+  PartnerPredecessor,
   PayloadReceiveFillAnswer,
   PreparedExchange,
   ExchangeBootstrapResult,
@@ -222,6 +223,9 @@ export interface SigningPersist {
    * certificate the partner presents at the terms exchange and records its
    * fingerprint into {@link configPath}. */
   partnerFingerprint?: string;
+  /** The partner's replaced fingerprint (`signing.partner_predecessor`), read
+   * only to word the refusal of a certificate other than the pin. */
+  partnerPredecessor?: PartnerPredecessor;
   /** The configuration file this exchange was given, and the only file a
    * freshly adopted partner fingerprint is written into. */
   configPath: string;
@@ -637,6 +641,7 @@ async function runExchangeStage(params: {
       // step skipped.
       signer: signing?.signer,
       partnerFingerprint: signing?.partnerFingerprint,
+      partnerPredecessor: signing?.partnerPredecessor,
       sessionKey: signing !== null ? run.sessionKeyForReceipt : undefined,
       // Set by authenticateRun on the authenticated path only.
       rotation: run.rotation,

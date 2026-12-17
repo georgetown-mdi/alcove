@@ -169,7 +169,7 @@ export function invitationPartnerPin(params: {
   if (replacement !== undefined) {
     const message = messageWithOperatorText`the configuration at ${operatorSuppliedText(
       configPath,
-    )} pins your partner's signing fingerprint ${replacement.pinned}, and this invitation states ${replacement.invitation}, so the run stopped before connecting and wrote nothing. If your partner changed signing identity, check the new fingerprint with them, then take this invitation with 'alcove accept', which replaces the pin, or trust the new fingerprint with 'alcove config set --partner-fingerprint=${replacement.invitation}', giving it the same --config-file.`;
+    )} pins your partner's signing fingerprint ${replacement.pinned}, and this invitation states ${replacement.invitation}, so the run stopped before connecting and wrote nothing. Check with your partner before you change the pin. If they changed signing identity and the fingerprint this invitation states is theirs, take this invitation with 'alcove accept', which replaces the pin, or trust it with 'alcove config set --partner-fingerprint=${replacement.invitation}', giving it the same --config-file. If they did not change it, ask them for a new invitation made with the identity whose fingerprint is pinned.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   if (signing?.partnerFingerprint === stated) return undefined;

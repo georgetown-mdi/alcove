@@ -3,6 +3,8 @@ import { describe, expect, test } from "vitest";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  divergentPartnerCertificateMessage,
+  replacedPartnerCertificateMessage,
   sanitizeForDisplay,
 } from "@alcove/core";
 
@@ -131,10 +133,12 @@ describe("the console's copy states the cause and a step the operator holds", ()
     expect(byKind.divergent).toBe(
       "Your partner presented a signing certificate other than the one " +
         "pinned for this exchange, so the exchange stopped and sent none of " +
-        "your data. The pin on file is unchanged. If your partner changed " +
-        "signing identity, check with them that the presented fingerprint is " +
-        `theirs, then choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' and run ` +
-        "the exchange again. If they did not, keep the pin on file.",
+        "your data. The pin on file is unchanged. Check with your partner " +
+        "before you change it. If they changed signing identity and the " +
+        "presented fingerprint is theirs, choose " +
+        `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' and run the exchange again. ` +
+        "If they did not change it, keep the pin and ask them to sign with " +
+        "the identity whose fingerprint is pinned, then run the exchange again.",
     );
   });
 
@@ -162,6 +166,15 @@ describe("the console's copy states the cause and a step the operator holds", ()
     expect(acceptor).toBe(inviterCopy(divergent));
     expect(acceptor).toContain(TRUST_PRESENTED_FINGERPRINT_LABEL);
     expect(acceptor).not.toMatch(/invitation|re-invite/i);
+  });
+
+  test("the divergent copy asks for the check before the trust control", () => {
+    const copy = inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent)!;
+    const check = copy.indexOf("Check with your partner before you change it");
+    expect(check).toBeGreaterThan(0);
+    expect(copy.indexOf(TRUST_PRESENTED_FINGERPRINT_LABEL)).toBeGreaterThan(
+      check,
+    );
   });
 
   test("a divergent refusal stating no fingerprints takes no console copy", () => {
@@ -255,6 +268,50 @@ describe("the seat shows the console's copy", () => {
     expect(
       failureFor("security", new RelayedSelfExplainingError(message)).message,
     ).toBe(message);
+  });
+});
+
+describe("the certificate the partner replaced", () => {
+  // The CLI's message names the case in a fixed sentence the console matches,
+  // and the copy sends the partner back to its current identity before it
+  // names the trust control.
+  const message = replacedPartnerCertificateMessage(DIVERGENCE, "2026-11-02");
+
+  test("the message survives the display escape and fits one relayed cause link", () => {
+    expect(sanitizeForDisplay(message, { maxLength: Infinity })).toBe(message);
+    expect(message.length).toBeLessThan(COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH);
+  });
+
+  test.each(["inviter", "acceptor"] as const)(
+    "the %s copy asks for the current identity first, then names the trust control",
+    (seat) => {
+      const copy = consolePartnerCertificateRefusal(message, seat, DIVERGENCE)!;
+      expect(copy).toBe(
+        "Your partner presented the signing certificate they replaced, not " +
+          "the one pinned for this exchange, so the exchange stopped and sent " +
+          "none of your data. The pin on file is unchanged. Ask your partner " +
+          "to sign with their current signing identity, whose fingerprint is " +
+          "pinned, then run the exchange again. If they tell you they went " +
+          "back to the replaced identity on purpose, choose " +
+          `'${TRUST_PRESENTED_FINGERPRINT_LABEL}'.`,
+      );
+      for (const key of [...CONFIGURATION_KEYS, "signing.partner_predecessor"])
+        expect(copy).not.toContain(key);
+      expect(copy).not.toMatch(/invitation/i);
+    },
+  );
+
+  test("the plain divergent message does not take the replaced copy", () => {
+    expect(
+      inviterCopy(divergentPartnerCertificateMessage(DIVERGENCE)),
+    ).not.toContain("they replaced");
+    expect(inviterCopy(`caused by: ${message}`)).toBe(inviterCopy(message));
+  });
+
+  test("a replaced refusal stating no fingerprints takes no console copy", () => {
+    expect(
+      consolePartnerCertificateRefusal(message, "acceptor"),
+    ).toBeUndefined();
   });
 });
 

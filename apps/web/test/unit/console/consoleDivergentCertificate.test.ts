@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   divergentPartnerCertificateMessage,
+  replacedPartnerCertificateMessage,
 } from "@alcove/core";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 
@@ -34,12 +35,15 @@ const DIVERGENCE = {
 
 const CLI_MESSAGE = divergentPartnerCertificateMessage(DIVERGENCE);
 
-function relayedDivergence(partnerCertificate: unknown) {
+function relayedDivergence(
+  partnerCertificate: unknown,
+  message: string = CLI_MESSAGE,
+) {
   const event = validateAndSanitizeEvent({
     v: 1,
     type: "error",
     category: "security",
-    message: CLI_MESSAGE,
+    message,
     recoveryHint: true,
     exitCode: PARTNER_REFUSED_EXIT_CODE,
     partnerCertificate,
@@ -63,6 +67,31 @@ describe("a console run that refused a certificate other than the pin", () => {
       expect(failure.message).not.toMatch(/invitation|signing\.partner_/);
       expect(failure.partnerCertificate).toEqual(DIVERGENCE);
       expect(failure.partnerCertificateTrusted).toBeUndefined();
+      expect(failure.retry).toBe("withheld");
+    },
+  );
+
+  test.each(["inviter", "acceptor"] as const)(
+    "the %s's alert for the certificate the partner replaced asks for the current identity, and keeps the trust control",
+    (seat) => {
+      const failure = failureFor(
+        "security",
+        relayedDivergence(
+          DIVERGENCE,
+          replacedPartnerCertificateMessage(DIVERGENCE, "2026-11-02"),
+        ),
+        { seat },
+      );
+      expect(failure.title).toBe(DIVERGENT_CERTIFICATE_TITLE);
+      expect(failure.message).toMatch(
+        /^Your partner presented the signing certificate they replaced/,
+      );
+      expect(failure.message).toContain(
+        "Ask your partner to sign with their current signing identity",
+      );
+      expect(failure.message).toContain(TRUST_PRESENTED_FINGERPRINT_LABEL);
+      expect(failure.message).not.toMatch(/invitation|signing\.partner_/);
+      expect(failure.partnerCertificate).toEqual(DIVERGENCE);
       expect(failure.retry).toBe("withheld");
     },
   );

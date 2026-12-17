@@ -677,6 +677,7 @@ export async function resolveSigningPersist(
     signer: await signingKeyHandleFromIdentity(identity),
     identityFilePath: identityPath,
     partnerFingerprint: signing.partnerFingerprint,
+    partnerPredecessor: signing.partnerPredecessor,
     configPath,
   };
 }

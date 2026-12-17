@@ -142,7 +142,7 @@ import type { ExchangeSpec } from "./config/exchangeSpec.js";
 import type { PartnerPayload } from "./payloadExchange.js";
 import type { BuiltExchangeRecord } from "./records/exchangeRecord.js";
 import type { SigningKeyHandle } from "./records/signingIdentity.js";
-import type { SigningConfig } from "./config/signing.js";
+import type { PartnerPredecessor, SigningConfig } from "./config/signing.js";
 import type {
   PartnerCertificateMoveRecorder,
   PartnerCertificateMoveUnrecordedNotice,
@@ -1313,6 +1313,14 @@ export interface RunExchangeOptions {
    */
   partnerFingerprint?: string;
   /**
+   * The partner's replaced fingerprint (`signing.partner_predecessor`),
+   * consulted only to word the refusal of a certificate other than
+   * {@link partnerFingerprint}: where the partner presents this one, the
+   * refusal tells the operator to send them back to their current identity.
+   * Never accepted in the pin's place.
+   */
+  partnerPredecessor?: PartnerPredecessor;
+  /**
    * Called once, at the terms exchange, when this run adopts the partner's
    * presented certificate fingerprint because {@link partnerFingerprint} names
    * none -- a first authenticated contact. The first argument is the adopted
@@ -1812,6 +1820,7 @@ export async function runExchange(
       partnerCertificate,
       partnerCertificateMalformed,
       pinnedFingerprint: options.partnerFingerprint,
+      partnerPredecessor: options.partnerPredecessor,
       partnerAgreedIdentity: namedParties.partner,
       onPartnerCertificatePinned: options.onPartnerCertificatePinned,
       partnerSuccession,

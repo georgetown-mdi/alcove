@@ -1352,6 +1352,7 @@ export async function validateAccept(params: {
           keptIdentityFile: keptConfig?.signing?.identityFile,
           keptSigningMode: keptConfig?.signing?.mode,
           keptConfiguration: keptConfig !== undefined,
+          keptPartnerPredecessor: keptConfig?.signing?.partnerPredecessor,
           termsIdentity: myIdentity,
           configPath: options.configFile,
           emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
@@ -2189,6 +2190,9 @@ async function acceptSigningIdentity(params: {
   keptSigningMode: SigningConfig["mode"] | undefined;
   /** The acceptance keeps a configuration already at `configPath`. */
   keptConfiguration: boolean;
+  /** The kept configuration's `signing.partner_predecessor`, which the run
+   * reads only to word a refusal. */
+  keptPartnerPredecessor: SigningConfig["partnerPredecessor"];
   termsIdentity: string;
   configPath: string;
   emit: ConsentSurfaceSink;
@@ -2282,6 +2286,9 @@ async function acceptSigningIdentity(params: {
       signer: await signingKeyHandleFromIdentity(identity),
       identityFilePath: identityPath,
       partnerFingerprint: inviterSigningFingerprint,
+      ...(params.keptPartnerPredecessor !== undefined && {
+        partnerPredecessor: params.keptPartnerPredecessor,
+      }),
       configPath,
     },
   };
@@ -2384,6 +2391,9 @@ async function keptConfigurationSigning(params: {
         identityFilePath: identityPath,
         ...(params.partnerFingerprint !== undefined && {
           partnerFingerprint: params.partnerFingerprint,
+        }),
+        ...(kept.partnerPredecessor !== undefined && {
+          partnerPredecessor: kept.partnerPredecessor,
         }),
         configPath,
       },

@@ -1,4 +1,7 @@
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core";
+import {
+  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  REPLACED_PARTNER_CERTIFICATE_SENTENCE,
+} from "@alcove/core";
 
 import type {
   DivergentPartnerCertificate,
@@ -117,18 +120,34 @@ export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
  * The console's copy for a certificate other than the pin, where the run
  * states both fingerprints, which the trust control beside it shows. Where it
  * states none, the CLI's own message, which holds both, is shown instead.
+ * Where the CLI's message names the presented certificate as the one the
+ * partner replaced ({@link REPLACED_PARTNER_CERTIFICATE_SENTENCE}), the copy
+ * sends the partner back to its current identity first. The sentence selects
+ * copy only: the trust control pins the run's stated `presented` either way.
  */
 function divergentRefusalCopy(
   divergence: DivergentPartnerCertificate | undefined,
+  failureText: string,
 ): string | undefined {
   if (divergence === undefined) return undefined;
+  if (failureText.includes(REPLACED_PARTNER_CERTIFICATE_SENTENCE))
+    return (
+      "Your partner presented the signing certificate they replaced, not the " +
+      "one pinned for this exchange, so the exchange stopped and sent none of " +
+      "your data. The pin on file is unchanged. Ask your partner to sign with " +
+      "their current signing identity, whose fingerprint is pinned, then run " +
+      "the exchange again. If they tell you they went back to the replaced " +
+      `identity on purpose, choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}'.`
+    );
   return (
     "Your partner presented a signing certificate other than the one pinned " +
     "for this exchange, so the exchange stopped and sent none of your data. " +
-    "The pin on file is unchanged. If your partner changed signing " +
-    "identity, check with them that the presented fingerprint is theirs, " +
-    `then choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' and run the exchange ` +
-    "again. If they did not, keep the pin on file."
+    "The pin on file is unchanged. Check with your partner before you change " +
+    "it. If they changed signing identity and the presented fingerprint is " +
+    `theirs, choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' and run the ` +
+    "exchange again. If they did not change it, keep the pin and ask them to " +
+    "sign with the identity whose fingerprint is pinned, then run the " +
+    "exchange again."
   );
 }
 
@@ -142,6 +161,7 @@ const CONSOLE_REFUSAL_COPY: Record<
   (
     seat: ExchangeSeat,
     divergence: DivergentPartnerCertificate | undefined,
+    failureText: string,
   ) => string | undefined
 > = {
   unreadable: (seat) =>
@@ -169,7 +189,8 @@ const CONSOLE_REFUSAL_COPY: Record<
     "present the certificate bound to the name under which they agree on the " +
     "terms, or to agree on terms under the name their certificate holds, then " +
     `${consoleStartOverStep(seat)}.`,
-  divergent: (_seat, divergence) => divergentRefusalCopy(divergence),
+  divergent: (_seat, divergence, failureText) =>
+    divergentRefusalCopy(divergence, failureText),
 };
 
 /**
@@ -191,6 +212,7 @@ export function consolePartnerCertificateRefusal(
       return CONSOLE_REFUSAL_COPY[kind as PartnerCertificateRefusalKind](
         seat,
         divergence,
+        failureText,
       );
   return undefined;
 }

@@ -999,9 +999,12 @@ export type {
 } from "./exchange";
 export {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  REPLACED_PARTNER_CERTIFICATE_SENTENCE,
+  WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT,
   divergentPartnerCertificate,
   divergentPartnerCertificateMessage,
   partnerCertificateMoveUnrecordedMessage,
+  replacedPartnerCertificateMessage,
 } from "./exchange/signingChecks";
 export type {
   DivergentPartnerCertificate,
