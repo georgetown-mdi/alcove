@@ -367,6 +367,24 @@ describe("--upgrade", () => {
     },
   );
 
+  test("--upgrade of a named path under the image's signing folder with nothing mounted refuses and writes nothing", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const previous = process.env["ALCOVE_SIGNING_DIR"];
+    process.env["ALCOVE_SIGNING_DIR"] = signingFolder;
+    try {
+      const { stdout, thrown } = await run({
+        "identity-file": path.join(signingFolder, "mine.json"),
+        upgrade: true,
+      });
+      expect((thrown as Error).message).toBe("exit:64");
+      expect(stdout).toBe("");
+      expect(fs.readdirSync(dir)).toEqual([]);
+    } finally {
+      if (previous === undefined) delete process.env["ALCOVE_SIGNING_DIR"];
+      else process.env["ALCOVE_SIGNING_DIR"] = previous;
+    }
+  });
+
   test("an identity that already signs with ML-DSA-87 is left untouched and its fingerprint printed", async () => {
     const { idPath, fingerprint } = await saveIdentity(
       "id.json",

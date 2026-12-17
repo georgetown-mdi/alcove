@@ -1,4 +1,8 @@
+import { statSync } from "node:fs";
+import path from "node:path";
+
 import {
+  defaultSigningFolder,
   locateSigningIdentity,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/cli-contract/signing-identity-location";
@@ -184,6 +188,58 @@ export function identityInSharedFolderError(
   )}, which is inside the shared folder ${operatorSuppliedText(
     sharedFolder,
   )}, where your partner can read its private key and sign as you; nothing was written. ${instead}, or name a path outside the shared folder with signing.identity_file or --identity-file.`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
+ * The image's signing folder, where `location` is a path the operator named
+ * that lies under it while nothing is mounted there; `undefined` otherwise,
+ * and always outside the image. Both paths are compared after resolving `.`,
+ * `..` and repeated separators.
+ */
+export function unmountedSigningFolderHolding(
+  location: SigningIdentityLocation,
+  environment?: SigningIdentityLocationInput["environment"],
+): string | undefined {
+  if (location.source !== "flag" && location.source !== "configuration")
+    return undefined;
+  const folder = defaultSigningFolder(
+    environment === undefined ? {} : { environment },
+  );
+  if (!folder.inImage) return undefined;
+  try {
+    if (statSync(folder.folder).isDirectory()) return undefined;
+  } catch {
+    // Nothing is there, which is the case this looks for.
+  }
+  const relative = path.relative(
+    path.resolve(folder.folder),
+    path.resolve(location.path),
+  );
+  return relative !== "" &&
+    relative !== ".." &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+    ? folder.folder
+    : undefined;
+}
+
+/**
+ * The refusal of `alcove fingerprint` to write a signing key to a path the
+ * operator named under `unmountedFolder`, the image's signing folder with
+ * nothing mounted at it, where the file is lost when the container is removed.
+ */
+export function identityInUnmountedFolderError(
+  location: SigningIdentityLocation,
+  unmountedFolder: string,
+): UsageError {
+  const message = messageWithOperatorText`your signing identity would be written at ${operatorSuppliedText(
+    location.path,
+  )}, under ${operatorSuppliedText(
+    unmountedFolder,
+  )} where nothing is mounted, so it would be kept inside the container and lost when the container is removed; nothing was written. Mount a folder at ${operatorSuppliedText(
+    unmountedFolder,
+  )}, or name a path in a folder that is mounted with signing.identity_file or --identity-file.`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
