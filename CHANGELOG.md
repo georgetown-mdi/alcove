@@ -21,7 +21,8 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - BREAKING: the hosted web app is at `https://psi.alcoveproject.org`, the demo site at `demo.alcoveproject.org`, and the documentation at `alcoveproject.org`; each `data-bridge.org` name redirects to its counterpart. Give `alcove invite` and an SFTP relay's `--allowed-origin` the new address. What the web app saved at the earlier address stays there. See `docs/WEB_APP.md` to bring it over.
 - BREAKING: relative paths written in `alcove.yaml`, and the default key file with `--config-file`, resolve against the configuration's folder rather than the directory the CLI runs in. See `docs/CLI.md`.
 - BREAKING: 0.9.0-beta.1 refuses some configuration, key, and invitation files this release writes. Update both parties, and every machine that runs the exchange, to this release. See `docs/spec/EXCHANGE_FILE.md`.
-- BREAKING: CLI commands are grouped by what they work on: `alcove update` and `alcove apply` are `alcove terms update` and `alcove terms apply`, `alcove enroll-relay` and `alcove doctor relay` are `alcove relay enroll` and `alcove relay check`, and `alcove probe-host-key` is `alcove doctor host-key`. An old name runs nothing and prints the new one. See `docs/CLI.md`.
+- BREAKING: CLI commands are grouped by what they work on: `alcove update` and `alcove apply` moved under `terms`, `alcove enroll-relay` and `alcove doctor relay` under `relay`, `alcove probe-host-key` under `doctor`, `alcove fingerprint` under `identity`, and `alcove verify-receipt` under `receipt`. An old name exits 64 and prints the new one. See `docs/CLI.md`.
+- BREAKING: a command given no signing identity path uses a default location, and `alcove invite` now refuses a signing configuration with no identity. See `docs/CLI.md`.
 
 ### Security
 
