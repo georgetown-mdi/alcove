@@ -2824,6 +2824,110 @@ describe("handler", () => {
     expect(stdout).toContain("is your own signing identity's certificate");
   });
 
+  describe("an identity beside the configuration at the default location", () => {
+    /** A configuration in its own folder, with the signed receipt and, where
+     * `withIdentity`, this party's identity beside it. */
+    async function besideConfiguration(withIdentity: boolean) {
+      const { signedPath, identityPath, pin } = await exchangeArtifacts();
+      const configPath = writeYaml(
+        `signing:\n  mode: certificate\n  partner_fingerprint: ${pin}\n`,
+      );
+      const beside = join(
+        fs.realpathSync(join(configPath, "..")),
+        ".alcove-signing-identity.json",
+      );
+      if (withIdentity)
+        writeFileSync(beside, readFileSync(identityPath, "utf8"), {
+          mode: 0o600,
+        });
+      return { signedPath, configPath, beside };
+    }
+
+    /** Run with the signing folder variables as given, `undefined` deleting one. */
+    async function withSigningVariables<T>(
+      variables: Record<string, string | undefined>,
+      body: () => Promise<T>,
+    ): Promise<T> {
+      const previous = Object.fromEntries(
+        Object.keys(variables).map((name) => [name, process.env[name]]),
+      );
+      for (const [name, value] of Object.entries(variables)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      try {
+        return await body();
+      } finally {
+        for (const [name, value] of Object.entries(previous)) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
+      }
+    }
+
+    test("in the image with nothing mounted, it warns of the unmounted folder and the file, and still anchors", async () => {
+      const { signedPath, configPath, beside } =
+        await besideConfiguration(true);
+      const unmounted = join(tmp(), "run-signing");
+      const { stdout, stderr, exits } = await withSigningVariables(
+        { ALCOVE_SIGNING_DIR: unmounted },
+        () =>
+          runVerify({
+            record: signedPath,
+            "log-level": "warn",
+            "config-file": configPath,
+          }),
+      );
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stderr).toContain(
+        `Nothing is mounted at ${unmounted}, so your signing identity is ` +
+          `kept beside your configuration, at ${beside}.`,
+      );
+    });
+
+    test("on a host with the signing folder present, it warns naming both and still anchors", async () => {
+      const { signedPath, configPath, beside } =
+        await besideConfiguration(true);
+      const configHome = tmp();
+      const folder = join(configHome, "alcove");
+      mkdirSync(folder, { mode: 0o700 });
+      const { stdout, stderr, exits } = await withSigningVariables(
+        { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
+        () =>
+          runVerify({
+            record: signedPath,
+            "log-level": "warn",
+            "config-file": configPath,
+          }),
+      );
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stderr).toContain(
+        `Your signing identity is beside your configuration, at ${beside}, ` +
+          `not in your signing folder, ${folder}.`,
+      );
+    });
+
+    test("with no identity there, it gives no location warning", async () => {
+      const { signedPath, configPath } = await besideConfiguration(false);
+      const unmounted = join(tmp(), "run-signing");
+      const { stdout, stderr, exits } = await withSigningVariables(
+        { ALCOVE_SIGNING_DIR: unmounted },
+        () =>
+          runVerify({
+            record: signedPath,
+            "log-level": "warn",
+            "config-file": configPath,
+          }),
+      );
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("SIGNED RECEIPT INCOMPLETE");
+      expect(stderr).not.toContain("Nothing is mounted");
+      expect(stderr).not.toContain("beside your configuration");
+    });
+  });
+
   test.skipIf(process.platform === "win32")(
     "an identity on a read-only directory anchors the slot and is not written",
     async () => {

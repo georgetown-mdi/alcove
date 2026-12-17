@@ -92,7 +92,10 @@ import { agreedTermsPathFor, keysPathFor } from "../recordFile";
 import { parseSensitiveJson } from "../sensitiveFile";
 import { loadOwnCertificateFingerprints } from "../signingIdentityFile";
 import { openInputSource } from "../util/dataIo";
-import { locateOwnSigningIdentity } from "../signingIdentityLocation";
+import {
+  locateOwnSigningIdentity,
+  warnOfSigningIdentityLocation,
+} from "../signingIdentityLocation";
 import { runOrExit, worseReceiptVerdictExitCode } from "../util/exit";
 import { firstIssue } from "../util/firstIssue";
 import { declarePositionals } from "../util/positionals";
@@ -1290,7 +1293,8 @@ async function foundLocalIdentity(
  * beside `configFile` where a configuration was given. Nothing there leaves
  * the slot unanchored, as a verification run needs no identity to reach a
  * verdict; an unreadable file is warned of, as {@link foundLocalIdentity}
- * warns.
+ * warns. An identity found there is warned of where it is, as every run that
+ * uses a default location warns.
  */
 async function defaultLocalIdentity(
   configFile: string | undefined,
@@ -1299,7 +1303,9 @@ async function defaultLocalIdentity(
   const location = locateOwnSigningIdentity({ configFile });
   if (location.kind === "unavailable") return undefined;
   try {
-    return await identityAnchorAt(location.path, "resolved");
+    const anchor = await identityAnchorAt(location.path, "resolved");
+    if (anchor !== undefined) warnOfSigningIdentityLocation(location, log);
+    return anchor;
   } catch (err) {
     log.warn(
       "your signing identity at the default location could not be read, so " +
