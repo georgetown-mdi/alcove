@@ -264,10 +264,9 @@ export function replacedFingerprintChangedMessage(
       "read. Check it above, and remove it if you still mean to."
     );
   return (
-    "A run recorded a newer change to your partner's certificate after " +
-    "this page was read, so the replaced fingerprint is a different one. " +
-    "Check the one shown above, and remove it only if it is the one you " +
-    "mean."
+    "This exchange's replaced fingerprint changed after this page was " +
+    "read, so it is a different one now. Check the one shown above, and " +
+    "remove it only if it is the one you mean."
   );
 }
 

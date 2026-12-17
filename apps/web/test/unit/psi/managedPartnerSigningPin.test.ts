@@ -515,6 +515,12 @@ describe("persistManagedRunPartnerSigningPin", () => {
     });
   });
 
+  /** How often `call` occurs in the file at `path` under `apps/web/src`. */
+  function occurrencesIn(path: string, call: string): number {
+    const src = fileURLToPath(new URL("../../../src", import.meta.url));
+    return readFileSync(join(src, path), "utf8").split(call).length - 1;
+  }
+
   /** The source files under `apps/web/src` naming `call`, relative to it. */
   function callersOf(call: string): Array<string> {
     const src = fileURLToPath(new URL("../../../src", import.meta.url));
@@ -548,5 +554,25 @@ describe("persistManagedRunPartnerSigningPin", () => {
       "psi/managed/managedExchangeStore.ts",
       "recurring/ManagedReplacedFingerprintRemoval.tsx",
     ]);
+    // The store module also holds the run's persisters, so it may name the
+    // removal only where it defines it.
+    expect(
+      occurrencesIn(
+        "psi/managed/managedExchangeStore.ts",
+        "removeManagedExchangeReplacedFingerprint(",
+      ),
+    ).toBe(1);
+    expect(
+      callersOf("applyManagedExchangeReplacedFingerprintRemoval("),
+    ).toEqual([
+      "psi/managed/managedExchangeRecord.ts",
+      "psi/managed/managedExchangeStore.ts",
+    ]);
+    expect(
+      occurrencesIn(
+        "psi/managed/managedExchangeStore.ts",
+        "applyManagedExchangeReplacedFingerprintRemoval(",
+      ),
+    ).toBe(1);
   });
 });
