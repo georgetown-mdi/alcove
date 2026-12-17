@@ -567,8 +567,9 @@ The posting-time hook carries this rather than the premature-ready guard, which 
 
 ### What it does not cover
 
-- A squash comment posted with `gh api`, or edited after it was posted, is not checked, and nor is a body the hook cannot read from the command line: one piped in from another command, a file the same command writes, or a variable or command substitution other than `$(cat <<EOF)`.
-  A `--body-file` is read only when the file exists as the call is made.
+- A squash comment posted with `gh api`, or edited after it was posted, is not checked, and nor is a body the hook cannot read from the command line: one piped in from another command, or a variable or command substitution other than `$(cat <<EOF)`.
+  A `--body-file` is read only when the file exists as the call is made and no earlier statement of the same command writes it (a `>` or `>>` redirect, or `tee`); `--body-file -` is read only from a heredoc on the comment's own statement or on a bare `cat` piped into it.
+  A body the hook cannot attribute to the comment passes unmeasured, since a false refusal costs more than a missed check; a file written by another command (`cp`, `sed -i`, a script) is still read as it stands before the call.
 - A title the hook cannot see stays the PR Checklist workflow's to catch: one typed at `gh`'s prompt, written in the editor `--editor` opens, taken from the commits by `--fill`, or set in GitHub's web interface.
 - At create time the suffix is an estimate, since the pull request has no number yet.
   Four digits is what every pull request in this repository has; past #9999 the real budget is one character tighter, and the checklist run measures it against the number GitHub assigned.

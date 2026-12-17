@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -250,10 +256,17 @@ describe("the squash comment check", () => {
     ]);
   });
 
-  it("names the word count, the budget and the normalizer", () => {
+  it("names the word count and the budget, and not the normalizer", () => {
     const { stderr } = verdict(`gh pr comment 12 --body '${OVER}'`);
     expect(stderr).toContain(`${BODY_MAX_WORDS + 1} words`);
-    expect(stderr).toContain(`${BODY_MAX_WORDS} words`);
+    expect(stderr).toContain(
+      `Shorten the body to ${BODY_MAX_WORDS} words or fewer`,
+    );
+    expect(stderr).not.toContain("format-squash-message.mjs");
+  });
+
+  it("names the normalizer when a line is too wide to wrap as written", () => {
+    const { stderr } = verdict(`gh pr comment 12 --body '${WIDE}'`);
     expect(stderr).toContain("format-squash-message.mjs");
   });
 
@@ -331,6 +344,85 @@ describe("the squash comment check", () => {
       `gh pr comment 12 --body '${AT_LIMIT}' && gh issue create --body '${OVER}'`,
       `gh pr view 12 --json body && gh pr comment 12 --body '${AT_LIMIT}'`,
     ]);
+  });
+
+  it("leaves a body file the same call writes first unmeasured", () => {
+    const scratch = mkdtempSync(join(tmpdir(), "squash-comment-hook-"));
+    try {
+      writeFileSync(join(scratch, "sq.md"), `${OVER}\n`);
+      const inScratch = (command) =>
+        runHook({
+          tool_name: "Bash",
+          cwd: scratch,
+          tool_input: { command },
+        }).status;
+      const post = "gh pr comment 12 --body-file sq.md";
+      expect(inScratch(post)).toBe(2);
+      for (const writer of [
+        `cat > sq.md <<'EOF'\n${fencedBody("short")}\nEOF`,
+        `cat >> sq.md <<'EOF'\n${fencedBody("short")}\nEOF`,
+        `cat >sq.md <<'EOF'\n${fencedBody("short")}\nEOF`,
+        `echo short>sq.md`,
+        `printf short | tee sq.md`,
+        `printf short | tee -a other.md sq.md`,
+        `cat > ${join(scratch, "sq.md")} <<'EOF'\nshort\nEOF`,
+      ]) {
+        expect(inScratch(`${writer}\n${post}`), writer).toBe(0);
+        expect(inScratch(`${writer} && ${post}`), writer).toBe(0);
+      }
+      expect(inScratch(`echo ok > other.md; ${post}`)).toBe(2);
+      expect(inScratch(`echo ok 2>&1; ${post}`)).toBe(2);
+      expect(inScratch(`echo '> sq.md'; ${post}`)).toBe(2);
+      expect(inScratch(`${post}; echo short > sq.md`)).toBe(2);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it("ties --body-file - only to a heredoc that feeds the comment", () => {
+    expectAllowed([
+      `cat > draft.md ${heredoc("EOF", OVER)}\nnode build.mjs | gh pr comment 12 --body-file -`,
+      `cat > draft.md ${heredoc("EOF", OVER)}\ngh pr comment 12 --body-file -`,
+      `node make.mjs <<'EOF' | gh pr comment 12 --body-file -\n${OVER}\nEOF`,
+    ]);
+    expectBlocked([
+      `cat > draft.md ${heredoc("A", AT_LIMIT)}\ncat <<'B' | gh pr comment 12 --body-file -\n${OVER}\nB`,
+      `cat - <<'EOF' | gh pr comment 12 --body-file -\n${OVER}\nEOF`,
+      `cat > draft.md ${heredoc("A", AT_LIMIT)}\ngh pr comment 12 --body-file - ${heredoc("B", OVER)}`,
+    ]);
+  });
+
+  it("reads a relative body file from where a leading cd goes", () => {
+    const scratch = mkdtempSync(join(tmpdir(), "squash-comment-hook-"));
+    try {
+      mkdirSync(join(scratch, "other"));
+      writeFileSync(join(scratch, "sq.md"), `${OVER}\n`);
+      writeFileSync(join(scratch, "other", "sq.md"), `${AT_LIMIT}\n`);
+      const inScratch = (command) =>
+        runHook({
+          tool_name: "Bash",
+          cwd: scratch,
+          tool_input: { command },
+        }).status;
+      expect(inScratch("gh pr comment 12 --body-file sq.md")).toBe(2);
+      expect(inScratch("cd other && gh pr comment 12 --body-file sq.md")).toBe(
+        0,
+      );
+      expect(
+        inScratch("cd /nonexistent && gh pr comment 12 --body-file sq.md"),
+      ).toBe(0);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it("skips a commented-out gh pr comment", () => {
+    expectAllowed([
+      `# gh pr comment 12 --body '${OVER}'\ngit status`,
+      `git status # gh pr comment 12 --body '${OVER}'`,
+      `# it's a note\ngh pr comment 12 --body '${AT_LIMIT}'`,
+    ]);
+    expectBlocked([`# a note\ngh pr comment 12 --body '${OVER}'`]);
   });
 
   it("does not wedge a heredoc that never closes", () => {

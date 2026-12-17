@@ -16,19 +16,25 @@
 //
 // THE SQUASH COMMENT. A `gh pr comment` whose body is one fenced code block
 // (the form ../scripts/format-squash-message.mjs --fenced prints, judged by
-// `isSquashComment` in block-premature-pr-ready.mjs) is measured with that
+// `isSquashComment` there) is measured with that
 // script's own `refusals` (word count, indented lines) and `overlongBodyLines`
 // (wrap), so a hand-fenced body is held to what the normalizer enforces. A
 // comment that is not a fenced block is not a squash comment and is left alone.
-// The body is read from `--body`/`-b` (quoted, or `"$(cat <<'EOF' ...)"`), from a
-// heredoc on a `--body-file -` call, or from the file a `--body-file` names when
-// it exists when the call is made.
+// The body is read from `--body`/`-b` (quoted, or `"$(cat <<'EOF' ...)"`), from the
+// heredoc that feeds a `--body-file -` call's own stdin (on that statement, or on
+// a bare `cat` piped into it), or from the file a `--body-file` names when it
+// exists when the call is made and no earlier statement writes it.
+//
+// ATTRIBUTION: a body is measured only when it is certainly the comment's. A
+// `--body-file` the same command writes first (a `>` or `>>` redirect, or `tee`)
+// is not read, its old contents not being what posts; nor is a heredoc that
+// feeds some other command. Whatever cannot be attributed passes unmeasured.
 //
 // STATED GAP: a comment posted with `gh api`, or edited after it is posted, is
 // not checked; nor is a body this hook cannot read from the command line (one
-// piped in from another command, a file the same command writes, a variable or
-// command substitution other than `$(cat <<EOF)`). The normalizer pipeline the
-// reminder prints holds no body text, so it passes through unmeasured.
+// piped in from another command, a variable or command substitution other than
+// `$(cat <<EOF)`). The normalizer pipeline the reminder prints holds no body
+// text, so it passes through unmeasured.
 //
 // Exit 0 allows the call; exit 2 blocks it and feeds stderr back to Claude. Any
 // unexpected failure falls through to exit 0 (fail open). Rationale and limits:
@@ -40,6 +46,7 @@ import { resolve } from "node:path";
 import {
   BODY_MAX_WORDS,
   BODY_WRAP_COLUMNS,
+  isSquashComment,
   overlongBodyLines,
   refusals,
 } from "../scripts/format-squash-message.mjs";
@@ -49,7 +56,12 @@ import {
   subjectBudget,
 } from "../../scripts/lib/squashSubjectBudget.mjs";
 import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
-import { splitSegments, tokenize, tokenizeRaw } from "./lib/shell.mjs";
+import {
+  leadingCdDestination,
+  splitSegments,
+  tokenize,
+  tokenizeRaw,
+} from "./lib/shell.mjs";
 
 /** The last date, YYYY-MM-DD, this hook stands before it is renewed or deleted. */
 export const EXPIRES_ON = "2027-06-30";
@@ -173,12 +185,13 @@ const HEREDOC_OPENER =
 const HEREDOC_MARK = /\u0001(\d+)\u0001/g;
 
 /**
- * The command with each heredoc's body and closing line replaced by a mark, and
- * the bodies in the order they were written. A heredoc with no closing line is
- * left in the text, unread.
+ * The command with each heredoc's body and closing line replaced by a mark, the
+ * bodies in the order they were written, and where each one's opener stands in
+ * that skeleton. A heredoc with no closing line is left in the text, unread.
  */
 function peelHeredocs(command) {
   const bodies = [];
+  const openers = [];
   let skeleton = "";
   let from = 0;
   const opener = new RegExp(HEREDOC_OPENER.source, "g");
@@ -200,27 +213,43 @@ function peelHeredocs(command) {
       offset += line.length + 1;
     }
     if (closeAt === null) break;
+    openers.push(skeleton.length + match.index - from);
     skeleton += `${command.slice(from, bodyStart)}\u0001${bodies.length}\u0001`;
     bodies.push(body.join("\n"));
     from = closeAt;
     opener.lastIndex = closeAt;
     match = opener.exec(command);
   }
-  return { skeleton: skeleton + command.slice(from), bodies };
+  return { skeleton: skeleton + command.slice(from), bodies, openers };
 }
 
 /**
  * A command's statements, split on `;`, `&&`, `||`, a pipe and a newline that
  * stand outside quotes, so a quoted value spanning lines stays one statement.
- * A backslash before a newline joins the lines.
+ * A backslash before a newline joins the lines, and a `#` that begins a word
+ * outside quotes starts a comment that runs to the end of the line. Each
+ * statement carries where it stands in the command (`from` up to `to`) and
+ * whether a single pipe follows it.
  */
 function statementsOf(command) {
   const statements = [];
   let current = "";
   let open = null;
-  const end = () => {
-    if (current.trim() !== "") statements.push(current);
+  let from = 0;
+  const end = (at, width) => {
+    if (current.trim() !== "") {
+      statements.push({
+        text: current,
+        from,
+        to: at,
+        piped:
+          command[at] === "|" &&
+          command[at + 1] !== "|" &&
+          command[at - 1] !== "|",
+      });
+    }
     current = "";
+    from = at + width;
   };
   for (let index = 0; index < command.length; index++) {
     const character = command[index];
@@ -234,17 +263,65 @@ function statementsOf(command) {
     } else if (character === '"' || character === "'") {
       open = character;
       current += character;
+    } else if (
+      character === "#" &&
+      (index === 0 || /[\s;|&(]/.test(command[index - 1]))
+    ) {
+      const newline = command.indexOf("\n", index);
+      index = newline === -1 ? command.length : newline - 1;
     } else if (/[;\n|]/.test(character)) {
-      end();
+      end(index, 1);
     } else if (character === "&" && command[index + 1] === "&") {
-      end();
+      end(index, 2);
       index++;
     } else {
       current += character;
     }
   }
-  end();
+  end(command.length, 0);
   return statements;
+}
+
+/** The indexes of the heredocs whose opener stands inside the statement. */
+function heredocsIn(statement, openers) {
+  return openers.flatMap((at, index) =>
+    at >= statement.from && at < statement.to ? [index] : [],
+  );
+}
+
+/**
+ * The heredoc body that is certainly the stdin of the statement at `index`: one
+ * on the statement itself, or one on a bare `cat` piped into it. Null when
+ * neither stands, as with a heredoc that only feeds some other command.
+ */
+function stdinBodyOf(statements, index, { bodies, openers }) {
+  const own = heredocsIn(statements[index], openers);
+  if (own.length > 0) return bodies[own.at(-1)];
+  const previous = statements[index - 1];
+  if (previous === undefined || !previous.piped) return null;
+  const rest = tokenize(previous.text.replace(HEREDOC_OPENER, "")).slice(1);
+  if (tokenize(previous.text)[0] !== "cat" || rest.some((word) => word !== "-"))
+    return null;
+  const fed = heredocsIn(previous, openers);
+  return fed.length > 0 ? bodies[fed.at(-1)] : null;
+}
+
+/** The paths a statement's words write: a `>` or `>>` redirect, or `tee`. */
+function writtenPathsIn(words) {
+  const paths = [];
+  for (const [index, word] of words.entries()) {
+    const redirect = /^[^'"]*?>>?\|?(.*)$/s.exec(word.written);
+    if (redirect !== null) {
+      const target =
+        redirect[1] === "" ? words[index + 1]?.text : unquote(redirect[1]);
+      if (target !== undefined && !target.startsWith("&")) paths.push(target);
+    } else if (word.text === "tee") {
+      for (const operand of words.slice(index + 1)) {
+        if (!operand.text.startsWith("-")) paths.push(operand.text);
+      }
+    }
+  }
+  return paths;
 }
 
 /** The text an inline `--body` value stands for, or null when it is not text. */
@@ -253,29 +330,37 @@ function inlineBody(value, bodies) {
   return marked === null ? value : (bodies[Number(marked[1])] ?? null);
 }
 
-/** What a `--body-file` value names: stdin is the command's heredocs. */
-function fileBodies(path, bodies, cwd) {
-  if (path === "-") return bodies;
+/**
+ * What a `--body-file` value names: stdin is the heredoc that feeds the comment,
+ * and a path is read from disk unless an earlier statement writes it.
+ */
+function fileBodies(path, { stdin, cwd, written }) {
+  if (path === "-") return stdin === null ? [] : [stdin];
+  const file = resolve(cwd, path);
+  if (written.has(file)) return [];
   try {
-    return [readFileSync(resolve(cwd, path), "utf8")];
+    return [readFileSync(file, "utf8")];
   } catch {
     return [];
   }
 }
 
 /** Every body a `gh pr comment` invocation's words post that can be read now. */
-function commentBodiesIn(words, bodies, cwd) {
+function commentBodiesIn(words, context) {
   return [
     ...flagValuesIn(words, BODY_FLAGS).map((value) =>
-      inlineBody(value, bodies),
+      inlineBody(value, context.bodies),
     ),
     ...flagValuesIn(words, BODY_FILE_FLAGS).flatMap((path) =>
-      fileBodies(path, bodies, cwd),
+      fileBodies(path, context),
     ),
   ].filter((body) => body !== null);
 }
 
-/** What a fenced squash body breaks that the normalizer checks for. */
+/**
+ * What a fenced squash body breaks that the normalizer checks for, and whether
+ * any of it is a line the normalizer would rewrap.
+ */
 function squashProblems(body) {
   const problems = refusals(body);
   const wide = overlongBodyLines(body);
@@ -287,18 +372,26 @@ function squashProblems(body) {
         `CONTRIBUTING.md wraps a body at ${BODY_WRAP_COLUMNS}.`,
     );
   }
-  return problems;
+  return { problems, wrapped: wide.length > 0 };
 }
 
-function blockSquash(problems) {
+/**
+ * The normalizer rewraps a line but cannot shorten a body, so its pipeline is
+ * suggested only when a wrap problem is among the problems; every other problem
+ * line already says what to change.
+ */
+const NORMALIZER_ADVICE =
+  "Rewrap the body, or post it through the normalizer: `node " +
+  ".claude/scripts/format-squash-message.mjs <draft> --fenced | gh pr comment " +
+  "<pr-number> --body-file -`.\n";
+
+function blockSquash({ problems, wrapped }) {
   process.stderr.write(
     "Blocked by block-over-budget-pr-title hook: this squash comment breaks the " +
       "body rules in `CONTRIBUTING.md`, Commit Messages (at most " +
       `${BODY_MAX_WORDS} words, wrapped at ${BODY_WRAP_COLUMNS}):\n` +
       problems.map((problem) => `  - ${problem}\n`).join("") +
-      "Shorten or rewrap the body, or post it through the normalizer: `node " +
-      ".claude/scripts/format-squash-message.mjs <draft> --fenced | gh pr comment " +
-      "<pr-number> --body-file -`.\n",
+      (wrapped ? NORMALIZER_ADVICE : ""),
   );
   process.exit(2);
 }
@@ -322,25 +415,28 @@ async function main() {
     }
   }
 
-  const { skeleton, bodies } = peelHeredocs(command);
-  const cwd = eventCwd(event) ?? process.cwd();
-  let isSquashComment = null;
-  for (const statement of statementsOf(skeleton)) {
-    const words = wordsOf(statement);
+  const { skeleton, bodies, openers } = peelHeredocs(command);
+  const called = eventCwd(event) ?? process.cwd();
+  const cwd = leadingCdDestination(command, called) ?? called;
+  const statements = statementsOf(skeleton);
+  const written = new Set();
+  for (const [index, statement] of statements.entries()) {
+    const words = wordsOf(statement.text);
     const invocation = invocationIn(words, COMMENT_SUBCOMMANDS);
-    if (invocation === null) continue;
-    for (const body of commentBodiesIn(
-      words.slice(invocation.from),
-      bodies,
-      cwd,
-    )) {
-      // Loaded here: the ready hook pulls in modules a title check never needs.
-      isSquashComment ??= (await import("./block-premature-pr-ready.mjs"))
-        .isSquashComment;
-      if (!isSquashComment(body)) continue;
-      const problems = squashProblems(body);
-      if (problems.length > 0) blockSquash(problems);
+    if (invocation !== null) {
+      const stdin = stdinBodyOf(statements, index, { bodies, openers });
+      for (const body of commentBodiesIn(words.slice(invocation.from), {
+        bodies,
+        stdin,
+        cwd,
+        written,
+      })) {
+        if (!isSquashComment(body)) continue;
+        const found = squashProblems(body);
+        if (found.problems.length > 0) blockSquash(found);
+      }
     }
+    for (const path of writtenPathsIn(words)) written.add(resolve(cwd, path));
   }
   process.exit(0);
 }
