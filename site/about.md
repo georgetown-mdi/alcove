@@ -5,7 +5,9 @@
 
 Alcove is built at the [Massive Data Institute](https://mdi.georgetown.edu/) (MDI) at Georgetown University's McCourt School of Public Policy. MDI connects computer science, data science and public policy to research that improves people's lives. Alcove is open source under the [Apache License 2.0](../LICENSE.md).
 
-Alcove grew out of a community of practice to enable bidirectional sharing between California homeless Continuums of Care and Managed Care Organizations spanning twelve counties. It has benefited from critical guidance from our partners at [Homebase](https://www.homebaseccc.org/) and [Connecting for Better Health](https://connectingforbetterhealth.com/). The community of practice's resources are on [its Homebase page](https://www.homebaseccc.org/resource/health-and-homelessness-community-of-practice).
+Alcove grew out of discussions between Georgetown MDI and [Homebase](https://www.homebaseccc.org/) to translate privacy tools from the tech sector to enable data sharing for care coordination and benefits access for individuals experiencing homelessness. Homebase provided three requirements: it must be free (the adopting organizations have no budget), sharing should only reveal information about individuals known to both organizations, and data should never go to a new third party.
+
+In mid-2025, in partnership with [Connecting for Better Health](https://connectingforbetterhealth.com/), Homebase and MDI received funding from the California Health Care Foundation and the California Department of Health Care Services to provide technical assistance for a data sharing community of practice. The community of practice brings together homeless Continuums of Care and Managed Care Organizations across twelve California counties to enable bidirectional data sharing for Medicaid retention and care coordination. More information about the community of practice can be found on [Homebase's resources page](https://www.homebaseccc.org/resource/health-and-homelessness-community-of-practice).
 
 ## The team
 

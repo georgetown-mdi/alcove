@@ -1,7 +1,7 @@
 // @ts-check
 // The layout of the guides under site/guides/ and the project pages under
 // site/: a top bar, the rail of pages, the page on its sheet and the page
-// ledger beside it. The menus list those pages and, under About, one link to
+// ledger beside it. The home page has no rail and takes the full width. The menus list those pages and, under About, one link to
 // the documentation; site/.vitepress/guides.mjs writes the page markup and the
 // ledger's HTML, and config.mjs passes the menu as `themeConfig.guideSections`.
 
@@ -175,6 +175,7 @@ export default defineComponent({
 
     return () => {
       const ledger = guide.value.ledger;
+      const isHome = guide.value.pageClass === "home";
       return h("div", { class: "guide-site" }, [
         h(
           "a",
@@ -186,23 +187,27 @@ export default defineComponent({
           "Skip to content",
         ),
         topBar(),
-        h("div", { class: ledger ? "frame" : "frame wide" }, [
-          rail(),
-          h("main", { class: "sheet", id: "guide-main", tabindex: -1 }, [
-            picker(),
-            h(Content, {
-              class: ["doc", guide.value.pageClass],
-            }),
-            footer(),
-          ]),
-          ledger
-            ? h("aside", {
-                class: "ledger-col",
-                "aria-label": "This page",
-                innerHTML: ledger,
-              })
-            : null,
-        ]),
+        h(
+          "div",
+          { class: isHome ? "frame home" : ledger ? "frame" : "frame wide" },
+          [
+            isHome ? null : rail(),
+            h("main", { class: "sheet", id: "guide-main", tabindex: -1 }, [
+              picker(),
+              h(Content, {
+                class: ["doc", guide.value.pageClass],
+              }),
+              footer(),
+            ]),
+            ledger
+              ? h("aside", {
+                  class: "ledger-col",
+                  "aria-label": "This page",
+                  innerHTML: ledger,
+                })
+              : null,
+          ],
+        ),
       ]);
     };
   },

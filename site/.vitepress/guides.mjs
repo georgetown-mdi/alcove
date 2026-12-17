@@ -4,8 +4,8 @@
 // with `== <name>` pane lines, step headings (`### N. <text>`) drawn as a
 // timeline with the acting party's mark, `Screen:`, `You should see:` and
 // `More detail:` paragraphs, the choice and "What you get" tables, the page
-// ledger built from the front matter, the home page's landing, the guides'
-// chooser and the About page's person rows. Only pages under those two
+// ledger built from the front matter, the home page's landing, link buttons
+// and cards, the guides' chooser and the About page's person rows. Only pages under those two
 // directories are touched; every other page renders in the default theme.
 
 import { readdirSync } from "node:fs";
@@ -540,50 +540,99 @@ function aboutLayout(state) {
   state.tokens = out;
 }
 
-// The figure beside the home page's title: two files, the rows they share
-// joined through the encrypted comparison between them.
+/** Whether an inline token holds links and nothing else. */
+function isOnlyLinks(inline) {
+  let depth = 0;
+  let links = 0;
+  for (const child of inline?.children ?? []) {
+    if (child.type === "link_open") {
+      depth++;
+      links++;
+    } else if (child.type === "link_close") {
+      depth--;
+    } else if (depth === 0 && !/^(text|softbreak)$/.test(child.type)) {
+      return false;
+    } else if (depth === 0 && child.content.trim() !== "") {
+      return false;
+    }
+  }
+  return links > 0;
+}
+
+// The home page: each run of `###` sections under a `##` heading is a row of
+// cards, one card for each section.
+function homeLayout(state) {
+  const { tokens } = state;
+  const isCardHeading = (token) =>
+    token !== undefined && isSectionHeading(token) && token.tag === "h3";
+  const out = [];
+  for (let index = 0; index < tokens.length;) {
+    if (!isCardHeading(tokens[index])) {
+      out.push(tokens[index]);
+      index++;
+      continue;
+    }
+    out.push(htmlBlock(state, '<div class="guide-cards">\n'));
+    while (isCardHeading(tokens[index])) {
+      let end = index + 1;
+      while (end < tokens.length && !isSectionHeading(tokens[end])) end++;
+      out.push(
+        htmlBlock(state, '<div class="guide-card">\n'),
+        ...tokens.slice(index, end),
+        htmlBlock(state, "</div>\n"),
+      );
+      index = end;
+    }
+    out.push(htmlBlock(state, "</div>\n"));
+  }
+  state.tokens = out;
+}
+
+// The figure beside the home page's title: each organization's file as a
+// circle, the people in both files in the overlap, and under it the three
+// results an exchange can return.
 function figureSvg() {
-  const rowsLeft = [92, 70, 104, 58, 84, 76];
-  const rowsRight = [66, 98, 80, 104, 62, 88];
-  const matches = [
-    [1, 3],
-    [4, 0],
+  const sans = 'font-family="var(--sans)"';
+  const heading = `${sans} font-size="13.5" font-weight="650" fill="var(--ink)" text-anchor="middle"`;
+  const name = `${sans} font-size="13" fill="var(--secondary)" text-anchor="middle"`;
+  const note = `${sans} font-size="11.5" fill="var(--secondary)" text-anchor="middle"`;
+  const lock = (x, y) =>
+    `<path d="M${x + 2.5} ${y + 6}v-2.5a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="var(--accent)" stroke-width="1.6"/><rect x="${x}" y="${y + 6}" width="12" height="9" rx="1.5" fill="var(--accent)"/>`;
+  // Each file's name with its lock note under it, over the part of its circle outside the overlap.
+  const listLabel = (middle, lockX, title, encrypted) =>
+    `<text x="${middle}" y="14" ${heading}>${title}</text>${lock(lockX, 20)}<text x="${middle + 9}" y="33" ${note}>${encrypted}</text>`;
+  const results = [
+    ["How many", "A count, no names", 5, 118],
+    ["Who they are", "Your matching records", 129, 130],
+    ["Plus agreed fields", "Who and specified columns", 265, 150],
   ];
-  const sharedLeft = new Set(matches.map(([left]) => left));
-  const sharedRight = new Set(matches.map(([, right]) => right));
-  const top = 66;
-  const pitch = 26;
-  const label =
-    'font-family="var(--sans)" font-size="11" font-weight="650" letter-spacing="0.6" fill="var(--secondary)"';
-  const rowFill = (shared) => (shared ? "var(--ink)" : "var(--rule-soft)");
   const parts = [
-    '<rect x="8" y="22" width="132" height="200" rx="2" fill="var(--column)" stroke="var(--rule)"/>',
-    '<rect x="240" y="22" width="132" height="200" rx="2" fill="var(--column)" stroke="var(--rule)"/>',
-    `<rect x="20" y="36" width="10" height="10" fill="var(--accent)"/><text x="38" y="45" ${label}>YOUR FILE</text>`,
-    `<rect x="253" y="37" width="9" height="9" fill="none" stroke="var(--accent)" stroke-width="2"/><text x="270" y="45" ${label}>PARTNER'S FILE</text>`,
-    '<rect x="168" y="22" width="44" height="200" fill="url(#guide-figure-stripe)"/>',
-    '<text x="190" y="240" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--faint)">encrypted comparison</text>',
-    ...rowsLeft.map(
-      (width, row) =>
-        `<rect x="20" y="${top + row * pitch}" width="${width}" height="8" fill="${rowFill(sharedLeft.has(row))}"/>`,
-    ),
-    ...rowsRight.map(
-      (width, row) =>
-        `<rect x="${360 - width}" y="${top + row * pitch}" width="${width}" height="8" fill="${rowFill(sharedRight.has(row))}"/>`,
-    ),
-    ...matches.map(([left, right]) => {
-      const from = top + left * pitch + 4;
-      const to = top + right * pitch + 4;
-      return `<path d="M${20 + rowsLeft[left] + 6} ${from} L168 ${from} L212 ${to} L${360 - rowsRight[right] - 6} ${to}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>`;
+    listLabel(100, 17, "Your file", "Encrypted on your machine"),
+    listLabel(320, 234, "Your partner's file", "Encrypted on their machine"),
+    '<circle cx="150" cy="162" r="104" fill="var(--column)" stroke="var(--rule)" stroke-width="1.5"/>',
+    '<circle cx="270" cy="162" r="104" fill="var(--column)" stroke="var(--rule)" stroke-width="1.5"/>',
+    '<circle cx="270" cy="162" r="104" fill="var(--accent)" clip-path="url(#guide-figure-overlap)"/>',
+    `<text x="100" y="156" ${name}>Ana R.</text><text x="100" y="180" ${name}>Lee T.</text>`,
+    `<text x="320" y="156" ${name}>Priya N.</text><text x="320" y="180" ${name}>Joe M.</text>`,
+    `<text x="210" y="167" ${sans} font-size="13.5" font-weight="650" fill="var(--on-accent)" text-anchor="middle">Sam O.</text>`,
+    '<path d="M210 254V302M64 340V330H340V340M194 330V340" fill="none" stroke="var(--accent)" stroke-width="1.5"/>',
+    `<text x="210" y="320" ${note}>You and your partner choose one:</text>`,
+    ...results.map(([title, detail, x, width]) => {
+      const middle = x + width / 2;
+      return (
+        `<rect x="${x}" y="340" width="${width}" height="54" rx="2" fill="var(--surface)" stroke="var(--rule)"/>` +
+        `<text x="${middle}" y="363" ${sans} font-size="12.5" font-weight="650" fill="var(--ink)" text-anchor="middle">${title}</text>` +
+        `<text x="${middle}" y="381" ${sans} font-size="10.5" fill="var(--secondary)" text-anchor="middle">${detail}</text>`
+      );
     }),
   ];
   return (
-    '<figure class="guide-figure"><svg viewBox="0 0 380 250" role="img" aria-labelledby="guide-figure-title guide-figure-desc">' +
+    '<figure class="guide-figure"><svg viewBox="0 0 420 400" role="img" aria-labelledby="guide-figure-title guide-figure-desc">' +
     '<title id="guide-figure-title">Two files compared</title>' +
-    '<desc id="guide-figure-desc">Two organizations each keep their own file. An encrypted comparison between them finds the records they share; the other records never leave their owner.</desc>' +
-    '<defs><pattern id="guide-figure-stripe" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="14" fill="var(--accent)"/><rect x="7" width="7" height="14" fill="var(--stripe)"/></pattern></defs>' +
+    "<desc id=\"guide-figure-desc\">Two overlapping circles, one for each organization's file. The overlap is the people in both files. Each file is encrypted on its owner's machine, and the two organizations choose one result: how many people are in both files, who they are, or who they are plus the fields you agreed to share.</desc>" +
+    '<defs><clipPath id="guide-figure-overlap"><circle cx="150" cy="162" r="104"/></clipPath></defs>' +
     parts.join("") +
-    "</svg><figcaption>Each of you keeps your own file. The comparison finds the records you share, and the other records never leave their owner.</figcaption></figure>"
+    "</svg></figure>"
   );
 }
 
@@ -627,7 +676,8 @@ function ledgerHtml(state, md, group) {
 // Above the title, the page's group; the paragraph under the title is its
 // lede, and below that the ledger, shown there only on a narrow screen. The
 // ledger's HTML is kept in the front matter for the layout's ledger column.
-// The home page's title and lede sit beside the figure instead.
+// The home page's title and lede sit beside the figure instead, with a
+// paragraph of links under the lede drawn as buttons, the first one filled.
 function insertHeader(state, md, path) {
   const { tokens } = state;
   const title = tokens.findIndex(
@@ -642,6 +692,18 @@ function insertHeader(state, md, path) {
     after += 3;
   }
   if (path === HOME) {
+    if (
+      tokens[after]?.type === "paragraph_open" &&
+      isOnlyLinks(tokens[after + 1])
+    ) {
+      tokens[after].attrJoin("class", "guide-actions");
+      tokens[after + 1].children
+        .filter((child) => child.type === "link_open")
+        .forEach((link, at) =>
+          link.attrJoin("class", at === 0 ? "btn fill" : "btn"),
+        );
+      after += 3;
+    }
     tokens.splice(
       after,
       0,
@@ -652,7 +714,7 @@ function insertHeader(state, md, path) {
       0,
       htmlBlock(
         state,
-        '<div class="guide-landing"><div><p class="guide-eyebrow">Privacy-preserving record linkage</p>\n',
+        '<div class="guide-landing"><div><p class="guide-eyebrow">Open-source software from Georgetown University</p>\n',
       ),
     );
     return;
@@ -707,6 +769,7 @@ export function guideMarkdown(md) {
     markTables(state, path === GUIDES_HOME);
     wrapSteps(state);
     if (path === ABOUT) aboutLayout(state);
+    if (path === HOME) homeLayout(state);
     insertHeader(state, md, path);
   });
 }
@@ -724,7 +787,7 @@ export function guidePageData(pageData) {
   frontmatter.guide = {
     path: source,
     group: groupOf(source) ?? "",
-    pageClass: source === ABOUT ? "about" : "",
+    pageClass: source === ABOUT ? "about" : source === HOME ? "home" : "",
     ledger: typeof guideLedger === "string" ? guideLedger : "",
   };
   pageData.frontmatter = frontmatter;

@@ -1,30 +1,48 @@
-# Find the people you have in common. Keep the rest of your records to yourself.
+# Find the people you have in common. Share data about only them.
 
-Alcove is open-source software that lets two organizations find the people they have in common, and optionally exchange data about them, without either one revealing the records the other does not have.
-Each learns how many records the other holds.
+Alcove finds people in common using data that remains encrypted.
+It is designed to work directly between partners, and no third party holds your data.
+Each partner learns how many records the other holds, and nothing else about the individuals who do not match.
+
+[Watch the demo](https://www.youtube.com/watch?v=7uokunQiRC4) [See the slides](https://docs.google.com/presentation/d/11ra7-5wmhmWmJweHmouziXftdwXC2Sq1lvOD7lpbeRE/edit) [Get started](guides/index.md)
+
+## In use in California
+
+Alcove is deployed in California through a [community of practice](https://www.homebaseccc.org/resource/health-and-homelessness-community-of-practice) that spans ten homeless Continuums of Care, the regional bodies that coordinate homeless services, and their Medicaid managed care plan partners.
+It is built by [a team](about.md) at Georgetown University's Massive Data Institute.
 
 ## How it works
 
-Alcove performs privacy-preserving record linkage with a cryptographic protocol called private set intersection.
+1. You and your partner organization agree on what to match on, such as names, date of birth, and SSN, and which columns each of you will share.
+2. One of you creates an invitation with those terms, and the other accepts it.
+3. Each of you points Alcove at your own file, and you run the exchange at the same time.
+4. Alcove compares the two files in encrypted form, using a cryptographic protocol called private set intersection.
+5. You receive your own matching records, with the columns your partner agreed to share. You can also agree that only one of you receives results.
 
-- Each organization runs Alcove itself, on its own machine or in its own browser.
-  No service in the middle holds the data.
-- Records are matched in encrypted form.
-  Neither organization sends the other its file or the records that did not match.
-- For the people in both files, each organization receives only the columns the other agreed in advance to share.
+If you only need to know how many people you have in common, you can agree on a count instead, with no identifying information.
 
-## Three ways to use it
-
-- **In your browser**, with nothing to install.
-  Your file is read and matched inside the browser and never uploaded to our servers.
-- **On your own machine**, from a guided screen that sets up and runs one exchange, so you can try one with test data first.
-- **From the command line**, for IT teams fitting linkage into a data pipeline.
+## Two ways to use it
 
 You and your partner do not have to choose the same one.
-To start, [choose a guide](guides/index.md).
-For the design, security, and compliance documents, read the [documentation](../docs/README.md).
 
-## Open source
+### In your browser
 
-Alcove is free, open-source software under the [Apache License 2.0](../LICENSE.md), built at Georgetown University's Massive Data Institute.
-Read [who it is for](who-it-is-for.md), [about the team](about.md), and [how to get in touch](contact.md).
+Nothing to install.
+Your CSV file is read and matched inside the browser and never uploaded to Alcove's servers.
+
+[Web app guides](guides/web-invite.md)
+
+### Installed on your own machine
+
+Runs in Docker on a machine you control.
+Set up and try an exchange on a guided screen, then schedule recurring exchanges from the command line.
+
+[Console guides](guides/console-start.md) and [command line guides](guides/cli-install.md)
+
+## For legal and privacy teams
+
+Read [shared responsibility](../docs/SHARED_RESPONSIBILITY.md), the [compliance guide](../docs/COMPLIANCE.md), and the [privacy document](../PRIVACY.md).
+
+## For IT and security teams
+
+Review the [design and security documents](../docs/README.md), the [license](../LICENSE.md), and the [source code](https://github.com/georgetown-mdi/alcove).
