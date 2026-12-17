@@ -34,6 +34,11 @@ export function nameReleaseRoot(bom, product) {
   root.version = product.version;
   root["bom-ref"] = newRef;
   root.purl = newRef;
+  root.type = "application";
+  root.properties = (root.properties ?? []).filter(
+    (property) => property.name !== "cdx:npm:package:private",
+  );
+  if (root.properties.length === 0) delete root.properties;
   for (const entry of bom.dependencies ?? []) {
     if (entry.ref === oldRef) entry.ref = newRef;
     if (entry.dependsOn)

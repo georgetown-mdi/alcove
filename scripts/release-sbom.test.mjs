@@ -176,7 +176,14 @@ describe("release step 9 SBOM", () => {
       version: CLI_VERSION,
       "bom-ref": ref,
       purl: ref,
+      type: "application",
     });
+    expect(
+      (bom.metadata.component.properties ?? []).map(
+        (property) => property.name,
+      ),
+      "the root still carries the private monorepo root's marker",
+    ).not.toContain("cdx:npm:package:private");
     expect(
       bom.components.map((component) => component["bom-ref"]),
       "the CLI's own component is not in the BOM under its own bom-ref",
