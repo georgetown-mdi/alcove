@@ -315,6 +315,27 @@ describe("relayPlanForRun", () => {
       ]);
     });
 
+    test("is left out of a run that enrolls at the default relay where the allowed relays keep its WebSocket relay url alone", async () => {
+      const enroll = vi.fn(() =>
+        Promise.resolve({ kind: "enrolled" as const, lapsesAt: "x" }),
+      );
+      const plan = await relayPlanForRun(
+        generateSharedSecret(),
+        { stun: [OTHER_STUN, STUN] },
+        ["wsrelay.example.com"],
+        {
+          readOwn: noOwn,
+          setting: () => ({ ...withStun, websocketUrl: WEBSOCKET_URL }),
+          enroll,
+        },
+      );
+      expect(enroll).toHaveBeenCalled();
+      expect(plan.relay?.stun).toEqual([OTHER_STUN]);
+      expect(plan.websocketRelays.map(({ url }) => url)).toEqual([
+        WEBSOCKET_URL,
+      ]);
+    });
+
     test("is left out of a run that lists the default relay where the allowed relays leave out its TURN url", async () => {
       const plan = await relayPlanForRun(
         generateSharedSecret(),
