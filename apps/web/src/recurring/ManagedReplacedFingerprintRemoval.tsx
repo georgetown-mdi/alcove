@@ -17,6 +17,7 @@ import {
 } from "./managedDetailModel";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { PartnerPredecessor } from "@alcove/core";
 
 /**
  * The Remove control beside the partner's replaced fingerprint in the
@@ -34,32 +35,35 @@ export function ManagedReplacedFingerprintRemoval({
   record: ManagedExchangeRecord;
   onChanged: () => void;
 }) {
-  const [changed, setChanged] = useState(false);
+  const [refusal, setRefusal] = useState<{
+    shown: PartnerPredecessor;
+    found: PartnerPredecessor | undefined;
+  } | null>(null);
   const shown = record.exchangeFile.signing?.partnerPredecessor;
 
   async function remove(): Promise<void> {
     if (shown === undefined) return;
-    setChanged(false);
+    setRefusal(null);
     try {
       await removeManagedExchangeReplacedFingerprint(record.id, shown);
     } catch (error) {
       if (!(error instanceof ManagedReplacedFingerprintChangedError))
         throw error;
-      setChanged(true);
+      setRefusal({ shown, found: error.found });
     }
     onChanged();
   }
 
   return (
     <>
-      {changed && (
+      {refusal !== null && (
         <Alert
           role="alert"
-          color="error"
+          color={refusal.found === undefined ? undefined : "error"}
           title={REPLACED_FINGERPRINT_NOT_REMOVED_TITLE}
           mb="sm"
         >
-          {replacedFingerprintChangedMessage(shown)}
+          {replacedFingerprintChangedMessage(refusal.shown, refusal.found)}
         </Alert>
       )}
       {shown !== undefined && (

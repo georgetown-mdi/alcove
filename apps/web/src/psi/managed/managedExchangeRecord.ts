@@ -2710,14 +2710,18 @@ export function applyManagedExchangePartnerCertificateMove(
 /**
  * Raised when the replaced fingerprint a removal was shown is not the one the
  * record stores: a run recorded a newer move, or another write removed it, so
- * nothing is written.
+ * nothing is written. `found` is the replaced fingerprint the stored document
+ * holds, `undefined` where it holds none.
  */
 export class ManagedReplacedFingerprintChangedError extends Error {
-  constructor() {
+  readonly found: PartnerPredecessor | undefined;
+
+  constructor(found: PartnerPredecessor | undefined) {
     super(
       "the partner's replaced fingerprint changed since the removal was " +
         "shown, so nothing was written",
     );
+    this.found = found;
     this.name = "ManagedReplacedFingerprintChangedError";
   }
 }
@@ -2745,7 +2749,7 @@ export function applyManagedExchangeReplacedFingerprintRemoval(
     kept?.fingerprint !== shown.fingerprint ||
     kept.replacedOn !== shown.replacedOn
   )
-    throw new ManagedReplacedFingerprintChangedError();
+    throw new ManagedReplacedFingerprintChangedError(kept);
   const { partnerPredecessor: _removed, ...rest } = signing;
   return parseManagedExchangeRecord({
     ...record,

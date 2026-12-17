@@ -451,10 +451,16 @@ describe("persistManagedRunPartnerSigningPin", () => {
       );
       const before = await getManagedExchange(id);
 
-      await expect(
-        removeManagedExchangeReplacedFingerprint(id, REPLACED),
-      ).rejects.toBeInstanceOf(ManagedReplacedFingerprintChangedError);
+      const error = await removeManagedExchangeReplacedFingerprint(
+        id,
+        REPLACED,
+      ).catch((caught: unknown) => caught);
 
+      expect(error).toBeInstanceOf(ManagedReplacedFingerprintChangedError);
+      expect((error as ManagedReplacedFingerprintChangedError).found).toEqual({
+        fingerprint: SUCCESSOR,
+        replacedOn: "2027-01-04",
+      });
       expect(await getManagedExchange(id)).toEqual(before);
       expect(
         (await getManagedExchange(id))?.exchangeFile.signing
@@ -466,13 +472,16 @@ describe("persistManagedRunPartnerSigningPin", () => {
       const id = await movedExchange();
       const before = await getManagedExchange(id);
 
-      await expect(
-        removeManagedExchangeReplacedFingerprint(id, {
-          fingerprint: PARTNER,
-          replacedOn: "2026-12-14",
-        }),
-      ).rejects.toBeInstanceOf(ManagedReplacedFingerprintChangedError);
+      const error = await removeManagedExchangeReplacedFingerprint(id, {
+        fingerprint: PARTNER,
+        replacedOn: "2026-12-14",
+      }).catch((caught: unknown) => caught);
 
+      expect(error).toBeInstanceOf(ManagedReplacedFingerprintChangedError);
+      expect((error as ManagedReplacedFingerprintChangedError).found).toEqual({
+        fingerprint: PARTNER,
+        replacedOn: "2026-12-15",
+      });
       expect(await getManagedExchange(id)).toEqual(before);
     });
 
@@ -481,10 +490,15 @@ describe("persistManagedRunPartnerSigningPin", () => {
       await removeManagedExchangeReplacedFingerprint(id, REPLACED);
       const before = await getManagedExchange(id);
 
-      await expect(
-        removeManagedExchangeReplacedFingerprint(id, REPLACED),
-      ).rejects.toBeInstanceOf(ManagedReplacedFingerprintChangedError);
+      const error = await removeManagedExchangeReplacedFingerprint(
+        id,
+        REPLACED,
+      ).catch((caught: unknown) => caught);
 
+      expect(error).toBeInstanceOf(ManagedReplacedFingerprintChangedError);
+      expect(
+        (error as ManagedReplacedFingerprintChangedError).found,
+      ).toBeUndefined();
       expect(await getManagedExchange(id)).toEqual(before);
     });
 

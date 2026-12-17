@@ -185,27 +185,43 @@ describe("the removal of the replaced fingerprint", () => {
   test("the confirmation names the fingerprint, what stops verifying, and what brings it back, in one line", () => {
     const line = replacedFingerprintRemovalLine(REPLACED);
     expect(line).toBe(
-      `Remove ${REPLACED}? Receipts that only this fingerprint anchored ` +
+      `Remove ${REPLACED}? A receipt that only this fingerprint matched ` +
         "will no longer verify, and restoring an older backup of this " +
         "exchange brings the fingerprint back.",
     );
     expect(line).not.toContain("\n");
   });
 
+  const SHOWN = { fingerprint: REPLACED, replacedOn: "2026-12-15" };
+
   test("a removal refused after a newer recorded move says so and to check the one shown", () => {
-    const message = replacedFingerprintChangedMessage({
-      fingerprint: `${"T".repeat(42)}A`,
-      replacedOn: "2027-01-04",
-    });
-    expect(message).toContain(
+    expect(
+      replacedFingerprintChangedMessage(SHOWN, {
+        fingerprint: `${"T".repeat(42)}A`,
+        replacedOn: "2027-01-04",
+      }),
+    ).toBe(
       "A run recorded a newer change to your partner's certificate after " +
-        "this page was read",
+        "this page was read, so the replaced fingerprint is a different one. " +
+        "Check the one shown above, and remove it only if it is the one you " +
+        "mean.",
     );
-    expect(message).toContain("Check the one shown above");
+  });
+
+  test("a removal refused where only the date changed says the record changed", () => {
+    expect(
+      replacedFingerprintChangedMessage(SHOWN, {
+        fingerprint: REPLACED,
+        replacedOn: "2026-12-14",
+      }),
+    ).toBe(
+      "The record of this replaced fingerprint changed after this page was " +
+        "read. Check it above, and remove it if you still mean to.",
+    );
   });
 
   test("a removal refused where none is kept says there was nothing to remove", () => {
-    expect(replacedFingerprintChangedMessage(undefined)).toBe(
+    expect(replacedFingerprintChangedMessage(SHOWN, undefined)).toBe(
       "This exchange keeps no replaced fingerprint, so there was nothing to " +
         "remove.",
     );

@@ -1830,7 +1830,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
       record,
     });
 
-    expect(after.outcome).not.toBe("verified");
+    expect(after.outcome).toBe("failed");
     expect(after.responder.certificateAnchor).toBe("unanchored");
     expect(after.partnerPredecessor).toBeUndefined();
   });

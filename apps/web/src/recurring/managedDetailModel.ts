@@ -233,8 +233,8 @@ export const REMOVE_REPLACED_FINGERPRINT_TITLE =
  */
 export function replacedFingerprintRemovalLine(fingerprint: string): string {
   return (
-    `Remove ${sanitizeForDisplay(fingerprint)}? Receipts that only this ` +
-    "fingerprint anchored will no longer verify, and restoring an older " +
+    `Remove ${sanitizeForDisplay(fingerprint)}? A receipt that only this ` +
+    "fingerprint matched will no longer verify, and restoring an older " +
     "backup of this exchange brings the fingerprint back."
   );
 }
@@ -244,20 +244,31 @@ export function replacedFingerprintRemovalLine(fingerprint: string): string {
 export const REPLACED_FINGERPRINT_NOT_REMOVED_TITLE = "Nothing was removed";
 
 /**
- * Why a removal of the replaced fingerprint wrote nothing where the stored
- * one changed after the page read it, given `current`, the replaced
- * fingerprint the re-read record holds.
+ * Why a removal of the replaced fingerprint wrote nothing: `shown` is the
+ * replaced fingerprint the removal was shown, and `found` the one the store
+ * held when it refused, `undefined` where it held none. The fingerprints are
+ * compared as the store's compare does, by equality.
  */
 export function replacedFingerprintChangedMessage(
-  current: PartnerPredecessor | undefined,
+  shown: PartnerPredecessor,
+  found: PartnerPredecessor | undefined,
 ): string {
-  return current === undefined
-    ? "This exchange keeps no replaced fingerprint, so there was nothing " +
-        "to remove."
-    : "A run recorded a newer change to your partner's certificate after " +
-        "this page was read, so the replaced fingerprint is a different one. " +
-        "Check the one shown above, and remove it only if it is the one you " +
-        "mean.";
+  if (found === undefined)
+    return (
+      "This exchange keeps no replaced fingerprint, so there was nothing " +
+      "to remove."
+    );
+  if (found.fingerprint === shown.fingerprint)
+    return (
+      "The record of this replaced fingerprint changed after this page was " +
+      "read. Check it above, and remove it if you still mean to."
+    );
+  return (
+    "A run recorded a newer change to your partner's certificate after " +
+    "this page was read, so the replaced fingerprint is a different one. " +
+    "Check the one shown above, and remove it only if it is the one you " +
+    "mean."
+  );
 }
 
 /**
