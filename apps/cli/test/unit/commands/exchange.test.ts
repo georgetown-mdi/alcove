@@ -3821,9 +3821,8 @@ test("handler: an identity kept beside the configuration for want of a mount is 
     expect(warningsAtTrust).toContain(
       `Nothing is mounted at ${unmounted}, so your signing identity is kept ` +
         `beside your configuration, at ${beside}. To give it a folder of its ` +
-        `own, mount a folder at ${unmounted} and move ` +
-        "alcove-signing-identity.json from the folder that holds your " +
-        "configuration into it.",
+        `own, mount a folder at ${unmounted} and move the file into it, ` +
+        "renamed to alcove-signing-identity.json.",
     );
     expect(mockState.infos).toContain(
       `signing with ${beside} (beside your configuration)`,
@@ -3873,9 +3872,8 @@ test("handler: an identity beside the configuration while the mounted signing fo
     expect(exitSpy).not.toHaveBeenCalled();
     expect(warningsAtTrust).toContain(
       `Your signing identity is beside your configuration, at ${beside}, not in ` +
-        `the signing folder mounted at ${mounted}. Move ` +
-        "alcove-signing-identity.json from the folder that holds your " +
-        `configuration into the folder you mount at ${mounted}.`,
+        `the signing folder mounted at ${mounted}. Move the file into that ` +
+        "folder, renamed to alcove-signing-identity.json.",
     );
   } finally {
     exitSpy.mockRestore();

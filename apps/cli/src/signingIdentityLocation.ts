@@ -105,9 +105,8 @@ export function warnOfSigningIdentityLocation(
       `Nothing is mounted at ${shownPath(location.unmountedFolder)}, so your ` +
         "signing identity is kept beside your configuration, at " +
         `${shownPath(location.path)}. To give it a folder of its own, mount a ` +
-        `folder at ${shownPath(location.unmountedFolder)} and move ` +
-        `${SIGNING_IDENTITY_FILE_NAME} from the folder that holds your ` +
-        "configuration into it.",
+        `folder at ${shownPath(location.unmountedFolder)} and move the file ` +
+        `into it, renamed to ${SIGNING_IDENTITY_FILE_NAME}.`,
     );
   } else if (
     location.source === "besideConfiguration" &&
@@ -117,15 +116,13 @@ export function warnOfSigningIdentityLocation(
       location.folder.inImage
         ? "Your signing identity is beside your configuration, at " +
             `${shownPath(location.path)}, not in the signing folder mounted at ` +
-            `${shownPath(location.folder.folder)}. Move ` +
-            `${SIGNING_IDENTITY_FILE_NAME} from the folder that holds your ` +
-            `configuration into the folder you mount at ` +
-            `${shownPath(location.folder.folder)}.`
+            `${shownPath(location.folder.folder)}. Move the file into that ` +
+            `folder, renamed to ${SIGNING_IDENTITY_FILE_NAME}.`
         : "Your signing identity is beside your configuration, at " +
             `${shownPath(location.path)}, not in your signing folder, ` +
             `${shownPath(location.folder.folder)}. Move it into your signing ` +
-            "folder, or name it with signing.identity_file to keep it where it " +
-            "is.",
+            `folder, renamed to ${SIGNING_IDENTITY_FILE_NAME}, or name it with ` +
+            "signing.identity_file to keep it where it is.",
     );
   }
   if (location.alsoBesideConfiguration !== undefined)

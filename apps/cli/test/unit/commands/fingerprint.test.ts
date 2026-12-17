@@ -1412,8 +1412,7 @@ test("in the image with nothing mounted, the handler keeps the identity beside t
   expect(stderr).toContain(
     `, at ${path.join(fs.realpathSync(dir), ".alcove-signing-identity.json")}. ` +
       `To give it a folder of its own, mount a folder at ${signingFolder} and ` +
-      "move alcove-signing-identity.json from the folder that holds your " +
-      "configuration into it.",
+      "move the file into it, renamed to alcove-signing-identity.json.",
   );
   expect(stderr).not.toContain("mv ");
   expect(stderr).toContain(", beside your configuration.");
@@ -1507,7 +1506,8 @@ test("an identity beside the configuration while the signing folder is on a host
     expect(stderr).toContain(
       `Your signing identity is beside your configuration, at ${beside}, not ` +
         `in your signing folder, ${folder}. Move it into your signing folder, ` +
-        "or name it with signing.identity_file to keep it where it is.",
+        "renamed to alcove-signing-identity.json, or name it with " +
+        "signing.identity_file to keep it where it is.",
     );
     expect(stderr).not.toContain("Nothing is mounted");
   } finally {
@@ -1530,9 +1530,8 @@ test("in the image with the signing folder mounted and empty, an identity beside
   expect(thrown).toBeUndefined();
   expect(stderr).toContain(
     `Your signing identity is beside your configuration, at ${beside}, not in ` +
-      `the signing folder mounted at ${signingFolder}. Move ` +
-      "alcove-signing-identity.json from the folder that holds your " +
-      `configuration into the folder you mount at ${signingFolder}.`,
+      `the signing folder mounted at ${signingFolder}. Move the file into that ` +
+      "folder, renamed to alcove-signing-identity.json.",
   );
   expect(stderr).not.toContain("Nothing is mounted");
 });
