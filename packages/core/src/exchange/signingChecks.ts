@@ -3,6 +3,10 @@ import { annotate, annotationKey, annotationOf } from "../failureAnnotation.js";
 import { reasonTermsCannotStateIdentity } from "../config/linkageTermsSchema.js";
 import { partnerPinIsPresent } from "../config/signing.js";
 import {
+  partnerCommandsInline,
+  partnerFingerprintCommands,
+} from "../partnerCommands.js";
+import {
   CERTIFICATE_DIVERGENCE_ABORT_REASON,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
@@ -55,8 +59,8 @@ const WEB_SIGNING_TURNED_ON =
  * asks the partner for theirs: a clause, lowercase, with no closing stop.
  */
 export const WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT =
-  "the command line prints it with 'alcove fingerprint', and the web app " +
-  "shows it under 'Signed receipt'";
+  "the web app shows it under 'Signed receipt', and the command line prints " +
+  `it with ${partnerCommandsInline(partnerFingerprintCommands())}`;
 
 /**
  * Refuse a `signing.mode` the exchange has no run path for, before it
@@ -174,7 +178,7 @@ export function assertSignedReceiptNamesBothParties(
  * Refuse a run whose own signing certificate does not authorize the
  * identity in this party's agreed terms: a certificate bound to
  * any other name signs a receipt that verifies nowhere, including its own
- * `verify-receipt`. Applied at the terms exchange, before any linkage key
+ * `receipt verify`. Applied at the terms exchange, before any linkage key
  * or payload row crosses, and again at the swap
  * ({@link assertReceiptBindingsOrAbort}). An {@link OperatorConfigError},
  * not {@link ReceiptVerificationError}: both disagreeing values are this
@@ -198,9 +202,9 @@ export function assertLocalCertificateAuthorizesAgreedIdentity(
     throw new OperatorConfigError(
       "your signing certificate is bound to a name linkage terms cannot " +
         `hold (${unstatable}), so your partner cannot accept it. Create a ` +
-        "new signing identity with 'alcove fingerprint --force --identity' " +
-        "under a name linkage_terms.identity can hold, then have every " +
-        "partner pin the new fingerprint. The agreed terms name " +
+        "new signing identity with 'alcove identity fingerprint --force " +
+        "--identity' under a name linkage_terms.identity can hold, then have " +
+        "every partner pin the new fingerprint. The agreed terms name " +
         `"${agreedIdentity}".`,
     );
   throw new OperatorConfigError(
@@ -235,8 +239,8 @@ export function assertPartnerReadsLocalCertificate(
       "this run stopped before sending your linkage terms or any data. Its " +
       "identity is longer than linkage terms admit, or the certificate is " +
       "damaged. Make a new signing " +
-      "identity with 'alcove fingerprint --force', then have every partner " +
-      "pin the new fingerprint.",
+      "identity with 'alcove identity fingerprint --force', then have every " +
+      "partner pin the new fingerprint.",
   );
 }
 

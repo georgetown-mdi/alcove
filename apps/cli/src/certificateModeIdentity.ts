@@ -85,7 +85,7 @@ export async function loadCertificateModeIdentity(
   )}${identitySettingNaming(identityPath, asWritten)}${MISSING_SIGNING_IDENTITY_REMEDY}`;
   throw withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
-    [`alcove fingerprint${configFileArgument(configPath)}`],
+    [`alcove identity fingerprint${configFileArgument(configPath)}`],
   );
 }
 

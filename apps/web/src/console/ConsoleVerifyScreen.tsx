@@ -38,7 +38,7 @@ const INPUT_FOLDER_SLOT = "inputFolder";
  * The console's "Verify an exchange record" page: the operator picks files in
  * the working folder, and the input from the input folder when the console
  * has a separate one ({@link InputFolderPicker}); the console's server runs
- * `alcove verify-receipt` over them ({@link postConsoleVerify}) and shows its
+ * `alcove receipt verify` over them ({@link postConsoleVerify}) and shows its
  * verdict and report. The tab reads no file and verifies nothing itself.
  */
 export function ConsoleVerifyScreen() {
@@ -157,7 +157,7 @@ export function ConsoleVerifyScreen() {
         {separateInputFolder
           ? "Choose the files from your working folder, and your input from your input folder or your working folder."
           : "Choose the files from your working folder."}{" "}
-        The console runs alcove verify-receipt on them, as on the command line.
+        The console runs alcove receipt verify on them, as on the command line.
       </p>
       <Stack gap="lg" mt="md">
         {VERIFY_SLOT_ORDER.map((field) => {

@@ -109,7 +109,7 @@ async function verify(
   const previousExitCode = process.exitCode;
   process.exitCode = undefined;
   try {
-    await runCli(["verify-receipt", ...args, "--log-level", "silent"]);
+    await runCli(["receipt", "verify", ...args, "--log-level", "silent"]);
     return { stdout: lines.join("\n"), exitCode: process.exitCode };
   } finally {
     process.exitCode = previousExitCode;

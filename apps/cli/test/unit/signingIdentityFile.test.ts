@@ -115,7 +115,7 @@ test("a v1 file holding a v2 certificate is refused by both loaders", async () =
       `signing identity at ${idPath} is format version ${SIGNING_IDENTITY_VERSION}, ` +
         `and this version of Alcove could not move it to version ${SIGNING_IDENTITY_V2_VERSION}: ` +
         `its certificate is not an ${SIGNING_CERTIFICATE_VERSION} certificate. ` +
-        `The file was not changed. Run 'alcove fingerprint --identity-file "${idPath}" ` +
+        `The file was not changed. Run 'alcove identity fingerprint --identity-file "${idPath}" ` +
         `--force --identity NAME' to replace it, with NAME the identity your agreed terms ` +
         `name (linkage_terms.identity); give --config-file for a configuration that holds ` +
         `it in place of --identity. The replacement is a new identity: a new key with a new ` +
@@ -232,7 +232,7 @@ test.each([
     age: "older",
     foundVersion: identityVersion(OLDEST_READ_NUMBER - 1),
     remedy:
-      `Run 'alcove fingerprint --identity-file "{path}" --force --identity ` +
+      `Run 'alcove identity fingerprint --identity-file "{path}" --force --identity ` +
       "NAME' to replace it, with NAME the identity your agreed terms name " +
       "(linkage_terms.identity); give --config-file for a configuration that " +
       "holds it in place of --identity. The replacement is a new identity: a " +

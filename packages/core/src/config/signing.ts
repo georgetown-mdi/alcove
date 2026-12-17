@@ -11,7 +11,8 @@ import { safeParseCamelized } from "./safeParseCamelized.js";
  * Canonical form of a certificate fingerprint: an unpadded base64url SHA-256
  * digest, exactly 43 characters, so a truncated or mistyped paste fails. The
  * last character is limited to values whose two unused low bits are zero, as
- * `alcove fingerprint` emits them, so the pin is a 1:1 image of the digest.
+ * `alcove identity fingerprint` emits them, so the pin is a 1:1 image of the
+ * digest.
  */
 export const FINGERPRINT_REGEX = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 

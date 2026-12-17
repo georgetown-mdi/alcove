@@ -80,11 +80,11 @@ import { runOrExit } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 
-// `alcove fingerprint` is the front door to the signing identity: generation
-// is lazy and anchored here, not at exchange time, since an invitation states
-// the inviter's fingerprint before any signed exchange. Creation is
-// announced, never silent; regeneration is a gated action (`--force`) because
-// it invalidates pins.
+// `alcove identity fingerprint` is the front door to the signing identity:
+// generation is lazy and anchored here, not at exchange time, since an
+// invitation states the inviter's fingerprint before any signed exchange.
+// Creation is announced, never silent; regeneration is a gated action
+// (`--force`) because it invalidates pins.
 //
 // Where the identity is kept: the path --identity-file or
 // signing.identity_file names, else the default location
@@ -93,11 +93,11 @@ import { configureLogging, logLevelFlag } from "../util/logging";
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = declarePositionals(cmd, {
-    command: "fingerprint",
+    command: "identity fingerprint",
     usage: "",
   })
     .usage(
-      "Usage: $0 fingerprint [options]\n\n" +
+      "Usage: $0 identity fingerprint [options]\n\n" +
         "Print the fingerprint of this party's signing certificate, creating\n" +
         "the signing identity first if it does not exist yet. It is kept in\n" +
         "~/.config/alcove (%LOCALAPPDATA%\\alcove on Windows, /run/signing in\n" +
@@ -309,8 +309,9 @@ function assertBindableIdentity(identity: string, upgrade = false): void {
 /** What an upgrade refused for the label it would keep says to do. */
 const UPGRADE_LABEL_REMEDY =
   "An upgrade keeps the identity the certificate is bound to, so the " +
-  "identity was not upgraded. Make a new one with 'alcove fingerprint " +
-  "--force --identity NAME' instead, which every partner must pin again.";
+  "identity was not upgraded. Make a new one with 'alcove identity " +
+  "fingerprint --force --identity NAME' instead, which every partner must " +
+  "pin again.";
 
 /** The signing-identity action taken by {@link resolveSigningIdentity}. */
 export type SigningIdentityAction = "Created" | "Regenerated" | "Loaded";
@@ -340,15 +341,16 @@ export interface ResolveSigningIdentityInput {
 }
 
 /**
- * The lazy load-or-create decision behind `alcove fingerprint`, factored out so
- * it is unit-testable without the CLI plumbing. Loads the identity at
- * `identityPath`; if absent (or `force`), generates and persists a new v2 one,
- * dual where this runtime signs with ML-DSA-87 and ECDSA-only where not. A
- * `--force` regeneration of an existing identity re-keys it under the same bound
- * identity unless `--identity` overrides. Every path warns and proceeds when the
- * identity it resolves differs from `configIdentity`, a created binding and a
- * loaded one alike (see {@link warnOnIdentityDivergence}). Returns the identity
- * and the action taken; never auto-creates at any path other than this one.
+ * The lazy load-or-create decision behind `alcove identity fingerprint`,
+ * factored out so it is unit-testable without the CLI plumbing. Loads the
+ * identity at `identityPath`; if absent (or `force`), generates and persists a
+ * new v2 one, dual where this runtime signs with ML-DSA-87 and ECDSA-only where
+ * not. A `--force` regeneration of an existing identity re-keys it under the
+ * same bound identity unless `--identity` overrides. Every path warns and
+ * proceeds when the identity it resolves differs from `configIdentity`, a
+ * created binding and a loaded one alike (see {@link
+ * warnOnIdentityDivergence}). Returns the identity and the action taken; never
+ * auto-creates at any path other than this one.
  *
  * @throws {UsageError} if no identity is available to bind a new key, or if the
  *   one available fails {@link assertBindableIdentity}.
@@ -562,17 +564,17 @@ function assertIdentityPathCanBeWritten(identityPath: string): void {
 }
 
 /**
- * What `alcove fingerprint` tells the operator of an identity without an
- * ML-DSA-87 key, only where this runtime signs with ML-DSA-87
+ * What `alcove identity fingerprint` tells the operator of an identity without
+ * an ML-DSA-87 key, only where this runtime signs with ML-DSA-87
  * (docs/spec/SIGNED_RECEIPT.md, "Earlier certificate and identity versions").
  */
 const UPGRADE_AVAILABLE_NOTICE =
-  "This identity has no ML-DSA-87 key. Add one with 'alcove fingerprint " +
-  "--upgrade' on the same identity file: a partner who pinned this " +
-  "fingerprint accepts the upgraded one on its next exchange with you.";
+  "This identity has no ML-DSA-87 key. Add one with 'alcove identity " +
+  "fingerprint --upgrade' on the same identity file: a partner who pinned " +
+  "this fingerprint accepts the upgraded one on its next exchange with you.";
 
 // The fingerprint value is the command's sole result, so it goes to stdout (via
-// console.log, regardless of log level) as a bare line so `FP=$(alcove
+// console.log, regardless of log level) as a bare line so `FP=$(alcove identity
 // fingerprint)` captures a clean value; all diagnostics route through the logger.
 async function report(
   log: ReturnType<typeof getLogger>,
@@ -821,9 +823,10 @@ async function identityWriteFailure(
 }
 
 /**
- * `alcove fingerprint --upgrade`: upgrade the identity at `identityPath`, or
- * answer an identity that already has an ML-DSA-87 key with its fingerprint
- * and no change. Prints the resulting fingerprint alone on stdout.
+ * `alcove identity fingerprint --upgrade`: upgrade the identity at
+ * `identityPath`, or answer an identity that already has an ML-DSA-87 key with
+ * its fingerprint and no change. Prints the resulting fingerprint alone on
+ * stdout.
  */
 async function runUpgrade(input: {
   identityPath: string;
@@ -845,7 +848,7 @@ async function runUpgrade(input: {
     throw usageErrorNamingPath(
       messageWithOperatorText`there is no signing identity at ${operatorSuppliedText(
         identityPath,
-      )} to upgrade; nothing was written. Check the path, or run 'alcove fingerprint' without --upgrade to make a new identity there.`,
+      )} to upgrade; nothing was written. Check the path, or run 'alcove identity fingerprint' without --upgrade to make a new identity there.`,
     );
   const before = loaded.identity;
   const alreadyDual = isDualCertificate(before.certificate);
@@ -1100,9 +1103,10 @@ const EXPORT_OVER_IDENTITY_REMEDY =
   "key with the public certificate. Choose a different path for the export.";
 
 /**
- * The `alcove fingerprint` command. `options.mlDsa87` is what this runtime
- * does with ML-DSA-87, the process's probes by default; `options.writeIdentity`
- * is how an upgraded identity is written, an owner-only atomic write by default.
+ * The `alcove identity fingerprint` command. `options.mlDsa87` is what this
+ * runtime does with ML-DSA-87, the process's probes by default;
+ * `options.writeIdentity` is how an upgraded identity is written, an owner-only
+ * atomic write by default.
  */
 export async function handler(
   argv: Arguments,
@@ -1122,7 +1126,7 @@ export async function handler(
     configureLogging({
       logLevel,
       logFile: singleValue(argv, "log-file") as string | undefined,
-      name: "fingerprint",
+      name: "identity-fingerprint",
     }),
   );
 

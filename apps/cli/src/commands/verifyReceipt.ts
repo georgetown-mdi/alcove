@@ -108,14 +108,14 @@ import { configureLogging, logLevelFlag } from "../util/logging";
 export function builder(cmd: Argv): Argv {
   const beforeLogging = addCsvDelimiterOption(
     declarePositionals(cmd, {
-      command: "verify-receipt",
+      command: "receipt verify",
       usage: "<record> [input-file] [result-file] [options]",
       required: ["record"],
       optional: ["input-file", "result-file"],
     }),
   )
     .usage(
-      "Usage: $0 verify-receipt <record> [input-file] [result-file] [options]\n\n" +
+      "Usage: $0 receipt verify <record> [input-file] [result-file] [options]\n\n" +
         "Check a stored exchange record or signed receipt and, given the\n" +
         "input and result files the run used, open its commitments. Reads\n" +
         "only; writes nothing.",
@@ -166,8 +166,9 @@ export function builder(cmd: Argv): Argv {
       describe:
         "path to your signing identity file, whose certificate anchors your " +
         "own certificate in the signed receipt; overrides signing.identity_file " +
-        "in --config-file and the identity 'alcove fingerprint' keeps for " +
-        "you. With none of them, your own certificate is left unanchored",
+        "in --config-file and the identity 'alcove identity fingerprint' " +
+        "keeps for you. With none of them, your own certificate is left " +
+        "unanchored",
     })
     .option("config-file", {
       type: "string",
@@ -799,7 +800,7 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
       return (
         "  this run cannot verify ML-DSA-87, so the ML-DSA-87 signatures were " +
         "not checked. To check them, verify the receipt where ML-DSA-87 is " +
-        "verified: with alcove verify-receipt from the standard Alcove " +
+        "verified: with alcove receipt verify from the standard Alcove " +
         "image, not the -fips one, or in the web app in Chromium."
       );
   }
@@ -1355,7 +1356,7 @@ export async function handler(argv: Arguments): Promise<void> {
     configureLogging({
       logLevel,
       logFile: singleValue(argv, "log-file") as string | undefined,
-      name: "verify-receipt",
+      name: "receipt-verify",
     }),
   );
 

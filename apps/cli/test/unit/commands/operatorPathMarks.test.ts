@@ -388,7 +388,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a record file that cannot be read",
+    name: "receipt verify: a record file that cannot be read",
     says: ["could not be read"],
     drive: async () => {
       const filePath = backslashedPath("record.json");
@@ -400,7 +400,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a record file of an unrecognized version",
+    name: "receipt verify: a record file of an unrecognized version",
     says: ["has an unrecognized version"],
     drive: async () => {
       const filePath = backslashedPath("record.json");
@@ -412,7 +412,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a record file that is not a valid exchange record",
+    name: "receipt verify: a record file that is not a valid exchange record",
     says: ["is not a valid exchange record"],
     drive: async () => {
       const filePath = backslashedPath("record.json");
@@ -427,7 +427,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a signed-record file that is not a signed receipt",
+    name: "receipt verify: a signed-record file that is not a signed receipt",
     says: ["is not a valid signed receipt"],
     drive: async () => {
       const filePath = backslashedPath("signed.json");
@@ -442,7 +442,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a verification-keys file of an unrecognized version",
+    name: "receipt verify: a verification-keys file of an unrecognized version",
     says: ["has an unrecognized version"],
     drive: async () => {
       const filePath = backslashedPath("keys.json");
@@ -454,7 +454,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a verification-keys file that is not valid",
+    name: "receipt verify: a verification-keys file that is not valid",
     says: ["is not valid"],
     drive: async () => {
       const filePath = backslashedPath("keys.json");
@@ -469,7 +469,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a named config file that does not exist",
+    name: "receipt verify: a named config file that does not exist",
     says: ["does not exist"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
@@ -480,7 +480,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a config file that cannot be read",
+    name: "receipt verify: a config file that cannot be read",
     says: ["could not be read"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
@@ -529,7 +529,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a pinned fingerprint that is not a fingerprint",
+    name: "receipt verify: a pinned fingerprint that is not a fingerprint",
     says: ["signing.partner_fingerprint"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
@@ -570,8 +570,8 @@ const CONFIG_READERS: ReadonlyArray<[string, (filePath: string) => unknown]> = [
     (filePath) =>
       loadConfig({ configFile: filePath, keyFile: backslashedPath("k") }),
   ],
-  ["fingerprint", (filePath) => readConfigHints(filePath, true)],
-  ["verify-receipt", (filePath) => readVerificationConfig(filePath)],
+  ["identity fingerprint", (filePath) => readConfigHints(filePath, true)],
+  ["receipt verify", (filePath) => readVerificationConfig(filePath)],
 ];
 
 for (const [command, read] of CONFIG_READERS)
@@ -1343,7 +1343,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a --config-file that does not exist",
+    name: "receipt verify: a --config-file that does not exist",
     says: ["config file", "does not exist"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
@@ -1356,7 +1356,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a --partner-terms file that does not exist",
+    name: "receipt verify: a --partner-terms file that does not exist",
     says: ["partner-terms file", "does not exist"],
     drive: async () => {
       const filePath = backslashedPath("partner.yaml");
@@ -1369,7 +1369,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a --partner-terms file defining no linkage terms",
+    name: "receipt verify: a --partner-terms file defining no linkage terms",
     says: ["defines no linkage_terms"],
     drive: async () => {
       const filePath = backslashedPath("partner.yaml");
@@ -1383,7 +1383,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: an --identity-file that does not exist",
+    name: "receipt verify: an --identity-file that does not exist",
     says: ["signing identity file", "does not exist"],
     drive: async () => {
       const filePath = backslashedPath("identity.json");
@@ -1396,7 +1396,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a configured signing identity that does not exist",
+    name: "receipt verify: a configured signing identity that does not exist",
     says: ["named by the configuration's signing.identity_file", "anchors no"],
     drive: async () => {
       const filePath = backslashedPath("identity.json");
@@ -1407,7 +1407,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a configured signing identity it could not read",
+    name: "receipt verify: a configured signing identity it could not read",
     says: ["could not be read, so it anchors"],
     drive: async () => {
       const filePath = backslashedPath("identity.json");
@@ -1419,7 +1419,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a signed receipt named beside --signed-record",
+    name: "receipt verify: a signed receipt named beside --signed-record",
     says: ["is already a signed receipt"],
     drive: async () => {
       const filePath = backslashedPath("receipt.json");
@@ -1433,7 +1433,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a signed receipt named beside --keys",
+    name: "receipt verify: a signed receipt named beside --keys",
     says: ["which commits to no data"],
     drive: async () => {
       const filePath = backslashedPath("receipt.json");
@@ -1472,7 +1472,7 @@ const REDACTED = "[redacted private key]";
 
 const MARKER_IN_PATH: readonly SinkCase<LineOutcome>[] = [
   {
-    name: "verify-receipt: a configured signing identity that does not exist",
+    name: "receipt verify: a configured signing identity that does not exist",
     says: ["named by the configuration's signing.identity_file"],
     drive: async () => {
       const filePath = backslashedPath(`${DANGLING_MARKER}identity.json`);
@@ -1483,7 +1483,7 @@ const MARKER_IN_PATH: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "verify-receipt: a configured signing identity it could not read",
+    name: "receipt verify: a configured signing identity it could not read",
     says: ["could not be read, so it anchors"],
     drive: async () => {
       const filePath = backslashedPath(`${DANGLING_MARKER}identity.json`);

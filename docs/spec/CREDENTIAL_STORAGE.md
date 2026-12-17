@@ -80,7 +80,7 @@ each overwriting by design.
 A rotating key file and a regenerated or upgraded signing identity are written
 through a symlink at their path to the file it names, as
 [Rewriting a secret file](#rewriting-a-secret-file) sets out.
-An upgraded signing identity (`alcove fingerprint --upgrade`) is written only
+An upgraded signing identity (`alcove identity fingerprint --upgrade`) is written only
 when the file still holds the bytes the upgrade read, compared just before the
 temp file is written, and read through a link at the path. The comparison is best-effort: a write landing between it
 and the rename is still replaced.
@@ -211,7 +211,7 @@ one writer (`rewriteFileOwnerOnly`, `apps/cli/src/fileUtils.ts`): each write of
 the key file a run makes -- the rotation-in-flight marker, the rotated key, the
 marker's removal, the write that drops the previous secret, and the one that
 clears a pending relay registration -- the key file `alcove accept` replaces
-in a kept configuration, and the identity `alcove fingerprint --force`
+in a kept configuration, and the identity `alcove identity fingerprint --force`
 regenerates or `--upgrade` upgrades.
 
 - **A symlink is written through.** The path is resolved, every link followed,
@@ -227,7 +227,7 @@ regenerates or `--upgrade` upgrades.
   ([Writable-and-readable-parent pre-flight](#writable-and-readable-parent-pre-flight)).
 - **A file with another hard link is replaced by the rename**, and the other
   name keeps the previous secret. The run warns before it starts, naming the
-  path: an exchange from the key-file pre-flight, and `alcove fingerprint` just
+  path: an exchange from the key-file pre-flight, and `alcove identity fingerprint` just
   before it writes the identity.
 - **A file that is not there** is created owner-only at the path by the
   construction above.
@@ -244,7 +244,7 @@ An identity found beside the configuration is read from wherever the
 configuration is kept. A configuration kept in a folder a partner can write,
 such as an exchange's shared folder, lets that partner supply the identity this
 party signs with. In the image with nothing mounted at /run/signing, alcove
-fingerprint creates a new identity beside the configuration, except where that
+identity fingerprint creates a new identity beside the configuration, except where that
 file is inside a folder the configuration's filedrop connection shares (path,
 inbound_path or outbound_path), where a partner could read its private key and
 sign as this party. There it writes nothing and exits 64, naming /run/signing
@@ -260,7 +260,7 @@ not a regular file, such as a named pipe, stalls every command that looks for
 the identity.
 
 A path named with --identity-file or signing.identity_file is written where it
-names: alcove fingerprint creates the folders missing on the way, /run/signing
+names: alcove identity fingerprint creates the folders missing on the way, /run/signing
 included where nothing is mounted there, and an identity written into the
 container's own filesystem is lost with the container.
 
@@ -990,7 +990,7 @@ made, reused, or loaded in Chromium, the party name it sets, and the sentence a
 different name gets); `apps/web/test/interop/cliWebSignedReceipt.test.ts` (a
 web party signing with a stored identity and the built `alcove` complete a
 signed exchange with either side inviting, and both receipts pass
-`alcove verify-receipt`); `apps/web/test/browser/pendingInvitationRecord.test.ts`
+`alcove receipt verify`); `apps/web/test/browser/pendingInvitationRecord.test.ts`
 (a resumed invitation's identity file loaded and stored, another identity's
 file and a mismatched one storing nothing, and the discard);
 `apps/web/test/unit/psi/managedCommandLineKeyImport.test.ts` (a

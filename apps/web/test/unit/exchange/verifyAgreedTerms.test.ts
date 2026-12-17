@@ -162,7 +162,7 @@ describe("parseAgreedTermsDocument", () => {
 });
 
 describe("the agreed-terms file on the Verify page", () => {
-  test("a partner half differing from the receipt's copy fails, named, as alcove verify-receipt reports it", async () => {
+  test("a partner half differing from the receipt's copy fails, named, as alcove receipt verify reports it", async () => {
     const { record: built, keys } = await record();
     const file = agreedTermsFile({ ...PARTNER_TERMS, identity: "Party C" });
     const receipt = receiptHolding(PARTNER_TERMS);
@@ -171,7 +171,7 @@ describe("the agreed-terms file on the Verify page", () => {
     const pageReport = await verifyExchangeRecord(built, keys, {
       ...page.terms,
     });
-    // The call alcove verify-receipt makes for the same record, receipt and
+    // The call alcove receipt verify makes for the same record, receipt and
     // file beside the record, with no terms document named.
     const cliReport = await verifyExchangeRecord(built, keys, {
       ...verificationTerms({ receipt, agreedTermsFile: file }),

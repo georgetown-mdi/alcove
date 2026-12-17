@@ -138,6 +138,7 @@ describe("a signing exchange exported from this browser to the command line", ()
   test("runs against a signing partner with the identity file saved beside it, and not without it", async () => {
     const fingerprintRun = await cli(
       [
+        "identity",
         "fingerprint",
         "--identity-file",
         workspace.partnerIdentityFile,
@@ -145,7 +146,7 @@ describe("a signing exchange exported from this browser to the command line", ()
         PARTNER_IDENTITY,
       ],
       workspace.partnerDir,
-      "fingerprint",
+      "identity fingerprint",
     );
     const partnerFingerprint = fingerprintRun.output
       .split("\n")
@@ -288,7 +289,8 @@ describe("a signing exchange exported from this browser to the command line", ()
       );
     const verified = await cli(
       [
-        "verify-receipt",
+        "receipt",
+        "verify",
         sibling("alcove-record-"),
         "input.csv",
         result,
@@ -298,7 +300,7 @@ describe("a signing exchange exported from this browser to the command line", ()
         scheduledConfig,
       ],
       workspace.scheduleDir,
-      "verify-receipt",
+      "receipt verify",
     );
     expect(verified.output).toContain("SIGNED RECEIPT VERIFIED");
   });

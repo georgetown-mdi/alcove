@@ -1,5 +1,5 @@
 /**
- * The `alcove verify-receipt` child behind the console's verify page: the
+ * The `alcove receipt verify` child behind the console's verify page: the
  * CLI checks an exchange record or signed receipt over files in the working
  * folder, and an input in the input folder, as an operator runs it there by
  * hand. Contract:
@@ -130,7 +130,8 @@ export function verifyReceiptArgv(args: VerifyChildArgs): Array<string> {
   const { files } = args;
   return [
     args.binaryPath,
-    "verify-receipt",
+    "receipt",
+    "verify",
     "--log-level=warn",
     ...Object.entries(VERIFY_FILE_FLAGS).flatMap(([field, flag]) => {
       const value = files[field as VerifyFlagFileField];
@@ -149,7 +150,7 @@ export function verifyReceiptArgv(args: VerifyChildArgs): Array<string> {
 }
 
 /**
- * Run `alcove verify-receipt` in the working folder (`cwd`) through the
+ * Run `alcove receipt verify` in the working folder (`cwd`) through the
  * shared captured-child boundary and reconcile how it ended.
  */
 export async function runVerifyChild(

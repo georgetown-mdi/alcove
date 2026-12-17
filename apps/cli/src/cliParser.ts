@@ -16,10 +16,6 @@ import {
   handler as exchangeHandler,
 } from "./commands/exchange";
 import {
-  builder as fingerprintBuilder,
-  handler as fingerprintHandler,
-} from "./commands/fingerprint";
-import {
   builder as inviteBuilder,
   handler as inviteHandler,
 } from "./commands/invite";
@@ -31,12 +27,10 @@ import {
   builder as initBuilder,
   handler as initHandler,
 } from "./commands/init";
-import {
-  builder as verifyReceiptBuilder,
-  handler as verifyReceiptHandler,
-} from "./commands/verifyReceipt";
 import { builder as configBuilder } from "./commands/config";
 import { builder as doctorBuilder } from "./commands/doctor";
+import { builder as identityBuilder } from "./commands/identity";
+import { builder as receiptBuilder } from "./commands/receipt";
 import { builder as relayBuilder } from "./commands/relay";
 import { builder as termsBuilder } from "./commands/terms";
 import { registerMovedCommands } from "./movedCommands";
@@ -162,18 +156,19 @@ export function buildCli(argv: string[]): Argv {
           "move the key file into Vault (config move-key)",
         configBuilder,
       )
+      // Registered with a builder and no handler, as `doctor` is.
       .command(
-        "fingerprint",
+        "identity",
         "Print this party's signing certificate fingerprint, creating the " +
-          "signing identity if it does not exist",
-        fingerprintBuilder,
-        fingerprintHandler,
+          "signing identity if it does not exist (identity fingerprint)",
+        identityBuilder,
       )
+      // Registered with a builder and no handler, as `doctor` is.
       .command(
-        "verify-receipt [record] [input-file] [result-file]",
-        "Verify a stored exchange record and open its commitments (read-only)",
-        verifyReceiptBuilder,
-        verifyReceiptHandler,
+        "receipt",
+        "Verify a stored exchange record and open its commitments, " +
+          "read-only (receipt verify)",
+        receiptBuilder,
       )
       // Registered with a builder and no handler, as `doctor` is.
       .command(

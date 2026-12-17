@@ -50,7 +50,7 @@ export function keysPathFor(recordPath: string): string {
 /**
  * Derive the agreed-terms path from a record path, as {@link keysPathFor}
  * derives the keys path: a `.terms.json` suffix in place of a trailing `.json`.
- * `alcove verify-receipt` looks for the file here.
+ * `alcove receipt verify` looks for the file here.
  */
 export function agreedTermsPathFor(recordPath: string): string {
   return recordPath.endsWith(".json")
@@ -84,7 +84,7 @@ export type RecordWriteResult =
   { kind: "written"; paths: RecordPaths } | { kind: "failed"; message: string };
 
 // Written only after the record: the file is a convenience for
-// verify-receipt, so a failed write leaves the record whole and costs only
+// receipt verify, so a failed write leaves the record whole and costs only
 // the flags that supply the same terms.
 function writeAgreedTermsBesideRecord(
   recordFilePath: string,
@@ -97,13 +97,13 @@ function writeAgreedTermsBesideRecord(
     operatorSuppliedText(termsFilePath),
   );
   const remedy =
-    "to check the record's agreed-terms hash, pass alcove verify-receipt " +
+    "to check the record's agreed-terms hash, pass alcove receipt verify " +
     "--config-file and --partner-terms";
   try {
     writeFileOwnerOnly(termsFilePath, serializeAgreedTerms(agreedTerms));
     log.info(
-      `wrote both parties' agreed terms to ${termsFileDisplay}, for alcove ` +
-        "verify-receipt to check the record's agreed-terms hash",
+      `wrote both parties' agreed terms to ${termsFileDisplay}, for ` +
+        "alcove receipt verify to check the record's agreed-terms hash",
     );
   } catch (err) {
     log.warn(

@@ -27,7 +27,7 @@ export function protectBareDashes(args: readonly string[]): string[] {
 }
 
 // Where a command reads its input CSV: the named INPUT_FILE positional of
-// `exchange` and of `verify-receipt` (whose RESULT_FILE must be a path), and
+// `exchange` and of `receipt verify` (whose RESULT_FILE must be a path), and
 // the positional arrays the quick exchange (`_`), `invite`, `init` and
 // `accept` (`args`) take.
 const INPUT_KEYS: ReadonlySet<string> = new Set([

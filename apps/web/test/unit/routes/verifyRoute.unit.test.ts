@@ -15,7 +15,7 @@ import {
   trackScratchDirs,
 } from "../../utils/jobFixtures";
 
-// POST /api/jobs/verify runs `alcove verify-receipt` over files the operator
+// POST /api/jobs/verify runs `alcove receipt verify` over files the operator
 // picked in the working folder: it answers the CLI's verdict and report, or
 // the CLI's message when it gave none, and refuses a path outside the folder
 // before any child runs.
@@ -164,7 +164,8 @@ describe("POST /api/jobs/verify", () => {
     };
     expect(recorded.cwd).toBe(fs.realpathSync(root));
     expect(recorded.argv).toEqual([
-      "verify-receipt",
+      "receipt",
+      "verify",
       "--log-level=warn",
       "--partner-fingerprint=-starts-with-a-dash",
       `./${RUN_FOLDER}/alcove-record-1.json`,
@@ -309,7 +310,8 @@ describe("POST /api/jobs/verify", () => {
 
     expect(response.status).toBe(200);
     expect(recordedArgv(argvFile)).toEqual([
-      "verify-receipt",
+      "receipt",
+      "verify",
       "--log-level=warn",
       "--csv-delimiter=;",
       `./${RUN_FOLDER}/alcove-record-1.json`,

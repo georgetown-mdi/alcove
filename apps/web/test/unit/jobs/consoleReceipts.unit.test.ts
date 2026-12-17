@@ -211,23 +211,23 @@ const TERMS_COLUMNS = ["first_name", "last_name", "dob"];
 const problemsFor = (authored: ReceiptsDraft): Array<string> =>
   receiptsProblems(authored, THIS_PARTY);
 
-/** `alcove fingerprint` on the console's default identity, as the image's
+/** `alcove identity fingerprint` on the console's default identity, as the image's
  * command over the operator's working folder. */
 const DEFAULT_IDENTITY_COMMAND: WorkingFolderCommandLines = {
   runCommand:
     'docker run --rm --user "$(id -u):$(id -g)" --mount ' +
     '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-    `${buildImageReference()} fingerprint --identity-file ` +
+    `${buildImageReference()} identity fingerprint --identity-file ` +
     ".alcove-signing-identity.json",
   windowsRunCommand:
     "docker run --rm --mount " +
     '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" ' +
-    `${buildImageReference()} fingerprint --identity-file ` +
+    `${buildImageReference()} identity fingerprint --identity-file ` +
     ".alcove-signing-identity.json",
   podmanRunCommand:
     "podman run --rm --userns=keep-id:uid=1000,gid=1000 --mount " +
     '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-    `${buildImageReference()} fingerprint --identity-file ` +
+    `${buildImageReference()} identity fingerprint --identity-file ` +
     ".alcove-signing-identity.json",
 };
 
@@ -239,21 +239,21 @@ const PICKED_IDENTITY_COMMAND: WorkingFolderCommandLines = {
     '"type=bind,src=/path/to/your/working-folder,dst=/work" --mount ' +
     '"type=bind,src=/path/to/your/secrets-folder,' +
     'dst=/path/to/your/secrets-folder" ' +
-    `${buildImageReference()} fingerprint --identity-file ` +
+    `${buildImageReference()} identity fingerprint --identity-file ` +
     '"/path/to/your/secrets-folder/FILE"',
   windowsRunCommand:
     "docker run --rm --mount " +
     '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" --mount ' +
     '"type=bind,src=C:\\path\\to\\your\\secrets-folder,' +
     'dst=/path/to/your/secrets-folder" ' +
-    `${buildImageReference()} fingerprint --identity-file ` +
+    `${buildImageReference()} identity fingerprint --identity-file ` +
     '"/path/to/your/secrets-folder/FILE"',
   podmanRunCommand:
     "podman run --rm --userns=keep-id:uid=1000,gid=1000 --mount " +
     '"type=bind,src=/path/to/your/working-folder,dst=/work" --mount ' +
     '"type=bind,src=/path/to/your/secrets-folder,' +
     'dst=/path/to/your/secrets-folder" ' +
-    `${buildImageReference()} fingerprint --identity-file ` +
+    `${buildImageReference()} identity fingerprint --identity-file ` +
     '"/path/to/your/secrets-folder/FILE"',
 };
 
@@ -766,6 +766,7 @@ describe("the fingerprint driver", () => {
     });
     expect(argv).toEqual([
       "/cli/index.js",
+      "identity",
       "fingerprint",
       "--identity-file=/data/.alcove-signing-identity.json",
       "--identity=-Agency A, contact@example.org",
@@ -785,6 +786,7 @@ describe("the fingerprint driver", () => {
     });
     expect(argv).toEqual([
       "/cli/index.js",
+      "identity",
       "fingerprint",
       "--identity-file=/data/.alcove-signing-identity.json",
       "--upgrade",

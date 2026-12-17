@@ -366,7 +366,7 @@ test.each([
     SAMPLES["partner-refused-certificate"][0],
     "Your partner stopped the exchange because they sign receipts and this " +
       "exchange does not.\n" +
-      "To sign too, make a signing identity with 'alcove fingerprint', set " +
+      "To sign too, make a signing identity with 'alcove identity fingerprint', set " +
       'signing.mode to "certificate" (\'alcove config set ' +
       "signing.mode=certificate'), then run again.",
   ],
@@ -378,7 +378,7 @@ test.each([
       "If your partner pinned another of your signing identities, set " +
       "signing.identity_file to it and run again. If you changed signing " +
       "identity, their run stopped too and shows them your new fingerprint: " +
-      "check it with them ('alcove fingerprint' prints it), ask them to trust " +
+      "check it with them ('alcove identity fingerprint' prints it), ask them to trust " +
       "it on their side, then run again.",
   ],
 ])(
@@ -556,7 +556,7 @@ test("the remedy follows the cause through a wrap", () => {
 });
 
 test("the commands to copy follow the message whole, one per line, past the message's budget", () => {
-  const command = `alcove fingerprint --identity-file '${"d".repeat(1500)}'`;
+  const command = `alcove identity fingerprint --identity-file '${"d".repeat(1500)}'`;
   const err = withCommandsToCopy(
     new UsageError(`refused: ${"x".repeat(2000)}`),
     [command, "alcove exchange"],

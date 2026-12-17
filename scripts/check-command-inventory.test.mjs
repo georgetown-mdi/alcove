@@ -16,7 +16,7 @@ describe("command inventory check", () => {
     );
     const commands = registeredCommands(source);
     expect(commands).toContain("init");
-    expect(commands).toContain("verify-receipt");
+    expect(commands).toContain("receipt");
     expect(commands).not.toContain("$0");
     expect(commands.length).toBeGreaterThanOrEqual(6);
   });

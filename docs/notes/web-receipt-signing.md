@@ -76,7 +76,7 @@ A design review settled this choice, and the maintainer ratified it (owner rulin
 
 - **What the docs state.** A signed receipt proves that each signer held the private key of the certificate its partner pinned, bound to the agreed identity.
   It does not state how either key is held, and the docs that describe the receipt say so, together with the cost below.
-- **What a verifier shows.** `alcove verify-receipt` and the web app's verify page are unchanged.
+- **What a verifier shows.** `alcove receipt verify` and the web app's verify page are unchanged.
 - **If a custody member is ever added.** It goes in the certificate body, under a new certificate version that the CLI, the console and the web app all issue.
   A v1 certificate is then treated as "not stated", never as file-held, since browsers will have issued v1 certificates by then.
 
@@ -288,7 +288,7 @@ export interface SigningKeyHandle {
 | `resolveSigningPersist`, `apps/cli/src/commands/exchange.ts:632` | passes the loaded document on | converts it with `signingKeyHandleFromIdentity` |
 | `signReceiptContent` re-export, `packages/core/src/testing.ts:307` | identity | handle |
 
-Unchanged: the certificate body and its schemas, `SIGNING_CERTIFICATE_VERSION`, `SIGNED_RECEIPT_VERSION` and `SIGNING_IDENTITY_VERSION`, `parseSigningIdentity`, `serializeSigningIdentity`, `loadSigningIdentity` and `saveSigningIdentity` (`apps/cli/src/signingIdentityFile.ts:179-238`), `alcove fingerprint`'s create-or-reuse (`apps/cli/src/commands/fingerprint.ts:260-392`), every verifier and its report, and every refusal.
+Unchanged: the certificate body and its schemas, `SIGNING_CERTIFICATE_VERSION`, `SIGNED_RECEIPT_VERSION` and `SIGNING_IDENTITY_VERSION`, `parseSigningIdentity`, `serializeSigningIdentity`, `loadSigningIdentity` and `saveSigningIdentity` (`apps/cli/src/signingIdentityFile.ts:179-238`), `alcove identity fingerprint`'s create-or-reuse (`apps/cli/src/commands/fingerprint.ts:260-392`), every verifier and its report, and every refusal.
 
 ### Its tests
 

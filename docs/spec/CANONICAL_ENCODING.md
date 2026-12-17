@@ -157,7 +157,7 @@ form could vary. They are normalized to camelCase at **every** parse path that
 produces a `LinkageTerms`, each by a `camelizeKeys` pass before validating: the
 post-handshake wire path (`parseLinkageTerms`), config load (`parseExchangeSpec`
 over the whole exchange file, and `safeParseLinkageTermsTheReaderWrote` over
-the `linkage_terms` block `alcove verify-receipt` re-reads), and the invitation
+the `linkage_terms` block `alcove receipt verify` re-reads), and the invitation
 decode path. So by the time terms reach a
 canonical encoding they are already camelCase on both sides: a casing fold is a
 parse-layer invariant, not something the consumers re-do. The agreed-terms hash
@@ -287,7 +287,7 @@ string, which is what RFC 8785 requires:
   refusal; a well-formed surrogate pair is unaffected and emits its raw UTF-8
   bytes, as the `astral-emoji` vector fixes. A linkage terms document an
   earlier build accepted over such a value is refused before
-  `alcove verify-receipt` reaches a verdict: its `--config-file` and
+  `alcove receipt verify` reaches a verdict: its `--config-file` and
   `--partner-terms` inputs both load their document through the linkage terms
   parse, which refuses it and reports the CLI's own invalid-linkage-terms
   usage error, naming the field that holds the value (`config file <path> has

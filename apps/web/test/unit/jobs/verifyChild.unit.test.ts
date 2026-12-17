@@ -11,7 +11,7 @@ import {
 
 import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
 
-// The console verifies an exchange record through an `alcove verify-receipt`
+// The console verifies an exchange record through an `alcove receipt verify`
 // child: a fixed template whose client-derived values are each one
 // `--flag=value` token or a `./`-prefixed positional, over files resolved
 // inside the working folder only.
@@ -22,7 +22,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe("the alcove verify-receipt argv", () => {
+describe("the alcove receipt verify argv", () => {
   test("names a record alone after the fixed head", () => {
     expect(
       verifyReceiptArgv({
@@ -32,7 +32,8 @@ describe("the alcove verify-receipt argv", () => {
       }),
     ).toEqual([
       "/app/cli.js",
-      "verify-receipt",
+      "receipt",
+      "verify",
       "--log-level=warn",
       "./run/alcove-record-1.json",
     ]);
@@ -57,7 +58,8 @@ describe("the alcove verify-receipt argv", () => {
       }),
     ).toEqual([
       "/app/cli.js",
-      "verify-receipt",
+      "receipt",
+      "verify",
       "--log-level=warn",
       "--keys=./run/k.json",
       "--signed-record=./run/alcove-receipt-1.json",
@@ -82,7 +84,8 @@ describe("the alcove verify-receipt argv", () => {
       });
       expect(argv).toEqual([
         "/app/cli.js",
-        "verify-receipt",
+        "receipt",
+        "verify",
         "--log-level=warn",
         `--partner-fingerprint=${fingerprint}`,
         "--partner-fingerprint=-second",

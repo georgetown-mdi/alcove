@@ -13,7 +13,7 @@ import { VERIFY_FILE_FIELDS } from "@jobContract/verifyReceipt";
 import { verifyReceiptArgv } from "@jobs/verifyChild";
 
 // What the console verify page shows for each answer of its server's
-// `alcove verify-receipt` child: the verdict with the CLI's report, and on a
+// `alcove receipt verify` child: the verdict with the CLI's report, and on a
 // run with no verdict, the CLI's message and what to do.
 
 describe("consoleVerifyView", () => {
@@ -33,7 +33,7 @@ describe("consoleVerifyView", () => {
       expect(view).toEqual({
         color,
         title,
-        message: "The report from alcove verify-receipt follows.",
+        message: "The report from alcove receipt verify follows.",
         report: "HEADLINE\n  a check line",
       });
     },
@@ -74,7 +74,7 @@ describe("consoleVerifyView", () => {
   test("titles a refusal as the CLI refusing the inputs", () => {
     expect(
       consoleVerifyView({ status: "refused", cliMessage: null }).title,
-    ).toBe("alcove verify-receipt refused these inputs");
+    ).toBe("alcove receipt verify refused these inputs");
   });
 
   test("names the slot whose file is no longer in the folder", () => {

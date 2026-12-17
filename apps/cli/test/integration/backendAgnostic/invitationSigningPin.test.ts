@@ -254,7 +254,7 @@ test(
 );
 
 test(
-  "after the inviter runs 'alcove fingerprint --upgrade', the acceptor's next signed run moves its pin to the new fingerprint and keeps the replaced one",
+  "after the inviter runs 'alcove identity fingerprint --upgrade', the acceptor's next signed run moves its pin to the new fingerprint and keeps the replaced one",
   async () => {
     const { inviterIdentityFile, inviterFingerprint, invitationFile } =
       await mintSigningInvitation();
@@ -287,6 +287,7 @@ test(
     fs.writeFileSync(path.join(work, "b.yaml"), acceptorConfig.toString());
 
     const upgrade = await runCli([
+      "identity",
       "fingerprint",
       "--identity-file",
       inviterIdentityFile,
@@ -406,7 +407,7 @@ test(
     expect(accept.stderr).toContain(
       "signing.mode: your partner signs receipts, so the " +
         "exchange is refused until you sign too: make a signing identity " +
-        "with 'alcove fingerprint' and set signing.mode to certificate",
+        "with 'alcove identity fingerprint' and set signing.mode to certificate",
     );
     expect(accept.stderr).toContain(
       "this acceptance did not run the exchange: your partner signs " +

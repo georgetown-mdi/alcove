@@ -333,8 +333,9 @@ function ConfigSteps({
             machine, readable only by you (chmod 600 on Linux/macOS), and set
             signing.identity_file to where you put it - the path in the
             configuration above is a placeholder. Copy it; do not run alcove
-            fingerprint there to make a new one. That mints a different key with
-            a different fingerprint, and your partner has pinned the old one.
+            identity fingerprint there to make a new one. That mints a different
+            key with a different fingerprint, and your partner has pinned the
+            old one.
           </p>
         </li>
       )}
@@ -407,9 +408,9 @@ function WorkingFolderSteps({
             {HANDOFF_SIGNING_IDENTITY_PLACEHOLDER}, the path the command mounts
             it at. If you run an installed Alcove instead, set
             signing.identity_file to the real path of the copy. Copy the
-            identity; do not run alcove fingerprint there to make a new one.
-            That mints a different key with a different fingerprint, and your
-            partner has pinned the old one.
+            identity; do not run alcove identity fingerprint there to make a new
+            one. That mints a different key with a different fingerprint, and
+            your partner has pinned the old one.
           </p>
         </li>
       )}

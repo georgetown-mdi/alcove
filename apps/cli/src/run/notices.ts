@@ -19,8 +19,8 @@ import { raiseInactivityLimit } from "../connection/timeoutGuidance";
  */
 export const SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE =
   "Your signing identity has no ML-DSA-87 key, so this run signs its " +
-  "receipt with ECDSA only. To add one, run 'alcove fingerprint --upgrade' " +
-  "on the same identity file.";
+  "receipt with ECDSA only. To add one, run 'alcove identity fingerprint " +
+  "--upgrade' on the same identity file.";
 
 /**
  * Guidance appended to the file-sync peer-silence timeout when no abort marker
@@ -250,7 +250,7 @@ function mlDsa87NotCheckedQualifier(
   return selfSignature === "ml-dsa-87-not-checked"
     ? ` This run checked ${certificate}'s ECDSA signature only, since it ` +
         "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, run " +
-        "'alcove verify-receipt' on this run's receipt " +
+        "'alcove receipt verify' on this run's receipt " +
         "from the standard Alcove image, not the -fips one. If this run " +
         "writes no receipt, check the first receipt from this partner that " +
         "way before you rely on them."
@@ -334,5 +334,5 @@ export const PARTNER_ML_DSA_87_NOT_CHECKED_WARNING =
   "verify ML-DSA-87 signatures, so only your partner's ECDSA signatures were " +
   "checked. The signed receipt was written as your partner sent it. To check " +
   "its ML-DSA-87 signatures, verify it where ML-DSA-87 is verified: with " +
-  "'alcove verify-receipt' from the standard Alcove image, not the -fips " +
+  "'alcove receipt verify' from the standard Alcove image, not the -fips " +
   "one, or in the web app in Chromium.";

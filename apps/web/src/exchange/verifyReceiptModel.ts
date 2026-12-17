@@ -22,6 +22,9 @@ import {
   parseExchangeRecord,
   parseSensitiveJson,
   parseVerificationKeys,
+  partnerCommandsInline,
+  partnerCommandsSentence,
+  partnerFingerprintCommands,
   recordAlterationIsTheOnlyExplanation,
   recordedVersionMatches,
   recordedVersionReadable,
@@ -177,11 +180,17 @@ const MALFORMED_SIGNED_RECORD_MESSAGE =
   "alcove-receipt-<time>.json file (the receipt both parties signed), not the " +
   "exchange record or another document.";
 
+// The commands that export a certificate on the command line. Whoever ran a
+// side there may still run 0.9.0-beta.1, so each version's is named.
+const EXPORT_CERTIFICATE_COMMANDS = partnerFingerprintCommands(
+  "--export-certificate <path>",
+);
+
 const MALFORMED_CERTIFICATE_MESSAGE =
   "This is not a usable signing certificate. Check that you loaded the " +
-  "certificate you saved from the web app or exported with 'alcove " +
-  "fingerprint --export-certificate', and that it has not been edited " +
-  "since. Its own self-signature must verify.";
+  "certificate you saved from the web app or exported with " +
+  `${partnerCommandsInline(EXPORT_CERTIFICATE_COMMANDS)}, and that it has ` +
+  "not been edited since. Its own self-signature must verify.";
 
 // The identity file is refused rather than mined for the certificate beside the
 // key: the key is what makes the file worth protecting, and nothing this page
@@ -191,7 +200,18 @@ const SIGNING_IDENTITY_MESSAGE =
   "This is a signing identity file, which holds your private signing key. " +
   "Nothing here needs it and this page never uses one: load your public " +
   "certificate instead, saved with Save certificate in the web app or " +
-  "exported with 'alcove fingerprint --export-certificate <path>'.";
+  `exported with ${partnerCommandsInline(EXPORT_CERTIFICATE_COMMANDS)}.`;
+
+/** The hint beneath the page's control for this side's own certificate. */
+export const OWN_CERTIFICATE_HINT =
+  "The public certificate for your side of the exchange. If your side " +
+  "signed in the web app, choose Save certificate beside its identity under " +
+  "Signing identities on the recurring exchanges page of the browser that " +
+  "signed. Whoever ran your side with the command-line tool or the console " +
+  "exports it and gives it to you. " +
+  `${partnerCommandsSentence(EXPORT_CERTIFICATE_COMMANDS)} Not a signing ` +
+  "identity file: nothing here signs, so this page never imports or uses a " +
+  "private key.";
 
 /**
  * The message for a chosen file whose read failed -- moved, deleted, or its
@@ -742,8 +762,8 @@ export interface SavedExchangePartnerValues {
 }
 
 /**
- * The partner values `record`'s signing block holds, read as `alcove
- * verify-receipt --config-file` reads `signing.partner_fingerprint` and
+ * The partner values `record`'s signing block holds, read as `alcove receipt
+ * verify --config-file` reads `signing.partner_fingerprint` and
  * `signing.partner_predecessor`; `undefined` where it pins no partner, since
  * the replaced fingerprint is compared only beside a pin.
  */
@@ -1426,7 +1446,7 @@ function guidanceLine(
         sentence:
           "This browser cannot verify ML-DSA-87, so the ML-DSA-87 signatures " +
           "were not checked. To check them, verify the receipt where " +
-          "ML-DSA-87 is verified: in Chromium, or with alcove verify-receipt " +
+          "ML-DSA-87 is verified: in Chromium, or with alcove receipt verify " +
           "from the standard Alcove image, not the -fips one.",
         unmatched: false,
       };
@@ -1572,7 +1592,7 @@ export function statedTermsForVerification(
  * The agreed terms one verification on this page checks the hash with: the
  * pasted terms as their runs stated them, then the signed receipt's copy of
  * the partner's, then the loaded agreed-terms file, resolved by core's
- * `verificationTerms` exactly as `alcove verify-receipt` resolves its own
+ * `verificationTerms` exactly as `alcove receipt verify` resolves its own
  * sources, with the file compared against each half another source supplied.
  */
 export function pageVerificationTerms(sources: {

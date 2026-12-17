@@ -666,8 +666,8 @@ own invite and accept screens, once in each seat, against a CLI party with
 a user drives it: inviting, it makes a new identity on the review step, saves
 its file, and names the broker in the invitation's Connection settings;
 accepting, it opens the CLI party's invitation and loads an identity file
-`alcove fingerprint` wrote. Only the router is stubbed, as across the browser
-suite. Both receipts go to `alcove verify-receipt`, and each names both
+`alcove identity fingerprint` wrote. Only the router is stubbed, as across the browser
+suite. Both receipts go to `alcove receipt verify`, and each names both
 parties: the CLI party's with its own configuration, and the browser party's
 with the receipt, record, keys, agreed terms and result the completion screen
 offered, the identity file, and the partner fingerprint the screen listed.
@@ -735,7 +735,7 @@ It runs one exchange from the provisioning Job and two from the CronJob, the sec
 It then runs `helm uninstall`, checks that the key claim is the same object with the same key file, and reinstalls, checking that the release takes the claim back.
 The digests are compared in the check and never printed.
 
-Last, in each chart namespace, it runs `alcove fingerprint` on a signing identity held in a Secret, twice, under the chart's pod settings: once with the Secret mounted directly at `defaultMode: 0600`, and once as the chart mounts it with `signing.identitySecret` set.
+Last, in each chart namespace, it runs `alcove identity fingerprint` on a signing identity held in a Secret, twice, under the chart's pod settings: once with the Secret mounted directly at `defaultMode: 0600`, and once as the chart mounts it with `signing.identitySecret` set.
 It reads the mode from the CLI's permission warning in each log, and fails unless the direct mount is reported at `0640` and the chart's copy draws no warning ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)).
 
 `scripts/helm-chart.test.mjs` renders the chart's defaults with `helm template` and holds them to the manifests in DEPLOYMENT.md, field for field apart from labels, along with `helm lint --strict` and each value's effect.

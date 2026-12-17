@@ -57,6 +57,16 @@ export function partnerTermsApplyCommands(
 }
 
 /**
+ * The commands a partner prints its signing fingerprint with, each followed by
+ * `rest`.
+ */
+export function partnerFingerprintCommands(
+  rest = "",
+): readonly PartnerCommand[] {
+  return partnerCommands("identity fingerprint", "fingerprint", rest);
+}
+
+/**
  * `commands` in a sentence: "alcove terms update, or alcove update on Alcove
  * 0.9.0-beta.1".
  */

@@ -39,7 +39,7 @@ function qualifier(certificate: string): string {
   return (
     `This run checked ${certificate}'s ECDSA signature only, since it cannot ` +
     "verify ML-DSA-87. To check its ML-DSA-87 signature, run " +
-    "'alcove verify-receipt' on this run's receipt from the " +
+    "'alcove receipt verify' on this run's receipt from the " +
     "standard Alcove image, not the -fips one. If this run writes no " +
     "receipt, check the first receipt from this partner that way before you " +
     "rely on them."
@@ -163,7 +163,7 @@ describe("a certificate whose ML-DSA-87 self-signature was not checked", () => {
       for (const text of [event.message, line]) {
         expect(text).not.toContain("run an exchange");
         expect(text).toContain(
-          "run 'alcove verify-receipt' on this run's receipt",
+          "run 'alcove receipt verify' on this run's receipt",
         );
         expect(text).toContain(
           "If this run writes no receipt, check the first receipt from this " +

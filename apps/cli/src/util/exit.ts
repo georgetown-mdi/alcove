@@ -213,7 +213,7 @@ export class InputNotFoundError extends Error {
 }
 
 /**
- * The exit code for two verify-receipt verdicts one run reports: a failure
+ * The exit code for two receipt verify verdicts one run reports: a failure
  * outranks an incomplete verdict, which outranks a verified one. Not a
  * numeric maximum, since the incomplete code is the larger number.
  */

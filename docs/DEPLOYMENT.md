@@ -722,16 +722,16 @@ narrow ACLs correctly is in [TESTING.md](TESTING.md#verifying-windows-owner-only
 
 The signing identity is a long-lived private key, P-256 and, where it signs with both, ML-DSA-87, that must stay byte-for-byte stable, because a partner pins its fingerprint; the key file rotates and must be written back. Mount them differently. Its custody properties are in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence).
 
-In the image, Alcove keeps it in the folder mounted at `/run/signing` (the image sets `ALCOVE_SIGNING_DIR=/run/signing` and never creates that folder), unless `signing.identity_file` or `--identity-file` names another path. With nothing mounted there, `alcove fingerprint` keeps it beside the configuration, as `.alcove-signing-identity.json` in `/work`, and every run that uses it warns and names the `mv` command that moves it into a mounted folder. With nothing mounted and no configuration, `alcove fingerprint` refuses (exit 64) rather than write the key where it is lost when the container ends. See [CLI.md](CLI.md#where-the-signing-identity-lives).
+In the image, Alcove keeps it in the folder mounted at `/run/signing` (the image sets `ALCOVE_SIGNING_DIR=/run/signing` and never creates that folder), unless `signing.identity_file` or `--identity-file` names another path. With nothing mounted there, `alcove identity fingerprint` keeps it beside the configuration, as `.alcove-signing-identity.json` in `/work`, and every run that uses it warns and names the `mv` command that moves it into a mounted folder. With nothing mounted and no configuration, `alcove identity fingerprint` refuses (exit 64) rather than write the key where it is lost when the container ends. See [CLI.md](CLI.md#where-the-signing-identity-lives).
 
-**Give it a mount of its own, and mount that read-only.** `alcove fingerprint` is the only command that writes it; an exchange and an `alcove verify-receipt` write neither the file, its directory, nor anything beside it. So it does not go in the read-write `/run/secrets` mount above. The console creates an identity only at its own default location in the data root and reads one it is pointed at elsewhere (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)); mount that directory read-only there too.
+**Give it a mount of its own, and mount that read-only.** `alcove identity fingerprint` is the only command that writes it; an exchange and an `alcove receipt verify` write neither the file, its directory, nor anything beside it. So it does not go in the read-write `/run/secrets` mount above. The console creates an identity only at its own default location in the data root and reads one it is pointed at elsewhere (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)); mount that directory read-only there too.
 
 Provision it once, against a directory writable for that one command:
 
 ```sh
 docker run --rm \
   --mount type=bind,src=/data/signing,dst=/run/signing \
-  docker.io/gumdi/alcove fingerprint \
+  docker.io/gumdi/alcove identity fingerprint \
   --identity "Agency A, a@agency-a.gov"
 ```
 
@@ -781,7 +781,7 @@ volumes:
       sizeLimit: 1Mi
 ```
 
-**Upgrading it to ML-DSA-87.** `alcove fingerprint --upgrade` replaces the file with one that also signs with ML-DSA-87 ([CLI.md](CLI.md#upgrading-to-ml-dsa-87)), so run it as you provisioned the file, against the directory mounted writable, then mount it read-only again. Run it in the default image: the `-fips` image cannot make an ML-DSA-87 key and refuses the upgrade, leaving the file unchanged. On Kubernetes the pod reads a copy of the Secret, so an upgrade run there would change only the copy. Upgrade a copy of the file outside the cluster and replace the Secret's content with the upgraded file; the next run's init container copies it in. Then delete the original file the copy was upgraded from, and every other copy of it, because its key can still move your partners' pins.
+**Upgrading it to ML-DSA-87.** `alcove identity fingerprint --upgrade` replaces the file with one that also signs with ML-DSA-87 ([CLI.md](CLI.md#upgrading-to-ml-dsa-87)), so run it as you provisioned the file, against the directory mounted writable, then mount it read-only again. Run it in the default image: the `-fips` image cannot make an ML-DSA-87 key and refuses the upgrade, leaving the file unchanged. On Kubernetes the pod reads a copy of the Secret, so an upgrade run there would change only the copy. Upgrade a copy of the file outside the cluster and replace the Secret's content with the upgraded file; the next run's init container copies it in. Then delete the original file the copy was upgraded from, and every other copy of it, because its key can still move your partners' pins.
 
 On any platform:
 

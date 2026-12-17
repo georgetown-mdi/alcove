@@ -91,7 +91,10 @@ export function defaultSigningFolder(
   };
 }
 
-/** Where to read a signing identity, and where `alcove fingerprint` creates one. */
+/**
+ * Where to read a signing identity, and where `alcove identity fingerprint`
+ * creates one.
+ */
 export interface SigningIdentityLocation {
   kind: "located";
   path: string;

@@ -37,8 +37,8 @@ import type { JobSigningIdentityLocation } from "@jobContract/intentSchemas";
 import type { CapturedChildStop } from "./capturedCliChild";
 
 /**
- * The console's signing-identity driver. It spawns the CLI's `fingerprint`
- * subcommand -- the same binary the exchange runs -- rather than
+ * The console's signing-identity driver. It spawns the CLI's `identity
+ * fingerprint` subcommand -- the same binary the exchange runs -- rather than
  * re-implementing key generation, certificate binding, or the fingerprint
  * digest.
  *
@@ -360,11 +360,11 @@ const FINGERPRINT_SIGKILL_GRACE_MS = 5_000;
  *   sent does not rebind, so it is the only way the console can tell the run's
  *   agreed terms and the certificate apart. `upgradable` is set where the
  *   identity has no ML-DSA-87 key and this runtime signs with ML-DSA-87, so
- *   `alcove fingerprint --upgrade` can add one. `replacedFingerprint` is set
- *   where an upgrade replaced the identity, and names the one it replaced.
- *   An upgrade whose child did not succeed after replacing the identity file
- *   is `ok` too, with `certificateExportFailed` set where an export was asked
- *   for ({@link upgradedDespiteFailure}).
+ *   `alcove identity fingerprint --upgrade` can add one.
+ *   `replacedFingerprint` is set where an upgrade replaced the identity, and
+ *   names the one it replaced. An upgrade whose child did not succeed after
+ *   replacing the identity file is `ok` too, with `certificateExportFailed`
+ *   set where an export was asked for ({@link upgradedDespiteFailure}).
  * - `refused`: the CLI exited 64 (usage error). The request is schema-valid
  *   and every path is server-composed, so the cause is a condition in the
  *   console's mounted working directory (an unreadable or unparsable
@@ -467,6 +467,7 @@ export function fingerprintArgv(
 ): Array<string> {
   return [
     args.binaryPath,
+    "identity",
     "fingerprint",
     `--identity-file=${args.identityPath}`,
     args.upgrade === true ? "--upgrade" : `--identity=${args.identityLabel}`,
@@ -486,8 +487,8 @@ async function fingerprintOf(
 }
 
 /**
- * Spawn the CLI's `fingerprint` subcommand against the console's mounted
- * identity file and reconcile its outcome via the shared spawn boundary
+ * Spawn the CLI's `identity fingerprint` subcommand against the console's
+ * mounted identity file and reconcile its outcome via the shared spawn boundary
  * ({@link runCapturedCliChild}): array argv with no shell, capped stdout,
  * discarded stderr, and the watchdog. This driver owns the argv, the two
  * budgets, and the exit-to-result mapping.

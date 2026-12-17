@@ -474,7 +474,9 @@ describe("a v1 identity file through the migration step", () => {
     expect((refusal as Error).message).toMatch(
       /The file was not changed\. Make a new identity, which every partner must pin again\.$/,
     );
-    expect((refusal as Error).message).not.toContain("alcove fingerprint");
+    expect((refusal as Error).message).not.toContain(
+      "alcove identity fingerprint",
+    );
   });
 
   test("a certificate-only load reads v1 and v2 documents and no other version", async () => {

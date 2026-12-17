@@ -53,7 +53,7 @@ import type { ObjectUrls } from "@psi/runOutputs";
 /**
  * A web party and a CLI party that both sign complete one live exchange over a
  * shared file-drop directory, with either side inviting, and the receipt each
- * keeps passes the real `alcove verify-receipt`. An invitation stating the
+ * keeps passes the real `alcove receipt verify`. An invitation stating the
  * inviter's signing fingerprint is pinned by the acceptor before its first
  * send, and one stating none is pinned at first contact.
  *
@@ -151,14 +151,21 @@ async function cli(args: Array<string>, what: string): Promise<CliRun> {
   return run;
 }
 
-/** The fingerprint `alcove fingerprint` printed for `identityFile`, creating
+/** The fingerprint `alcove identity fingerprint` printed for `identityFile`, creating
  * the identity under `name`. */
 async function fingerprintMade(
   identityFile: string,
   name: string,
 ): Promise<string> {
   const run = await cli(
-    ["fingerprint", "--identity-file", identityFile, "--identity", name],
+    [
+      "identity",
+      "fingerprint",
+      "--identity-file",
+      identityFile,
+      "--identity",
+      name,
+    ],
     "fingerprint",
   );
   const lines = run.output
@@ -322,7 +329,7 @@ async function saveWebDownloads(
   await save(outputs.record.keysUrl, outputs.record.keysFileName);
   if (outputs.record.terms === undefined)
     throw new Error("the completion screen offers no agreed-terms file");
-  // Saved under the name the screen offers, which is where verify-receipt
+  // Saved under the name the screen offers, which is where receipt verify
   // looks for it beside the record.
   await save(outputs.record.terms.url, outputs.record.terms.fileName);
   return {
@@ -352,7 +359,7 @@ function cliOutputFile(prefix: string, suffix: string): string {
   return path.join(workspace.cliOutput, names[0]);
 }
 
-/** Both parties' receipts pass `alcove verify-receipt`, each anchored by its
+/** Both parties' receipts pass `alcove receipt verify`, each anchored by its
  * holder's own identity and the fingerprint it took from the partner. */
 async function expectBothReceiptsVerify(params: {
   web: Awaited<ReturnType<typeof saveWebDownloads>>;
@@ -371,7 +378,8 @@ async function expectBothReceiptsVerify(params: {
 
   const webVerify = await cli(
     [
-      "verify-receipt",
+      "receipt",
+      "verify",
       web.record,
       workspace.webInput,
       web.result,
@@ -382,7 +390,7 @@ async function expectBothReceiptsVerify(params: {
       "--partner-fingerprint",
       web.partnerFingerprint,
     ],
-    "verify-receipt (the web party's receipt)",
+    "receipt verify (the web party's receipt)",
   );
   expect(webVerify.output).toContain("SIGNED RECEIPT VERIFIED");
   // The record verifies too: its agreed-terms hash is checked from the
@@ -392,7 +400,8 @@ async function expectBothReceiptsVerify(params: {
 
   const cliVerify = await cli(
     [
-      "verify-receipt",
+      "receipt",
+      "verify",
       cliOutputFile("alcove-record-", ".json"),
       workspace.cliInput,
       cliOutputFile("alcove-results-", ".csv"),
@@ -401,7 +410,7 @@ async function expectBothReceiptsVerify(params: {
       "--config-file",
       workspace.cliConfig,
     ],
-    "verify-receipt (the CLI party's receipt)",
+    "receipt verify (the CLI party's receipt)",
   );
   expect(cliVerify.output).toContain("SIGNED RECEIPT VERIFIED");
 }

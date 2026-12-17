@@ -34,8 +34,8 @@ import type { JobSigningIdentityLocation } from "@jobContract/intentSchemas";
  *   and the console can add one, and `replacedFingerprint` is the fingerprint
  *   an upgrade replaced. `certificateExportFailed` says an upgrade replaced
  *   the identity but the certificate export it was asked for did not happen.
- * - `refused`: the console's own `fingerprint` run refused the request (the
- *   CLI's exit 64). Every cause reachable through this endpoint lives in the
+ * - `refused`: the console's own `identity fingerprint` run refused the
+ *   request (the CLI's exit 64). Every cause reachable through this endpoint lives in the
  *   operator's mounted folder and none is distinguishable from the console
  *   (`SigningFingerprintResult` states which and why), so it is named apart from a
  *   generic error to hold copy that points at that folder.
@@ -48,8 +48,8 @@ import type { JobSigningIdentityLocation } from "@jobContract/intentSchemas";
  *   it. The console reads a picked location and never creates there, apart
  *   from a file removed between the check and the read (closed by a
  *   read-only mount), so this is an answer rather than a failure: the remedy
- *   is to create the identity with `alcove fingerprint` at that path, or to
- *   pick the file that holds one.
+ *   is to create the identity with `alcove identity fingerprint` at that path,
+ *   or to pick the file that holds one.
  * - `invalid`: a `400` -- the label was malformed; `message` is the server's
  *   field-path-only reason, safe to show.
  * - `busy`: a `409` -- a request is already running; the operator can retry.
@@ -209,9 +209,10 @@ export async function resolveSigningFingerprint(
 
 /**
  * Upgrade the signing identity at the console's default location with
- * `alcove fingerprint --upgrade`, through the same endpoint. An `ok` outcome
- * holds the new fingerprint, and `replacedFingerprint` where the identity was
- * replaced; an identity already holding an ML-DSA-87 key is left as it is.
+ * `alcove identity fingerprint --upgrade`, through the same endpoint. An `ok`
+ * outcome holds the new fingerprint, and `replacedFingerprint` where the
+ * identity was replaced; an identity already holding an ML-DSA-87 key is left
+ * as it is.
  */
 export async function upgradeSigningIdentity(
   options: { exportCertificate?: boolean } = {},

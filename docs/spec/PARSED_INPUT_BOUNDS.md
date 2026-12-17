@@ -237,7 +237,7 @@ It is inside a length bound: `StandardizationTransformationSchema` (`packages/co
 A header inferred from this party's own file is under no length bound (`inferMetadata` applies none), so a configuration naming a longer header as an `input` is refused at load where it parsed before -- a stated limit, taken so the pair carries the bound every declared name has.
 The web job intent holds both to the same bound at its own boundary (`apps/web/src/jobContract/intentSchemas.ts`).
 A record minted from such a header holds the name the mint recorded, so verifying it against a read of the same file is the same shape; that one is stated from the mechanism rather than measured.
-`verify-receipt`'s two reads of the operator's input and result CSVs (`loadCSVFile`, `apps/cli/src/commands/verifyReceipt.ts`) strip these characters too but report nothing, so a record minted before this change from a header holding them reconstructs against the header these reads now strip and fails as a reproduction mismatch that never names the removal as its cause -- unmeasured, the same shape as the case just above.
+`receipt verify`'s two reads of the operator's input and result CSVs (`loadCSVFile`, `apps/cli/src/commands/verifyReceipt.ts`) strip these characters too but report nothing, so a record minted before this change from a header holding them reconstructs against the header these reads now strip and fails as a reproduction mismatch that never names the removal as its cause -- unmeasured, the same shape as the case just above.
 
 A partner-supplied name is not this boundary's: it reaches no CSV header of this party's.
 The [name-class rule](#linkage-terms-name-class-character-rule) below is what covers it, refusing a linkage field's name or a terms payload column name where the terms are parsed, rather than repairing it.
@@ -292,14 +292,14 @@ Each is written into both parties' exchange records as the document states it (`
 So each refuses the nine bidirectional characters beside the Cc controls every free-text field refuses, reported at the field's issue path under a fixed message of its own (`TEXT_DIRECTION_MESSAGE`) that echoes no submitted value.
 The implicit marks `U+200E`, `U+200F` and `U+061C` stay admitted, as they do in a name.
 The refusal holds on the same paths the name-class rule holds on.
-Two operator-side intakes bind a party `identity` into a signing certificate without parsing a terms document -- `alcove fingerprint` and the console's shared label contract (its browser guard, the zero-setup intent, and the signing-fingerprint route) -- so each holds the label to this class and the Cc one at its own boundary, and a certificate cannot bind a label holding a character the terms can never hold.
+Two operator-side intakes bind a party `identity` into a signing certificate without parsing a terms document -- `alcove identity fingerprint` and the console's shared label contract (its browser guard, the zero-setup intent, and the signing-fingerprint route) -- so each holds the label to this class and the Cc one at its own boundary, and a certificate cannot bind a label holding a character the terms can never hold.
 
 **Private-key material in a party identity.**
 The `identity` refuses one thing beyond those two character classes: text the display's private-key redaction would replace (`PRIVATE_KEY_IDENTITY_MESSAGE`, `packages/core/src/config/linkageTermsSchema.ts`, reading the same `holdsPrivateKeyMaterial` detector the [transform-step refusals](TRANSFORM_PARAMETER_BOUNDS.md#transform-parameter-declared-types) read).
 The field is the one line of an invitation a reader reads as the partner naming itself, so a `[redacted private key]` standing there is indistinguishable from a marker Alcove placed over a key it found; refusing the document is what keeps the marker on the consent summary meaning what Alcove puts it there to mean.
 The rule is the field's, not the free-text class's: a legal-agreement `purpose`, a payload column `description` and a constraint `exclude` value keep the redaction alone.
 It holds on the same paths the two character rules hold on, and the acceptor's own name meets it before substitution (`deriveAcceptedLinkageTerms`, `packages/core/src/linkageTermsNegotiation.ts`), so an operator is told about the name it typed rather than about an invitation it cannot accept.
-The two certificate-label intakes above apply the same private-key rule themselves (`alcove fingerprint` and the console's label contract, each reading `holdsPrivateKeyMaterial` beside its character rules), so a label holding key material is refused at the intake and again when the terms that hold it are parsed.
+The two certificate-label intakes above apply the same private-key rule themselves (`alcove identity fingerprint` and the console's label contract, each reading `holdsPrivateKeyMaterial` beside its character rules), so a label holding key material is refused at the intake and again when the terms that hold it are parsed.
 
 **What the direction rule leaves out.**
 It is applied at those three fields rather than to free text as a class.

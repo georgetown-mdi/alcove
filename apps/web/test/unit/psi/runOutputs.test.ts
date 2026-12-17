@@ -144,7 +144,7 @@ describe("buildRunOutputs", () => {
     const { urls, blobs } = recordingUrls();
     const outputs = buildRunOutputs(withheldResult(), prepared, urls);
 
-    // Named for the record as verify-receipt derives the name, and holding
+    // Named for the record as receipt verify derives the name, and holding
     // both parties' terms in the shape it parses.
     const record = outputs.record;
     expect(record?.terms?.fileName).toBe(

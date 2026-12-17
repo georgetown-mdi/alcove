@@ -1441,12 +1441,12 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
   const SIGN_TOO_LINE =
     "signing.mode: your partner signs receipts, so the " +
     "exchange is refused until you sign too: make a signing identity with " +
-    "'alcove fingerprint' and set signing.mode to certificate";
+    "'alcove identity fingerprint' and set signing.mode to certificate";
   /** The commands that sign, for the configuration at `configPath` and the
    * key file at `keyPath`, or a key store where it is undefined. */
   const signTooCommands = (configPath: string, keyPath?: string): string =>
     " does not sign. To create a signing identity and sign, run:\n" +
-    `  alcove fingerprint --config-file ${pathAsShellWord(configPath)}\n` +
+    `  alcove identity fingerprint --config-file ${pathAsShellWord(configPath)}\n` +
     `  alcove config set --config-file ${pathAsShellWord(configPath)} ` +
     "signing.mode=certificate\n" +
     `  alcove exchange --config-file ${pathAsShellWord(configPath)}` +
@@ -1916,7 +1916,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           `signing.identity_file in ${configFile} names, so nothing was ` +
           "written. Create one there with the command below, then run this " +
           "command again.\n" +
-          `  alcove fingerprint --config-file ${pathAsShellWord(configFile)}\n`,
+          `  alcove identity fingerprint --config-file ${pathAsShellWord(configFile)}\n`,
       },
       {
         file: "malformed",
@@ -2004,7 +2004,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           ", the default location for your signing identity, so nothing was " +
           "written. Create one there with the command below, then run this " +
           "command again.\n" +
-          `  alcove fingerprint --config-file ${pathAsShellWord(options.configFile)}\n`,
+          `  alcove identity fingerprint --config-file ${pathAsShellWord(options.configFile)}\n`,
       );
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
       expect(fs.existsSync(options.keyFile)).toBe(false);
@@ -2516,7 +2516,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         " does not sign. To create the signing identity file it names and " +
           "sign, run:\n" +
-          `  alcove fingerprint --config-file ${pathAsShellWord(options.configFile)}\n` +
+          `  alcove identity fingerprint --config-file ${pathAsShellWord(options.configFile)}\n` +
           `  alcove config set --config-file ${pathAsShellWord(options.configFile)} ` +
           "signing.mode=certificate\n",
       );
@@ -2619,7 +2619,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         says:
           "the path --identity-file names, so nothing was written. Create " +
           "one there with the command below, then run this command again.\n" +
-          "  alcove fingerprint --identity-file ",
+          "  alcove identity fingerprint --identity-file ",
       },
       {
         file: "malformed",
@@ -2677,7 +2677,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           `identity for "Agency B" at another path with the command below, ` +
           "with PATH replaced by that path, and name that path in " +
           "--identity-file.\n" +
-          "  alcove fingerprint --identity-file PATH --identity 'Agency B'\n",
+          "  alcove identity fingerprint --identity-file PATH --identity 'Agency B'\n",
       );
       expect(stderr).not.toContain("signs receipts");
       expect(stderr).not.toContain("Set linkage_terms.identity");
@@ -2842,7 +2842,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           );
           const stderr = await runHandler(argv);
           expect(pastedCalls(commandLines(stderr))).toEqual([
-            ["fingerprint", "--config-file", configFile],
+            ["identity", "fingerprint", "--config-file", configFile],
             [
               "config",
               "set",
@@ -2912,6 +2912,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           const { stderr } = await refusedHandler(argv);
           expect(pastedCalls(commandLines(stderr))).toEqual([
             [
+              "identity",
               "fingerprint",
               "--identity-file",
               identityPath,
@@ -2970,7 +2971,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             );
             expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
             expect(pastedCalls(commandLines(stderr))).toEqual([
-              ["fingerprint", "--config-file", shown(configFile)],
+              ["identity", "fingerprint", "--config-file", shown(configFile)],
               [
                 "config",
                 "set",
@@ -3072,6 +3073,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             expect(exitCalls).toEqual([[64]]);
             expect(pastedCalls(commandLines(stderr))).toEqual([
               [
+                "identity",
                 "fingerprint",
                 "--identity-file",
                 shown(identityPath),
@@ -3121,6 +3123,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             );
             expect(pastedCalls(commandLines(stderr))).toEqual([
               [
+                "identity",
                 "fingerprint",
                 "--identity-file",
                 "PATH",

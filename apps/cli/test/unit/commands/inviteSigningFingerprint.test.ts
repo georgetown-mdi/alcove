@@ -163,7 +163,7 @@ test("validateInvite: certificate mode with no identity at the default location 
       ", in your signing folder.",
   );
   expect(nextStepBeneathFailure(thrown)).toBe(
-    `  alcove fingerprint --config-file ${configPath}`,
+    `  alcove identity fingerprint --config-file ${configPath}`,
   );
   expect(fs.existsSync(keyPath)).toBe(false);
   expect(fs.readdirSync(configHome)).toEqual([]);

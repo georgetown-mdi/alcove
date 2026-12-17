@@ -241,8 +241,8 @@ interface FingerprintFailure {
  * Creating the signing identity is an explicit action, not a side effect of the
  * run, since the invitation states its fingerprint, which needs the identity
  * before the invitation is created.
- * The button drives the CLI's own `fingerprint` command on the console, which is
- * create-or-reuse, so pressing it twice shows the same value.
+ * The button drives the CLI's own `identity fingerprint` command on the
+ * console, which is create-or-reuse, so pressing it twice shows the same value.
  */
 export function ReceiptsCard({
   draft,

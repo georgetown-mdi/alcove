@@ -1391,7 +1391,7 @@ export async function matchesPinnedFingerprint(
     // rather than throwing. A caller should validate the pin against
     // FINGERPRINT_REGEX before this comparison to report a malformed pin as
     // its own error rather than a certificate mismatch; the exchange path
-    // gets that from SigningConfigSchema, and `verify-receipt` validates
+    // gets that from SigningConfigSchema, and `receipt verify` validates
     // both its --partner-fingerprint flag and the config value directly.
     return false;
   }
