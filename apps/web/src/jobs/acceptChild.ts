@@ -57,8 +57,9 @@ export interface AcceptChildArgs {
   invitationPath: string;
   /** The mounted input, joined under the server's input mount. */
   inputPath: string;
-  /** This party's label in the agreed terms. */
-  identity: string;
+  /** This party's label in the agreed terms; absent over a kept
+   * `alcove.yaml`, whose own label the CLI uses. */
+  identity?: string;
   /** The delimiter this party's input is read and result written with,
    * resolved by the intent schema; absent means commas. */
   csvDelimiter?: string;
@@ -88,7 +89,7 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
     "--no-run",
     `--config-file=${args.configPath}`,
     `--key-file=${args.keyPath}`,
-    `--identity=${args.identity}`,
+    ...(args.identity !== undefined ? [`--identity=${args.identity}`] : []),
     ...(args.csvDelimiter !== undefined
       ? [`--csv-delimiter=${args.csvDelimiter}`]
       : []),

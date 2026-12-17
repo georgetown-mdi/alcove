@@ -606,8 +606,10 @@ interface JobAcceptanceIntentBase extends Omit<
   /** The reference a review answered for the invitation the console holds
    * (docs/spec/SERVER_JOB_API.md, "An invitation the console holds"). */
   invitationReference: string;
-  /** This party's label in the agreed terms, `alcove accept --identity`. */
-  identity: string;
+  /** This party's label in the agreed terms, `alcove accept --identity`;
+   * absent, the CLI takes `linkage_terms.identity` from an `alcove.yaml`
+   * kept in the working folder, and refuses where there is none. */
+  identity?: string;
   /** Whether several of this party's records may match one of the
    * partner's; absent keeps the `false` `alcove accept` writes. */
   deduplicate?: boolean;
@@ -1095,7 +1097,7 @@ const ACCEPTANCE_OMITTED = {
 const acceptanceFields = {
   side: z.literal("acceptor"),
   invitationReference: jobInvitationReferenceSchema,
-  identity: jobIdentityLabelSchema,
+  identity: jobIdentityLabelSchema.optional(),
   deduplicate: z.boolean().optional(),
   inputFile: jobInputFileReferenceSchema,
 };

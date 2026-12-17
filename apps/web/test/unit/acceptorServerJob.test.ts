@@ -187,6 +187,21 @@ describe("acceptorServerJobConfig", () => {
     },
   );
 
+  test("an acceptance with no name states no label, so alcove accept takes a kept alcove.yaml's", () => {
+    const intent = jobExchangeIntentSchema.parse(
+      acceptanceIntentFor(
+        acceptorServerJobConfig({
+          deduplicate: false,
+          invitationReference: INVITATION_REFERENCE,
+          edits,
+          inputSource: workFile,
+          transport: { channel: "filedrop" },
+        }),
+      ),
+    );
+    expect(intent).not.toHaveProperty("identity");
+  });
+
   test("only a webrtc acceptance names the relays the run may use", () => {
     const intent = acceptanceIntentFor(
       configFor({ channel: "webrtc", allowedRelays: ["relay.example.org"] }),

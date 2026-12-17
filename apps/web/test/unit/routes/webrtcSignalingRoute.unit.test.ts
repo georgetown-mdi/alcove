@@ -1123,7 +1123,6 @@ describe("POST /api/jobs on the webrtc channel", () => {
     ],
     ["inline input", { inputCsv: "ssn\n1\n" }],
     ["no input file", { inputFile: undefined }],
-    ["no label", { identity: undefined }],
     ["an inviter's side", { side: "inviter" }],
     ["a coordination server", { signalingServer: TEST_SIGNALING_SERVER }],
     [

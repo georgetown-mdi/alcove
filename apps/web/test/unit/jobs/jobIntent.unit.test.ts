@@ -999,12 +999,18 @@ describe("a webrtc acceptance intent", () => {
     expect(schema.safeParse(validWebrtcAcceptanceIntent()).success).toBe(true);
   });
 
+  test("is admitted with no label, for a take into a kept alcove.yaml", () => {
+    const { identity: _identity, ...unlabelled } =
+      validWebrtcAcceptanceIntent();
+    for (const schema of [jobExchangeIntentSchema, jobCreateIntentSchema])
+      expect(schema.safeParse(unlabelled).success).toBe(true);
+  });
+
   test.each([
     ["a shared secret", { sharedSecret: "A".repeat(43) }],
     ["linkage terms", { linkageTerms: validLinkageTerms() }],
     ["inline input", { inputCsv: "ssn\n1\n" }],
     ["no input file", { inputFile: undefined }],
-    ["no label", { identity: undefined }],
     ["a blank label", { identity: "" }],
     ["an inviter's side", { side: "inviter" }],
     ["an encoded invitation in place of its reference", { invitation: "QUJD" }],

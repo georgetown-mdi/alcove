@@ -2140,7 +2140,9 @@ export class JobManager {
           keyPath: paths.keyPath,
           invitationPath,
           inputPath,
-          identity: intent.identity,
+          ...(intent.identity !== undefined
+            ? { identity: intent.identity }
+            : {}),
           ...(intent.csvDelimiter !== undefined
             ? { csvDelimiter: intent.csvDelimiter }
             : {}),

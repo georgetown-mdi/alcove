@@ -234,7 +234,9 @@ export interface ServerJobAcceptanceDriverConfig extends Omit<
   side: "acceptor";
   /** The reference of the invitation the console holds. */
   invitationReference: string;
-  identity: string;
+  /** This party's name, `alcove accept --identity`; absent over a kept
+   * `alcove.yaml`, whose own name the CLI uses. */
+  identity?: string;
   deduplicate: boolean;
   /** The mounted input `alcove accept` reads. */
   inputSource: Extract<JobInputSource, { kind: "workFile" }>;
@@ -1574,7 +1576,7 @@ export function acceptanceIntentFor(
   const shared = {
     side: "acceptor" as const,
     invitationReference,
-    identity,
+    ...(identity !== undefined ? { identity } : {}),
     deduplicate,
     inputFile: { name: inputSource.name },
     ...(metadata !== undefined ? { metadata } : {}),

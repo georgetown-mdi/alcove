@@ -60,6 +60,7 @@ import {
   jobCreateRefusalFailure,
   withPartnerCertificateAnswered,
 } from "./useInviterExchange";
+import { acceptorSentIdentity } from "./keptConfigurationReviewModel";
 import { buildRunEvents } from "./runEvents";
 import { openHostedSftpRun } from "./hostedSftpRun";
 import { prepareAcceptorExchange } from "./acceptorExchange";
@@ -125,7 +126,9 @@ function transportForEndpointChannel(
 type AcceptorServerJobArgs = {
   /** The reference of the invitation the console holds. */
   invitationReference: string;
-  acceptorName: string;
+  /** This party's name, sent as `--identity`; absent over a kept
+   * `alcove.yaml` ({@link acceptorSentIdentity}). */
+  acceptorName?: string;
   edits: AcceptorDataEdits;
   inputSource: JobInputSource;
   transport: ServerJobExchangeTransport;
@@ -172,7 +175,7 @@ export function acceptorServerJobConfig({
     transport,
     side: "acceptor",
     invitationReference,
-    identity: acceptorName,
+    ...(acceptorName !== undefined ? { identity: acceptorName } : {}),
     deduplicate,
     inputSource,
     metadata: edits.metadata,
@@ -690,10 +693,11 @@ export function useAcceptorExchange({
         throw new Error("a console acceptance runs a reviewed invitation");
       jobInputSource = await resolveJobInputSource(inputSource);
       const transport = await serverJobTransport();
+      const sentIdentity = acceptorSentIdentity(invitation, acceptorName);
       return createServerJobExchangeDriver({
         ...acceptorServerJobConfig({
           invitationReference: invitation.invitationReference,
-          acceptorName,
+          ...(sentIdentity !== undefined ? { acceptorName: sentIdentity } : {}),
           edits,
           inputSource: jobInputSource,
           transport,

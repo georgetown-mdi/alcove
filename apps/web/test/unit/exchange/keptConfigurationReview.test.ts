@@ -3,8 +3,10 @@ import { describe, expect, test } from "vitest";
 import {
   KEPT_CONFIGURATION_CONSENT,
   KEPT_CONFIGURATION_INTRO,
+  KEPT_CONFIGURATION_NAME_NOTE,
   KEPT_CONFIGURATION_REMEDY,
   acceptorOfferedControls,
+  acceptorSentIdentity,
   keptColumnsReviewLine,
   keptConfigurationReview,
 } from "@exchange/keptConfigurationReviewModel";
@@ -138,6 +140,8 @@ describe("the accept page over a kept alcove.yaml", () => {
 
   test("withholds every control the kept file overrides", () => {
     expect(acceptorOfferedControls(opened(KEPT))).toEqual({
+      name: false,
+      duplicateMatching: false,
       columns: false,
       cleaning: false,
       allowedRelays: false,
@@ -146,9 +150,17 @@ describe("the accept page over a kept alcove.yaml", () => {
     });
   });
 
+  // alcove accept over a kept alcove.yaml uses its linkage_terms.identity and
+  // linkage_terms.deduplicate whatever --identity or --deduplicate states.
+  test("sends no name, so alcove accept takes the kept file's own", () => {
+    expect(acceptorSentIdentity(opened(KEPT), "")).toBeUndefined();
+    expect(acceptorSentIdentity(opened(KEPT), "Accepting Org")).toBeUndefined();
+  });
+
   test("words its copy plainly, with no dash a reader sees", () => {
     for (const text of [
       KEPT_CONFIGURATION_INTRO,
+      KEPT_CONFIGURATION_NAME_NOTE,
       KEPT_CONFIGURATION_REMEDY,
       KEPT_CONFIGURATION_CONSENT,
       ...keptConfigurationReview(KEPT).changes.map(read),
@@ -185,11 +197,19 @@ describe("the accept page over a fresh working folder", () => {
     const invitation: AcceptableInvitation = opened();
     expect(invitation).not.toHaveProperty("keptConfiguration");
     expect(acceptorOfferedControls(invitation)).toEqual({
+      name: true,
+      duplicateMatching: true,
       columns: true,
       cleaning: true,
       allowedRelays: true,
       fileHandling: true,
       receipts: true,
     });
+  });
+
+  test("sends the committed name as this party's label", () => {
+    expect(acceptorSentIdentity(opened(), "Accepting Org")).toBe(
+      "Accepting Org",
+    );
   });
 });

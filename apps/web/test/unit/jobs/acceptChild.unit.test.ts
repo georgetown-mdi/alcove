@@ -311,6 +311,19 @@ describe("the alcove accept argv", () => {
     ]);
   });
 
+  test("states no --identity where the intent has no label", () => {
+    expect(acceptArgv(paths)).toEqual([
+      "/app/cli.js",
+      "accept",
+      "--consent-to-terms",
+      "--no-run",
+      "--config-file=/data/alcove.yaml",
+      "--key-file=/data/.alcove.key",
+      "@/tmp/alcove-accept-x/invitation",
+      "/inputs/clients.csv",
+    ]);
+  });
+
   test("states a delimiter as one token before the positionals", () => {
     expect(
       acceptArgv({ ...paths, identity: "Accepting Org", csvDelimiter: "\t" }),

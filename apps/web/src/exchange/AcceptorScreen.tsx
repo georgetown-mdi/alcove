@@ -173,6 +173,7 @@ import {
 import { APPLIANCE_FILE_ASSURANCE, FILE_ASSURANCE_LINE } from "./fileAssurance";
 import {
   KEPT_CONFIGURATION_CONSENT,
+  KEPT_CONFIGURATION_NAME_NOTE,
   acceptorOfferedControls,
   keptConfigurationOf,
 } from "./keptConfigurationReviewModel";
@@ -826,14 +827,23 @@ function AcceptorInvitationScreen({
     // takes. Read from the same refusal the button's disabled state is, so a
     // submit that reaches this handler meets exactly what the step shows.
     if (pairRefusal !== undefined) return;
-    const name = acceptorConsentName({ consented, name: acceptorName });
+    // Over a kept alcove.yaml the page offers no name field, so consent alone
+    // passes the gate and no name is committed.
+    const nameOffered = acceptorOfferedControls(decode.invitation).name;
+    const name = nameOffered
+      ? acceptorConsentName({ consented, name: acceptorName })
+      : consented
+        ? ""
+        : undefined;
     // Read beside `name`, before the parse below can await: the checkbox stays
     // enabled while a parse is in flight, so a value read after the await could
     // differ from what was on screen at consent time.
     const deduplicate = acceptorDeduplicate;
     // The shape of the name the run would adopt, re-checked here for the same
     // reason the consent gate is: the disabled state alone is not the refusal.
-    const nameProblem = acceptorNameProblem(acceptorName);
+    const nameProblem = nameOffered
+      ? acceptorNameProblem(acceptorName)
+      : undefined;
     const fileChosen = consoleBuild
       ? consoleSource !== undefined
       : file !== undefined;
@@ -841,7 +851,7 @@ function AcceptorInvitationScreen({
       const nextErrors: FieldErrors = {};
       // A name containing a control character needs no entry here: the field
       // renders that refusal live, for every keystroke rather than this submit.
-      if (name === undefined && acceptorName.trim() === "")
+      if (name === undefined && nameOffered && acceptorName.trim() === "")
         nextErrors.name = "Enter your name or agency.";
       if (!fileChosen) nextErrors.file = true;
       dispatch({ type: "consent-refused", errors: nextErrors });
@@ -1340,14 +1350,19 @@ function AcceptorInvitationScreen({
   // The name field's live inline refusal: a control character in the name the run
   // would adopt as this party's identity, named at the field the operator can fix
   // rather than showing up as an opaque failure once the exchange is under way.
-  const nameProblem = acceptorNameProblem(acceptorName);
+  const nameOffered = offered?.name !== false;
+  const nameProblem = nameOffered
+    ? acceptorNameProblem(acceptorName)
+    : undefined;
   // A delimiter the rule refuses holds the gate: the file is read the moment
   // the gate passes, so the choice must resolve before it does.
   const consentGateReady =
-    acceptorConsentReady({
-      consented,
-      name: acceptorName,
-    }) &&
+    (nameOffered
+      ? acceptorConsentReady({
+          consented,
+          name: acceptorName,
+        })
+      : consented) &&
     nameProblem === undefined &&
     delimiterResolution.ok;
 
@@ -1602,12 +1617,18 @@ function AcceptorInvitationScreen({
               expires={decode.invitation.terms.expires}
               inviterRetainsFiles={decode.invitation.terms.inviterRetainsFiles}
               connectionEndpoint={decode.invitation.terms.connectionEndpoint}
-              acceptorDeduplicate={{
-                value: acceptorDeduplicate,
-                onChange: (deduplicate) =>
-                  dispatch({ type: "deduplicate-chosen", deduplicate }),
-                ...(pairRefusal !== undefined ? { refusal: pairRefusal } : {}),
-              }}
+              {...(offered?.duplicateMatching !== false
+                ? {
+                    acceptorDeduplicate: {
+                      value: acceptorDeduplicate,
+                      onChange: (deduplicate: boolean) =>
+                        dispatch({ type: "deduplicate-chosen", deduplicate }),
+                      ...(pairRefusal !== undefined
+                        ? { refusal: pairRefusal }
+                        : {}),
+                    },
+                  }
+                : {})}
               perspective="review"
               headingOrder={1}
               headingRef={termsHeadingRef}
@@ -1812,22 +1833,28 @@ function AcceptorInvitationScreen({
                   : KEPT_CONFIGURATION_CONSENT
               }
             />
-            <TextInput
-              mt="md"
-              withAsterisk
-              required
-              label="Your name or agency"
-              description="Shown to your partner so they can identify you in this exchange"
-              value={acceptorName}
-              maxLength={200}
-              error={fieldErrors.name ?? nameProblem}
-              onChange={(event) =>
-                dispatch({
-                  type: "name-changed",
-                  name: event.currentTarget.value,
-                })
-              }
-            />
+            {nameOffered ? (
+              <TextInput
+                mt="md"
+                withAsterisk
+                required
+                label="Your name or agency"
+                description="Shown to your partner so they can identify you in this exchange"
+                value={acceptorName}
+                maxLength={200}
+                error={fieldErrors.name ?? nameProblem}
+                onChange={(event) =>
+                  dispatch({
+                    type: "name-changed",
+                    name: event.currentTarget.value,
+                  })
+                }
+              />
+            ) : (
+              <Text size="sm" mt="md">
+                {KEPT_CONFIGURATION_NAME_NOTE}
+              </Text>
+            )}
             {consoleBuild ? (
               <>
                 <CsvDelimiterField

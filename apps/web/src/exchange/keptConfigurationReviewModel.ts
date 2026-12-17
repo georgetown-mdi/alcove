@@ -43,6 +43,10 @@ export function keptConfigurationOf(
  * of those a kept `alcove.yaml` overrides, so no control is offered that the
  * run then ignores. */
 export interface AcceptorOfferedControls {
+  /** The consent step's name field, sent as `--identity`. */
+  name: boolean;
+  /** The terms' duplicate-matching control, sent as `--deduplicate`. */
+  duplicateMatching: boolean;
   /** The column grid, its remap and reset, and the verdict over them. */
   columns: boolean;
   /** The cleaning tab. */
@@ -62,12 +66,25 @@ export function acceptorOfferedControls(
 ): AcceptorOfferedControls {
   const offered = keptConfigurationOf(invitation) === undefined;
   return {
+    name: offered,
+    duplicateMatching: offered,
     columns: offered,
     cleaning: offered,
     allowedRelays: offered,
     fileHandling: offered,
     receipts: offered,
   };
+}
+
+/** The name the console's `alcove accept` takes as `--identity` for
+ * `invitation`: the committed `name` where the page offers the name field,
+ * and none over a kept `alcove.yaml`, whose `linkage_terms.identity` the
+ * CLI uses. */
+export function acceptorSentIdentity(
+  invitation: AcceptableInvitation,
+  name: string,
+): string | undefined {
+  return acceptorOfferedControls(invitation).name ? name : undefined;
 }
 
 /** The heading over the account. */
@@ -78,8 +95,14 @@ export const KEPT_CONFIGURATION_TITLE =
 export const KEPT_CONFIGURATION_INTRO =
   "Your working folder already holds an alcove.yaml. Accepting takes this " +
   "invitation into that file, and every run over it uses the file's own " +
-  "settings, so this page does not offer choices for columns, allowed " +
-  "relays, file handling, or receipts and record keeping.";
+  "settings, so this page does not offer choices for your name, duplicate " +
+  "matching, columns, allowed relays, file handling, or receipts and " +
+  "record keeping.";
+
+/** What the consent step shows in place of the name field. */
+export const KEPT_CONFIGURATION_NAME_NOTE =
+  "Your name in these terms is the one your alcove.yaml states, under " +
+  "linkage_terms.identity.";
 
 /** How to use the page's own choices instead. */
 export const KEPT_CONFIGURATION_REMEDY =
