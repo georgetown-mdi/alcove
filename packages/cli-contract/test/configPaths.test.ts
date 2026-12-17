@@ -22,6 +22,7 @@ import {
   pathToWrite,
   resolveWrittenPath,
   settledPath,
+  unusablePathForm,
   workingDirectoryConflict,
 } from "../src/configPaths.js";
 
@@ -594,6 +595,75 @@ describe("pathToWrite", () => {
     );
     expect(pathToWrite(fresh, "../fresh/pw", workingDirectory)).toBe("pw");
   });
+
+  describe.skipIf(process.platform === "win32")(
+    "a file inside the folder whose name reads as a drive form",
+    () => {
+      let cfg: string;
+
+      beforeEach(() => {
+        cfg = path.join(root, "cfg");
+        mkdirSync(cfg);
+        writeFileSync(path.join(cfg, "C:id.json"), "x");
+      });
+
+      it("is written ./C:id.json from outside the folder, however it is spelled", () => {
+        for (const given of [
+          "cfg/C:id.json",
+          "./cfg/C:id.json",
+          `${cfg}/C:id.json`,
+        ])
+          expect(pathToSave(cfg, given, root)).toEqual({
+            written: "./C:id.json",
+            outsideFolder: false,
+            climbsAboveFolder: false,
+          });
+      });
+
+      it("is written ./C:sub/id.json only where its first name reads as a drive form", () => {
+        mkdirSync(path.join(cfg, "C:sub"));
+        expect(pathToSave(cfg, "cfg/C:sub/id.json", root).written).toBe(
+          "./C:sub/id.json",
+        );
+        expect(pathToSave(cfg, "cfg/sub/C:id.json", root).written).toBe(
+          "sub/C:id.json",
+        );
+      });
+
+      it("keeps a usable path as given where the command ran in the folder", () => {
+        expect(pathToSave(cfg, "./C:id.json", cfg).written).toBe("./C:id.json");
+        expect(pathToSave(cfg, "sub/C:id.json", cfg).written).toBe(
+          "sub/C:id.json",
+        );
+      });
+
+      it("writes ./ in front of a drive form typed where the command ran in the folder", () => {
+        for (const [given, written] of [
+          ["C:id.json", "./C:id.json"],
+          ["C:x", "./C:x"],
+          ["C:sub/id.json", "./C:sub/id.json"],
+        ])
+          expect(pathToSave(cfg, given, cfg)).toEqual({
+            written,
+            outsideFolder: false,
+            climbsAboveFolder: false,
+          });
+      });
+
+      it("keeps a drive path typed where the command ran in the folder as given, for the caller to refuse", () => {
+        for (const given of ["C:\\data\\id.json", "C:/data/id.json"])
+          expect(pathToSave(cfg, given, cfg).written).toBe(given);
+      });
+
+      it("reads a drive form typed in the folder back as the file it names", () => {
+        const { written } = pathToSave(cfg, "C:id.json", cfg);
+        expect(resolveWrittenPath(cfg, written)).toBe(
+          path.join(cfg, "C:id.json"),
+        );
+        expect(unusablePathForm(written)).toBeUndefined();
+      });
+    },
+  );
 });
 
 describe("namesSameFile", () => {

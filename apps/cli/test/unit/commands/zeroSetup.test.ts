@@ -2374,6 +2374,39 @@ test("handler --save: an existing configuration and key file are refused up fron
   }
 });
 
+test.skipIf(process.platform === "win32")(
+  "handler --save: a credential reference in a Windows drive form the saved configuration could not keep is refused before the exchange, writing nothing",
+  async () => {
+    const f = saveFailureFixture();
+    getLogger("alcove").setLevel("error");
+    const previous = process.cwd();
+    process.chdir(f.dir);
+    try {
+      await expect(
+        handler({
+          _: ["sftp://userb@localhost:2222/drop", f.input],
+          $0: "alcove",
+          save: true,
+          "server-password": "@C:\\pw",
+          "config-file": f.configFile,
+          "key-file": f.keyFile,
+          identity: "Tester",
+          record: false,
+          "log-level": "error",
+        } as unknown as Arguments),
+      ).rejects.toThrow("exit:64");
+      expect(f.stderr()).toContain("--server-password is @C:\\pw, ");
+      expect(f.stderr()).toContain("Nothing was written.");
+      expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
+      expect(fs.existsSync(f.configFile)).toBe(false);
+      expect(fs.existsSync(f.keyFile)).toBe(false);
+    } finally {
+      process.chdir(previous);
+      f.restore();
+    }
+  },
+);
+
 test("handler --save: a save that cannot reach disk warns on fd 3 and exits 73, not 69", async () => {
   // The exchange completed and its results are written; only the local
   // config/key write failed. That is the persistence-loss class, and a

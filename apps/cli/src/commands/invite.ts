@@ -81,6 +81,7 @@ import {
   refuseKeyStoreFlagsBesideKeptConfig,
 } from "../keyStoreOptions";
 import {
+  assertPathsSavable,
   resolveConfigFilePath,
   resolveProvisionPaths,
 } from "../config/configFilePaths";
@@ -1084,6 +1085,17 @@ async function validateOnlineInvite(
     urlConnection.channel === "sftp" && params.sftpRelay !== undefined
       ? { ...urlConnection, sftpRelay: params.sftpRelay }
       : urlConnection;
+  // The configuration saves these paths, so one it could not keep is refused
+  // before the invitation is printed.
+  assertPathsSavable(
+    {
+      connection,
+      ...(params.keyStoreConfig !== undefined && {
+        keyStore: params.keyStoreConfig,
+      }),
+    },
+    options.configFile,
+  );
   // Read before the invitation is printed: an unreadable file must not leave
   // a printed invitation behind.
   const credentials = readConnectionCredentials(connection);
@@ -1639,6 +1651,8 @@ async function validateInviteFromInput(
     { configPath: options.configFile, keyPath: options.keyFile },
     params.keyStoreConfig !== undefined ? ["config"] : undefined,
   );
+  if (params.keyStoreConfig !== undefined)
+    assertPathsSavable({ keyStore: params.keyStoreConfig }, options.configFile);
   const keyStore =
     params.keyStoreConfig !== undefined
       ? await openEmptyKeyStore(params.keyStoreConfig)

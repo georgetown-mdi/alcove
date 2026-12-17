@@ -109,7 +109,11 @@ function writtenValue(
   if (typeof value !== "string" || setting.localPath === undefined)
     return { value };
   if (setting.localPath === "path") {
-    const saved = pathToWriteInConfigFile(configPath, value);
+    const saved = pathToWriteInConfigFile(
+      configPath,
+      settingLabel(setting),
+      value,
+    );
     return {
       value: saved.written,
       savedPathProblem: savedPathProblem(saved),
@@ -119,7 +123,12 @@ function writtenValue(
     };
   }
   if (!value.startsWith("@") || value.length === 1) return { value };
-  const saved = pathToWriteInConfigFile(configPath, value.slice(1));
+  const saved = pathToWriteInConfigFile(
+    configPath,
+    settingLabel(setting),
+    value.slice(1),
+    value,
+  );
   return {
     value: `@${saved.written}`,
     savedPathProblem: savedPathProblem(saved),

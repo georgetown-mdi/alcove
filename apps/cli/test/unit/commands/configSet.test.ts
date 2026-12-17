@@ -980,6 +980,108 @@ describe("signing.identity_file", () => {
     expect(fs.readFileSync(configFile, "utf8")).toBe(text);
   });
 
+  /** `alcove config set args` run from the configuration's folder. */
+  async function runSetInFolder(
+    args: readonly string[],
+  ): Promise<{ exit: string; stderr: string }> {
+    dir = fs.realpathSync(dir);
+    configFile = path.join(dir, "alcove.yaml");
+    const previous = process.cwd();
+    process.chdir(dir);
+    try {
+      return await runSet(args);
+    } finally {
+      process.chdir(previous);
+    }
+  }
+
+  test.skipIf(process.platform === "win32")(
+    "a signing identity path in a Windows drive path form is refused, naming the flag and the path as given, with the file unchanged",
+    async () => {
+      const text = `${FILEDROP}signing:\n  mode: certificate\n`;
+      seed(text);
+      const { exit, stderr } = await runSetInFolder([
+        "--identity-file",
+        "C:\\data\\id.json",
+      ]);
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain("--identity-file is C:\\data\\id.json, ");
+      expect(stderr).toContain(
+        "Write the path where this system sees the file",
+      );
+      expect(stderr).toContain("Nothing was written.");
+      expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a signing identity path typed in the folder in a Windows drive form is saved with ./ in front, and read back as the file of that name",
+    async () => {
+      seed(`${FILEDROP}signing:\n  mode: certificate\n`);
+      const { exit } = await runSetInFolder(["--identity-file", "C:id.json"]);
+      expect(exit).toBe("");
+      expect(
+        (
+          YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+            signing: { identity_file: string };
+          }
+        ).signing.identity_file,
+      ).toBe("./C:id.json");
+      expect(loaded().signing?.identityFile).toBe(path.join(dir, "C:id.json"));
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "./C:id.json, which names a file of that name, is saved and read back",
+    async () => {
+      seed(`${FILEDROP}signing:\n  mode: certificate\n`);
+      const { exit } = await runSetInFolder(["--identity-file", "./C:id.json"]);
+      expect(exit).toBe("");
+      expect(loaded().signing?.identityFile).toBe(path.join(dir, "C:id.json"));
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a file named C:id.json inside the folder is saved as ./C:id.json from outside the folder, and read back",
+    async () => {
+      dir = fs.realpathSync(dir);
+      configFile = path.join(dir, "alcove.yaml");
+      await setIdentityFileFrom(
+        path.dirname(dir),
+        `${path.basename(dir)}/C:id.json`,
+      );
+      expect(
+        (
+          YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+            signing: { identity_file: string };
+          }
+        ).signing.identity_file,
+      ).toBe("./C:id.json");
+      expect(loaded().signing?.identityFile).toBe(path.join(dir, "C:id.json"));
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a service account token reference typed in the folder in a Windows drive form is saved as @./C:token",
+    async () => {
+      seed(FILEDROP);
+      const { exit } = await runSetInFolder([
+        "--vault-address",
+        "https://vault.example.org",
+        "--vault-mount",
+        "secret",
+        "--vault-path",
+        "alcove/a",
+        "--vault-role",
+        "alcove",
+        "--vault-service-account-token",
+        "@C:token",
+      ]);
+      expect(exit).toBe("");
+      expect(fs.readFileSync(configFile, "utf8")).toContain("@./C:token");
+    },
+  );
+
   /** `alcove config set --identity-file given` run from `from`, with its stderr. */
   async function setIdentityFileFrom(
     from: string,

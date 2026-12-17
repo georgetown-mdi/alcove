@@ -107,6 +107,7 @@ import {
   type RetainModeSetting,
 } from "../keptConfigurationTake";
 import {
+  assertPathsSavable,
   pathsNameOneFile,
   pathToWriteInConfigFile,
   resolveConfigFilePath,
@@ -1224,6 +1225,22 @@ export async function validateAccept(params: {
     if (line !== undefined) log.info(line);
   };
 
+  // A new configuration saves the paths the flags name, so one it could not
+  // keep is refused before anything is written or sent.
+  const refuseUnsavablePaths = (
+    reuseExistingConfig: boolean,
+    connection: ConnectionConfig,
+  ): void => {
+    if (!reuseExistingConfig)
+      assertPathsSavable(
+        {
+          connection,
+          ...(keyStoreConfig !== undefined && { keyStore: keyStoreConfig }),
+        },
+        options.configFile,
+      );
+  };
+
   if (keepUrlFolder && options.outboundPath !== undefined)
     throw new UsageError(KEEP_URL_FOLDER_WITH_OUTBOUND_PATH);
   if (keepUrlFolder && resolved.mode !== "online")
@@ -1512,6 +1529,7 @@ export async function validateAccept(params: {
       ...takenInvitation,
       log,
     });
+    refuseUnsavablePaths(reuseExistingConfig, connection);
     // accept reads its y/N confirmation from stdin (promptConfirmOrClosed), so
     // it cannot also take the CSV there -- unless `--consent-to-terms` skips
     // that prompt, which frees stdin for the CSV. Gate `-` on it: rejected when
@@ -1820,6 +1838,7 @@ export async function validateAccept(params: {
       log,
     );
   const connection = runnableConnection ?? endpointRoleConnection;
+  refuseUnsavablePaths(reuseExistingConfig, connection);
   // The connection-options overrides (timeouts, --max-reconnect-attempts, the
   // file-sync toggles) are dropped the same way as the server block, except
   // --peer-timeout and --inactivity-timeout on the acceptance that runs the
@@ -2248,6 +2267,12 @@ async function acceptSigningIdentity(params: {
     );
     return undefined;
   }
+  // Ahead of the file read: a path the configuration could not keep is
+  // refused before anything is opened.
+  const savedIdentityFile =
+    keptIdentityFile ??
+    pathToWriteInConfigFile(configPath, "--identity-file", identityFile)
+      .written;
   const identityPath = expandTilde(identityFile);
   const identity = await loadAcceptSigningIdentity({
     identityPath,
@@ -2262,9 +2287,6 @@ async function acceptSigningIdentity(params: {
   // Where the kept configuration already names this file, its spelling is the
   // one written, since the write keeps a stated value as it is.
   const writtenIdentityFile = keptIdentityFile ?? identityFile;
-  const savedIdentityFile =
-    keptIdentityFile ??
-    pathToWriteInConfigFile(configPath, identityFile).written;
   params.emit(
     "signing: accepting sets signing.mode to certificate and " +
       `signing.identity_file to ${shownPath(savedIdentityFile)} in ` +

@@ -9,6 +9,7 @@
 
 import type { Argv, Arguments, ParserConfigurationOptions } from "yargs";
 
+import { isWindowsDrivePath } from "@alcove/cli-contract/config-paths";
 import { UsageError } from "@alcove/core";
 
 const AFTER_SEPARATOR_KEY = "--";
@@ -140,15 +141,6 @@ export function positionalsBeforeDoubleDash(
 ): unknown[] {
   const appended = appendedAfterSeparator.get(argv) ?? 0;
   return positionals.slice(0, positionals.length - appended);
-}
-
-/**
- * Whether `value` begins with a Windows drive letter and a separator (`C:\`
- * or `C:/`). The URL parser takes `C:` for a one-letter scheme, so a command
- * that tells a URL from a path asks this first.
- */
-export function isWindowsDrivePath(value: string): boolean {
-  return /^[a-z]:[\\/]/i.test(value);
 }
 
 /**
