@@ -56,8 +56,8 @@ const CONFIGURED_REFUSED =
   "  alcove update         (Alcove 0.9.0-beta.1)";
 const CONFIGURED_PARTNER =
   "Agree on the linkage terms with your partner: to have them take on yours, " +
-  "make an update with alcove terms update, or change your " +
-  "configuration to match theirs, then run the same command again. Your " +
+  "make an update with alcove terms update and send it to them, or change " +
+  "your configuration to match theirs, then run the same command again. Your " +
   "partner applies the update. They run the command for their version of " +
   "Alcove:\n" +
   "  alcove terms apply @<file>\n" +

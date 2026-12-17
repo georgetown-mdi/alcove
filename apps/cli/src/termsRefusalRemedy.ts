@@ -66,8 +66,9 @@ export const TERMS_REFUSAL_NEXT_STEPS: {
       partnerCommandBlock(partnerTermsUpdateCommands()),
     partner:
       "Agree on the linkage terms with your partner: to have them take on " +
-      "yours, make an update with alcove terms update, or change " +
-      "your configuration to match theirs, then run the same command again. " +
+      "yours, make an update with alcove terms update and send it to them, " +
+      "or change your configuration to match theirs, then run the same " +
+      "command again. " +
       "Your partner applies the update. " +
       partnerCommandBlock(partnerTermsApplyCommands("@<file>")),
   },
