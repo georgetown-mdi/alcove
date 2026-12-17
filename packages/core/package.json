@@ -63,11 +63,11 @@
     "@rollup/plugin-typescript": "^12.4.0",
     "@types/luxon": "^3.7.6",
     "@types/papaparse": "^5.3.16",
-    "rimraf": "^6.1.4",
+    "rimraf": "^6.1.5",
     "rollup": "^4.70.2",
     "rollup-plugin-dts": "^6.5.1",
     "tslib": "^2.9.1",
-    "tsx": "^4.23.13",
+    "tsx": "^4.23.16",
     "vitest": "^5.0.5"
   }
 }

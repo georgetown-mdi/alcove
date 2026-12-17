@@ -31,7 +31,7 @@
     "@rollup/plugin-node-resolve": "^16.1.0",
     "@types/ws": "^8.18.2",
     "rollup": "^4.70.2",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }
 }
