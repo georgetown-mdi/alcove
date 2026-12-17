@@ -248,12 +248,24 @@ updates:
       semver-minor-days: 7
       semver-patch-days: 5
     groups:
+      # Babel's packages declare each other as peers at one major, so a
+      # release moves them together or not at all: one pull request, every
+      # update type. engine-development excludes these names so its minor
+      # and patch bumps do not take them. The names are the engine's
+      # direct @babel dependencies, as the pin-coverage check reads no glob
+      # other than "*"; a new direct @babel dependency is added here.
+      engine-babel:
+        patterns:
+          - "@babel/core"
+          - "@babel/plugin-transform-modules-commonjs"
+          - "@babel/preset-env"
       # Routine development-tree bumps in one pull request; each runtime
       # dependency and each major arrives alone. Rollup, its plugins and
       # TypeScript build the shipped bundle, so this group still changes
-      # release output. The excluded names are not in the engine's tree:
-      # scripts/check-dependabot-pin-coverage.mjs requires every npm group
-      # matching them to exclude them.
+      # release output. The ssh2 through dev-tunnels names are not in the
+      # engine's tree: scripts/check-dependabot-pin-coverage.mjs requires
+      # every npm group matching them to exclude them, and the @babel names
+      # to be excluded by every group that is not engine-babel.
       engine-development:
         dependency-type: development
         patterns:
@@ -268,6 +280,9 @@ updates:
           - "peerjs-js-binarypack"
           - "werift"
           - "@microsoft/dev-tunnels-ssh"
+          - "@babel/core"
+          - "@babel/plugin-transform-modules-commonjs"
+          - "@babel/preset-env"
 
   # GitHub Actions used by the workflows in .github/workflows and the composite
   # actions in .github/actions. Every remote action is pinned to a commit with
