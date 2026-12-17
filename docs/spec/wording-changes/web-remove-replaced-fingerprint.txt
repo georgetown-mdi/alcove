@@ -4,3 +4,4 @@
 - - -> The write compares the stored value with the one the page showed, fingerprint and `replacedOn`, and where they differ, because a run recorded a newer move or another write removed it, it stores nothing and raises `ManagedReplacedFingerprintChangedError`; the page then reads the record again and says so.
 - - -> Nothing else in the record changes, and no run calls it.
 - - -> An import of an older backup or command-line file holding the removed value brings it back.
+- If the predecessor's private key is known to be compromised, the operator deletes the replaced fingerprint, and a receipt whose partner certificate only it anchored is then `incomplete`, never `verified`. -> If the predecessor's private key is known to be compromised, the operator deletes the replaced fingerprint, and a receipt whose partner certificate only it anchored then fails: the pinned fingerprint is still checked and names neither certificate.
