@@ -70,6 +70,7 @@ import type {
   MatchingKeyUnavailableReason,
   OwnColumnSelection,
   PartnerCertificateMove,
+  PartnerPredecessor,
   RelayRegistrar,
   RotationHistoryEntry,
   SFTPConnectionConfig,
@@ -2704,6 +2705,56 @@ export function applyManagedExchangePartnerCertificateMove(
   return kept !== undefined && kept !== move.predecessor
     ? { record: moved, dropped: kept }
     : { record: moved };
+}
+
+/**
+ * Raised when the replaced fingerprint a removal was shown is not the one the
+ * record stores: a run recorded a newer move, or another write removed it, so
+ * nothing is written. `found` is the replaced fingerprint the stored document
+ * holds, `undefined` where it holds none.
+ */
+export class ManagedReplacedFingerprintChangedError extends Error {
+  readonly found: PartnerPredecessor | undefined;
+
+  constructor(found: PartnerPredecessor | undefined) {
+    super(
+      "the partner's replaced fingerprint changed since the removal was " +
+        "shown, so nothing was written",
+    );
+    this.found = found;
+    this.name = "ManagedReplacedFingerprintChangedError";
+  }
+}
+
+/**
+ * Remove the partner's replaced fingerprint from the document's signing
+ * block, the operator's removal of a fingerprint whose key they no longer
+ * trust, producing a validated new record: what deleting
+ * `signing.partner_predecessor` does on the command line. A compare-and-set:
+ * `shown` is the replaced fingerprint the operator was shown, and the write
+ * refuses unless the block still holds it with the same `replacedOn`. Nothing
+ * else changes; the input record is not mutated.
+ *
+ * @throws {ManagedReplacedFingerprintChangedError} if the block holds no
+ *   replaced fingerprint, or another one or date than `shown`.
+ */
+export function applyManagedExchangeReplacedFingerprintRemoval(
+  record: ManagedExchangeRecord,
+  shown: PartnerPredecessor,
+): ManagedExchangeRecord {
+  const { signing } = record.exchangeFile;
+  const kept = signing?.partnerPredecessor;
+  if (
+    signing === undefined ||
+    kept?.fingerprint !== shown.fingerprint ||
+    kept.replacedOn !== shown.replacedOn
+  )
+    throw new ManagedReplacedFingerprintChangedError(kept);
+  const { partnerPredecessor: _removed, ...rest } = signing;
+  return parseManagedExchangeRecord({
+    ...record,
+    exchangeFile: { ...record.exchangeFile, signing: rest },
+  });
 }
 
 /**

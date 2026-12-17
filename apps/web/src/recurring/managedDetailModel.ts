@@ -39,7 +39,11 @@ import {
   unchangedInputNote,
 } from "./scheduleSurfacingModel";
 
-import type { Displayable, ExchangeSpec } from "@alcove/core";
+import type {
+  Displayable,
+  ExchangeSpec,
+  PartnerPredecessor,
+} from "@alcove/core";
 import type {
   ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
@@ -211,7 +215,60 @@ export function connectionRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
 export const REPLACED_FINGERPRINT_NOTE =
   "Your partner's certificate changed, and runs now check the fingerprint " +
   "above. To check a receipt signed before the change, choose this exchange " +
-  "on the Verify page.";
+  "on the Verify page. If your partner's old key was compromised, remove " +
+  "this fingerprint with the Remove button below.";
+
+/** The label of the control that removes the replaced fingerprint. */
+export const REMOVE_REPLACED_FINGERPRINT_LABEL = "Remove";
+
+/** The title of the confirmation before the replaced fingerprint is
+ * removed, and the control's accessible name. */
+export const REMOVE_REPLACED_FINGERPRINT_TITLE =
+  "Remove your partner's replaced fingerprint";
+
+/**
+ * The one-line confirmation before `fingerprint`, the replaced fingerprint
+ * shown, is removed: which receipts then stop verifying, and what brings it
+ * back.
+ */
+export function replacedFingerprintRemovalLine(fingerprint: string): string {
+  return (
+    `Remove ${sanitizeForDisplay(fingerprint)}? A receipt that only this ` +
+    "fingerprint matched will no longer verify, and restoring an older " +
+    "backup of this exchange brings the fingerprint back."
+  );
+}
+
+/** The title of the alert a removal of the replaced fingerprint shows where
+ * it wrote nothing. */
+export const REPLACED_FINGERPRINT_NOT_REMOVED_TITLE = "Nothing was removed";
+
+/**
+ * Why a removal of the replaced fingerprint wrote nothing: `shown` is the
+ * replaced fingerprint the removal was shown, and `found` the one the store
+ * held when it refused, `undefined` where it held none. The fingerprints are
+ * compared as the store's compare does, by equality.
+ */
+export function replacedFingerprintChangedMessage(
+  shown: PartnerPredecessor,
+  found: PartnerPredecessor | undefined,
+): string {
+  if (found === undefined)
+    return (
+      "This exchange keeps no replaced fingerprint, so there was nothing " +
+      "to remove."
+    );
+  if (found.fingerprint === shown.fingerprint)
+    return (
+      "The date this fingerprint was replaced changed after this page was " +
+      "read. Check it above, and remove it if you still mean to."
+    );
+  return (
+    "This exchange's replaced fingerprint changed after this page was " +
+    "read, so it is a different one now. Check the one shown above, and " +
+    "remove it only if it is the one you mean."
+  );
+}
 
 /**
  * The partner's certificate fingerprints the exchange's signing block holds,

@@ -826,16 +826,35 @@ When your partner upgrades their identity, the next run of the exchange goes on
 with their new certificate, saves its fingerprint as the one the exchange
 checks, and keeps the replaced fingerprint beside it, with the date. A run you
 start names both on the run screen; a scheduled run writes them to the
-diagnostic log. The exchange's page shows both under **Configuration**, the
+diagnostic log. If the exchange's signing setting changed during that run, or
+the save failed, nothing is saved, and the run says so and names a new
+invitation as the way to pin the new fingerprint.
+
+The exchange's page shows both fingerprints under **Configuration**, the
 replaced one with the date it was replaced. To verify a receipt signed before
 the change, choose the exchange under **Saved exchange** on the Verify page
 and leave your partner's fingerprint empty. The page then checks the receipt
 against both fingerprints, and says when it matched the replaced one, which
-signs with P-256 alone. If you learn that your partner's replaced key was
-compromised, enter your partner's current fingerprint there instead, which
-leaves the replaced one unused. If the exchange's signing
-setting changed during that run, or the save failed, nothing is saved, and the
-run says so and names a new invitation as the way to pin the new fingerprint.
+signs with P-256 alone.
+
+If you learn that your partner's replaced key was compromised, choose
+**Remove** beside the replaced fingerprint under **Configuration**:
+
+- The page names the fingerprint and asks you to confirm. Once it is
+  removed, a receipt that only the replaced fingerprint matched does not
+  verify against the exchange, and the command-line export does not write it.
+- Restoring a backup of the exchange taken before the removal brings the
+  fingerprint back, so download a new backup afterwards.
+- If a run recorded a newer change of your partner's certificate after the
+  page was read, nothing is removed, and the page says so and shows the
+  replaced fingerprint the exchange keeps.
+- A receipt signed before the change that you still trust can be checked by
+  entering the replaced fingerprint as your partner's fingerprint on the
+  Verify page.
+- If the stolen key made the change itself, the fingerprint the exchange
+  checks may be the attacker's. Removing the replaced fingerprint does not fix
+  that; a new invitation does, once you have checked your partner's
+  fingerprint with them.
 
 #### Partner data that does not follow the protocol
 

@@ -22,6 +22,8 @@ import {
   linkageTermsRows,
   partnerFingerprintRows,
   relayRegistrationOffered,
+  replacedFingerprintChangedMessage,
+  replacedFingerprintRemovalLine,
   runHistoryEntries,
   scheduleView,
 } from "@recurring/managedDetailModel";
@@ -167,6 +169,61 @@ describe("partnerFingerprintRows", () => {
 
   test("shows nothing for an exchange that holds no partner fingerprint", () => {
     expect(partnerFingerprintRows(exchangeFile())).toEqual([]);
+  });
+
+  test("the replaced fingerprint's note points to removing it for a compromised old key", () => {
+    expect(REPLACED_FINGERPRINT_NOTE).toContain(
+      "If your partner's old key was compromised, remove this fingerprint " +
+        "with the Remove button below.",
+    );
+  });
+});
+
+describe("the removal of the replaced fingerprint", () => {
+  const REPLACED = `${"R".repeat(42)}A`;
+
+  test("the confirmation names the fingerprint, what stops verifying, and what brings it back, in one line", () => {
+    const line = replacedFingerprintRemovalLine(REPLACED);
+    expect(line).toBe(
+      `Remove ${REPLACED}? A receipt that only this fingerprint matched ` +
+        "will no longer verify, and restoring an older backup of this " +
+        "exchange brings the fingerprint back.",
+    );
+    expect(line).not.toContain("\n");
+  });
+
+  const SHOWN = { fingerprint: REPLACED, replacedOn: "2026-12-15" };
+
+  test("a removal refused after a newer recorded move says so and to check the one shown", () => {
+    expect(
+      replacedFingerprintChangedMessage(SHOWN, {
+        fingerprint: `${"T".repeat(42)}A`,
+        replacedOn: "2027-01-04",
+      }),
+    ).toBe(
+      "This exchange's replaced fingerprint changed after this page was " +
+        "read, so it is a different one now. Check the one shown above, and " +
+        "remove it only if it is the one you mean.",
+    );
+  });
+
+  test("a removal refused where only the date changed says the record changed", () => {
+    expect(
+      replacedFingerprintChangedMessage(SHOWN, {
+        fingerprint: REPLACED,
+        replacedOn: "2026-12-14",
+      }),
+    ).toBe(
+      "The date this fingerprint was replaced changed after this page was " +
+        "read. Check it above, and remove it if you still mean to.",
+    );
+  });
+
+  test("a removal refused where none is kept says there was nothing to remove", () => {
+    expect(replacedFingerprintChangedMessage(SHOWN, undefined)).toBe(
+      "This exchange keeps no replaced fingerprint, so there was nothing to " +
+        "remove.",
+    );
   });
 });
 

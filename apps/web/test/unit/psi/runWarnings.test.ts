@@ -150,7 +150,9 @@ describe("the notices of a pin a verified succession moved", () => {
       `${LEAD} This exchange now pins the new fingerprint, ${move.successor}, ` +
         `and keeps the replaced one, ${move.predecessor}. To verify a ` +
         "receipt signed before the change, choose this exchange under Saved " +
-        "exchange on the Verify page.",
+        "exchange on the Verify page. If your partner's old key was " +
+        "compromised, remove the replaced fingerprint under Configuration " +
+        "on this exchange's page.",
     );
   });
 

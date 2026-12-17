@@ -8,6 +8,7 @@ import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
 
 import {
   ManagedPartnerCertificateRefusalChangedError,
+  ManagedReplacedFingerprintChangedError,
   composeManagedExchangeFile,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -16,9 +17,11 @@ import {
   persistManagedRunPartnerCertificateMove,
   persistManagedRunPartnerSigningPin,
   recordManagedExchangeLastRun,
+  removeManagedExchangeReplacedFingerprint,
   trustManagedExchangePartnerCertificate,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
+import { composeManagedCronExportConfig } from "@psi/managed/managedCronExport";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
@@ -380,11 +383,146 @@ describe("persistManagedRunPartnerSigningPin", () => {
     });
   });
 
-  test("only the exchange page trusts a refused certificate, so no scheduled run replaces a pin", () => {
-    // A run stores a pin only where none is on file (the refusal above), or
-    // moves it by a verified succession; the one write that replaces a pin
-    // with an unvouched certificate is the operator's trust, which only the
-    // attended page's host command calls.
+  describe("the operator's removal of the replaced fingerprint", () => {
+    const SUCCESSOR = `${"N".repeat(42)}A`;
+    const REPLACED = { fingerprint: PARTNER, replacedOn: "2026-12-15" };
+
+    async function movedExchange(): Promise<string> {
+      const id = await unpinnedSigningExchange();
+      await persistManagedRunPartnerSigningPin(id, PARTNER);
+      await persistManagedRunPartnerCertificateMove(
+        id,
+        { predecessor: PARTNER, successor: SUCCESSOR },
+        REPLACED.replacedOn,
+      );
+      return id;
+    }
+
+    test("removes it in one write, keeping the pin, the mode, and the signing identity", async () => {
+      const id = await movedExchange();
+      const writesBefore = fake.transactions.filter(
+        ({ mode }) => mode === "readwrite",
+      ).length;
+
+      const removed = await removeManagedExchangeReplacedFingerprint(
+        id,
+        REPLACED,
+      );
+
+      expect(
+        fake.transactions.filter(({ mode }) => mode === "readwrite").length,
+      ).toBe(writesBefore + 1);
+      const stored = await getManagedExchange(id);
+      expect(stored).toEqual(removed);
+      expect(stored?.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: SUCCESSOR,
+      });
+      expect(stored?.signingIdentity).toEqual({
+        kind: "browser",
+        fingerprint: OWN,
+      });
+    });
+
+    test("the command-line export writes no replaced fingerprint after it", async () => {
+      const id = await movedExchange();
+      const exported = async (): Promise<string> => {
+        const stored = await getManagedExchange(id);
+        if (stored === undefined) throw new Error("the exchange is gone");
+        return composeManagedCronExportConfig(stored).config.text;
+      };
+      expect(await exported()).toContain("partner_predecessor:");
+
+      await removeManagedExchangeReplacedFingerprint(id, REPLACED);
+
+      const text = await exported();
+      expect(text).not.toContain("partner_predecessor");
+      expect(text).not.toContain(PARTNER);
+      expect(text).toContain(`partner_fingerprint: ${SUCCESSOR}`);
+    });
+
+    test("writes nothing where a run recorded a newer move after the page read it", async () => {
+      const id = await movedExchange();
+      const third = `${"T".repeat(42)}A`;
+      await persistManagedRunPartnerCertificateMove(
+        id,
+        { predecessor: SUCCESSOR, successor: third },
+        "2027-01-04",
+      );
+      const before = await getManagedExchange(id);
+
+      const error = await removeManagedExchangeReplacedFingerprint(
+        id,
+        REPLACED,
+      ).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ManagedReplacedFingerprintChangedError);
+      expect((error as ManagedReplacedFingerprintChangedError).found).toEqual({
+        fingerprint: SUCCESSOR,
+        replacedOn: "2027-01-04",
+      });
+      expect(await getManagedExchange(id)).toEqual(before);
+      expect(
+        (await getManagedExchange(id))?.exchangeFile.signing
+          ?.partnerPredecessor,
+      ).toEqual({ fingerprint: SUCCESSOR, replacedOn: "2027-01-04" });
+    });
+
+    test("writes nothing where the same fingerprint was recorded on another date", async () => {
+      const id = await movedExchange();
+      const before = await getManagedExchange(id);
+
+      const error = await removeManagedExchangeReplacedFingerprint(id, {
+        fingerprint: PARTNER,
+        replacedOn: "2026-12-14",
+      }).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ManagedReplacedFingerprintChangedError);
+      expect((error as ManagedReplacedFingerprintChangedError).found).toEqual({
+        fingerprint: PARTNER,
+        replacedOn: "2026-12-15",
+      });
+      expect(await getManagedExchange(id)).toEqual(before);
+    });
+
+    test("a second removal finds nothing to remove and writes nothing", async () => {
+      const id = await movedExchange();
+      await removeManagedExchangeReplacedFingerprint(id, REPLACED);
+      const before = await getManagedExchange(id);
+
+      const error = await removeManagedExchangeReplacedFingerprint(
+        id,
+        REPLACED,
+      ).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ManagedReplacedFingerprintChangedError);
+      expect(
+        (error as ManagedReplacedFingerprintChangedError).found,
+      ).toBeUndefined();
+      expect(await getManagedExchange(id)).toEqual(before);
+    });
+
+    test("removes it where signing is off, keeping the pin in the mode-none block", async () => {
+      const id = await movedExchange();
+      await updateManagedExchangeLocalFields(id, { signingIdentity: null });
+
+      await removeManagedExchangeReplacedFingerprint(id, REPLACED);
+
+      expect((await getManagedExchange(id))?.exchangeFile.signing).toEqual({
+        mode: "none",
+        partnerFingerprint: SUCCESSOR,
+      });
+    });
+  });
+
+  /** How often `call` occurs in the file at `path` under `apps/web/src`. */
+  function occurrencesIn(path: string, call: string): number {
+    const src = fileURLToPath(new URL("../../../src", import.meta.url));
+    return readFileSync(join(src, path), "utf8").split(call).length - 1;
+  }
+
+  /** The source files under `apps/web/src` naming `call`, relative to it. */
+  function callersOf(call: string): Array<string> {
     const src = fileURLToPath(new URL("../../../src", import.meta.url));
     const files = (dir: string): Array<string> =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -394,17 +532,47 @@ describe("persistManagedRunPartnerSigningPin", () => {
             ? [join(dir, entry.name)]
             : [],
       );
-    const callers = files(src)
-      .filter((file) =>
-        readFileSync(file, "utf8").includes(
-          "trustManagedExchangePartnerCertificate(",
-        ),
-      )
+    return files(src)
+      .filter((file) => readFileSync(file, "utf8").includes(call))
       .map((file) => relative(src, file).replaceAll("\\", "/"))
       .sort();
-    expect(callers).toEqual([
+  }
+
+  test("only the exchange page trusts a refused certificate, so no scheduled run replaces a pin", () => {
+    // A run stores a pin only where none is on file (the refusal above), or
+    // moves it by a verified succession; the one write that replaces a pin
+    // with an unvouched certificate is the operator's trust, which only the
+    // attended page's host command calls.
+    expect(callersOf("trustManagedExchangePartnerCertificate(")).toEqual([
       "psi/managed/managedExchangeStore.ts",
       "recurring/useManagedRunSurface.ts",
     ]);
+  });
+
+  test("only the exchange page removes a replaced fingerprint, so no run does", () => {
+    expect(callersOf("removeManagedExchangeReplacedFingerprint(")).toEqual([
+      "psi/managed/managedExchangeStore.ts",
+      "recurring/ManagedReplacedFingerprintRemoval.tsx",
+    ]);
+    // The store module also holds the run's persisters, so it may name the
+    // removal only where it defines it.
+    expect(
+      occurrencesIn(
+        "psi/managed/managedExchangeStore.ts",
+        "removeManagedExchangeReplacedFingerprint(",
+      ),
+    ).toBe(1);
+    expect(
+      callersOf("applyManagedExchangeReplacedFingerprintRemoval("),
+    ).toEqual([
+      "psi/managed/managedExchangeRecord.ts",
+      "psi/managed/managedExchangeStore.ts",
+    ]);
+    expect(
+      occurrencesIn(
+        "psi/managed/managedExchangeStore.ts",
+        "applyManagedExchangeReplacedFingerprintRemoval(",
+      ),
+    ).toBe(1);
   });
 });
