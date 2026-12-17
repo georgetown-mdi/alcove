@@ -1,0 +1,4 @@
+# New CLI message (not a spec unit, so recorded as a comment), for a path in
+# alcove.yaml beginning with a Windows drive off Windows:
+# - -> signing.identity_file in /cfg/alcove.yaml is written C:\data\id.json, a Windows path, which this system cannot open. Write the path where this system sees the file (in a container, where the file is mounted), or a path relative to the configuration's folder, /cfg.
+- - -> A path the file writes beginning with a Windows drive, such as `C:\data\pw`, is not joined to the data root: the child refuses it (exit 64), naming the setting, the path as written, and the folder ([The working directory](../CLI.md#the-working-directory)).

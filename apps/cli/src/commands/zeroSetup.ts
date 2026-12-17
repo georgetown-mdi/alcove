@@ -104,10 +104,8 @@ import {
 } from "./provision";
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import { BareInvocationError, unknownCommandMessage } from "../usageHints";
-import {
-  isWindowsDrivePath,
-  refuseSurplusPositionals,
-} from "../util/positionals";
+import { refuseSurplusPositionals } from "../util/positionals";
+import { isWindowsDrivePath } from "../util/windowsPathForms";
 
 /**
  * The top-level usage text: the command form and the quick-exchange form,

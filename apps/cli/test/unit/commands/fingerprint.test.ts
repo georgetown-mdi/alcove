@@ -1513,6 +1513,27 @@ test("signing.identity_file in the config is honoured, and re-runs are stable", 
   }
 });
 
+test.skipIf(process.platform === "win32")(
+  "a Windows signing.identity_file exits 64 and creates no identity",
+  async () => {
+    const cfg = path.join(dir, "config.yaml");
+    fs.writeFileSync(
+      cfg,
+      "signing:\n  identity_file: 'C:\\secrets\\id.json'\n  mode: certificate\n",
+    );
+    const { stdout, stderr, thrown } = await runFingerprint({
+      identity: "Party A",
+      "config-file": cfg,
+    });
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stdout).toBe("");
+    expect(stderr).toContain(
+      `signing.identity_file in ${cfg} is written C:\\secrets\\id.json, a Windows path`,
+    );
+    expect(fs.readdirSync(dir)).toEqual(["config.yaml"]);
+  },
+);
+
 test("--identity-file wins over signing.identity_file in the config", async () => {
   const configPath = path.join(dir, "from-config.json");
   const flagPath = path.join(dir, "from-flag.json");

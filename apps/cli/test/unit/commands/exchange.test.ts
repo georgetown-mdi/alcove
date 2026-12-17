@@ -2405,6 +2405,50 @@ test("handler exits 64 on a divergent signing identity, before runProtocol", asy
   }
 });
 
+test.skipIf(process.platform === "win32")(
+  "handler exits 64 on a Windows @path reference, before any write or connection",
+  async () => {
+    fs.writeFileSync(
+      configFile,
+      YAML.stringify({
+        ...minimalSFTPConfig,
+        connection: {
+          channel: "sftp",
+          server: { host: "sftp.example.org", password: "@C:\\secrets\\pw" },
+        },
+      }),
+    );
+    saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+    const input = path.join(dir, "in.csv");
+    fs.writeFileSync(input, "ssn\n123456789\n");
+    const before = fs.readdirSync(dir).sort();
+    const keyBefore = fs.readFileSync(keyFile, "utf8");
+    vi.mocked(runProtocol).mockReset();
+    const exitSpy = captureProcessExit();
+    try {
+      await expect(
+        handler({
+          _: [],
+          $0: "alcove",
+          input,
+          "config-file": configFile,
+          "key-file": keyFile,
+          "log-level": "silent",
+        } as unknown as Arguments),
+      ).rejects.toThrow("exit:64");
+      expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
+      expect(mockState.errors.join("\n")).toContain(
+        `connection.server.password in ${configFile} is written ` +
+          "@C:\\secrets\\pw, a Windows path",
+      );
+      expect(fs.readdirSync(dir).sort()).toEqual(before);
+      expect(fs.readFileSync(keyFile, "utf8")).toBe(keyBefore);
+    } finally {
+      exitSpy.mockRestore();
+    }
+  },
+);
+
 test("handler runs the exchange when the signing identity matches the terms identity", async () => {
   const argv = await signedExchangeRun("Test Party");
   vi.mocked(runProtocol).mockReset();

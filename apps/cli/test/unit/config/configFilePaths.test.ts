@@ -3,9 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ExchangeSpec } from "@alcove/core";
-import { getLogger } from "@alcove/core";
+import { getLogger, sanitizeErrorForDisplay, UsageError } from "@alcove/core";
 
 import {
+  assertUsablePathForm,
   credentialSettingsReplacedBy,
   pathsAsWritten,
   pathToWriteInConfigFile,
@@ -241,6 +242,116 @@ describe("resolveConfigFilePaths", () => {
     ).toBe(path.join(folder, "id.json"));
     expect(warnings).toHaveLength(1);
   });
+});
+
+function refusalOf(body: () => unknown): string {
+  try {
+    body();
+  } catch (err) {
+    expect(err).toBeInstanceOf(UsageError);
+    return sanitizeErrorForDisplay(err);
+  }
+  throw new Error("no refusal");
+}
+
+describe("a path in a form that cannot name its file here", () => {
+  test
+    .skipIf(process.platform === "win32")
+    .each(["C:\\data\\id.json", "C:/data/id.json", "C:id.json", "c:"])(
+    "refuses %j off Windows, naming the setting, the path and the folder",
+    (written) => {
+      const rendered = refusalOf(() =>
+        resolveConfigFilePath(configFile, "signing.identity_file", written),
+      );
+      expect(rendered).toBe(
+        `signing.identity_file in ${configFile} is written ${written}, a ` +
+          "Windows path, which this system cannot open. Write the path where " +
+          "this system sees the file (in a container, where the file is " +
+          "mounted), or a path relative to the configuration's folder, " +
+          `${folder}.`,
+      );
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "refuses an @path reference by its setting and the reference as written",
+    () => {
+      const rendered = refusalOf(() =>
+        resolveConfigFilePaths(
+          sftpSpec({ password: "@C:\\secrets\\pw" }),
+          configFile,
+        ),
+      );
+      expect(rendered).toContain(
+        `connection.server.password in ${configFile} is written @C:\\secrets\\pw, a Windows path`,
+      );
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "leaves a setting the run does not read",
+    () => {
+      const resolved = resolveConfigFilePaths(
+        sftpSpec({ password: "@C:\\secrets\\pw" }),
+        configFile,
+        new Set(["connection.server.password"]),
+      );
+      if (resolved.connection.channel !== "sftp") throw new Error("not sftp");
+      expect(resolved.connection.server.password).toBe("@C:\\secrets\\pw");
+    },
+  );
+
+  test
+    .skipIf(process.platform === "win32")
+    .each([
+      "data/C:id.json",
+      "./C:id.json",
+      "back\\slash.json",
+      "a\\:b.json",
+      "1:id.json",
+      "\\data\\id.json",
+    ])("keeps the POSIX name %j", (written) => {
+    expect(
+      resolveConfigFilePath(configFile, "signing.identity_file", written),
+    ).toBe(path.join(folder, written));
+  });
+
+  test.each([
+    ["C:id.json", "a path from the current folder of a drive"],
+    ["\\data\\id.json", "a path from the root of the current drive"],
+    ["/data/id.json", "a path from the root of the current drive"],
+  ])("refuses %j on Windows", (written, reason) => {
+    const rendered = refusalOf(() =>
+      assertUsablePathForm(
+        configFile,
+        "signing.identity_file",
+        written,
+        written,
+        "win32",
+      ),
+    );
+    expect(rendered).toBe(
+      `signing.identity_file in ${configFile} is written ${written}, ` +
+        `${reason}, not from the configuration's folder. Write the full ` +
+        "path, starting with its drive letter, or a path relative to the " +
+        `configuration's folder, ${folder}.`,
+    );
+  });
+
+  test.each(["C:\\data\\id.json", "C:/data/id.json", "\\\\host\\share\\id"])(
+    "keeps %j on Windows",
+    (written) => {
+      expect(() =>
+        assertUsablePathForm(
+          configFile,
+          "signing.identity_file",
+          written,
+          written,
+          "win32",
+        ),
+      ).not.toThrow();
+    },
+  );
 });
 
 describe("pathsAsWritten", () => {

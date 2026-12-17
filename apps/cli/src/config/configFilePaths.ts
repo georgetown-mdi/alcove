@@ -13,8 +13,11 @@ import {
 import {
   getLogger,
   isTurnProviderEntry,
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
   operatorSuppliedText,
   redactAndRenderOperatorSuppliedText,
+  UsageError,
 } from "@alcove/core";
 import type {
   ConnectionConfig,
@@ -25,6 +28,10 @@ import type {
 } from "@alcove/core";
 
 import type { SavedConfigWarningOptions } from "../literalCredentials";
+import {
+  unusablePathForm,
+  type UnusablePathForm,
+} from "../util/windowsPathForms";
 
 // The local paths an exchange configuration file names: each `@path`
 // reference, `signing.identity_file`, and the Vault service account token. A
@@ -365,11 +372,55 @@ export function warnOfDefaultKeyFileConflict(
   );
 }
 
+const WINDOWS_FORM_REASON: Record<
+  Exclude<UnusablePathForm, "drive">,
+  string
+> = {
+  driveRelative: "a path from the current folder of a drive",
+  rootRelative: "a path from the root of the current drive",
+};
+
+/**
+ * Refuse the local path `written` at `setting` of the configuration file
+ * `configFile` where its leading form cannot name the file it means on
+ * `platform` ({@link unusablePathForm}), naming the setting, the path as
+ * written (`shown`), and what to write instead.
+ *
+ * @throws {UsageError} for such a path (exit 64).
+ */
+export function assertUsablePathForm(
+  configFile: string,
+  setting: string,
+  written: string,
+  shown: string = written,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  const form = unusablePathForm(written, platform);
+  if (form === undefined) return;
+  const folder = operatorSuppliedText(configFileFolder(configFile));
+  const fromCurrentDrive = platform === "win32" && form !== "drive";
+  const reason = fromCurrentDrive
+    ? `${WINDOWS_FORM_REASON[form]}, not from the configuration's folder`
+    : "a Windows path, which this system cannot open";
+  const instead = fromCurrentDrive
+    ? "Write the full path, starting with its drive letter, or a path " +
+      "relative to the configuration's folder, "
+    : "Write the path where this system sees the file (in a container, " +
+      "where the file is mounted), or a path relative to the " +
+      "configuration's folder, ";
+  const message = messageWithOperatorText`${setting} in ${operatorSuppliedText(
+    configFile,
+  )} is written ${operatorSuppliedText(shown)}, ${reason}. ${instead}${folder}.`;
+  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
 /**
  * The absolute path the local path `written` at `setting` of the
  * configuration file `configFile` names: a relative one against the folder
- * holding the file. Where the working directory holds a different file at a
- * relative `written`, which earlier releases read, it is warned of once.
+ * holding the file. A path in a form that cannot name the file it means here
+ * is refused ({@link assertUsablePathForm}). Where the working directory holds
+ * a different file at a relative `written`, which earlier releases read, it is
+ * warned of once.
  */
 export function resolveConfigFilePath(
   configFile: string,
@@ -377,6 +428,7 @@ export function resolveConfigFilePath(
   written: string,
   shown: string = written,
 ): string {
+  assertUsablePathForm(configFile, setting, written, shown);
   const folder = configFileFolder(configFile);
   const conflict = workingDirectoryConflict(folder, written);
   if (conflict !== undefined)
