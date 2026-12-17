@@ -3774,10 +3774,9 @@ test("handler: certificate mode with no identity at the default location exits 6
   }
 });
 
-test("handler: an identity kept beside the configuration for want of a mount is warned of before host-key trust, and named before the run", async () => {
+test("handler: an identity kept beside the configuration for want of a mount draws no warning, and is named before the run", async () => {
   // In the image with nothing mounted at its signing folder, the identity is
-  // the one beside the configuration: the warning saying so reaches the
-  // operator before the step that first connects.
+  // the one beside the configuration: the run names it and does not warn.
   const unmounted = path.join(dir, "run-signing");
   const beside = path.join(dir, ".alcove-signing-identity.json");
   saveSigningIdentity(beside, await generateSigningIdentity("Test Party"));
@@ -3814,16 +3813,10 @@ test("handler: an identity kept beside the configuration for want of a mount is 
     expect(exitSpy).not.toHaveBeenCalled();
     expect(warningsAtTrust).toBeDefined();
     expect(
-      warningsAtTrust!.filter((line) =>
-        line.startsWith(`Nothing is mounted at ${unmounted}`),
+      warningsAtTrust!.filter(
+        (line) => line.includes(unmounted) || line.includes(beside),
       ),
-    ).toHaveLength(1);
-    expect(warningsAtTrust).toContain(
-      `Nothing is mounted at ${unmounted}, so your signing identity is kept ` +
-        `beside your configuration, at ${beside}. To give it a folder of its ` +
-        `own, mount a folder at ${unmounted} and move the file into it, ` +
-        "renamed to alcove-signing-identity.json.",
-    );
+    ).toEqual([]);
     expect(mockState.infos).toContain(
       `signing with ${beside} (beside your configuration)`,
     );

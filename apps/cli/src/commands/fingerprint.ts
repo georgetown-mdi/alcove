@@ -68,11 +68,14 @@ import {
 import type { LoadedSigningIdentityFile } from "../signingIdentityFile";
 import {
   identityInSharedFolderError,
+  identityInUnmountedFolderError,
   isDefaultLocation,
   locateOwnSigningIdentity,
   SIGNING_IDENTITY_EXPLAINED,
+  signingFolderOptionalNote,
   signingIdentitySourceWords,
   unavailableSigningIdentityError,
+  unmountedSigningFolderHolding,
   warnOfSigningIdentityLocation,
 } from "../signingIdentityLocation";
 import type { SigningIdentityLocation } from "../signingIdentityLocation";
@@ -594,7 +597,11 @@ async function report(
     )}${where}. It signs with ${signsWith(cert)}.`,
   );
   log.info(`  Identity: ${cert.identity}`);
-  if (action === "Created") log.info(SIGNING_IDENTITY_EXPLAINED);
+  if (action === "Created") {
+    log.info(SIGNING_IDENTITY_EXPLAINED);
+    const optional = signingFolderOptionalNote(location);
+    if (optional !== undefined) log.info(optional);
+  }
   // The regeneration warning goes through the logger, not an ungated stderr
   // write: it obeys --log-level and --log-file like every other warning, and
   // leaves stdout holding only the value a caller captures.
@@ -1163,16 +1170,20 @@ export async function handler(
       const identityPath = location.path;
       const { identityFileAsWritten } = hints;
       // Only the default location is refused inside a shared folder: a path
-      // the operator names is written where it names.
+      // the operator names is written where it names, but not under the
+      // image's signing folder with nothing mounted at it.
       const sharedFolder =
         location.source === "besideConfiguration" &&
         hints.connection !== undefined
           ? sharedFolderHolding(hints.connection, identityPath)
           : undefined;
+      const unmountedFolder = unmountedSigningFolderHolding(location);
       const writeRefusal =
-        sharedFolder === undefined
-          ? undefined
-          : identityInSharedFolderError(location, sharedFolder);
+        sharedFolder !== undefined
+          ? identityInSharedFolderError(location, sharedFolder)
+          : unmountedFolder !== undefined
+            ? identityInUnmountedFolderError(location, unmountedFolder)
+            : undefined;
       if (
         writeRefusal !== undefined &&
         !upgrade &&

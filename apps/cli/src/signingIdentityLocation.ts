@@ -1,4 +1,8 @@
+import { statSync } from "node:fs";
+import path from "node:path";
+
 import {
+  defaultSigningFolder,
   locateSigningIdentity,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/cli-contract/signing-identity-location";
@@ -89,28 +93,46 @@ export function signingWithLine(location: SigningIdentityLocation): string {
   )})`;
 }
 
+/** The line a verification run logs, naming the file that anchors this party's certificate. */
+export function anchoringWithLine(location: SigningIdentityLocation): string {
+  return `checking this party's certificate against ${shownPath(location.path)} (${signingIdentitySourceWords(
+    location.source,
+  )})`;
+}
+
+/**
+ * What `alcove identity fingerprint` says once, when it creates the identity beside the
+ * configuration for want of a mount at the image's signing folder: where the
+ * file went, that a folder of its own is optional, and how to give it one.
+ */
+export function signingFolderOptionalNote(
+  location: SigningIdentityLocation,
+): string | undefined {
+  if (location.unmountedFolder === undefined) return undefined;
+  return (
+    `Your signing identity is beside your configuration because nothing is ` +
+    `mounted at ` +
+    `${shownPath(location.unmountedFolder)}. A folder of its own is optional. ` +
+    `To give it one, mount a folder at ${shownPath(location.unmountedFolder)} ` +
+    `and move the file into it, renamed to ${SIGNING_IDENTITY_FILE_NAME}.`
+  );
+}
+
 /**
  * Warn, on every run that uses it, of a default location the operator should
- * know about: the image's folder had nothing mounted, so the identity is kept
- * beside the configuration; the identity is beside the configuration though
- * the signing folder is there; or a different identity is beside the
- * configuration from the one in the signing folder.
+ * know about: the identity is beside the configuration though the signing
+ * folder is there, or a different identity is beside the configuration from
+ * the one in the signing folder. An identity beside the configuration because
+ * nothing is mounted at the image's folder draws no warning on a run.
  */
 export function warnOfSigningIdentityLocation(
   location: SigningIdentityLocation,
   log: { warn: (message: string) => void },
 ): void {
-  if (location.unmountedFolder !== undefined) {
-    log.warn(
-      `Nothing is mounted at ${shownPath(location.unmountedFolder)}, so your ` +
-        "signing identity is kept beside your configuration, at " +
-        `${shownPath(location.path)}. To give it a folder of its own, mount a ` +
-        `folder at ${shownPath(location.unmountedFolder)} and move the file ` +
-        `into it, renamed to ${SIGNING_IDENTITY_FILE_NAME}.`,
-    );
-  } else if (
+  if (
     location.source === "besideConfiguration" &&
-    location.folder !== undefined
+    location.folder !== undefined &&
+    location.unmountedFolder === undefined
   ) {
     log.warn(
       location.folder.inImage
@@ -173,6 +195,58 @@ export function identityInSharedFolderError(
   )}, which is inside the shared folder ${operatorSuppliedText(
     sharedFolder,
   )}, where your partner can read its private key and sign as you; nothing was written. ${instead}, or name a path outside the shared folder with signing.identity_file or --identity-file.`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
+ * The image's signing folder, where `location` is a path the operator named
+ * that lies under it while nothing is mounted there; `undefined` otherwise,
+ * and always outside the image. Both paths are compared after resolving `.`,
+ * `..` and repeated separators.
+ */
+export function unmountedSigningFolderHolding(
+  location: SigningIdentityLocation,
+  environment?: SigningIdentityLocationInput["environment"],
+): string | undefined {
+  if (location.source !== "flag" && location.source !== "configuration")
+    return undefined;
+  const folder = defaultSigningFolder(
+    environment === undefined ? {} : { environment },
+  );
+  if (!folder.inImage) return undefined;
+  try {
+    if (statSync(folder.folder).isDirectory()) return undefined;
+  } catch {
+    // Nothing is there, which is the case this looks for.
+  }
+  const relative = path.relative(
+    path.resolve(folder.folder),
+    path.resolve(location.path),
+  );
+  return relative !== "" &&
+    relative !== ".." &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+    ? folder.folder
+    : undefined;
+}
+
+/**
+ * The refusal of `alcove identity fingerprint` to write a signing key to a path the
+ * operator named under `unmountedFolder`, the image's signing folder with
+ * nothing mounted at it, where the file is lost when the container is removed.
+ */
+export function identityInUnmountedFolderError(
+  location: SigningIdentityLocation,
+  unmountedFolder: string,
+): UsageError {
+  const message = messageWithOperatorText`your signing identity would be written at ${operatorSuppliedText(
+    location.path,
+  )}, under ${operatorSuppliedText(
+    unmountedFolder,
+  )} where nothing is mounted, so it would be kept inside the container and lost when the container is removed; nothing was written. Mount a folder at ${operatorSuppliedText(
+    unmountedFolder,
+  )}, or name a path in a folder that is mounted with signing.identity_file or --identity-file.`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 

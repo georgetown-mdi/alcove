@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Arguments } from "yargs";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   DISPLAY_TRUNCATION_MARKER,
   MAX_TEXT_LENGTH,
@@ -1388,7 +1388,7 @@ test("in the image with nothing mounted and no configuration, the handler refuse
   expect(fs.readdirSync(dir)).toEqual([]);
 });
 
-test("in the image with nothing mounted, the handler keeps the identity beside the configuration and warns how to give it a folder", async () => {
+test("in the image with nothing mounted, the handler keeps the identity beside the configuration and says once that a folder of its own is optional", async () => {
   const signingFolder = path.join(dir, "run-signing");
   fs.writeFileSync(
     path.join(dir, "alcove.yaml"),
@@ -1406,17 +1406,24 @@ test("in the image with nothing mounted, the handler keeps the identity beside t
     `${await computeCertificateFingerprint(stored.certificate)}\n`,
   );
   expect(stderr).toContain(
-    `Nothing is mounted at ${signingFolder}, so your signing identity is ` +
-      "kept beside your configuration",
+    `Your signing identity is beside your configuration because nothing is ` +
+      `mounted at ${signingFolder}. A folder of its own is ` +
+      `optional. To give it one, mount a folder at ${signingFolder} and move ` +
+      "the file into it, renamed to alcove-signing-identity.json.",
   );
-  expect(stderr).toContain(
-    `, at ${path.join(fs.realpathSync(dir), ".alcove-signing-identity.json")}. ` +
-      `To give it a folder of its own, mount a folder at ${signingFolder} and ` +
-      "move the file into it, renamed to alcove-signing-identity.json.",
-  );
+  expect(stderr.split("A folder of its own is optional")).toHaveLength(2);
+  expect(stderr).not.toContain("Nothing is mounted");
   expect(stderr).not.toContain("mv ");
   expect(stderr).toContain(", beside your configuration.");
   expect(fs.existsSync(signingFolder)).toBe(false);
+
+  const again = await withSigningEnvironment(
+    { ALCOVE_SIGNING_DIR: signingFolder },
+    () => runFingerprint({}),
+  );
+  expect(again.thrown).toBeUndefined();
+  expect(again.stderr).not.toContain("A folder of its own is optional");
+  expect(again.stderr).not.toContain("Nothing is mounted");
 });
 
 /** Write `alcove.yaml` in `dir` naming `sharedFolder` as its file-drop folder. */
@@ -1506,6 +1513,126 @@ test("in the image with nothing mounted, a configuration outside its shared fold
   } finally {
     fs.rmSync(shared, { recursive: true, force: true });
   }
+});
+
+describe("a named identity path under the image's signing folder with nothing mounted", () => {
+  const refusal = (named: string, folder: string): string =>
+    `your signing identity would be written at ${named}, under ${folder} ` +
+    "where nothing is mounted, so it would be kept inside the container and " +
+    "lost when the container is removed; nothing was written. Mount a " +
+    `folder at ${folder}, or name a path in a folder that is mounted with ` +
+    "signing.identity_file or --identity-file.";
+
+  test("--identity-file is refused before a key is made, naming both remedies", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const named = path.join(signingFolder, "mine.json");
+    const { stdout, stderr, thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () => runFingerprint({ "identity-file": named }),
+    );
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stdout).toBe("");
+    expect(stderr).toContain(refusal(named, signingFolder));
+    expect(stderr).not.toContain("Created signing identity");
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test("a path with a doubled separator under the folder is refused", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const { thrown, stderr } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () =>
+        runFingerprint({
+          "identity-file": `${dir}${path.sep}${path.sep}run-signing${path.sep}mine.json`,
+        }),
+    );
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stderr).toContain("where nothing is mounted");
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test("a path that climbs out of the folder with .. is not refused", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const { thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () =>
+        runFingerprint({
+          identity: "Party A",
+          "identity-file": path.join(signingFolder, "..", "named.json"),
+        }),
+    );
+    expect(thrown).toBeUndefined();
+    expect(fs.existsSync(path.join(dir, "named.json"))).toBe(true);
+    expect(fs.existsSync(signingFolder)).toBe(false);
+  });
+
+  test("signing.identity_file in the configuration is refused the same way", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const named = path.join(signingFolder, "mine.json");
+    fs.writeFileSync(
+      path.join(dir, "alcove.yaml"),
+      `linkage_terms:\n  identity: Party A\nsigning:\n  identity_file: ${JSON.stringify(named)}\n`,
+    );
+    const { stdout, stderr, thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () => runFingerprint({}),
+    );
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stdout).toBe("");
+    expect(stderr).toContain(refusal(named, signingFolder));
+    expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
+  });
+
+  test("--force is refused the same way, writing nothing", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const named = path.join(signingFolder, "mine.json");
+    const { stdout, stderr, thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () => runFingerprint({ "identity-file": named, force: true }),
+    );
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stdout).toBe("");
+    expect(stderr).toContain(refusal(named, signingFolder));
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test("a mounted folder is written into", async () => {
+    const signingFolder = fs.mkdtempSync(path.join(dir, "run-signing-"));
+    const named = path.join(signingFolder, "mine.json");
+    const { thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () => runFingerprint({ identity: "Party A", "identity-file": named }),
+    );
+    expect(thrown).toBeUndefined();
+    expect(await loadSigningIdentity(named)).toBeDefined();
+  });
+
+  test("a named path outside the folder is written", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const named = path.join(dir, "elsewhere.json");
+    const { thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () => runFingerprint({ identity: "Party A", "identity-file": named }),
+    );
+    expect(thrown).toBeUndefined();
+    expect(await loadSigningIdentity(named)).toBeDefined();
+    expect(fs.existsSync(signingFolder)).toBe(false);
+  });
+
+  test("outside the image the same path is written", async () => {
+    const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-xdg-"));
+    try {
+      const named = path.join(dir, "run-signing", "mine.json");
+      const { thrown } = await withSigningEnvironment(
+        { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
+        () => runFingerprint({ identity: "Party A", "identity-file": named }),
+      );
+      expect(thrown).toBeUndefined();
+      expect(await loadSigningIdentity(named)).toBeDefined();
+    } finally {
+      fs.rmSync(configHome, { recursive: true, force: true });
+    }
+  });
 });
 
 test("in the image with a folder mounted, the handler creates the identity there and leaves the folder's mode alone", async () => {

@@ -916,11 +916,12 @@ jobs:
 
       # Where `identity fingerprint` keeps the signing identity with no path named: the
       # folder mounted at /run/signing (the image's ALCOVE_SIGNING_DIR); with
-      # nothing mounted, beside the configuration, with a warning; with no
-      # configuration either, nowhere, exit 64. The image never creates
-      # /run/signing: `docker diff` on each unmounted run's container shows no
-      # entry there, as uid 1000, as an arbitrary uid with gid 0, and as uid
-      # 0, and the refused run adds nothing under /work, /home/node or /tmp.
+      # nothing mounted, beside the configuration, saying once that a folder of
+      # its own is optional; with no configuration either, nowhere, exit 64.
+      # The image never creates /run/signing: `docker diff` on each unmounted
+      # run's container shows no entry there, as uid 1000, as an arbitrary uid
+      # with gid 0, and as uid 0, and the refused run adds nothing under /work,
+      # /home/node or /tmp.
       - name: Smoke the signing identity's default location
         run: |
           set -euo pipefail
@@ -957,8 +958,8 @@ jobs:
               echo "identity fingerprint as $user kept no identity beside the configuration" >&2
               exit 1
             }
-            grep -q 'Nothing is mounted at /run/signing' "$RUNNER_TEMP/signing-beside-$uid.err" || {
-              echo "identity fingerprint as $user did not warn that nothing is mounted at /run/signing" >&2
+            grep -qF 'because nothing is mounted at /run/signing. A folder of its own is optional.' "$RUNNER_TEMP/signing-beside-$uid.err" || {
+              echo "identity fingerprint as $user did not say that a folder at /run/signing is optional" >&2
               exit 1
             }
 
@@ -975,6 +976,30 @@ jobs:
               exit 1
             fi
             docker rm "signing-none-$uid" >/dev/null
+          done
+
+      # A path named under /run/signing with nothing mounted there is refused
+      # before a key is made: exit 64, and neither the file nor the /run/signing
+      # folder is left in the container.
+      - name: Smoke a named identity path under an unmounted /run/signing
+        run: |
+          set -euo pipefail
+          for user in 1000:1000 1000650000:0 0:0
+          do
+            uid=${user%%:*}
+            status=0
+            docker run --name "signing-named-$uid" --user "$user" \
+              ${{ matrix.tag }} identity fingerprint --identity "Smoke Party" \
+              --identity-file /run/signing/x.json || status=$?
+            if [ "$status" != "64" ]; then
+              echo "identity fingerprint as $user naming /run/signing/x.json with nothing mounted exited $status, expected 64" >&2
+              exit 1
+            fi
+            if docker diff "signing-named-$uid" | grep -E "^A /run/signing(/|\$)"; then
+              echo "the refused identity fingerprint as $user left /run/signing behind" >&2
+              exit 1
+            fi
+            docker rm "signing-named-$uid" >/dev/null
           done
 
       # Which packages the built image's /app/node_modules actually carries,
