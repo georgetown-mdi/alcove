@@ -17,17 +17,23 @@ const HOOK = fileURLToPath(
 
 // Run the hook as a real subprocess with a synthesized PreToolUse payload on
 // stdin. Exit 0 allows the write, exit 2 blocks it and feeds stderr back to
-// Claude, so both are expected outcomes and neither may throw.
-function runHook(payload) {
+// Claude, so both are expected outcomes and neither may throw. The project is
+// the repository the hook guards (CLAUDE_PROJECT_DIR); it defaults to the
+// payload's cwd, which every case but the explicit ones has inside that repo.
+function runHook(payload, project = payload.cwd) {
+  const env = { ...process.env };
+  delete env.CLAUDE_PROJECT_DIR;
+  if (project !== undefined) env.CLAUDE_PROJECT_DIR = project;
   const { status, stderr } = spawnSync("node", [HOOK], {
     input: JSON.stringify(payload),
     encoding: "utf8",
+    env,
   });
   return { status, stderr };
 }
 
-const write = (file_path, cwd, tool_name = "Write") =>
-  runHook({ tool_name, tool_input: { file_path, content: "x" }, cwd });
+const write = (file_path, cwd, tool_name = "Write", project = cwd) =>
+  runHook({ tool_name, tool_input: { file_path, content: "x" }, cwd }, project);
 
 // A throwaway repo containing one tracked file, a gitignored scratch/, a source
 // directory holding no file yet, and room for a linked worktree nested under
@@ -166,12 +172,17 @@ describe("block-primary-checkout-writes hook", () => {
     const dir = track(makeRepo());
     const tree = addWorktree(dir, "feature");
     const outside = track(mkdtempSync(join(tmpdir(), "primary-writes-away-")));
-    expect(write(join(tree, "tracked.ts"), outside).status).toBe(0);
+    expect(write(join(tree, "tracked.ts"), outside, "Write", dir).status).toBe(
+      0,
+    );
     expect(
-      runHook({
-        tool_name: "Write",
-        tool_input: { file_path: join(tree, "tracked.ts"), content: "x" },
-      }).status,
+      runHook(
+        {
+          tool_name: "Write",
+          tool_input: { file_path: join(tree, "tracked.ts"), content: "x" },
+        },
+        dir,
+      ).status,
     ).toBe(0);
   });
 
@@ -232,6 +243,37 @@ describe("block-primary-checkout-writes hook", () => {
     const outside = track(mkdtempSync(join(tmpdir(), "primary-writes-bare-")));
     expect(write(join(outside, "file.ts"), outside).status).toBe(0);
     expect(write("/tmp/probe-script.mjs", dir).status).toBe(0);
+  });
+
+  it("allows a write to another repository's main checkout, whatever the cwd", () => {
+    const here = track(makeRepo());
+    const other = track(makeRepo());
+    const otherTree = addWorktree(other, "feature");
+    for (const cwd of [here, other, otherTree]) {
+      for (const path of [
+        join(other, "tracked.ts"),
+        join(other, "brand-new.ts"),
+        join(otherTree, "tracked.ts"),
+      ]) {
+        expect(write(path, cwd, "Write", here).status, `${cwd} ${path}`).toBe(
+          0,
+        );
+      }
+    }
+  });
+
+  it("guards the project's repository from a session whose cwd is in another", () => {
+    const here = track(makeRepo());
+    const other = track(makeRepo());
+    const refused = write(join(here, "tracked.ts"), other, "Write", here);
+    expect(refused.status).toBe(2);
+    expect(refused.stderr).toContain("repository content of the main worktree");
+  });
+
+  it("takes the project from a linked worktree's own directory", () => {
+    const dir = track(makeRepo());
+    const own = addWorktree(dir, "feature");
+    expect(write(join(dir, "tracked.ts"), own, "Write", own).status).toBe(2);
   });
 
   it("allows the write while the override sentinel is present", () => {
