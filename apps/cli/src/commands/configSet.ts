@@ -98,8 +98,8 @@ interface OwnSetting {
 
 /**
  * `value` as `setting` writes it into the configuration file `configPath`,
- * and for a local path, why it is not found once the file's folder moves, if
- * it is not, and which stated value names the same file.
+ * and for a local path, why it is not portable, if it is not, and which
+ * stated value names the same file.
  */
 function writtenValue(
   configPath: string,

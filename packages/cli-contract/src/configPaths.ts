@@ -148,7 +148,7 @@ export interface PathToSave {
   written: string;
   /**
    * Whether the file lies outside the configuration's folder, so `written`
-   * is not relative to it and is not found once the folder moves.
+   * is not relative to it and is not portable to another machine or a container.
    */
   outsideFolder: boolean;
   /**
