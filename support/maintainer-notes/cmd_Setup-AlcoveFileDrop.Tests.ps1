@@ -310,9 +310,9 @@ Describe 'The Command Prompt setup script running its release''s image' {
         $run.Exit | Should -Be 1 -Because $run.Lines
         $run.Lines | Should -Match ([regex]::Escape(@(
                     '  FAIL  This copy of the setup script did not come from a release.',
-                    '        It carries no image digest, so there is nothing here to say which',
-                    '        Alcove image the checks would run in. Rather than run whatever is',
-                    '        behind a floating tag today, it stops.',
+                    '        It has no image digest, so it cannot tell',
+                    '        which Alcove image the checks would run in,',
+                    '        and it stops.',
                     '',
                     '        A release copy has the digest filled in. Download one from:',
                     '            https://github.com/georgetown-mdi/alcove/releases',

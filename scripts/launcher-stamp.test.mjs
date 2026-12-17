@@ -47,8 +47,7 @@ const DOCKERHUB_REPOSITORY = "docker.io/gumdi/alcove";
 const GHCR_REPOSITORY = "ghcr.io/georgetown-mdi/alcove";
 
 // Every file the release stamps. A setup script also has its release's version
-// stamped in. `floatingTagCheck: false` leaves a file out of the no-floating-tag
-// assertion below, which covers the launchers alone.
+// stamped in.
 const LAUNCHERS = [
   {
     path: "support/windows-network-filedrop/start-alcove.sh",
@@ -74,7 +73,6 @@ const LAUNCHERS = [
       `$SetupDockerHubRepository = '${DOCKERHUB_REPOSITORY}'`,
       `$SetupGhcrRepository = '${GHCR_REPOSITORY}'`,
     ],
-    floatingTagCheck: false,
   },
   {
     path: "support/windows-network-filedrop/cmd_Setup-AlcoveFileDrop.cmd",
@@ -84,7 +82,6 @@ const LAUNCHERS = [
       `set "ALCOVE_DOCKERHUB_REPOSITORY=${DOCKERHUB_REPOSITORY}"`,
       `set "ALCOVE_GHCR_REPOSITORY=${GHCR_REPOSITORY}"`,
     ],
-    floatingTagCheck: false,
   },
 ];
 
@@ -133,17 +130,15 @@ describe("the launcher digest stamp", () => {
           expect(linesOf(source)).toContain(line);
       });
 
-      if (launcher.floatingTagCheck !== false) {
-        it("refuses an unstamped copy rather than falling back to a tag", () => {
-          // The refusal is what makes the pin critical; without it an
-          // unstamped copy would run whatever a floating tag resolves to today.
-          // Held here as the absence of any floating tag in the file: a `:latest`
-          // reference is the shape that regression takes.
-          expect(source).not.toMatch(
-            /(georgetown-mdi|gumdi)\/alcove:[A-Za-z0-9._-]+/,
-          );
-        });
-      }
+      it("refuses an unstamped copy rather than falling back to a tag", () => {
+        // The refusal is what makes the pin critical; without it an
+        // unstamped copy would run whatever a floating tag resolves to today.
+        // Held here as the absence of any floating tag in the file: a `:latest`
+        // reference is the shape that regression takes.
+        expect(source).not.toMatch(
+          /(georgetown-mdi|gumdi)\/alcove:[A-Za-z0-9._-]+/,
+        );
+      });
     });
   }
 });

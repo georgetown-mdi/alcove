@@ -972,9 +972,9 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 
 if (-not (Test-SetupImageStamp -Digest $SetupImageDigest)) {
     Write-Bad 'This copy of the setup script did not come from a release.'
-    Write-Note 'It carries no image digest, so there is nothing here to say which'
-    Write-Note 'Alcove image the checks would run in. Rather than run whatever is'
-    Write-Note 'behind a floating tag today, it stops.'
+    Write-Note 'It has no image digest, so it cannot tell'
+    Write-Note 'which Alcove image the checks would run in,'
+    Write-Note 'and it stops.'
     Write-Info ''
     Write-Info 'A release copy has the digest filled in. Download one from:'
     Write-Info "    $SetupReleasesUrl"

@@ -573,9 +573,9 @@ goto fail_generic
 
 :not_stamped
 call :bad "This copy of the setup script did not come from a release."
-call :note "It carries no image digest, so there is nothing here to say which"
-call :note "Alcove image the checks would run in. Rather than run whatever is"
-call :note "behind a floating tag today, it stops."
+call :note "It has no image digest, so it cannot tell"
+call :note "which Alcove image the checks would run in,"
+call :note "and it stops."
 call :info ""
 call :info "A release copy has the digest filled in. Download one from:"
 call :info "    %ALCOVE_RELEASES_URL%"
