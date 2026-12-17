@@ -663,8 +663,9 @@ export function rewriteFileOwnerOnly(filePath: string, content: string): void {
  * Warn where the file at `filePath` (a link followed) has another hard link:
  * the rewrite replaces that file, which the warning names beside `filePath`
  * where `filePath` is a link, and the other name keeps the previous content. `kindLabel` names the file ("key file") and `secretLabel`
- * what the other name keeps ("shared secret"). A file that cannot be read is
- * left to the write to report.
+ * what the other name keeps ("shared secret"). A path that is not a regular
+ * file, a folder included, and a file that cannot be read are left to the write
+ * to report.
  */
 export function warnIfHardLinked(
   filePath: string,
@@ -672,13 +673,13 @@ export function warnIfHardLinked(
   secretLabel: string,
   logger: { warn: (message: string) => void },
 ): void {
-  let links: number;
+  let stat: fs.Stats;
   try {
-    links = fs.statSync(filePath).nlink;
+    stat = fs.statSync(filePath);
   } catch {
     return;
   }
-  if (links <= 1) return;
+  if (!stat.isFile() || stat.nlink <= 1) return;
   const show = (text: string) =>
     redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
   const shown = show(filePath);

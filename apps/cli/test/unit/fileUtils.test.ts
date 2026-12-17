@@ -640,6 +640,21 @@ describe("warnIfHardLinked", () => {
     warnIfHardLinked(path.join(dir, "missing"), "key file", "x", { warn });
     expect(warn).not.toHaveBeenCalled();
   });
+
+  test.skipIf(process.platform === "win32")(
+    "is silent for a folder, and for a link to one",
+    () => {
+      const folder = path.join(dir, "folder");
+      fs.mkdirSync(path.join(folder, "inner"), { recursive: true });
+      expect(fs.statSync(folder).nlink).toBeGreaterThan(1);
+      const link = path.join(dir, "folder-link");
+      fs.symlinkSync(folder, link);
+      const warn = vi.fn();
+      warnIfHardLinked(folder, "key file", "shared secret", { warn });
+      warnIfHardLinked(link, "key file", "shared secret", { warn });
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
 });
 
 // --- writeFileAtomic ---------------------------------------------------------
