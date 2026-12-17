@@ -267,7 +267,11 @@ names: alcove identity fingerprint creates the folders missing on the way, excep
 in the image with nothing mounted at /run/signing it refuses a named path under
 /run/signing, before it makes a key, exiting 64 and naming both remedies. The
 test resolves current-folder and parent-folder segments and repeated
-separators first, so /run/signing/../x is not refused and /run//signing/x is. An identity written into any other part
+separators first, so /run/signing/../x is not refused and /run//signing/x is.
+Writing such a path creates the /run/signing folder in the container's own
+filesystem, so in a container that outlives the run, later commands treat
+/run/signing as mounted, and a later default identity is written there and
+lost with the container. An identity written into any other part
 of the container's own filesystem is lost with the container.
 
 ## macOS durability

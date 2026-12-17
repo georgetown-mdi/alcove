@@ -93,6 +93,7 @@ import { parseSensitiveJson } from "../sensitiveFile";
 import { loadOwnCertificateFingerprints } from "../signingIdentityFile";
 import { openInputSource } from "../util/dataIo";
 import {
+  anchoringWithLine,
   locateOwnSigningIdentity,
   warnOfSigningIdentityLocation,
 } from "../signingIdentityLocation";
@@ -1299,13 +1300,16 @@ async function foundLocalIdentity(
  */
 async function defaultLocalIdentity(
   configFile: string | undefined,
-  log: { warn: (message: string) => void },
+  log: { warn: (message: string) => void; info: (message: string) => void },
 ): Promise<LocalIdentityAnchor | undefined> {
   const location = locateOwnSigningIdentity({ configFile });
   if (location.kind === "unavailable") return undefined;
   try {
     const anchor = await identityAnchorAt(location.path, "resolved");
-    if (anchor !== undefined) warnOfSigningIdentityLocation(location, log);
+    if (anchor !== undefined) {
+      log.info(anchoringWithLine(location));
+      warnOfSigningIdentityLocation(location, log);
+    }
     return anchor;
   } catch (err) {
     log.warn(
@@ -1325,7 +1329,7 @@ async function defaultLocalIdentity(
 async function chosenLocalIdentity(
   identityFileArg: string | undefined,
   signing: ConfigSigningBlock | undefined,
-  log: { warn: (message: string) => void },
+  log: { warn: (message: string) => void; info: (message: string) => void },
 ): Promise<LocalIdentityAnchor | undefined> {
   if (identityFileArg !== undefined)
     return await namedLocalIdentity(identityFileArg);

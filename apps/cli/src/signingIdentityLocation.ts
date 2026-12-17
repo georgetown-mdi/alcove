@@ -93,6 +93,13 @@ export function signingWithLine(location: SigningIdentityLocation): string {
   )})`;
 }
 
+/** The line a verification run logs, naming the file that anchors this party's certificate. */
+export function anchoringWithLine(location: SigningIdentityLocation): string {
+  return `checking this party's certificate against ${shownPath(location.path)} (${signingIdentitySourceWords(
+    location.source,
+  )})`;
+}
+
 /**
  * What `alcove fingerprint` says once, when it creates the identity beside the
  * configuration for want of a mount at the image's signing folder: where the

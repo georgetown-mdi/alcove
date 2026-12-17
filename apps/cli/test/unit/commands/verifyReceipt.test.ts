@@ -2883,6 +2883,28 @@ describe("handler", () => {
       expect(stderr).not.toContain("beside your configuration");
     });
 
+    test("in the image with nothing mounted, it names the identity file it anchors with, and warns of nothing", async () => {
+      const { signedPath, configPath, beside } =
+        await besideConfiguration(true);
+      const unmounted = join(tmp(), "run-signing");
+      const { stdout, stderr, exits } = await withSigningVariables(
+        { ALCOVE_SIGNING_DIR: unmounted },
+        () =>
+          runVerify({
+            record: signedPath,
+            "log-level": "info",
+            "config-file": configPath,
+          }),
+      );
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stderr).toContain(
+        `checking this party's certificate against ${beside} (beside your configuration)`,
+      );
+      expect(stderr).not.toContain("Nothing is mounted");
+      expect(stderr).not.toContain("not in your signing folder");
+    });
+
     test("on a host with the signing folder present, it warns naming both and still anchors", async () => {
       const { signedPath, configPath, beside } =
         await besideConfiguration(true);
@@ -2918,12 +2940,13 @@ describe("handler", () => {
         () =>
           runVerify({
             record: signedPath,
-            "log-level": "warn",
+            "log-level": "info",
             "config-file": configPath,
           }),
       );
       expect(exits).toEqual([]);
       expect(stdout).toContain("SIGNED RECEIPT INCOMPLETE");
+      expect(stderr).not.toContain("checking this party's certificate");
       expect(stderr).not.toContain("Nothing is mounted");
       expect(stderr).not.toContain("beside your configuration");
     });
