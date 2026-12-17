@@ -76,7 +76,7 @@ import {
   warnOfSigningIdentityLocation,
 } from "../signingIdentityLocation";
 import type { SigningIdentityLocation } from "../signingIdentityLocation";
-import { runOrExit } from "../util/exit";
+import { runOrExit, withCommandsToCopyBeneath } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 
@@ -399,8 +399,11 @@ export async function resolveSigningIdentity(
             "version of Alcove (its format is " +
             `${sanitizeForDisplay(err.foundVersion)}, and this version ` +
             `reads ${READ_IDENTITY_VERSIONS_TEXT}); --force replaces it.`
-          : `could not be read (${sanitizeErrorForDisplay(err)}); --force ` +
-            "regenerates it."),
+          : withCommandsToCopyBeneath(
+              `could not be read (${sanitizeErrorForDisplay(err)}); --force ` +
+                "regenerates it.",
+              err,
+            )),
     );
     replacingUnreadable = true;
   }

@@ -411,6 +411,32 @@ test("--force regenerates over a corrupt identity file", async () => {
   });
 });
 
+test("--force over an identity this version cannot move ends its message with the replacement command", async () => {
+  const idPath = path.join(dir, "id.json");
+  const mixed = await generateSigningIdentity("Party A", { format: "v2" });
+  fs.writeFileSync(
+    idPath,
+    JSON.stringify({ ...mixed, version: SIGNING_IDENTITY_VERSION }),
+    { mode: 0o600 },
+  );
+  const info = vi.fn();
+  await resolveSigningIdentity({
+    identityPath: idPath,
+    identityArg: "Recovered",
+    force: true,
+    log: { warn: () => {}, info },
+  });
+  expect(info).toHaveBeenCalledOnce();
+  const message = String(info.mock.calls[0]?.[0]);
+  expect(message).toContain("could not be read (");
+  expect(
+    message.endsWith(
+      "--force regenerates it.\n" +
+        `  alcove identity fingerprint --identity-file ${idPath} --force --identity NAME`,
+    ),
+  ).toBe(true);
+});
+
 test("on a lost create race, adopts the winner's identity instead of failing", async () => {
   const idPath = path.join(dir, "id.json");
   // A "winner" process has already written a valid identity to disk.

@@ -154,6 +154,32 @@ export function withCommandsToCopy<E extends object>(
 }
 
 /**
+ * The command lines {@link withCommandsToCopy} attached to `err` or a link of
+ * its cause chain, indented and one per line; `undefined` when it holds none.
+ */
+function commandsToCopyBeneath(err: unknown): string | undefined {
+  const commands = annotationOf(err, COMMANDS_TO_COPY);
+  return commands === undefined || commands.length === 0
+    ? undefined
+    : commands.map((command) => `  ${command}`).join("\n");
+}
+
+/**
+ * `message`, a line a command shows for `err` on its own rather than through
+ * {@link renderFailureForOperator}, followed by the command lines
+ * {@link withCommandsToCopy} attached to `err`, each on a line of its own as
+ * {@link nextStepBeneathFailure} shows them; `message` as given when `err`
+ * holds none.
+ */
+export function withCommandsToCopyBeneath(
+  message: string,
+  err: unknown,
+): string {
+  const commands = commandsToCopyBeneath(err);
+  return commands === undefined ? message : `${message}\n${commands}`;
+}
+
+/**
  * The next step shown beneath `err`: the command lines
  * {@link withCommandsToCopy} attached, one per line, then
  * {@link fixedNextStep} when that applies,
@@ -167,9 +193,8 @@ export function withCommandsToCopy<E extends object>(
  */
 export function nextStepBeneathFailure(err: unknown): string | undefined {
   const leftConfig = configLeftWithoutKeyOf(err);
-  const commands = annotationOf(err, COMMANDS_TO_COPY);
   const steps = [
-    commands?.map((command) => `  ${command}`).join("\n"),
+    commandsToCopyBeneath(err),
     nextStepForRun(err),
     leftConfig === undefined ? undefined : configLeftWithoutKeyStep(leftConfig),
   ].filter((step) => step !== undefined);
