@@ -598,7 +598,7 @@ function figureSvg() {
   const note = `${sans} font-size="11.5" fill="var(--secondary)" text-anchor="middle"`;
   const lock = (x, y) =>
     `<path d="M${x + 2.5} ${y + 6}v-2.5a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="var(--accent)" stroke-width="1.6"/><rect x="${x}" y="${y + 6}" width="12" height="9" rx="1.5" fill="var(--accent)"/>`;
-  // Each file's name with its lock note under it, centred over its circle.
+  // Each file's name with its lock note under it, over the part of its circle outside the overlap.
   const listLabel = (middle, lockX, title, encrypted) =>
     `<text x="${middle}" y="14" ${heading}>${title}</text>${lock(lockX, 20)}<text x="${middle + 9}" y="33" ${note}>${encrypted}</text>`;
   const results = [

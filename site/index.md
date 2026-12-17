@@ -1,8 +1,8 @@
 # Find the people you have in common. Share data about only them.
 
 Alcove finds people in common using data that remains encrypted.
-It is designed to work directly between partners, with no third parties involved.
-Partners will not learn anything about the individuals who do not match.
+It is designed to work directly between partners, and no third party holds your data.
+Each partner learns how many records the other holds, and nothing else about the individuals who do not match.
 
 [Watch the demo](https://www.youtube.com/watch?v=7uokunQiRC4) [See the slides](https://docs.google.com/presentation/d/11ra7-5wmhmWmJweHmouziXftdwXC2Sq1lvOD7lpbeRE/edit) [Get started](guides/index.md)
 
@@ -17,7 +17,7 @@ It is built by [a team](about.md) at Georgetown University's Massive Data Instit
 2. One of you creates an invitation with those terms, and the other accepts it.
 3. Each of you points Alcove at your own file, and you run the exchange at the same time.
 4. Alcove compares the two files in encrypted form, using a cryptographic protocol called private set intersection.
-5. Each of you receives your own matching records, with the columns your partner agreed to share.
+5. You receive your own matching records, with the columns your partner agreed to share. You can also agree that only one of you receives results.
 
 If you only need to know how many people you have in common, you can agree on a count instead, with no identifying information.
 
