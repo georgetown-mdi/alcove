@@ -643,7 +643,8 @@ again for a different partner overwrites the first one's settings. It warns
 first, naming both shares. Give each its own with
 `-VolumeName alcove-partner-b`, and pass that name to `-v` when you run that
 exchange. The launcher, `Start-Alcove.ps1`, gives each exchange a volume of
-its own already, named after its working folder.
+its own already, named after its working folder and ending in eight
+characters worked out from that folder's path.
 
 **A scheduled run says its volume was made for another share.** Another
 exchange's setup replaced the volume this exchange used. Start the console

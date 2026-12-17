@@ -34,8 +34,9 @@
     stands.
 
     Each exchange gets a volume of its own, named after its working folder:
-    C:\alcove\partner-b gives alcove-c-alcove-partner-b. -VolumeName chooses
-    the name instead. An exchange whose alcove-sync volume is already for its
+    C:\alcove\partner-b gives alcove-c-alcove-partner-b-ae267d83, ending in
+    digits worked out from the folder's path. -VolumeName chooses the name
+    instead. An exchange whose alcove-sync volume is already for its
     share keeps that name.
 
     With -Exchange it runs the exchange once over the same folders instead of
@@ -863,16 +864,34 @@ function Get-ShareVolumeDevice {
 }
 
 function Get-ExchangeVolumeName {
-    <#  The volume name an exchange gets by default: alcove- and its working
-        folder's full path, in lower case, with each run of characters a
-        volume name cannot hold made one hyphen. One working folder holds one
-        exchange, and the same folder gives the same name on every run. #>
+    <#  The volume name an exchange gets by default: alcove-, a readable part,
+        and the first 8 hex digits of the SHA-256 of its working folder's full
+        path in lower case, without a trailing backslash. The readable part is that path with each run of
+        characters a volume name cannot hold made one hyphen, cut to 40
+        characters. The digits keep two folders whose readable parts match, or
+        are empty, apart, and the name stays within the volume directory's file
+        name limit. One working folder holds one exchange, and the same folder
+        gives the same name on every run. #>
     param([Parameter(Mandatory = $true)][string] $DataRoot)
 
-    $name = $DataRoot.ToLowerInvariant() -creplace '[^a-z0-9_.-]+', '-'
-    $name = $name -creplace '^[-_.]+|[-_.]+$', ''
-    if (-not $name) { return 'alcove-sync' }
-    return "alcove-$name"
+    $path = $DataRoot.ToLowerInvariant().TrimEnd('\', '/')
+    $readable = $path -creplace '[^a-z0-9_.-]+', '-'
+    $readable = $readable -creplace '^[-_.]+|[-_.]+$', ''
+    if ($readable.Length -gt 40) {
+        $readable = $readable.Substring(0, 40) -creplace '[-_.]+$', ''
+    }
+
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $digest = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($path))
+    }
+    finally {
+        $sha.Dispose()
+    }
+    $hex = -join ($digest[0..3] | ForEach-Object { '{0:x2}' -f $_ })
+
+    if (-not $readable) { return "alcove-$hex" }
+    return "alcove-$readable-$hex"
 }
 
 function Select-DefaultVolumeName {

@@ -1645,14 +1645,68 @@ Describe 'The volume name an exchange gets' {
         $script:StubVolumes = @{}
     }
 
-    It 'names a new exchange''s volume after its working folder, the same way on every run' {
-        Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-b' | Should -BeExactly 'alcove-c-alcove-partner-b'
+    It 'names a new exchange''s volume after its working folder and a hash of its path, the same way on every run' {
+        # The digits are the first 8 hex digits of the SHA-256 of the
+        # lower-cased path, as UTF-8; the pinned digests come from node's
+        # crypto module so a drift in the rule fails here.
+        Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-b' |
+            Should -BeExactly 'alcove-c-alcove-partner-b-ae267d83'
         Get-ExchangeVolumeName -DataRoot 'C:\Users\Dana Lee\Alcove\Partner B\' |
-            Should -BeExactly 'alcove-c-users-dana-lee-alcove-partner-b'
+            Should -BeExactly 'alcove-c-users-dana-lee-alcove-partner-b-9270cf2d'
         Get-ExchangeVolumeName -DataRoot 'c:\users\dana lee\alcove\partner b' |
-            Should -BeExactly 'alcove-c-users-dana-lee-alcove-partner-b'
+            Should -BeExactly 'alcove-c-users-dana-lee-alcove-partner-b-9270cf2d'
         Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-c' |
             Should -Not -Be (Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-b')
+    }
+
+    It 'gives the same folder the same name twice' {
+        $folder = 'D:\Exchanges\Clinic A'
+        Get-ExchangeVolumeName -DataRoot $folder |
+            Should -BeExactly (Get-ExchangeVolumeName -DataRoot $folder)
+    }
+
+    It 'keeps two folders whose readable parts match apart' {
+        $spaced = Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner b'
+        $hyphenated = Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-b'
+        $spaced | Should -BeExactly 'alcove-c-alcove-partner-b-e10a701f'
+        $hyphenated | Should -BeExactly 'alcove-c-alcove-partner-b-ae267d83'
+        $spaced | Should -Not -Be $hyphenated
+    }
+
+    It 'gives a folder named only in non-Latin letters alcove- and 8 hex digits' {
+        $folder = "\\$([char] 0x0441)$([char] 0x0435)$([char] 0x0440)$([char] 0x0432)$([char] 0x0435)$([char] 0x0440)" +
+            "\$([char] 0x043F)$([char] 0x0430)$([char] 0x043F)$([char] 0x043A)$([char] 0x0430)"
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $digest = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($folder.ToLowerInvariant()))
+        }
+        finally {
+            $sha.Dispose()
+        }
+        $expected = -join ($digest[0..3] | ForEach-Object { '{0:x2}' -f $_ })
+
+        $name = Get-ExchangeVolumeName -DataRoot $folder
+        $name | Should -Match '^alcove-[0-9a-f]{8}$'
+        $name | Should -BeExactly "alcove-$expected"
+        $name | Should -Not -Be 'alcove-sync'
+        $other = "\\$([char] 0x0441)$([char] 0x0435)$([char] 0x0440)$([char] 0x0432)$([char] 0x0435)$([char] 0x0440)" +
+            "\$([char] 0x043F)$([char] 0x0430)$([char] 0x043F)$([char] 0x043A)$([char] 0x0438)"
+        Get-ExchangeVolumeName -DataRoot $other | Should -Not -Be $name
+    }
+
+    It 'keeps the name within 56 characters for a long path' {
+        $folder = 'C:\' + ('abcdefghij' * 30)
+        $folder.Length | Should -Be 303
+        $name = Get-ExchangeVolumeName -DataRoot $folder
+        $name.Length | Should -BeLessOrEqual 56
+        $name | Should -Match '^alcove-c-abcdefghij[a-z]+-[0-9a-f]{8}$'
+        $name | Should -Match '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$'
+    }
+
+    It 'trims what trails the cut readable part' {
+        $folder = 'C:\' + ('a' * 37) + '\b'
+        $name = Get-ExchangeVolumeName -DataRoot $folder
+        $name | Should -Match '^alcove-c-a{37}-[0-9a-f]{8}$'
     }
 
     It 'gives a name Docker accepts, whatever the folder is called' {
@@ -1670,11 +1724,11 @@ Describe 'The volume name an exchange gets' {
             'alcove-sync-outbound' = 'local cifs //fs-09/outbound/to-clinic'
         }
 
-        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work' -AlcoveSyncShares @(
+        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work-1a2b3c4d' -AlcoveSyncShares @(
             @{ Volume = 'alcove-sync'; Device = '//fs-04/exchange/drop' }) |
             Should -BeExactly 'alcove-sync'
         # The folder you write into, on a share of its own, kept its volume.
-        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work' -AlcoveSyncShares @(
+        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work-1a2b3c4d' -AlcoveSyncShares @(
             @{ Volume = 'alcove-sync'; Device = '//fs-04/exchange/other' },
             @{ Volume = 'alcove-sync-outbound'; Device = '//fs-09/outbound/to-clinic' }) |
             Should -BeExactly 'alcove-sync'
@@ -1684,16 +1738,16 @@ Describe 'The volume name an exchange gets' {
         function Invoke-EngineQuiet { param([string[]] $EngineArgs, [string] $Engine) & $script:StubEngine $EngineArgs }
         $shares = @(@{ Volume = 'alcove-sync'; Device = '//fs-04/exchange/other' })
 
-        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work' -AlcoveSyncShares $shares |
-            Should -BeExactly 'alcove-c-work'
+        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work-1a2b3c4d' -AlcoveSyncShares $shares |
+            Should -BeExactly 'alcove-c-work-1a2b3c4d'
 
         $script:StubVolumes = @{ 'alcove-sync' = 'local cifs //fs-04/exchange/drop' }
-        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work' -AlcoveSyncShares $shares |
-            Should -BeExactly 'alcove-c-work'
+        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work-1a2b3c4d' -AlcoveSyncShares $shares |
+            Should -BeExactly 'alcove-c-work-1a2b3c4d'
 
         $script:StubVolumes = @{ 'alcove-sync' = 'local ' }
-        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work' -AlcoveSyncShares $shares |
-            Should -BeExactly 'alcove-c-work'
+        Select-DefaultVolumeName -OwnVolumeName 'alcove-c-work-1a2b3c4d' -AlcoveSyncShares $shares |
+            Should -BeExactly 'alcove-c-work-1a2b3c4d'
     }
 
     It 'refuses a kept volume made for another share, naming both shares and the remedy' {
@@ -1704,7 +1758,7 @@ Describe 'The volume name an exchange gets' {
 
         $records = @(Test-KeptShareVolume -VolumeName 'alcove-sync' -Server 'fs-02' -Share 'exchange' `
                 -SubPath 'clinic-b' -Legs @(@{ Label = 'the shared folder'; Path = '' }) `
-                -SuggestedName 'alcove-c-alcove-clinic-b' 6>&1)
+                -SuggestedName 'alcove-c-alcove-clinic-b-1a2b3c4d' 6>&1)
         $said = Get-SaidText -Records $records
 
         $verdicts = @($records | Where-Object { $_ -is [bool] })
@@ -1713,7 +1767,7 @@ Describe 'The volume name an exchange gets' {
         $said | Should -BeLike '*The volume ''alcove-sync'' on this PC was made for the share //fs-01/exchange/clinic-a.*'
         $said | Should -BeLike '*This exchange uses the share //fs-02/exchange/clinic-b.*'
         $said | Should -BeLike '*Give this exchange its own volume name*'
-        $said | Should -BeLike '*-VolumeName alcove-c-alcove-clinic-b (run this script without -Exchange)*'
+        $said | Should -BeLike '*-VolumeName alcove-c-alcove-clinic-b-1a2b3c4d (run this script without -Exchange)*'
         $said | Should -BeLike '*schedule the new line the console shows in place of this one*'
         $script:BatteriesRun | Should -Be 0 -Because $said
         ($script:EngineCalls -join ' :: ') | Should -Not -Match 'volume (rm|create)' -Because $said
@@ -1721,9 +1775,9 @@ Describe 'The volume name an exchange gets' {
 
     It 'asks for a name no other exchange uses where it has none to suggest' {
         function Invoke-EngineQuiet { param([string[]] $EngineArgs, [string] $Engine) & $script:StubEngine $EngineArgs }
-        $script:StubVolumes = @{ 'alcove-c-work' = 'local cifs //fs-01/exchange/clinic-a' }
+        $script:StubVolumes = @{ 'alcove-c-work-1a2b3c4d' = 'local cifs //fs-01/exchange/clinic-a' }
 
-        $records = @(Test-KeptShareVolume -VolumeName 'alcove-c-work' -Server 'fs-02' -Share 'exchange' `
+        $records = @(Test-KeptShareVolume -VolumeName 'alcove-c-work-1a2b3c4d' -Server 'fs-02' -Share 'exchange' `
                 -Legs @(@{ Label = 'the shared folder'; Path = '' }) 6>&1)
         $said = Get-SaidText -Records $records
 
@@ -2484,7 +2538,7 @@ Describe 'The launcher flow, driven against a stub engine' {
         $created = @($calls -split '\r?\n' | Where-Object { $_ -like '*volume create*' })
         $created.Count | Should -Be 1 -Because $shape
         $volumeName = ($created[0].Trim() -split '\s+')[-1]
-        $volumeName | Should -BeLike 'alcove-*-data' -Because $shape
+        $volumeName | Should -Match '^alcove-[a-z0-9].*-[0-9a-f]{8}$' -Because $shape
         $volumeName | Should -Match '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$' -Because $shape
 
         $served = @(Get-ConsoleCalls -Calls $calls) -join ' :: '

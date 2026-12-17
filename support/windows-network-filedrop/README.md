@@ -62,8 +62,9 @@ folder's network path (`\\server\share\folder`) instead to avoid that.
 
 Each exchange gets a volume of its own, named after its working folder: a
 working folder of `C:\alcove\partner-b` gives the volume
-`alcove-c-alcove-partner-b`. Give `-VolumeName` when you start the console to
-choose the name yourself. An exchange already set up with the volume
+`alcove-c-alcove-partner-b-ae267d83`, where the last eight characters are
+worked out from the folder's full path so that no two folders share a name.
+Give `-VolumeName` when you start the console to choose the name yourself. An exchange already set up with the volume
 `alcove-sync` for its share keeps that name, so a task you scheduled for it
 keeps working. The console's scheduled-run panel names the volume, and its
 lines pass it with `-VolumeName`.
@@ -197,7 +198,7 @@ stops. It is the same in either shell; for the exchange whose working folder is
 `C:\alcove\partner-b`:
 
 ```text
-docker volume rm alcove-c-alcove-partner-b
+docker volume rm alcove-c-alcove-partner-b-ae267d83
 ```
 
 The setup script on its own names the volume `alcove-sync` unless you gave
