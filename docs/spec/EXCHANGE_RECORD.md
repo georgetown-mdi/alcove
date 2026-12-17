@@ -279,7 +279,7 @@ Neither signature covers the field. It is retained so a holder re-derives the ag
 
 ### The v2 signed receipt
 
-> **Implemented, not yet written by a shipped path:** a build reads the v1 and the v2 receipt, and writes the v2 receipt when either block's certificate is v2. No shipped command makes a v2 signing identity yet, so every receipt a shipped path writes is between two v1 certificates, at v1. The v2 formats, and the ML-DSA-87 signatures they add, are specified in [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256).
+> **Implemented:** a build reads the v1 and the v2 receipt, and writes the v2 receipt when either block's certificate is v2. A signing identity `alcove fingerprint` or the web app makes presents a v2 certificate, and one made earlier presents its v1 certificate until its holder upgrades it ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#earlier-certificate-and-identity-versions)). The v2 formats, and the ML-DSA-87 signatures they add, are specified in [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256).
 
 A v2 receipt has the members of the v1 receipt above, with these differences:
 
