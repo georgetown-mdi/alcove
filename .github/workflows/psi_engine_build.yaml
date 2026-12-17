@@ -1,0 +1,585 @@
+name: PSI Engine Build
+
+# Builds the @openmined/psi.js tarball from engine/: the WebAssembly bundle,
+# one native N-API prebuild per (OS, arch, libc), the pack, and the gates
+# that load what was built. Called by psi_engine_release.yaml, which attests
+# and publishes the tarball; this workflow holds no write scope.
+#
+#   build-addon      one prebuild per leg. The Linux legs cross-compile with
+#                    the zig cc toolchain MODULE.bazel pins, so the zig target,
+#                    not the runner, sets the glibc floor, and
+#                    check-libc-floor.sh fails a leg above it. The macOS legs
+#                    check the addon's Mach-O arch and minimum macOS.
+#   validate-linux   loads each Linux prebuild in its own libc on a runner of
+#                    its own arch.
+#   build-bundle     the WebAssembly engine and the rolled-up bundle.
+#   package          folds the prebuilds into the bundle, packs it, and
+#                    outputs the tarball's name and sha256.
+#   validate-tarball installs the tarball and runs the worker-teardown gate.
+#
+# With `commit` set, each job that reads engine/ builds that commit of this
+# repository, fetched by git: a checkout step names no ref
+# (scripts/check-checkout-ref-override.mjs), and the workflow file itself is
+# the caller's. Bazel runs with every cache off, so a build reads nothing
+# another run wrote.
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: "A 40-hex commit of this repository to build; empty builds the caller's ref"
+        type: string
+        required: false
+        default: ""
+    secrets:
+      DOCKERHUB_USERNAME:
+        description: "Docker Hub login for validate-linux's image pulls; absent, it pulls anonymously"
+        required: false
+      DOCKERHUB_TOKEN:
+        description: "The token for DOCKERHUB_USERNAME"
+        required: false
+    outputs:
+      tarball:
+        description: "The packed tarball's file name"
+        value: ${{ jobs.package.outputs.tarball }}
+      sha256:
+        description: "The packed tarball's sha256"
+        value: ${{ jobs.package.outputs.sha256 }}
+
+permissions: {}
+
+defaults:
+  run:
+    # Git Bash on Windows, so each build step is one script on every leg.
+    shell: bash
+
+jobs:
+  build-addon:
+    name: addon (${{ matrix.target }}${{ matrix.libc && format(' {0}', matrix.libc) || '' }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: engine
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # All four Linux legs cross-compile on one x64 runner; `zig` is the
+          # hermetic_cc_toolchain libc-aware target.
+          - os: ubuntu-26.04
+            target: linux-x64
+            libc: glibc
+            zig: linux_amd64_gnu.2.28
+          - os: ubuntu-26.04
+            target: linux-x64
+            libc: musl
+            zig: linux_amd64_musl
+          - os: ubuntu-26.04
+            target: linux-arm64
+            libc: glibc
+            zig: linux_arm64_gnu.2.28
+          - os: ubuntu-26.04
+            target: linux-arm64
+            libc: musl
+            zig: linux_arm64_musl
+          # Each macOS leg builds natively; the floor check holds the addon to
+          # `arch` and `macos_min`.
+          - os: macos-15
+            target: darwin-arm64
+            arch: arm64
+            macos_min: "11.0"
+          - os: macos-15-intel
+            target: darwin-x64
+            arch: x86_64
+            macos_min: "10.15"
+          # Links against Node's import library, and needs a Swift install for
+          # the rules_swift toolchain probe; both are set up below.
+          - os: windows-latest
+            target: win32-x64
+    env:
+      TARGET: ${{ matrix.target }}
+      LIBC: ${{ matrix.libc }}
+      ZIG: ${{ matrix.zig }}
+      PREBUILD_NAME: node.napi${{ matrix.libc && format('.{0}', matrix.libc) || '' }}.node
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the requested commit
+        if: inputs.commit != ''
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the commit input '$COMMIT' is not a 40-hex commit"
+            exit 1
+          fi
+          git fetch -q --depth 1 origin "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          fetched=$(git rev-parse HEAD)
+          if [ "$fetched" != "$COMMIT" ]; then
+            echo "::error::fetched $fetched, not the requested commit $COMMIT"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+        with:
+          bazelisk-version: "1.28.1"
+          bazelisk-cache: false
+          repository-cache: false
+          disk-cache: false
+          module-root: engine
+
+      - name: Fetch the Node import library (Windows)
+        # The only file of the Node release the addon link uses. To move it,
+        # take the new release's win-x64/node.lib line from its SHASUMS256.txt.
+        if: runner.os == 'Windows'
+        env:
+          NODE_LIB_VERSION: 22.23.3
+          NODE_LIB_SHA256: c243185f2347870cadb637c909bf123fc703dc65dbfa769b17ec45a4b661d782
+        run: |
+          node_lib="$RUNNER_TEMP/node.lib"
+          curl -fsSL --retry 3 -o "$node_lib" \
+            "https://nodejs.org/download/release/v${NODE_LIB_VERSION}/win-x64/node.lib"
+          actual=$(sha256sum < "$node_lib" | cut -d' ' -f1)
+          if [ "$actual" != "$NODE_LIB_SHA256" ]; then
+            echo "::error::node.lib v${NODE_LIB_VERSION} sha256 $actual does not match the pinned $NODE_LIB_SHA256"
+            exit 1
+          fi
+          echo "NODE_LIB=$node_lib" >> "$GITHUB_ENV"
+
+      - name: Set up Swift (Windows)
+        # The installer runs elevated, so it is checked against a pinned sha256
+        # first. swift.org publishes no checksum for it: to move it, change the
+        # two names and hash the new installer.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          SWIFT_VERSION: swift-6.3.3-release
+          SWIFT_BUILD: 6.3.3-RELEASE
+          SWIFT_INSTALLER_SHA256: 235626548f249cd516d3d4d90eee980dccad46f3822dac1f8e3119b0fede94b7
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'swift-installer.exe'
+          $url = "https://download.swift.org/$env:SWIFT_VERSION/windows10/swift-$env:SWIFT_BUILD/swift-$env:SWIFT_BUILD-windows10.exe"
+          & curl.exe --fail --silent --show-error --location --retry 3 --output $installer $url
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::Swift installer download failed: $url"
+            exit 1
+          }
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $installer).Hash.ToLowerInvariant()
+          if ($actual -ne $env:SWIFT_INSTALLER_SHA256) {
+            Write-Host "::error::Swift installer $env:SWIFT_BUILD sha256 $actual does not match the pinned $env:SWIFT_INSTALLER_SHA256"
+            exit 1
+          }
+
+          $log = Join-Path $env:RUNNER_TEMP 'swift-install.log'
+          $process = Start-Process -FilePath $installer -ArgumentList '/quiet', '/log', $log -Wait -PassThru -Verb RunAs
+          if ($process.ExitCode -notin 0, 3010) {
+            Write-Host "::error::Swift installer exited with code $($process.ExitCode); see $log"
+            exit 1
+          }
+
+          # The installer sets Path, SDKROOT and the rest at machine and user
+          # level, which later steps do not read; carry each changed variable
+          # into them, its Path entries after the current ones.
+          $path = @($env:Path -split ';')
+          foreach ($level in 'Machine', 'User') {
+            $vars = [Environment]::GetEnvironmentVariables($level)
+            foreach ($name in $vars.Keys) {
+              $value = $vars[$name]
+              if ($name -eq 'Path') {
+                $path += $value -split ';'
+              } elseif ([Environment]::GetEnvironmentVariable($name) -ne $value) {
+                "$name=$value" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+                Set-Item -Path "Env:$name" -Value $value
+              }
+            }
+          }
+          $env:Path = ($path | Where-Object { $_ } | Select-Object -Unique) -join ';'
+          $env:Path | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+          swift --version
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::swift --version exited with code $LASTEXITCODE"
+            exit 1
+          }
+
+      - name: Build the addon
+        env:
+          MACOS_MIN: ${{ matrix.macos_min }}
+        run: |
+          if [ -n "$ZIG" ]; then
+            # --force_pic lets the musl leg link the static dependencies' TLS
+            # into a shared object; the glibc leg is PIC already.
+            bazel build -c opt --strip=always --config=napi --force_pic \
+              "--platforms=@zig_sdk//libc_aware/platform:$ZIG" \
+              "--extra_toolchains=@zig_sdk//libc_aware/toolchain:$ZIG" \
+              //private_set_intersection/napi:addon
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            # cl.exe ignores the Unix -std=c++17 in .bazelrc, and protobuf
+            # refuses MSVC without protobuf_allow_msvc.
+            bazel build -c opt --config=napi \
+              --cxxopt=/std:c++17 --host_cxxopt=/std:c++17 \
+              --define=protobuf_allow_msvc=true \
+              "--linkopt=$NODE_LIB" \
+              //private_set_intersection/napi:addon
+          else
+            # --macos_minimum_os, not -mmacosx-version-min: apple_support's
+            # -target triple overrides the flag, and left unset the minimum is
+            # the runner's SDK version.
+            bazel build -c opt --strip=always --config=napi \
+              "--macos_minimum_os=$MACOS_MIN" \
+              //private_set_intersection/napi:addon
+          fi
+
+      - name: Check the architecture and minimum macOS (macOS)
+        if: runner.os == 'macOS'
+        env:
+          WANT_ARCH: ${{ matrix.arch }}
+          WANT_MINOS: ${{ matrix.macos_min }}
+        run: |
+          addon=bazel-bin/private_set_intersection/napi/psi_native.node
+          archs=$(lipo -archs "$addon")
+          minos=$(vtool -show-build "$addon" | awk '$1 == "minos" { printf "%s%s", sep, $2; sep = " " }')
+          echo "addon architectures: $archs; LC_BUILD_VERSION minos: $minos"
+          if [ "$archs" != "$WANT_ARCH" ]; then
+            echo "::error::addon architectures are '$archs', expected '$WANT_ARCH'"
+            exit 1
+          fi
+          if [ "$minos" != "$WANT_MINOS" ]; then
+            echo "::error::addon LC_BUILD_VERSION minos is '$minos', expected exactly one, '$WANT_MINOS'"
+            exit 1
+          fi
+
+      - name: Check the libc floor (Linux)
+        # The glibc floor is the zig target's suffix, so the gate and the
+        # toolchain cannot disagree; the musl leg ignores it.
+        if: matrix.libc
+        run: |
+          floor=2.28
+          case "$ZIG" in *gnu.*) floor="${ZIG##*gnu.}" ;; esac
+          bash private_set_intersection/napi/check-libc-floor.sh \
+            bazel-bin/private_set_intersection/napi/psi_native.node \
+            "$LIBC" "$floor"
+
+      - name: Load the addon and run a setup (macOS, Windows)
+        # validate-linux loads the Linux prebuilds in their own libc.
+        if: runner.os != 'Linux'
+        run: |
+          node -e '
+            const addon = require("./bazel-bin/private_set_intersection/napi/psi_native.node");
+            const s = addon.PsiServer.CreateWithNewKey(true);
+            if (s.Status) throw new Error(s.Status.Message);
+            const r = s.Value.CreateSetupMessage(0, -1, ["a", "b", "c"], addon.DataStructure.Raw, false);
+            if (r.Status) throw new Error(r.Status.Message);
+            console.log(`addon OK on ${process.env.TARGET}; setup bytes:`, r.Value.length);
+            s.Value.delete();
+          '
+
+      - name: Stage the prebuild
+        # node-gyp-build resolves prebuilds/<platform>-<arch>/<file>; the
+        # Linux files carry a libc tag so a glibc build is never chosen under
+        # musl.
+        run: |
+          mkdir -p "../staging/$TARGET"
+          cp bazel-bin/private_set_intersection/napi/psi_native.node \
+            "../staging/$TARGET/$PREBUILD_NAME"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prebuild-${{ matrix.target }}${{ matrix.libc && format('-{0}', matrix.libc) || '' }}
+          path: staging/
+          if-no-files-found: error
+
+  validate-linux:
+    name: validate (${{ matrix.target }} ${{ matrix.libc }})
+    needs: build-addon
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The image tags float: this is a load test on the current libc of
+        # each, and the floor is check-libc-floor.sh's.
+        include:
+          - target: linux-x64
+            libc: glibc
+            os: ubuntu-26.04
+            image: "node:26-bookworm-slim"
+          - target: linux-x64
+            libc: musl
+            os: ubuntu-26.04
+            image: "node:26-alpine"
+          - target: linux-arm64
+            libc: glibc
+            os: ubuntu-26.04-arm
+            image: "node:26-bookworm-slim"
+          - target: linux-arm64
+            libc: musl
+            os: ubuntu-26.04-arm
+            image: "node:26-alpine"
+    env:
+      TARGET: ${{ matrix.target }}
+      LIBC: ${{ matrix.libc }}
+      IMAGE: ${{ matrix.image }}
+      # A step's `if:` is not given the secrets context.
+      DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+    steps:
+      - name: Download the prebuild
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prebuild-${{ matrix.target }}-${{ matrix.libc }}
+          path: staging
+
+      # Docker Hub limits anonymous pulls per source IP, and hosted runners
+      # share theirs. A run without the token, a fork's, pulls anonymously.
+      - name: Log in to Docker Hub
+        if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Load the addon and run it in a ${{ matrix.libc }} container
+        # The 2,000-element setup takes the threaded path.
+        run: |
+          docker run --rm -v "$PWD/staging/$TARGET:/p:ro" \
+            -e "ADDON=/p/node.napi.$LIBC.node" -e "LABEL=$TARGET/$LIBC" "$IMAGE" \
+            node -e '
+              const addon = require(process.env.ADDON);
+              const s = addon.PsiServer.CreateWithNewKey(true);
+              if (s.Status) throw new Error(s.Status.Message);
+              const r = s.Value.CreateSetupMessage(0, -1, ["a", "b", "c"], addon.DataStructure.Raw, false);
+              if (r.Status) throw new Error(r.Status.Message);
+              const big = Array.from({ length: 2000 }, (_, i) => "e" + i);
+              const r2 = s.Value.CreateSetupMessage(0, -1, big, addon.DataStructure.Raw, false);
+              if (r2.Status) throw new Error(r2.Status.Message);
+              console.log(`addon OK on ${process.env.LABEL}: setup`, r.Value.length, "threaded", r2.Value.length);
+              s.Value.delete();
+            '
+
+  build-bundle:
+    name: build WASM + rollup bundle
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the requested commit
+        if: inputs.commit != ''
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the commit input '$COMMIT' is not a 40-hex commit"
+            exit 1
+          fi
+          git fetch -q --depth 1 origin "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          fetched=$(git rev-parse HEAD)
+          if [ "$fetched" != "$COMMIT" ]; then
+            echo "::error::fetched $fetched, not the requested commit $COMMIT"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # engine/.npmrc refuses an npm older than engine/package.json's
+          # floor, which Node 26's npm meets.
+          node-version: "26"
+
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+        with:
+          bazelisk-version: "1.28.1"
+          bazelisk-cache: false
+          repository-cache: false
+          disk-cache: false
+          module-root: engine
+
+      - name: Install the JavaScript toolchain
+        # The bundle uses the committed protobuf bindings, so no install
+        # script is needed.
+        run: npm ci --ignore-scripts
+
+      - name: Build the WebAssembly engine and the bundle
+        run: bash private_set_intersection/javascript/scripts/build-bundle.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-dist
+          path: engine/private_set_intersection/javascript/dist/
+          if-no-files-found: error
+
+  package:
+    name: gather + pack tarball
+    needs: [build-addon, validate-linux, build-bundle]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: engine
+    # Runs no registry code, so the sha256 is taken before any unlocked
+    # install can touch the tarball.
+    outputs:
+      tarball: ${{ steps.hash.outputs.tarball }}
+      sha256: ${{ steps.hash.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the requested commit
+        if: inputs.commit != ''
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the commit input '$COMMIT' is not a 40-hex commit"
+            exit 1
+          fi
+          git fetch -q --depth 1 origin "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          fetched=$(git rev-parse HEAD)
+          if [ "$fetched" != "$COMMIT" ]; then
+            echo "::error::fetched $fetched, not the requested commit $COMMIT"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Download the bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle-dist
+          path: engine/private_set_intersection/javascript/dist
+
+      - name: Download the prebuilds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: prebuild-*
+          path: prebuilds-dist
+          merge-multiple: true
+
+      - name: Fold in the prebuilds and pack
+        run: |
+          bash private_set_intersection/javascript/scripts/pack-native-package.sh \
+            "$GITHUB_WORKSPACE/prebuilds-dist"
+
+      - name: Record the tarball's sha256
+        # Another job in the run can overwrite a same-named artifact, so each
+        # later job holds the tarball to this value.
+        id: hash
+        run: |
+          set -- private_set_intersection/javascript/dist/openmined-psi.js-*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "::error::expected exactly one packed tarball, found $#"
+            exit 1
+          fi
+          echo "tarball=$(basename "$1")" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum < "$1" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packed-tarball
+          path: engine/private_set_intersection/javascript/dist/openmined-psi.js-*.tgz
+          if-no-files-found: error
+
+  validate-tarball:
+    name: validate tarball (worker teardown)
+    needs: package
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the requested commit
+        if: inputs.commit != ''
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the commit input '$COMMIT' is not a 40-hex commit"
+            exit 1
+          fi
+          git fetch -q --depth 1 origin "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          fetched=$(git rev-parse HEAD)
+          if [ "$fetched" != "$COMMIT" ]; then
+            echo "::error::fetched $fetched, not the requested commit $COMMIT"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Download the tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packed-tarball
+          path: packed
+
+      - name: Check the tarball against package's sha256
+        env:
+          EXPECTED_TARBALL: ${{ needs.package.outputs.tarball }}
+          EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}
+        run: |
+          set -- ../packed/openmined-psi.js-*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ] || [ "$(basename "$1")" != "$EXPECTED_TARBALL" ]; then
+            echo "::error::expected exactly one tarball named $EXPECTED_TARBALL"
+            exit 1
+          fi
+          actual=$(sha256sum < "$1" | cut -d' ' -f1)
+          if [ "$actual" != "$EXPECTED_SHA256" ]; then
+            echo "::error::tarball sha256 $actual does not match the packed $EXPECTED_SHA256"
+            exit 1
+          fi
+
+      - name: Check worker-teardown safety
+        # Installs the tarball as a consumer does and drives the native
+        # loader through worker load, a crypto op and terminate; a thread-exit
+        # destructor re-armed after psi_napi.cpp's drain crashes the worker.
+        # glibc x64 is where dlclose unloads the addon. A crash can be
+        # nondeterministic, so the harness stress-loops; it proves no absence.
+        # The install resolves the tarball's dependencies from the registry
+        # with no lockfile, which is why this job holds contents: read alone.
+        timeout-minutes: 10
+        env:
+          TARBALL: ${{ needs.package.outputs.tarball }}
+        run: |
+          tarball_path="$GITHUB_WORKSPACE/packed/$TARBALL"
+          work="$(mktemp -d)"
+          cp worker-teardown-validation.mjs "$work/"
+          ( cd "$work" \
+            && npm init -y >/dev/null \
+            && npm install --no-audit --no-fund --ignore-scripts "$tarball_path" >/dev/null \
+            && node worker-teardown-validation.mjs \
+                 ./node_modules/@openmined/psi.js/psi_native_node.js )

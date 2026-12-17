@@ -44,7 +44,7 @@ NODE_OPTIONS=--max_old_space_size=16384 npx rollup -c
 printf 'export { default } from "./native_node";\n' > "$R/dist/psi_native_node.d.ts"
 
 echo "== copying package metadata (mirrors postrollup.sh) =="
-cp -f package.json "$R/dist/"
+node "$R/scripts/write-dist-package-json.mjs" package.json "$R/dist/package.json"
 cp -f "$R/README.md" "$R/dist/"
 cp -f LICENSE "$R/dist/"
 cp -f CHANGES.md "$R/dist/"
