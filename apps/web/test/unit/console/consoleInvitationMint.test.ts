@@ -252,6 +252,32 @@ describe("mintConsoleInvitation", () => {
     });
   });
 
+  test.each<[string, unknown, boolean | undefined]>([
+    ["on", true, true],
+    ["off", false, false],
+    ["absent", undefined, undefined],
+    ["not a boolean", "yes", undefined],
+  ])(
+    "answers the kept alcove.yaml's lockless rendezvous where the body states it: %s",
+    async (_case, locklessRendezvous, expected) => {
+      const fetchImpl = answering(201, {
+        token: "abc",
+        filesKept: ["alcove.yaml"],
+        ...(locklessRendezvous !== undefined ? { locklessRendezvous } : {}),
+      });
+      const request = consoleInvitationRequest({
+        prepared: prepared(),
+        inputSource: { kind: "workFile", name: "clients.csv" },
+        transport: { channel: "webrtc", signalingServer: SIGNALING_SERVER },
+      });
+      expect(await mintConsoleInvitation(request, fetchImpl)).toEqual({
+        token: "abc",
+        filesKept: ["alcove.yaml"],
+        ...(expected !== undefined ? { locklessRendezvous: expected } : {}),
+      });
+    },
+  );
+
   test.each<[string, number, unknown, ConsoleInvitationRefusal]>([
     [
       "the CLI's refusal, with the files it names that it knows",

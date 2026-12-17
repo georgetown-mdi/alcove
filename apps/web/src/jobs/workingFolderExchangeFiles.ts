@@ -397,6 +397,25 @@ export function workingFolderConnection(
   return isMapping(connection) ? connection : undefined;
 }
 
+/**
+ * Whether the `connection.options` block of the working folder's
+ * `alcove.yaml` turns the lockless rendezvous on, under either spelling of
+ * its key, read once without following a link: no invitation states the
+ * setting. Undefined where no YAML mapping is there to read.
+ */
+export function workingFolderLocklessRendezvous(
+  dataRoot: string,
+): boolean | undefined {
+  const document = workingFolderDocument(dataRoot);
+  if (document === undefined) return undefined;
+  const connection = document.connection;
+  const options = isMapping(connection) ? connection.options : undefined;
+  if (!isMapping(options)) return false;
+  return (
+    options.lockless_rendezvous === true || options.locklessRendezvous === true
+  );
+}
+
 /** The working folder's `alcove.yaml` as the YAML mapping it states, read
  * once without following a link and not held to any schema, or undefined. */
 function workingFolderDocument(

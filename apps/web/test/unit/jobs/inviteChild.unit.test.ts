@@ -547,6 +547,38 @@ describe("a file-drop invitation", () => {
     expect(fs.existsSync(path.join(dataRoot, JOB_FILE_NAMES.key))).toBe(false);
   });
 
+  test.each<[string, Record<string, unknown> | undefined, boolean]>([
+    ["turns it on", { lockless_rendezvous: true }, true],
+    ["turns it on, camel-cased", { locklessRendezvous: true }, true],
+    ["leaves it off", { lockless_rendezvous: false }, false],
+    ["has no options block", undefined, false],
+  ])(
+    "a mint over a kept alcove.yaml reports whether that file's lockless rendezvous is on: %s",
+    async (_case, options, expected) => {
+      const fresh = await filedropManager({}, false);
+      const written = await fresh.manager.mintInvitation(
+        filedropInvitationRequest(),
+      );
+      expect(written).not.toHaveProperty("locklessRendezvous");
+      const kept = parseDocument(
+        fs.readFileSync(
+          path.join(fresh.dataRoot, JOB_FILE_NAMES.config),
+          "utf8",
+        ),
+      );
+      kept.deleteIn(["connection", "options"]);
+      if (options !== undefined) kept.setIn(["connection", "options"], options);
+      const { manager, dataRoot } = await filedropManager({}, false);
+      fs.writeFileSync(
+        path.join(dataRoot, JOB_FILE_NAMES.config),
+        kept.toString(),
+      );
+      const over = await manager.mintInvitation(filedropInvitationRequest());
+      expect(over.filesKept).toEqual([JOB_FILE_NAMES.config]);
+      expect(over.locklessRendezvous).toBe(expected);
+    },
+  );
+
   test("is refused with no shared folder, and nothing is written", async () => {
     const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
     await expect(

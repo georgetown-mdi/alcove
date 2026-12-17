@@ -67,10 +67,14 @@ export interface AcceptanceFailedBody {
 
 /** A minted invitation: the token `alcove invite` printed, and the exchange
  * files already in the working folder before it ran, which the console left
- * as they are; an `alcove.yaml` there set the invitation's terms. */
+ * as they are; an `alcove.yaml` there set the invitation's terms.
+ * `locklessRendezvous`, given only for a mint over such an `alcove.yaml`, is
+ * whether that file turns the lockless rendezvous on, which the token does
+ * not state; it is absent where the console could not read the file. */
 export interface MintedConsoleInvitation {
   token: string;
   filesKept: Array<WorkingFolderExchangeFileName>;
+  locklessRendezvous?: boolean;
 }
 
 /** The `201` body of `POST /api/jobs`: the created job's id, and the exchange

@@ -1447,6 +1447,7 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
     expect(await response.json()).toEqual({
       token: env.STUB_INVITE_TOKEN,
       filesKept: [JOB_FILE_NAMES.config],
+      locklessRendezvous: false,
     });
     expect(
       fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8"),

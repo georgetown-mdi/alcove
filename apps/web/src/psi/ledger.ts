@@ -11,6 +11,7 @@ import { isolatedColumnName } from "@components/ColumnName";
 
 import { transportLedgerLabel } from "./transportChooser";
 
+import { directionForOutput } from "./authoring/advancedInviteTypes";
 import { enabledKeys } from "./inviterEditor";
 
 import {
@@ -19,6 +20,8 @@ import {
   lifetimeLabel,
 } from "./formatting";
 import type { InviterEditor } from "./inviterEditor";
+import type { LinkageTerms } from "@alcove/core";
+import type { OutputDirection } from "./authoring/advancedInviteTypes";
 
 import type { RunOutputs } from "./runOutputs";
 
@@ -175,12 +178,43 @@ export function settledReceiveValue(
   }
 }
 
+/** The terms the inviter's ledger states, whichever source they come from. */
+interface InviterLedgerTerms {
+  sent: ReadonlyArray<string>;
+  keyNames: ReadonlyArray<string>;
+  countOnly: boolean;
+  outputDirection: OutputDirection;
+  agreementReference: string | undefined;
+}
+
+function ledgerTermsOfDraft(editor: InviterEditor): InviterLedgerTerms {
+  return {
+    sent: disclosedColumnNames(editor.draft.metadata),
+    keyNames: enabledKeys(editor.draft).map((key) => key.name),
+    countOnly: editor.draft.algorithm === "psi-c",
+    outputDirection: editor.draft.outputDirection,
+    agreementReference: editor.draft.legalAgreement?.reference,
+  };
+}
+
+function ledgerTermsOfMintedTerms(terms: LinkageTerms): InviterLedgerTerms {
+  return {
+    sent: (terms.payload?.send ?? []).map((column) => column.name),
+    keyNames: terms.linkageKeys.map((key) => key.name),
+    countOnly: terms.algorithm === "psi-c",
+    outputDirection: directionForOutput(terms.output),
+    agreementReference: terms.legalAgreement?.reference,
+  };
+}
+
 /**
  * The disclosure ledger for the spine, filling in as the exchange takes shape:
  * before a file is read every value is the em-dash placeholder; once a session
  * exists the send list, matched-on keys, expiry, and result direction are read
- * live from the draft. Once minted, `expires` replaces the relative lifetime
- * phrase; once complete, `outcome` replaces the forward-looking rows.
+ * live from the draft, or from `mintedTerms`, the terms an invitation minted
+ * over a kept `alcove.yaml` states, where given. Once minted, `expires`
+ * replaces the relative lifetime phrase; once complete, `outcome` replaces
+ * the forward-looking rows.
  * `transport` is the one the chooser shows as selected, the build's default
  * until the operator picks a card, and `runMode` how this build runs it, so
  * the How it runs row matches it.
@@ -195,6 +229,7 @@ export function inviterLedgerRows(
   runMode: TransportRunMode,
   expiresIso?: string,
   outcome?: LedgerOutcome,
+  mintedTerms?: LinkageTerms,
 ): Array<InviterLedgerRow> {
   if (editor === undefined) {
     return [
@@ -207,11 +242,13 @@ export function inviterLedgerRows(
       { label: "How it runs", reference: "Step 3" },
     ];
   }
-  const sent = disclosedColumnNames(editor.draft.metadata);
-  const keys = enabledKeys(editor.draft);
-  const countOnly = editor.draft.algorithm === "psi-c";
+  const terms =
+    mintedTerms === undefined
+      ? ledgerTermsOfDraft(editor)
+      : ledgerTermsOfMintedTerms(mintedTerms);
+  const { sent, keyNames: keys, countOnly, outputDirection } = terms;
   const forwardReceive: Pick<InviterLedgerRow, "value" | "muted"> =
-    editor.draft.outputDirection === "partner"
+    outputDirection === "partner"
       ? {
           muted: countOnly
             ? ONLY_PARTNER_RECEIVES_COUNT
@@ -223,7 +260,7 @@ export function inviterLedgerRows(
             : "Matched rows + any columns your partner sends",
         };
   const partnerReceivesMatchedResults =
-    editor.draft.outputDirection !== "inviter" && !countOnly;
+    outputDirection !== "inviter" && !countOnly;
   return [
     partnerReceivesMatchedResults
       ? {
@@ -249,7 +286,7 @@ export function inviterLedgerRows(
       ? {
           label: "Matched on",
           reference: "Step 2",
-          value: keys.map((key, index) => `${index + 1}. ${key.name}`),
+          value: keys.map((name, index) => `${index + 1}. ${name}`),
           shareBar: true,
         }
       : {
@@ -272,11 +309,10 @@ export function inviterLedgerRows(
     {
       label: "Results go to",
       reference: "Step 2",
-      value: RESULTS_DIRECTION_LABELS[editor.draft.outputDirection],
+      value: RESULTS_DIRECTION_LABELS[outputDirection],
     },
-    editor.draft.legalAgreement?.reference !== undefined &&
-    editor.draft.legalAgreement.reference !== ""
-      ? { label: "Agreement", value: editor.draft.legalAgreement.reference }
+    terms.agreementReference !== undefined && terms.agreementReference !== ""
+      ? { label: "Agreement", value: terms.agreementReference }
       : { label: "Agreement", muted: "None" },
     {
       label: "How it runs",

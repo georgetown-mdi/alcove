@@ -129,6 +129,31 @@ export function serverJobPeerWindowBody(
   );
 }
 
+/**
+ * {@link serverJobPeerWindowBody} for a run of an `alcove.yaml` kept in the
+ * working folder, whose peer timeout the page does not know: the body names
+ * that file as what sets the wait rather than stating a duration.
+ */
+export function keptConfigurationPeerWindowBody(
+  channel: "sftp" | "filedrop" | "webrtc",
+): string {
+  const wait =
+    "The working folder's alcove.yaml sets how long yours waits for " +
+    (channel === "webrtc" ? "them" : "the partner") +
+    " before the exchange stops";
+  if (channel === "webrtc") {
+    return (
+      "Your partner's side must be open while yours runs: their Alcove web " +
+      `app page or their alcove command. ${wait}; if it stops, agree on a ` +
+      "time with your partner and run it again."
+    );
+  }
+  return (
+    "Your partner's console must run its half while yours is running. " +
+    `${wait}; if it stops, coordinate a time and run it again.`
+  );
+}
+
 const PREVIEW_EDGE_CHARS = 8;
 const COPY_STATUS_CLEAR_MS = 2000;
 

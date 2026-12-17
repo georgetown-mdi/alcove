@@ -81,6 +81,7 @@ import {
   workingFolderExchangeFilesMatch,
   workingFolderExchangeFilesPresent,
   workingFolderKeySecret,
+  workingFolderLocklessRendezvous,
   workingFolderNamesKeyStore,
   workingFolderServerCredentials,
 } from "./workingFolderExchangeFiles";
@@ -2384,7 +2385,9 @@ export class JobManager {
    * it refuse. A child that exits non-zero, or whose token and key disagree,
    * leaves the working folder as it was, unless the removal of what the mint
    * wrote fails, which the error thrown names. The minted invitation names
-   * the files that were already there, `filesKept`.
+   * the files that were already there, `filesKept`, and over a kept
+   * `alcove.yaml` whether that file turns the lockless rendezvous on, which
+   * the partner's accept kit states and the token does not.
    *
    * @throws {InvitationRefusedError} when `alcove invite` exited non-zero.
    * @throws {InvitationFilesLeftError} when any other failure left files the
@@ -2457,7 +2460,15 @@ export class JobManager {
                 overKeptFiles: true,
               },
         );
-        return { token, filesKept: [...kept] };
+        if (configWritten) return { token, filesKept: [...kept] };
+        const locklessRendezvous = workingFolderLocklessRendezvous(
+          this.dataRoot,
+        );
+        return {
+          token,
+          filesKept: [...kept],
+          ...(locklessRendezvous !== undefined ? { locklessRendezvous } : {}),
+        };
       } catch (error) {
         const keptError =
           error instanceof InvitationRefusedError

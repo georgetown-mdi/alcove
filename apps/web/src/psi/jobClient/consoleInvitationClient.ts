@@ -168,5 +168,11 @@ export async function mintConsoleInvitation(
     throw new ConsoleInvitationMintError(refusalOf(response.status, body));
   if (!isRecord(body) || typeof body.token !== "string")
     throw new ConsoleInvitationMintError(FAILED);
-  return { token: body.token, filesKept: [...filesLeftOf(body.filesKept)] };
+  return {
+    token: body.token,
+    filesKept: [...filesLeftOf(body.filesKept)],
+    ...(typeof body.locklessRendezvous === "boolean"
+      ? { locklessRendezvous: body.locklessRendezvous }
+      : {}),
+  };
 }
