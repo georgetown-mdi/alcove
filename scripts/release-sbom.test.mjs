@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -17,11 +17,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // package that declares its licence only in the older `licenses` array, as
 // `ssh2` does. npm reads that array from an installed package.json, while the
 // lockfile records only a `license` string, so the BOM lists the licence only
-// when the step generates it from the tree `npm ci` installed.
+// when the step generates it from the tree `npm ci` installed. The fixture's
+// directory and root manifest are named unlike its CLI, whose name and version
+// the step gives the BOM's root component.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STEP_HEADING = "### 9. Generate and attach the SBOM";
 const LEGACY_NAME = "legacy-licence-fixture";
+const CLI_NAME = "fixture-cli";
+const CLI_VERSION = "1.2.3-beta.4";
 
 /** The commands of the first `sh` block under the step 9 heading. */
 function stepCommands() {
@@ -58,6 +62,23 @@ const npm = (args, cwd = root) => {
   return run.stdout;
 };
 
+/** Run a repository script from `scripts/` with the fixture as its cwd. */
+const node = ([script, ...args]) => {
+  if (!script.startsWith("scripts/"))
+    throw new Error(`step runs a script outside scripts/: ${script}`);
+  const run = spawnSync(
+    process.execPath,
+    [resolve(here, "..", script), ...args],
+    { cwd: root, env, encoding: "utf8" },
+  );
+  if (run.status !== 0) {
+    throw new Error(
+      `node ${script} ${args.join(" ")} exited ${run.status}:\n${run.stderr}`,
+    );
+  }
+  return run.stdout;
+};
+
 /** Run one step command, which may redirect its stdout to a file with `>`. */
 const runStepCommand = (line) => {
   if (/[|&;<`$()]/.test(line))
@@ -66,11 +87,26 @@ const runStepCommand = (line) => {
     );
   const [command, outFile] = line.split(/\s+>\s+/);
   const [program, ...args] = command.split(/\s+/);
-  if (program !== "npm")
-    throw new Error(`step command does not run npm: ${line}`);
-  const stdout = npm(args);
+  if (program !== "npm" && program !== "node")
+    throw new Error(`step command runs neither npm nor node: ${line}`);
+  const stdout = program === "npm" ? npm(args) : node(args);
   if (outFile) writeFileSync(join(root, outFile), stdout);
   return outFile;
+};
+
+let stepBom;
+
+/** The BOM step 9 writes, run once for every test that reads it. */
+const runStep = () => {
+  if (stepBom) return stepBom;
+  let bomFile;
+  for (const line of stepCommands()) bomFile = runStepCommand(line) ?? bomFile;
+  if (!bomFile) throw new Error("step 9 writes no BOM file");
+  stepBom = {
+    text: readFileSync(join(root, bomFile), "utf8"),
+    bom: JSON.parse(readFileSync(join(root, bomFile), "utf8")),
+  };
+  return stepBom;
 };
 
 const legacyComponent = (bom) =>
@@ -113,8 +149,8 @@ beforeAll(() => {
     license: "Apache-2.0",
   });
   put("apps/cli/package.json", {
-    name: "fixture-cli",
-    version: "0.0.0",
+    name: CLI_NAME,
+    version: CLI_VERSION,
     license: "Apache-2.0",
     dependencies: { [LEGACY_NAME]: `file:../../${tarball}` },
   });
@@ -127,15 +163,40 @@ afterAll(() => {
 
 describe("release step 9 SBOM", () => {
   it("lists the licence of a package that declares it only in the legacy licenses array", () => {
-    let bomFile;
-    for (const line of stepCommands())
-      bomFile = runStepCommand(line) ?? bomFile;
-    expect(bomFile, "step 9 writes no BOM file").toBeTruthy();
-    const component = legacyComponent(
-      JSON.parse(readFileSync(join(root, bomFile), "utf8")),
-    );
+    const component = legacyComponent(runStep().bom);
     expect(component, `${LEGACY_NAME} is missing from the BOM`).toBeDefined();
     expect(component.licenses).toEqual([{ license: { id: "MIT" } }]);
+  }, 120_000);
+
+  it("names the root component for the CLI's name and version, whatever the directory and root manifest are named", () => {
+    const { text, bom } = runStep();
+    const ref = `pkg:github/georgetown-mdi/alcove@v${CLI_VERSION}`;
+    expect(bom.metadata.component).toMatchObject({
+      name: CLI_NAME,
+      version: CLI_VERSION,
+      "bom-ref": ref,
+      purl: ref,
+      type: "application",
+    });
+    expect(
+      (bom.metadata.component.properties ?? []).map(
+        (property) => property.name,
+      ),
+      "the root still carries the private monorepo root's marker",
+    ).not.toContain("cdx:npm:package:private");
+    expect(
+      bom.components.map((component) => component["bom-ref"]),
+      "the CLI's own component is not in the BOM under its own bom-ref",
+    ).toContain(`${CLI_NAME}@${CLI_VERSION}`);
+    expect(
+      bom.components.map((component) => component["bom-ref"]),
+    ).not.toContain(ref);
+    expect(
+      bom.dependencies.filter((entry) => entry.ref === ref),
+      "the root's dependency entry does not name the new bom-ref",
+    ).toHaveLength(1);
+    expect(text).not.toContain("fixture-root@0.0.0");
+    expect(text).not.toContain(`"name": "${basename(root)}"`);
   }, 120_000);
 
   it("finds no licence for that package in the lockfile alone", () => {

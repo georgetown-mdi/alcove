@@ -1,0 +1,5 @@
+- **The `-fips` image.** -> **A FIPS build.**
+- Whether the `-fips` image signs with an ML-DSA-87 key taken from outside its validated module is not decided here. -> A FIPS build, the `-fips` image included, signs with ML-DSA-87 only when its validated module performs ML-DSA-87, and never with an ML-DSA-87 key or operation from outside that module.
+- The v2 formats admit an ECDSA-only signer, so the image signs v2 certificates and receipts either way. -> Where the module does not perform it, the build makes an ECDSA-only v2 certificate and signs ECDSA-only v2 receipts, which the v2 formats admit; the `-fips` image's module is not known to perform it.
+- - -> A build on a module that passes both probes signs with both keys, with no change to the build.
+- Deleting the replaced fingerprint closes it, and leaves the partner's certificate in each receipt signed before the move unanchored. -> Deleting the replaced fingerprint closes it, and each receipt signed before the move then fails verification against the pin, which names neither of its certificates ([Anchoring a stored receipt with it](#the-succession-statement)).

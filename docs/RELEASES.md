@@ -447,9 +447,12 @@ From the workspace root:
 ```sh
 npm ci
 npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web > alcove-X.Y.Z.cdx.json
+node scripts/release-sbom.mjs alcove-X.Y.Z.cdx.json
 ```
 
 `npm ci` comes first because `npm sbom` reads each package's licence from the installed tree, which `npm ci` installs exactly as the committed lockfile states. Do not add `--package-lock-only`: the lockfile records a licence only where a package declares a plain `license` string, so `ssh2`, `cpu-features` and `buildcheck`, which declare MIT in the older `licenses` array, would be listed with none. `scripts/release-sbom.test.mjs` runs this block on a fixture to check it.
+
+`npm sbom` names the BOM's root component after the checkout's directory, at the root manifest's version, `0.0.0`. `scripts/release-sbom.mjs` sets it to the release: name `alcove` and the version from `apps/cli/package.json` (step 2), with package URL and `bom-ref` both `pkg:github/georgetown-mdi/alcove@vX.Y.Z`. The `bom-ref` is not `alcove@X.Y.Z`, since the CLI package's own component has that one and a `bom-ref` is unique within a BOM. The script prints the `bom-ref` it set; check that it names this release.
 
 `--omit=dev` stays: `apps/web`'s build tools are `devDependencies` and are not shipped. See [SBOM](#software-bill-of-materials-sbom) for the scoping.
 
@@ -645,9 +648,9 @@ gh attestation verify oci://ghcr.io/georgetown-mdi/alcove@sha256:... \
   --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
 ```
 
-Both subjects are recorded as `ghcr.io/georgetown-mdi/alcove`, the same reference the Cosign step signs under; the two attestations are told apart by their digests, not by their subject names. Neither the attest step nor this verify command has yet run against a published release. If verification reports no matching attestation for an image that is attested, check the reference spelling first: `ghcr.io` is the registry's canonical host, and the subject recorded and the reference verified should match byte for byte.
+Both subjects are recorded as `ghcr.io/georgetown-mdi/alcove`, the same reference the Cosign step signs under; the two attestations are told apart by their digests, not by their subject names. On v0.9.0-beta.1 the release attested both images, and this command passed on each image's ghcr.io reference. If verification reports no matching attestation for an image that is attested, check the reference spelling first: `ghcr.io` is the registry's canonical host, and the subject recorded and the reference verified should match byte for byte.
 
-**On a Docker Hub reference.** GitHub keys an attestation by the subject's digest, which the Docker Hub copy keeps, so `gh attestation verify oci://docker.io/gumdi/alcove@sha256:...` is expected to find the attestation recorded under the ghcr.io subject name. That has not been run: the first release confirms it, by running the command on the Docker Hub reference of each image, the SFTP relay image included. Until it is confirmed, run the command on `oci://ghcr.io/georgetown-mdi/alcove@sha256:...` with the same digest, from any machine that can reach ghcr.io.
+**On a Docker Hub reference.** GitHub keys an attestation by the subject's digest, which the Docker Hub copy keeps, so `gh attestation verify oci://docker.io/gumdi/alcove@sha256:...` finds the attestation recorded under the ghcr.io subject name. On v0.9.0-beta.1 the command passed on the Docker Hub reference of both Alcove images, the default and the FIPS variant. That release did not publish the SFTP relay image, so the command is unconfirmed on its Docker Hub reference ([SFTP relay image](#sftp-relay-image)). Running the command on `oci://ghcr.io/georgetown-mdi/alcove@sha256:...` with the same digest checks the same attestation, from any machine that can reach ghcr.io.
 
 Notes on the command:
 
@@ -713,7 +716,7 @@ gh attestation verify oci://ghcr.io/georgetown-mdi/alcove-sftp-relay@sha256:... 
   --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
 ```
 
-Its attestation's subject is `ghcr.io/georgetown-mdi/alcove-sftp-relay`. Whether `gh attestation verify` finds it on the Docker Hub reference is unconfirmed, as for the Alcove images ([On a Docker Hub reference](#build-provenance)): run it on the ghcr.io reference with the same digest. The release runs the `cosign verify` command on the digest it just signed, and the [release verification](#the-release-verification) runs `cosign verify-attestation` and `cosign verify` on it on both registries, as for the other images.
+Its attestation's subject is `ghcr.io/georgetown-mdi/alcove-sftp-relay`. Whether `gh attestation verify` finds it on the Docker Hub reference is unconfirmed: it passed there for the Alcove images on v0.9.0-beta.1, which did not publish this image ([On a Docker Hub reference](#build-provenance)). Run it on the ghcr.io reference with the same digest. The release runs the `cosign verify` command on the digest it just signed, and the [release verification](#the-release-verification) runs `cosign verify-attestation` and `cosign verify` on it on both registries, as for the other images.
 
 ### Helm chart
 
@@ -756,7 +759,7 @@ gh attestation verify alcove-hosted-web-X.Y.Z.manifest.json \
   --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
 ```
 
-Both `--certificate-` arguments are required, for the reasons given under [Container image](#container-image). The release runs this `cosign verify-blob` command on the manifest it just signed, before it deploys. Neither command has yet run against a published release; the first release runs both. The comparison below has not been run against the hosted site, and the release does not run it on the deployment it makes.
+Both `--certificate-` arguments are required, for the reasons given under [Container image](#container-image). The release runs this `cosign verify-blob` command on the manifest it just signed, before it deploys; on v0.9.0-beta.1 it passed. The release does not run the `gh attestation verify` command, and it has not yet run against a release's manifest. The comparison below has not been run against the hosted site, and the release does not run it on the deployment it makes.
 
 **Compare the served site against it.** Check the site's footer first: it must show `Version X.Y.Z`, or the prerelease's version, such as `Version 0.9.0-beta.1`. A footer showing `Commit` and a hash means a push to `main` has replaced the release's deployment: compare against the manifest of that `main` deploy instead, the one whose commit begins with that hash ([The manifest of a `main` deploy](#the-manifest-of-a-main-deploy)). Then, from a checkout of the signed tag ([Source integrity](#source-integrity)), with Node.js installed:
 
