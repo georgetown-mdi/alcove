@@ -682,6 +682,42 @@ test("the invitation's relay under an exchange id the invitation names asks the 
   );
 });
 
+test("the human rendering of the partner's enrollment lists each command on a line of its own, and --json keeps the one sentence", async () => {
+  writeConfig(
+    webrtcConnection({
+      invitation_relay: {
+        websocket: INVITATION_WEBSOCKET,
+        websocket_exchange_id: "named-exchange",
+        registrar: REGISTRAR,
+      },
+    }),
+  );
+
+  const { report } = await check({
+    [INVITATION_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 },
+  });
+
+  const lines = verdictLines(report);
+  const start = lines.findIndex((line) => line.startsWith("ACTION:"));
+  expect(lines.slice(start, lines.indexOf(""))).toEqual([
+    "ACTION:  Ask your partner to enroll this exchange's relay key at their",
+    "         relay's registrar with their relay-owner token, which this side",
+    "         does not hold. They run either of these commands:",
+    "             alcove relay enroll",
+    "             alcove enroll-relay   (Alcove 0.9.0-beta.1)",
+    "         Then run this check again.",
+  ]);
+  const [, json] = verdictOf(report).checks;
+  expect(json?.action).toBe(
+    "Ask your partner to enroll this exchange's relay key at their relay's " +
+      "registrar with their relay-owner token, which this side does not " +
+      "hold: they run alcove relay enroll, or alcove enroll-relay on Alcove " +
+      "0.9.0-beta.1. Then run this check again.",
+  );
+  expect(json).not.toHaveProperty("partnerStep");
+  expect(JSON.stringify(json)).not.toContain("\\n");
+});
+
 test("an own relay naming the invitation's url under the exchange id the invitation names is the partner's, decided by the url", async () => {
   writeConfig(
     webrtcConnection({

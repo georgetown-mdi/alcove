@@ -27,8 +27,8 @@ export const MOVED_COMMANDS: readonly MovedCommand[] = [
 /** The refusal an old command name answers with. */
 export function movedCommandMessage(moved: MovedCommand): string {
   return (
-    `'alcove ${moved.from}' is 'alcove ${moved.to}' in this version of ` +
-    `Alcove. Run 'alcove ${moved.to} --help' for its options.`
+    `'alcove ${moved.from}' is now 'alcove ${moved.to}', so nothing was ` +
+    `run. Run 'alcove ${moved.to}' with the same options.`
   );
 }
 

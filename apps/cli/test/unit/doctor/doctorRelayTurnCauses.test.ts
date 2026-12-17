@@ -15,6 +15,8 @@ import {
   TURN_SERVER_NOT_REACHED_CODE,
 } from "../../../src/doctor/relay";
 import type { RelayCandidateGathering } from "../../../src/doctor/relay";
+import { verdictLines, verdictOf } from "../../../src/doctor/verdict";
+import type { DoctorCheckRecord } from "../../../src/doctor/verdict";
 import { saveKeyFile } from "../../../src/keyFile";
 import {
   argv,
@@ -204,6 +206,15 @@ async function turnCheck(
   return check;
 }
 
+/** The ACTION lines a check prints, as far as the blank line before the verdict. */
+function actionLines(record: DoctorCheckRecord): string[] {
+  const lines = verdictLines({ mode: "relay", checks: [record] });
+  return lines.slice(
+    lines.findIndex((line) => line.startsWith("ACTION:")),
+    lines.indexOf(""),
+  );
+}
+
 const REFUSED_DERIVED =
   "the relay answered and refused the credential derived from the " +
   "exchange's shared secret, the one a run presents there.";
@@ -267,6 +278,45 @@ describe("a refused credential, error code 401", () => {
         "does not hold: they run alcove relay enroll, or alcove " +
         "enroll-relay on Alcove 0.9.0-beta.1. Then run this check again.",
     });
+  });
+
+  test("the human rendering lists the partner's commands on lines of their own", async () => {
+    writeConnection({ invitation_relay: { turn: [INVITATION_TURN] } });
+
+    const record = await turnCheck([UNAUTHORIZED_CODE]);
+
+    expect(actionLines(record)).toEqual([
+      "ACTION:  Ask your partner to enroll this exchange's relay key at their",
+      "         relay's registrar with their relay-owner token, which this side",
+      "         does not hold. They run either of these commands:",
+      "             alcove relay enroll",
+      "             alcove enroll-relay   (Alcove 0.9.0-beta.1)",
+      "         Then run this check again.",
+    ]);
+    const [json] = verdictOf({ mode: "relay", checks: [record] }).checks;
+    expect(json?.action).toBe(
+      "Ask your partner to enroll this exchange's relay key at their " +
+        "relay's registrar with their relay-owner token, which this side " +
+        "does not hold: they run alcove relay enroll, or alcove " +
+        "enroll-relay on Alcove 0.9.0-beta.1. Then run this check again.",
+    );
+    expect(json).not.toHaveProperty("partnerStep");
+  });
+
+  test("the line about the WebSocket relay follows the partner's commands", async () => {
+    writeConnection({
+      invitation_relay: { turn: [INVITATION_TURN] },
+      websocket_relay: "wss://own-relay.example.org/relay",
+    });
+
+    const record = await turnCheck([UNAUTHORIZED_CODE]);
+
+    expect(actionLines(record).slice(-4)).toEqual([
+      "             alcove relay enroll",
+      "             alcove enroll-relay   (Alcove 0.9.0-beta.1)",
+      "         Then run this check again. Each WebSocket relay line below shows",
+      "         whether the exchange can still go that way.",
+    ]);
   });
 
   test("after a failed enrollment, names it as the likely cause", async () => {

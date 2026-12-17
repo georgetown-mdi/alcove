@@ -102,16 +102,18 @@ test.each([
   },
 );
 
-test("each refusal names the new form and where to read its options", () => {
+test("each refusal says nothing was run and names the new form to run with the same options", () => {
   expect(movedCommandMessage(moved("enroll-relay"))).toBe(
-    "'alcove enroll-relay' is 'alcove relay enroll' in this version of " +
-      "Alcove. Run 'alcove relay enroll --help' for its options.",
+    "'alcove enroll-relay' is now 'alcove relay enroll', so nothing was " +
+      "run. Run 'alcove relay enroll' with the same options.",
   );
-  expect(movedCommandMessage(moved("doctor relay"))).toContain(
-    "'alcove relay check'",
+  expect(movedCommandMessage(moved("doctor relay"))).toBe(
+    "'alcove doctor relay' is now 'alcove relay check', so nothing was " +
+      "run. Run 'alcove relay check' with the same options.",
   );
-  expect(movedCommandMessage(moved("probe-host-key"))).toContain(
-    "'alcove doctor host-key'",
+  expect(movedCommandMessage(moved("probe-host-key"))).toBe(
+    "'alcove probe-host-key' is now 'alcove doctor host-key', so nothing " +
+      "was run. Run 'alcove doctor host-key' with the same options.",
   );
 });
 

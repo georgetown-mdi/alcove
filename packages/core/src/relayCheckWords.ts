@@ -3,10 +3,32 @@
 // cause alike. The web app's check of an exchange's relays words each cause
 // itself. Contract: docs/spec/CLI_DOCTOR.md, The relay check.
 
+/** One command a partner runs, and the release that uses it when not this one. */
+export interface PartnerCommand {
+  command: string;
+  release?: string;
+}
+
+/**
+ * A step that asks the partner to run a command, in the parts a rendering that
+ * lists the commands on lines of their own needs: the ask, the commands, and
+ * what to do after.
+ */
+export interface PartnerCommandStep {
+  /** The ask, without its closing punctuation. */
+  ask: string;
+  /** This version's command first, then each earlier release's. */
+  commands: readonly PartnerCommand[];
+  /** The step after the partner's, as a clause: "run this check again." */
+  then: string;
+}
+
 /** A cause's meaning and the change that fixes it. */
 export interface RelayCheckWords {
   meaning: string;
   action: string;
+  /** Set where `action` asks the partner to run a command. */
+  partnerStep?: PartnerCommandStep;
 }
 
 /**
@@ -46,13 +68,44 @@ export const OWN_RELAY_REFUSES_UNTIL_ENROLLED =
  * registrar, naming the command in this version's words and in 0.9.0-beta.1's,
  * since the partner may run either. `then` is the step after it.
  */
-export function askPartnerToEnrollRelayKey(then: string): string {
-  return (
-    "Ask your partner to enroll this exchange's relay key at their relay's " +
-    "registrar with their relay-owner token, which this side does not " +
-    "hold: they run alcove relay enroll, or alcove enroll-relay on Alcove " +
-    `0.9.0-beta.1. Then ${then}`
+function askPartnerToEnrollRelayKey(then: string): PartnerCommandStep {
+  return {
+    ask:
+      "Ask your partner to enroll this exchange's relay key at their " +
+      "relay's registrar with their relay-owner token, which this side " +
+      "does not hold",
+    commands: [
+      { command: "alcove relay enroll" },
+      { command: "alcove enroll-relay", release: "Alcove 0.9.0-beta.1" },
+    ],
+    then,
+  };
+}
+
+/**
+ * A partner step as one sentence: the `action` text a `--json` verdict states.
+ * The commands are in the sentence, so a reader of that text alone has them.
+ */
+function partnerStepSentence(step: PartnerCommandStep): string {
+  const [current, ...earlier] = step.commands;
+  if (current === undefined) return `${step.ask}. Then ${step.then}`;
+  const alternatives = earlier.map(
+    ({ command, release }) =>
+      `, or ${command}${release === undefined ? "" : ` on ${release}`}`,
   );
+  return (
+    `${step.ask}: they run ${current.command}${alternatives.join("")}. ` +
+    `Then ${step.then}`
+  );
+}
+
+/** The words of a cause that asks the partner to enroll the exchange. */
+export function partnerEnrollRelayKeyWords(
+  meaning: string,
+  then: string,
+): RelayCheckWords {
+  const partnerStep = askPartnerToEnrollRelayKey(then);
+  return { meaning, action: partnerStepSentence(partnerStep), partnerStep };
 }
 
 const WEBSOCKET_RELAY_RETRY = "then run this check again.";
@@ -102,25 +155,32 @@ export function webSocketRelayRefusalWords(
   context: WebSocketRelayRefusalContext,
 ): RelayCheckWords {
   switch (closeCode) {
-    case 4003:
-      return {
-        meaning:
-          "the relay holds no key for this exchange, so it refuses the " +
-          "proof a run presents until the exchange's relay key is enrolled " +
-          "there." +
-          (context.enrollmentFailed
-            ? " The likely cause is the failed enrollment above."
-            : ""),
-        action: context.enrollsAtInvitationRegistrar
-          ? "Run this check again. If the relay still holds no key, ask " +
+    case 4003: {
+      const meaning =
+        "the relay holds no key for this exchange, so it refuses the " +
+        "proof a run presents until the exchange's relay key is enrolled " +
+        "there." +
+        (context.enrollmentFailed
+          ? " The likely cause is the failed enrollment above."
+          : "");
+      if (context.enrollsAtInvitationRegistrar)
+        return {
+          meaning,
+          action:
+            "Run this check again. If the relay still holds no key, ask " +
             "your partner whether the relay registrar their invitation " +
             "names is up, since either of you enrolling the exchange there " +
-            "lets the relay admit it."
-          : context.partnersUnderInvitationExchangeId
-            ? askPartnerToEnrollRelayKey("run this check again.")
-            : "Enroll this exchange's relay key at the relay's registrar " +
-              `with alcove relay enroll, ${WEBSOCKET_RELAY_RETRY}`,
+            "lets the relay admit it.",
+        };
+      if (context.partnersUnderInvitationExchangeId)
+        return partnerEnrollRelayKeyWords(meaning, "run this check again.");
+      return {
+        meaning,
+        action:
+          "Enroll this exchange's relay key at the relay's registrar " +
+          `with alcove relay enroll, ${WEBSOCKET_RELAY_RETRY}`,
       };
+    }
     case 4004:
       return {
         meaning:

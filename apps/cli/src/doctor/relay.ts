@@ -1,11 +1,11 @@
 import {
   CLOUDFLARE_TURN_HOST,
-  askPartnerToEnrollRelayKey,
   INVITATION_RELAY_REFUSES_UNTIL_ENROLLED,
   InternalConsistencyError,
   isTurnProviderEntry,
   LATER_TURN_URL_NOT_CONTACTED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
+  partnerEnrollRelayKeyWords,
   providerTurnEntryToMint,
   RELAY_CHECK_BOUND_MS,
   RELAY_CHECK_ENROLLMENT_ID,
@@ -48,7 +48,7 @@ import { turnIceServer } from "../connection/webrtc/weriftPeer";
 import type { RelayCandidateAnswer } from "../connection/webrtc/weriftPeer";
 import { enrollAtInvitationRelay } from "../invitationRelayEnrollment";
 import type { InvitationRelayEnrollment } from "../invitationRelayEnrollment";
-import type { DoctorCheck, DoctorCheckRecord, DoctorReport } from "./verdict";
+import type { DoctorCheckRecord, DoctorReport } from "./verdict";
 import { askWebSocketRelay } from "./websocketRelay";
 import type {
   WebSocketRelayAnswer,
@@ -257,7 +257,7 @@ function mintedByOf(
  * check's own `--json` fields.
  */
 function withHeadline(
-  check: DoctorCheck,
+  check: Omit<DoctorCheckRecord, "summary">,
   options?: RelayCheckHeadlineOptions,
 ): DoctorCheckRecord {
   const summary = relayCheckHeadline(check, options);
@@ -452,10 +452,10 @@ function credentialRefusedWords(
             "the exchange there lets the relay accept it.",
         };
   if (server.source === "invitation")
-    return {
-      meaning: `${refused} ${INVITATION_RELAY_REFUSES_UNTIL_ENROLLED}`,
-      action: askPartnerToEnrollRelayKey("run this check again."),
-    };
+    return partnerEnrollRelayKeyWords(
+      `${refused} ${INVITATION_RELAY_REFUSES_UNTIL_ENROLLED}`,
+      "run this check again.",
+    );
   return {
     meaning: `${refused} ${OWN_RELAY_REFUSES_UNTIL_ENROLLED}`,
     action:
@@ -522,6 +522,13 @@ function relayCheckRecord(
     meaning: causeNotReportedMeaning(target, enrollment),
     action: RELAY_NOT_REACHED_REMEDY,
   };
+  const partnerStep =
+    words.partnerStep === undefined || !dialsWebSocketRelay
+      ? words.partnerStep
+      : {
+          ...words.partnerStep,
+          then: `${words.partnerStep.then} ${WEBSOCKET_RELAY_LINE_BELOW}`,
+        };
   return withHeadline(
     {
       id,
@@ -530,6 +537,7 @@ function relayCheckRecord(
       action: dialsWebSocketRelay
         ? `${words.action} ${WEBSOCKET_RELAY_LINE_BELOW}`
         : words.action,
+      ...(partnerStep === undefined ? {} : { partnerStep }),
       url: server.url,
       transport,
     },
@@ -585,7 +593,7 @@ function webSocketRefusalWords(
   relay: RelayCheckWebSocketRelay,
   refusal: Extract<WebSocketRelayAnswer, { outcome: "not_admitted" }>,
   enrollment: RelayCheckEnrollment | undefined,
-): { meaning: string; action: string } {
+): RelayCheckWords {
   return webSocketRelayRefusalWords(refusal.closeCode, {
     enrollsAtInvitationRegistrar: relay.enrollsAtInvitationRegistrar,
     partnersUnderInvitationExchangeId: relay.partnersUnderInvitationExchangeId,
