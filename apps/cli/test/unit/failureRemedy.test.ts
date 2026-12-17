@@ -741,8 +741,6 @@ test("a frozen error is marked like any other", () => {
   );
 });
 
-// The step is appended at the display sink after the error chain is escaped,
-// so the paths in it are escaped where it is composed.
 test("the kept-setup step names the signing clause and the partner-kept-nothing sentence only with partnerUnsigned", () => {
   const state = {
     keyPath: "/k/.alcove.key",
@@ -768,6 +766,8 @@ test("the kept-setup step names the signing clause and the partner-kept-nothing 
   );
 });
 
+// The step is appended at the display sink after the error chain is escaped,
+// so the paths in it are escaped where it is composed.
 test("the step for a key file saved before its configuration escapes both paths", () => {
   const state = {
     keyPath: "/keys/\x1b[31mEVIL\n.alcove.key",
