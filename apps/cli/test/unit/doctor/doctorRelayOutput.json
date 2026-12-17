@@ -131,8 +131,8 @@
       "MEANING: this relay gave no relay address, and the reason is not reported,",
       "         so the check cannot tell why. A relay that takes enrolled keys",
       "         refuses the credential derived from the exchange's shared secret",
-      "         until the exchange's relay key is enrolled there with alcove",
-      "         enroll-relay.",
+      "         until the exchange's relay key is enrolled there with",
+      "         alcove relay enroll.",
       "ACTION:  Fix the relay, or arrange a direct path; waiting longer changes",
       "         nothing.",
       "SKIP: turn:static-relay.example.org:3478, listed after the relay a run allocates on: not contacted.",
@@ -145,7 +145,7 @@
       "",
       "NOT READY YET - follow the ACTION lines above and run this again."
     ],
-    "json": "{\"version\":1,\"mode\":\"relay\",\"overall\":\"fix_and_retry\",\"checks\":[{\"id\":\"enrollment\",\"status\":\"skipped\",\"meaning\":\"a run of this configuration does not enroll at this registrar, because the relay it allocates on is not one the invitation names, so the check does not contact it.\",\"registrar\":\"https://registrar.example.org\"},{\"id\":\"turn_1\",\"status\":\"fail\",\"meaning\":\"this relay gave no relay address, and the reason is not reported, so the check cannot tell why. A relay that takes enrolled keys refuses the credential derived from the exchange's shared secret until the exchange's relay key is enrolled there with alcove enroll-relay.\",\"action\":\"Fix the relay, or arrange a direct path; waiting longer changes nothing.\",\"url\":\"turn:own-relay.example.org:3478?transport=tcp\",\"transport\":\"tcp\"},{\"id\":\"turn_2\",\"status\":\"skipped\",\"meaning\":\"a run of this configuration does not contact this relay: a run allocates on the first TURN url it lists alone, so the check does not ask it.\",\"action\":\"If this relay should be the one a run allocates on, list it first under connection.turn and run this check again.\",\"url\":\"turn:static-relay.example.org:3478\",\"transport\":\"udp\"},{\"id\":\"turn_3\",\"status\":\"skipped\",\"meaning\":\"a run of this configuration does not contact this relay: a run allocates on the first TURN url it lists alone, so the check does not ask it.\",\"action\":\"If this relay should be the one a run allocates on, list it first under connection.turn and run this check again.\",\"url\":\"turns:relay.example.org:443?transport=tcp\",\"transport\":\"tls\"}]}"
+    "json": "{\"version\":1,\"mode\":\"relay\",\"overall\":\"fix_and_retry\",\"checks\":[{\"id\":\"enrollment\",\"status\":\"skipped\",\"meaning\":\"a run of this configuration does not enroll at this registrar, because the relay it allocates on is not one the invitation names, so the check does not contact it.\",\"registrar\":\"https://registrar.example.org\"},{\"id\":\"turn_1\",\"status\":\"fail\",\"meaning\":\"this relay gave no relay address, and the reason is not reported, so the check cannot tell why. A relay that takes enrolled keys refuses the credential derived from the exchange's shared secret until the exchange's relay key is enrolled there with alcove relay enroll.\",\"action\":\"Fix the relay, or arrange a direct path; waiting longer changes nothing.\",\"url\":\"turn:own-relay.example.org:3478?transport=tcp\",\"transport\":\"tcp\"},{\"id\":\"turn_2\",\"status\":\"skipped\",\"meaning\":\"a run of this configuration does not contact this relay: a run allocates on the first TURN url it lists alone, so the check does not ask it.\",\"action\":\"If this relay should be the one a run allocates on, list it first under connection.turn and run this check again.\",\"url\":\"turn:static-relay.example.org:3478\",\"transport\":\"udp\"},{\"id\":\"turn_3\",\"status\":\"skipped\",\"meaning\":\"a run of this configuration does not contact this relay: a run allocates on the first TURN url it lists alone, so the check does not ask it.\",\"action\":\"If this relay should be the one a run allocates on, list it first under connection.turn and run this check again.\",\"url\":\"turns:relay.example.org:443?transport=tcp\",\"transport\":\"tls\"}]}"
   },
   "staticFirstReached": {
     "statement": [
@@ -267,11 +267,11 @@
       "MEANING: the relay holds no key for this exchange, so it refuses the proof a",
       "         run presents until the exchange's relay key is enrolled there.",
       "ACTION:  Enroll this exchange's relay key at the relay's registrar with",
-      "         alcove enroll-relay, then run this check again.",
+      "         alcove relay enroll, then run this check again.",
       "",
       "NOT READY YET - follow the ACTION lines above and run this again."
     ],
-    "json": "{\"version\":1,\"mode\":\"relay\",\"overall\":\"fix_and_retry\",\"checks\":[{\"id\":\"turn_1\",\"status\":\"ok\",\"url\":\"turn:own-relay.example.org:3478?transport=tcp\",\"transport\":\"tcp\"},{\"id\":\"websocket_1\",\"status\":\"fail\",\"meaning\":\"the relay holds no key for this exchange, so it refuses the proof a run presents until the exchange's relay key is enrolled there.\",\"action\":\"Enroll this exchange's relay key at the relay's registrar with alcove enroll-relay, then run this check again.\",\"url\":\"wss://own-relay.example.org/relay\",\"outcome\":\"not_admitted\",\"close_code\":4003}]}"
+    "json": "{\"version\":1,\"mode\":\"relay\",\"overall\":\"fix_and_retry\",\"checks\":[{\"id\":\"turn_1\",\"status\":\"ok\",\"url\":\"turn:own-relay.example.org:3478?transport=tcp\",\"transport\":\"tcp\"},{\"id\":\"websocket_1\",\"status\":\"fail\",\"meaning\":\"the relay holds no key for this exchange, so it refuses the proof a run presents until the exchange's relay key is enrolled there.\",\"action\":\"Enroll this exchange's relay key at the relay's registrar with alcove relay enroll, then run this check again.\",\"url\":\"wss://own-relay.example.org/relay\",\"outcome\":\"not_admitted\",\"close_code\":4003}]}"
   },
   "invitationWebSocketNotReached": {
     "statement": [
@@ -315,8 +315,8 @@
       "MEANING: this relay gave no relay address, and the reason is not reported,",
       "         so the check cannot tell why. A relay that takes enrolled keys",
       "         refuses the credential derived from the exchange's shared secret",
-      "         until the exchange's relay key is enrolled there with alcove",
-      "         enroll-relay.",
+      "         until the exchange's relay key is enrolled there with",
+      "         alcove relay enroll.",
       "ACTION:  Fix the relay, or arrange a direct path; waiting longer changes",
       "         nothing. Each WebSocket relay line below shows whether the exchange",
       "         can still go that way.",
@@ -331,6 +331,6 @@
       "",
       "NOT READY YET - follow the ACTION lines above and run this again."
     ],
-    "json": "{\"version\":1,\"mode\":\"relay\",\"overall\":\"fix_and_retry\",\"checks\":[{\"id\":\"turn_1\",\"status\":\"fail\",\"meaning\":\"this relay gave no relay address, and the reason is not reported, so the check cannot tell why. A relay that takes enrolled keys refuses the credential derived from the exchange's shared secret until the exchange's relay key is enrolled there with alcove enroll-relay.\",\"action\":\"Fix the relay, or arrange a direct path; waiting longer changes nothing. Each WebSocket relay line below shows whether the exchange can still go that way.\",\"url\":\"turn:own-relay.example.org:3478?transport=tcp\",\"transport\":\"tcp\"},{\"id\":\"websocket_1\",\"status\":\"fail\",\"meaning\":\"the relay presented a TLS certificate that does not verify on this host, as one does where the network intercepts TLS.\",\"action\":\"If this network intercepts TLS, add its certificate authority to this machine's trust store, or name a file holding it in NODE_EXTRA_CA_CERTS, then run this check again. Otherwise ask the relay's operator whether its certificate is current and issued for its host.\",\"url\":\"wss://own-relay.example.org/relay\",\"outcome\":\"certificate_not_verified\"}]}"
+    "json": "{\"version\":1,\"mode\":\"relay\",\"overall\":\"fix_and_retry\",\"checks\":[{\"id\":\"turn_1\",\"status\":\"fail\",\"meaning\":\"this relay gave no relay address, and the reason is not reported, so the check cannot tell why. A relay that takes enrolled keys refuses the credential derived from the exchange's shared secret until the exchange's relay key is enrolled there with alcove relay enroll.\",\"action\":\"Fix the relay, or arrange a direct path; waiting longer changes nothing. Each WebSocket relay line below shows whether the exchange can still go that way.\",\"url\":\"turn:own-relay.example.org:3478?transport=tcp\",\"transport\":\"tcp\"},{\"id\":\"websocket_1\",\"status\":\"fail\",\"meaning\":\"the relay presented a TLS certificate that does not verify on this host, as one does where the network intercepts TLS.\",\"action\":\"If this network intercepts TLS, add its certificate authority to this machine's trust store, or name a file holding it in NODE_EXTRA_CA_CERTS, then run this check again. Otherwise ask the relay's operator whether its certificate is current and issued for its host.\",\"url\":\"wss://own-relay.example.org/relay\",\"outcome\":\"certificate_not_verified\"}]}"
   }
 }

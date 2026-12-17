@@ -5,6 +5,8 @@ import {
   isTurnProviderEntry,
   LATER_TURN_URL_NOT_CONTACTED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
+  partnerEnrollRelayKeyWords,
+  partnerStepSentence,
   providerTurnEntryToMint,
   RELAY_CHECK_BOUND_MS,
   RELAY_CHECK_ENROLLMENT_ID,
@@ -47,14 +49,14 @@ import { turnIceServer } from "../connection/webrtc/weriftPeer";
 import type { RelayCandidateAnswer } from "../connection/webrtc/weriftPeer";
 import { enrollAtInvitationRelay } from "../invitationRelayEnrollment";
 import type { InvitationRelayEnrollment } from "../invitationRelayEnrollment";
-import type { DoctorCheck, DoctorCheckRecord, DoctorReport } from "./verdict";
+import type { DoctorCheckRecord, DoctorReport } from "./verdict";
 import { askWebSocketRelay } from "./websocketRelay";
 import type {
   WebSocketRelayAnswer,
   WebSocketRelayAsking,
 } from "./websocketRelay";
 
-// `alcove doctor relay`: whether this host reaches the relays a webrtc run
+// `alcove relay check`: whether this host reaches the relays a webrtc run
 // uses: the TURN relay it allocates on, asked as the run's ICE gathering asks,
 // and each WebSocket relay it dials, asked whether it admits the run's proof.
 // It contacts exactly the relay hosts a run of the configuration contacts: the
@@ -69,7 +71,7 @@ export { RELAY_NOT_REACHED_REMEDY, turnUrlTransport };
 
 /** The refusal of a configuration whose channel is not webrtc. */
 export const RELAY_CHECK_WEBRTC_ONLY =
-  "doctor relay checks the relay of a WebRTC exchange only, and this " +
+  "relay check applies to a WebRTC exchange only, and this " +
   "configuration's connection is not a webrtc one. Nothing was contacted.";
 
 /** The refusal of a webrtc configuration that lists no relay. */
@@ -256,7 +258,7 @@ function mintedByOf(
  * check's own `--json` fields.
  */
 function withHeadline(
-  check: DoctorCheck,
+  check: Omit<DoctorCheckRecord, "summary">,
   options?: RelayCheckHeadlineOptions,
 ): DoctorCheckRecord {
   const summary = relayCheckHeadline(check, options);
@@ -451,18 +453,15 @@ function credentialRefusedWords(
             "the exchange there lets the relay accept it.",
         };
   if (server.source === "invitation")
-    return {
-      meaning: `${refused} ${INVITATION_RELAY_REFUSES_UNTIL_ENROLLED}`,
-      action:
-        "Ask your partner to enroll this exchange's relay key at their " +
-        "relay's registrar by running alcove enroll-relay with their " +
-        `relay-owner token, which this side does not hold, ${RUN_AGAIN}`,
-    };
+    return partnerEnrollRelayKeyWords(
+      `${refused} ${INVITATION_RELAY_REFUSES_UNTIL_ENROLLED}`,
+      "run this check again.",
+    );
   return {
     meaning: `${refused} ${OWN_RELAY_REFUSES_UNTIL_ENROLLED}`,
     action:
       "Enroll this exchange's relay key at the relay's registrar with " +
-      `alcove enroll-relay, ${RUN_AGAIN}`,
+      `alcove relay enroll, ${RUN_AGAIN}`,
   };
 }
 
@@ -524,14 +523,22 @@ function relayCheckRecord(
     meaning: causeNotReportedMeaning(target, enrollment),
     action: RELAY_NOT_REACHED_REMEDY,
   };
+  const withLineBelow = (text: string): string =>
+    dialsWebSocketRelay ? `${text} ${WEBSOCKET_RELAY_LINE_BELOW}` : text;
+  const partnerStep =
+    words.partnerStep === undefined
+      ? undefined
+      : { ...words.partnerStep, then: withLineBelow(words.partnerStep.then) };
   return withHeadline(
     {
       id,
       status: "fail",
       meaning: words.meaning,
-      action: dialsWebSocketRelay
-        ? `${words.action} ${WEBSOCKET_RELAY_LINE_BELOW}`
-        : words.action,
+      action:
+        partnerStep === undefined
+          ? withLineBelow(words.action)
+          : partnerStepSentence(partnerStep),
+      ...(partnerStep === undefined ? {} : { partnerStep }),
       url: server.url,
       transport,
     },
@@ -587,7 +594,7 @@ function webSocketRefusalWords(
   relay: RelayCheckWebSocketRelay,
   refusal: Extract<WebSocketRelayAnswer, { outcome: "not_admitted" }>,
   enrollment: RelayCheckEnrollment | undefined,
-): { meaning: string; action: string } {
+): RelayCheckWords {
   return webSocketRelayRefusalWords(refusal.closeCode, {
     enrollsAtInvitationRegistrar: relay.enrollsAtInvitationRegistrar,
     partnersUnderInvitationExchangeId: relay.partnersUnderInvitationExchangeId,

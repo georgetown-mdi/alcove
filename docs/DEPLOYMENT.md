@@ -20,7 +20,7 @@ Not documented for any role: the ports and transports of a direct (non-relayed) 
 | DNS resolver | DNS, UDP and TCP 53 | Out | The server's name; nothing when the server is named by address | The host, or `--dns` ([An allowlist for an SFTP exchange](#an-allowlist-for-an-sftp-exchange)) |
 | Provisioning endpoint | HTTPS, 443 | Out, before each run, online invite, accept or quick exchange in start mode, once per invitation in create mode | A request to start or create the server, with optional credentials | [On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) |
 
-`alcove probe-host-key` dials the same SFTP endpoint and sends no credential ([CLI.md](CLI.md#reading-a-host-key-with-probe-host-key)).
+`alcove doctor host-key` dials the same SFTP endpoint and sends no credential ([CLI.md](CLI.md#reading-a-host-key-with-doctor-host-key)).
 
 ### CLI over a shared folder
 
@@ -37,9 +37,9 @@ Not documented for any role: the ports and transports of a direct (non-relayed) 
 | Web app's `/alcove.json` | HTTPS, or HTTP for an `http://` address; the address's port | Out, once, on `alcove invite` given a web app's address | One request; nothing about the exchange | [Inviting over WebRTC](CLI.md#inviting-over-webrtc) |
 | STUN server | STUN, the url's port; default `stun:stun.l.google.com:19302`; transport not documented | Out | A query for the host's public address | [STUN, and what it discloses](CLI.md#stun-and-what-it-discloses) |
 | TURN relay | `turn:` 3478, UDP then TCP (TCP alone with `?transport=tcp`); `turns:` 5349, TLS | Out, on the first TURN url the run lists | A derived or configured credential, and the WebRTC channel when relayed | [`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn), [`connection.allowed_relays`](EXCHANGE_REFERENCE.md#connectionallowed_relays) |
-| Cloudflare's TURN credential API, `rtc.live.cloudflare.com` | HTTPS, 443 | Out, only where a `turn` entry names Cloudflare as its provider: as the run is prepared, before a later connection attempt that would outlast the credential, and on `alcove doctor relay` | Your own Cloudflare account's TURN key id and API token; the credential it issues | [`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn) |
+| Cloudflare's TURN credential API, `rtc.live.cloudflare.com` | HTTPS, 443 | Out, only where a `turn` entry names Cloudflare as its provider: as the run is prepared, before a later connection attempt that would outlast the credential, and on `alcove relay check` | Your own Cloudflare account's TURN key id and API token; the credential it issues | [`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn) |
 | WebSocket relay | `wss:`, 443 | Out, as the run starts waiting for the partner | The exchange id and role; the exchange's messages when no WebRTC path opens | [`connection.websocket_relay`](EXCHANGE_REFERENCE.md#connectionwebsocket_relay) |
-| Relay registrar | HTTPS, 443; the url's port when it names one (the reference registrar's own is 8443) | Out: `alcove enroll-relay`; after each run that rotates the key; before contacting the partner when the last registration is unconfirmed; before connecting at an invitation's registrar; and on `alcove doctor relay` where the run would enroll there | The exchange id and its relay key (a rotation signed with the key it replaces); the relay-owner token on `enroll-relay` only | [Registering the relay key at your relay](CLI.md#registering-the-relay-key-at-your-relay) |
+| Relay registrar | HTTPS, 443; the url's port when it names one (the reference registrar's own is 8443) | Out: `alcove relay enroll`; after each run that rotates the key; before contacting the partner when the last registration is unconfirmed; before connecting at an invitation's registrar; and on `alcove relay check` where the run would enroll there | The exchange id and its relay key (a rotation signed with the key it replaces); the relay-owner token on `relay enroll` only | [Registering the relay key at your relay](CLI.md#registering-the-relay-key-at-your-relay) |
 | Provisioning endpoint | HTTPS, 443 | Out, before each run, online invite, accept or quick exchange in start mode, once per invitation in create mode | A request to start or create the server, with optional credentials | [On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) |
 | Partner's computer | WebRTC data channel; ports not documented | Both, by ICE | The exchange, under application-layer encryption | -- |
 
@@ -646,22 +646,22 @@ A hostname that resolves to several addresses needs a rule per address. Confirm 
 
 #### Verify it rather than assuming it
 
-An allowlist that drops name resolution, and one whose `DROP` sits above the permit rules, both look like a working one until an exchange fails. Check both directions with `probe-host-key`, which connects far enough to read the server's host key and sends no credential (see [Reading a host key with `probe-host-key`](CLI.md#reading-a-host-key-with-probe-host-key)); it exits 0 when it reached the server and 69 when it could not.
+An allowlist that drops name resolution, and one whose `DROP` sits above the permit rules, both look like a working one until an exchange fails. Check both directions with `doctor host-key`, which connects far enough to read the server's host key and sends no credential (see [Reading a host key with `doctor host-key`](CLI.md#reading-a-host-key-with-doctor-host-key)); it exits 0 when it reached the server and 69 when it could not.
 
 ```sh
 # Permitted: the endpoint you allowed. Prints a fingerprint, exits 0.
 docker run --rm --network alcove-egress --dns 192.0.2.53 \
-  docker.io/gumdi/alcove probe-host-key sftp://sftp.partner.example --connect-timeout 10s
+  docker.io/gumdi/alcove doctor host-key sftp://sftp.partner.example --connect-timeout 10s
 
 # Blocked: the same host on a port you did not allow. Exits 69.
 docker run --rm --network alcove-egress --dns 192.0.2.53 \
-  docker.io/gumdi/alcove probe-host-key sftp://sftp.partner.example:2222 --connect-timeout 10s
+  docker.io/gumdi/alcove doctor host-key sftp://sftp.partner.example:2222 --connect-timeout 10s
 
 # Blocked: a host you did not allow. Run it a second time without
 # `--network alcove-egress`: a probe that fails for its own reasons proves
 # nothing, so it has to succeed off the restricted network to count.
 docker run --rm --network alcove-egress --dns 192.0.2.53 \
-  docker.io/gumdi/alcove probe-host-key sftp://some.other.host --connect-timeout 10s
+  docker.io/gumdi/alcove doctor host-key sftp://some.other.host --connect-timeout 10s
 ```
 
 A blocked endpoint answers nothing rather than refusing, so each blocked row takes about its `--connect-timeout` to exit.

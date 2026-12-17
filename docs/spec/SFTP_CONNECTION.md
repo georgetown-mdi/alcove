@@ -150,7 +150,7 @@ A changed key is never auto-accepted -- there is no standing always-accept flag 
 The recovery for a legitimate rotation is a deliberate re-pin, modeled on ssh's `known_hosts` flow: verify the new fingerprint out-of-band, then add it to `connection.server.host_key_fingerprint` (alongside the current pin for a staged rotation, or in place of it) or remove that field and re-run interactively to re-establish trust on first use (which overwrites the stored pin).
 
 **The presented key type is bounded before it is shown.**
-Every surface that names the server's key type -- both refusals above, the first-use trust prompt, and `probe-host-key`'s human and `--json` output -- takes it from `keyTypeFromBlob`, which reads the blob's leading length-prefixed string and returns it verbatim only when it is **at most 64 bytes** and every byte is in **`[A-Za-z0-9._@-]`**.
+Every surface that names the server's key type -- both refusals above, the first-use trust prompt, and `doctor host-key`'s human and `--json` output -- takes it from `keyTypeFromBlob`, which reads the blob's leading length-prefixed string and returns it verbatim only when it is **at most 64 bytes** and every byte is in **`[A-Za-z0-9._@-]`**.
 That charset is the SSH algorithm-name charset plus the `.`
 and `@` a certificate type uses.
 Every type in real-world use conforms with room to spare -- the longest names are the certificate forms, around 40 bytes (`ecdsa-sha2-nistp521-cert-v01@openssh.com`) -- and the length matches the bound a partner's advertised key type is parsed under (see *Cross-party fingerprint reconciliation* below), so an accepted type is always one this party can advertise.
@@ -170,7 +170,7 @@ So a divergence between the two parties is described with the narrower rekey-or-
 The warning still fires either way -- it is triggered by fingerprint inequality alone, never by the key type -- and an adversary who wants the two observed types to compare equal needs no prefix collision at all, since naming the presented key `ssh-ed25519` does it.
 The collapse is therefore a limit to state rather than a defect to close.
 The other two limits are unchanged by this bound.
-The console never sees the replacement: `probe-host-key --json` emits the placeholder, but the console re-validates that field against the same length and charset at its own trust boundary (see *`probe-host-key` and console probe-to-fill* below), and the placeholder's framing is itself outside that charset.
+The console never sees the replacement: `doctor host-key --json` emits the placeholder, but the console re-validates that field against the same length and charset at its own trust boundary (see *`doctor host-key` and console probe-to-fill* below), and the placeholder's framing is itself outside that charset.
 So a non-conforming type is reported there as a generic probe error rather than as the replacement text -- exactly as it did before the bound, since such types failed that boundary already.
 And the composition-site redaction still passes a charset-conforming lookalike: a type such as `-----BEGIN-OPENSSH-PRIVATE-KEY-----` is inside the accepted charset, so it is returned verbatim and rendered on a refusal, and on the log and prompt lines that name a key type.
 What that costs is operator confusion, not disclosure -- the bytes are the server's own choice, capped at 64 characters, on a cause link of their own, and no operator secret can reach this field.
@@ -207,8 +207,8 @@ The online `invite`/`accept` and a zero-setup run with `--save` include the in-m
 A zero-setup run without `--save` trusts the key for that one exchange and persists nothing.
 The probe reuses the exact connect options (algorithms included) the real connection uses, so both negotiate the same host-key type and the pinned key is the one later runs verify.
 
-**`probe-host-key` and console probe-to-fill.**
-The same capture verifier is exposed as a standalone CLI command, `alcove probe-host-key <sftp-url> [--json] [--connect-timeout <dur>]`: it builds a minimal `{channel: "sftp", server: {host, port?, username}}` connection from the URL -- no credential, and no operator- or URL-supplied username.
+**`doctor host-key` and console probe-to-fill.**
+The same capture verifier is exposed as a standalone CLI command, `alcove doctor host-key <sftp-url> [--json] [--connect-timeout <dur>]`: it builds a minimal `{channel: "sftp", server: {host, port?, username}}` connection from the URL -- no credential, and no operator- or URL-supplied username.
 ssh2 requires a username string to `connect()`, so a fixed placeholder is set, and because the capture verifier calls `verify(false)` at host-key verification (before the SSH userauth phase), that placeholder is never sent to the server.
 It runs `probeHostKeyFingerprint`, validates the result against `HOST_KEY_FINGERPRINT_REGEX`, and prints it.
 `--json` emits exactly one stdout line `{"fingerprint":"SHA256:...","key_type":"..."}` (snake_case, the machine form); the human form escapes the server-controlled key type through `sanitizeForDisplay` as `sftpSession.ts` does.

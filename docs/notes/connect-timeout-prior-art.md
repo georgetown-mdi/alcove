@@ -5,7 +5,7 @@ title: "What a connect timeout bounds: one attempt or the whole dial"
 # What a connect timeout bounds: one attempt or the whole dial
 
 _Status: decided and built. Alcove's connect budget bounds one attempt, as
-`curl --connect-timeout` and OpenSSH's `ConnectTimeout` do; `probe-host-key`
+`curl --connect-timeout` and OpenSSH's `ConnectTimeout` do; `doctor host-key`
 dials once, so its `--connect-timeout` is the whole wait, plus at most two
 further seconds diagnosing a dial that fails before the peer identifies
 itself. The normative rows are in
@@ -17,7 +17,7 @@ measurements and the reasoning. See [docs/notes/README.md](README.md)._
 ## The question
 
 `server_connect_timeout_ms` -- set by `--connection-timeout` on an exchange and
-by `--connect-timeout` on `probe-host-key` -- is a per-attempt bound, and the
+by `--connect-timeout` on `doctor host-key` -- is a per-attempt bound, and the
 dial around it is retried. An operator who states a budget and then watches an
 unattended run spend several multiples of it against an unreachable server is
 owed an answer: does the flag bound one attempt or the whole dial, and does an
@@ -101,7 +101,7 @@ arithmetic: the operator documentation stated the per-attempt bound without
 stating what the run would therefore cost, so the total is now stated where each
 flag is documented.
 
-**`probe-host-key` dials once.** It is the one place the per-attempt reading had
+**`doctor host-key` dials once.** It is the one place the per-attempt reading had
 no lever behind it: the command exposes no reconnect setting, so its
 `--connect-timeout` could not be made the whole wait at any value, and the
 observation that opened this question was a probe spending four budgets. A

@@ -21,7 +21,7 @@ export const SIGNALING_TLS_PROBE_TIMEOUT_MS = 5_000;
 
 /**
  * The endpoint a certificate check handshakes with: a signaling server's, or
- * the WebSocket relay's `alcove doctor relay` asks about.
+ * the WebSocket relay's `alcove relay check` asks about.
  */
 export type TlsEndpoint = Pick<BrokerLocation, "host" | "port" | "secure">;
 

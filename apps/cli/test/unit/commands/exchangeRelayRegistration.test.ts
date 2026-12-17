@@ -251,7 +251,7 @@ test("a refused registration after a completed run reports 73, keeps the rotated
   expect(after?.relayRegistrationPendingSince).toBeDefined();
   expect(
     logged.errors.some((m) =>
-      m.includes("alcove enroll-relay --replace-relay-key"),
+      m.includes("alcove relay enroll --replace-relay-key"),
     ),
   ).toBe(true);
 });

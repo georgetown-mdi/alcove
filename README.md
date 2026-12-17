@@ -94,7 +94,7 @@ The `-it` flag connects your terminal to the container. On the first connection,
 To run without a terminal, as a scheduled job does, read the fingerprint first, confirm it with your server administrator, and pass it on each run:
 
 ```sh
-docker run --rm docker.io/gumdi/alcove:latest probe-host-key sftp://sftp.example.org
+docker run --rm docker.io/gumdi/alcove:latest doctor host-key sftp://sftp.example.org
 ```
 
 Then paste the whole fingerprint it printed in place of `SHA256:FINGERPRINT` in the run command:
@@ -103,7 +103,7 @@ Then paste the whole fingerprint it printed in place of `SHA256:FINGERPRINT` in 
 docker run --rm --mount type=bind,src=/Users/me/psi-exchange,dst=/work docker.io/gumdi/alcove:latest sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b --server-password=@passwd --server-host-key-fingerprint=SHA256:FINGERPRINT clients.csv matches/
 ```
 
-See [Reading a host key with `probe-host-key`](https://alcoveproject.org/docs/CLI#reading-a-host-key-with-probe-host-key).
+See [Reading a host key with `doctor host-key`](https://alcoveproject.org/docs/CLI#reading-a-host-key-with-doctor-host-key).
 
 Because the only content accessible to the container is what is in `WORK_PATH`, we recommend making a new directory and placing the file you wish to link in it.
 

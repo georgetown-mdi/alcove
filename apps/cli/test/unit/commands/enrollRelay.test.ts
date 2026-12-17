@@ -63,7 +63,7 @@ let configFile: string;
 let keyFile: string;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-enroll-relay-"));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-relay-enroll-"));
   configFile = path.join(dir, "alcove.yaml");
   keyFile = path.join(dir, ".alcove.key");
 });
@@ -458,7 +458,7 @@ test("a TURN credential reference it cannot read is refused before the key store
   expect(registrar.requests).toEqual([]);
 });
 
-test("a setting enroll-relay does not read stops nothing, however it is written", async () => {
+test("a setting relay enroll does not read stops nothing, however it is written", async () => {
   const vault = keyStoreConfig(
     {
       server: {

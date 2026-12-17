@@ -1355,7 +1355,7 @@ jobs:
 
   # docs/DEPLOYMENT.md hands the operator a restricted-egress recipe for the
   # containerized roles -- a dedicated network with a subnet they pin, an
-  # allowlist written into the DOCKER-USER chain, and a `probe-host-key`
+  # allowlist written into the DOCKER-USER chain, and a `doctor host-key`
   # verification procedure. This job is where that recipe is executed: the
   # documented rules are applied against the image this repository builds and
   # every row of the doc's own verification table is asserted, so a recipe that
@@ -1583,7 +1583,7 @@ jobs:
             for attempt in $(seq 1 20)
             do
               if timeout 60 docker run --rm --dns "$RESOLVER_ADDR" \
-                "$ALCOVE_IMAGE" probe-host-key "$target" \
+                "$ALCOVE_IMAGE" doctor host-key "$target" \
                 --connect-timeout 5s >/dev/null 2>&1
               then
                 echo "$target answered on attempt $attempt"
@@ -1648,7 +1648,7 @@ jobs:
             if [ -n "$network" ]; then attach=(--network "$network"); fi
             echo "--- $label: $target"
             timeout 120 docker run --rm "${attach[@]}" --dns "$RESOLVER_ADDR" \
-              "$ALCOVE_IMAGE" probe-host-key "$target" --connect-timeout 10s \
+              "$ALCOVE_IMAGE" doctor host-key "$target" --connect-timeout 10s \
               || status=$?
             if [ "$status" = "$expected" ]; then
               echo "$label: exited $status, as the recipe says it must"

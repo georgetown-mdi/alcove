@@ -18,7 +18,7 @@ import {
 } from "../peerIdentification";
 
 // The non-SSH-answer diagnosis on the two host-key probe entry points --
-// `probe-host-key` and the first-use trust prompt -- driven against a peer
+// `doctor host-key` and the first-use trust prompt -- driven against a peer
 // that answers with a proxy's error page. Both dial a peer of their own
 // rather than the test SFTP server, so no SFTP backend has any bearing on
 // them and they run once per pull request. The dial paths that reach a real
@@ -37,7 +37,7 @@ import {
 const TEST_TIMEOUT_MS = 120_000;
 
 test(
-  "probe-host-key names what answered the port, reading it once",
+  "doctor host-key names what answered the port, reading it once",
   async () => {
     // The command's own path, deps and all: it builds the probe connection from
     // the URL and dials it through the adapter, which is where the diagnosis

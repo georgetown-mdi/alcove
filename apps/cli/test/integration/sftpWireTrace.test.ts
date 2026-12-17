@@ -428,7 +428,7 @@ async function traceToLogFile(probe: () => Promise<unknown>): Promise<{
     const logging = configureLogging({
       logLevel: logLibrary.levels.TRACE,
       logFile,
-      name: "probe-host-key",
+      name: "doctor-host-key",
     });
     try {
       await probe();

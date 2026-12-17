@@ -70,7 +70,7 @@ const hostKeyRefusal = (summary: string, details: string[]): UsageError =>
 
 /**
  * States that a host-key probe makes a single connection attempt; shared by
- * the `probe-host-key` help and the first-use trust refusal so both say the
+ * the `doctor host-key` help and the first-use trust refusal so both say the
  * same thing.
  */
 export const HOST_KEY_PROBE_DIALS_ONCE =
@@ -147,9 +147,9 @@ export function assertHostKeyTrustCanBeEstablished(
       `not interactive, so its identity cannot be confirmed; refusing to ` +
       `connect.`,
     `To fix, do one of:`,
-    `  - read the server's key with probe-host-key sftp://HOST[:PORT], HOST ` +
-      `being the configured host below (as 'alcove probe-host-key ...', or ` +
-      `with docker as 'docker run --rm IMAGE probe-host-key ...'), confirm ` +
+    `  - read the server's key with doctor host-key sftp://HOST[:PORT], HOST ` +
+      `being the configured host below (as 'alcove doctor host-key ...', or ` +
+      `with docker as 'docker run --rm IMAGE doctor host-key ...'), confirm ` +
       `it with the server's administrator, then pass it as ` +
       `--server-host-key-fingerprint SHA256:...`,
     ...(persistence.mode !== "ephemeral"

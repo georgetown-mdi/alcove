@@ -46,7 +46,7 @@ vi.mock("../../../src/signingIdentityFile", async (importActual) => {
   return { ...actual, loadSigningIdentity: vi.fn(actual.loadSigningIdentity) };
 });
 
-// enroll-relay's first module call is the configuration load that opens its
+// relay enroll's first module call is the configuration load that opens its
 // key store, spy-wrapped the same way.
 vi.mock("../../../src/config/exchangeConfig", async (importActual) => {
   const actual =
@@ -63,7 +63,7 @@ vi.mock("../../../src/sensitiveFile", async (importActual) => {
   return { ...actual, parseSensitiveJson: vi.fn(actual.parseSensitiveJson) };
 });
 
-// probe-host-key builds its own FileSyncConnection over a real ssh2 adapter, so
+// doctor host-key builds its own FileSyncConnection over a real ssh2 adapter, so
 // both are replaced: the connection rejects with whatever the running test
 // planted, and the adapter stands in for the client that would otherwise be
 // constructed on the way to it. Everything else in core stays real, so the error
@@ -152,7 +152,7 @@ describe("fingerprint reports the class of what stopped the identity", () => {
   );
 });
 
-describe("probe-host-key reports the class of what stopped the dial", () => {
+describe("doctor host-key reports the class of what stopped the dial", () => {
   test.each(ERROR_CLASS_EXIT_CODES)(
     "$planted exits $code",
     async ({ plant, code }) => {
@@ -172,7 +172,7 @@ describe("probe-host-key reports the class of what stopped the dial", () => {
   );
 });
 
-describe("probe-host-key --json prints the peer diagnosis before it exits", () => {
+describe("doctor host-key --json prints the peer diagnosis before it exits", () => {
   const diagnosed = (): unknown =>
     explainPeerIdentificationFailure(
       new Error("Connection lost before handshake"),
@@ -211,7 +211,7 @@ describe("probe-host-key --json prints the peer diagnosis before it exits", () =
   );
 });
 
-describe("enroll-relay reports the class of what stopped the enrollment", () => {
+describe("relay enroll reports the class of what stopped the enrollment", () => {
   test.each(ERROR_CLASS_EXIT_CODES)(
     "$planted exits $code",
     async ({ plant, code }) => {

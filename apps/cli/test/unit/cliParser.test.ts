@@ -6,7 +6,11 @@ import { disclosedColumnNames, inferMetadata } from "@alcove/core";
 
 import { buildCli } from "../../src/cliParser";
 import { ZERO_SETUP_OPTION_GROUPS } from "../../src/commands/zeroSetup";
-import { BARE_INVOCATION_SUMMARY, COMMAND_NAMES } from "../../src/usageHints";
+import {
+  BARE_INVOCATION_SUMMARY,
+  CLI_COMMAND_PATHS,
+  COMMAND_NAMES,
+} from "../../src/usageHints";
 import { captureProcessExit } from "../exitCapture";
 
 afterEach(() => {
@@ -209,6 +213,23 @@ test("top-level help lists exactly the commands a mistyped name is matched again
     (match) => match[1],
   );
   expect(listed).toEqual(COMMAND_NAMES);
+});
+
+test("CLI_COMMAND_PATHS lists every command and subcommand the help prints", async () => {
+  const found: string[] = [];
+  const walk = async (prefix: string[]): Promise<void> => {
+    const { stdout } = await parse([...prefix, "--help"]);
+    const lead = ["alcove", ...prefix].join(" ");
+    for (const match of stdout.matchAll(
+      new RegExp(`^ {2}${lead} ([a-z-]+)`, "gm"),
+    )) {
+      const next = [...prefix, match[1]];
+      found.push(next.join(" "));
+      await walk(next);
+    }
+  };
+  await walk([]);
+  expect([...CLI_COMMAND_PATHS].sort()).toEqual(found.sort());
 });
 
 test("top-level help puts every quick-exchange option in a named group", async () => {

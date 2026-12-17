@@ -60,7 +60,7 @@ import { errnoClause } from "./persist";
 
 // The recurring-exchange configuration loader: `alcove exchange` reads its
 // configuration and key file through here, and so do `doctor` and
-// `enroll-relay`, which load the same pair. It sits outside `config.ts`'s
+// `relay`, which load the same pair. It sits outside `config.ts`'s
 // re-exports because it reads the flag warnings in optionDefinitions.ts, which
 // imports `config.ts`.
 

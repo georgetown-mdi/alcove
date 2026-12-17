@@ -436,7 +436,7 @@ describe("the relay set for the console's own invitations", () => {
   test("states the step that enrolls the exchange's key before the run", () => {
     expect(ownRelayEnrollmentNotice(undefined)).toBeUndefined();
     const enroll = ownRelayEnrollmentNotice(OWN_RELAY);
-    expect(enroll).toContain("alcove enroll-relay");
+    expect(enroll).toContain("alcove relay enroll");
     expect(enroll).toContain("Before your partner connects");
     expect(enroll).toContain(ENROLL_RELAY_TOKEN_STEP);
     const noRegistrar = ownRelayEnrollmentNotice({ turn: OWN_RELAY.turn });

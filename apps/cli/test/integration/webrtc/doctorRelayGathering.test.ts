@@ -22,7 +22,7 @@ import {
 import { relayCheckPlan, runRelayCheck } from "../../../src/doctor/relay";
 
 /**
- * `alcove doctor relay` against real werift peers: loopback sockets on
+ * `alcove relay check` against real werift peers: loopback sockets on
  * ephemeral ports stand in for a TURN server, so what the check reports, how
  * long it takes, which transports werift tries, and which of the listed relays
  * it contacts are measured rather than read from its source. Nothing here

@@ -1434,7 +1434,7 @@ describe("console inviter over WebRTC", () => {
       .element(page.getByText("Enroll this exchange at your relay"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText(/run alcove enroll-relay in that folder/))
+      .element(page.getByText(/run alcove relay enroll in that folder/))
       .toBeInTheDocument();
     const put = api.captured.find(
       (request) =>

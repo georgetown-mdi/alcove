@@ -89,7 +89,7 @@ describe("a captured child settles on close only", () => {
     spawnMock.mockImplementationOnce(() => child);
     let settled = false;
     const outcome = runCapturedCliChild({
-      argv: ["probe-host-key"],
+      argv: ["doctor", "host-key"],
       sigtermMs: 10_000,
       sigkillGraceMs: 1_000,
     }).then((value) => {

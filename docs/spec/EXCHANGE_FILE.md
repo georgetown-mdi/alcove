@@ -897,7 +897,7 @@ been confirmed at the relay registrar a run registers at
   no moment exists at which the file holds the rotated secret without it. A
   registration the registrar confirms removes it through
   `clearRelayRegistrationPending` (`apps/cli/src/keyFile.ts`), under the same
-  owner-only, atomic-rename write; so does `alcove enroll-relay`.
+  owner-only, atomic-rename write; so does `alcove relay enroll`.
 - **What it holds.** An instant only. Every key derived from either secret
   stays out of the file, and so does the pre-rotation secret, except as the
   initiator's `previousSharedSecret` ([The previous secret and the rotation

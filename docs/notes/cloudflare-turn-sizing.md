@@ -100,7 +100,7 @@ relay. That comes from the contract with the vendor, not from the connection.
 
 - **To Cloudflare:** each party's source address, since each allocation is a
   TLS connection from it; the timing of each allocation; its volume; and the
-  credential used. This is inferred from the protocol; `alcove doctor relay`
+  credential used. This is inferred from the protocol; `alcove relay check`
   states the first of these to the operator before it connects.
 - **Not to Cloudflare:** exchange content. The data channel is DTLS between the
   two parties, which the relay forwards without terminating, and every WebRTC

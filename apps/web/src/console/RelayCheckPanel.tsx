@@ -49,7 +49,7 @@ function HostList({ hosts }: { hosts: ReadonlyArray<RelayCheckHost> }) {
 }
 
 /**
- * The console's relay check: the hosts `alcove doctor relay` contacts for the
+ * The console's relay check: the hosts `alcove relay check` contacts for the
  * working folder's `alcove.yaml` and `.alcove.key`, read from the console
  * before any is contacted, then the check itself, run by the console's CLI
  * only when the operator starts it, and its verdict in the CLI's words.

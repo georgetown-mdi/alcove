@@ -1268,6 +1268,8 @@ export type {
 export {
   INVITATION_RELAY_REFUSES_UNTIL_ENROLLED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
+  partnerEnrollRelayKeyWords,
+  partnerStepSentence,
   RELAY_NOT_REACHED_REMEDY,
   RELAY_REFUSES_UNTIL_ENROLLED_AT_REGISTRAR,
   TURN_RELAY_CAUSE_NOT_REPORTED_MEANING,
@@ -1277,6 +1279,8 @@ export {
   webSocketRelayRefusalWords,
 } from "./relayCheckWords";
 export type {
+  PartnerCommand,
+  PartnerCommandStep,
   RelayCheckWords,
   WebSocketRelayRefusalContext,
 } from "./relayCheckWords";

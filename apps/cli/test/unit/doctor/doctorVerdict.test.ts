@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { MOVED_COMMANDS } from "../../../src/movedCommands";
+import { CLI_COMMAND_PATHS } from "../../../src/usageHints";
 import {
   DOCTOR_EXIT_CODE,
   DOCTOR_VERDICT_VERSION,
@@ -566,5 +568,109 @@ describe("a key marker straddling the MEANING/ACTION wrap", () => {
     expect(text).not.toContain("SECRETBODY");
     expect(text).toContain("MEANING: ");
     expect(text).toContain("check the password file and run this again.");
+  });
+});
+
+describe("a command a check names stays whole under the wrap", () => {
+  const COMMANDS = [
+    ...CLI_COMMAND_PATHS.map((commandPath) => `alcove ${commandPath}`),
+    ...MOVED_COMMANDS.map(({ from }) => `alcove ${from}`),
+    "alcove relay enroll --replace-relay-key",
+    "alcove exchange --invitation INVITATION",
+  ];
+
+  function linesOf(text: string): string[] {
+    return verdictLines(
+      report([
+        {
+          id: "share_open",
+          status: "fail",
+          summary: "the share would not open.",
+          meaning: text,
+          action: text,
+        },
+      ]),
+    );
+  }
+
+  test.each(COMMANDS)(
+    "%s is on one line wherever it falls in a MEANING or an ACTION",
+    (command) => {
+      for (let padding = 0; padding < 70; padding++) {
+        const lines = linesOf(
+          `${"x".repeat(padding)} with ${command}, then run it.`,
+        );
+        expect(lines.filter((line) => line.includes(command))).toHaveLength(2);
+      }
+    },
+  );
+
+  test("prose after a command is not glued to it", () => {
+    for (const command of [
+      "alcove relay check",
+      "alcove doctor mount --json",
+      "alcove exchange --invitation INVITATION",
+    ]) {
+      const splits = Array.from({ length: 70 }, (_, padding) =>
+        linesOf(`${"x".repeat(padding)} with ${command} and run it.`).some(
+          (line) => line.endsWith(command),
+        ),
+      );
+      expect(splits).toContain(true);
+    }
+  });
+});
+
+describe("a check that asks the partner to run a command", () => {
+  const step = {
+    ask: "Ask your partner to enroll the key, which this side does not hold",
+    commands: [
+      { command: "alcove relay enroll" },
+      { command: "alcove enroll-relay", release: "Alcove 0.9.0-beta.1" },
+    ],
+    then: "run this check again.",
+  };
+  const record: DoctorCheckRecord = {
+    id: "share_open",
+    status: "fail",
+    summary: "the share would not open.",
+    meaning: "the relay holds no key.",
+    action: "Ask your partner to run alcove relay enroll.",
+    partnerStep: step,
+  };
+
+  test("prints each command on a line of its own, the older form marked with its release", () => {
+    expect(verdictLines(report([record])).slice(0, 7)).toEqual([
+      "FAIL: the share would not open.",
+      "MEANING: the relay holds no key.",
+      "ACTION:  Ask your partner to enroll the key, which this side does not hold.",
+      "         They run the command for their version of Alcove:",
+      "             alcove relay enroll",
+      "             alcove enroll-relay   (Alcove 0.9.0-beta.1)",
+      "         Then run this check again.",
+    ]);
+  });
+
+  test("states the command alone where there is one", () => {
+    const lines = verdictLines(
+      report([
+        {
+          ...record,
+          partnerStep: { ...step, commands: step.commands.slice(0, 1) },
+        },
+      ]),
+    );
+    expect(lines).toContain("         They run this command:");
+    expect(lines).toContain("             alcove relay enroll");
+  });
+
+  test("leaves the --json verdict as the check's action and the other fields", () => {
+    const [check] = verdictOf(report([record])).checks;
+    expect(check).toEqual({
+      id: "share_open",
+      status: "fail",
+      meaning: "the relay holds no key.",
+      action: "Ask your partner to run alcove relay enroll.",
+    });
   });
 });

@@ -17,10 +17,37 @@ export const COMMAND_NAMES: readonly string[] = [
   "apply",
   "config",
   "fingerprint",
-  "enroll-relay",
   "verify-receipt",
-  "probe-host-key",
+  "relay",
   "doctor",
+];
+
+/**
+ * Every command path `alcove` registers, a command that holds subcommands and
+ * each of those subcommands alike, as the words after `alcove`. A check's text
+ * that names one of these is kept on one line (`wrapLabelled`), so a new
+ * command is listed here, which a test holds to the help the parser prints.
+ */
+export const CLI_COMMAND_PATHS: readonly string[] = [
+  "init",
+  "invite",
+  "accept",
+  "exchange",
+  "update",
+  "apply",
+  "config",
+  "config set",
+  "config move-key",
+  "fingerprint",
+  "verify-receipt",
+  "relay",
+  "relay enroll",
+  "relay check",
+  "doctor",
+  "doctor probe",
+  "doctor mount",
+  "doctor key-store",
+  "doctor host-key",
 ];
 
 /** What a bare `alcove` prints: the common tasks and where to read more. */

@@ -8,8 +8,14 @@ import {
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
 import { redactPrivateKeyMaterial } from "@alcove/core";
-import type { RelayTransport, WebSocketRelayCheckOutcome } from "@alcove/core";
+import type {
+  PartnerCommandStep,
+  RelayTransport,
+  WebSocketRelayCheckOutcome,
+} from "@alcove/core";
 
+import { MOVED_COMMANDS } from "../movedCommands";
+import { CLI_COMMAND_PATHS } from "../usageHints";
 import { asciiSafeJsonLine } from "../util/jsonLine";
 
 export type { RelayTransport };
@@ -83,6 +89,12 @@ export type DoctorCheck = {
 export interface DoctorCheckRecord extends DoctorCheck {
   summary: string;
   detail?: string;
+  /**
+   * Set where `action` asks the partner to run a command: the human rendering
+   * lists the commands on lines of their own, and `action` keeps them in its
+   * sentence.
+   */
+  partnerStep?: PartnerCommandStep;
   /**
    * Set on a failure that stopped the run rather than one it ran and returned a
    * verdict on; it is what makes the overall `fatal`.
@@ -280,6 +292,24 @@ export function clampDetail(detail: string): string[] {
 
 const WRAP_COLUMNS = 76;
 
+// The commands a check's text names, kept on one line by the wrap: a command
+// split across two lines cannot be copied whole. Built from the CLI's own
+// command paths and the old names it refuses, longest first so `doctor probe`
+// is matched whole rather than as `doctor`. A command keeps the flags after it,
+// each with its upper-case placeholder (`--invitation INVITATION`).
+const COMMAND_IN_TEXT = new RegExp(
+  `\\balcove (?:${[
+    ...CLI_COMMAND_PATHS,
+    ...MOVED_COMMANDS.map(({ from }) => from),
+  ]
+    .sort((a, b) => b.length - a.length)
+    .map((path) => path.replaceAll(/[\\^$.*+?()[\]{}|-]/g, String.raw`\$&`))
+    .join("|")})(?![\\w-])` +
+    "(?: --[a-z][a-z-]*(?: [A-Z][A-Z0-9_]+(?![\\w-]))?)*",
+  "g",
+);
+const COMMAND_SPACE = "\u0001";
+
 // Wrap `text` under a fixed-width label so the continuation lines align beneath
 // the first word rather than under the label, the shape the setup script's
 // MEANING/ACTION blocks have and operators are asked to read back.
@@ -296,9 +326,11 @@ function wrapLabelled(label: string, text: string): string[] {
     .split(/\s+/)
     .filter((w) => w.length > 0)
     .join(" ");
-  for (const word of redactPrivateKeyMaterial(flowed)
-    .split(" ")
-    .filter((w) => w.length > 0)) {
+  const glued = redactPrivateKeyMaterial(flowed).replace(
+    COMMAND_IN_TEXT,
+    (command) => command.replaceAll(" ", COMMAND_SPACE),
+  );
+  for (const word of glued.split(" ").filter((w) => w.length > 0)) {
     if (
       current.length > label.length &&
       current.length + 1 + word.length > WRAP_COLUMNS
@@ -312,7 +344,30 @@ function wrapLabelled(label: string, text: string): string[] {
         : `${current} ${word}`;
   }
   if (current.trim().length > 0) lines.push(current);
-  return lines;
+  return lines.map((line) => line.replaceAll(COMMAND_SPACE, " "));
+}
+
+const PARTNER_COMMAND_INDENT = 4;
+
+// The action of a check that asks the partner to run a command: the ask, then
+// each command on a line of its own, this version's first and each earlier
+// release's marked with the release that uses it, then the step after.
+function partnerStepLines(label: string, step: PartnerCommandStep): string[] {
+  const indent = " ".repeat(label.length);
+  const commandIndent = indent + " ".repeat(PARTNER_COMMAND_INDENT);
+  const width = Math.max(...step.commands.map(({ command }) => command.length));
+  return [
+    ...wrapLabelled(
+      label,
+      `${step.ask}. They run ${step.commands.length === 1 ? "this command" : "the command for their version of Alcove"}:`,
+    ),
+    ...step.commands.map(({ command, release }) =>
+      release === undefined
+        ? `${commandIndent}${command}`
+        : `${commandIndent}${command.padEnd(width)}   (${release})`,
+    ),
+    ...wrapLabelled(indent, `Then ${step.then}`),
+  ];
 }
 
 /**
@@ -362,7 +417,11 @@ export function verdictLines(report: DoctorReport): string[] {
       check.action !== undefined &&
       !(sharesMeaning && check.action === report.checks[index + 1]?.action)
     )
-      lines.push(...wrapLabelled("ACTION:  ", check.action));
+      lines.push(
+        ...(check.partnerStep === undefined
+          ? wrapLabelled("ACTION:  ", check.action)
+          : partnerStepLines("ACTION:  ", check.partnerStep)),
+      );
   }
   const overall = overallOf(report);
   lines.push("");

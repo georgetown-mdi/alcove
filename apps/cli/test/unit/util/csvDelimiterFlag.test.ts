@@ -97,7 +97,7 @@ test("every command that reads a CSV offers --csv-delimiter, and one that reads 
   ])
     expect(await helpFor(command)).toContain("--csv-delimiter");
 
-  for (const command of [["probe-host-key"], ["fingerprint"]])
+  for (const command of [["doctor", "host-key"], ["fingerprint"]])
     expect(await helpFor(command)).not.toContain("--csv-delimiter");
 });
 
@@ -112,7 +112,8 @@ test("a command that reads no CSV refuses the flag as an unknown option", async 
   let raised = "";
   try {
     await buildCli([
-      "probe-host-key",
+      "doctor",
+      "host-key",
       "sftp://h/p",
       "--csv-delimiter",
       "|",

@@ -94,9 +94,10 @@ test("verify-receipt with no record exits 64 naming it", async () => {
   expect(stderr).toContain("Missing required argument: record");
 });
 
-test("probe-host-key reads its URL after `--`", async () => {
+test("doctor host-key reads its URL after `--`", async () => {
   const { parsed, exit } = await parsedArgv([
-    "probe-host-key",
+    "doctor",
+    "host-key",
     "--",
     "-sftp://h",
   ]);
@@ -256,13 +257,13 @@ test.each([
     ["verify-receipt", "r.json", "in.csv", "out.csv", "extra"],
     "<record>",
   ],
-  ["probe-host-key", ["probe-host-key", "sftp://h", "extra"], "SFTP_URL"],
+  ["doctor host-key", ["doctor", "host-key", "sftp://h", "extra"], "SFTP_URL"],
   ["doctor mount", ["doctor", "mount", "dir", "extra"], "DIRECTORY"],
   ["doctor probe", ["doctor", "probe", "extra"], "[options]"],
   ["update", ["update", "extra"], "[options]"],
   ["update", ["update", "--", "extra"], "[options]"],
   ["fingerprint", ["fingerprint", "extra.json"], "[options]"],
-  ["enroll-relay", ["enroll-relay", "extra"], "[options]"],
+  ["relay enroll", ["relay", "enroll", "extra"], "[options]"],
 ])(
   "%s refuses a positional past the last it takes, exit 64",
   async (command, argv, usage) => {

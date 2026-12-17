@@ -40,19 +40,13 @@ import {
   handler as initHandler,
 } from "./commands/init";
 import {
-  builder as probeHostKeyBuilder,
-  handler as probeHostKeyHandler,
-} from "./commands/probeHostKey";
-import {
   builder as verifyReceiptBuilder,
   handler as verifyReceiptHandler,
 } from "./commands/verifyReceipt";
 import { builder as configBuilder } from "./commands/config";
 import { builder as doctorBuilder } from "./commands/doctor";
-import {
-  builder as enrollRelayBuilder,
-  handler as enrollRelayHandler,
-} from "./commands/enrollRelay";
+import { builder as relayBuilder } from "./commands/relay";
+import { registerMovedCommands } from "./movedCommands";
 import {
   describeUnknownOptions,
   longOptionNames,
@@ -122,6 +116,7 @@ function failUsage(message: string): never {
  */
 export function buildCli(argv: string[]): Argv {
   const cli = yargs(protectBareDashes(joinFingerprintFlagValues(argv)));
+  registerMovedCommands(cli, []);
   return (
     cli
       .middleware(restoreBareDashes, true)
@@ -187,30 +182,24 @@ export function buildCli(argv: string[]): Argv {
         fingerprintHandler,
       )
       .command(
-        "enroll-relay",
-        "Register this exchange's relay key with its relay (asks for the " +
-          "relay owner's token)",
-        enrollRelayBuilder,
-        enrollRelayHandler,
-      )
-      .command(
         "verify-receipt [record] [input-file] [result-file]",
         "Verify a stored exchange record and open its commitments (read-only)",
         verifyReceiptBuilder,
         verifyReceiptHandler,
       )
+      // Registered with a builder and no handler, as `doctor` is.
       .command(
-        "probe-host-key [sftp-url]",
-        "Read and print an SFTP server's host-key fingerprint (no credential sent)",
-        probeHostKeyBuilder,
-        probeHostKeyHandler,
+        "relay",
+        "Register this exchange's relay key with its relay (relay enroll), " +
+          "or check that this host reaches it (relay check)",
+        relayBuilder,
       )
       // Registered with a builder and no handler: the builder demands one of the
-      // `probe` / `mount` / `relay` / `key-store` subcommands, so there is no
+      // `probe` / `mount` / `key-store` / `host-key` subcommands, so there is no
       // bare `alcove doctor` for a handler to serve.
       .command(
         "doctor",
-        "Check a network shared folder, a WebRTC relay, or the Vault key store before an exchange (probe | mount | relay | key-store)",
+        "Check a network shared folder, the Vault key store, or an SFTP server's host key before an exchange (probe | mount | key-store | host-key)",
         doctorBuilder,
       )
       // Fail fast on a misspelled option (e.g. --server-user for

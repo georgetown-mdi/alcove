@@ -6,12 +6,17 @@ import YAML from "yaml";
 
 import type { RTCIceServer } from "werift";
 
-import { checkRelay, relayHandler } from "../../../src/commands/doctor";
+import {
+  checkRelay,
+  handler as relayHandler,
+} from "../../../src/commands/relayCheck";
 import {
   RELAY_NOT_REACHED_REMEDY,
   TURN_SERVER_NOT_REACHED_CODE,
 } from "../../../src/doctor/relay";
 import type { RelayCandidateGathering } from "../../../src/doctor/relay";
+import { verdictLines, verdictOf } from "../../../src/doctor/verdict";
+import type { DoctorCheckRecord } from "../../../src/doctor/verdict";
 import { saveKeyFile } from "../../../src/keyFile";
 import {
   argv,
@@ -24,7 +29,7 @@ import {
   registrationAnswer,
 } from "../relayRegistrarFake";
 
-// `alcove doctor relay` reporting what the first TURN url's gathering
+// `alcove relay check` reporting what the first TURN url's gathering
 // reported: the error code of werift's `icecandidateerror` picks the outcome,
 // and the event's text, which the relay writes, reaches no output.
 
@@ -201,6 +206,15 @@ async function turnCheck(
   return check;
 }
 
+/** The ACTION lines a check prints, as far as the blank line before the verdict. */
+function actionLines(record: DoctorCheckRecord): string[] {
+  const lines = verdictLines({ mode: "relay", checks: [record] });
+  return lines.slice(
+    lines.findIndex((line) => line.startsWith("ACTION:")),
+    lines.indexOf(""),
+  );
+}
+
 const REFUSED_DERIVED =
   "the relay answered and refused the credential derived from the " +
   "exchange's shared secret, the one a run presents there.";
@@ -216,7 +230,7 @@ const CAUSE_NOT_REPORTED =
 const OWN_RELAY_ENROLL =
   "A relay that takes enrolled keys refuses the credential derived from " +
   "the exchange's shared secret until the exchange's relay key is enrolled " +
-  "there with alcove enroll-relay.";
+  "there with alcove relay enroll.";
 
 describe("a refused credential, error code 401", () => {
   test("names the static username and credential of the entry", async () => {
@@ -245,7 +259,7 @@ describe("a refused credential, error code 401", () => {
       meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
       action:
         "Enroll this exchange's relay key at the relay's registrar with " +
-        "alcove enroll-relay, then run this check again.",
+        "alcove relay enroll, then run this check again.",
     });
   });
 
@@ -260,10 +274,49 @@ describe("a refused credential, error code 401", () => {
         "enrolled there.",
       action:
         "Ask your partner to enroll this exchange's relay key at their " +
-        "relay's registrar by running alcove enroll-relay with their " +
-        "relay-owner token, which this side does not hold, then run this " +
-        "check again.",
+        "relay's registrar with their relay-owner token, which this side " +
+        "does not hold: they run alcove relay enroll, or alcove " +
+        "enroll-relay on Alcove 0.9.0-beta.1. Then run this check again.",
     });
+  });
+
+  test("the human rendering lists the partner's commands on lines of their own", async () => {
+    writeConnection({ invitation_relay: { turn: [INVITATION_TURN] } });
+
+    const record = await turnCheck([UNAUTHORIZED_CODE]);
+
+    expect(actionLines(record)).toEqual([
+      "ACTION:  Ask your partner to enroll this exchange's relay key at their",
+      "         relay's registrar with their relay-owner token, which this side",
+      "         does not hold. They run the command for their version of Alcove:",
+      "             alcove relay enroll",
+      "             alcove enroll-relay   (Alcove 0.9.0-beta.1)",
+      "         Then run this check again.",
+    ]);
+    const [json] = verdictOf({ mode: "relay", checks: [record] }).checks;
+    expect(json?.action).toBe(
+      "Ask your partner to enroll this exchange's relay key at their " +
+        "relay's registrar with their relay-owner token, which this side " +
+        "does not hold: they run alcove relay enroll, or alcove " +
+        "enroll-relay on Alcove 0.9.0-beta.1. Then run this check again.",
+    );
+    expect(json).not.toHaveProperty("partnerStep");
+  });
+
+  test("the line about the WebSocket relay follows the partner's commands", async () => {
+    writeConnection({
+      invitation_relay: { turn: [INVITATION_TURN] },
+      websocket_relay: "wss://own-relay.example.org/relay",
+    });
+
+    const record = await turnCheck([UNAUTHORIZED_CODE]);
+
+    expect(actionLines(record).slice(-4)).toEqual([
+      "             alcove relay enroll",
+      "             alcove enroll-relay   (Alcove 0.9.0-beta.1)",
+      "         Then run this check again. Each WebSocket relay line below shows",
+      "         whether the exchange can still go that way.",
+    ]);
   });
 
   test("after a failed enrollment, names it as the likely cause", async () => {
@@ -344,7 +397,7 @@ describe("a refused credential, error code 441", () => {
       meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
       action:
         "Enroll this exchange's relay key at the relay's registrar with " +
-        "alcove enroll-relay, then run this check again.",
+        "alcove relay enroll, then run this check again.",
     });
   });
 
@@ -444,7 +497,7 @@ test.each([
 describe("an enrollment a run makes for the invitation's WebSocket relay alone", () => {
   const OWN_RELAY_ENROLL_ACTION =
     "Enroll this exchange's relay key at the relay's registrar with alcove " +
-    "enroll-relay, then run this check again.";
+    "relay enroll, then run this check again.";
   const WEBSOCKET_LINE_BELOW =
     "Each WebSocket relay line below shows whether the exchange can still " +
     "go that way.";
@@ -566,7 +619,7 @@ test("a relay candidate gathered is ok whatever error codes came with it", async
 
 // --- the event's text -----------------------------------------------------------
 
-/** Run `doctor relay` through its handler, capturing every output. */
+/** Run `relay check` through its handler, capturing every output. */
 async function runHandler(flags: Record<string, unknown>) {
   const { stdoutWrites, stderrWrites, restore } = captureStdio();
   const logSpy = vi

@@ -148,14 +148,14 @@ const READERS: ReadonlyArray<{
     missing: (tried) => `no key file at ${tried}.`,
   },
   {
-    command: "enroll-relay",
+    command: "relay enroll",
     args: () => [],
     missing: (tried) =>
       `key file ${tried} does not exist. If your key file is elsewhere, ` +
       "name it with --key-file",
   },
   {
-    command: "doctor relay",
+    command: "relay check",
     args: () => [],
     missing: (tried) =>
       `key file ${tried} does not exist. If your key file is elsewhere, ` +
@@ -293,7 +293,7 @@ describe("a key file only in the working directory", () => {
     "that file, name it with --key-file, or move it beside the " +
     "configuration file.";
 
-  test.each(["exchange", "update", "doctor relay"])(
+  test.each(["exchange", "update", "relay check"])(
     "%s refuses the missing key file and names the working directory's",
     async (command) => {
       const reader = READERS.find((entry) => entry.command === command)!;

@@ -6,12 +6,12 @@ import { probeHostKeyLines } from "../../src/commands/probeHostKey";
 import { sftpServer } from "../sftpServer/testContext";
 
 // Drives the production SSH2SFTPClientAdapter probe (the same path
-// `alcove probe-host-key --json` runs) with no credential. Host-key
+// `alcove doctor host-key --json` runs) with no credential. Host-key
 // verification happens before authentication, so reading the server's exact
 // fingerprint with no username or password shows authentication was never
 // attempted.
 
-test("probe-host-key --json reads the host key without authenticating", async () => {
+test("doctor host-key --json reads the host key without authenticating", async () => {
   const srv = sftpServer();
   const result = await probeHostKeyLines({
     sftpUrl: `sftp://${srv.host}:${srv.port}`,

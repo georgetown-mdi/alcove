@@ -21,7 +21,7 @@ import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProces
 import type { RendezvousRole } from "@alcove/core";
 
 /**
- * `alcove doctor relay`'s question to a WebSocket relay, asked of the
+ * `alcove relay check`'s question to a WebSocket relay, asked of the
  * repository's real relay over Node's own WebSocket client: each answer the
  * check tells apart, and a TLS front whose certificate this process does not
  * trust, as on a network that intercepts TLS.
