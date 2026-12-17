@@ -328,8 +328,12 @@ A web application build can name it as its default relay's STUN url
   such header for UDP, so coturn listens on the private address itself.
   `no-software-attribute` keeps coturn's name and version out of each answer.
 - **What else listens there.** coturn is expected to open TCP 3478 and its
-  proxy port on the private address too (not measured yet, below). The cloud
-  firewall admits neither.
+  proxy port (5350) on the private address too, and, since the template gives
+  it two IPv4 listening addresses, coturn's documentation says it also
+  listens on the next port, 3479, for RFC 5780 NAT behavior discovery, where
+  a Binding answer may carry an OTHER-ADDRESS or RESPONSE-ORIGIN attribute
+  naming a relay address. The cloud firewall admits none of these (not
+  measured yet, below).
 - **Not measured yet:**
   - whether coturn refuses a TURN allocation over UDP 3478 made with a valid
     credential; the template sets nothing that refuses one, so a party
@@ -339,7 +343,10 @@ A web application build can name it as its default relay's STUN url
     [What a relay from this template logs, keeps, and does](#what-a-relay-from-this-template-logs-keeps-and-does)
     would then state;
   - the sockets coturn listens on, and whether the pinned coturn takes
-    `no-software-attribute` without a warning.
+    `no-software-attribute` without a warning;
+  - whether coturn listens on 3479, and whether a Binding answer on UDP 3478
+    carries OTHER-ADDRESS or RESPONSE-ORIGIN, and which address either
+    names.
 
 ## Per-exchange keys
 
@@ -1536,13 +1543,20 @@ The responses:
 ## Portability
 
 The core of this directory is cloud-neutral. Moving it to Azure, to another
-provider, or on-prem changes four things and nothing else:
+provider, or on-prem changes five things and nothing else:
 
 - **The external address.** `render-config.sh` calls whatever
   `ALCOVE_RELAY_EXTERNAL_IP_HELPER` names and requires only that it print
   `<public>/<private>` on one line. `aws/external-ip.sh` reads IMDSv2; another
   cloud is a sibling of that file, and a host with a static pair is two lines of
   `printf`.
+- **The firewall.** Admit what
+  [aws/provision.md, Ports](aws/provision.md#ports) admits and nothing more:
+  TCP 443, UDP 3478 and the UDP relay range, plus TCP 8443, 22 and the
+  registrar's own port only where the host uses them. On another host, keep
+  TCP 3478, the proxy port 5350 and 3479 closed from outside, since a client
+  reaching the proxy port could set the address the relay logs and reports
+  for it.
 - **The DNS-01 provider**, where a host renews by DNS-01. Two variables in
   `acme.env`.
 - **OS updates.** [The update unit](#os-updates) is

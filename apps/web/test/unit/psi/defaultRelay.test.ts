@@ -861,6 +861,32 @@ describe("invitationRelayWithDefault", () => {
       );
     });
 
+    test("is left out of the own relay's, where the allowed relays leave the TURN url out", () => {
+      const other = "stun:other.example.org:3478";
+      const own = {
+        turn: ["turns:own.example.org:443?transport=tcp"],
+        stun: [STUN, other],
+      };
+      expect(
+        invitationRelayWithDefault(own, withStun, ["own.example.org"]),
+      ).toEqual({ turn: own.turn, stun: [other] });
+      expect(
+        invitationRelayWithDefault({ stun: [STUN] }, withStun, [
+          "own.example.org",
+        ]),
+      ).toEqual({});
+      expect(
+        invitationRelayWithDefault(own, withStun, [
+          "own.example.org",
+          "turn.example.org",
+        ]),
+      ).toEqual({
+        turn: [...own.turn, DEFAULT_RELAY.turnUrl],
+        stun: [STUN, other],
+        registrar: DEFAULT_RELAY.registrarUrl,
+      });
+    });
+
     test("is left out where the STUN list is full", () => {
       const own = {
         stun: Array.from(

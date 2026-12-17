@@ -161,7 +161,9 @@ export interface DefaultRelayDependencies {
  * also names the default relay's registrar, where a command-line party enrolls
  * without a token. Where it names the default TURN url, it also names the
  * default relay's STUN url, when the build names one, after the own relay's,
- * once, and only where the STUN list has room for it. A new invitation and a
+ * once, and only where the STUN list has room for it. Where `allowedRelays`
+ * leaves the default TURN url out, the result also leaves out the default
+ * relay's STUN url, whichever relay names it. A new invitation and a
  * managed re-invite both name it this way; with none in use, the result is
  * `ownRelay`.
  */
@@ -183,7 +185,7 @@ export function invitationRelayWithDefault(
       ? { ...relay, ...registrar }
       : relay;
   if (!turnUrlIsAllowed(defaultRelay.turnUrl, allowedRelays))
-    return withoutTurn;
+    return withoutDefaultStun(withoutTurn, defaultRelay);
   const turn = relay?.turn ?? [];
   if (turn.includes(defaultRelay.turnUrl))
     return withDefaultStun({ ...relay, ...registrar }, defaultRelay);
@@ -192,6 +194,20 @@ export function invitationRelayWithDefault(
     { ...relay, turn: [...turn, defaultRelay.turnUrl], ...registrar },
     defaultRelay,
   );
+}
+
+// `relay` less the default relay's STUN url, with no `stun` key where that
+// leaves the list empty.
+function withoutDefaultStun(
+  relay: RelayUrls | undefined,
+  defaultRelay: DefaultRelaySetting,
+): RelayUrls | undefined {
+  const { stunUrl } = defaultRelay;
+  if (relay?.stun === undefined || stunUrl === undefined) return relay;
+  if (!relay.stun.includes(stunUrl)) return relay;
+  const { stun, ...rest } = relay;
+  const kept = stun.filter((url) => url !== stunUrl);
+  return kept.length > 0 ? { ...rest, stun: kept } : rest;
 }
 
 // `relay` naming the default relay's STUN url after its own, where the build
