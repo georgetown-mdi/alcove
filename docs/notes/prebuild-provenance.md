@@ -130,9 +130,7 @@ accepted for that one tarball, pinned by its sha256: the check keeps verifying
 what is vendored, and no later build of the fork passes it.
 
 The list is matched in both arming states, as the other marker fields are, so
-a disarmed marker cannot name an identity that arming would then trust. Fields
-compare as exact strings, so a name in another letter case is refused whatever
-`gh` would make of it, which fails closed.
+a disarmed marker cannot name an identity that arming would then trust.
 
 An attestation binds the bytes to a run of the release workflow on `staging`,
 not to the review of what that run built: a change merged into `staging` that

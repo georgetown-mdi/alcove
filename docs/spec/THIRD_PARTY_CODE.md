@@ -29,10 +29,6 @@ A marker whose `producer_repository`, `signer_workflow` and `source_ref` are not
 
 This repository's row was measured from its first engine release, `engine-v2.0.6-alcove.5`, on 2026-12-17: the attestation `api.github.com` holds for that tarball's sha256 has a signing certificate naming `https://github.com/georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml@refs/heads/staging`, and its provenance names that workflow, that ref, a GitHub-hosted runner, and the predicate type the check pins. The signature was not verified in that measurement, which was made from a host fenced from the Sigstore bundle host; CI's run of the check on a tarball from that release is where it is verified.
 
-Limits: with this repository as the producer, an attestation binds the bytes to a run of the release workflow dispatched on `staging`, so what it excludes is bytes no such run built. A change merged into `staging` that alters `engine/` or the release workflow is attested like any other; what stands over it is that merge's review under the `staging` ruleset (the release flow's controls, below), and, for the files it rebuilds, the rebuild below.
-
-Held by: `scripts/verify-prebuild-provenance.test.mjs`, which holds the table as a literal, passes each row, refuses the fork's row for other bytes, and refuses identities outside the table with a verifier that fails the test if it is called.
-
 Each vendored tarball has a marker beside it, `lib/<tarball>.provenance.json`, which records the identity to verify against and arms the check:
 
 | Field | Meaning |
@@ -68,6 +64,10 @@ gh attestation verify lib/<tarball> \
 The marker is required in both arming states, and a missing, malformed, or digest-mismatched marker fails the check. So disarming is not an absence: it is `attestation_expected` flipped to `false` in a tracked file under `lib/`, which a reviewer reads in the diff. Re-pointing the marker at substituted bytes passes the offline digest binding and is exactly what makes the armed attestation lookup fail, since no attestation exists for those bytes. What neither control establishes is that an attested build is what it claims: an attestation binds bytes to a run in the producer repository, not to the source that run names. The rebuild below checks that for the files it rebuilds.
 
 The `native_alpine.yaml` and `image_smoke.yaml` legs re-check the sidecar only. They consume the tarball an Alcove CI run already verified rather than introducing it, so they hold the offline check for the stale- or corrupt-checkout case and do not repeat the network one.
+
+Limits: with this repository as the producer, an attestation binds the bytes to a run of the release workflow dispatched on `staging`, so what it excludes is bytes no such run built. A change merged into `staging` that alters `engine/` or the release workflow, or adds a workflow, is attested like any other; what stands over it is that merge's review under the `staging` ruleset (the release flow's controls, below), and, for the files it rebuilds, the rebuild below.
+
+Held by: `scripts/verify-prebuild-provenance.test.mjs`, which holds the table as a literal, passes each row, refuses the fork's row for other bytes, and refuses identities outside the table with a verifier that fails the test if it is called.
 
 **Rebuild from source.** `.github/workflows/psi_engine_rebuild.yaml` rebuilds the fork commit the marker records as `source_digest` and compares each rebuilt file with the vendored tarball's by SHA-256.
 
@@ -131,7 +131,7 @@ The root lint, format and Markdown link checks skip `engine/`, which has its own
 | The "Protect staging" ruleset on `staging`: pull request required, no force-push, no deletion, the required status checks, `PSI Engine Build and Test` among them, and no bypass actors | `gh api repos/georgetown-mdi/alcove/rulesets`, then the ruleset by id |
 | Build provenance on the tarball, signed only by a `psi_engine_release.yaml` run dispatched on `staging` | `npm run check:prebuild-provenance`, and its accepted identities, above |
 | No token scope at the workflow level; `id-token: write` and `attestations: write` on the attest job alone and `contents: write` on the release job alone, each job run only by a dispatch on `refs/heads/staging` | `npm run check:workflow-permissions` holds each job's scopes against `.github/workflow-permissions.json`; the jobs' conditions, in review |
-| Actions pinned by commit | The workflow files, in review; `npm run check:action-pin-drift` holds an action's ref equal wherever it appears |
+| Actions pinned by commit | The workflow files, in review; `npm run check:action-pin-drift` holds each pin under `.github/actions` equal to the workflow pin it mirrors, and fails a reference that names no ref |
 | GitHub-hosted runners only, `persist-credentials: false` on every checkout, the Linux glibc and macOS floor checks, and the Windows leg's `node.lib` and Swift installer checked against pinned sha256 values ([DEPENDENCY_PINS.md](DEPENDENCY_PINS.md)) | The workflow files, in review of each change to them |
 | The vendored commit's source builds the tarball's files outside `prebuilds/` and its four Linux addons byte for byte | `.github/workflows/psi_engine_rebuild.yaml`, above, for a tarball whose marker names the fork; it fails on a marker naming any other producer |
 
