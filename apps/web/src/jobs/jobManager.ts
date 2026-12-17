@@ -1030,6 +1030,10 @@ export interface WorkingFolderPair {
    * removes, and whose settings, not the review's, the runs over the pair
    * use. */
   overKeptFiles?: boolean;
+  /** For an acceptance's pair over kept files, which of `alcove.yaml` and
+   * `.alcove.key` were in the working folder before the request, so a request
+   * that fails to start removes only the files its own accept wrote. */
+  keptFiles?: ReadonlyArray<WorkingFolderExchangeFileName>;
   /** The bytes written when the pair was created. */
   written: ExchangeFileDigests;
   /** The bytes when the pair was created, a retry set its allowed relays, or
@@ -2200,6 +2204,7 @@ export class JobManager {
       invitation: invitationIdOf(secret),
       acceptedInvitation: invitationId,
       overKeptFiles: true,
+      keptFiles: [...kept],
       written,
       latest: written,
       ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
@@ -2315,13 +2320,17 @@ export class JobManager {
   }
 
   /** `error`, a create's that failed to start after its acceptance wrote
-   * `pair`, once that pair is removed where unchanged and not taken into
-   * kept files, or naming the files the removal left. */
+   * `pair`, once that pair is removed where unchanged, or, where the accept
+   * ran over kept files, the files it wrote are removed and the kept ones
+   * stay; or naming the files the removal left. */
   private withCreatedPairRemoved(
     error: unknown,
     pair: WorkingFolderPair,
   ): unknown {
-    if (pair.overKeptFiles === true) return error;
+    if (pair.overKeptFiles === true)
+      return pair.keptFiles === undefined
+        ? error
+        : this.withAcceptedFilesRemoved(error, pair.keptFiles);
     try {
       if (
         !removeUnchangedWorkingFolderExchangeFiles(

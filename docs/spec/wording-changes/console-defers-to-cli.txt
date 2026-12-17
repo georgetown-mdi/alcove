@@ -36,7 +36,7 @@
 - - -> An acceptance into files that were already there is recorded as the CLI left them, with no check: the file is the operator's own.
 - `receiptRequested` and `receiptAvailable` are the same pair for the signed receipt, read off the receipt path the server set at job creation from the intent's signing mode. -> `receiptRequested` and `receiptAvailable` are the same pair for the signed receipt, read off the receipt path the server set at job creation from the intent's signing mode, or, for a run over an `alcove.yaml` already in the working folder, from that file's signing mode as the run starts.
 - - -> **A file already there is never removed.**
-- - -> Where only `alcove.yaml` was there and an acceptance's child fails, the `.alcove.key` it wrote is removed, or named in `filesLeft` where it cannot be.
+- - -> Where only `alcove.yaml` was there and an acceptance's child fails or the run does not start after it, the `.alcove.key` the acceptance wrote is removed, or named in `filesLeft` where it cannot be.
 - - -> **A run over such a file takes its settings from it.**
 - - -> The job record takes whether the run requests a receipt, and whether it held a partner pin at its start, from the same read.
 - - -> A create over a pair taken into files already there runs no `alcove config set`, so it leaves that configuration's allowed relays as they are.

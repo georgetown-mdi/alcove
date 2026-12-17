@@ -7,6 +7,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
 
 import {
+  AcceptanceFilesLeftError,
   AcceptanceRefusedError,
   CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
   CONFIGURATION_TERMS_APPLY_MESSAGE,
@@ -252,21 +253,72 @@ describe("when the run starts", () => {
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
   });
 
-  test("a run that fails to start after alcove accept took the invitation into kept files removes neither", async () => {
-    const { manager, dataRoot } = await managerFor({
-      STUB_FD3_EVENTS: JSON.stringify([]),
-    });
+  describe("a run that fails to start after alcove accept took the invitation into kept files", () => {
     // Valid YAML the stub keeps, which no exchange configuration parses as,
     // so the create fails after the acceptance.
-    fs.writeFileSync(configPathIn(dataRoot), "linkage_terms: 1\n");
-    await expect(
-      manager.createJob(validWebrtcAcceptanceIntent()),
-    ).rejects.toThrow();
-    expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
-    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(
-      "linkage_terms: 1\n",
-    );
-    expect(manager.occupiedSlotId()).toBeNull();
+    const UNRUNNABLE_CONFIG = "linkage_terms: 1\n";
+
+    test("removes the key the accept wrote and keeps the alcove.yaml as it was", async () => {
+      const { manager, dataRoot } = await managerFor({
+        STUB_FD3_EVENTS: JSON.stringify([]),
+      });
+      fs.writeFileSync(configPathIn(dataRoot), UNRUNNABLE_CONFIG);
+      await expect(
+        manager.createJob(validWebrtcAcceptanceIntent()),
+      ).rejects.toThrow();
+      expect(exchangeFilesIn(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(
+        UNRUNNABLE_CONFIG,
+      );
+      expect(manager.occupiedSlotId()).toBeNull();
+    });
+
+    test("removes nothing where both files were kept", async () => {
+      const { manager, dataRoot } = await managerFor({
+        STUB_FD3_EVENTS: JSON.stringify([]),
+      });
+      fs.writeFileSync(configPathIn(dataRoot), UNRUNNABLE_CONFIG);
+      fs.writeFileSync(keyPathIn(dataRoot), ORIGINAL_KEY);
+      await expect(
+        manager.createJob(validWebrtcAcceptanceIntent()),
+      ).rejects.toThrow();
+      expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
+      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(
+        UNRUNNABLE_CONFIG,
+      );
+      expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
+      expect(manager.occupiedSlotId()).toBeNull();
+    });
+
+    test("names the key in filesLeft where its removal fails", async () => {
+      const { manager, dataRoot } = await managerFor({
+        STUB_FD3_EVENTS: JSON.stringify([]),
+      });
+      fs.writeFileSync(configPathIn(dataRoot), UNRUNNABLE_CONFIG);
+      const realRemove = fs.rmSync;
+      const remove = vi
+        .spyOn(fs, "rmSync")
+        .mockImplementation((target, options) => {
+          if (target === keyPathIn(dataRoot))
+            throw new Error("the key cannot be removed");
+          realRemove(target, options);
+        });
+      try {
+        const failure = await manager
+          .createJob(validWebrtcAcceptanceIntent())
+          .catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(AcceptanceFilesLeftError);
+        expect((failure as AcceptanceFilesLeftError).filesLeft).toEqual([
+          JOB_FILE_NAMES.key,
+        ]);
+      } finally {
+        remove.mockRestore();
+      }
+      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(
+        UNRUNNABLE_CONFIG,
+      );
+      expect(manager.occupiedSlotId()).toBeNull();
+    });
   });
 
   test("the hand-off of a run over a kept alcove.yaml states that file's signing, not the review's", async () => {

@@ -94,6 +94,7 @@ import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { Transport } from "@psi/transportChooser";
+import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 const log = getLogger("useAcceptorExchange");
 
@@ -396,6 +397,13 @@ export function useAcceptorExchange({
   const { runRecord, offerRunRecord, clearRunRecord } = useFailedRunRecord();
   const [warnings, setWarnings] = useState<Array<string>>([]);
   const [notices, setNotices] = useState<Array<string>>([]);
+  // The files `alcove accept` took the invitation into, which were already in
+  // the working folder. A retry runs over that pair and skips the accept, so
+  // its create names none: the list stays with the pair until the launch is
+  // discarded or replaced.
+  const [keptFiles, setKeptFiles] = useState<
+    ReadonlyArray<WorkingFolderExchangeFileName>
+  >([]);
   // The status of an exchange this accept re-attached to on a busy (409) create,
   // else undefined. Drives the run surface's recovery-style copy; reset when a run
   // restarts or the launch is discarded.
@@ -706,10 +714,7 @@ export function useAcceptorExchange({
             channel: transport.channel,
           });
         },
-        onFilesKept: (files) => {
-          const notice = keptFilesAcceptanceNotice(files);
-          if (notice !== undefined) setNotices((shown) => [...shown, notice]);
-        },
+        onFilesKept: setKeptFiles,
       });
     };
 
@@ -840,6 +845,7 @@ export function useAcceptorExchange({
   const startRef = useRef(start);
   startRef.current = start;
   useEffect(() => {
+    setKeptFiles([]);
     if (launch === undefined) {
       setRun(initialRun("acceptor"));
       setOutputs(undefined);
@@ -911,6 +917,8 @@ export function useAcceptorExchange({
     void discardServerJob(jobApiClient, jobId);
   }
 
+  const keptFilesNotice = keptFilesAcceptanceNotice(keptFiles);
+
   return {
     run,
     outputs,
@@ -918,7 +926,8 @@ export function useAcceptorExchange({
     failure,
     runRecord,
     warnings,
-    notices,
+    notices:
+      keptFilesNotice === undefined ? notices : [keptFilesNotice, ...notices],
     jobId: currentJobId,
     reattached,
     reattaching,
