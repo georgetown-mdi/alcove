@@ -16,20 +16,27 @@
 # before reading it to a file it opens under /var/tmp.
 log-file=stdout
 
-# TURNS on 443 is the whole client-facing surface. A restrictive network leaves
-# 443/tcp open and nothing else, which is the case this relay exists for, and
-# every other listener would be reachable without carrying anyone. The host's
-# 443 front (front.conf.tmpl) holds 443, terminates a TURN client's TLS, and
-# passes plain TURN over TCP to this one listener on loopback, each connection
-# opening with a PROXY header naming the client's address, which coturn
-# reports to the client. coturn opens no TLS listener and holds no key; the
-# front names this port too. coturn starts no DTLS listener unless `dtls` is
-# set, and no admin CLI unless `cli` is set; `no-dtls` and `no-cli` are not set
-# because coturn 4.19.1 rejects the first and logs the second as deprecated
+# TURNS on 443 is the whole TURN client surface. A restrictive network leaves
+# 443/tcp open and nothing else, which is the case this relay exists for. The
+# host's 443 front (front.conf.tmpl) holds 443, terminates a TURN client's
+# TLS, and passes plain TURN over TCP to the proxy port on loopback, each
+# connection opening with a PROXY header naming the client's address, which
+# coturn reports to the client. coturn opens no TLS listener and holds no key;
+# the front names this port too. coturn starts no DTLS listener unless `dtls`
+# is set, and no admin CLI unless `cli` is set; `no-dtls` and `no-cli` are not
+# set because coturn 4.19.1 rejects the first and logs the second as deprecated
 # (README.md, coturn's settings).
 tcp-proxy-port=5350
 listening-ip=127.0.0.1
-no-udp
+
+# STUN on UDP 3478, where a party asks for its public address (README.md, STUN
+# over UDP). It listens on the private address, since the front cannot pass a
+# UDP client's address on; there coturn also opens TCP 3478 and the proxy port,
+# which the cloud firewall does not admit (aws/provision.md, Ports). Nothing
+# here refuses a TURN allocation with a valid credential over UDP 3478.
+listening-ip=__RELAY_IP__
+listening-port=3478
+no-software-attribute
 
 # The exchange reaches the relay over UDP or TLS-over-TCP and never asks for a TCP
 # relay transport to a peer, so that allocation type is refused.
@@ -42,8 +49,8 @@ relay-ip=__RELAY_IP__
 external-ip=__EXTERNAL_IP__
 
 # The UDP relay range. A peer's traffic leaves here whatever transport the client
-# reached the relay over, so this range is open inbound and outbound even though
-# no client listener is.
+# reached the relay over, so this range is open inbound and outbound though no
+# client listener is in it.
 min-port=__MIN_PORT__
 max-port=__MAX_PORT__
 

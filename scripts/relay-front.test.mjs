@@ -889,21 +889,26 @@ describe("front.conf.tmpl", () => {
 });
 
 describe("turnserver.conf.tmpl's listeners", () => {
-  // The front holds 443 on every address; coturn listens on loopback alone,
-  // on its proxy port, with plain TCP enabled for that port and no TLS
-  // listener or key of its own.
-  it("listens on loopback only, on the proxy port, with no TLS listener", () => {
+  // The front holds 443 on every address; coturn listens on loopback, on its
+  // proxy port, with plain TCP enabled for that port, and on the private
+  // address for STUN on UDP 3478, with no TLS listener or key of its own.
+  it("listens on loopback and the private address, on the proxy port and 3478, with no TLS listener", () => {
     const coturn = coturnSettings();
     expect(coturn.filter((line) => line.startsWith("listening-ip="))).toEqual([
       "listening-ip=127.0.0.1",
+      "listening-ip=__RELAY_IP__",
     ]);
     expect(coturnProxyPort()).toMatch(/^\d+$/);
+    expect(coturn).toContain("listening-port=3478");
     const names = coturn.map((line) => line.split("=")[0]);
     for (const absent of [
       "no-tcp",
+      "no-udp",
+      "no-stun",
+      "stun-only",
+      "secure-stun",
       "tls-listening-port",
       "alt-tls-listening-port",
-      "listening-port",
       "alt-listening-port",
       "cert",
       "pkey",
@@ -912,9 +917,13 @@ describe("turnserver.conf.tmpl's listeners", () => {
     }
   });
 
-  it("keeps UDP listeners off and every peer restriction", () => {
+  it("keeps the TCP relay transport off, the software name out of answers, and every peer restriction", () => {
     const coturn = coturnSettings();
-    for (const kept of ["no-udp", "no-tcp-relay", "no-multicast-peers"]) {
+    for (const kept of [
+      "no-tcp-relay",
+      "no-multicast-peers",
+      "no-software-attribute",
+    ]) {
       expect(coturn).toContain(kept);
     }
     for (const range of [

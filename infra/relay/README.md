@@ -241,7 +241,7 @@ when its operator runs `install.sh` from that commit's checkout.
 | path | what it is |
 | --- | --- |
 | `Dockerfile` | The base image pin, and nothing else. One line of instruction: `coturn/coturn` at a tag and its multi-arch index digest. The single home of that digest -- every other file names the locally built `localhost/alcove-relay:installed` tag, so a base move is exactly one edit. Its comment carries the fallback if the community image stops publishing |
-| `turnserver.conf.tmpl` | The hardened coturn configuration, with `__PLACEHOLDER__` values. coturn's one listener is its `tcp-proxy-port`, plain TURN over TCP on loopback, port 5350, behind [the 443 front](#the-443-front), which terminates TLS. It sets `no-tcp-relay`, because the exchange never asks for a TCP relay transport to a peer, and `verify.sh` probes that such an allocation is refused. What each setting was measured to do is in [coturn's settings](#coturns-settings). Tracked; the rendered file is not |
+| `turnserver.conf.tmpl` | The hardened coturn configuration, with `__PLACEHOLDER__` values. coturn's TURN listener is its `tcp-proxy-port`, plain TURN over TCP on loopback, port 5350, behind [the 443 front](#the-443-front), which terminates TLS; it also answers [STUN over UDP](#stun-over-udp) on port 3478 of the private address. It sets `no-tcp-relay`, because the exchange never asks for a TCP relay transport to a peer, and `verify.sh` probes that such an allocation is refused. What each setting was measured to do is in [coturn's settings](#coturns-settings). Tracked; the rendered file is not |
 | `front.conf.tmpl`, `render-front.sh` | [The 443 front](#the-443-front)'s nginx configuration and the script that writes this host's routes into it. `install.sh` checks the result with `nginx -t` before it writes `/etc/alcove-relay/front.conf` |
 | `front/Dockerfile`, `alcove-relay-front.container`, `alcove-relay-front-docker.service` | The front's nginx image pin, and its unit on a podman host and on a docker host, paired as the relay's two units are. Both run `alcove-relay-front.service` from the tag `install.sh` builds, with the relay's certificate mounted |
 | `stun-binding.py` | One STUN Binding over TLS, printing the client address the server answers with; `verify.sh` runs it through the front and fails on a loopback answer |
@@ -282,10 +282,13 @@ the per-session byte counts it measured, are in
   TLS or DTLS listener for want of one.
 - **The admin CLI.** coturn opens no CLI listener unless `cli` is set and
   `cli-password` is not empty. A `no-cli` line logs `ERROR no-cli
-  option is deprecated, see --cli`, so the template sets none. With the template as it
-  is, the only TCP sockets coturn's account (uid 65534) listens on, read from
+  option is deprecated, see --cli`, so the template sets none. With a
+  template listening on loopback alone and setting `no-udp`,
+  the only TCP sockets coturn's account (uid 65534) listens on, read from
   `/proc/net/tcp` in the running container, are `127.0.0.1:5350`, one per
-  relay thread; it holds no UDP socket until an allocation opens one. With
+  relay thread; it holds no UDP socket until an allocation opens one. The
+  sockets of the STUN listener are not measured yet
+  ([STUN over UDP](#stun-over-udp)). With
   `cli` and `cli-password` added, `127.0.0.1:5766` appears among them; with
   `cli` alone coturn logs `Empty cli-password, and so telnet cli interface is
   disabled!` and opens none.
@@ -302,6 +305,40 @@ the per-session byte counts it measured, are in
   wrote nor what `/var/tmp` held, so the template does not set it.
 - **The TLS floor** is the front's, below 1.2 refused; see
   [The 443 front](#the-443-front), TLS for TURN.
+
+## STUN over UDP
+
+coturn answers STUN Binding requests on UDP 3478 of the instance's private
+address, which the cloud firewall admits from any IPv4 address
+([aws/provision.md, Ports](aws/provision.md#ports)).
+A party asks it for its public address before it connects. The CLI's WebRTC
+stack asks a STUN server over UDP only
+([WEBRTC_STACK.md](../../docs/spec/WEBRTC_STACK.md)), so the TURNS listener on
+443 does not serve that purpose.
+A web application build can name it as its default relay's STUN url
+(`VITE_DEFAULT_RELAY_STUN_URL`, [docs/DEPLOYMENT.md, The default relay](../../docs/DEPLOYMENT.md#the-default-relay)).
+
+- **What it learns.** Each request tells the relay the address and port it
+  came from, which is the party's public address, and that a session is
+  starting. A Binding request takes no credential, so the relay cannot tell
+  which exchange asked.
+- **The settings.** A second `listening-ip`, the private address, and
+  `listening-port=3478`, with `no-udp` not set. UDP cannot pass through the
+  443 front, which names a TCP client's address in a PROXY header and has no
+  such header for UDP, so coturn listens on the private address itself.
+  `no-software-attribute` keeps coturn's name and version out of each answer.
+- **What else listens there.** coturn also opens TCP 3478 and its proxy port
+  on the private address. The cloud firewall admits neither.
+- **Not measured yet:**
+  - whether coturn refuses a TURN allocation over UDP 3478 made with a valid
+    credential; the template sets nothing that refuses one, so a party
+    holding one could allocate over plain UDP under the same quotas, peer
+    denials, and lifetime as over TURNS;
+  - whether coturn logs a Binding request answered over UDP, which
+    [What a relay from this template logs, keeps, and does](#what-a-relay-from-this-template-logs-keeps-and-does)
+    would then state;
+  - the sockets coturn listens on, and whether the pinned coturn takes
+    `no-software-attribute` without a warning.
 
 ## Per-exchange keys
 

@@ -122,6 +122,13 @@ export interface ClientConfig {
    */
   DEFAULT_RELAY_WEBSOCKET_URL: string;
   /**
+   * The `stun:` or `stuns:` url of the default relay's STUN server, which a
+   * run lists and an invitation names wherever it lists or names the TURN
+   * url. Set only beside the TURN url and the registrar; empty, the build
+   * names none.
+   */
+  DEFAULT_RELAY_STUN_URL: string;
+  /**
    * How the build offers its default relay: `opt-in`, the default, until
    * this browser's user turns it on; `on`, in every browser exchange. Read
    * only beside a default relay.
@@ -238,6 +245,7 @@ const clientConfigSchema: ZodType<ClientConfig> = z
     DEFAULT_RELAY_TURN_URL: z.string().trim().default(""),
     DEFAULT_RELAY_REGISTRAR_URL: z.string().trim().default(""),
     DEFAULT_RELAY_WEBSOCKET_URL: z.string().trim().default(""),
+    DEFAULT_RELAY_STUN_URL: z.string().trim().default(""),
     DEFAULT_RELAY_MODE: z.string().trim().default(""),
   })
   .superRefine((value, context) => {
@@ -246,6 +254,7 @@ const clientConfigSchema: ZodType<ClientConfig> = z
       value.DEFAULT_RELAY_REGISTRAR_URL,
       value.DEFAULT_RELAY_WEBSOCKET_URL,
       value.DEFAULT_RELAY_MODE,
+      value.DEFAULT_RELAY_STUN_URL,
     ))
       context.addIssue({
         code: "custom",
@@ -357,6 +366,9 @@ export function defaultRelayBuildOf(resolved: ClientConfig): DefaultRelayBuild {
       registrarUrl: resolved.DEFAULT_RELAY_REGISTRAR_URL,
       ...(resolved.DEFAULT_RELAY_WEBSOCKET_URL !== "" && {
         websocketUrl: resolved.DEFAULT_RELAY_WEBSOCKET_URL,
+      }),
+      ...(resolved.DEFAULT_RELAY_STUN_URL !== "" && {
+        stunUrl: resolved.DEFAULT_RELAY_STUN_URL,
       }),
     },
   };

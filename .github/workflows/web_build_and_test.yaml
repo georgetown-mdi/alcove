@@ -172,8 +172,10 @@ jobs:
           # until a user turns it on (docs/DEPLOYMENT.md, The default relay).
           VITE_DEFAULT_RELAY_TURN_URL: ${{ vars.VITE_DEFAULT_RELAY_TURN_URL }}
           VITE_DEFAULT_RELAY_REGISTRAR_URL: ${{ vars.VITE_DEFAULT_RELAY_REGISTRAR_URL }}
-          # The default WebSocket relay, set only beside the two above.
+          # The default WebSocket relay and the default relay's STUN url, each
+          # set only beside the two above.
           VITE_DEFAULT_RELAY_WEBSOCKET_URL: ${{ vars.VITE_DEFAULT_RELAY_WEBSOCKET_URL }}
+          VITE_DEFAULT_RELAY_STUN_URL: ${{ vars.VITE_DEFAULT_RELAY_STUN_URL }}
         run: npm run build -w apps/web
       # .vite/manifest.json is a test input, not a served file, so it is
       # removed before the digest. The digest is a SHA-256 over the sorted
@@ -206,6 +208,7 @@ jobs:
           VITE_DEFAULT_RELAY_TURN_URL: ${{ vars.VITE_DEFAULT_RELAY_TURN_URL }}
           VITE_DEFAULT_RELAY_REGISTRAR_URL: ${{ vars.VITE_DEFAULT_RELAY_REGISTRAR_URL }}
           VITE_DEFAULT_RELAY_WEBSOCKET_URL: ${{ vars.VITE_DEFAULT_RELAY_WEBSOCKET_URL }}
+          VITE_DEFAULT_RELAY_STUN_URL: ${{ vars.VITE_DEFAULT_RELAY_STUN_URL }}
           # The demo site lists the default relay in every browser exchange.
           VITE_DEFAULT_RELAY_MODE: "on"
         run: npm run build -w apps/web

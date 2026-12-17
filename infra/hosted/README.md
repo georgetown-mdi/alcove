@@ -276,6 +276,7 @@ It reads two secrets and six variables. The release upload and the upload from a
 | `VITE_DEFAULT_RELAY_TURN_URL` | Variable | Repository | The project relay's TURN url, `turns:turn.data-bridge.org:443?transport=tcp`, built into the site and the demo site as [the default relay](../../docs/DEPLOYMENT.md#the-default-relay); unset, neither names one |
 | `VITE_DEFAULT_RELAY_REGISTRAR_URL` | Variable | Repository | That relay's registrar, `https://registrar.data-bridge.org`; set with the variable above or not at all |
 | `VITE_DEFAULT_RELAY_WEBSOCKET_URL` | Variable | Repository | That relay host's WebSocket relay, `wss://relay.data-bridge.org/relay`, built into the site and the demo site; set only beside the two above |
+| `VITE_DEFAULT_RELAY_STUN_URL` | Variable | Repository | That relay's STUN server, `stun:turn.data-bridge.org:3478`, built into the site and the demo site; set only beside the first two, and only once the relay answers STUN on UDP 3478 ([infra/relay/README.md, STUN over UDP](../relay/README.md#stun-over-udp)) |
 
 The site's build sets no `VITE_DEFAULT_RELAY_MODE`, so production and staging offer the project's relay switched off ([The default relay](../../docs/DEPLOYMENT.md#the-default-relay)). The demo site's build sets `VITE_DEFAULT_RELAY_MODE=on` in the workflow, not as a repository variable ([The demo site](../../docs/DEPLOYMENT.md#the-demo-site)).
 

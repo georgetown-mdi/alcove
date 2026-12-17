@@ -318,6 +318,44 @@ describe("relayPlanForRun on a build offering the relay switched off", () => {
     },
   );
 
+  describe("a build naming the relay's STUN url", () => {
+    const STUN = "stun:site.example.com:3478";
+    const WITH_STUN: DefaultRelayBuild = {
+      kind: "opt-in",
+      relay: { ...SITE, stunUrl: STUN },
+    };
+
+    test("off, the run does not list it", async () => {
+      const { result } = await plan(undefined, false, undefined, WITH_STUN);
+      expect(result.relay).toBeUndefined();
+    });
+
+    test("turned on, the run lists it beside the TURN url", async () => {
+      const { result } = await plan(undefined, true, undefined, WITH_STUN);
+      expect(result.relay).toEqual({ turn: [SITE.turnUrl], stun: [STUN] });
+    });
+
+    test("off, an accepted invitation naming the TURN url and not the STUN url lists the TURN url alone", async () => {
+      const { result } = await plan(
+        { turn: [SITE.turnUrl] },
+        false,
+        undefined,
+        WITH_STUN,
+      );
+      expect(result.relay).toEqual({ turn: [SITE.turnUrl], stun: [] });
+    });
+
+    test("off, an accepted invitation naming both lists the STUN url once", async () => {
+      const { result } = await plan(
+        { turn: [SITE.turnUrl], stun: [STUN] },
+        false,
+        undefined,
+        WITH_STUN,
+      );
+      expect(result.relay).toEqual({ turn: [SITE.turnUrl], stun: [STUN] });
+    });
+  });
+
   describe("a build whose WebSocket relay is on another host than its TURN relay", () => {
     const SPLIT_SITE = {
       ...SITE,
