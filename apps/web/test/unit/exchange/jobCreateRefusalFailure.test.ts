@@ -116,7 +116,7 @@ describe("the job-create refusal copy", () => {
       "working-folder-console-exchange",
     ] as const)
       expect(copy(reason)).toMatch(
-        /move alcove\.yaml and \.alcove\.key out of the folder, then try again\. Keep the \.alcove\.key you move: the exchange it belongs to cannot run without it\.$/,
+        /move alcove\.yaml and \.alcove\.key out of your working folder, then try again\. Keep the \.alcove\.key you move: the exchange it belongs to cannot run without it\.$/,
       );
     expect(copy("working-folder-invitation-absent")).toBe(
       "The console did not start this exchange. The alcove.yaml and " +

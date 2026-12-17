@@ -1223,6 +1223,9 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     fs.writeFileSync(path.join(root, JOB_FILE_NAMES.config), kept);
     const response = await postJob(validWebrtcAcceptanceIntent());
     expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      filesKept: [JOB_FILE_NAMES.config],
+    });
     expect(
       fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8"),
     ).toBe(kept);
@@ -1313,7 +1316,11 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     });
     const retry = await postJob(validWebrtcAcceptanceIntent());
     expect(retry.status).toBe(201);
-    const { id: retryId } = (await retry.json()) as { id: string };
+    const { id: retryId, filesKept } = (await retry.json()) as {
+      id: string;
+      filesKept: unknown;
+    };
+    expect(filesKept).toEqual([]);
     expect(fs.readdirSync(root).sort()).toEqual(
       [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key, retryId].sort(),
     );
@@ -1341,7 +1348,7 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
     const { manager, root } = await seedMinting(env);
     await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
     const body = await minted();
-    expect(body).toEqual({ token: env.STUB_INVITE_TOKEN });
+    expect(body).toEqual({ token: env.STUB_INVITE_TOKEN, filesKept: [] });
     expect(fs.readdirSync(root).sort()).toEqual(
       [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
     );
@@ -1420,6 +1427,23 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
     );
     expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.key))).toEqual(key);
     expect((await postJob(inviterRun())).status).toBe(201);
+  });
+
+  test("a mint over an alcove.yaml already there alone answers the token and names that file as kept, leaving it as it is", async () => {
+    const env = await inviteStubEnv();
+    const { manager, root } = await seedMinting(env);
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const kept = `${acceptedConfigDocument()}# the operator's note\n`;
+    fs.writeFileSync(path.join(root, JOB_FILE_NAMES.config), kept);
+    const response = await postInvitation(validWebrtcInvitationRequest());
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({
+      token: env.STUB_INVITE_TOKEN,
+      filesKept: [JOB_FILE_NAMES.config],
+    });
+    expect(
+      fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8"),
+    ).toBe(kept);
   });
 
   test("a mint over a .alcove.key already there alone is alcove invite's refusal, which removes only the alcove.yaml the console wrote", async () => {

@@ -526,7 +526,7 @@ async function alertForRelayedRun(
 ): Promise<ReturnType<typeof failureFor>> {
   const relayed = record.events.map((entry) => entry.event);
   const client: JobApiClient = {
-    createJob: () => Promise.resolve(id),
+    createJob: () => Promise.resolve({ id, filesKept: [] }),
     openEventStream: async function* (): AsyncIterable<RelayEvent> {
       for (const event of relayed) {
         await Promise.resolve();

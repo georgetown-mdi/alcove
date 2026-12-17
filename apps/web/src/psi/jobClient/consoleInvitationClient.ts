@@ -71,6 +71,14 @@ function filesLeftOf(
   );
 }
 
+/** The files a created job's `201` body names as kept from before
+ * `alcove accept` ran; empty where it names none. */
+export function createdJobFilesKeptOf(
+  body: unknown,
+): ReadonlyArray<WorkingFolderExchangeFileName> {
+  return isRecord(body) ? filesLeftOf(body.filesKept) : [];
+}
+
 /** A refused acceptance's CLI message, the files left after it, and those
  * kept from before it, read off a create's `400` body, or undefined where the
  * body is not one. */
@@ -160,5 +168,5 @@ export async function mintConsoleInvitation(
     throw new ConsoleInvitationMintError(refusalOf(response.status, body));
   if (!isRecord(body) || typeof body.token !== "string")
     throw new ConsoleInvitationMintError(FAILED);
-  return { token: body.token };
+  return { token: body.token, filesKept: [...filesLeftOf(body.filesKept)] };
 }

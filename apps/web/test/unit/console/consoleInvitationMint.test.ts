@@ -21,6 +21,8 @@ import {
   consoleAcceptanceFilesLeftAlert,
   consoleAcceptanceRefusedAlert,
   consoleInvitationMintAlert,
+  keptFilesAcceptanceNotice,
+  keptFilesMintNotice,
 } from "@console/consoleInvitationModel";
 import {
   InvitationFileError,
@@ -226,11 +228,28 @@ describe("mintConsoleInvitation", () => {
     });
     expect(await mintConsoleInvitation(request, fetchImpl)).toEqual({
       token: "abc",
+      filesKept: [],
     });
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe("/api/jobs/invitation");
     expect(init?.method).toBe("POST");
     expect(JSON.parse(String(init?.body))).toEqual(request);
+  });
+
+  test("answers the files alcove invite ran over that were already in the working folder, dropping a name it does not know", async () => {
+    const fetchImpl = answering(201, {
+      token: "abc",
+      filesKept: ["alcove.yaml", "secrets.txt"],
+    });
+    const request = consoleInvitationRequest({
+      prepared: prepared(),
+      inputSource: { kind: "workFile", name: "clients.csv" },
+      transport: { channel: "webrtc", signalingServer: SIGNALING_SERVER },
+    });
+    expect(await mintConsoleInvitation(request, fetchImpl)).toEqual({
+      token: "abc",
+      filesKept: ["alcove.yaml"],
+    });
   });
 
   test.each<[string, number, unknown, ConsoleInvitationRefusal]>([
@@ -406,8 +425,8 @@ describe("consoleInvitationMintAlert", () => {
         "stderr: refusing to overwrite existing file: /data/.alcove.key. " +
         "Your working folder already has .alcove.key, and the console left " +
         "it as it is. To start a new exchange instead, move .alcove.key out " +
-        "of the folder, then try again. Keep the .alcove.key you move: the " +
-        "exchange it belongs to cannot run without it.",
+        "of your working folder, then try again. Keep the .alcove.key you " +
+        "move: the exchange it belongs to cannot run without it.",
     });
   });
 
@@ -424,7 +443,7 @@ describe("consoleInvitationMintAlert", () => {
         "console left them as they are. To run the exchange set up there, " +
         "choose Open the configuration in my folder on the first step of a " +
         "new exchange. To start a new exchange instead, move alcove.yaml " +
-        "and .alcove.key out of the folder, then try again. Keep the " +
+        "and .alcove.key out of your working folder, then try again. Keep the " +
         ".alcove.key you move: the exchange it belongs to cannot run " +
         "without it.",
     );
@@ -554,8 +573,8 @@ describe("the console acceptance's alerts", () => {
         "stderr: refusing to overwrite existing file: /data/.alcove.key. " +
         "Your working folder already has .alcove.key, and the console left " +
         "it as it is. To start a new exchange instead, move .alcove.key out " +
-        "of the folder, then try again. Keep the .alcove.key you move: the " +
-        "exchange it belongs to cannot run without it.",
+        "of your working folder, then try again. Keep the .alcove.key you " +
+        "move: the exchange it belongs to cannot run without it.",
     });
   });
 
@@ -646,6 +665,36 @@ describe("the console acceptance's alerts", () => {
     ["an empty body", null, { filesLeft: [] }],
   ])("reads %s off a create's 500", (_, body, read) => {
     expect(acceptanceFilesLeftOf(body)).toEqual(read);
+  });
+});
+
+describe("the line a success over files already in the working folder shows", () => {
+  test("a mint over an alcove.yaml says the invitation took that file's terms", () => {
+    const line =
+      "This invitation was created from the alcove.yaml already in your " +
+      "working folder, so it uses that file's terms and settings, not the " +
+      "ones on these steps.";
+    expect(keptFilesMintNotice(["alcove.yaml"])).toBe(line);
+    expect(keptFilesMintNotice(["alcove.yaml", ".alcove.key"])).toBe(line);
+  });
+
+  test("an acceptance into kept files names them, and the connection only where alcove.yaml was there", () => {
+    expect(keptFilesAcceptanceNotice(["alcove.yaml", ".alcove.key"])).toBe(
+      "Your partner's invitation was accepted into the alcove.yaml and " +
+        ".alcove.key already in your working folder, so this exchange uses " +
+        "that alcove.yaml's connection and settings, not the ones on these " +
+        "steps.",
+    );
+    expect(keptFilesAcceptanceNotice(["alcove.yaml"])).toBe(
+      "Your partner's invitation was accepted into the alcove.yaml already " +
+        "in your working folder, so this exchange uses that alcove.yaml's " +
+        "connection and settings, not the ones on these steps.",
+    );
+  });
+
+  test("a success with nothing kept shows no line", () => {
+    expect(keptFilesMintNotice([])).toBeUndefined();
+    expect(keptFilesAcceptanceNotice([])).toBeUndefined();
   });
 });
 

@@ -65,7 +65,19 @@ export interface AcceptanceFailedBody {
   filesLeft: Array<WorkingFolderExchangeFileName>;
 }
 
-/** A minted invitation: the token `alcove invite` printed. */
+/** A minted invitation: the token `alcove invite` printed, and the exchange
+ * files already in the working folder before it ran, which the console left
+ * as they are; an `alcove.yaml` there set the invitation's terms. */
 export interface MintedConsoleInvitation {
   token: string;
+  filesKept: Array<WorkingFolderExchangeFileName>;
+}
+
+/** The `201` body of `POST /api/jobs`: the created job's id, and the exchange
+ * files an acceptance's `alcove accept` took the invitation into where they
+ * were already in the working folder, which the console left as they are;
+ * empty for every other create. */
+export interface CreatedJob {
+  id: string;
+  filesKept: Array<WorkingFolderExchangeFileName>;
 }

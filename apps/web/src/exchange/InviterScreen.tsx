@@ -32,6 +32,7 @@ import {
 import {
   cliMessageSentence,
   consoleInvitationMintAlert,
+  keptFilesMintNotice,
 } from "@console/consoleInvitationModel";
 import {
   emptyColumnPositions,
@@ -362,6 +363,7 @@ import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
 import type { SignalingServerProjection } from "@jobContract/signalingServer";
+import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 import type {
   HostedSftpConnectionErrors,
@@ -540,6 +542,7 @@ export function InviterScreen() {
   );
   const {
     acceptKitExchange,
+    keptFilesNotice,
     acquired,
     announcement,
     connectionTuning,
@@ -1979,13 +1982,14 @@ export function InviterScreen() {
   // endpoint this page showed; a command-line run names its SFTP server.
   function consoleInvitationMint(
     channel: Exclude<Transport, "browser">,
+    onFilesKept: (files: ReadonlyArray<WorkingFolderExchangeFileName>) => void,
     endpoint?: WebRTCEndpoint,
     commandLineServer?: JobCommandLineSftpServer,
   ): ConsoleInvitationMint {
     return async (prepared) => {
       if (inputSource === undefined)
         throw new Error("no input source for the console invitation");
-      return mintConsoleInvitation(
+      const minted = await mintConsoleInvitation(
         consoleInvitationRequest({
           prepared,
           inputSource,
@@ -1999,6 +2003,8 @@ export function InviterScreen() {
           ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
         }),
       );
+      onFilesKept(minted.filesKept);
+      return minted;
     };
   }
 
@@ -2047,6 +2053,12 @@ export function InviterScreen() {
     let kitEndpoint: AcceptKitEndpoint | undefined;
     let location = invitationLocation(connection?.signaling);
     let consoleMint: ConsoleInvitationMint | undefined;
+    let mintFilesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [];
+    const recordFilesKept = (
+      files: ReadonlyArray<WorkingFolderExchangeFileName>,
+    ) => {
+      mintFilesKept = files;
+    };
     if (
       transport === "webrtc" &&
       continuesOpenedExchange &&
@@ -2155,7 +2167,11 @@ export function InviterScreen() {
       connectionEndpoint = shownEndpoint;
       if (current.webAppOrigin !== undefined)
         location = { ...location, origin: current.webAppOrigin };
-      consoleMint = consoleInvitationMint("webrtc", shownEndpoint);
+      consoleMint = consoleInvitationMint(
+        "webrtc",
+        recordFilesKept,
+        shownEndpoint,
+      );
     } else if (transport === "sftp" && hostedSftpOffered) {
       const sftp = hostedSftpConnection(hostedSftpValues);
       if (sftp === undefined || sftpRelay.kind !== "set" || sftpPassword === "")
@@ -2218,7 +2234,7 @@ export function InviterScreen() {
       isConsoleBuild() &&
       !continuesOpenedExchange
     )
-      consoleMint = consoleInvitationMint(transport);
+      consoleMint = consoleInvitationMint(transport, recordFilesKept);
     // One value behind both partner-facing statements of the mode -- the
     // token's declaration and the accept kit's file-handling disclosure --
     // derived by the rule the mint applies: the options block the run itself
@@ -2296,6 +2312,7 @@ export function InviterScreen() {
                 retainFiles: declaresRetainedFiles,
                 locklessRendezvous: runOptions?.locklessRendezvous === true,
               },
+        keptFilesNotice: keptFilesMintNotice(mintFilesKept),
       });
       goTo("share");
     } catch (error) {
@@ -2381,6 +2398,7 @@ export function InviterScreen() {
     const workingFolderInput = workingFolder ? consoleSource?.name : undefined;
     if (workingFolder && workingFolderInput === undefined) return;
     dispatch({ type: "save-started" });
+    let savedFilesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [];
     try {
       const minted = await generateInvitation({
         inviterName: editor.draft.identity,
@@ -2399,6 +2417,9 @@ export function InviterScreen() {
           ? {
               mint: consoleInvitationMint(
                 "sftp",
+                (files) => {
+                  savedFilesKept = files;
+                },
                 undefined,
                 commandLineSftpServer(saveFields),
               ),
@@ -2406,12 +2427,16 @@ export function InviterScreen() {
           : {}),
       });
       if (workingFolderInput !== undefined) {
+        const savedNotice = keptFilesMintNotice(savedFilesKept);
         dispatch({
           type: "exchange-file-saved",
           saved: {
             invitation: minted,
             fileName: "alcove.yaml and .alcove.key",
             workingFolderInput,
+            ...(savedNotice !== undefined
+              ? { keptFilesNotice: savedNotice }
+              : {}),
           },
         });
         return;
@@ -3211,6 +3236,7 @@ export function InviterScreen() {
               onDownloadAcceptKit={
                 acceptKitExchange === undefined ? undefined : downloadAcceptKit
               }
+              {...(keptFilesNotice !== undefined ? { keptFilesNotice } : {})}
               serverJob={chosenRunMode === "server-job"}
               continuesOpenedExchange={continuesOpenedExchange}
               runsInWorkingFolder={

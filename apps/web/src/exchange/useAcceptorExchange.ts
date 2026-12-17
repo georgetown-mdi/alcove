@@ -24,6 +24,7 @@ import {
 import {
   consoleAcceptanceFilesLeftAlert,
   consoleAcceptanceRefusedAlert,
+  keptFilesAcceptanceNotice,
 } from "@console/consoleInvitationModel";
 import {
   discardServerJob,
@@ -704,6 +705,10 @@ export function useAcceptorExchange({
             seat: "acceptor",
             channel: transport.channel,
           });
+        },
+        onFilesKept: (files) => {
+          const notice = keptFilesAcceptanceNotice(files);
+          if (notice !== undefined) setNotices((shown) => [...shown, notice]);
         },
       });
     };

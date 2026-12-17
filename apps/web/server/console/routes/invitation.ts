@@ -28,7 +28,8 @@ import type {
  * token (docs/spec/SERVER_JOB_SUBPROCESS.md, Invite invocation).
  *
  * The body is a {@link JobInvitationRequest}, read under the create's
- * byte cap. `201 { token }`. A child that exited non-zero is a `400 { reason:
+ * byte cap. `201 { token, filesKept }`, `filesKept` naming the exchange files
+ * already in the working folder before the CLI ran. A child that exited non-zero is a `400 { reason:
  * "invitation-refused", cliMessage, filesLeft, filesKept }`, `filesLeft`
  * naming the exchange files the console could not remove after it and
  * `filesKept` those already there before it ran. Any other failure

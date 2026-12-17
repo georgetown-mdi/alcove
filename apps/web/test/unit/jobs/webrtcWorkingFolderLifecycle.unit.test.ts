@@ -290,6 +290,109 @@ describe("when the run starts", () => {
     expect(handoff?.usedSigningIdentity).toBe(true);
     expect(handoff?.template.kind).toBe("workingFolder");
   });
+
+  test("a create alcove accept took into kept files names them, and one into files it wrote names none", async () => {
+    const kept = await managerFor({ STUB_FD3_EVENTS: JSON.stringify([]) });
+    fs.writeFileSync(configPathIn(kept.dataRoot), acceptedConfigDocument());
+    const over = await kept.manager.createJobWithFilesKept(
+      validWebrtcAcceptanceIntent(),
+    );
+    expect(over.filesKept).toEqual([JOB_FILE_NAMES.config]);
+    await exited(kept.manager, over.id);
+
+    const fresh = await managerFor({ STUB_FD3_EVENTS: JSON.stringify([]) });
+    const written = await fresh.manager.createJobWithFilesKept(
+      validWebrtcAcceptanceIntent(),
+    );
+    expect(written.filesKept).toEqual([]);
+    await exited(fresh.manager, written.id);
+  });
+
+  test("a failed alcove accept over a kept alcove.yaml removes the key it wrote and keeps the file", async () => {
+    const pidFile = path.join(scratchDir("webrtc-accept"), "pid");
+    const { manager, dataRoot } = await managerFor({
+      STUB_ACCEPT_DELAY_MS: "10000",
+      STUB_PID_FILE: pidFile,
+    });
+    const kept = acceptedConfigDocument();
+    fs.writeFileSync(configPathIn(dataRoot), kept);
+    const creating = manager.createJob(validWebrtcAcceptanceIntent());
+    await vi.waitFor(
+      () => {
+        expect(fs.existsSync(pidFile)).toBe(true);
+        expect(fs.existsSync(keyPathIn(dataRoot))).toBe(true);
+      },
+      { timeout: 20_000 },
+    );
+    await manager.shutdown();
+    await expect(creating).rejects.toThrow("alcove accept did not complete");
+    expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
+  });
+
+  test("alcove accept over a kept alcove.yaml that leaves no usable key is refused, keeping the file and removing a key it wrote", async () => {
+    const { manager, dataRoot, env } = await managerFor({
+      STUB_FD3_EVENTS: JSON.stringify([]),
+    });
+    const kept = acceptedConfigDocument();
+    for (const key of [undefined, "not a key file\n"]) {
+      fs.writeFileSync(configPathIn(dataRoot), kept);
+      if (key === undefined) delete env.STUB_ACCEPT_KEY;
+      else env.STUB_ACCEPT_KEY = key;
+      await expect(
+        manager.createJob(validWebrtcAcceptanceIntent()),
+      ).rejects.toThrow("alcove accept left no key file");
+      expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
+      expect(manager.occupiedSlotId()).toBeNull();
+    }
+  });
+});
+
+describe("a run over a kept alcove.yaml records its receipt and pin from that file", () => {
+  function keptWithSigning(signing: Record<string, unknown>): string {
+    return stringifyYaml({
+      ...(parseYaml(acceptedConfigDocument()) as Record<string, unknown>),
+      signing,
+    });
+  }
+
+  async function recordOver(
+    kept: string,
+    intent = validWebrtcAcceptanceIntent(),
+  ): Promise<JobRecord> {
+    const { manager, dataRoot } = await managerFor({
+      STUB_FD3_EVENTS: JSON.stringify([]),
+    });
+    fs.writeFileSync(configPathIn(dataRoot), kept);
+    return exited(manager, await manager.createJob(intent));
+  }
+
+  test("a kept file that signs requests a receipt where the intent asks for none", async () => {
+    const record = await recordOver(
+      keptWithSigning({ mode: "certificate", identity_file: "./identity.pem" }),
+    );
+    expect(record.receiptRequested).toBe(true);
+    expect(record.partnerFingerprintPinnedAtCreation).toBe(false);
+  });
+
+  test("a kept file that does not sign requests no receipt where the intent signs", async () => {
+    const record = await recordOver(
+      acceptedConfigDocument(),
+      validWebrtcAcceptanceIntent({ signing: { mode: "certificate" } }),
+    );
+    expect(record.receiptRequested).toBe(false);
+  });
+
+  test("a kept file holding a partner pin starts the run as no first contact", async () => {
+    const record = await recordOver(
+      acceptedConfigDocument({
+        inviterSigningFingerprint: ADOPTED_FINGERPRINT,
+      }),
+    );
+    expect(record.partnerFingerprintPinnedAtCreation).toBe(true);
+    expect(record.receiptRequested).toBe(false);
+  });
 });
 
 describe("before the handshake", () => {
@@ -506,6 +609,40 @@ describe("the run's allowed relays", () => {
     );
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
     expect(manager.occupiedSlotId()).toBeNull();
+  });
+
+  test("a retry over files alcove accept took into a kept alcove.yaml runs no alcove config set and leaves that file as it is", async () => {
+    const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+    const record = path.join(scratchDir("config-set-record"), "set.json");
+    const { manager, dataRoot } = await managerFor({
+      STUB_ARGV_FILE: argvFile,
+      STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
+      STUB_EXIT_CODE: "69",
+      STUB_CONFIG_SET_RECORD_FILE: record,
+    });
+    const kept = acceptedConfigDocument();
+    fs.writeFileSync(configPathIn(dataRoot), kept);
+    const first = await manager.createJob(
+      validWebrtcAcceptanceIntent({ allowedRelays: ["relay.example.org"] }),
+    );
+    await exited(manager, first);
+    await discard(manager, first);
+    fs.rmSync(argvFile);
+
+    for (const allowedRelays of [["other.example.org:443"], [], undefined]) {
+      const retry = await manager.createJob(
+        validWebrtcAcceptanceIntent(
+          allowedRelays !== undefined ? { allowedRelays } : {},
+        ),
+      );
+      await exited(manager, retry);
+      expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+      await discard(manager, retry);
+      fs.rmSync(argvFile);
+    }
+    expect(fs.existsSync(record)).toBe(false);
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
+    expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
   });
 
   test("a retry over a pair whose alcove.yaml changed since the run is not run over it, and alcove config set does not run", async () => {

@@ -55,7 +55,7 @@ async function createRefusedWith(
   error: unknown,
 ): Promise<{ status: number; body: string }> {
   globals.jobManagerInstance = {
-    createJob: () => Promise.reject(error),
+    createJobWithFilesKept: () => Promise.reject(error),
   } as unknown as JobManager;
   const handlers = CreateRoute.handlers as Record<
     string,

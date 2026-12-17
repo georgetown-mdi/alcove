@@ -94,6 +94,10 @@ import {
   discardServerJob,
   writeAttachment,
 } from "@psi/jobClient/consoleJobAttachment";
+import {
+  keptWorkingFolderFilesSteps,
+  moveOutOfWorkingFolderStep,
+} from "@console/consoleInvitationModel";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
@@ -106,7 +110,6 @@ import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { hasRecoveryHint } from "@psi/authenticateExchange";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInvite";
 import { isBrowserHostKeyMismatch } from "@psi/transport/browserSsh/browserHostKeyMismatch";
-import { keptWorkingFolderFilesSteps } from "@console/consoleInvitationModel";
 import { listenAsInviter } from "@psi/transport/rendezvous";
 import { openOneShotPeerConnection } from "@psi/exchangeLifecycle";
 import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback";
@@ -678,8 +681,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "The console did not start this exchange. The coordination " +
             "server or relay set on this console is not the one this " +
             "invitation names, so your partner could not connect to you. " +
-            "Start over, check the coordination server and relay, then " +
-            "create a fresh invitation.",
+            `Start over, ${moveOutOfWorkingFolderStep()}, check the ` +
+            "coordination server and relay, then create a fresh invitation.",
         },
   // An acceptance of an invitation the console reviewed but no longer holds,
   // as after its exchange started or a restart: the start page reviews it
@@ -1310,13 +1313,18 @@ function failureContentFor(
     // tampering -- so the copy forbids it and steers to a fresh invitation.
     // The underlying error is dev-gated to the console (below) and kept out
     // of the alert: the kex failure message is non-oracular by design.
+    // A console inviter's earlier pair stays in the working folder, where
+    // alcove invite refuses to create the next invitation over it.
     return {
       category,
       title: "Could not verify your partner",
       message:
         "The check that proves the other side holds this invitation's " +
-        "secret did not pass. Do not retry; start over with a fresh " +
-        "invitation.",
+        "secret did not pass. " +
+        (isConsoleBuild() && seat === "inviter"
+          ? `Do not retry; start over, ${moveOutOfWorkingFolderStep()}, ` +
+            "and create a fresh invitation."
+          : "Do not retry; start over with a fresh invitation."),
     };
   }
   // The partner never arrived in the time this page waited: nothing connected,

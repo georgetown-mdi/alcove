@@ -643,7 +643,7 @@ describe("failureFor", () => {
       );
       expect(failure.message).toContain(whose);
       expect(failure.message).toContain(
-        "move alcove.yaml and .alcove.key out of the folder",
+        "move alcove.yaml and .alcove.key out of your working folder",
       );
       expect(failure.message).toContain(
         "choose Open the configuration in my folder",
@@ -720,7 +720,7 @@ describe("failureFor", () => {
     expect(failure.category).toBe("config");
     expect(failure.title).toBe("The coordination server or relay changed");
     expect(failure.message).toMatch(
-      /Start over, check the coordination server and relay/,
+      /Start over, move alcove.yaml and .alcove.key out of your working folder, check the coordination server and relay/,
     );
   });
 

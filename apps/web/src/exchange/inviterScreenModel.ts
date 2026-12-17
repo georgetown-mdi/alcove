@@ -168,6 +168,10 @@ export interface InviterScreenState {
    * hosted build, whose CLI transports route to the save surface and mint nothing
    * here. */
   acceptKitExchange: AcceptKitExchange | undefined;
+  /** The line saying the console's `alcove invite` created the current
+   * invitation from an `alcove.yaml` already in the working folder; undefined
+   * for every other invitation. */
+  keptFilesNotice: string | undefined;
   /** Whether a mint is in flight. */
   minting: boolean;
   /** What a refused mint was about. */
@@ -317,6 +321,7 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   announcement: "",
   invitation: undefined,
   acceptKitExchange: undefined,
+  keptFilesNotice: undefined,
   minting: false,
   createAlert: undefined,
   expertMode: false,
@@ -433,6 +438,7 @@ export type InviterScreenAction =
       editor: InviterEditor;
       invitation: InviterRunBasis;
       acceptKitExchange?: AcceptKitExchange;
+      keptFilesNotice?: string;
     }
   /** The mint was refused, and settled either way. */
   | { type: "mint-failed"; alert: CreateAlert }
@@ -775,6 +781,7 @@ function applyAction(
         savedExchange: undefined,
         invitation: undefined,
         acceptKitExchange: undefined,
+        keptFilesNotice: undefined,
         manageOffer: MANAGE_OFFER_IDLE,
       };
     case "editor-applied":
@@ -818,6 +825,7 @@ function applyAction(
         editor: sealEditor(action.editor),
         invitation: action.invitation,
         acceptKitExchange: action.acceptKitExchange,
+        keptFilesNotice: action.keptFilesNotice,
         manageOffer: MANAGE_OFFER_IDLE,
       };
     case "mint-failed":
@@ -831,6 +839,7 @@ function applyAction(
           state.editor === undefined ? undefined : unsealEditor(state.editor),
         invitation: undefined,
         acceptKitExchange: undefined,
+        keptFilesNotice: undefined,
         savedExchange: undefined,
         manageOffer: MANAGE_OFFER_IDLE,
       };

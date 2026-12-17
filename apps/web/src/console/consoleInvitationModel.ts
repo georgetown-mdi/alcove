@@ -52,6 +52,21 @@ function upperFirst(text: string): string {
 }
 
 /**
+ * The step that clears the working folder of the exchange files `files`
+ * names, both where none are named, so a new invitation can be created: the
+ * same words in a refusal over files already there and in every console
+ * remedy that leads to a new invitation while an earlier one's files stay.
+ */
+export function moveOutOfWorkingFolderStep(
+  files: ReadonlyArray<WorkingFolderExchangeFileName> = [
+    JOB_FILE_NAMES.config,
+    JOB_FILE_NAMES.key,
+  ],
+): string {
+  return `move ${namedFiles(files).names} out of your working folder`;
+}
+
+/**
  * What the operator is told about the exchange files `files` names, which
  * were in the working folder before the CLI ran and which the console left
  * as they are, and what to do next: the same sentences for a refused mint, a
@@ -73,7 +88,7 @@ export function keptWorkingFolderFilesSteps(
             `${OPEN_CONFIGURATION_LABEL} on the first step of a new exchange.`,
         ]
       : []),
-    `To start a new exchange instead, move ${names} out of the folder, ` +
+    `To start a new exchange instead, ${moveOutOfWorkingFolderStep(files)}, ` +
       "then try again.",
     ...(files.includes(JOB_FILE_NAMES.key)
       ? [
@@ -83,6 +98,42 @@ export function keptWorkingFolderFilesSteps(
       : []),
   ];
   return steps.join(" ");
+}
+
+/**
+ * The line a minted invitation shows where `alcove invite` ran over exchange
+ * files already in the working folder, `files`, or undefined where there
+ * were none. Only an `alcove.yaml` there changes what was minted.
+ */
+export function keptFilesMintNotice(
+  files: ReadonlyArray<WorkingFolderExchangeFileName>,
+): string | undefined {
+  if (!files.includes(JOB_FILE_NAMES.config)) return undefined;
+  return (
+    `This invitation was created from the ${JOB_FILE_NAMES.config} already ` +
+    "in your working folder, so it uses that file's terms and settings, " +
+    "not the ones on these steps."
+  );
+}
+
+/**
+ * The line an acceptance shows where `alcove accept` took the partner's
+ * invitation into exchange files already in the working folder, `files`, or
+ * undefined where there were none.
+ */
+export function keptFilesAcceptanceNotice(
+  files: ReadonlyArray<WorkingFolderExchangeFileName>,
+): string | undefined {
+  if (files.length === 0) return undefined;
+  const { names } = namedFiles(files);
+  return (
+    `Your partner's invitation was accepted into the ${names} already in ` +
+    "your working folder" +
+    (files.includes(JOB_FILE_NAMES.config)
+      ? `, so this exchange uses that ${JOB_FILE_NAMES.config}'s connection ` +
+        "and settings, not the ones on these steps."
+      : ".")
+  );
 }
 
 /**

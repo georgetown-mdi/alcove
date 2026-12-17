@@ -278,7 +278,8 @@ describe("a console run that failed on a catalog cause", () => {
   test("an unusable shared secret asks for a new invitation without naming a command", () => {
     const [malformed, expired] = SAMPLES["shared-secret-unusable"];
     const step =
-      "Ask your partner for a new invitation, or start over and create one " +
+      "Ask your partner for a new invitation, or start over, move alcove.yaml " +
+      "and .alcove.key out of your working folder, and create one " +
       "for your partner to accept.";
     const shown = (cause: FailureCause) =>
       failureFor(

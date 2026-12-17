@@ -224,6 +224,11 @@ import type { WorkingFolderFileStatus } from "@jobContract/mountBrowsePurpose";
 
 import type { AcceptChildResult, AcceptanceConfigSet } from "./acceptChild";
 import type {
+  CreatedJob,
+  MintedConsoleInvitation,
+  WorkingFolderExchangeFileName,
+} from "@jobContract/consoleInvitation";
+import type {
   ExchangeFileDigests,
   ExchangeFilePaths,
 } from "./workingFolderExchangeFiles";
@@ -264,7 +269,6 @@ import type { SignalingServerProjection } from "@jobContract/signalingServer";
 import type { SigningFingerprintResult } from "./signingIdentity";
 import type { SuppliedServerCredential } from "./sftpServer";
 import type { VerifyChildResult } from "./verifyChild";
-import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 /**
  * Thrown by {@link JobManager.createJob} when an sftp intent arrives but no
@@ -973,8 +977,9 @@ interface JobView {
   logRequested: boolean;
   /** Whether this run captured a diagnostic log and the file is on disk. */
   logAvailable: boolean;
-  /** Whether this run's intent asked for a signed receipt (`certificate` mode),
-   * whether or not the CLI wrote one. It separates a run that will never have a
+  /** Whether this run's intent, or the kept `alcove.yaml` it ran over, asked
+   * for a signed receipt (`certificate` mode), whether or not the CLI wrote
+   * one. It separates a run that will never have a
    * receipt from one whose receipt has not appeared, exactly as
    * {@link logRequested} does for the log. */
   receiptRequested: boolean;
@@ -1060,14 +1065,16 @@ export interface JobRecord {
   logPath: string | null;
   /**
    * Whether this run signs receipts (`certificate` mode). Set at creation from
-   * the intent's signing mode, so a run that asked for no receipt has no receipt
-   * to serve at all rather than a stamped name that happens to name no file.
+   * the intent's signing mode, or for a run over kept files from that
+   * `alcove.yaml`'s, so a run that asked for no receipt has no receipt to
+   * serve at all rather than a stamped name that happens to name no file.
    */
   receiptRequested: boolean;
   /**
-   * Whether this run's intent named a partner fingerprint, so the configuration
-   * composed for it held a pin before the child started. A first contact is a
-   * run that held none, which is what the console's own pin notice states
+   * Whether the configuration the run started with held a pin: the intent
+   * named a partner fingerprint, or for a run over kept files that
+   * `alcove.yaml` named one at run start. A first contact is a run that held
+   * none, which is what the console's own pin notice states
    * ({@link rewrittenPartnerPinNotice}).
    */
   partnerFingerprintPinnedAtCreation: boolean;
@@ -1457,6 +1464,16 @@ export class JobManager {
    * place, so nothing is copied into the workdir.
    */
   async createJob(intent: JobCreateIntent): Promise<string> {
+    return (await this.createJobWithFilesKept(intent)).id;
+  }
+
+  /**
+   * {@link createJob}, answering the created job's id with the exchange files
+   * `alcove accept` took the invitation into where they were already in the
+   * working folder, which the console left as they are; empty for every
+   * other create, a retry over such files among them.
+   */
+  async createJobWithFilesKept(intent: JobCreateIntent): Promise<CreatedJob> {
     const id = generateJobId();
 
     // Claim the slot with no await between the null check and the assignment --
@@ -1675,6 +1692,7 @@ export class JobManager {
 
     let workdir: string | null = null;
     let pairCreated: WorkingFolderPair | undefined;
+    let filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [];
     // Held from the accept until the run holds its pair, so clearing the
     // connection meanwhile leaves the credential that pair's file names.
     const acceptanceCredentialPath =
@@ -1692,18 +1710,24 @@ export class JobManager {
           ? this.resolveWorkInputPath(intent.inputFile)
           : undefined;
       let workingFolderPair = pairToRunOver;
-      if (pairToRunOver !== undefined && intent.channel === "webrtc")
+      if (
+        pairToRunOver !== undefined &&
+        pairToRunOver.overKeptFiles !== true &&
+        intent.channel === "webrtc"
+      )
         await this.setPairAllowedRelays(pairToRunOver, intent.allowedRelays);
       if (isAcceptanceIntent(intent) && workingFolderPair === undefined) {
         if (mountedInputPath === undefined)
           throw new Error("an acceptance reached its files without an input");
-        pairCreated = await this.acceptIntoWorkingFolder(
+        const accepted = await this.acceptIntoWorkingFolder(
           intent,
           this.acceptedConnection(intent, signalingServer, serverEntry),
           identityPath,
           mountedInputPath,
           acceptanceCredentialPath,
         );
+        pairCreated = accepted.pair;
+        filesKept = accepted.filesKept;
         workingFolderPair = pairCreated;
         // A kept alcove.yaml keeps its own connection, so the run signs in
         // with the credential it names, as a retry over the pair does.
@@ -1742,7 +1766,7 @@ export class JobManager {
             intent.invitationReference,
           );
       }
-      return started;
+      return { id: started, filesKept: [...filesKept] };
     } catch (error) {
       // spawnExchangeJob is the final fallible step of startJobInWorkdir, so
       // this catch is reachable only before any child was spawned. A slot
@@ -2060,7 +2084,8 @@ export class JobManager {
    * over the folder as it is, as it does on the command line: it takes the
    * invitation into a kept `alcove.yaml`, which keeps its connection and
    * settings, so no `alcove config set` runs and no server is compared, or
-   * refuses. The console removes nothing then.
+   * refuses. The console removes none of those files then, and `filesKept`
+   * names them.
    *
    * @throws {AcceptanceRefusedError} when `alcove accept` or
    *   `alcove config set` exited non-zero.
@@ -2078,7 +2103,10 @@ export class JobManager {
     identityPath: string,
     inputPath: string,
     pastedCredentialPath: string | undefined,
-  ): Promise<WorkingFolderPair> {
+  ): Promise<{
+    pair: WorkingFolderPair;
+    filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
+  }> {
     const configSet = composedFromIntent(() =>
       acceptanceConfigSet(intent, connection, identityPath),
     );
@@ -2115,17 +2143,28 @@ export class JobManager {
           ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
           stop,
         });
-        if (kept.length > 0)
-          return this.acceptedOverKeptFiles(result, kept, held.invitationId);
+        if (kept.length > 0) {
+          try {
+            return {
+              pair: this.acceptedOverKeptFiles(result, kept, held.invitationId),
+              filesKept: kept,
+            };
+          } catch (error) {
+            throw this.withAcceptedFilesRemoved(error, kept);
+          }
+        }
         try {
-          return await this.acceptedPair(
-            result,
-            held.invitationId,
-            connection,
-            configSet,
-            pastedCredentialPath,
-            stop,
-          );
+          return {
+            pair: await this.acceptedPair(
+              result,
+              held.invitationId,
+              connection,
+              configSet,
+              pastedCredentialPath,
+              stop,
+            ),
+            filesKept: [],
+          };
         } catch (error) {
           throw this.withAcceptedFilesRemoved(error);
         }
@@ -2247,10 +2286,19 @@ export class JobManager {
   }
 
   /** `error`, an acceptance's that left no pair, once the files its child
-   * wrote are removed, or naming those the removal left. */
-  private withAcceptedFilesRemoved(error: unknown): unknown {
+   * wrote are removed, or naming those the removal left. A file `kept` names
+   * was there before the child ran and is never removed. */
+  private withAcceptedFilesRemoved(
+    error: unknown,
+    kept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
+  ): unknown {
     try {
-      removeWorkingFolderExchangeFiles(this.dataRoot);
+      removeWorkingFolderExchangeFiles(
+        this.dataRoot,
+        [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].filter(
+          (name) => !kept.includes(name),
+        ),
+      );
       return error;
     } catch (cleanupError) {
       log.warn(
@@ -2259,7 +2307,9 @@ export class JobManager {
       );
       return withAcceptanceFilesLeft(
         error,
-        workingFolderExchangeFilesLeft(this.dataRoot),
+        workingFolderExchangeFilesLeft(this.dataRoot).filter(
+          (name) => !kept.includes(name),
+        ),
       );
     }
   }
@@ -2311,7 +2361,8 @@ export class JobManager {
    * `alcove invite` takes its terms from it, and a `.alcove.key` there makes
    * it refuse. A child that exits non-zero, or whose token and key disagree,
    * leaves the working folder as it was, unless the removal of what the mint
-   * wrote fails, which the error thrown names.
+   * wrote fails, which the error thrown names. The minted invitation names
+   * the files that were already there, `filesKept`.
    *
    * @throws {InvitationRefusedError} when `alcove invite` exited non-zero.
    * @throws {InvitationFilesLeftError} when any other failure left files the
@@ -2319,7 +2370,7 @@ export class JobManager {
    */
   async mintInvitation(
     request: JobInvitationRequest,
-  ): Promise<{ token: string }> {
+  ): Promise<MintedConsoleInvitation> {
     if (this.slot !== null) throw new ExchangeBusyError(this.slotId()!);
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     this.refuseWhileWorkingFolderFilesHeld();
@@ -2362,7 +2413,7 @@ export class JobManager {
     folderNames:
       { folderName?: string; outboundFolderName?: string } | undefined,
     pastedCredentialPath: string | undefined,
-  ): Promise<{ token: string }> {
+  ): Promise<MintedConsoleInvitation> {
     return this.runSingleFlight("invite", async (stop) => {
       const kept = workingFolderExchangeFilesLeft(this.dataRoot);
       const configWritten = createWorkingFolderConfiguration(
@@ -2372,7 +2423,7 @@ export class JobManager {
       if (!configWritten && !kept.includes(JOB_FILE_NAMES.config))
         kept.push(JOB_FILE_NAMES.config);
       try {
-        return await this.runInviteOverConfiguration(
+        const { token } = await this.runInviteOverConfiguration(
           inputPath,
           lifetimeSeconds,
           stop,
@@ -2384,6 +2435,7 @@ export class JobManager {
                 overKeptFiles: true,
               },
         );
+        return { token, filesKept: [...kept] };
       } catch (error) {
         const keptError =
           error instanceof InvitationRefusedError
@@ -3303,11 +3355,6 @@ export class JobManager {
       intent.diagnosticRun === true
         ? workdirArtifactPath(workdir, JOB_FILE_NAMES.log)
         : null;
-    // Only a certificate-mode exchange writes one. A zero-setup run composes no
-    // config at all, so it has no signing block and never signs.
-    const receiptRequested =
-      intent.mode !== "zeroSetup" && intent.signing?.mode === "certificate";
-
     // The hand-off's merge base is the document the operator opened, as the
     // open read it, so a run authored here from scratch takes no held setting
     // from a configuration sitting in the mount that nobody read, and a file
@@ -3330,6 +3377,18 @@ export class JobManager {
             ),
           )
         : undefined;
+    // Only a certificate-mode exchange writes one. A zero-setup run composes no
+    // config at all, so it has no signing block and never signs. A run over
+    // kept files signs, and holds a pin, as that file says at run start.
+    const receiptRequested =
+      keptDocument !== undefined
+        ? keptDocument.signing?.mode === "certificate"
+        : intent.mode !== "zeroSetup" && intent.signing?.mode === "certificate";
+    const partnerFingerprintPinnedAtCreation =
+      keptDocument !== undefined
+        ? keptDocument.signing?.partnerFingerprint !== undefined
+        : intent.mode !== "zeroSetup" &&
+          intent.signing?.partnerFingerprint !== undefined;
     const handoff = composedFromIntent(() =>
       buildJobHandoff(intent, serverEntry, {
         credentialPasted: credential.pasted,
@@ -3365,9 +3424,7 @@ export class JobManager {
       runStampResolved: false,
       logPath,
       receiptRequested,
-      partnerFingerprintPinnedAtCreation:
-        intent.mode !== "zeroSetup" &&
-        intent.signing?.partnerFingerprint !== undefined,
+      partnerFingerprintPinnedAtCreation,
       exchangeFiles: exchangeDocuments ?? null,
       workingFolderPair: workingFolderPair ?? null,
       runsInWorkingFolder,

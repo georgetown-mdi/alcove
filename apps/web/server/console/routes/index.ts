@@ -61,6 +61,7 @@ import { defineJobRoute } from "../jobRoute";
 import type {
   AcceptanceFailedBody,
   AcceptanceRefusedBody,
+  CreatedJob,
 } from "@jobContract/consoleInvitation";
 import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
 import type { MountedKeyFileFault } from "@jobs/mountedKeyFile";
@@ -281,7 +282,7 @@ export function createErrorResponse(error: unknown): Response | undefined {
  * operator-authored connection), while a zero-setup drives the literal
  * positional CLI form with the connection on argv (server URL plus `--server-*`
  * flags) and no config, key, or `--save`. Either way no client string reaches
- * argv or a file path.
+ * argv or a file path. A create answers `201` {@link CreatedJob}.
  *
  * The console facilitates one exchange at a time: while an exchange occupies the
  * single slot, a second create is a 409 containing `{ id }` -- the occupying
@@ -324,15 +325,15 @@ export const route = defineJobRoute({
       const parsed = jobCreateIntentSchema.safeParse(bodyResult.value);
       if (!parsed.success) return jobEmptyResponse(400);
 
-      let id: string;
+      let created: CreatedJob;
       try {
-        id = await gate.manager.createJob(parsed.data);
+        created = await gate.manager.createJobWithFilesKept(parsed.data);
       } catch (error) {
         // Workdir creation or an input write failed (the manager has already
         // cleaned up); no internal detail crosses the boundary.
         return createErrorResponse(error) ?? jobEmptyResponse(500);
       }
-      return jobJsonResponse({ id }, 201);
+      return jobJsonResponse(created, 201);
     },
   },
 });

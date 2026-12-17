@@ -35,6 +35,9 @@ export interface SavedExchange {
    * working folder rather than a download: the input file the run command
    * names. */
   workingFolderInput?: string;
+  /** The line saying `alcove invite` created the invitation from an
+   * `alcove.yaml` already in the working folder, where it did. */
+  keptFilesNotice?: string;
 }
 
 /**
@@ -214,6 +217,9 @@ export function SaveExchangeSection({
 
           {saved.workingFolderInput !== undefined ? (
             <>
+              {saved.keptFilesNotice !== undefined && (
+                <p className={styles.small}>{saved.keptFilesNotice}</p>
+              )}
               <p className={styles.small}>{WORKING_FOLDER_RUN_COPY}</p>
               <div className={`${styles.codeBlock} ${styles.mono}`}>
                 {workingFolderRunCommand(saved.workingFolderInput)}
