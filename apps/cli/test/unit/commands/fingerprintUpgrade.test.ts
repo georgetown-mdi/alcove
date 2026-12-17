@@ -553,9 +553,7 @@ describe("--upgrade", () => {
         ),
         says: [
           "EACCES: permission denied, open 'id.json.tmp.1'.",
-          "The upgrade writes a new file beside the identity file, or beside " +
-            "the file a link at that path names, so that directory must be " +
-            "writable.",
+          "The upgrade writes a new file beside the identity file, so ",
         ],
         silent: [] as string[],
       },
@@ -587,6 +585,51 @@ describe("--upgrade", () => {
         for (const text of silent) expect(stderr).not.toContain(text);
         expect(stderr).not.toContain("was upgraded");
         expect(fs.readFileSync(idPath).equals(before)).toBe(true);
+      },
+    );
+
+    test("after a permission error, names the folder of the identity file, and no other", async () => {
+      const { idPath } = await saveIdentity("id.json", await v1Identity());
+      const { stderr, thrown } = await run(
+        { "identity-file": idPath, upgrade: true },
+        SIGNS,
+        () => {
+          throw failure("EROFS", "EROFS: read-only file system");
+        },
+      );
+      expect((thrown as Error).message).toBe("exit:69");
+      expect(stderr).toContain(
+        "The upgrade writes a new file beside the identity file, so " +
+          `${fs.realpathSync(dir)} must be writable.`,
+      );
+      expect(stderr).not.toContain("a link at that path names");
+    });
+
+    test.skipIf(process.platform === "win32")(
+      "after a permission error through a link, names the folder of the file the link names, and no other",
+      async () => {
+        const home = path.join(dir, "real");
+        fs.mkdirSync(home);
+        const { idPath: target } = await saveIdentity(
+          path.join("real", "id.json"),
+          await v1Identity(),
+        );
+        const link = path.join(dir, "id-link.json");
+        fs.symlinkSync(target, link);
+        const { stderr, thrown } = await run(
+          { "identity-file": link, upgrade: true },
+          SIGNS,
+          () => {
+            throw failure("EACCES", "EACCES: permission denied");
+          },
+        );
+        expect((thrown as Error).message).toBe("exit:69");
+        expect(stderr).toContain(
+          "The upgrade writes a new file beside the file the link at that " +
+            `path names, so ${fs.realpathSync(home)} must be writable.`,
+        );
+        expect(stderr).not.toContain("beside the identity file");
+        expect(stderr).not.toContain(`${fs.realpathSync(dir)} must be`);
       },
     );
 

@@ -661,8 +661,8 @@ export function rewriteFileOwnerOnly(filePath: string, content: string): void {
 
 /**
  * Warn where the file at `filePath` (a link followed) has another hard link:
- * the rewrite replaces the file at `filePath`, and the other name keeps the
- * previous content. `kindLabel` names the file ("key file") and `secretLabel`
+ * the rewrite replaces that file, which the warning names beside `filePath`
+ * where `filePath` is a link, and the other name keeps the previous content. `kindLabel` names the file ("key file") and `secretLabel`
  * what the other name keeps ("shared secret"). A file that cannot be read is
  * left to the write to report.
  */
@@ -679,12 +679,19 @@ export function warnIfHardLinked(
     return;
   }
   if (links <= 1) return;
-  const shown = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(filePath),
-  );
+  const show = (text: string) =>
+    redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
+  const shown = show(filePath);
+  let written: string = `${shown}`;
+  try {
+    if (fs.lstatSync(filePath).isSymbolicLink())
+      written = `${show(fs.realpathSync(filePath))}, the file the link names`;
+  } catch {
+    /* the write reports what cannot be resolved */
+  }
   logger.warn(
     `${kindLabel} ${shown} has another name (a hard link). This run writes ` +
-      `a new file at ${shown}, and the other name keeps the previous ` +
+      `a new file at ${written}, and the other name keeps the previous ` +
       `${secretLabel}. Use ${shown} wherever the file is needed, or remove ` +
       "the other name.",
   );

@@ -601,7 +601,7 @@ describe.skipIf(process.platform === "win32")("rewriteFileOwnerOnly", () => {
 
 describe("warnIfHardLinked", () => {
   test.skipIf(process.platform === "win32")(
-    "warns naming the path, through a link, where the file has another name",
+    "warns naming the path given and the file a link names, where the file has another name",
     () => {
       const target = path.join(dir, "target");
       fs.writeFileSync(target, "x");
@@ -612,12 +612,25 @@ describe("warnIfHardLinked", () => {
       warnIfHardLinked(link, "key file", "shared secret", { warn });
       expect(warn).toHaveBeenCalledExactlyOnceWith(
         `key file ${link} has another name (a hard link). This run writes a ` +
-          `new file at ${link}, and the other name keeps the previous shared ` +
-          `secret. Use ${link} wherever the file is needed, or remove the ` +
-          "other name.",
+          `new file at ${fs.realpathSync(target)}, the file the link names, ` +
+          `and the other name keeps the previous shared secret. Use ${link} ` +
+          "wherever the file is needed, or remove the other name.",
       );
     },
   );
+
+  test("warns naming the path itself where it is not a link", () => {
+    const p = path.join(dir, "secret");
+    fs.writeFileSync(p, "x");
+    fs.linkSync(p, path.join(dir, "other-name"));
+    const warn = vi.fn();
+    warnIfHardLinked(p, "key file", "shared secret", { warn });
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      `key file ${p} has another name (a hard link). This run writes a new ` +
+        `file at ${p}, and the other name keeps the previous shared secret. ` +
+        `Use ${p} wherever the file is needed, or remove the other name.`,
+    );
+  });
 
   test("is silent for a file with one name, and for no file", () => {
     const p = path.join(dir, "secret");

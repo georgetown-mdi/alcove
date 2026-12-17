@@ -1,5 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
+import path from "node:path";
 
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import {
@@ -669,6 +670,28 @@ const DELETE_REPLACED_COPIES =
   "the replaced file: its key can still move your partners' pins.";
 
 /**
+ * The hint that the folder the upgrade writes into must be writable: the
+ * folder of the identity file, or of the file a link at `identityPath` names,
+ * since the write goes through the link.
+ */
+function identityFolderMustBeWritable(
+  identityPath: string,
+): ReturnType<typeof messageWithOperatorText> {
+  let written = identityPath;
+  let throughLink = false;
+  try {
+    throughLink = fs.lstatSync(identityPath).isSymbolicLink();
+    written = fs.realpathSync(identityPath);
+  } catch {
+    /* the folder of the path as given is the best that can be named */
+  }
+  const folder = operatorSuppliedText(path.dirname(written));
+  return throughLink
+    ? messageWithOperatorText` The upgrade writes a new file beside the file the link at that path names, so ${folder} must be writable.`
+    : messageWithOperatorText` The upgrade writes a new file beside the identity file, so ${folder} must be writable.`;
+}
+
+/**
  * The error for a failed write of the upgraded identity, by what is on disk
  * once it has failed: the file still as it was (`original`), already the new
  * one (the write fails after its rename where the flush does), or neither. It
@@ -711,8 +734,8 @@ async function identityWriteFailure(
   } else {
     const writable =
       code === "EACCES" || code === "EPERM" || code === "EROFS"
-        ? " The upgrade writes a new file beside the identity file, or beside the file a link at that path names, so that directory must be writable."
-        : "";
+        ? identityFolderMustBeWritable(identityPath)
+        : messageWithOperatorText``;
     message = messageWithOperatorText`the signing identity at ${operatorSuppliedText(
       identityPath,
     )} is unchanged: writing the upgrade failed: ${reason}.${writable}`;

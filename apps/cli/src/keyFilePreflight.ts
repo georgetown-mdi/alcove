@@ -207,8 +207,6 @@ export function preflightKeyFilePath(
   // above and this "lstat returned a bad node" check as separate concerns.
   if (targetStat && !targetStat.isFile())
     throw notRegularFileError(kfp, target, targetStat);
-  if (targetStat !== undefined)
-    warnIfHardLinked(kfp, "key file", "shared secret", log);
   // Pre-validate the parent: create it if missing (mirroring saveKeyFile's
   // `mkdirSync({ recursive: true })`) and confirm it is a directory, so
   // saveKeyFile cannot fail here after the handshake (see the JSDoc above).
@@ -376,5 +374,7 @@ export function preflightKeyFilePath(
     )} is a mount point of its own, and saving the rotated key renames a new file over it, which a mount point refuses. Mount the directory that holds the key file instead, and name the file inside it with --key-file, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
+  if (targetStat !== undefined)
+    warnIfHardLinked(kfp, "key file", "shared secret", log);
   return kfp;
 }
