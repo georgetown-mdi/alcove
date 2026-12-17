@@ -357,23 +357,39 @@ describe("a path in a form that cannot name its file here", () => {
 });
 
 describe("a path a command would save in a form the load refuses", () => {
-  test.skipIf(process.platform === "win32").each([
-    ["C:id.json", "--identity-file"],
-    ["C:\\data\\id.json", "--identity-file"],
-  ])(
-    "refuses %j off Windows, naming the flag, the path and the remedy",
-    (given, flag) => {
+  test.skipIf(process.platform === "win32")(
+    "refuses C:id.json off Windows, naming the flag, the path and the remedy",
+    () => {
       process.chdir(folder);
       const rendered = refusalOf(() =>
-        pathToWriteInConfigFile(configFile, flag, given),
+        pathToWriteInConfigFile(configFile, "--identity-file", "C:id.json"),
       );
       expect(rendered).toBe(
-        `${flag} is ${given}, a Windows path, which this system cannot open as ` +
-          "written. Write the path where this system sees the file (in a " +
-          "container, where the file is mounted), or a path relative to the " +
-          `configuration's folder, ${folder}. For a file of that name, write ` +
-          `./${given}. Nothing was written.`,
+        "--identity-file is C:id.json, a Windows path, which this system " +
+          "cannot open as written. Write the path where this system sees the " +
+          "file (in a container, where the file is mounted), or a path " +
+          `relative to the configuration's folder, ${folder}. For a file of ` +
+          "that name, write ./C:id.json. Nothing was written.",
       );
+    },
+  );
+
+  test
+    .skipIf(process.platform === "win32")
+    .each(["C:\\data\\id.json", "C:/data/id.json"])(
+    "refuses %j off Windows without offering a file of that name",
+    (given) => {
+      process.chdir(folder);
+      const rendered = refusalOf(() =>
+        pathToWriteInConfigFile(configFile, "--identity-file", given),
+      );
+      expect(rendered).toBe(
+        `--identity-file is ${given}, a Windows path, which this system ` +
+          "cannot open as written. Write the path where this system sees the " +
+          "file (in a container, where the file is mounted), or a path " +
+          `relative to the configuration's folder, ${folder}. Nothing was written.`,
+      );
+      expect(rendered).not.toContain("For a file of that name");
     },
   );
 

@@ -1022,6 +1022,26 @@ describe("signing.identity_file", () => {
     },
   );
 
+  test.skipIf(process.platform === "win32")(
+    "a file named C:id.json inside the folder is saved as ./C:id.json from outside the folder, and read back",
+    async () => {
+      dir = fs.realpathSync(dir);
+      configFile = path.join(dir, "alcove.yaml");
+      await setIdentityFileFrom(
+        path.dirname(dir),
+        `${path.basename(dir)}/C:id.json`,
+      );
+      expect(
+        (
+          YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+            signing: { identity_file: string };
+          }
+        ).signing.identity_file,
+      ).toBe("./C:id.json");
+      expect(loaded().signing?.identityFile).toBe(path.join(dir, "C:id.json"));
+    },
+  );
+
   test("a service account token reference in a Windows drive form is refused, naming the flag and the reference as given, with the file unchanged", async () => {
     const text = FILEDROP;
     seed(text);

@@ -9,9 +9,8 @@
 
 import type { Argv, Arguments, ParserConfigurationOptions } from "yargs";
 
+import { isWindowsDrivePath } from "@alcove/cli-contract/config-paths";
 import { UsageError } from "@alcove/core";
-
-import { isWindowsDrivePath } from "./windowsPathForms";
 
 const AFTER_SEPARATOR_KEY = "--";
 

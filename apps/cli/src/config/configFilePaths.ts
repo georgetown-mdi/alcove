@@ -6,9 +6,11 @@ import {
   namesSameFile,
   pathToSave,
   resolveWrittenPath,
+  unusablePathForm,
   workingDirectoryConflict,
   type PathRuleConflict,
   type PathToSave,
+  type UnusablePathForm,
 } from "@alcove/cli-contract/config-paths";
 import {
   getLogger,
@@ -28,10 +30,6 @@ import type {
 } from "@alcove/core";
 
 import type { SavedConfigWarningOptions } from "../literalCredentials";
-import {
-  unusablePathForm,
-  type UnusablePathForm,
-} from "../util/windowsPathForms";
 
 // The local paths an exchange configuration file names: each `@path`
 // reference, `signing.identity_file`, and the Vault service account token. A
@@ -477,11 +475,12 @@ export function assertSavablePathForm(
   const folder = operatorSuppliedText(configFileFolder(configFile));
   const asWritten = fromCurrentDrive ? "" : " as written";
   const prefix = shown === given ? "" : "@";
-  const literal = fromCurrentDrive
-    ? ""
-    : messageWithOperatorText` For a file of that name, write ${operatorSuppliedText(
-        `${prefix}./${given}`,
-      )}.`;
+  const literal =
+    fromCurrentDrive || form !== "driveRelative"
+      ? ""
+      : messageWithOperatorText` For a file of that name, write ${operatorSuppliedText(
+          `${prefix}./${given}`,
+        )}.`;
   const message = messageWithOperatorText`${label} is ${operatorSuppliedText(
     shown,
   )}, ${reason}${asWritten}. ${instead}${folder}.${literal} Nothing was written.`;

@@ -11,6 +11,10 @@ import { lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 
+import { unusablePathForm } from "./windowsPathForms.js";
+
+export * from "./windowsPathForms.js";
+
 /**
  * `written` with a leading `~` expanded to the home directory, the rest
  * joined to it as {@link joinAsWritten} joins it.
@@ -258,7 +262,10 @@ function relativeBelow(folder: string, location: string): string | undefined {
  * any `..` kept; else the file's real location below `folder`'s. Outside, the
  * joined text is written for a relative path, each `..` kept, and a `~/` or
  * absolute path as given. A path written inside that goes above `folder` and
- * back in is kept, and {@link PathToSave.climbsAboveFolder} states it.
+ * back in is kept, and {@link PathToSave.climbsAboveFolder} states it. A path
+ * built here that begins in a form the load refuses ({@link
+ * unusablePathForm}), such as a file named `C:id.json`, is written with `./`
+ * in front, so the load takes it for that file.
  */
 export function pathToSave(
   folder: string,
@@ -281,10 +288,15 @@ export function pathToSave(
       outsideFolder: true,
       climbsAboveFolder: false,
     };
-  const written =
-    relativeGiven && namesSameFile(folder, workingDirectory)
-      ? given
-      : (remainderBelow(folder, text) ?? realBelow.split(path.sep)).join("/");
+  const keptAsGiven = relativeGiven && namesSameFile(folder, workingDirectory);
+  const built = (
+    remainderBelow(folder, text) ?? realBelow.split(path.sep)
+  ).join("/");
+  const written = keptAsGiven
+    ? given
+    : unusablePathForm(built) === undefined
+      ? built
+      : `./${built}`;
   return {
     written,
     outsideFolder: false,

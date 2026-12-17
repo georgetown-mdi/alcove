@@ -106,7 +106,7 @@ import {
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import { BareInvocationError, unknownCommandMessage } from "../usageHints";
 import { refuseSurplusPositionals } from "../util/positionals";
-import { isWindowsDrivePath } from "../util/windowsPathForms";
+import { isWindowsDrivePath } from "@alcove/cli-contract/config-paths";
 
 /**
  * The top-level usage text: the command form and the quick-exchange form,

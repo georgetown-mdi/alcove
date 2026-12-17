@@ -594,6 +594,47 @@ describe("pathToWrite", () => {
     );
     expect(pathToWrite(fresh, "../fresh/pw", workingDirectory)).toBe("pw");
   });
+
+  describe.skipIf(process.platform === "win32")(
+    "a file inside the folder whose name reads as a drive form",
+    () => {
+      let cfg: string;
+
+      beforeEach(() => {
+        cfg = path.join(root, "cfg");
+        mkdirSync(cfg);
+        writeFileSync(path.join(cfg, "C:id.json"), "x");
+      });
+
+      it("is written ./C:id.json from outside the folder, however it is spelled", () => {
+        for (const given of [
+          "cfg/C:id.json",
+          "./cfg/C:id.json",
+          `${cfg}/C:id.json`,
+        ])
+          expect(pathToSave(cfg, given, root)).toEqual({
+            written: "./C:id.json",
+            outsideFolder: false,
+            climbsAboveFolder: false,
+          });
+      });
+
+      it("is written ./C:sub/id.json only where its first name reads as a drive form", () => {
+        mkdirSync(path.join(cfg, "C:sub"));
+        expect(pathToSave(cfg, "cfg/C:sub/id.json", root).written).toBe(
+          "./C:sub/id.json",
+        );
+        expect(pathToSave(cfg, "cfg/sub/C:id.json", root).written).toBe(
+          "sub/C:id.json",
+        );
+      });
+
+      it("keeps a path as given where the command ran in the folder", () => {
+        expect(pathToSave(cfg, "C:id.json", cfg).written).toBe("C:id.json");
+        expect(pathToSave(cfg, "./C:id.json", cfg).written).toBe("./C:id.json");
+      });
+    },
+  );
 });
 
 describe("namesSameFile", () => {
