@@ -115,7 +115,7 @@ export function builder(cmd: Argv): Argv {
       })
       .usage(
         "Usage: $0 terms apply [options] UPDATE\n\n" +
-          "Apply a terms update your partner made to this party's\n" +
+          "Apply a terms update to this party's\n" +
           "configuration. The update is checked against the shared secret in\n" +
           "the key file, its terms are shown, and nothing is written unless\n" +
           "you confirm or pass --consent-to-terms. The key file and the\n" +

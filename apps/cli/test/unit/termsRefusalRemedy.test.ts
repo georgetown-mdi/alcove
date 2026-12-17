@@ -48,16 +48,15 @@ async function bothRefusals(): Promise<{ refused: Error; partner: Error }> {
 }
 
 const CONFIGURED_REFUSED =
-  "Agree on the linkage terms with your partner: to take on theirs, ask them " +
-  "for a terms update and apply it with alcove terms apply, or change your " +
-  "configuration to match theirs, then run the same command again. Your " +
-  "partner makes the update. They run the command for their version of " +
-  "Alcove:\n" +
+  "Agree on the linkage terms with your partner: to take on theirs, apply a " +
+  "terms update with alcove terms apply, or change your configuration to " +
+  "match theirs, then run the same command again. Your partner makes the " +
+  "update. They run the command for their version of Alcove:\n" +
   "  alcove terms update\n" +
   "  alcove update         (Alcove 0.9.0-beta.1)";
 const CONFIGURED_PARTNER =
   "Agree on the linkage terms with your partner: to have them take on yours, " +
-  "send them an update made with alcove terms update, or change your " +
+  "make an update with alcove terms update, or change your " +
   "configuration to match theirs, then run the same command again. Your " +
   "partner applies the update. They run the command for their version of " +
   "Alcove:\n" +
@@ -93,6 +92,8 @@ describe("the next step beneath a terms refusal", () => {
       expect(rendered).not.toContain(PARTNER_REFUSED_NEXT_STEP);
       const event = buildErrorEvent(err, "run");
       expect(event.message).toBe(rendered);
+      expect(event.nextStep).toBe(step);
+      expect(event.message.endsWith(`\n${event.nextStep}`)).toBe(true);
       expect(event.recoveryHint).toBe(true);
     },
   );
