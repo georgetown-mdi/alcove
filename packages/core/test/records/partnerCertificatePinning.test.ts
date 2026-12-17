@@ -993,8 +993,8 @@ describe("every terms-time pin refusal states its own next step and condition", 
     );
     expect(message).toContain(
       "(the web app shows it under 'Signed receipt', and the command line " +
-        "prints it with alcove identity fingerprint, or alcove fingerprint on " +
-        "Alcove 0.9.0-beta.1)",
+        "prints it with 'alcove identity fingerprint', or 'alcove " +
+        "fingerprint' on Alcove 0.9.0-beta.1)",
     );
     expect(message).not.toContain(pinned + "'");
     expect(message).not.toMatch(/invit/);

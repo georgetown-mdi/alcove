@@ -677,8 +677,8 @@ test("the invitation's relay under an exchange id the invitation names asks the 
   expect(record.action).toBe(
     "Ask your partner to enroll this exchange's relay key at their relay's " +
       "registrar with their relay-owner token, which this side does not " +
-      "hold: they run alcove relay enroll, or alcove enroll-relay on Alcove " +
-      "0.9.0-beta.1. Then run this check again.",
+      "hold: they run 'alcove relay enroll', or 'alcove enroll-relay' on " +
+      "Alcove 0.9.0-beta.1. Then run this check again.",
   );
 });
 
@@ -711,8 +711,8 @@ test("the human rendering of the partner's enrollment lists each command on a li
   expect(json?.action).toBe(
     "Ask your partner to enroll this exchange's relay key at their relay's " +
       "registrar with their relay-owner token, which this side does not " +
-      "hold: they run alcove relay enroll, or alcove enroll-relay on Alcove " +
-      "0.9.0-beta.1. Then run this check again.",
+      "hold: they run 'alcove relay enroll', or 'alcove enroll-relay' on " +
+      "Alcove 0.9.0-beta.1. Then run this check again.",
   );
   expect(json).not.toHaveProperty("partnerStep");
   expect(JSON.stringify(json)).not.toContain("\\n");

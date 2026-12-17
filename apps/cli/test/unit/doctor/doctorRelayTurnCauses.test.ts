@@ -275,8 +275,8 @@ describe("a refused credential, error code 401", () => {
       action:
         "Ask your partner to enroll this exchange's relay key at their " +
         "relay's registrar with their relay-owner token, which this side " +
-        "does not hold: they run alcove relay enroll, or alcove " +
-        "enroll-relay on Alcove 0.9.0-beta.1. Then run this check again.",
+        "does not hold: they run 'alcove relay enroll', or 'alcove " +
+        "enroll-relay' on Alcove 0.9.0-beta.1. Then run this check again.",
     });
   });
 
@@ -297,8 +297,8 @@ describe("a refused credential, error code 401", () => {
     expect(json?.action).toBe(
       "Ask your partner to enroll this exchange's relay key at their " +
         "relay's registrar with their relay-owner token, which this side " +
-        "does not hold: they run alcove relay enroll, or alcove " +
-        "enroll-relay on Alcove 0.9.0-beta.1. Then run this check again.",
+        "does not hold: they run 'alcove relay enroll', or 'alcove " +
+        "enroll-relay' on Alcove 0.9.0-beta.1. Then run this check again.",
     );
     expect(json).not.toHaveProperty("partnerStep");
   });
