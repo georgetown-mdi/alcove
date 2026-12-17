@@ -109,7 +109,7 @@ to find again and easy to delete when you are finished.
 New-Item -ItemType Directory -Force "$env:USERPROFILE\alcove" | Out-Null
 cd "$env:USERPROFILE\alcove"
 Invoke-WebRequest -UseBasicParsing `
-  -Uri 'https://github.com/georgetown-mdi/alcove/releases/download/v0.9.0-beta.1/Setup-AlcoveFileDrop.ps1' `
+  -Uri 'https://github.com/georgetown-mdi/alcove/releases/download/v0.9.0-beta.2/Setup-AlcoveFileDrop.ps1' `
   -OutFile .\Setup-AlcoveFileDrop.ps1
 ```
 
@@ -120,7 +120,7 @@ to Docker.
 ```text
 mkdir "%USERPROFILE%\alcove" 2>nul
 cd /d "%USERPROFILE%\alcove"
-set BASE=https://github.com/georgetown-mdi/alcove/releases/download/v0.9.0-beta.1
+set BASE=https://github.com/georgetown-mdi/alcove/releases/download/v0.9.0-beta.2
 curl -fL -o cmd_Setup-AlcoveFileDrop.cmd %BASE%/cmd_Setup-AlcoveFileDrop.cmd
 curl -fL -o cmd_alcove-credcheck.sh %BASE%/cmd_alcove-credcheck.sh
 ```
@@ -129,7 +129,11 @@ Use the command rather than saving from a browser, which saves it in a form
 Windows will not run. Nothing appears on screen when the download works -- that
 is success, and the files land in `C:\Users\<you>\alcove`.
 
-These commands download the scripts from the Alcove 0.9.0-beta.1 release, and
+If a download fails with a 404 (Not Found) error, that release is still being
+published. Try again shortly, or take the scripts from the previous release on
+the [releases page](https://github.com/georgetown-mdi/alcove/releases).
+
+These commands download the scripts from the Alcove 0.9.0-beta.2 release, and
 the scripts run that release's Alcove image. A copy taken from anywhere else,
 such as the repository's own folder, refuses to run. For a newer Alcove,
 download the scripts again from the newer release on the
