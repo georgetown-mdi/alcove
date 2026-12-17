@@ -837,6 +837,7 @@ export {
   ownCertificateFingerprints,
   parseCertificate,
   parseSigningIdentity,
+  partnerCertificateCondition,
   serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,

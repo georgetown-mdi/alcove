@@ -228,7 +228,10 @@ const CONSOLE_FAILURE_REMEDIES: {
     certificate === "absent"
       ? {
           title: "Your partner signs receipts",
-          remedy: `To sign too, ${consoleStartOverStep(seat, RUN_SIGNED)}.`,
+          remedy:
+            `To sign too, ${consoleStartOverStep(seat, RUN_SIGNED)}. Or ask ` +
+            "your partner to stop signing receipts for this exchange, then " +
+            `${consoleStartOverStep(seat)}.`,
         }
       : {
           title: "Your partner has a different fingerprint for you",

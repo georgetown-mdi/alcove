@@ -20,11 +20,13 @@ import {
   annotationKey,
   annotationOf,
   classifyFailure,
+  failureCauseOf,
   firstLinkBehindTransportWraps,
   getLogger,
   ISSUES_URL,
   LocalCopyBehindError,
   olderVersionOf,
+  partnerCertificateCondition,
   sanitizeErrorForDisplay,
   statesItsOwnNextStep,
 } from "@alcove/core";
@@ -34,6 +36,7 @@ import {
   configLeftWithoutKeyOf,
   configLeftWithoutKeyStep,
   failureRemedy,
+  keptSetupPartnerUnsignedStep,
   keyFileSavedConfigNotWrittenOf,
   keyFileSavedConfigNotWrittenRemedy,
 } from "../failureRemedy";
@@ -161,7 +164,12 @@ export function withCommandsToCopy<E extends object>(
  * ({@link failureRemedy}). On an online setup that saved its key file and
  * stopped before its configuration ({@link keyFileSavedConfigNotWrittenOf}),
  * the step for that state follows a fixed step, or takes the catalog remedy's
- * place, since that remedy's "run again" is refused on the key file. A
+ * place, since that remedy's "run again" is refused on the key file; on a
+ * setup that kept no configuration, a partner that stopped the run because it
+ * signs and this party does not keeps its remedy, which names a new invitation,
+ * above the setup step. An acceptance into a kept configuration that stopped
+ * because the partner does not sign takes
+ * {@link keptSetupPartnerUnsignedStep} in place of the setup step. A
  * configuration a failed key write left on disk
  * ({@link configLeftWithoutKeyOf}) adds its step last.
  */
@@ -180,11 +188,25 @@ function nextStepForRun(err: unknown): string | undefined {
   const fixed = fixedNextStep(err);
   const setup = keyFileSavedConfigNotWrittenOf(err);
   if (setup === undefined) return fixed ?? failureRemedy(err);
+  if (setup.kept && partnerCertificateCondition(err) === "absent")
+    return keptSetupPartnerUnsignedStep(setup);
   const setupStep = keyFileSavedConfigNotWrittenRemedy(setup, {
     kind: "failed",
     errorStatesItsStep: fixed !== undefined || statesItsOwnNextStep(err),
   });
-  return fixed === undefined ? setupStep : `${fixed}\n${setupStep}`;
+  const before =
+    fixed ?? (setup.kept ? undefined : partnerSignsNothingKeptRemedy(err));
+  return before === undefined ? setupStep : `${before}\n${setupStep}`;
+}
+
+/** The CLI's remedy where the partner stopped a run that kept nothing because
+ * it signs and this party does not, else `undefined`. */
+function partnerSignsNothingKeptRemedy(err: unknown): string | undefined {
+  const cause = failureCauseOf(err);
+  return cause?.kind === "partner-refused-certificate" &&
+    cause.certificate === "absent"
+    ? failureRemedy(err)
+    : undefined;
 }
 
 /**

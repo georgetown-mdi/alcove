@@ -16,7 +16,10 @@ import {
   PARTNER_REFUSED_EXIT_CODE,
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
-import { createMessagePipe } from "@alcove/core/testing";
+import {
+  createMessagePipe,
+  resolvePartnerCertificateOrAbort,
+} from "@alcove/core/testing";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {
@@ -31,6 +34,7 @@ import {
   keyFileSavedConfigNotWrittenRemedy,
   markArrivalWait,
   markKeyFileSavedConfigNotWritten,
+  markKeyStoreKind,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   remedyForCause,
   type ArrivalWait,
@@ -368,7 +372,8 @@ test.each([
       "exchange does not.\n" +
       "To sign too, make a signing identity with 'alcove identity fingerprint', set " +
       'signing.mode to "certificate" (\'alcove config set ' +
-      "signing.mode=certificate'), then run again.",
+      "signing.mode=certificate'), then run again. Or ask your partner to " +
+      "stop signing receipts for this exchange, then run again.",
   ],
   [
     PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
@@ -393,6 +398,113 @@ test.each([
     expect(renderFailureForOperator(err)).toBe(expected);
   },
 );
+
+/** The partner's abort over this party not signing, as core's abort read
+ * raises it. */
+function partnerSignsAbort(): PeerAbortError {
+  const cause = SAMPLES["partner-refused-certificate"][0];
+  return markFailureCause(
+    new PeerAbortError(
+      undefined,
+      PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+      failureCauseSentence(cause),
+    ),
+    cause,
+  );
+}
+
+const PARTNER_SIGNS_NOTHING_KEPT_REMEDY =
+  "Nothing from this run was kept, so trying again takes a new invitation. " +
+  "First, either ask your partner to stop signing receipts for this " +
+  "exchange, or sign too ('alcove fingerprint' makes a signing identity). " +
+  "Ask your partner for a new invitation, or create one with 'alcove " +
+  "invite' and have your partner accept it.";
+
+test("a partner's stop over this party not signing, on an online setup that kept nothing, names a new invitation", () => {
+  const err = markKeyStoreKind(partnerSignsAbort(), "file", { kept: false });
+  expect(renderFailureForOperator(err)).toBe(
+    "Your partner stopped the exchange because they sign receipts and this " +
+      `exchange does not.\n${PARTNER_SIGNS_NOTHING_KEPT_REMEDY}`,
+  );
+});
+
+test("a partner's stop over this party not signing keeps its remedy above the step for a key file saved before the configuration", () => {
+  const err = markKeyFileSavedConfigNotWritten(
+    markKeyStoreKind(partnerSignsAbort(), "file", { kept: false }),
+    {
+      keyPath: "/k/.alcove.key",
+      configPath: "/k/alcove.yaml",
+      kept: false,
+      configWriteFailed: false,
+    },
+  );
+  expect(nextStepBeneathFailure(err)).toBe(
+    `${PARTNER_SIGNS_NOTHING_KEPT_REMEDY}\n` +
+      "The key file /k/.alcove.key was saved, but the run stopped before it " +
+      "wrote the configuration /k/alcove.yaml. Delete /k/.alcove.key before " +
+      "you start again.",
+  );
+});
+
+/** This party's own refusal of a partner that presented no certificate, as
+ * the terms exchange raises it. */
+async function partnerUnsignedRefusal(): Promise<unknown> {
+  const [conn] = createMessagePipe();
+  return resolvePartnerCertificateOrAbort(conn, {
+    partnerCertificate: undefined,
+    partnerCertificateMalformed: false,
+    pinnedFingerprint: undefined,
+    partnerAgreedIdentity: "Agency A",
+  }).then(
+    () => {
+      throw new Error("expected the resolution to refuse");
+    },
+    (reason: unknown) => reason,
+  );
+}
+
+test("an acceptance into a kept configuration stopped by a partner that does not sign keeps the setup and names alcove exchange, not another accept", async () => {
+  const err = markKeyFileSavedConfigNotWritten(
+    (await partnerUnsignedRefusal()) as Error,
+    {
+      keyPath: "/k/.alcove.key",
+      configPath: "/k/alcove.yaml",
+      kept: true,
+      configWriteFailed: false,
+    },
+  );
+  expect(renderFailureForOperator(err)).toBe(
+    "your partner does not sign receipts, and this exchange does " +
+      "(signing.mode: certificate), so the run stopped before any of your " +
+      "data was sent. Ask your partner to sign receipts " +
+      '(signing.mode "certificate" with a signing identity of their own on ' +
+      "the command line, or 'Sign a receipt' turned on under 'Signed " +
+      'receipt\' in the web app), or set signing.mode to "none" to run ' +
+      "without a receipt.\n" +
+      "Your setup is kept: the configuration /k/alcove.yaml and the key file " +
+      "/k/.alcove.key. Once your partner signs receipts, or you set " +
+      "signing.mode to \"none\" in /k/alcove.yaml, run 'alcove exchange'. " +
+      "Do not run 'alcove accept' with this invitation again: it is used " +
+      "up. If your partner says they need to send a new invitation, accept " +
+      "that one with 'alcove accept'.",
+  );
+});
+
+test("the kept-setup step for a partner that does not sign names a key held in Vault as saved there", async () => {
+  const err = markKeyFileSavedConfigNotWritten(
+    (await partnerUnsignedRefusal()) as Error,
+    {
+      keyPath: VAULT_SECRET,
+      keyStoreKind: "vault",
+      configPath: "/k/alcove.yaml",
+      kept: true,
+      configWriteFailed: false,
+    },
+  );
+  expect(nextStepBeneathFailure(err)).toContain(
+    `the configuration /k/alcove.yaml and the key saved in ${VAULT_SECRET}.`,
+  );
+});
 
 test("a file of this side's name at entry names peer_id and the sweep flag", () => {
   expect(rendered(SAMPLES["shared-name-at-entry"][0])).toBe(

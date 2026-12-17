@@ -2063,6 +2063,69 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).not.toContain("alcove config set");
     });
 
+    /** The line an acceptance into a signing configuration shows where the
+     * invitation states no fingerprint. */
+    const partnerSigningUnknown = (configFile: string): string =>
+      "the invitation does not say whether your partner signs receipts, and " +
+      `your configuration at ${configFile} does (signing.mode: ` +
+      "certificate). If your partner does not sign, the exchange stops " +
+      "before any of your data is sent.\n";
+
+    test.each([
+      { flag: false, case: "without --identity-file" },
+      { flag: true, case: "with --identity-file" },
+    ])(
+      "a signing configuration over an invitation stating no fingerprint says the partner may not sign, $case",
+      async ({ flag }) => {
+        const input = writeInput();
+        const options = await keptSigningConfiguration(
+          input,
+          await writeSigningIdentity(),
+        );
+        const stderr = await runHandler(
+          keptArgv(
+            options,
+            await encodeInvitation(requestingToken([REQUESTED], undefined)),
+            input,
+            flag ? { "identity-file": await writeSigningIdentity() } : {},
+          ),
+        );
+        expect(
+          stderr.split(partnerSigningUnknown(options.configFile)).length - 1,
+        ).toBe(1);
+        expect(runOnlineBootstrapMock).toHaveBeenCalledOnce();
+      },
+    );
+
+    test("a signing configuration over an invitation stating a fingerprint does not say the partner may not sign", async () => {
+      const input = writeInput();
+      const options = await keptSigningConfiguration(
+        input,
+        await writeSigningIdentity(),
+      );
+      const stderr = await runHandler(
+        keptArgv(
+          options,
+          await encodeInvitation(signingToken(undefined, [REQUESTED])),
+          input,
+        ),
+      );
+      expect(stderr).not.toContain("does not say whether your partner signs");
+    });
+
+    test("a configuration that does not sign, over an invitation stating no fingerprint, does not say the partner may not sign", async () => {
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      const stderr = await runHandler(
+        keptArgv(
+          options,
+          await encodeInvitation(requestingToken([REQUESTED], undefined)),
+          input,
+        ),
+      );
+      expect(stderr).not.toContain("does not say whether your partner signs");
+    });
+
     /** The message `check` refuses with, as `alcove exchange` raises it. */
     function exchangeRefusal(check: () => void): string {
       try {

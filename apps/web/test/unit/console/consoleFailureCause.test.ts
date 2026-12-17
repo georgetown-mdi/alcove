@@ -323,7 +323,8 @@ describe("a console run that failed on a catalog cause", () => {
       "Your partner signs receipts",
       "To sign too, start over, choose 'Signed receipt both parties and an " +
         "auditor can check' under 'What this exchange produces', and run the " +
-        "exchange again.",
+        "exchange again. Or ask your partner to stop signing receipts for " +
+        "this exchange, then start over and run the exchange again.",
     ],
     [
       "acceptor",
@@ -332,7 +333,9 @@ describe("a console run that failed on a catalog cause", () => {
       "To sign too, ask your partner for a new invitation, choose Start over " +
         "with a fresh invitation, and choose 'Signed receipt both parties and " +
         "an auditor can check' under 'What this exchange produces' when you " +
-        "accept it.",
+        "accept it. Or ask your partner to stop signing receipts for this " +
+        "exchange, then ask your partner for a new invitation and choose " +
+        "Start over with a fresh invitation.",
     ],
     [
       "inviter",
