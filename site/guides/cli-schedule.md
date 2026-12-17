@@ -88,7 +88,7 @@ MAILTO=alcove-owner@example.org
 This line was tested in a minimal environment like cron's, and run from cron on Podman 4.9.3 on Ubuntu 24.04 with the account logged out.
 
 On Linux, enable lingering once for the account that runs the job, with `sudo loginctl enable-linger <user>`.
-Without it, the job stops with exit 125 before the exchange runs.
+Without it, the job stopped with exit 125 before the exchange ran.
 
 The `|| echo` makes the cron job itself end with 0; the exit code is in the mail and the log. A monitor that reads the job's own status needs a command that keeps the code, in place of the `echo`.
 

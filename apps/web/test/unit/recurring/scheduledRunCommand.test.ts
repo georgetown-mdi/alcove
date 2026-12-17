@@ -88,12 +88,12 @@ describe("the scheduled-run panels' notes", () => {
 
   test("the Podman note names what fails without lingering, and the command is its own line", () => {
     expect(PODMAN_CRON_LINGERING_NOTE).toBe(
-      "On Linux, enable lingering once for the account that runs the job, " +
-        "replacing <user> with its name. Without it, a rootless Podman job " +
-        "started by cron stops before the exchange runs:",
+      "On Linux, a rootless Podman job started by cron stops before the " +
+        "exchange runs unless lingering is on for your account. Turn it on " +
+        "once:",
     );
     expect(PODMAN_CRON_LINGERING_COMMAND).toBe(
-      "sudo loginctl enable-linger <user>",
+      'sudo loginctl enable-linger "$USER"',
     );
   });
 

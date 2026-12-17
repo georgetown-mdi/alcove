@@ -40,7 +40,7 @@ export function PodmanLines({
       <p className={styles.small}>{PODMAN_CRON_LINGERING_NOTE}</p>
       <CopyableCode
         code={PODMAN_CRON_LINGERING_COMMAND}
-        ariaLabel="command to enable lingering for the account that runs the Podman job"
+        ariaLabel="command to enable lingering for your account"
       />
     </>
   );
