@@ -989,14 +989,14 @@ jobs:
             uid=${user%%:*}
             status=0
             docker run --name "signing-named-$uid" --user "$user" \
-              ${{ matrix.tag }} fingerprint --identity "Smoke Party" \
+              ${{ matrix.tag }} identity fingerprint --identity "Smoke Party" \
               --identity-file /run/signing/x.json || status=$?
             if [ "$status" != "64" ]; then
-              echo "fingerprint as $user naming /run/signing/x.json with nothing mounted exited $status, expected 64" >&2
+              echo "identity fingerprint as $user naming /run/signing/x.json with nothing mounted exited $status, expected 64" >&2
               exit 1
             fi
             if docker diff "signing-named-$uid" | grep -E "^A /run/signing(/|\$)"; then
-              echo "the refused fingerprint as $user left /run/signing behind" >&2
+              echo "the refused identity fingerprint as $user left /run/signing behind" >&2
               exit 1
             fi
             docker rm "signing-named-$uid" >/dev/null

@@ -101,7 +101,7 @@ export function anchoringWithLine(location: SigningIdentityLocation): string {
 }
 
 /**
- * What `alcove fingerprint` says once, when it creates the identity beside the
+ * What `alcove identity fingerprint` says once, when it creates the identity beside the
  * configuration for want of a mount at the image's signing folder: where the
  * file went, that a folder of its own is optional, and how to give it one.
  */
@@ -232,7 +232,7 @@ export function unmountedSigningFolderHolding(
 }
 
 /**
- * The refusal of `alcove fingerprint` to write a signing key to a path the
+ * The refusal of `alcove identity fingerprint` to write a signing key to a path the
  * operator named under `unmountedFolder`, the image's signing folder with
  * nothing mounted at it, where the file is lost when the container is removed.
  */

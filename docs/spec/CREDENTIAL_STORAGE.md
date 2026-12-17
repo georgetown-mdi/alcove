@@ -252,7 +252,7 @@ and signing.identity_file, and it refuses a --force regeneration or an upgrade
 of an identity already there the same way. It decides this with the test
 alcove exchange warns by, over the folders the configuration file names; a
 folder a later run is given with --outbound-path is not checked. Where it
-creates the identity there, alcove fingerprint says once that a signing folder
+creates the identity there, alcove identity fingerprint says once that a signing folder
 of its own is optional and how to mount one. A run warns that its identity is
 beside the configuration, except in the image with nothing mounted at
 /run/signing, and alcove exchange also warns of an identity inside its shared

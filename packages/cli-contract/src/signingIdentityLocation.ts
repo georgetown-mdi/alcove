@@ -103,7 +103,7 @@ export interface SigningIdentityLocation {
   folder?: DefaultSigningFolder;
   /**
    * Where `source` is `besideConfiguration` because nothing is at the image's
-   * folder: that folder, which `alcove fingerprint` names when it creates the identity.
+   * folder: that folder, which `alcove identity fingerprint` names when it creates the identity.
    */
   unmountedFolder?: string;
   /**
