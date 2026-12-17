@@ -217,14 +217,13 @@ leaves `format_version` as the file states it
 reads the key under versions 1 and 2 too. An earlier build refuses that file
 by the key rather than by its version.
 
-Version 3 also adds `signing.partner_fingerprint_confirmed`, which marks a
-pin no run has confirmed
+Version 3 also adds `signing.partner_fingerprint_confirmed`, which records
+whether a run has confirmed the pin
 ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning),
-A pin a run has confirmed). An older reader takes its absence to mean `true`,
-a confirmed pin, so a file written before the key existed is treated as
-confirmed. A writer keeps the key at its value, a `true` included, since its
-presence is the accepting side's record, and adds it to no file. Only an
-acceptance adds the key, as `false`: `alcove accept`, which then writes a new
+A pin a run has confirmed). Its absence means a confirmed pin, so a file
+written before the key existed is treated as confirmed. A writer keeps the key
+at its value, `true` or `false`, since its presence is the accepting side's
+record. Only an acceptance adds the key, as `false`: `alcove accept`, which then writes a new
 configuration at version 3, and in place `alcove accept` into a kept
 configuration and `alcove exchange --invitation`. Where a file holds it,
 `alcove config set --partner-fingerprint` sets it to `false` and a run that

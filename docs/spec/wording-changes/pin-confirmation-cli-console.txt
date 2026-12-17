@@ -4,9 +4,11 @@
 - - -> Its `message` states both fingerprints, the reason no trust step is offered, and a new invitation from the partner as the step, so a consumer offers no trust step for it.
 - - -> `signing.partner_fingerprint_confirmed` | 3 | yes
 - - -> Every build before it refuses the key.
-- - -> Version 3 also adds `signing.partner_fingerprint_confirmed`, which marks a pin no run has confirmed ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning), A pin a run has confirmed).
-- - -> An older reader takes its absence to mean `true`, a confirmed pin, so a file written before the key existed is treated as confirmed.
-- - -> A writer keeps the key at its value, a `true` included, since its presence is the accepting side's record, and adds it to no file.
+- - -> Version 3 also adds `signing.partner_fingerprint_confirmed`, which records whether a run has confirmed the pin ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning), A pin a run has confirmed).
+- - -> Its absence means a confirmed pin, so a file written before the key existed is treated as confirmed.
+- - -> A writer keeps the key at its value, `true` or `false`, since its presence is the accepting side's record.
+- - -> **The pin mark.**
+- - -> A run of an opened `filedrop` document writes `signing.partner_fingerprint_confirmed: true` only to the run's own copy; the opened file keeps the value it holds until the operator changes it ([CONSOLE.md](../CONSOLE.md)).
 - - -> Only an acceptance adds the key, as `false`: `alcove accept`, which then writes a new configuration at version 3, and in place `alcove accept` into a kept configuration and `alcove exchange --invitation`.
 - - -> Where a file holds it, `alcove config set --partner-fingerprint` sets it to `false` and a run that confirms the pin sets it to `true`, in place.
 - - -> Each in-place write leaves `format_version` as the file states it, so this build reads the key under versions 1 and 2 too.
