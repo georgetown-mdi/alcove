@@ -1210,7 +1210,7 @@ describe("the doctor loop", () => {
       const output = printed(run);
       expect(output).toMatch(/could not be started \(exit 125\)/);
       expect(output).toContain(`The working folder is given as ${link},`);
-      expect(output).toContain(`a link to ${workspace.dataDir}.`);
+      expect(output).toContain(`which leads to ${workspace.dataDir}.`);
       expect(output).toMatch(
         /Docker Desktop: Settings, Resources, File sharing/,
       );
@@ -1222,36 +1222,32 @@ describe("the doctor loop", () => {
       );
     });
 
-    it("names each linked folder and leaves a plain one out", () => {
+    it("names only the linked folder whose mount failed", () => {
       const workspace = makeWorkspace();
       installEngine(workspace, "docker");
       const link = linkedWorkingFolder(workspace);
-      const { inputDir, shared } = runModeLayout(workspace);
+      const shared = join(workspace.root, "shared");
+      mkdirSync(shared);
       const sharedLink = join(workspace.root, "shared-link");
       symlinkSync(shared, sharedLink);
       stageVerdict(workspace, 1, 0, ALL_PASSED);
-      writeFileSync(join(workspace.stubDir, "exchange-exit"), "125");
+      stageVerdict(workspace, 2, 125, "docker: Error response from daemon.");
 
-      const run = runLauncher(workspace, stampedLauncher(workspace), [
-        "--data-root",
-        link,
-        "--input-dir",
-        inputDir,
-        "--rendezvous-dir",
-        sharedLink,
-        "--exchange",
-        "clients.csv",
-      ]);
+      const run = runLauncher(
+        workspace,
+        stampedLauncher(workspace),
+        ["--data-root", link, "--rendezvous-dir", sharedLink, "--no-browser"],
+        "y\n",
+      );
 
-      expect(run.status).toBe(125);
+      expect(run.status).toBe(1);
       const output = printed(run);
-      expect(output).toContain(`The working folder is given as ${link},`);
       expect(output).toContain(
         `The rendezvous folder is given as ${sharedLink},`,
       );
-      expect(output).toContain(`a link to ${shared}.`);
-      expect(output).not.toContain("The input folder is given as");
-      expect(exchangeRuns(workspace)).toHaveLength(1);
+      expect(output).toContain(`which leads to ${shared}.`);
+      expect(output).not.toContain("The working folder is given as");
+      expect(doctorCalls(workspace)).toHaveLength(2);
     });
 
     it("adds nothing when no folder is a link", () => {

@@ -41,8 +41,9 @@ only a release copy names the exact Alcove image it will run.
 `start-alcove.sh` mounts each folder by the path you gave it, without following
 a link. On macOS, Docker Desktop and a Podman machine reach a linked folder
 whose target is inside a folder they share with the container, and refuse one
-whose target is outside; the launcher then names the linked-to folder, which you
-share with the engine or give instead.
+whose target is outside; when the folder check cannot start its container, the
+launcher names the linked-to folder, which you share with the engine or give
+instead.
 
 `Start-Alcove.ps1` takes one folder shared with your partner, or the pair some
 partners name -- one they write into for you to read, and one you write into

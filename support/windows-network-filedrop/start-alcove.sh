@@ -395,7 +395,7 @@ alcove_resolve_container_identity() {
 # folder is one it shares. The engine's own message has already been printed and
 # says nothing about this. Nothing is printed when no folder is linked.
 alcove_linked_folder_hint() {
-  local label='' given='' real='' index=0
+  local only="${1:-}" label='' given='' real='' index=0
   local -a labels=('working folder' 'input folder' 'rendezvous folder')
   local -a givens=("$ALCOVE_DATA_ROOT" "$ALCOVE_INPUT_DIR" "$ALCOVE_RENDEZVOUS_DIR")
   local -a reals=("$ALCOVE_DATA_ROOT_REAL" "$ALCOVE_INPUT_DIR_REAL" "$ALCOVE_RENDEZVOUS_DIR_REAL")
@@ -404,10 +404,11 @@ alcove_linked_folder_hint() {
     label="${labels[$index]}"
     given="${givens[$index]}"
     real="${reals[$index]}"
+    [ -z "$only" ] || [ "$given" = "$only" ] || continue
     [ -n "$given" ] && [ -n "$real" ] && [ "$given" != "$real" ] || continue
     alcove_say ''
     alcove_note "The $label is given as $given,"
-    alcove_note "a link to $real."
+    alcove_note "which leads to $real."
     alcove_note 'If the engine cannot reach the folder the link leads to, share that'
     alcove_note 'folder with it (Docker Desktop: Settings, Resources, File sharing;'
     alcove_note 'a Podman machine: the folders the machine mounts), or start this'
@@ -421,14 +422,14 @@ alcove_linked_folder_hint() {
 # checks passed, so 0, 78 and 69 add only a pointer; the other codes are ones
 # its lines do not explain.
 alcove_doctor_outcome() {
-  local status="$1"
+  local status="$1" directory="${2:-}"
   [ "$status" -eq 0 ] && return 0
   alcove_say ''
   if [ "$status" -ge 125 ]; then
     alcove_bad "The container could not be started (exit $status)."
     alcove_note 'Nothing about your folder was tested. The message the engine'
     alcove_note 'printed above is the one to read.'
-    alcove_linked_folder_hint
+    alcove_linked_folder_hint "$directory"
     return 0
   fi
   case "$status" in
@@ -478,7 +479,7 @@ alcove_doctor_loop() {
     alcove_say "Checking the $label ($directory) with the container's own checks..."
     alcove_run_doctor_mount "$directory"
     status=$?
-    alcove_doctor_outcome "$status"
+    alcove_doctor_outcome "$status" "$directory"
     [ "$status" -eq 0 ] && return 0
     [ "$status" -eq 78 ] || return 1
     alcove_say ''
@@ -514,7 +515,7 @@ alcove_check_input_directory() {
     return 0
   fi
   alcove_say_from_container "$output"
-  alcove_doctor_outcome "$status"
+  alcove_doctor_outcome "$status" "$directory"
   return 1
 }
 
@@ -881,12 +882,6 @@ alcove_start_console() {
   wait "$ALCOVE_CONSOLE_PID"
   status=$?
   trap - INT TERM
-  if [ "$status" -eq 125 ]; then
-    alcove_say ''
-    alcove_bad 'The container could not be started (exit 125).'
-    alcove_note 'The message the engine printed above is the one to read.'
-    alcove_linked_folder_hint
-  fi
   alcove_say ''
   alcove_say 'The console has stopped.'
   return $status
@@ -927,15 +922,7 @@ alcove_build_exchange_arguments() {
 alcove_run_exchange() {
   alcove_build_exchange_arguments
   alcove_head "Running the exchange on $ALCOVE_EXCHANGE_INPUT"
-  local status=0
-  "$ALCOVE_ENGINE" "${ALCOVE_EXCHANGE_ARGUMENTS[@]}" || status=$?
-  if [ "$status" -eq 125 ]; then
-    alcove_say ''
-    alcove_bad 'The container could not be started (exit 125).'
-    alcove_note 'The message the engine printed above is the one to read.'
-    alcove_linked_folder_hint
-  fi
-  return "$status"
+  "$ALCOVE_ENGINE" "${ALCOVE_EXCHANGE_ARGUMENTS[@]}"
 }
 
 # ===========================================================================
