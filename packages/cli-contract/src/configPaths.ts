@@ -263,9 +263,9 @@ function relativeBelow(folder: string, location: string): string | undefined {
  * joined text is written for a relative path, each `..` kept, and a `~/` or
  * absolute path as given. A path written inside that goes above `folder` and
  * back in is kept, and {@link PathToSave.climbsAboveFolder} states it. A path
- * built here that begins in a form the load refuses ({@link
- * unusablePathForm}), such as a file named `C:id.json`, is written with `./`
- * in front, so the load takes it for that file.
+ * that would begin in a form the load refuses ({@link unusablePathForm}), such
+ * as a file named `C:id.json`, is not kept as given but built below `folder`
+ * and written with `./` in front, so the load takes it for that file.
  */
 export function pathToSave(
   folder: string,
@@ -288,7 +288,10 @@ export function pathToSave(
       outsideFolder: true,
       climbsAboveFolder: false,
     };
-  const keptAsGiven = relativeGiven && namesSameFile(folder, workingDirectory);
+  const keptAsGiven =
+    relativeGiven &&
+    unusablePathForm(given) === undefined &&
+    namesSameFile(folder, workingDirectory);
   const built = (
     remainderBelow(folder, text) ?? realBelow.split(path.sep)
   ).join("/");

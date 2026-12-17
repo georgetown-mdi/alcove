@@ -266,12 +266,16 @@ describe("a path in a form that cannot name its file here", () => {
         resolveConfigFilePath(configFile, "signing.identity_file", written),
       );
       expect(rendered).toBe(
-        `signing.identity_file in ${configFile} is written ${written}, a ` +
-          "Windows path, which this system cannot open. Write the path where " +
-          "this system sees the file (in a container, where the file is " +
+        `signing.identity_file in ${configFile} is written ${written}, ` +
+          "which reads as a Windows drive path. Write the path where this " +
+          "system sees the file (in a container, where the file is " +
           "mounted), or a path relative to the configuration's folder, " +
-          `${folder}.`,
+          `${folder}.` +
+          (written === "C:id.json" || written === "c:"
+            ? ` For a file of that name, write ./${written}.`
+            : ""),
       );
+      expect(rendered).not.toContain("cannot open");
     },
   );
 
@@ -285,7 +289,7 @@ describe("a path in a form that cannot name its file here", () => {
         ),
       );
       expect(rendered).toContain(
-        `connection.server.password in ${configFile} is written @C:\\secrets\\pw, a Windows path`,
+        `connection.server.password in ${configFile} is written @C:\\secrets\\pw, which reads as a Windows drive path`,
       );
     },
   );
@@ -358,83 +362,99 @@ describe("a path in a form that cannot name its file here", () => {
 
 describe("a path a command would save in a form the load refuses", () => {
   test.skipIf(process.platform === "win32")(
-    "refuses C:id.json off Windows, naming the flag, the path and the remedy",
+    "saves a drive form typed in the file's folder with ./ in front, and the load reads the file of that name",
     () => {
       process.chdir(folder);
-      const rendered = refusalOf(() =>
-        pathToWriteInConfigFile(configFile, "--identity-file", "C:id.json"),
-      );
-      expect(rendered).toBe(
-        "--identity-file is C:id.json, a Windows path, which this system " +
-          "cannot open as written. Write the path where this system sees the " +
-          "file (in a container, where the file is mounted), or a path " +
-          `relative to the configuration's folder, ${folder}. For a file of ` +
-          "that name, write ./C:id.json. Nothing was written.",
-      );
-    },
-  );
-
-  test
-    .skipIf(process.platform === "win32")
-    .each(["C:\\data\\id.json", "C:/data/id.json"])(
-    "refuses %j off Windows without offering a file of that name",
-    (given) => {
-      process.chdir(folder);
-      const rendered = refusalOf(() =>
-        pathToWriteInConfigFile(configFile, "--identity-file", given),
-      );
-      expect(rendered).toBe(
-        `--identity-file is ${given}, a Windows path, which this system ` +
-          "cannot open as written. Write the path where this system sees the " +
-          "file (in a container, where the file is mounted), or a path " +
-          `relative to the configuration's folder, ${folder}. Nothing was written.`,
-      );
-      expect(rendered).not.toContain("For a file of that name");
-    },
-  );
-
-  test.skipIf(process.platform === "win32")(
-    "refuses a reference by its flag and the reference as typed, and offers the reference form",
-    () => {
-      process.chdir(folder);
-      const rendered = refusalOf(() =>
-        pathToWriteInConfigFile(
+      for (const given of ["C:id.json", "C:x", "C:\\data\\id.json"]) {
+        const { written } = pathToWriteInConfigFile(
           configFile,
-          "--vault-service-account-token",
-          "C:token",
-          "@C:token",
-        ),
-      );
-      expect(rendered).toContain("--vault-service-account-token is @C:token, ");
-      expect(rendered).toContain("write @./C:token.");
+          "--identity-file",
+          given,
+        );
+        expect(written).toBe(`./${given}`);
+        expect(
+          resolveConfigFilePath(configFile, "signing.identity_file", written),
+        ).toBe(path.join(folder, given));
+      }
     },
   );
 
   test.skipIf(process.platform === "win32")(
-    "refuses a drive form saved from the file's folder in each setting a command writes, by flag",
+    "saves a drive form reference typed in the file's folder in each setting a command writes",
     () => {
       process.chdir(folder);
-      const refused = (spec: ExchangeSpec): string =>
-        refusalOf(() => assertPathsSavable(spec, configFile));
-      expect(refused(sftpSpec({ password: "@C:pw" }))).toContain(
-        "--server-password is @C:pw, ",
-      );
-      expect(refused(sftpSpec({ privateKey: "@C:key" }))).toContain(
-        "--server-private-key is @C:key, ",
-      );
-      expect(
-        refused(
-          sftpSpec({
-            provision: {
-              url: "https://p.example.org",
-              auth: { bearer: "@C:b" },
-            },
-          }),
-        ),
-      ).toContain("--server-provision-bearer is @C:b, ");
+      const saved = (spec: ExchangeSpec): ExchangeSpec =>
+        rebaseConfigFilePaths(spec, configFile).spec;
+      const connection = saved(sftpSpec({ password: "@C:pw" })).connection;
+      if (connection.channel !== "sftp") throw new Error("not sftp");
+      expect(connection.server.password).toBe("@./C:pw");
       const signing = sftpSpec({});
       signing.signing = { mode: "certificate", identityFile: "C:id.json" };
-      expect(refused(signing)).toContain("--identity-file is C:id.json, ");
+      expect(saved(signing).signing).toEqual({
+        mode: "certificate",
+        identityFile: "./C:id.json",
+      });
+      expect(() => assertPathsSavable(signing, configFile)).not.toThrow();
+    },
+  );
+
+  test("refuses a root-relative path on Windows, naming the flag and the path as given", () => {
+    const rendered = refusalOf(() =>
+      assertSavablePathForm(
+        configFile,
+        "--identity-file",
+        "\\data\\id.json",
+        "\\data\\id.json",
+        "\\data\\id.json",
+        "win32",
+      ),
+    );
+    expect(rendered).toBe(
+      "--identity-file is \\data\\id.json, a path from the root of the " +
+        "current drive, not from the configuration's folder. Write the full " +
+        "path, starting with its drive letter, or a path relative to the " +
+        `configuration's folder, ${folder}. Nothing was written.`,
+    );
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "words the save refusal of a drive form off Windows as the load does, with the remedy for a drive-relative one",
+    () => {
+      const refused = (given: string, shown = given): string =>
+        refusalOf(() =>
+          assertSavablePathForm(
+            configFile,
+            "--identity-file",
+            given,
+            given,
+            shown,
+          ),
+        );
+      const instead =
+        "Write the path where this system sees the file (in a container, " +
+        `where the file is mounted), or a path relative to the configuration's folder, ${folder}.`;
+      expect(refused("C:id.json")).toBe(
+        "--identity-file is C:id.json, which reads as a Windows drive path. " +
+          `${instead} For a file of that name, write ./C:id.json. Nothing was written.`,
+      );
+      expect(refused("C:token", "@C:token")).toContain("write @./C:token.");
+      expect(refused("C:\\data\\id.json")).toBe(
+        "--identity-file is C:\\data\\id.json, which reads as a Windows drive " +
+          `path. ${instead} Nothing was written.`,
+      );
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "words the load refusal of a drive-relative reference with the remedy for a file of that name",
+    () => {
+      const rendered = refusalOf(() =>
+        resolveConfigFilePaths(sftpSpec({ password: "@C:pw" }), configFile),
+      );
+      expect(rendered).toContain(
+        `connection.server.password in ${configFile} is written @C:pw, which reads as a Windows drive path. `,
+      );
+      expect(rendered).toMatch(/ For a file of that name, write @\.\/C:pw\.$/);
     },
   );
 

@@ -1528,7 +1528,7 @@ test.skipIf(process.platform === "win32")(
     expect((thrown as Error).message).toBe("exit:64");
     expect(stdout).toBe("");
     expect(stderr).toContain(
-      `signing.identity_file in ${cfg} is written C:\\secrets\\id.json, a Windows path`,
+      `signing.identity_file in ${cfg} is written C:\\secrets\\id.json, which reads as a Windows drive path`,
     );
     expect(fs.readdirSync(dir)).toEqual(["config.yaml"]);
   },

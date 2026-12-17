@@ -402,12 +402,34 @@ export function assertUsablePathForm(
 ): void {
   const form = unusablePathForm(written, platform);
   if (form === undefined) return;
-  const { reason, instead } = unusablePathAdvice(form, platform);
+  const { reason, instead, fromCurrentDrive } = unusablePathAdvice(
+    form,
+    platform,
+  );
   const folder = operatorSuppliedText(configFileFolder(configFile));
+  const literal = fileOfThatName(form, fromCurrentDrive, written, shown);
   const message = messageWithOperatorText`${setting} in ${operatorSuppliedText(
     configFile,
-  )} is written ${operatorSuppliedText(shown)}, ${reason}. ${instead}${folder}.`;
+  )} is written ${operatorSuppliedText(shown)}, ${reason}. ${instead}${folder}.${literal}`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
+ * The sentence naming how to write a file whose name begins `C:` where
+ * `written` is a drive-relative path off Windows (`written` with `./` in
+ * front, a reference with its `@`), else nothing.
+ */
+function fileOfThatName(
+  form: UnusablePathForm,
+  fromCurrentDrive: boolean,
+  written: string,
+  shown: string,
+) {
+  if (fromCurrentDrive || form !== "driveRelative") return "";
+  const prefix = shown === written ? "" : "@";
+  return messageWithOperatorText` For a file of that name, write ${operatorSuppliedText(
+    `${prefix}./${written}`,
+  )}.`;
 }
 
 /** What a refusal of `form` on `platform` says it is, and what to write. */
@@ -420,7 +442,7 @@ function unusablePathAdvice(
     fromCurrentDrive,
     reason: fromCurrentDrive
       ? `${WINDOWS_FORM_REASON[form as Exclude<UnusablePathForm, "drive">]}, not from the configuration's folder`
-      : "a Windows path, which this system cannot open",
+      : "which reads as a Windows drive path",
     instead: fromCurrentDrive
       ? "Write the full path, starting with its drive letter, or a path " +
         "relative to the configuration's folder, "
@@ -473,17 +495,10 @@ export function assertSavablePathForm(
     platform,
   );
   const folder = operatorSuppliedText(configFileFolder(configFile));
-  const asWritten = fromCurrentDrive ? "" : " as written";
-  const prefix = shown === given ? "" : "@";
-  const literal =
-    fromCurrentDrive || form !== "driveRelative"
-      ? ""
-      : messageWithOperatorText` For a file of that name, write ${operatorSuppliedText(
-          `${prefix}./${given}`,
-        )}.`;
+  const literal = fileOfThatName(form, fromCurrentDrive, given, shown);
   const message = messageWithOperatorText`${label} is ${operatorSuppliedText(
     shown,
-  )}, ${reason}${asWritten}. ${instead}${folder}.${literal} Nothing was written.`;
+  )}, ${reason}. ${instead}${folder}.${literal} Nothing was written.`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 

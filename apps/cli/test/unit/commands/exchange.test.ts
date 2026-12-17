@@ -2439,7 +2439,7 @@ test.skipIf(process.platform === "win32")(
       expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
       expect(mockState.errors.join("\n")).toContain(
         `connection.server.password in ${configFile} is written ` +
-          "@C:\\secrets\\pw, a Windows path",
+          "@C:\\secrets\\pw, which reads as a Windows drive path",
       );
       expect(fs.readdirSync(dir).sort()).toEqual(before);
       expect(fs.readFileSync(keyFile, "utf8")).toBe(keyBefore);
