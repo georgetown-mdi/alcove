@@ -28,12 +28,17 @@ const STOPS = [
       "The exchange stopped because your partner signs receipts and this " +
       "exchange does not. To sign too, choose Start over with a fresh " +
       "invitation, turn on 'Sign a receipt' under 'Signed receipt', and send " +
-      "your partner the new invitation.",
+      "your partner the new invitation. Or ask your partner to stop signing " +
+      "receipts for this exchange, then choose Start over with a fresh " +
+      "invitation and send your partner the new invitation.",
     acceptor:
       "The exchange stopped because your partner signs receipts and this " +
       "exchange does not. To sign too, ask your partner for a new " +
       "invitation, choose Start over with a fresh invitation, and turn on " +
-      "'Sign a receipt' under 'Signed receipt' when you accept it.",
+      "'Sign a receipt' under 'Signed receipt' when you accept it. Or ask " +
+      "your partner to stop signing receipts for this exchange, then ask " +
+      "your partner for a new invitation and choose Start over with a fresh " +
+      "invitation to accept it.",
   },
   {
     reason: PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,

@@ -102,11 +102,23 @@ const IGNORED_HELLO_REMEDY =
   `${IGNORE_FILES_OLDER_THAN_KEY} (or --ignore-files-older-than), or give ` +
   "both sides the same peer_timeout_ms, then run again.";
 
+const PARTNER_STOPS_SIGNING_STEP =
+  "ask your partner to stop signing receipts for this exchange";
+
+/**
+ * The `absent` remedy on an online setup that kept no configuration, which
+ * has no setting to change: the one step that leads to a run, above the setup
+ * step ({@link keyFileSavedConfigNotWrittenRemedy}) that names the new
+ * invitation.
+ */
+export const PARTNER_SIGNS_NO_CONFIGURATION_STEP = `To go on, ${PARTNER_STOPS_SIGNING_STEP}, then set up the exchange again.`;
+
 const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
   absent:
     "To sign too, make a signing identity with 'alcove identity " +
     "fingerprint', set signing.mode to \"certificate\" ('alcove config set " +
-    "signing.mode=certificate'), then run again.",
+    "signing.mode=certificate'), then run again. Or " +
+    `${PARTNER_STOPS_SIGNING_STEP}, then run again.`,
   divergent:
     "If your partner pinned another of your signing identities, set " +
     "signing.identity_file to it and run again. If you changed signing " +
@@ -414,10 +426,15 @@ export type RunEnding =
  * states its own step keeps it, and gets only the key file's part. Where a file
  * appeared at the configuration path, the step is {@link
  * configAppearedLateStep}, the one the refusal itself states.
+ *
+ * `partnerUnsigned` marks an acceptance stopped because the partner does not
+ * sign: the kept branch's `alcove exchange` waits on one side's signing
+ * setting, and the step adds what a partner whose run kept nothing does.
  */
 export function keyFileSavedConfigNotWrittenRemedy(
   state: KeyFileSavedConfigNotWritten,
   ending: RunEnding,
+  options: { readonly partnerUnsigned?: boolean } = {},
 ): string {
   const key = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(state.keyPath),
@@ -449,14 +466,25 @@ export function keyFileSavedConfigNotWrittenRemedy(
       : `${happened} ${deleteKey} ${newSetupRemedy(kind)}`;
   }
   const happened = `${saved} and the configuration ${config} kept before the run ${stopped}.`;
-  return errorStep
-    ? `${happened} If you accept a new invitation, 'alcove accept' replaces ${key} in place.`
-    : `${happened} Run 'alcove exchange' again. If it stops because your ` +
-        `partner's deduplicate differs from the one ${config} records, run ` +
-        "the 'alcove terms apply' command it prints, then 'alcove exchange' again. " +
-        "If it fails to authenticate or never meets your partner, ask your " +
-        "partner for a new invitation and accept it with 'alcove accept', " +
-        `which replaces ${key} in place.`;
+  if (errorStep)
+    return `${happened} If you accept a new invitation, 'alcove accept' replaces ${key} in place.`;
+  const partnerUnsigned = options.partnerUnsigned === true;
+  const run = partnerUnsigned
+    ? "Once your partner signs receipts, or you set signing.mode to " +
+      `"none" in ${config}, run 'alcove exchange'.`
+    : "Run 'alcove exchange' again.";
+  const partnerKeptNothing = partnerUnsigned
+    ? " If your partner's run kept nothing, they send a new invitation, " +
+      "which you take with 'alcove accept'."
+    : "";
+  return (
+    `${happened} ${run} If it stops because your ` +
+    `partner's deduplicate differs from the one ${config} records, run ` +
+    "the 'alcove terms apply' command it prints, then 'alcove exchange' again. " +
+    "If it fails to authenticate or never meets your partner, ask your " +
+    "partner for a new invitation and accept it with 'alcove accept', " +
+    `which replaces ${key} in place.${partnerKeptNothing}`
+  );
 }
 
 /**

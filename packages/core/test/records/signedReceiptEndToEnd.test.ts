@@ -245,7 +245,7 @@ test("a partner that signs nothing is refused at the terms exchange", async () =
 
   expect(raised).toBeInstanceOf(ReceiptVerificationError);
   expect((raised as Error).message).toMatch(
-    /partner presented no signing certificate/,
+    /your partner does not sign receipts/,
   );
   // Nothing of your data moved: the frames it sent are its own terms,
   // the decision closing the terms exchange, and the abort that releases the

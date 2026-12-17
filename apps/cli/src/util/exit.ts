@@ -20,11 +20,13 @@ import {
   annotationKey,
   annotationOf,
   classifyFailure,
+  failureCauseOf,
   firstLinkBehindTransportWraps,
   getLogger,
   ISSUES_URL,
   LocalCopyBehindError,
   olderVersionOf,
+  partnerCertificateCondition,
   sanitizeErrorForDisplay,
   statesItsOwnNextStep,
 } from "@alcove/core";
@@ -36,6 +38,7 @@ import {
   failureRemedy,
   keyFileSavedConfigNotWrittenOf,
   keyFileSavedConfigNotWrittenRemedy,
+  PARTNER_SIGNS_NO_CONFIGURATION_STEP,
 } from "../failureRemedy";
 import { termsRefusalNextStep } from "../termsRefusalRemedy";
 
@@ -161,7 +164,12 @@ export function withCommandsToCopy<E extends object>(
  * ({@link failureRemedy}). On an online setup that saved its key file and
  * stopped before its configuration ({@link keyFileSavedConfigNotWrittenOf}),
  * the step for that state follows a fixed step, or takes the catalog remedy's
- * place, since that remedy's "run again" is refused on the key file. A
+ * place, since that remedy's "run again" is refused on the key file; on a
+ * setup that kept no configuration, a partner that stopped the run because it
+ * signs and this party does not puts
+ * {@link PARTNER_SIGNS_NO_CONFIGURATION_STEP} above the setup step. An
+ * acceptance into a kept configuration that stopped because the partner does
+ * not sign takes the setup step with its `partnerUnsigned` option. A
  * configuration a failed key write left on disk
  * ({@link configLeftWithoutKeyOf}) adds its step last.
  */
@@ -180,11 +188,27 @@ function nextStepForRun(err: unknown): string | undefined {
   const fixed = fixedNextStep(err);
   const setup = keyFileSavedConfigNotWrittenOf(err);
   if (setup === undefined) return fixed ?? failureRemedy(err);
+  if (setup.kept && partnerCertificateCondition(err) === "absent")
+    return keyFileSavedConfigNotWrittenRemedy(
+      setup,
+      { kind: "failed", errorStatesItsStep: false },
+      { partnerUnsigned: true },
+    );
+  const cause = failureCauseOf(err);
+  const signingChoices =
+    !setup.kept &&
+    cause?.kind === "partner-refused-certificate" &&
+    cause.certificate === "absent";
+  // The partner's abort states no step of its own here: the setup step names
+  // the new invitation beneath the signing choices.
   const setupStep = keyFileSavedConfigNotWrittenRemedy(setup, {
     kind: "failed",
-    errorStatesItsStep: fixed !== undefined || statesItsOwnNextStep(err),
+    errorStatesItsStep:
+      fixed !== undefined || (!signingChoices && statesItsOwnNextStep(err)),
   });
-  return fixed === undefined ? setupStep : `${fixed}\n${setupStep}`;
+  const before =
+    fixed ?? (signingChoices ? PARTNER_SIGNS_NO_CONFIGURATION_STEP : undefined);
+  return before === undefined ? setupStep : `${before}\n${setupStep}`;
 }
 
 /**

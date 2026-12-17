@@ -296,7 +296,8 @@ export async function assertReceiptBindingsOrAbort(
  * reason reads correctly from either side -- the frame is a disclosure to the
  * partner like any other, so none of them names a fingerprint, a certificate
  * field, or any other value. The message states that the run stopped before
- * any linkage key or payload row was sent, which is what the refusal buys over
+ * any linkage key or payload row was sent (`absent`'s, in plainer words, that
+ * none of this party's data was), which is what the refusal buys over
  * the same failure at the signature swap, and then names its own next step,
  * but for `divergent`'s, which is the opening of the message
  * {@link divergentPartnerCertificateMessage}, or
@@ -323,12 +324,12 @@ const PARTNER_CERTIFICATE_REFUSALS = {
   absent: {
     abortReason: PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
     message:
-      "this exchange signs receipts (signing.mode: certificate), but your " +
-      "partner presented no signing certificate. The run stopped before any " +
-      "linkage key or payload row was sent. Ask your partner to sign " +
-      'receipts: signing.mode "certificate" with a signing identity of ' +
-      `their own on the command line, or ${WEB_SIGNING_TURNED_ON} in the ` +
-      'web app. Or set signing.mode to "none" to run unsigned.',
+      "your partner does not sign receipts, and this exchange does " +
+      "(signing.mode: certificate), so the run stopped before any of your " +
+      "data was sent. Ask your partner to sign receipts " +
+      '(signing.mode "certificate" with a signing identity of their own on ' +
+      `the command line, or ${WEB_SIGNING_TURNED_ON} in the web app), or ` +
+      'set signing.mode to "none" to run without a receipt.',
   },
   unverified: {
     abortReason: PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,

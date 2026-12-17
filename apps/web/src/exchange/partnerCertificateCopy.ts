@@ -100,7 +100,9 @@ export function partnerCertificateStopCopy(
       title: "Your partner signs receipts",
       message:
         "The exchange stopped because your partner signs receipts and this " +
-        `exchange does not. To sign too, ${startOverSigningStep(seat, "on")}.`,
+        `exchange does not. To sign too, ${startOverSigningStep(seat, "on")}. ` +
+        "Or ask your partner to stop signing receipts for this exchange, " +
+        `then ${FRESH_INVITATION_STEP[seat]}.`,
     };
   if (reason === PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON)
     return {

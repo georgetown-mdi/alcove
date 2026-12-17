@@ -678,7 +678,7 @@ describe("a partner presenting no certificate is refused on either seat", () => 
 
       expect(raised).toBeInstanceOf(ReceiptVerificationError);
       expect((raised as Error).message).toMatch(
-        /partner presented no signing certificate/,
+        /your partner does not sign receipts/,
       );
       expect(disclosingFrames(refusingSide.sent)).toEqual([]);
       expect(abortReasons(refusingSide.sent)).toEqual([
@@ -1024,6 +1024,18 @@ describe("every terms-time pin refusal states its own next step and condition", 
   test("the absent refusal names how a web partner turns signing on", () => {
     expect(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.absent).toContain(
       "'Sign a receipt' turned on under 'Signed receipt' in the web app",
+    );
+  });
+
+  test("the absent refusal states the stop and both ways forward", () => {
+    expect(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.absent).toBe(
+      "your partner does not sign receipts, and this exchange does " +
+        "(signing.mode: certificate), so the run stopped before any of your " +
+        "data was sent. Ask your partner to sign receipts " +
+        '(signing.mode "certificate" with a signing identity of their own on ' +
+        "the command line, or 'Sign a receipt' turned on under 'Signed " +
+        'receipt\' in the web app), or set signing.mode to "none" to run ' +
+        "without a receipt.",
     );
   });
 

@@ -3010,7 +3010,10 @@ describe("acceptor screen: run and completion", () => {
         "The exchange stopped because your partner signs receipts and this " +
         "exchange does not. To sign too, ask your partner for a new " +
         "invitation, choose Start over with a fresh invitation, and turn on " +
-        "'Sign a receipt' under 'Signed receipt' when you accept it.",
+        "'Sign a receipt' under 'Signed receipt' when you accept it. Or ask " +
+        "your partner to stop signing receipts for this exchange, then ask " +
+        "your partner for a new invitation and choose Start over with a " +
+        "fresh invitation to accept it.",
     },
     {
       label: "a partner holding another fingerprint for this side",

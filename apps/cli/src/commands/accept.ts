@@ -1400,6 +1400,13 @@ export async function validateAccept(params: {
           emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
           log,
         });
+  if (
+    token.inviterSigningFingerprint === undefined &&
+    keptConfig?.signing?.mode === "certificate"
+  )
+    consentSurfaceSink({ log, toPromptStream: !consentToTerms })(
+      partnerSigningUnknownLine(options.configFile),
+    );
   const signingField = signing !== undefined ? { signing } : {};
   const partnerSigns =
     signing === undefined &&
@@ -2187,6 +2194,23 @@ function acceptWrongNameRefusal(params: {
       "alcove identity fingerprint --identity-file PATH --identity " +
         shownCommandArgument(termsIdentity),
     ],
+  );
+}
+
+/**
+ * The line an acceptance shows where the configuration it keeps signs and the
+ * invitation states no fingerprint, which an inviter that does not sign and one
+ * that had not yet made its signing identity both leave out: a run with a
+ * partner that does not sign stops at the terms exchange.
+ */
+function partnerSigningUnknownLine(configPath: string): string {
+  return (
+    "the invitation does not say whether your partner signs receipts, and " +
+    `your configuration at ${shownPath(configPath)} does (signing.mode: ` +
+    "certificate). If your partner does not sign, the exchange stops before " +
+    "any of your data is sent. Check with your partner whether they sign " +
+    'receipts for this exchange, or set signing.mode to "none" in that ' +
+    "configuration to run without a receipt."
   );
 }
 
