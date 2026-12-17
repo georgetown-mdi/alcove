@@ -516,9 +516,9 @@ function nonPortableSavedPathWarning(
     case "outsideFolder":
       return (
         `${savedAs}, because the file is outside the configuration's ` +
-        "folder. It will not be found if the folder moves or is mounted in " +
-        "a container. Moving the file into the folder keeps the " +
-        "configuration portable."
+        "folder. It will not be found if the configuration is used on another " +
+        "machine or mounted in a container. Moving the file into the folder " +
+        "keeps the configuration portable."
       );
     case "climbsAboveFolder":
       return (
