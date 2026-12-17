@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The post-release verification: what a partner or a cluster verifies, read
 // from the registries a release published to, given nothing but the version.
-// .github/workflows/verify-release.yaml runs it after every release and on
-// demand, and anyone with Cosign can run it the same way (docs/RELEASES.md,
+// .github/workflows/verify-release.yaml runs it after every release, daily on
+// each published release through scripts/release-reverify.mjs, and on demand,
+// and anyone with Cosign can run it the same way (docs/RELEASES.md,
 // The post-release checks):
 //
 //   node scripts/release-read-back.mjs --version X.Y.Z

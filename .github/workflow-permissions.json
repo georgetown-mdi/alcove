@@ -153,6 +153,8 @@
   },
   "verify-release.yaml": {
     "report": "issues: write",
+    "reverify": "contents: read",
+    "reverify-report": "issues: write",
     "self-test": "contents: read",
     "verify": "contents: read"
   },

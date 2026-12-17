@@ -1,5 +1,5 @@
 name: Verify Release
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('Verify release {0}', inputs.version) || github.event_name == 'pull_request' && format('Verify the release verifier on {0}', github.head_ref) || github.event.workflow_run.event == 'push' && format('Verify release {0}', github.event.workflow_run.head_branch) || format('No release to verify from {0}', github.event.workflow_run.head_branch) }}
+run-name: ${{ github.event_name == 'schedule' && 'Verify the published releases in the supported majors' || github.event_name == 'workflow_dispatch' && format('Verify release {0}', inputs.version) || github.event_name == 'pull_request' && format('Verify the release verifier on {0}', github.head_ref) || github.event.workflow_run.event == 'push' && format('Verify release {0}', github.event.workflow_run.head_branch) || format('No release to verify from {0}', github.event.workflow_run.head_branch) }}
 
 # Verifies what a release published, from the registries a partner reads,
 # with scripts/release-read-back.mjs given the version alone: each artifact's
@@ -11,10 +11,17 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('Verify release
 # out at the default branch's last commit, so the release workflow, or the tag
 # it runs from, cannot change the verification it is held to. A change here
 # applies to releases from the time it reaches main.
+#
+# A registry tag can be moved, or a signature removed, after a release passed
+# that verification, so the schedule reads every published release in the
+# supported majors back again each day, and GitHub fires a schedule from the
+# copy on main too.
 on:
   workflow_run:
     workflows: [Release]
     types: [completed]
+  schedule:
+    - cron: "11 7 * * *"
   workflow_dispatch:
     inputs:
       version:
@@ -105,6 +112,96 @@ jobs:
           else
             gh issue create --title "${title}" --body-file "${body}"
           fi
+
+  # The daily re-check: scripts/release-reverify.mjs lists the published
+  # releases in the supported majors (SECURITY.md, Supported Versions) and runs
+  # the same read-back on each in turn. The token lists the releases; the
+  # read-back runs without it.
+  reverify:
+    name: Verify every published release in the supported majors
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      failed: ${{ steps.verify.outputs.failed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+
+      - name: Verify every artifact of each supported release
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-reverify.mjs
+
+  # A failed re-check reaches the maintainer as a release-time failure does:
+  # through the issue titled with each failed release's tag, opened or
+  # commented on. A run that failed before it named a failed reference opens
+  # or comments on one issue of its own.
+  reverify-report:
+    name: Open an issue for each release whose re-check failed
+    needs: reverify
+    if: ${{ always() && github.event_name == 'schedule' && needs.reverify.result != 'success' && needs.reverify.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update each failed release's verification issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ needs.reverify.outputs.failed }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          open_or_comment() {
+            export title
+            existing="$(gh issue list --state open --author app/github-actions --search "\"${title}\" in:title" --json number,title --jq '[.[] | select(.title == $ENV.title)] | .[0].number // empty')" || return 1
+            if [ -n "${existing}" ]; then
+              gh issue comment "${existing}" --body-file "${body}"
+            else
+              gh issue create --title "${title}" --body-file "${body}"
+            fi
+          }
+          if [ -z "${FAILED}" ]; then
+            title="The daily verification of the published releases failed"
+            body="$(mktemp)"
+            {
+              printf 'The daily verification of the published releases failed before it named a failed reference: %s\n\n' "${RUN_URL}"
+              printf 'Its log says where it stopped. What to do: docs/RELEASES.md, The post-release checks.\n'
+            } >"${body}"
+            open_or_comment
+            exit 0
+          fi
+          mapfile -t tags < <(printf '%s\n' "${FAILED}" | cut -d ' ' -f 1 | sort -u)
+          status=0
+          for tag in "${tags[@]}"; do
+            title="Release ${tag} failed its post-release verification"
+            body="$(mktemp)"
+            {
+              printf 'The daily verification of the published release %s failed: %s\n\n' "${tag}" "${RUN_URL}"
+              printf 'Each failed check and its reference:\n\n```\n'
+              printf '%s\n' "${FAILED}" | awk -v tag="${tag}" '$1 == tag { sub(/^[^ ]+ /, ""); print }'
+              printf '```\n\n'
+              printf 'What to do: docs/RELEASES.md, The post-release checks.\n'
+            } >"${body}"
+            open_or_comment || status=1
+          done
+          exit "${status}"
 
   # The verifier run against a past release, on a pull request that could
   # change what it checks: a good release must pass, and an unsigned reference
