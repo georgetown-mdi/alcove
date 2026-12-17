@@ -89,10 +89,22 @@
     "scope": "contents: read",
     "test": "contents: read"
   },
+  "psi_engine_build.yaml": {
+    "build-addon": "contents: read",
+    "build-bundle": "contents: read",
+    "package": "contents: read",
+    "validate-linux": "contents: read",
+    "validate-tarball": "contents: read"
+  },
   "psi_engine_rebuild.yaml": {
     "locate": "contents: read",
     "native": "contents: read",
     "wasm": "contents: read"
+  },
+  "psi_engine_release.yaml": {
+    "attest": "attestations: write, contents: read, id-token: write",
+    "build": "contents: read",
+    "release": "contents: write"
   },
   "psi_revendor.yaml": {
     "check": "contents: read",
