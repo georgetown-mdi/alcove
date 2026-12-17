@@ -309,7 +309,7 @@ test("certificate mode with no identity at the default location is refused, nami
   expect(rendered).toContain(
     "no signing identity was found at " +
       path.join(configHome, "alcove", "alcove-signing-identity.json") +
-      ", your signing folder.",
+      ", in your signing folder.",
   );
   expect(rendered).toContain('signing.mode to "none"');
   expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);

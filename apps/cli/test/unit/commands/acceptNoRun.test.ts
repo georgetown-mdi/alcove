@@ -1644,7 +1644,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         "accepting sets signing.mode to certificate in " +
           `${argv["config-file"] as string}, so your exchanges sign receipts ` +
-          `with the signing identity at ${identityPath} (your signing folder)`,
+          `with the signing identity at ${identityPath} (in your signing folder)`,
       );
       expect(writtenSpec(argv).signing).toEqual({
         mode: "certificate",

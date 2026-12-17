@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import {
   locateSigningIdentity,
   SIGNING_IDENTITY_FILE_NAME,
@@ -18,11 +16,7 @@ import {
 } from "@alcove/core";
 
 import { expandTilde } from "./fileUtils";
-import {
-  configFileArgument,
-  shownCommandArgument,
-  shownPath,
-} from "./util/commandLine";
+import { configFileArgument, shownPath } from "./util/commandLine";
 import { withCommandsToCopy } from "./util/exit";
 
 // The CLI's side of the shared rule for where the signing identity is
@@ -45,7 +39,7 @@ export const SIGNING_IDENTITY_EXPLAINED =
 const SOURCE_WORDS: Readonly<Record<SigningIdentitySource, string>> = {
   flag: "named by --identity-file",
   configuration: "named by signing.identity_file",
-  signingFolder: "your signing folder",
+  signingFolder: "in your signing folder",
   besideConfiguration: "beside your configuration",
 };
 
@@ -98,7 +92,8 @@ export function signingWithLine(location: SigningIdentityLocation): string {
 /**
  * Warn, on every run that uses it, of a default location the operator should
  * know about: the image's folder had nothing mounted, so the identity is kept
- * beside the configuration, or a different identity is beside the
+ * beside the configuration; the identity is beside the configuration though
+ * the signing folder is there; or a different identity is beside the
  * configuration from the one in the signing folder.
  */
 export function warnOfSigningIdentityLocation(
@@ -106,16 +101,31 @@ export function warnOfSigningIdentityLocation(
   log: { warn: (message: string) => void },
 ): void {
   if (location.unmountedFolder !== undefined) {
-    const moved = path.posix.join(
-      location.unmountedFolder,
-      SIGNING_IDENTITY_FILE_NAME,
-    );
     log.warn(
       `Nothing is mounted at ${shownPath(location.unmountedFolder)}, so your ` +
         "signing identity is kept beside your configuration, at " +
-        `${shownPath(location.path)}. To give it a folder of its own, mount ` +
-        `one at ${shownPath(location.unmountedFolder)} and move it there: mv ` +
-        `${shownCommandArgument(location.path)} ${shownCommandArgument(moved)}`,
+        `${shownPath(location.path)}. To give it a folder of its own, mount a ` +
+        `folder at ${shownPath(location.unmountedFolder)} and move ` +
+        `${SIGNING_IDENTITY_FILE_NAME} from the folder that holds your ` +
+        "configuration into it.",
+    );
+  } else if (
+    location.source === "besideConfiguration" &&
+    location.folder !== undefined
+  ) {
+    log.warn(
+      location.folder.inImage
+        ? "Your signing identity is beside your configuration, at " +
+            `${shownPath(location.path)}, not in the signing folder mounted at ` +
+            `${shownPath(location.folder.folder)}. Move ` +
+            `${SIGNING_IDENTITY_FILE_NAME} from the folder that holds your ` +
+            `configuration into the folder you mount at ` +
+            `${shownPath(location.folder.folder)}.`
+        : "Your signing identity is beside your configuration, at " +
+            `${shownPath(location.path)}, not in your signing folder, ` +
+            `${shownPath(location.folder.folder)}. Move it into your signing ` +
+            "folder, or name it with signing.identity_file to keep it where it " +
+            "is.",
     );
   }
   if (location.alsoBesideConfiguration !== undefined)

@@ -240,6 +240,14 @@ Stated limit: the link is resolved once, before the write. A link changed
 between that and the rename does not move the write, which lands beside the
 file first resolved.
 
+An identity found beside the configuration is read from wherever the
+configuration is kept. A configuration kept in a folder a partner can write,
+such as an exchange's shared folder, lets that partner supply the identity this
+party signs with. A run warns that its identity is beside the configuration,
+and alcove exchange also warns of an identity inside its shared folder; neither
+refuses it. Keep the configuration out of the shared folder, or name the
+identity with signing.identity_file.
+
 ## macOS durability
 
 The macOS statements in this section and the next (the `F_FULLFSYNC` caveat and the NFSv4 ACL behavior) were not run on macOS and are unverified as of 2026-09-29: the documentation audit that day ran on Linux only.

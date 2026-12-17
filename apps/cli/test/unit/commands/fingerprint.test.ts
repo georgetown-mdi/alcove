@@ -1292,7 +1292,7 @@ test("with no path named, the handler creates the identity in an owner-only sign
     if (process.platform !== "win32")
       expect(fs.statSync(folder).mode & 0o777).toBe(0o700);
     expect(stderr).toContain(
-      `Created signing identity at ${idPath}, your signing folder.`,
+      `Created signing identity at ${idPath}, in your signing folder.`,
     );
     expect(stderr).toContain("It is optional");
     expect(fs.readdirSync(dir)).toEqual([]);
@@ -1388,7 +1388,7 @@ test("in the image with nothing mounted and no configuration, the handler refuse
   expect(fs.readdirSync(dir)).toEqual([]);
 });
 
-test("in the image with nothing mounted, the handler keeps the identity beside the configuration and warns how to move it", async () => {
+test("in the image with nothing mounted, the handler keeps the identity beside the configuration and warns how to give it a folder", async () => {
   const signingFolder = path.join(dir, "run-signing");
   fs.writeFileSync(
     path.join(dir, "alcove.yaml"),
@@ -1410,9 +1410,12 @@ test("in the image with nothing mounted, the handler keeps the identity beside t
       "kept beside your configuration",
   );
   expect(stderr).toContain(
-    `mv ${path.join(fs.realpathSync(dir), ".alcove-signing-identity.json")} ` +
-      path.join(signingFolder, "alcove-signing-identity.json"),
+    `, at ${path.join(fs.realpathSync(dir), ".alcove-signing-identity.json")}. ` +
+      `To give it a folder of its own, mount a folder at ${signingFolder} and ` +
+      "move alcove-signing-identity.json from the folder that holds your " +
+      "configuration into it.",
   );
+  expect(stderr).not.toContain("mv ");
   expect(stderr).toContain(", beside your configuration.");
   expect(fs.existsSync(signingFolder)).toBe(false);
 });
@@ -1483,6 +1486,55 @@ test("a different identity beside the configuration from the one in the signing 
   } finally {
     fs.rmSync(configHome, { recursive: true, force: true });
   }
+});
+
+test("an identity beside the configuration while the signing folder is on a host and holds none is warned of, naming both", async () => {
+  const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-xdg-"));
+  try {
+    const folder = path.join(configHome, "alcove");
+    fs.mkdirSync(folder, { mode: 0o700 });
+    const beside = path.join(
+      fs.realpathSync(dir),
+      ".alcove-signing-identity.json",
+    );
+    await writeIdentityOfVersion(beside, SIGNING_IDENTITY_V2_VERSION);
+    fs.writeFileSync(path.join(dir, "alcove.yaml"), "signing:\n  mode: none\n");
+    const { thrown, stderr } = await withSigningEnvironment(
+      { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
+      () => runFingerprint({}),
+    );
+    expect(thrown).toBeUndefined();
+    expect(stderr).toContain(
+      `Your signing identity is beside your configuration, at ${beside}, not ` +
+        `in your signing folder, ${folder}. Move it into your signing folder, ` +
+        "or name it with signing.identity_file to keep it where it is.",
+    );
+    expect(stderr).not.toContain("Nothing is mounted");
+  } finally {
+    fs.rmSync(configHome, { recursive: true, force: true });
+  }
+});
+
+test("in the image with the signing folder mounted and empty, an identity beside the configuration is warned of, naming the file to move", async () => {
+  const signingFolder = fs.mkdtempSync(path.join(dir, "run-signing-"));
+  const beside = path.join(
+    fs.realpathSync(dir),
+    ".alcove-signing-identity.json",
+  );
+  await writeIdentityOfVersion(beside, SIGNING_IDENTITY_V2_VERSION);
+  fs.writeFileSync(path.join(dir, "alcove.yaml"), "signing:\n  mode: none\n");
+  const { thrown, stderr } = await withSigningEnvironment(
+    { ALCOVE_SIGNING_DIR: signingFolder },
+    () => runFingerprint({}),
+  );
+  expect(thrown).toBeUndefined();
+  expect(stderr).toContain(
+    `Your signing identity is beside your configuration, at ${beside}, not in ` +
+      `the signing folder mounted at ${signingFolder}. Move ` +
+      "alcove-signing-identity.json from the folder that holds your " +
+      `configuration into the folder you mount at ${signingFolder}.`,
+  );
+  expect(stderr).not.toContain("Nothing is mounted");
 });
 
 /** Write an identity file whose format version is `version`, otherwise current. */

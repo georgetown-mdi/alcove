@@ -3762,7 +3762,7 @@ test("handler: certificate mode with no identity at the default location exits 6
     expect(mockState.errors.join("\n")).toContain(
       "no signing identity was found at " +
         path.join(signingFolder, "alcove-signing-identity.json") +
-        ", your signing folder.",
+        ", in your signing folder.",
     );
     expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
@@ -3818,10 +3818,65 @@ test("handler: an identity kept beside the configuration for want of a mount is 
         line.startsWith(`Nothing is mounted at ${unmounted}`),
       ),
     ).toHaveLength(1);
+    expect(warningsAtTrust).toContain(
+      `Nothing is mounted at ${unmounted}, so your signing identity is kept ` +
+        `beside your configuration, at ${beside}. To give it a folder of its ` +
+        `own, mount a folder at ${unmounted} and move ` +
+        "alcove-signing-identity.json from the folder that holds your " +
+        "configuration into it.",
+    );
     expect(mockState.infos).toContain(
       `signing with ${beside} (beside your configuration)`,
     );
     expect(fs.existsSync(unmounted)).toBe(false);
+  } finally {
+    exitSpy.mockRestore();
+    if (previous === undefined) delete process.env["ALCOVE_SIGNING_DIR"];
+    else process.env["ALCOVE_SIGNING_DIR"] = previous;
+  }
+});
+
+test("handler: an identity beside the configuration while the mounted signing folder holds none is warned of before host-key trust", async () => {
+  const mounted = fs.mkdtempSync(path.join(dir, "run-signing-"));
+  const beside = path.join(dir, ".alcove-signing-identity.json");
+  saveSigningIdentity(beside, await generateSigningIdentity("Test Party"));
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalSFTPConfig,
+      signing: { mode: "certificate", partnerFingerprint: PARTNER_FINGERPRINT },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  const input = path.join(dir, "in.csv");
+  fs.writeFileSync(input, "ssn\n123456789\n");
+
+  let warningsAtTrust: string[] | undefined;
+  vi.mocked(establishHostKeyTrust).mockClear();
+  vi.mocked(establishHostKeyTrust).mockImplementationOnce(async () => {
+    warningsAtTrust = [...mockState.warnings];
+  });
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+  const previous = process.env["ALCOVE_SIGNING_DIR"];
+  process.env["ALCOVE_SIGNING_DIR"] = mounted;
+  const exitSpy = captureProcessExit();
+  try {
+    await handler({
+      _: [],
+      $0: "alcove",
+      input,
+      "config-file": configFile,
+      "key-file": keyFile,
+      "log-level": "silent",
+    } as unknown as Arguments);
+    expect(exitSpy).not.toHaveBeenCalled();
+    expect(warningsAtTrust).toContain(
+      `Your signing identity is beside your configuration, at ${beside}, not in ` +
+        `the signing folder mounted at ${mounted}. Move ` +
+        "alcove-signing-identity.json from the folder that holds your " +
+        `configuration into the folder you mount at ${mounted}.`,
+    );
   } finally {
     exitSpy.mockRestore();
     if (previous === undefined) delete process.env["ALCOVE_SIGNING_DIR"];

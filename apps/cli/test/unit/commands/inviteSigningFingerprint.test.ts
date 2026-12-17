@@ -140,7 +140,7 @@ test("validateInvite: certificate mode naming no identity file states the finger
     await computeCertificateFingerprint(identity.certificate),
   );
   expect(infoSpy.mock.calls.map(([message]) => String(message))).toContain(
-    `signing with ${identityPath} (your signing folder)`,
+    `signing with ${identityPath} (in your signing folder)`,
   );
   // The default-resolved path is never written into the configuration.
   expect(fs.readFileSync(configPath, "utf8")).toBe(before);
@@ -160,7 +160,7 @@ test("validateInvite: certificate mode with no identity at the default location 
   expect((thrown as Error).message).toContain(
     "no signing identity was found at " +
       path.join(configHome, "alcove", "alcove-signing-identity.json") +
-      ", your signing folder.",
+      ", in your signing folder.",
   );
   expect(nextStepBeneathFailure(thrown)).toBe(
     `  alcove fingerprint --config-file ${configPath}`,
