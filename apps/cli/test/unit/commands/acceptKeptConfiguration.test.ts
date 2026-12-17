@@ -88,6 +88,7 @@ import {
   sampleToken,
 } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
+import { pathAsDisplayed, pathAsShellWord } from "../../platformPaths";
 import {
   generateSharedSecret,
   prepareForOnlineExchange,
@@ -1698,11 +1699,11 @@ describe("alcove accept over a kept configuration and its key file", () => {
     const signTooCommands = (files: KeptFiles): string =>
       `${files.configFile} does not sign. To sign, choose a path for your ` +
       "signing identity file and run, with PATH replaced by it:\n" +
-      `  alcove fingerprint --config-file ${files.configFile} ` +
+      `  alcove fingerprint --config-file ${pathAsShellWord(files.configFile)} ` +
       "--identity-file PATH\n" +
-      `  alcove config set --config-file ${files.configFile} ` +
+      `  alcove config set --config-file ${pathAsShellWord(files.configFile)} ` +
       "--identity-file PATH signing.mode=certificate\n" +
-      `  alcove exchange --config-file ${files.configFile} INPUT_FILE`;
+      `  alcove exchange --config-file ${pathAsShellWord(files.configFile)} INPUT_FILE`;
     const signingToken = (overrides: Partial<InvitationToken> = {}) =>
       takeToken({
         inviterSigningFingerprint: INVITER_FINGERPRINT,
@@ -1952,8 +1953,8 @@ describe("alcove accept over a kept configuration and its key file", () => {
       "signing-identity.json, so this run reads " +
       `${path.join(dir, "signing-identity.json")}, beside the configuration. ` +
       "Earlier releases read " +
-      `${path.join(dir, "elsewhere", "signing-identity.json")}, from the ` +
-      "working directory.";
+      `${path.join(fs.realpathSync(dir), "elsewhere", "signing-identity.json")}, ` +
+      "from the working directory.";
 
     test("--identity-file turning signing on warns of the identity file's two readings before anything is written, and a declined take writes nothing", async () => {
       const { files, restore } = await keptConflictingIdentity();
@@ -2024,7 +2025,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       }
       expect(result.exitCalls).toEqual([[64]]);
       expect(result.stderr).toContain(
-        `@missing/pw (${path.join(dir, "missing", "pw")}) in connection.server.password`,
+        `@missing/pw (${pathAsDisplayed(path.join(dir, "missing", "pw"))}) in connection.server.password`,
       );
       expectUnchanged(files);
       expect(saveKeyFileMock).not.toHaveBeenCalled();

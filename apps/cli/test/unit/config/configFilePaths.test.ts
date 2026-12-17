@@ -17,6 +17,7 @@ import {
   settingsUnreadBy,
   warnOfNonPortableSavedPaths,
 } from "../../../src/config/configFilePaths";
+import { parentThroughLink } from "../../platformPaths";
 
 let root: string;
 let folder: string;
@@ -296,7 +297,10 @@ describe("rebaseConfigFilePaths", () => {
           `@${path.join(elsewhere, "opt", "key")}`,
         ],
         ["connection.server.private_key", "@~/id"],
-        ["key_store.auth.service_account_token", `@${elsewhere}/sa`],
+        [
+          "key_store.auth.service_account_token",
+          `@${path.join(elsewhere, "sa")}`,
+        ],
         ["signing.identity_file", path.join(elsewhere, "id.json")],
       ].sort(),
     );
@@ -378,16 +382,24 @@ describe("warnOfNonPortableSavedPaths", () => {
 });
 
 describe("a relative path through a linked folder and a .. segment", () => {
-  /** A folder `real` under the root, with `elsewhere/link` leading to its `sub`. */
-  function linkToSub(real: string): void {
-    fs.mkdirSync(path.join(root, real, "sub"), { recursive: true });
-    fs.symlinkSync(path.join(root, real, "sub"), path.join(elsewhere, "link"));
+  /**
+   * A folder `real` under the root, with `elsewhere/link` leading to its
+   * `sub`; the folder `elsewhere/link/..` opens.
+   */
+  function linkToSub(real: string): string {
+    const target = path.join(root, real, "sub");
+    const link = path.join(elsewhere, "link");
+    fs.mkdirSync(target, { recursive: true });
+    fs.symlinkSync(target, link);
+    return parentThroughLink(link, target);
   }
 
   test("reads the file the system opens where the working directory is the file's folder", () => {
     linkToSub("d");
-    fs.writeFileSync(path.join(root, "d", "x"), "system");
-    fs.symlinkSync(path.join(root, "d", "sub"), path.join(folder, "link"));
+    const target = path.join(root, "d", "sub");
+    const link = path.join(folder, "link");
+    fs.symlinkSync(target, link);
+    fs.writeFileSync(path.join(parentThroughLink(link, target), "x"), "system");
     process.chdir(folder);
     const resolved = resolveConfigFilePath(
       "alcove.yaml",
@@ -405,13 +417,12 @@ describe("a relative path through a linked folder and a .. segment", () => {
     const warnings = captureConfigWarnings();
     expect(
       resolveConfigFilePath(configFile, "signing.identity_file", "link/../x"),
-    ).toBe(`${folder}/link/../x`);
+    ).toBe(`${folder}${path.sep}link/../x`);
     expect(warnings).toEqual([]);
   });
 
   test("names the file the system opens in a warning", () => {
-    linkToSub("e");
-    fs.writeFileSync(path.join(root, "e", "x"), "other");
+    fs.writeFileSync(path.join(linkToSub("e"), "x"), "other");
     fs.writeFileSync(path.join(folder, "x"), "folder");
     fs.mkdirSync(path.join(folder, "sub"));
     fs.symlinkSync(path.join(folder, "sub"), path.join(folder, "link"));
@@ -423,25 +434,33 @@ describe("a relative path through a linked folder and a .. segment", () => {
     );
     expect(fs.readFileSync(resolved, "utf8")).toBe("folder");
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain(`${folder}/link/../x`);
-    expect(warnings[0]).toContain(`${elsewhere}/link/../x`);
+    expect(warnings[0]).toContain(`${folder}${path.sep}link/../x`);
+    expect(warnings[0]).toContain(`${elsewhere}${path.sep}link/../x`);
   });
 
   test("tells a flag's reference from a kept one by the file", () => {
-    linkToSub("e");
+    const opened = linkToSub("e");
+    const other = opened === elsewhere ? path.join(root, "e") : elsewhere;
     fs.writeFileSync(path.join(root, "e", "tok"), "t");
     fs.writeFileSync(path.join(elsewhere, "tok"), "t");
     expect(
-      referencesNameOneFile(`@${root}/e/tok`, configFile, "@link/../tok"),
+      referencesNameOneFile(
+        `@${path.join(opened, "tok")}`,
+        configFile,
+        "@link/../tok",
+      ),
     ).toBe(true);
     expect(
-      referencesNameOneFile(`@${elsewhere}/tok`, configFile, "@link/../tok"),
+      referencesNameOneFile(
+        `@${path.join(other, "tok")}`,
+        configFile,
+        "@link/../tok",
+      ),
     ).toBe(false);
   });
 
   test("writes a command-line path to read the same file from the file's folder", () => {
-    linkToSub("d");
-    fs.writeFileSync(path.join(root, "d", "id.json"), "system");
+    fs.writeFileSync(path.join(linkToSub("d"), "id.json"), "system");
     const { written } = pathToWriteInConfigFile(configFile, "link/../id.json");
     expect(
       fs.readFileSync(
@@ -452,9 +471,9 @@ describe("a relative path through a linked folder and a .. segment", () => {
   });
 
   test("resolves the settings of a file named through a link and a .. against the folder the system opened", () => {
-    linkToSub("d");
-    fs.writeFileSync(path.join(root, "d", "alcove.yaml"), "x");
-    fs.writeFileSync(path.join(root, "d", "pw"), "system");
+    const opened = linkToSub("d");
+    fs.writeFileSync(path.join(opened, "alcove.yaml"), "x");
+    fs.writeFileSync(path.join(opened, "pw"), "system");
     const resolved = resolveConfigFilePath(
       "link/../alcove.yaml",
       "connection.server.password",

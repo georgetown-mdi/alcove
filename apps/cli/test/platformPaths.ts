@@ -1,5 +1,61 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+
+let parentFollowsLinks: boolean | undefined;
+
+/**
+ * Whether this system applies a `..` after a linked folder in the folder the
+ * link leads to, as macOS and Linux do, rather than dropping the link's name
+ * from the text first, as Windows does. Decided once by opening such a path.
+ *
+ * @internal test-only helper
+ */
+export function parentSegmentFollowsLinks(): boolean {
+  if (parentFollowsLinks !== undefined) return parentFollowsLinks;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-link-parent-"));
+  try {
+    fs.mkdirSync(path.join(root, "target", "sub"), { recursive: true });
+    fs.mkdirSync(path.join(root, "links"));
+    fs.writeFileSync(path.join(root, "target", "marker"), "");
+    fs.symlinkSync(
+      path.join(root, "target", "sub"),
+      path.join(root, "links", "link"),
+    );
+    parentFollowsLinks = fs.existsSync(
+      `${path.join(root, "links", "link")}${path.sep}..${path.sep}marker`,
+    );
+    return parentFollowsLinks;
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The folder `<link>/..` opens, where `link` is a link to the folder
+ * `target`: `target`'s parent where the system follows the link first
+ * ({@link parentSegmentFollowsLinks}), else the folder holding `link`.
+ *
+ * @internal test-only helper
+ */
+export function parentThroughLink(link: string, target: string): string {
+  return path.dirname(parentSegmentFollowsLinks() ? target : link);
+}
+
+/**
+ * A local path as a command line printed for copying shows it, for a POSIX
+ * shell to read back: bare where every character is one the shell leaves
+ * alone, else single-quoted, so a Windows path, with its backslashes, always
+ * is.
+ *
+ * @internal test-only helper
+ */
+export function pathAsShellWord(localPath: string): string {
+  return /^[\w@+:,./-]+$/.test(localPath)
+    ? localPath
+    : `'${localPath.replaceAll("'", "'\\''")}'`;
+}
 
 /**
  * The absolute path this platform maps a POSIX-shaped fixture path to: the

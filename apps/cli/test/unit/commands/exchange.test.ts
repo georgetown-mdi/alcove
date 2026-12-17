@@ -556,9 +556,12 @@ test.each([
       }),
     );
     saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
-    const absolute = path.resolve(dir, reference.slice(1));
+    const written = reference.slice(1);
+    const absolute = path.isAbsolute(written)
+      ? path.resolve(written)
+      : path.resolve(dir, written);
     expect(() => loadConfig(baseOptions())).toThrow(
-      absolute === reference.slice(1)
+      absolute === written
         ? `cannot read the @-file reference ${reference} in`
         : `cannot read the @-file reference ${reference} (${absolute}) in`,
     );

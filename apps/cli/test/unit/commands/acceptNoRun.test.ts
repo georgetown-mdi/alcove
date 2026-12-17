@@ -126,6 +126,7 @@ import {
   sampleToken,
 } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
+import { pathAsShellWord } from "../../platformPaths";
 
 const promptConfirmMock = vi.mocked(promptConfirmOrClosed);
 const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
@@ -1447,11 +1448,11 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
   const signTooCommands = (configPath: string, keyPath?: string): string =>
     " does not sign. To sign, choose a path for your signing identity file " +
     "and run, with PATH replaced by it:\n" +
-    `  alcove fingerprint --config-file ${configPath} --identity-file PATH\n` +
-    `  alcove config set --config-file ${configPath} --identity-file PATH ` +
+    `  alcove fingerprint --config-file ${pathAsShellWord(configPath)} --identity-file PATH\n` +
+    `  alcove config set --config-file ${pathAsShellWord(configPath)} --identity-file PATH ` +
     "signing.mode=certificate\n" +
-    `  alcove exchange --config-file ${configPath}` +
-    (keyPath === undefined ? "" : ` --key-file ${keyPath}`) +
+    `  alcove exchange --config-file ${pathAsShellWord(configPath)}` +
+    (keyPath === undefined ? "" : ` --key-file ${pathAsShellWord(keyPath)}`) +
     " INPUT_FILE";
   const argvSignTooCommands = (argv: Arguments): string =>
     signTooCommands(argv["config-file"] as string, argv["key-file"] as string);
@@ -1814,7 +1815,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           `signing.identity_file in ${configFile} names, so nothing was ` +
           "written. Create one there with the command below, then run this " +
           "command again.\n" +
-          `  alcove fingerprint --identity-file ${file} --identity 'Agency B'\n`,
+          `  alcove fingerprint --identity-file ${pathAsShellWord(file)} --identity 'Agency B'\n`,
       },
       {
         file: "malformed",
@@ -2281,7 +2282,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         await identityInFolder(path.join(dir, "elsewhere"));
         const folder = path.join(dir, "cfg");
         fs.mkdirSync(folder);
-        const saved = `${process.cwd()}/../elsewhere/id.json`;
+        const saved = `${process.cwd()}${path.sep}../elsewhere/id.json`;
         const argv = handlerArgv(
           [await encodeInvitation(signingToken(WEBRTC_ENDPOINT)), writeInput()],
           {
@@ -2374,8 +2375,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         " does not sign. To sign with the signing identity file it names, " +
           "run:\n" +
-          `  alcove fingerprint --config-file ${options.configFile}\n` +
-          `  alcove config set --config-file ${options.configFile} ` +
+          `  alcove fingerprint --config-file ${pathAsShellWord(options.configFile)}\n` +
+          `  alcove config set --config-file ${pathAsShellWord(options.configFile)} ` +
           "signing.mode=certificate\n",
       );
       expect(
@@ -2405,8 +2406,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         "If you and your partner agree to sign receipts, run this once it " +
           "finishes:\n" +
-          `  alcove config set --config-file ${argv["config-file"] as string} ` +
-          `--identity-file ${file} signing.mode=certificate\n`,
+          `  alcove config set --config-file ${pathAsShellWord(argv["config-file"] as string)} ` +
+          `--identity-file ${pathAsShellWord(file)} signing.mode=certificate\n`,
       );
       expect(stderr).not.toContain(SIGNS_LINE);
       expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
@@ -2428,7 +2429,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       const stderr = await runHandler(argv);
       expect(stderr).toContain(
-        `\n  alcove config set --config-file ${argv["config-file"] as string} ` +
+        `\n  alcove config set --config-file ${pathAsShellWord(argv["config-file"] as string)} ` +
           `--identity-file '${file}' signing.mode=certificate\n`,
       );
     });
@@ -2464,10 +2465,10 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         "run this once it finishes, to sign with the identity file " +
           `${named}, which the existing configuration names:\n` +
-          `  alcove config set --config-file ${options.configFile} ` +
+          `  alcove config set --config-file ${pathAsShellWord(options.configFile)} ` +
           "signing.mode=certificate\n",
       );
-      expect(stderr).not.toContain(`--identity-file ${file}`);
+      expect(stderr).not.toContain(`--identity-file ${pathAsShellWord(file)}`);
     });
 
     test.each([

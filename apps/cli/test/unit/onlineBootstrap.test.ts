@@ -54,7 +54,11 @@ import {
   inviterConnectionFromURL,
   type RunnableConnectionConfig,
 } from "../../src/connectionFromUrl";
-import { platformAbsolutePath, platformFileUrl } from "../platformPaths";
+import {
+  parentThroughLink,
+  platformAbsolutePath,
+  platformFileUrl,
+} from "../platformPaths";
 import { diffConnectionAgainstTarget } from "../../src/reconcile";
 import {
   connectionOverridesFrom,
@@ -5004,22 +5008,26 @@ describe("diffConnectionAgainstTarget", () => {
         fs.mkdirSync(path.join(base, "w2"));
         fs.writeFileSync(path.join(base, "e", "pw"), "x");
         fs.writeFileSync(path.join(base, "w2", "pw"), "x");
-        fs.symlinkSync(
-          path.join(base, "e", "sub"),
-          path.join(base, "w2", "link"),
-        );
+        const target = path.join(base, "e", "sub");
+        const link = path.join(base, "w2", "link");
+        fs.symlinkSync(target, link);
+        const opened = parentThroughLink(link, target);
+        const other =
+          opened === path.join(base, "e")
+            ? path.join(base, "w2")
+            : path.join(base, "e");
         process.chdir(path.join(base, "w2"));
         const configPath = path.join(base, "cfg", "alcove.yaml");
         expect(
           diffConnectionAgainstTarget(
-            withPassword(`@${path.join(base, "e", "pw")}`),
+            withPassword(`@${path.join(opened, "pw")}`),
             targetWithPassword("@link/../pw"),
             configPath,
           ).warnings,
         ).toEqual([]);
         expect(
           diffConnectionAgainstTarget(
-            withPassword(`@${path.join(base, "w2", "pw")}`),
+            withPassword(`@${path.join(other, "pw")}`),
             targetWithPassword("@link/../pw"),
             configPath,
           ).warnings,
