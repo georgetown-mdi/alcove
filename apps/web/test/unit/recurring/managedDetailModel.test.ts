@@ -215,7 +215,7 @@ describe("the removal of the replaced fingerprint", () => {
         replacedOn: "2026-12-14",
       }),
     ).toBe(
-      "The record of this replaced fingerprint changed after this page was " +
+      "The date this fingerprint was replaced changed after this page was " +
         "read. Check it above, and remove it if you still mean to.",
     );
   });

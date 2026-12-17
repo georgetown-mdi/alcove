@@ -6,6 +6,7 @@ import { ManagedReplacedFingerprintChangedError } from "@psi/managed/managedExch
 import { removeManagedExchangeReplacedFingerprint } from "@psi/managed/managedExchangeStore";
 
 import { AsyncConfirmButton } from "@components/AsyncConfirmButton";
+import { alertRoleFor } from "@theme";
 import styles from "@styles/app.module.css";
 
 import {
@@ -18,6 +19,7 @@ import {
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { PartnerPredecessor } from "@alcove/core";
+import type { StatusColour } from "@theme";
 
 /**
  * The Remove control beside the partner's replaced fingerprint in the
@@ -54,12 +56,15 @@ export function ManagedReplacedFingerprintRemoval({
     onChanged();
   }
 
+  const refusalColour: StatusColour =
+    refusal?.found === undefined ? "info" : "error";
+
   return (
     <>
       {refusal !== null && (
         <Alert
-          role="alert"
-          color={refusal.found === undefined ? undefined : "error"}
+          role={alertRoleFor(refusalColour)}
+          color={refusalColour}
           title={REPLACED_FINGERPRINT_NOT_REMOVED_TITLE}
           mb="sm"
         >

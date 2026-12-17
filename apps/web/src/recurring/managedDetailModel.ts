@@ -260,7 +260,7 @@ export function replacedFingerprintChangedMessage(
     );
   if (found.fingerprint === shown.fingerprint)
     return (
-      "The record of this replaced fingerprint changed after this page was " +
+      "The date this fingerprint was replaced changed after this page was " +
       "read. Check it above, and remove it if you still mean to."
     );
   return (
