@@ -228,16 +228,15 @@ function withDefaultWebSocketRelay(
   return { ...relay, websocket };
 }
 
-// The STUN urls a run lists: `stun` once each, less the default relay's
-// `stunUrl`, which follows them only where the allowed relays keep its TURN
-// url, wherever `stun` came from.
+// The STUN urls a run lists: `stun` once each, the default relay's `stunUrl`
+// last where the allowed relays keep its TURN url.
 function runStunUrls(
   stun: ReadonlyArray<string>,
   stunUrl: string | undefined,
   turnKept: boolean,
 ): Array<string> {
-  const others = [...new Set(stun)].filter((url) => url !== stunUrl);
-  return turnKept && stunUrl !== undefined ? [...others, stunUrl] : others;
+  if (!turnKept || stunUrl === undefined) return [...new Set(stun)];
+  return [...new Set(stun)].filter((url) => url !== stunUrl).concat(stunUrl);
 }
 
 /** What {@link relayWithDefaultForRun} lists once the default relay is added. */
@@ -266,9 +265,8 @@ export interface RelayWithDefault {
  * returns; a cancelled one shows nothing. The default relay's STUN url, where
  * the build names one, follows the run's other STUN urls, once, wherever
  * `allowedRelays` keeps its TURN url, whatever the enrollment came to, since
- * a STUN request takes no key. Where `allowedRelays` leaves the TURN url out,
- * the STUN url is left out of the run's STUN urls too, even where the
- * invitation or the exchange's own relay names it.
+ * a STUN request takes no key. Leaving the STUN url out where `allowedRelays`
+ * leaves the TURN url out is `relayPlanForRun`'s, on `relay`.
  * A default relay neither of whose urls the run uses and `allowedRelays`
  * keeps is not enrolled at (docs/spec/RELAY_CREDENTIALS.md, "Enrolling at a default
  * relay"); unset keeps both.
@@ -296,14 +294,7 @@ export async function relayWithDefaultForRun(
   const websocketKept =
     websocketUrl !== undefined &&
     webSocketRelayUrlIsAllowed(websocketUrl, allowedRelays);
-  if (!turnKept && !websocketKept) {
-    if (setting.stunUrl === undefined || !relay?.stun.includes(setting.stunUrl))
-      return unchanged;
-    const stun = runStunUrls(relay.stun, setting.stunUrl, turnKept);
-    return relay.turn.length + stun.length > 0
-      ? { relay: { ...relay, stun } }
-      : {};
-  }
+  if (!turnKept && !websocketKept) return unchanged;
   const enroll = dependencies.enroll ?? enrollRelayKeyWithinWait;
   const enrollUnder = (secret: string, otherSecrets: ReadonlyArray<string>) =>
     enroll(

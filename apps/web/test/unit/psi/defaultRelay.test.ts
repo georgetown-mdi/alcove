@@ -243,45 +243,7 @@ describe("relayWithDefaultForRun", () => {
 
     describe("where the invitation or the exchange's own relay names it", () => {
       const OTHER_STUN = "stun:own-stun.example.org:3478";
-      const websocketUrl = "wss://wsrelay.example.org/relay";
       const named = { ...OWN, stun: [STUN, OTHER_STUN] };
-
-      test("is left out where the allowed relays leave out the TURN url and the WebSocket relay url", async () => {
-        const run = await relayWithDefaultForRun(
-          generateSharedSecret(),
-          named,
-          ["own-relay.example.org"],
-          {
-            setting: () => ({ ...withStun, websocketUrl }),
-            enroll: answering(ENROLLED),
-          },
-        );
-        expect(run.relay).toEqual({ turn: OWN.turn, stun: [OTHER_STUN] });
-      });
-
-      test("is left out where the allowed relays keep the WebSocket relay url alone", async () => {
-        const run = await relayWithDefaultForRun(
-          generateSharedSecret(),
-          named,
-          ["own-relay.example.org", "wsrelay.example.org"],
-          {
-            setting: () => ({ ...withStun, websocketUrl }),
-            enroll: answering(ENROLLED),
-          },
-        );
-        expect(run.relay).toEqual({ turn: OWN.turn, stun: [OTHER_STUN] });
-        expect(run.defaultWebSocketRelay).toBe(websocketUrl);
-      });
-
-      test("leaves the run no relay where it was all the relay named", async () => {
-        const run = await relayWithDefaultForRun(
-          generateSharedSecret(),
-          { turn: [], stun: [STUN] },
-          ["own-relay.example.org"],
-          { setting: () => withStun, enroll: answering(ENROLLED) },
-        );
-        expect(run).toEqual({});
-      });
 
       test("is listed once, after the other STUN urls, where the allowed relays keep the TURN url", async () => {
         const run = await relayWithDefaultForRun(

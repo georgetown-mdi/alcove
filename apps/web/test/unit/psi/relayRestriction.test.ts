@@ -247,4 +247,117 @@ describe("relayPlanForRun", () => {
       defaultRelayNotEnrolledNotice({ cause: "other" }),
     );
   });
+
+  describe("the build's STUN url", () => {
+    const STUN = "stun:site.example.com:3478";
+    const OTHER_STUN = "stun:other.example.org:3478";
+    const WEBSOCKET_URL = "wss://wsrelay.example.com/relay";
+    const withStun = { ...SITE, stunUrl: STUN };
+    const switchedOff = () => ({ kind: "opt-in", relay: withStun }) as const;
+    const noOwn = (): OwnRelayRead => ({ kind: "none" });
+
+    test("is left out with the switched off relay where the allowed relays leave out its TURN url", async () => {
+      const plan = await relayPlanForRun(
+        generateSharedSecret(),
+        { turn: [PARTNER_URL], stun: [OTHER_STUN, STUN] },
+        ["partner.example.net"],
+        { readOwn: noOwn, build: switchedOff },
+      );
+      expect(plan.relay).toEqual({ turn: [PARTNER_URL], stun: [OTHER_STUN] });
+    });
+
+    test("is left out where the exchange's own relay names it", async () => {
+      const plan = await relayPlanForRun(
+        generateSharedSecret(),
+        undefined,
+        ["own.example.org"],
+        {
+          readOwn: () => ({
+            kind: "set",
+            relay: { turn: [OWN_URL], stun: [STUN, OTHER_STUN] },
+          }),
+          build: switchedOff,
+        },
+      );
+      expect(plan.relay).toEqual({ turn: [OWN_URL], stun: [OTHER_STUN] });
+    });
+
+    test("leaves the run no relay where it was all the relay named", async () => {
+      const plan = await relayPlanForRun(
+        generateSharedSecret(),
+        { stun: [STUN] },
+        ["partner.example.net"],
+        { readOwn: noOwn, build: switchedOff },
+      );
+      expect(plan).toEqual({ relaysLeftOut: [], websocketRelays: [] });
+    });
+
+    test("is left out where the allowed relays keep the WebSocket relay url alone", async () => {
+      const plan = await relayPlanForRun(
+        generateSharedSecret(),
+        {
+          turn: [PARTNER_URL],
+          stun: [OTHER_STUN, STUN],
+          websocket: WEBSOCKET_URL,
+        },
+        ["partner.example.net", "wsrelay.example.com"],
+        {
+          readOwn: noOwn,
+          build: () => ({
+            kind: "opt-in",
+            relay: { ...withStun, websocketUrl: WEBSOCKET_URL },
+          }),
+        },
+      );
+      expect(plan.relay).toEqual({ turn: [PARTNER_URL], stun: [OTHER_STUN] });
+      expect(plan.websocketRelays.map(({ url }) => url)).toEqual([
+        WEBSOCKET_URL,
+      ]);
+    });
+
+    test("is left out of a run that lists the default relay where the allowed relays leave out its TURN url", async () => {
+      const plan = await relayPlanForRun(
+        generateSharedSecret(),
+        { stun: [OTHER_STUN, STUN] },
+        ["own.example.org"],
+        { readOwn, setting: () => withStun },
+      );
+      expect(plan.relay).toEqual({
+        turn: [OWN_URL],
+        stun: ["stun:own.example.org:3478", OTHER_STUN],
+      });
+    });
+
+    test("stays listed with the switched off relay where the allowed relays keep its TURN url", async () => {
+      const plan = await relayPlanForRun(
+        generateSharedSecret(),
+        { turn: [PARTNER_URL], stun: [STUN, OTHER_STUN] },
+        ["partner.example.net", "site.example.com"],
+        { readOwn: noOwn, build: switchedOff },
+      );
+      expect(plan.relay).toEqual({
+        turn: [PARTNER_URL],
+        stun: [STUN, OTHER_STUN],
+      });
+    });
+
+    test("follows the other STUN urls once, where the allowed relays keep the TURN url of a relay the run lists", async () => {
+      const plan = await relayPlanForRun(
+        generateSharedSecret(),
+        { stun: [STUN, OTHER_STUN] },
+        undefined,
+        {
+          readOwn: noOwn,
+          setting: () => withStun,
+          enroll: vi.fn(() =>
+            Promise.resolve({ kind: "enrolled" as const, lapsesAt: "x" }),
+          ),
+        },
+      );
+      expect(plan.relay).toEqual({
+        turn: [SITE.turnUrl],
+        stun: [OTHER_STUN, STUN],
+      });
+    });
+  });
 });
