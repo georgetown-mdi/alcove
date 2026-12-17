@@ -62,7 +62,7 @@ folder's network path (`\\server\share\folder`) instead to avoid that.
 
 Each exchange gets a volume of its own, named after its working folder: a
 working folder of `C:\alcove\partner-b` gives the volume
-`alcove-c-alcove-partner-b-ae267d83`, where the last eight characters are
+`alcove-c-alcove-partner-b-4e19d7e7`, where the last eight characters are
 worked out from the folder's full path to tell folders apart. Give
 `-VolumeName` when you start the console to choose the name yourself. An
 exchange already set up with the volume `alcove-sync` for its share keeps that
@@ -198,7 +198,7 @@ stops. It is the same in either shell; for the exchange whose working folder is
 `C:\alcove\partner-b`:
 
 ```text
-docker volume rm alcove-c-alcove-partner-b-ae267d83
+docker volume rm alcove-c-alcove-partner-b-4e19d7e7
 ```
 
 The setup script on its own names the volume `alcove-sync` unless you gave

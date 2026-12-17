@@ -1646,15 +1646,16 @@ Describe 'The volume name an exchange gets' {
     }
 
     It 'names a new exchange''s volume after its working folder and a hash of its path, the same way on every run' {
-        # The digits are the first 8 hex digits of the SHA-256 of the
-        # lower-cased path, as UTF-8; the pinned digests come from node's
-        # crypto module so a drift in the rule fails here.
+        # The digits are the 32-bit FNV-1a hash of the lower-cased path's
+        # characters; every pinned digest here was computed in node
+        # (h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0), so a
+        # drift in the rule fails here.
         Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-b' |
-            Should -BeExactly 'alcove-c-alcove-partner-b-ae267d83'
+            Should -BeExactly 'alcove-c-alcove-partner-b-4e19d7e7'
         Get-ExchangeVolumeName -DataRoot 'C:\Users\Dana Lee\Alcove\Partner B\' |
-            Should -BeExactly 'alcove-c-users-dana-lee-alcove-partner-b-9270cf2d'
+            Should -BeExactly 'alcove-c-users-dana-lee-alcove-partner-b-41e5aabe'
         Get-ExchangeVolumeName -DataRoot 'c:\users\dana lee\alcove\partner b' |
-            Should -BeExactly 'alcove-c-users-dana-lee-alcove-partner-b-9270cf2d'
+            Should -BeExactly 'alcove-c-users-dana-lee-alcove-partner-b-41e5aabe'
         Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-c' |
             Should -Not -Be (Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-b')
     }
@@ -1668,26 +1669,19 @@ Describe 'The volume name an exchange gets' {
     It 'keeps two folders whose readable parts match apart' {
         $spaced = Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner b'
         $hyphenated = Get-ExchangeVolumeName -DataRoot 'C:\alcove\partner-b'
-        $spaced | Should -BeExactly 'alcove-c-alcove-partner-b-e10a701f'
-        $hyphenated | Should -BeExactly 'alcove-c-alcove-partner-b-ae267d83'
+        $spaced | Should -BeExactly 'alcove-c-alcove-partner-b-442083ee'
+        $hyphenated | Should -BeExactly 'alcove-c-alcove-partner-b-4e19d7e7'
         $spaced | Should -Not -Be $hyphenated
     }
 
     It 'gives a folder named only in non-Latin letters alcove- and 8 hex digits' {
         $folder = "\\$([char] 0x0441)$([char] 0x0435)$([char] 0x0440)$([char] 0x0432)$([char] 0x0435)$([char] 0x0440)" +
             "\$([char] 0x043F)$([char] 0x0430)$([char] 0x043F)$([char] 0x043A)$([char] 0x0430)"
-        $sha = [System.Security.Cryptography.SHA256]::Create()
-        try {
-            $digest = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($folder.ToLowerInvariant()))
-        }
-        finally {
-            $sha.Dispose()
-        }
-        $expected = -join ($digest[0..3] | ForEach-Object { '{0:x2}' -f $_ })
 
         $name = Get-ExchangeVolumeName -DataRoot $folder
         $name | Should -Match '^alcove-[0-9a-f]{8}$'
-        $name | Should -BeExactly "alcove-$expected"
+        # The digits come from node's FNV-1a over the lower-cased path.
+        $name | Should -BeExactly 'alcove-0488ea92'
         $name | Should -Not -Be 'alcove-sync'
         $other = "\\$([char] 0x0441)$([char] 0x0435)$([char] 0x0440)$([char] 0x0432)$([char] 0x0435)$([char] 0x0440)" +
             "\$([char] 0x043F)$([char] 0x0430)$([char] 0x043F)$([char] 0x043A)$([char] 0x0438)"
@@ -1699,14 +1693,21 @@ Describe 'The volume name an exchange gets' {
         $folder.Length | Should -Be 303
         $name = Get-ExchangeVolumeName -DataRoot $folder
         $name.Length | Should -BeLessOrEqual 56
-        $name | Should -Match '^alcove-c-abcdefghij[a-z]+-[0-9a-f]{8}$'
+        $name | Should -BeExactly 'alcove-abcdefghijabcdefghijabcdefghijabcdefghij-eb3ac438'
         $name | Should -Match '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$'
     }
 
-    It 'trims what trails the cut readable part' {
+    It 'trims what leads the cut readable part' {
         $folder = 'C:\' + ('a' * 37) + '\b'
         $name = Get-ExchangeVolumeName -DataRoot $folder
-        $name | Should -Match '^alcove-c-a{37}-[0-9a-f]{8}$'
+        $name | Should -BeExactly 'alcove-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b-c969c6d5'
+    }
+
+    It 'keeps the last folder''s name for a long path' {
+        $folder = 'C:\Users\runneradmin\AppData\Local\Temp\0f3c9d1e-aaaa-bbbb\data'
+        $name = Get-ExchangeVolumeName -DataRoot $folder
+        $name | Should -BeExactly 'alcove-pdata-local-temp-0f3c9d1e-aaaa-bbbb-data-422e15be'
+        $name | Should -BeLike '*-data-*'
     }
 
     It 'gives a name Docker accepts, whatever the folder is called' {
@@ -2475,8 +2476,8 @@ Describe 'The launcher flow, driven against a stub engine' {
                    Said = @('*''alcoveci-kept'' on this PC was made for the share //alcove-ci-server/exchange/drop*',
                        '*This exchange uses the share //alcove-ci-server/exchange/other*',
                        '*Give this exchange its own volume name*',
-                       '*-VolumeName alcove-*-data*',
-                       '*schedule the new line*') })) {
+                       '*schedule the new line*')
+                   Match = '-VolumeName alcove-(?:[a-z0-9_.-]*-)?data-[0-9a-f]{8}\b' })) {
             $run = Invoke-LauncherFlow -Launcher $script:FlowLauncher -StubDir $case.Stub `
                 -BinDir $case.Bin -NonInteractive -TimeoutSeconds 60 `
                 -Arguments @(
@@ -2492,6 +2493,8 @@ Describe 'The launcher flow, driven against a stub engine' {
             $run.TimedOut | Should -BeFalse -Because $shape
             $run.Exit | Should -Be 1 -Because $shape
             foreach ($said in $case.Said) { $output | Should -BeLike $said -Because $shape }
+            # The name ends in the folder's own name whatever the path's length.
+            if ($case.Match) { $output | Should -Match $case.Match -Because $shape }
             $calls | Should -Not -BeLike '*volume create*' -Because $shape
             $calls | Should -Not -BeLike '*volume rm*' -Because $shape
             @(Get-ExchangeCalls -Calls $calls).Count | Should -Be 0 -Because $shape
