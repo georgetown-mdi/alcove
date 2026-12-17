@@ -280,7 +280,14 @@ describe("a certificate other than a pin no run has confirmed", () => {
           divergence,
         )!;
         expect(copy).toMatch(/sent none of your data/);
-        expect(copy).toContain("No run has confirmed the pin yet");
+        // A run of an opened shared-folder file confirms the pin in its own
+        // copy only, so the copy states the opened file's mark, not that no
+        // run confirmed it.
+        expect(copy).toContain(
+          "The alcove.yaml in your working folder marks the pin as not yet " +
+            "confirmed by a run",
+        );
+        expect(copy).not.toMatch(/no run has confirmed/i);
         expect(copy).toContain(
           seat === "inviter"
             ? "start over, create a new invitation, and send it to your partner."

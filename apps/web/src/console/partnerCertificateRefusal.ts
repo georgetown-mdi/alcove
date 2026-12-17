@@ -140,13 +140,17 @@ function divergentRefusalCopy(
  * The console's copy for a certificate other than a pin no run has
  * confirmed, which the CLI refuses with no trust step
  * ({@link UNCONFIRMED_PIN_DIVERGENCE_REASON}): a new invitation is the step.
+ * It states the mark the working folder's `alcove.yaml` holds, not that no
+ * run confirmed the pin: a run of an opened shared-folder file confirms it in
+ * the run's own copy, and the opened file keeps the mark.
  */
 function unconfirmedPinRefusalCopy(seat: ExchangeSeat): string {
   return (
     "Your partner presented a signing certificate other than the one pinned " +
     "for this exchange, so the exchange stopped and sent none of your data. " +
-    "No run has confirmed the pin yet, so it cannot be replaced by trusting " +
-    "the presented fingerprint. Whether or not your partner changed signing " +
+    "The alcove.yaml in your working folder marks the pin as not yet " +
+    "confirmed by a run, so it cannot be replaced by trusting the presented " +
+    "fingerprint. Whether or not your partner changed signing " +
     `identity, ${consoleNewInvitationStep(seat)}.`
   );
 }
