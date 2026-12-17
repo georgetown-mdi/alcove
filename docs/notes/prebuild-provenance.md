@@ -136,8 +136,9 @@ An attestation binds the bytes to a run of the release workflow on `staging`,
 not to the review of what that run built: a change merged into `staging` that
 alters the engine or that workflow is attested like any other, as a change
 merged into the fork's `master` was. What stands over that change is the
-`staging` ruleset and the review of the merge, and the rebuild check for the
-files it rebuilds, not the attestation.
+`staging` ruleset and the review of the merge, not the attestation. The rebuild
+check compares only tarballs the fork built, so it does not yet cover one this
+repository built.
 
 ## Enforcement points
 

@@ -900,6 +900,22 @@ describe("the accepted producer identities", () => {
       "a differently cased repository",
       { producer_repository: "Georgetown-MDI/alcove" },
     ],
+    [
+      "a differently cased workflow",
+      {
+        signer_workflow:
+          "georgetown-mdi/alcove/.github/workflows/PSI_engine_release.yaml",
+      },
+    ],
+    [
+      "the workflow with a .yml extension",
+      {
+        signer_workflow:
+          "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yml",
+      },
+    ],
+    ["a differently cased ref", { source_ref: "refs/heads/Staging" }],
+    ["the ref with a trailing slash", { source_ref: "refs/heads/staging/" }],
   ];
 
   it.each(UNKNOWN)(

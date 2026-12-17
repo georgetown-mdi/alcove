@@ -65,7 +65,7 @@ The marker is required in both arming states, and a missing, malformed, or diges
 
 The `native_alpine.yaml` and `image_smoke.yaml` legs re-check the sidecar only. They consume the tarball an Alcove CI run already verified rather than introducing it, so they hold the offline check for the stale- or corrupt-checkout case and do not repeat the network one.
 
-Limits: with this repository as the producer, an attestation binds the bytes to a run of the release workflow dispatched on `staging`, so what it excludes is bytes no such run built. A change merged into `staging` that alters `engine/` or the release workflow, or adds a workflow, is attested like any other; what stands over it is that merge's review under the `staging` ruleset (the release flow's controls, below), and, for the files it rebuilds, the rebuild below.
+Limits: with this repository as the producer, an attestation binds the bytes to a run of the release workflow dispatched on `staging`, so what it excludes is bytes no such run built. A change merged into `staging` that alters `engine/` or the release workflow, or adds a workflow, is attested like any other; what stands over it is that merge's review under the `staging` ruleset (the release flow's controls, below). The rebuild below compares only a tarball the fork built, so it does not yet stand over a tarball this repository built.
 
 Held by: `scripts/verify-prebuild-provenance.test.mjs`, which holds the table as a literal, passes each row, refuses the fork's row for other bytes, and refuses identities outside the table with a verifier that fails the test if it is called.
 
