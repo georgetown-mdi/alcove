@@ -494,8 +494,8 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
         "Riverbend quarterly stopped because your partner presented a " +
           "signing certificate other than the one this exchange holds for " +
           "them, and every later window stops the same way. Your partner " +
-          "presented the signing certificate they replaced on 2026-06-30: " +
-          "ask them to sign with their current one.",
+          "presented the signing certificate they replaced. They replaced " +
+          "it on 2026-06-30; ask them to sign with their current one.",
       );
     },
   );

@@ -228,7 +228,7 @@ function tierStatus(
         : `Last run stopped: your partner signs receipts and this exchange does not (${at}); ask your partner to stop signing receipts for it`;
     case "refused-partner-certificate":
       if (trust === "trustable" && replacedOn !== undefined)
-        return `Last run stopped: your partner presented the signing certificate they replaced (${at}); ask them to sign with their current one`;
+        return `Last run stopped (${at}): your partner presented the signing certificate they replaced; ask them to sign with their current one`;
       if (trust === "trustable")
         return `Last run stopped: your partner presented a different signing certificate (${at}); check it with your partner, then trust it on the exchange's page or ask them to sign with the one on file`;
       if (trust === "trusted")

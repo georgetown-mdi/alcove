@@ -17,7 +17,6 @@ import {
 import {
   ManagedPartnerCertificateRefusalChangedError,
   recordedPartnerCertificateTrust,
-  replacedPartnerCertificateOn,
 } from "@psi/managed/managedExchangeRecord";
 import {
   REFUSED_PARTNER_CERTIFICATE_CHANGED_STEP,
@@ -25,7 +24,6 @@ import {
   TRUSTED_PARTNER_CERTIFICATE_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   divergentPartnerCertificateRows,
-  replacedPartnerCertificateStep,
 } from "@psi/managed/managedFailureCopy";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { dateTimeLabel } from "@psi/formatting";
@@ -353,9 +351,7 @@ interface PartnerCertificateTrustPanelProps {
  * The trust step of a run that refused a partner certificate other than the
  * pin, read from the refusal `record` stores in its last run and nowhere
  * else: both fingerprints, and one control bound to the presented one, while
- * `record` still pins the refused one, led by the step back to the partner's
- * current identity where the presented one is the record's replaced
- * fingerprint. Once it pins the presented one, the
+ * `record` still pins the refused one. Once it pins the presented one, the
  * panel says to run again; under any other pin, or while `record` stores no
  * such refusal, it renders nothing. The operator runs the exchange again by
  * hand: nothing here starts a run.
@@ -376,13 +372,10 @@ export function PartnerCertificateTrustPanel({
         <p className={styles.calloutLead}>{TRUSTED_PARTNER_CERTIFICATE_STEP}</p>
       </div>
     );
-  const replacedOn = replacedPartnerCertificateOn(record, refused);
   return (
     <div className={styles.callout}>
       <p className={styles.calloutLead}>
-        {replacedOn === undefined
-          ? "Check the presented fingerprint with your partner."
-          : replacedPartnerCertificateStep(replacedOn)}
+        Check the presented fingerprint with your partner.
       </p>
       <dl className={styles.small}>
         {divergentPartnerCertificateRows(refused).map(({ label, value }) => (

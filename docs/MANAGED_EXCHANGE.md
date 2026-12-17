@@ -795,10 +795,12 @@ offers a retry:
   fingerprint is on file. It changes the fingerprint only while the exchange
   still holds the one the run was refused against. Where the presented
   fingerprint is the one your partner replaced (the replaced fingerprint in
-  the exchange's details), the run screen, the page, the list, and the
-  notification say so, with its date, and ask them to sign with their current
-  identity first.
-  The list and the notification say to open the exchange's page for it. A
+  the exchange's details), the run screen and the page say so, with its
+  date, and ask them to sign with their current identity first. The list
+  row says so and asks the same, with the time of the last run rather than
+  the date it was replaced; the notification says so with the date it was
+  replaced, and asks the same. Neither names the page. Otherwise the list
+  and the notification say to open the exchange's page for it. A
   re-invite keeps the fingerprint on file. For any other refusal, the run
   screen, the next visit, the list, and the notification say to ask your
   partner to check how they sign. An acceptor can also take a partner's

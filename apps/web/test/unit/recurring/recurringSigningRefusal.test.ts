@@ -318,7 +318,7 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     expect(recorded?.failure.message).toBe(REPLACED_MESSAGE);
     expect(recorded?.failure.recovery).toBe("trust-certificate");
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: your partner presented the signing certificate they replaced \(.*\); ask them to sign with their current one$/,
+      /^Last run stopped \(.*\): your partner presented the signing certificate they replaced; ask them to sign with their current one$/,
     );
     const trusted = applyManagedExchangeTrustedPartnerCertificate(
       runnableManagedExchangeOrRefuse(stored),
