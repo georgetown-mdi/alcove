@@ -263,9 +263,10 @@ function relativeBelow(folder: string, location: string): string | undefined {
  * joined text is written for a relative path, each `..` kept, and a `~/` or
  * absolute path as given. A path written inside that goes above `folder` and
  * back in is kept, and {@link PathToSave.climbsAboveFolder} states it. A path
- * that begins as a drive-relative path ({@link unusablePathForm}), such as a
- * file named `C:id.json`, is not kept as given but built below `folder` and
- * written with `./` in front, so the load takes it for that file. Any other
+ * that begins as a drive-relative path ({@link unusablePathForm}) is not kept
+ * as given but built below `folder`; off Windows, where `C:id.json` names a
+ * file of that name, it is written with `./` in front, so the load takes it
+ * for that file. Any other
  * form the load refuses, such as `C:\data\id.json`, is kept as given for the
  * caller to refuse.
  */

@@ -672,6 +672,47 @@ describe("validateAccept (the no-commit phase, before the prompt)", () => {
     ).rejects.toBeInstanceOf(InputNotFoundError);
   });
 
+  test.skipIf(process.platform === "win32")(
+    "validateAccept: online refuses a password reference in a Windows drive form the new configuration could not keep, naming the flag, before the input is read",
+    async () => {
+      const encoded = await encodeInvitation(
+        sampleToken(new Date(Date.now() + 3_600_000).toISOString()),
+      );
+      const dir = fs.realpathSync(
+        fs.mkdtempSync(path.join(tmpdir(), "alcove-accept-unsavable-")),
+      );
+      const previous = process.cwd();
+      process.chdir(dir);
+      try {
+        const refusal = await validateAccept({
+          resolved: {
+            mode: "online",
+            url: new URL("sftp://host/drop"),
+            invitation: encoded,
+            input: "/nonexistent/alcove-input.csv",
+          },
+          options: testOptions({
+            configFile: path.join(dir, "alcove.yaml"),
+            keyFile: path.join(dir, ".alcove.key"),
+            serverPassword: "@C:\\pw",
+          }),
+          log: silentLog,
+        }).catch((error: unknown) => error);
+        expect(refusal).toBeInstanceOf(UsageError);
+        expect((refusal as UsageError).message).toContain(
+          "--server-password is @C:\\pw, ",
+        );
+        expect((refusal as UsageError).message).toContain(
+          "Nothing was written.",
+        );
+        expect(fs.readdirSync(dir)).toEqual([]);
+      } finally {
+        process.chdir(previous);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   test("validateAccept: online `-` input is rejected as a usage error before the prompt, not silently declined", async () => {
     const encoded = await encodeInvitation(
       sampleToken(new Date(Date.now() + 3_600_000).toISOString()),
@@ -6220,6 +6261,45 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
       fs.rmSync(fixture.dir, { recursive: true, force: true });
     }
   });
+
+  test.skipIf(process.platform === "win32")(
+    "handler: an --identity-file in a Windows drive form the new configuration could not keep exits 64 before the file is read, writing nothing",
+    async () => {
+      const fixture = offlineAcceptFixture();
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      const previous = process.cwd();
+      process.chdir(fixture.dir);
+      try {
+        await expect(
+          acceptHandler({
+            _: [],
+            $0: "alcove",
+            identity: "Agency B",
+            args: [
+              await encodeInvitation(tokenPinning(INVITER_FINGERPRINT)),
+              fixture.input,
+            ],
+            "config-file": fixture.configFile,
+            "key-file": fixture.keyFile,
+            "consent-to-terms": true,
+            "identity-file": "C:\\data\\id.json",
+            record: false,
+          } as unknown as Arguments),
+        ).rejects.toThrow("exit:64");
+        const stderr = stdio.stderrWrites.join("");
+        expect(stderr).toContain("--identity-file is C:\\data\\id.json, ");
+        expect(stderr).toContain("Nothing was written.");
+        expect(fs.existsSync(fixture.configFile)).toBe(false);
+        expect(fs.existsSync(fixture.keyFile)).toBe(false);
+      } finally {
+        process.chdir(previous);
+        stdio.restore();
+        exit.mockRestore();
+        fs.rmSync(fixture.dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test.skipIf(process.platform === "win32")(
     "handler: an --identity-file in a Windows drive form typed in the new configuration's folder is saved as ./C:id.json",

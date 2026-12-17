@@ -457,7 +457,7 @@ describe("a path a command would save in a form the load refuses", () => {
   });
 
   test.skipIf(process.platform === "win32")(
-    "words the save refusal of a drive form off Windows as the load does, with the remedy for a drive-relative one",
+    "words the save refusal of a drive form off Windows as the load does",
     () => {
       const refused = (given: string, shown = given): string =>
         refusalOf(() =>
@@ -474,9 +474,8 @@ describe("a path a command would save in a form the load refuses", () => {
         `where the file is mounted), or a path relative to the configuration's folder, ${folder}.`;
       expect(refused("C:id.json")).toBe(
         "--identity-file is C:id.json, which reads as a Windows drive path. " +
-          `${instead} For a file of that name, write ./C:id.json. Nothing was written.`,
+          `${instead} Nothing was written.`,
       );
-      expect(refused("C:token", "@C:token")).toContain("write @./C:token.");
       expect(refused("C:\\data\\id.json")).toBe(
         "--identity-file is C:\\data\\id.json, which reads as a Windows drive " +
           `path. ${instead} Nothing was written.`,

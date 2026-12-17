@@ -5265,6 +5265,43 @@ describe("handler: an @path connection credential on an online invite", () => {
     },
   );
 
+  test.skipIf(process.platform === "win32")(
+    "a password reference in a Windows drive form the saved configuration could not keep exits 64 naming the flag, before the invitation is printed",
+    async () => {
+      const { input, options } = onlineFixture();
+      const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      const previous = process.cwd();
+      process.chdir(path.dirname(options.configFile));
+      try {
+        await expect(
+          inviteHandler(
+            credentialInviteArgv(options, input, "sftp://host/drop", {
+              "server-password": "@C:\\pw",
+              "log-level": "error",
+            }),
+          ),
+        ).rejects.toThrow("exit:64");
+        expect(stdio.stderrWrites.join("")).toContain(
+          "--server-password is @C:\\pw, ",
+        );
+        expect(stdio.stderrWrites.join("")).toContain("Nothing was written.");
+        expect(logSpy).not.toHaveBeenCalled();
+        expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+        expect(fs.existsSync(options.keyFile)).toBe(false);
+        expect(fs.existsSync(options.configFile)).toBe(false);
+      } finally {
+        process.chdir(previous);
+        stdio.restore();
+        exit.mockRestore();
+        logSpy.mockRestore();
+        runOnlineBootstrapMock.mockReset();
+      }
+    },
+  );
+
   test("a readable password file is read once, held aside, and the saved connection keeps the reference", async () => {
     const { input, options } = onlineFixture();
     const passwordFile = path.join(path.dirname(input), "server.password");

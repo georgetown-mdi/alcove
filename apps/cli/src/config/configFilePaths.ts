@@ -490,15 +490,11 @@ export function assertSavablePathForm(
 ): void {
   const form = unusablePathForm(saved, platform);
   if (form === undefined) return;
-  const { reason, instead, fromCurrentDrive } = unusablePathAdvice(
-    form,
-    platform,
-  );
+  const { reason, instead } = unusablePathAdvice(form, platform);
   const folder = operatorSuppliedText(configFileFolder(configFile));
-  const literal = fileOfThatName(form, fromCurrentDrive, given, shown);
   const message = messageWithOperatorText`${label} is ${operatorSuppliedText(
     shown,
-  )}, ${reason}. ${instead}${folder}.${literal} Nothing was written.`;
+  )}, ${reason}. ${instead}${folder}. Nothing was written.`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
