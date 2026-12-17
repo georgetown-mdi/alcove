@@ -166,6 +166,19 @@ async function makeIdentity(name: string): Promise<void> {
   await expect.element(page.getByText(`Made "${name}"`)).toBeInTheDocument();
 }
 
+/**
+ * The copy control of the stored identity named `name`, by the exact start of
+ * its fingerprint: the start is base64url, so a character class such as `\w`
+ * misses one holding `-`.
+ */
+async function copyControlOf(name: string) {
+  const start = fingerprintStart(await fingerprintNamed(name));
+  return page.getByRole("button", {
+    name: `Copy fingerprint of ${name} (${start})`,
+    exact: true,
+  });
+}
+
 /** Press the offer's save control and read back the file it wrote. */
 async function saveOffered(): Promise<{
   fileName: string;
@@ -630,11 +643,7 @@ describe("the list", () => {
     try {
       app.render(createElement(SigningIdentities));
       await makeIdentity("County Health Dept");
-      await userEvent.click(
-        page.getByRole("button", {
-          name: /fingerprint of County Health Dept \(\w+\)$/,
-        }),
-      );
+      await userEvent.click(await copyControlOf("County Health Dept"));
       await expect
         .element(
           page
@@ -654,11 +663,7 @@ describe("the list", () => {
     try {
       app.render(createElement(SigningIdentities));
       await makeIdentity("County Health Dept");
-      await userEvent.click(
-        page.getByRole("button", {
-          name: /fingerprint of County Health Dept \(\w+\)$/,
-        }),
-      );
+      await userEvent.click(await copyControlOf("County Health Dept"));
       await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
       await flushPendingUpdates();
       await expect
