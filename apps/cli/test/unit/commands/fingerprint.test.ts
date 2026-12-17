@@ -874,7 +874,7 @@ test("warns when the bound identity diverges from the config identity", async ()
   expect(message).toContain('"Party A, Agency A, a@agency-a.gov"');
   expect(message).toContain("linkage_terms.identity");
   expect(message).toContain("reject");
-  // `alcove fingerprint` sends nothing, so it reports and prints the
+  // `alcove identity fingerprint` sends nothing, so it reports and prints the
   // fingerprint. What it must not leave unsaid is that the exchange command
   // disposes of the same divergence differently: it refuses the run.
   expect(message).toContain("refused before it runs");
@@ -932,7 +932,7 @@ test("a bound label the terms cannot state warns with the re-key exit", async ()
     expect(warn).toHaveBeenCalledOnce();
     const message = warn.mock.calls[0]?.[0] as string;
     expect(message).toContain("the linkage terms cannot state");
-    expect(message).toContain("alcove fingerprint --force --identity");
+    expect(message).toContain("alcove identity fingerprint --force --identity");
     expect(message).toContain("pin the new fingerprint");
     // The config edit the terms make impossible is not among the remedies.
     expect(message).not.toContain("Set linkage_terms.identity to the name");
@@ -1161,7 +1161,7 @@ test("handler puts the divergence warning on stderr, leaving stdout the bare val
   const stored = await loadSigningIdentity(idPath);
   if (stored === undefined) throw new Error("the identity was not persisted");
   const fingerprint = await computeCertificateFingerprint(stored.certificate);
-  // stdout holds the value and nothing else, so `FP=$(alcove fingerprint)`
+  // stdout holds the value and nothing else, so `FP=$(alcove identity fingerprint)`
   // captures a clean fingerprint even when the warning fires.
   expect(stdoutWrites.join("")).toBe(`${fingerprint}\n`);
   expect(stderrWrites.join("")).toContain("linkage_terms.identity");
@@ -1370,7 +1370,7 @@ test.skipIf(process.platform === "win32")(
 );
 
 test("in the image with nothing mounted and no configuration, the handler refuses with nothing written", async () => {
-  // `FP=$(alcove fingerprint)` must capture an EMPTY value and a nonzero
+  // `FP=$(alcove identity fingerprint)` must capture an EMPTY value and a nonzero
   // status, never a fingerprint whose key is lost when the container ends.
   const signingFolder = path.join(dir, "run-signing");
   const { stdout, stderr, thrown } = await withSigningEnvironment(
@@ -1661,7 +1661,7 @@ test.each([
     age: "older",
     foundVersion: OLDER_IDENTITY_VERSION,
     remedy:
-      `Run 'alcove fingerprint --identity-file "{path}" --force --identity ` +
+      `Run 'alcove identity fingerprint --identity-file "{path}" --force --identity ` +
       "NAME' to replace it, with NAME the identity your agreed terms name " +
       "(linkage_terms.identity); give --config-file for a configuration that " +
       "holds it in place of --identity. The replacement is a new identity: a " +
@@ -1700,11 +1700,13 @@ test("the remedy an older-version refusal prints regenerates the identity as pri
   const idPath = path.join(dir, "other version.json");
   await writeIdentityOfVersion(idPath, OLDER_IDENTITY_VERSION);
   const refused = await runFingerprint({ "identity-file": idPath });
-  const printed = /'(alcove fingerprint [^']*)'/.exec(refused.stderr)?.[1];
+  const printed = /'(alcove identity fingerprint [^']*)'/.exec(
+    refused.stderr,
+  )?.[1];
   if (printed === undefined) throw new Error("the refusal prints no command");
   const words = (printed.replace("NAME", "PartyA").match(/"[^"]*"|\S+/g) ?? [])
     .map((word) => word.replace(/^"(.*)"$/, "$1"))
-    .slice(2);
+    .slice(3);
   const options: Record<string, unknown> = {};
   for (let i = 0; i < words.length; i++) {
     const flag = words[i]?.replace(/^--/, "") ?? "";

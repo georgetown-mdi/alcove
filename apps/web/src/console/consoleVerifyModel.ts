@@ -103,7 +103,7 @@ export function verifyCsvDelimiter(
 }
 
 /** What the console verify page shows for a check's outcome: an alert, and
- * the report `alcove verify-receipt` printed when it gave a verdict. */
+ * the report `alcove receipt verify` printed when it gave a verdict. */
 export interface ConsoleVerifyView {
   color: StatusColour;
   title: string;
@@ -166,15 +166,15 @@ export function consoleVerifyView(
         ...VERDICT_VIEWS[outcome.verdict],
         message:
           outcome.cliMessage === null
-            ? "The report from alcove verify-receipt follows."
-            : `The report from alcove verify-receipt follows. It also noted: ${cliMessageSentence(outcome.cliMessage)}`,
+            ? "The report from alcove receipt verify follows."
+            : `The report from alcove receipt verify follows. It also noted: ${cliMessageSentence(outcome.cliMessage)}`,
         report: outcome.report,
       };
     case "refused":
       return {
         color: "error",
-        title: "alcove verify-receipt refused these inputs",
-        message: `alcove verify-receipt gave no verdict. ${cliMessageSentence(outcome.cliMessage)} Check the files you chose, then verify again.`,
+        title: "alcove receipt verify refused these inputs",
+        message: `alcove receipt verify gave no verdict. ${cliMessageSentence(outcome.cliMessage)} Check the files you chose, then verify again.`,
       };
     case "file-not-in-folder": {
       const folder =
@@ -204,7 +204,7 @@ export function consoleVerifyView(
         color: "error",
         title: "The check did not finish",
         message:
-          "alcove verify-receipt stopped before it gave a verdict. Verify again.",
+          "alcove receipt verify stopped before it gave a verdict. Verify again.",
       };
     case "error":
       return {

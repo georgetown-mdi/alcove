@@ -45,7 +45,7 @@ import type { CliProgram, SpawnedCli } from "./cliPeer.ts";
  * certificate` in its configuration and no partner pin, as an operator turns
  * on signed receipts for a one-off exchange. It adopts the browser party's
  * certificate at first contact, and its receipt and the browser party's are
- * both checked with `alcove verify-receipt`.
+ * both checked with `alcove receipt verify`.
  */
 
 /** Where a coordination server is, as a configuration's connection block
@@ -58,9 +58,9 @@ export interface BrokerLocation {
 /** A signing `alcove` party: its identity made, and once started, an
  * `alcove exchange` running in its working directory. */
 export interface SignedCliParty {
-  /** The fingerprint `alcove fingerprint` printed for its identity. */
+  /** The fingerprint `alcove identity fingerprint` printed for its identity. */
   fingerprint: string;
-  /** Write a signing identity file for `name` with `alcove fingerprint`, as
+  /** Write a signing identity file for `name` with `alcove identity fingerprint`, as
    * a party moving to the browser has one. */
   identityFileFor: (name: string) => Promise<MadeIdentityFile>;
   /** Mint an invitation from a webrtc inviter configuration at the broker,
@@ -71,7 +71,7 @@ export interface SignedCliParty {
   accept: (invitation: string) => Promise<void>;
   /** Wait for the exchange to end, then check its receipt. */
   outcome: () => Promise<SignedCliOutcome>;
-  /** Check the browser party's receipt with `alcove verify-receipt`, anchored
+  /** Check the browser party's receipt with `alcove receipt verify`, anchored
    * by the files and fingerprint its holder has. */
   verifyBrowserReceipt: (
     files: BrowserReceiptFiles,
@@ -126,7 +126,7 @@ function receiptParties(receiptText: string): [string, string] {
   ];
 }
 
-/** Longest one `alcove verify-receipt` may take. It is local work over a few
+/** Longest one `alcove receipt verify` may take. It is local work over a few
  * small files, so this bounds a process that hung rather than a slow one. */
 const VERIFY_DEADLINE_MS = 60_000;
 
@@ -153,11 +153,11 @@ async function runToVerdict(
 
 /**
  * Make the signing CLI party's identity under {@link CLI_IDENTITY} with
- * `alcove fingerprint`, in a working directory of its own, ready to take
+ * `alcove identity fingerprint`, in a working directory of its own, ready to take
  * either seat at `broker`.
  *
  * Rejects with a {@link LEG_ENVIRONMENT_FAILURE} message when the CLI is not
- * built or `alcove fingerprint` fails.
+ * built or `alcove identity fingerprint` fails.
  */
 export async function makeSignedCliParty(
   broker: BrokerLocation,
@@ -188,7 +188,14 @@ export async function makeSignedCliParty(
     const lines = (
       await runCliToExit(
         program,
-        ["fingerprint", "--identity-file", identityFile, "--identity", name],
+        [
+          "identity",
+          "fingerprint",
+          "--identity-file",
+          identityFile,
+          "--identity",
+          name,
+        ],
         work,
       )
     )
@@ -197,7 +204,7 @@ export async function makeSignedCliParty(
       .filter((line) => FINGERPRINT_REGEX.test(line));
     if (lines.length !== 1)
       throw new Error(
-        `${LEG_ENVIRONMENT_FAILURE} 'alcove fingerprint' printed ` +
+        `${LEG_ENVIRONMENT_FAILURE} 'alcove identity fingerprint' printed ` +
           `${lines.length} fingerprints for ${name}`,
       );
     return lines[0];
@@ -301,7 +308,8 @@ export async function makeSignedCliParty(
       const verification = await runToVerdict(
         program,
         [
-          "verify-receipt",
+          "receipt",
+          "verify",
           onlyFile(outputPath, "alcove-record-", ".json"),
           inputPath,
           onlyFile(outputPath, "alcove-results-", ".csv"),
@@ -331,7 +339,8 @@ export async function makeSignedCliParty(
       return await runToVerdict(
         program,
         [
-          "verify-receipt",
+          "receipt",
+          "verify",
           record,
           save({ fileName: "input.csv", text: files.input }),
           save(files.result),

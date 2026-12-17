@@ -93,11 +93,14 @@ test("every command that reads a CSV offers --csv-delimiter, and one that reads 
     ["invite"],
     ["accept"],
     ["init"],
-    ["verify-receipt"],
+    ["receipt", "verify"],
   ])
     expect(await helpFor(command)).toContain("--csv-delimiter");
 
-  for (const command of [["doctor", "host-key"], ["fingerprint"]])
+  for (const command of [
+    ["doctor", "host-key"],
+    ["identity", "fingerprint"],
+  ])
     expect(await helpFor(command)).not.toContain("--csv-delimiter");
 });
 

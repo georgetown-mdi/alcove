@@ -1181,7 +1181,7 @@ describe("signing.identity_file", () => {
 });
 
 describe("a ~/ path with a .. through a linked folder", () => {
-  /** The fingerprint `alcove fingerprint args` prints. */
+  /** The fingerprint `alcove identity fingerprint args` prints. */
   async function fingerprintOf(args: readonly string[]): Promise<string> {
     const printed: string[] = [];
     vi.spyOn(console, "log").mockImplementation((...parts: unknown[]) => {
@@ -1190,7 +1190,7 @@ describe("a ~/ path with a .. through a linked folder", () => {
     const exitSpy = captureProcessExit();
     const stdio = captureStdio();
     try {
-      await buildCli(["fingerprint", ...args]).parseAsync();
+      await buildCli(["identity", "fingerprint", ...args]).parseAsync();
     } finally {
       stdio.restore();
       exitSpy.mockRestore();

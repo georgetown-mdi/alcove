@@ -1287,7 +1287,9 @@ export type {
 } from "./relayCheckWords";
 export {
   partnerCommandLead,
+  partnerCommandsInline,
   partnerCommandsSentence,
+  partnerFingerprintCommands,
   partnerTermsApplyCommands,
   partnerTermsUpdateCommands,
 } from "./partnerCommands";

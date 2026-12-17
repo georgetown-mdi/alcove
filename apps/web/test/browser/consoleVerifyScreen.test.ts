@@ -13,7 +13,7 @@ import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
-// The console's verify page, whose checks alcove verify-receipt runs on the
+// The console's verify page, whose checks alcove receipt verify runs on the
 // server: what the request sends, what the page announces and where focus
 // lands, and that leaving the page closes a request still running.
 vi.mock("@tanstack/react-router", async () =>

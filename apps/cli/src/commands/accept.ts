@@ -379,12 +379,12 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
         type: "string",
         describe:
           "your signing identity file (not your name, which is --identity), " +
-          "in place of the one 'alcove fingerprint' keeps for you. Where the " +
-          "invitation states your partner's signing fingerprint, the " +
-          "configuration signs receipts with it: signing.mode: certificate " +
-          "and signing.identity_file, as 'alcove config set --identity-file' " +
-          "writes them. The file must exist; 'alcove fingerprint " +
-          "--identity-file PATH' creates one",
+          "in place of the one 'alcove identity fingerprint' keeps for you. " +
+          "Where the invitation states your partner's signing fingerprint, " +
+          "the configuration signs receipts with it: signing.mode: " +
+          "certificate and signing.identity_file, as 'alcove config set " +
+          "--identity-file' writes them. The file must exist; 'alcove " +
+          "identity fingerprint --identity-file PATH' creates one",
       })
       .option("include-matching-key", INCLUDE_MATCHING_KEY_OPTION)
       .option("keep-url-folder", {
@@ -2184,7 +2184,7 @@ function acceptWrongNameRefusal(params: {
   return withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
-      "alcove fingerprint --identity-file PATH --identity " +
+      "alcove identity fingerprint --identity-file PATH --identity " +
         shownCommandArgument(termsIdentity),
     ],
   );
@@ -2200,8 +2200,8 @@ function acceptWrongNameRefusal(params: {
  * The file is loaded as `alcove invite` loads a configuration's
  * ({@link loadExistingCertificateModeIdentity}), so one that is malformed,
  * unreadable, or bound to a name other than `termsIdentity` is refused. A
- * missing one is refused too, naming the `alcove fingerprint` command that
- * creates it.
+ * missing one is refused too, naming the `alcove identity fingerprint` command
+ * that creates it.
  *
  * @throws {UsageError} for a missing, malformed, unreadable, or wrongly named
  *   file.
@@ -2424,8 +2424,8 @@ function acceptIdentityLocation(
  * loads a configuration's ({@link loadExistingCertificateModeIdentity}): a
  * file that is malformed, unreadable, or bound to a name other than
  * `termsIdentity` is refused, and so is a missing one, naming the `alcove
- * fingerprint` command that creates it. The refusals name `shownFile` and
- * where its path came from (`namedBy`).
+ * identity fingerprint` command that creates it. The refusals name `shownFile`
+ * and where its path came from (`namedBy`).
  *
  * @throws {UsageError} for a missing, malformed, unreadable, or wrongly named
  *   file.
@@ -2466,10 +2466,10 @@ async function loadAcceptSigningIdentity(params: {
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
       namedBy === "flag"
-        ? `alcove fingerprint --identity-file ${shownCommandArgument(
+        ? `alcove identity fingerprint --identity-file ${shownCommandArgument(
             shownFile,
           )} --identity ${shownCommandArgument(termsIdentity)}`
-        : `alcove fingerprint${configFileArgument(configPath)}`,
+        : `alcove identity fingerprint${configFileArgument(configPath)}`,
     ],
   );
 }
@@ -2931,7 +2931,7 @@ function partnerSignsNote(params: {
     (params.namesIdentityFile
       ? "To create the signing identity file it names and sign, run:\n"
       : "To create a signing identity and sign, run:\n") +
-    `  alcove fingerprint${configFile}\n` +
+    `  alcove identity fingerprint${configFile}\n` +
     `  alcove config set${configFile} signing.mode=certificate\n` +
     `  alcove exchange${configFile}${keyFile} INPUT_FILE`
   );

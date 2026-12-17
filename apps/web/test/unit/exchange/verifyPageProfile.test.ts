@@ -6,7 +6,7 @@ import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
 import { VerifyPage } from "@exchange/VerifyPage";
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
-// The console verifies through its server's `alcove verify-receipt` child, so
+// The console verifies through its server's `alcove receipt verify` child, so
 // its /verify page is the working-folder picker, never the in-tab verifier;
 // the public web app keeps the in-tab verifier.
 const clientConfig = vi.hoisted(() => ({ consoleBuild: false }));

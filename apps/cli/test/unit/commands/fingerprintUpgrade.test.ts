@@ -23,7 +23,7 @@ import {
   snapshotDiagnosticSinkAndLevel,
 } from "../../loggingTestSupport";
 
-// `alcove fingerprint` makes v2 identities, dual or ECDSA-only by the signing
+// `alcove identity fingerprint` makes v2 identities, dual or ECDSA-only by the signing
 // probe, and `--upgrade` replaces a v1 or ECDSA-only identity with a dual
 // successor its `succession` vouches for (docs/spec/SIGNED_RECEIPT.md, "Where
 // a runtime offers ML-DSA-87" and "Where it is made"). The probe is injected.
@@ -179,7 +179,7 @@ describe("making an identity", () => {
 
 describe("the upgrade notice", () => {
   const NOTICE =
-    "This identity has no ML-DSA-87 key. Add one with 'alcove fingerprint " +
+    "This identity has no ML-DSA-87 key. Add one with 'alcove identity fingerprint " +
     "--upgrade' on the same identity file";
 
   test.each([
@@ -507,7 +507,7 @@ describe("--upgrade", () => {
     expect((thrown as Error).message).toBe("exit:64");
     expect(stderr).toContain(
       "An upgrade keeps the identity the certificate is bound to, so the " +
-        "identity was not upgraded. Make a new one with 'alcove fingerprint " +
+        "identity was not upgraded. Make a new one with 'alcove identity fingerprint " +
         "--force --identity NAME' instead",
     );
     expect(stderr).not.toContain("Supply");

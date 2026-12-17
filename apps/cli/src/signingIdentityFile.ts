@@ -206,7 +206,7 @@ function identityFormatVersionError(
 }
 
 function replaceIdentityStep(identityPath: string): MessageWithOperatorText {
-  return messageWithOperatorText`Run 'alcove fingerprint --identity-file "${operatorSuppliedText(
+  return messageWithOperatorText`Run 'alcove identity fingerprint --identity-file "${operatorSuppliedText(
     identityPath,
   )}" --force --identity NAME' to replace it, with NAME the identity your agreed terms name (linkage_terms.identity); give --config-file for a configuration that holds it in place of --identity. The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it.`;
 }
@@ -247,7 +247,7 @@ function malformedIdentity(
 function unsignableDualIdentity(identityPath: string): UsageError {
   const message = messageWithOperatorText`signing identity at ${operatorSuppliedText(
     identityPath,
-  )} has an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is available, or replace it with 'alcove fingerprint --identity-file "${operatorSuppliedText(
+  )} has an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is available, or replace it with 'alcove identity fingerprint --identity-file "${operatorSuppliedText(
     identityPath,
   )}" --force --identity NAME', with NAME the identity your agreed terms name (linkage_terms.identity). The replacement has a new key without ML-DSA-87 and a new fingerprint, which every partner who pinned the old one must pin again.`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);

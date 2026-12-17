@@ -303,11 +303,17 @@ describe("the console's recurring-run hand-off, run as given", () => {
       .replace(/\.csv$/, ".json");
     expect(scheduledFiles).toContain(record);
     const verified = await startCli({
-      args: ["verify-receipt", record, `./${CONSOLE_INPUT_NAME}`, results[0]],
+      args: [
+        "receipt",
+        "verify",
+        record,
+        `./${CONSOLE_INPUT_NAME}`,
+        results[0],
+      ],
       cwd: workspace.scheduleDir,
       timeoutMs: CLI_DEADLINE_MS,
     });
-    expectCliSucceeded(verified, "verify-receipt");
+    expectCliSucceeded(verified, "receipt verify");
     expect(verified.output).toMatch(/^VERIFIED/m);
     expect(existsSync(path.join(workspace.scheduleDir, "exchange.log"))).toBe(
       true,

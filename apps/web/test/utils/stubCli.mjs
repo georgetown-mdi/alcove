@@ -7,7 +7,7 @@
 //
 // It also emulates the `doctor host-key`, `fingerprint`, `terms apply`,
 // `relay check`, `invite`, `accept`, `config set`, `terms update`, and
-// `verify-receipt` subcommands the console spawns (self-contained branches
+// `receipt verify` subcommands the console spawns (self-contained branches
 // that never touch the exchange emulation).
 //
 // Environment variables (all optional):
@@ -121,7 +121,7 @@
 //                     verdict whose one TURN url was reached. The branch honors
 //                     STUB_EXIT_CODE, STUB_DELAY_MS, and STUB_IGNORE_SIGTERM.
 //   STUB_PID_FILE     When set, the `doctor host-key`, `fingerprint`,
-//                     `terms apply`, `relay check`, and `verify-receipt`
+//                     `terms apply`, `relay check`, and `receipt verify`
 //                     branches write their own pid to this path once their
 //                     signal handler is installed, so a test can wait for the
 //                     child and then ask whether it still runs.
@@ -185,7 +185,7 @@
 //                     When set, the `accept` subcommand writes its argv after
 //                     the binary, its cwd, and the path and content of its
 //                     `@` invitation argument to this path as JSON.
-//   STUB_VERIFY_STDOUT When the `verify-receipt` subcommand is invoked, this
+//   STUB_VERIFY_STDOUT When the `receipt verify` subcommand is invoked, this
 //                     raw text is its stdout (default: a VERIFIED report). It
 //                     honors STUB_STDERR, STUB_EXIT_CODE, STUB_DELAY_MS, and
 //                     STUB_PID_FILE, and writes its
@@ -314,7 +314,10 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
     process.env.STUB_PROBE_STDOUT ?? DEFAULT_PROBE_LINE,
   );
   exitAfterDelay(Number.parseInt(process.env.STUB_EXIT_CODE ?? "0", 10));
-} else if (process.argv[2] === "fingerprint") {
+} else if (
+  process.argv[2] === "identity" &&
+  process.argv[3] === "fingerprint"
+) {
   prepareSubcommand();
   if (process.env.STUB_CWD_FILE !== undefined)
     fs.writeFileSync(process.env.STUB_CWD_FILE, process.cwd());
@@ -375,7 +378,7 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
 } else if (process.argv[2] === "terms" && process.argv[3] === "update") {
   prepareSubcommand();
   runUpdateStub();
-} else if (process.argv[2] === "verify-receipt") {
+} else if (process.argv[2] === "receipt" && process.argv[3] === "verify") {
   prepareSubcommand();
   if (process.env.STUB_VERIFY_RECORD_FILE !== undefined)
     fs.writeFileSync(

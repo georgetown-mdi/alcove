@@ -610,7 +610,12 @@ describe("a command-line step the console's copy names", () => {
 
   test("a folder outside the working folder is mounted at its own path, from its Windows path on Windows", () => {
     const lines = workingFolderCommand(
-      ["fingerprint", "--identity-file", "/path/to/your/secrets-folder/FILE"],
+      [
+        "identity",
+        "fingerprint",
+        "--identity-file",
+        "/path/to/your/secrets-folder/FILE",
+      ],
       {
         image: IMAGE,
         bindPaths: [
@@ -626,7 +631,7 @@ describe("a command-line step the console's copy names", () => {
       '--mount "type=bind,src=/path/to/your/secrets-folder,' +
       'dst=/path/to/your/secrets-folder,readonly"';
     const args =
-      'fingerprint --identity-file "/path/to/your/secrets-folder/FILE"';
+      'identity fingerprint --identity-file "/path/to/your/secrets-folder/FILE"';
     expect(lines).toEqual({
       runCommand: `docker run --rm ${DOCKER_USER} ${WORKING_FOLDER_MOUNT} ${mount} ${IMAGE} ${args}`,
       windowsRunCommand:

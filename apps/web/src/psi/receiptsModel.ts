@@ -321,7 +321,7 @@ const DIVERGENCE_CONSEQUENCE =
   "rejects one signed under any other, so this run is refused before it " +
   "connects.";
 
-/** The `alcove fingerprint` flags that write the identity file. */
+/** The `alcove identity fingerprint` flags that write the identity file. */
 const IDENTITY_WRITING_ARGS: ReadonlySet<string> = new Set([
   "--identity",
   "--force",
@@ -333,11 +333,11 @@ const IDENTITY_WRITING_ARGS: ReadonlySet<string> = new Set([
 const PICKED_IDENTITY_FILE_PLACEHOLDER = `${SECRETS_FOLDER_PLACEHOLDER}/FILE`;
 
 /**
- * `alcove fingerprint` with `args`, as the command over the operator's working
- * folder, on the identity this card uses: the console's default file in that
- * folder, or, where `picked`, the file they picked in their secrets folder,
- * that folder mounted at its own path: read-write for a command that creates
- * or replaces the identity (one naming `--identity`, `--force`, or
+ * `alcove identity fingerprint` with `args`, as the command over the operator's
+ * working folder, on the identity this card uses: the console's default file in
+ * that folder, or, where `picked`, the file they picked in their secrets
+ * folder, that folder mounted at its own path: read-write for a command that
+ * creates or replaces the identity (one naming `--identity`, `--force`, or
  * `--upgrade`), read-only otherwise. The sentence naming a picked command says
  * FILE is the file they picked.
  */
@@ -348,6 +348,7 @@ export function fingerprintCommand(
   return picked
     ? workingFolderCommand(
         [
+          "identity",
           "fingerprint",
           "--identity-file",
           PICKED_IDENTITY_FILE_PLACEHOLDER,
@@ -364,6 +365,7 @@ export function fingerprintCommand(
         },
       )
     : workingFolderCommand([
+        "identity",
         "fingerprint",
         "--identity-file",
         SIGNING_IDENTITY_FILE_NAME,
@@ -861,8 +863,8 @@ export function identityUpgradedStatement(
 }
 
 /**
- * The `alcove fingerprint --upgrade` command the console ran at its default
- * location, with the certificate export where one was asked for.
+ * The `alcove identity fingerprint --upgrade` command the console ran at its
+ * default location, with the certificate export where one was asked for.
  */
 export function upgradeIdentityCommand(
   exportCertificate: boolean,

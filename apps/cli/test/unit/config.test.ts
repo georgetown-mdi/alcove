@@ -4316,7 +4316,7 @@ describe("loadConfigLinkageSource", () => {
 
 // The two absences loadConfigLinkageSource folds into one `undefined` and one
 // invitation-specific refusal stay apart here, so a caller reading the same file
-// for another purpose (verify-receipt reads it for signing.partner_fingerprint)
+// for another purpose (receipt verify reads it for signing.partner_fingerprint)
 // attributes each in its own terms rather than reporting a broken invitation
 // source.
 describe("readConfigLinkageSource", () => {

@@ -73,9 +73,10 @@ test("exchange with no INPUT before or after `--` exits 64 naming it", async () 
   }
 });
 
-test("verify-receipt reads its three paths after `--`", async () => {
+test("receipt verify reads its three paths after `--`", async () => {
   const { parsed, exit } = await parsedArgv([
-    "verify-receipt",
+    "receipt",
+    "verify",
     "--",
     "-record.json",
     "-in.csv",
@@ -88,8 +89,8 @@ test("verify-receipt reads its three paths after `--`", async () => {
   expect(parsed?.["result-file"]).toBe("-out.csv");
 });
 
-test("verify-receipt with no record exits 64 naming it", async () => {
-  const { exit, stderr } = await parsedArgv(["verify-receipt", "--"]);
+test("receipt verify with no record exits 64 naming it", async () => {
+  const { exit, stderr } = await parsedArgv(["receipt", "verify", "--"]);
   expect(exit).toBe("exit:64");
   expect(stderr).toContain("Missing required argument: record");
 });
@@ -258,8 +259,8 @@ test.each([
   ["exchange", ["exchange", "in.csv", "out", "extra"], "INPUT_FILE"],
   ["exchange", ["exchange", "in.csv", "--", "out", "extra"], "INPUT_FILE"],
   [
-    "verify-receipt",
-    ["verify-receipt", "r.json", "in.csv", "out.csv", "extra"],
+    "receipt verify",
+    ["receipt", "verify", "r.json", "in.csv", "out.csv", "extra"],
     "<record>",
   ],
   ["doctor host-key", ["doctor", "host-key", "sftp://h", "extra"], "SFTP_URL"],
@@ -267,7 +268,11 @@ test.each([
   ["doctor probe", ["doctor", "probe", "extra"], "[options]"],
   ["terms update", ["terms", "update", "extra"], "[options]"],
   ["terms update", ["terms", "update", "--", "extra"], "[options]"],
-  ["fingerprint", ["fingerprint", "extra.json"], "[options]"],
+  [
+    "identity fingerprint",
+    ["identity", "fingerprint", "extra.json"],
+    "[options]",
+  ],
   ["relay enroll", ["relay", "enroll", "extra"], "[options]"],
 ])(
   "%s refuses a positional past the last it takes, exit 64",
@@ -284,7 +289,7 @@ test.each([
 test.each([
   ["exchange", ["exchange", "in.csv", "out"]],
   ["exchange", ["exchange", "--", "in.csv", "out"]],
-  ["verify-receipt", ["verify-receipt", "r.json", "in.csv", "out.csv"]],
+  ["receipt verify", ["receipt", "verify", "r.json", "in.csv", "out.csv"]],
   ["doctor mount", ["doctor", "mount", "dir"]],
   ["terms update", ["terms", "update"]],
 ])("%s takes as many positionals as it declares", async (_command, argv) => {

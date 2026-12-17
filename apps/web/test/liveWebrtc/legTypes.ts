@@ -196,7 +196,7 @@ export interface SignedLegStart {
   cliFingerprint: string;
 }
 
-/** What `alcove verify-receipt` made of a receipt. */
+/** What `alcove receipt verify` made of a receipt. */
 export interface ReceiptVerification {
   exitCode: number | null;
   output: string;
@@ -211,12 +211,12 @@ export interface SignedCliOutcome {
   /** The identities its receipt's two certificates state, initiator first;
    * null when the run did not complete. */
   receiptParties: [string, string] | null;
-  /** `alcove verify-receipt` over its record, input, result and receipt;
+  /** `alcove receipt verify` over its record, input, result and receipt;
    * null when the run did not complete. */
   verification: ReceiptVerification | null;
 }
 
-/** A signing identity file `alcove fingerprint` wrote, and the fingerprint
+/** A signing identity file `alcove identity fingerprint` wrote, and the fingerprint
  * it printed for it. */
 export interface MadeIdentityFile {
   text: string;

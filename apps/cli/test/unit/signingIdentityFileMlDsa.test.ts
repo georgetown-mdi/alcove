@@ -48,7 +48,7 @@ test("a dual identity is refused for signing where ML-DSA-87 signing is unavaila
   const expected =
     `signing identity at ${idPath} has an ML-DSA-87 key, and this runtime ` +
     "cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is " +
-    `available, or replace it with 'alcove fingerprint --identity-file ` +
+    `available, or replace it with 'alcove identity fingerprint --identity-file ` +
     `"${idPath}" --force --identity NAME', with NAME the identity your agreed ` +
     "terms name (linkage_terms.identity). The replacement has a new key " +
     "without ML-DSA-87 and a new fingerprint, which every partner who pinned " +

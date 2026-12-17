@@ -54,6 +54,7 @@ import { useRequestGeneration } from "@utils/requestGeneration";
 import styles from "@styles/app.module.css";
 
 import {
+  OWN_CERTIFICATE_HINT,
   pageVerificationTerms,
   parseAgreedTermsDocument,
   parseCertificateDocument,
@@ -126,7 +127,7 @@ const DROPZONE_KINDS = {
     maxSize: MAX_JSON_FILE_BYTES,
     noun: "json",
   },
-  // The bound `alcove verify-receipt` reads the same file under.
+  // The bound `alcove receipt verify` reads the same file under.
   terms: {
     accept: ["application/json", "text/json"],
     maxSize: MAX_AGREED_TERMS_FILE_BYTES,
@@ -1147,7 +1148,7 @@ export function VerifyReceiptScreen() {
             <FileDropzone
               kind="json"
               label="Your exported certificate"
-              hint="The public certificate for your side of the exchange. If your side signed in the web app, choose Save certificate beside its identity under Signing identities on the recurring exchanges page of the browser that signed. Whoever ran your side with the command-line tool or the console exports it with 'alcove fingerprint --export-certificate' and gives it to you. Not a signing identity file: nothing here signs, so this page never imports or uses a private key."
+              hint={OWN_CERTIFICATE_HINT}
               chosenName={certificate?.file.name}
               onFile={(file) => void onCertificateFile(file)}
             />

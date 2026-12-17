@@ -147,8 +147,9 @@ const DIVERGENT_MESSAGE =
   "other than the one this exchange holds for them. It stopped before any " +
   "linkage key or data was sent. Running it again stops the same way. " +
   "Before you change the fingerprint on file, ask your partner for their " +
-  "fingerprint (the command line prints it with 'alcove fingerprint', and " +
-  "the web app shows it under 'Signed receipt') and check it against the " +
+  "fingerprint (the web app shows it under 'Signed receipt', and the " +
+  "command line prints it with 'alcove identity fingerprint', or 'alcove " +
+  "fingerprint' on Alcove 0.9.0-beta.1) and check it against the " +
   "presented one. If they changed signing identity and the " +
   "presented fingerprint is theirs, choose 'Trust the presented " +
   "fingerprint' on this exchange's page and run it again. If they did not " +

@@ -136,7 +136,7 @@ export function warnOfSigningIdentityLocation(
 }
 
 /**
- * The refusal of `alcove fingerprint` in the image with nothing at its
+ * The refusal of `alcove identity fingerprint` in the image with nothing at its
  * signing folder and no configuration: the identity would be written where
  * it is lost when the run ends.
  */
@@ -152,9 +152,9 @@ export function unavailableSigningIdentityError(
 }
 
 /**
- * The refusal of `alcove fingerprint` to write a signing key to the identity
- * file beside the configuration where that file is inside `sharedFolder`, a
- * folder the exchange shares with the partner.
+ * The refusal of `alcove identity fingerprint` to write a signing key to the
+ * identity file beside the configuration where that file is inside
+ * `sharedFolder`, a folder the exchange shares with the partner.
  */
 export function identityInSharedFolderError(
   location: SigningIdentityLocation,
@@ -178,8 +178,8 @@ export function identityInSharedFolderError(
 
 /**
  * The refusal of a run that signs from a default location with no identity
- * there, with the `alcove fingerprint` command that makes one on a line of
- * its own. `configPath` is the configuration the run was given.
+ * there, with the `alcove identity fingerprint` command that makes one on a
+ * line of its own. `configPath` is the configuration the run was given.
  */
 export function missingDefaultIdentityError(
   location: SigningIdentityLocation,
@@ -190,6 +190,6 @@ export function missingDefaultIdentityError(
   )}, ${signingIdentitySourceWords(location.source)}. Create one with the command below, then run this command again. If you lost the file a partner pinned, they must trust your new fingerprint on their side, from their refusal of it. Or set signing.mode to "none" to run unsigned.`;
   return withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
-    [`alcove fingerprint${configFileArgument(configPath)}`],
+    [`alcove identity fingerprint${configFileArgument(configPath)}`],
   );
 }

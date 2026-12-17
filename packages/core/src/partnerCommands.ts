@@ -57,15 +57,25 @@ export function partnerTermsApplyCommands(
 }
 
 /**
- * `commands` in a sentence: "alcove terms update, or alcove update on Alcove
- * 0.9.0-beta.1".
+ * The commands a partner prints its signing fingerprint with, each followed by
+ * `rest`.
+ */
+export function partnerFingerprintCommands(
+  rest = "",
+): readonly PartnerCommand[] {
+  return partnerCommands("identity fingerprint", "fingerprint", rest);
+}
+
+/**
+ * `commands` in a sentence, each in single quotes: "'alcove terms update', or
+ * 'alcove update' on Alcove 0.9.0-beta.1".
  */
 export function partnerCommandsInline(
   commands: readonly PartnerCommand[],
 ): string {
   return commands
     .map(({ command, release }) =>
-      release === undefined ? command : `${command} on ${release}`,
+      release === undefined ? `'${command}'` : `'${command}' on ${release}`,
     )
     .join(", or ");
 }

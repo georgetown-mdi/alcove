@@ -1384,8 +1384,8 @@ function logKeptConfigurationTake(
  * refuse the exchange ({@link SIGN_TOO_STEP}), for the lines that say so.
  */
 export const SIGN_TOO_STEP =
-  "make a signing identity with 'alcove fingerprint' and set signing.mode " +
-  "to certificate";
+  "make a signing identity with 'alcove identity fingerprint' and set " +
+  "signing.mode to certificate";
 
 /**
  * The line saying the partner signs receipts where the configuration the

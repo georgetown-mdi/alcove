@@ -42,7 +42,7 @@ const dual = await generateSigningIdentity(PARTNER, { format: "v2" });
 const QUALIFIER_TAIL =
   "'s ECDSA signature only, since this browser cannot verify ML-DSA-87. To " +
   "check its ML-DSA-87 signature, open this run's receipt on the Verify an " +
-  "exchange record page in Chromium, or run alcove verify-receipt on it " +
+  "exchange record page in Chromium, or run alcove receipt verify on it " +
   "from the standard Alcove image, not the -fips one. If this run writes no " +
   "receipt, check the first receipt from this partner that way before you " +
   "rely on them.";

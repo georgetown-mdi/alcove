@@ -76,8 +76,8 @@ function mlDsa87NotCheckedQualifier(
     ? ` This run checked ${certificate}'s ECDSA signature only, since ` +
         "this browser cannot verify ML-DSA-87. To check its ML-DSA-87 " +
         "signature, open this run's receipt on the " +
-        "Verify an exchange record page in Chromium, or run alcove " +
-        "verify-receipt on it from the standard Alcove image, not the -fips " +
+        "Verify an exchange record page in Chromium, or run alcove receipt " +
+        "verify on it from the standard Alcove image, not the -fips " +
         "one. If this run writes no receipt, check the first receipt from " +
         "this partner that way before you rely on them."
     : "";
@@ -217,5 +217,5 @@ export const PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE =
   "cannot verify ML-DSA-87 signatures, so only your partner's ECDSA " +
   "signatures were checked. The signed receipt was written as your partner " +
   "sent it. To check its ML-DSA-87 signatures, verify it where ML-DSA-87 " +
-  "is verified: in the web app in Chromium, or with alcove verify-receipt " +
+  "is verified: in the web app in Chromium, or with alcove receipt verify " +
   "from the standard Alcove image, not the -fips one.";

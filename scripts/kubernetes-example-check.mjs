@@ -273,7 +273,10 @@ function preparePartnership(image, scratch) {
   };
 }
 
-/** A signing identity file made by `alcove fingerprint`, run in the image through Docker. */
+/**
+ * A signing identity file made by `alcove identity fingerprint`, run in the
+ * image through Docker.
+ */
 function prepareSigningIdentity(image, scratch) {
   const dir = join(scratch, "signing");
   mkdirSync(dir);
@@ -285,6 +288,7 @@ function prepareSigningIdentity(image, scratch) {
     "-v",
     `${dir}:/work`,
     image,
+    "identity",
     "fingerprint",
     "--identity-file",
     `/work/${IDENTITY_FILE}`,
@@ -327,10 +331,10 @@ export function signingIdentityFailures({ direct, chart }) {
 }
 
 /**
- * `alcove fingerprint` reading the signing identity under the chart's pod
- * settings, twice: from its Secret mounted directly at defaultMode 0600, as a
- * fixture Job, and as the chart mounts it, in the chart's own pod. Returns the
- * mode each run's permission warning states.
+ * `alcove identity fingerprint` reading the signing identity under the chart's
+ * pod settings, twice: from its Secret mounted directly at defaultMode 0600, as
+ * a fixture Job, and as the chart mounts it, in the chart's own pod. Returns
+ * the mode each run's permission warning states.
  */
 async function measureSigningIdentityMode(kubectl, namespace, pods, identity) {
   applyList(kubectl, namespace, [
@@ -342,6 +346,7 @@ async function measureSigningIdentityMode(kubectl, namespace, pods, identity) {
     },
   ]);
   const args = [
+    "identity",
     "fingerprint",
     "--identity-file",
     `/run/signing/${IDENTITY_FILE}`,

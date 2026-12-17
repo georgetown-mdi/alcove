@@ -3031,7 +3031,7 @@ export class JobManager {
   }
 
   /**
-   * Run `alcove verify-receipt` over the files `request` names in the working
+   * Run `alcove receipt verify` over the files `request` names in the working
    * folder, and its `inputFile` in the input folder ({@link runVerifyChild}).
    * `file-not-in-folder`, with the field holding it, when a path names no
    * regular file there or the input listing does not offer the `inputFile`
@@ -3086,8 +3086,8 @@ export class JobManager {
 
   /**
    * Create-or-reuse this party's signing identity and return its
-   * fingerprint, by spawning the CLI's `fingerprint` subcommand against the
-   * mounted identity file.
+   * fingerprint, by spawning the CLI's `identity fingerprint` subcommand
+   * against the mounted identity file.
    *
    * `identityLabel` is the operator's `linkage_terms.identity`, bound into a
    * new identity and ignored (with the CLI's own warning) when one already
@@ -3119,9 +3119,9 @@ export class JobManager {
    * between them is created by the child at the picked path -- the one write
    * into the operator's own mount, closed by mounting it read-only.
    *
-   * With `upgrade` the child runs `alcove fingerprint --upgrade` instead, at
-   * the default location only: a picked location is one the console reads, so
-   * its upgrade is the operator's command-line action.
+   * With `upgrade` the child runs `alcove identity fingerprint --upgrade`
+   * instead, at the default location only: a picked location is one the console
+   * reads, so its upgrade is the operator's command-line action.
    *
    * @throws {SigningIdentityLocationError} when `identityLocation` does not
    *   resolve in the secrets mount.

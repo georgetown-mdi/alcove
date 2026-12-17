@@ -104,7 +104,7 @@ vi.mock("node:v8", async (importActual) => {
   };
 });
 
-const tmp = () => mkdtempSync(join(tmpdir(), "verify-receipt-"));
+const tmp = () => mkdtempSync(join(tmpdir(), "receipt verify-"));
 
 // The handler installs a diagnostic sink and applies --log-level across every
 // logger; both are restored between tests.
@@ -949,7 +949,7 @@ describe("formatSignedRecordReport", () => {
     expect(out).toContain("the ML-DSA-87 signature was not checked");
     expect(out).toContain(
       "verify the receipt where ML-DSA-87 is verified: with alcove " +
-        "verify-receipt from the standard Alcove image, not the -fips one",
+        "receipt verify from the standard Alcove image, not the -fips one",
     );
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
@@ -2780,7 +2780,7 @@ describe("handler", () => {
   }
 
   test("with no identity path named, no signing identity file but the one at the default location is read", async () => {
-    // A run naming no identity looks only where `alcove fingerprint` would
+    // A run naming no identity looks only where `alcove identity fingerprint` would
     // have put one: a read anywhere else would open a file holding a private
     // key that the operator never named.
     const { signedPath, identityPath, pin } = await exchangeArtifacts();
@@ -3293,7 +3293,7 @@ describe("handler", () => {
   describe("a partner certificate whose ML-DSA-87 self-signature does not verify", () => {
     // Measured for the wording of the pin notices: a run that cannot verify
     // ML-DSA-87 pins such a certificate and writes the receipt as received,
-    // and verify-receipt, on a runtime that verifies ML-DSA-87, checks it.
+    // and receipt verify, on a runtime that verifies ML-DSA-87, checks it.
     test("fails the receipt where this runtime verifies ML-DSA-87", async () => {
       expect(await RUNTIME_ML_DSA_87_SUPPORT.verifies()).toBe(true);
       const dir = tmp();
@@ -3440,7 +3440,7 @@ describe("handler", () => {
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
 
-  test("a receipt signed before 'alcove fingerprint --upgrade' still verifies against the upgraded identity file", async () => {
+  test("a receipt signed before 'alcove identity fingerprint --upgrade' still verifies against the upgraded identity file", async () => {
     const { recordPath, signedPath, pin } = await exchangeArtifacts();
     const before = await generateSigningIdentity("Party A", {
       privateKey: {

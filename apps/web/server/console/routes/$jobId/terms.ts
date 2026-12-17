@@ -8,7 +8,7 @@ import { defineJobRoute } from "../../jobRoute";
 /**
  * `GET /api/jobs/:jobId/terms` -- serve the agreed-terms file the CLI wrote
  * beside the job's record: both parties' linkage terms, which
- * `alcove verify-receipt` reads from beside the record to check its
+ * `alcove receipt verify` reads from beside the record to check its
  * agreed-terms hash.
  *
  * Feature-gated, id-validated, and served from the record's own server-chosen

@@ -2622,7 +2622,7 @@ describe("inviter screen", () => {
     ).toBe(
       "Check the record on the Verify page (opens in a new tab) with the " +
         "keys and the agreed terms. To check it with the command line's " +
-        "alcove verify-receipt, keep the agreed terms in the same folder as " +
+        "alcove receipt verify, keep the agreed terms in the same folder as " +
         "the record.",
     );
   });

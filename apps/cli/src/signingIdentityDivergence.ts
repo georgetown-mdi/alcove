@@ -8,21 +8,21 @@ import type { CertificateBody } from "@alcove/core";
 
 // Compares the identity a signing certificate is bound to against
 // `linkage_terms.identity`, with the partner's own predicate: `alcove exchange`
-// refuses a divergence, `alcove fingerprint` warns
+// refuses a divergence, `alcove identity fingerprint` warns
 // (docs/CLI.md#signing-identity-and-the-agreed-terms,
 // docs/CLI.md#the-identity-bound-into-the-certificate).
 
 // The config edit comes first: re-keying invalidates the partner's pin.
 const RECONCILE_GUIDANCE =
   "Set linkage_terms.identity to the name the identity is bound to, or " +
-  "create a new identity with 'alcove fingerprint --force --identity' " +
-  "under the terms identity; a new identity changes your fingerprint, so " +
-  "your partner must pin the new one.";
+  "create a new identity with 'alcove identity fingerprint --force " +
+  "--identity' under the terms identity; a new identity changes your " +
+  "fingerprint, so your partner must pin the new one.";
 
 // For a certificate bound to a label the terms cannot state
 // (reasonTermsCannotStateIdentity in @alcove/core), where only a re-key helps.
 const REKEY_GUIDANCE =
-  "Create a new signing identity with 'alcove fingerprint --force " +
+  "Create a new signing identity with 'alcove identity fingerprint --force " +
   "--identity' under a name linkage_terms.identity can hold, then have " +
   "every partner pin the new fingerprint.";
 
@@ -44,7 +44,7 @@ function divergesFromAgreedTerms(
 }
 
 /**
- * `alcove fingerprint`'s disposition: warn when
+ * `alcove identity fingerprint`'s disposition: warn when
  * {@link divergesFromAgreedTerms}, naming both values and the remedy. A label
  * the terms cannot state is not named. Both values are escaped here, since
  * neither becomes an `Error`.
