@@ -28,8 +28,8 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# infra/relay/aws/provision.md, Ports. The UDP range and 443 are open to every
-# address; the network has no IPv6, so no ::/0 rule.
+# infra/relay/aws/provision.md, Ports. 443, UDP 3478 and the UDP range are open
+# to every address; the network has no IPv6, so no ::/0 rule.
 resource "aws_security_group" "relay" {
   name        = "alcove-relay"
   description = "The relay: TURNS and the front on 443, the UDP relay range"
@@ -51,6 +51,15 @@ resource "aws_vpc_security_group_ingress_rule" "relay_range" {
   ip_protocol       = "udp"
   from_port         = 49152
   to_port           = 49200
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "stun" {
+  security_group_id = aws_security_group.relay.id
+  description       = "STUN over UDP"
+  ip_protocol       = "udp"
+  from_port         = 3478
+  to_port           = 3478
   cidr_ipv4         = "0.0.0.0/0"
 }
 

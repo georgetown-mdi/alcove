@@ -15,6 +15,7 @@ describe("parseClientConfig", () => {
       DEFAULT_RELAY_TURN_URL: "",
       DEFAULT_RELAY_REGISTRAR_URL: "",
       DEFAULT_RELAY_WEBSOCKET_URL: "",
+      DEFAULT_RELAY_STUN_URL: "",
       DEFAULT_RELAY_MODE: "opt-in",
     });
   });
@@ -44,6 +45,7 @@ describe("parseClientConfig", () => {
       DEFAULT_RELAY_TURN_URL: "",
       DEFAULT_RELAY_REGISTRAR_URL: "",
       DEFAULT_RELAY_WEBSOCKET_URL: "",
+      DEFAULT_RELAY_STUN_URL: "",
       DEFAULT_RELAY_MODE: "opt-in",
     });
   });
@@ -268,6 +270,18 @@ describe("parseClientConfig", () => {
       },
       /VITE_DEFAULT_RELAY_WEBSOCKET_URL: must be one wss:\/\/ url/,
     ],
+    [
+      { DEFAULT_RELAY_STUN_URL: "stun:turn.example.org:3478" },
+      /VITE_DEFAULT_RELAY_STUN_URL: is set without the default relay/,
+    ],
+    [
+      {
+        DEFAULT_RELAY_TURN_URL: "turns:turn.example.org:443",
+        DEFAULT_RELAY_REGISTRAR_URL: "https://registrar.example.org",
+        DEFAULT_RELAY_STUN_URL: "turn:turn.example.org:3478",
+      },
+      /VITE_DEFAULT_RELAY_STUN_URL: must be one stun: or stuns: url/,
+    ],
   ])("refuses the default relay %j", (data, message) => {
     expect(() => parseClientConfig(data)).toThrow(message);
   });
@@ -315,6 +329,18 @@ describe("defaultRelayBuildOf", () => {
     expect(buildOf({ ...RELAY, DEFAULT_RELAY_MODE: "on" })).toEqual({
       kind: "on",
       relay,
+    });
+  });
+
+  test("names the relay's STUN url where the build sets one", () => {
+    expect(
+      buildOf({
+        ...RELAY,
+        DEFAULT_RELAY_STUN_URL: " stun:turn.example.org:3478 ",
+      }),
+    ).toEqual({
+      kind: "opt-in",
+      relay: { ...relay, stunUrl: "stun:turn.example.org:3478" },
     });
   });
 

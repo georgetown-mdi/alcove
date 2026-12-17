@@ -4,6 +4,8 @@ import {
   webSocketRelayUrlIsAllowed,
 } from "@alcove/core";
 
+import { defaultRelayBuild } from "@utils/clientConfig";
+
 import {
   NO_OWN_RELAY,
   orderedRelayUrls,
@@ -87,7 +89,10 @@ export interface RunRelayPlanDependencies extends DefaultRelayDependencies {
  * that default relay's, is kept or left out by `allowedRelays`
  * (`turnUrlIsAllowed` and `webSocketRelayUrlIsAllowed` in core; unset keeps
  * every url). Where it is set, the urls kept and left out are shown through
- * `onRunNotice`. The default relay is then enrolled at and added as
+ * `onRunNotice`. Where `allowedRelays` leave out the TURN url of the default
+ * relay the build names, the run's STUN urls leave out the build's STUN url
+ * too, whether the run lists that relay or not and whichever source names it.
+ * The default relay is then enrolled at and added as
  * {@link relayWithDefaultForRun} does, if it is kept. Each WebSocket relay it
  * lists names the exchange id its proof is made under, decided by the url:
  * the invitation's url takes the invitation's `websocketExchangeId`, the
@@ -116,7 +121,7 @@ export async function relayPlanForRun(
     ...defaultRelay
   } = dependencies;
   const own = readOwn();
-  const { forRun, site } = defaultRelayListed(
+  const { forRun, site, offered } = defaultRelayListed(
     invitationRelay,
     own,
     dependencies,
@@ -149,7 +154,11 @@ export async function relayPlanForRun(
   const { relay, defaultWebSocketRelay, defaultWebSocketRelayUnderPrevious } =
     await relayWithDefaultForRun(
       sharedSecret,
-      relayForRun(invitationRelay, allowedRelays, () => own),
+      withoutLeftOutStun(
+        relayForRun(invitationRelay, allowedRelays, () => own),
+        offered,
+        allowedRelays,
+      ),
       allowedRelays,
       { ...defaultRelay, setting: () => site },
     );
@@ -300,9 +309,31 @@ export function runRelayHosts(
   };
 }
 
+// `relay` less the STUN url of the default relay the build names, `offered`,
+// where `allowedRelays` leave out its TURN url, whichever source names it and
+// whether or not the run lists the default relay. The run lists the url again
+// after its other STUN urls where the TURN url is kept
+// (`relayWithDefaultForRun`).
+function withoutLeftOutStun(
+  relay: RelayLocator | undefined,
+  offered: DefaultRelaySetting | undefined,
+  allowedRelays: ReadonlyArray<string> | undefined,
+): RelayLocator | undefined {
+  if (
+    relay === undefined ||
+    offered?.stunUrl === undefined ||
+    turnUrlIsAllowed(offered.turnUrl, allowedRelays)
+  )
+    return relay;
+  const stun = relay.stun.filter((url) => url !== offered.stunUrl);
+  return relay.turn.length + stun.length > 0 ? { ...relay, stun } : undefined;
+}
+
 // The default relay a run lists, `site`: the one `defaultRelayForRun` finds
 // in use, invited, or named by the exchange's own relay, or `setting`'s where
 // it is given, which replaces that choice and leaves `forRun` absent.
+// `offered` is the build's default relay, or `setting`'s, whether or not the
+// run lists it.
 function defaultRelayListed(
   invitationRelay: RelayUrls | undefined,
   own: OwnRelayRead,
@@ -310,22 +341,28 @@ function defaultRelayListed(
     RunRelayPlanDependencies,
     "build" | "switchedOn" | "setting"
   >,
-): { forRun?: DefaultRelayForRun; site?: DefaultRelaySetting } {
+): {
+  forRun?: DefaultRelayForRun;
+  site?: DefaultRelaySetting;
+  offered?: DefaultRelaySetting;
+} {
   if (dependencies.setting !== undefined) {
     const site = dependencies.setting();
-    return site !== undefined ? { site } : {};
+    return site !== undefined ? { site, offered: site } : {};
   }
+  const offer = (dependencies.build ?? defaultRelayBuild)();
   const forRun = defaultRelayForRun(
     invitationRelay,
-    dependencies.build,
+    () => offer,
     dependencies.switchedOn,
     own.kind === "set" ? own.relay : undefined,
   );
+  const offered = offer.kind === "none" ? {} : { offered: offer.relay };
   return forRun.kind === "in-use" ||
     forRun.kind === "invited" ||
     forRun.kind === "own"
-    ? { forRun, site: forRun.relay }
-    : { forRun };
+    ? { forRun, site: forRun.relay, ...offered }
+    : { forRun, ...offered };
 }
 
 /** Where a run's WebSocket relay urls and their exchange ids come from. */

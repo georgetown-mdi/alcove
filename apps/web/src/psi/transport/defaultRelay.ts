@@ -1,16 +1,18 @@
 /**
  * The default relay a build names (`VITE_DEFAULT_RELAY_TURN_URL`,
  * `VITE_DEFAULT_RELAY_REGISTRAR_URL` and, optionally,
- * `VITE_DEFAULT_RELAY_WEBSOCKET_URL`), in use where the build turns it on
- * (`VITE_DEFAULT_RELAY_MODE=on`) or the exchange's switch does
- * (./defaultRelaySwitch.ts). In use, an invitation names it, its registrar
- * and its WebSocket relay, and every browser run lists its TURN url and its
- * WebSocket relay url beside any relay the invitation or the exchange's own
- * relay names, once the run has enrolled its relay key at the relay's
+ * `VITE_DEFAULT_RELAY_WEBSOCKET_URL` and `VITE_DEFAULT_RELAY_STUN_URL`), in
+ * use where the build turns it on (`VITE_DEFAULT_RELAY_MODE=on`) or the
+ * exchange's switch does (./defaultRelaySwitch.ts). In use, an invitation
+ * names it, its registrar, its WebSocket relay and its STUN url, and every
+ * browser run whose allowed relays keep its TURN url lists its STUN url, and
+ * its TURN url and its WebSocket relay
+ * url beside any relay the invitation or the exchange's own relay names,
+ * the last two once the run has enrolled its relay key at the relay's
  * registrar without a token (`enrollRelayKeyWithinWait` in core), right
  * before it connects. The key and the exchange id it is enrolled under both
  * derive from the run's current shared secret. Switched off, a run lists each
- * of the two urls only where the invitation it accepted, or the exchange's
+ * of the three urls only where the invitation it accepted, or the exchange's
  * own relay, names that url, and enrolls only where one of them names the
  * TURN url.
  */
@@ -58,16 +60,20 @@ export function defaultRelayInUse(
 // The part of `defaultRelay` that `relay`, an invitation's or the exchange's
 // own, names, service by service: none where it does not name the TURN url,
 // since the TURN url is what a run enrolls for, and the WebSocket relay url
-// only where it names that url too.
+// and the STUN url each only where it names that url too.
 function defaultRelayNamedBy(
   relay: RelayUrls | undefined,
   defaultRelay: DefaultRelaySetting,
 ): DefaultRelaySetting | undefined {
   if (!(relay?.turn ?? []).includes(defaultRelay.turnUrl)) return undefined;
-  const { websocketUrl, ...turnAndRegistrar } = defaultRelay;
-  return websocketUrl !== undefined && relay?.websocket === websocketUrl
-    ? defaultRelay
-    : turnAndRegistrar;
+  const { websocketUrl, stunUrl, ...turnAndRegistrar } = defaultRelay;
+  return {
+    ...turnAndRegistrar,
+    ...(websocketUrl !== undefined &&
+      relay?.websocket === websocketUrl && { websocketUrl }),
+    ...(stunUrl !== undefined &&
+      (relay?.stun ?? []).includes(stunUrl) && { stunUrl }),
+  };
 }
 
 /**
@@ -75,10 +81,11 @@ function defaultRelayNamedBy(
  * it. `invited`: the build offers it switched off, the exchange has not
  * turned it on, and the invitation the run accepted names its TURN url, so
  * the run uses that url as one in use; `relay` names the WebSocket relay url
- * only where the invitation names that url too. `own`: as `invited`, but
- * where the invitation does not name its TURN url and the exchange's own
- * relay does; `relay` names the WebSocket relay url only where that relay
- * names that url too. `off`: the build offers it switched off
+ * and the STUN url each only where the invitation names that url too.
+ * `own`: as `invited`, but where the invitation does not name its TURN url
+ * and the exchange's own relay does; `relay` names the WebSocket relay url
+ * and the STUN url each only where that relay names that url too. `off`:
+ * the build offers it switched off
  * and the run does not use its TURN url, including where the invitation or
  * the own relay names only its WebSocket relay url, which the run lists as
  * it lists any other WebSocket relay; `relay` is the one left out. `none`:
@@ -152,8 +159,13 @@ export interface DefaultRelayDependencies {
  * relay, the result names the default relay's when it names one and
  * `allowedRelays` keeps it. Where the result names either default url, it
  * also names the default relay's registrar, where a command-line party enrolls
- * without a token. A new invitation and a managed re-invite both name it this
- * way; with none in use, the result is `ownRelay`.
+ * without a token. Where it names the default TURN url, it also names the
+ * default relay's STUN url, when the build names one, after the own relay's,
+ * once, and only where the STUN list has room for it. Where `allowedRelays`
+ * leaves the default TURN url out, the result also leaves out the default
+ * relay's STUN url, whichever relay names it. A new invitation and a
+ * managed re-invite both name it this way; with none in use, the result is
+ * `ownRelay`.
  */
 export function invitationRelayWithDefault(
   ownRelay: RelayUrls | undefined,
@@ -173,11 +185,46 @@ export function invitationRelayWithDefault(
       ? { ...relay, ...registrar }
       : relay;
   if (!turnUrlIsAllowed(defaultRelay.turnUrl, allowedRelays))
-    return withoutTurn;
+    return withoutDefaultStun(withoutTurn, defaultRelay);
   const turn = relay?.turn ?? [];
-  if (turn.includes(defaultRelay.turnUrl)) return { ...relay, ...registrar };
+  if (turn.includes(defaultRelay.turnUrl))
+    return withDefaultStun({ ...relay, ...registrar }, defaultRelay);
   if (turn.length >= MAX_RELAY_LOCATOR_URLS) return withoutTurn;
-  return { ...relay, turn: [...turn, defaultRelay.turnUrl], ...registrar };
+  return withDefaultStun(
+    { ...relay, turn: [...turn, defaultRelay.turnUrl], ...registrar },
+    defaultRelay,
+  );
+}
+
+// `relay` less the default relay's STUN url, with no `stun` key where that
+// leaves the list empty.
+function withoutDefaultStun(
+  relay: RelayUrls | undefined,
+  defaultRelay: DefaultRelaySetting,
+): RelayUrls | undefined {
+  const { stunUrl } = defaultRelay;
+  if (relay?.stun === undefined || stunUrl === undefined) return relay;
+  if (!relay.stun.includes(stunUrl)) return relay;
+  const { stun, ...rest } = relay;
+  const kept = stun.filter((url) => url !== stunUrl);
+  return kept.length > 0 ? { ...rest, stun: kept } : rest;
+}
+
+// `relay` naming the default relay's STUN url after its own, where the build
+// names one and the STUN list has room for it.
+function withDefaultStun(
+  relay: RelayUrls,
+  defaultRelay: DefaultRelaySetting,
+): RelayUrls {
+  const { stunUrl } = defaultRelay;
+  const stun = relay.stun ?? [];
+  if (
+    stunUrl === undefined ||
+    stun.includes(stunUrl) ||
+    stun.length >= MAX_RELAY_LOCATOR_URLS
+  )
+    return relay;
+  return { ...relay, stun: [...stun, stunUrl] };
 }
 
 // `relay` naming the default WebSocket relay where it names none of its own,
@@ -195,6 +242,17 @@ function withDefaultWebSocketRelay(
   )
     return relay;
   return { ...relay, websocket };
+}
+
+// The STUN urls a run lists: `stun` once each, the default relay's `stunUrl`
+// last where the allowed relays keep its TURN url.
+function runStunUrls(
+  stun: ReadonlyArray<string>,
+  stunUrl: string | undefined,
+  turnKept: boolean,
+): Array<string> {
+  if (!turnKept || stunUrl === undefined) return [...new Set(stun)];
+  return [...new Set(stun)].filter((url) => url !== stunUrl).concat(stunUrl);
 }
 
 /** What {@link relayWithDefaultForRun} lists once the default relay is added. */
@@ -220,7 +278,11 @@ export interface RelayWithDefault {
  * and the run dials with the rest. A refused, unreachable or unanswered
  * enrollment shows {@link defaultRelayNotEnrolledNotice}, stating why and
  * the wait the registrar asked for, through `onRunNotice`, once, before this
- * returns; a cancelled one shows nothing.
+ * returns; a cancelled one shows nothing. The default relay's STUN url, where
+ * the build names one, follows the run's other STUN urls, once, wherever
+ * `allowedRelays` keeps its TURN url, whatever the enrollment came to, since
+ * a STUN request takes no key. Leaving the STUN url out where `allowedRelays`
+ * leaves the TURN url out is `relayPlanForRun`'s, on `relay`.
  * A default relay neither of whose urls the run uses and `allowedRelays`
  * keeps is not enrolled at (docs/spec/RELAY_CREDENTIALS.md, "Enrolling at a default
  * relay"); unset keeps both.
@@ -300,7 +362,7 @@ export async function relayWithDefaultForRun(
   const enrolled = enrollment.kind === "enrolled";
   const others = (relay?.turn ?? []).filter((url) => url !== turnUrl);
   const turn = enrolled && turnKept ? [...others, turnUrl] : others;
-  const stun = [...(relay?.stun ?? [])];
+  const stun = runStunUrls(relay?.stun ?? [], setting.stunUrl, turnKept);
   return {
     ...(turn.length + stun.length > 0 && { relay: { turn, stun } }),
     ...(enrolled &&

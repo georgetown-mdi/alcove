@@ -188,6 +188,75 @@ describe("relayWithDefaultForRun", () => {
     }
   });
 
+  describe("the default relay's STUN url", () => {
+    const STUN = "stun:turn.example.org:3478";
+    const withStun = { ...DEFAULT_RELAY, stunUrl: STUN };
+
+    test("follows the run's other STUN urls, once, whether or not the enrollment confirms", async () => {
+      for (const enrollment of [
+        ENROLLED,
+        { kind: "failed", detail: "HTTP 409" } as const,
+      ])
+        for (const stun of [
+          ["stun:own-stun.example.org:3478"],
+          ["stun:own-stun.example.org:3478", STUN],
+        ]) {
+          const run = await relayWithDefaultForRun(
+            generateSharedSecret(),
+            { ...OWN, stun },
+            NO_RESTRICTION,
+            { setting: () => withStun, enroll: answering(enrollment) },
+          );
+          expect(run.relay?.stun).toEqual([
+            "stun:own-stun.example.org:3478",
+            STUN,
+          ]);
+        }
+    });
+
+    test("is listed alone where the run has no other relay", async () => {
+      const run = await relayWithDefaultForRun(
+        generateSharedSecret(),
+        undefined,
+        NO_RESTRICTION,
+        { setting: () => withStun, enroll: answering(ENROLLED) },
+      );
+      expect(run.relay).toEqual({
+        turn: [DEFAULT_RELAY.turnUrl],
+        stun: [STUN],
+      });
+    });
+
+    test("is left out where the allowed relays leave out the TURN url", async () => {
+      const websocketUrl = "wss://wsrelay.example.org/relay";
+      const run = await relayWithDefaultForRun(
+        generateSharedSecret(),
+        OWN,
+        ["own-relay.example.org", "wsrelay.example.org"],
+        {
+          setting: () => ({ ...withStun, websocketUrl }),
+          enroll: answering(ENROLLED),
+        },
+      );
+      expect(run.relay).toEqual(OWN);
+    });
+
+    describe("where the invitation or the exchange's own relay names it", () => {
+      const OTHER_STUN = "stun:own-stun.example.org:3478";
+      const named = { ...OWN, stun: [STUN, OTHER_STUN] };
+
+      test("is listed once, after the other STUN urls, where the allowed relays keep the TURN url", async () => {
+        const run = await relayWithDefaultForRun(
+          generateSharedSecret(),
+          named,
+          ["own-relay.example.org", "turn.example.org"],
+          { setting: () => withStun, enroll: answering(ENROLLED) },
+        );
+        expect(run.relay?.stun).toEqual([OTHER_STUN, STUN]);
+      });
+    });
+  });
+
   test("a failed enrollment says so once and dials with its other relays", async () => {
     const onRunNotice = vi.fn();
     const run = await relayWithDefaultForRun(
@@ -726,6 +795,113 @@ describe("invitationRelayWithDefault", () => {
     expect(
       invitationRelayWithDefault(full, DEFAULT_RELAY, NO_RESTRICTION),
     ).toBe(full);
+  });
+
+  describe("the default relay's STUN url", () => {
+    const STUN = "stun:turn.example.org:3478";
+    const withStun = { ...DEFAULT_RELAY, stunUrl: STUN };
+
+    test("an invitation made with the project relay names its STUN server", () => {
+      const project = {
+        turnUrl: "turns:turn.data-bridge.org:443?transport=tcp",
+        registrarUrl: "https://registrar.data-bridge.org",
+        stunUrl: "stun:turn.data-bridge.org:3478",
+      };
+      expect(
+        invitationRelayWithDefault(undefined, project, NO_RESTRICTION),
+      ).toEqual({
+        turn: [project.turnUrl],
+        stun: ["stun:turn.data-bridge.org:3478"],
+        registrar: project.registrarUrl,
+      });
+    });
+
+    test("is named after the own relay's STUN urls, once", () => {
+      const own = { ...OWN, stun: ["stun:own-stun.example.org:3478"] };
+      expect(invitationRelayWithDefault(own, withStun, NO_RESTRICTION)).toEqual(
+        {
+          turn: [...OWN.turn, DEFAULT_RELAY.turnUrl],
+          stun: [...own.stun, STUN],
+          registrar: DEFAULT_RELAY.registrarUrl,
+        },
+      );
+      const named = { ...OWN, stun: [STUN] };
+      expect(
+        invitationRelayWithDefault(named, withStun, NO_RESTRICTION)?.stun,
+      ).toEqual([STUN]);
+    });
+
+    test("is named where the own relay already names the TURN url", () => {
+      expect(
+        invitationRelayWithDefault(
+          { turn: [DEFAULT_RELAY.turnUrl] },
+          withStun,
+          NO_RESTRICTION,
+        ),
+      ).toEqual({
+        turn: [DEFAULT_RELAY.turnUrl],
+        stun: [STUN],
+        registrar: DEFAULT_RELAY.registrarUrl,
+      });
+    });
+
+    test("is left out with the TURN url, by the allowed relays or a full TURN list", () => {
+      const own = { websocket: "wss://own.example.org/relay" };
+      expect(
+        invitationRelayWithDefault(own, withStun, ["own.example.org"]),
+      ).toEqual(own);
+      const full = {
+        turn: Array.from(
+          { length: MAX_RELAY_LOCATOR_URLS },
+          (_, index) => `turns:relay-${index}.example.org:443?transport=tcp`,
+        ),
+      };
+      expect(invitationRelayWithDefault(full, withStun, NO_RESTRICTION)).toBe(
+        full,
+      );
+    });
+
+    test("is left out of the own relay's, where the allowed relays leave the TURN url out", () => {
+      const other = "stun:other.example.org:3478";
+      const own = {
+        turn: ["turns:own.example.org:443?transport=tcp"],
+        stun: [STUN, other],
+      };
+      expect(
+        invitationRelayWithDefault(own, withStun, ["own.example.org"]),
+      ).toEqual({ turn: own.turn, stun: [other] });
+      expect(
+        invitationRelayWithDefault({ stun: [STUN] }, withStun, [
+          "own.example.org",
+        ]),
+      ).toEqual({});
+      expect(
+        invitationRelayWithDefault(own, withStun, [
+          "own.example.org",
+          "turn.example.org",
+        ]),
+      ).toEqual({
+        turn: [...own.turn, DEFAULT_RELAY.turnUrl],
+        stun: [STUN, other],
+        registrar: DEFAULT_RELAY.registrarUrl,
+      });
+    });
+
+    test("is left out where the STUN list is full", () => {
+      const own = {
+        stun: Array.from(
+          { length: MAX_RELAY_LOCATOR_URLS },
+          (_, index) => `stun:stun-${index}.example.org:3478`,
+        ),
+      };
+      expect(invitationRelayWithDefault(own, withStun, NO_RESTRICTION)).toEqual(
+        {
+          ...own,
+          turn: [DEFAULT_RELAY.turnUrl],
+          registrar: DEFAULT_RELAY.registrarUrl,
+        },
+      );
+    });
   });
 
   describe("the default WebSocket relay", () => {
