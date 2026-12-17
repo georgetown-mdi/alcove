@@ -86,6 +86,7 @@
   "allowScripts": {
     "protoc-gen-js@4.0.3": true,
     "unrs-resolver": false,
-    "fsevents@2.3.3": false
+    "fsevents@2.3.3": false,
+    "@parcel/watcher@2.6.0": false
   }
 }
