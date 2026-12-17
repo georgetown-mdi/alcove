@@ -243,10 +243,21 @@ file first resolved.
 An identity found beside the configuration is read from wherever the
 configuration is kept. A configuration kept in a folder a partner can write,
 such as an exchange's shared folder, lets that partner supply the identity this
-party signs with. A run warns that its identity is beside the configuration,
-and alcove exchange also warns of an identity inside its shared folder; neither
-refuses it. Keep the configuration out of the shared folder, or name the
-identity with signing.identity_file.
+party signs with. In the image with nothing mounted at /run/signing, alcove
+fingerprint also writes a new identity's private key beside the configuration,
+where such a partner can read it and sign as this party; it checks no shared
+folder when it writes. A run warns that its identity is beside the
+configuration, and alcove exchange also warns of an identity inside its shared
+folder; neither refuses it. Keep the configuration out of the shared folder, or
+name the identity with signing.identity_file. When an identity is both there
+and in the signing folder, the lookup reads both files whole, so one that is
+not a regular file, such as a named pipe, stalls every command that looks for
+the identity.
+
+A path named with --identity-file or signing.identity_file is written where it
+names: alcove fingerprint creates the folders missing on the way, /run/signing
+included where nothing is mounted there, and an identity written into the
+container's own filesystem is lost with the container.
 
 ## macOS durability
 
