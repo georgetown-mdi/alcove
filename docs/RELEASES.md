@@ -57,7 +57,7 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
 
 **The literals.**
 
-- **Moved:** `SIGNING_CERTIFICATE_VERSION` to `alcove-signing-cert/v2` and `SIGNING_IDENTITY_VERSION` to `alcove-signing-identity/v2` (`packages/core/src/records/signingIdentity.ts`), and `SIGNED_RECEIPT_VERSION` to `alcove-signed-receipt/v2` (`packages/core/src/records/signedReceipt.ts`).
+- **Moved:** the writers emit `alcove-signing-cert/v2` and `alcove-signing-identity/v2` through `SIGNING_CERTIFICATE_V2_VERSION` and `SIGNING_IDENTITY_V2_VERSION` (`packages/core/src/records/signingIdentity.ts`), and `alcove-signed-receipt/v2` through `SIGNED_RECEIPT_V2_VERSION` (`packages/core/src/records/signedReceipt.ts`). `SIGNING_CERTIFICATE_VERSION`, `SIGNING_IDENTITY_VERSION` and `SIGNED_RECEIPT_VERSION` keep their `v1` values, which the v1 readers match.
 - **Kept:** `RECEIPT_CONTENT_DOMAIN` ([why](spec/SIGNED_RECEIPT.md#the-v2-signed-receipt)), and the certificate signature and fingerprint domains ([why](spec/SIGNED_RECEIPT.md#the-v2-certificate)).
 - **Added:** the succession statement's domain ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)).
 
