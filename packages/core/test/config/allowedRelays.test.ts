@@ -99,6 +99,12 @@ describe("matching a TURN url against allowed_relays", () => {
     expect(turnUrlStunUrl("turn:[2001:db8::1]:3479?transport=udp")).toBe(
       "stun:[2001:db8::1]:3479",
     );
+    expect(turnUrlStunUrl("turn:Relay.example.:3478")).toBe(
+      "stun:relay.example.:3478",
+    );
+    expect(turnUrlStunUrl("turn:relay.example.?transport=udp")).toBe(
+      "stun:relay.example.:3478",
+    );
   });
 
   test("a turns: url, a non-UDP transport, and a url the grammar refuses name no stun: url", () => {

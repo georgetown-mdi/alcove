@@ -810,7 +810,7 @@ test("each UDP turn url derives one stun url, in list order, without its credent
     { urls: "turn:a.example:3478?transport=udp", username: "u2" },
     { urls: "stun:stun.example:3478" },
   ]);
-  expect(derived).toEqual(["stun:b.example:3478", "stun:a.example:3478"]);
+  expect(derived).toEqual(["stun:b.example.:3478", "stun:a.example:3478"]);
   for (const url of derived) {
     expect(url).not.toContain("u@");
     expect(url).not.toContain("?");

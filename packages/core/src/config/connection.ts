@@ -1583,7 +1583,9 @@ export function turnUrlRelay(url: string): RelayHostAndPort | undefined {
 /**
  * The `stun:` url a TURN url names, the same host and port: for a `turn:` url
  * that runs over UDP, where every `transport` parameter it sets is `udp`, since
- * a relay answers a STUN Binding request on its UDP port. `undefined` for a
+ * a relay answers a STUN Binding request on its UDP port. A host written with
+ * a trailing dot keeps it, so the stun host resolves as the TURN host does,
+ * outside the DNS search list. `undefined` for a
  * `turns:` url, a url setting any other transport, and a url {@link turnUrlRelay}
  * does not admit.
  */
@@ -1593,7 +1595,13 @@ export function turnUrlStunUrl(url: string): string | undefined {
     return undefined;
   const relay = turnUrlRelay(url);
   if (relay === undefined) return undefined;
-  return `stun:${relay.host}:${relay.port}`;
+  const queryStart = url.indexOf("?");
+  const hostAndPort = url.slice(
+    "turn:".length,
+    queryStart === -1 ? undefined : queryStart,
+  );
+  const absolute = /\.(?::\d+)?$/.test(hostAndPort) ? "." : "";
+  return `stun:${relay.host}${absolute}:${relay.port}`;
 }
 
 /**
