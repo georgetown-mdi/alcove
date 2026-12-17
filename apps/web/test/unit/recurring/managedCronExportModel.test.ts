@@ -455,10 +455,9 @@ describe("the line naming the server a command-line run asks for its public addr
         composed.config.fileName,
       ),
     ).toBe(
-      "A command-line run asks its relay (stun:relay.own.example.org:3478) " +
+      "A command-line run asks your relay (stun:relay.own.example.org:3478) " +
         "for this machine's public address, so that relay learns the " +
-        "address and that a session is happening. Add a stun entry in " +
-        "alcove.yaml to use your own.",
+        "address and that a session is happening.",
     );
   });
 

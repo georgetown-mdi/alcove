@@ -110,13 +110,15 @@ export function stunExportLine(
         ? turnUrlStunUrl(first.url)
         : undefined;
     if (first !== undefined && derived !== undefined) {
-      const who =
-        first.source === "invitation" ? "the invitation's relay" : "its relay";
+      const fromInvitation = first.source === "invitation";
+      const who = fromInvitation ? "the invitation's relay" : "your relay";
+      const advice = fromInvitation
+        ? ` Add a stun entry in ${configFileName} to use your own.`
+        : "";
       return (
         `A command-line run asks ${who} (${sanitizeForDisplay(derived)}) for ` +
         "this machine's public address, so that relay learns the address and " +
-        `that a session is happening. Add a stun entry in ${configFileName} ` +
-        "to use your own."
+        `that a session is happening.${advice}`
       );
     }
   }
