@@ -4,12 +4,14 @@ title: "Signed Provenance for the Vendored PSI Prebuild"
 
 # Prebuild provenance: binding vendored bytes to the build that made them
 
-_Status: decided, built, and armed against a fork that attests. This note
-records why the
+_Status: decided, built, and armed, with the producer identities it accepts
+pinned in the check. This note records why the
 vendored `@openmined/psi.js` tarball is verified with a GitHub artifact
 attestation rather than npm provenance or a cosign blob signature, what the
-`.sha256` sidecar is re-scoped to, and why the check ships armed by a committed
-marker instead of unconditionally. The marker format and the exact verifier
+`.sha256` sidecar is re-scoped to, why the check ships armed by a committed
+marker instead of unconditionally, and why the identities it accepts are pinned
+in the check rather than read from that marker. The marker format, the accepted
+identities and the exact verifier
 invocation are in
 [THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon);
 the procedure and the reviewer's steps are in
@@ -18,9 +20,10 @@ the procedure and the reviewer's steps are in
 
 ## The gap
 
-`@openmined/psi.js` is an Alcove fork, built by that repository's
-`native-prebuilds.yml` and copied here by hand as
-`lib/openmined-psi.js-<version>.tgz`. It ships native N-API addons that are
+`@openmined/psi.js` is an Alcove fork of the engine, built by a release
+workflow -- the fork's `native-prebuilds.yml` for the tarball vendored today,
+this repository's `psi_engine_release.yaml` for a release cut here -- and
+vendored as `lib/openmined-psi.js-<version>.tgz`. It ships native N-API addons that are
 `dlopen`'d with full process privilege and run the PSI crypto. The digests that
 stand between the tree and those bytes -- the committed `.sha256` sidecar, and
 the lockfile's own `integrity` for the `file:` dependency -- are both recorded
@@ -29,8 +32,8 @@ in this repository.
 The sidecar is written in the same commit as the tarball it describes. Against
 accident it works and is the only control that works with no network and no
 tooling. Against a writer who controls `lib/` it proves nothing, because that
-writer controls both files. Nothing bound the vendored bytes to a fork commit or
-a workflow run, and that hop -- artifact output to vendored file -- is the one
+writer controls both files. Nothing bound the vendored bytes to a source commit
+or a workflow run, and that hop -- artifact output to vendored file -- is the one
 this note closes.
 
 ## Mechanisms weighed
@@ -42,7 +45,7 @@ key to rotate, leak, or revoke. The attestation is stored against the
 lives outside any Alcove commit, so a writer with `lib/` access cannot forge
 it. It is also the toolchain already in this repository -- `release.yaml`'s
 publish job runs the same action against the image manifest and already declares
-the two permissions the fork needs -- and the same Sigstore chain as the keyless
+the two permissions a producer needs -- and the same Sigstore chain as the keyless
 release-image signing decision ([cosign-keyless-signing.md](cosign-keyless-signing.md)).
 The consumer story is one command with no key material to distribute.
 
@@ -108,6 +111,36 @@ This does not make the repository resistant to a maintainer who intends harm and
 can merge; nothing in the repository can. It makes the removal of the control
 plain instead of invisible, which is the achievable property.
 
+## Why the accepted identities are pinned in the check
+
+The marker records the identity to verify against, and it is written in the
+same change as the bytes. An identity read from it alone is therefore that
+change's own choice: the lookup would confirm that some workflow attested the
+bytes, not that the workflow is one this repository builds the engine with. So
+the check holds the marker to a list in `scripts/verify-prebuild-provenance.mjs`
+-- repository, signer workflow and source ref -- and refuses any other identity
+offline, before `gh` runs. Widening that list is a change to the check and to
+the literal its test holds, which a reviewer reads as what it is, rather than a
+field in a `lib/` file beside a 16 MB tarball.
+
+Two producers are listed. This repository's `psi_engine_release.yaml`,
+dispatched on `staging`, is the producer from its first release on. The fork's
+`native-prebuilds.yml` built the tarball vendored before that, so it stays
+accepted for that one tarball, pinned by its sha256: the check keeps verifying
+what is vendored, and no later build of the fork passes it.
+
+The list is matched in both arming states, as the other marker fields are, so
+a disarmed marker cannot name an identity that arming would then trust. Fields
+compare as exact strings, so a name in another letter case is refused whatever
+`gh` would make of it, which fails closed.
+
+An attestation binds the bytes to a run of the release workflow on `staging`,
+not to the review of what that run built: a change merged into `staging` that
+alters the engine or that workflow is attested like any other, as a change
+merged into the fork's `master` was. What stands over that change is the
+`staging` ruleset and the review of the merge, and the rebuild check for the
+files it rebuilds, not the attestation.
+
 ## Enforcement points
 
 Verification runs where the network and a token are always available: the shared
@@ -130,7 +163,7 @@ built reviewed source. Part of that is checked by rebuilding:
 outside `prebuilds/` and the four Linux addons byte for byte, while the macOS
 and Windows addons rest on the attestation alone
 ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
-That `source_digest` is reviewable fork source stays a step the reviewer
+That `source_digest` is reviewed source stays a step the reviewer
 performs, not one a tool performs -- the one part of this chain no tool closes.
 
 The rest is settled and recorded rather than assumed. The positive path runs:
