@@ -19,7 +19,7 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
   selectRunRelay,
-  turnUrlRelay,
+  turnUrlStunUrl,
 } from "@alcove/core";
 
 import { REPORT_LIBRARY_INCOMPATIBILITY } from "../libraryIncompatibility";
@@ -975,28 +975,11 @@ export function derivedStunUrls(
   for (const server of iceServers) {
     const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
     for (const url of urls) {
-      if (!url.startsWith("turn:") || !turnUrlRunsOverUdp(url)) continue;
-      const relay = turnUrlRelay(url);
-      if (relay === undefined) continue;
-      const stun = `stun:${relay.host}:${relay.port}`;
-      if (!derived.includes(stun)) derived.push(stun);
+      const stun = turnUrlStunUrl(url);
+      if (stun !== undefined && !derived.includes(stun)) derived.push(stun);
     }
   }
   return derived;
-}
-
-/** Whether every `transport` parameter of a TURN url, if any, is `udp`. */
-function turnUrlRunsOverUdp(url: string): boolean {
-  const queryStart = url.indexOf("?");
-  if (queryStart === -1) return true;
-  return url
-    .slice(queryStart + 1)
-    .split("&")
-    .every(
-      (parameter) =>
-        parameter.split("=")[0] !== "transport" ||
-        parameter === "transport=udp",
-    );
 }
 
 /**

@@ -465,6 +465,7 @@ export {
   turnServerEntries,
   turnUrlIsAllowed,
   turnUrlRelay,
+  turnUrlStunUrl,
   webSocketRelayUrlIsAllowed,
   webSocketRelayUrlSchema,
   withRetainModeImplications,
