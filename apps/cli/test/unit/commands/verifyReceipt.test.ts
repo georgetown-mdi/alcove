@@ -30,6 +30,7 @@ import {
   serializeVerificationKeys,
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
+  SIGNING_IDENTITY_VERSION,
   UsageError,
 } from "@alcove/core";
 import {
@@ -105,6 +106,18 @@ vi.mock("node:v8", async (importActual) => {
 });
 
 const tmp = () => mkdtempSync(join(tmpdir(), "receipt verify-"));
+
+/** Rewrite the identity file at `identityPath` as one in a format older than
+ * any this build reads. */
+function writeOlderFormatIdentity(identityPath: string): void {
+  const identity = JSON.parse(readFileSync(identityPath, "utf8")) as object;
+  const older = SIGNING_IDENTITY_VERSION.replace(/\d+$/, (number) =>
+    String(Number(number) - 1),
+  );
+  writeFileSync(identityPath, JSON.stringify({ ...identity, version: older }), {
+    mode: 0o600,
+  });
+}
 
 // The handler installs a diagnostic sink and applies --log-level across every
 // logger; both are restored between tests.
@@ -1587,8 +1600,37 @@ describe("handler", () => {
       .split("\n")
       .find((line) => line.includes("so it anchors no certificate"));
     expect(warning?.split(unreadable)).toHaveLength(2);
+    expect(
+      stderr
+        .split("\n")
+        .some((line) => line.startsWith("  alcove identity fingerprint ")),
+    ).toBe(false);
     expect(stdout).toContain("SIGNED RECEIPT INCOMPLETE");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+  });
+
+  test("a configured identity file in an older format warns with the replacement command beneath", async () => {
+    const { recordPath, signedPath, identityPath, pin } =
+      await exchangeArtifacts();
+    writeOlderFormatIdentity(identityPath);
+    const { stderr, exits } = await runVerify({
+      record: recordPath,
+      "signed-record": signedPath,
+      "log-level": "warn",
+      "config-file": writeYaml(
+        `signing:\n  mode: certificate\n  partner_fingerprint: ${pin}\n` +
+          `  identity_file: ${identityPath}\n`,
+      ),
+    });
+    expect(exits).toEqual([]);
+    const lines = stderr.split("\n");
+    const warning = lines.findIndex((line) =>
+      line.includes("so it anchors no certificate"),
+    );
+    expect(warning).toBeGreaterThanOrEqual(0);
+    expect(lines[warning + 1]).toBe(
+      `  alcove identity fingerprint --identity-file '${identityPath}' --force --identity NAME`,
+    );
   });
 
   test("both parties' terms re-derive the agreed-terms hash", async () => {
@@ -2903,6 +2945,30 @@ describe("handler", () => {
       );
       expect(stderr).not.toContain("Nothing is mounted");
       expect(stderr).not.toContain("not in your signing folder");
+    });
+
+    test("a default-location identity in an older format warns with the replacement command beneath", async () => {
+      const { signedPath, configPath, beside } =
+        await besideConfiguration(true);
+      writeOlderFormatIdentity(beside);
+      const { stderr, exits } = await withSigningVariables(
+        { ALCOVE_SIGNING_DIR: join(tmp(), "run-signing") },
+        () =>
+          runVerify({
+            record: signedPath,
+            "log-level": "warn",
+            "config-file": configPath,
+          }),
+      );
+      expect(exits).toEqual([]);
+      const lines = stderr.split("\n");
+      const warning = lines.findIndex((line) =>
+        line.includes("could not be read, so it anchors no certificate"),
+      );
+      expect(warning).toBeGreaterThanOrEqual(0);
+      expect(lines[warning + 1]).toBe(
+        `  alcove identity fingerprint --identity-file '${beside}' --force --identity NAME`,
+      );
     });
 
     test("on a host with the signing folder present, it warns naming both and still anchors", async () => {

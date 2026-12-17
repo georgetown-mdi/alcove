@@ -29,6 +29,8 @@ import {
   writeFileOwnerOnly,
 } from "./fileUtils";
 import { parseSensitiveJson } from "./sensitiveFile";
+import { shownCommandArgument } from "./util/commandLine";
+import { withCommandsToCopy } from "./util/exit";
 import { firstIssue } from "./util/firstIssue";
 
 // File custody for the long-lived signing identity (private key + self-signed
@@ -198,17 +200,23 @@ function identityFormatVersionError(
         )} was written by a newer version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. Run the newer version of Alcove that wrote it.`
       : messageWithOperatorText`${setting}signing identity at ${operatorSuppliedText(
           identityPath,
-        )} was written by an older version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. ${replaceIdentityStep(identityPath)}`;
-  return keepOperatorSuppliedText(
+        )} was written by an older version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. ${replaceIdentityStep()}`;
+  const error = keepOperatorSuppliedText(
     new IdentityFormatVersionError(message.text, foundVersion, age),
     message,
   );
+  return age === "newer"
+    ? error
+    : withCommandsToCopy(error, [replaceIdentityCommand(identityPath)]);
 }
 
-function replaceIdentityStep(identityPath: string): MessageWithOperatorText {
-  return messageWithOperatorText`Run 'alcove identity fingerprint --identity-file "${operatorSuppliedText(
-    identityPath,
-  )}" --force --identity NAME' to replace it, with NAME the identity your agreed terms name (linkage_terms.identity); give --config-file for a configuration that holds it in place of --identity. The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it.`;
+/** The command that replaces the identity at `identityPath`, to copy. */
+function replaceIdentityCommand(identityPath: string): string {
+  return `alcove identity fingerprint --identity-file ${shownCommandArgument(identityPath)} --force --identity NAME`;
+}
+
+function replaceIdentityStep(): string {
+  return "Replace it with the command below, with NAME the identity your agreed terms name (linkage_terms.identity); give --config-file for a configuration that holds it in place of --identity. The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it.";
 }
 
 function unmovableIdentity(
@@ -222,8 +230,11 @@ function unmovableIdentity(
     asWritten,
   )}signing identity at ${operatorSuppliedText(
     identityPath,
-  )} is format version ${operatorSuppliedText(String(err.fromVersion))}, and this version of Alcove could not move it to version ${String(err.toVersion)}: ${err.reason}. The file was not changed. ${replaceIdentityStep(identityPath)}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  )} is format version ${operatorSuppliedText(String(err.fromVersion))}, and this version of Alcove could not move it to version ${String(err.toVersion)}: ${err.reason}. The file was not changed. ${replaceIdentityStep()}`;
+  return withCommandsToCopy(
+    keepOperatorSuppliedText(new UsageError(message.text), message),
+    [replaceIdentityCommand(identityPath)],
+  );
 }
 
 function malformedIdentity(
@@ -247,10 +258,11 @@ function malformedIdentity(
 function unsignableDualIdentity(identityPath: string): UsageError {
   const message = messageWithOperatorText`signing identity at ${operatorSuppliedText(
     identityPath,
-  )} has an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is available, or replace it with 'alcove identity fingerprint --identity-file "${operatorSuppliedText(
-    identityPath,
-  )}" --force --identity NAME', with NAME the identity your agreed terms name (linkage_terms.identity). The replacement has a new key without ML-DSA-87 and a new fingerprint, which every partner who pinned the old one must pin again.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  )} has an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is available, or replace it with the command below, with NAME the identity your agreed terms name (linkage_terms.identity). The replacement has a new key without ML-DSA-87 and a new fingerprint, which every partner who pinned the old one must pin again.`;
+  return withCommandsToCopy(
+    keepOperatorSuppliedText(new UsageError(message.text), message),
+    [replaceIdentityCommand(identityPath)],
+  );
 }
 
 /**

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,6 +13,7 @@ import {
   getLogger,
   sanitizeErrorForDisplay,
 } from "@alcove/core";
+import { nextStepBeneathFailure } from "../../src/util/exit";
 import * as signingIdentityFile from "../../src/signingIdentityFile";
 import {
   IdentityFormatVersionError,
@@ -115,12 +117,14 @@ test("a v1 file holding a v2 certificate is refused by both loaders", async () =
       `signing identity at ${idPath} is format version ${SIGNING_IDENTITY_VERSION}, ` +
         `and this version of Alcove could not move it to version ${SIGNING_IDENTITY_V2_VERSION}: ` +
         `its certificate is not an ${SIGNING_CERTIFICATE_VERSION} certificate. ` +
-        `The file was not changed. Run 'alcove identity fingerprint --identity-file "${idPath}" ` +
-        `--force --identity NAME' to replace it, with NAME the identity your agreed terms ` +
+        `The file was not changed. Replace it with the command below, with NAME the identity your agreed terms ` +
         `name (linkage_terms.identity); give --config-file for a configuration that holds ` +
         `it in place of --identity. The replacement is a new identity: a new key with a new ` +
         `fingerprint, which every partner who pinned the old one refuses until they trust the ` +
         `new one on their side, from their refusal of it.`,
+    );
+    expect(nextStepBeneathFailure(err)).toBe(
+      `  alcove identity fingerprint --identity-file ${idPath} --force --identity NAME`,
     );
   }
 });
@@ -231,10 +235,10 @@ test.each([
   {
     age: "older",
     foundVersion: identityVersion(OLDEST_READ_NUMBER - 1),
+    commandBelow: true,
     remedy:
-      `Run 'alcove identity fingerprint --identity-file "{path}" --force --identity ` +
-      "NAME' to replace it, with NAME the identity your agreed terms name " +
-      "(linkage_terms.identity); give --config-file for a configuration that " +
+      "Replace it with the command below, with NAME the identity your " +
+      "agreed terms name (linkage_terms.identity); give --config-file for a configuration that " +
       "holds it in place of --identity. The replacement is a new identity: a " +
       "new key with a new fingerprint, which every partner who pinned the old " +
       "one refuses until they trust the new one on their side, from their " +
@@ -243,11 +247,12 @@ test.each([
   {
     age: "newer",
     foundVersion: identityVersion(READ_NUMBER + 1),
+    commandBelow: false,
     remedy: "Run the newer version of Alcove that wrote it.",
   },
 ])(
   "both loaders refuse an identity file whose format version is $age, by name",
-  async ({ age, foundVersion, remedy }) => {
+  async ({ age, foundVersion, commandBelow, remedy }) => {
     // The certificate has its own version, but a document that is not a
     // signing identity of a recognized format is not mined for one here while
     // loadSigningIdentity refuses it, so the two refusals are pinned together.
@@ -260,7 +265,7 @@ test.each([
       `signing identity at ${idPath} was written by ${age === "newer" ? "a" : "an"} ` +
       `${age} version of Alcove: its format is ${foundVersion}, and this ` +
       `version reads ${READ_VERSIONS_TEXT}. ` +
-      remedy.replace("{path}", idPath);
+      remedy;
     for (const load of [loadSigningCertificate, loadSigningIdentity]) {
       const err = await load(idPath).then(
         () => undefined,
@@ -274,7 +279,58 @@ test.each([
       expect((err as IdentityFormatVersionError).age).toBe(age);
       expect((err as Error).message).toBe(expected);
       expect(sanitizeErrorForDisplay(err)).toBe(expected);
+      expect(nextStepBeneathFailure(err)).toBe(
+        commandBelow
+          ? `  alcove identity fingerprint --identity-file ${idPath} --force --identity NAME`
+          : undefined,
+      );
     }
+  },
+);
+
+// One path per character a shell would act on inside double quotes.
+const SHELL_ACTIVE_PATHS = [
+  ["a dollar sign", "$HOME/id$(touch pwned).json"],
+  ["a backtick", "`touch pwned`/id.json"],
+  ["a double quote", 'say "hi"/id.json'],
+  ["a backslash", "back\\slash\\id.json"],
+  ["a single quote", "it's/id.json"],
+] as const;
+
+test.skipIf(process.platform === "win32").each(SHELL_ACTIVE_PATHS)(
+  "the replacement command for an older identity at a path with %s reaches a shell as the path",
+  async (_case, relative) => {
+    const idPath = path.join(dir, relative);
+    fs.mkdirSync(path.dirname(idPath), { recursive: true });
+    const id = await generateSigningIdentity("Party A");
+    fs.writeFileSync(
+      idPath,
+      JSON.stringify({
+        ...id,
+        version: identityVersion(OLDEST_READ_NUMBER - 1),
+      }),
+      { mode: 0o600 },
+    );
+    const err = await loadSigningIdentity(idPath).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    const step = nextStepBeneathFailure(err);
+    expect(step).toBe(
+      `  alcove identity fingerprint --identity-file '${idPath.replaceAll("'", "'\\''")}' --force --identity NAME`,
+    );
+    const line = (step ?? "").trim();
+    const prefix = "alcove identity fingerprint ";
+    expect(line.startsWith(prefix)).toBe(true);
+    const args = execFileSync(
+      "sh",
+      ["-c", `printf '%s\\n' ${line.slice(prefix.length)}`],
+      { encoding: "utf8", cwd: dir },
+    );
+    expect(args).toBe(
+      `--identity-file\n${idPath}\n--force\n--identity\nNAME\n`,
+    );
+    expect(fs.existsSync(path.join(dir, "pwned"))).toBe(false);
   },
 );
 

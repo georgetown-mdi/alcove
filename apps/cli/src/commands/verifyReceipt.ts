@@ -97,7 +97,11 @@ import {
   locateOwnSigningIdentity,
   warnOfSigningIdentityLocation,
 } from "../signingIdentityLocation";
-import { runOrExit, worseReceiptVerdictExitCode } from "../util/exit";
+import {
+  runOrExit,
+  withCommandsToCopyBeneath,
+  worseReceiptVerdictExitCode,
+} from "../util/exit";
 import { firstIssue } from "../util/firstIssue";
 import { declarePositionals } from "../util/positionals";
 import { csvDelimiterFlag, parseOrExit, singleValue } from "../util/flags";
@@ -1266,8 +1270,11 @@ async function foundLocalIdentity(
   } catch (err) {
     // The error names the path, as written and as tried.
     log.warn(
-      "the configuration's signing identity could not be read, so it " +
-        `anchors no certificate in this record: ${sanitizeErrorForDisplay(err)}`,
+      withCommandsToCopyBeneath(
+        "the configuration's signing identity could not be read, so it " +
+          `anchors no certificate in this record: ${sanitizeErrorForDisplay(err)}`,
+        err,
+      ),
     );
     return undefined;
   }
@@ -1313,9 +1320,12 @@ async function defaultLocalIdentity(
     return anchor;
   } catch (err) {
     log.warn(
-      "your signing identity at the default location could not be read, so " +
-        "it anchors no certificate in this record: " +
-        sanitizeErrorForDisplay(err),
+      withCommandsToCopyBeneath(
+        "your signing identity at the default location could not be read, " +
+          "so it anchors no certificate in this record: " +
+          sanitizeErrorForDisplay(err),
+        err,
+      ),
     );
     return undefined;
   }

@@ -7,6 +7,7 @@ import {
   generateSigningIdentity,
   sanitizeErrorForDisplay,
 } from "@alcove/core";
+import { nextStepBeneathFailure } from "../../src/util/exit";
 import {
   loadSigningCertificate,
   loadSigningIdentity,
@@ -48,14 +49,16 @@ test("a dual identity is refused for signing where ML-DSA-87 signing is unavaila
   const expected =
     `signing identity at ${idPath} has an ML-DSA-87 key, and this runtime ` +
     "cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is " +
-    `available, or replace it with 'alcove identity fingerprint --identity-file ` +
-    `"${idPath}" --force --identity NAME', with NAME the identity your agreed ` +
-    "terms name (linkage_terms.identity). The replacement has a new key " +
+    "available, or replace it with the command below, with NAME the identity " +
+    "your agreed terms name (linkage_terms.identity). The replacement has a new key " +
     "without ML-DSA-87 and a new fingerprint, which every partner who pinned " +
     "the old one must pin again.";
   expect(err).toBeInstanceOf(UsageError);
   expect((err as Error).message).toBe(expected);
   expect(sanitizeErrorForDisplay(err)).toBe(expected);
+  expect(nextStepBeneathFailure(err)).toBe(
+    `  alcove identity fingerprint --identity-file ${idPath} --force --identity NAME`,
+  );
   expect(await loadSigningCertificate(idPath)).toEqual(id.certificate);
 });
 

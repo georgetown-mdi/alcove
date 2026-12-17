@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -408,6 +409,32 @@ test("--force regenerates over a corrupt identity file", async () => {
     ...identity,
     version: SIGNING_IDENTITY_V2_VERSION,
   });
+});
+
+test("--force over an identity this version cannot move ends its message with the replacement command", async () => {
+  const idPath = path.join(dir, "id.json");
+  const mixed = await generateSigningIdentity("Party A", { format: "v2" });
+  fs.writeFileSync(
+    idPath,
+    JSON.stringify({ ...mixed, version: SIGNING_IDENTITY_VERSION }),
+    { mode: 0o600 },
+  );
+  const info = vi.fn();
+  await resolveSigningIdentity({
+    identityPath: idPath,
+    identityArg: "Recovered",
+    force: true,
+    log: { warn: () => {}, info },
+  });
+  expect(info).toHaveBeenCalledOnce();
+  const message = String(info.mock.calls[0]?.[0]);
+  expect(message).toContain("could not be read (");
+  expect(
+    message.endsWith(
+      "--force regenerates it.\n" +
+        `  alcove identity fingerprint --identity-file ${idPath} --force --identity NAME`,
+    ),
+  ).toBe(true);
 });
 
 test("on a lost create race, adopts the winner's identity instead of failing", async () => {
@@ -1788,8 +1815,8 @@ test.each([
     age: "older",
     foundVersion: OLDER_IDENTITY_VERSION,
     remedy:
-      `Run 'alcove identity fingerprint --identity-file "{path}" --force --identity ` +
-      "NAME' to replace it, with NAME the identity your agreed terms name " +
+      "Replace it with the command below, with NAME the identity your " +
+      "agreed terms name " +
       "(linkage_terms.identity); give --config-file for a configuration that " +
       "holds it in place of --identity. The replacement is a new identity: a " +
       "new key with a new fingerprint, which every partner who pinned the old " +
@@ -1816,45 +1843,55 @@ test.each([
       `signing identity at ${idPath} was written by ` +
         `${age === "newer" ? "a" : "an"} ${age} version of Alcove: its ` +
         `format is ${foundVersion}, and this version reads ` +
-        `${READ_VERSIONS_TEXT}. ${remedy.replace("{path}", idPath)}\n`,
+        `${READ_VERSIONS_TEXT}. ${remedy}\n`,
     );
     expect(stderr).not.toContain("invalid_value");
     expect(fs.readFileSync(idPath, "utf8")).toBe(before);
   },
 );
 
-test("the remedy an older-version refusal prints regenerates the identity as printed", async () => {
-  const idPath = path.join(dir, "other version.json");
-  await writeIdentityOfVersion(idPath, OLDER_IDENTITY_VERSION);
-  const refused = await runFingerprint({ "identity-file": idPath });
-  const printed = /'(alcove identity fingerprint [^']*)'/.exec(
-    refused.stderr,
-  )?.[1];
-  if (printed === undefined) throw new Error("the refusal prints no command");
-  const words = (printed.replace("NAME", "PartyA").match(/"[^"]*"|\S+/g) ?? [])
-    .map((word) => word.replace(/^"(.*)"$/, "$1"))
-    .slice(3);
-  const options: Record<string, unknown> = {};
-  for (let i = 0; i < words.length; i++) {
-    const flag = words[i]?.replace(/^--/, "") ?? "";
-    const next = words[i + 1];
-    if (flag === "force") options["force"] = true;
-    else {
-      options[flag] = next;
-      i++;
+test.skipIf(process.platform === "win32")(
+  "the remedy an older-version refusal prints regenerates the identity as printed",
+  async () => {
+    const idPath = path.join(dir, "other version.json");
+    await writeIdentityOfVersion(idPath, OLDER_IDENTITY_VERSION);
+    const refused = await runFingerprint({ "identity-file": idPath });
+    const printed = refused.stderr
+      .split("\n")
+      .find((line) => line.startsWith("  alcove identity fingerprint "));
+    if (printed === undefined) throw new Error("the refusal prints no command");
+    const words = execFileSync(
+      "sh",
+      [
+        "-c",
+        `printf '%s\\n' ${printed.replace("  alcove identity fingerprint ", "").replace("NAME", "PartyA")}`,
+      ],
+      { encoding: "utf8" },
+    )
+      .trimEnd()
+      .split("\n");
+    const options: Record<string, unknown> = {};
+    for (let i = 0; i < words.length; i++) {
+      const flag = words[i]?.replace(/^--/, "") ?? "";
+      const next = words[i + 1];
+      if (flag === "force") options["force"] = true;
+      else {
+        options[flag] = next;
+        i++;
+      }
     }
-  }
-  expect(options["identity-file"]).toBe(idPath);
-  const { stdout, thrown } = await runFingerprint(options);
-  expect(thrown).toBeUndefined();
-  const stored = await loadSigningIdentity(idPath);
-  if (stored === undefined) throw new Error("the identity was not persisted");
-  expect(writtenVersion(idPath)).toBe(SIGNING_IDENTITY_V2_VERSION);
-  expect(stored.certificate.identity).toBe("PartyA");
-  expect(stdout).toBe(
-    `${await computeCertificateFingerprint(stored.certificate)}\n`,
-  );
-});
+    expect(options["identity-file"]).toBe(idPath);
+    const { stdout, thrown } = await runFingerprint(options);
+    expect(thrown).toBeUndefined();
+    const stored = await loadSigningIdentity(idPath);
+    if (stored === undefined) throw new Error("the identity was not persisted");
+    expect(writtenVersion(idPath)).toBe(SIGNING_IDENTITY_V2_VERSION);
+    expect(stored.certificate.identity).toBe("PartyA");
+    expect(stdout).toBe(
+      `${await computeCertificateFingerprint(stored.certificate)}\n`,
+    );
+  },
+);
 
 test.each([
   { article: "an", age: "older", foundVersion: OLDER_IDENTITY_VERSION },
