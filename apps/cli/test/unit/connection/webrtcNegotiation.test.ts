@@ -2790,7 +2790,7 @@ test("each attempt after the first is built from freshly resolved ICE servers", 
   expect(lines.filter((line) => line.includes(ATTEMPT_NOTICE))).toHaveLength(2);
 });
 
-test("the no-ICE-servers warning is given once, not per attempt", async () => {
+test("the no-stun-url warning is given once, not per attempt", async () => {
   const lines = captureDiagnostics();
   holdAttemptClock();
   const { sockets } = await startRendezvous({

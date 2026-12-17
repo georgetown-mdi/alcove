@@ -75,7 +75,7 @@ If your partner does not accept within 15 minutes, the invitation lapses. Run th
 Later runs use `alcove exchange input.csv ./` from the same folder, at a time you both agree on.
 
 > [!NOTE]
-> With no `stun` set in `alcove.yaml`, a WebRTC run asks `stun.l.google.com` for this machine's public address, which discloses that address and the fact of a session to that server, not the exchange's content.
+> With no `stun` set in `alcove.yaml`, a WebRTC run asks `stun.l.google.com` for this machine's public address, unless it lists a `turn:` relay over UDP, which it asks instead. Either way that server learns the address and the fact of a session, not the exchange's content.
 
 ## What you get
 
