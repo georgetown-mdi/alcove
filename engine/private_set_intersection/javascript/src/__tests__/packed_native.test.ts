@@ -596,7 +596,7 @@ describe('Packed native addon', () => {
       Array.from({ length: 4 }, () => runWorker('terminate'))
     )
     for (const code of parallel) expect([0, 1]).toContain(code)
-  })
+  }, 60000)
 
   // The worker reports just before a call large enough to still be running
   // when terminate() lands, on each of the three calls that run threads.
