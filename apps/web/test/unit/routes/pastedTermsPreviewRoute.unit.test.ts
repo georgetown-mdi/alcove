@@ -148,7 +148,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
     );
   });
 
-  test("answers what alcove apply --dry-run printed, writing nothing in the working folder", async () => {
+  test("answers what alcove terms apply --dry-run printed, writing nothing in the working folder", async () => {
     const manager = seedManager();
     manager.openMountedConfiguration();
     const before = workingFolderFiles();

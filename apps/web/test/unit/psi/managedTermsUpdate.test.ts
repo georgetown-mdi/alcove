@@ -263,14 +263,14 @@ describe("choosing the columns a saved exchange sends", () => {
 });
 
 describe("making a terms update from a saved exchange", () => {
-  test("names and writes the update's file as alcove update does", () => {
+  test("names and writes the update's file as alcove terms update does", () => {
     const name = termsUpdateFileName(new Date("2026-12-10T09:05:03.987Z"));
     expect(name).toBe("terms-update-20261210T090503Z.txt");
     expect(name).toMatch(TERMS_UPDATE_FILE_NAME_PATTERN);
     expect(termsUpdateFileContent("BODY.MAC")).toBe("BODY.MAC\n");
   });
 
-  test("makes the update alcove update printed for the same terms and columns", async () => {
+  test("makes the update alcove terms update printed for the same terms and columns", async () => {
     const record = runnableManagedExchangeOrRefuse(
       applyManagedExchangeSentColumns(inviterRecord(await agencyATerms()), [
         "notes",
@@ -442,7 +442,7 @@ describe("applying a partner's terms update", () => {
     OWN_TERMS = await agencyATerms();
   });
 
-  test("shows and applies an update alcove update printed, and the next run agrees", async () => {
+  test("shows and applies an update alcove terms update printed, and the next run agrees", async () => {
     const record = await agencyBRecord();
 
     const reading = await readManagedTermsUpdate(
@@ -550,7 +550,7 @@ describe("applying a partner's terms update", () => {
     );
   });
 
-  test("applies an update made without metadata as alcove apply does", async () => {
+  test("applies an update made without metadata as alcove terms apply does", async () => {
     const record = await agencyBRecord();
     const madeWithoutMetadata = termsUpdateFor(
       {

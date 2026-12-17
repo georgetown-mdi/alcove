@@ -1534,7 +1534,7 @@ describe("--terms-file", () => {
     expect(exit).toBe("");
     expect(stderr).toContain("linkage_terms: replaced");
     expect(stderr).not.toContain("metadata: replaced");
-    expect(stderr).toContain("Run alcove update");
+    expect(stderr).toContain("Run alcove terms update");
     const written = fs.readFileSync(configFile, "utf8");
     expect(written).toContain("# Agency A's exchange with Agency B\n");
     expect(written).toContain("# the column each party matches on\n");
@@ -1562,7 +1562,7 @@ describe("--terms-file", () => {
     ]);
     expect(exit).toBe("");
     expect(stderr).toContain("metadata: removed");
-    expect(stderr).not.toContain("alcove update");
+    expect(stderr).not.toContain("alcove terms update");
     expect(fs.readFileSync(configFile, "utf8")).not.toContain("metadata");
   });
 

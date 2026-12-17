@@ -49,8 +49,9 @@ type ApplyState =
  * The run step's account of a partner terms change a console run stopped on:
  * the change, and -- for a run of the opened configuration that wrote it as a
  * proposal -- the control that applies it to the mounted `alcove.yaml`
- * through the console's `alcove apply` (the console writes nothing itself),
- * then the one that reopens the updated configuration for the next run.
+ * through the console's `alcove terms apply` (the console writes nothing
+ * itself), then the one that reopens the updated configuration for the next
+ * run.
  */
 export function TermsChangeRecovery({
   termsChange,

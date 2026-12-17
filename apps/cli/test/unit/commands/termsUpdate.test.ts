@@ -131,7 +131,7 @@ function argv(
   extra: Record<string, unknown> = {},
 ): Arguments {
   return {
-    _: [command],
+    _: ["terms", command],
     $0: "alcove",
     "config-file": party.config,
     "key-file": party.key,
@@ -140,8 +140,8 @@ function argv(
   } as unknown as Arguments;
 }
 
-/** Run `alcove update` for Agency A, returning the printed update, each line
- *  it printed, and what the run wrote to stderr. */
+/** Run `alcove terms update` for Agency A, returning the printed update,
+ *  each line it printed, and what the run wrote to stderr. */
 async function runUpdateWithStderr(
   extra: Record<string, unknown> = {},
 ): Promise<{
@@ -168,16 +168,16 @@ async function runUpdateWithStderr(
   return { printed, printedLines, stderr: stdio.stderrWrites.join("") };
 }
 
-/** Run `alcove update` for Agency A, returning the printed update. */
+/** Run `alcove terms update` for Agency A, returning the printed update. */
 async function runUpdate(): Promise<string> {
   return (await runUpdateWithStderr()).printed;
 }
 
-/** The distinctive clause of the warning `alcove update` logs when it
+/** The distinctive clause of the warning `alcove terms update` logs when it
  *  replaces a present payload.send. */
 const REPLACED_SEND_CLAUSE = "named other columns than its metadata sends";
 
-/** The line `alcove update` logs when it writes a payload.send the
+/** The line `alcove terms update` logs when it writes a payload.send the
  *  configuration left unset. */
 function unsetSendWrittenLine(configPath: string): string {
   return (
@@ -198,7 +198,7 @@ function stateAgencyASend(...send: string[]): void {
   });
 }
 
-/** Run `alcove apply` for Agency B; returns stderr and the exit code. */
+/** Run `alcove terms apply` for Agency B; returns stderr and the exit code. */
 /** The JSON body of an encoded terms update. */
 function updateBody(encoded: string): Record<string, unknown> {
   const [body] = encoded.split(".") as [string];
@@ -273,7 +273,7 @@ function stdinIsNotATerminal(): void {
   });
 }
 
-describe("alcove update", () => {
+describe("alcove terms update", () => {
   test("prints the edited terms and disclosed columns, authenticated under the key file's secret", async () => {
     const edited = editAgencyA();
     const keyBefore = fs.readFileSync(partnership.a.key, "utf8");
@@ -470,7 +470,7 @@ function savedUpdateFiles(): string[] {
     .filter((name) => name.startsWith("terms-update-"));
 }
 
-describe("the file alcove update saves the update to", () => {
+describe("the file alcove terms update saves the update to", () => {
   const MADE_AT = new Date("2026-12-10T09:05:03.250Z");
   const SAVED_NAME = "terms-update-20261210T090503Z.txt";
 
@@ -494,12 +494,21 @@ describe("the file alcove update saves the update to", () => {
       expect(fs.statSync(saved).mode & 0o777).toBe(0o600);
     const oneLine = stderr.replace(/\s+/g, " ");
     expect(oneLine).toContain(`The update was saved to ${saved}.`);
-    expect(oneLine).toContain(`alcove apply @${SAVED_NAME}`);
+    expect(oneLine).toContain(
+      "or on the command line. They run the command for their version of " +
+        "Alcove:",
+    );
+    expect(stderr.split("\n")).toEqual(
+      expect.arrayContaining([
+        `  alcove terms apply @${SAVED_NAME}`,
+        `  alcove apply @${SAVED_NAME}         (Alcove 0.9.0-beta.1)`,
+      ]),
+    );
     expect(oneLine).toContain("in the console by choosing the file");
     expect(oneLine).toContain("in the web app by pasting the update");
   });
 
-  test("applies on the partner's side with alcove apply @<file>", async () => {
+  test("applies on the partner's side with alcove terms apply @<file>", async () => {
     editAgencyA();
     const update = await runUpdate();
     promptConfirmMock.mockResolvedValue("yes");
@@ -579,7 +588,7 @@ describe("the file alcove update saves the update to", () => {
   });
 });
 
-describe("alcove apply", () => {
+describe("alcove terms apply", () => {
   test("rewrites the linkage terms and refreshes the record in one write", async () => {
     const edited = editAgencyA();
     const update = await runUpdate();
@@ -967,7 +976,7 @@ describe("alcove apply", () => {
         "Update Alcove, then try the terms update again. Nothing was changed.",
       );
       expect(stderr).not.toContain("could not be read");
-      expect(stderr).not.toContain("alcove update' again");
+      expect(stderr).not.toContain("make the update again");
       expect(stderr).not.toContain("..");
       expect(fs.readFileSync(partnership.b.config, "utf8")).toBe(before);
     },
@@ -988,7 +997,18 @@ describe("alcove apply", () => {
     expect(stderr).toContain(
       "the terms update could not be read: this is not an Alcove terms update",
     );
-    expect(stderr).toContain("Ask your partner to run 'alcove update' again");
+    expect(stderr).not.toContain("\\x0a");
+    expect(stderr.split("\n")).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining(
+          "Ask your partner to make the update again and send you its whole " +
+            "output.",
+        ),
+        "They run the command for their version of Alcove:",
+        "  alcove terms update",
+        "  alcove update         (Alcove 0.9.0-beta.1)",
+      ]),
+    );
   });
 
   test("an update made for another partnership is refused by the partnership check", async () => {
@@ -1028,13 +1048,13 @@ describe("alcove apply", () => {
       `To fix, apply the terms your last exchange with your partner wrote to ${proposal}:`,
     );
     expect(lines).toContain(
-      `  alcove apply --config-file ${partnership.b.config} --key-file ${partnership.b.key} @${proposal}`,
+      `  alcove terms apply --config-file ${partnership.b.config} --key-file ${partnership.b.key} @${proposal}`,
     );
     expect(lines).toContain(
-      "If those are not the terms you expect, ask your partner to run " +
-        "'alcove update' again from the configuration and key file they use " +
-        "with you.",
+      "If those are not the terms you expect, ask your partner to make the " +
+        "update again from the configuration and key file they use with you.",
     );
+    expect(lines).toContain("  alcove update         (Alcove 0.9.0-beta.1)");
 
     // The proposal itself, applied, takes no such pointer to itself.
     const { exit: proposalExit } = await runApply(
@@ -1111,7 +1131,7 @@ function filesUnder(dir: string): Map<string, Buffer> {
   return files;
 }
 
-/** Run `alcove apply --dry-run` for Agency B; returns what it printed on
+/** Run `alcove terms apply --dry-run` for Agency B; returns what it printed on
  * stdout, its stderr, and the exit code. */
 async function runDryRun(
   update: string,
@@ -1141,7 +1161,7 @@ async function runDryRun(
   };
 }
 
-describe("alcove apply --dry-run", () => {
+describe("alcove terms apply --dry-run", () => {
   test("prints the change list as one JSON line and leaves every file byte-identical", async () => {
     editAgencyA();
     const update = await runUpdate();
@@ -1351,18 +1371,21 @@ describe("a configuration holding an unrecognized top-level key", () => {
     "disclosed_payload_columns",
     "outbound_payload_consent",
     "expected_payload_columns",
-  ])("alcove apply refuses one holding %s, naming the key", async (key) => {
-    editAgencyA();
-    const update = await runUpdate();
-    addUnrecognizedKey(partnership.b.config, key);
-    const before = fs.readFileSync(partnership.b.config, "utf8");
+  ])(
+    "alcove terms apply refuses one holding %s, naming the key",
+    async (key) => {
+      editAgencyA();
+      const update = await runUpdate();
+      addUnrecognizedKey(partnership.b.config, key);
+      const before = fs.readFileSync(partnership.b.config, "utf8");
 
-    const { exit, stderr } = await runApply(update);
-    expect(exit).toBe("exit:64");
-    expect(stderr).toContain(`Unrecognized key: "${key}"`);
-    expect(promptConfirmMock).not.toHaveBeenCalled();
-    expect(fs.readFileSync(partnership.b.config, "utf8")).toBe(before);
-  });
+      const { exit, stderr } = await runApply(update);
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain(`Unrecognized key: "${key}"`);
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expect(fs.readFileSync(partnership.b.config, "utf8")).toBe(before);
+    },
+  );
 });
 
 describe("a configuration naming a key_store", () => {
@@ -1405,7 +1428,7 @@ describe("a configuration naming a key_store", () => {
     vi.unstubAllGlobals();
   });
 
-  test("alcove update authenticates the update under the secret Vault holds", async () => {
+  test("alcove terms update authenticates the update under the secret Vault holds", async () => {
     editAgencyA();
     keepKeyInVault(partnership.a, partnership.secret);
 
@@ -1417,7 +1440,7 @@ describe("a configuration naming a key_store", () => {
     expect(fs.existsSync(partnership.a.key)).toBe(false);
   });
 
-  test("alcove apply verifies the update under the secret Vault holds and applies it", async () => {
+  test("alcove terms apply verifies the update under the secret Vault holds and applies it", async () => {
     editAgencyA();
     const update = await runUpdate();
     const vault = keepKeyInVault(partnership.b, partnership.secret);
@@ -1434,7 +1457,7 @@ describe("a configuration naming a key_store", () => {
     expect(fs.existsSync(partnership.b.key)).toBe(false);
   });
 
-  test("alcove apply refuses an update made under another secret, naming the Vault secret", async () => {
+  test("alcove terms apply refuses an update made under another secret, naming the Vault secret", async () => {
     editAgencyA();
     const update = await runUpdate();
     keepKeyInVault(partnership.b, generateSharedSecret());
@@ -1446,7 +1469,7 @@ describe("a configuration naming a key_store", () => {
     );
   });
 
-  test("alcove apply names the Vault secret where it holds no key", async () => {
+  test("alcove terms apply names the Vault secret where it holds no key", async () => {
     editAgencyA();
     const update = await runUpdate();
     const vault = keepKeyInVault(partnership.b, partnership.secret);

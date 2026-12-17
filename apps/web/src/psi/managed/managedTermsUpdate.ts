@@ -1,7 +1,7 @@
 /**
  * Changing a saved exchange's terms between runs: the operator's choice of the
- * columns this party sends, the terms update `alcove update` makes, and
- * applying a partner's update as `alcove apply` does
+ * columns this party sends, the terms update `alcove terms update` makes, and
+ * applying a partner's update as `alcove terms apply` does
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "A terms update").
  */
 
@@ -91,7 +91,7 @@ export class ManagedTermsUpdateRefusedError extends Error {
 
 /**
  * The terms update this exchange's stored document makes: the same update
- * `alcove update` prints for a configuration holding the same terms and
+ * `alcove terms update` prints for a configuration holding the same terms and
  * metadata under the same shared secret, since both compose it through
  * core's `termsUpdateFor`. Refused as {@link managedTermsUpdateRefusal}
  * decides at the time of the call.
@@ -116,11 +116,12 @@ export async function makeManagedTermsUpdate(
  * (`TermsUpdateCheck`), or
  *
  * - `own-terms`: it names this party's own identity as the party that made
- *   it, so it was made from this exchange's own terms (`alcove apply`'s
+ *   it, so it was made from this exchange's own terms (`alcove terms apply`'s
  *   identity check).
  * - `not-applicable`: the stored exchange cannot hold its terms.
  * - `not-runnable`: a run under its terms would refuse before it sends
- *   anything, as `alcove apply` checks: core's `deriveAcceptedLinkageTerms`
+ *   anything, as `alcove terms apply` checks: core's
+ * `deriveAcceptedLinkageTerms`
  *   refuses the partner's terms (a count-only shape, a deduplicate no
  *   strategy matches, a transform that does not compile), or core's
  *   `assertTermsRunnable` refuses the terms derived from them. The error's
@@ -232,8 +233,8 @@ async function checkedTermsUpdate(
 }
 
 /**
- * Read a partner's terms update for `record`, as `alcove apply` checks one:
- * refused as {@link managedTermsUpdateRefusal} decides; decoded under the
+ * Read a partner's terms update for `record`, as `alcove terms apply` checks
+ * one: refused as {@link managedTermsUpdateRefusal} decides; decoded under the
  * record's shared secret; refused where it names this party's own identity,
  * the exchange cannot hold its terms, or a run under them would refuse.
  * Nothing is written.

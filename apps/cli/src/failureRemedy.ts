@@ -410,9 +410,10 @@ export type RunEnding =
  * deleted before a new invitation; with a kept one, `alcove exchange` runs
  * from both files, and stops at the terms on a partner whose deduplicate
  * differs from the acceptance record this run did not refresh, printing the
- * `alcove apply` command that takes the new value on. A failure that states its own step keeps it, and gets only the key file's
- * part. Where a file appeared at the configuration path, the step is
- * {@link configAppearedLateStep}, the one the refusal itself states.
+ * `alcove terms apply` command that takes the new value on. A failure that
+ * states its own step keeps it, and gets only the key file's part. Where a file
+ * appeared at the configuration path, the step is {@link
+ * configAppearedLateStep}, the one the refusal itself states.
  */
 export function keyFileSavedConfigNotWrittenRemedy(
   state: KeyFileSavedConfigNotWritten,
@@ -452,7 +453,7 @@ export function keyFileSavedConfigNotWrittenRemedy(
     ? `${happened} If you accept a new invitation, 'alcove accept' replaces ${key} in place.`
     : `${happened} Run 'alcove exchange' again. If it stops because your ` +
         `partner's deduplicate differs from the one ${config} records, run ` +
-        "the 'alcove apply' command it prints, then 'alcove exchange' again. " +
+        "the 'alcove terms apply' command it prints, then 'alcove exchange' again. " +
         "If it fails to authenticate or never meets your partner, ask your " +
         "partner for a new invitation and accept it with 'alcove accept', " +
         `which replaces ${key} in place.`;

@@ -322,7 +322,7 @@ test("an online accept that declines the payload columns writes no configuration
 // refreshes it, so a run cut before that step leaves the old value. The
 // `alcove exchange` its step advises holds the partner to that value, with the
 // exchange command's terms-change handler.
-test("a kept configuration's stale acceptance record stops the next exchange at the terms, naming alcove apply", async () => {
+test("a kept configuration's stale acceptance record stops the next exchange at the terms, naming alcove terms apply", async () => {
   const dropDir = fs.mkdtempSync(path.join(work, "drop-"));
   const kept: PreparedExchange = {
     ...prepared("Kept Co", "cascade"),
@@ -361,9 +361,9 @@ test("a kept configuration's stale acceptance record stops the next exchange at 
     () => true,
   );
   expect(keptRendered).toContain(
-    "your partner's deduplicate, which only alcove apply takes on",
+    "your partner's deduplicate, which only alcove terms apply takes on",
   );
-  expect(keptRendered).toContain("alcove apply ");
+  expect(keptRendered).toContain("alcove terms apply ");
   expect(fs.existsSync(termsProposalPath(keptConfig))).toBe(true);
   expect(loadKeyFile(path.join(work, "kept.key"))?.sharedSecret).toBe(
     SHARED_SECRET,

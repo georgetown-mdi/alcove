@@ -44,20 +44,21 @@ afterEach(() => {
 /** A made update: one line of base64url BODY.MAC. */
 const UPDATE = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw";
 
-/** What `alcove update --json` prints for {@link UPDATE} saved to its file. */
+/** What `alcove terms update --json` prints for {@link UPDATE} saved to its
+ * file. */
 const SAVED_LINE = termsUpdateJsonLine(UPDATE, STUB_TERMS_UPDATE_FILE);
 
 const SAVED_FILE = { name: STUB_TERMS_UPDATE_FILE, written: true } as const;
 
-/** What `alcove update --log-level=warn` writes on stderr where it fills an
- * unset payload.send. */
+/** What `alcove terms update --log-level=warn` writes on stderr where it fills
+ * an unset payload.send. */
 const FILLED_SEND_WARNING =
   "[2026-12-10T09:05:03.250Z] [WARN] [update] linkage_terms.payload.send " +
   "in /data/alcove.yaml was not set, so it was written with the columns " +
   "your metadata discloses.";
 
-/** What `alcove update --log-level=warn` writes on stderr where it replaces
- * a stated payload.send, and nothing else on a 0 exit. */
+/** What `alcove terms update --log-level=warn` writes on stderr where it
+ * replaces a stated payload.send, and nothing else on a 0 exit. */
 const REPLACED_SEND_WARNING =
   "[2026-12-08T20:08:25.997Z] [WARN] [update] linkage_terms.payload.send " +
   "in /data/alcove.yaml named other columns than its metadata sends. The " +
@@ -117,7 +118,7 @@ async function settledRun(manager: JobManager, id: string): Promise<JobRecord> {
   return record;
 }
 
-describe("the alcove update child", () => {
+describe("the alcove terms update child", () => {
   test("its argv is the fixed template over the server's two paths", () => {
     expect(
       termsUpdateArgv({
@@ -127,6 +128,7 @@ describe("the alcove update child", () => {
       }),
     ).toEqual([
       "/opt/alcove/index.js",
+      "terms",
       "update",
       "--log-level=warn",
       "--json",
@@ -237,7 +239,7 @@ describe("the alcove update child", () => {
 });
 
 describe("making a terms update from the opened configuration", () => {
-  test("runs alcove update in the working folder on its two files", async () => {
+  test("runs alcove terms update in the working folder on its two files", async () => {
     const root = mountedRoot();
     const record = path.join(scratchDir("record"), "update.json");
     const manager = managerFor(root, { STUB_UPDATE_RECORD_FILE: record });
@@ -253,6 +255,7 @@ describe("making a terms update from the opened configuration", () => {
       cwd: string;
     };
     expect(argv).toEqual([
+      "terms",
       "update",
       "--log-level=warn",
       "--json",

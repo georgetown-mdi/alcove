@@ -572,7 +572,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
           status: "done",
           outcome: {
             kind: "refused",
-            cliMessage: "alcove update: the shared secret has expired",
+            cliMessage: "alcove terms update: the shared secret has expired",
           },
         },
         onMake: () => undefined,

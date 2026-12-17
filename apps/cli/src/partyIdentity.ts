@@ -270,9 +270,9 @@ export function termsUpdateIdentityRequired(configPath: string): string {
 }
 
 /**
- * This party's identity label for `alcove update` and `alcove apply`: the
- * configuration's own `linkage_terms.identity`, refused where blank or still
- * the placeholder, as {@link resolveInvitationIdentity} refuses it.
+ * This party's identity label for `alcove terms update` and `alcove terms
+ * apply`: the configuration's own `linkage_terms.identity`, refused where blank
+ * or still the placeholder, as {@link resolveInvitationIdentity} refuses it.
  */
 export function resolveTermsUpdateIdentity(
   configuredIdentity: string | undefined,

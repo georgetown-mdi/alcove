@@ -22,7 +22,7 @@ import type { CapturedChildStop } from "./capturedCliChild";
 
 /**
  * How applying a run's terms proposal to the mounted configuration ended:
- * - `applied`: `alcove apply` exited 0, having rewritten the mounted
+ * - `applied`: `alcove terms apply` exited 0, having rewritten the mounted
  *   `alcove.yaml`.
  * - `refused`: it exited 64 and changed nothing -- the proposal failed the
  *   partnership check against the key file beside the configuration, or the
@@ -67,6 +67,7 @@ export function termsApplyArgv(args: {
 }): Array<string> {
   return [
     args.binaryPath,
+    "terms",
     "apply",
     "--consent-to-terms",
     `--config-file=${args.configPath}`,
@@ -122,10 +123,10 @@ function statedLinkageTerms(source: string): LinkageTerms | undefined {
 }
 
 /**
- * Run `alcove apply` on the proposal a refused run left in `workdir`, against
- * the configuration and key file in the mounted data root, through the shared
- * spawn boundary ({@link runCapturedCliChild}). The operator consented on
- * the console, so the CLI runs with `--consent-to-terms`, asks nothing, and
+ * Run `alcove terms apply` on the proposal a refused run left in `workdir`,
+ * against the configuration and key file in the mounted data root, through the
+ * shared spawn boundary ({@link runCapturedCliChild}). The operator consented
+ * on the console, so the CLI runs with `--consent-to-terms`, asks nothing, and
  * its exit code alone states the outcome. The CLI writes the configuration;
  * this driver writes nothing. The child's cwd is the data root, the
  * directory a command-line apply of the same files runs in.

@@ -50,10 +50,10 @@ export const STUB_CLI_PATH = fileURLToPath(
  */
 export const STUB_CONFIG_FILE_TOKEN = "__CONFIG_FILE__";
 
-/** The name a stubbed `alcove update` reports saving its update to. */
+/** The name a stubbed `alcove terms update` reports saving its update to. */
 export const STUB_TERMS_UPDATE_FILE = "terms-update-20261210T090503Z.txt";
 
-/** The stdout of `alcove update --json` for `update`, naming `updateFile`
+/** The stdout of `alcove terms update --json` for `update`, naming `updateFile`
  * where given. */
 export function termsUpdateJsonLine(
   update: string,

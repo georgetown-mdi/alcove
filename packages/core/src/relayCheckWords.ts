@@ -3,25 +3,8 @@
 // cause alike. The web app's check of an exchange's relays words each cause
 // itself. Contract: docs/spec/CLI_DOCTOR.md, The relay check.
 
-/** One command a partner runs, and the release that uses it when not this one. */
-export interface PartnerCommand {
-  command: string;
-  release?: string;
-}
-
-/**
- * A step that asks the partner to run a command, in the parts a rendering that
- * lists the commands on lines of their own needs: the ask, the commands, and
- * what to do after.
- */
-export interface PartnerCommandStep {
-  /** The ask, without its closing punctuation. */
-  ask: string;
-  /** This version's command first, then each earlier release's. */
-  commands: readonly PartnerCommand[];
-  /** The step after the partner's, as a clause: "run this check again." */
-  then: string;
-}
+import { partnerCommands, partnerCommandsInline } from "./partnerCommands";
+import type { PartnerCommandStep } from "./partnerCommands";
 
 /** A cause's meaning and the change that fixes it. */
 export interface RelayCheckWords {
@@ -74,10 +57,7 @@ function askPartnerToEnrollRelayKey(then: string): PartnerCommandStep {
       "Ask your partner to enroll this exchange's relay key at their " +
       "relay's registrar with their relay-owner token, which this side " +
       "does not hold",
-    commands: [
-      { command: "alcove relay enroll" },
-      { command: "alcove enroll-relay", release: "Alcove 0.9.0-beta.1" },
-    ],
+    commands: partnerCommands("relay enroll", "enroll-relay"),
     then,
   };
 }
@@ -87,14 +67,9 @@ function askPartnerToEnrollRelayKey(then: string): PartnerCommandStep {
  * The commands are in the sentence, so a reader of that text alone has them.
  */
 export function partnerStepSentence(step: PartnerCommandStep): string {
-  const [current, ...earlier] = step.commands;
-  if (current === undefined) return `${step.ask}. Then ${step.then}`;
-  const alternatives = earlier.map(
-    ({ command, release }) =>
-      `, or ${command}${release === undefined ? "" : ` on ${release}`}`,
-  );
+  if (step.commands.length === 0) return `${step.ask}. Then ${step.then}`;
   return (
-    `${step.ask}: they run ${current.command}${alternatives.join("")}. ` +
+    `${step.ask}: they run ${partnerCommandsInline(step.commands)}. ` +
     `Then ${step.then}`
   );
 }

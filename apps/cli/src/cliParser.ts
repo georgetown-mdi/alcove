@@ -28,14 +28,6 @@ import {
   handler as acceptHandler,
 } from "./commands/accept";
 import {
-  builder as updateBuilder,
-  handler as updateHandler,
-} from "./commands/update";
-import {
-  builder as applyBuilder,
-  handler as applyHandler,
-} from "./commands/apply";
-import {
   builder as initBuilder,
   handler as initHandler,
 } from "./commands/init";
@@ -46,6 +38,7 @@ import {
 import { builder as configBuilder } from "./commands/config";
 import { builder as doctorBuilder } from "./commands/doctor";
 import { builder as relayBuilder } from "./commands/relay";
+import { builder as termsBuilder } from "./commands/terms";
 import { registerMovedCommands } from "./movedCommands";
 import {
   describeUnknownOptions,
@@ -154,17 +147,12 @@ export function buildCli(argv: string[]): Argv {
         exchangeBuilder,
         exchangeHandler,
       )
+      // Registered with a builder and no handler, as `doctor` is.
       .command(
-        "update",
-        "Make a terms update for an established partnership (no new secret)",
-        updateBuilder,
-        updateHandler,
-      )
-      .command(
-        "apply [args..]",
-        "Apply a partner's terms update to this party's configuration",
-        applyBuilder,
-        applyHandler,
+        "terms",
+        "Change the terms agreed with an established partner, with no new " +
+          "secret (terms update, then terms apply on the partner's side)",
+        termsBuilder,
       )
       // Registered with a builder and no handler, as `doctor` is: the
       // builder demands a subcommand.
@@ -209,7 +197,7 @@ export function buildCli(argv: string[]): Argv {
       // commands' argv._ positionals (URL/input/output) untouched; full
       // strict would reject those as unknown arguments.
       .strictOptions()
-      // invite/accept/init/apply set unknown-options-as-args (to admit a
+      // invite/accept/init/terms apply set unknown-options-as-args (to admit a
       // `-`-leading invitation string as a positional), so strictOptions lets
       // a mistyped `--` option through to their positionals. This runs after
       // validation and before any handler.

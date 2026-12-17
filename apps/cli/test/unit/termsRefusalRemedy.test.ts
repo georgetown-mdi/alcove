@@ -49,13 +49,20 @@ async function bothRefusals(): Promise<{ refused: Error; partner: Error }> {
 
 const CONFIGURED_REFUSED =
   "Agree on the linkage terms with your partner: to take on theirs, ask them " +
-  "for an update made with alcove update and apply it with alcove apply, or " +
-  "change your configuration to match theirs, then run the same command again.";
+  "for a terms update and apply it with alcove terms apply, or change your " +
+  "configuration to match theirs, then run the same command again. Your " +
+  "partner makes the update. They run the command for their version of " +
+  "Alcove:\n" +
+  "  alcove terms update\n" +
+  "  alcove update         (Alcove 0.9.0-beta.1)";
 const CONFIGURED_PARTNER =
   "Agree on the linkage terms with your partner: to have them take on yours, " +
-  "send them an update made with alcove update for them to apply with alcove " +
-  "apply, or change your configuration to match theirs, then run the " +
-  "same command again.";
+  "send them an update made with alcove terms update, or change your " +
+  "configuration to match theirs, then run the same command again. Your " +
+  "partner applies the update. They run the command for their version of " +
+  "Alcove:\n" +
+  "  alcove terms apply @<file>\n" +
+  "  alcove apply @<file>         (Alcove 0.9.0-beta.1)";
 const ONLINE_INVITATION =
   "Agree on the linkage terms with your partner, then set the exchange up " +
   "again from a fresh invitation with alcove invite or alcove accept.";

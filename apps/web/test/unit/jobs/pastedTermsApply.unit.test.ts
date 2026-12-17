@@ -82,7 +82,7 @@ function childrenLogged(logPath: string): Array<"dry-run" | "consent"> {
     );
 }
 
-/** What `alcove apply --log-level=warn` writes on stderr for an altered
+/** What `alcove terms apply --log-level=warn` writes on stderr for an altered
  * update before it exits 64. */
 const MAC_REFUSAL =
   "[2026-12-09T15:53:50.402Z] [ERROR] [apply] the terms update was refused " +
@@ -154,6 +154,7 @@ describe("the pasted terms apply child", () => {
       }),
     ).toEqual([
       "/app/cli.js",
+      "terms",
       "apply",
       "--log-level=warn",
       "--consent-to-terms",
@@ -197,7 +198,7 @@ describe("the pasted terms apply child", () => {
   });
 });
 
-/** A change list as `alcove apply --dry-run` prints it. */
+/** A change list as `alcove terms apply --dry-run` prints it. */
 function dryRunLine(fields: object): string {
   return `${JSON.stringify({ version: 1, ...fields })}\n`;
 }
@@ -219,6 +220,7 @@ describe("the pasted terms preview child", () => {
       }),
     ).toEqual([
       "/app/cli.js",
+      "terms",
       "apply",
       "--log-level=warn",
       "--dry-run",
@@ -392,7 +394,7 @@ describe("the pasted terms preview child", () => {
 });
 
 describe("previewing a pasted terms update against the opened configuration", () => {
-  test("runs alcove apply --dry-run on the pasted text against the working folder's files, writing nothing", async () => {
+  test("runs alcove terms apply --dry-run on the pasted text against the working folder's files, writing nothing", async () => {
     const root = mountedRoot();
     const before = {
       config: fs.readFileSync(path.join(root, "alcove.yaml")),
@@ -407,6 +409,7 @@ describe("previewing a pasted terms update against the opened configuration", ()
     const previewed = readRecord(record);
     expect(previewed.update).toBe(PASTED);
     expect(previewed.argv.slice(0, -1)).toEqual([
+      "terms",
       "apply",
       "--log-level=warn",
       "--dry-run",
@@ -538,7 +541,7 @@ describe("previewing a pasted terms update against the opened configuration", ()
 });
 
 describe("applying a pasted terms update to the opened configuration", () => {
-  test("hands the pasted text to alcove apply unchanged, against the working folder's files", async () => {
+  test("hands the pasted text to alcove terms apply unchanged, against the working folder's files", async () => {
     const root = mountedRoot();
     const record = path.join(scratchDir("record"), "apply.json");
     const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
@@ -549,6 +552,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const applied = readRecord(record);
     expect(applied.update).toBe(PASTED);
     expect(applied.argv.slice(0, -1)).toEqual([
+      "terms",
       "apply",
       "--log-level=warn",
       "--consent-to-terms",
@@ -819,6 +823,7 @@ describe("a terms update file the operator chose in the working folder", () => {
     );
     const recorded = readRecord(record);
     expect(recorded.argv.slice(0, -1)).toEqual([
+      "terms",
       "apply",
       "--log-level=warn",
       "--dry-run",

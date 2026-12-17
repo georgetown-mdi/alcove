@@ -155,11 +155,12 @@ describe("what each answer says", () => {
       kind: "made",
       update: "a.b",
       file: WRITTEN,
-      cliWarning: "alcove update: payload.send is rewritten to match\u0007",
+      cliWarning:
+        "alcove terms update: payload.send is rewritten to match\u0007",
     } as const;
     expect(termsUpdateStatusLine(outcome)).toBeUndefined();
     expect(termsUpdateWarningNotice(outcome)).toBe(
-      "The command line warned while making the update. Alcove update: " +
+      "The command line warned while making the update. Alcove terms update: " +
         "payload.send is rewritten to match\\x07.",
     );
   });
@@ -175,10 +176,10 @@ describe("what each answer says", () => {
     expect(
       termsUpdateStatusLine({
         kind: "refused",
-        cliMessage: "alcove update: the shared secret has expired\u0007",
+        cliMessage: "alcove terms update: the shared secret has expired\u0007",
       }),
     ).toBe(
-      "The command line did not make the terms update. Alcove update: the " +
+      "The command line did not make the terms update. Alcove terms update: the " +
         "shared secret has expired\\x07. Fix what it names in alcove.yaml " +
         "or .alcove.key, open alcove.yaml again, then make the update again.",
     );
@@ -553,7 +554,7 @@ describe("the file chooser's announcements", () => {
 });
 
 describe("what a made update says about its file", () => {
-  test("a written file is named, and the next step names it for alcove apply", () => {
+  test("a written file is named, and the next step names it for alcove terms apply", () => {
     const outcome = { kind: "made", update: "a.b", file: WRITTEN } as const;
     expect(termsUpdateFileLine(outcome)).toEqual({
       message:
@@ -563,14 +564,16 @@ describe("what a made update says about its file", () => {
     });
     expect(termsUpdateNextStep(WRITTEN)).toBe(
       "Send terms-update-20261209T183307Z.txt, or all of this text, to " +
-        "your partner unchanged. On the command line they run alcove apply " +
-        "@terms-update-20261209T183307Z.txt. In the console they choose the " +
-        "file in the folder that holds alcove.yaml. In the web app they " +
-        "paste the text on their exchange's page.",
+        "your partner unchanged. In the console they choose the file in the " +
+        "folder that holds alcove.yaml. In the web app they paste the text " +
+        "on their exchange's page. Or they apply it on the command line. " +
+        "They run the command for their version of Alcove: alcove terms " +
+        "apply @terms-update-20261209T183307Z.txt, or alcove apply " +
+        "@terms-update-20261209T183307Z.txt on Alcove 0.9.0-beta.1.",
     );
   });
 
-  test("a file not saved keeps the text to copy, points at the command's warning, and names alcove apply @<file>", () => {
+  test("a file not saved keeps the text to copy, points at the command's warning, and names alcove terms apply @<file>", () => {
     const file = { written: false } as const;
     expect(termsUpdateFileLine({ kind: "made", update: "a.b", file })).toEqual({
       message:
@@ -579,10 +582,12 @@ describe("what a made update says about its file", () => {
       written: false,
     });
     expect(termsUpdateNextStep(file)).toBe(
-      "Send all of this text to your partner, unchanged. On the command " +
-        "line they save it to a file and run alcove apply @<file>. In the " +
-        "console they paste it on the review step. In the web app they " +
-        "paste it on their exchange's page.",
+      "Send all of this text to your partner, unchanged. In the console " +
+        "they paste it on the review step. In the web app they paste it on " +
+        "their exchange's page. Or they save it to a file and apply it on " +
+        "the command line. They run the command for their version of " +
+        "Alcove: alcove terms apply @<file>, or alcove apply @<file> on " +
+        "Alcove 0.9.0-beta.1.",
     );
   });
 
@@ -592,7 +597,7 @@ describe("what a made update says about its file", () => {
       update: "a.b",
       file: WRITTEN,
       cliWarning:
-        "alcove update: linkage_terms.payload.send in alcove.yaml was not " +
+        "alcove terms update: linkage_terms.payload.send in alcove.yaml was not " +
         "set, so it was written with the columns your metadata discloses.",
     });
     expect(notice).toMatch(/^The command line warned while making the update/);

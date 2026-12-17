@@ -192,7 +192,7 @@ export function payloadSendBeyondConfigurationNotice(
     `column${plural ? "s" : ""} that payload.send in the configuration does ` +
     `not list, because the metadata sends ${plural ? "them" : "it"}. To ` +
     `record ${plural ? "them" : "it"}, add ${plural ? "them" : "it"} to ` +
-    `payload.send and send the change with alcove update. ` +
+    `payload.send and send the change with alcove terms update. ` +
     `${plural ? "Columns" : "Column"}: ${names}.`
   );
 }

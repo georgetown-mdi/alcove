@@ -118,7 +118,7 @@ const WRITERS: readonly Writer[] = [
       persistInvitationRelay(configPath, { stun: ["stun:stun.example.org"] }),
   },
   {
-    name: "alcove invite and alcove update: linkage_terms.payload.send",
+    name: "alcove invite and alcove terms update: linkage_terms.payload.send",
     source: FILEDROP,
     write: (configPath) =>
       persistStatedPayloadSend(configPath, [{ name: "notes" }]),
@@ -132,7 +132,7 @@ const WRITERS: readonly Writer[] = [
       }),
   },
   {
-    name: "alcove update: the changed terms",
+    name: "alcove terms update: the changed terms",
     source: FILEDROP,
     write: (configPath) =>
       persistTermsUpdate(configPath, {

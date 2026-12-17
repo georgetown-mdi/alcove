@@ -147,7 +147,7 @@ directory flush is unreachable.
 Every command that edits an existing `alcove.yaml` writes it through one writer
 (`writeFileInPlace`, `apps/cli/src/fileUtils.ts`): `alcove config set`,
 `alcove accept` into a kept configuration and its write-back of a take that
-fails, `alcove invite` and `alcove update` from a configuration, and the pins
+fails, `alcove invite` and `alcove terms update` from a configuration, and the pins
 and records `alcove exchange` writes, the moved pin of
 [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement) among them. The
 writer keeps what the operator set on the file:

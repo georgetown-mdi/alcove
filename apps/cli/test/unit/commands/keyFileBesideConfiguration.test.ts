@@ -138,12 +138,12 @@ const READERS: ReadonlyArray<{
       "name it with --key-file",
   },
   {
-    command: "update",
+    command: "terms update",
     args: () => [],
     missing: (tried) => `no key file at ${tried}.`,
   },
   {
-    command: "apply",
+    command: "terms apply",
     args: () => ["not-an-update"],
     missing: (tried) => `no key file at ${tried}.`,
   },
@@ -293,7 +293,7 @@ describe("a key file only in the working directory", () => {
     "that file, name it with --key-file, or move it beside the " +
     "configuration file.";
 
-  test.each(["exchange", "update", "relay check"])(
+  test.each(["exchange", "terms update", "relay check"])(
     "%s refuses the missing key file and names the working directory's",
     async (command) => {
       const reader = READERS.find((entry) => entry.command === command)!;
@@ -379,6 +379,7 @@ describe("a key file both beside the configuration and in the working directory"
       if (sameFolder) process.chdir(folder);
       else writeKey(inWorkingDirectory());
       const { output } = await run([
+        "terms",
         "apply",
         "--config-file",
         configFile,

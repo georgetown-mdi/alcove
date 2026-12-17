@@ -346,12 +346,12 @@ describe("lines composed with operator-supplied spans", () => {
           WINDOWS_PATH,
         )}.`,
         messageWithOperatorText`To fix, apply them:`,
-        messageWithOperatorText`  alcove apply @${operatorSuppliedText(WINDOWS_PATH)}`,
+        messageWithOperatorText`  alcove terms apply @${operatorSuppliedText(WINDOWS_PATH)}`,
       ]),
     );
 
     expect(rendered).toBe(
-      `the terms were written to ${WINDOWS_PATH}.\nTo fix, apply them:\n  alcove apply @${WINDOWS_PATH}`,
+      `the terms were written to ${WINDOWS_PATH}.\nTo fix, apply them:\n  alcove terms apply @${WINDOWS_PATH}`,
     );
   });
 

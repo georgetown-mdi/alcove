@@ -30,7 +30,7 @@ import type {
  * How asking the console to make a terms update from the opened
  * configuration ended (`POST /api/jobs/config/terms-update`,
  * docs/spec/SERVER_JOB_API.md, Making a terms update):
- * - `made`: `alcove update` printed `update`; `file` is the file in the
+ * - `made`: `alcove terms update` printed `update`; `file` is the file in the
  *   working folder it saved the update to, or that it saved none;
  *   `cliWarning`, where it warned, is its warning, raw as `cliMessage` is.
  * - `refused`: it refused; `cliMessage` is its message, raw apart from
@@ -69,8 +69,8 @@ function termsUpdateFileAnswerOf(
     : undefined;
 }
 
-/** Ask the console to run `alcove update` on the working folder's files; the
- * request carries nothing. */
+/** Ask the console to run `alcove terms update` on the working folder's files;
+ * the request carries nothing. */
 export async function makeConsoleTermsUpdate(
   fetchImpl: typeof fetch = fetch,
 ): Promise<TermsUpdateOutcome> {
@@ -130,7 +130,7 @@ export interface TermsListedPreview {
  * listed to the opened configuration ended
  * (`POST /api/jobs/config/apply-terms`, docs/spec/SERVER_JOB_API.md,
  * Applying a pasted terms update):
- * - `applied`: `alcove apply` wrote the partner's terms to `alcove.yaml`.
+ * - `applied`: `alcove terms apply` wrote the partner's terms to `alcove.yaml`.
  * - `preview-changed`: the console checked the update again just before
  *   applying it and the check listed other changes than the preview sent, so
  *   nothing was applied; `preview` is the new list, of the same `update`,
@@ -153,8 +153,8 @@ export type TermsApplyOutcome =
  * would change in the opened configuration ended
  * (`POST /api/jobs/config/preview-terms`, docs/spec/SERVER_JOB_API.md,
  * Previewing a pasted terms update):
- * - `preview`: `alcove apply --dry-run` listed the changes, each string the
- *   CLI's escaped text, of `update`, the text it checked, which an apply
+ * - `preview`: `alcove terms apply --dry-run` listed the changes, each
+ *   string the CLI's escaped text, of `update`, the text it checked, which an apply
  *   sends with `previewDigest`; nothing was written.
  * - `file-unavailable`: the chosen file is no longer in the working folder,
  *   or is not one the console offers, so nothing ran.
@@ -229,8 +229,8 @@ async function postTermsUpdateBody(
   return { kind: "response", response };
 }
 
-/** Ask the console to run `alcove apply --dry-run` on `source`, the text the
- * operator pasted or the file they chose, against the working folder's
+/** Ask the console to run `alcove terms apply --dry-run` on `source`, the text
+ * the operator pasted or the file they chose, against the working folder's
  * files; `signal` abandons the request and stops the child. */
 export async function previewConsoleTermsUpdate(
   source: TermsUpdateSource,
@@ -279,7 +279,7 @@ function listedPreviewOf(
     : { preview, update, previewDigest };
 }
 
-/** Ask the console to run `alcove apply` on `request.update`, the text a
+/** Ask the console to run `alcove terms apply` on `request.update`, the text a
  * preview listed, against the working folder's files, once its check just
  * before the apply prints the line `request.previewDigest` names. */
 export async function applyConsoleTermsUpdate(

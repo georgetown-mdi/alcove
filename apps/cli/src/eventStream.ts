@@ -481,8 +481,8 @@ function termsChangeFieldOf(error: unknown): Pick<ErrorEvent, "termsChange"> {
  * `delta` as the {@link ErrorEvent.termsChange} field states it, apart from
  * `proposalWritten`: copied field by field, every partner-chosen string
  * escaped as stderr's display of the same change escapes it
- * (`displayTermsChange`). `alcove apply --dry-run` prints its change list in
- * the same shape.
+ * (`displayTermsChange`). `alcove terms apply --dry-run` prints its change list
+ * in the same shape.
  */
 export function termsDeltaStreamFields(
   delta: TermsDelta,

@@ -7,7 +7,7 @@ import {
   DOCTOR_FINDINGS_EXIT_CODE,
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
-import { redactPrivateKeyMaterial } from "@alcove/core";
+import { partnerCommandLead, redactPrivateKeyMaterial } from "@alcove/core";
 import type {
   PartnerCommandStep,
   RelayTransport,
@@ -15,6 +15,7 @@ import type {
 } from "@alcove/core";
 
 import { MOVED_COMMANDS } from "../movedCommands";
+import { partnerCommandRows } from "../partnerCommandLines";
 import { CLI_COMMAND_PATHS } from "../usageHints";
 import { asciiSafeJsonLine } from "../util/jsonLine";
 
@@ -355,17 +356,9 @@ const PARTNER_COMMAND_INDENT = 4;
 function partnerStepLines(label: string, step: PartnerCommandStep): string[] {
   const indent = " ".repeat(label.length);
   const commandIndent = indent + " ".repeat(PARTNER_COMMAND_INDENT);
-  const width = Math.max(...step.commands.map(({ command }) => command.length));
   return [
-    ...wrapLabelled(
-      label,
-      `${step.ask}. They run ${step.commands.length === 1 ? "this command" : "the command for their version of Alcove"}:`,
-    ),
-    ...step.commands.map(({ command, release }) =>
-      release === undefined
-        ? `${commandIndent}${command}`
-        : `${commandIndent}${command.padEnd(width)}   (${release})`,
-    ),
+    ...wrapLabelled(label, `${step.ask}. ${partnerCommandLead(step.commands)}`),
+    ...partnerCommandRows(step.commands, commandIndent),
     ...wrapLabelled(indent, `Then ${step.then}`),
   ];
 }

@@ -91,7 +91,7 @@ async function post(): Promise<Response> {
 }
 
 describe("POST /api/jobs/config/terms-update", () => {
-  test("answers the update alcove update printed and the file it saved it to", async () => {
+  test("answers the update alcove terms update printed and the file it saved it to", async () => {
     seedManager({
       STUB_UPDATE_STDOUT: termsUpdateJsonLine(UPDATE, STUB_TERMS_UPDATE_FILE),
     }).openMountedConfiguration();
@@ -135,7 +135,7 @@ describe("POST /api/jobs/config/terms-update", () => {
       /was not set, so it was written/,
     ],
   ])(
-    "answers the warning alcove update wrote where it %s payload.send",
+    "answers the warning alcove terms update wrote where it %s payload.send",
     async (_label, warning, shown) => {
       seedManager({
         STUB_UPDATE_STDOUT: termsUpdateJsonLine(UPDATE, STUB_TERMS_UPDATE_FILE),

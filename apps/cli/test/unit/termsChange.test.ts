@@ -249,7 +249,7 @@ describe("an unattended run", () => {
     const proposal = termsProposalPath(setup.config);
     expect(proposal).toBe(path.join(setup.dir, "b.proposed-terms"));
     expect((error as Error).message).toContain(
-      `alcove apply --config-file ${setup.config} --key-file ${setup.key} @${proposal}`,
+      `alcove terms apply --config-file ${setup.config} --key-file ${setup.key} @${proposal}`,
     );
     expect(fs.readFileSync(setup.config, "utf8")).toBe(before);
 
@@ -265,7 +265,7 @@ describe("an unattended run", () => {
     const stdio = captureStdio();
     try {
       await applyHandler({
-        _: ["apply"],
+        _: ["terms", "apply"],
         $0: "alcove",
         "config-file": setup.config,
         "key-file": setup.key,
@@ -402,7 +402,7 @@ describe("a partner that changes its deduplicate", () => {
         expect(error).toBeInstanceOf(OperatorConfigError);
         expect(exitCodeForError(error)).toBe(64);
         expect(error.message).toContain("deduplicate");
-        expect(error.message).toContain("alcove apply");
+        expect(error.message).toContain("alcove terms apply");
         expect(promptConfirmMock).not.toHaveBeenCalled();
         expect(stderr).toContain("your partner's deduplicate: false -> true");
         expect(fs.existsSync(termsProposalPath(setup.config))).toBe(true);

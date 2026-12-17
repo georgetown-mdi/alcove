@@ -2191,11 +2191,11 @@ describe("the terms an opened configuration built are compared, not tracked", ()
   });
 });
 
-// `alcove update` fills `linkage_terms.payload.send` from the metadata where
-// the file states other columns, and the console opens the file again: the
-// steps' terms must still be the file's, or the update would raise the
+// `alcove terms update` fills `linkage_terms.payload.send` from the metadata
+// where the file states other columns, and the console opens the file again:
+// the steps' terms must still be the file's, or the update would raise the
 // edited-terms warning and withdraw its own offer.
-describe("the terms after alcove update fills payload.send", () => {
+describe("the terms after alcove terms update fills payload.send", () => {
   const terms = getDefaultLinkageTerms("County Health");
   const metadata = documentColumns();
   const before = withFileRead(

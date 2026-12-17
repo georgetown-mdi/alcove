@@ -916,9 +916,9 @@ export function persistFilledPayloadReceive(
 }
 
 /**
- * What `alcove update` states when {@link persistStatedPayloadSend} refuses
- * its write for a YAML anchor, alias, or merge key: the write is part of
- * making the update.
+ * What `alcove terms update` states when {@link persistStatedPayloadSend}
+ * refuses its write for a YAML anchor, alias, or merge key: the write is part
+ * of making the update.
  */
 export const TERMS_UPDATE_PAYLOAD_SEND_ANCHOR_REFUSAL =
   "the terms update, which writes the columns your metadata discloses " +

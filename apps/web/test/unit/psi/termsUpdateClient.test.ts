@@ -92,13 +92,13 @@ describe("makeConsoleTermsUpdate", () => {
         status: "made",
         update: UPDATE,
         file: WRITTEN,
-        cliWarning: "alcove update: payload.send is rewritten",
+        cliWarning: "alcove terms update: payload.send is rewritten",
       }),
       {
         kind: "made",
         update: UPDATE,
         file: WRITTEN,
-        cliWarning: "alcove update: payload.send is rewritten",
+        cliWarning: "alcove terms update: payload.send is rewritten",
       },
     ],
     [
@@ -113,8 +113,11 @@ describe("makeConsoleTermsUpdate", () => {
     ],
     [
       "a refusal with the CLI's message",
-      answering({ status: "refused", cliMessage: "alcove update: expired" }),
-      { kind: "refused", cliMessage: "alcove update: expired" },
+      answering({
+        status: "refused",
+        cliMessage: "alcove terms update: expired",
+      }),
+      { kind: "refused", cliMessage: "alcove terms update: expired" },
     ],
     [
       "a refusal with none",
@@ -246,8 +249,11 @@ describe("applyConsoleTermsUpdate", () => {
     ],
     [
       "a refusal with the CLI's message",
-      answering({ status: "refused", cliMessage: "alcove apply: MAC check" }),
-      { kind: "refused", cliMessage: "alcove apply: MAC check" },
+      answering({
+        status: "refused",
+        cliMessage: "alcove terms apply: MAC check",
+      }),
+      { kind: "refused", cliMessage: "alcove terms apply: MAC check" },
     ],
     [
       "a refusal with none",
@@ -415,8 +421,11 @@ describe("previewConsoleTermsUpdate", () => {
     ],
     [
       "a refusal with the CLI's message",
-      answering({ status: "refused", cliMessage: "alcove apply: MAC check" }),
-      { kind: "refused", cliMessage: "alcove apply: MAC check" },
+      answering({
+        status: "refused",
+        cliMessage: "alcove terms apply: MAC check",
+      }),
+      { kind: "refused", cliMessage: "alcove terms apply: MAC check" },
     ],
     [
       "a refusal whose message is not text",

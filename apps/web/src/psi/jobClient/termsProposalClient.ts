@@ -8,7 +8,7 @@ import {
  * How asking the console to apply a run's terms proposal ended
  * (`POST /api/jobs/:jobId/apply-terms`, docs/spec/SERVER_JOB_API.md):
  * - `applied`: the mounted `alcove.yaml` took on the partner's terms.
- * - `refused`: `alcove apply` refused and changed nothing.
+ * - `refused`: `alcove terms apply` refused and changed nothing.
  * - `configuration-changed`: the mounted `alcove.yaml` changed after it was
  *   opened, so nothing was applied.
  * - `proposal-changed`: the partner's proposed terms changed after the run
@@ -39,8 +39,8 @@ const ANSWERED_STATUSES: ReadonlySet<string> = new Set([
 
 /**
  * Ask the console to apply the partner's changed terms that job `jobId`
- * stopped on to the mounted configuration. The console runs `alcove apply`;
- * the request carries nothing but the job id.
+ * stopped on to the mounted configuration. The console runs `alcove terms
+ * apply`; the request carries nothing but the job id.
  */
 export async function applyJobTermsProposal(
   jobId: string,

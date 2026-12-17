@@ -5,10 +5,10 @@
 // through environment variables so a test can drive one binary through many
 // scenarios without a separate script per case.
 //
-// It also emulates the `doctor host-key`, `fingerprint`, `apply`,
-// `relay check`, `invite`, `accept`, `config set`, `update`, and
-// `verify-receipt` subcommands the console spawns (self-contained branches that never touch the exchange
-// emulation).
+// It also emulates the `doctor host-key`, `fingerprint`, `terms apply`,
+// `relay check`, `invite`, `accept`, `config set`, `terms update`, and
+// `verify-receipt` subcommands the console spawns (self-contained branches
+// that never touch the exchange emulation).
 //
 // Environment variables (all optional):
 //   STUB_FD3_EVENTS   JSON array of event objects to write to fd 3, in order.
@@ -52,20 +52,20 @@
 //                     --config-file names, as `<name>.proposed-terms`, before
 //                     the fd-3 events, as the real CLI writes a partner's
 //                     changed terms before its refusal.
-//   STUB_APPLY_STDIN_FILE  When the `apply` subcommand is invoked, whatever it
+//   STUB_APPLY_STDIN_FILE  When `terms apply` is invoked, whatever it
 //                     read from stdin is written to this path.
-//   STUB_APPLY_EXIT_CODE  When set, the `apply` subcommand exits with this code
+//   STUB_APPLY_EXIT_CODE  When set, `terms apply` exits with this code
 //                     and writes nothing.
 //   STUB_APPLY_CONSENT_EXIT_CODE  When set, an `apply --consent-to-terms`
 //                     exits with this code and writes nothing, in place of
 //                     STUB_APPLY_EXIT_CODE; an `apply --dry-run` is unaffected.
-//   STUB_APPLY_RECORD_FILE  When set, the `apply` subcommand writes to this
+//   STUB_APPLY_RECORD_FILE  When set, `terms apply` writes to this
 //                     path, as JSON, its argv after the subcommand, its cwd,
 //                     and the text of the file its `@path` update names (null
 //                     where none can be read).
-//   STUB_APPLY_STDERR  Text the `apply` subcommand writes to stderr before it
+//   STUB_APPLY_STDERR  Text `terms apply` writes to stderr before it
 //                     exits.
-//   STUB_APPLY_CONTENT  When set, a consented `apply` that exits 0 replaces
+//   STUB_APPLY_CONTENT  If set, a consented `terms apply` that exits 0 replaces
 //                     the file --config-file names with this content, in place
 //                     of appending its line.
 //   STUB_APPLY_DRY_RUN_STDOUT  What an `apply --dry-run` that exits 0 prints
@@ -75,10 +75,10 @@
 //                     exits 0 prints a change list whose one stated line holds
 //                     the SHA-256 of the file --config-file names, so the list
 //                     changes when that file does.
-//   STUB_APPLY_LOG_FILE  When set, each `apply` appends its argv after the
+//   STUB_APPLY_LOG_FILE  If set, each `terms apply` appends its argv after the
 //                     subcommand to this path as one JSON line, so a test can
 //                     count the children of one request.
-//   STUB_APPLY_DELAY_MS  Milliseconds the `apply` subcommand waits before
+//   STUB_APPLY_DELAY_MS  Milliseconds `terms apply` waits before
 //                     exiting, in place of STUB_DELAY_MS, which the exchange
 //                     run sharing its environment also reads. The branch honors
 //                     STUB_IGNORE_SIGTERM and STUB_PID_FILE.
@@ -120,11 +120,11 @@
 //                     string is written to stdout; when unset, a default relay
 //                     verdict whose one TURN url was reached. The branch honors
 //                     STUB_EXIT_CODE, STUB_DELAY_MS, and STUB_IGNORE_SIGTERM.
-//   STUB_PID_FILE     When set, the `doctor host-key`, `fingerprint`, `apply`,
-//                     `relay check`, and `verify-receipt` branches write their own
-//                     pid to this path once their signal handler is installed,
-//                     so a test can wait for the child and then ask whether it
-//                     still runs.
+//   STUB_PID_FILE     When set, the `doctor host-key`, `fingerprint`,
+//                     `terms apply`, `relay check`, and `verify-receipt`
+//                     branches write their own pid to this path once their
+//                     signal handler is installed, so a test can wait for the
+//                     child and then ask whether it still runs.
 //   STUB_FINGERPRINT_STDOUT
 //                     When the `fingerprint` subcommand is invoked, this raw
 //                     string is written to stdout. When unset a default canonical
@@ -171,15 +171,15 @@
 //                     When set, the `config set` subcommand writes its argv
 //                     after the binary and its cwd to this path as JSON.
 //   STUB_UPDATE_STDOUT, STUB_UPDATE_CONTENT
-//                     When the `update` subcommand exits 0, this text is its
+//                     When `terms update` exits 0, this text is its
 //                     stdout, and this content replaces the file
 //                     --config-file names; each unset, nothing is written.
 //   STUB_UPDATE_EXIT_CODE, STUB_UPDATE_STDERR, STUB_UPDATE_DELAY_MS
-//                     The `update` subcommand's exit code (default 0), its
+//                     The `terms update` exit code (default 0), its
 //                     stderr, and its wait before exiting. It honors
 //                     STUB_PID_FILE and STUB_IGNORE_SIGTERM.
 //   STUB_UPDATE_RECORD_FILE
-//                     When set, the `update` subcommand writes its argv after
+//                     When set, `terms update` writes its argv after
 //                     the binary and its cwd to this path as JSON.
 //   STUB_ACCEPT_RECORD_FILE
 //                     When set, the `accept` subcommand writes its argv after
@@ -353,7 +353,7 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
     }
   }
   exitAfterDelay(outcome);
-} else if (process.argv[2] === "apply") {
+} else if (process.argv[2] === "terms" && process.argv[3] === "apply") {
   prepareSubcommand();
   runApplyStub();
 } else if (process.argv[2] === "relay" && process.argv[3] === "check") {
@@ -372,7 +372,7 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
 } else if (process.argv[2] === "config" && process.argv[3] === "set") {
   prepareSubcommand();
   runConfigSetStub();
-} else if (process.argv[2] === "update") {
+} else if (process.argv[2] === "terms" && process.argv[3] === "update") {
   prepareSubcommand();
   runUpdateStub();
 } else if (process.argv[2] === "verify-receipt") {
@@ -468,7 +468,7 @@ function runAcceptStub() {
   exitAfterDelay(exitCode, "STUB_ACCEPT_DELAY_MS");
 }
 
-// The `apply` subcommand the console's terms-proposal apply spawns: with
+// The `terms apply` subcommand the console's terms-proposal apply spawns: with
 // --consent-to-terms, append a line to the file --config-file names, standing
 // in for the rewrite. An `@path` update naming no file is the real command's usage exit.
 // STUB_APPLY_EXIT_CODE, when set, replaces the whole run with that exit -- its
@@ -510,7 +510,7 @@ function runConfigSetStub() {
   exitAfterDelay(exitCode, "STUB_CONFIG_SET_DELAY_MS");
 }
 
-// The `update` subcommand the console's terms update spawns: record its argv
+// The `terms update` child the console's terms update spawns: record its argv
 // and cwd, replace the configuration with STUB_UPDATE_CONTENT and print
 // STUB_UPDATE_STDOUT on a 0 exit, write STUB_UPDATE_STDERR, then exit.
 function runUpdateStub() {

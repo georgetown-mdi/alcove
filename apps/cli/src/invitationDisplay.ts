@@ -13,6 +13,7 @@ import {
   LESS_CERTAIN_KEY_COPY,
   MAX_DECLARED_NAMES_SHOWN,
   ONE_FIELD_KEY_COPY,
+  partnerTermsApplyCommands,
   PROPOSED_NOT_APPLIED_NOTES,
   redactAndSanitizeForDisplay,
   sanitizeForDisplay,
@@ -29,6 +30,7 @@ import {
   LEFT_OUT_BY_ALLOWED_RELAYS,
 } from "./allowedRelays";
 import { linkageStrategyNote } from "./onlineBootstrap";
+import { partnerCommandBlock } from "./partnerCommandLines";
 import type { EndpointDirectories } from "./onlineBootstrap";
 import { logFileSeparateFromStderr } from "./util/logging";
 import { writePromptLine } from "./util/prompt";
@@ -424,7 +426,7 @@ export const LESS_CERTAIN_NOTE_LABEL = "why keys are marked less certain";
 export const LESS_CERTAIN_REMEDY = {
   /** `alcove accept`, which takes the invitation's keys whole. */
   invitation: LESS_CERTAIN_KEY_COPY.acceptorRemedy,
-  /** `alcove apply`, whose reader can decline the update. */
+  /** `alcove terms apply`, whose reader can decline the update. */
   update:
     "To leave them out, do not apply this update, and ask your partner for " +
     "one without them.",
@@ -438,8 +440,8 @@ export const LESS_CERTAIN_REMEDY = {
   /** `alcove exchange`, whose partner runs the same keys. */
   configuredExchange:
     "To leave them out, delete them from linkage_keys in your configuration, " +
-    "run alcove update, and have your partner run alcove apply on what it " +
-    "prints.",
+    "run alcove terms update, and have your partner apply what it prints. " +
+    partnerCommandBlock(partnerTermsApplyCommands("@<file>")),
 } as const;
 
 /** The label above the remedy for keys on one field. */
@@ -455,7 +457,10 @@ export function displayLessCertainNote(
   remedy: string,
 ): void {
   emit(`  ${LESS_CERTAIN_NOTE_LABEL}:`);
-  emit(`    ${LESS_CERTAIN_KEY_COPY.explanation} ${remedy}`);
+  for (const line of `${LESS_CERTAIN_KEY_COPY.explanation} ${remedy}`.split(
+    "\n",
+  ))
+    emit(`    ${line}`);
 }
 
 /**

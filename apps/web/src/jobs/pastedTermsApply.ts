@@ -1,5 +1,5 @@
 /**
- * The `alcove apply` children run on a terms update the operator pasted:
+ * The `alcove terms apply` children run on a terms update the operator pasted:
  * the preview (`--dry-run`), which prints what the update would change and
  * writes nothing, and the apply, which writes it to the working folder's
  * `alcove.yaml`, each against the `.alcove.key` beside it, as an operator
@@ -96,6 +96,7 @@ export function pastedTermsApplyArgv(
 ): Array<string> {
   return [
     args.binaryPath,
+    "terms",
     "apply",
     "--log-level=warn",
     "--consent-to-terms",
@@ -117,6 +118,7 @@ export function pastedTermsPreviewArgv(
 ): Array<string> {
   return [
     args.binaryPath,
+    "terms",
     "apply",
     "--log-level=warn",
     "--dry-run",
@@ -173,8 +175,8 @@ export function termsPreviewOfStdout(
 
 /**
  * Write `update` to an owner-only file in a new directory under `tempRoot`
- * (the system temporary directory by default), run `alcove apply` on it in
- * `cwd` through the shared captured-child boundary with the argv `argvOf`
+ * (the system temporary directory by default), run `alcove terms apply` on it
+ * in `cwd` through the shared captured-child boundary with the argv `argvOf`
  * builds, and remove the directory once the child has exited, however it
  * ended.
  */
@@ -224,7 +226,10 @@ async function runOnPastedUpdate<TResult>(
   }
 }
 
-/** Run `alcove apply` on the pasted `update` ({@link runOnPastedUpdate}). */
+/**
+ * Run `alcove terms apply` on the pasted `update`
+ * ({@link runOnPastedUpdate}).
+ */
 export async function runPastedTermsApply(
   args: PastedTermsChildArgs,
 ): Promise<PastedTermsApplyChildResult> {
@@ -234,7 +239,7 @@ export async function runPastedTermsApply(
 }
 
 /**
- * Run `alcove apply --dry-run` on the pasted `update`
+ * Run `alcove terms apply --dry-run` on the pasted `update`
  * ({@link runOnPastedUpdate}), its stdout read under
  * {@link MAX_TERMS_PREVIEW_STDOUT_LENGTH}.
  */

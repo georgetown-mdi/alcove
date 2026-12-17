@@ -15,7 +15,7 @@ import type { TermsDelta } from "@alcove/core";
 
 /**
  * How the partner's terms differ, and whether the run wrote them beside the
- * configuration as a proposal `alcove apply` reads.
+ * configuration as a proposal `alcove terms apply` reads.
  */
 export interface TermsChangeNotTaken {
   delta: TermsDelta;

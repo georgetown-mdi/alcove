@@ -142,7 +142,7 @@ describe("recording a partner's changed terms in the stored exchange", () => {
     );
   });
 
-  test("an apply takes the terms on as alcove apply does, and answers a refused run", () => {
+  test("an apply takes the terms on as alcove terms apply does, and answers a refused run", () => {
     const record: ManagedExchangeRecord = {
       ...acceptorRecord(),
       lastRun: {
