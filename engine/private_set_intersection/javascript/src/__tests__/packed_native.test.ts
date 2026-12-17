@@ -574,6 +574,7 @@ describe('Packed native addon', () => {
 
   const runWorker = (mode: string): Promise<number> =>
     new Promise((resolve, reject) => {
+      const started = Date.now()
       const worker = new Worker(workerScript, {
         eval: true,
         workerData: { addon: nativeAddonPath, mode }
@@ -584,9 +585,10 @@ describe('Packed native addon', () => {
         if (mode !== 'exit') void worker.terminate()
       })
       worker.on('error', reject)
-      worker.on('exit', code =>
+      worker.on('exit', code => {
+        console.log(`teardown probe ${mode} ${Date.now() - started} ms`)
         done ? resolve(code) : reject(new Error(`worker exited ${code}`))
-      )
+      })
     })
 
   run('tears down on worker threads after every operation', async () => {
