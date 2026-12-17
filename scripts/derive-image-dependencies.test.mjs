@@ -59,6 +59,15 @@ describe("what the shipped scripts are read to ask of the image", () => {
       sites.filter((site) => site.startsWith("cmd_Setup-AlcoveFileDrop.cmd:")),
     ).toHaveLength(2);
   });
+
+  it("reads both batteries off the PowerShell setup script", () => {
+    const sites = derived.cli
+      .filter((entry) => entry.argv[0] === "doctor")
+      .flatMap((entry) => entry.sites);
+    expect(
+      sites.filter((site) => site.startsWith("Setup-AlcoveFileDrop.ps1:")),
+    ).toHaveLength(2);
+  });
 });
 
 describe("the argument-vector reader", () => {
@@ -111,6 +120,18 @@ describe("the argument-vector reader", () => {
         COMMANDS,
       ),
     ).toEqual([]);
+  });
+
+  it("reads a vector following the reference a setup script found", () => {
+    expect(
+      argvOnLine("@('run', '--rm', $SetupImage, 'doctor', 'probe')", COMMANDS),
+    ).toEqual([["doctor", "probe"]]);
+    expect(
+      argvOnLine(
+        '%ENGINE% run --rm -v "%VOLUME_NAME%:/rz" "%ALCOVE_IMAGE%" doctor mount /rz',
+        COMMANDS,
+      ),
+    ).toEqual([["doctor", "mount", "/rz"]]);
   });
 
   it("stops a vector at a token that is not argument-shaped", () => {

@@ -9,7 +9,8 @@
 //   - An Alcove subcommand: a run of literal argument tokens beginning with a
 //     name docker-entrypoint.sh routes on or apps/cli/src/cliParser.ts
 //     registers, on a logical line that also names the image (a
-//     `ghcr.io/georgetown-mdi/alcove` reference or a launcher helper) or an
+//     `ghcr.io/georgetown-mdi/alcove` reference, or the helper or variable a
+//     launcher or setup script resolves it into) or an
 //     argument-vector parameter (`-Args`, `_ARGUMENTS`) before it.
 //   - A helper script: one cmd_Setup-AlcoveFileDrop.cmd redirects into a shell
 //     in the image, with the environment and mounts that call site gives it.
@@ -176,13 +177,18 @@ export function tokenize(text) {
   return text.match(/[A-Za-z0-9_./:@-]+/g) ?? [];
 }
 
-/** Whether a token names the image, or the helper a launcher resolves it with. */
+/**
+ * Whether a token names the image, or the helper or variable a launcher or
+ * setup script resolves it into.
+ */
 export function namesImage(token) {
   return (
     /georgetown-mdi\/alcove/i.test(token) ||
     token === "Image" ||
     token === "alcove_image" ||
-    token === "Get-AlcoveImage"
+    token === "Get-AlcoveImage" ||
+    token === "SetupImage" ||
+    token === "ALCOVE_IMAGE"
   );
 }
 

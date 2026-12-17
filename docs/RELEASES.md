@@ -83,7 +83,7 @@ Each release produces:
 | SFTP relay image | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove-sftp-relay`) and Docker Hub (`docker.io/gumdi/alcove-sftp-relay`) | `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z`, `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y`, `ghcr.io/georgetown-mdi/alcove-sftp-relay:latest` (newest release line only, or a prerelease before the first final release), and the same tags at `docker.io/gumdi/alcove-sftp-relay` ([SFTP relay image](#sftp-relay-image)) |
 | Helm chart | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove-chart`) and Docker Hub (`docker.io/gumdi/alcove-chart`) | Chart `alcove-chart`, version `X.Y.Z`, at `oci://ghcr.io/georgetown-mdi/alcove-chart` and `oci://registry-1.docker.io/gumdi/alcove-chart` ([Helm chart](#helm-chart)) |
 | GitHub Release | GitHub Releases                | Tag `vX.Y.Z`                                                             |
-| Launchers      | GitHub Release assets          | `start-alcove.sh`, `Start-Alcove.ps1`, `Setup-AlcoveFileDrop.ps1`     |
+| Launchers and setup scripts | GitHub Release assets | `start-alcove.sh`, `Start-Alcove.ps1`, `Setup-AlcoveFileDrop.ps1`, `cmd_Setup-AlcoveFileDrop.cmd`, `cmd_alcove-credcheck.sh` |
 | Build provenance | GitHub attestation store, and each registry beside the image's signature | Subject `ghcr.io/georgetown-mdi/alcove` for the two Alcove images and `ghcr.io/georgetown-mdi/alcove-sftp-relay` for the SFTP relay image, one attestation per released manifest digest; the Docker Hub copies have their own, under their `docker.io` names ([Build provenance](#build-provenance)) |
 | Hosted web application | Cloudflare Pages, with the demo site | The production deployment of tag `vX.Y.Z` on the newest release line, its footer showing `Version X.Y.Z`, until the next push to `main` replaces it |
 | Hosted web application manifest | GitHub Release assets, and its build provenance in the GitHub attestation store | `alcove-hosted-web-X.Y.Z.manifest.json` and its Sigstore bundle, `alcove-hosted-web-X.Y.Z.manifest.json.sigstore.json` ([Hosted web application](#hosted-web-application)) |
@@ -98,9 +98,8 @@ Between releases, each push to `main` that deploys production publishes one more
 
 Each image, the SFTP relay image included, is the same manifest on both registries, under one digest: the release copies the manifest ghcr.io received to Docker Hub rather than building it again, and signs the Docker Hub copy in place under the same release identity. The two registries are equally useful, equally recommended, and equally secure: each holds the same signed images, and one `cosign verify` command, naming either registry, verifies an image pulled from either ([Verifying a Release](#verifying-a-release)). Pull from whichever one your network reaches.
 
-- The launchers download from Docker Hub first and, if that download fails, the same digest from ghcr.io ([Stamped launchers](#stamped-launchers)).
+- The launchers and the Windows file-drop setup scripts download from Docker Hub first and, if that download fails, the same digest from ghcr.io ([Stamped launchers](#stamped-launchers)).
 - The web app's accept kit names Docker Hub in its commands and the same image on ghcr.io beside it.
-- The Windows file-drop setup scripts pull from ghcr.io.
 
 Each Alcove image contains both the CLI and the console; which role it runs is decided by its first argument (see [DEPLOYMENT.md](DEPLOYMENT.md#docker-deployment)). Both images run unprivileged ([The user the image runs as](DEPLOYMENT.md#the-user-the-image-runs-as)), take the same arguments, and speak the same protocol, so a partner on one can exchange with a partner on the other.
 
@@ -132,7 +131,7 @@ A run whose crypto is being served by the module reports `FIPS provider active`,
 
 The measured list of what does not work in the variant is in [fips-variant-image.md](notes/fips-variant-image.md); its pins and the checks that hold them are in [CONTAINER_IMAGES.md](spec/CONTAINER_IMAGES.md).
 
-The three launcher files open the console from the host: `start-alcove.sh` for macOS and Linux, `Start-Alcove.ps1` for Windows, and `Setup-AlcoveFileDrop.ps1`, which the Windows one dot-sources for its path resolution, credential prompts, and network-share volume, and which must sit beside it. See [Stamped launchers](#stamped-launchers) for what a release does to them.
+The three launcher files open the console from the host: `start-alcove.sh` for macOS and Linux, `Start-Alcove.ps1` for Windows, and `Setup-AlcoveFileDrop.ps1`, which the Windows one dot-sources for its path resolution, credential prompts, and network-share volume, and which must sit beside it. `Setup-AlcoveFileDrop.ps1` also runs on its own as the Windows file-drop setup script, and `cmd_Setup-AlcoveFileDrop.cmd` is its Command Prompt counterpart, run with `cmd_alcove-credcheck.sh` beside it. See [Stamped launchers](#stamped-launchers) for what a release does to them.
 
 No package is published to the npm registry: `@alcove/core` and the other workspace packages are private.
 
@@ -146,26 +145,30 @@ The `broker-core-build` prerelease on the repository's Releases page is not a re
 
 ## Stamped launchers
 
-A launcher names the image by digest rather than by a floating tag, so a release copy runs exactly the manifest this release signed. The repository copy of each launcher holds a placeholder line, and the release workflow fills it in.
+A launcher, and each Windows file-drop setup script, names the image by digest rather than by a floating tag, so a release copy runs exactly the manifest this release signed. The repository copy of each holds placeholder lines, and the release workflow fills them in.
 
-**What gets stamped.** One line per launcher, replaced whole:
+**What gets stamped.** Each line below, replaced whole:
 
-| File | Line the release rewrites |
-| ---- | ------------------------- |
+| File | Lines the release rewrites |
+| ---- | -------------------------- |
 | `start-alcove.sh` | `ALCOVE_IMAGE_DIGEST='@@ALCOVE_IMAGE_DIGEST@@'` |
 | `Start-Alcove.ps1` | `$AlcoveImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'` |
+| `Setup-AlcoveFileDrop.ps1` | `$SetupAlcoveVersion = '@@ALCOVE_VERSION@@'` and `$SetupImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'` |
+| `cmd_Setup-AlcoveFileDrop.cmd` | `set "ALCOVE_VERSION=@@ALCOVE_VERSION@@"` and `set "ALCOVE_IMAGE_DIGEST=@@ALCOVE_IMAGE_DIGEST@@"` |
 
-The value substituted is `steps.build.outputs.digest` from the image build -- the manifest-list digest, the same value [step 8](#8-build-and-publish-the-container-image-ci) signs with Cosign. Each launcher also names both repositories in full, `docker.io/gumdi/alcove` and `ghcr.io/georgetown-mdi/alcove`, because podman requires the registry prefix and docker accepts it. One digest serves both, since the Docker Hub copy keeps it.
+The digest substituted is `steps.build.outputs.digest` from the image build -- the manifest-list digest, the same value [step 8](#8-build-and-publish-the-container-image-ci) signs with Cosign. The version is the tag without its `v`, which a setup script prints as the release it came from, above the digest, and in the line that leads each command it prints. Each file also names both repositories in full, `docker.io/gumdi/alcove` and `ghcr.io/georgetown-mdi/alcove`, because podman requires the registry prefix and docker accepts it. One digest serves both, since the Docker Hub copy keeps it.
 
-**Where a launcher downloads the image from.** Before anything else runs, the launcher uses the image if either reference is already on the machine. Otherwise it pulls `docker.io/gumdi/alcove@<digest>`, and if that pull fails, it says so in one line and pulls the same digest from `ghcr.io/georgetown-mdi/alcove`. It falls back only on a failed download: if the engine reports that a registry sent an image that does not match the digest, the launcher stops. Either way it runs only the stamped digest, so the fallback trusts neither registry more than the other. The launcher runs the reference it found for the rest of the session, and passes the registry and digest to the console it starts (`JOB_IMAGE_REGISTRY`, `JOB_IMAGE_DIGEST`), so the commands the console shows name a registry this machine reached.
+**Where a launcher or setup script downloads the image from.** Before anything else runs, it uses the image if either reference is already on the machine. Otherwise it pulls `docker.io/gumdi/alcove@<digest>`, and if that pull fails, it says so in one line and pulls the same digest from `ghcr.io/georgetown-mdi/alcove`. It falls back only on a failed download: if the engine reports that a registry sent an image that does not match the digest, it stops. Either way it runs only the stamped digest, so the fallback trusts neither registry more than the other. It runs the reference it found for the rest of the session, and passes the registry and digest to the console (`JOB_IMAGE_REGISTRY`, `JOB_IMAGE_DIGEST`) -- the launcher to the console it starts, a setup script in the console command it prints -- so the commands the console shows name a registry this machine reached. A setup script's printed exchange and console commands name that same `repository@digest` reference, so the checks and the exchange run one image.
 
-An organisation that allows only one registry sets `ALCOVE_IMAGE_REGISTRY` to `docker.io` or `ghcr.io` in the environment the launcher runs in, and the launcher downloads from that registry alone. Any other value is refused before anything is downloaded.
+An organisation that allows only one registry sets `ALCOVE_IMAGE_REGISTRY` to `docker.io` or `ghcr.io` in the environment the script runs in, and the script downloads from that registry alone. Any other value is refused before anything is downloaded.
 
-**What keeps the launcher and the workflow in step.** The workflow refuses the release if the publish job's digest output is empty or is not `sha256:` followed by 64 lowercase hex characters, if a launcher does not contain its placeholder line exactly once, or if a placeholder survives the substitution. `npm run test:scripts` pins the same two lines in both the launchers and the workflow. A copy that reaches an operator unstamped refuses to run and says where a release copy comes from.
+**What keeps the scripts and the workflow in step.** The workflow refuses the release if the publish job's digest output is empty or is not `sha256:` followed by 64 lowercase hex characters, if the tag is not `vX.Y.Z`, `vX.Y.Z-beta.N` or `vX.Y.Z-rc.N`, if a file does not contain each of its placeholder lines exactly once, or if a placeholder survives the substitution. `npm run test:scripts` pins the same lines in both the files and the workflow, and runs the workflow's stamp over a copy of the folder. A copy that reaches an operator unstamped refuses to run and says where a release copy comes from.
 
-**What a release publishes.** The `launchers` job attaches the two stamped files plus `Setup-AlcoveFileDrop.ps1` -- unstamped, and the one `Start-Alcove.ps1` dot-sources -- as assets on the release for this tag, creating it as a draft if the tag has none yet. That job and the `hosted-manifest-publish` job, which attaches the [hosted web application's manifest](#hosted-web-application) to the same draft after it, are the only two in the workflow holding `contents: write`.
+**How a setup script is updated.** A setup script runs the image of its own release and no other. To run a newer Alcove, download the setup script from the newer release; there is no in-place update.
 
-**How an organisation verifies a copy.** Read the digest out of the launcher and verify the signature over that exact reference:
+**What a release publishes.** The `launchers` job attaches the four stamped files plus `cmd_alcove-credcheck.sh`, which the Command Prompt script pipes into the image, as assets on the release for this tag, creating it as a draft if the tag has none yet. That job and the `hosted-manifest-publish` job, which attaches the [hosted web application's manifest](#hosted-web-application) to the same draft after it, are the only two in the workflow holding `contents: write`.
+
+**How an organisation verifies a copy.** Read the digest out of the launcher or setup script (`ALCOVE_IMAGE_DIGEST` in `start-alcove.sh` and the Command Prompt script, `$AlcoveImageDigest` and `$SetupImageDigest` in the PowerShell ones) and verify the signature over that exact reference:
 
 ```sh
 grep ALCOVE_IMAGE_DIGEST start-alcove.sh
@@ -175,7 +178,7 @@ cosign verify \
   docker.io/gumdi/alcove@sha256:...
 ```
 
-The same command naming `ghcr.io/georgetown-mdi/alcove@sha256:...` verifies the signature held on ghcr.io. Either works whichever registry the launcher downloaded from, because the signature covers the digest and both registries serve the same one. A digest that verifies is the image the official release workflow published. Both `--certificate-` arguments are required; [Verifying a Release](#verifying-a-release) explains what they pin. Verify by digest when the reference comes from a launcher, as here; verify by tag when it comes from the release notes.
+The same command naming `ghcr.io/georgetown-mdi/alcove@sha256:...` verifies the signature held on ghcr.io. Either works whichever registry the script downloaded from, because the signature covers the digest and both registries serve the same one. A digest that verifies is the image the official release workflow published. Both `--certificate-` arguments are required; [Verifying a Release](#verifying-a-release) explains what they pin. Verify by digest when the reference comes from a launcher or setup script, as here; verify by tag when it comes from the release notes.
 
 ## Image vulnerability scan
 
@@ -237,6 +240,7 @@ Set the release version, following the policy in [Versioning](#versioning):
 - `package-lock.json`'s `packages["apps/cli"].version` -- to the same value. `npm ci` does not refuse an entry left behind, so no check catches one.
 - `charts/alcove/Chart.yaml`'s `version` and `appVersion` -- to the same value, without a `v`; `scripts/helm-chart.test.mjs` fails until they match, and the release's `chart` job publishes nothing from a chart whose version is not the tag's.
 - The [Versioning](#versioning) paragraph of this document that names the canonical release version and says what has been published -- restate it for `X.Y.Z`.
+- `support/windows-network-filedrop/README.md`'s download commands and the sentence after them -- to the tag `vX.Y.Z` and the version `X.Y.Z`, so the setup page downloads this release's stamped setup scripts once it is published; until then the links answer 404.
 - Every other `package.json` -- leave unchanged. The root and `apps/web` manifests are workspace markers, and the private packages under `packages/` have no release version.
 
 `npm version X.Y.Z -w apps/cli --no-git-tag-version`, run from the repository root, sets the first two and nothing else in the tracked tree. It also runs an install, and in a linked worktree whose `node_modules` links into another checkout, that install writes through to the other checkout's `node_modules/.package-lock.json`. Run it in a tree with its own install, or check that file afterwards.
@@ -460,7 +464,7 @@ If the command refuses on a peer conflict, do not use `@cyclonedx/cyclonedx-npm 
 
 ### 10. Publish the GitHub Release
 
-Step 8 leaves a draft release for tag `vX.Y.Z` with the stamped launchers. Open it, copy the CHANGELOG section for this version as the release body, attach `alcove-X.Y.Z.cdx.json`, record the three image digests from step 8 in the release notes -- the default image's, the FIPS variant's and the SFTP relay image's, each beside its tag -- and publish. Publish only once the `dockerhub` job and the [release verification](#the-release-verification) have passed. Each image's digest is the same on ghcr.io and on Docker Hub, as that job's summary shows, so each is recorded once and names the image on both registries: at `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove` for the two Alcove images, and at `ghcr.io/georgetown-mdi/alcove-sftp-relay` and `docker.io/gumdi/alcove-sftp-relay` for the SFTP relay image. Leave the launcher assets in place: they are the copy an operator downloads. A hotfix on an older release line is published with "Set as the latest release" unticked. A prerelease's draft is created marked "Set as a pre-release" and not as the latest release; publish it with both left as they are.
+Step 8 leaves a draft release for tag `vX.Y.Z` with the stamped launchers and setup scripts. Open it, copy the CHANGELOG section for this version as the release body, attach `alcove-X.Y.Z.cdx.json`, record the three image digests from step 8 in the release notes -- the default image's, the FIPS variant's and the SFTP relay image's, each beside its tag -- and publish. Publish only once the `dockerhub` job and the [release verification](#the-release-verification) have passed. Each image's digest is the same on ghcr.io and on Docker Hub, as that job's summary shows, so each is recorded once and names the image on both registries: at `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove` for the two Alcove images, and at `ghcr.io/georgetown-mdi/alcove-sftp-relay` and `docker.io/gumdi/alcove-sftp-relay` for the SFTP relay image. Leave the launcher and setup-script assets in place: they are the copy an operator downloads. A hotfix on an older release line is published with "Set as the latest release" unticked. A prerelease's draft is created marked "Set as a pre-release" and not as the latest release; publish it with both left as they are.
 
 ### 11. Publish the project site
 

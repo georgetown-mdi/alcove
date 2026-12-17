@@ -112,8 +112,6 @@ These resolve at build or run time, so they have no pin to route:
   ([CONTAINER_IMAGES.md](CONTAINER_IMAGES.md#the-docker-images-dependency-freeze)).
 - The development container's `node:26-bookworm` base and its Claude Code
   install at `latest`.
-- The Windows setup scripts' helper image, `ghcr.io/georgetown-mdi/alcove:latest`
-  ([CONTAINER_IMAGES.md](CONTAINER_IMAGES.md#the-helper-image-the-setup-scripts-run-the-probe-in-is-a-mutable-tag)).
 - The FIPS provider probe, whose workflow reads its base from `Dockerfile` and
   resolves its OpenSSL tag when it runs.
 

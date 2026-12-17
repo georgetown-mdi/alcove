@@ -826,13 +826,14 @@ a dependency the run could not reach and fails the gate. The evidence is the
 verdict document.
 
 **Two legs, asserting different things.** The build-time leg runs against the
-image the job just built. That is the right subject for `Start-Alcove.ps1` and
-`start-alcove.sh`, which ship stamped with a release's manifest digest and are
-therefore locked to the commit they were built from, and it catches a support
-script that outran the source tree in the same pull request. It is the wrong
-subject for `Setup-AlcoveFileDrop.ps1`, which is fetched on its own and runs the
-floating tag, so a second leg runs against `ghcr.io/georgetown-mdi/alcove:latest` on the weekly
-schedule and on demand. That leg is not a merge gate: the commonest
+image the job just built. That is the right subject for `Start-Alcove.ps1`,
+`start-alcove.sh` and the two Windows file-drop setup scripts, which ship stamped
+with a release's manifest digest and are therefore locked to the commit they were
+built from, and it catches a support script that outran the source tree in the
+same pull request. The commands on the setup pages and the web app's accept kit
+on a `main` build run the floating tag instead, so a second leg runs against
+`ghcr.io/georgetown-mdi/alcove:latest` on the weekly schedule and on demand.
+That leg is not a merge gate: the commonest
 reading of a gap there is that the capability is on the default branch and no
 release has been cut since, whose remedy is a release rather than a held merge.
 Both legs print the digest the reference resolved to rather than the reference
@@ -1025,20 +1026,28 @@ form of that, and the same `find` run against both built images on every pull
 request, are in
 [the runtime posture measured on each built image](#the-runtime-posture-measured-on-each-built-image).
 
-### The helper image the setup scripts run the probe in is a mutable tag
+### The image the setup scripts run the probe in is the release's digest
 
-It is `ghcr.io/georgetown-mdi/alcove:latest` in both scripts, and floating it is deliberate:
-the scripts are downloaded on their own rather than shipped with a release, so
-they cannot name the digest of a release they do not know they belong to, and a
-diagnostic pinned tighter than the thing it diagnoses would test an image the
-exchange will not run. The limit that comes with it is recorded rather than
-closed. The helper container receives the share password in its environment
-(`--env SMB_PASS`) and, for the volume check, a bind of the CIFS volume, so the
-plaintext credential and read/write access to the partner's drop folder go to
-whatever the tag resolves to at pull time -- and that pull happens on exactly the
-HTTPS-intercepting networks the probe exists to diagnose. A digest, or a released
-version tag, is what would make a substituted image detectable there; how a
-separately downloaded script would learn either is the open part.
+The helper container receives the share password in its environment
+(`--env SMB_PASS`) and, for the volume check, a bind of the CIFS volume, and it
+is pulled on exactly the HTTPS-intercepting networks the probe exists to
+diagnose. So both setup scripts name it by digest: each is published as a
+release asset with that release's version and manifest digest stamped in, as the
+launchers are ([RELEASES.md](../RELEASES.md#stamped-launchers)), and runs
+`docker.io/gumdi/alcove@<digest>`, or the same digest from
+`ghcr.io/georgetown-mdi/alcove` when the Docker Hub download fails. A registry
+that sends a different image fails the engine's digest check, so either way the
+script runs only the pinned digest; when the engine's message names the
+mismatch, the script stops rather than trying the other registry. The exchange
+and console commands
+the script prints name the same reference, so the checks and the exchange run
+one image.
+
+A copy that does not carry a well-formed digest -- the repository copy, whose
+lines hold placeholders -- refuses to run before it calls the engine, and names
+the releases page. A stamped copy keeps running its release's image after newer
+releases are published; the route to a newer image is the newer release's copy
+of the script, which names its release when it starts.
 
 ### The FIPS variant's setuid and setgid files
 

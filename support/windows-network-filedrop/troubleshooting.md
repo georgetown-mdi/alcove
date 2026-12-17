@@ -194,16 +194,15 @@ Docker Hub can download it from there:
 docker pull docker.io/gumdi/alcove:latest
 ```
 
-The launcher downloads from Docker Hub first, and from `ghcr.io` only if the
-Docker Hub download fails, saying so in one line. If your network blocks Docker
-Hub too, both messages are printed, and the launcher stops. If IT allows only
-one of the two, set `ALCOVE_IMAGE_REGISTRY` to `docker.io` or `ghcr.io` before
-starting the launcher, and it downloads from that registry alone.
+The launcher and the setup scripts download from Docker Hub first, and from
+`ghcr.io` only if the Docker Hub download fails, saying so in one line. If your
+network blocks Docker Hub too, both messages are printed, and the script stops.
+If IT allows only one of the two, set `ALCOVE_IMAGE_REGISTRY` to `docker.io` or
+`ghcr.io` before starting the script, and it downloads from that registry
+alone.
 
-The setup scripts download from `ghcr.io` only, so a Docker Hub download does
-not get them past this. If your network blocks this download,
-`Start-Alcove.ps1` can get the image from Docker Hub instead. A Docker Hub
-download does work for the `docker run` commands on this page: write `docker.io/gumdi/alcove:latest` where they have
+A Docker Hub download also works for the `docker run` commands on this page:
+write `docker.io/gumdi/alcove:latest` where they have
 `ghcr.io/georgetown-mdi/alcove:latest`. To confirm it is the released image,
 verify it on Docker Hub as described in
 [Verifying a Release](../../docs/RELEASES.md#verifying-a-release).
@@ -215,11 +214,11 @@ If your partner can download the image, they can save it to a file with
 or `podman load`. When you use the launcher, that does not get you past a
 blocked download.
 
-The launcher runs the image by its exact digest,
+The launcher and the setup scripts run the image by its exact digest,
 `docker.io/gumdi/alcove@sha256:` or `ghcr.io/georgetown-mdi/alcove@sha256:`
-followed by the digest its release names. An image loaded from a file comes in
-with no name at all, so the launcher does not find it under either name and
-downloads the image as in the section above. Run directly by the `ghcr.io`
+followed by the digest their release names. An image loaded from a file comes
+in with no name at all, so they do not find it under either name and download
+the image as in the section above. Run directly by the `ghcr.io`
 digest reference, the engines were seen to behave as follows:
 
 - **podman** goes to the registry anyway, and fails as in the section above.
@@ -230,7 +229,7 @@ digest reference, the engines were seen to behave as follows:
   at all, it fails, and adding `--pull=never` gives `No such image`.
 
 Two other routes have not been tried: running the image by its `:latest` name,
-as the setup script and the commands on this page do, and naming the image
+as the commands on this page do, and naming the image
 with `docker tag` or `podman tag` after loading it. Both engines were tried on
 a Mac only. Until another route is shown to work, the fix is to have both hosts
 allowed.
@@ -504,9 +503,8 @@ Please could you provide:
    pkg-containers.githubusercontent.com. Please allow HTTPS to both hosts from
    the container engine on my workstation. If the proxy inspects HTTPS, please send me its
    root certificate so that it can be set to trust it. The tool is also
-   published on Docker Hub (docker.io), which the launcher tries first:
-   allowing Docker Hub instead works for the launcher, though not for the
-   setup script.
+   published on Docker Hub (docker.io), which the launcher and the setup
+   script try first: allowing Docker Hub instead works for both.
 6. If none of that is possible -- the container cannot reach the server from
    its own address, or the account can only sign in with single sign-on -- then
    a scheduled mirror between that shared folder and a local folder on my

@@ -194,7 +194,7 @@ function Start-ConsoleCommand {
 
 function Start-CmdScript {
     param([string] $Name, [string] $Arguments)
-    Start-ConsoleCommand -Name $Name -CommandLine "`"$(Join-Path $script:GuideFolder 'cmd_Setup-AlcoveFileDrop.cmd')`" $Arguments"
+    Start-ConsoleCommand -Name $Name -CommandLine "`"$(Join-Path (Get-SetupFolder) 'cmd_Setup-AlcoveFileDrop.cmd')`" $Arguments"
 }
 
 function Complete-ConsoleCommand {
@@ -335,7 +335,31 @@ function Get-Launcher {
     return $launcher
 }
 
-function Get-SetupScript { Join-Path $script:GuideFolder 'Setup-AlcoveFileDrop.ps1' }
+function Get-SetupFolder {
+    <#  Copies of the two setup scripts stamped with the image digest, as a
+        release stamps them, with the Command Prompt script's helper beside
+        it. Line by line, so the Command Prompt script keeps its CRLF. #>
+    if (-not $script:Pass.ImageDigest) { throw '-ImageDigest is needed for a setup lap' }
+    $folder = Join-Path $script:Pass.Runs 'setup'
+    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    foreach ($stamp in @(
+            @{ Name = 'Setup-AlcoveFileDrop.ps1'; Version = "`$SetupAlcoveVersion = '{0}'"; Digest = "`$SetupImageDigest = '{0}'" },
+            @{ Name = 'cmd_Setup-AlcoveFileDrop.cmd'; Version = 'set "ALCOVE_VERSION={0}"'; Digest = 'set "ALCOVE_IMAGE_DIGEST={0}"' })) {
+        $source = [IO.File]::ReadAllText((Join-Path $script:GuideFolder $stamp.Name))
+        $stamped = $source
+        foreach ($pair in @(@($stamp.Version, '@@ALCOVE_VERSION@@', 'vm-pass'),
+                @($stamp.Digest, '@@ALCOVE_IMAGE_DIGEST@@', $script:Pass.ImageDigest))) {
+            $next = $stamped.Replace(($pair[0] -f $pair[1]), ($pair[0] -f $pair[2]))
+            if ($next -eq $stamped) { throw "$($stamp.Name) has no $($pair[1]) line to stamp" }
+            $stamped = $next
+        }
+        [IO.File]::WriteAllText((Join-Path $folder $stamp.Name), $stamped)
+    }
+    Copy-Item -LiteralPath (Join-Path $script:GuideFolder 'cmd_alcove-credcheck.sh') -Destination $folder -Force
+    return $folder
+}
+
+function Get-SetupScript { Join-Path (Get-SetupFolder) 'Setup-AlcoveFileDrop.ps1' }
 
 function Get-DropFolder {
     <#  A folder on the share for a lap, made if it is not there. #>
@@ -823,6 +847,9 @@ if ($SaveSecret) {
 if (-not $WorkRoot) { throw '-WorkRoot is needed' }
 Initialize-Pass -Root $WorkRoot -Secret $SecretFile -Lab @{
     DriveRoot = $DriveRoot; ShareAccount = $ShareAccount; ImageDigest = $ImageDigest; DfsPath = $DfsPath; DfsTarget = $DfsTarget }
+# The image the stamped scripts run, so the laps' own runs and container
+# filters name the same one.
+if ($ImageDigest) { $script:Image = "docker.io/gumdi/alcove@$ImageDigest" }
 
 $laps = [ordered]@{
     'SelfTest' = { Invoke-SelfTest }

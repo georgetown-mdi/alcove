@@ -664,10 +664,11 @@ jobs:
           push-to-registry: true
           create-storage-record: false
 
-  # The host-side launchers are handed to an operator as plaintext and pin the
-  # image by digest rather than by tag, so a release copy runs exactly the
-  # manifest signed above. Filling that digest in is this job's whole purpose;
-  # everything it publishes is a file from this checkout with one line rewritten.
+  # The host-side launchers and the Windows setup scripts are handed to an
+  # operator as plaintext and pin the image by digest rather than by tag, so a
+  # release copy runs exactly the manifest signed above. Filling that digest in
+  # is this job's whole purpose; everything it publishes is a file from this
+  # checkout with its placeholder lines rewritten, or copied as it stands.
   launchers:
     name: Publish the stamped launchers
     needs: [publish, release-line]
@@ -686,31 +687,52 @@ jobs:
       - name: Stamp the launchers with the signed digest
         env:
           ALCOVE_DIGEST: ${{ needs.publish.outputs.digest }}
+          ALCOVE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           if ! [[ "${ALCOVE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::the publish job's digest output is empty or not sha256: followed by 64 lowercase hex characters" >&2
             exit 1
           fi
+          # The setup scripts name their release by the version the tag holds.
+          if ! [[ "${ALCOVE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$ ]]; then
+            echo "::error::the tag is not vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N, so it names no version to stamp" >&2
+            exit 1
+          fi
+          ALCOVE_VERSION="${ALCOVE_TAG#v}"
           ALCOVE_PLACEHOLDER='@@ALCOVE_IMAGE_DIGEST@@'
+          ALCOVE_VERSION_PLACEHOLDER='@@ALCOVE_VERSION@@'
           mkdir -p launcher-assets
 
-          # A whole-line replacement, guarded on both sides. A launcher that no
-          # longer carries the expected line exactly once fails the release here
+          # Whole-line replacements, each guarded on both sides. A file that
+          # does not carry an expected line exactly once fails the release here
           # rather than shipping a copy with nothing stamped into it, which the
-          # launcher itself would then refuse to run.
+          # script itself would then refuse to run. A line is compared without
+          # a trailing carriage return and written back with it, so the Command
+          # Prompt script keeps the CRLF endings cmd needs.
           stamp() {
             source_file="$1"
-            placeholder_line="$2"
-            stamped_line="$3"
-            found=$(grep -c -F -x -- "$placeholder_line" "$source_file" || true)
-            if [ "$found" != "1" ]; then
-              echo "::error::$source_file carries the digest placeholder line $found times, not once" >&2
-              exit 1
-            fi
-            awk -v placeholder="$placeholder_line" -v stamped="$stamped_line" \
-              '$0 == placeholder { print stamped; next } { print }' \
-              "$source_file" >"launcher-assets/$(basename "$source_file")"
+            shift
+            stamped_file="launcher-assets/$(basename "$source_file")"
+            cp -- "$source_file" "$stamped_file"
+            while [ "$#" -gt 0 ]; do
+              placeholder_line="$1"
+              stamped_line="$2"
+              shift 2
+              found=$(awk -v placeholder="$placeholder_line" \
+                '{ sub(/\r$/, "") } $0 == placeholder { n++ } END { print n + 0 }' \
+                "$stamped_file")
+              if [ "$found" != "1" ]; then
+                echo "::error::$source_file carries the placeholder line $placeholder_line $found times, not once" >&2
+                exit 1
+              fi
+              awk -v placeholder="$placeholder_line" -v stamped="$stamped_line" \
+                '{ line = $0; cr = ""; if (sub(/\r$/, "", line)) cr = "\r" }
+                 line == placeholder { print stamped cr; next }
+                 { print }' \
+                "$stamped_file" >"$stamped_file.next"
+              mv -- "$stamped_file.next" "$stamped_file"
+            done
           }
 
           stamp support/windows-network-filedrop/start-alcove.sh \
@@ -720,16 +742,35 @@ jobs:
             "\$AlcoveImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'" \
             "\$AlcoveImageDigest = '${ALCOVE_DIGEST}'"
 
-          # Start-Alcove.ps1 dot-sources this one for its path resolution, so
-          # the three travel as a unit. It carries no stamp of its own.
-          cp support/windows-network-filedrop/Setup-AlcoveFileDrop.ps1 launcher-assets/
+          # Start-Alcove.ps1 dot-sources this one for its path resolution, and
+          # it runs on its own as the setup script, naming this release and its
+          # image.
+          stamp support/windows-network-filedrop/Setup-AlcoveFileDrop.ps1 \
+            "\$SetupAlcoveVersion = '@@ALCOVE_VERSION@@'" \
+            "\$SetupAlcoveVersion = '${ALCOVE_VERSION}'" \
+            "\$SetupImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'" \
+            "\$SetupImageDigest = '${ALCOVE_DIGEST}'"
+          stamp support/windows-network-filedrop/cmd_Setup-AlcoveFileDrop.cmd \
+            'set "ALCOVE_VERSION=@@ALCOVE_VERSION@@"' \
+            "set \"ALCOVE_VERSION=${ALCOVE_VERSION}\"" \
+            'set "ALCOVE_IMAGE_DIGEST=@@ALCOVE_IMAGE_DIGEST@@"' \
+            "set \"ALCOVE_IMAGE_DIGEST=${ALCOVE_DIGEST}\""
+
+          # The Command Prompt script pipes this one into the image from its own
+          # folder, so the two travel as a unit. It carries no stamp.
+          cp support/windows-network-filedrop/cmd_alcove-credcheck.sh launcher-assets/
 
           if grep -R -l -F -- "${ALCOVE_PLACEHOLDER}" launcher-assets; then
             echo "::error::a stamped launcher still carries the placeholder" >&2
             exit 1
           fi
-          grep -F -- "${ALCOVE_DIGEST}" launcher-assets/start-alcove.sh >/dev/null
-          grep -F -- "${ALCOVE_DIGEST}" launcher-assets/Start-Alcove.ps1 >/dev/null
+          if grep -R -l -F -- "${ALCOVE_VERSION_PLACEHOLDER}" launcher-assets; then
+            echo "::error::a stamped setup script still carries the version placeholder" >&2
+            exit 1
+          fi
+          for stamped_file in start-alcove.sh Start-Alcove.ps1 Setup-AlcoveFileDrop.ps1 cmd_Setup-AlcoveFileDrop.cmd; do
+            grep -F -- "${ALCOVE_DIGEST}" "launcher-assets/$stamped_file" >/dev/null
+          done
 
       # A draft rather than a published release: the maintainer's own checklist
       # step still writes the notes and attaches the SBOM (docs/RELEASES.md).
