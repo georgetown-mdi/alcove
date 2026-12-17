@@ -2893,7 +2893,11 @@ describe("handler", () => {
       const folder = join(configHome, "alcove");
       mkdirSync(folder, { mode: 0o700 });
       const { stdout, stderr, exits } = await withSigningVariables(
-        { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
+        {
+          XDG_CONFIG_HOME: configHome,
+          LOCALAPPDATA: configHome,
+          ALCOVE_SIGNING_DIR: undefined,
+        },
         () =>
           runVerify({
             record: signedPath,
