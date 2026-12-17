@@ -38,6 +38,12 @@ release beside it, or `start-alcove.sh` on macOS or Linux, which you run with
 `bash start-alcove.sh`. A copy taken from anywhere else refuses to run, because
 only a release copy names the exact Alcove image it will run.
 
+`start-alcove.sh` mounts each folder by the path you gave it, without following
+a link. On macOS, Docker Desktop and a Podman machine reach a linked folder
+whose target is inside a folder they share with the container, and refuse one
+whose target is outside; the launcher then names the linked-to folder, which you
+share with the engine or give instead.
+
 `Start-Alcove.ps1` takes one folder shared with your partner, or the pair some
 partners name -- one they write into for you to read, and one you write into
 for them. Keep a pair side by side inside one exchange folder: two folders on

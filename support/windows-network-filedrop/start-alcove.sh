@@ -389,6 +389,33 @@ alcove_resolve_container_identity() {
 # The doctor
 # ===========================================================================
 
+# After an engine refusal to start a container: one paragraph for each folder
+# the operator gave that is, or sits under, a symbolic link, since the mounts
+# name the link and an engine can reach the folder it leads to only where that
+# folder is one it shares. The engine's own message has already been printed and
+# says nothing about this. Nothing is printed when no folder is linked.
+alcove_linked_folder_hint() {
+  local label='' given='' real='' index=0
+  local -a labels=('working folder' 'input folder' 'rendezvous folder')
+  local -a givens=("$ALCOVE_DATA_ROOT" "$ALCOVE_INPUT_DIR" "$ALCOVE_RENDEZVOUS_DIR")
+  local -a reals=("$ALCOVE_DATA_ROOT_REAL" "$ALCOVE_INPUT_DIR_REAL" "$ALCOVE_RENDEZVOUS_DIR_REAL")
+
+  for index in 0 1 2; do
+    label="${labels[$index]}"
+    given="${givens[$index]}"
+    real="${reals[$index]}"
+    [ -n "$given" ] && [ -n "$real" ] && [ "$given" != "$real" ] || continue
+    alcove_say ''
+    alcove_note "The $label is given as $given,"
+    alcove_note "a link to $real."
+    alcove_note 'If the engine cannot reach the folder the link leads to, share that'
+    alcove_note 'folder with it (Docker Desktop: Settings, Resources, File sharing;'
+    alcove_note 'a Podman machine: the folders the machine mounts), or start this'
+    alcove_note "launcher with $real as the folder."
+  done
+  return 0
+}
+
 # What to read after the doctor's own lines, by the exit code it ended with. Its
 # lines say what was found and what to do, and its last line says whether the
 # checks passed, so 0, 78 and 69 add only a pointer; the other codes are ones
@@ -401,6 +428,7 @@ alcove_doctor_outcome() {
     alcove_bad "The container could not be started (exit $status)."
     alcove_note 'Nothing about your folder was tested. The message the engine'
     alcove_note 'printed above is the one to read.'
+    alcove_linked_folder_hint
     return 0
   fi
   case "$status" in
@@ -853,6 +881,12 @@ alcove_start_console() {
   wait "$ALCOVE_CONSOLE_PID"
   status=$?
   trap - INT TERM
+  if [ "$status" -eq 125 ]; then
+    alcove_say ''
+    alcove_bad 'The container could not be started (exit 125).'
+    alcove_note 'The message the engine printed above is the one to read.'
+    alcove_linked_folder_hint
+  fi
   alcove_say ''
   alcove_say 'The console has stopped.'
   return $status
@@ -893,7 +927,15 @@ alcove_build_exchange_arguments() {
 alcove_run_exchange() {
   alcove_build_exchange_arguments
   alcove_head "Running the exchange on $ALCOVE_EXCHANGE_INPUT"
-  "$ALCOVE_ENGINE" "${ALCOVE_EXCHANGE_ARGUMENTS[@]}"
+  local status=0
+  "$ALCOVE_ENGINE" "${ALCOVE_EXCHANGE_ARGUMENTS[@]}" || status=$?
+  if [ "$status" -eq 125 ]; then
+    alcove_say ''
+    alcove_bad 'The container could not be started (exit 125).'
+    alcove_note 'The message the engine printed above is the one to read.'
+    alcove_linked_folder_hint
+  fi
+  return "$status"
 }
 
 # ===========================================================================
