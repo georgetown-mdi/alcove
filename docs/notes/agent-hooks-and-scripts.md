@@ -353,6 +353,11 @@ The sibling case is the same loss by another route:
 the file tools take a literal absolute path and every unmodified tracked file is byte-identical across trees,
 so reusing a path read from context succeeds, reads back correctly, and shows up only as an unexplained diff on another branch.
 
+### Why it binds only this repository
+
+The guard covers the repository the session runs in, read from `CLAUDE_PROJECT_DIR` (this hook's own directory when unset), whatever the session's working directory.
+Another repository's checkout, its main worktree included, passes: that repository has its own sessions and rules, and no work of this one lands on its branches.
+
 ### Why the two rules differ in scope
 
 The main-worktree refusal is path-scoped, since no session writes that content.

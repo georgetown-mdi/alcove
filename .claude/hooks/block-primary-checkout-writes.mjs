@@ -5,6 +5,11 @@
 // when the session is itself working inside a linked one. Paths git ignores
 // (scratch/, briefs, round artifacts) and paths outside the repository pass.
 //
+// "This repository" is the project the session runs in: the one holding
+// CLAUDE_PROJECT_DIR, or this hook's own directory when that is unset. A path in
+// any other repository's checkout passes, whatever the cwd, since that
+// repository has its own sessions and rules.
+//
 // Ignored-ness is asked of `git check-ignore` in the worktree that owns the path,
 // so a new file and an edit to a tracked one are refused alike; a gitignored
 // symlink into another tree resolves to its target's checkout first. The
@@ -21,7 +26,8 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { eventCwd, eventForTools } from "./lib/event.mjs";
 import { canonicalPath, nearestExistingDirectory } from "./lib/paths.mjs";
@@ -103,6 +109,15 @@ function worktreePaths(directory) {
     : records.map((record) => canonicalPath(record.path));
 }
 
+// The main worktree of the repository this hook guards; null when git would not
+// answer, which no target's main worktree equals.
+function projectMainRoot() {
+  const projectDir =
+    process.env.CLAUDE_PROJECT_DIR || dirname(fileURLToPath(import.meta.url));
+  const paths = worktreePaths(projectDir);
+  return paths === null ? null : paths[0];
+}
+
 // The worktree the session itself is working in, or undefined when its directory
 // cannot be placed in one -- an event holding no cwd, or one outside this
 // repository. Undefined leaves the sibling rule silent.
@@ -147,6 +162,7 @@ function main() {
   if (paths === null) process.exit(0);
 
   const mainRoot = paths[0];
+  if (projectMainRoot() !== mainRoot) process.exit(0); // another repository
   const owner = owningWorktree(path, paths);
   if (owner === undefined) process.exit(0); // outside every checkout of this repo
 
