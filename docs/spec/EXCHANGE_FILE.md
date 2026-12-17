@@ -221,7 +221,7 @@ Version 3 also adds `signing.partner_fingerprint_confirmed`, which marks a
 pin no run has confirmed
 ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning),
 A pin a run has confirmed). An older reader takes its absence to mean `true`,
-a confirmed pin, so a file written before the key existed reads as
+a confirmed pin, so a file written before the key existed is treated as
 confirmed, and a writer leaves out a `true`. Only `false` is written: by
 `alcove accept`, which then writes a new configuration at version 3, and in
 place by `alcove accept` into a kept configuration, `alcove exchange

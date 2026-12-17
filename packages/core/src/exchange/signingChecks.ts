@@ -465,8 +465,7 @@ export function divergentPartnerCertificateMessage({
  */
 export const UNCONFIRMED_PIN_DIVERGENCE_REASON =
   "No run has confirmed the pin on file yet, so this run does not offer to " +
-  "trust the presented fingerprint: a new invitation from your partner is " +
-  "what states which certificate is theirs.";
+  "trust the presented fingerprint.";
 
 /**
  * The command-line message of a `divergent` refusal of a pin no run has
