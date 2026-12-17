@@ -30,7 +30,9 @@ folder and reading the DFS tab.
   and opening it. It dot-sources the setup script with `-LoadFunctionsOnly` for
   the path resolution, the credential prompts and the CIFS volume sequence
   rather than carrying a second copy of any of them, which is why the two travel
-  together and why a release publishes both.
+  together. A release publishes both, the Command Prompt script and its helper
+  beside them, with the release's digest stamped into each script that runs an
+  image; a copy that is not stamped refuses to run.
 - `start-alcove.sh` -- the launcher for macOS and Linux. It shares only the
   doctor's exit codes with the PowerShell one; there is no resolution
   machinery in it, because a path the host can see is a path the engine can.
@@ -314,9 +316,10 @@ separately.** Each of these scripts delegates its checks to a capability of
 would really have said. `image_smoke.yaml`'s capability gate closes that: it
 derives the set from the scripts -- the Alcove argument vectors they hand a
 container, and the helper scripts the `.cmd` pipes into a shell in it -- and runs
-each against a real image, once against the one the job just built and once a
-week against the published `ghcr.io/georgetown-mdi/alcove:latest` the setup script actually
-pulls. A helper's in-image tools are resolved by its own run rather than listed,
+each against a real image, once against the one the job just built -- the
+subject for the launchers and setup scripts, which run their release's digest --
+and once a week against the published `ghcr.io/georgetown-mdi/alcove:latest`
+the setup pages' own commands run. A helper's in-image tools are resolved by its own run rather than listed,
 and a call site added to any of these scripts fails
 `npm run check:image-capabilities` until something exercises it. What that leaves
 unmeasured is the same as everywhere else here: Windows, a real share, and the
