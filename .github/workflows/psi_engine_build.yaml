@@ -17,20 +17,11 @@ name: PSI Engine Build
 #                    outputs the tarball's name and sha256.
 #   validate-tarball installs the tarball and runs the worker-teardown gate.
 #
-# With `commit` set, each job that reads engine/ builds that commit of this
-# repository, fetched by git: a checkout step names no ref
-# (scripts/check-checkout-ref-override.mjs), and the workflow file itself is
-# the caller's. Bazel runs with every cache off, so a build reads nothing
-# another run wrote.
+# Each job builds the caller's ref. Bazel runs with every cache off, so a
+# build reads nothing another run wrote.
 
 on:
   workflow_call:
-    inputs:
-      commit:
-        description: "A 40-hex commit of this repository to build; empty builds the caller's ref"
-        type: string
-        required: false
-        default: ""
     secrets:
       DOCKERHUB_USERNAME:
         description: "Docker Hub login for validate-linux's image pulls; absent, it pulls anonymously"
@@ -108,23 +99,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Fetch the requested commit
-        if: inputs.commit != ''
-        env:
-          COMMIT: ${{ inputs.commit }}
-        run: |
-          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the commit input '$COMMIT' is not a 40-hex commit"
-            exit 1
-          fi
-          git fetch -q --depth 1 origin "$COMMIT"
-          git checkout -q --detach FETCH_HEAD
-          fetched=$(git rev-parse HEAD)
-          if [ "$fetched" != "$COMMIT" ]; then
-            echo "::error::fetched $fetched, not the requested commit $COMMIT"
-            exit 1
-          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -382,23 +356,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Fetch the requested commit
-        if: inputs.commit != ''
-        env:
-          COMMIT: ${{ inputs.commit }}
-        run: |
-          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the commit input '$COMMIT' is not a 40-hex commit"
-            exit 1
-          fi
-          git fetch -q --depth 1 origin "$COMMIT"
-          git checkout -q --detach FETCH_HEAD
-          fetched=$(git rev-parse HEAD)
-          if [ "$fetched" != "$COMMIT" ]; then
-            echo "::error::fetched $fetched, not the requested commit $COMMIT"
-            exit 1
-          fi
-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # engine/.npmrc refuses an npm older than engine/package.json's
@@ -446,23 +403,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Fetch the requested commit
-        if: inputs.commit != ''
-        env:
-          COMMIT: ${{ inputs.commit }}
-        run: |
-          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the commit input '$COMMIT' is not a 40-hex commit"
-            exit 1
-          fi
-          git fetch -q --depth 1 origin "$COMMIT"
-          git checkout -q --detach FETCH_HEAD
-          fetched=$(git rev-parse HEAD)
-          if [ "$fetched" != "$COMMIT" ]; then
-            echo "::error::fetched $fetched, not the requested commit $COMMIT"
-            exit 1
-          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -519,23 +459,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Fetch the requested commit
-        if: inputs.commit != ''
-        env:
-          COMMIT: ${{ inputs.commit }}
-        run: |
-          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the commit input '$COMMIT' is not a 40-hex commit"
-            exit 1
-          fi
-          git fetch -q --depth 1 origin "$COMMIT"
-          git checkout -q --detach FETCH_HEAD
-          fetched=$(git rev-parse HEAD)
-          if [ "$fetched" != "$COMMIT" ]; then
-            echo "::error::fetched $fetched, not the requested commit $COMMIT"
-            exit 1
-          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
