@@ -291,8 +291,9 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     ): void {
       const rendered = sanitizeErrorForDisplay(err);
       expect(rendered).toContain(link);
-      expect(rendered).toContain(target);
-      expect(rendered).not.toContain(target.replaceAll("\\", "\\\\"));
+      const resolved = fs.realpathSync(target);
+      expect(rendered).toContain(resolved);
+      expect(rendered).not.toContain(resolved.replaceAll("\\", "\\\\"));
       expect(fs.readFileSync(target, "utf8")).toBe(source);
     }
 
