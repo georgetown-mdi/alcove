@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -214,7 +215,9 @@ describe("the producer a re-vendor verifies against and writes", () => {
   it("is what --producer prints, from a copy beside no node_modules", () => {
     // The re-vendor's check job and the rebuild's locate job run it with no
     // install, so it must load from node's own modules alone.
-    scratch = mkdtempSync(join(tmpdir(), "revendor-producer-"));
+    // The script runs only when invoked by its real path, and macOS's temporary
+    // directory is behind a symlink.
+    scratch = realpathSync(mkdtempSync(join(tmpdir(), "revendor-producer-")));
     for (const file of ["revendor-psi.mjs", "verify-prebuild-provenance.mjs"]) {
       cpSync(join(repoRoot, "scripts", file), join(scratch, file));
     }
