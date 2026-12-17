@@ -55,8 +55,13 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
 The owner, 2026-12-17: "I'd like it if agents could notify me if they needed my input for a blocker, if a host-handoff was ready, or if Fable use needed to be authorized."
 
 - Call `PushNotification` once for each question that blocks a branch in flight and once for each host launch line, naming the branch or the brief, just before the final message that states it in full.
-  With Remote Control connected, the ping reaches the owner's phone, so an owner who is AFK is pinged too; only a docket holds blockers while he is AFK.
-- The ping never replaces that message: the tool skips it while the owner is at the terminal, and a skipped ping is not sent again.
+- Ping him the same way at the keyboard and on Remote Control: he rarely has this session's terminal in front.
+  The owner, 2026-12-17: "I often switch back and forth periodically and see if it needs me, so pinging me when I'm needed might be helpful."
+- He is unavailable only when he says that word: "I'll literally say "unavailable" when I mean it, from here on out." Silence does not count.
+  Record it in the continuation brief's owner notes. Until his next message, send no ping, hold each blocking question and launch line, and go on with other work; then present what was held first.
+  The owner, the same day: "things should hold until I'm available."
+- The ping never replaces the final message: the tool skips it while the owner is at the terminal, and a skipped ping is not sent again.
 - A Fable spawn takes no call: its approval is a permission prompt, which Claude Code notifies him of itself.
+  While he is unavailable, hold the spawn as well: the prompt would stop the session until he answers.
 - Nothing else is pinged: not progress, a finished branch, or a decision parked for the docket.
 - Only the orchestrating session pings. A spawned agent returns its blocker to its caller.
