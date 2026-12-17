@@ -335,6 +335,7 @@ if not defined SMB_USERNAME (
   call :bad "No username entered."
   goto fail_generic
 )
+call :split_username
 
 rem The password is read straight into the variable the container inherits, and
 rem is never expanded into a command line before the volume is created. cmd
@@ -988,6 +989,23 @@ if not errorlevel 1 (
   call :note "(a line naming the mount options was withheld: it contains the"
   call :note "password in the clear)"
 )
+exit /b 0
+
+:split_username
+rem A username typed as DOMAIN\user, the way Windows shows a sign-in, is split
+rem in two as the PowerShell script splits it, a domain typed at its own prompt
+rem taking precedence. The checks in part 3 accept either form, but the volume
+rem hands the username to the mount as it stands, and the server refuses a
+rem sign-in by that name.
+if "%SMB_USERNAME:~0,1%."=="\." exit /b 0
+set "SPLIT_USER=%SMB_USERNAME:*\=%"
+if "%SPLIT_USER%"=="%SMB_USERNAME%" exit /b 0
+if not defined SPLIT_USER exit /b 0
+set "SPLIT_DOMAIN="
+for /f "tokens=1 eol=\ delims=\" %%d in ("%SMB_USERNAME%") do set "SPLIT_DOMAIN=%%d"
+if not defined SMB_DOMAINNAME set "SMB_DOMAINNAME=%SPLIT_DOMAIN%"
+set "SMB_USERNAME=%SPLIT_USER%"
+call :note "Using domain '%SMB_DOMAINNAME%' and username '%SMB_USERNAME%'."
 exit /b 0
 
 :dialect_opt
