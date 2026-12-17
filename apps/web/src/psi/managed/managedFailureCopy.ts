@@ -363,7 +363,7 @@ export function replacedPartnerCertificateStep(replacedOn: string): string {
     "The presented fingerprint is your partner's replaced one, which this " +
     `exchange records as replaced on ${replacedOn}. Ask them to sign with ` +
     "their current signing identity, whose fingerprint is on file, then run " +
-    "this exchange again. Its signatures are only as strong as P-256. If " +
+    "this exchange again. The replaced identity's signatures are only as strong as P-256. If " +
     "they tell you they went back to the replaced identity on purpose, choose " +
     `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this exchange's page.`
   );

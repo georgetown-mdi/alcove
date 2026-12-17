@@ -496,7 +496,7 @@ export function replacedPartnerCertificateMessage(
     `as replaced on ${replacedOn}. Pinned fingerprint: ${pinned}. Presented ` +
     `fingerprint: ${presented}. Ask your partner to sign with their current ` +
     "signing identity, the one whose fingerprint is pinned, then run the " +
-    "exchange again. Its signatures are only as strong as P-256. If they tell you they went back to the replaced identity on " +
+    "exchange again. The replaced identity's signatures are only as strong as P-256. If they tell you they went back to the replaced identity on " +
     "purpose, trust it with " +
     `'alcove config set --partner-fingerprint=${presented}', giving it the ` +
     "same --config-file if this run was given one."

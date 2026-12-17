@@ -268,7 +268,9 @@ test("a different pin on file is refused naming both, and nothing is written", a
   );
   // The check with the partner comes first, then a step for a partner that
   // changed signing identity and one for a partner that did not.
-  const check = reported.indexOf("Check with your partner before you change");
+  const check = reported.indexOf(
+    "Before you change the pin, ask your partner for their fingerprint",
+  );
   const changed = reported.indexOf("If they changed signing identity");
   const didNot = reported.indexOf(
     "If they did not change it, ask them for a new invitation made with the " +

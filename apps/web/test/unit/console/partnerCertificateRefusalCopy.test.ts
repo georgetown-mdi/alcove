@@ -133,9 +133,10 @@ describe("the console's copy states the cause and a step the operator holds", ()
     expect(byKind.divergent).toBe(
       "Your partner presented a signing certificate other than the one " +
         "pinned for this exchange, so the exchange stopped and sent none of " +
-        "your data. The pin on file is unchanged. Check with your partner " +
-        "before you change it. If they changed signing identity and the " +
-        "presented fingerprint is theirs, choose " +
+        "your data. The pin on file is unchanged. Before you change it, ask your " +
+        "partner for their fingerprint and check it against the presented one. If " +
+        "they changed signing identity and the presented fingerprint is theirs, " +
+        "choose " +
         `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' and run the exchange again. ` +
         "If they did not change it, keep the pin and ask them to sign with " +
         "the identity whose fingerprint is pinned, then run the exchange again.",
@@ -170,7 +171,9 @@ describe("the console's copy states the cause and a step the operator holds", ()
 
   test("the divergent copy asks for the check before the trust control", () => {
     const copy = inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent)!;
-    const check = copy.indexOf("Check with your partner before you change it");
+    const check = copy.indexOf(
+      "Before you change it, ask your partner for their fingerprint",
+    );
     expect(check).toBeGreaterThan(0);
     expect(copy.indexOf(TRUST_PRESENTED_FINGERPRINT_LABEL)).toBeGreaterThan(
       check,
@@ -291,7 +294,8 @@ describe("the certificate the partner replaced", () => {
           "the one pinned for this exchange, so the exchange stopped and sent " +
           "none of your data. The pin on file is unchanged. Ask your partner " +
           "to sign with their current signing identity, whose fingerprint is " +
-          "pinned, then run the exchange again. Its signatures are only as " +
+          "pinned, then run the exchange again. The replaced identity's signatures " +
+          "are only as " +
           "strong as P-256. If they tell you they went back to the replaced " +
           "identity on purpose, choose " +
           `'${TRUST_PRESENTED_FINGERPRINT_LABEL}'.`,

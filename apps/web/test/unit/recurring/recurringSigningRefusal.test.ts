@@ -164,7 +164,8 @@ const REPLACED_MESSAGE =
   "presented fingerprint is your partner's replaced one, which this " +
   `exchange records as replaced on ${REPLACED_ON}. ` +
   "Ask them to sign with their current signing identity, whose fingerprint " +
-  "is on file, then run this exchange again. Its signatures are only as " +
+  "is on file, then run this exchange again. The replaced identity's signatures " +
+  "are only as " +
   "strong as P-256. If they tell you they went " +
   "back to the replaced identity on purpose, choose 'Trust the presented " +
   "fingerprint' on this exchange's page.";
