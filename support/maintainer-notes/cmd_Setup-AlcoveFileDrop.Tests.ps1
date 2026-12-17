@@ -12,9 +12,15 @@
     both. It appends the name it runs as and its arguments to
     ALCOVE_STUB_LOG; exits 1 to every call when ALCOVE_STANDIN_STOPPED_<NAME>
     is 1; and otherwise answers as an engine that has the image and whose
-    checks all pass. It is a program rather than a .cmd because the script
-    calls its engine without "call", and cmd does not return from a batch
-    file reached that way.
+    checks all pass. ALCOVE_STANDIN_IMAGE_ABSENT, ALCOVE_STANDIN_PULL_REFUSED
+    and ALCOVE_STANDIN_PULL_MISMATCH take the image away and refuse its
+    download. It is a program rather than a .cmd because the script calls its
+    engine without "call", and cmd does not return from a batch file reached
+    that way.
+
+    The runs use a copy with a release's version and digest stamped in, as the
+    release workflow stamps them, beside the helper it pipes into the image;
+    the repository copy is run only to see it refuse.
 
     A run with an engine that answers goes through to the closing screen.
     It asserts the version checks asked, the engine every later call reached,
@@ -31,6 +37,27 @@ BeforeAll {
     $script:Root = Join-Path $env:TEMP ('alcove-cmd-engine-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $script:Root | Out-Null
 
+    # A copy stamped as the release stamps it, line for line and keeping the
+    # CRLF endings cmd needs, beside the helper the script reads from its own
+    # folder.
+    $script:TestImageDigest = 'sha256:' + ('0123456789abcdef' * 4)
+    $script:TestAlcoveVersion = '0.9.0-rc.1'
+    $script:DockerHubImage = "docker.io/gumdi/alcove@$script:TestImageDigest"
+    $script:GhcrImage = "ghcr.io/georgetown-mdi/alcove@$script:TestImageDigest"
+    $stampFolder = Join-Path $script:Root 'stamped'
+    New-Item -ItemType Directory -Path $stampFolder | Out-Null
+    $script:StampedCmdScript = Join-Path $stampFolder 'cmd_Setup-AlcoveFileDrop.cmd'
+    $stamped = [IO.File]::ReadAllText($script:CmdScript)
+    foreach ($pair in @(
+            @('set "ALCOVE_VERSION=@@ALCOVE_VERSION@@"', "set `"ALCOVE_VERSION=$script:TestAlcoveVersion`""),
+            @('set "ALCOVE_IMAGE_DIGEST=@@ALCOVE_IMAGE_DIGEST@@"', "set `"ALCOVE_IMAGE_DIGEST=$script:TestImageDigest`""))) {
+        $next = $stamped.Replace("$($pair[0])`r`n", "$($pair[1])`r`n")
+        if ($next -eq $stamped) { throw "the script no longer carries the CRLF line $($pair[0])" }
+        $stamped = $next
+    }
+    [IO.File]::WriteAllText($script:StampedCmdScript, $stamped)
+    Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $script:CmdScript) 'cmd_alcove-credcheck.sh') -Destination $stampFolder
+
     $recorderSource = @'
 public static class AlcoveCmdEngineStandIn {
     public static int Main(string[] args) {
@@ -46,6 +73,25 @@ public static class AlcoveCmdEngineStandIn {
         }
         if (args.Length > 0 && args[0] == "version") {
             System.Console.WriteLine("linux 27.1.1");
+            return 0;
+        }
+        if (args.Length > 1 && args[0] == "image" && args[1] == "inspect"
+                && System.Environment.GetEnvironmentVariable("ALCOVE_STANDIN_IMAGE_ABSENT") == "1") {
+            return 1;
+        }
+        if (args.Length > 0 && args[0] == "pull") {
+            string reference = args[args.Length - 1];
+            if (System.Environment.GetEnvironmentVariable("ALCOVE_STANDIN_PULL_MISMATCH") == "1") {
+                System.Console.Error.WriteLine("error from registry: manifest digest did not match");
+                return 1;
+            }
+            string refused = System.Environment.GetEnvironmentVariable("ALCOVE_STANDIN_PULL_REFUSED") ?? "";
+            foreach (string prefix in refused.Split(new char[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries)) {
+                if (reference.StartsWith(prefix, System.StringComparison.Ordinal)) {
+                    System.Console.Error.WriteLine("error from daemon: the proxy refused the connection");
+                    return 1;
+                }
+            }
             return 0;
         }
         if (System.Array.IndexOf(args, "--entrypoint") >= 0) {
@@ -93,10 +139,15 @@ public static class AlcoveCmdEngineStandIn {
             ones stopped, and return its exit code, its output, and the calls
             the stand-ins recorded. Standard input is a file holding the
             password, the one prompt the arguments leave; at its end a prompt
-            reads nothing, so a run that reaches another one ends. #>
+            reads nothing, so a run that reaches another one ends.
+            -Environment sets any of the stand-ins' variables and
+            ALCOVE_IMAGE_REGISTRY for the run, which every other run has
+            unset. #>
         param(
             [string[]] $Installed = @(),
             [string[]] $Stopped = @(),
+            [string] $Script = $script:StampedCmdScript,
+            [hashtable] $Environment = @{},
             [int] $TimeoutSeconds = 120
         )
 
@@ -113,10 +164,16 @@ public static class AlcoveCmdEngineStandIn {
         $pathFolders = @($folder, $script:Tools)
         Assert-EngineAbsent -Folders $pathFolders -Absent @(@('docker', 'podman') | Where-Object { $Installed -notcontains $_ })
 
-        $names = @('PATH', 'ALCOVE_STUB_LOG', 'ALCOVE_STANDIN_STOPPED_DOCKER', 'ALCOVE_STANDIN_STOPPED_PODMAN')
+        $optional = @('ALCOVE_STANDIN_IMAGE_ABSENT', 'ALCOVE_STANDIN_PULL_REFUSED',
+            'ALCOVE_STANDIN_PULL_MISMATCH', 'ALCOVE_IMAGE_REGISTRY')
+        foreach ($name in $Environment.Keys) {
+            if ($optional -notcontains $name) { throw "Invoke-CmdSetup does not set $name" }
+        }
+        $names = @('PATH', 'ALCOVE_STUB_LOG', 'ALCOVE_STANDIN_STOPPED_DOCKER', 'ALCOVE_STANDIN_STOPPED_PODMAN') + $optional
         $saved = @{}
         foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
         try {
+            foreach ($name in $optional) { Set-ProcessVariable -Name $name -Value $Environment[$name] }
             Set-ProcessVariable -Name 'PATH' -Value ($pathFolders -join ';')
             Set-ProcessVariable -Name 'ALCOVE_STUB_LOG' -Value $log
             foreach ($engine in @('docker', 'podman')) {
@@ -126,7 +183,7 @@ public static class AlcoveCmdEngineStandIn {
             }
             $arguments = '-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username alcoveci -Domain AGENCY'
             $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
-                -ArgumentList "/d /s /c `"`"$script:CmdScript`" $arguments`"" `
+                -ArgumentList "/d /s /c `"`"$Script`" $arguments`"" `
                 -WorkingDirectory $folder -NoNewWindow -PassThru `
                 -RedirectStandardInput $inFile -RedirectStandardOutput $outFile -RedirectStandardError $errFile
             # As Setup-AlcoveFileDrop.Tests.ps1's Start-PowerShellChild: the
@@ -243,5 +300,106 @@ Describe 'The Command Prompt setup script choosing its engine' {
                     '',
                     'podman stand-in: not answering') -join "`n"))
         $run.Lines | Should -Not -Match 'Docker is installed'
+    }
+}
+
+Describe 'The Command Prompt setup script running its release''s image' {
+    It 'refuses a copy no release stamped, before it asks the engine anything' {
+        $run = Invoke-CmdSetup -Installed @('docker') -Script $script:CmdScript
+
+        $run.Exit | Should -Be 1 -Because $run.Lines
+        $run.Lines | Should -Match ([regex]::Escape(@(
+                    '  FAIL  This copy of the setup script did not come from a release.',
+                    '        It carries no image digest, so there is nothing here to say which',
+                    '        Alcove image the checks would run in. Rather than run whatever is',
+                    '        behind a floating tag today, it stops.',
+                    '',
+                    '        A release copy has the digest filled in. Download one from:',
+                    '            https://github.com/georgetown-mdi/alcove/releases',
+                    '        or ask whoever in your organisation distributes Alcove for the',
+                    '        copy they approved.') -join "`n"))
+        $run.Calls.Count | Should -Be 0 -Because ($run.Calls -join ' | ')
+    }
+
+    It 'refuses an ALCOVE_IMAGE_REGISTRY that names neither registry, before it asks the engine anything' {
+        $run = Invoke-CmdSetup -Installed @('docker') -Environment @{ ALCOVE_IMAGE_REGISTRY = 'quay.io' }
+
+        $run.Exit | Should -Be 1 -Because $run.Lines
+        $run.Lines | Should -Match 'ALCOVE_IMAGE_REGISTRY is set to a value that is not a registry this'
+        $run.Calls.Count | Should -Be 0 -Because ($run.Calls -join ' | ')
+    }
+
+    It 'names its release, and runs and prints the image by the digest stamped into it' {
+        $run = Invoke-CmdSetup -Installed @('docker')
+        $shape = "exit=$($run.Exit) calls=$($run.Calls -join ' | ')"
+        $lines = @($run.Lines -split "`n")
+
+        $run.Exit | Should -Be 0 -Because $shape
+        $lines | Should -Contain "  OK    From the Alcove $script:TestAlcoveVersion release, which pins the image to" -Because $run.Lines
+        $lines | Should -Contain "        $script:TestImageDigest" -Because $run.Lines
+        $lines | Should -Contain "Run your exchange with Alcove $script:TestAlcoveVersion like this, on one line:" -Because $run.Lines
+        @($run.Calls | Where-Object { $_ -like 'docker image inspect *' }) | Should -Be "docker image inspect $script:DockerHubImage" -Because $shape
+        @($run.Calls | Where-Object { $_ -like '* doctor probe' }) | Should -BeLike "* $script:DockerHubImage doctor probe" -Because $shape
+        @($run.Calls | Where-Object { $_ -like '* doctor mount /rz' }) | Should -BeLike "* $script:DockerHubImage doctor mount /rz" -Because $shape
+        $run.Output | Should -Match ([regex]::Escape("$script:DockerHubImage file:///sync input.csv matches.csv")) -Because $run.Lines
+        $run.Output | Should -Match ([regex]::Escape(
+                "--env JOB_IMAGE_REGISTRY=docker.io --env JOB_IMAGE_DIGEST=$script:TestImageDigest ")) -Because $run.Lines
+        $run.Output | Should -Match ([regex]::Escape("$script:DockerHubImage serve")) -Because $run.Lines
+        $run.Output | Should -Not -MatchExactly '(gumdi|georgetown-mdi)/alcove:' -Because $run.Lines
+        $run.Calls | Should -Not -Match ' pull ' -Because $shape
+    }
+
+    It 'downloads the image from ghcr.io when Docker Hub cannot send it, and runs that copy' {
+        $run = Invoke-CmdSetup -Installed @('docker') -Environment @{
+            ALCOVE_STANDIN_IMAGE_ABSENT = '1'; ALCOVE_STANDIN_PULL_REFUSED = 'docker.io/' }
+        $shape = "exit=$($run.Exit) calls=$($run.Calls -join ' | ')"
+
+        $run.Exit | Should -Be 0 -Because $shape
+        (@($run.Calls | Where-Object { $_ -like 'docker pull *' }) -join "`n") | Should -BeExactly (@(
+                "docker pull --quiet $script:DockerHubImage",
+                "docker pull --quiet $script:GhcrImage") -join "`n") -Because $shape
+        $run.Lines | Should -Match 'the proxy refused the connection'
+        $run.Lines | Should -Match ([regex]::Escape(
+                '  WARN  Could not download from Docker Hub; downloading the same image from ghcr.io instead.'))
+        @($run.Calls | Where-Object { $_ -like '* doctor probe' }) | Should -BeLike "* $script:GhcrImage doctor probe" -Because $shape
+        $run.Output | Should -Match ([regex]::Escape(
+                "--env JOB_IMAGE_REGISTRY=ghcr.io --env JOB_IMAGE_DIGEST=$script:TestImageDigest ")) -Because $run.Lines
+        $run.Output | Should -Match ([regex]::Escape("$script:GhcrImage serve")) -Because $run.Lines
+    }
+
+    It 'stops when neither registry sends the image, saying both were tried' {
+        $run = Invoke-CmdSetup -Installed @('docker') -Environment @{
+            ALCOVE_STANDIN_IMAGE_ABSENT = '1'; ALCOVE_STANDIN_PULL_REFUSED = 'docker.io/,ghcr.io/' }
+
+        $run.Exit | Should -Be 1 -Because $run.Lines
+        $run.Lines | Should -Match ([regex]::Escape(@(
+                    '  FAIL  Could not fetch the Alcove image the checks run in.',
+                    '        Both Docker Hub and ghcr.io were tried.') -join "`n"))
+        @($run.Calls | Where-Object { $_ -like '* doctor *' }).Count | Should -Be 0 -Because ($run.Calls -join ' | ')
+    }
+
+    It 'tries only the registry ALCOVE_IMAGE_REGISTRY names' {
+        $run = Invoke-CmdSetup -Installed @('docker') -Environment @{
+            ALCOVE_IMAGE_REGISTRY = 'ghcr.io'; ALCOVE_STANDIN_IMAGE_ABSENT = '1'; ALCOVE_STANDIN_PULL_REFUSED = 'ghcr.io/' }
+        $shape = "exit=$($run.Exit) calls=$($run.Calls -join ' | ')"
+
+        $run.Exit | Should -Be 1 -Because $shape
+        $run.Lines | Should -Match ([regex]::Escape(
+                '        ALCOVE_IMAGE_REGISTRY is set to ghcr.io, so no other registry was tried.'))
+        @($run.Calls | Where-Object { $_ -like 'docker pull *' }) | Should -Be "docker pull --quiet $script:GhcrImage" -Because $shape
+        ($run.Calls -join "`n") | Should -Not -Match 'docker\.io/' -Because $shape
+    }
+
+    It 'stops on an image that does not match the digest, without trying the other registry' {
+        $run = Invoke-CmdSetup -Installed @('docker') -Environment @{
+            ALCOVE_STANDIN_IMAGE_ABSENT = '1'; ALCOVE_STANDIN_PULL_MISMATCH = '1' }
+        $shape = "exit=$($run.Exit) calls=$($run.Calls -join ' | ')"
+
+        $run.Exit | Should -Be 1 -Because $shape
+        $run.Lines | Should -Match 'manifest digest did not match'
+        $run.Lines | Should -Match ([regex]::Escape(
+                '  FAIL  Docker Hub sent an image that does not match the pinned digest.'))
+        $run.Lines | Should -Not -Match 'downloading the same image from'
+        @($run.Calls | Where-Object { $_ -like 'docker pull *' }).Count | Should -Be 1 -Because $shape
     }
 }

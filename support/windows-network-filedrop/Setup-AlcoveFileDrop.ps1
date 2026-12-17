@@ -26,6 +26,11 @@
     Nothing is installed on Windows; the checks run in throwaway containers.
     It runs docker when docker answers, and podman otherwise.
 
+    A copy of this script comes from an Alcove release, and runs that
+    release's image, named by its digest, for the checks and in every command
+    it prints. A copy from anywhere else stops before it runs anything. For a
+    newer Alcove, download the script from the newer release.
+
     About the password. The diagnostic phase passes it through an inherited
     environment variable, so it never reaches a command line. Creating the
     volume is different -- Docker requires the credentials as a mount option,
@@ -342,10 +347,7 @@ function Write-DoctorOutcome {
             Write-Note 'SMB_SHARE the share, SMB_PATH the folder within it, and SMB_USER'
             Write-Note 'the username; correct the one it names and run this again.'
             Write-Note 'Any other name is a value this script set, not one you typed:'
-            Write-Note 'report it as a problem with this script. An image older than'
-            Write-Note 'these checks also ends this way, and downloading it again'
-            Write-Note 'fixes that:'
-            Write-Note "    $Engine pull ghcr.io/georgetown-mdi/alcove:latest"
+            Write-Note 'report it as a problem with this script.'
         }
         default {
             if (-not (Test-DockerAnswers -Engine $Engine)) {
@@ -358,6 +360,136 @@ function Write-DoctorOutcome {
             Write-Note 'copy of this script wherever you downloaded it.'
         }
     }
+}
+
+# ==========================================================================
+# The image
+#
+# Each of these is named apart from its counterpart in Start-Alcove.ps1, which
+# dot-sources this script and would otherwise have its own replaced.
+# ==========================================================================
+
+function Test-SetupImageStamp {
+    <#  Whether a digest is one a release stamped: sha256: and 64 lowercase
+        hex digits. Established positively rather than by looking for the
+        placeholder, so a half-applied stamp is refused on the same branch as
+        none. #>
+    param([string] $Digest)
+
+    return [bool]($Digest -cmatch '^sha256:[0-9a-f]{64}$')
+}
+
+function Get-SetupRegistryLabel {
+    <#  The registry a repository or reference is on, as the operator knows
+        it. #>
+    param([string] $Repository)
+
+    $registry = ($Repository -split '/', 2)[0]
+    if ($registry -eq 'docker.io') { return 'Docker Hub' }
+    return $registry
+}
+
+function Get-SetupRepositoryCandidates {
+    <#  The repositories to try, in order, from ALCOVE_IMAGE_REGISTRY: unset,
+        Docker Hub and then ghcr.io; set, that one alone, so an organisation
+        that approved one registry is kept to it. Returns @{ Ok; Repositories },
+        having said why when the value names neither. #>
+    param(
+        [Parameter(Mandatory = $true)][string] $DockerHubRepository,
+        [Parameter(Mandatory = $true)][string] $GhcrRepository,
+        [string] $Choice = $env:ALCOVE_IMAGE_REGISTRY
+    )
+
+    switch -CaseSensitive ("$Choice") {
+        '' { return @{ Ok = $true; Repositories = @($DockerHubRepository, $GhcrRepository) } }
+        'docker.io' { return @{ Ok = $true; Repositories = @($DockerHubRepository) } }
+        'ghcr.io' { return @{ Ok = $true; Repositories = @($GhcrRepository) } }
+    }
+    Write-Bad "ALCOVE_IMAGE_REGISTRY is set to '$($Choice -replace '[\x00-\x1f\x7f]', ' ')',"
+    Write-Note 'which is not a registry this script downloads from. Set it to'
+    Write-Note 'docker.io or ghcr.io to use that registry alone, or remove it to'
+    Write-Note 'try Docker Hub first and ghcr.io if that fails.'
+    return @{ Ok = $false; Repositories = @() }
+}
+
+function Test-SetupPullMismatch {
+    <#  Whether a failed download's output says the registry sent something
+        other than the digest asked for. Best effort, with the phrases
+        Start-Alcove.ps1 reads: they have not been seen from a real engine
+        refusing a mismatched image, and wording they miss is treated as an
+        ordinary failed download -- whose fallback still runs only the pinned
+        digest. #>
+    param([string] $Output)
+
+    return [bool]($Output -match 'did not match|digest mismatch|verification failed|unexpected commit digest')
+}
+
+function Find-SetupImage {
+    <#  The pinned image's reference in the first of -Repositories that has
+        it, or nothing, having said why. One already on this PC is used
+        without a download. Otherwise each is downloaded in turn, and the next
+        is tried only on a failed download -- never on a mismatch, which is
+        reported instead. #>
+    param(
+        [Parameter(Mandatory = $true)][string[]] $Repositories,
+        [Parameter(Mandatory = $true)][string] $Digest,
+        [string] $Engine = 'docker'
+    )
+
+    foreach ($repository in $Repositories) {
+        $reference = "$repository@$Digest"
+        if ((Invoke-Docker -Engine $Engine -DockerArgs @('image', 'inspect', $reference)).ExitCode -eq 0) {
+            return $reference
+        }
+    }
+
+    # `pull --quiet` prints nothing until it finishes, so say first how long it
+    # takes: an unannounced wait of minutes looks like a hang.
+    Write-Host 'Fetching the Alcove image (first run only).'
+    Write-Host 'It is a few hundred megabytes -- the same image the exchange itself'
+    Write-Host 'runs -- so this can take several minutes with nothing on screen.'
+    $label = Get-SetupEngineLabel -Engine $Engine
+    for ($index = 0; $index -lt $Repositories.Count; $index++) {
+        $reference = "$($Repositories[$index])@$Digest"
+        $pull = Invoke-Docker -Engine $Engine -DockerArgs @('pull', '--quiet', $reference)
+        if ($pull.ExitCode -eq 0) { return $reference }
+
+        $registry = Get-SetupRegistryLabel -Repository $Repositories[$index]
+        Write-Host ''
+        Write-Host $pull.Output
+        if (Test-SetupPullMismatch -Output $pull.Output) {
+            Write-Host ''
+            Write-Bad "$registry sent an image that does not match the pinned digest."
+            Write-Note 'Nothing was run, and no other registry was tried: the image'
+            Write-Note 'that arrived is not the one this script names. Send the'
+            Write-Note 'message above to whoever in your organisation distributes'
+            Write-Note 'Alcove. The troubleshooting page:'
+            Write-Info 'https://github.com/georgetown-mdi/alcove/blob/main/support/windows-network-filedrop/troubleshooting.md'
+            return
+        }
+        if ($index + 1 -lt $Repositories.Count) {
+            Write-Warn "Could not download from $registry; downloading the same image from $(Get-SetupRegistryLabel -Repository $Repositories[$index + 1]) instead."
+        }
+    }
+
+    Write-Host ''
+    Write-Bad 'Could not fetch the Alcove image the checks run in.'
+    if ($Repositories.Count -gt 1) {
+        Write-Note 'Both Docker Hub and ghcr.io were tried.'
+    } else {
+        Write-Note "ALCOVE_IMAGE_REGISTRY is set to $(($Repositories[0] -split '/', 2)[0]), so no other registry was tried."
+    }
+    Write-Note 'Nothing about your file drop has been tested yet -- this is'
+    Write-Note "$label being unable to reach its registry. A corporate proxy"
+    Write-Note 'intercepting HTTPS is the usual cause. The troubleshooting page'
+    Write-Note 'covers it under "The image download fails with a certificate'
+    Write-Note 'error" and, if the registry refused the request, "The image'
+    Write-Note 'download is refused":'
+    Write-Info 'https://github.com/georgetown-mdi/alcove/blob/main/support/windows-network-filedrop/troubleshooting.md'
+    Write-Info ''
+    Write-Info 'The checks run in the same image as the exchange itself, so'
+    Write-Info "nothing will run until $label can fetch it."
+    return
 }
 
 # ==========================================================================
@@ -779,25 +911,45 @@ function Get-ConsoleCommandLines {
         this script could work one out: an empty value is what tells the console
         it has no name for the folder, while omitting the variable would instead
         have the console name the folder /sync -- the mount point THIS script
-        picked, and a name no partner could match. #>
+        picked, and a name no partner could match.
+
+        -Image is the repository@digest reference the checks ran in. Its
+        registry and digest are passed to the console as well, so the commands
+        the console shows name the image this PC downloaded. #>
     param(
         [Parameter(Mandatory = $true)][string] $VolumeName,
+        [Parameter(Mandatory = $true)][string] $Image,
         [string] $RendezvousName = '',
         [string] $Engine = 'docker'
     )
 
+    $imageRegistry = ($Image -split '/', 2)[0]
+    $imageDigest = ($Image -split '@', 2)[-1]
     return @(
         "  $Engine run --rm -p 127.0.0.1:3000:3000 ``",
         "    --env JOB_DATA_ROOT=/data --env JOB_RENDEZVOUS_DIR=/sync ``",
         "    --env 'JOB_RENDEZVOUS_NAME=$RendezvousName' ``",
+        "    --env JOB_IMAGE_REGISTRY=$imageRegistry --env JOB_IMAGE_DIGEST=$imageDigest ``",
         "    -v 'C:\path\to\your\work:/data' ``",
         "    -v '${VolumeName}:/sync' ``",
-        "    ghcr.io/georgetown-mdi/alcove:latest serve")
+        "    $Image serve")
 }
 
 # Everything above defines something; everything below runs the setup. A
 # dot-source that asked for the definitions alone stops here.
 if ($LoadFunctionsOnly) { return }
+
+# --- Release stamp ---------------------------------------------------------
+# The release workflow rewrites the version and digest lines below, whole, to
+# the release's version and the digest it signed with cosign. A copy that still
+# carries a placeholder did not come from a release and refuses to run. Below
+# the guard, so that Start-Alcove.ps1's dot-source leaves its own digest alone.
+# Both registries hold that digest, signed.
+$SetupAlcoveVersion = '@@ALCOVE_VERSION@@'
+$SetupImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'
+$SetupDockerHubRepository = 'docker.io/gumdi/alcove'
+$SetupGhcrRepository = 'ghcr.io/georgetown-mdi/alcove'
+$SetupReleasesUrl = 'https://github.com/georgetown-mdi/alcove/releases'
 
 # ==========================================================================
 # Preflight
@@ -817,6 +969,25 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
     Write-Info 'PowerShell commands there meet this same policy.'
     exit 1
 }
+
+if (-not (Test-SetupImageStamp -Digest $SetupImageDigest)) {
+    Write-Bad 'This copy of the setup script did not come from a release.'
+    Write-Note 'It carries no image digest, so there is nothing here to say which'
+    Write-Note 'Alcove image the checks would run in. Rather than run whatever is'
+    Write-Note 'behind a floating tag today, it stops.'
+    Write-Info ''
+    Write-Info 'A release copy has the digest filled in. Download one from:'
+    Write-Info "    $SetupReleasesUrl"
+    Write-Info 'or ask whoever in your organisation distributes Alcove for the'
+    Write-Info 'copy they approved.'
+    exit 1
+}
+Write-Good "From the Alcove $SetupAlcoveVersion release, which pins the image to"
+Write-Info $SetupImageDigest
+
+$repositoryCandidates = Get-SetupRepositoryCandidates `
+    -DockerHubRepository $SetupDockerHubRepository -GhcrRepository $SetupGhcrRepository
+if (-not $repositoryCandidates.Ok) { exit 1 }
 
 Write-Host 'Checking for Docker or Podman...'
 $engineFound = Find-SetupEngine
@@ -860,44 +1031,17 @@ if ($containerEngine -eq 'docker') {
     Write-Good 'Podman is running.'
 }
 
-# The checks are the image's own -- `alcove doctor` -- run in the same image the
-# exchange itself runs, at the same floating tag. Floating is deliberate: this
-# script is downloaded on its own rather than shipped with a release, so pinning
-# the diagnostic tighter than the thing it diagnoses buys nothing.
+# The checks are the image's own -- `alcove doctor` -- run in the image this
+# release built, by the digest stamped above, and every command line printed
+# below names the same reference: the checks and the exchange run one image.
 #
-# Pulled here rather than left to the first docker run: an image that cannot be
+# Found here rather than left to the first docker run: an image that cannot be
 # fetched exits 125, which is indistinguishable from the checks deciding
 # something about the share, and would be reported as a share problem with no
 # diagnosis printed above it.
-$imagePresent = Invoke-Docker -Engine $containerEngine -DockerArgs @('image', 'inspect', 'ghcr.io/georgetown-mdi/alcove:latest')
-if ($imagePresent.ExitCode -ne 0) {
-    # `pull --quiet` prints nothing until it finishes, so say first how long it
-    # takes: an unannounced wait of minutes looks like a hang.
-    Write-Host 'Fetching the Alcove image (first run only).'
-    Write-Host 'It is a few hundred megabytes -- the same image the exchange itself'
-    Write-Host 'runs -- so this can take several minutes with nothing on screen.'
-    $pull = Invoke-Docker -Engine $containerEngine -DockerArgs @('pull', '--quiet', 'ghcr.io/georgetown-mdi/alcove:latest')
-    if ($pull.ExitCode -ne 0) {
-        Write-Bad 'Could not fetch the Alcove image the checks run in.'
-        Write-Host ''
-        Write-Host $pull.Output
-        Write-Host ''
-        Write-Note 'Nothing about your file drop has been tested yet -- this is'
-        Write-Note "$engineLabel being unable to reach its registry. A corporate proxy"
-        Write-Note 'intercepting HTTPS is the usual cause. The troubleshooting page'
-        Write-Note 'covers it under "The image download fails with a certificate'
-        Write-Note 'error" and, if the registry refused the request, "The image'
-        Write-Note 'download is refused":'
-        Write-Info 'https://github.com/georgetown-mdi/alcove/blob/main/support/windows-network-filedrop/troubleshooting.md'
-        Write-Info ''
-        Write-Info 'The checks run in the same image as the exchange itself, so'
-        Write-Info "nothing will run until $engineLabel can fetch it."
-        Write-Info ''
-        Write-Info 'If your network blocks this download, Start-Alcove.ps1 can get'
-        Write-Info 'the image from Docker Hub instead.'
-        exit 1
-    }
-}
+$SetupImage = Find-SetupImage -Repositories $repositoryCandidates.Repositories `
+    -Digest $SetupImageDigest -Engine $containerEngine
+if (-not $SetupImage) { exit 1 }
 
 # ==========================================================================
 # Part 1: work out where the file drop really lives
@@ -926,12 +1070,12 @@ if (-not $explicitTarget) {
             }
             Write-Host ''
             Write-Host 'That means you do not need a volume at all -- you can mount'
-            Write-Host 'the folder directly. Run your exchange like this:'
+            Write-Host "the folder directly. Run your exchange with Alcove $SetupAlcoveVersion like this:"
             Write-Host ''
             Write-Host "  $containerEngine run --rm ``"
             Write-Host "    -v 'C:\path\to\your\work:/work' ``"
             Write-Host "    -v '$($resolved.LocalPath):/sync' ``"
-            Write-Host "    ghcr.io/georgetown-mdi/alcove:latest ``"
+            Write-Host "    $SetupImage ``"
             Write-Host "    file:///sync input.csv matches.csv"
             Write-Host ''
             Write-Warn 'If this folder is kept in step with your partner by a sync client'
@@ -1048,7 +1192,7 @@ try {
             '--env', 'SMB_SERVER', '--env', 'SMB_SHARE', '--env', 'SMB_PATH',
             '--env', 'SMB_USER', '--env', 'SMB_DOMAIN', '--env', 'SMB_PASS',
             '--env', 'SMB_DIALECT', '--env', 'SMB_MARKER', '--env', 'SMB_TOKEN',
-            'ghcr.io/georgetown-mdi/alcove:latest', 'doctor', 'probe')
+            $SetupImage, 'doctor', 'probe')
         Write-Host ''
         Write-Host (Hide-Secret -Text $probe.Output -Secret $credential.Password)
         Write-DoctorOutcome -ExitCode $probe.ExitCode -Engine $containerEngine
@@ -1102,7 +1246,7 @@ try {
     $test = Invoke-Docker -Engine $containerEngine -DockerArgs @(
         'run', '--rm', '--env', 'SMB_MARKER', '--env', 'SMB_TOKEN',
         '-v', "${VolumeName}:/rz",
-        'ghcr.io/georgetown-mdi/alcove:latest', 'doctor', 'mount', '/rz')
+        $SetupImage, 'doctor', 'mount', '/rz')
     $testOut = Hide-Secret -Text $test.Output -Secret $credential.Password
     Write-Host ''
     Write-Host $testOut
@@ -1164,12 +1308,12 @@ Write-Head 'Ready to run an exchange'
 Write-Host "The volume '$VolumeName' is set up and survives reboots. You do not"
 Write-Host 'need to run this script again unless the password changes.'
 Write-Host ''
-Write-Host 'Run your exchange like this:' -ForegroundColor Cyan
+Write-Host "Run your exchange with Alcove $SetupAlcoveVersion like this:" -ForegroundColor Cyan
 Write-Host ''
 Write-Host "  $containerEngine run --rm ``"
 Write-Host "    -v 'C:\path\to\your\work:/work' ``"
 Write-Host "    -v '${VolumeName}:/sync' ``"
-Write-Host "    ghcr.io/georgetown-mdi/alcove:latest ``"
+Write-Host "    $SetupImage ``"
 Write-Host "    file:///sync input.csv matches.csv"
 Write-Host ''
 Write-Info 'C:\path\to\your\work is a LOCAL folder on this PC holding your input'
@@ -1193,13 +1337,14 @@ Write-Info '    file:///sync input.csv matches.csv --lockless-rendezvous'
 Write-Info ''
 Write-Info 'See the troubleshooting page, "Synced folders".'
 Write-Host ''
-Write-Host 'There is also a browser console:' -ForegroundColor Cyan
+Write-Host "There is also a browser console for Alcove ${SetupAlcoveVersion}:" -ForegroundColor Cyan
 Write-Host ''
 # The share's own folder name, worked out under the same rule the launcher
 # names a folder by, and passed to the console because what the container is
 # shown is this script's mount point rather than anything the partner knows.
 $shareFolderName = Get-RendezvousFolderName -Share $Share -SubPath $SubPath
-foreach ($line in (Get-ConsoleCommandLines -VolumeName $VolumeName -RendezvousName $shareFolderName -Engine $containerEngine)) {
+foreach ($line in (Get-ConsoleCommandLines -VolumeName $VolumeName -Image $SetupImage `
+        -RendezvousName $shareFolderName -Engine $containerEngine)) {
     Write-Host $line
 }
 Write-Host ''

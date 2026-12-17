@@ -1,5 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,6 +37,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
 
 const PLACEHOLDER = "@@ALCOVE_IMAGE_DIGEST@@";
+const VERSION_PLACEHOLDER = "@@ALCOVE_VERSION@@";
 
 // The fully qualified references: podman requires the registry prefix and docker
 // accepts it, so both launchers name each repository in full rather than relying
@@ -38,6 +46,9 @@ const PLACEHOLDER = "@@ALCOVE_IMAGE_DIGEST@@";
 const DOCKERHUB_REPOSITORY = "docker.io/gumdi/alcove";
 const GHCR_REPOSITORY = "ghcr.io/georgetown-mdi/alcove";
 
+// Every file the release stamps. A setup script also has its release's version
+// stamped in. `floatingTagCheck: false` leaves a file out of the no-floating-tag
+// assertion below, which covers the launchers alone.
 const LAUNCHERS = [
   {
     path: "support/windows-network-filedrop/start-alcove.sh",
@@ -55,9 +66,32 @@ const LAUNCHERS = [
       `$AlcoveGhcrRepository = '${GHCR_REPOSITORY}'`,
     ],
   },
+  {
+    path: "support/windows-network-filedrop/Setup-AlcoveFileDrop.ps1",
+    digestLine: `$SetupImageDigest = '${PLACEHOLDER}'`,
+    versionLine: `$SetupAlcoveVersion = '${VERSION_PLACEHOLDER}'`,
+    repositoryLines: [
+      `$SetupDockerHubRepository = '${DOCKERHUB_REPOSITORY}'`,
+      `$SetupGhcrRepository = '${GHCR_REPOSITORY}'`,
+    ],
+    floatingTagCheck: false,
+  },
+  {
+    path: "support/windows-network-filedrop/cmd_Setup-AlcoveFileDrop.cmd",
+    digestLine: `set "ALCOVE_IMAGE_DIGEST=${PLACEHOLDER}"`,
+    versionLine: `set "ALCOVE_VERSION=${VERSION_PLACEHOLDER}"`,
+    repositoryLines: [
+      `set "ALCOVE_DOCKERHUB_REPOSITORY=${DOCKERHUB_REPOSITORY}"`,
+      `set "ALCOVE_GHCR_REPOSITORY=${GHCR_REPOSITORY}"`,
+    ],
+    floatingTagCheck: false,
+  },
 ];
 
 const read = (relative) => readFileSync(resolve(repoRoot, relative), "utf8");
+
+// The Command Prompt script is stored with CRLF endings, which cmd needs.
+const linesOf = (source) => source.split(/\r?\n/);
 
 const occurrences = (haystack, needle) => haystack.split(needle).length - 1;
 
@@ -84,23 +118,32 @@ describe("the launcher digest stamp", () => {
         // its own digest against a literal copy of the token, say -- would make
         // that assertion fail and the release with it.
         expect(occurrences(source, PLACEHOLDER)).toBe(1);
-        expect(source.split("\n")).toContain(launcher.digestLine);
+        expect(linesOf(source)).toContain(launcher.digestLine);
       });
+
+      if (launcher.versionLine !== undefined) {
+        it("holds the version placeholder on exactly one line", () => {
+          expect(occurrences(source, VERSION_PLACEHOLDER)).toBe(1);
+          expect(linesOf(source)).toContain(launcher.versionLine);
+        });
+      }
 
       it("names both fully qualified image repositories", () => {
         for (const line of launcher.repositoryLines)
-          expect(source.split("\n")).toContain(line);
+          expect(linesOf(source)).toContain(line);
       });
 
-      it("refuses an unstamped copy rather than falling back to a tag", () => {
-        // The refusal is what makes the pin critical; without it an
-        // unstamped copy would run whatever a floating tag resolves to today.
-        // Held here as the absence of any floating tag in the file: a `:latest`
-        // reference is the shape that regression takes.
-        expect(source).not.toMatch(
-          /(georgetown-mdi|gumdi)\/alcove:[A-Za-z0-9._-]+/,
-        );
-      });
+      if (launcher.floatingTagCheck !== false) {
+        it("refuses an unstamped copy rather than falling back to a tag", () => {
+          // The refusal is what makes the pin critical; without it an
+          // unstamped copy would run whatever a floating tag resolves to today.
+          // Held here as the absence of any floating tag in the file: a `:latest`
+          // reference is the shape that regression takes.
+          expect(source).not.toMatch(
+            /(georgetown-mdi|gumdi)\/alcove:[A-Za-z0-9._-]+/,
+          );
+        });
+      }
     });
   }
 });
@@ -121,6 +164,8 @@ describe("the release workflow's stamp step", () => {
       // rewording this one and the substitution silently matches nothing --
       // which is the failure this test exists for.
       expect(stamp).toContain(launcher.digestLine);
+      if (launcher.versionLine !== undefined)
+        expect(stamp).toContain(launcher.versionLine);
     });
   }
 
@@ -134,6 +179,7 @@ describe("the release workflow's stamp step", () => {
     // Read as a second, independent look at the output: the count above is
     // taken before the rewrite, this one after it.
     expect(stamp).toMatch(/grep[^\n]*\$\{ALCOVE_PLACEHOLDER\}/);
+    expect(stamp).toMatch(/grep[^\n]*\$\{ALCOVE_VERSION_PLACEHOLDER\}/);
   });
 
   it("runs in a job whose write permission is scoped to it", () => {
@@ -164,14 +210,15 @@ describe("the stamp step's digest guard", () => {
     );
   const stampScript = stampStep?.run ?? "";
   const WELL_FORMED_DIGEST = `sha256:${"a".repeat(64)}`;
+  const WELL_FORMED_TAG = "v0.9.0-beta.2";
 
   /** The step's script, run in an empty directory with the given digest. */
-  function runStamp(digest) {
+  function runStamp(digest, tag = WELL_FORMED_TAG) {
     const workingDirectory = mkdtempSync(join(tmpdir(), "stamp-guard-"));
     try {
       const result = spawnSync("bash", ["-c", stampScript], {
         cwd: workingDirectory,
-        env: { PATH: process.env.PATH, ALCOVE_DIGEST: digest },
+        env: { PATH: process.env.PATH, ALCOVE_DIGEST: digest, ALCOVE_TAG: tag },
         encoding: "utf8",
       });
       return {
@@ -189,6 +236,25 @@ describe("the stamp step's digest guard", () => {
       "${{ needs.publish.outputs.digest }}",
     );
   });
+
+  it("takes the version from the tag the release runs on", () => {
+    expect(stampStep?.env?.ALCOVE_TAG).toBe("${{ github.ref_name }}");
+  });
+
+  for (const [label, tag] of [
+    ["is empty", ""],
+    ["lacks the v", "0.9.0"],
+    ["is a prerelease form the release checks refuse", "v0.9.0-alpha.1"],
+    ["carries a quote", "v0.9.0'"],
+    ["has a trailing newline", `${WELL_FORMED_TAG}\n`],
+  ]) {
+    it(`fails with an error line before writing any launcher when the tag ${label}`, () => {
+      const outcome = runStamp(WELL_FORMED_DIGEST, tag);
+      expect(outcome.status).not.toBe(0);
+      expect(outcome.stderr).toMatch(/^::error::/m);
+      expect(outcome.wroteLaunchers).toBe(false);
+    });
+  }
 
   for (const [label, digest] of [
     ["is empty", ""],
@@ -211,5 +277,73 @@ describe("the stamp step's digest guard", () => {
     const outcome = runStamp(WELL_FORMED_DIGEST);
     expect(outcome.stderr).not.toMatch(/digest output is empty or not sha256/);
     expect(outcome.wroteLaunchers).toBe(true);
+  });
+});
+
+describe("the stamp step, run over a copy of the support folder", () => {
+  const stampScript = runScripts.find((run) => run.includes(PLACEHOLDER)) ?? "";
+  const DIGEST = `sha256:${"0123456789abcdef".repeat(4)}`;
+  const TAG = "v0.9.0-rc.3";
+  const SUPPORT = "support/windows-network-filedrop";
+
+  const workingDirectory = mkdtempSync(join(tmpdir(), "stamp-run-"));
+  cpSync(resolve(repoRoot, SUPPORT), join(workingDirectory, SUPPORT), {
+    recursive: true,
+  });
+  const result = spawnSync("bash", ["-c", stampScript], {
+    cwd: workingDirectory,
+    env: { PATH: process.env.PATH, ALCOVE_DIGEST: DIGEST, ALCOVE_TAG: TAG },
+    encoding: "utf8",
+  });
+  const assets = join(workingDirectory, "launcher-assets");
+  const stamped = Object.fromEntries(
+    (existsSync(assets) ? readdirSync(assets) : []).map((name) => [
+      name,
+      readFileSync(join(assets, name), "utf8"),
+    ]),
+  );
+  rmSync(workingDirectory, { recursive: true, force: true });
+
+  it("succeeds", () => {
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it("writes every stamped file, and the helper the Command Prompt script pipes in", () => {
+    expect(Object.keys(stamped).sort()).toEqual([
+      "Setup-AlcoveFileDrop.ps1",
+      "Start-Alcove.ps1",
+      "cmd_Setup-AlcoveFileDrop.cmd",
+      "cmd_alcove-credcheck.sh",
+      "start-alcove.sh",
+    ]);
+    expect(stamped["cmd_alcove-credcheck.sh"]).toBe(
+      read(`${SUPPORT}/cmd_alcove-credcheck.sh`),
+    );
+  });
+
+  for (const launcher of LAUNCHERS) {
+    const name = launcher.path.split("/").pop();
+
+    it(`replaces each placeholder line of ${name} and changes nothing else`, () => {
+      const source = read(launcher.path);
+      let expected = source.replace(launcher.digestLine, () =>
+        launcher.digestLine.replace(PLACEHOLDER, DIGEST),
+      );
+      if (launcher.versionLine !== undefined)
+        expected = expected.replace(launcher.versionLine, () =>
+          launcher.versionLine.replace(VERSION_PLACEHOLDER, "0.9.0-rc.3"),
+        );
+      expect(expected).not.toBe(source);
+      expect(stamped[name]).toBe(expected);
+    });
+  }
+
+  it("keeps the Command Prompt script's CRLF on every line", () => {
+    const cmd = stamped["cmd_Setup-AlcoveFileDrop.cmd"] ?? "";
+    const lines = cmd.split("\n");
+    expect(lines.pop()).toBe("");
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.filter((line) => !line.endsWith("\r"))).toEqual([]);
   });
 });

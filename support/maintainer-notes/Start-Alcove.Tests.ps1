@@ -119,6 +119,44 @@ Describe 'The -LoadFunctionsOnly guard' {
         $stdout | Should -Be 'LOADED' -Because $shape
     }
 
+    It 'keeps its own digest when it loads a setup script stamped with another' {
+        # Both scripts are stamped, each with its release's digest, and a
+        # launcher may sit beside a setup script from a different release. The
+        # setup script sets its digest below its guard, so the dot-source must
+        # leave the launcher's alone.
+        $folder = Join-Path $env:TEMP ('alcove-stamp-pair-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+        try {
+            $launcherDigest = 'sha256:' + ('a' * 64)
+            $setupDigest = 'sha256:' + ('b' * 64)
+            $launcherCopy = Join-Path $folder 'Start-Alcove.ps1'
+            $setupCopy = Join-Path $folder 'Setup-AlcoveFileDrop.ps1'
+            $launcherSource = Get-Content -Raw -LiteralPath $launcherScript
+            $launcherStamped = $launcherSource.Replace(
+                "`$AlcoveImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'", "`$AlcoveImageDigest = '$launcherDigest'")
+            $setupSource = Get-Content -Raw -LiteralPath $setupScriptForLauncher
+            $setupStamped = $setupSource.Replace(
+                "`$SetupImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'", "`$SetupImageDigest = '$setupDigest'")
+            $launcherStamped | Should -Not -Be $launcherSource
+            $setupStamped | Should -Not -Be $setupSource
+            [IO.File]::WriteAllText($launcherCopy, $launcherStamped)
+            [IO.File]::WriteAllText($setupCopy, $setupStamped)
+
+            $command = ". '$launcherCopy' -LoadFunctionsOnly; . '$setupCopy' -LoadFunctionsOnly; " +
+                "'DIGEST:' + `$AlcoveImageDigest; " +
+                "'SETUP:' + [string] (Get-Variable SetupImageDigest -ValueOnly -ErrorAction SilentlyContinue)"
+            $run = Start-LauncherChild -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $command)
+            $stdout = ([string] $run.Output).Trim()
+            $shape = "timedout=$($run.TimedOut) exit=$($run.Exit) out=$($stdout -replace '\s+', ' ')"
+
+            $run.Exit | Should -Be 0 -Because $shape
+            $stdout | Should -Match ([regex]::Escape("DIGEST:$launcherDigest")) -Because $shape
+            $stdout | Should -Match '(?m)^SETUP:\s*$' -Because $shape
+        } finally {
+            Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     It 'leaves an ordinary run running the flow, which refuses this unstamped copy' {
         $run = Start-LauncherChild -Arguments @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$launcherScript`"")

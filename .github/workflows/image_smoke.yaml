@@ -660,12 +660,11 @@ jobs:
       # a derived dependency with nothing to exercise it fails the run.
       #
       # Against the image this job just built, which is the right subject for the
-      # launchers: they ship stamped with a release's manifest digest, so their
-      # image is locked to the commit they were built from and a script that
-      # outruns the source tree in the same pull request is caught here. It is
-      # the wrong subject for Setup-AlcoveFileDrop.ps1, which is fetched off the
-      # default branch on its own and runs the floating tag -- the published job
-      # below is that half.
+      # launchers and the setup scripts: they ship stamped with a release's
+      # manifest digest, so their image is locked to the commit they were built
+      # from and a script that outruns the source tree in the same pull request is
+      # caught here. The published job below asks the same of the floating tag,
+      # which the commands on the setup pages and the web app's accept kit run.
       #
       # Scoped to the default image: it is the one the scripts name, its tags
       # being the unsuffixed ones they pull, and the only one whose package
@@ -1798,12 +1797,12 @@ jobs:
           NODE_IMAGE: ${{ matrix.node_image }}
         run: node scripts/kubernetes-example-check.mjs alcove:smoke --node-image "$NODE_IMAGE"
 
-  # What `ghcr.io/georgetown-mdi/alcove:latest` -- the image an operator's launcher pulls --
-  # answers, and what it ships. Setup-AlcoveFileDrop.ps1 is fetched off the
-  # default branch on its own and runs that floating tag, which is published only
-  # from a version tag: nothing locks the script to any image, so a capability can
-  # be on the default branch and absent from the tag the script pulls for as long
-  # as no release has been cut. The scan is the same question about the same lag:
+  # What `ghcr.io/georgetown-mdi/alcove:latest` answers, and what it ships. The
+  # launchers and setup scripts run their release's digest, but the commands on
+  # the setup pages and the web app's accept kit on a `main` build run that
+  # floating tag, which is published only from a version tag: a capability can be
+  # on the default branch and absent from the tag for as long as no release has
+  # been cut. The scan is the same question about the same lag:
   # the smoke job above reads an image built from the branch, and a base bump that
   # has not reached a release tag leaves the published image on the older packages.
   #

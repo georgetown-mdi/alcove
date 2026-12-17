@@ -12,6 +12,11 @@ rem  and checks that the volume mounts the folder that was tested.
 rem
 rem  It runs docker when docker answers, and podman otherwise.
 rem
+rem  A copy of this script comes from an Alcove release, and runs that release's
+rem  image, named by its digest, for the checks and in every command it prints.
+rem  A copy from anywhere else stops before it runs anything. For a newer
+rem  Alcove, download the script from the newer release.
+rem
 rem  About the password. The checks receive it through an inherited environment
 rem  variable, so it never reaches a command line there. Creating the volume is
 rem  different -- the engine takes the credentials only as a mount option, which is
@@ -27,6 +32,16 @@ setlocal disabledelayedexpansion
 rem Delayed expansion stays OFF for the whole run. With it on, a password
 rem containing "!" is silently emptied of it -- "Pa!ss" becomes "Pass", which
 rem reports as a wrong password with nothing on screen to explain why.
+
+rem The release workflow rewrites the version and digest lines below, whole, to
+rem the release's version and the digest it signed with cosign. A copy that
+rem still carries a placeholder did not come from a release and refuses to run.
+rem Both registries hold that digest, signed.
+set "ALCOVE_VERSION=@@ALCOVE_VERSION@@"
+set "ALCOVE_IMAGE_DIGEST=@@ALCOVE_IMAGE_DIGEST@@"
+set "ALCOVE_DOCKERHUB_REPOSITORY=docker.io/gumdi/alcove"
+set "ALCOVE_GHCR_REPOSITORY=ghcr.io/georgetown-mdi/alcove"
+set "ALCOVE_RELEASES_URL=https://github.com/georgetown-mdi/alcove/releases"
 
 set "SCRIPT_DIR=%~dp0"
 set "VOLUME_NAME=alcove-sync"
@@ -132,6 +147,20 @@ exit /b 1
 rem ================================================================= preflight
 call :head "Alcove file-drop setup"
 
+call :check_stamp
+if errorlevel 1 goto not_stamped
+call :good "From the Alcove %ALCOVE_VERSION% release, which pins the image to"
+call :info "%ALCOVE_IMAGE_DIGEST%"
+
+rem The repositories to try, in order: with ALCOVE_IMAGE_REGISTRY unset, Docker
+rem Hub and then ghcr.io; set, that one alone, so an organisation that approved
+rem one registry is kept to it.
+set "REPOSITORIES="
+if not defined ALCOVE_IMAGE_REGISTRY set "REPOSITORIES=%ALCOVE_DOCKERHUB_REPOSITORY% %ALCOVE_GHCR_REPOSITORY%"
+if "%ALCOVE_IMAGE_REGISTRY%"=="docker.io" set "REPOSITORIES=%ALCOVE_DOCKERHUB_REPOSITORY%"
+if "%ALCOVE_IMAGE_REGISTRY%"=="ghcr.io" set "REPOSITORIES=%ALCOVE_GHCR_REPOSITORY%"
+if not defined REPOSITORIES goto bad_registry
+
 rem docker first, podman second, each counting only when it answers: a docker
 rem that cannot reach its engine is the ordinary "Docker Desktop is not started
 rem yet" case, and must not be chosen over a podman that works. When neither
@@ -180,23 +209,31 @@ call :good "Docker engine %DOCKER_VER% is running."
 
 :engine_ready
 
-rem The checks are the image's own, "alcove doctor", run in the same image the
-rem exchange itself runs, at the same floating tag. Floating is deliberate --
-rem this script is downloaded on its own rather than shipped with a release, so
-rem pinning the diagnostic tighter than the thing it diagnoses buys nothing.
+rem The checks are the image's own, "alcove doctor", run in the image this
+rem release built, by the digest stamped above, and every command line printed
+rem below names the same reference: the checks and the exchange run one image.
 rem
-rem Pulled here rather than left to the first docker run: an image that cannot
+rem Found here rather than left to the first docker run: an image that cannot
 rem be fetched exits 125, which is indistinguishable from the checks deciding
 rem something about the share, and would be reported as a share problem with no
-rem diagnosis printed above it.
-%ENGINE% image inspect "ghcr.io/georgetown-mdi/alcove:latest" >nul 2>&1
-if errorlevel 1 (
-  echo Fetching the Alcove image ^(first run only^). It is a few hundred
-  echo megabytes -- the same image the exchange itself runs -- so this can
-  echo take several minutes with nothing on screen.
-  %ENGINE% pull --quiet "ghcr.io/georgetown-mdi/alcove:latest" >"%WORK%" 2>&1
-  if errorlevel 1 goto no_image
-)
+rem diagnosis printed above it. One already on this PC is used without a
+rem download; otherwise each repository is downloaded from in turn, and the next
+rem is tried only on a failed download, never on a mismatch.
+set "ALCOVE_IMAGE="
+set "PULL_FAILED_FROM="
+set "PULL_MISMATCH_FROM="
+for %%r in (%REPOSITORIES%) do call :inspect_image "%%r"
+if defined ALCOVE_IMAGE goto image_found
+echo Fetching the Alcove image ^(first run only^). It is a few hundred
+echo megabytes -- the same image the exchange itself runs -- so this can
+echo take several minutes with nothing on screen.
+for %%r in (%REPOSITORIES%) do call :pull_image "%%r"
+if defined ALCOVE_IMAGE goto image_found
+if defined PULL_MISMATCH_FROM goto image_mismatch
+goto no_image
+
+:image_found
+for /f "tokens=1 delims=/" %%g in ("%ALCOVE_IMAGE%") do set "ALCOVE_IMAGE_REGISTRY_FOUND=%%g"
 
 rem =========================================== part 1: locate the file drop
 call :head "Part 1: locating the file drop"
@@ -318,7 +355,7 @@ rem a checkout with core.autocrlf on still runs.
 set "VERDICT="
 set "PWWARN="
 set "TOKEN="
-%ENGINE% run --rm -i --env SMB_PASS --entrypoint sh "ghcr.io/georgetown-mdi/alcove:latest" -c "tr -d '\r' | sh" <"%SCRIPT_DIR%cmd_alcove-credcheck.sh" >"%WORK%" 2>nul
+%ENGINE% run --rm -i --env SMB_PASS --entrypoint sh "%ALCOVE_IMAGE%" -c "tr -d '\r' | sh" <"%SCRIPT_DIR%cmd_alcove-credcheck.sh" >"%WORK%" 2>nul
 if errorlevel 1 goto credcheck_failed
 for /f "usebackq tokens=1,* delims==" %%a in ("%WORK%") do (
   if "%%a"=="VERDICT" set "VERDICT=%%b"
@@ -354,7 +391,7 @@ if defined SKIP_VOLUME_TEST set "SMB_MARKER="
 rem The image's own checks, "alcove doctor probe". Every value reaches them by
 rem name from the environment, so the password is never on a command line, and
 rem their lines stream to this window: they are the thing the operator reads.
-%ENGINE% run --rm --env SMB_SERVER --env SMB_SHARE --env SMB_PATH --env SMB_USER --env SMB_DOMAIN --env SMB_PASS --env SMB_DIALECT --env SMB_MARKER --env SMB_TOKEN "ghcr.io/georgetown-mdi/alcove:latest" doctor probe
+%ENGINE% run --rm --env SMB_SERVER --env SMB_SHARE --env SMB_PATH --env SMB_USER --env SMB_DOMAIN --env SMB_PASS --env SMB_DIALECT --env SMB_MARKER --env SMB_TOKEN "%ALCOVE_IMAGE%" doctor probe
 set "PROBE_RC=%errorlevel%"
 
 if %PROBE_RC% GEQ 125 goto engine_broke
@@ -427,7 +464,7 @@ rem SMB_TOKEN are still set from part 3, which is what lets this confirm that th
 rem volume and those checks reached the same folder. Collected rather than
 rem streamed, so that a refused mount's message can be read for its cause.
 echo Mounting it and running the checks over it...
-%ENGINE% run --rm --env SMB_MARKER --env SMB_TOKEN -v "%VOLUME_NAME%:/rz" "ghcr.io/georgetown-mdi/alcove:latest" doctor mount /rz >"%WORK%" 2>&1
+%ENGINE% run --rm --env SMB_MARKER --env SMB_TOKEN -v "%VOLUME_NAME%:/rz" "%ALCOVE_IMAGE%" doctor mount /rz >"%WORK%" 2>&1
 set "VOL_RC=%errorlevel%"
 echo(
 call :show_safely
@@ -441,9 +478,9 @@ call :head "Ready to run an exchange"
 echo The volume '%VOLUME_NAME%' is set up and survives reboots. You do not
 echo need to run this script again unless the password changes.
 echo(
-echo Run your exchange like this, on one line:
+echo Run your exchange with Alcove %ALCOVE_VERSION% like this, on one line:
 echo(
-echo   %ENGINE% run --rm -v "C:\path\to\your\work:/work" -v "%VOLUME_NAME%:/sync" ghcr.io/georgetown-mdi/alcove:latest file:///sync input.csv matches.csv
+echo   %ENGINE% run --rm -v "C:\path\to\your\work:/work" -v "%VOLUME_NAME%:/sync" %ALCOVE_IMAGE% file:///sync input.csv matches.csv
 echo(
 call :info "C:\path\to\your\work is a LOCAL folder on this PC holding your input"
 call :info "CSV; results are written back there. It must not be a network path."
@@ -465,9 +502,9 @@ call :info ""
 call :info "See the troubleshooting page, 'Synced folders'."
 echo(
 call :folder_name
-echo There is also a browser console, on one line:
+echo There is also a browser console for Alcove %ALCOVE_VERSION%, on one line:
 echo(
-echo   %ENGINE% run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/data --env JOB_RENDEZVOUS_DIR=/sync --env "JOB_RENDEZVOUS_NAME=%FOLDER_NAME%" -v "C:\path\to\your\work:/data" -v "%VOLUME_NAME%:/sync" ghcr.io/georgetown-mdi/alcove:latest serve
+echo   %ENGINE% run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/data --env JOB_RENDEZVOUS_DIR=/sync --env "JOB_RENDEZVOUS_NAME=%FOLDER_NAME%" --env JOB_IMAGE_REGISTRY=%ALCOVE_IMAGE_REGISTRY_FOUND% --env JOB_IMAGE_DIGEST=%ALCOVE_IMAGE_DIGEST% -v "C:\path\to\your\work:/data" -v "%VOLUME_NAME%:/sync" %ALCOVE_IMAGE% serve
 echo(
 call :info "then open http://127.0.0.1:3000"
 call :info ""
@@ -534,11 +571,44 @@ call :info "Right-click the Docker whale icon in the notification area and"
 call :info "choose 'Switch to Linux containers...', then run this again."
 goto fail_generic
 
+:not_stamped
+call :bad "This copy of the setup script did not come from a release."
+call :note "It carries no image digest, so there is nothing here to say which"
+call :note "Alcove image the checks would run in. Rather than run whatever is"
+call :note "behind a floating tag today, it stops."
+call :info ""
+call :info "A release copy has the digest filled in. Download one from:"
+call :info "    %ALCOVE_RELEASES_URL%"
+call :info "or ask whoever in your organisation distributes Alcove for the"
+call :info "copy they approved."
+goto fail_generic
+
+:bad_registry
+call :bad "ALCOVE_IMAGE_REGISTRY is set to a value that is not a registry this"
+call :note "script downloads from. Set it to docker.io or ghcr.io to use that"
+call :note "registry alone, or remove it to try Docker Hub first and ghcr.io if"
+call :note "that fails."
+goto fail_generic
+
+:image_mismatch
+echo(
+call :bad "%PULL_MISMATCH_FROM% sent an image that does not match the pinned digest."
+call :note "Nothing was run, and no other registry was tried: the image"
+call :note "that arrived is not the one this script names. Send the"
+call :note "message above to whoever in your organisation distributes"
+call :note "Alcove. The troubleshooting page:"
+call :info "https://github.com/georgetown-mdi/alcove/blob/main/support/windows-network-filedrop/troubleshooting.md"
+goto fail_generic
+
 :no_image
+echo(
 call :bad "Could not fetch the Alcove image the checks run in."
-echo(
-if exist "%WORK%" type "%WORK%"
-echo(
+if defined ALCOVE_IMAGE_REGISTRY goto no_image_one_registry
+call :note "Both Docker Hub and ghcr.io were tried."
+goto no_image_said
+:no_image_one_registry
+call :note "ALCOVE_IMAGE_REGISTRY is set to %ALCOVE_IMAGE_REGISTRY%, so no other registry was tried."
+:no_image_said
 call :note "Nothing about your file drop has been tested yet -- this is %ENGINE_LABEL%"
 call :note "being unable to reach its registry. A corporate proxy intercepting"
 call :note "HTTPS is the usual cause. The troubleshooting page covers it under"
@@ -548,9 +618,6 @@ call :info "https://github.com/georgetown-mdi/alcove/blob/main/support/windows-n
 call :info ""
 call :info "The checks run in the same image as the exchange itself, so nothing"
 call :info "will run until %ENGINE_LABEL% can fetch it."
-call :info ""
-call :info "If your network blocks this download, Start-Alcove.ps1 can get"
-call :info "the image from Docker Hub instead."
 goto fail_generic
 
 :is_local
@@ -561,9 +628,10 @@ if not exist "%RESOLVE_LOCAL%" (
 )
 echo(
 echo That means you do not need a volume at all -- you can mount
-echo the folder directly. Run your exchange like this, on one line:
+echo the folder directly. Run your exchange with Alcove %ALCOVE_VERSION% like this,
+echo on one line:
 echo(
-echo   %ENGINE% run --rm -v "C:\path\to\your\work:/work" -v "%RESOLVE_LOCAL%:/sync" ghcr.io/georgetown-mdi/alcove:latest file:///sync input.csv matches.csv
+echo   %ENGINE% run --rm -v "C:\path\to\your\work:/work" -v "%RESOLVE_LOCAL%:/sync" %ALCOVE_IMAGE% file:///sync input.csv matches.csv
 echo(
 call :warn "If this folder is kept in step with your partner by a sync client"
 call :note "(OneDrive, Dropbox, Egnyte, ShareFile), both sides must also pass"
@@ -824,10 +892,7 @@ if "%~1"=="64" (
   call :note "SMB_SHARE the share, SMB_PATH the folder within it, and SMB_USER"
   call :note "the username; correct the one it names and run this again."
   call :note "Any other name is a value this script set, not one you typed:"
-  call :note "report it as a problem with this script. An image older than"
-  call :note "these checks also ends this way, and downloading it again"
-  call :note "fixes that:"
-  call :note "    %ENGINE% pull ghcr.io/georgetown-mdi/alcove:latest"
+  call :note "report it as a problem with this script."
   exit /b 0
 )
 call :engine_version %ENGINE% nul
@@ -851,6 +916,53 @@ if "%~1"=="docker" (
   podman version >"%~2" 2>&1
 )
 exit /b %errorlevel%
+
+:check_stamp
+rem Exits 0 when ALCOVE_IMAGE_DIGEST is a digest a release stamped: sha256: and
+rem 64 hex digits, the length read off the 71st character being there and the
+rem 72nd not. Established positively rather than by looking for the
+rem placeholder, so a half-applied stamp is refused on the same branch as none.
+if not "%ALCOVE_IMAGE_DIGEST:~0,7%"=="sha256:" exit /b 1
+if "%ALCOVE_IMAGE_DIGEST:~70,1%"=="" exit /b 1
+if not "%ALCOVE_IMAGE_DIGEST:~71%"=="" exit /b 1
+set "STAMP_HEX=%ALCOVE_IMAGE_DIGEST:~7%"
+set "STAMP_OTHER="
+for /f "delims=0123456789abcdef" %%c in ("%STAMP_HEX%") do set "STAMP_OTHER=%%c"
+if defined STAMP_OTHER exit /b 1
+exit /b 0
+
+:inspect_image
+rem %1 = a repository. Sets ALCOVE_IMAGE to the pinned reference in it when this
+rem PC already has that image and no earlier repository did.
+if defined ALCOVE_IMAGE exit /b 0
+%ENGINE% image inspect "%~1@%ALCOVE_IMAGE_DIGEST%" >nul 2>&1
+if not errorlevel 1 set "ALCOVE_IMAGE=%~1@%ALCOVE_IMAGE_DIGEST%"
+exit /b 0
+
+:pull_image
+rem %1 = a repository. Downloads the pinned digest from it, unless an earlier
+rem repository gave the image or sent one that did not match. A failed download
+rem shows what the engine said and leaves the next repository to try; one whose
+rem output names a mismatch sets PULL_MISMATCH_FROM, which stops the rest. The
+rem phrases are the ones Start-Alcove.ps1 reads, and have not been seen from a
+rem real engine refusing a mismatched image.
+if defined ALCOVE_IMAGE exit /b 0
+if defined PULL_MISMATCH_FROM exit /b 0
+set "PULL_FROM=%~1"
+for /f "tokens=1 delims=/" %%g in ("%~1") do set "PULL_FROM=%%g"
+if "%PULL_FROM%"=="docker.io" set "PULL_FROM=Docker Hub"
+if defined PULL_FAILED_FROM call :warn "Could not download from %PULL_FAILED_FROM%; downloading the same image from %PULL_FROM% instead."
+%ENGINE% pull --quiet "%~1@%ALCOVE_IMAGE_DIGEST%" >"%WORK%" 2>&1
+if errorlevel 1 goto pull_image_failed
+set "ALCOVE_IMAGE=%~1@%ALCOVE_IMAGE_DIGEST%"
+exit /b 0
+:pull_image_failed
+echo(
+if exist "%WORK%" type "%WORK%"
+set "PULL_FAILED_FROM=%PULL_FROM%"
+findstr /i /c:"did not match" /c:"digest mismatch" /c:"verification failed" /c:"unexpected commit digest" "%WORK%" >nul 2>&1
+if not errorlevel 1 set "PULL_MISMATCH_FROM=%PULL_FROM%"
+exit /b 0
 
 :start_engine
 rem %1 = the engine. How to start it, for every message about one not

@@ -13,6 +13,10 @@
     run still reaches the banner -- because a guard that silently swallowed the
     flow would leave every operator with a script that does nothing.
 
+    The flow itself runs a copy with a release's version and digest stamped in,
+    as the release workflow stamps them; the repository copy is run only to
+    see it refuse.
+
     Four kinds of test:
 
       - Pure: UNC and device-prefix parsing, drive-kind classification, the
@@ -47,6 +51,24 @@ BeforeAll {
     # volume creation out of this session.
     $setupScript = (Resolve-Path (Join-Path $PSScriptRoot '..\windows-network-filedrop\Setup-AlcoveFileDrop.ps1')).Path
     . $setupScript -LoadFunctionsOnly
+
+    # The flow runs a copy stamped as the release stamps it: the repository
+    # copy carries placeholders, and refuses to run past them.
+    $testImageDigest = 'sha256:' + ('0123456789abcdef' * 4)
+    $testAlcoveVersion = '0.9.0-rc.1'
+    $testImage = "docker.io/gumdi/alcove@$testImageDigest"
+    $stampRoot = Join-Path $env:TEMP ('alcove-setup-stamped-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $stampRoot -Force | Out-Null
+    $stampedSetupScript = Join-Path $stampRoot 'Setup-AlcoveFileDrop.ps1'
+    $stampedSource = Get-Content -Raw -LiteralPath $setupScript
+    foreach ($pair in @(
+            @("`$SetupAlcoveVersion = '@@ALCOVE_VERSION@@'", "`$SetupAlcoveVersion = '$testAlcoveVersion'"),
+            @("`$SetupImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'", "`$SetupImageDigest = '$testImageDigest'"))) {
+        $next = $stampedSource.Replace($pair[0], $pair[1])
+        if ($next -eq $stampedSource) { throw "the setup script no longer carries the line $($pair[0])" }
+        $stampedSource = $next
+    }
+    [IO.File]::WriteAllText($stampedSetupScript, $stampedSource)
 
     # The dot-source above also sets $ErrorActionPreference to 'Stop', which is
     # how the functions run for an operator and so is left in place. It is also
@@ -137,6 +159,10 @@ BeforeAll {
     }
 }
 
+AfterAll {
+    Remove-Item -LiteralPath $stampRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Describe 'The -LoadFunctionsOnly guard' {
     It 'defines the resolution functions and runs nothing else' {
         $command = ". '$setupScript' -LoadFunctionsOnly; " +
@@ -183,7 +209,7 @@ Describe 'The -LoadFunctionsOnly guard' {
                 (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0')
             ) -join ';'
             $run = Start-PowerShellChild -Arguments @(
-                '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$setupScript`"") -TimeoutSeconds 120
+                '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$stampedSetupScript`"") -TimeoutSeconds 120
         } finally {
             $env:PATH = $originalPath
         }
@@ -408,7 +434,7 @@ Describe 'The shared folder name the console is told' {
 
 Describe 'The console command the closing screen prints' {
     It 'mounts the volume the run created, and the work folder beside it' {
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -RendezvousName 'agency-b')
+        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $testImage -RendezvousName 'agency-b')
 
         ($lines -join "`n") | Should -Match "-v 'alcove-sync:/sync'"
         ($lines -join "`n") | Should -Match "-v 'C:\\path\\to\\your\\work:/data'"
@@ -419,14 +445,14 @@ Describe 'The console command the closing screen prints' {
         # The whole path the closing screen takes, driven end to end: the share
         # and subfolder the run resolved reduce to one name, and that is what the
         # operator is told to pass.
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' `
+        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $testImage `
             -RendezvousName (Get-RendezvousFolderName -Share 'exchange' -SubPath 'agency-a/agency-b'))
 
         ($lines -join "`n") | Should -Match "JOB_RENDEZVOUS_NAME=agency-b'"
     }
 
     It 'carries the share itself when the drop folder is the share root' {
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' `
+        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $testImage `
             -RendezvousName (Get-RendezvousFolderName -Share 'exchange' -SubPath ''))
 
         ($lines -join "`n") | Should -Match "JOB_RENDEZVOUS_NAME=exchange'"
@@ -436,7 +462,7 @@ Describe 'The console command the closing screen prints' {
         # An omitted variable has the console name the folder after the mount
         # point THIS script picked -- sync -- and mint that as the name the
         # partner is told to look for.
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync')
+        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $testImage)
 
         ($lines -join "`n") | Should -Match "JOB_RENDEZVOUS_NAME='"
         # The quote closes immediately: anything else between the = and it is a
@@ -447,13 +473,25 @@ Describe 'The console command the closing screen prints' {
     It 'ends every line but the last with the continuation that joins them' {
         # The command is pasted as printed: a line that lost its continuation
         # runs as a command of its own, and the rest as arguments to nothing.
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -RendezvousName 'agency-b')
+        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $testImage -RendezvousName 'agency-b')
 
         $lines.Count | Should -BeGreaterThan 1
         foreach ($line in $lines[0..($lines.Count - 2)]) {
             $line | Should -Match '`$'
         }
         $lines[-1] | Should -Not -Match '`$'
+    }
+
+    It 'runs the image the checks ran in, and tells the console its registry and digest' {
+        # The console names the image in the commands it shows, so it is told
+        # the one this PC downloaded rather than left to its own default.
+        $ghcrImage = "ghcr.io/georgetown-mdi/alcove@$testImageDigest"
+        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $ghcrImage -RendezvousName 'agency-b')
+
+        $lines[-1] | Should -BeExactly "    $ghcrImage serve"
+        ($lines -join "`n") | Should -Match ([regex]::Escape(
+                "--env JOB_IMAGE_REGISTRY=ghcr.io --env JOB_IMAGE_DIGEST=$testImageDigest "))
+        ($lines -join "`n") | Should -Not -MatchExactly '(gumdi|georgetown-mdi)/alcove:'
     }
 }
 
@@ -757,13 +795,64 @@ Describe 'The setup flow, driven against a stub engine' {
             'echo error response from daemon: the proxy refused the connection 1>&2',
             'exit /b 1')
 
+        # Has no copy of the image, and Docker Hub sends a different one.
+        $script:MismatchEngineRoot = Join-Path $env:TEMP ('alcove-flow-mismatch-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $script:MismatchEngineRoot -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:MismatchEngineRoot 'docker.cmd') -Encoding Ascii -Value @(
+            '@echo off',
+            '>>"%ALCOVE_STUB_LOG%" echo %*',
+            'echo %*| findstr /C:"version --format" >nul',
+            'if not errorlevel 1 goto engineversion',
+            'echo %*| findstr /C:"image inspect" >nul',
+            'if not errorlevel 1 goto imageabsent',
+            'echo %*| findstr /C:"pull" >nul',
+            'if not errorlevel 1 goto pullmismatch',
+            'echo unexpected engine call: %*',
+            'exit /b 99',
+            ':engineversion',
+            'echo linux 27.1.1',
+            'exit /b 0',
+            ':imageabsent',
+            'exit /b 1',
+            ':pullmismatch',
+            'echo error response from daemon: manifest digest did not match 1>&2',
+            'exit /b 1')
+
+        # Has no copy of the image, cannot reach Docker Hub, and gets the image
+        # from ghcr.io.
+        $script:FallbackEngineRoot = Join-Path $env:TEMP ('alcove-flow-fallback-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $script:FallbackEngineRoot -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:FallbackEngineRoot 'docker.cmd') -Encoding Ascii -Value @(
+            '@echo off',
+            '>>"%ALCOVE_STUB_LOG%" echo %*',
+            'echo %*| findstr /C:"version --format" >nul',
+            'if not errorlevel 1 goto engineversion',
+            'echo %*| findstr /C:"image inspect" >nul',
+            'if not errorlevel 1 goto imageabsent',
+            'echo %*| findstr /C:"pull --quiet docker.io/" >nul',
+            'if not errorlevel 1 goto pullrefused',
+            'echo %*| findstr /C:"pull --quiet ghcr.io/" >nul',
+            'if not errorlevel 1 goto pulled',
+            'echo unexpected engine call: %*',
+            'exit /b 99',
+            ':engineversion',
+            'echo linux 27.1.1',
+            'exit /b 0',
+            ':imageabsent',
+            'exit /b 1',
+            ':pullrefused',
+            'echo error response from daemon: toomanyrequests 1>&2',
+            'exit /b 1',
+            ':pulled',
+            'exit /b 0')
+
         # The setup script with the elevation question answered, for the one
         # reason an elevated window gets: this suite cannot put a run in such a
         # window, and the answer decides which reason the flow prints. Injected
         # above the guard line so that it replaces the script's own definition,
         # which is where the launcher's flow suite puts its credential answer.
         $script:ElevatedSetupScript = Join-Path $script:PresentImageEngineRoot 'Setup-AlcoveFileDrop.ps1'
-        $setupSource = Get-Content -Raw -LiteralPath $setupScript
+        $setupSource = Get-Content -Raw -LiteralPath $stampedSetupScript
         $guardLine = "if (`$LoadFunctionsOnly) { return }"
         $answeredElevation = @(
             'function Test-Elevated { return $true }',
@@ -780,19 +869,24 @@ Describe 'The setup flow, driven against a stub engine' {
                 it: a runner with a real Docker would otherwise answer first.
 
                 -TimeoutSeconds is a backstop for a run that ends on its own.
-                -InputLines answers the prompts a run reaches. #>
+                -InputLines answers the prompts a run reaches. -ImageRegistry
+                is the run's ALCOVE_IMAGE_REGISTRY, unset when empty. #>
             param(
                 [Parameter(Mandatory = $true)][string] $EngineRoot,
                 [Parameter(Mandatory = $true)][string] $SetupScript,
                 [string[]] $ScriptArguments = @(),
                 [string[]] $InputLines = @(),
-                [int] $TimeoutSeconds = 120
+                [int] $TimeoutSeconds = 120,
+                [string] $ImageRegistry = ''
             )
 
             $log = Join-Path $EngineRoot ('calls-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.log')
             $originalPath = $env:PATH
             $originalLog = $env:ALCOVE_STUB_LOG
+            $originalRegistry = $env:ALCOVE_IMAGE_REGISTRY
             try {
+                if ($ImageRegistry -eq '') { Remove-Item env:ALCOVE_IMAGE_REGISTRY -ErrorAction SilentlyContinue }
+                else { $env:ALCOVE_IMAGE_REGISTRY = $ImageRegistry }
                 $env:ALCOVE_STUB_LOG = $log
                 $env:PATH = @(
                     $EngineRoot,
@@ -807,6 +901,8 @@ Describe 'The setup flow, driven against a stub engine' {
                 $env:PATH = $originalPath
                 if ($null -eq $originalLog) { Remove-Item env:ALCOVE_STUB_LOG -ErrorAction SilentlyContinue }
                 else { $env:ALCOVE_STUB_LOG = $originalLog }
+                if ($null -eq $originalRegistry) { Remove-Item env:ALCOVE_IMAGE_REGISTRY -ErrorAction SilentlyContinue }
+                else { $env:ALCOVE_IMAGE_REGISTRY = $originalRegistry }
             }
 
             $calls = ''
@@ -871,12 +967,14 @@ Describe 'The setup flow, driven against a stub engine' {
     AfterAll {
         Remove-Item -LiteralPath $script:PresentImageEngineRoot -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $script:NoImageEngineRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $script:MismatchEngineRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $script:FallbackEngineRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     It 'runs no container at all for a folder that turns out to be local' {
         # The local answer prints a direct -v mount and leaves, so it must not
         # be made to survive a container first.
-        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $setupScript -ScriptArguments @(
+        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $stampedSetupScript -ScriptArguments @(
             '-DropPath', 'C:\alcove-local-drop')
         $shape = Get-RunShape -Run $run
 
@@ -890,8 +988,55 @@ Describe 'The setup flow, driven against a stub engine' {
         $run.Calls | Should -Not -Match 'pull' -Because $run.Calls
     }
 
-    It 'fetches an image the PC does not have, and stops on what Docker said when it cannot' {
-        $run = Invoke-SetupWithEngine -EngineRoot $script:NoImageEngineRoot -SetupScript $setupScript -ScriptArguments @(
+    It 'names its release, and runs and prints the image by the digest stamped into it' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $stampedSetupScript -ScriptArguments @(
+            '-DropPath', 'C:\alcove-local-drop')
+        $shape = Get-RunShape -Run $run
+        $lines = @((Get-RunLines -Run $run) -split "`n")
+
+        $run.Exit | Should -Be 0 -Because $shape
+        $lines | Should -Contain "  OK    From the Alcove $testAlcoveVersion release, which pins the image to" -Because $shape
+        $lines | Should -Contain "        $testImageDigest" -Because $shape
+        $lines | Should -Contain "    $testImage ``" -Because $shape
+        $run.Output | Should -Match ([regex]::Escape("Run your exchange with Alcove $testAlcoveVersion like this:")) -Because $shape
+        $run.Output | Should -Not -MatchExactly '(gumdi|georgetown-mdi)/alcove:' -Because $shape
+        # Docker Hub's copy is the one asked for first, and found.
+        (@(([string] $run.Calls) -split '\r?\n' | Where-Object { $_ -like 'image inspect *' } |
+                ForEach-Object { $_.TrimEnd() }) -join "`n") |
+            Should -BeExactly "image inspect $testImage" -Because $run.Calls
+    }
+
+    It 'refuses a copy no release stamped, before it asks the engine anything' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $setupScript -ScriptArguments @(
+            '-DropPath', 'C:\alcove-local-drop') -TimeoutSeconds 60
+
+        Assert-SetupEndsWith -Run $run -Exit 1 -Screen @(
+            '  FAIL  This copy of the setup script did not come from a release.',
+            '        It carries no image digest, so there is nothing here to say which',
+            '        Alcove image the checks would run in. Rather than run whatever is',
+            '        behind a floating tag today, it stops.',
+            '',
+            '        A release copy has the digest filled in. Download one from:',
+            '            https://github.com/georgetown-mdi/alcove/releases',
+            '        or ask whoever in your organisation distributes Alcove for the',
+            '        copy they approved.')
+        $run.Calls | Should -BeNullOrEmpty -Because $run.Calls
+    }
+
+    It 'refuses an ALCOVE_IMAGE_REGISTRY that names neither registry, before it asks the engine anything' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $stampedSetupScript `
+            -ScriptArguments @('-DropPath', 'C:\alcove-local-drop') -ImageRegistry 'quay.io' -TimeoutSeconds 60
+
+        Assert-SetupEndsWith -Run $run -Exit 1 -Screen @(
+            "  FAIL  ALCOVE_IMAGE_REGISTRY is set to 'quay.io',",
+            '        which is not a registry this script downloads from. Set it to',
+            '        docker.io or ghcr.io to use that registry alone, or remove it to',
+            '        try Docker Hub first and ghcr.io if that fails.')
+        $run.Calls | Should -BeNullOrEmpty -Because $run.Calls
+    }
+
+    It 'fetches an image the PC does not have from each registry in turn, and stops on what Docker said' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:NoImageEngineRoot -SetupScript $stampedSetupScript -ScriptArguments @(
             '-Server', 'fs-04.agency.gov', '-Share', 'exchange', '-SkipConfirm')
         $shape = Get-RunShape -Run $run
 
@@ -900,10 +1045,50 @@ Describe 'The setup flow, driven against a stub engine' {
         # `pull --quiet` prints nothing until it is done, so a fetch that said
         # nothing first would read as a hang.
         $run.Output | Should -Match 'few hundred megabytes' -Because $shape
+        $run.Output | Should -Match 'Could not download from Docker Hub; downloading the same image from ghcr\.io instead\.' -Because $shape
         $run.Output | Should -Match 'Could not fetch the Alcove image' -Because $shape
+        $run.Output | Should -Match 'Both Docker Hub and ghcr\.io were tried\.' -Because $shape
         $run.Output | Should -Match 'proxy refused the connection' -Because $shape
-        $run.Output | Should -Match 'Start-Alcove\.ps1 can get\s+the image from Docker Hub instead' -Because $shape
         $run.Output | Should -Not -Match 'credentials for the file server' -Because $shape
+        (@(([string] $run.Calls) -split '\r?\n' | Where-Object { $_ -like 'pull *' } |
+                ForEach-Object { $_.TrimEnd() }) -join "`n") | Should -BeExactly (@(
+                "pull --quiet $testImage",
+                "pull --quiet ghcr.io/georgetown-mdi/alcove@$testImageDigest") -join "`n") -Because $run.Calls
+    }
+
+    It 'tries only the registry ALCOVE_IMAGE_REGISTRY names' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:NoImageEngineRoot -SetupScript $stampedSetupScript `
+            -ScriptArguments @('-Server', 'fs-04.agency.gov', '-Share', 'exchange', '-SkipConfirm') -ImageRegistry 'ghcr.io'
+        $shape = Get-RunShape -Run $run
+
+        $run.Exit | Should -Be 1 -Because $shape
+        $run.Output | Should -Match 'ALCOVE_IMAGE_REGISTRY is set to ghcr\.io, so no other registry was tried\.' -Because $shape
+        $run.Calls | Should -Not -Match 'docker\.io/' -Because $run.Calls
+        @([regex]::Matches($run.Calls, 'pull --quiet')).Count | Should -Be 1 -Because $run.Calls
+    }
+
+    It 'runs the image from ghcr.io when Docker Hub cannot send it' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:FallbackEngineRoot -SetupScript $stampedSetupScript -ScriptArguments @(
+            '-DropPath', 'C:\alcove-local-drop')
+        $shape = Get-RunShape -Run $run
+        $lines = @((Get-RunLines -Run $run) -split "`n")
+
+        $run.Exit | Should -Be 0 -Because $shape
+        $run.Output | Should -Match 'toomanyrequests' -Because $shape
+        $lines | Should -Contain "    ghcr.io/georgetown-mdi/alcove@$testImageDigest ``" -Because $shape
+        $run.Output | Should -Not -Match 'unexpected engine call' -Because $shape
+    }
+
+    It 'stops on an image that does not match the digest, without trying the other registry' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:MismatchEngineRoot -SetupScript $stampedSetupScript -ScriptArguments @(
+            '-DropPath', 'C:\alcove-local-drop')
+        $shape = Get-RunShape -Run $run
+
+        $run.Exit | Should -Be 1 -Because $shape
+        $run.Output | Should -Match 'manifest digest did not match' -Because $shape
+        $run.Output | Should -Match 'Docker Hub sent an image that does not match the pinned digest\.' -Because $shape
+        $run.Output | Should -Not -Match 'downloading the same image from' -Because $shape
+        $run.Output | Should -Not -Match 'already local' -Because $shape
         @([regex]::Matches($run.Calls, 'pull --quiet')).Count | Should -Be 1 -Because $run.Calls
     }
 
@@ -913,7 +1098,7 @@ Describe 'The setup flow, driven against a stub engine' {
         # about them. A reserved TLD (RFC 6761) for the server, because the flow
         # asks Windows whether it can reach the path on the way down, and no
         # machine can ever answer to this one.
-        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $setupScript `
+        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $stampedSetupScript `
             -ScriptArguments @('-DropPath', '\\fs-04.invalid\exchange\alcove') `
             -InputLines @('B', 'n') -TimeoutSeconds 60
         $shape = Get-RunShape -Run $run
@@ -950,7 +1135,7 @@ Describe 'The setup flow, driven against a stub engine' {
     }
 
     It 'keeps the retype advice for a reason that a different path would answer' {
-        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $setupScript `
+        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $stampedSetupScript `
             -ScriptArguments @('-DropPath', 'the exchange folder') -TimeoutSeconds 60
         $shape = Get-RunShape -Run $run
 
@@ -1053,7 +1238,7 @@ Describe 'The setup flow, driven against a stub engine' {
             # reaches the output captured here, so each is also written where
             # the run's other lines go before the prompt itself is put.
             $script:AnsweredSetupScript = Join-Path $script:ReplayRoot 'Setup-AlcoveFileDrop.ps1'
-            $replaySource = Get-Content -Raw -LiteralPath $setupScript
+            $replaySource = Get-Content -Raw -LiteralPath $stampedSetupScript
             $replayGuard = "if (`$LoadFunctionsOnly) { return }"
             $answeredCredential = @(
                 'function Read-ShareCredential {',
@@ -1201,6 +1386,15 @@ Describe 'The setup flow, driven against a stub engine' {
             # The image is present, so nothing has any reason to fetch one.
             $run.Calls | Should -Not -Match 'pull' -Because $run.Calls
             $run.Calls | Should -Not -Match '--json' -Because $run.Calls
+            # The checks, the exchange and the console all name the one image.
+            $run.Calls | Should -Match ([regex]::Escape("$testImage doctor probe")) -Because $run.Calls
+            $run.Calls | Should -Match ([regex]::Escape("$testImage doctor mount /rz")) -Because $run.Calls
+            $lines = @((Get-RunLines -Run $run) -split "`n")
+            $lines | Should -Contain "Run your exchange with Alcove $testAlcoveVersion like this:" -Because $shape
+            $lines | Should -Contain "    $testImage ``" -Because $shape
+            $lines | Should -Contain "    $testImage serve" -Because $shape
+            $run.Output | Should -Match ([regex]::Escape("JOB_IMAGE_REGISTRY=docker.io --env JOB_IMAGE_DIGEST=$testImageDigest")) -Because $shape
+            $run.Output | Should -Not -MatchExactly '(gumdi|georgetown-mdi)/alcove:' -Because $shape
         }
 
         It 'runs every engine call through podman when docker does not answer' {
@@ -1287,10 +1481,7 @@ Describe 'The setup flow, driven against a stub engine' {
                     '        SMB_SHARE the share, SMB_PATH the folder within it, and SMB_USER',
                     '        the username; correct the one it names and run this again.',
                     '        Any other name is a value this script set, not one you typed:',
-                    '        report it as a problem with this script. An image older than',
-                    '        these checks also ends this way, and downloading it again',
-                    '        fixes that:',
-                    '            docker pull ghcr.io/georgetown-mdi/alcove:latest'))
+                    '        report it as a problem with this script.'))
             $run.Output | Should -Not -Match 'defect' -Because (Get-RunShape -Run $run)
         }
 
@@ -1382,10 +1573,7 @@ Describe 'The setup flow, driven against a stub engine' {
                     '        SMB_SHARE the share, SMB_PATH the folder within it, and SMB_USER',
                     '        the username; correct the one it names and run this again.',
                     '        Any other name is a value this script set, not one you typed:',
-                    '        report it as a problem with this script. An image older than',
-                    '        these checks also ends this way, and downloading it again',
-                    '        fixes that:',
-                    '            docker pull ghcr.io/georgetown-mdi/alcove:latest'))
+                    '        report it as a problem with this script.'))
         }
 
         It 'reads a volume Docker could not mount as Docker''s failure, not the checks''' {
@@ -1423,7 +1611,7 @@ Describe 'The Windows-containers refusal, against this PC''s own engine' {
 
         $before = Invoke-Docker -DockerArgs @('volume', 'ls', '--quiet')
         $run = Start-PowerShellChild -Arguments @(
-            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$setupScript`"") -TimeoutSeconds 120
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$stampedSetupScript`"") -TimeoutSeconds 120
         $after = Invoke-Docker -DockerArgs @('volume', 'ls', '--quiet')
 
         $output = [string] $run.Output
