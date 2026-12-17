@@ -423,6 +423,7 @@ export async function resolveSigningIdentity(
         "linkage_terms.identity in the config",
     );
   assertBindableIdentity(identityString);
+  assertIdentityPathCanBeWritten(input.identityPath);
   const identity = await generateSigningIdentity(identityString, {
     format: "v2",
     mlDsa87,
@@ -487,6 +488,55 @@ export async function resolveSigningIdentity(
   saveSigningIdentity(input.identityPath, identity);
   warnIfDivergent(identity);
   return { identity, action: "Regenerated" };
+}
+
+/**
+ * Refuse, before a key is generated, an identity path the write cannot
+ * replace: a symbolic link that names no file or cannot be followed, or a path
+ * (or the file a link at it names) that is not a regular file. An absent path
+ * that is not a link passes, as does one this check cannot examine, which the
+ * write then reports.
+ *
+ * @throws {UsageError} naming the path, with nothing written.
+ */
+function assertIdentityPathCanBeWritten(identityPath: string): void {
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(identityPath);
+  } catch {
+    return;
+  }
+  let target = identityPath;
+  if (stat.isSymbolicLink()) {
+    try {
+      target = fs.realpathSync(identityPath);
+      stat = fs.statSync(target);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      const why =
+        code === "ENOENT"
+          ? messageWithOperatorText`names no file`
+          : messageWithOperatorText`cannot be followed (${code ?? String(err)})`;
+      throw usageErrorNamingPath(
+        messageWithOperatorText`signing identity file ${operatorSuppliedText(
+          identityPath,
+        )} is a symbolic link that ${why}. Point the link at the identity file, or name the identity file itself; nothing was written.`,
+      );
+    }
+  }
+  if (stat.isFile()) return;
+  const kind = stat.isDirectory()
+    ? "directory"
+    : "non-regular filesystem entry";
+  const through =
+    target === identityPath
+      ? messageWithOperatorText``
+      : messageWithOperatorText`, through a link to ${operatorSuppliedText(target)}`;
+  throw usageErrorNamingPath(
+    messageWithOperatorText`signing identity file ${operatorSuppliedText(
+      identityPath,
+    )} exists but is not a regular file (${kind}${through}). Remove or rename it, or name another identity file; nothing was written.`,
+  );
 }
 
 /**

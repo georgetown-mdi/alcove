@@ -207,6 +207,113 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+// An identity path the write cannot replace is refused before a key is
+// generated, so no private key reaches a temp file beside or above it.
+function entriesBelow(root: string): string[] {
+  return fs.readdirSync(root, { recursive: true }).map(String).sort();
+}
+
+async function resolveRefused(
+  identityPath: string,
+  force: boolean,
+): Promise<{ error: unknown; tempFilesOpened: string[] }> {
+  const opened = vi.spyOn(fs, "openSync");
+  try {
+    const error = await resolveSigningIdentity({
+      identityPath,
+      identityArg: "Party A",
+      force,
+      log: noopLog,
+    }).catch((err: unknown) => err);
+    const tempFilesOpened = opened.mock.calls
+      .map(([target]) => String(target))
+      .filter((target) => target.includes(".tmp."));
+    return { error, tempFilesOpened };
+  } finally {
+    opened.mockRestore();
+  }
+}
+
+test.skipIf(process.platform === "win32").each([false, true])(
+  "refuses a symbolic link that names no file before generating a key (force: %s)",
+  async (force) => {
+    const linkPath = path.join(dir, "id.json");
+    fs.symlinkSync(path.join(dir, "missing.json"), linkPath);
+    const before = entriesBelow(dir);
+    const { error, tempFilesOpened } = await resolveRefused(linkPath, force);
+    expect(error).toBeInstanceOf(UsageError);
+    expect((error as Error).message).toBe(
+      `signing identity file ${linkPath} is a symbolic link that names no ` +
+        "file. Point the link at the identity file, or name the identity " +
+        "file itself; nothing was written.",
+    );
+    expect(tempFilesOpened).toEqual([]);
+    expect(entriesBelow(dir)).toEqual(before);
+    expect(fs.readlinkSync(linkPath)).toBe(path.join(dir, "missing.json"));
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "refuses a symbolic link that cannot be followed before generating a key",
+  async () => {
+    const linkPath = path.join(dir, "id.json");
+    fs.symlinkSync(linkPath, linkPath);
+    const { error, tempFilesOpened } = await resolveRefused(linkPath, true);
+    expect(error).toBeInstanceOf(UsageError);
+    expect((error as Error).message).toBe(
+      `signing identity file ${linkPath} is a symbolic link that cannot be ` +
+        "followed (ELOOP). Point the link at the identity file, or name the " +
+        "identity file itself; nothing was written.",
+    );
+    expect(tempFilesOpened).toEqual([]);
+    expect(fs.readdirSync(dir)).toEqual(["id.json"]);
+  },
+);
+
+test.skipIf(process.platform === "win32").each([false, true])(
+  "refuses a symbolic link to a folder before generating a key (force: %s)",
+  async (force) => {
+    const folder = path.join(dir, "keep", "folder");
+    fs.mkdirSync(folder, { recursive: true });
+    const linkPath = path.join(dir, "id.json");
+    fs.symlinkSync(folder, linkPath);
+    const before = entriesBelow(dir);
+    const { error, tempFilesOpened } = await resolveRefused(linkPath, force);
+    expect(error).toBeInstanceOf(UsageError);
+    if (force)
+      expect((error as Error).message).toBe(
+        `signing identity file ${linkPath} exists but is not a regular file ` +
+          `(directory, through a link to ${fs.realpathSync(folder)}). Remove ` +
+          "or rename it, or name another identity file; nothing was written.",
+      );
+    expect(tempFilesOpened).toEqual([]);
+    expect(entriesBelow(dir)).toEqual(before);
+    expect(fs.readlinkSync(linkPath)).toBe(folder);
+  },
+);
+
+test.each([false, true])(
+  "refuses a folder at the identity path before generating a key (force: %s)",
+  async (force) => {
+    const idPath = path.join(dir, "id.json");
+    fs.mkdirSync(idPath);
+    const before = entriesBelow(dir);
+    const { error, tempFilesOpened } = await resolveRefused(idPath, force);
+    expect(error).toBeInstanceOf(Error);
+    if (force) {
+      expect(error).toBeInstanceOf(UsageError);
+      expect((error as Error).message).toBe(
+        `signing identity file ${idPath} exists but is not a regular file ` +
+          "(directory). Remove or rename it, or name another identity file; " +
+          "nothing was written.",
+      );
+    }
+    expect(tempFilesOpened).toEqual([]);
+    expect(entriesBelow(dir)).toEqual(before);
+    expect(fs.statSync(idPath).isDirectory()).toBe(true);
+  },
+);
+
 test.skipIf(process.platform === "win32")(
   "--force over a hard-linked identity warns that the other name keeps the previous key",
   async () => {
