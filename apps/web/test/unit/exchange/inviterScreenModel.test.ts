@@ -335,6 +335,30 @@ describe("whether the mint may proceed", () => {
     expect(state.manageOffer.status).toBe("idle");
   });
 
+  test("a mint over a kept alcove.yaml holds its line beside the invitation until the sample is cleared, and a mint over none holds no line", () => {
+    const seeded = withFile();
+    if (seeded.editor === undefined)
+      throw new Error("the fixture read no file");
+    const notice = "This invitation was created from the alcove.yaml.";
+    const kept = inviterScreenReducer(seeded, {
+      type: "invitation-minted",
+      editor: seeded.editor,
+      invitation: mintedFrom(seeded),
+      keptFilesNotice: notice,
+    });
+    expect(kept.keptFilesNotice).toBe(notice);
+    expect(
+      inviterScreenReducer(kept, { type: "sample-cleared" }).keptFilesNotice,
+    ).toBeUndefined();
+    expect(
+      inviterScreenReducer(seeded, {
+        type: "invitation-minted",
+        editor: seeded.editor,
+        invitation: mintedFrom(seeded),
+      }).keptFilesNotice,
+    ).toBeUndefined();
+  });
+
   test("an edit during the mint does not reach the sealed terms", () => {
     const seeded = withFile();
     if (seeded.editor === undefined)

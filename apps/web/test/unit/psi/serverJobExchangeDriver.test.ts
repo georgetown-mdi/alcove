@@ -34,11 +34,13 @@ import type {
   FinalRunStatus,
   JobApiClient,
   RecordAvailability,
+  ServerJobAcceptanceDriverConfig,
   ServerJobExchangeDriverConfig,
   ServerJobZeroSetupDriverConfig,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ObjectUrls, RunOutputs } from "@psi/runOutputs";
 import type { RelayEvent } from "@jobContract/relayEvent";
+import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 /** The inline CSV content the reused config holds; the driver maps an `inline`
  * input source to the intent's `inputCsv` arm. */
@@ -108,7 +110,7 @@ function scriptedClient(
   const client: JobApiClient = {
     createJob: (intent) => {
       createdIntents.push(intent);
-      return Promise.resolve("job-1");
+      return Promise.resolve({ id: "job-1", filesKept: [] });
     },
     openEventStream: () => scriptedStream(events),
     cancelJob: (jobId) => {
@@ -1224,7 +1226,7 @@ describe("createServerJobExchangeDriver intent and cancellation", () => {
     const client: JobApiClient = {
       createJob: () => {
         order.push("create");
-        return Promise.resolve("job-77");
+        return Promise.resolve({ id: "job-77", filesKept: [] });
       },
       openEventStream: () => {
         order.push("stream");
@@ -1267,7 +1269,7 @@ describe("createServerJobExchangeDriver intent and cancellation", () => {
     }
     const cancelledIds: Array<string> = [];
     const client: JobApiClient = {
-      createJob: () => Promise.resolve("job-42"),
+      createJob: () => Promise.resolve({ id: "job-42", filesKept: [] }),
       openEventStream: () => abortingStream(),
       cancelJob: (jobId) => {
         cancelledIds.push(jobId);
@@ -1329,6 +1331,83 @@ describe("createServerJobExchangeDriver intent and cancellation", () => {
 
     const failure = events.onError.mock.calls[0][0] as { category: string };
     expect(failure.category).toBe("exchange");
+  });
+});
+
+describe("an acceptance whose create names files already in the working folder", () => {
+  function acceptanceConfig(
+    onFilesKept: ServerJobAcceptanceDriverConfig["onFilesKept"],
+  ): ServerJobAcceptanceDriverConfig {
+    return {
+      transport: { channel: "filedrop" },
+      side: "acceptor",
+      invitationReference: "invitation-1",
+      identity: "Accepting Org",
+      deduplicate: false,
+      inputSource: { kind: "workFile", name: "clients.csv" },
+      onFilesKept,
+    };
+  }
+
+  function creating(
+    filesKept: Array<WorkingFolderExchangeFileName>,
+  ): JobApiClient {
+    return {
+      ...scriptedClient([result(true)]).client,
+      createJob: () => Promise.resolve({ id: "job-1", filesKept }),
+    };
+  }
+
+  test("tells the caller the files once the job is created", async () => {
+    const onFilesKept = vi.fn();
+    const created: Array<string> = [];
+    const driver = createServerJobExchangeDriver(
+      {
+        ...acceptanceConfig(onFilesKept),
+        onJobCreated: (id) => created.push(id),
+      },
+      creating(["alcove.yaml", ".alcove.key"]),
+    );
+    await driver.run(driverEvents(new AbortController().signal));
+    expect(created).toEqual(["job-1"]);
+    expect(onFilesKept.mock.calls).toEqual([[["alcove.yaml", ".alcove.key"]]]);
+  });
+
+  test("says nothing where the create kept none", async () => {
+    const onFilesKept = vi.fn();
+    const driver = createServerJobExchangeDriver(
+      acceptanceConfig(onFilesKept),
+      creating([]),
+    );
+    await driver.run(driverEvents(new AbortController().signal));
+    expect(onFilesKept).not.toHaveBeenCalled();
+  });
+
+  test("the fetch client reads the files off the 201 body, and none where it names none", async () => {
+    const answer = (body: unknown) =>
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 201,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      ) as unknown as typeof fetch;
+    const intent = { mode: "exchange" } as unknown as Parameters<
+      JobApiClient["createJob"]
+    >[0];
+    const signal = new AbortController().signal;
+    await expect(
+      createFetchJobApiClient(
+        answer({ id: "job-1", filesKept: ["alcove.yaml"] }),
+      ).createJob(intent, signal),
+    ).resolves.toEqual({ id: "job-1", filesKept: ["alcove.yaml"] });
+    await expect(
+      createFetchJobApiClient(answer({ id: "job-1" })).createJob(
+        intent,
+        signal,
+      ),
+    ).resolves.toEqual({ id: "job-1", filesKept: [] });
   });
 });
 

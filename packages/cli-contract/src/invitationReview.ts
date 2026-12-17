@@ -17,8 +17,10 @@ export const INVITATION_REVIEW_OUTPUT_VERSION = 2;
  * whitespace), an invitation read from a link is cut off or changed
  * (`cutOffLink`), the decode refused it (the five after that, `tooLong` also
  * for a text too long to read), the schema refused what decoded, it has
- * expired, its terms describe an exchange that cannot run, or its WebRTC
- * endpoint names a coordination server the dial refuses.
+ * expired, its terms describe an exchange that cannot run, its WebRTC
+ * endpoint names a coordination server the dial refuses, or the
+ * configuration kept at `--config-file`, or the key stored for it, does not
+ * take it (`keptConfiguration`).
  */
 export const INVITATION_REFUSAL_REASONS = [
   "unreadable",
@@ -35,6 +37,7 @@ export const INVITATION_REFUSAL_REASONS = [
   "expired",
   "terms",
   "brokerLocation",
+  "keptConfiguration",
 ] as const;
 
 /** One of {@link INVITATION_REFUSAL_REASONS}. */
@@ -158,12 +161,85 @@ export interface ReviewedInvitation {
   linkageTerms: ReviewedLinkageTerms;
 }
 
+/** A connection setting the invitation names differently from the kept
+ * configuration, which keeps its own. */
+export interface ReviewedKeptSetting {
+  setting: "sftpServer" | "folder" | "sftpRelay" | "coordinationServer";
+  /** What the invitation names, its own text. */
+  invitation: string;
+  /** What the configuration holds, its own text. */
+  kept: string;
+}
+
+/** A relay url the invitation names, and whether the kept configuration's
+ * `allowed_relays` lets a run use it. */
+export interface ReviewedRelayAllowance {
+  kind: "turn" | "websocket";
+  url: string;
+  allowed: boolean;
+}
+
+/** A `connection.options` retain-mode setting, as the file spells it. */
+export type ReviewedRetainModeSetting =
+  "retain_files" | "lockless_rendezvous" | "timestamp_in_filename";
+
+/**
+ * What accepting the invitation into the configuration kept at
+ * `--config-file` would write, and the settings of that configuration that
+ * govern its runs whatever the invitation states.
+ */
+export interface ReviewedKeptConfiguration {
+  /**
+   * `replaced` where the kept key holds a secret, which accepting replaces
+   * with the invitation's; `stored` where it holds none, so accepting stores
+   * the invitation's as the first.
+   */
+  secret: "replaced" | "stored";
+  /** When the secret accepting stores expires; absent where it does not. */
+  secretExpires?: string;
+  /** The partner signing fingerprint the configuration pins, and the
+   * invitation's, which accepting writes over it. */
+  partnerPinReplaced?: { pinned: string; invitation: string };
+  /** The invitation's partner signing fingerprint, which accepting writes
+   * where the configuration pins none. */
+  partnerPinWritten?: string;
+  /** The `expected_partner_deduplicate` accepting writes where the
+   * configuration records none. */
+  recordsPartnerDeduplicate?: boolean;
+  /** What becomes of `connection.invitation_relay`, where it changes. */
+  invitationRelay?: "set" | "removed";
+  /** The retain-mode settings accepting turns on. */
+  retainModeSettings?: ReviewedRetainModeSetting[];
+  /** Each connection setting the configuration keeps over the
+   * invitation's. */
+  keptSettings: ReviewedKeptSetting[];
+  /** The configuration's `allowed_relays`; absent where it sets none. */
+  allowedRelays?: string[];
+  /** Each relay url the invitation names, marked by `allowedRelays`;
+   * absent where the configuration sets none. */
+  relayAllowances?: ReviewedRelayAllowance[];
+  /** The columns the configuration's metadata sends; absent where it
+   * declares no metadata, so the input file decides them. */
+  columnsSent?: string[];
+  /** The configuration's own `signing.mode` and `signing.identity_file`. */
+  signing: {
+    mode: "none" | "session-derived" | "certificate";
+    identityFile?: string;
+  };
+  /** The signing identity file accepting turns certificate signing on
+   * with, where the invitation states the partner's fingerprint, the
+   * configuration does not sign, and an identity is found. */
+  setsCertificateSigning?: { identityFile: string };
+}
+
 /**
  * The object `alcove accept --review-only` prints as one JSON line: the
  * reviewed invitation, and whether it was read from a link made on the demo
- * site, where the checks accept it, or the reason they refused it. Each
- * string is the invitation's own text; the line is printable ASCII, every
- * other character written as its JSON `\u` escape.
+ * site, where the checks accept it, or the reason they refused it; over a
+ * configuration kept at `--config-file`, also what accepting would write into
+ * it. Each string is the invitation's own text, or the configuration's; the
+ * line is printable ASCII, every other character written as its JSON `\u`
+ * escape.
  */
 export type InvitationReviewOutput =
   | {
@@ -171,6 +247,7 @@ export type InvitationReviewOutput =
       status: "review";
       invitation: ReviewedInvitation;
       demoSiteLink: boolean;
+      keptConfiguration?: ReviewedKeptConfiguration;
     }
   | {
       version: typeof INVITATION_REVIEW_OUTPUT_VERSION;

@@ -5,7 +5,10 @@ import {
   MAX_INVITATION_FILE_RESPONSE_BYTES,
 } from "@jobContract/invitationFile";
 
-import { reviewedInvitationTerms } from "../reviewedInvitation";
+import {
+  reviewedInvitationTerms,
+  reviewedKeptConfiguration,
+} from "../reviewedInvitation";
 
 import { isRecord, readJsonOrNull } from "./jobApiBody";
 
@@ -15,18 +18,24 @@ import type {
   JobInvitationFileRequest,
   JobInvitationPasteRequest,
 } from "@jobContract/invitationFile";
-import type { InvitationRefusalReason } from "@alcove/cli-contract";
+import type {
+  InvitationRefusalReason,
+  ReviewedKeptConfiguration,
+} from "@alcove/cli-contract";
 
 import type { AcceptedInvitationTerms } from "../acceptInvitation";
 
 /** An invitation the console's CLI reviewed and the console holds: the
  * `invitationReference` it is held under, whether the CLI read it from a
- * demo-site invitation link, and the terms the CLI's `review` states. */
+ * demo-site invitation link, the terms the CLI's `review` states, and, over
+ * an `alcove.yaml` kept in the working folder, what the CLI states accepting
+ * would change in it. */
 export interface HeldInvitationRead {
   kind: "held";
   invitationReference: string;
   demoSiteLink: boolean;
   review: AcceptedInvitationTerms;
+  keptConfiguration?: ReviewedKeptConfiguration;
 }
 
 /**
@@ -117,14 +126,20 @@ function heldInvitationOf(
   )
     return undefined;
   const review = reviewedInvitationTerms(answer.review);
-  return review === undefined
-    ? undefined
-    : {
-        kind: "held",
-        invitationReference: answer.invitationReference,
-        demoSiteLink: answer.demoSiteLink,
-        review,
-      };
+  if (review === undefined) return undefined;
+  const keptConfiguration =
+    answer.keptConfiguration === undefined
+      ? undefined
+      : reviewedKeptConfiguration(answer.keptConfiguration);
+  if (answer.keptConfiguration !== undefined && keptConfiguration === undefined)
+    return undefined;
+  return {
+    kind: "held",
+    invitationReference: answer.invitationReference,
+    demoSiteLink: answer.demoSiteLink,
+    review,
+    ...(keptConfiguration !== undefined ? { keptConfiguration } : {}),
+  };
 }
 
 /** POST `body` to `url`, a console invitation review route, and read its

@@ -2,7 +2,9 @@
  * The invitation the console's `alcove accept --review-only` reviewed, as
  * the console's review routes forward it (docs/spec/CLI_EVENTS.md, The
  * invitation review line), read into the terms the accept page shows and
- * runs. Every string in it is the invitation's own, as the CLI copied it.
+ * runs, with what accepting would change in a configuration kept in the
+ * working folder. Every string in it is the invitation's own, or that
+ * configuration's, as the CLI copied it.
  */
 
 import { safeParseLinkageTerms } from "@alcove/core";
@@ -10,6 +12,12 @@ import { safeParseLinkageTerms } from "@alcove/core";
 import { isRecord } from "./jobClient/jobApiBody";
 
 import type { ConnectionEndpoint, RelayLocator } from "@alcove/core";
+import type {
+  ReviewedKeptConfiguration,
+  ReviewedKeptSetting,
+  ReviewedRelayAllowance,
+  ReviewedRetainModeSetting,
+} from "@alcove/cli-contract";
 
 import type { AcceptedInvitationTerms } from "./acceptInvitation";
 
@@ -141,5 +149,126 @@ export function reviewedInvitationTerms(
     linkageTerms: linkageTerms.data,
     ...rest,
     ...(connectionEndpoint !== undefined ? { connectionEndpoint } : {}),
+  };
+}
+
+const oneOf =
+  <T extends string>(values: ReadonlyArray<T>) =>
+  (value: unknown): value is T =>
+    (values as ReadonlyArray<unknown>).includes(value);
+
+const KEPT_SETTINGS = [
+  "sftpServer",
+  "folder",
+  "sftpRelay",
+  "coordinationServer",
+] as const satisfies ReadonlyArray<ReviewedKeptSetting["setting"]>;
+
+const RETAIN_MODE_SETTINGS = [
+  "retain_files",
+  "lockless_rendezvous",
+  "timestamp_in_filename",
+] as const satisfies ReadonlyArray<ReviewedRetainModeSetting>;
+
+const SIGNING_MODES = [
+  "none",
+  "session-derived",
+  "certificate",
+] as const satisfies ReadonlyArray<
+  ReviewedKeptConfiguration["signing"]["mode"]
+>;
+
+const listOf =
+  <T>(is: (value: unknown) => value is T) =>
+  (value: unknown): value is Array<T> =>
+    Array.isArray(value) && value.every(is);
+
+const isKeptSetting = (value: unknown): value is ReviewedKeptSetting =>
+  isRecord(value) &&
+  oneOf(KEPT_SETTINGS)(value.setting) &&
+  isString(value.invitation) &&
+  isString(value.kept);
+
+const isRelayAllowance = (value: unknown): value is ReviewedRelayAllowance =>
+  isRecord(value) &&
+  (value.kind === "turn" || value.kind === "websocket") &&
+  isString(value.url) &&
+  isBoolean(value.allowed);
+
+const isPinReplacement = (
+  value: unknown,
+): value is { pinned: string; invitation: string } =>
+  isRecord(value) && isString(value.pinned) && isString(value.invitation);
+
+const isSigning = (
+  value: unknown,
+): value is ReviewedKeptConfiguration["signing"] =>
+  isRecord(value) &&
+  oneOf(SIGNING_MODES)(value.mode) &&
+  (value.identityFile === undefined || isString(value.identityFile));
+
+const isIdentityFileNamed = (
+  value: unknown,
+): value is { identityFile: string } =>
+  isRecord(value) && isString(value.identityFile);
+
+/**
+ * What accepting would change in the configuration kept in the working
+ * folder, the `keptConfiguration` object of an invitation review line, or
+ * undefined where it is not one. Each member is copied only where it has its
+ * type, and a member of another type refuses the whole object, so the accept
+ * page never shows a partial account of a take.
+ */
+export function reviewedKeptConfiguration(
+  value: unknown,
+): ReviewedKeptConfiguration | undefined {
+  if (
+    !isRecord(value) ||
+    (value.secret !== "replaced" && value.secret !== "stored") ||
+    !listOf(isKeptSetting)(value.keptSettings) ||
+    !isSigning(value.signing)
+  )
+    return undefined;
+  const rest = present<
+    Omit<ReviewedKeptConfiguration, "secret" | "keptSettings" | "signing">
+  >({
+    secretExpires: optional(value.secretExpires, isString),
+    partnerPinReplaced: optional(value.partnerPinReplaced, isPinReplacement),
+    partnerPinWritten: optional(value.partnerPinWritten, isString),
+    recordsPartnerDeduplicate: optional(
+      value.recordsPartnerDeduplicate,
+      isBoolean,
+    ),
+    invitationRelay: optional(
+      value.invitationRelay,
+      oneOf(["set", "removed"] as const),
+    ),
+    retainModeSettings: optional(
+      value.retainModeSettings,
+      listOf(oneOf(RETAIN_MODE_SETTINGS)),
+    ),
+    allowedRelays: optional(value.allowedRelays, isStringList),
+    relayAllowances: optional(value.relayAllowances, listOf(isRelayAllowance)),
+    columnsSent: optional(value.columnsSent, isStringList),
+    setsCertificateSigning: optional(
+      value.setsCertificateSigning,
+      isIdentityFileNamed,
+    ),
+  });
+  if (rest === undefined) return undefined;
+  return {
+    secret: value.secret,
+    keptSettings: value.keptSettings.map(({ setting, invitation, kept }) => ({
+      setting,
+      invitation,
+      kept,
+    })),
+    signing: {
+      mode: value.signing.mode,
+      ...(value.signing.identityFile !== undefined
+        ? { identityFile: value.signing.identityFile }
+        : {}),
+    },
+    ...rest,
   };
 }

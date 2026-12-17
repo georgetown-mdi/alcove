@@ -11,6 +11,8 @@ import {
 
 import {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
+  HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
+  HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
   HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
 } from "@jobs/handoff";
 import {
@@ -469,6 +471,114 @@ describe("a file-drop invitation", () => {
     expect(folderFlags(argvFile)).toEqual([]);
   });
 
+  test("an opened alcove.yaml with no .alcove.key beside it reaches alcove invite unchanged, and its run's hand-off is that file's", async () => {
+    // A configuration naming separate inbound and outbound folders, opened on
+    // a console with one shared folder.
+    const split = await filedropManager({}, true);
+    await split.manager.mintInvitation(filedropInvitationRequest(RETAINED));
+    const opened = fs.readFileSync(
+      path.join(split.dataRoot, JOB_FILE_NAMES.config),
+      "utf8",
+    );
+    const { manager, dataRoot, argvFile } = await filedropManager({}, false);
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), opened);
+
+    await manager.mintInvitation(filedropInvitationRequest());
+    expect(argvOf(argvFile)).toContain("invite");
+    expect(argvOf(argvFile)).toContain(
+      `--config-file=${path.join(dataRoot, JOB_FILE_NAMES.config)}`,
+    );
+    expect(
+      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    ).toBe(opened);
+    expect(fs.existsSync(path.join(dataRoot, JOB_FILE_NAMES.key))).toBe(true);
+
+    const intent: JobFiledropExchangeIntent = {
+      channel: "filedrop",
+      side: "inviter",
+      linkageTerms: validLinkageTerms(),
+      sharedSecret: VALID_SHARED_SECRET,
+      inputFile: { name: TEST_INVITE_INPUT_NAME },
+    };
+    const id = await manager.createJob(intent);
+    expect(manager.getJobHandoff(id)?.bindPaths).toEqual([
+      { path: HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
+      { path: HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
+    ]);
+  });
+
+  test("an opened alcove.yaml naming a key_store is minted over with no key file written, and its run starts over it", async () => {
+    const split = await filedropManager({}, true);
+    await split.manager.mintInvitation(filedropInvitationRequest(RETAINED));
+    const opened = parseDocument(
+      fs.readFileSync(path.join(split.dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    );
+    opened.set("key_store", {
+      backend: "vault",
+      address: "https://vault.example.org:8200",
+      path: "alcove/county",
+      auth: { method: "kubernetes", role: "alcove-county" },
+    });
+    const { manager, dataRoot, argvFile } = await filedropManager({}, false);
+    fs.writeFileSync(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+      opened.toString(),
+    );
+
+    await manager.mintInvitation(filedropInvitationRequest());
+    expect(argvOf(argvFile)).toContain("invite");
+    expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+
+    const id = await manager.createJob({
+      channel: "filedrop",
+      side: "inviter",
+      linkageTerms: validLinkageTerms(),
+      sharedSecret: VALID_SHARED_SECRET,
+      inputFile: { name: TEST_INVITE_INPUT_NAME },
+    });
+    await vi.waitFor(
+      () => expect(manager.getJob(id)?.terminal).not.toBeNull(),
+      { timeout: 20_000 },
+    );
+    expect(argvOf(argvFile)).not.toContain("invite");
+    expect(argvOf(argvFile).join(" ")).toContain(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+    );
+    expect(fs.existsSync(path.join(dataRoot, JOB_FILE_NAMES.key))).toBe(false);
+  });
+
+  test.each<[string, Record<string, unknown> | undefined, boolean]>([
+    ["turns it on", { lockless_rendezvous: true }, true],
+    ["turns it on, camel-cased", { locklessRendezvous: true }, true],
+    ["leaves it off", { lockless_rendezvous: false }, false],
+    ["has no options block", undefined, false],
+  ])(
+    "a mint over a kept alcove.yaml reports whether that file's lockless rendezvous is on: %s",
+    async (_case, options, expected) => {
+      const fresh = await filedropManager({}, false);
+      const written = await fresh.manager.mintInvitation(
+        filedropInvitationRequest(),
+      );
+      expect(written).not.toHaveProperty("locklessRendezvous");
+      const kept = parseDocument(
+        fs.readFileSync(
+          path.join(fresh.dataRoot, JOB_FILE_NAMES.config),
+          "utf8",
+        ),
+      );
+      kept.deleteIn(["connection", "options"]);
+      if (options !== undefined) kept.setIn(["connection", "options"], options);
+      const { manager, dataRoot } = await filedropManager({}, false);
+      fs.writeFileSync(
+        path.join(dataRoot, JOB_FILE_NAMES.config),
+        kept.toString(),
+      );
+      const over = await manager.mintInvitation(filedropInvitationRequest());
+      expect(over.filesKept).toEqual([JOB_FILE_NAMES.config]);
+      expect(over.locklessRendezvous).toBe(expected);
+    },
+  );
+
   test("is refused with no shared folder, and nothing is written", async () => {
     const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
     await expect(
@@ -615,7 +725,7 @@ describe("an sftp inviter's run", () => {
     };
   }
 
-  test("keeps the pasted credential its alcove.yaml names when the connection is re-authored or cleared, until the pair is replaced", async () => {
+  test("keeps the pasted credential its alcove.yaml names when the connection is re-authored or cleared, until a mint after the files are moved out replaces the pair", async () => {
     const { manager, dataRoot, pastedPath } = await pastedCredentialManager();
     await manager.mintInvitation(sftpInvitationRequest());
     expect(configIn(dataRoot)).toHaveProperty(
@@ -638,6 +748,8 @@ describe("an sftp inviter's run", () => {
     expect(manager.getJob(afterClear)?.terminal?.outcome).toBe("succeeded");
     await discard(manager, afterClear);
 
+    fs.rmSync(path.join(dataRoot, JOB_FILE_NAMES.key));
+    fs.rmSync(path.join(dataRoot, JOB_FILE_NAMES.config));
     await manager.mintInvitation(validWebrtcInvitationRequest());
     expect(fs.existsSync(pastedPath)).toBe(false);
   });

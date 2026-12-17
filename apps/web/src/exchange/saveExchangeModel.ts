@@ -1,5 +1,3 @@
-import { TRANSPORT_RAIL_NOTES } from "@psi/transportChooser";
-
 import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 
 import type {
@@ -90,11 +88,6 @@ export function liveRunLedgerFooter(
   return hasResult
     ? settledTrustFooter(serverJob, partnerResult)
     : PRE_RUN_TRUST_FOOTER;
-}
-
-/** The top bar's transport note on the save surface. */
-export function saveRailNote(transport: CliTransport): string {
-  return TRANSPORT_RAIL_NOTES[transport];
 }
 
 /** The explicit channel-capability statement: the file runs in the
@@ -276,6 +269,13 @@ export const WORKING_FOLDER_RUN_COPY =
   "the server block of alcove.yaml. Then run this command from your " +
   "working folder, with your input file's path in place of its name if " +
   "the file is in another folder:";
+
+/** What the operator does before running an exchange whose `alcove.yaml` was
+ * already in the working folder: the file holds its own connection and
+ * settings, so there is nothing for the console to ask them to add. */
+export const WORKING_FOLDER_KEPT_RUN_COPY =
+  "Run this command from your working folder, with your input file's path " +
+  "in place of its name if the file is in another folder:";
 
 /** The note for a run that signs: the console's `alcove.yaml` names the
  * signing identity at the console's own path. */

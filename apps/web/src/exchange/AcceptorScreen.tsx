@@ -172,6 +172,12 @@ import {
 } from "./acceptorScreenModel";
 import { APPLIANCE_FILE_ASSURANCE, FILE_ASSURANCE_LINE } from "./fileAssurance";
 import {
+  KEPT_CONFIGURATION_CONSENT,
+  KEPT_CONFIGURATION_NAME_NOTE,
+  acceptorOfferedControls,
+  keptConfigurationOf,
+} from "./keptConfigurationReviewModel";
+import {
   acceptorCleaningAttention,
   acceptorColumnsEditorState,
   acceptorLaunchPayload,
@@ -201,6 +207,7 @@ import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
 import { ExchangeRelayCheck } from "./ExchangeRelayCheck";
+import { KeptConfigurationReview } from "./KeptConfigurationReview";
 import { SignedReceiptCard } from "./SignedReceiptCard";
 import { WorkShell } from "./WorkShell";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
@@ -820,14 +827,23 @@ function AcceptorInvitationScreen({
     // takes. Read from the same refusal the button's disabled state is, so a
     // submit that reaches this handler meets exactly what the step shows.
     if (pairRefusal !== undefined) return;
-    const name = acceptorConsentName({ consented, name: acceptorName });
+    // Over a kept alcove.yaml the page offers no name field, so consent alone
+    // passes the gate and no name is committed.
+    const nameOffered = acceptorOfferedControls(decode.invitation).name;
+    const name = nameOffered
+      ? acceptorConsentName({ consented, name: acceptorName })
+      : consented
+        ? ""
+        : undefined;
     // Read beside `name`, before the parse below can await: the checkbox stays
     // enabled while a parse is in flight, so a value read after the await could
     // differ from what was on screen at consent time.
     const deduplicate = acceptorDeduplicate;
     // The shape of the name the run would adopt, re-checked here for the same
     // reason the consent gate is: the disabled state alone is not the refusal.
-    const nameProblem = acceptorNameProblem(acceptorName);
+    const nameProblem = nameOffered
+      ? acceptorNameProblem(acceptorName)
+      : undefined;
     const fileChosen = consoleBuild
       ? consoleSource !== undefined
       : file !== undefined;
@@ -835,7 +851,7 @@ function AcceptorInvitationScreen({
       const nextErrors: FieldErrors = {};
       // A name containing a control character needs no entry here: the field
       // renders that refusal live, for every keystroke rather than this submit.
-      if (name === undefined && acceptorName.trim() === "")
+      if (name === undefined && nameOffered && acceptorName.trim() === "")
         nextErrors.name = "Enter your name or agency.";
       if (!fileChosen) nextErrors.file = true;
       dispatch({ type: "consent-refused", errors: nextErrors });
@@ -922,6 +938,15 @@ function AcceptorInvitationScreen({
 
   const ready = decode.status === "ready";
   const terms = ready ? decode.invitation.terms : undefined;
+  // Over an alcove.yaml kept in the console's working folder, the CLI's
+  // review states what accepting changes in it, and that file's settings,
+  // not this page's controls, govern the run, so `offered` withholds them.
+  const keptConfiguration = ready
+    ? keptConfigurationOf(decode.invitation)
+    : undefined;
+  const offered = ready
+    ? acceptorOfferedControls(decode.invitation)
+    : undefined;
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
   // and the settled footer's "encrypted locally in your browser" claim.
@@ -1228,19 +1253,21 @@ function AcceptorInvitationScreen({
           onSelect: entry.navigable ? () => goToStep(entry.step) : undefined,
         }));
 
-  const customizeFacts = acceptorRailFacts(cleaningAttention?.railValue).map(
-    (fact) => ({
-      ...fact,
-      // The Cleaning tab is reachable only once a file is acquired (the
-      // columns step exists). Selecting it navigates the columns
-      // sub-section, as InviterScreen mounts its CleaningTab.
-      onSelect:
-        editorState !== undefined && step === "columns"
-          ? () => goToStep("columns", "cleaning")
-          : undefined,
-      current: step === "columns" && columnsSection === "cleaning",
-    }),
-  );
+  const customizeFacts = (
+    offered?.cleaning === false
+      ? []
+      : acceptorRailFacts(cleaningAttention?.railValue)
+  ).map((fact) => ({
+    ...fact,
+    // The Cleaning tab is reachable only once a file is acquired (the
+    // columns step exists). Selecting it navigates the columns
+    // sub-section, as InviterScreen mounts its CleaningTab.
+    onSelect:
+      editorState !== undefined && step === "columns"
+        ? () => goToStep("columns", "cleaning")
+        : undefined,
+    current: step === "columns" && columnsSection === "cleaning",
+  }));
 
   const topBar =
     step === "launched" ? (
@@ -1323,14 +1350,19 @@ function AcceptorInvitationScreen({
   // The name field's live inline refusal: a control character in the name the run
   // would adopt as this party's identity, named at the field the operator can fix
   // rather than showing up as an opaque failure once the exchange is under way.
-  const nameProblem = acceptorNameProblem(acceptorName);
+  const nameOffered = offered?.name !== false;
+  const nameProblem = nameOffered
+    ? acceptorNameProblem(acceptorName)
+    : undefined;
   // A delimiter the rule refuses holds the gate: the file is read the moment
   // the gate passes, so the choice must resolve before it does.
   const consentGateReady =
-    acceptorConsentReady({
-      consented,
-      name: acceptorName,
-    }) &&
+    (nameOffered
+      ? acceptorConsentReady({
+          consented,
+          name: acceptorName,
+        })
+      : consented) &&
     nameProblem === undefined &&
     delimiterResolution.ok;
 
@@ -1585,17 +1617,30 @@ function AcceptorInvitationScreen({
               expires={decode.invitation.terms.expires}
               inviterRetainsFiles={decode.invitation.terms.inviterRetainsFiles}
               connectionEndpoint={decode.invitation.terms.connectionEndpoint}
-              acceptorDeduplicate={{
-                value: acceptorDeduplicate,
-                onChange: (deduplicate) =>
-                  dispatch({ type: "deduplicate-chosen", deduplicate }),
-                ...(pairRefusal !== undefined ? { refusal: pairRefusal } : {}),
-              }}
+              {...(offered?.duplicateMatching !== false
+                ? {
+                    acceptorDeduplicate: {
+                      value: acceptorDeduplicate,
+                      onChange: (deduplicate: boolean) =>
+                        dispatch({ type: "deduplicate-chosen", deduplicate }),
+                      ...(pairRefusal !== undefined
+                        ? { refusal: pairRefusal }
+                        : {}),
+                    },
+                  }
+                : {})}
               perspective="review"
               headingOrder={1}
               headingRef={termsHeadingRef}
-              allowedRelays={markedAllowedRelays}
+              allowedRelays={
+                offered?.allowedRelays === false
+                  ? undefined
+                  : markedAllowedRelays
+              }
             />
+            {keptConfiguration !== undefined && (
+              <KeptConfigurationReview kept={keptConfiguration} />
+            )}
             {acceptSignaling !== undefined && (
               <AcceptorSignalingServerNotice accepted={acceptSignaling} />
             )}
@@ -1650,6 +1695,7 @@ function AcceptorInvitationScreen({
                 </>
               )}
             {!takenIntoSaved &&
+              offered?.allowedRelays !== false &&
               acceptOffersAllowedRelays(
                 decode.invitation.endpoint,
                 consoleBuild,
@@ -1781,24 +1827,34 @@ function AcceptorInvitationScreen({
                   consented: event.currentTarget.checked,
                 })
               }
-              label="I have reviewed the terms my partner proposed and I consent to this exchange"
-            />
-            <TextInput
-              mt="md"
-              withAsterisk
-              required
-              label="Your name or agency"
-              description="Shown to your partner so they can identify you in this exchange"
-              value={acceptorName}
-              maxLength={200}
-              error={fieldErrors.name ?? nameProblem}
-              onChange={(event) =>
-                dispatch({
-                  type: "name-changed",
-                  name: event.currentTarget.value,
-                })
+              label={
+                keptConfiguration === undefined
+                  ? "I have reviewed the terms my partner proposed and I consent to this exchange"
+                  : KEPT_CONFIGURATION_CONSENT
               }
             />
+            {nameOffered ? (
+              <TextInput
+                mt="md"
+                withAsterisk
+                required
+                label="Your name or agency"
+                description="Shown to your partner so they can identify you in this exchange"
+                value={acceptorName}
+                maxLength={200}
+                error={fieldErrors.name ?? nameProblem}
+                onChange={(event) =>
+                  dispatch({
+                    type: "name-changed",
+                    name: event.currentTarget.value,
+                  })
+                }
+              />
+            ) : (
+              <Text size="sm" mt="md">
+                {KEPT_CONFIGURATION_NAME_NOTE}
+              </Text>
+            )}
             {consoleBuild ? (
               <>
                 <CsvDelimiterField
@@ -2053,6 +2109,9 @@ function AcceptorInvitationScreen({
           verdict !== undefined &&
           linkageTerms !== undefined && (
             <AcceptorColumnsStep
+              {...(keptConfiguration !== undefined
+                ? { keptConfiguration }
+                : {})}
               linkageTerms={linkageTerms}
               columns={acquired.columns}
               sanitizedColumnPositions={sanitizedColumnPositions}
@@ -2098,7 +2157,7 @@ function AcceptorInvitationScreen({
               exchangeFilesSection={
                 acceptServerJob ? (
                   <>
-                    {fileSyncAccept && (
+                    {fileSyncAccept && offered?.fileHandling !== false && (
                       <ExchangeFilesCard
                         draft={exchangeFiles}
                         capabilities={CONFIG_EXCHANGE_FILES}
@@ -2127,17 +2186,19 @@ function AcceptorInvitationScreen({
                         dispatch({ type: "run-diagnostics-chosen", draft })
                       }
                     />
-                    <ReceiptsCard
-                      draft={receipts}
-                      identity={committedName}
-                      rendezvous={rendezvous}
-                      partnerFingerprint={invitationPartnerFingerprint(
-                        terms?.inviterSigningFingerprint,
-                      )}
-                      onChange={(draft) =>
-                        dispatch({ type: "receipts-chosen", draft })
-                      }
-                    />
+                    {offered?.receipts !== false && (
+                      <ReceiptsCard
+                        draft={receipts}
+                        identity={committedName}
+                        rendezvous={rendezvous}
+                        partnerFingerprint={invitationPartnerFingerprint(
+                          terms?.inviterSigningFingerprint,
+                        )}
+                        onChange={(draft) =>
+                          dispatch({ type: "receipts-chosen", draft })
+                        }
+                      />
+                    )}
                   </>
                 ) : consoleBuild ? undefined : (
                   <SignedReceiptCard
@@ -2152,6 +2213,7 @@ function AcceptorInvitationScreen({
               exchangeFilesBlocked={
                 acceptServerJob &&
                 fileSyncAccept &&
+                offered?.fileHandling !== false &&
                 exchangeFilesProblems(runExchangeFiles, CONFIG_EXCHANGE_FILES)
                   .length > 0
               }
@@ -2166,14 +2228,17 @@ function AcceptorInvitationScreen({
               }
               receiptsBlocked={
                 acceptServerJob &&
+                offered?.receipts !== false &&
                 receiptsProblems(receipts, committedName).length > 0
               }
               signingIdentityDivergence={
-                acceptServerJob
-                  ? signingIdentityDivergence(receipts, committedName)
-                  : consoleBuild
-                    ? undefined
-                    : browserSigningProblem(browserSigning, committedName)
+                offered?.receipts === false
+                  ? undefined
+                  : acceptServerJob
+                    ? signingIdentityDivergence(receipts, committedName)
+                    : consoleBuild
+                      ? undefined
+                      : browserSigningProblem(browserSigning, committedName)
               }
               onMetadataChange={changeMetadata}
               onRemap={remapColumn}

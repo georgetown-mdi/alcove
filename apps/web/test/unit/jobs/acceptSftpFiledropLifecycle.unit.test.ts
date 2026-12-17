@@ -20,6 +20,7 @@ import {
   TEST_INVITE_INPUT_NAME,
   VALID_SHARED_SECRET,
   acceptStubEnv,
+  acceptedConfigDocument,
   holdTestInvitation,
   inviteInputDir,
   testHeldInvitations,
@@ -437,6 +438,39 @@ describe("an SFTP acceptance", () => {
     expect(manager.getJobHandoff(id)?.credentialPasted).toBe(true);
     manager.clearAuthoredSftpServer();
     expect(fs.existsSync(pastedPath!)).toBe(true);
+  });
+
+  test("over an alcove.yaml already there keeps its connection: no alcove config set, and the run and its hand-off use the credential it names", async () => {
+    const record = path.join(scratchDir("config-set-record"), "set.json");
+    const { manager, dataRoot, pastedPath } = sftpConsole({
+      STUB_CONFIG_SET_RECORD_FILE: record,
+    });
+    const operatorCredential = path.join(scratchDir("operator"), "password");
+    fs.writeFileSync(operatorCredential, "operator-password\n");
+    const kept = acceptedConfigDocument({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "kept.example.org",
+          username: "operator",
+          path: "/kept",
+          hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+          password: `@${operatorCredential}`,
+        },
+      },
+    });
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), kept);
+    const id = await manager.createJob(
+      validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
+    );
+    await exited(manager, id);
+    expect(fs.existsSync(record)).toBe(false);
+    expect(
+      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    ).toBe(kept);
+    expect(manager.getJobHandoff(id)?.credentialPasted).toBe(false);
+    manager.clearAuthoredSftpServer();
+    expect(fs.existsSync(pastedPath!)).toBe(false);
   });
 
   test("a refused alcove config set keeps nothing and runs nothing, with the command's message", async () => {

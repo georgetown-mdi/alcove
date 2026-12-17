@@ -14,6 +14,7 @@ import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
 import { mintedInvitation } from "@psi/invitation";
+import { moveOutOfWorkingFolderStep } from "@console/consoleInvitationModel";
 import styles from "@styles/app.module.css";
 
 import { isConsoleBuild } from "@utils/clientConfig";
@@ -67,6 +68,13 @@ export const REPLACE_INVITATION_BODY =
   "To change the terms or the relays, replace this invitation. Its link " +
   "stops working, and you go back to Review & create with your choices kept.";
 
+/** {@link REPLACE_INVITATION_BODY} on the console, whose invitation's files
+ * stay in the working folder, where `alcove invite` refuses to create the
+ * next invitation over them. */
+export const CONSOLE_REPLACE_INVITATION_BODY =
+  `${REPLACE_INVITATION_BODY} Before you create the new one, ` +
+  `${moveOutOfWorkingFolderStep()}.`;
+
 /** What the alert says beside {@link CHANGE_SFTP_CONNECTION_LABEL}, which goes
  * back to Review & create, where the inviter's SFTP connection is set. */
 export const CHANGE_SFTP_CONNECTION_INVITER_BODY =
@@ -104,6 +112,7 @@ export function InviterExchangeSection({
   shareLink = true,
   webAppPartner = false,
   onDownloadAcceptKit,
+  keptFilesNotice,
   serverJob,
   continuesOpenedExchange = false,
   runsInWorkingFolder = false,
@@ -159,6 +168,10 @@ export function InviterExchangeSection({
    * applies: a WebRTC partner accepts in their browser and needs none, and the
    * hosted build's CLI transports mint on the save surface rather than here. */
   onDownloadAcceptKit?: () => void;
+  /** The line saying the console created the invitation from an
+   * `alcove.yaml` already in its working folder, shown with the invitation;
+   * omitted for every other invitation. */
+  keptFilesNotice?: string;
   /** Whether this run executes on the console (a server-job run) rather
    * than in this browser. On the console the CLI child conducts the exchange
    * while the tab stays open, so the keep-open callout names the running exchange
@@ -468,6 +481,7 @@ export function InviterExchangeSection({
         !recovering && (
           <>
             <h2>Share this invitation</h2>
+            {keptFilesNotice !== undefined && <p>{keptFilesNotice}</p>}
             {shareLink && (
               <LimitedReachAlert
                 link={minted.deepLink}
@@ -569,7 +583,11 @@ export function InviterExchangeSection({
               }) && <InviterRelayCheck watch={relayWatch} />}
             {onReplaceInvitation !== undefined && failure === undefined && (
               <>
-                <p className={styles.small}>{REPLACE_INVITATION_BODY}</p>
+                <p className={styles.small}>
+                  {isConsoleBuild()
+                    ? CONSOLE_REPLACE_INVITATION_BODY
+                    : REPLACE_INVITATION_BODY}
+                </p>
                 <Button
                   variant="default"
                   className={styles.wrapLabel}

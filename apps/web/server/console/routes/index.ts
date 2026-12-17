@@ -61,6 +61,7 @@ import { defineJobRoute } from "../jobRoute";
 import type {
   AcceptanceFailedBody,
   AcceptanceRefusedBody,
+  CreatedJob,
 } from "@jobContract/consoleInvitation";
 import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
 import type { MountedKeyFileFault } from "@jobs/mountedKeyFile";
@@ -127,12 +128,14 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   // A terms update is being made from the working folder's file.
   answering(TermsUpdateBusyError, () => answerEmpty(409)),
   // `alcove accept` refused the invitation: its message, which the one sink
-  // showing it escapes, and the files the console could not remove.
+  // showing it escapes, the files the console could not remove, and those
+  // already in the working folder before it ran.
   answering(AcceptanceRefusedError, (error) => {
     const refused: AcceptanceRefusedBody = {
       reason: ACCEPTANCE_REFUSED_REASON,
       cliMessage: error.cliMessage,
       filesLeft: [...error.filesLeft],
+      filesKept: [...error.filesKept],
     };
     return answerJson(refused, 400);
   }),
@@ -195,12 +198,12 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(JobRendezvousRetainRequiredError, () =>
     refusalAnswer(RENDEZVOUS_RETAIN_REQUIRED_REFUSAL),
   ),
-  // The working folder already holds an alcove.yaml or .alcove.key a webrtc
-  // run would write when it starts, or that is not the run's invitation's:
-  // the token says whether they are the pair an earlier exchange on this
-  // console left. An inviter's run finding neither file of its invitation's
-  // mint is refused by its own token. A folder that refused the write is a
-  // server-side 500, named so the operator is sent to the mount.
+  // An inviter's run finds an alcove.yaml or .alcove.key that is not its
+  // invitation's mint, or a retry finds its alcove.yaml changed: the token
+  // says whether they are the pair an earlier exchange on this console left.
+  // An inviter's run finding neither file of its invitation's mint is refused
+  // by its own token. A folder that refused the write is a server-side 500,
+  // named so the operator is sent to the mount.
   answering(WorkingFolderFilesRefusedError, (error) => {
     switch (error.fault) {
       case "present":
@@ -279,7 +282,7 @@ export function createErrorResponse(error: unknown): Response | undefined {
  * operator-authored connection), while a zero-setup drives the literal
  * positional CLI form with the connection on argv (server URL plus `--server-*`
  * flags) and no config, key, or `--save`. Either way no client string reaches
- * argv or a file path.
+ * argv or a file path. A create answers `201` {@link CreatedJob}.
  *
  * The console facilitates one exchange at a time: while an exchange occupies the
  * single slot, a second create is a 409 containing `{ id }` -- the occupying
@@ -322,15 +325,15 @@ export const route = defineJobRoute({
       const parsed = jobCreateIntentSchema.safeParse(bodyResult.value);
       if (!parsed.success) return jobEmptyResponse(400);
 
-      let id: string;
+      let created: CreatedJob;
       try {
-        id = await gate.manager.createJob(parsed.data);
+        created = await gate.manager.createJobWithFilesKept(parsed.data);
       } catch (error) {
         // Workdir creation or an input write failed (the manager has already
         // cleaned up); no internal detail crosses the boundary.
         return createErrorResponse(error) ?? jobEmptyResponse(500);
       }
-      return jobJsonResponse({ id }, 201);
+      return jobJsonResponse(created, 201);
     },
   },
 });

@@ -166,7 +166,9 @@ type TemplatedExchangeIntent = Exclude<
  * recomposed template states what the next run needs. Each path the file
  * names on this console -- an sftp credential, the shared folders, the
  * signing identity -- is named by the placeholder the panel has the operator
- * set it to.
+ * set it to. Where `document` is given, the configuration on disk, its
+ * signing, shared folders and key store decide the hand-off, not the
+ * intent's.
  */
 function workingFolderHandoff(
   intent: JobExchangeIntent,
@@ -175,19 +177,31 @@ function workingFolderHandoff(
     filedropSplit,
     credentials,
     keyStoreNamed,
+    document,
   }: {
     credentialPasted: boolean;
     filedropSplit: boolean;
     credentials: Partial<Record<CredentialFileField, string>>;
     keyStoreNamed: boolean;
+    document: ExchangeSpec | undefined;
   },
 ): JobHandoff {
-  const usedSigningIdentity = intent.signing?.mode === "certificate";
+  const usedSigningIdentity =
+    document !== undefined
+      ? document.signing?.mode === "certificate"
+      : intent.signing?.mode === "certificate";
+  const split =
+    document !== undefined
+      ? document.connection.channel === "filedrop" &&
+        document.connection.inboundPath !== undefined
+      : filedropSplit;
+  const namesKeyStore =
+    document !== undefined ? document.keyStore !== undefined : keyStoreNamed;
   const connectionPaths =
     intent.channel === "sftp"
       ? credentialBindPaths(placeholderCredentials(credentials))
       : intent.channel === "filedrop"
-        ? (filedropSplit
+        ? (split
             ? [
                 HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
                 HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
@@ -198,8 +212,8 @@ function workingFolderHandoff(
   return {
     mode: "exchange",
     channel: intent.channel,
-    usedKeyFile: !keyStoreNamed,
-    keyFileBesideConfiguration: !keyStoreNamed,
+    usedKeyFile: !namesKeyStore,
+    keyFileBesideConfiguration: !namesKeyStore,
     credentialPasted: intent.channel === "sftp" && credentialPasted,
     usedSigningIdentity,
     pathsAsRead: NO_PATHS_AS_READ,
@@ -678,10 +692,13 @@ interface JobHandoffRunFacts {
   /**
    * Present where the run's configuration is the working folder's
    * `alcove.yaml`, as every webrtc run's and an inviter's run over its minted
-   * pair's are: the credential fields its server block states.
+   * pair's are: the credential fields its server block states, and the file
+   * as parsed where the CLI ran over one already there, whose settings the
+   * run uses rather than the intent's.
    */
   workingFolder?: {
     credentials: Partial<Record<CredentialFileField, string>>;
+    document?: ExchangeSpec;
   };
   /**
    * The configuration the operator opened off the mounted working folder, as
@@ -740,6 +757,7 @@ export function buildJobHandoff(
       filedropSplit,
       credentials: workingFolder?.credentials ?? {},
       keyStoreNamed,
+      document: workingFolder?.document,
     });
   if (isAcceptanceIntent(intent))
     throw new Error(

@@ -456,6 +456,33 @@ export function acceptorLaunchBlockedReason(
   invitationTerms: LinkageTerms,
   stepBlocks: AcceptorLaunchStepBlocks = NO_STEP_BLOCKS,
 ): string | undefined {
+  return (
+    leadingStepBlockedReason(stepBlocks) ??
+    columnsBlockedReason(verdict, editorState, invitationTerms) ??
+    trailingStepBlockedReason(stepBlocks)
+  );
+}
+
+/**
+ * The launch gate's sentence over an `alcove.yaml` kept in the console's
+ * working folder, whose own columns, cleaning, file handling and receipts
+ * govern the run: only the step's own blocks hold, in
+ * {@link acceptorLaunchBlockedReason}'s order, and the caller passes none for
+ * a card it withholds.
+ */
+export function acceptorKeptLaunchBlockedReason(
+  stepBlocks: AcceptorLaunchStepBlocks,
+): string | undefined {
+  return (
+    leadingStepBlockedReason(stepBlocks) ??
+    trailingStepBlockedReason(stepBlocks)
+  );
+}
+
+/** The step blocks nothing on this screen clears. */
+function leadingStepBlockedReason(
+  stepBlocks: AcceptorLaunchStepBlocks,
+): string | undefined {
   if (stepBlocks.offline) return OFFLINE_EXCHANGE_REASON;
   if (stepBlocks.deduplicatePairRefused)
     return (
@@ -468,6 +495,14 @@ export function acceptorLaunchBlockedReason(
       "which is not the one now on the terms step. Accept again to apply the " +
       "change, or set the control back."
     );
+  return undefined;
+}
+
+function columnsBlockedReason(
+  verdict: AcceptorVerdictViewModel,
+  editorState: { metadata: Metadata; standardization: Standardization },
+  invitationTerms: LinkageTerms,
+): string | undefined {
   if (!verdict.fullySatisfied) {
     if (verdict.satisfiableKeyCount === 0)
       return "Set your columns to the missing field types above before you can start.";
@@ -527,6 +562,13 @@ export function acceptorLaunchBlockedReason(
       : "Your partner chose a linkage strategy that matches one value per " +
           `record, so remove the ${step} from your cleaning before you can start.`;
   }
+  return undefined;
+}
+
+/** The step blocks of the cards below the columns, in reading order. */
+function trailingStepBlockedReason(
+  stepBlocks: AcceptorLaunchStepBlocks,
+): string | undefined {
   if (stepBlocks.connectionBlocked)
     return (
       stepBlocks.connectionHeld ??

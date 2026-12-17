@@ -168,6 +168,14 @@ export interface InviterScreenState {
    * hosted build, whose CLI transports route to the save surface and mint nothing
    * here. */
   acceptKitExchange: AcceptKitExchange | undefined;
+  /** The line saying the console's `alcove invite` created the current
+   * invitation from an `alcove.yaml` already in the working folder; undefined
+   * for every other invitation. */
+  keptFilesNotice: string | undefined;
+  /** Whether the console's `alcove invite` created the current invitation
+   * over an `alcove.yaml` already in the working folder, whose terms and
+   * transport the share step then states from the token. */
+  mintedOverKeptConfiguration: boolean;
   /** Whether a mint is in flight. */
   minting: boolean;
   /** What a refused mint was about. */
@@ -317,6 +325,8 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   announcement: "",
   invitation: undefined,
   acceptKitExchange: undefined,
+  keptFilesNotice: undefined,
+  mintedOverKeptConfiguration: false,
   minting: false,
   createAlert: undefined,
   expertMode: false,
@@ -433,6 +443,8 @@ export type InviterScreenAction =
       editor: InviterEditor;
       invitation: InviterRunBasis;
       acceptKitExchange?: AcceptKitExchange;
+      keptFilesNotice?: string;
+      mintedOverKeptConfiguration?: boolean;
     }
   /** The mint was refused, and settled either way. */
   | { type: "mint-failed"; alert: CreateAlert }
@@ -775,6 +787,8 @@ function applyAction(
         savedExchange: undefined,
         invitation: undefined,
         acceptKitExchange: undefined,
+        keptFilesNotice: undefined,
+        mintedOverKeptConfiguration: false,
         manageOffer: MANAGE_OFFER_IDLE,
       };
     case "editor-applied":
@@ -818,6 +832,9 @@ function applyAction(
         editor: sealEditor(action.editor),
         invitation: action.invitation,
         acceptKitExchange: action.acceptKitExchange,
+        keptFilesNotice: action.keptFilesNotice,
+        mintedOverKeptConfiguration:
+          action.mintedOverKeptConfiguration === true,
         manageOffer: MANAGE_OFFER_IDLE,
       };
     case "mint-failed":
@@ -831,6 +848,8 @@ function applyAction(
           state.editor === undefined ? undefined : unsealEditor(state.editor),
         invitation: undefined,
         acceptKitExchange: undefined,
+        keptFilesNotice: undefined,
+        mintedOverKeptConfiguration: false,
         savedExchange: undefined,
         manageOffer: MANAGE_OFFER_IDLE,
       };

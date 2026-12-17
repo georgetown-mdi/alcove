@@ -55,7 +55,7 @@ async function createRefusedWith(
   error: unknown,
 ): Promise<{ status: number; body: string }> {
   globals.jobManagerInstance = {
-    createJob: () => Promise.reject(error),
+    createJobWithFilesKept: () => Promise.reject(error),
   } as unknown as JobManager;
   const handlers = CreateRoute.handlers as Record<
     string,
@@ -208,6 +208,23 @@ describe("POST /api/jobs maps each create error to its answer", () => {
         reason: "acceptance-refused",
         cliMessage: "the CLI last wrote on stderr: expired",
         filesLeft: [".alcove.key"],
+        filesKept: [],
+      }),
+    ],
+    [
+      "acceptance refused over files already in the working folder",
+      new AcceptanceRefusedError(
+        "the CLI last wrote on stderr: refusing to overwrite existing file",
+        [],
+        [".alcove.key"],
+      ),
+      400,
+      JSON.stringify({
+        reason: "acceptance-refused",
+        cliMessage:
+          "the CLI last wrote on stderr: refusing to overwrite existing file",
+        filesLeft: [],
+        filesKept: [".alcove.key"],
       }),
     ],
     [

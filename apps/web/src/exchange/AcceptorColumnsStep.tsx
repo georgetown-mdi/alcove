@@ -35,7 +35,12 @@ import { overlongColumnsAlert, sanitizedColumnsAlert } from "@psi/columnNames";
 import styles from "@styles/app.module.css";
 
 import {
+  KEPT_COLUMNS_INTRO,
+  keptColumnsReviewLine,
+} from "./keptConfigurationReviewModel";
+import {
   acceptorDisclosedColumns,
+  acceptorKeptLaunchBlockedReason,
   acceptorLaunchBlockedReason,
   acceptorOverlongDisclosedColumns,
   acceptorPartnerNote,
@@ -50,6 +55,7 @@ import {
   ACCEPTOR_RESET_STATEMENT,
   ResetToDefaultsButton,
 } from "./ResetToDefaultsButton";
+import { ReviewLine } from "./KeptConfigurationReview";
 
 import type {
   AcceptorColumnsState,
@@ -63,6 +69,7 @@ import type {
   Standardization,
 } from "@alcove/core";
 import type { ReactNode } from "react";
+import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
 
 /**
  * The operator's OWN CSV headers as the declaration notice lists them: through the
@@ -113,6 +120,7 @@ export function AcceptorColumnsStep({
   runDiagnosticsBlocked = false,
   receiptsBlocked = false,
   signingIdentityDivergence,
+  keptConfiguration,
   onMetadataChange,
   onRemap,
   onReset,
@@ -182,6 +190,10 @@ export function AcceptorColumnsStep({
    * launch and IS the blocked reason, since both of its remedies are off this
    * screen. */
   signingIdentityDivergence?: string;
+  /** The CLI's review of the `alcove.yaml` kept in the console's working
+   * folder, whose own columns and cleaning govern the run: where given, the
+   * step shows the columns that file sends and no column controls. */
+  keptConfiguration?: ReviewedKeptConfiguration;
   onMetadataChange: (next: Metadata) => void;
   /** Bind a missing field type to a chosen column, forcing role linkage. */
   onRemap: (type: SemanticType, columnName: string) => void;
@@ -297,6 +309,79 @@ export function AcceptorColumnsStep({
     },
   );
   const launchDisabled = launchBlockedReason !== undefined;
+
+  // Over a kept alcove.yaml, the file's own columns and cleaning govern the
+  // run, so the step shows what the CLI's review stated of them and offers
+  // no control the run would ignore.
+  if (keptConfiguration !== undefined) {
+    const keptLaunchBlockedReason = acceptorKeptLaunchBlockedReason({
+      offline: !online,
+      deduplicatePairRefused,
+      deduplicateChangedAfterConsent,
+      connectionBlocked,
+      ...(connectionHeld !== undefined ? { connectionHeld } : {}),
+      exchangeFilesBlocked: false,
+      connectionTuningBlocked,
+      runDiagnosticsBlocked,
+      receiptsBlocked: false,
+    });
+    return (
+      <>
+        <button type="button" className={styles.backlink} onClick={onBack}>
+          {"←"} Choose a different file
+        </button>
+        <p className={styles.eyebrow}>Step 3 of 3</p>
+        <h1 tabIndex={-1} ref={headingRef}>
+          Confirm your columns
+        </h1>
+        <p className={`${styles.small} ${styles.sub}`}>{KEPT_COLUMNS_INTRO}</p>
+        <Stack>
+          <Paper withBorder p="md">
+            <Text size="sm" fw={600} mb={4}>
+              What you will send to your partner
+            </Text>
+            <Text size="xs">
+              <ReviewLine line={keptColumnsReviewLine(keptConfiguration)} />
+            </Text>
+          </Paper>
+          {connectionSection !== undefined && (
+            <Paper withBorder p="md">
+              <Text size="sm" fw={600} mb="xs">
+                Connect to your partner&apos;s SFTP server
+              </Text>
+              {connectionSection}
+            </Paper>
+          )}
+          {exchangeFilesSection !== undefined && (
+            <Paper withBorder p="md">
+              {exchangeFilesSection}
+            </Paper>
+          )}
+        </Stack>
+        <div className={styles.workFoot}>
+          <Button
+            onClick={onLaunch}
+            disabled={keptLaunchBlockedReason !== undefined}
+            aria-describedby={
+              keptLaunchBlockedReason !== undefined
+                ? launchBlockedReasonId
+                : undefined
+            }
+          >
+            Start the exchange
+          </Button>
+          <p
+            id={launchBlockedReasonId}
+            className={`${styles.small} ${styles.sub}`}
+            role="status"
+            data-testid="launch-blocked-reason"
+          >
+            {keptLaunchBlockedReason}
+          </p>
+        </div>
+      </>
+    );
+  }
 
   const remap = (type: LinkageField["type"], columnName: string) => {
     // Move focus to the verdict before the chosen Select unmounts (it does as soon

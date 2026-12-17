@@ -35,6 +35,7 @@ import {
 import {
   acceptanceFilesLeftOf,
   acceptanceRefusalOf,
+  createdJobFilesKeptOf,
 } from "@psi/jobClient/consoleInvitationClient";
 import {
   runArtifactNames,
@@ -233,10 +234,16 @@ export interface ServerJobAcceptanceDriverConfig extends Omit<
   side: "acceptor";
   /** The reference of the invitation the console holds. */
   invitationReference: string;
-  identity: string;
+  /** This party's name, `alcove accept --identity`; absent over a kept
+   * `alcove.yaml`, whose own name the CLI uses. */
+  identity?: string;
   deduplicate: boolean;
   /** The mounted input `alcove accept` reads. */
   inputSource: Extract<JobInputSource, { kind: "workFile" }>;
+  /** Invoked once the create resolves where `alcove accept` took the
+   * invitation into exchange files already in the working folder, with
+   * their names. */
+  onFilesKept?: (files: ReadonlyArray<WorkingFolderExchangeFileName>) => void;
 }
 
 /** The exchange-record pair's availability on the console, read off
@@ -252,13 +259,21 @@ export type RecordAvailability =
  * the fidelity tests feed a scripted event stream without a live server. The
  * defaults hit the real same-origin endpoints. */
 export interface JobApiClient {
-  /** `POST /api/jobs` with the intent body; resolves the created job's id, or
-   * throws {@link JobApiRequestError} on a non-2xx, or a network error as-is.
+  /** `POST /api/jobs` with the intent body; resolves the created job's id,
+   * with the exchange files an acceptance took the invitation into where they
+   * were already in the working folder, or throws {@link JobApiRequestError}
+   * on a non-2xx, or a network error as-is.
    * Accepts either mode's intent -- an exchange intent from
    * {@link createServerJobExchangeDriver} or a zero-setup intent from
    * {@link createServerJobZeroSetupDriver} -- since the create route parses the
    * mode-discriminated union. */
-  createJob: (intent: JobCreateIntent, signal: AbortSignal) => Promise<string>;
+  createJob: (
+    intent: JobCreateIntent,
+    signal: AbortSignal,
+  ) => Promise<{
+    id: string;
+    filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
+  }>;
   /** `GET /api/jobs/:id/events` as an async iterable of already-validated
    * {@link RelayEvent}s; the iterator completes when the server closes the
    * stream after the terminal event (or when `signal` aborts). A stream dropped
@@ -368,13 +383,15 @@ export class JobApiRequestError extends Error {
 /**
  * A console acceptance's create refused because `alcove accept` exited
  * non-zero: `cliMessage` is its labelled stderr link, raw apart from control
- * characters, or null where it wrote nothing, and `filesLeft` the exchange
- * files the console could not remove after it.
+ * characters, or null where it wrote nothing, `filesLeft` the exchange
+ * files the console could not remove after it, and `filesKept` those already
+ * in the working folder before it ran, which the console left as they are.
  */
 export class JobAcceptanceRefusedError extends JobApiRequestError {
   constructor(
     readonly cliMessage: string | null,
     readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+    readonly filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
   ) {
     super(400, "alcove accept refused the invitation");
     this.name = "JobAcceptanceRefusedError";
@@ -586,6 +603,7 @@ export function createFetchJobApiClient(
           throw new JobAcceptanceRefusedError(
             acceptance.cliMessage,
             acceptance.filesLeft,
+            acceptance.filesKept,
           );
         const failed =
           response.status === 500 ? acceptanceFilesLeftOf(body) : undefined;
@@ -629,7 +647,7 @@ export function createFetchJobApiClient(
           response.status,
           "POST /api/jobs returned no job id",
         );
-      return id;
+      return { id, filesKept: createdJobFilesKeptOf(body) };
     },
     openEventStream: (jobId, signal) =>
       streamJobEvents(fetchImpl, jobId, signal),
@@ -1558,7 +1576,7 @@ export function acceptanceIntentFor(
   const shared = {
     side: "acceptor" as const,
     invitationReference,
-    identity,
+    ...(identity !== undefined ? { identity } : {}),
     deduplicate,
     inputFile: { name: inputSource.name },
     ...(metadata !== undefined ? { metadata } : {}),
@@ -1669,7 +1687,8 @@ function refusedIntentColumns(
 }
 
 /**
- * Create the job, fire `onJobCreated`, then fold its SSE event stream onto the
+ * Create the job, fire `onJobCreated`, and `onFilesKept` where the create
+ * names files it kept, then fold its SSE event stream onto the
  * lifecycle events -- the run body shared by both server-job drivers, differing
  * only in the {@link JobCreateIntent} the caller composed.
  *
@@ -1685,6 +1704,7 @@ async function runCreatedJob(
   onJobCreated: ((jobId: string) => void) | undefined,
   client: JobApiClient,
   events: ExchangeDriverEvents<RunOutputs>,
+  onFilesKept?: (files: ReadonlyArray<WorkingFolderExchangeFileName>) => void,
 ): Promise<void> {
   const { signal } = events;
   // Read the live abort state through a call so the re-check after the await
@@ -1706,8 +1726,9 @@ async function runCreatedJob(
   }
 
   let jobId: string;
+  let filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
   try {
-    jobId = await client.createJob(intent, signal);
+    ({ id: jobId, filesKept } = await client.createJob(intent, signal));
   } catch (error) {
     if (aborted()) return;
     events.onError({ category: createJobFailureCategory(error), error });
@@ -1718,6 +1739,7 @@ async function runCreatedJob(
   // strand-recovery call site) before opening the stream, so a hard tab
   // close between here and the terminal can still re-attach.
   onJobCreated?.(jobId);
+  if (filesKept.length > 0) onFilesKept?.(filesKept);
 
   await consumeJobStream(client, jobId, events);
 }
@@ -1752,6 +1774,7 @@ export function createServerJobExchangeDriver(
         config.onJobCreated,
         client,
         events,
+        "onFilesKept" in config ? config.onFilesKept : undefined,
       ),
   };
 }

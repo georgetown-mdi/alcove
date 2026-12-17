@@ -222,7 +222,7 @@ function terminalThenStatus(
   const answers = Array.isArray(final) ? [...final] : [final];
   const asks: Array<string> = [];
   const client: JobApiClient = {
-    createJob: () => Promise.resolve("job-1"),
+    createJob: () => Promise.resolve({ id: "job-1", filesKept: [] }),
     openEventStream: async function* () {
       await Promise.resolve();
       yield terminal as RelayEvent;

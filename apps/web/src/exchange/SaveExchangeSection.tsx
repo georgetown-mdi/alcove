@@ -7,6 +7,7 @@ import styles from "@styles/app.module.css";
 
 import {
   WORKING_FOLDER_CREDENTIAL_COPY,
+  WORKING_FOLDER_KEPT_RUN_COPY,
   WORKING_FOLDER_RUN_COPY,
   WORKING_FOLDER_SIGNING_IDENTITY_COPY,
   credentialAlertCopy,
@@ -35,6 +36,13 @@ export interface SavedExchange {
    * working folder rather than a download: the input file the run command
    * names. */
   workingFolderInput?: string;
+  /** The line saying `alcove invite` created the invitation from an
+   * `alcove.yaml` already in the working folder, where it did. */
+  keptFilesNotice?: string;
+  /** Whether the mint ran over an `alcove.yaml` already in the working
+   * folder, whose terms and connection the invitation then states rather
+   * than the page's. */
+  mintedOverKeptConfiguration: boolean;
 }
 
 /**
@@ -131,11 +139,13 @@ export function SaveExchangeSection({
         />
       )}
 
-      <Alert variant="light" color="info" role="note" mt="md">
-        {workingFolder
-          ? WORKING_FOLDER_CREDENTIAL_COPY
-          : credentialAlertCopy(transport)}
-      </Alert>
+      {saved?.mintedOverKeptConfiguration !== true && (
+        <Alert variant="light" color="info" role="note" mt="md">
+          {workingFolder
+            ? WORKING_FOLDER_CREDENTIAL_COPY
+            : credentialAlertCopy(transport)}
+        </Alert>
+      )}
 
       {!workingFolder && (
         <p className={`${styles.small} ${styles.sub}`}>
@@ -214,11 +224,18 @@ export function SaveExchangeSection({
 
           {saved.workingFolderInput !== undefined ? (
             <>
-              <p className={styles.small}>{WORKING_FOLDER_RUN_COPY}</p>
+              {saved.keptFilesNotice !== undefined && (
+                <p className={styles.small}>{saved.keptFilesNotice}</p>
+              )}
+              <p className={styles.small}>
+                {saved.mintedOverKeptConfiguration
+                  ? WORKING_FOLDER_KEPT_RUN_COPY
+                  : WORKING_FOLDER_RUN_COPY}
+              </p>
               <div className={`${styles.codeBlock} ${styles.mono}`}>
                 {workingFolderRunCommand(saved.workingFolderInput)}
               </div>
-              {signs && (
+              {signs && !saved.mintedOverKeptConfiguration && (
                 <p className={styles.small}>
                   {WORKING_FOLDER_SIGNING_IDENTITY_COPY}
                 </p>

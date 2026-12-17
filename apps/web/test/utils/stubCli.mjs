@@ -145,16 +145,29 @@
 //                     printed on stdout with a line break.
 //   STUB_INVITE_KEY   When set, the `invite` subcommand writes this content to
 //                     the file --key-file names, exclusively, before it exits,
-//                     whatever STUB_EXIT_CODE says. The branch refuses a
+//                     whatever STUB_EXIT_CODE says, and none where the
+//                     --config-file names a key_store. The branch refuses a
 //                     --key-file already there with exit 64, and honors
 //                     STUB_STDERR, STUB_EXIT_CODE, STUB_DELAY_MS and
 //                     STUB_IGNORE_SIGTERM.
 //   STUB_ACCEPT_CONFIG, STUB_ACCEPT_KEY
 //                     When the `accept` subcommand exits 0, this content is
 //                     written exclusively to the file --config-file, and
-//                     --key-file, names. The branch refuses a --key-file
-//                     already there with exit 64, and honors
+//                     --key-file, names. Where a --config-file is already
+//                     there, it is kept and the key written in place, or
+//                     none where it names a key_store; where a key was
+//                     stored beside it, the take also writes its records
+//                     into it. The branch refuses a --key-file already
+//                     there with no --config-file with exit 64, and honors
 //                     STUB_IGNORE_SIGTERM and STUB_PID_FILE.
+//   STUB_ACCEPT_PARTNER_DEDUPLICATE, STUB_ACCEPT_TAKE_PIN
+//                     What a take into a kept configuration writes there:
+//                     `expected_partner_deduplicate` where the file has none
+//                     (true where this is "true", else false), and, where
+//                     the pin is set, `signing.partner_fingerprint`.
+//   STUB_REVIEW_STDOUT, STUB_REVIEW_STDERR, STUB_REVIEW_EXIT_CODE
+//                     What `accept --review-only` prints and its exit code
+//                     (default 0); it writes no file.
 //   STUB_ACCEPT_EXIT_CODE, STUB_ACCEPT_STDERR, STUB_ACCEPT_DELAY_MS
 //                     The `accept` subcommand's exit code (default 0), its
 //                     stderr, and its wait before exiting, in place of the
@@ -398,7 +411,8 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
 
 // The offline `invite` subcommand the console's invitation mint spawns:
 // refuse an existing --key-file as the real command does, write
-// STUB_INVITE_KEY there exclusively when set, write STUB_STDERR, then exit
+// STUB_INVITE_KEY there exclusively when set and the --config-file names no
+// key_store, which takes the secret in its place, write STUB_STDERR, then exit
 // STUB_EXIT_CODE, printing STUB_INVITE_TOKEN and a line break only on 0.
 function runInviteStub() {
   const keyFile = flagValue(process.argv, "--key-file");
@@ -410,7 +424,11 @@ function runInviteStub() {
     exitAfterDelay(64);
     return;
   }
-  if (keyFile !== undefined && process.env.STUB_INVITE_KEY !== undefined)
+  if (
+    keyFile !== undefined &&
+    process.env.STUB_INVITE_KEY !== undefined &&
+    !namesKeyStore(flagValue(process.argv, "--config-file"))
+  )
     fs.writeFileSync(keyFile, process.env.STUB_INVITE_KEY, {
       flag: "wx",
       mode: 0o600,
@@ -424,11 +442,20 @@ function runInviteStub() {
 }
 
 // The offline `alcove accept --no-run` the console's acceptance spawns:
-// record what it was given, refuse an existing --key-file as the real command
-// does, then exit STUB_ACCEPT_EXIT_CODE, writing STUB_ACCEPT_CONFIG and
-// STUB_ACCEPT_KEY exclusively only on 0. Its own variables, since one child
-// environment serves the exchange run that follows it.
+// record what it was given, refuse an existing --key-file with no
+// --config-file beside it as the real command does, then exit
+// STUB_ACCEPT_EXIT_CODE, writing only on 0: a --config-file already there is
+// kept and STUB_ACCEPT_KEY written over the key in place; where a key was
+// beside it, the take also writes its records into the configuration, as
+// the real take does (takeRecordsInto). Otherwise STUB_ACCEPT_CONFIG and
+// STUB_ACCEPT_KEY are written exclusively. Its own variables, since one
+// child environment serves the exchange run that follows it. With
+// --review-only it writes nothing (reviewOnly).
 function runAcceptStub() {
+  if (process.argv.includes("--review-only")) {
+    reviewOnly();
+    return;
+  }
   const configFile = flagValue(process.argv, "--config-file");
   const keyFile = flagValue(process.argv, "--key-file");
   if (process.env.STUB_ACCEPT_RECORD_FILE !== undefined) {
@@ -446,7 +473,8 @@ function runAcceptStub() {
       }),
     );
   }
-  if (keyFile !== undefined && fs.existsSync(keyFile)) {
+  const configKept = configFile !== undefined && fs.existsSync(configFile);
+  if (keyFile !== undefined && fs.existsSync(keyFile) && !configKept) {
     writeStdio(
       process.stderr,
       `refusing to overwrite existing file: ${keyFile}\n`,
@@ -461,14 +489,85 @@ function runAcceptStub() {
     10,
   );
   if (exitCode === 0) {
-    for (const [file, content] of [
-      [configFile, process.env.STUB_ACCEPT_CONFIG],
-      [keyFile, process.env.STUB_ACCEPT_KEY],
-    ])
-      if (file !== undefined && content !== undefined)
-        fs.writeFileSync(file, content, { flag: "wx", mode: 0o600 });
+    if (!configKept && configFile !== undefined)
+      writeAcceptFile(configFile, process.env.STUB_ACCEPT_CONFIG, "wx");
+    if (configKept && keyStoredBeside(configFile, keyFile))
+      takeRecordsInto(configFile);
+    if (keyFile !== undefined && !namesKeyStore(configFile))
+      writeAcceptFile(
+        keyFile,
+        process.env.STUB_ACCEPT_KEY,
+        configKept ? "w" : "wx",
+      );
   }
   exitAfterDelay(exitCode, "STUB_ACCEPT_DELAY_MS");
+}
+
+// The configuration at `configFile` as a YAML mapping, or undefined.
+function readConfigMapping(configFile) {
+  try {
+    const parsed = YAML.parse(fs.readFileSync(configFile, "utf8"));
+    return typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+      ? parsed
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Whether the configuration names a key_store, which holds the secret in
+// place of a key file: the take then saves it there and writes no key file.
+function namesKeyStore(configFile) {
+  const config =
+    configFile === undefined ? undefined : readConfigMapping(configFile);
+  return config?.key_store !== undefined;
+}
+
+// Whether a key is stored beside the kept configuration: the key file, or
+// the key_store it names. Only then is the invitation taken in place.
+function keyStoredBeside(configFile, keyFile) {
+  return (
+    namesKeyStore(configFile) ||
+    (keyFile !== undefined && fs.existsSync(keyFile))
+  );
+}
+
+// The records a take writes into the kept configuration, as the real take
+// does: `expected_partner_deduplicate` where the file has none
+// (STUB_ACCEPT_PARTNER_DEDUPLICATE, default false), and, where
+// STUB_ACCEPT_TAKE_PIN is set, `signing.partner_fingerprint` over the pin on
+// file, under an unsigned block where the file has none.
+function takeRecordsInto(configFile) {
+  const config = readConfigMapping(configFile);
+  if (config === undefined) return;
+  if (config.expected_partner_deduplicate === undefined)
+    config.expected_partner_deduplicate =
+      process.env.STUB_ACCEPT_PARTNER_DEDUPLICATE === "true";
+  if (process.env.STUB_ACCEPT_TAKE_PIN !== undefined)
+    config.signing = {
+      mode: "none",
+      ...(config.signing ?? {}),
+      partner_fingerprint: process.env.STUB_ACCEPT_TAKE_PIN,
+    };
+  fs.writeFileSync(configFile, YAML.stringify(config), { mode: 0o600 });
+}
+
+// `alcove accept --review-only`: print STUB_REVIEW_STDOUT (default nothing)
+// and STUB_REVIEW_STDERR, then exit STUB_REVIEW_EXIT_CODE (default 0),
+// writing no file, over kept --config-file and --key-file paths as over none.
+function reviewOnly() {
+  if (process.env.STUB_REVIEW_STDERR !== undefined)
+    writeStdio(process.stderr, process.env.STUB_REVIEW_STDERR);
+  if (process.env.STUB_REVIEW_STDOUT !== undefined)
+    writeStdio(process.stdout, process.env.STUB_REVIEW_STDOUT);
+  exitAfterDelay(Number.parseInt(process.env.STUB_REVIEW_EXIT_CODE ?? "0", 10));
+}
+
+function writeAcceptFile(file, content, flag) {
+  if (content !== undefined)
+    fs.writeFileSync(file, content, { flag, mode: 0o600 });
 }
 
 // The `terms apply` subcommand the console's terms-proposal apply spawns: with

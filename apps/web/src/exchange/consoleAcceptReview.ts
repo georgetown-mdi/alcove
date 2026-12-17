@@ -81,6 +81,9 @@ export function consoleAcceptReview(
           terms: read.review,
           endpoint,
           invitationReference: read.invitationReference,
+          ...(read.keptConfiguration !== undefined
+            ? { keptConfiguration: read.keptConfiguration }
+            : {}),
         },
       };
     }

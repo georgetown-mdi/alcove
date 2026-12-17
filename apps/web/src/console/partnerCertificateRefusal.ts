@@ -3,11 +3,12 @@ import {
   REPLACED_PARTNER_CERTIFICATE_SENTENCE,
 } from "@alcove/core";
 
+import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
+
 import type {
   DivergentPartnerCertificate,
   PartnerCertificateRefusalKind,
 } from "@alcove/core";
-
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 import type { PartnerCertificateTrustOutcome } from "@psi/jobClient/partnerCertificateTrustClient";
 
@@ -66,11 +67,13 @@ export function consoleStartOverStep(
  * How a console seat gets a new invitation for a new exchange: the inviter's
  * is composed with no pin, so its first exchange pins the certificate the
  * partner presents, and the acceptor's acceptance pins the fingerprint it
- * states.
+ * states. The inviter's earlier pair stays in the working folder, where
+ * `alcove invite` refuses to create one over it.
  */
 export function consoleNewInvitationStep(seat: ExchangeSeat): string {
   return seat === "inviter"
-    ? "start over, create a new invitation, and send it to your partner"
+    ? `start over, ${moveOutOfWorkingFolderStep()}, create a new ` +
+        "invitation, and send it to your partner"
     : "ask your partner for a new invitation and choose Start over with a " +
         "fresh invitation";
 }

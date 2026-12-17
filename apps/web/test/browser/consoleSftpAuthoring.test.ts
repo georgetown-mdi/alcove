@@ -13,6 +13,9 @@ import { decodeInvitation } from "@alcove/core";
 
 import {
   EMPTY_SAVE_FIELDS,
+  WORKING_FOLDER_CREDENTIAL_COPY,
+  WORKING_FOLDER_KEPT_RUN_COPY,
+  WORKING_FOLDER_RUN_COPY,
   WORKING_FOLDER_SIGNING_IDENTITY_COPY,
 } from "@exchange/saveExchangeModel";
 import { InviterScreen } from "@exchange/InviterScreen";
@@ -1349,7 +1352,7 @@ describe("console SFTP connection authoring", () => {
 });
 
 describe("the command-line run's files in the working folder", () => {
-  function renderSaved(signs: boolean): void {
+  function renderSaved(signs: boolean, kept = false): void {
     app.render(
       createElement(SaveExchangeSection, {
         transport: "sftp",
@@ -1361,6 +1364,7 @@ describe("the command-line run's files in the working folder", () => {
           } as unknown as GeneratedInvitation,
           fileName: "alcove.yaml and .alcove.key",
           workingFolderInput: "clients.csv",
+          mintedOverKeptConfiguration: kept,
         },
         saving: false,
         alert: undefined,
@@ -1378,6 +1382,18 @@ describe("the command-line run's files in the working folder", () => {
     await expect
       .element(page.getByText(WORKING_FOLDER_SIGNING_IDENTITY_COPY))
       .toBeInTheDocument();
+  });
+
+  test("over a kept alcove.yaml, ask for no credentials and state no signing identity", async () => {
+    renderSaved(true, true);
+    await expect
+      .element(page.getByText(WORKING_FOLDER_KEPT_RUN_COPY))
+      .toBeInTheDocument();
+    expect(page.getByText(WORKING_FOLDER_RUN_COPY).query()).toBe(null);
+    expect(page.getByText(WORKING_FOLDER_CREDENTIAL_COPY).query()).toBe(null);
+    expect(page.getByText(WORKING_FOLDER_SIGNING_IDENTITY_COPY).query()).toBe(
+      null,
+    );
   });
 
   test("say nothing of a signing identity for a run that does not sign", async () => {

@@ -20,8 +20,14 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
   signingKeyHandleFromIdentity,
+  turnUrlIsAllowed,
   UsageError,
+  webSocketRelayUrlIsAllowed,
 } from "@alcove/core";
+import type {
+  InvitationRefusalReason,
+  ReviewedKeptConfiguration,
+} from "@alcove/cli-contract";
 import type {
   ConnectionConfig,
   ExchangeDataSpec,
@@ -401,9 +407,13 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
         default: false,
         describe:
           "check the invitation as accept does and print its terms as one JSON " +
-          "line on stdout, or the reason it is refused, then stop. It asks " +
-          "nothing, writes no file but a --log-file, and connects to nothing. " +
-          "Takes the INVITATION alone, and not with --consent-to-terms.",
+          "line on stdout, or the reason it is refused, then stop. Where a " +
+          "configuration is at --config-file, it checks the invitation " +
+          "against that configuration and its key as accept does, and the " +
+          "line also states what accepting would write into them. It asks " +
+          "nothing, writes no file but a --log-file, and connects to nothing " +
+          "but a key store that configuration names. Takes the INVITATION " +
+          "alone, and not with --consent-to-terms.",
       })
       .option("run", {
         type: "boolean",
@@ -511,6 +521,189 @@ export function reviewOnlyInvitation(
     );
   refuseSurplusPositionals(positionals.length, 1, "accept", REVIEW_ONLY_USAGE);
   return invitation;
+}
+
+/**
+ * The `--review-only` checks over a configuration at `options.configFile`:
+ * those {@link validateAccept} runs over a kept configuration and the key
+ * stored for it before its prompt, in its order, and then what accepting
+ * `token` would write ({@link keptConfigurationReviewOf}). Undefined where no
+ * configuration is there. It writes nothing; a refusal of the configuration
+ * or its key is told to `refused` as `keptConfiguration`.
+ */
+async function reviewKeptConfiguration(params: {
+  token: InvitationToken;
+  options: CommonBootstrapOptions;
+  log: ReturnType<typeof getLogger>;
+  refused: (reason: InvitationRefusalReason) => void;
+}): Promise<ReviewedKeptConfiguration | undefined> {
+  const { token, options, log, refused } = params;
+  const { configFile: configPath, keyFile: keyPath } = options;
+  const keptRefusal = async <T>(step: () => T | Promise<T>): Promise<T> => {
+    try {
+      return await step();
+    } catch (error) {
+      if (error instanceof UsageError) refused("keptConfiguration");
+      throw error;
+    }
+  };
+  const kept = await keptRefusal(() =>
+    readExistingAcceptConfig(configPath, reconciliationSources(false)),
+  );
+  if (kept === undefined) return undefined;
+  const keptStore = await keptRefusal(() => {
+    assertNoProvisionConflicts({ configPath, keyPath }, []);
+    return openKeptKey(kept, configPath, keyPath);
+  });
+  const keptKey: KeptKey | undefined =
+    keptStore.current !== undefined
+      ? { store: keptStore.store, current: keptStore.current }
+      : undefined;
+  if (keptKey !== undefined)
+    await keptRefusal(async () => {
+      await refuseUsedSecret(keptKey, token.sharedSecret, configPath);
+      refuseInvitationNotTakenInPlace(token, kept, configPath, keptKey.store);
+    });
+  const identity = await keptRefusal(
+    () =>
+      keptConfigurationIdentity({
+        configured: kept.linkageTerms.identity,
+        supplied: undefined,
+        configPath,
+      }).identity,
+  );
+  const { accepted } = checkDecodedInvitation(token, {
+    identity,
+    checksEndpointBroker: false,
+    onRefusal: refused,
+  });
+  const signing = await keptRefusal(async () => {
+    reconcileAcceptConfig({
+      configPath,
+      existing: kept,
+      myTerms: accepted.linkageTerms,
+      ...(keptKey !== undefined ? { takenInvitation: token } : {}),
+      log,
+    });
+    return foundAcceptSigningIdentity({
+      inviterSigningFingerprint: token.inviterSigningFingerprint,
+      keptIdentityFile: kept.signing?.identityFile,
+      keptSigningMode: kept.signing?.mode,
+      keptConfiguration: true,
+      termsIdentity: identity,
+      configPath,
+      emit: () => {},
+      log,
+    });
+  });
+  const take =
+    keptKey !== undefined
+      ? await keptConfigurationTakeFor({ kept, keptKey, token, accepted })
+      : undefined;
+  return keptConfigurationReviewOf({ kept, token, accepted, take, signing });
+}
+
+/**
+ * What accepting `token` would write into the configuration `kept`, as the
+ * acceptance writes it: the secret, replacing the one `take` read where the
+ * key holds one; the partner pin, the partner `deduplicate` record and
+ * `invitation_relay` the kept configuration's records take; the retain mode
+ * `take` turns on; the signing mode `signing` turns on; and the settings of
+ * `kept` that govern every run whatever the invitation states.
+ */
+function keptConfigurationReviewOf(params: {
+  kept: ExchangeSpec;
+  token: InvitationToken;
+  accepted: AcceptedInvitationTerms;
+  take: KeptConfigurationTake | undefined;
+  signing: AcceptSigning | undefined;
+}): ReviewedKeptConfiguration {
+  const { kept, token, accepted, take, signing } = params;
+  const pinned = kept.signing?.partnerFingerprint;
+  const pinReplacement = partnerPinReplacement(
+    pinned,
+    token.inviterSigningFingerprint,
+  );
+  const invitationRelay = invitationRelayChange(
+    kept.connection,
+    accepted.invitationRelay,
+  );
+  const allowedRelays =
+    kept.connection.channel === "webrtc"
+      ? kept.connection.allowedRelays
+      : undefined;
+  const relay =
+    token.connectionEndpoint?.channel === "webrtc"
+      ? token.connectionEndpoint.relay
+      : undefined;
+  const signingIdentity =
+    signing?.savedIdentityFile ?? signing?.defaultIdentityFile;
+  return {
+    secret: take !== undefined ? "replaced" : "stored",
+    ...(take?.next.expires !== undefined && {
+      secretExpires: take.next.expires,
+    }),
+    ...(pinReplacement !== undefined && {
+      partnerPinReplaced: {
+        pinned: pinReplacement.pinned,
+        invitation: pinReplacement.invitation,
+      },
+    }),
+    ...(pinned === undefined &&
+      token.inviterSigningFingerprint !== undefined && {
+        partnerPinWritten: token.inviterSigningFingerprint,
+      }),
+    ...(kept.expectedPartnerDeduplicate !==
+      accepted.expectedPartnerDeduplicate && {
+      recordsPartnerDeduplicate: accepted.expectedPartnerDeduplicate,
+    }),
+    ...(invitationRelay !== undefined && { invitationRelay }),
+    ...(take?.retainModeSettings !== undefined && {
+      retainModeSettings: [...take.retainModeSettings],
+    }),
+    keptSettings: keptSettingDifferences(
+      kept.connection,
+      token.connectionEndpoint,
+    ).map(({ setting, invitation, kept: own }) => ({
+      setting,
+      invitation,
+      kept: own,
+    })),
+    ...(allowedRelays !== undefined && {
+      allowedRelays: [...allowedRelays],
+      relayAllowances: [
+        ...(relay?.turn ?? []).map((url) => ({
+          kind: "turn" as const,
+          url,
+          allowed: turnUrlIsAllowed(url, allowedRelays),
+        })),
+        ...(relay?.websocket !== undefined
+          ? [
+              {
+                kind: "websocket" as const,
+                url: relay.websocket,
+                allowed: webSocketRelayUrlIsAllowed(
+                  relay.websocket,
+                  allowedRelays,
+                ),
+              },
+            ]
+          : []),
+      ],
+    }),
+    ...(kept.metadata !== undefined && {
+      columnsSent: disclosedColumnNames(kept.metadata),
+    }),
+    signing: {
+      mode: kept.signing?.mode ?? "none",
+      ...(kept.signing?.identityFile !== undefined && {
+        identityFile: kept.signing.identityFile,
+      }),
+    },
+    ...(signingIdentity !== undefined && {
+      setsCertificateSigning: { identityFile: signingIdentity },
+    }),
+  };
 }
 
 // --- Validation (the no-commit phase) ----------------------------------------
@@ -3001,8 +3194,11 @@ export async function handler(argv: Arguments): Promise<void> {
           ),
           log,
         );
-        await reviewInvitationOnly(invitation, (line) =>
-          process.stdout.write(`${line}\n`),
+        await reviewInvitationOnly(
+          invitation,
+          (line) => process.stdout.write(`${line}\n`),
+          (token, refused) =>
+            reviewKeptConfiguration({ token, options, log, refused }),
         );
         return;
       }

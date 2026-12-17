@@ -37,6 +37,7 @@ import {
 } from "./connectionTuningModel";
 import { EXCHANGE_FILES_HEADING, PEER_ID_LABEL } from "./exchangeFilesModel";
 import { RUN_SIGNED, consoleStartOverStep } from "./partnerCertificateRefusal";
+import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
 
 import type {
   FailureCause,
@@ -118,9 +119,12 @@ const SHARED_NAME_AT_ENTRY_REMEDY =
   `is using this folder, or turn on "${SWEEP_CONTROL_LABEL}" under ` +
   `"${RUN_DIAGNOSTICS_HEADING}", then run again.`;
 
+// An earlier invitation's files stay in the working folder, where alcove
+// invite refuses to create the next one over them.
 const NEW_INVITATION_STEP =
-  "Ask your partner for a new invitation, or start over and create one for " +
-  "your partner to accept.";
+  "Ask your partner for a new invitation, or start over, " +
+  `${moveOutOfWorkingFolderStep()}, and create one for your partner to ` +
+  "accept.";
 
 const IGNORED_HELLO_TITLE = "Your partner's hello file may have been ignored";
 

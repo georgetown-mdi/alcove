@@ -123,7 +123,7 @@ describe("the console's copy states the cause and a step the operator holds", ()
       "'No receipt - the ordinary unsigned record only' under 'What this " +
       "exchange produces'";
     const newInvitation =
-      "start over, create a new invitation, and send it to your partner";
+      "start over, move alcove.yaml and .alcove.key out of your working folder, create a new invitation, and send it to your partner";
     expect(byKind.unreadable).toContain(runUnsigned);
     expect(byKind.unreadable).toContain(newInvitation);
     expect(byKind.absent).toContain(runUnsigned);
@@ -220,7 +220,7 @@ describe("each seat's copy names that seat's way back", () => {
         expect(inviter).not.toContain("new invitation");
       } else
         expect(inviter).toContain(
-          "start over, create a new invitation, and send it to your partner",
+          "start over, move alcove.yaml and .alcove.key out of your working folder, create a new invitation, and send it to your partner",
         );
       expect(acceptor).toMatch(
         /ask your partner for a new invitation(,| and) choose Start over with a fresh invitation/,

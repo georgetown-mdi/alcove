@@ -151,6 +151,7 @@ The closed set of `source` values. `WARNING_SOURCES` in `packages/cli-contract/s
 | `invitationRelayEnrollment` | The registrar the invitation's relay names did not enroll this exchange: it refused, could not be reached, or did not answer within the run's wait ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#enrolling-at-a-default-relay)). The message names the registrar's origin and what it answered, and states that the run goes on with its other relays. Raised at most once for each secret the run enrolls, before the first connection attempt, and only on a `webrtc` run whose `connection.invitation_relay` names a `registrar` and whose first TURN url is one the invitation names and takes the run's derived credential. A run that enrolls both its current and its previous secret begins each message with the secret it is about, and the event also holds `secretKind` ([The enrolled secret](#the-enrolled-secret)). Its text holds the registrar's address and answer, which the partner's invitation chose. |
 | `rotationHeal` | The key exchange used the shared secret from before the last rotation, because an earlier run stopped after one side saved its rotated secret and before the other did ([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md#the-previous-secret)). Both sides raise it: the side that was ahead states that its partner had not saved the new secret, the side that was behind that its partner still held the old one, and each states that both sides save a new secret on this run and that a second copy of the exchange is the other cause to rule out. Raised once, right after the key exchange, and only on an `alcove exchange` run whose key exchange used a previous secret. Its text is fixed. |
 | `partnerMlDsa87NotChecked` | The partner's signing certificate has an ML-DSA-87 key, and this process cannot verify ML-DSA-87, so the receipt swap checked only the partner's ECDSA signatures and wrote the receipt as received ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-v2-signed-receipt), The live step). The message names where `alcove receipt verify` checks the rest. Raised once, after the receipt swap, and only on a signing run. Its text is fixed. |
+| `runFilesInSharedFolder` | One of the run's own files is inside a folder a `filedrop` run shares with its partner, so the partner can read it: the output folder, or the working directory where the run writes its record there, the key file, the signing identity file, or the log file. The message names the file and the folder and says where to move it. Raised once for each such file, before any network contact, and only on a `filedrop` run. |
 
 The console relay passes every value above through unchanged on its own job event stream, where the notices it composes itself take a disjoint set of values ([SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#warning-sources-on-the-job-stream)).
 
@@ -525,7 +526,9 @@ The file is created owner-only, as the key file is ([CREDENTIAL_STORAGE.md](CRED
 
 This section is about stdout, not the event stream. It fixes the line `alcove accept --review-only` prints ([CLI.md](../CLI.md#reviewing-an-invitation-without-accepting-it)), which a supervisor reads in place of decoding the invitation itself. The line is declared in `@alcove/cli-contract` (`InvitationReviewOutput`, `INVITATION_REVIEW_OUTPUT_VERSION`, and `INVITATION_REFUSAL_REASONS` in `packages/cli-contract/src/invitationReview.ts`).
 
-The mode runs the checks `accept` runs on the invitation before its prompt, apart from those on what this party supplies: the read of the file, the [reading of the invitation from its text](INVITATION_TOKEN.md#reading-an-invitation-from-text), the decode, the schema, the expiry, the refusal of terms whose exchange cannot run, and, on a WebRTC endpoint, the refusal of a coordination server address the dial refuses. `accept` skips that last check where it keeps a configuration already at the path, and the mode always runs it. It asks nothing, writes no file but a `--log-file` the command names, opens no connection, and writes nothing to fd 3.
+The mode runs the checks `accept` runs on the invitation before its prompt, apart from those on what this party supplies: the read of the file, the [reading of the invitation from its text](INVITATION_TOKEN.md#reading-an-invitation-from-text), the decode, the schema, the expiry, the refusal of terms whose exchange cannot run, and, on a WebRTC endpoint, the refusal of a coordination server address the dial refuses. It asks nothing, writes no file but a `--log-file` the command names, opens no connection but the one to a key store a kept configuration names, and writes nothing to fd 3.
+
+Where a configuration is at `--config-file`, the mode runs the checks `accept` runs over a kept configuration and the key stored for it, at `--key-file` or in its `key_store`, before its prompt ([CLI.md](../CLI.md#taking-a-new-invitation-into-a-kept-configuration)): the read of the configuration, the refusal of a secret the key holds or held, of another channel, and of terms the configuration's runs would not take, and the reconcile of its linkage terms. As `accept` does there, it skips the coordination server check. It computes what accepting would write with the same code `accept` runs, and writes neither file.
 
 Stdout holds exactly one JSON object followed by `\n`, on exit 0 and on a refusal alike:
 
@@ -536,10 +539,11 @@ A failure outside these checks, such as a bad flag, prints nothing on stdout and
 
 | Field | Type | Meaning |
 | ----- | ---- | ------- |
-| `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
+| `version` | integer | `2`. The line's schema version. A reader takes only a version it knows. |
 | `status` | string | `review` or `refused`. |
 | `invitation` | object | Present only on `review`. The members of the invitation listed below, each copied by name. |
 | `demoSiteLink` | boolean | Present only on `review`. `true` where the invitation was read from an accept link whose origin is the demo site's, or its earlier one that redirects there (`DEMO_SITE_ORIGIN` and `REDIRECTED_DEMO_SITE_ORIGIN` in `packages/core/src/config/demoSiteLink.ts`), which a supervisor that offers its default relay switched off refuses. |
+| `keptConfiguration` | object | Present only on `review`, and only where a configuration is at `--config-file`: what accepting would write into it and its key, and the settings of it that govern every run, [below](#over-a-kept-configuration). Additive under the same schema version: a reader that does not know it reads the line as a review of the invitation alone, which a supervisor passing no `--config-file` gets. |
 | `reason` | string | Present only on `refused`. |
 
 `invitation` holds these members of the [invitation token](INVITATION_TOKEN.md), each where the token has it, under the token's own camelCase names:
@@ -551,6 +555,28 @@ A failure outside these checks, such as a bad flag, prints nothing on stdout and
 The token's `sharedSecret`, `version`, and `about` are never in the line, and neither is a relay's `websocketExchangeId`.
 
 Each string is the token's own, a transform param's keys included, neither escaped for display nor cut, so a supervisor reads back exactly what the invitation states; the text bound the invitation is read under bounds the line. The line is printable ASCII: it is written as JSON with every character outside printable ASCII as its `\uXXXX` escape, a control character or a bidi override included, so the line is safe on a terminal and parses back to the same strings. A supervisor that shows a string escapes it for display itself.
+
+### Over a kept configuration
+
+`keptConfiguration` is declared as `ReviewedKeptConfiguration` in `packages/cli-contract/src/invitationReview.ts`. Each member is what `accept` writes, or states before its prompt, over the same configuration and key:
+
+| Member | Type | Meaning |
+| ------ | ---- | ------- |
+| `secret` | string | `replaced` where the key holds a secret, which accepting replaces with the invitation's; `stored` where it holds none, so accepting stores the invitation's as the first. |
+| `secretExpires` | optional string | When the secret a replacement stores expires: the invitation's `expires`, or sooner under `authentication.token_max_age_days`. Absent where it does not expire. |
+| `partnerPinReplaced` | optional object | `pinned`, the `signing.partner_fingerprint` the configuration holds, and `invitation`, the invitation's different fingerprint, which accepting writes over it. |
+| `partnerPinWritten` | optional string | The invitation's fingerprint, which accepting writes where the configuration pins none. |
+| `recordsPartnerDeduplicate` | optional boolean | The `expected_partner_deduplicate` accepting writes, where it differs from the one the configuration records. |
+| `invitationRelay` | optional string | `set` or `removed`: what becomes of a WebRTC configuration's `connection.invitation_relay`, where it changes. |
+| `retainModeSettings` | optional array of strings | The `connection.options` retain-mode settings a replacement turns on, as the file spells each. |
+| `keptSettings` | array of objects | Each connection setting the invitation names differently, which the configuration keeps: `setting` (`sftpServer`, `folder`, `sftpRelay`, or `coordinationServer`), `invitation`, and `kept`. |
+| `allowedRelays` | optional array of strings | The configuration's `connection.allowed_relays`, absent where it sets none. |
+| `relayAllowances` | optional array of objects | Beside `allowedRelays`: each TURN url and WebSocket relay url the invitation names, as `kind`, `url`, and `allowed`, whether `allowedRelays` lets a run use it. |
+| `columnsSent` | optional array of strings | The columns the configuration's `metadata` sends. Absent where it declares no metadata, so the input file decides them. |
+| `signing` | object | The configuration's own `signing.mode` and, where it names one, `identityFile`. |
+| `setsCertificateSigning` | optional object | `identityFile`, the signing identity accepting turns `signing.mode: certificate` on with, where the invitation states the partner's fingerprint, the configuration does not sign, and an identity is found. |
+
+Each string is the configuration's own or the invitation's, unescaped, as for `invitation`.
 
 ### Refusal reasons
 
@@ -570,3 +596,4 @@ Each string is the token's own, a transform param's keys included, neither escap
 | `expired` | The invitation has expired. |
 | `terms` | The terms describe an exchange that cannot run: a deduplicating match its strategy does not implement, a transform step that cannot be built, or terms that are not valid linkage terms once mirrored for this party, with the output direction and payload columns swapped. |
 | `brokerLocation` | The WebRTC endpoint names a coordination server the dial refuses: a host or path that could move the address dialed (a path not starting with `/`, or either holding `@`, `?`, `#`, `\`, whitespace, or, in the host, `/`), or a host that is not a bare host name, such as one holding a port. |
+| `keptConfiguration` | A configuration is at `--config-file`, and it or the key stored for it does not take the invitation as `accept` refuses it there: the configuration cannot be read, the key holds or held the invitation's secret, the invitation names another channel, its terms differ, the key file cannot be read, or the signing identity accepting would sign with is refused. Stderr names which. |

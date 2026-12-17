@@ -7,6 +7,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
 
 import {
+  AcceptanceFilesLeftError,
   AcceptanceRefusedError,
   CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
   CONFIGURATION_TERMS_APPLY_MESSAGE,
@@ -26,7 +27,6 @@ import {
   jobCreateIntentSchema,
 } from "@jobContract/intentSchemas";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@jobContract/handoffBindPaths";
-import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 import { partnerCertificatePinnedNotice } from "@jobs/partnerPinNotice";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
@@ -42,6 +42,7 @@ import {
   TEST_SIGNALING_SERVER,
   VALID_SHARED_SECRET,
   acceptStubEnv,
+  acceptedConfigDocument,
   holdTestInvitation,
   inviteInputDir,
   testHeldInvitations,
@@ -196,36 +197,295 @@ describe("when the run starts", () => {
     );
   });
 
-  test.each([JOB_FILE_NAMES.config, JOB_FILE_NAMES.key])(
-    "a file or a link already at %s refuses the run and nothing is written",
-    async (name) => {
+  test("a file or a link already at .alcove.key alone is alcove accept's refusal, and the console leaves it as it is", async () => {
+    const { manager, dataRoot } = await managerFor({
+      STUB_FD3_EVENTS: JSON.stringify([]),
+    });
+    const outside = scratchDir("webrtc-outside");
+    const live = path.join(outside, "live");
+    fs.writeFileSync(live, "the operator's file\n");
+    const plant: Array<(at: string) => void> = [
+      (at) => fs.writeFileSync(at, "another exchange's file\n"),
+      (at) => fs.symlinkSync(live, at),
+    ];
+    for (const planted of plant) {
+      planted(keyPathIn(dataRoot));
+      const refusal = await refusalOf(manager);
+      expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
+      expect(refusal).toMatchObject({
+        filesLeft: [],
+        filesKept: [JOB_FILE_NAMES.key],
+      });
+      expect((refusal as AcceptanceRefusedError).cliMessage).toContain(
+        "refusing to overwrite existing file",
+      );
+      expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.key]);
+      expect(manager.occupiedSlotId()).toBeNull();
+      fs.rmSync(keyPathIn(dataRoot));
+    }
+    expect(fs.readFileSync(live, "utf8")).toBe("the operator's file\n");
+    expect(fs.readdirSync(outside)).toEqual(["live"]);
+  });
+
+  test("an alcove.yaml already there alone is the one alcove accept takes the invitation into, keeping its connection and settings", async () => {
+    const record = configSetRecordFile();
+    const { manager, dataRoot } = await managerFor({
+      STUB_FD3_EVENTS: JSON.stringify([]),
+      STUB_CONFIG_SET_RECORD_FILE: record,
+    });
+    // Another coordination server than the console holds, which the console
+    // would refuse in a configuration it wrote itself.
+    const kept = acceptedConfigDocument({
+      server: { host: "signal.elsewhere.example", path: "/" },
+    });
+    fs.writeFileSync(configPathIn(dataRoot), kept);
+
+    const id = await manager.createJob(
+      validWebrtcAcceptanceIntent({ allowedRelays: ["relay.example.org"] }),
+    );
+    await exited(manager, id);
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
+    expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
+    expect(fs.existsSync(record)).toBe(false);
+
+    await discard(manager, id);
+    expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
+  });
+
+  describe("a run that fails to start after alcove accept took the invitation into kept files", () => {
+    // Valid YAML the stub keeps, which no exchange configuration parses as,
+    // so the create fails after the acceptance.
+    const UNRUNNABLE_CONFIG = "linkage_terms: 1\n";
+
+    test("removes the key the accept wrote and keeps the alcove.yaml as it was", async () => {
       const { manager, dataRoot } = await managerFor({
         STUB_FD3_EVENTS: JSON.stringify([]),
       });
-      const outside = scratchDir("webrtc-outside");
-      const live = path.join(outside, "live");
-      fs.writeFileSync(live, "the operator's file\n");
-      const plant: Array<(at: string) => void> = [
-        (at) => fs.writeFileSync(at, "another exchange's file\n"),
-        (at) => fs.symlinkSync(live, at),
-        (at) => fs.symlinkSync(path.join(outside, "dangling"), at),
-      ];
-      for (const planted of plant) {
-        planted(path.join(dataRoot, name));
-        const refusal = await refusalOf(manager);
-        expect(refusal).toBeInstanceOf(WorkingFolderFilesRefusedError);
-        expect(refusal).toMatchObject({
-          fault: "present",
-          heldByConsoleExchange: false,
+      fs.writeFileSync(configPathIn(dataRoot), UNRUNNABLE_CONFIG);
+      await expect(
+        manager.createJob(validWebrtcAcceptanceIntent()),
+      ).rejects.toThrow();
+      expect(exchangeFilesIn(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(
+        UNRUNNABLE_CONFIG,
+      );
+      expect(manager.occupiedSlotId()).toBeNull();
+    });
+
+    test("removes nothing where both files were kept, and leaves what the take wrote into them", async () => {
+      const { manager, dataRoot } = await managerFor({
+        STUB_FD3_EVENTS: JSON.stringify([]),
+        STUB_ACCEPT_KEY: ROTATED_KEY,
+      });
+      fs.writeFileSync(configPathIn(dataRoot), UNRUNNABLE_CONFIG);
+      fs.writeFileSync(keyPathIn(dataRoot), ORIGINAL_KEY);
+      await expect(
+        manager.createJob(validWebrtcAcceptanceIntent()),
+      ).rejects.toThrow();
+      expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
+      expect(
+        parseYaml(fs.readFileSync(configPathIn(dataRoot), "utf8")),
+      ).toEqual({ linkage_terms: 1, expected_partner_deduplicate: false });
+      expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
+      expect(manager.occupiedSlotId()).toBeNull();
+    });
+
+    test("names the key in filesLeft where its removal fails", async () => {
+      const { manager, dataRoot } = await managerFor({
+        STUB_FD3_EVENTS: JSON.stringify([]),
+      });
+      fs.writeFileSync(configPathIn(dataRoot), UNRUNNABLE_CONFIG);
+      const realRemove = fs.rmSync;
+      const remove = vi
+        .spyOn(fs, "rmSync")
+        .mockImplementation((target, options) => {
+          if (target === keyPathIn(dataRoot))
+            throw new Error("the key cannot be removed");
+          realRemove(target, options);
         });
-        expect(fs.readdirSync(dataRoot)).toEqual([name]);
-        expect(manager.occupiedSlotId()).toBeNull();
-        fs.rmSync(path.join(dataRoot, name));
+      try {
+        const failure = await manager
+          .createJob(validWebrtcAcceptanceIntent())
+          .catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(AcceptanceFilesLeftError);
+        expect((failure as AcceptanceFilesLeftError).filesLeft).toEqual([
+          JOB_FILE_NAMES.key,
+        ]);
+      } finally {
+        remove.mockRestore();
       }
-      expect(fs.readFileSync(live, "utf8")).toBe("the operator's file\n");
-      expect(fs.readdirSync(outside)).toEqual(["live"]);
-    },
-  );
+      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(
+        UNRUNNABLE_CONFIG,
+      );
+      expect(manager.occupiedSlotId()).toBeNull();
+    });
+  });
+
+  test("the hand-off of a run over a kept alcove.yaml states that file's signing, not the review's", async () => {
+    const { manager, dataRoot } = await managerFor({
+      STUB_FD3_EVENTS: JSON.stringify([HANDSHAKE, RESULT]),
+    });
+    const document = parseYaml(acceptedConfigDocument()) as Record<
+      string,
+      unknown
+    >;
+    fs.writeFileSync(
+      configPathIn(dataRoot),
+      stringifyYaml({
+        ...document,
+        signing: { mode: "certificate", identity_file: "./identity.pem" },
+      }),
+    );
+    const id = await manager.createJob(validWebrtcAcceptanceIntent());
+    await exited(manager, id);
+    const handoff = manager.getJobHandoff(id);
+    expect(handoff?.usedSigningIdentity).toBe(true);
+    expect(handoff?.template.kind).toBe("workingFolder");
+  });
+
+  test("a create alcove accept took into kept files names them, and one into files it wrote names none", async () => {
+    const kept = await managerFor({ STUB_FD3_EVENTS: JSON.stringify([]) });
+    fs.writeFileSync(configPathIn(kept.dataRoot), acceptedConfigDocument());
+    const over = await kept.manager.createJobWithFilesKept(
+      validWebrtcAcceptanceIntent(),
+    );
+    expect(over.filesKept).toEqual([JOB_FILE_NAMES.config]);
+    await exited(kept.manager, over.id);
+
+    const fresh = await managerFor({ STUB_FD3_EVENTS: JSON.stringify([]) });
+    const written = await fresh.manager.createJobWithFilesKept(
+      validWebrtcAcceptanceIntent(),
+    );
+    expect(written.filesKept).toEqual([]);
+    await exited(fresh.manager, written.id);
+  });
+
+  test("a failed alcove accept over a kept alcove.yaml removes the key it wrote and keeps the file", async () => {
+    const pidFile = path.join(scratchDir("webrtc-accept"), "pid");
+    const { manager, dataRoot } = await managerFor({
+      STUB_ACCEPT_DELAY_MS: "10000",
+      STUB_PID_FILE: pidFile,
+    });
+    const kept = acceptedConfigDocument();
+    fs.writeFileSync(configPathIn(dataRoot), kept);
+    const creating = manager.createJob(validWebrtcAcceptanceIntent());
+    await vi.waitFor(
+      () => {
+        expect(fs.existsSync(pidFile)).toBe(true);
+        expect(fs.existsSync(keyPathIn(dataRoot))).toBe(true);
+      },
+      { timeout: 20_000 },
+    );
+    await manager.shutdown();
+    await expect(creating).rejects.toThrow("alcove accept did not complete");
+    expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
+  });
+
+  test("alcove accept over a kept alcove.yaml that leaves no usable key is refused, keeping the file and removing a key it wrote", async () => {
+    const { manager, dataRoot, env } = await managerFor({
+      STUB_FD3_EVENTS: JSON.stringify([]),
+    });
+    const kept = acceptedConfigDocument();
+    for (const key of [undefined, "not a key file\n"]) {
+      fs.writeFileSync(configPathIn(dataRoot), kept);
+      if (key === undefined) delete env.STUB_ACCEPT_KEY;
+      else env.STUB_ACCEPT_KEY = key;
+      await expect(
+        manager.createJob(validWebrtcAcceptanceIntent()),
+      ).rejects.toThrow("alcove accept left no key file");
+      expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
+      expect(manager.occupiedSlotId()).toBeNull();
+    }
+  });
+});
+
+describe("alcove accept over a kept alcove.yaml naming a key_store", () => {
+  const KEY_STORE = {
+    backend: "vault",
+    address: "https://vault.example.org:8200",
+    path: "alcove/county",
+    auth: { method: "kubernetes", role: "alcove-county" },
+  };
+
+  test("saves the secret in the store and writes no key file, and the console starts the run and a retry over it", async () => {
+    const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+    const { manager, dataRoot } = await managerFor({
+      STUB_ARGV_FILE: argvFile,
+      STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
+      STUB_EXIT_CODE: "69",
+    });
+    fs.writeFileSync(
+      configPathIn(dataRoot),
+      stringifyYaml({
+        ...(parseYaml(acceptedConfigDocument()) as Record<string, unknown>),
+        key_store: KEY_STORE,
+      }),
+    );
+    const id = await manager.createJob(validWebrtcAcceptanceIntent());
+    await exited(manager, id);
+    expect(exchangeFilesIn(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    await discard(manager, id);
+    expect(exchangeFilesIn(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+
+    fs.rmSync(argvFile);
+    const retry = await manager.createJob(validWebrtcAcceptanceIntent());
+    await exited(manager, retry);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    expect(
+      JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>,
+    ).not.toContain("accept");
+    expect(exchangeFilesIn(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+  });
+});
+
+describe("a run over a kept alcove.yaml records its receipt and pin from that file", () => {
+  function keptWithSigning(signing: Record<string, unknown>): string {
+    return stringifyYaml({
+      ...(parseYaml(acceptedConfigDocument()) as Record<string, unknown>),
+      signing,
+    });
+  }
+
+  async function recordOver(
+    kept: string,
+    intent = validWebrtcAcceptanceIntent(),
+  ): Promise<JobRecord> {
+    const { manager, dataRoot } = await managerFor({
+      STUB_FD3_EVENTS: JSON.stringify([]),
+    });
+    fs.writeFileSync(configPathIn(dataRoot), kept);
+    return exited(manager, await manager.createJob(intent));
+  }
+
+  test("a kept file that signs requests a receipt where the intent asks for none", async () => {
+    const record = await recordOver(
+      keptWithSigning({ mode: "certificate", identity_file: "./identity.pem" }),
+    );
+    expect(record.receiptRequested).toBe(true);
+    expect(record.partnerFingerprintPinnedAtCreation).toBe(false);
+  });
+
+  test("a kept file that does not sign requests no receipt where the intent signs", async () => {
+    const record = await recordOver(
+      acceptedConfigDocument(),
+      validWebrtcAcceptanceIntent({ signing: { mode: "certificate" } }),
+    );
+    expect(record.receiptRequested).toBe(false);
+  });
+
+  test("a kept file holding a partner pin starts the run as no first contact", async () => {
+    const record = await recordOver(
+      acceptedConfigDocument({
+        inviterSigningFingerprint: ADOPTED_FINGERPRINT,
+      }),
+    );
+    expect(record.partnerFingerprintPinnedAtCreation).toBe(true);
+    expect(record.receiptRequested).toBe(false);
+  });
 });
 
 describe("before the handshake", () => {
@@ -444,7 +704,41 @@ describe("the run's allowed relays", () => {
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("a retry over a pair whose alcove.yaml changed since the run is refused before alcove config set runs", async () => {
+  test("a retry over files alcove accept took into a kept alcove.yaml runs no alcove config set and leaves that file as it is", async () => {
+    const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+    const record = path.join(scratchDir("config-set-record"), "set.json");
+    const { manager, dataRoot } = await managerFor({
+      STUB_ARGV_FILE: argvFile,
+      STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
+      STUB_EXIT_CODE: "69",
+      STUB_CONFIG_SET_RECORD_FILE: record,
+    });
+    const kept = acceptedConfigDocument();
+    fs.writeFileSync(configPathIn(dataRoot), kept);
+    const first = await manager.createJob(
+      validWebrtcAcceptanceIntent({ allowedRelays: ["relay.example.org"] }),
+    );
+    await exited(manager, first);
+    await discard(manager, first);
+    fs.rmSync(argvFile);
+
+    for (const allowedRelays of [["other.example.org:443"], [], undefined]) {
+      const retry = await manager.createJob(
+        validWebrtcAcceptanceIntent(
+          allowedRelays !== undefined ? { allowedRelays } : {},
+        ),
+      );
+      await exited(manager, retry);
+      expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+      await discard(manager, retry);
+      fs.rmSync(argvFile);
+    }
+    expect(fs.existsSync(record)).toBe(false);
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
+    expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
+  });
+
+  test("a retry over a pair whose alcove.yaml changed since the run is not run over it, and alcove config set does not run", async () => {
     const record = path.join(scratchDir("config-set-record"), "set.json");
     const { manager, dataRoot } = await afterRunWithAllowedRelays(
       ["relay.example.org"],
@@ -456,7 +750,7 @@ describe("the run's allowed relays", () => {
       manager.createJob(
         validWebrtcAcceptanceIntent({ allowedRelays: ["relay.example.org"] }),
       ),
-    ).rejects.toBeInstanceOf(WorkingFolderFilesRefusedError);
+    ).rejects.toBeInstanceOf(InvitationNotHeldError);
     expect(fs.existsSync(record)).toBe(false);
   });
 });
@@ -475,6 +769,7 @@ describe("after the handshake", () => {
   ): Promise<{
     manager: JobManager;
     dataRoot: string;
+    env: Record<string, string>;
     heldInvitations: HeldInvitations;
   }> {
     const prepared = await managerFor({ ...rotatingRun, ...childEnv });
@@ -535,19 +830,27 @@ describe("after the handshake", () => {
     expect(manager.heldInvitation(reopened)).toEqual({ status: "not-held" });
   });
 
-  test("the same invitation held as a link inside other text runs over the pair, and another invitation in such a text does not", async () => {
+  test("the same invitation held as a link inside other text runs over the pair, and another invitation in such a text runs alcove accept over it", async () => {
     const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
-    const { manager, dataRoot, heldInvitations } = await afterRotatedRun({
+    const acceptRecord = path.join(scratchDir("accept-record"), "accept.json");
+    const { manager, dataRoot, env, heldInvitations } = await afterRotatedRun({
       STUB_ARGV_FILE: argvFile,
+      STUB_ACCEPT_RECORD_FILE: acceptRecord,
     });
+    fs.rmSync(acceptRecord);
+    // The real CLI refuses an invitation whose terms differ from the kept
+    // configuration's.
+    env.STUB_ACCEPT_EXIT_CODE = "64";
+    env.STUB_ACCEPT_STDERR = "error: the invitation's terms differ\n";
     const other = holdTestInvitation(
       heldInvitations,
       `Hello,\n\nAccept here: https://example.org/accept#${OTHER_ACCEPTED_INVITATION}\n\nThanks`,
     );
     fs.rmSync(argvFile, { force: true });
     const refusal = await refusalOf(manager, other);
-    expect(refusal).toBeInstanceOf(WorkingFolderFilesRefusedError);
-    expect(fs.existsSync(argvFile)).toBe(false);
+    expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
+    expect(fs.existsSync(acceptRecord)).toBe(true);
+    expect(manager.occupiedSlotId()).toBeNull();
 
     const reopened = holdTestInvitation(
       heldInvitations,
@@ -586,25 +889,50 @@ describe("after the handshake", () => {
     }
   });
 
-  test("a fresh invitation is refused while the folder holds the pair, naming the console's exchange", async () => {
-    const { manager, dataRoot } = await afterRotatedRun();
-    const refusal = await refusalOf(manager, OTHER_INVITATION_REFERENCE);
-    expect(refusal).toBeInstanceOf(WorkingFolderFilesRefusedError);
-    expect(refusal).toMatchObject({
-      fault: "present",
-      heldByConsoleExchange: true,
+  test("a fresh invitation is taken into the pair in place by alcove accept, and discarding its run leaves both files as the take wrote them", async () => {
+    const acceptRecord = path.join(scratchDir("accept-record"), "accept.json");
+    const { manager, dataRoot } = await afterRotatedRun({
+      STUB_ACCEPT_RECORD_FILE: acceptRecord,
+      STUB_ACCEPT_TAKE_PIN: ADOPTED_FINGERPRINT,
     });
-    expect(manager.occupiedSlotId()).toBeNull();
-
-    // Moving the pair out of the folder lets the new exchange start.
-    for (const name of exchangeFilesIn(dataRoot))
-      fs.rmSync(path.join(dataRoot, name));
+    const config = parseYaml(
+      fs.readFileSync(configPathIn(dataRoot), "utf8"),
+    ) as Record<string, unknown>;
+    fs.rmSync(acceptRecord);
     const fresh = await manager.createJob(
       validWebrtcAcceptanceIntent({
         invitationReference: OTHER_INVITATION_REFERENCE,
       }),
     );
+    expect(fs.existsSync(acceptRecord)).toBe(true);
+    const taken = parseYaml(
+      fs.readFileSync(configPathIn(dataRoot), "utf8"),
+    ) as Record<string, unknown>;
+    expect(taken).toMatchObject({
+      ...config,
+      signing: { partner_fingerprint: ADOPTED_FINGERPRINT },
+    });
+    expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
     await exited(manager, fresh);
+    await discard(manager, fresh);
+    expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
+    expect(
+      parseYaml(fs.readFileSync(configPathIn(dataRoot), "utf8")),
+    ).toMatchObject({ signing: { partner_fingerprint: ADOPTED_FINGERPRINT } });
+  });
+
+  test("a fresh invitation alcove accept refuses over the pair leaves both files as they are", async () => {
+    const { manager, dataRoot, env } = await afterRotatedRun();
+    env.STUB_ACCEPT_EXIT_CODE = "64";
+    env.STUB_ACCEPT_STDERR = "error: the invitation's terms differ\n";
+    const refusal = await refusalOf(manager, OTHER_INVITATION_REFERENCE);
+    expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
+    expect(refusal).toMatchObject({
+      filesLeft: [],
+      filesKept: [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key],
+    });
+    expect(manager.occupiedSlotId()).toBeNull();
+    expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
   });
 
   test.each([
@@ -612,7 +940,7 @@ describe("after the handshake", () => {
     ["the key file", false, true],
     ["the configuration", true, false],
   ])(
-    "a retry over a pair with %s swapped in is refused, and the files keep their bytes",
+    "a retry over a pair with %s swapped in is not run over it, and the files keep their bytes",
     async (_, swapConfig, swapKey) => {
       const { manager, dataRoot } = await afterRotatedRun();
       // The operator moved the pair out and put another exchange's in its place.
@@ -629,25 +957,32 @@ describe("after the handshake", () => {
       const config = fs.readFileSync(configPathIn(dataRoot), "utf8");
       const key = fs.readFileSync(keyPathIn(dataRoot), "utf8");
 
+      // The run's start took the invitation, so it is not held to accept
+      // again.
       const refusal = await refusalOf(manager);
-      expect(refusal).toBeInstanceOf(WorkingFolderFilesRefusedError);
-      expect(refusal).toMatchObject({
-        fault: "present",
-        heldByConsoleExchange: false,
-      });
+      expect(refusal).toBeInstanceOf(InvitationNotHeldError);
       expect(manager.occupiedSlotId()).toBeNull();
       expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(config);
       expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(key);
     },
   );
 
-  test("a retry after the console restarts is refused", async () => {
+  test("a retry after the console restarts runs alcove accept over the pair, whose refusal leaves it as it is", async () => {
     const { dataRoot } = await afterRotatedRun();
-    const { manager: restarted } = await managerFor(rotatingRun, dataRoot);
+    // The real CLI refuses an invitation the key already took.
+    const { manager: restarted } = await managerFor(
+      {
+        ...rotatingRun,
+        STUB_ACCEPT_EXIT_CODE: "64",
+        STUB_ACCEPT_STDERR: "error: this invitation was already taken\n",
+      },
+      dataRoot,
+    );
     const refusal = await refusalOf(restarted);
+    expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
     expect(refusal).toMatchObject({
-      fault: "present",
-      heldByConsoleExchange: false,
+      filesLeft: [],
+      filesKept: [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key],
     });
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
   });

@@ -539,6 +539,9 @@ describe("one request at a time holds the working folder's files", () => {
     const { manager, root } = await mintedFolder({
       STUB_CONFIG_SET_RECORD_FILE: record,
     });
+    // With no key file beside the opened alcove.yaml, the mint runs
+    // alcove invite over it.
+    fs.rmSync(path.join(root, JOB_FILE_NAMES.key));
     const minting = manager.mintInvitation(filedropInvitationRequest());
     expect(
       await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),

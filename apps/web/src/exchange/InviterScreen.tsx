@@ -11,6 +11,7 @@ import { Alert, Button, Group, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import {
+  decodeInvitation,
   mintExchangeFile,
   sanitizeErrorForDisplay,
   sanitizeForDisplay,
@@ -32,6 +33,7 @@ import {
 import {
   cliMessageSentence,
   consoleInvitationMintAlert,
+  keptFilesMintNotice,
 } from "@console/consoleInvitationModel";
 import {
   emptyColumnPositions,
@@ -256,8 +258,15 @@ import {
   exchangeFileName,
   liveRunLedgerFooter,
   saveExchangeError,
-  saveRailNote,
 } from "./saveExchangeModel";
+import {
+  committedMint,
+  shareStepStatements,
+} from "./keptConfigurationShareStep";
+import {
+  mintedAcceptKitExchange,
+  mintedOverKeptConfiguration,
+} from "./keptConfigurationAcceptKit";
 import { sampleInviterFile } from "./sampleData";
 
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
@@ -280,7 +289,6 @@ import { SamplePartnerFileStatus } from "./SamplePartnerFileStatus";
 import { SaveExchangeSection } from "./SaveExchangeSection";
 import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
-import { serverJobPeerWindowBody } from "./RunSurface";
 import { timelineSteps } from "./exchangeRun";
 import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
@@ -352,6 +360,10 @@ import type {
   ManageOfferChoices,
   ManagedDepositInputs,
 } from "./manageOfferModel";
+import type {
+  MintedConsoleInvitation,
+  WorkingFolderExchangeFileName,
+} from "@jobContract/consoleInvitation";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigClient";
@@ -540,6 +552,8 @@ export function InviterScreen() {
   );
   const {
     acceptKitExchange,
+    keptFilesNotice,
+    mintedOverKeptConfiguration: mintedOverKeptConfigurationState,
     acquired,
     announcement,
     connectionTuning,
@@ -1318,6 +1332,18 @@ export function InviterScreen() {
     connectionTuning,
     tuningCapabilities,
   );
+  const committed = committedMint({
+    shareInvitation: invitationMinted,
+    shareMintedOverKeptConfiguration: mintedOverKeptConfigurationState,
+    saved: savedExchange,
+  });
+  const shareStatements = shareStepStatements({
+    invitation: committed.invitation,
+    mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration,
+    pageTransport: transport,
+    runMode: chosenRunMode,
+    pagePeerTimeoutMs: runOptions?.peerTimeoutMs,
+  });
   // Nor has it a shared folder to clear before it starts.
   const runDiagnosticsFields = runDiagnosticsIntentFields(
     transport === "webrtc"
@@ -1979,13 +2005,14 @@ export function InviterScreen() {
   // endpoint this page showed; a command-line run names its SFTP server.
   function consoleInvitationMint(
     channel: Exclude<Transport, "browser">,
+    onMinted: (minted: MintedConsoleInvitation) => void,
     endpoint?: WebRTCEndpoint,
     commandLineServer?: JobCommandLineSftpServer,
   ): ConsoleInvitationMint {
     return async (prepared) => {
       if (inputSource === undefined)
         throw new Error("no input source for the console invitation");
-      return mintConsoleInvitation(
+      const minted = await mintConsoleInvitation(
         consoleInvitationRequest({
           prepared,
           inputSource,
@@ -1999,6 +2026,8 @@ export function InviterScreen() {
           ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
         }),
       );
+      onMinted(minted);
+      return minted;
     };
   }
 
@@ -2047,6 +2076,10 @@ export function InviterScreen() {
     let kitEndpoint: AcceptKitEndpoint | undefined;
     let location = invitationLocation(connection?.signaling);
     let consoleMint: ConsoleInvitationMint | undefined;
+    const mintReport: { minted?: MintedConsoleInvitation } = {};
+    const recordMint = (minted: MintedConsoleInvitation) => {
+      mintReport.minted = minted;
+    };
     if (
       transport === "webrtc" &&
       continuesOpenedExchange &&
@@ -2155,7 +2188,7 @@ export function InviterScreen() {
       connectionEndpoint = shownEndpoint;
       if (current.webAppOrigin !== undefined)
         location = { ...location, origin: current.webAppOrigin };
-      consoleMint = consoleInvitationMint("webrtc", shownEndpoint);
+      consoleMint = consoleInvitationMint("webrtc", recordMint, shownEndpoint);
     } else if (transport === "sftp" && hostedSftpOffered) {
       const sftp = hostedSftpConnection(hostedSftpValues);
       if (sftp === undefined || sftpRelay.kind !== "set" || sftpPassword === "")
@@ -2218,7 +2251,7 @@ export function InviterScreen() {
       isConsoleBuild() &&
       !continuesOpenedExchange
     )
-      consoleMint = consoleInvitationMint(transport);
+      consoleMint = consoleInvitationMint(transport, recordMint);
     // One value behind both partner-facing statements of the mode -- the
     // token's declaration and the accept kit's file-handling disclosure --
     // derived by the rule the mint applies: the options block the run itself
@@ -2283,19 +2316,35 @@ export function InviterScreen() {
       // the lockless rendezvous from the options block the run itself holds
       // rather than from the raw toggles -- retain mode's implication of it
       // included -- and retain mode from the value the token declares, so the
-      // sheet cannot state a mode the partner's invitation does not.
+      // sheet cannot state a mode the partner's invitation does not. A mint
+      // over a kept alcove.yaml takes all of them from what it reported.
+      const consoleMinted = mintReport.minted;
       dispatch({
         type: "invitation-minted",
         editor,
         invitation: minted,
-        acceptKitExchange:
-          kitEndpoint === undefined
-            ? undefined
-            : {
-                endpoint: kitEndpoint,
-                retainFiles: declaresRetainedFiles,
-                locklessRendezvous: runOptions?.locklessRendezvous === true,
-              },
+        acceptKitExchange: mintedAcceptKitExchange({
+          pageExchange:
+            kitEndpoint === undefined
+              ? undefined
+              : {
+                  endpoint: kitEndpoint,
+                  retainFiles: declaresRetainedFiles,
+                  locklessRendezvous: runOptions?.locklessRendezvous === true,
+                },
+          mint:
+            consoleMinted === undefined
+              ? undefined
+              : {
+                  ...consoleMinted,
+                  token: await decodeInvitation(consoleMinted.token),
+                },
+          rendezvous,
+        }),
+        keptFilesNotice: keptFilesMintNotice(consoleMinted?.filesKept ?? []),
+        mintedOverKeptConfiguration:
+          consoleMinted !== undefined &&
+          mintedOverKeptConfiguration(consoleMinted.filesKept),
       });
       goTo("share");
     } catch (error) {
@@ -2381,6 +2430,7 @@ export function InviterScreen() {
     const workingFolderInput = workingFolder ? consoleSource?.name : undefined;
     if (workingFolder && workingFolderInput === undefined) return;
     dispatch({ type: "save-started" });
+    let savedFilesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [];
     try {
       const minted = await generateInvitation({
         inviterName: editor.draft.identity,
@@ -2399,6 +2449,9 @@ export function InviterScreen() {
           ? {
               mint: consoleInvitationMint(
                 "sftp",
+                (consoleMinted) => {
+                  savedFilesKept = consoleMinted.filesKept;
+                },
                 undefined,
                 commandLineSftpServer(saveFields),
               ),
@@ -2406,12 +2459,18 @@ export function InviterScreen() {
           : {}),
       });
       if (workingFolderInput !== undefined) {
+        const savedNotice = keptFilesMintNotice(savedFilesKept);
         dispatch({
           type: "exchange-file-saved",
           saved: {
             invitation: minted,
             fileName: "alcove.yaml and .alcove.key",
             workingFolderInput,
+            mintedOverKeptConfiguration:
+              mintedOverKeptConfiguration(savedFilesKept),
+            ...(savedNotice !== undefined
+              ? { keptFilesNotice: savedNotice }
+              : {}),
           },
         });
         return;
@@ -2427,7 +2486,11 @@ export function InviterScreen() {
       triggerBlobDownload(fileName, yaml, "application/yaml");
       dispatch({
         type: "exchange-file-saved",
-        saved: { invitation: minted, fileName },
+        saved: {
+          invitation: minted,
+          fileName,
+          mintedOverKeptConfiguration: false,
+        },
       });
     } catch (error) {
       if (error instanceof InvitationFileError) {
@@ -2589,13 +2652,13 @@ export function InviterScreen() {
           <TopBar
             navLabel="Exchange progress"
             steps={steps}
-            transportNote={TRANSPORT_RAIL_NOTES[transport]}
+            transportNote={TRANSPORT_RAIL_NOTES[shareStatements.transport]}
           />
         ) : section === "save" && isCliTransport(transport) ? (
           <TopBar
             navLabel="Exchange progress"
             steps={saveSteps}
-            transportNote={saveRailNote(transport)}
+            transportNote={TRANSPORT_RAIL_NOTES[shareStatements.transport]}
           />
         ) : (
           <TopBar navLabel="Exchange setup" steps={steps} />
@@ -2620,10 +2683,11 @@ export function InviterScreen() {
           customize={sealed ? undefined : facts}
           rows={inviterLedgerRows(
             editor,
-            transport,
+            shareStatements.transport,
             chosenRunMode,
             savedExchange?.invitation.expires ?? invitationMinted?.expires,
             outputs === undefined ? undefined : ledgerOutcomeOf(outputs),
+            shareStatements.ledgerTerms,
           ).map((row) => ({
             label: row.label,
             reference: row.reference,
@@ -2648,11 +2712,12 @@ export function InviterScreen() {
               : liveRunLedgerFooter(
                   chosenRunMode === "server-job",
                   outputs !== undefined,
-                  partnerResultOf({
-                    partnerReceives:
-                      editor?.draft.outputDirection !== "inviter",
-                    countOnly: editor?.draft.algorithm === "psi-c",
-                  }),
+                  shareStatements.partnerResult ??
+                    partnerResultOf({
+                      partnerReceives:
+                        editor?.draft.outputDirection !== "inviter",
+                      countOnly: editor?.draft.algorithm === "psi-c",
+                    }),
                 )
           }
         />
@@ -3199,18 +3264,20 @@ export function InviterScreen() {
               warnings={warnings}
               notices={notices}
               partnerAcceptsByCli={
-                isCliTransport(transport) || transport === "webrtc"
+                isCliTransport(shareStatements.transport) ||
+                shareStatements.transport === "webrtc"
               }
               shareLink={
-                transport !== "webrtc" ||
+                shareStatements.transport !== "webrtc" ||
                 (invitationMinted !== undefined &&
                   new URL(invitationMinted.deepLink).origin !==
                     window.location.origin)
               }
-              webAppPartner={transport === "webrtc"}
+              webAppPartner={shareStatements.transport === "webrtc"}
               onDownloadAcceptKit={
                 acceptKitExchange === undefined ? undefined : downloadAcceptKit
               }
+              {...(keptFilesNotice !== undefined ? { keptFilesNotice } : {})}
               serverJob={chosenRunMode === "server-job"}
               continuesOpenedExchange={continuesOpenedExchange}
               runsInWorkingFolder={
@@ -3219,19 +3286,13 @@ export function InviterScreen() {
                 (transport === "webrtc" || transport === "sftp")
               }
               relayCheckOffered={
-                chosenRunMode === "server-job" && transport === "webrtc"
+                chosenRunMode === "server-job" &&
+                shareStatements.transport === "webrtc"
               }
               jobId={jobId}
               reattached={reattached}
               reattaching={reattaching}
-              peerWindowBody={
-                chosenRunMode === "server-job" && transport !== "browser"
-                  ? serverJobPeerWindowBody(
-                      transport,
-                      runOptions?.peerTimeoutMs,
-                    )
-                  : undefined
-              }
+              peerWindowBody={shareStatements.peerWindowBody}
               listeningUntil={listeningUntil}
               relayWatch={relayWatch}
               resumableAfterReload={keepsPendingInvitation}

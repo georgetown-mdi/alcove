@@ -94,8 +94,13 @@ import {
   discardServerJob,
   writeAttachment,
 } from "@psi/jobClient/consoleJobAttachment";
+import {
+  keptWorkingFolderFilesSteps,
+  moveOutOfWorkingFolderStep,
+} from "@console/consoleInvitationModel";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
+import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 import { RunRelayWatch } from "@psi/transport/runRelayWatch";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
 import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
@@ -632,18 +637,13 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     ...SPLIT_RENDEZVOUS_RETAIN_ALERT,
     message: `The console did not start this exchange. ${SPLIT_RENDEZVOUS_RETAIN_ALERT.message}`,
   }),
-  // A minted invitation refused over the alcove.yaml and .alcove.key alcove
-  // invite writes into the working folder; the folder is what has to change.
+  // An inviter's run refused over exchange files in the working folder that
+  // are not its invitation's mint; the folder is what has to change.
   [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: () =>
-    workingFolderHoldsExchangeFailure(
-      "The console did not start this exchange. Your working folder " +
-        "already holds an alcove.yaml or .alcove.key. ",
-    ),
+    workingFolderHoldsExchangeFailure(),
   [WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL]: () =>
     workingFolderHoldsExchangeFailure(
-      "The console did not start this exchange. Your working folder " +
-        "holds the alcove.yaml and .alcove.key of another invitation this " +
-        "console created or accepted. ",
+      "They belong to another invitation this console created or accepted.",
     ),
   // A minted invitation whose alcove.yaml and .alcove.key the working folder
   // refused.
@@ -681,8 +681,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "The console did not start this exchange. The coordination " +
             "server or relay set on this console is not the one this " +
             "invitation names, so your partner could not connect to you. " +
-            "Start over, check the coordination server and relay, then " +
-            "create a fresh invitation.",
+            `Start over, ${moveOutOfWorkingFolderStep()}, check the ` +
+            "coordination server and relay, then create a fresh invitation.",
         },
   // An acceptance of an invitation the console reviewed but no longer holds,
   // as after its exchange started or a restart: the start page reviews it
@@ -761,8 +761,10 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "alcove.yaml in your working folder is not a key file Alcove can " +
       "read. Check that it is a regular file with read permission, holding " +
       "the key Alcove wrote for this exchange, then start the run again. " +
-      "If you no longer have that key, start over, open the configuration " +
-      "again, and choose Create an invitation from these settings.",
+      "If you no longer have that key, start over, " +
+      `${moveOutOfWorkingFolderStep([JOB_FILE_NAMES.key])}, open the ` +
+      "configuration again, and choose Create an invitation from these " +
+      "settings.",
   }),
   [MOUNTED_KEY_FILE_NEWER_REFUSAL]: () => ({
     category: "config",
@@ -797,18 +799,22 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   }),
 };
 
-/** The alert for a minted invitation refused over the files already in the working
- * folder, after the sentence saying which files they are. */
+/** The alert for an inviter's run refused over the files already in the
+ * working folder, worded as a refused mint's
+ * ({@link keptWorkingFolderFilesSteps}); `whose` says what they belong to,
+ * where that is known. The refusal names neither file, so both are named. */
 function workingFolderHoldsExchangeFailure(
-  whatIsThere: string,
+  whose?: string,
 ): JobCreateRefusalFailure {
   return {
     category: "config",
-    title: "Your working folder already holds an exchange",
+    title: "Your working folder already has exchange files",
     message:
-      whatIsThere +
-      "To start a new one, move alcove.yaml and .alcove.key out of the " +
-      "folder, then start over with a fresh invitation.",
+      "The console did not start this exchange. " +
+      keptWorkingFolderFilesSteps(
+        [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key],
+        whose,
+      ),
   };
 }
 
@@ -1309,13 +1315,18 @@ function failureContentFor(
     // tampering -- so the copy forbids it and steers to a fresh invitation.
     // The underlying error is dev-gated to the console (below) and kept out
     // of the alert: the kex failure message is non-oracular by design.
+    // A console inviter's earlier pair stays in the working folder, where
+    // alcove invite refuses to create the next invitation over it.
     return {
       category,
       title: "Could not verify your partner",
       message:
         "The check that proves the other side holds this invitation's " +
-        "secret did not pass. Do not retry; start over with a fresh " +
-        "invitation.",
+        "secret did not pass. " +
+        (isConsoleBuild() && seat === "inviter"
+          ? `Do not retry; start over, ${moveOutOfWorkingFolderStep()}, ` +
+            "and create a fresh invitation."
+          : "Do not retry; start over with a fresh invitation."),
     };
   }
   // The partner never arrived in the time this page waited: nothing connected,
