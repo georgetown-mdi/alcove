@@ -59,12 +59,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@rollup/plugin-node-resolve": "^16.0.1",
-    "@rollup/plugin-typescript": "^12.3.1",
+    "@rollup/plugin-node-resolve": "^16.1.0",
+    "@rollup/plugin-typescript": "^12.4.0",
     "@types/luxon": "^3.7.6",
     "@types/papaparse": "^5.3.16",
     "rimraf": "^6.1.4",
-    "rollup": "^4.70.0",
+    "rollup": "^4.70.2",
     "rollup-plugin-dts": "^6.5.1",
     "tslib": "^2.9.1",
     "tsx": "^4.23.13",
