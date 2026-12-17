@@ -74,6 +74,7 @@ import type {
   RelayRegistrar,
   RotationHistoryEntry,
   SFTPConnectionConfig,
+  SigningConfig,
   TermsUpdate,
   WebRTCEndpoint,
   WebRTCExchangeLocator,
@@ -2588,9 +2589,29 @@ export function applyManagedExchangeAcceptedReinvite(
   )
     next.exchangeFile = {
       ...next.exchangeFile,
-      signing: { ...signing, partnerFingerprint: stated },
+      signing: {
+        ...signing,
+        partnerFingerprint: stated,
+        ...pinMarkWhereHeld(signing, false),
+      },
     };
   return withFreshSetupSecret(next, record, rotation, retired);
+}
+
+/**
+ * The `signing.partner_fingerprint_confirmed` a write setting the pin leaves:
+ * `confirmed` where the block holds the mark, and none where it does not. Only
+ * an acceptance on the command line adds the mark, whose presence is the
+ * accepting side's record (docs/spec/SIGNED_RECEIPT.md, "A pin a run has
+ * confirmed"); a saved exchange carries it for the file's return there.
+ */
+function pinMarkWhereHeld(
+  signing: SigningConfig,
+  confirmed: boolean,
+): Pick<SigningConfig, "partnerFingerprintConfirmed"> {
+  return signing.partnerFingerprintConfirmed === undefined
+    ? {}
+    : { partnerFingerprintConfirmed: confirmed };
 }
 
 /**
@@ -2651,7 +2672,11 @@ export function applyManagedExchangePartnerSigningPin(
       ...record,
       exchangeFile: {
         ...record.exchangeFile,
-        signing: { ...signing, partnerFingerprint: fingerprint },
+        signing: {
+          ...signing,
+          partnerFingerprint: fingerprint,
+          ...pinMarkWhereHeld(signing, true),
+        },
       },
     }),
   );
@@ -2697,6 +2722,7 @@ export function applyManagedExchangePartnerCertificateMove(
         signing: {
           ...signing,
           partnerFingerprint: move.successor,
+          ...pinMarkWhereHeld(signing, true),
           partnerPredecessor: { fingerprint: move.predecessor, replacedOn },
         },
       },
@@ -2806,7 +2832,11 @@ export function applyManagedExchangeTrustedPartnerCertificate(
       ...record,
       exchangeFile: {
         ...record.exchangeFile,
-        signing: { ...signing, partnerFingerprint: refused.presented },
+        signing: {
+          ...signing,
+          partnerFingerprint: refused.presented,
+          ...pinMarkWhereHeld(signing, false),
+        },
       },
     }),
   );
@@ -3692,10 +3722,10 @@ export interface ManagedExchangeLocalEdits {
 /**
  * The record fields a receipt-setting edit sets: the browser identity and a
  * `certificate` signing block, or, for `null`, no identity and a `none` block.
- * Either keeps the partner pin and the replaced fingerprint the signing block
- * holds in any mode, so turning signing off and on again checks the partner
- * against the pin, and receipts signed before a move stay anchored; a `none`
- * block with neither to keep is left out.
+ * Either keeps the partner pin, its mark, and the replaced fingerprint the
+ * signing block holds in any mode, so turning signing off and on again checks
+ * the partner against the pin, and receipts signed before a move stay
+ * anchored; a `none` block with none of them to keep is left out.
  */
 function signingWithIdentity(
   exchangeFile: ExchangeSpec,
@@ -3703,9 +3733,11 @@ function signingWithIdentity(
 ): Pick<ManagedExchangeRecord, "exchangeFile" | "signingIdentity"> {
   const { signing, ...rest } = exchangeFile;
   const pin = signing?.partnerFingerprint;
+  const mark = signing?.partnerFingerprintConfirmed;
   const predecessor = signing?.partnerPredecessor;
   const kept = {
     ...(pin !== undefined ? { partnerFingerprint: pin } : {}),
+    ...(mark !== undefined ? { partnerFingerprintConfirmed: mark } : {}),
     ...(predecessor !== undefined ? { partnerPredecessor: predecessor } : {}),
   };
   if (fingerprint === null)

@@ -264,21 +264,34 @@ function exchangeHandoffSpec(
 }
 
 /**
- * `handoffSpec` with the opened document's `signing.partner_predecessor`
- * beside whatever signing block the run composed: no console control edits
- * it, so it is held unchanged (docs/spec/EXCHANGE_FILE.md, "The three
- * outcomes").
+ * `handoffSpec` with the opened document's `signing.partner_predecessor` and
+ * `signing.partner_fingerprint_confirmed` beside whatever signing block the
+ * run composed: no console control edits either, so each is held unchanged
+ * (docs/spec/EXCHANGE_FILE.md, "The three outcomes"), the mark at its value,
+ * since its presence is the accepting side's record.
  */
 function withPartnerPredecessorHeld(
   handoffSpec: ExchangeSpec,
   mountedDocument: ExchangeSpec | undefined,
 ): ExchangeSpec {
   const partnerPredecessor = mountedDocument?.signing?.partnerPredecessor;
-  if (partnerPredecessor === undefined || handoffSpec.signing === undefined)
+  const partnerFingerprintConfirmed =
+    mountedDocument?.signing?.partnerFingerprintConfirmed;
+  if (
+    (partnerPredecessor === undefined &&
+      partnerFingerprintConfirmed === undefined) ||
+    handoffSpec.signing === undefined
+  )
     return handoffSpec;
   return {
     ...handoffSpec,
-    signing: { ...handoffSpec.signing, partnerPredecessor },
+    signing: {
+      ...handoffSpec.signing,
+      ...(partnerFingerprintConfirmed !== undefined && {
+        partnerFingerprintConfirmed,
+      }),
+      ...(partnerPredecessor !== undefined && { partnerPredecessor }),
+    },
   };
 }
 

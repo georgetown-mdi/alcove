@@ -10,6 +10,9 @@ import {
   generateSharedSecret,
   getDefaultLinkageTerms,
   handshakeRoleForRendezvousRole,
+  parseExchangeSpec,
+  parseSensitiveYaml,
+  serializeExchangeDocument,
   termsAsTheRunStatedThem,
 } from "@alcove/core";
 import {
@@ -4936,6 +4939,82 @@ describe("an exchange that signs its receipts", () => {
         },
       }),
     ).toThrow();
+  });
+
+  // The mark's presence is the command line's record of the accepting side,
+  // so a saved exchange keeps it at its value and adds it nowhere.
+  describe("a pin mark the exchange file holds", () => {
+    const refusal = {
+      at: "2026-01-06T14:30:00.000Z",
+      outcome: "failed",
+      failureKind: "refused-partner-certificate",
+      partnerCertificate: {
+        pinned: PARTNER_FINGERPRINT,
+        presented: OTHER_FINGERPRINT,
+      },
+    } as const;
+    const marked = (
+      mark: boolean | undefined,
+      lastRun?: ManagedExchangeLastRun,
+    ) => {
+      const record = buildManagedExchangeRecord(signingFields());
+      return runnableManagedExchangeOrRefuse(
+        parseManagedExchangeRecord({
+          ...record,
+          exchangeFile: {
+            ...record.exchangeFile,
+            signing: {
+              ...record.exchangeFile.signing,
+              ...(mark !== undefined && { partnerFingerprintConfirmed: mark }),
+            },
+          },
+          ...(lastRun !== undefined && { lastRun }),
+        }),
+      );
+    };
+    const markOf = (written: string) =>
+      parseExchangeSpec(parseSensitiveYaml(written, "exchange file")).signing
+        ?.partnerFingerprintConfirmed;
+
+    test("is kept at its value through the receipt setting turned off and on, and in the file the record writes", () => {
+      for (const mark of [true, false, undefined]) {
+        const off = applyManagedExchangeLocalEdits(marked(mark), {
+          signingIdentity: null,
+        });
+        expect(off.exchangeFile.signing?.partnerFingerprintConfirmed).toBe(
+          mark,
+        );
+        const on = applyManagedExchangeLocalEdits(off, {
+          signingIdentity: SIGNING_FINGERPRINT,
+        });
+        expect(on.exchangeFile.signing?.partnerFingerprintConfirmed).toBe(mark);
+        expect(markOf(serializeExchangeDocument(on.exchangeFile))).toBe(mark);
+      }
+    });
+
+    test("a trusted presented fingerprint is written unconfirmed where the mark is held, and with none where it is not", () => {
+      const trusted = (mark: boolean | undefined) =>
+        applyManagedExchangeTrustedPartnerCertificate(
+          marked(mark, refusal),
+          refusal.partnerCertificate,
+        ).exchangeFile.signing;
+      expect(trusted(true)).toMatchObject({
+        partnerFingerprint: OTHER_FINGERPRINT,
+        partnerFingerprintConfirmed: false,
+      });
+      expect(trusted(undefined)?.partnerFingerprintConfirmed).toBeUndefined();
+    });
+
+    test("a moved pin is written confirmed where the mark is held, and with none where it is not", () => {
+      const moved = (mark: boolean | undefined) =>
+        applyManagedExchangePartnerCertificateMove(
+          marked(mark),
+          { predecessor: PARTNER_FINGERPRINT, successor: OTHER_FINGERPRINT },
+          "2026-12-16",
+        )?.record.exchangeFile.signing;
+      expect(moved(false)?.partnerFingerprintConfirmed).toBe(true);
+      expect(moved(undefined)?.partnerFingerprintConfirmed).toBeUndefined();
+    });
   });
 
   describe("trusting the stored refusal", () => {

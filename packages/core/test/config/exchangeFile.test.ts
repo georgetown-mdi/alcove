@@ -647,29 +647,36 @@ test("format version 3: a written file holding signing.partner_predecessor state
   expect(parseExchangeSpec(parseYaml(yaml)).signing).toEqual(spec.signing);
 });
 
-test("format version 3: an unconfirmed pin states version 3, and a confirmed one leaves the mark out", () => {
+test("format version 3: a pin mark at either value is written and states version 3, and a block without one stays at version 1", () => {
   const signing = {
     mode: "certificate",
     partnerFingerprint: "B".repeat(42) + "A",
   } as const;
-  const spec = (partnerFingerprintConfirmed: boolean): ExchangeSpec =>
+  const spec = (partnerFingerprintConfirmed?: boolean): ExchangeSpec =>
     ({
       connection: connectionFromLocator(sftpLocator),
       linkageTerms: baseTerms,
-      signing: { ...signing, partnerFingerprintConfirmed },
+      signing: {
+        ...signing,
+        ...(partnerFingerprintConfirmed !== undefined && {
+          partnerFingerprintConfirmed,
+        }),
+      },
     }) as ExchangeSpec;
-  const unconfirmed = atLowestExchangeFileVersion(spec(false));
-  expect(unconfirmed.formatVersion).toBe(3);
-  expect(unconfirmed.signing?.partnerFingerprintConfirmed).toBe(false);
-  const confirmed = atLowestExchangeFileVersion(spec(true));
-  expect(confirmed.formatVersion).toBe(1);
-  expect(confirmed.signing).toEqual(signing);
-  const yaml = serializeExchangeDocument({ ...spec(false), formatVersion: 1 });
-  expect(yaml.startsWith("format_version: 3\n")).toBe(true);
-  expect(parseExchangeSpec(parseYaml(yaml)).signing).toEqual({
-    ...signing,
-    partnerFingerprintConfirmed: false,
-  });
+  for (const mark of [false, true]) {
+    const written = atLowestExchangeFileVersion(spec(mark));
+    expect(written.formatVersion).toBe(3);
+    expect(written.signing?.partnerFingerprintConfirmed).toBe(mark);
+    const yaml = serializeExchangeDocument({ ...spec(mark), formatVersion: 1 });
+    expect(yaml.startsWith("format_version: 3\n")).toBe(true);
+    expect(parseExchangeSpec(parseYaml(yaml)).signing).toEqual({
+      ...signing,
+      partnerFingerprintConfirmed: mark,
+    });
+  }
+  const unmarked = atLowestExchangeFileVersion(spec());
+  expect(unmarked.formatVersion).toBe(1);
+  expect(unmarked.signing).toEqual(signing);
 });
 
 test("a declared format_version below what the fields need is refused naming the field and the version", () => {

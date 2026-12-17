@@ -235,9 +235,9 @@ export function sidelessRowLabel(
 }
 
 /** Whether `signing` is a mode-`none` block stating nothing beyond a partner
- * pin and the recorded move that replaced one: the form signing off leaves on
- * a saved exchange, with the pin kept for signing turned back on, or without
- * it where the exchange held none. */
+ * pin, its mark, and the recorded move that replaced one: the form signing
+ * off leaves on a saved exchange, with the pin kept for signing turned back
+ * on, or without it where the exchange held none. */
 function signingOffKeepingPin(signing: ExchangeSpec["signing"]): boolean {
   return (
     signing?.mode === "none" &&
@@ -245,6 +245,7 @@ function signingOffKeepingPin(signing: ExchangeSpec["signing"]): boolean {
       (field) =>
         field === "mode" ||
         field === "partnerFingerprint" ||
+        field === "partnerFingerprintConfirmed" ||
         field === "partnerPredecessor",
     )
   );

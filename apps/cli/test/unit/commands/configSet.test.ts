@@ -3,14 +3,27 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { generateSharedSecret, parseExchangeSpec } from "@alcove/core";
+import {
+  UNCONFIRMED_PIN_DIVERGENCE_REASON,
+  divergentPartnerCertificate,
+  generateSharedSecret,
+  generateSigningIdentity,
+  parseExchangeSpec,
+  partnerPinConfirmed,
+} from "@alcove/core";
+import {
+  createMessagePipe,
+  resolvePartnerCertificateOrAbort,
+} from "@alcove/core/testing";
 import YAML from "yaml";
 import type { FileSyncOptions } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
 import { signingIdentityEdits } from "../../../src/commands/configSet";
+import { saveConfig } from "../../../src/config";
 import { loadConfig } from "../../../src/config/exchangeConfig";
 import { persistOwnSettings } from "../../../src/config/settingsEdit";
+import { runsAcceptingSide } from "../../../src/invitationProvisioning";
 import { saveKeyFile } from "../../../src/keyFile";
 import { partnerCertificateConfirmationHandler } from "../../../src/protocol";
 import { captureProcessExit } from "../../exitCapture";
@@ -352,6 +365,42 @@ describe("--partner-fingerprint marks the pin it sets as one no run has confirme
       partnerFingerprint: PARTNER_FINGERPRINT,
       partnerFingerprintConfirmed: false,
     });
+  });
+
+  test("an acceptor's confirmed file written whole keeps its mark, so the trust step on it writes false and the next different certificate is refused", async () => {
+    seed(pinned("  partner_fingerprint_confirmed: true\n"));
+    saveConfig(
+      configFile,
+      parseExchangeSpec(YAML.parse(fs.readFileSync(configFile, "utf8"))),
+    );
+    expect(fs.readFileSync(configFile, "utf8")).toContain(
+      "partner_fingerprint_confirmed: true",
+    );
+    expect(loaded().signing?.partnerFingerprintConfirmed).toBe(true);
+
+    expect(
+      (await runSet(["--partner-fingerprint", PARTNER_FINGERPRINT])).exit,
+    ).toBe("");
+    const signing = loaded().signing;
+    expect(signing?.partnerFingerprintConfirmed).toBe(false);
+
+    const presented = await generateSigningIdentity("Agency B");
+    const [conn] = createMessagePipe();
+    const refusal: unknown = await resolvePartnerCertificateOrAbort(conn, {
+      partnerCertificate: presented.certificate,
+      partnerCertificateMalformed: false,
+      pinnedFingerprint: signing?.partnerFingerprint,
+      pinnedFingerprintConfirmed: partnerPinConfirmed(signing),
+      acceptingSide: runsAcceptingSide(signing),
+      partnerAgreedIdentity: "Agency B",
+    }).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect((refusal as Error).message).toContain(
+      UNCONFIRMED_PIN_DIVERGENCE_REASON,
+    );
+    expect(divergentPartnerCertificate(refusal)).toBeUndefined();
   });
 
   test("an inviter's file, which states no mark, takes the new value with no mark", async () => {

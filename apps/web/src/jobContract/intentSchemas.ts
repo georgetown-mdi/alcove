@@ -418,9 +418,11 @@ const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
  * The intent with the partner pin and replaced fingerprint the opened
  * configuration it runs states, for a signed run composed from that file: the
  * browser sends neither, so the file's own are the ones the run holds. Any
- * other intent is returned as is. A run composed into its own folder records
- * a pin, a move, or the pin's confirmation into its own copy, which no later
- * run reads, so the opened file keeps an unconfirmed mark.
+ * other intent is returned as is. The file's pin mark is carried at its
+ * value, since its presence is the accepting side's record. A run composed
+ * into its own folder records a pin, a move, or the pin's confirmation into
+ * its own copy, which no later run reads, so the opened file keeps an
+ * unconfirmed mark.
  */
 export function withOpenedPartnerPin<TIntent extends JobCreateIntent>(
   intent: TIntent,
@@ -432,6 +434,7 @@ export function withOpenedPartnerPin<TIntent extends JobCreateIntent>(
     intent.signing?.mode !== "certificate" ||
     openedSigning === undefined ||
     (openedSigning.partnerFingerprint === undefined &&
+      openedSigning.partnerFingerprintConfirmed === undefined &&
       openedSigning.partnerPredecessor === undefined)
   )
     return intent;
@@ -442,9 +445,11 @@ export function withOpenedPartnerPin<TIntent extends JobCreateIntent>(
       ...(openedSigning.partnerFingerprint !== undefined
         ? { partnerFingerprint: openedSigning.partnerFingerprint }
         : {}),
-      ...(openedSigning.partnerFingerprint !== undefined &&
-      openedSigning.partnerFingerprintConfirmed === false
-        ? { partnerFingerprintConfirmed: false }
+      ...(openedSigning.partnerFingerprintConfirmed !== undefined
+        ? {
+            partnerFingerprintConfirmed:
+              openedSigning.partnerFingerprintConfirmed,
+          }
         : {}),
       ...(openedSigning.partnerPredecessor !== undefined
         ? { partnerPredecessor: openedSigning.partnerPredecessor }
@@ -477,8 +482,11 @@ export function composedSigning(
     ...(intent.signing.partnerFingerprint !== undefined
       ? { partnerFingerprint: intent.signing.partnerFingerprint }
       : {}),
-    ...(intent.signing.partnerFingerprintConfirmed === false
-      ? { partnerFingerprintConfirmed: false }
+    ...(intent.signing.partnerFingerprintConfirmed !== undefined
+      ? {
+          partnerFingerprintConfirmed:
+            intent.signing.partnerFingerprintConfirmed,
+        }
       : {}),
     ...(intent.signing.partnerPredecessor !== undefined
       ? { partnerPredecessor: intent.signing.partnerPredecessor }

@@ -361,6 +361,50 @@ describe("the settings a loaded configuration keeps in the export", () => {
     );
   });
 
+  test.each([
+    ["as read", false],
+    ["converted", true],
+  ])(
+    "the hand-off and the run's composed copy keep the opened file's pin mark at its value, %s, and add none to a file without one",
+    (_label, converted) => {
+      for (const mark of [true, false, undefined]) {
+        const document = mountedDocument(
+          { tokenMaxAgeDays: 30 },
+          {
+            signing: {
+              ...MOUNTED_SIGNING,
+              ...(mark !== undefined && { partnerFingerprintConfirmed: mark }),
+            },
+          },
+        );
+        const { signing } = withOpenedPartnerPin(
+          validIntent({
+            linkageTerms: validLinkageTerms(),
+            mountedConfigurationOpened: true,
+            signing: { mode: "certificate" },
+          }),
+          document.signing,
+        );
+        const exported = exportOver(document, { signing }, converted);
+        expect(
+          exportedValue(exported, "signing.partner_fingerprint_confirmed"),
+        ).toBe(mark);
+        const runCopy = parseExchangeSpec(
+          parseSensitiveYaml(
+            composeConfigDocument(
+              validIntent({ linkageTerms: validLinkageTerms(), signing }),
+              "/srv/rendezvous",
+              undefined,
+              "/run/signing/identity.json",
+            ),
+            "run copy",
+          ),
+        );
+        expect(runCopy.signing?.partnerFingerprintConfirmed).toBe(mark);
+      }
+    },
+  );
+
   test("a converted composition wins over the document it was opened from", () => {
     const exported = exportOver(
       mountedDocument({ tokenMaxAgeDays: 30 }),

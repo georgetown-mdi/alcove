@@ -222,7 +222,8 @@ pin no run has confirmed
 ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning),
 A pin a run has confirmed). An older reader takes its absence to mean `true`,
 a confirmed pin, so a file written before the key existed is treated as
-confirmed, and a writer of a whole file leaves out a `true`. Only an
+confirmed. A writer keeps the key at its value, a `true` included, since its
+presence is the accepting side's record, and adds it to no file. Only an
 acceptance adds the key, as `false`: `alcove accept`, which then writes a new
 configuration at version 3, and in place `alcove accept` into a kept
 configuration and `alcove exchange --invitation`. Where a file holds it,

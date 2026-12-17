@@ -5,7 +5,8 @@
 - - -> `signing.partner_fingerprint_confirmed` | 3 | yes
 - - -> Every build before it refuses the key.
 - - -> Version 3 also adds `signing.partner_fingerprint_confirmed`, which marks a pin no run has confirmed ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning), A pin a run has confirmed).
-- - -> An older reader takes its absence to mean `true`, a confirmed pin, so a file written before the key existed is treated as confirmed, and a writer of a whole file leaves out a `true`.
+- - -> An older reader takes its absence to mean `true`, a confirmed pin, so a file written before the key existed is treated as confirmed.
+- - -> A writer keeps the key at its value, a `true` included, since its presence is the accepting side's record, and adds it to no file.
 - - -> Only an acceptance adds the key, as `false`: `alcove accept`, which then writes a new configuration at version 3, and in place `alcove accept` into a kept configuration and `alcove exchange --invitation`.
 - - -> Where a file holds it, `alcove config set --partner-fingerprint` sets it to `false` and a run that confirms the pin sets it to `true`, in place.
 - - -> Each in-place write leaves `format_version` as the file states it, so this build reads the key under versions 1 and 2 too.
@@ -19,7 +20,7 @@
 - - -> The first run whose certificate check passes against an unconfirmed pin sets the key to `true`, by a compare-and-set against that pin.
 - - -> A run whose write does not happen goes on, and the pin stays unconfirmed until a later passing run records it.
 - - -> A first-contact pin is written confirmed, and so is a pin a succession moves, whether its predecessor was confirmed or not, in the same write that moves it: each is written by a run whose check passed.
-- - -> A saved web exchange keeps no mark in this build, so its pin is treated as confirmed.
+- - -> A saved web exchange adds no mark in this build, and its runs treat its pin as confirmed; one that holds a mark from a command-line file keeps it, writing it as the command line does when it sets or moves the pin.
 - - -> **A different certificate against an unconfirmed pin.**
 - - -> On the side that accepted the invitation, a run whose unconfirmed pin meets a different certificate is refused as a divergent certificate, at the same point and with the same abort, but the refusal offers no trust step.
 - - -> It says that no run has confirmed the pin, so a new invitation from the partner is what states which certificate is theirs.
