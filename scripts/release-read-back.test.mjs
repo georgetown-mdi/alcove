@@ -381,8 +381,9 @@ describe("verify-release.yaml", () => {
     `${WORKFLOW_DIR}/verify-release.yaml`,
   );
   const release = workflowDocument(repoRoot, `${WORKFLOW_DIR}/release.yaml`);
-  const { verify, report } = workflow.jobs;
+  const { verify, report, reverify } = workflow.jobs;
   const selfTest = workflow.jobs["self-test"];
+  const reverifyReport = workflow.jobs["reverify-report"];
   const releaseCosign = new Set(
     Object.values(release.jobs)
       .flatMap((job) => job.steps ?? [])
@@ -390,11 +391,12 @@ describe("verify-release.yaml", () => {
       .map((step) => step.with?.["cosign-release"]),
   );
 
-  it("runs after every completed release run, on a dispatch naming a version, and on a pull request touching the verifier", () => {
+  it("runs after every completed release run, daily, on a dispatch naming a version, and on a pull request touching the verifier", () => {
     expect(workflow.on.workflow_run).toEqual({
       workflows: [release.name],
       types: ["completed"],
     });
+    expect(workflow.on.schedule).toEqual([{ cron: "11 7 * * *" }]);
     expect(workflow.on.workflow_dispatch.inputs.version).toMatchObject({
       required: true,
       type: "string",
@@ -407,9 +409,49 @@ describe("verify-release.yaml", () => {
     ]);
     expect(Object.keys(workflow.jobs).sort()).toEqual([
       "report",
+      "reverify",
+      "reverify-report",
       "self-test",
       "verify",
     ]);
+  });
+
+  it("re-verifies the published releases on the schedule alone, read-only, with the token only listing them", () => {
+    expect(reverify.if).toBe("${{ github.event_name == 'schedule' }}");
+    expect(reverify.permissions).toEqual({ contents: "read" });
+    expect(reverify.environment).toBeUndefined();
+    expect(reverify.steps.at(-1)).toEqual({
+      name: "Verify every artifact of each supported release",
+      id: "verify",
+      env: { GH_TOKEN: "${{ github.token }}" },
+      run: "node scripts/release-reverify.mjs",
+    });
+    expect(reverify.outputs).toEqual({
+      failed: "${{ steps.verify.outputs.failed }}",
+    });
+    for (const job of [verify, report, selfTest]) {
+      expect(job.if).not.toContain("schedule");
+    }
+  });
+
+  it("opens or comments on each failed release's own issue after a failed re-check, holding issues: write alone", () => {
+    expect(reverifyReport.needs).toBe("reverify");
+    expect(reverifyReport.if).toBe(
+      "${{ always() && github.event_name == 'schedule' && needs.reverify.result != 'success' && needs.reverify.result != 'skipped' }}",
+    );
+    expect(reverifyReport.permissions).toEqual({ issues: "write" });
+    expect(reverifyReport.steps.map(({ uses }) => uses)).toEqual([undefined]);
+    const [step] = reverifyReport.steps;
+    expect(step.env.FAILED).toBe("${{ needs.reverify.outputs.failed }}");
+    expect(step.run).toContain(
+      'title="Release ${tag} failed its post-release verification"',
+    );
+    expect(report.steps[0].run).toContain(
+      'title="Release ${RELEASE_TAG} failed its post-release verification"',
+    );
+    expect(step.run).toContain(
+      'title="The daily verification of the published releases failed"',
+    );
   });
 
   it("verifies a release's tag push or a dispatched version, read-only, with the script and the version alone", () => {
@@ -435,7 +477,7 @@ describe("verify-release.yaml", () => {
   });
 
   it("checks out the default branch's commit, not the release's, and installs the release's cosign", () => {
-    for (const job of [verify, selfTest]) {
+    for (const job of [verify, reverify, selfTest]) {
       const checkout = job.steps.find(({ uses }) =>
         (uses ?? "").startsWith("actions/checkout@"),
       );
@@ -460,13 +502,15 @@ describe("verify-release.yaml", () => {
   });
 
   it("comments only on an open issue the workflow's own token opened under exactly the expected title", () => {
-    const { run } = report.steps[0];
-    expect(run).toContain(
-      `existing="$(gh issue list --state open --author app/github-actions --search "\\"\${title}\\" in:title" --json number,title --jq '[.[] | select(.title == $ENV.title)] | .[0].number // empty')"`,
-    );
-    expect(run.indexOf("export title")).toBeLessThan(
-      run.indexOf("gh issue list"),
-    );
+    for (const job of [report, reverifyReport]) {
+      const { run } = job.steps[0];
+      expect(run).toContain(
+        `existing="$(gh issue list --state open --author app/github-actions --search "\\"\${title}\\" in:title" --json number,title --jq '[.[] | select(.title == $ENV.title)] | .[0].number // empty')"`,
+      );
+      expect(run.indexOf("export title")).toBeLessThan(
+        run.indexOf("gh issue list"),
+      );
+    }
   });
 
   it("runs the behavioural test on a pull request, read-only", () => {

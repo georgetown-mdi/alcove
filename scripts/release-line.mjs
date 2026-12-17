@@ -55,7 +55,7 @@ const FINAL_RANK = 2;
 // Orders two versions taggedVersion admits, prerelease suffix included:
 // X.Y.Z-beta.N < X.Y.Z-rc.N < X.Y.Z. compareReleaseVersions reads a
 // prerelease as the release it qualifies, which cannot order two prereleases.
-function comparePublishedVersions(left, right) {
+export function comparePublishedVersions(left, right) {
   const byRelease = compareReleaseVersions(left, right);
   if (byRelease !== 0) return byRelease;
   const suffix = (version) => {
@@ -133,7 +133,7 @@ export function releasesFromApi(output) {
   return JSON.parse(output).flat();
 }
 
-function readRepositoryReleases() {
+export function readRepositoryReleases() {
   const repository = process.env.GITHUB_REPOSITORY;
   if (repository === undefined || repository === "") {
     throw new Error(

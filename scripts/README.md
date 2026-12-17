@@ -48,8 +48,10 @@ check off it. Beside them:
 - `release-read-back.mjs`, the verification of a published release's version
   tags, signatures and attestations on both registries, given its version
   alone, which `verify-release.yaml` runs after every release and on demand,
-  and `release-read-back-live.mjs`, its test against a past release, which
-  that workflow runs on a pull request touching either;
+  `release-reverify.mjs`, which that workflow's daily schedule runs to read
+  back every published release in the supported majors through it, and
+  `release-read-back-live.mjs`, its test against a past release, which that
+  workflow runs on a pull request touching either;
 - `release-publishes-image.mjs`, the decision `image_smoke.yaml`'s weekly scan
   of the published SFTP relay image makes, from the release tags' workflows,
   on whether a release has published it yet;

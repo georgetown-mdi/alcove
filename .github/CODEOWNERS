@@ -3,4 +3,6 @@
 /scripts/release-read-back.mjs @vdorie
 /scripts/release-read-back-live.mjs @vdorie
 /scripts/release-read-back.test.mjs @vdorie
+/scripts/release-reverify.mjs @vdorie
+/scripts/release-reverify.test.mjs @vdorie
 /.github/workflows/verify-release.yaml @vdorie

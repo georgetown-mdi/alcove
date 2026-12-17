@@ -500,6 +500,7 @@ These checks verify, from where a partner or a cluster reads them, the artifacts
 | Each Docker Hub tag names the signed digest, and each Docker Hub copy's signature verifies | `dockerhub` in `release.yaml` | fails the copy, which a re-run repeats |
 | The chart's signature on ghcr.io, and Docker Hub receiving the chart under the same digest | `chart`, `dockerhub` in `release.yaml` | fails that job |
 | Each artifact's version tag on both registries, the two naming one digest; each image's build provenance attestation and signature, the FIPS variant and the SFTP relay image included, and the chart's signature, on both registries, under the exact identity of that release | `verify` in `verify-release.yaml`, once the release run completes ([The release verification](#the-release-verification)) | opens an issue naming the version and each failed reference |
+| The same checks of every published release in the supported majors, for a tag moved or a signature removed after its release | `reverify` in `verify-release.yaml`, daily ([The daily re-check](#the-daily-re-check)) | opens or comments on the issue of each failed release, naming each failed reference |
 | The served `security.txt` of the production deployment | `check-security-txt` in `release.yaml` | turns the run red |
 
 **Manual:**
@@ -520,7 +521,7 @@ A scope a pull request adds or widens in any workflow's token, the release workf
 
 `.github/workflows/verify-release.yaml` runs `scripts/release-read-back.mjs --version X.Y.Z`, which takes the version and nothing else from the release:
 
-- **When it runs.** When a run of `release.yaml` started by a version tag push completes, whatever its result, with the version taken from the tag; a dry-run dispatch of `release.yaml` publishes nothing, and the verification skips it. It also runs on a dispatch naming a version (above).
+- **When it runs.** When a run of `release.yaml` started by a version tag push completes, whatever its result, with the version taken from the tag; a dry-run dispatch of `release.yaml` publishes nothing, and the verification skips it. It also runs on a dispatch naming a version (above), and daily on every published release in the supported majors ([The daily re-check](#the-daily-re-check)).
 - **Which copy runs.** A `workflow_run` workflow runs the default branch's copy, checked out at the default branch's last commit, and GitHub starts one only if the file exists there ([GitHub's documentation of the event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)). The default branch is `main`, so a change to the workflow or the script applies to releases from the time it is promoted to `main`, and neither the tag nor the release workflow it runs can change the verification it is held to.
 - **What it checks.** For the default image, the FIPS variant, the SFTP relay image, and the Helm chart, on ghcr.io and on Docker Hub:
   - the version tag, `X.Y.Z` or the FIPS variant's `X.Y.Z-fips`, resolves on each registry, and both registries name one digest;
@@ -540,7 +541,17 @@ A scope a pull request adds or widens in any workflow's token, the release workf
 
 v0.9.0-beta.1 is the newest release and publishes the most of what the verification checks, and it does not publish everything: the test has no passing case for the SFTP relay image, the Helm chart, or any `cosign verify-attestation` check, which the unit tests in `scripts/release-read-back.test.mjs` cover with the registry and Cosign replaced. Pin the first release that publishes all four artifacts with their registry attestations in its place.
 
-`scripts/release-read-back.test.mjs` also holds the workflow's triggers, permissions, and each `run` command as an exact string, so any change to them fails that test and comes to review with the test's change. `.github/CODEOWNERS` names the maintainer as the owner of the script, its tests, and the workflow.
+`scripts/release-read-back.test.mjs` also holds the workflow's triggers, permissions, and each `run` command as an exact string, so any change to them fails that test and comes to review with the test's change. `.github/CODEOWNERS` names the maintainer as the owner of the scripts, their tests, and the workflow.
+
+### The daily re-check
+
+A registry tag can be moved, or a signature removed, after a release passed its verification, and no other check reads that release again. So `verify-release.yaml` also runs once a day on a schedule:
+
+- **What it reads.** Every published release in the supported majors ([SECURITY.md](../SECURITY.md#supported-versions)): each GitHub Release that is not a draft, on a release tag, in the major of the newest final release or the one before it. A 0.x release is not a previous major: once a 1.x final release is published, 0.x releases are not read. Until then every published release is read, prereleases included. A release still a draft, which step 10 publishes only after its verification passes, is not read.
+- **How it reads them.** The `reverify` job runs `scripts/release-reverify.mjs`, which lists the GitHub Releases and runs `scripts/release-read-back.mjs --version X.Y.Z` on each, oldest first, one after another, with the same checks and exact signer as [the release verification](#the-release-verification). The job's token, `contents: read`, lists the releases; the read-back runs without it.
+- **Registry reads.** The releases are read in sequence from one runner, once a day. On Docker Hub a release of all four artifacts takes four tag reads, each a manifest `HEAD` request, and seven Cosign verifications; v0.9.0-beta.1 takes two of each. A read Docker Hub refuses under its anonymous rate limit fails that check and is reported as any other failure is.
+- **Which copy runs.** GitHub fires a schedule from the workflow file on `main`, so the schedule follows a change to the workflow or the scripts from the time it is promoted there.
+- **How the alert reaches the maintainer.** On a failure the `reverify-report` job, holding `issues: write` alone, opens or comments on the issue titled with each failed release's tag, the same issue a failure at release time opens, naming each failed check and its reference. A run that fails before it names a failed reference, such as one that cannot list the releases or lists none, opens or comments on an issue titled "The daily verification of the published releases failed". A failure that persists comments on its open issue each day until the cause is fixed and the issue closed.
 
 ## Hotfix Releases
 
