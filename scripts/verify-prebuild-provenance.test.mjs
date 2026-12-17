@@ -16,8 +16,10 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
+  ACCEPTED_IDENTITIES,
   VERIFIER_STDERR_LIMIT,
   checkProvenance,
+  identityProblem,
   markerProblems,
   nonLookupFailure,
   readMarkerSource,
@@ -40,12 +42,24 @@ const ARMED = {
   attestation_expected: true,
   artifact: "openmined-psi.js-9.9.9.tgz",
   sha256: "a".repeat(64),
+  producer_repository: "georgetown-mdi/alcove",
+  signer_workflow:
+    "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml",
+  source_ref: "refs/heads/staging",
+  source_digest: "b".repeat(40),
+};
+
+const FORK = {
   producer_repository: "georgetown-mdi/OpenMinedPSI",
   signer_workflow:
     "georgetown-mdi/OpenMinedPSI/.github/workflows/native-prebuilds.yml",
   source_ref: "refs/heads/master",
-  source_digest: "b".repeat(40),
 };
+
+// The one tarball the fork's identity is accepted for: the alcove.4 tarball
+// vendored in lib/.
+const FORK_TARBALL_SHA256 =
+  "5cf4864607e6d9711ddc2ae2df41de5b5e58c32364cbf0c7b932dc62b1b6502d";
 
 const DISARMED = {
   attestation_expected: false,
@@ -748,6 +762,206 @@ describe("reading the marker", () => {
     expect(markerSource).toBeUndefined();
     expect(problem).toMatch(/EACCES: permission denied/);
     expect(problem).not.toMatch(/is missing/);
+  });
+});
+
+describe("the accepted producer identities", () => {
+  // A literal rather than a read of the script's list, so widening what the
+  // check accepts is an edit to this file in the same diff.
+  it("are this repository's release workflow, and the fork for one digest", () => {
+    expect(ACCEPTED_IDENTITIES).toEqual([
+      {
+        producer_repository: "georgetown-mdi/alcove",
+        signer_workflow:
+          "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml",
+        source_ref: "refs/heads/staging",
+      },
+      { ...FORK, sha256: FORK_TARBALL_SHA256 },
+    ]);
+    expect(Object.isFrozen(ACCEPTED_IDENTITIES)).toBe(true);
+    for (const entry of ACCEPTED_IDENTITIES) {
+      expect(Object.isFrozen(entry)).toBe(true);
+    }
+  });
+
+  const armedFor = (identity, digest) => ({
+    ...ARMED,
+    ...identity,
+    sha256: digest,
+  });
+
+  const verifiedWith = (marker, digest) => {
+    const calls = [];
+    const result = check({
+      marker,
+      digest,
+      runVerifier: (argv) => {
+        calls.push(argv);
+        return { status: 0 };
+      },
+    });
+    return { result, calls };
+  };
+
+  it.each([["a".repeat(64)], ["d".repeat(64)], [FORK_TARBALL_SHA256]])(
+    "accepts this repository's release workflow for a tarball with sha256 %s",
+    (digest) => {
+      const marker = armedFor({}, digest);
+      const { result, calls } = verifiedWith(marker, digest);
+      expect(result.problems).toEqual([]);
+      expect(result.ok).toBe(true);
+      expect(calls).toEqual([verifyArgv(TARBALL_PATH, marker)]);
+    },
+  );
+
+  it("accepts the fork's identity for the tarball vendored from it", () => {
+    const marker = armedFor(FORK, FORK_TARBALL_SHA256);
+    const { result, calls } = verifiedWith(marker, FORK_TARBALL_SHA256);
+    expect(result.problems).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(calls).toEqual([verifyArgv(TARBALL_PATH, marker)]);
+  });
+
+  it.each([
+    ["armed", true],
+    ["disarmed", false],
+  ])(
+    "refuses the fork's identity for any other tarball, %s, without the verifier",
+    (_, attestation_expected) => {
+      for (const digest of [
+        "a".repeat(64),
+        FORK_TARBALL_SHA256.replace(/d$/, "e"),
+      ]) {
+        const result = check({
+          marker: { ...armedFor(FORK, digest), attestation_expected },
+          digest,
+          runVerifier: unreachableVerifier,
+        });
+        expect(result.ok).toBe(false);
+        expect(result.problems.join("\n")).toMatch(
+          `accepted only for the tarball with sha256 ${FORK_TARBALL_SHA256}`,
+        );
+      }
+    },
+  );
+
+  it("refuses a disarmed fork marker with no source ref for any other tarball", () => {
+    const { source_ref, ...forkWithoutRef } = FORK;
+    expect(source_ref).toBeDefined();
+    const result = check({
+      marker: { ...DISARMED, ...forkWithoutRef },
+      runVerifier: unreachableVerifier,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.problems.join("\n")).toMatch(/accepted only for the tarball/);
+  });
+
+  const UNKNOWN = [
+    [
+      "another repository",
+      {
+        producer_repository: "someone-else/alcove",
+        signer_workflow:
+          "someone-else/alcove/.github/workflows/psi_engine_release.yaml",
+      },
+    ],
+    [
+      "another workflow in this repository",
+      {
+        signer_workflow: "georgetown-mdi/alcove/.github/workflows/release.yaml",
+      },
+    ],
+    [
+      "the release workflow's build workflow",
+      {
+        signer_workflow:
+          "georgetown-mdi/alcove/.github/workflows/psi_engine_build.yaml",
+      },
+    ],
+    ["the release workflow on main", { source_ref: "refs/heads/main" }],
+    [
+      "the release workflow on a pull request",
+      { source_ref: "refs/pull/1/merge" },
+    ],
+    [
+      "the release workflow at a tag",
+      { source_ref: "refs/tags/engine-v2.0.6-alcove.5" },
+    ],
+    [
+      "the fork's workflow under this repository",
+      { signer_workflow: FORK.signer_workflow },
+    ],
+    [
+      "this repository's workflow under the fork",
+      { producer_repository: FORK.producer_repository },
+    ],
+    ["the fork at another ref", { ...FORK, source_ref: "refs/heads/staging" }],
+    [
+      "a differently cased repository",
+      { producer_repository: "Georgetown-MDI/alcove" },
+    ],
+    [
+      "a differently cased workflow",
+      {
+        signer_workflow:
+          "georgetown-mdi/alcove/.github/workflows/PSI_engine_release.yaml",
+      },
+    ],
+    [
+      "the workflow with a .yml extension",
+      {
+        signer_workflow:
+          "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yml",
+      },
+    ],
+    ["a differently cased ref", { source_ref: "refs/heads/Staging" }],
+    ["the ref with a trailing slash", { source_ref: "refs/heads/staging/" }],
+  ];
+
+  it.each(UNKNOWN)(
+    "refuses %s offline, armed, without the verifier",
+    (_, identity) => {
+      const digest =
+        identity.producer_repository === FORK.producer_repository
+          ? FORK_TARBALL_SHA256
+          : ARMED.sha256;
+      const result = check({
+        marker: armedFor(identity, digest),
+        digest,
+        runVerifier: unreachableVerifier,
+      });
+      expect(result.ok).toBe(false);
+      expect(result.armed).toBe(true);
+      expect(result.problems.join("\n")).toMatch(
+        /not an accepted producer identity/,
+      );
+    },
+  );
+
+  it.each(UNKNOWN)("refuses %s offline while disarmed", (_, identity) => {
+    const result = check({
+      marker: { ...DISARMED, source_ref: ARMED.source_ref, ...identity },
+      runVerifier: unreachableVerifier,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.armed).toBe(false);
+    expect(result.problems.join("\n")).toMatch(
+      /not an accepted producer identity/,
+    );
+  });
+
+  it("names the identity it refused and the ones it accepts", () => {
+    const problem = identityProblem(
+      armedFor({ source_ref: "refs/heads/main" }, ARMED.sha256),
+      ARMED.sha256,
+    );
+    expect(problem).toContain(
+      "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml at refs/heads/main",
+    );
+    expect(problem).toContain(
+      "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml at refs/heads/staging",
+    );
+    expect(problem).toContain(`(sha256 ${FORK_TARBALL_SHA256} only)`);
   });
 });
 

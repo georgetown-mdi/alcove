@@ -3,8 +3,9 @@
 // `npm run check:prebuild-provenance`, run by .github/actions/setup ahead of
 // `npm ci` and by release.yaml's publish job ahead of the shipped image build.
 // Each tarball in lib/ needs a marker beside it, `<tarball>.provenance.json`,
-// whose recorded digest is held against the tarball's bytes offline; a missing
-// or malformed marker fails. `attestation_expected: false` warns and passes, the
+// whose recorded digest is held against the tarball's bytes offline, and whose
+// producer identity must be one `ACCEPTED_IDENTITIES` lists; a missing or
+// malformed marker fails. `attestation_expected: false` warns and passes, the
 // `.sha256` sidecar then being the whole control; `true` runs
 // `gh attestation verify` against the recorded producer identity and source
 // commit and fails on any non-zero exit. It does not establish that the
@@ -34,6 +35,31 @@ const HEX_40 = /^[0-9a-f]{40}$/;
 const OWNER_REPO = /^[\w.-]+\/[\w.-]+$/;
 const SIGNER_WORKFLOW = /^[\w.-]+\/[\w.-]+\/[\w./-]+\.ya?ml$/;
 const GIT_REF = /^[\w./-]+$/;
+
+/**
+ * The only producer identities a marker may name. The marker sits in `lib/`
+ * beside the bytes it describes, so an identity read from it alone would let
+ * the writer of `lib/` choose whose attestation counts; this list is what a
+ * marker is held to, offline, before `gh` runs. This repository's release
+ * workflow, dispatched on `staging`, is the producer. The fork's identity is
+ * accepted only for the one tarball it built that is vendored here, by digest.
+ * docs/spec/THIRD_PARTY_CODE.md, Provenance.
+ */
+export const ACCEPTED_IDENTITIES = Object.freeze([
+  Object.freeze({
+    producer_repository: "georgetown-mdi/alcove",
+    signer_workflow:
+      "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml",
+    source_ref: "refs/heads/staging",
+  }),
+  Object.freeze({
+    producer_repository: "georgetown-mdi/OpenMinedPSI",
+    signer_workflow:
+      "georgetown-mdi/OpenMinedPSI/.github/workflows/native-prebuilds.yml",
+    source_ref: "refs/heads/master",
+    sha256: "5cf4864607e6d9711ddc2ae2df41de5b5e58c32364cbf0c7b932dc62b1b6502d",
+  }),
+]);
 
 /**
  * How much of the verifier's stderr `spawnSync` will hold. Above its ceiling
@@ -114,13 +140,13 @@ export function markerProblems(marker) {
     );
   }
 
-  // The source commit is what binds the attested build to reviewable fork
+  // The source commit is what binds the attested build to reviewable
   // source, so arming without it is refused rather than silently verifying a
   // weaker identity than the docs claim.
   if (marker.attestation_expected === true) {
     if (marker.source_ref === undefined) {
       problems.push(
-        "`source_ref` is required once `attestation_expected` is true (the fork ref the prebuild run built from)",
+        "`source_ref` is required once `attestation_expected` is true (the producer's ref the build ran from)",
       );
     }
     if (
@@ -128,12 +154,39 @@ export function markerProblems(marker) {
       !HEX_40.test(marker.source_digest)
     ) {
       problems.push(
-        "`source_digest` is required once `attestation_expected` is true, as the fork commit's 40 hex characters",
+        "`source_digest` is required once `attestation_expected` is true, as the producer commit's 40 hex characters",
       );
     }
   }
 
   return problems;
+}
+
+/**
+ * Why a well-formed marker's producer identity is not accepted for bytes
+ * hashing to `digest`, or `undefined` when an entry of `ACCEPTED_IDENTITIES`
+ * covers it. A marker with no `source_ref`, which only a disarmed one can be,
+ * is matched on its repository and workflow; an entry pinned to a digest
+ * covers only the bytes with that digest.
+ */
+export function identityProblem(marker, digest) {
+  const named = ACCEPTED_IDENTITIES.filter(
+    (entry) =>
+      entry.producer_repository === marker.producer_repository &&
+      entry.signer_workflow === marker.signer_workflow &&
+      (marker.source_ref === undefined ||
+        entry.source_ref === marker.source_ref),
+  );
+  if (
+    named.some((entry) => entry.sha256 === undefined || entry.sha256 === digest)
+  ) {
+    return undefined;
+  }
+  const identity = `${marker.producer_repository}, ${marker.signer_workflow}${marker.source_ref === undefined ? "" : ` at ${marker.source_ref}`}`;
+  if (named.length > 0) {
+    return `the marker names ${identity}, which is accepted only for the tarball with sha256 ${named.map((entry) => entry.sha256).join(" or ")}, not for these bytes (sha256 ${digest}).`;
+  }
+  return `the marker names ${identity}, which is not an accepted producer identity. Accepted: ${ACCEPTED_IDENTITIES.map((entry) => `${entry.signer_workflow} at ${entry.source_ref}${entry.sha256 === undefined ? "" : ` (sha256 ${entry.sha256} only)`}`).join("; ")}.`;
 }
 
 /**
@@ -156,8 +209,8 @@ export function verifyArgv(tarballPath, marker) {
     marker.source_digest,
     "--predicate-type",
     PREDICATE_TYPE,
-    // The fork builds every leg on GitHub-hosted runners, so an attestation
-    // minted on a self-hosted one is not a build this repository expects.
+    // Every accepted producer builds on GitHub-hosted runners only, so an
+    // attestation minted on a self-hosted one is not a build expected here.
     "--deny-self-hosted-runners",
   ];
 }
@@ -329,6 +382,8 @@ export function checkProvenance({
       `${markerPath} records sha256 ${marker.sha256} but ${artifact} hashes to ${digest}.`,
     );
   }
+  const identity = identityProblem(marker, digest);
+  if (identity !== undefined) problems.push(`${markerPath}: ${identity}`);
   if (problems.length > 0) {
     return {
       ok: false,
