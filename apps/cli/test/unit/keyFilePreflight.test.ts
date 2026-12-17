@@ -126,7 +126,7 @@ test.skipIf(process.platform === "win32")(
     fs.symlinkSync(realDir, linkAtKeyPath);
     expect(() => preflightKeyFilePath(linkAtKeyPath, log)).toThrow(
       `key file path ${linkAtKeyPath} exists but is not a regular file ` +
-        `(directory, through a link to ${realDir}).`,
+        `(directory, through a link to ${fs.realpathSync(realDir)}).`,
     );
   },
 );
@@ -184,7 +184,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     fs.symlinkSync(real, link);
     try {
       expect(() => preflightKeyFilePath(link, log)).toThrow(
-        `key file parent directory ${lockedDir} is not writable`,
+        `key file parent directory ${fs.realpathSync(lockedDir)} is not writable`,
       );
     } finally {
       fs.chmodSync(lockedDir, 0o700);

@@ -485,7 +485,7 @@ describe.skipIf(process.platform === "win32")("writeFileInPlace", () => {
     expect(fs.statSync(p).mode & 0o777).toBe(0o600);
     expect(fs.readFileSync(p, "utf8")).toBe("after");
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain(p);
+    expect(warnings[0]).toContain(fs.realpathSync(p));
     expect(warnings[0]).toContain("without its group permissions");
   });
 
