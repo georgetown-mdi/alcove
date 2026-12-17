@@ -543,8 +543,8 @@ both applications. So dual signing needs ML-DSA-87, and the hybrid key
 exchange ML-KEM-1024, the parameter sets in
 [The open decision](#the-open-decision), through Web Crypto: dual signing in
 the runtime of the party that signs, the hybrid in both parties' runtimes, and, in
-the `-fips` image, served by the validated module; whether the `-fips` image
-may take the hybrid's ML-KEM half from outside that module is open
+a FIPS build, served by the validated module, since a FIPS build takes neither
+from outside that module
 ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
 
 The measurement of 2026-10-28 drove ML-KEM-768 and ML-DSA-65. ML-KEM-1024 and
@@ -686,30 +686,44 @@ ECDSA alone in the same v2 format elsewhere
 What waits is each runtime that failed at ML-KEM-768 and ML-DSA-65 on
 2026-10-28, and each wait ends on its own trigger:
 
-- **The `-fips` image's validated module.** The trigger is a FIPS provider the
-  image can ship whose validation covers ML-KEM-1024 and ML-DSA-87. Whether the
-  wait also holds where the image's Node can make the calls outside the
-  validated module is not decided. On 2026-12-03 an agent-run measurement
-  tried a candidate: OpenSSL FIPS Provider 3.5.9, certificate 5586, validated
-  2026-11-13, which approves ML-KEM-512, -768 and -1024 and ML-DSA-44, -65
-  and -87. It was built per its security policy, section 11.1, into the
-  `-fips` image in place of the Amazon Linux 2023 provider (certificate
-  5438). Under the image's fips-only configuration on linux/arm64, Node's
-  `crypto.subtle` passed ML-KEM-1024, ML-DSA-87, ML-KEM-768 and ML-DSA-65 with
-  the module engaged: the provider was active, MD5 and a 1024-bit RSA key were
-  refused, and the engagement probe gave ENGAGED, with every classical check
-  it runs passing: AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256, P-256
-  ECDH, the rotation draw, and AES key wrap. The image was built from main at
-  commit d6d0dab17, with Node v26.13.1 and the provider's OpenSSL 3.5.9.
-  linux/amd64 was not measured. The caveat is the environment: certificate 5586's tested
-  environments are Ubuntu, Debian, FreeBSD, Windows and macOS on an Apple M4,
-  with none on Amazon Linux, none on Linux on ARM, none in a container and no
-  vendor-affirmed environment. Its section 6.2 requires no operational
-  environment restriction. A swap gives up the arrangement in
-  [fips-variant-image.md](fips-variant-image.md#the-three-tiers-a-claim-has-to-distinguish).
-  Whether the image ships it is not decided. Neither dual signing nor the
-  hybrid key exchange waits on another runtime, so the image could use it now
-  for both ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
+- **The `-fips` image's validated module.**
+  - **The trigger.** A FIPS provider the image can ship whose validation
+    covers ML-KEM-1024 and ML-DSA-87.
+  - **No algorithm from outside the module.** The wait holds even though the
+    image's Node can make the calls outside the validated module. By the
+    maintainer's rulings of 2026-12-11, a FIPS build uses ML-DSA-87 and
+    ML-KEM-1024 only when its validated module performs them, and takes
+    neither from the default provider or a library. The ruling on the key
+    exchange gave the reason: "People want to use the FIPS image for
+    compliance reasons. We can't go off-script, even if technically it is
+    better encryption."
+  - **A candidate, measured 2026-12-03.** An agent-run measurement tried
+    OpenSSL FIPS Provider 3.5.9, certificate 5586, validated 2026-11-13,
+    which approves ML-KEM-512, -768 and -1024 and ML-DSA-44, -65 and -87. It
+    was built per its security policy, section 11.1, into the `-fips` image
+    in place of the Amazon Linux 2023 provider (certificate 5438). Under the
+    image's fips-only configuration on linux/arm64, Node's `crypto.subtle`
+    passed ML-KEM-1024, ML-DSA-87, ML-KEM-768 and ML-DSA-65 with the module
+    engaged: the provider was active, MD5 and a 1024-bit RSA key were
+    refused, and the engagement probe gave ENGAGED, with every classical
+    check it runs passing: AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256,
+    P-256 ECDH, the rotation draw, and AES key wrap. The image was built from
+    main at commit d6d0dab17, with Node v26.13.1 and the provider's OpenSSL
+    3.5.9. linux/amd64 was not measured.
+  - **Its tested environments.** Certificate 5586's tested environments are
+    Ubuntu, Debian, FreeBSD, Windows and macOS on an Apple M4, with none on
+    Amazon Linux, none on Linux on ARM, none in a container and no
+    vendor-affirmed environment. Its section 6.2 requires no operational
+    environment restriction. A swap gives up the arrangement in
+    [fips-variant-image.md](fips-variant-image.md#the-three-tiers-a-claim-has-to-distinguish).
+  - **The prebuilt image does not ship it.** By the maintainer's ruling of
+    2026-12-13 the prebuilt image stays on certificate 5438 and moves to
+    Amazon's successor provider once that is validated
+    ([COMPLIANCE.md](../COMPLIANCE.md#the-post-quantum-and-fips-plan)). A
+    build on a module that performs ML-DSA-87 signs with both keys wherever
+    the two ML-DSA-87 probes pass, with no change to the build. It offers
+    suite 4 only once suite 4 is marked approved
+    ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
 - **Firefox.** Each algorithm has its own trigger:
   - **ML-KEM-1024**, for the hybrid key exchange: a Firefox release whose Web
     Crypto supports it. Firefox 159.0 and 162.0 were measured at ML-KEM-1024
@@ -877,13 +891,14 @@ The reasons, and what stays open:
   against the regular CLI. It was the key-exchange responder in both runs, so
   its initiator role is unmeasured
   ([the run](#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image)).
-- **Open: whether the `-fips` image may offer suite 4 with an ML-KEM half from
-  outside its validated module.** That half would come from the default
-  provider loaded beside the module, or from a library, and either is an image
-  change measured on the host. It is the maintainer's to decide; until then
-  suite 4 stays not approved and the image runs suite 3. A swap to
-  certificate 5586's provider, whose validation covers ML-KEM-1024, is a
-  separate path, under [The dated wait](#the-dated-wait).
+- **No ML-KEM half from outside the validated module.** That half could come
+  from the default provider loaded beside the module, or from a library. By
+  the maintainer's ruling of 2026-12-11 neither is used: the `-fips` image
+  offers suite 3 alone until its validated module performs ML-KEM-1024.
+  Suite 4's approval follows the module: the build marks it not approved, and
+  that mark changes only for a build whose validated module performs
+  ML-KEM-1024. The module the prebuilt image moves to is under
+  [The dated wait](#the-dated-wait).
 
 ## Rotation moves to an independent secret
 
