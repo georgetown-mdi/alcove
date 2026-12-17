@@ -77,7 +77,7 @@
     "rollup-plugin-typescript2": "^0.37.0",
     "ts-jest": "^29.4.0",
     "ts-protoc-gen": "^0.15.0",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2"
   },
   "dependencies": {
     "google-protobuf": "^4.0.3",
