@@ -868,7 +868,8 @@ function Get-ExchangeVolumeName {
         and 8 hex digits worked out from its working folder's full path in
         lower case, without a trailing backslash. The readable part is that
         path with each run of characters a volume name cannot hold made one
-        hyphen, cut to its last 40 characters, so the folder's own name stays.
+        hyphen, cut to its last 40 characters and then to the first whole
+        word in them, so the folder's own name stays.
         The digits are the 32-bit FNV-1a hash of the path's characters, worked
         out with arithmetic alone because a PC under an application-control
         policy runs this script in a language mode that refuses method calls
@@ -882,7 +883,12 @@ function Get-ExchangeVolumeName {
     $readable = $path -creplace '[^a-z0-9_.-]+', '-'
     $readable = $readable -creplace '^[-_.]+|[-_.]+$', ''
     if ($readable.Length -gt 40) {
-        $readable = $readable.Substring($readable.Length - 40) -creplace '^[-_.]+', ''
+        $tail = $readable.Substring($readable.Length - 40)
+        if ($readable[$readable.Length - 41] -notmatch '[-_.]') {
+            $whole = $tail -creplace '^[^-_.]*[-_.]+', ''
+            if ($whole) { $tail = $whole }
+        }
+        $readable = $tail -creplace '^[-_.]+', ''
     }
 
     [long] $hash = 2166136261

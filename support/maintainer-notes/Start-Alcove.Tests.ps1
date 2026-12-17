@@ -1706,7 +1706,7 @@ Describe 'The volume name an exchange gets' {
     It 'keeps the last folder''s name for a long path' {
         $folder = 'C:\Users\runneradmin\AppData\Local\Temp\0f3c9d1e-aaaa-bbbb\data'
         $name = Get-ExchangeVolumeName -DataRoot $folder
-        $name | Should -BeExactly 'alcove-pdata-local-temp-0f3c9d1e-aaaa-bbbb-data-422e15be'
+        $name | Should -BeExactly 'alcove-local-temp-0f3c9d1e-aaaa-bbbb-data-422e15be'
         $name | Should -BeLike '*-data-*'
     }
 
