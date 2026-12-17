@@ -110,8 +110,8 @@ export function signingFolderOptionalNote(
 ): string | undefined {
   if (location.unmountedFolder === undefined) return undefined;
   return (
-    `Your signing identity was saved beside your configuration, at ` +
-    `${shownPath(location.path)}, because nothing is mounted at ` +
+    `Your signing identity is beside your configuration because nothing is ` +
+    `mounted at ` +
     `${shownPath(location.unmountedFolder)}. A folder of its own is optional. ` +
     `To give it one, mount a folder at ${shownPath(location.unmountedFolder)} ` +
     `and move the file into it, renamed to ${SIGNING_IDENTITY_FILE_NAME}.`

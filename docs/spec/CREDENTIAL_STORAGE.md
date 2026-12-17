@@ -268,10 +268,12 @@ in the image with nothing mounted at /run/signing it refuses a named path under
 /run/signing, before it makes a key, exiting 64 and naming both remedies. The
 test resolves current-folder and parent-folder segments and repeated
 separators first, so /run/signing/../x is not refused and /run//signing/x is.
-Writing such a path creates the /run/signing folder in the container's own
-filesystem, so in a container that outlives the run, later commands treat
+Writing /run/signing/../x creates the /run/signing folder in the container's
+own filesystem, so in a container that outlives the run, later commands treat
 /run/signing as mounted, and a later default identity is written there and
-lost with the container. An identity written into any other part
+lost with the container. The check compares paths as written, without
+following links, so a named path through an alias of /run, such as
+/var/run/signing/x in the image, is not refused either. An identity written into any other part
 of the container's own filesystem is lost with the container.
 
 ## macOS durability

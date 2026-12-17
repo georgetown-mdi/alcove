@@ -1405,13 +1405,9 @@ test("in the image with nothing mounted, the handler keeps the identity beside t
   expect(stdout).toBe(
     `${await computeCertificateFingerprint(stored.certificate)}\n`,
   );
-  const shown = path.join(
-    fs.realpathSync(dir),
-    ".alcove-signing-identity.json",
-  );
   expect(stderr).toContain(
-    `Your signing identity was saved beside your configuration, at ${shown}, ` +
-      `because nothing is mounted at ${signingFolder}. A folder of its own is ` +
+    `Your signing identity is beside your configuration because nothing is ` +
+      `mounted at ${signingFolder}. A folder of its own is ` +
       `optional. To give it one, mount a folder at ${signingFolder} and move ` +
       "the file into it, renamed to alcove-signing-identity.json.",
   );
