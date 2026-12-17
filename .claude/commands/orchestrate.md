@@ -45,8 +45,8 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
   Delegate the reading: exploration of an issue's surface goes to a spawn that returns a compact digest, so your own context holds diff stats, `fetch-issues.mjs` output and agent reports, and stays free for planning, decisions and analysis.
 - The owner delegates the task and review budgets to you: raise one when the raise delivers value to users or the product, recorded as `.claude/commands/assess-review.md`, Step 2, sets out.
 - In the dev container, a candidate the shortlist tags `action: host-session` leaves this session's work:
-  seed its host session in the same session and give the owner the launch line as soon as the seed is written, never behind container work (`.claude/orchestration/host-handoff-brief.md`, Host orchestration sessions).
-- For a single step that needs resources outside the container -- Docker, the open internet -- stop and ask:
+  seed its host session in the same session and give the owner the launch line as soon as the seed is written, never behind container work, and held only while he is unavailable, as Pings sets out (`.claude/orchestration/host-handoff-brief.md`, Host orchestration sessions).
+- For a single step that needs resources outside the container -- Docker, the open internet -- stop and ask, or hold the question while he is unavailable, as Pings sets out:
   the owner runs it or hands it to a host session (`CLAUDE.md`, Spawns and reports).
 - The rest -- working on as pull requests merge and across compactions, parking decisions, and the docket and follow-ups only on the owner's trigger -- is `.claude/orchestration/ruleset.md`, Session lifecycle.
 
@@ -58,7 +58,7 @@ The owner, 2026-12-17: "I'd like it if agents could notify me if they needed my 
 - Ping him the same way at the keyboard and on Remote Control: he rarely has this session's terminal in front.
   The owner, 2026-12-17: "I often switch back and forth periodically and see if it needs me, so pinging me when I'm needed might be helpful."
 - He is unavailable only when he says that word: "I'll literally say "unavailable" when I mean it, from here on out." Silence does not count.
-  Record it in the continuation brief's owner notes. Until his next message, send no ping, hold each blocking question and launch line, and go on with other work; then present what was held first.
+  Record it in the continuation brief's owner notes, with a line for each blocking question and launch line held. Until his next message, send no ping, hold each blocking question and launch line, and go on with other work; then present what was held first and delete the note and those lines.
   The owner, the same day: "things should hold until I'm available."
 - The ping never replaces the final message: the tool skips it while the owner is at the terminal, and a skipped ping is not sent again.
 - A Fable spawn takes no call: its approval is a permission prompt, which Claude Code notifies him of itself.
