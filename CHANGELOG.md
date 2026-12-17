@@ -8,6 +8,8 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ## [Unreleased]
 
+## [0.9.0-beta.2] - 2026-12-17
+
 ### Added
 
 - The hosted web app runs SFTP exchanges in the browser, as either party, through an SFTP relay published as a signed container image, and saves a completed one as recurring to run again, on a schedule too. See `docs/WEB_APP.md`, `docs/MANAGED_EXCHANGE.md`, and `docs/DEPLOYMENT.md`.

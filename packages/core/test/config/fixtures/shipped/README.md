@@ -47,6 +47,14 @@ each shared secret and history verifier by an obviously fake value of the same f
 and the run's scratch folder by `/srv/alcove/exchange`.
 No webrtc `alcove.yaml` is here: the release's online accept could not reach its own broker on loopback in the container these were made in.
 
+## v0.9.0-beta.2
+
+Written by the release's CLI, built from the release branch's head and run on the two CSVs in `test_data/`, as `v0.9.0-beta.1` was.
+It holds the same eleven files, made the same way, and the accepting side's `accept-offline.alcove.yaml` was made with the second CSV given.
+The key files differ from `v0.9.0-beta.1`'s in one way: a key file that came from an invitation holds `invitationVerifier` and is written at `version` 2, so `invite-offline`, `accept-offline`, `exchanged-inviter`, `exchanged-acceptor`, `initiator-rotation` and `rotation-in-flight` all hold it.
+The last two come from `serializeKeyFile` with the fields a rotation write composes, as `v0.9.0-beta.1`'s did, and keep the verifier a rotation carries forward.
+Each verifier and shared secret was replaced as in `v0.9.0-beta.1`, and the run's scratch folder by `/srv/alcove/exchange`.
+
 ## The page's files
 
 Both page directories hold the same six files, written by that commit's own page code run in Node, on the CSVs in its `test_data/`.
