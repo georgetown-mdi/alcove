@@ -389,18 +389,47 @@ alcove_resolve_container_identity() {
 # The doctor
 # ===========================================================================
 
+# After an engine refusal to start a container: one paragraph for each folder
+# the operator gave that is, or sits under, a symbolic link, since the mounts
+# name the link and an engine can reach the folder it leads to only where that
+# folder is one it shares. The engine's own message has already been printed and
+# says nothing about this. Nothing is printed when no folder is linked.
+alcove_linked_folder_hint() {
+  local only="${1:-}" label='' given='' real='' index=0
+  local -a labels=('working folder' 'input folder' 'rendezvous folder')
+  local -a givens=("$ALCOVE_DATA_ROOT" "$ALCOVE_INPUT_DIR" "$ALCOVE_RENDEZVOUS_DIR")
+  local -a reals=("$ALCOVE_DATA_ROOT_REAL" "$ALCOVE_INPUT_DIR_REAL" "$ALCOVE_RENDEZVOUS_DIR_REAL")
+
+  for index in 0 1 2; do
+    label="${labels[$index]}"
+    given="${givens[$index]}"
+    real="${reals[$index]}"
+    [ -z "$only" ] || [ "$given" = "$only" ] || continue
+    [ -n "$given" ] && [ -n "$real" ] && [ "$given" != "$real" ] || continue
+    alcove_say ''
+    alcove_note "The $label is given as $given,"
+    alcove_note "which leads to $real."
+    alcove_note 'If the engine cannot reach the folder the link leads to, share that'
+    alcove_note 'folder with it (Docker Desktop: Settings, Resources, File sharing;'
+    alcove_note 'a Podman machine: the folders the machine mounts), or start this'
+    alcove_note "launcher with $real as the folder."
+  done
+  return 0
+}
+
 # What to read after the doctor's own lines, by the exit code it ended with. Its
 # lines say what was found and what to do, and its last line says whether the
 # checks passed, so 0, 78 and 69 add only a pointer; the other codes are ones
 # its lines do not explain.
 alcove_doctor_outcome() {
-  local status="$1"
+  local status="$1" directory="${2:-}"
   [ "$status" -eq 0 ] && return 0
   alcove_say ''
   if [ "$status" -ge 125 ]; then
     alcove_bad "The container could not be started (exit $status)."
     alcove_note 'Nothing about your folder was tested. The message the engine'
     alcove_note 'printed above is the one to read.'
+    alcove_linked_folder_hint "$directory"
     return 0
   fi
   case "$status" in
@@ -450,7 +479,7 @@ alcove_doctor_loop() {
     alcove_say "Checking the $label ($directory) with the container's own checks..."
     alcove_run_doctor_mount "$directory"
     status=$?
-    alcove_doctor_outcome "$status"
+    alcove_doctor_outcome "$status" "$directory"
     [ "$status" -eq 0 ] && return 0
     [ "$status" -eq 78 ] || return 1
     alcove_say ''
@@ -486,7 +515,7 @@ alcove_check_input_directory() {
     return 0
   fi
   alcove_say_from_container "$output"
-  alcove_doctor_outcome "$status"
+  alcove_doctor_outcome "$status" "$directory"
   return 1
 }
 

@@ -1181,6 +1181,106 @@ describe("the doctor loop", () => {
     expect(engineCalls(workspace)).not.toMatch(/serve/);
   });
 
+  describe("when the engine cannot start a container over a linked folder", () => {
+    function linkedWorkingFolder(workspace) {
+      const link = join(workspace.root, "work-link");
+      symlinkSync(workspace.dataDir, link);
+      return link;
+    }
+
+    it("names the link, where it leads and the fix, after the engine's message", () => {
+      const workspace = makeWorkspace();
+      installEngine(workspace, "docker");
+      const link = linkedWorkingFolder(workspace);
+      stageVerdict(
+        workspace,
+        1,
+        125,
+        `docker: Error response from daemon: mkdir ${link}: file exists`,
+      );
+
+      const run = runLauncher(
+        workspace,
+        stampedLauncher(workspace),
+        ["--data-root", link, "--no-browser"],
+        "y\n",
+      );
+
+      expect(run.status).toBe(1);
+      const output = printed(run);
+      expect(output).toMatch(/could not be started \(exit 125\)/);
+      expect(output).toContain(`The working folder is given as ${link},`);
+      expect(output).toContain(`which leads to ${workspace.dataDir}.`);
+      expect(output).toMatch(
+        /Docker Desktop: Settings, Resources, File sharing/,
+      );
+      expect(output).toMatch(
+        /a Podman machine: the folders the machine mounts/,
+      );
+      expect(output).toContain(
+        `launcher with ${workspace.dataDir} as the folder.`,
+      );
+    });
+
+    it("names only the linked folder whose mount failed", () => {
+      const workspace = makeWorkspace();
+      installEngine(workspace, "docker");
+      const link = linkedWorkingFolder(workspace);
+      const shared = join(workspace.root, "shared");
+      mkdirSync(shared);
+      const sharedLink = join(workspace.root, "shared-link");
+      symlinkSync(shared, sharedLink);
+      stageVerdict(workspace, 1, 0, ALL_PASSED);
+      stageVerdict(workspace, 2, 125, "docker: Error response from daemon.");
+
+      const run = runLauncher(
+        workspace,
+        stampedLauncher(workspace),
+        ["--data-root", link, "--rendezvous-dir", sharedLink, "--no-browser"],
+        "y\n",
+      );
+
+      expect(run.status).toBe(1);
+      const output = printed(run);
+      expect(output).toContain(
+        `The rendezvous folder is given as ${sharedLink},`,
+      );
+      expect(output).toContain(`which leads to ${shared}.`);
+      expect(output).not.toContain("The working folder is given as");
+      expect(doctorCalls(workspace)).toHaveLength(2);
+    });
+
+    it("adds nothing when no folder is a link", () => {
+      const workspace = makeWorkspace();
+      installEngine(workspace, "docker");
+      stageVerdict(workspace, 1, 125, "docker: Error response from daemon.");
+
+      const run = runOverDataRoot(workspace, "y\n");
+
+      expect(run.status).not.toBe(0);
+      expect(printed(run)).toMatch(/could not be started \(exit 125\)/);
+      expect(printed(run)).not.toContain("is given as");
+      expect(printed(run)).not.toContain("File sharing");
+    });
+
+    it("adds nothing when the checks run and a linked folder fails them", () => {
+      const workspace = makeWorkspace();
+      installEngine(workspace, "docker");
+      const link = linkedWorkingFolder(workspace);
+      stageVerdict(workspace, 1, 78, NOT_READY);
+
+      const run = runLauncher(
+        workspace,
+        stampedLauncher(workspace),
+        ["--data-root", link, "--no-browser"],
+        "n\n",
+      );
+
+      expect(run.status).not.toBe(0);
+      expect(printed(run)).not.toContain("is given as");
+    });
+  });
+
   it("runs the mount checks against every folder the console is given", () => {
     // A fault in any one of them is a reason not to start. Checking the shared
     // folder alone leaves the other two to fail as an EACCES after the browser
