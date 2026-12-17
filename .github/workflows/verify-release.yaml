@@ -170,7 +170,7 @@ jobs:
           set -euo pipefail
           open_or_comment() {
             export title
-            existing="$(gh issue list --state open --author app/github-actions --search "\"${title}\" in:title" --json number,title --jq '[.[] | select(.title == $ENV.title)] | .[0].number // empty')"
+            existing="$(gh issue list --state open --author app/github-actions --search "\"${title}\" in:title" --json number,title --jq '[.[] | select(.title == $ENV.title)] | .[0].number // empty')" || return 1
             if [ -n "${existing}" ]; then
               gh issue comment "${existing}" --body-file "${body}"
             else
@@ -188,6 +188,7 @@ jobs:
             exit 0
           fi
           mapfile -t tags < <(printf '%s\n' "${FAILED}" | cut -d ' ' -f 1 | sort -u)
+          status=0
           for tag in "${tags[@]}"; do
             title="Release ${tag} failed its post-release verification"
             body="$(mktemp)"
@@ -198,8 +199,9 @@ jobs:
               printf '```\n\n'
               printf 'What to do: docs/RELEASES.md, The post-release checks.\n'
             } >"${body}"
-            open_or_comment
+            open_or_comment || status=1
           done
+          exit "${status}"
 
   # The verifier run against a past release, on a pull request that could
   # change what it checks: a good release must pass, and an unsigned reference

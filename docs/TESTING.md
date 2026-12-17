@@ -817,10 +817,10 @@ check out `staging` by name, so their scheduled runs test the `staging` tip.
 the relay host pulls, and checks that the host has deployed it
 ([infra/broker/README.md, The deployment check](../infra/broker/README.md#the-deployment-check)).
 The weekly dependency audit, CodeQL, and image smoke workflows and the daily
-release verification run on their default ref. GitHub fires a schedule from the workflow file on `main`, so a
-change to a scheduled workflow's own definition reaches its scheduled runs only
-once it is promoted there; a manual dispatch runs the definition on the branch
-it is dispatched on.
+release verification run on their default ref. GitHub fires a schedule from
+the workflow file on `main`, so a change to a scheduled workflow's own
+definition reaches its scheduled runs only once it is promoted there; a manual
+dispatch runs the definition on the branch it is dispatched on.
 
 A scheduled workflow red for more than `BLOCKING_STREAK` scheduled runs in a
 row (`scripts/scheduled-run-streak.mjs`) becomes a blocking item on the project

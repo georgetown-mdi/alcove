@@ -15,9 +15,9 @@
 //
 // The read-back writes its own log lines, annotations and summary. This writes
 // the `failed` step output that verify-release.yaml's scheduled issue reads,
-// one `vX.Y.Z <kind> <reference>` line per failed check, and exits 1 when any
-// release failed, when a read-back named no failed check yet exited non-zero,
-// or when no release was found to verify. Needs `gh` with a token that reads
+// one `vX.Y.Z <kind> <reference>` line per failed check, or one `vX.Y.Z <text>`
+// line for a read-back that exited non-zero naming none, and exits 1 when any
+// release failed or when no release was found to verify. Needs `gh` with a token that reads
 // the repository's releases, GITHUB_REPOSITORY, and what the read-back needs.
 
 import { spawnSync } from "node:child_process";
@@ -108,6 +108,9 @@ export function reverify(versions, runReadBack) {
     const { status, failed: checks } = runReadBack(version);
     failed.push(...checks.map((check) => `v${version} ${check}`));
     if (status !== 0 && checks.length === 0) {
+      failed.push(
+        `v${version} The verification stopped before it named a failed check; the run's log says where.`,
+      );
       errors.push(
         `The verification of release ${version} exited ${status} and named no failed check. Its log above says where it stopped.`,
       );

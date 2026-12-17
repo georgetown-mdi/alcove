@@ -143,10 +143,31 @@ describe("the re-check", () => {
       readBack({ "0.9.0": { status: 1, failed: [] } }),
     );
     expect(outcome.exitCode).toBe(1);
-    expect(outcome.failed).toEqual([]);
+    expect(outcome.failed).toEqual([
+      "v0.9.0 The verification stopped before it named a failed check; the run's log says where.",
+    ]);
     expect(outcome.errors[0]).toContain(
       "The verification of release 0.9.0 exited 1 and named no failed check.",
     );
+  });
+
+  it("names a crashed release beside one with a named failure, so each reaches its own issue", () => {
+    const outcome = reverify(
+      ["0.9.0", "0.9.1"],
+      readBack({
+        "0.9.0": { status: 1, failed: ["tag ghcr.io/a:0.9.0"] },
+        "0.9.1": { status: 2, failed: [] },
+      }),
+    );
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.failed).toEqual([
+      "v0.9.0 tag ghcr.io/a:0.9.0",
+      "v0.9.1 The verification stopped before it named a failed check; the run's log says where.",
+    ]);
+    expect(outcome.errors).toEqual([
+      "The verification of release 0.9.1 exited 2 and named no failed check. Its log above says where it stopped.",
+      "2 of 2 releases failed their verification: v0.9.0, v0.9.1. What to do: docs/RELEASES.md, The post-release checks.",
+    ]);
   });
 
   it("fails when no release was found, rather than passing on nothing read", () => {
