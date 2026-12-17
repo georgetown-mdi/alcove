@@ -57,6 +57,12 @@ export const CRONTAB_ACCOUNT_NOTE =
   "Add a cron line with crontab -e as the account that will run the " +
   "schedule, not with sudo: a line in root's crontab runs Alcove as root.";
 
+/** The panels' sentence on what the Podman cron line needs on Linux. */
+export const PODMAN_CRON_LINGERING_NOTE =
+  "On Linux, enable lingering once for the account that runs the job, with " +
+  "sudo loginctl enable-linger <user>. Without it, a rootless Podman job " +
+  "started by cron stops before the exchange runs.";
+
 /**
  * What a shell still reads inside the double quotes a pasted path or name goes
  * between, a sentence per shell, and what a pasted `--mount` folder cannot

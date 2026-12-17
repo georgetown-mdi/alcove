@@ -12,6 +12,7 @@ import {
   FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE,
   INSTALLED_ALCOVE_PLACEHOLDER,
   PASTED_TEXT_ESCAPING_NOTE,
+  PODMAN_CRON_LINGERING_NOTE,
   dockerCronLine,
   dockerRunCommand,
   dockerTaskSchedulerLine,
@@ -81,6 +82,14 @@ describe("the scheduled-run panels' notes", () => {
       "If the exchange folder belongs to user 1000 (you ran chown 1000:1000 " +
         'on it), leave out --user "$(id -u):$(id -g)" from the Docker command ' +
         "and cron line.",
+    );
+  });
+
+  test("the Podman note names the lingering command and what fails without it", () => {
+    expect(PODMAN_CRON_LINGERING_NOTE).toBe(
+      "On Linux, enable lingering once for the account that runs the job, " +
+        "with sudo loginctl enable-linger <user>. Without it, a rootless " +
+        "Podman job started by cron stops before the exchange runs.",
     );
   });
 
