@@ -13,6 +13,7 @@ import { decodeInvitation } from "@alcove/core";
 
 import {
   EMPTY_SAVE_FIELDS,
+  WORKING_FOLDER_CREDENTIAL_COPY,
   WORKING_FOLDER_KEPT_RUN_COPY,
   WORKING_FOLDER_RUN_COPY,
   WORKING_FOLDER_SIGNING_IDENTITY_COPY,
@@ -1389,6 +1390,7 @@ describe("the command-line run's files in the working folder", () => {
       .element(page.getByText(WORKING_FOLDER_KEPT_RUN_COPY))
       .toBeInTheDocument();
     expect(page.getByText(WORKING_FOLDER_RUN_COPY).query()).toBe(null);
+    expect(page.getByText(WORKING_FOLDER_CREDENTIAL_COPY).query()).toBe(null);
     expect(page.getByText(WORKING_FOLDER_SIGNING_IDENTITY_COPY).query()).toBe(
       null,
     );

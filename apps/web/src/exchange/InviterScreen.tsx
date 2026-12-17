@@ -258,7 +258,6 @@ import {
   exchangeFileName,
   liveRunLedgerFooter,
   saveExchangeError,
-  saveStepRailNote,
 } from "./saveExchangeModel";
 import {
   committedMint,
@@ -2659,7 +2658,7 @@ export function InviterScreen() {
           <TopBar
             navLabel="Exchange progress"
             steps={saveSteps}
-            transportNote={saveStepRailNote(shareStatements.transport)}
+            transportNote={TRANSPORT_RAIL_NOTES[shareStatements.transport]}
           />
         ) : (
           <TopBar navLabel="Exchange setup" steps={steps} />

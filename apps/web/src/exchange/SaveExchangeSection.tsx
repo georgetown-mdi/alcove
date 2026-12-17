@@ -139,11 +139,13 @@ export function SaveExchangeSection({
         />
       )}
 
-      <Alert variant="light" color="info" role="note" mt="md">
-        {workingFolder
-          ? WORKING_FOLDER_CREDENTIAL_COPY
-          : credentialAlertCopy(transport)}
-      </Alert>
+      {saved?.mintedOverKeptConfiguration !== true && (
+        <Alert variant="light" color="info" role="note" mt="md">
+          {workingFolder
+            ? WORKING_FOLDER_CREDENTIAL_COPY
+            : credentialAlertCopy(transport)}
+        </Alert>
+      )}
 
       {!workingFolder && (
         <p className={`${styles.small} ${styles.sub}`}>

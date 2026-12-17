@@ -1,5 +1,3 @@
-import { TRANSPORT_RAIL_NOTES, isCliTransport } from "@psi/transportChooser";
-
 import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 
 import type {
@@ -90,20 +88,6 @@ export function liveRunLedgerFooter(
   return hasResult
     ? settledTrustFooter(serverJob, partnerResult)
     : PRE_RUN_TRUST_FOOTER;
-}
-
-/** The top bar's transport note on the save surface. */
-export function saveRailNote(transport: CliTransport): string {
-  return TRANSPORT_RAIL_NOTES[transport];
-}
-
-/** The save step's top-bar transport note for the transport its statements
- * name: the save rail's own note for a command-line transport, the share
- * step's for any other (a kept `alcove.yaml` can state `webrtc`). */
-export function saveStepRailNote(transport: Transport): string {
-  return isCliTransport(transport)
-    ? saveRailNote(transport)
-    : TRANSPORT_RAIL_NOTES[transport];
 }
 
 /** The explicit channel-capability statement: the file runs in the

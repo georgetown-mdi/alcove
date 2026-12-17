@@ -10,8 +10,6 @@ import {
   keptConfigurationPeerWindowBody,
   serverJobPeerWindowBody,
 } from "@exchange/RunSurface";
-import { saveRailNote, saveStepRailNote } from "@exchange/saveExchangeModel";
-import { TRANSPORT_RAIL_NOTES } from "@psi/transportChooser";
 import { editorFromCsv } from "@psi/inviterEditor";
 import { inviterLedgerRows } from "@psi/ledger";
 
@@ -247,29 +245,16 @@ describe("the save step over a kept alcove.yaml", () => {
     );
   });
 
-  test("the top bar's note is the token's channel, not the page's", () => {
-    const statements = saveStatements(kept, "sftp");
-    expect(statements.transport).toBe("webrtc");
-    expect(saveStepRailNote(statements.transport)).toBe(
-      TRANSPORT_RAIL_NOTES.webrtc,
-    );
-    expect(saveStepRailNote(statements.transport)).not.toBe(
-      saveStepRailNote("sftp"),
-    );
-  });
-
-  test("a command-line token channel takes the save rail's note", () => {
-    const statements = saveStatements(
+  test("the statements name the token's channel, not the page's", () => {
+    expect(saveStatements(kept, "sftp").transport).toBe("webrtc");
+    const filedrop = saveStatements(
       savedOf(
         invitationOf(keptTerms(), { channel: "filedrop", path: "in" }),
         true,
       ),
       "sftp",
     );
-    expect(statements.transport).toBe("filedrop");
-    expect(saveStepRailNote(statements.transport)).toBe(
-      saveRailNote("filedrop"),
-    );
+    expect(filedrop.transport).toBe("filedrop");
   });
 
   test("the share flow's mint, where it holds one, is what is stated", () => {
@@ -301,9 +286,6 @@ describe("the save step of a fresh save", () => {
     const statements = saveStatements(fresh, pageTransport);
     expect(statements.ledgerTerms).toBeUndefined();
     expect(statements.transport).toBe(pageTransport);
-    expect(saveStepRailNote(statements.transport)).toBe(
-      saveRailNote(pageTransport),
-    );
     expect(ledgerFor(editor, statements)).toEqual(
       inviterLedgerRows(editor, pageTransport, "server-job", EXPIRES),
     );
