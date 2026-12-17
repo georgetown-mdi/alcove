@@ -5,10 +5,14 @@ title: "Re-vendoring the Native PSI Prebuild"
 # Re-vendoring the native PSI prebuild
 
 The PSI addon `@openmined/psi.js` is not installed from a registry. It is built
-by the fork [`georgetown-mdi/OpenMinedPSI`](https://github.com/georgetown-mdi/OpenMinedPSI)
-and copied into this repository as `lib/openmined-psi.js-<version>.tgz`, a
-`file:` dependency. This is the procedure for replacing those bytes, and the
-steps a reviewer performs to establish where they came from.
+from `engine/` by this repository's release workflow,
+`.github/workflows/psi_engine_release.yaml`, published as the GitHub Release
+`engine-v<version>`, and copied into this repository as
+`lib/openmined-psi.js-<version>.tgz`, a `file:` dependency. The tarball
+vendored before the first such release was built by the fork
+[`georgetown-mdi/OpenMinedPSI`](https://github.com/georgetown-mdi/OpenMinedPSI).
+This is the procedure for replacing those bytes, and the steps a reviewer
+performs to establish where they came from.
 
 The tarball contains native `.node` addons that are loaded into the process with
 full privilege and run the PSI crypto, so its chain of custody is the point of
@@ -19,13 +23,13 @@ this document, not a formality.
 | Control | What it proves | What it needs |
 | --- | --- | --- |
 | `lib/<tarball>.sha256` | The bytes in the tree are the bytes the commit intended: no truncated checkout, corrupt download, or half-finished re-vendor | `sha256sum` alone -- no network, no token |
-| `lib/<tarball>.provenance.json` plus `gh attestation verify` | The bytes came out of a named workflow run in the fork, at a named commit | Network, a GitHub token, and `gh` |
-| `.github/workflows/psi_engine_rebuild.yaml` | The fork's source at that commit, built by the toolchain the fork pins there, gives the same bytes for every file outside `prebuilds/` and the four Linux addons | A pull request changing the tarball, and about 8 minutes of CI |
+| `lib/<tarball>.provenance.json` plus `gh attestation verify` | The bytes came out of a named workflow run in the producing repository, at a named commit | Network, a GitHub token, and `gh` |
+| `.github/workflows/psi_engine_rebuild.yaml` | The source at that commit, built by the toolchain pinned there, gives the same bytes for every file outside `prebuilds/` and the four Linux addons | A pull request changing the tarball, and about 8 minutes of CI for the fork's tarball |
 
 The sidecar cannot do the provenance job: it is committed alongside the bytes it
 describes, so whoever writes one writes the other. The attestation lives in the
-fork's attestation store, outside any Alcove commit, which is why it closes the
-hop the sidecar cannot. Field-by-field format, the exact verifier invocation,
+producing repository's attestation store, outside any Alcove commit, which is
+why it closes the hop the sidecar cannot. Field-by-field format, the exact verifier invocation,
 and what arms it: [THIRD_PARTY_CODE.md](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon).
 
 The attestation says which run built the bytes, not that the source it names
@@ -41,34 +45,40 @@ provenance marker.
 
 - **Disarmed** (`false`): CI reports the state as a warning annotation on every
   run and passes. The sidecar is the whole control.
-- **Armed** (`true`): CI runs `gh attestation verify` against the recorded fork
-  repository, signer workflow, and source commit, and any non-zero exit fails
-  the build.
+- **Armed** (`true`): CI runs `gh attestation verify` against the recorded
+  producer repository, signer workflow, and source commit, and any non-zero
+  exit fails the build.
 
 The marker itself is not optional in either state. CI fails if it is missing or
 malformed, and it holds the recorded digest against the tarball's real bytes
 whichever way the switch is set. Turning verification off is therefore a visible
 `true` -> `false` edit in a tracked file, not a deletion that looks like nothing.
 
-Arming requires the producing workflow to attest the artifact. The fork's
-`native-prebuilds.yml` does: its `attest` job, which runs only on
-`workflow_dispatch`, checks the tarball against the sha256 the `package` job
-recorded, runs `actions/attest-build-provenance` under `id-token: write` and
-`attestations: write`, and only then uploads it as `openmined-psi-tarball`.
-Every run, a scheduled one included, also uploads the same tarball unattested
-as `packed-tarball` for its validation jobs; that artifact has no provenance
-to verify, so revendor from `openmined-psi-tarball`. A tarball packed by a run
+Arming requires the producing workflow to attest the artifact.
+`psi_engine_release.yaml` does: its `attest` job, which runs only on a
+`workflow_dispatch` on `staging`, checks the tarball against the sha256 the
+build's `package` job recorded, runs `actions/attest-build-provenance` under
+`id-token: write` and `attestations: write`, and only then uploads it as
+`openmined-psi-tarball`. Every run, a pull request's or a scheduled one
+included, also uploads the same tarball unattested as `packed-tarball` for its
+validation jobs; that artifact has no provenance to verify, so re-vendor from
+the Release or from `openmined-psi-tarball`. A tarball packed by a run
 that predates attestation in that workflow has nothing to verify, and its
 marker stays disarmed.
 
 ## Procedure
 
-`.github/workflows/psi_revendor.yaml` runs these steps when the fork
-publishes a Release (a `Native prebuilds` dispatch on `master` with `release`
-checked) newer than the vendored version, leaving step 6's build and test run
-to the pull request's CI, and opens the pull request as a draft for the
-reviewer below. Its job that holds the push token runs no npm and no
-repository script. Before pushing, it verifies the tarball against its
+`.github/workflows/psi_revendor.yaml` runs these steps when the release
+workflow publishes a Release `engine-v<version>` (a `psi_engine_release.yaml`
+dispatch on `staging` with `release` set) newer than the vendored version,
+leaving step 6's build and test run to the pull request's CI, and opens the
+pull request as a draft for the reviewer below. It takes the highest
+`engine-v` Release, and refuses one whose commit is not in the history of
+`staging`. The identity it verifies against is the one
+`node scripts/revendor-psi.mjs --producer` prints from the accepted
+identities, not one the workflow names. Its job that holds the push token
+runs no npm and no repository script. Before pushing, it verifies the tarball
+against its
 sidecar, its marker and its attestation itself. It refuses a second tarball
 in `lib/`, a change to any file these steps do not write, and a change to
 `NOTICE`, `CONTRIBUTING.md` or the prebuild manifest other than the tarball's
@@ -78,15 +88,21 @@ as JSON, so their formatting is not checked. It refuses a marker whose
 `attestation_expected` is not `true`; step 3 writes `true` once step 2 has
 verified. The pushed commit's author is the workflow's bot, and its message
 is the workflow's own. The steps here are its manual
-fallback, for a build the fork attests but does not release, or a run of the
-workflow that fails.
+fallback, for a build the release workflow attests but does not release, or a
+run of the workflow that fails.
 
-Run the fork's `Native prebuilds` workflow (`workflow_dispatch`) and note the
-run's commit. Then, from a branch in this repository:
+Dispatch the release workflow on `staging`
+(`gh workflow run psi_engine_release.yaml --ref staging`, with
+`-f release=true` to publish the Release) and note the run's commit. Confirm
+that commit is in the history of `staging`: `gh api
+repos/georgetown-mdi/alcove/compare/<commit>...staging --jq .status` prints
+`ahead` or `identical`. Then, from a branch in this repository:
 
-1. **Download the tarball** from the run's `openmined-psi-tarball` artifact into
-   `lib/`, and delete the tarball it replaces along with its `.sha256` and
-   `.provenance.json`. Give a rebuild its own `alcove` suffix --
+1. **Download the tarball** from the Release (`gh release download
+   engine-v<version> --repo georgetown-mdi/alcove --pattern
+   'openmined-psi.js-<version>.tgz' --dir lib`) or from the run's
+   `openmined-psi-tarball` artifact into `lib/`, and delete the tarball it
+   replaces along with its `.sha256` and `.provenance.json`. Give a rebuild its own `alcove` suffix --
    `2.0.6-alcove.2` rather than a second `2.0.6-alcove.1` -- so byte-distinct
    tarballs never share a version string: it costs one digit and removes the
    condition step 5 has to work around, though what guarantees the new bytes
@@ -98,13 +114,18 @@ run's commit. Then, from a branch in this repository:
 
    ```sh
    gh attestation verify lib/openmined-psi.js-<version>.tgz \
-     --repo georgetown-mdi/OpenMinedPSI \
-     --signer-workflow georgetown-mdi/OpenMinedPSI/.github/workflows/native-prebuilds.yml \
-     --source-ref refs/heads/master \
-     --source-digest <fork commit the run built> \
+     --repo georgetown-mdi/alcove \
+     --signer-workflow georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml \
+     --source-ref refs/heads/staging \
+     --source-digest <commit the run built> \
      --predicate-type https://slsa.dev/provenance/v1 \
      --deny-self-hosted-runners
    ```
+
+   The repository, signer workflow and source ref are this repository's row
+   of the accepted identities
+   ([THIRD_PARTY_CODE.md](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)),
+   which `node scripts/revendor-psi.mjs --producer` prints.
 
    The exit code is the result: 0 means verified. With its output captured
    rather than sent to a terminal, a successful run prints nothing, neither the
@@ -113,7 +134,7 @@ run's commit. Then, from a branch in this repository:
    its verification result to stdout when captured, and save that file with the
    pull request's evidence.
 
-   If the fork does not attest yet, this returns HTTP 404 for the digest. That
+   If no attestation exists for the digest, this returns HTTP 404. That
    is the disarmed case: record it in the pull request and leave the marker's
    `attestation_expected` at `false`.
 
@@ -184,8 +205,8 @@ run's commit. Then, from a branch in this repository:
    npm run build -w packages/core && npm test
    ```
 
-7. **Open the pull request** stating the fork run URL, the fork commit, the new
-   digest, and the arming state. A rebuild that touches the native crypto is
+7. **Open the pull request** stating the release run URL, the source commit,
+   the new digest, and the arming state. A rebuild that touches the native crypto is
    crypto-code review scope
    ([CONTRIBUTING.md](../CONTRIBUTING.md#dependency-policy)). The pull request
    changes the tarball, so `psi_engine_rebuild.yaml` runs on it.
@@ -223,22 +244,28 @@ procedure. Against the branch:
    rather than verifies, and says so in its annotation.
 
 4. **Check the identity the marker pins**, not just that verification passed.
-   `producer_repository` and `signer_workflow` must name the fork and its
-   `native-prebuilds.yml`; a marker pointing at any other repository or
-   workflow is a finding regardless of whether the attestation validates
-   against it.
+   `producer_repository`, `signer_workflow` and `source_ref` must name this
+   repository, its `psi_engine_release.yaml` and `refs/heads/staging`. The
+   check refuses offline any identity outside the accepted identities in
+   `scripts/verify-prebuild-provenance.mjs`, so what is left to read is that
+   list: a change to it in the same pull request is a finding however the
+   attestation verifies.
 
 5. **Tie the source commit to reviewable source.** `source_digest` must be a
-   commit that exists in the fork and whose tree is the source the addon is
-   meant to be built from. This is the step that connects an attested build to
-   code someone read; the attestation itself claims only that the run happened.
+   commit in the history of `staging`, which the re-vendor workflow and the
+   rebuild check, and whose tree is the source the addon is meant to be built
+   from. This is the step that connects an attested build to code someone
+   read; the attestation itself claims only that the run happened.
 
 6. **Read the rebuild.** The `PSI Engine Rebuild` run on the pull request must
    be green, each job's summary listing every file it compared with both
    digests. It is not a required check, so a red, cancelled or missing run is a
    finding the reviewer raises, not a merge block. A green run shows that the
    source at `source_digest` builds the compared files; the macOS and Windows
-   addons rest on step 3 alone, and step 5 is still read by a person.
+   addons rest on step 3 alone, and step 5 is still read by a person. The
+   rebuild runs `psi_engine_build.yaml` as the pull request has it over the
+   tree of `source_digest`, so a change to that workflow in the same pull
+   request is read with the result.
 
 7. **Read an arming change as a change.** A diff that flips
    `attestation_expected` from `true` to `false` removes the provenance control
@@ -247,23 +274,26 @@ procedure. Against the branch:
 
 ## First armed run
 
-The positive path has run end to end: the fork attests, and
-`npm run check:prebuild-provenance` passes against a real attestation rather
-than only in its failing direction. Two things still need watching on the
-pull request that arms a marker:
+The positive path has run end to end for the fork's tarball: the fork attests,
+and `npm run check:prebuild-provenance` passes against a real attestation
+rather than only in its failing direction. Two things still need watching on
+the pull request that arms a marker, the first naming this repository among
+them:
 
 - **The verifier passes in CI, not only locally**, which only CI's own run can
   exercise. CI authenticates with the workflow's `GITHUB_TOKEN` against the
-  fork's attestations, which is a different credential from a maintainer's
-  `gh` login. The fork's attestation endpoint answers an unauthenticated
-  request while both repositories are public, so any token with public
-  read suffices; a fork turned private would be where this breaks.
+  producing repository's attestations, which is a different credential from a
+  maintainer's `gh` login. The attestation endpoint answers an
+  unauthenticated request while the producing repository is public, so any
+  token with public read suffices; a producer turned private would be where
+  this breaks.
 
-- **The `--source-ref` recorded matches what the fork's default branch is
-  called.** It is checked independently of `--source-digest`: an attestation
-  issued on a branch fails a `refs/heads/master` verification even when the
-  two refs point at the same commit (a fast-forwarded branch run still
-  fails this way even though its commit already sits on `master`), and the
+- **The `--source-ref` recorded matches the branch the producing run ran
+  on**: `refs/heads/staging` for this repository, `refs/heads/master` for the
+  fork. It is checked independently of `--source-digest`: an attestation
+  issued on another branch fails the verification even when the two refs
+  point at the same commit (a fast-forwarded branch run still fails this way
+  even though its commit already sits on the producer's branch), and the
   failure looks like tampering.
 
 If either surprises, the correct response is to leave the marker disarmed and

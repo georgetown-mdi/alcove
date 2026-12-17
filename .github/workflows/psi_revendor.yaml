@@ -1,15 +1,24 @@
 name: PSI Re-vendor
 
-# Opens the re-vendor pull request into staging when the PSI fork,
-# georgetown-mdi/OpenMinedPSI, publishes a GitHub Release whose version is
-# newer than the one vendored in lib/: docs/PREBUILD_REVENDOR.md, Procedure, steps 1 to 5
-# and 7, in that order. The fork publishes the Release from a dispatched
-# `Native prebuilds` run (its `release` job); this side polls for it, so the
-# fork holds no secret of this repository.
+# Opens the re-vendor pull request into staging when this repository's engine
+# release workflow publishes an `engine-v<version>` GitHub Release whose
+# version is newer than the one vendored in lib/: docs/PREBUILD_REVENDOR.md,
+# Procedure, steps 1 to 5 and 7, in that order. The release workflow
+# publishes the Release from a dispatched run (its `release` job); this side
+# polls for it.
+#
+# The producer identity every job verifies against -- the repository, the
+# signer workflow and the source ref -- is the one ACCEPTED_IDENTITIES in
+# scripts/verify-prebuild-provenance.mjs accepts for any tarball, which the
+# check job reads with `node scripts/revendor-psi.mjs --producer` and hands on
+# as its outputs. No job names it itself.
 #
 # Three jobs, so the token that writes to this repository never shares a job
 # with a fetched install:
-#   check    reads the fork's latest Release and decides. Read-only.
+#   check    reads the producer identity, takes the highest engine-v Release
+#            and decides, and refuses a Release whose commit is outside the
+#            history of the producer's branch. Read-only; runs no registry
+#            code.
 #   prepare  downloads the tarball, runs `gh attestation verify` before any
 #            file records its digest, rewrites the tree with
 #            scripts/revendor-psi.mjs, reinstalls with --ignore-scripts,
@@ -40,8 +49,9 @@ name: PSI Re-vendor
 # scoped to lib/** and the wire vectors; scripts/vendored-psi-deps.test.mjs
 # and scripts/verify-prebuild-provenance.mjs in static_checks.yaml's
 # `npm run check:all`; the provenance check again in .github/actions/setup,
-# ahead of every install; and image_smoke.yaml, filtered on lib/**. The PR
-# Checklist waits until a reviewer marks the draft ready.
+# ahead of every install; psi_engine_rebuild.yaml; and image_smoke.yaml,
+# filtered on lib/**. The PR Checklist waits until a reviewer marks the draft
+# ready.
 #
 # An existing branch for the version means its pull request was opened: the
 # run does nothing, and deleting the branch has the next run open it again.
@@ -70,7 +80,7 @@ defaults:
 
 jobs:
   check:
-    name: Compare the fork's latest Release with lib/
+    name: Compare the latest engine Release with lib/
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -79,23 +89,46 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       commit: ${{ steps.release.outputs.commit }}
       base: ${{ steps.release.outputs.base }}
+      producer_repository: ${{ steps.producer.outputs.producer_repository }}
+      signer_workflow: ${{ steps.producer.outputs.signer_workflow }}
+      source_ref: ${{ steps.producer.outputs.source_ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: staging
           persist-credentials: false
-      - name: Read the fork's latest Release
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Read the producer identity
+        # At the staging commit publish applies the patch to, with no install:
+        # the script and the verifier it reads the list from import only
+        # node's own modules (scripts/revendor-psi.test.mjs).
+        id: producer
+        run: |
+          identity=$(node scripts/revendor-psi.mjs --producer)
+          repository=$(jq -r .producer_repository <<< "$identity")
+          workflow=$(jq -r .signer_workflow <<< "$identity")
+          ref=$(jq -r .source_ref <<< "$identity")
+          if ! [[ $repository =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] \
+            || ! [[ $workflow =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml$ ]] \
+            || [ "${workflow%%/.github/*}" != "$repository" ] \
+            || ! [[ $ref =~ ^refs/heads/[A-Za-z0-9_./-]+$ ]]; then
+            echo "::error::the producer identity $identity is not a repository, one of its workflows and a branch ref"
+            exit 1
+          fi
+          {
+            echo "producer_repository=$repository"
+            echo "signer_workflow=$workflow"
+            echo "source_ref=$ref"
+          } >> "$GITHUB_OUTPUT"
+      - name: Read the latest engine Release
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          FORK: georgetown-mdi/OpenMinedPSI
+          PRODUCER_REPOSITORY: ${{ steps.producer.outputs.producer_repository }}
+          SOURCE_REF: ${{ steps.producer.outputs.source_ref }}
         run: |
-          tag=$(gh release list --repo "$FORK" --exclude-drafts --json tagName,isLatest \
-            --jq '[.[] | select(.isLatest)] | .[0].tagName // ""')
-          if [ -z "$tag" ]; then
-            echo "The fork has no latest Release; nothing to do." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           version_pattern='^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})-alcove\.([0-9]{1,4})$'
           # Fixed-width digits, so the keys compared as integers order the versions.
           order_key() {
@@ -103,11 +136,25 @@ jobs:
             printf '%03d%03d%03d%04d' "$((10#${BASH_REMATCH[1]}))" "$((10#${BASH_REMATCH[2]}))" \
               "$((10#${BASH_REMATCH[3]}))" "$((10#${BASH_REMATCH[4]}))"
           }
-          if [[ $tag != v* ]] || ! release_key=$(order_key "${tag#v}"); then
-            echo "::error::The fork's latest Release tag is not v<upstream version>-alcove.<N>. Publish the release under such a tag, or re-vendor by hand (docs/PREBUILD_REVENDOR.md)."
-            exit 1
+          gh api --paginate "repos/$PRODUCER_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft | not) | .tag_name' > "$RUNNER_TEMP/tags.txt"
+          version=""
+          release_key=""
+          while IFS= read -r tag; do
+            [[ $tag == engine-v* ]] || continue
+            if ! key=$(order_key "${tag#engine-v}"); then
+              echo "::error::Release tag $tag is not engine-v<upstream version>-alcove.<N>. Delete that Release, or re-vendor by hand (docs/PREBUILD_REVENDOR.md)."
+              exit 1
+            fi
+            if [ -z "$release_key" ] || ((10#$key > 10#$release_key)); then
+              release_key=$key
+              version=${tag#engine-v}
+            fi
+          done < "$RUNNER_TEMP/tags.txt"
+          if [ -z "$version" ]; then
+            echo "$PRODUCER_REPOSITORY has no engine-v Release; nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
-          version=${tag#v}
 
           set -- lib/openmined-psi.js-*.tgz
           if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
@@ -117,15 +164,15 @@ jobs:
           vendored=${1#lib/openmined-psi.js-}
           vendored=${vendored%.tgz}
           if ! vendored_key=$(order_key "$vendored"); then
-            echo "::error::The vendored version $vendored is not <upstream version>-alcove.<N>, so it cannot be ordered against v$version. Re-vendor by hand (docs/PREBUILD_REVENDOR.md)."
+            echo "::error::The vendored version $vendored is not <upstream version>-alcove.<N>, so it cannot be ordered against $version. Re-vendor by hand (docs/PREBUILD_REVENDOR.md)."
             exit 1
           fi
           if [ "$release_key" = "$vendored_key" ]; then
-            echo "The fork's latest Release, v$version, is the vendored version; nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            echo "The latest engine Release, engine-v$version, is the vendored version; nothing to do." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           elif ((10#$release_key < 10#$vendored_key)); then
-            echo "::notice::The fork's latest Release, v$version, is older than the vendored $vendored; nothing to do."
-            echo "The fork's latest Release, v$version, is older than the vendored $vendored; nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::The latest engine Release, engine-v$version, is older than the vendored $vendored; nothing to do."
+            echo "The latest engine Release, engine-v$version, is older than the vendored $vendored; nothing to do." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -140,17 +187,28 @@ jobs:
             exit 1
           fi
 
-          commit=$(gh api "repos/$FORK/commits/refs/tags/v$version" --jq .sha)
+          commit=$(gh api "repos/$PRODUCER_REPOSITORY/commits/refs/tags/engine-v$version" --jq .sha)
           if ! [[ $commit =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the commit of tag v$version is not 40 hex characters"
+            echo "::error::the commit of tag engine-v$version is not 40 hex characters"
             exit 1
           fi
+          # The release workflow attests only a run on the producer's branch,
+          # so a tag outside that branch's history is not one it released.
+          producer_branch=${SOURCE_REF#refs/heads/}
+          history=$(gh api "repos/$PRODUCER_REPOSITORY/compare/$commit...$producer_branch" --jq .status)
+          case "$history" in
+            ahead | identical) ;;
+            *)
+              echo "::error::engine-v$version's commit $commit is not in the history of $producer_branch: comparing the two reports '$history'"
+              exit 1
+              ;;
+          esac
           {
             echo "version=$version"
             echo "commit=$commit"
             echo "base=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
-          echo "Re-vendoring $vendored -> $version, fork commit $commit." >> "$GITHUB_STEP_SUMMARY"
+          echo "Re-vendoring $vendored -> $version, $PRODUCER_REPOSITORY commit $commit." >> "$GITHUB_STEP_SUMMARY"
 
   prepare:
     name: Verify the tarball and rewrite the tree
@@ -163,7 +221,9 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
       COMMIT: ${{ needs.check.outputs.commit }}
-      FORK: georgetown-mdi/OpenMinedPSI
+      PRODUCER_REPOSITORY: ${{ needs.check.outputs.producer_repository }}
+      SIGNER_WORKFLOW: ${{ needs.check.outputs.signer_workflow }}
+      SOURCE_REF: ${{ needs.check.outputs.source_ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -178,9 +238,9 @@ jobs:
         run: |
           tarball="openmined-psi.js-$VERSION.tgz"
           download="$RUNNER_TEMP/release"
-          gh release download "v$VERSION" --repo "$FORK" --pattern "$tarball" --dir "$download"
+          gh release download "engine-v$VERSION" --repo "$PRODUCER_REPOSITORY" --pattern "$tarball" --dir "$download"
           if [ ! -f "$download/$tarball" ] || [ -L "$download/$tarball" ]; then
-            echo "::error::Release v$VERSION has no asset $tarball"
+            echo "::error::Release engine-v$VERSION has no asset $tarball"
             exit 1
           fi
           # git rm takes lib/ with its last file, so it is made again.
@@ -193,9 +253,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh attestation verify "lib/openmined-psi.js-$VERSION.tgz" \
-            --repo "$FORK" \
-            --signer-workflow "$FORK/.github/workflows/native-prebuilds.yml" \
-            --source-ref refs/heads/master \
+            --repo "$PRODUCER_REPOSITORY" \
+            --signer-workflow "$SIGNER_WORKFLOW" \
+            --source-ref "$SOURCE_REF" \
             --source-digest "$COMMIT" \
             --predicate-type https://slsa.dev/provenance/v1 \
             --deny-self-hosted-runners
@@ -225,8 +285,8 @@ jobs:
       - name: Commit and write the patch
         run: |
           git add -A
-          printf 'Re-vendor PSI as %s\n\nBuilt by the Native prebuilds run of the fork at commit\n%s,\nverified against its attestation.\n' \
-            "$VERSION" "$COMMIT" > "$RUNNER_TEMP/message.txt"
+          printf 'Re-vendor PSI as %s\n\nBuilt by the engine release run of %s at commit\n%s,\nverified against its attestation.\n' \
+            "$VERSION" "$PRODUCER_REPOSITORY" "$COMMIT" > "$RUNNER_TEMP/message.txt"
           git -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -F "$RUNNER_TEMP/message.txt"
@@ -249,7 +309,9 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
       COMMIT: ${{ needs.check.outputs.commit }}
       BASE: ${{ needs.check.outputs.base }}
-      FORK: georgetown-mdi/OpenMinedPSI
+      PRODUCER_REPOSITORY: ${{ needs.check.outputs.producer_repository }}
+      SIGNER_WORKFLOW: ${{ needs.check.outputs.signer_workflow }}
+      SOURCE_REF: ${{ needs.check.outputs.source_ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -267,8 +329,8 @@ jobs:
           git "${bot[@]}" am -q "$RUNNER_TEMP/patch/revendor.patch"
           # The pushed commit's author is the bot and its message is built
           # here, not taken from the patch.
-          printf 'Re-vendor PSI as %s\n\nBuilt by the Native prebuilds run of the fork at commit\n%s,\nverified against its attestation.\n' \
-            "$VERSION" "$COMMIT" > "$RUNNER_TEMP/message.txt"
+          printf 'Re-vendor PSI as %s\n\nBuilt by the engine release run of %s at commit\n%s,\nverified against its attestation.\n' \
+            "$VERSION" "$PRODUCER_REPOSITORY" "$COMMIT" > "$RUNNER_TEMP/message.txt"
           git "${bot[@]}" commit -q --amend --reset-author -F "$RUNNER_TEMP/message.txt"
           commits=$(git rev-list --count "$BASE..HEAD")
           if [ "$commits" -ne 1 ]; then
@@ -370,8 +432,9 @@ jobs:
             fi
           done
       - name: Verify the committed tarball, sidecar and marker
-        # Its own check of the bytes it pushes, against check's commit rather
-        # than anything prepare reported; gh, jq and coreutils only.
+        # Its own check of the bytes it pushes, against check's commit and
+        # producer identity rather than anything prepare reported; gh, jq and
+        # coreutils only.
         id: verify
         env:
           GH_TOKEN: ${{ github.token }}
@@ -383,28 +446,30 @@ jobs:
             echo "::error::the sidecar does not record the committed tarball's sha256 $sha256"
             exit 1
           fi
-          expected=$(jq -n --arg artifact "${tarball#lib/}" --arg sha256 "$sha256" --arg fork "$FORK" --arg commit "$COMMIT" \
-            '{artifact: $artifact, sha256: $sha256, producer_repository: $fork,
-              signer_workflow: ($fork + "/.github/workflows/native-prebuilds.yml"),
-              source_ref: "refs/heads/master", source_digest: $commit}')
+          expected=$(jq -n --arg artifact "${tarball#lib/}" --arg sha256 "$sha256" \
+            --arg repository "$PRODUCER_REPOSITORY" --arg workflow "$SIGNER_WORKFLOW" \
+            --arg ref "$SOURCE_REF" --arg commit "$COMMIT" \
+            '{artifact: $artifact, sha256: $sha256, producer_repository: $repository,
+              signer_workflow: $workflow, source_ref: $ref, source_digest: $commit}')
           if ! jq -e --argjson expected "$expected" 'del(.attestation_expected) == $expected' "$marker" > /dev/null; then
-            echo "::error::the provenance marker does not name the committed tarball, its sha256, the fork's signer workflow on refs/heads/master and commit $COMMIT"
+            echo "::error::the provenance marker does not name the committed tarball, its sha256, $SIGNER_WORKFLOW on $SOURCE_REF and commit $COMMIT"
             exit 1
           fi
           gh attestation verify "$tarball" \
-            --repo "$FORK" \
-            --signer-workflow "$FORK/.github/workflows/native-prebuilds.yml" \
-            --source-ref refs/heads/master \
+            --repo "$PRODUCER_REPOSITORY" \
+            --signer-workflow "$SIGNER_WORKFLOW" \
+            --source-ref "$SOURCE_REF" \
             --source-digest "$COMMIT" \
             --predicate-type https://slsa.dev/provenance/v1 \
             --deny-self-hosted-runners \
             --format json > "$RUNNER_TEMP/attestation.json"
           run_url=$(jq -r '.[0].verificationResult.signature.certificate.runInvocationURI' "$RUNNER_TEMP/attestation.json")
-          if ! [[ $run_url =~ ^https://github\.com/georgetown-mdi/OpenMinedPSI/actions/runs/[0-9]+/attempts/[0-9]+$ ]]; then
-            echo "::error::the verified attestation names no fork workflow run"
+          run_path=${run_url#"https://github.com/$PRODUCER_REPOSITORY/actions/runs/"}
+          if [ "$run_path" = "$run_url" ] || ! [[ $run_path =~ ^[0-9]+/attempts/[0-9]+$ ]]; then
+            echo "::error::the verified attestation names no workflow run of $PRODUCER_REPOSITORY"
             exit 1
           fi
-          arming="armed (\`attestation_expected: true\`, \`source_ref\` \`refs/heads/master\`, \`source_digest\` \`$COMMIT\`)"
+          arming="armed (\`attestation_expected: true\`, \`source_ref\` \`$SOURCE_REF\`, \`source_digest\` \`$COMMIT\`)"
           {
             echo "sha256=$sha256"
             echo "run-url=$run_url"
@@ -433,9 +498,9 @@ jobs:
           body="$RUNNER_TEMP/body.md"
           {
             printf '## Summary\n\n'
-            printf 'Re-vendors `@openmined/psi.js` as `%s`, from the fork Release `v%s`, opened by `psi_revendor.yaml`. The tarball verified against an attestation of the fork `Native prebuilds` workflow on `refs/heads/master` before any file recorded its digest. A rebuild of the native crypto is crypto-code review scope: work through docs/PREBUILD_REVENDOR.md, What the reviewer does, before marking this ready.\n\n' "$VERSION" "$VERSION"
-            printf -- '- Fork run: %s\n' "$RUN_URL"
-            printf -- '- Fork commit: https://github.com/georgetown-mdi/OpenMinedPSI/commit/%s\n' "$COMMIT"
+            printf 'Re-vendors `@openmined/psi.js` as `%s`, from the Release `engine-v%s`, opened by `psi_revendor.yaml`. The tarball verified against an attestation of `%s` on `%s` before any file recorded its digest, and its commit is in the history of that branch. A rebuild of the native crypto is crypto-code review scope: work through docs/PREBUILD_REVENDOR.md, What the reviewer does, before marking this ready.\n\n' "$VERSION" "$VERSION" "$SIGNER_WORKFLOW" "$SOURCE_REF"
+            printf -- '- Release run: %s\n' "$RUN_URL"
+            printf -- '- Source commit: https://github.com/%s/commit/%s\n' "$PRODUCER_REPOSITORY" "$COMMIT"
             printf -- '- New digest (sha256): `%s`\n' "$SHA256"
             printf -- '- Arming state: %s\n\n' "$ARMING"
             printf '## Changes\n\n'
