@@ -24,7 +24,9 @@ therefore specified once here and referenced from each. A command editing an
 existing `alcove.yaml` takes the same construction with the file's own mode in
 place of `0600`, as
 [Rewriting the configuration in place](#rewriting-the-configuration-in-place)
-sets out. Two owner-only artifacts are written on the
+sets out, and a rewrite of the key file or the signing identity takes it
+through a symlink at the path, as
+[Rewriting a secret file](#rewriting-a-secret-file) sets out. Two owner-only artifacts are written on the
 same principle without taking that construction, and each is specified where it
 diverges: the result CSV, streamed to the temp file and renamed onto its
 destination when the stream closes ([Result CSV output](#result-csv-output)), and the `--log-file` descriptor,
@@ -75,12 +77,12 @@ store already holding that invitation's key writes no key at all
 The rename is what a rotating key file, a regenerated or upgraded
 signing identity, a rewritten config, an exchange record, and a receipt take,
 each overwriting by design.
-Stated limit: the rename replaces whatever the destination name held, so a key
-file that another name reaches through a symlink or a hard link is detached
-from that name at its next rewrite, and the other name keeps the previous key.
+A rotating key file and a regenerated or upgraded signing identity are written
+through a symlink at their path to the file it names, as
+[Rewriting a secret file](#rewriting-a-secret-file) sets out.
 An upgraded signing identity (`alcove fingerprint --upgrade`) is written only
 when the file still holds the bytes the upgrade read, compared just before the
-temp file is written. The comparison is best-effort: a write landing between it
+temp file is written, and read through a link at the path. The comparison is best-effort: a write landing between it
 and the rename is still replaced.
 
 An offline `accept` that keeps an existing configuration, and an offline
@@ -191,13 +193,52 @@ Stated limits:
   the rename does not move the write, which lands beside the file first
   resolved.
 
-Every other owner-only file -- the key file, the signing identity, exchange
+A rewrite of the key file or the signing identity follows a link as this
+writer does, and is set out in
+[Rewriting a secret file](#rewriting-a-secret-file).
+Every other owner-only file -- exchange
 records, receipts, terms update files, and a configuration a command writes
 fresh -- takes the construction above unchanged: mode `0600`, and a link at its
 path replaced by a regular file.
 
 A failure flushing the folder after the rename is reported as a failed write,
 although the file already holds the new content.
+
+## Rewriting a secret file
+
+Every write that replaces an existing key file or signing identity goes through
+one writer (`rewriteFileOwnerOnly`, `apps/cli/src/fileUtils.ts`): each write of
+the key file a run makes -- the rotation-in-flight marker, the rotated key, the
+marker's removal, the write that drops the previous secret, and the one that
+clears a pending relay registration -- the key file `alcove accept` replaces
+in a kept configuration, and the identity `alcove fingerprint --force`
+regenerates or `--upgrade` upgrades.
+
+- **A symlink is written through.** The path is resolved, every link followed,
+  to the file it names, and that file is replaced by the construction above: a
+  temp file created in that file's own directory and renamed onto it. The link
+  is left in place.
+- **The file stays owner-only.** The temp file is created as every owner-only
+  temp file is: mode `0600` on POSIX, its extended ACL cleared on macOS, and an
+  access list narrowed to the current user on Windows. The rename gives the
+  file the link names that access, whatever access it had before.
+- **A link naming nothing is refused**, and nothing is created where it points.
+  The key-file pre-flight refuses it before the run, naming the link
+  ([Writable-and-readable-parent pre-flight](#writable-and-readable-parent-pre-flight)).
+- **A file with another hard link is replaced by the rename**, and the other
+  name keeps the previous secret. The run warns before it starts, naming the
+  path: an exchange from the key-file pre-flight, and `alcove fingerprint` just
+  before it writes the identity.
+- **A file that is not there** is created owner-only at the path by the
+  construction above.
+
+A write that must create the file where none is -- the create-if-absent step
+under [POSIX write discipline](#posix-write-discipline) -- does not follow a
+link: any entry at the path, a link included, is refused.
+
+Stated limit: the link is resolved once, before the write. A link changed
+between that and the rename does not move the write, which lands beside the
+file first resolved.
 
 ## macOS durability
 
@@ -261,7 +302,7 @@ content lands in:
 
 | Call site | Flags | Why |
 | --------- | ----- | --- |
-| Temp-file writers (`writeFileOwnerOnly`, `writeFileInPlace`, `writeFileAtomic`, and the result CSV's `createOwnerOnlyWriteStream`) | `-h -N` | The path is Alcove's own temp path, opened with `O_EXCL` and `O_NOFOLLOW`; a symlink at it is one planted in the create window. `-h` acts on the named entry, so following one cannot redirect the strip onto another file's ACL while the content goes to the temp file. |
+| Temp-file writers (`writeFileOwnerOnly`, `rewriteFileOwnerOnly`, `writeFileInPlace`, `writeFileAtomic`, and the result CSV's `createOwnerOnlyWriteStream`) | `-h -N` | The path is Alcove's own temp path, opened with `O_EXCL` and `O_NOFOLLOW`; a symlink at it is one planted in the create window. `-h` acts on the named entry, so following one cannot redirect the strip onto another file's ACL while the content goes to the temp file. |
 | `--log-file` descriptor (`configureLogFile`) | `-N` | The path is an operator-supplied flag value, opened for appending without `O_NOFOLLOW` -- an exclusive create is tried first only to learn whether the run created the file, and an existing entry is then opened `"a"` -- so a symlink there is followed and the lines land in its target. `chmod` resolves the path for the same reason: acting on the link node would clear an ACL that governs nothing while the lines landed in a target whose ACEs still stood. Because the strip re-resolves the path rather than acting on the open descriptor -- Node's `fs` exposes no fd-based ACL API -- a path swapped between the open and the strip aims the two at different files. |
 | `doctor probe` work directory (`runProbe`) | `-h -N` | The path is one `mkdtemp` created itself, so a symlink at it is one planted in the window after that create. `-h` acts on the named entry, so following one cannot clear an unrelated directory's ACL while the credentials file is created under an inheritable ACE that still stands. |
 
@@ -433,11 +474,16 @@ to. The pre-flight trims again and returns the trimmed path, which the caller
 writes with. In order:
 
 1. **A path that is not a non-empty string** is rejected.
-2. **The key path itself is examined without following a link.** A path that
-   exists as a directory, or as any other non-regular entry, is rejected: the
-   write replaces the final component in place, so a directory there would fail
-   after the handshake. A symlink is accepted, including one to a directory, the
-   write acting on the link itself.
+2. **The key path itself is examined, and a symlink at it followed.** The write
+   goes through a link to the file it names
+   ([Rewriting a secret file](#rewriting-a-secret-file)), so every step below
+   tests that file and its directory, not the link's. A link naming nothing is
+   rejected, naming the link, and one that cannot be followed for any other
+   reason, a loop among them, is rejected naming the errno. A path, or the file a link names, that exists as
+   a directory or as any other non-regular entry is rejected: the write
+   replaces that file in place, so a directory there would fail after the
+   handshake. A key file with another hard link is not rejected: the run warns,
+   naming the path, that the other name keeps the previous secret.
 3. **An errno the checks below cannot reproduce ends the pre-flight.** Only
    `ENOENT`, `ENOTDIR`, `EACCES`, and `ELOOP` continue it; anything else --
    `ENAMETOOLONG` above all, or an `EIO` from a network mount -- is rejected

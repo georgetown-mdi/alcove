@@ -23,7 +23,11 @@ import type {
   SigningIdentityV2,
 } from "@alcove/core";
 
-import { warnIfFileOverPermissive, writeFileOwnerOnly } from "./fileUtils";
+import {
+  rewriteFileOwnerOnly,
+  warnIfFileOverPermissive,
+  writeFileOwnerOnly,
+} from "./fileUtils";
 import { parseSensitiveJson } from "./sensitiveFile";
 import { firstIssue } from "./util/firstIssue";
 
@@ -374,12 +378,16 @@ export async function loadOwnCertificateFingerprints(
  * owner-only write path (`0600` on Unix, a restricted ACL on Windows). Creates
  * parent directories as needed. Pass `exclusive` when first creating the
  * identity so a concurrent creator cannot silently overwrite it (a regenerate
- * overwrites by design and omits it).
+ * overwrites by design and omits it, writing through a symlink to the file it
+ * names: {@link rewriteFileOwnerOnly}).
  */
 export function saveSigningIdentity(
   identityPath: string,
   identity: SigningIdentity,
   options: { exclusive?: boolean } = {},
 ): void {
-  writeFileOwnerOnly(identityPath, serializeSigningIdentity(identity), options);
+  const serialized = serializeSigningIdentity(identity);
+  if (options.exclusive === true)
+    writeFileOwnerOnly(identityPath, serialized, options);
+  else rewriteFileOwnerOnly(identityPath, serialized);
 }

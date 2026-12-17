@@ -3,24 +3,36 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { UsageError, type getLogger } from "@alcove/core";
+import {
+  sanitizeErrorForDisplay,
+  UsageError,
+  type getLogger,
+} from "@alcove/core";
+import { operatorSuppliedSpans } from "@alcove/core/testing";
 
 import { writeFileOwnerOnly } from "../../src/fileUtils";
 import { preflightKeyFilePath } from "../../src/keyFilePreflight";
 import { exitCodeForError } from "../../src/util/exit";
 
-// Minimal logger stub: the helper only calls log.info (the parent-created
-// notice). Capture those messages so the mkdir-side-effect branch can be
-// asserted; cast through unknown because the helper's parameter is the full
-// loglevel logger type but only `info` is exercised.
-function makeLogger(): { log: ReturnType<typeof getLogger>; infos: string[] } {
+// Minimal logger stub: the helper calls log.info (the parent-created notice)
+// and log.warn (the hard-link warning). Cast through unknown because the
+// helper's parameter is the full loglevel logger type.
+function makeLogger(): {
+  log: ReturnType<typeof getLogger>;
+  infos: string[];
+  warns: string[];
+} {
   const infos: string[] = [];
+  const warns: string[] = [];
   const log = {
     info: (...args: unknown[]) => {
       infos.push(args.map(String).join(" "));
     },
+    warn: (...args: unknown[]) => {
+      warns.push(args.map(String).join(" "));
+    },
   } as unknown as ReturnType<typeof getLogger>;
-  return { log, infos };
+  return { log, infos, warns };
 }
 
 let dir: string;
@@ -105,21 +117,105 @@ test("rejects when keyFilePath itself is an existing directory", () => {
 });
 
 test.skipIf(process.platform === "win32")(
-  "accepts a symlink at the key path, even one resolving to a directory",
+  "rejects a symlink at the key path resolving to a directory, naming both",
   () => {
-    // saveKeyFile renames a temp file onto the key path, which replaces the
-    // symlink itself rather than following it, so a symlink here -- including
-    // one resolving to a directory -- is overwritten cleanly and must NOT be
-    // rejected. Locks the guard against a future false-positive "reject
-    // symlinks" change.
     const { log } = makeLogger();
     const realDir = path.join(dir, "some-dir");
     fs.mkdirSync(realDir);
     const linkAtKeyPath = path.join(dir, "key-symlink");
     fs.symlinkSync(realDir, linkAtKeyPath);
-    expect(preflightKeyFilePath(linkAtKeyPath, log)).toBe(linkAtKeyPath);
+    expect(() => preflightKeyFilePath(linkAtKeyPath, log)).toThrow(
+      `key file path ${linkAtKeyPath} exists but is not a regular file ` +
+        `(directory, through a link to ${realDir}).`,
+    );
   },
 );
+
+// --- a symlinked or hard-linked key file -------------------------------------
+
+test.skipIf(process.platform === "win32")(
+  "accepts a symlink to a key file, returning the link path, with no warning",
+  () => {
+    const { log, warns } = makeLogger();
+    fs.mkdirSync(path.join(dir, "keep"));
+    const real = path.join(dir, "keep", "real.key");
+    writeFileOwnerOnly(real, "{}");
+    const link = path.join(dir, ".alcove.key");
+    fs.symlinkSync(real, link);
+    expect(preflightKeyFilePath(link, log)).toBe(link);
+    expect(warns).toEqual([]);
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "rejects a symlink naming nothing with a usage error naming the link, creating nothing",
+  () => {
+    const { log } = makeLogger();
+    const missing = path.join(dir, "gone", "real.key");
+    const link = path.join(dir, ".alcove.key");
+    fs.symlinkSync(missing, link);
+    let thrown: unknown;
+    try {
+      preflightKeyFilePath(link, log);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(UsageError);
+    expect((thrown as Error).message).toBe(
+      `key file ${link} is a symbolic link that names no file. Point the ` +
+        "link at the key file, or name the key file itself, before running " +
+        "the exchange; otherwise saving the rotated key would fail after " +
+        "the key exchange and both parties would need to re-invite.",
+    );
+    expect(fs.existsSync(path.join(dir, "gone"))).toBe(false);
+  },
+);
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "rejects a symlinked key file whose own directory is not writable, though the link's is",
+  () => {
+    const { log } = makeLogger();
+    const lockedDir = path.join(dir, "locked");
+    fs.mkdirSync(lockedDir);
+    const real = path.join(lockedDir, "real.key");
+    writeFileOwnerOnly(real, "{}");
+    fs.chmodSync(lockedDir, 0o500);
+    const link = path.join(dir, ".alcove.key");
+    fs.symlinkSync(real, link);
+    try {
+      expect(() => preflightKeyFilePath(link, log)).toThrow(
+        `key file parent directory ${lockedDir} is not writable`,
+      );
+    } finally {
+      fs.chmodSync(lockedDir, 0o700);
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "warns, naming the path, that another hard link keeps the previous secret",
+  () => {
+    const { log, warns } = makeLogger();
+    const keyPath = path.join(dir, ".alcove.key");
+    writeFileOwnerOnly(keyPath, "{}");
+    fs.linkSync(keyPath, path.join(dir, "other-name.key"));
+    expect(preflightKeyFilePath(keyPath, log)).toBe(keyPath);
+    expect(warns).toEqual([
+      `key file ${keyPath} has another name (a hard link). This run writes a ` +
+        `new file at ${keyPath}, and the other name keeps the previous ` +
+        `shared secret. Use ${keyPath} wherever the file is needed, or ` +
+        "remove the other name.",
+    ]);
+  },
+);
+
+test("accepts a plain key file with no warning", () => {
+  const { log, warns } = makeLogger();
+  const keyPath = path.join(dir, ".alcove.key");
+  writeFileOwnerOnly(keyPath, "{}");
+  expect(preflightKeyFilePath(keyPath, log)).toBe(keyPath);
+  expect(warns).toEqual([]);
+});
 
 test.skipIf(process.platform === "win32")(
   "rejects when keyFilePath is an existing non-regular node (socket)",
@@ -152,6 +248,61 @@ test("rejects when the parent exists but is a regular file", () => {
     preflightKeyFilePath(path.join(fileParent, "key.json"), log),
   ).toThrow("exists but is not a directory");
 });
+
+test.skipIf(process.platform === "win32")(
+  "renders a parent folder's name as typed, with a control character escaped",
+  () => {
+    const { log } = makeLogger();
+    const fileParent = path.join(dir, "C:\\not-a-dir\u001b[31m");
+    fs.writeFileSync(fileParent, "");
+    let thrown: unknown;
+    try {
+      preflightKeyFilePath(path.join(fileParent, "key.json"), log);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(UsageError);
+    const error = thrown as Error;
+    expect(
+      (operatorSuppliedSpans(error, error.message) ?? [])
+        .filter((span) => span.operatorSupplied)
+        .map((span) => span.text),
+    ).toEqual([fileParent]);
+    const rendered = sanitizeErrorForDisplay(error);
+    expect(rendered).toContain(
+      `key file parent ${path.join(dir, "C:\\not-a-dir")}<1b>[31m exists but is not a directory.`,
+    );
+    expect(rendered).not.toContain("\u001b");
+    expect(rendered).not.toContain("C:\\\\not-a-dir");
+  },
+);
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "renders a non-ASCII parent folder's name as typed in the system's error text too",
+  () => {
+    const { log } = makeLogger();
+    const lockedDir = path.join(dir, "dossier-\u00e9");
+    fs.mkdirSync(lockedDir);
+    fs.chmodSync(lockedDir, 0o500);
+    let thrown: unknown;
+    try {
+      preflightKeyFilePath(path.join(lockedDir, "key.json"), log);
+    } catch (err) {
+      thrown = err;
+    } finally {
+      fs.chmodSync(lockedDir, 0o700);
+    }
+    expect(thrown).toBeInstanceOf(UsageError);
+    const error = thrown as Error;
+    expect(error.message).toContain("EACCES");
+    const rendered = sanitizeErrorForDisplay(error);
+    expect(rendered).toContain(
+      `key file parent directory ${lockedDir} is not writable: EACCES`,
+    );
+    expect(rendered.split(lockedDir).length - 1).toBeGreaterThanOrEqual(2);
+    expect(rendered).not.toContain("<c3>");
+  },
+);
 
 test("creates the parent directory when it does not yet exist", () => {
   const { log, infos } = makeLogger();
@@ -579,6 +730,32 @@ test("rejects a key file that is a mount point of its own", () => {
     );
   });
 });
+
+test.skipIf(process.platform === "win32")(
+  "warns of a second hard link only once every refusal has passed",
+  () => {
+    const keyFilePath = path.join(dir, "the key");
+    writeFileOwnerOnly(keyFilePath, "{}");
+    fs.linkSync(keyFilePath, path.join(dir, "other-name.key"));
+    const entry = path
+      .join(fs.realpathSync(dir), "the key")
+      .replace(/ /g, "\\040");
+    const mountinfo = `166 148 0:47 /secrets/key ${entry} rw,relatime - virtiofs virtiofs2 rw\n`;
+
+    const refused = makeLogger();
+    withMountInfo(mountinfo, () =>
+      expect(() => preflightKeyFilePath(keyFilePath, refused.log)).toThrow(
+        /is a mount point of its own/,
+      ),
+    );
+    expect(refused.warns).toEqual([]);
+
+    const passed = makeLogger();
+    expect(preflightKeyFilePath(keyFilePath, passed.log)).toBe(keyFilePath);
+    expect(passed.warns).toHaveLength(1);
+    expect(passed.warns[0]).toContain("has another name (a hard link)");
+  },
+);
 
 test("accepts a key file inside a mounted directory", () => {
   const { log } = makeLogger();

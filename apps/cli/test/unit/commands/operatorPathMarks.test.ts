@@ -73,6 +73,7 @@ import { finalizeBootstrap } from "../../../src/commands/zeroSetup";
 import * as fileUtils from "../../../src/fileUtils";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import { saveKeyFile } from "../../../src/keyFile";
+import * as identityFile from "../../../src/signingIdentityFile";
 import {
   captureStdio,
   snapshotDiagnosticSinkAndLevel,
@@ -1078,11 +1079,15 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     name: "fingerprint: an identity file created and removed under it",
     says: ["is being created and removed concurrently"],
     drive: async () => {
-      // A dangling symlink holds the condition the retry bound answers: the
-      // exclusive create refuses the link as a name already taken, while the
-      // read through it finds nothing.
+      // Every exclusive create loses to a file that is gone when it is read:
+      // the condition the retry bound answers.
       const filePath = backslashedPath("identity.json");
-      fs.symlinkSync(path.join(dir, "gone.json"), filePath);
+      vi.spyOn(identityFile, "saveSigningIdentity").mockImplementation((p) => {
+        throw new fileUtils.FileExistsError(p);
+      });
+      vi.spyOn(identityFile, "loadSigningIdentity").mockResolvedValue(
+        undefined,
+      );
       const thrown = await raised(() =>
         resolveSigningIdentity({
           identityPath: filePath,

@@ -1,5 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
+import path from "node:path";
 
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import {
@@ -43,8 +44,9 @@ import { resolveConfigFilePath } from "../config/configFilePaths";
 import {
   expandTilde,
   FileExistsError,
+  rewriteFileOwnerOnly,
+  warnIfHardLinked,
   writeFileAtomic,
-  writeFileOwnerOnly,
 } from "../fileUtils";
 import {
   addLoggingOptions,
@@ -421,6 +423,7 @@ export async function resolveSigningIdentity(
         "linkage_terms.identity in the config",
     );
   assertBindableIdentity(identityString);
+  assertIdentityPathCanBeWritten(input.identityPath);
   const identity = await generateSigningIdentity(identityString, {
     format: "v2",
     mlDsa87,
@@ -476,9 +479,64 @@ export async function resolveSigningIdentity(
     }
   }
 
+  warnIfHardLinked(
+    input.identityPath,
+    "signing identity file",
+    "signing private key",
+    input.log,
+  );
   saveSigningIdentity(input.identityPath, identity);
   warnIfDivergent(identity);
   return { identity, action: "Regenerated" };
+}
+
+/**
+ * Refuse, before a key is generated, an identity path the write cannot
+ * replace: a symbolic link that names no file or cannot be followed, or a path
+ * (or the file a link at it names) that is not a regular file. An absent path
+ * that is not a link passes, as does one this check cannot examine, which the
+ * write then reports.
+ *
+ * @throws {UsageError} naming the path, with nothing written.
+ */
+function assertIdentityPathCanBeWritten(identityPath: string): void {
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(identityPath);
+  } catch {
+    return;
+  }
+  let target = identityPath;
+  if (stat.isSymbolicLink()) {
+    try {
+      target = fs.realpathSync(identityPath);
+      stat = fs.statSync(target);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      const why =
+        code === "ENOENT"
+          ? messageWithOperatorText`names no file`
+          : messageWithOperatorText`cannot be followed (${code ?? String(err)})`;
+      throw usageErrorNamingPath(
+        messageWithOperatorText`signing identity file ${operatorSuppliedText(
+          identityPath,
+        )} is a symbolic link that ${why}. Point the link at the identity file, or name the identity file itself; nothing was written.`,
+      );
+    }
+  }
+  if (stat.isFile()) return;
+  const kind = stat.isDirectory()
+    ? "directory"
+    : "non-regular filesystem entry";
+  const through =
+    target === identityPath
+      ? messageWithOperatorText``
+      : messageWithOperatorText`, through a link to ${operatorSuppliedText(target)}`;
+  throw usageErrorNamingPath(
+    messageWithOperatorText`signing identity file ${operatorSuppliedText(
+      identityPath,
+    )} exists but is not a regular file (${kind}${through}). Remove or rename it, or name another identity file; nothing was written.`,
+  );
 }
 
 /**
@@ -581,6 +639,7 @@ async function upgradeSigningIdentity(
   mlDsa87: MlDsa87Support,
   writeIdentity: IdentityWriter,
   exportRequested: boolean,
+  log: ReturnType<typeof getLogger>,
 ): Promise<SigningIdentityV2> {
   const predecessor = loaded.identity;
   if (!(await mlDsa87.signs()))
@@ -623,6 +682,12 @@ async function upgradeSigningIdentity(
         identityPath,
       )} changed while the upgrade ran, so the upgrade was not written. Check what changed it, then run the upgrade again.`,
     );
+  warnIfHardLinked(
+    identityPath,
+    "signing identity file",
+    "signing private key",
+    log,
+  );
   try {
     writeIdentity(identityPath, serialized);
   } catch (err) {
@@ -651,8 +716,31 @@ interface UpgradedIdentity {
 
 const DELETE_REPLACED_COPIES =
   "Delete every other copy of the replaced identity file, including the " +
-  "original a copy was upgraded from and the target of a symlinked identity " +
-  "path: its key can still move your partners' pins.";
+  "original a copy was upgraded from and any other name a hard link gave " +
+  "the replaced file: its key can still move your partners' pins.";
+
+/**
+ * The hint that the folder the upgrade writes into must be writable: the
+ * folder of the identity file, or of the file a link at `identityPath` names,
+ * since the write goes through the link.
+ */
+function identityFolderMustBeWritable(
+  identityPath: string,
+): ReturnType<typeof messageWithOperatorText> {
+  let written = identityPath;
+  let throughLink = false;
+  try {
+    const isLink = fs.lstatSync(identityPath).isSymbolicLink();
+    written = fs.realpathSync(identityPath);
+    throughLink = isLink;
+  } catch {
+    /* the folder of the path as given is the best that can be named */
+  }
+  const folder = operatorSuppliedText(path.dirname(written));
+  return throughLink
+    ? messageWithOperatorText` The upgrade writes a new file beside the file the link at that path names, so ${folder} must be writable.`
+    : messageWithOperatorText` The upgrade writes a new file beside the identity file, so ${folder} must be writable.`;
+}
 
 /**
  * The error for a failed write of the upgraded identity, by what is on disk
@@ -697,8 +785,8 @@ async function identityWriteFailure(
   } else {
     const writable =
       code === "EACCES" || code === "EPERM" || code === "EROFS"
-        ? " The upgrade writes a new file beside the identity file, so its directory must be writable."
-        : "";
+        ? identityFolderMustBeWritable(identityPath)
+        : messageWithOperatorText``;
     message = messageWithOperatorText`the signing identity at ${operatorSuppliedText(
       identityPath,
     )} is unchanged: writing the upgrade failed: ${reason}.${writable}`;
@@ -752,6 +840,7 @@ async function runUpgrade(input: {
         mlDsa87,
         writeIdentity,
         exportPath !== undefined,
+        log,
       );
 
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
@@ -1049,7 +1138,7 @@ export async function handler(
           identityFileAsWritten,
           exportPath,
           mlDsa87,
-          writeIdentity: options.writeIdentity ?? writeFileOwnerOnly,
+          writeIdentity: options.writeIdentity ?? rewriteFileOwnerOnly,
           log,
         });
         return;

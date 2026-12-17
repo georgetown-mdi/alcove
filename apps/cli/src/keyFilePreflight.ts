@@ -10,12 +10,17 @@ import {
   UsageError,
 } from "@alcove/core";
 
-import { ownerOnlyTempPath } from "./fileUtils";
+import { ownerOnlyTempPath, warnIfHardLinked } from "./fileUtils";
 
 /** The consequence every pre-flight rejection states. */
 const FAILS_AFTER_KEY_EXCHANGE =
   "otherwise saving the rotated key would fail after the key exchange and " +
   "both parties would need to re-invite";
+
+/** The refusal for `message`, keeping the spans the operator supplied. */
+function refusal(message: ReturnType<typeof messageWithOperatorText>) {
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
 
 /** Refuse a key path whose own name, or temp sibling `name`, is too long. */
 function nameTooLongError(keyFilePath: string, name: string): UsageError {
@@ -39,8 +44,49 @@ function keyPathUncheckableError(
 ): UsageError {
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
-  )} cannot be checked: ${err instanceof Error ? err.message : String(err)}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+  )} cannot be checked: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
+ * Refuse a key path that names a directory or other non-regular entry, itself
+ * or through a link to `linkedTo`.
+ */
+function notRegularFileError(
+  keyFilePath: string,
+  linkedTo: string,
+  stat: fs.Stats,
+): UsageError {
+  const kind = stat.isDirectory()
+    ? "directory"
+    : "non-regular filesystem entry";
+  const through =
+    linkedTo === keyFilePath
+      ? messageWithOperatorText``
+      : messageWithOperatorText`, through a link to ${operatorSuppliedText(linkedTo)}`;
+  const message = messageWithOperatorText`key file path ${operatorSuppliedText(
+    keyFilePath,
+  )} exists but is not a regular file (${kind}${through}). Remove or rename it before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
+ * The file the symlink at `keyFilePath` names, every link followed. A link
+ * naming nothing is refused naming the link, since saving the rotated key
+ * writes through it and would have no file to replace; any other failure to
+ * resolve it is refused as an uncheckable path.
+ */
+function linkedKeyFile(keyFilePath: string): string {
+  try {
+    return fs.realpathSync(keyFilePath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT")
+      throw keyPathUncheckableError(keyFilePath, err);
+    const message = messageWithOperatorText`key file ${operatorSuppliedText(
+      keyFilePath,
+    )} is a symbolic link that names no file. Point the link at the key file, or name the key file itself, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  }
 }
 
 /**
@@ -97,13 +143,19 @@ function keyFileIsMountPoint(keyFilePath: string): boolean {
  * 64) -- with the user-facing error strings -- when:
  *
  * - `keyFilePath` is missing or whitespace-only;
- * - the path already exists but is a directory or other non-regular node;
+ * - the path is a symbolic link naming nothing;
+ * - the path, or the file a link at it names, already exists but is a
+ *   directory or other non-regular node;
  * - the path's own lookup fails with an errno the later checks do not
  *   re-encounter (an `EIO`, for example);
  * - the path, or the temp name the write creates beside it, is too long;
  * - the parent exists but is not a directory, or cannot be created, written,
  *   or (on POSIX) read;
  * - on Linux, the key file is a mount point of its own.
+ *
+ * Where the path is a symbolic link, the checks after the first two test the
+ * file it names and that file's directory, which the write replaces and
+ * writes into. A key file with another hard link is warned about through `log`.
  *
  * Side effect: creates the parent directory (recursively) when it does not yet
  * exist, mirroring {@link saveKeyFile}; the creation is logged and left in place
@@ -125,18 +177,19 @@ export function preflightKeyFilePath(
         `before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
     );
   const kfp = keyFilePath.trim();
-  // Accepted as-is if it is a regular file or a symlink (to anything,
-  // including a directory): saveKeyFile writes a temp file and renames it
-  // onto this path, and rename() replaces the final path component in
-  // place -- acting on a symlink as the link itself, never following it --
-  // so both are overwritten cleanly. Only a real directory or other special
-  // node, which rename() cannot overwrite, is rejected here. lstatSync (not
-  // statSync) classifies a symlink as itself rather than resolving to its
-  // target's type.
+  // saveKeyFile writes through a symlink to the file it names, renaming a temp
+  // file onto that file in its own directory, so every check below tests the
+  // file a link names and that file's directory.
   let targetStat: fs.Stats | undefined;
+  let target = kfp;
   try {
     targetStat = fs.lstatSync(kfp);
+    if (targetStat.isSymbolicLink()) {
+      target = linkedKeyFile(kfp);
+      targetStat = fs.lstatSync(target);
+    }
   } catch (err) {
+    if (err instanceof UsageError) throw err;
     const code = (err as NodeJS.ErrnoException).code;
     // Fall through (leaving targetStat undefined) only for ENOENT, ENOTDIR,
     // EACCES, and ELOOP -- the codes the downstream parent/probe checks
@@ -154,24 +207,16 @@ export function preflightKeyFilePath(
       throw keyPathUncheckableError(kfp, err);
   }
   // The directory/special-node rejection runs outside the try because it
-  // applies only when lstat SUCCEEDED and returned a stat (a non-file, non-
-  // symlink node); gating it on targetStat being set keeps the "lstat threw"
-  // errno handling above and this "lstat returned a bad node" check as separate
-  // concerns.
-  if (targetStat && !targetStat.isFile() && !targetStat.isSymbolicLink())
-    throw new UsageError(
-      `key file path ${kfp} exists but is not a regular file (` +
-        `${
-          targetStat.isDirectory()
-            ? "directory"
-            : "non-regular filesystem entry"
-        }). Remove or rename it before running the exchange; ` +
-        `${FAILS_AFTER_KEY_EXCHANGE}.`,
-    );
+  // applies only when lstat SUCCEEDED and returned a stat (a non-file node);
+  // gating it on targetStat being set keeps the "lstat threw" errno handling
+  // above and this "lstat returned a bad node" check as separate concerns.
+  if (targetStat && !targetStat.isFile())
+    throw notRegularFileError(kfp, target, targetStat);
   // Pre-validate the parent: create it if missing (mirroring saveKeyFile's
   // `mkdirSync({ recursive: true })`) and confirm it is a directory, so
   // saveKeyFile cannot fail here after the handshake (see the JSDoc above).
-  const parent = path.dirname(kfp);
+  const parent = path.dirname(target);
+  const parentText = operatorSuppliedText(parent);
   let parentStat: fs.Stats | undefined;
   try {
     parentStat = fs.statSync(parent);
@@ -182,11 +227,8 @@ export function preflightKeyFilePath(
     // dangling symlink whose target cannot be created) is the real
     // misconfiguration and is reported with a clearer message.
     if ((err as NodeJS.ErrnoException).code !== "ENOENT")
-      throw new UsageError(
-        `key file parent directory ${parent} is not accessible: ` +
-          (err instanceof Error ? err.message : String(err)) +
-          ". Make the directory reachable, or choose a key file path " +
-          `elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+      throw refusal(
+        messageWithOperatorText`key file parent directory ${parentText} is not accessible: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     try {
       fs.mkdirSync(parent, { recursive: true });
@@ -207,31 +249,25 @@ export function preflightKeyFilePath(
       } catch {
         /* lstat failure: parent truly absent; default message applies. */
       }
-      throw new UsageError(
-        `key file parent directory ${parent} cannot be created${hint}: ` +
-          (createErr instanceof Error ? createErr.message : String(createErr)) +
-          ". Create the directory, or choose a key file path in an existing " +
-          `writable directory, before running the exchange; ` +
-          `${FAILS_AFTER_KEY_EXCHANGE}.`,
+      throw refusal(
+        messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${operatorSuppliedText(createErr instanceof Error ? createErr.message : String(createErr))}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     }
   }
   if (!parentStat.isDirectory())
-    throw new UsageError(
-      `key file parent ${parent} exists but is not a directory. Choose a key ` +
-        "file path inside a directory before running the exchange; " +
-        `${FAILS_AFTER_KEY_EXCHANGE}.`,
+    throw refusal(
+      messageWithOperatorText`key file parent ${parentText} exists but is not a directory. Choose a key file path inside a directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
     );
   // Only once the parent exists: under a missing directory lstat fails ENOENT
   // before it measures the final component. The write's first act is on
   // `<name>.tmp.<pid>`, longer than the key's own name, so a name within a
   // few bytes of the limit fits and its temp sibling does not.
-  for (const name of [kfp, ownerOnlyTempPath(kfp)]) {
+  for (const name of [target, ownerOnlyTempPath(target)]) {
     try {
       fs.lstatSync(name);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENAMETOOLONG")
-        throw nameTooLongError(kfp, name);
+        throw nameTooLongError(target, name);
     }
   }
   // Best-effort writability check for the common case of a read-only parent
@@ -276,13 +312,8 @@ export function preflightKeyFilePath(
       fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
     );
   } catch (err) {
-    throw new UsageError(
-      `key file parent directory ${parent} is not writable: ` +
-        (err instanceof Error ? err.message : String(err)) +
-        ". Restore write access - the directory's owner as well as its " +
-        "permissions, since in a container Alcove runs as its own account " +
-        "and a mounted directory keeps the owner it has outside - before " +
-        `running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+    throw refusal(
+      messageWithOperatorText`key file parent directory ${parentText} is not writable: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
     );
   } finally {
     if (probeFd !== undefined) {
@@ -311,11 +342,8 @@ export function preflightKeyFilePath(
     try {
       parentReadFd = fs.openSync(parent, "r");
     } catch (err) {
-      throw new UsageError(
-        `key file parent directory ${parent} is not readable: ` +
-          (err instanceof Error ? err.message : String(err)) +
-          ". Restore read permission on the directory before running the " +
-          `exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+      throw refusal(
+        messageWithOperatorText`key file parent directory ${parentText} is not readable: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Restore read permission on the directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     } finally {
       if (parentReadFd !== undefined) {
@@ -329,13 +357,13 @@ export function preflightKeyFilePath(
   }
   // A bind mount of the key file alone passes every check above, but the
   // rename that saves the rotated key fails EBUSY on a mount point.
-  if (targetStat !== undefined && keyFileIsMountPoint(kfp))
-    throw new UsageError(
-      `key file ${kfp} is a mount point of its own, and saving the rotated ` +
-        "key renames a new file over it, which a mount point refuses. Mount " +
-        "the directory that holds the key file instead, and name the file " +
-        "inside it with --key-file, before running the exchange; " +
-        `${FAILS_AFTER_KEY_EXCHANGE}.`,
-    );
+  if (targetStat !== undefined && keyFileIsMountPoint(target)) {
+    const message = messageWithOperatorText`key file ${operatorSuppliedText(
+      target,
+    )} is a mount point of its own, and saving the rotated key renames a new file over it, which a mount point refuses. Mount the directory that holds the key file instead, and name the file inside it with --key-file, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  }
+  if (targetStat !== undefined)
+    warnIfHardLinked(kfp, "key file", "shared secret", log);
   return kfp;
 }
