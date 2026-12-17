@@ -1091,7 +1091,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         (err: unknown) => err,
       );
       expect((error as Error).message).toContain(
-        `key file parent directory ${lockedDir} is not writable`,
+        `key file parent directory ${fs.realpathSync(lockedDir)} is not writable`,
       );
       expect(exitCodeForError(error)).toBe(64);
       expect(fs.readdirSync(dropDir)).toEqual([]);
@@ -4711,12 +4711,15 @@ test("a marker whose write fails after the rename stops the run before the key e
   // The step after the rename differs by platform -- a directory flush on
   // POSIX, none on Windows -- so the failure is raised once the rename into
   // A's key file has landed the marker.
+  // The write lands through the key file's real path, which differs from
+  // keyFileA where the temp folder is itself reached through a link.
+  const realKeyFileA = fs.realpathSync(keyFileA);
   const realRename = fs.renameSync;
   const renameSpy = vi
     .spyOn(fs, "renameSync")
     .mockImplementation((...args: Parameters<typeof fs.renameSync>) => {
       realRename(...args);
-      if (path.resolve(String(args[1])) === path.resolve(keyFileA))
+      if (path.resolve(String(args[1])) === realKeyFileA)
         throw new Error("EIO: i/o error");
     });
   let results: PromiseSettledResult<unknown>[];
