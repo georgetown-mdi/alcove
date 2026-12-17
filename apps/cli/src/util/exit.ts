@@ -39,6 +39,7 @@ import {
   keptSetupPartnerUnsignedStep,
   keyFileSavedConfigNotWrittenOf,
   keyFileSavedConfigNotWrittenRemedy,
+  PARTNER_SIGNS_NO_CONFIGURATION_STEP,
 } from "../failureRemedy";
 import { termsRefusalNextStep } from "../termsRefusalRemedy";
 
@@ -166,10 +167,11 @@ export function withCommandsToCopy<E extends object>(
  * the step for that state follows a fixed step, or takes the catalog remedy's
  * place, since that remedy's "run again" is refused on the key file; on a
  * setup that kept no configuration, a partner that stopped the run because it
- * signs and this party does not keeps its remedy, which names a new invitation,
- * above the setup step. An acceptance into a kept configuration that stopped
- * because the partner does not sign takes
- * {@link keptSetupPartnerUnsignedStep} in place of the setup step. A
+ * signs and this party does not puts
+ * {@link PARTNER_SIGNS_NO_CONFIGURATION_STEP} above the setup step. An
+ * acceptance into a kept configuration that stopped because the partner does
+ * not sign takes {@link keptSetupPartnerUnsignedStep} in place of the setup
+ * step. A
  * configuration a failed key write left on disk
  * ({@link configLeftWithoutKeyOf}) adds its step last.
  */
@@ -190,23 +192,21 @@ function nextStepForRun(err: unknown): string | undefined {
   if (setup === undefined) return fixed ?? failureRemedy(err);
   if (setup.kept && partnerCertificateCondition(err) === "absent")
     return keptSetupPartnerUnsignedStep(setup);
+  const cause = failureCauseOf(err);
+  const signingChoices =
+    !setup.kept &&
+    cause?.kind === "partner-refused-certificate" &&
+    cause.certificate === "absent";
+  // The partner's abort states no step of its own here: the setup step names
+  // the new invitation beneath the signing choices.
   const setupStep = keyFileSavedConfigNotWrittenRemedy(setup, {
     kind: "failed",
-    errorStatesItsStep: fixed !== undefined || statesItsOwnNextStep(err),
+    errorStatesItsStep:
+      fixed !== undefined || (!signingChoices && statesItsOwnNextStep(err)),
   });
   const before =
-    fixed ?? (setup.kept ? undefined : partnerSignsNothingKeptRemedy(err));
+    fixed ?? (signingChoices ? PARTNER_SIGNS_NO_CONFIGURATION_STEP : undefined);
   return before === undefined ? setupStep : `${before}\n${setupStep}`;
-}
-
-/** The CLI's remedy where the partner stopped a run that kept nothing because
- * it signs and this party does not, else `undefined`. */
-function partnerSignsNothingKeptRemedy(err: unknown): string | undefined {
-  const cause = failureCauseOf(err);
-  return cause?.kind === "partner-refused-certificate" &&
-    cause.certificate === "absent"
-    ? failureRemedy(err)
-    : undefined;
 }
 
 /**

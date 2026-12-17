@@ -521,8 +521,8 @@ An [online](#online-acceptance) acceptance over a kept configuration with `signi
 Where that configuration signs and the invitation states no fingerprint, the invitation cannot say whether your partner signs ([Limits](spec/SIGNED_RECEIPT.md#limits)):
 
 - **Before the run**, with or without `--identity-file`, a line says so, and that the exchange stops before any of your data is sent if your partner does not sign.
-- **If your partner does not sign**, the run is refused at the terms exchange, before any linkage key or payload row is sent. Your stored key already holds the new secret, so the invitation is used up: do not accept it again. Once your partner signs, or you set `signing.mode` to `none`, run `alcove exchange`. If your partner's run kept nothing, such as a web app exchange that was not saved or an online `alcove invite`, they send you a new invitation, which `alcove accept` takes into the kept configuration.
-- **Your partner's run** stops too, and names both ways forward: sign receipts, or ask you to stop signing. A run that kept nothing says it needs a new invitation.
+- **If your partner does not sign**, the run is refused at the terms exchange, before any linkage key or payload row is sent. Your stored key already holds the new secret, so the invitation is used up. Once your partner signs, or you set `signing.mode` to `none`, run `alcove exchange`; the step also says what to do if that run stops over your partner's deduplicate or fails to authenticate. If your partner's run kept nothing, such as a web app exchange that was not saved or an online `alcove invite`, they send you a new invitation, which `alcove accept` takes into the kept configuration.
+- **Your partner's run** stops too, and names both ways forward: sign receipts, or ask you to stop signing. A run that kept nothing names the same two ways, signing being an identity from `alcove fingerprint` named with `--identity-file` at the next `alcove accept`, then says to delete the key file it saved and start again from a new invitation.
 
 ### Checking your input against the terms
 

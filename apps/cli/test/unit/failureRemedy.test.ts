@@ -413,22 +413,7 @@ function partnerSignsAbort(): PeerAbortError {
   );
 }
 
-const PARTNER_SIGNS_NOTHING_KEPT_REMEDY =
-  "Nothing from this run was kept, so trying again takes a new invitation. " +
-  "First, either ask your partner to stop signing receipts for this " +
-  "exchange, or sign too ('alcove fingerprint' makes a signing identity). " +
-  "Ask your partner for a new invitation, or create one with 'alcove " +
-  "invite' and have your partner accept it.";
-
-test("a partner's stop over this party not signing, on an online setup that kept nothing, names a new invitation", () => {
-  const err = markKeyStoreKind(partnerSignsAbort(), "file", { kept: false });
-  expect(renderFailureForOperator(err)).toBe(
-    "Your partner stopped the exchange because they sign receipts and this " +
-      `exchange does not.\n${PARTNER_SIGNS_NOTHING_KEPT_REMEDY}`,
-  );
-});
-
-test("a partner's stop over this party not signing keeps its remedy above the step for a key file saved before the configuration", () => {
+test("a partner's stop over this party not signing, on an online setup that kept nothing, names the two signing choices above the step for the saved key file", () => {
   const err = markKeyFileSavedConfigNotWritten(
     markKeyStoreKind(partnerSignsAbort(), "file", { kept: false }),
     {
@@ -438,12 +423,18 @@ test("a partner's stop over this party not signing keeps its remedy above the st
       configWriteFailed: false,
     },
   );
-  expect(nextStepBeneathFailure(err)).toBe(
-    `${PARTNER_SIGNS_NOTHING_KEPT_REMEDY}\n` +
+  const step = nextStepBeneathFailure(err);
+  expect(step).toBe(
+    "Either ask your partner to stop signing receipts for this exchange, or " +
+      "sign too: make a signing identity with 'alcove fingerprint', then " +
+      "name its file with --identity-file when you next run 'alcove " +
+      "accept'.\n" +
       "The key file /k/.alcove.key was saved, but the run stopped before it " +
       "wrote the configuration /k/alcove.yaml. Delete /k/.alcove.key before " +
-      "you start again.",
+      "you start again. Ask your partner for a new invitation, or create one " +
+      "with 'alcove invite' and have your partner accept it.",
   );
+  expect(step).not.toContain("Nothing from this run was kept");
 });
 
 /** This party's own refusal of a partner that presented no certificate, as
@@ -484,9 +475,13 @@ test("an acceptance into a kept configuration stopped by a partner that does not
       "Your setup is kept: the configuration /k/alcove.yaml and the key file " +
       "/k/.alcove.key. Once your partner signs receipts, or you set " +
       "signing.mode to \"none\" in /k/alcove.yaml, run 'alcove exchange'. " +
-      "Do not run 'alcove accept' with this invitation again: it is used " +
-      "up. If your partner says they need to send a new invitation, accept " +
-      "that one with 'alcove accept'.",
+      "If it stops because your partner's deduplicate differs from the one " +
+      "/k/alcove.yaml records, run the 'alcove terms apply' command it " +
+      "prints, then 'alcove exchange' again. If it fails to authenticate or " +
+      "never meets your partner, ask your partner for a new invitation and " +
+      "accept it with 'alcove accept', which replaces /k/.alcove.key in " +
+      "place. If your partner's run kept nothing, they send a new " +
+      "invitation, which you take with 'alcove accept'.",
   );
 });
 

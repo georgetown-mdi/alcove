@@ -1,2 +1,1 @@
-- - -> The acceptance says before the run that the invitation does not say whether the partner signs.
-- - -> The shared secret is rotated at that terms exchange, before the refusal, so the invitation is spent and the retry is `alcove exchange` once one side's signing setting changes ([Signing at acceptance](../CLI.md#signing-at-acceptance)).
+- - -> The shared secret is rotated at that terms exchange, before the refusal, so the invitation is spent; the way forward is in [Signing at acceptance](../CLI.md#signing-at-acceptance).

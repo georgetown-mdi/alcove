@@ -106,14 +106,15 @@ const PARTNER_STOPS_SIGNING_STEP =
   "ask your partner to stop signing receipts for this exchange";
 
 /**
- * The remedy for a partner that stopped the run because it signs and this
- * party does not, on a run that kept no configuration, so either way forward
- * starts from a new invitation.
+ * The `absent` remedy on an online setup that kept no configuration, which
+ * has no setting to change: the two ways forward, above the setup step
+ * ({@link keyFileSavedConfigNotWrittenRemedy}) that names the new invitation.
+ * Only `alcove accept` takes `--identity-file`.
  */
-const partnerSignsNothingKeptRemedy = (kind: KeyStoreKind): string =>
-  "Nothing from this run was kept, so trying again takes a new invitation. " +
-  `First, either ${PARTNER_STOPS_SIGNING_STEP}, or sign too ('alcove ` +
-  `fingerprint' makes a signing identity). ${newSetupRemedy(kind)}`;
+export const PARTNER_SIGNS_NO_CONFIGURATION_STEP =
+  `Either ${PARTNER_STOPS_SIGNING_STEP}, or sign too: make a signing ` +
+  "identity with 'alcove fingerprint', then name its file with " +
+  "--identity-file when you next run 'alcove accept'.";
 
 const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
   absent:
@@ -196,13 +197,8 @@ export const CLI_FAILURE_REMEDIES: {
       ? newSetupRemedy(keyStoreKind)
       : newInvitationRemedy(keyStoreKind),
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
-  "partner-refused-certificate": (
-    { certificate },
-    { keyStoreKind, noConfiguration },
-  ) =>
-    certificate === "absent" && noConfiguration === true
-      ? partnerSignsNothingKeptRemedy(keyStoreKind ?? "file")
-      : PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate],
+  "partner-refused-certificate": ({ certificate }) =>
+    PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate],
   "message-write-unconfirmed": () => CLEAN_DIRECTORY_RESTART_REMEDY,
   "shared-name-at-entry": () => SHARED_NAME_AT_ENTRY_REMEDY,
   // The receive-deadline failure the timeout wraps names the inactivity limit
@@ -259,29 +255,24 @@ const NO_CONFIGURATION = annotationKey<true>(
   "online setup that kept no configuration",
 );
 
-/** The causes whose remedy names a new invitation for the run's store. */
-const REMEDY_NAMES_NEW_INVITATION: ReadonlySet<FailureCauseKind> = new Set([
-  "shared-secret-unusable",
-  "partner-refused-certificate",
-]);
-
 /**
  * Record on `err` the `kind` of store the run keeps its key in, so the
- * command boundary that renders a shared-secret failure, or a partner's
- * refusal of this party's certificate, names the new-invitation step for that
- * store ({@link RemedyContext.keyStoreKind}), and with the `onlineSetup` of an
- * online invite or accept, whether it kept no configuration
- * ({@link RemedyContext.noConfiguration}). Any other error is returned
- * unchanged.
+ * command boundary that renders a shared-secret failure names the re-invite
+ * step for that store ({@link RemedyContext.keyStoreKind}), and with the
+ * `onlineSetup` of an online invite or accept, whether it kept no
+ * configuration ({@link RemedyContext.noConfiguration}). Any other error is
+ * returned unchanged.
  */
 export function markKeyStoreKind<E>(
   err: E,
   kind: KeyStoreKind,
   onlineSetup?: Pick<OnlineSetupConfiguration, "kept">,
 ): E {
-  if (typeof err !== "object" || err === null) return err;
-  const causeKind = failureCauseOf(err)?.kind;
-  if (causeKind !== undefined && REMEDY_NAMES_NEW_INVITATION.has(causeKind)) {
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    failureCauseOf(err)?.kind === "shared-secret-unusable"
+  ) {
     annotate(err, KEY_STORE_KIND, kind);
     if (onlineSetup !== undefined && !onlineSetup.kept)
       annotate(err, NO_CONFIGURATION, true);
@@ -486,8 +477,10 @@ export function keyFileSavedConfigNotWrittenRemedy(
 /**
  * The step beneath an acceptance into a kept configuration that signs,
  * stopped because the partner does not sign: the key it saved holds the new
- * secret, so the invitation is used up and the next run is `alcove exchange`,
- * once one side's signing setting changes.
+ * secret, so the next run is `alcove exchange`, once one side's signing
+ * setting changes, with the kept branch's caveats of
+ * {@link keyFileSavedConfigNotWrittenRemedy}, or a new invitation where the
+ * partner's run kept nothing.
  */
 export function keptSetupPartnerUnsignedStep(
   state: KeyFileSavedConfigNotWritten,
@@ -505,9 +498,13 @@ export function keptSetupPartnerUnsignedStep(
   return (
     `Your setup is kept: the configuration ${config} and ${keyHeld}. Once ` +
     `your partner signs receipts, or you set signing.mode to "none" in ` +
-    `${config}, run 'alcove exchange'. Do not run 'alcove accept' with this ` +
-    "invitation again: it is used up. If your partner says they need to " +
-    "send a new invitation, accept that one with 'alcove accept'."
+    `${config}, run 'alcove exchange'. If it stops because your partner's ` +
+    `deduplicate differs from the one ${config} records, run the 'alcove ` +
+    "terms apply' command it prints, then 'alcove exchange' again. If it " +
+    "fails to authenticate or never meets your partner, ask your partner " +
+    "for a new invitation and accept it with 'alcove accept', which " +
+    `replaces ${key} in place. If your partner's run kept nothing, they ` +
+    "send a new invitation, which you take with 'alcove accept'."
   );
 }
 
