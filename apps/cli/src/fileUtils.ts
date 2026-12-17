@@ -568,7 +568,8 @@ export function ownerOnlyTempPath(destPath: string): string {
  *
  * Shared by every owner-only writer (the key file, a new config, exchange
  * records, and the signing identity). An existing config is rewritten through
- * {@link writeFileInPlace} instead.
+ * {@link writeFileInPlace} instead, and an existing key file or signing
+ * identity through {@link rewriteFileOwnerOnly}.
  */
 export function writeFileOwnerOnly(
   destPath: string,
@@ -639,6 +640,53 @@ export function writeFileInPlace(filePath: string, content: string): void {
           keepOwner: { uid: stats.uid, gid: stats.gid },
         },
     false,
+  );
+}
+
+/**
+ * Rewrite the owner-only secret file at `filePath` -- the key file or the
+ * signing identity -- as {@link writeFileOwnerOnly} writes it, except that a
+ * symlink is followed: the file it names is replaced by a temp file in that
+ * file's own directory, so the link stays a link and the file it names is
+ * owner-only. A file with another hard link is replaced by the rename, and the
+ * other name keeps the previous content ({@link warnIfHardLinked}). A file that
+ * does not exist yet is created at `filePath`.
+ *
+ * Throws, writing nothing, where `filePath` is a link naming nothing.
+ * Specified in docs/spec/CREDENTIAL_STORAGE.md#rewriting-a-secret-file.
+ */
+export function rewriteFileOwnerOnly(filePath: string, content: string): void {
+  writeFileOwnerOnly(existingWriteTarget(filePath) ?? filePath, content);
+}
+
+/**
+ * Warn where the file at `filePath` (a link followed) has another hard link:
+ * the rewrite replaces the file at `filePath`, and the other name keeps the
+ * previous content. `kindLabel` names the file ("key file") and `secretLabel`
+ * what the other name keeps ("shared secret"). A file that cannot be read is
+ * left to the write to report.
+ */
+export function warnIfHardLinked(
+  filePath: string,
+  kindLabel: string,
+  secretLabel: string,
+  logger: { warn: (message: string) => void },
+): void {
+  let links: number;
+  try {
+    links = fs.statSync(filePath).nlink;
+  } catch {
+    return;
+  }
+  if (links <= 1) return;
+  const shown = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(filePath),
+  );
+  logger.warn(
+    `${kindLabel} ${shown} has another name (a hard link). This run writes ` +
+      `a new file at ${shown}, and the other name keeps the previous ` +
+      `${secretLabel}. Use ${shown} wherever the file is needed, or remove ` +
+      "the other name.",
   );
 }
 

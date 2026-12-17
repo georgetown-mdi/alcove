@@ -43,8 +43,9 @@ import { resolveConfigFilePath } from "../config/configFilePaths";
 import {
   expandTilde,
   FileExistsError,
+  rewriteFileOwnerOnly,
+  warnIfHardLinked,
   writeFileAtomic,
-  writeFileOwnerOnly,
 } from "../fileUtils";
 import {
   addLoggingOptions,
@@ -476,6 +477,12 @@ export async function resolveSigningIdentity(
     }
   }
 
+  warnIfHardLinked(
+    input.identityPath,
+    "signing identity file",
+    "signing private key",
+    input.log,
+  );
   saveSigningIdentity(input.identityPath, identity);
   warnIfDivergent(identity);
   return { identity, action: "Regenerated" };
@@ -581,6 +588,7 @@ async function upgradeSigningIdentity(
   mlDsa87: MlDsa87Support,
   writeIdentity: IdentityWriter,
   exportRequested: boolean,
+  log: ReturnType<typeof getLogger>,
 ): Promise<SigningIdentityV2> {
   const predecessor = loaded.identity;
   if (!(await mlDsa87.signs()))
@@ -623,6 +631,12 @@ async function upgradeSigningIdentity(
         identityPath,
       )} changed while the upgrade ran, so the upgrade was not written. Check what changed it, then run the upgrade again.`,
     );
+  warnIfHardLinked(
+    identityPath,
+    "signing identity file",
+    "signing private key",
+    log,
+  );
   try {
     writeIdentity(identityPath, serialized);
   } catch (err) {
@@ -651,8 +665,8 @@ interface UpgradedIdentity {
 
 const DELETE_REPLACED_COPIES =
   "Delete every other copy of the replaced identity file, including the " +
-  "original a copy was upgraded from and the target of a symlinked identity " +
-  "path: its key can still move your partners' pins.";
+  "original a copy was upgraded from and any other name a hard link gave " +
+  "the replaced file: its key can still move your partners' pins.";
 
 /**
  * The error for a failed write of the upgraded identity, by what is on disk
@@ -697,7 +711,7 @@ async function identityWriteFailure(
   } else {
     const writable =
       code === "EACCES" || code === "EPERM" || code === "EROFS"
-        ? " The upgrade writes a new file beside the identity file, so its directory must be writable."
+        ? " The upgrade writes a new file beside the identity file, or beside the file a link at that path names, so that directory must be writable."
         : "";
     message = messageWithOperatorText`the signing identity at ${operatorSuppliedText(
       identityPath,
@@ -752,6 +766,7 @@ async function runUpgrade(input: {
         mlDsa87,
         writeIdentity,
         exportPath !== undefined,
+        log,
       );
 
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
@@ -1049,7 +1064,7 @@ export async function handler(
           identityFileAsWritten,
           exportPath,
           mlDsa87,
-          writeIdentity: options.writeIdentity ?? writeFileOwnerOnly,
+          writeIdentity: options.writeIdentity ?? rewriteFileOwnerOnly,
           log,
         });
         return;

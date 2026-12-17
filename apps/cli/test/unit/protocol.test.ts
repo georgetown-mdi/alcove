@@ -1042,6 +1042,66 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+test.skipIf(process.platform === "win32")(
+  "a key file that is a symlink naming nothing is refused before any contact, naming the link",
+  async () => {
+    const link = path.join(tmpDir, ".alcove.key");
+    fs.symlinkSync(path.join(tmpDir, "moved", "real.key"), link);
+    const error = await runProtocol({
+      connection: { channel: "filedrop", path: dropDir },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(link) },
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test",
+    }).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    expect((error as Error).message).toContain(
+      `key file ${link} is a symbolic link that names no file.`,
+    );
+    expect(exitCodeForError(error)).toBe(64);
+    expect(fs.existsSync(path.join(tmpDir, "moved"))).toBe(false);
+    expect(fs.readdirSync(dropDir)).toEqual([]);
+    expect(vi.mocked(runExchange)).not.toHaveBeenCalled();
+  },
+);
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a symlinked key file whose own folder is not writable is refused before any contact",
+  async () => {
+    const lockedDir = path.join(tmpDir, "locked");
+    fs.mkdirSync(lockedDir);
+    const real = path.join(lockedDir, "real.key");
+    fs.writeFileSync(real, "{}", { mode: 0o600 });
+    const link = path.join(tmpDir, ".alcove.key");
+    fs.symlinkSync(real, link);
+    denyDirectoryWrites(lockedDir);
+    try {
+      const error = await runProtocol({
+        connection: { channel: "filedrop", path: dropDir },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(link) },
+        prepared: minimalPrepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName: "test",
+      }).then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      expect((error as Error).message).toContain(
+        `key file parent directory ${lockedDir} is not writable`,
+      );
+      expect(exitCodeForError(error)).toBe(64);
+      expect(fs.readdirSync(dropDir)).toEqual([]);
+      expect(vi.mocked(runExchange)).not.toHaveBeenCalled();
+    } finally {
+      restoreDirectoryWrites(lockedDir);
+    }
+  },
+);
+
 test("rejects and cleans up when conn.open() itself throws (opened=false cleanup path)", async () => {
   // Uses a path that does not exist so that LocalFSClient.connect() ->
   // fs.access() throws ENOENT. open() rejects before opened=true, exercising
@@ -3774,6 +3834,98 @@ test("the key exchange marks only the responder's key file before the rotation, 
     expect(after?.sharedSecret).not.toBe(TOKEN_A);
     expect(after?.rotationInFlightSince).toBeUndefined();
   }
+}, 20_000);
+
+test.skipIf(process.platform === "win32")(
+  "a rotating run through symlinked key files writes each rotation into the file the link names, owner-only, and keeps the links",
+  async () => {
+    const realA = path.join(tmpDir, "keep-a", "a.key");
+    const realB = path.join(tmpDir, "keep-b", "b.key");
+    for (const real of [realA, realB]) {
+      saveKeyFile(real, { sharedSecret: TOKEN_A });
+      fs.chmodSync(real, 0o640);
+    }
+    const linkA = path.join(tmpDir, "a.key");
+    const linkB = path.join(tmpDir, "b.key");
+    fs.symlinkSync(realA, linkA);
+    fs.symlinkSync(realB, linkB);
+    const marked: string[] = [];
+    mockState.onRotationMarked = (keyFilePath) => {
+      marked.push(keyFilePath);
+      expect(fs.lstatSync(keyFilePath).isSymbolicLink()).toBe(true);
+    };
+
+    const results = await runResponderBThenInitiatorA(linkA, linkB);
+    for (const result of results) expect(result.status).toBe("fulfilled");
+
+    expect(marked).toEqual([linkB]);
+    const rotated = loadKeyFile(realA)?.sharedSecret;
+    expect(rotated).toBeDefined();
+    expect(rotated).not.toBe(TOKEN_A);
+    for (const [link, real] of [
+      [linkA, realA],
+      [linkB, realB],
+    ]) {
+      expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+      expect(fs.readlinkSync(link)).toBe(real);
+      expect(loadKeyFile(real)?.sharedSecret).toBe(rotated);
+      expect(loadKeyFile(real)?.rotationInFlightSince).toBeUndefined();
+      expect(fs.statSync(real).mode & 0o777).toBe(0o600);
+      expect(fs.readdirSync(path.dirname(real))).toEqual([path.basename(real)]);
+    }
+  },
+  20_000,
+);
+
+test.skipIf(process.platform === "win32")(
+  "a rotating run over a hard-linked key file warns before it starts, then replaces the file and leaves the other name holding the old secret",
+  async () => {
+    const keyFileA = path.join(tmpDir, "a.key");
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+    const otherName = path.join(tmpDir, "a-other-name.key");
+    fs.linkSync(keyFileA, otherName);
+    const warning =
+      `key file ${keyFileA} has another name (a hard link). This run writes ` +
+      `a new file at ${keyFileA}, and the other name keeps the previous ` +
+      "shared secret.";
+    mockState.onRotationMarked = () => {
+      expect(mockState.warnings.some((w) => w.includes(warning))).toBe(true);
+    };
+
+    const results = await runResponderBThenInitiatorA(keyFileA, keyFileB);
+    for (const result of results) expect(result.status).toBe("fulfilled");
+
+    expect(mockState.warnings.filter((w) => w.includes(warning))).toHaveLength(
+      1,
+    );
+    expect(loadKeyFile(keyFileA)?.sharedSecret).not.toBe(TOKEN_A);
+    expect(loadKeyFile(otherName)).toEqual({ sharedSecret: TOKEN_A });
+    expect(fs.statSync(keyFileA).nlink).toBe(1);
+  },
+  20_000,
+);
+
+test("a rotating run over a plain key file writes a plain owner-only file and warns of no other name", async () => {
+  const keyFileA = path.join(tmpDir, "a.key");
+  const keyFileB = path.join(tmpDir, "b.key");
+  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+
+  const results = await runResponderBThenInitiatorA(keyFileA, keyFileB);
+  for (const result of results) expect(result.status).toBe("fulfilled");
+
+  for (const keyFilePath of [keyFileA, keyFileB]) {
+    expect(fs.lstatSync(keyFilePath).isFile()).toBe(true);
+    expect(fs.statSync(keyFilePath).nlink).toBe(1);
+    expect(loadKeyFile(keyFilePath)?.sharedSecret).not.toBe(TOKEN_A);
+    if (process.platform !== "win32")
+      expect(fs.statSync(keyFilePath).mode & 0o777).toBe(0o600);
+  }
+  expect(mockState.warnings.some((w) => w.includes("has another name"))).toBe(
+    false,
+  );
 }, 20_000);
 
 test("a marker an earlier run left stays on an initiator until its rotated save", async () => {

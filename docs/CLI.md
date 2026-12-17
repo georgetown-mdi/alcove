@@ -104,6 +104,8 @@ Exchange details are stored in two files: a configuration file and an authentica
 
 The shared secret and its expiry are stored in the key file, never in the configuration, and the application rotates them; they are not user-editable. Permissions, backup and handling of the key file: [Key file security](SECURITY_DESIGN.md#key-file-security).
 
+Where the key file path is a symbolic link, each rotation writes the file the link names, which stays owner-only, and the link stays as it is; a link that names no file is refused before the exchange starts. A key file that has another name through a hard link is replaced at the path you named, and the run warns before it starts that the other name keeps the previous secret. The construction: [CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#rewriting-a-secret-file).
+
 Command line arguments take precedence over values in the configuration file, so a scripted run can override one parameter without editing the stored configuration. To change one of your own settings for every run, use [`alcove config set`](#changing-your-own-settings).
 
 **Credentials.** Credential and opaque string fields take `@`-file references: a value beginning with `@` is read from the file at that path, on the command line and in the configuration file (for example `--server-private-key=@/run/secrets/id_rsa`). Use one for every credential, so it stays out of process listings and shell history. Which fields take a reference, and what a leading `@` means in every other field: [File references](EXCHANGE_REFERENCE.md#file-references).
@@ -1442,7 +1444,7 @@ Where the Node running it signs with ML-DSA-87, `alcove fingerprint` without `--
 - **Already upgraded.** An identity that already signs with ML-DSA-87 is left as it is: the run prints its fingerprint, says that nothing was changed, and exits 0.
 - **Refused.** The upgrade exits 64 and leaves the file as it was: together with `--force` or `--identity`, since the new identity keeps the identity string; with no identity file at the path, or one it cannot read; where the Node running the command cannot sign with ML-DSA-87, as in the `-fips` image, where the identity keeps working as it is; and when the file changes on disk while the upgrade runs.
 
-The upgrade replaces the file, so its directory must be writable for that run ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)). Once the upgrade is done, delete every other copy of the replaced identity file, including the original a copy was upgraded from and the target of a symlinked identity path (the upgrade replaces the link with a file and leaves its target as it was), because its key can still move your partners' pins.
+The upgrade replaces the file, so its directory must be writable for that run ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)). Where the identity path is a symbolic link, the upgrade writes the file the link names, so that file's directory must be writable, and the link stays as it is. Where the file has another name through a hard link, the run warns before it writes that the other name keeps the replaced key. Once the upgrade is done, delete every other copy of the replaced identity file, including the original a copy was upgraded from and any other name a hard link gave it, because its key can still move your partners' pins.
 
 ## Verifying a receipt
 

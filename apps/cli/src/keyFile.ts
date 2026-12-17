@@ -26,6 +26,7 @@ import { warnOfDefaultKeyFileConflict } from "./config/configFilePaths";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
 import {
   FileExistsError,
+  rewriteFileOwnerOnly,
   warnIfFileOverPermissive,
   writeFileOwnerOnly,
 } from "./fileUtils";
@@ -322,10 +323,11 @@ export function checkKeyFileExpiry(
 /**
  * Serialize and write a {@link KeyFile} to disk, owner-read-only. Overwrites an
  * existing file by default, as key rotation (`buildRotatedKeyFile` and its
- * callers) requires. Pass `exclusive: true` to instead refuse -- atomically,
- * closing the window a separate existence pre-check would leave open -- when a
- * key file already exists at `keyFilePath`; the caller maps the resulting
- * {@link FileExistsError} to its own user-facing message (see
+ * callers) requires, writing through a symlink to the file it names
+ * ({@link rewriteFileOwnerOnly}). Pass `exclusive: true` to instead refuse --
+ * atomically, closing the window a separate existence pre-check would leave
+ * open -- when a key file already exists at `keyFilePath`; the caller maps the
+ * resulting {@link FileExistsError} to its own user-facing message (see
  * {@link saveInvitedKeyFile}).
  */
 export function saveKeyFile(
@@ -344,7 +346,9 @@ export function saveKeyFile(
       "saveKeyFile: " + KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
     );
   warnIfDefaultKeyFileConflicts(keyFilePath, "write");
-  writeFileOwnerOnly(keyFilePath, serializeKeyFile(data), options);
+  if (options.exclusive === true)
+    writeFileOwnerOnly(keyFilePath, serializeKeyFile(data), options);
+  else rewriteFileOwnerOnly(keyFilePath, serializeKeyFile(data));
 }
 
 /**

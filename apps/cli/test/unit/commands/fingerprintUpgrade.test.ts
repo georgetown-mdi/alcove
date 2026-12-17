@@ -39,8 +39,8 @@ const CANNOT_SIGN: MlDsa87Support = {
 
 const DELETE_COPIES_SENTENCE =
   "Delete every other copy of the replaced identity file, including the " +
-  "original a copy was upgraded from and the target of a symlinked identity " +
-  "path: its key can still move your partners' pins.";
+  "original a copy was upgraded from and any other name a hard link gave " +
+  "the replaced file: its key can still move your partners' pins.";
 
 let dir: string;
 
@@ -299,13 +299,71 @@ describe("--upgrade", () => {
       );
       expect(stderr).toContain(
         "Leave the statement in the file until every partner has run with " +
-          "you since the upgrade or been re-invited. Delete every other copy " +
-          "of the replaced identity file, including the original a copy was " +
-          "upgraded from and the target of a symlinked identity path: its " +
-          "key can still move your partners' pins.",
+          "you since the upgrade or been re-invited. " +
+          DELETE_COPIES_SENTENCE,
       );
+      expect(stderr).not.toContain("has another name");
       if (process.platform !== "win32")
         expect(fs.statSync(idPath).mode & 0o777).toBe(0o600);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "through a symlink writes the upgrade into the file the link names, owner-only, and keeps the link",
+    async () => {
+      fs.mkdirSync(path.join(dir, "keep"));
+      const { idPath: realPath, fingerprint: old } = await saveIdentity(
+        path.join("keep", "id.json"),
+        await v1Identity(),
+      );
+      fs.chmodSync(realPath, 0o644);
+      const linkPath = path.join(dir, "id.json");
+      fs.symlinkSync(realPath, linkPath);
+
+      const { thrown } = await run({
+        "identity-file": linkPath,
+        upgrade: true,
+      });
+      expect(thrown).toBeUndefined();
+
+      expect(fs.lstatSync(linkPath).isSymbolicLink()).toBe(true);
+      expect(fs.readlinkSync(linkPath)).toBe(realPath);
+      const upgraded = await loadSigningIdentity(realPath);
+      if (upgraded?.version !== SIGNING_IDENTITY_V2_VERSION)
+        throw new Error("the upgrade wrote no v2 identity");
+      expect(isDualCertificate(upgraded.certificate)).toBe(true);
+      expect(
+        await computeCertificateFingerprint(upgraded.succession!.certificate),
+      ).toBe(old);
+      expect(fs.statSync(realPath).mode & 0o777).toBe(0o600);
+      expect(fs.readdirSync(path.join(dir, "keep"))).toEqual(["id.json"]);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "over a hard-linked identity warns that the other name keeps the replaced key, then replaces the file",
+    async () => {
+      const predecessor = await v1Identity();
+      const { idPath } = await saveIdentity("id.json", predecessor);
+      const otherName = path.join(dir, "other-name.json");
+      fs.linkSync(idPath, otherName);
+      const before = fs.readFileSync(otherName, "utf8");
+
+      const { stderr, thrown } = await run({
+        "identity-file": idPath,
+        upgrade: true,
+      });
+      expect(thrown).toBeUndefined();
+      expect(stderr).toContain(
+        `signing identity file ${idPath} has another name (a hard link). ` +
+          `This run writes a new file at ${idPath}, and the other name keeps ` +
+          "the previous signing private key.",
+      );
+      expect(fs.readFileSync(otherName, "utf8")).toBe(before);
+      expect(fs.statSync(idPath).nlink).toBe(1);
+      expect(
+        isDualCertificate((await loadSigningIdentity(idPath))!.certificate),
+      ).toBe(true);
     },
   );
 
@@ -495,8 +553,9 @@ describe("--upgrade", () => {
         ),
         says: [
           "EACCES: permission denied, open 'id.json.tmp.1'.",
-          "The upgrade writes a new file beside the identity file, so its " +
-            "directory must be writable.",
+          "The upgrade writes a new file beside the identity file, or beside " +
+            "the file a link at that path names, so that directory must be " +
+            "writable.",
         ],
         silent: [] as string[],
       },

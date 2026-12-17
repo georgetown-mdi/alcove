@@ -15,7 +15,9 @@ import {
   detectFileConflicts,
   expandTilde,
   FileExistsError,
+  rewriteFileOwnerOnly,
   warnIfFileOverPermissive,
+  warnIfHardLinked,
   writeFileAtomic,
   writeFileInPlace,
   writeFileOwnerOnly,
@@ -536,6 +538,97 @@ describe.skipIf(process.platform === "win32")(
   },
 );
 
+// --- rewriteFileOwnerOnly and warnIfHardLinked -------------------------------
+
+describe.skipIf(process.platform === "win32")("rewriteFileOwnerOnly", () => {
+  test("writes through a link into the file it names, beside that file, owner-only, and the link stays", () => {
+    const keep = path.join(dir, "keep");
+    fs.mkdirSync(keep);
+    const target = path.join(keep, "secret");
+    fs.writeFileSync(target, "before");
+    fs.chmodSync(target, 0o644);
+    const link = path.join(dir, "secret");
+    fs.symlinkSync(path.join("keep", "secret"), link);
+
+    rewriteFileOwnerOnly(link, "after");
+
+    expect(fs.readlinkSync(link)).toBe(path.join("keep", "secret"));
+    expect(fs.lstatSync(target).isFile()).toBe(true);
+    expect(fs.readFileSync(target, "utf8")).toBe("after");
+    expect(fs.statSync(target).mode & 0o777).toBe(0o600);
+    expect(tempLeftovers(dir, keep)).toEqual([]);
+  });
+
+  test("rewrites a plain file owner-only as a plain file", () => {
+    const p = path.join(dir, "secret");
+    fs.writeFileSync(p, "before");
+    fs.chmodSync(p, 0o644);
+    rewriteFileOwnerOnly(p, "after");
+    expect(fs.lstatSync(p).isFile()).toBe(true);
+    expect(fs.statSync(p).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(p, "utf8")).toBe("after");
+  });
+
+  test("creates a file that is not there owner-only", () => {
+    const p = path.join(dir, "nested", "secret");
+    rewriteFileOwnerOnly(p, "new");
+    expect(fs.statSync(p).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(p, "utf8")).toBe("new");
+  });
+
+  test("refuses a link naming nothing, creating nothing", () => {
+    const link = path.join(dir, "secret");
+    const missing = path.join(dir, "missing", "secret");
+    fs.symlinkSync(missing, link);
+    expect(() => rewriteFileOwnerOnly(link, "after")).toThrow(
+      expect.objectContaining({ code: "ENOENT" }),
+    );
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(fs.existsSync(path.join(dir, "missing"))).toBe(false);
+  });
+
+  test("replaces a hard-linked file, leaving the other name holding the previous content", () => {
+    const p = path.join(dir, "secret");
+    fs.writeFileSync(p, "before", { mode: 0o600 });
+    const other = path.join(dir, "other-name");
+    fs.linkSync(p, other);
+    rewriteFileOwnerOnly(p, "after");
+    expect(fs.readFileSync(p, "utf8")).toBe("after");
+    expect(fs.readFileSync(other, "utf8")).toBe("before");
+    expect(fs.statSync(p).nlink).toBe(1);
+  });
+});
+
+describe("warnIfHardLinked", () => {
+  test.skipIf(process.platform === "win32")(
+    "warns naming the path, through a link, where the file has another name",
+    () => {
+      const target = path.join(dir, "target");
+      fs.writeFileSync(target, "x");
+      fs.linkSync(target, path.join(dir, "other-name"));
+      const link = path.join(dir, "secret");
+      fs.symlinkSync(target, link);
+      const warn = vi.fn();
+      warnIfHardLinked(link, "key file", "shared secret", { warn });
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        `key file ${link} has another name (a hard link). This run writes a ` +
+          `new file at ${link}, and the other name keeps the previous shared ` +
+          `secret. Use ${link} wherever the file is needed, or remove the ` +
+          "other name.",
+      );
+    },
+  );
+
+  test("is silent for a file with one name, and for no file", () => {
+    const p = path.join(dir, "secret");
+    fs.writeFileSync(p, "x");
+    const warn = vi.fn();
+    warnIfHardLinked(p, "key file", "shared secret", { warn });
+    warnIfHardLinked(path.join(dir, "missing"), "key file", "x", { warn });
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
 // --- writeFileAtomic ---------------------------------------------------------
 
 describe("writeFileAtomic", () => {
@@ -901,6 +994,15 @@ describe.skipIf(process.platform !== "darwin")("macOS extended ACL", () => {
     writeFileAtomic(atomic, "x", 0o600);
     expect(readExtendedAcl(atomic)).toEqual([]);
     expect(fs.statSync(atomic).mode & 0o777).toBe(0o600);
+
+    const linkedTarget = path.join(aclDir, "linked-target");
+    fs.writeFileSync(linkedTarget, "before", { mode: 0o600 });
+    const linked = path.join(dir, "linked-secret");
+    fs.symlinkSync(linkedTarget, linked);
+    rewriteFileOwnerOnly(linked, "x");
+    expect(fs.lstatSync(linked).isSymbolicLink()).toBe(true);
+    expect(readExtendedAcl(linkedTarget)).toEqual([]);
+    expect(fs.statSync(linkedTarget).mode & 0o777).toBe(0o600);
 
     // writeFileAtomic strips at its public default mode too: an inherited ACE
     // can grant write, which 0644 withholds from everyone but the owner.
@@ -2047,6 +2149,18 @@ describe.skipIf(process.platform !== "win32")("Windows owner-only ACL", () => {
     await writeAndClose(createOwnerOnlyWriteStream(streamed), "a,b\n1,2\n");
     expect(isOwnerOnly(streamed, owner)).toBe(true);
     expect(ownerRights(streamed, owner)).toEqual(["(M)"]);
+  });
+
+  test("rewriteFileOwnerOnly leaves a file holding a foreign grant owner-only", () => {
+    const owner = currentWindowsUser();
+    const p = path.join(dir, "secret");
+    fs.writeFileSync(p, "before");
+    childProcess.execFileSync("icacls", [p, "/grant", "Guests:(R)"], {
+      stdio: "ignore",
+    });
+    rewriteFileOwnerOnly(p, "after");
+    expect(fs.readFileSync(p, "utf8")).toBe("after");
+    expect(isOwnerOnly(p, owner)).toBe(true);
   });
 
   test("createOwnerOnlyWriteStream overwrite drops a foreign explicit ACE", async () => {

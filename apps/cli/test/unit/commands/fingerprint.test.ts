@@ -174,6 +174,67 @@ test("--force regenerates a new key with a new fingerprint", async () => {
   });
 });
 
+test.skipIf(process.platform === "win32")(
+  "--force through a symlink writes the new identity into the file the link names, owner-only, and keeps the link",
+  async () => {
+    const realDir = path.join(dir, "keep");
+    fs.mkdirSync(realDir);
+    const realPath = path.join(realDir, "id.json");
+    idFile.saveSigningIdentity(
+      realPath,
+      await generateSigningIdentity("Party A"),
+    );
+    fs.chmodSync(realPath, 0o644);
+    const linkPath = path.join(dir, "id.json");
+    fs.symlinkSync(realPath, linkPath);
+    const warn = vi.fn();
+    const { identity, action } = await resolveSigningIdentity({
+      identityPath: linkPath,
+      force: true,
+      log: { warn, info: () => {} },
+    });
+    expect(action).toBe("Regenerated");
+    expect(fs.lstatSync(linkPath).isSymbolicLink()).toBe(true);
+    expect(fs.readlinkSync(linkPath)).toBe(realPath);
+    expect(
+      await computeCertificateFingerprint(
+        (await loadSigningIdentity(realPath))!.certificate,
+      ),
+    ).toBe(await computeCertificateFingerprint(identity.certificate));
+    expect(fs.statSync(realPath).mode & 0o777).toBe(0o600);
+    expect(fs.readdirSync(realDir)).toEqual(["id.json"]);
+    expect(warn).not.toHaveBeenCalled();
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "--force over a hard-linked identity warns that the other name keeps the previous key",
+  async () => {
+    const idPath = path.join(dir, "id.json");
+    idFile.saveSigningIdentity(
+      idPath,
+      await generateSigningIdentity("Party A"),
+    );
+    const otherName = path.join(dir, "other.json");
+    fs.linkSync(idPath, otherName);
+    const before = fs.readFileSync(otherName, "utf8");
+    const warn = vi.fn();
+    await resolveSigningIdentity({
+      identityPath: idPath,
+      force: true,
+      log: { warn, info: () => {} },
+    });
+    expect(warn).toHaveBeenCalledWith(
+      `signing identity file ${idPath} has another name (a hard link). This ` +
+        `run writes a new file at ${idPath}, and the other name keeps the ` +
+        `previous signing private key. Use ${idPath} wherever the file is ` +
+        "needed, or remove the other name.",
+    );
+    expect(fs.readFileSync(otherName, "utf8")).toBe(before);
+    expect(fs.statSync(idPath).nlink).toBe(1);
+  },
+);
+
 test("--force with --identity rebinds to a new identity string", async () => {
   const idPath = path.join(dir, "id.json");
   await resolveSigningIdentity({
