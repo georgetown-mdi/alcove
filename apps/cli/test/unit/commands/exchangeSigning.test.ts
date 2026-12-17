@@ -84,6 +84,28 @@ test("loads the identity and pin for certificate mode", async () => {
   expect(resolved!.signer.certificate).toEqual(identity.certificate);
   expect(resolved!.signer.privateKey.extractable).toBe(false);
   expect(resolved!.partnerFingerprint).toBe(fingerprint);
+  expect(resolved!.partnerFingerprintConfirmed).toBe(true);
+});
+
+test("a pin marked unconfirmed resolves unconfirmed, and one with no mark confirmed", async () => {
+  const identityPath = path.join(dir, "signing-identity.json");
+  saveSigningIdentity(identityPath, identity, { exclusive: true });
+  const pin = `${"B".repeat(42)}A`;
+  const resolve = (partnerFingerprintConfirmed?: boolean) =>
+    resolveSigningPersist(
+      {
+        mode: "certificate",
+        identityFile: identityPath,
+        partnerFingerprint: pin,
+        ...(partnerFingerprintConfirmed !== undefined && {
+          partnerFingerprintConfirmed,
+        }),
+      },
+      "Party A",
+      configPath(),
+    );
+  expect((await resolve(false))!.partnerFingerprintConfirmed).toBe(false);
+  expect((await resolve())!.partnerFingerprintConfirmed).toBe(true);
 });
 
 test("a live run resolves the pin alone, leaving the replaced fingerprint unread", async () => {

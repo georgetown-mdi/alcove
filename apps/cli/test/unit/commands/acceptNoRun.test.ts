@@ -1567,6 +1567,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(writtenSpec(argv).signing).toEqual({
         mode: "none",
         partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
+        partnerFingerprintConfirmed: false,
       });
       expect(fs.existsSync(argv["key-file"] as string)).toBe(true);
     },
@@ -2079,6 +2080,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     ).toEqual({
       mode: "none",
       partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
+      partner_fingerprint_confirmed: false,
     });
   });
 
@@ -2136,6 +2138,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       ).toEqual({
         mode: "none",
         partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
+        partner_fingerprint_confirmed: false,
       });
       expect(
         KeyFileSchema.parse(JSON.parse(vault.stored() ?? "null")).sharedSecret,
@@ -2235,6 +2238,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(writtenSpec(argv).signing).toEqual({
         mode: "certificate",
         partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
+        partnerFingerprintConfirmed: false,
         identityFile: path.basename(file),
       });
     });
@@ -2309,6 +2313,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         ).toEqual({
           mode: "certificate",
           partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
+          partner_fingerprint_confirmed: false,
           identity_file: path.basename(file),
         });
         return Promise.resolve({
@@ -2384,6 +2389,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         mode: "none",
         identity_file: named,
         partner_fingerprint: INVITER_SIGNING_FINGERPRINT,
+        partner_fingerprint_confirmed: false,
       });
     });
 

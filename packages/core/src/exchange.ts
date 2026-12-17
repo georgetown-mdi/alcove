@@ -144,6 +144,7 @@ import type { BuiltExchangeRecord } from "./records/exchangeRecord.js";
 import type { SigningKeyHandle } from "./records/signingIdentity.js";
 import type { SigningConfig } from "./config/signing.js";
 import type {
+  PartnerCertificateConfirmationRecorder,
   PartnerCertificateMoveRecorder,
   PartnerCertificateMoveUnrecordedNotice,
   PartnerCertificatePinRecorder,
@@ -1313,6 +1314,27 @@ export interface RunExchangeOptions {
    */
   partnerFingerprint?: string;
   /**
+   * Whether a run has confirmed {@link partnerFingerprint}
+   * (`signing.partner_fingerprint_confirmed`); absent, confirmed. Where it is
+   * `false`, a presented certificate matching the pin is reported through
+   * {@link onPartnerCertificateConfirmed}, and on the
+   * {@link acceptingSide} a different one is refused naming a new invitation
+   * rather than the trust step.
+   */
+  partnerFingerprintConfirmed?: boolean;
+  /**
+   * Whether this party accepted the invitation the exchange came from, which
+   * is where an unconfirmed pin withholds the trust step.
+   */
+  acceptingSide?: boolean;
+  /**
+   * Called once, at the terms exchange, when the partner's presented
+   * certificate matches a pin {@link partnerFingerprintConfirmed} marks
+   * unconfirmed, with the pin. A caller records the pin as confirmed. A throw
+   * or a rejected promise does not stop the run.
+   */
+  onPartnerCertificateConfirmed?: PartnerCertificateConfirmationRecorder;
+  /**
    * Called once, at the terms exchange, when this run adopts the partner's
    * presented certificate fingerprint because {@link partnerFingerprint} names
    * none -- a first authenticated contact. The first argument is the adopted
@@ -1812,6 +1834,9 @@ export async function runExchange(
       partnerCertificate,
       partnerCertificateMalformed,
       pinnedFingerprint: options.partnerFingerprint,
+      pinnedFingerprintConfirmed: options.partnerFingerprintConfirmed,
+      acceptingSide: options.acceptingSide,
+      onPartnerCertificateConfirmed: options.onPartnerCertificateConfirmed,
       partnerAgreedIdentity: namedParties.partner,
       onPartnerCertificatePinned: options.onPartnerCertificatePinned,
       partnerSuccession,

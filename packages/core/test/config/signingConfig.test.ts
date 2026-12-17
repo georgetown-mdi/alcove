@@ -148,6 +148,44 @@ describe("signing.receipt_output", () => {
   );
 });
 
+describe("signing.partner_fingerprint_confirmed", () => {
+  const withMark = (mark: unknown, formatVersion?: number) => ({
+    ...(formatVersion !== undefined && { format_version: formatVersion }),
+    ...baseSpec,
+    signing: {
+      mode: "certificate",
+      partner_fingerprint: FINGERPRINT,
+      partner_fingerprint_confirmed: mark,
+    },
+  });
+
+  test("is read as written, in a file declaring any version", () => {
+    for (const formatVersion of [undefined, 1, 2, 3])
+      for (const mark of [true, false])
+        expect(
+          parseExchangeSpec(withMark(mark, formatVersion)).signing
+            ?.partnerFingerprintConfirmed,
+        ).toBe(mark);
+  });
+
+  test("is absent from a block that does not state it", () => {
+    const spec = parseExchangeSpec({
+      ...baseSpec,
+      signing: { mode: "certificate", partner_fingerprint: FINGERPRINT },
+    });
+    expect(spec.signing?.partnerFingerprintConfirmed).toBeUndefined();
+  });
+
+  test.each(["false", 0, null])("refuses %j, naming the key", (mark) => {
+    const result = safeParseExchangeSpec(withMark(mark));
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual([
+      "signing",
+      "partnerFingerprintConfirmed",
+    ]);
+  });
+});
+
 describe("signing.partner_predecessor", () => {
   const PREDECESSOR = "C".repeat(42) + "A";
   const withPredecessor = (predecessor: unknown) => ({

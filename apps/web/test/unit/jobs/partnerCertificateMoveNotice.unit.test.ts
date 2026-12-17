@@ -382,6 +382,27 @@ describe("a configuration the CLI wrote a replaced fingerprint into", () => {
     });
   });
 
+  test("a pin the configuration marks unconfirmed is composed unconfirmed", () => {
+    const composed = withOpenedPartnerPin(
+      validIntent({
+        linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
+        mountedConfigurationOpened: true,
+        signing: { mode: "certificate" },
+      }),
+      {
+        mode: "certificate",
+        partnerFingerprint: SUCCESSOR,
+        partnerFingerprintConfirmed: false,
+      },
+    );
+    expect(composedSigning(composed, "/run/signing/identity.json")).toEqual({
+      mode: "certificate",
+      identityFile: "/run/signing/identity.json",
+      partnerFingerprint: SUCCESSOR,
+      partnerFingerprintConfirmed: false,
+    });
+  });
+
   test.each([
     ["as read", false],
     ["converted to the console's paths", true],

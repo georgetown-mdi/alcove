@@ -112,7 +112,8 @@ const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
     "signing.identity_file to it and run again. If you changed signing " +
     "identity, their run stopped too and shows them your new fingerprint: " +
     "check it with them ('alcove fingerprint' prints it), ask them to trust " +
-    "it on their side, then run again.",
+    "it on their side, or send them a new invitation if their run asks for " +
+    "one, then run again.",
 } as const;
 
 const partnerNeverArrived = (

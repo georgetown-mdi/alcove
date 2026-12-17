@@ -53,6 +53,7 @@ import type {
   MessageConnection,
   PartnerCertificateMoveRecorder,
   PartnerCertificateMoveUnrecordedNotice,
+  PartnerCertificateConfirmationRecorder,
   PartnerCertificatePinRecorder,
   PayloadReceiveFillAnswer,
   PreparedExchange,
@@ -97,6 +98,7 @@ import { FinalFrameUnconfirmedError } from "./connection/webrtc/webrtcMessageCon
 import {
   persistPartnerCertificateMove,
   persistPartnerFingerprint,
+  persistPartnerPinConfirmed,
 } from "./config";
 import {
   enrollAtInvitationRelay,
@@ -222,6 +224,16 @@ export interface SigningPersist {
    * certificate the partner presents at the terms exchange and records its
    * fingerprint into {@link configPath}. */
   partnerFingerprint?: string;
+  /** Whether a run has confirmed {@link partnerFingerprint}
+   * (`signing.partner_fingerprint_confirmed`); absent, confirmed. A run whose
+   * certificate check passes against an unconfirmed pin records it confirmed
+   * into {@link configPath}. */
+  partnerFingerprintConfirmed?: boolean;
+  /** Whether this party accepted the invitation the exchange came from
+   * (`runsAcceptingSide`, invitationProvisioning.ts), where a certificate
+   * other than an unconfirmed pin is refused naming a new invitation, not the
+   * trust step. */
+  acceptingSide?: boolean;
   /** The configuration file this exchange was given, and the only file a
    * freshly adopted partner fingerprint is written into. */
   configPath: string;
@@ -444,6 +456,27 @@ export function partnerCertificatePinHandler(
 }
 
 /**
+ * The callback a signing run gives core for an unconfirmed pin the partner's
+ * certificate matched: record it confirmed into `configPath` by
+ * compare-and-set. A write that does not happen leaves the pin unconfirmed and
+ * is logged at debug level only, since the run goes on and the next passing
+ * run tries again.
+ * @internal exported for testing
+ */
+export function partnerCertificateConfirmationHandler(
+  configPath: string,
+  log: Pick<ReturnType<typeof getLogger>, "debug">,
+): PartnerCertificateConfirmationRecorder {
+  return (fingerprint) => {
+    if (!persistPartnerPinConfirmed(configPath, fingerprint))
+      log.debug(
+        "the partner's signing certificate matched the pin, which was not " +
+          "recorded as confirmed in the configuration.",
+      );
+  };
+}
+
+/**
  * The two callbacks a signing run gives core for a pin a verified succession
  * moves: record it into `configPath` by compare-and-set, stating both
  * fingerprints, or, where that write did not happen, warn with the two
@@ -637,6 +670,8 @@ async function runExchangeStage(params: {
       // step skipped.
       signer: signing?.signer,
       partnerFingerprint: signing?.partnerFingerprint,
+      partnerFingerprintConfirmed: signing?.partnerFingerprintConfirmed,
+      acceptingSide: signing?.acceptingSide,
       sessionKey: signing !== null ? run.sessionKeyForReceipt : undefined,
       // Set by authenticateRun on the authenticated path only.
       rotation: run.rotation,
@@ -652,6 +687,10 @@ async function runExchangeStage(params: {
         signing === null
           ? undefined
           : partnerCertificatePinHandler(signing.configPath, log, emit),
+      onPartnerCertificateConfirmed:
+        signing === null
+          ? undefined
+          : partnerCertificateConfirmationHandler(signing.configPath, log),
       ...(signing !== null &&
         partnerCertificateMoveHandlers(signing.configPath, log, emit)),
       onPartnerMlDsa87NotChecked: () => {

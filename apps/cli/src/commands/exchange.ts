@@ -4,6 +4,7 @@ import {
   getLogger,
   matchingKeyUnavailableReason,
   OperatorConfigError,
+  partnerPinConfirmed,
   prepareForExchange,
   resolveExchangeInputs,
   sanitizeErrorForDisplay,
@@ -34,6 +35,8 @@ import {
   invitationSeat,
   ownSigningFingerprint,
   refuseInvitationTermsMismatch,
+  runsAcceptingSide,
+  type InvitationSeat,
 } from "../invitationProvisioning";
 import {
   refuseLocalWriteFault,
@@ -677,6 +680,7 @@ export async function resolveSigningPersist(
     signer: await signingKeyHandleFromIdentity(identity),
     identityFilePath: identityPath,
     partnerFingerprint: signing.partnerFingerprint,
+    partnerFingerprintConfirmed: partnerPinConfirmed(signing),
     configPath,
   };
 }
@@ -979,9 +983,10 @@ export async function runExchangeFromConfiguration(
   // against the configuration, and holds this run to the partner's
   // fingerprint it states from here, written beside the key.
   let invitationPin: string | undefined;
+  let seat: InvitationSeat = "unknown";
   if (invitedToken !== undefined) {
     const ownFingerprint = await ownSigningFingerprint(signing?.signer);
-    const seat = invitationSeat(
+    seat = invitationSeat(
       invitedToken.inviterSigningFingerprint,
       ownFingerprint,
       connection.channel === "webrtc" ? connection.role : undefined,
@@ -1001,8 +1006,24 @@ export async function runExchangeFromConfiguration(
       report: (notice) => log.warn(notice),
     });
     if (invitationPin !== undefined && signing !== null)
-      signing = { ...signing, partnerFingerprint: invitationPin };
+      signing = {
+        ...signing,
+        partnerFingerprint: invitationPin,
+        partnerFingerprintConfirmed: false,
+      };
   }
+  if (signing !== null)
+    signing = {
+      ...signing,
+      acceptingSide: runsAcceptingSide(
+        {
+          connection,
+          expectedPartnerDeduplicate:
+            exchangeDataSpec.expectedPartnerDeduplicate,
+        },
+        seat,
+      ),
+    };
 
   // The config is already on disk and exchange does not re-write it, so a
   // first-use host-key pin is written in place.

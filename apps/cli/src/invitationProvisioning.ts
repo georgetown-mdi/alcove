@@ -18,6 +18,7 @@ import {
   UsageError,
 } from "@alcove/core";
 import type {
+  ConnectionConfig,
   ExchangeDataSpec,
   InvitationToken,
   SigningConfig,
@@ -66,6 +67,30 @@ export function invitationSeat(
   if (configurationRole !== undefined) return configurationRole;
   if (inviterSigningFingerprint === undefined) return "unknown";
   return inviterSigningFingerprint === ownFingerprint ? "inviter" : "acceptor";
+}
+
+/**
+ * Whether the party running a configuration accepted the invitation its
+ * exchange came from, which is where a certificate other than an unconfirmed
+ * pin withholds the trust step. A `webrtc` configuration's `connection.role`
+ * decides it; else the seat an `exchange --invitation` run found, `seat`;
+ * else the acceptance record `expected_partner_deduplicate`, which only an
+ * acceptance writes. A configuration none of them place, such as one both
+ * parties wrote by hand, keeps the trust step.
+ */
+export function runsAcceptingSide(
+  spec: Pick<ExchangeDataSpec, "expectedPartnerDeduplicate"> & {
+    connection: ConnectionConfig;
+  },
+  seat: InvitationSeat = "unknown",
+): boolean {
+  if (
+    spec.connection.channel === "webrtc" &&
+    spec.connection.role !== undefined
+  )
+    return spec.connection.role === "acceptor";
+  if (seat !== "unknown") return seat === "acceptor";
+  return spec.expectedPartnerDeduplicate !== undefined;
 }
 
 // The comparison reads no party's identity, so the derived terms take any
@@ -169,7 +194,7 @@ export function invitationPartnerPin(params: {
   if (replacement !== undefined) {
     const message = messageWithOperatorText`the configuration at ${operatorSuppliedText(
       configPath,
-    )} pins your partner's signing fingerprint ${replacement.pinned}, and this invitation states ${replacement.invitation}, so the run stopped before connecting and wrote nothing. If your partner changed signing identity, check the new fingerprint with them, then take this invitation with 'alcove accept', which replaces the pin, or trust the new fingerprint with 'alcove config set --partner-fingerprint=${replacement.invitation}', giving it the same --config-file.`;
+    )} pins your partner's signing fingerprint ${replacement.pinned}, and this invitation states ${replacement.invitation}, so the run stopped before connecting and wrote nothing. If your partner changed signing identity, check the new fingerprint with them, then take this invitation with 'alcove accept', which replaces the pin, or trust the new fingerprint with 'alcove config set --partner-fingerprint=${replacement.invitation}', giving it the same --config-file. If they did not, ask them for a new invitation made with the identity whose fingerprint is pinned.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   if (signing?.partnerFingerprint === stated) return undefined;

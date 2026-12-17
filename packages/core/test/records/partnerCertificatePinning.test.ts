@@ -889,7 +889,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
     // The claim the mark makes: the message names what to do, not only what
     // went wrong. Every one of the five ends in an instruction.
     expect((raised as Error).message).toMatch(
-      /Ask your partner |and run the exchange again\.$/,
+      /Ask your partner |run the exchange again\.$/,
     );
   });
 

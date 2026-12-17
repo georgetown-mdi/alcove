@@ -712,7 +712,12 @@ export function persistPartnerFingerprint(
     editConfigInPlace(
       configPath,
       (doc) => recordPartnerFingerprint(configPath, doc, fingerprint),
-      { writes: [["signing", "partner_fingerprint"]] },
+      {
+        writes: [
+          ["signing", "partner_fingerprint"],
+          PARTNER_PIN_CONFIRMED_WRITE,
+        ],
+      },
     );
   } catch (err) {
     // A UsageError (OperatorConfigError included) is already an operator-facing
@@ -774,6 +779,7 @@ function recordPartnerFingerprint(
   // stack trace.
   try {
     doc.setIn(["signing", "partner_fingerprint"], fingerprint);
+    markPartnerPinConfirmed(configPath, doc);
   } catch (err) {
     throw configFileRefusal(
       configPath,
@@ -789,6 +795,55 @@ const PARTNER_PREDECESSOR_WRITE: readonly string[] = [
   "signing",
   "partner_predecessor",
 ];
+
+/** `signing.partner_fingerprint_confirmed`, which only an unconfirmed pin
+ * states: every write that confirms a pin removes it. */
+export const PARTNER_PIN_CONFIRMED_WRITE: readonly string[] = [
+  "signing",
+  "partner_fingerprint_confirmed",
+];
+
+/** Remove {@link PARTNER_PIN_CONFIRMED_WRITE} from `doc`, in any spelling. */
+function markPartnerPinConfirmed(configPath: string, doc: Document): void {
+  normalizeKeyPathSpelling(configPath, doc, PARTNER_PIN_CONFIRMED_WRITE);
+  doc.deleteIn(PARTNER_PIN_CONFIRMED_WRITE);
+}
+
+/**
+ * Record that a run's certificate check passed against the pin on file,
+ * `fingerprint`, which no run had confirmed: `signing.partner_fingerprint_confirmed`
+ * is removed, which reads as confirmed. A compare-and-set, as
+ * {@link persistPartnerCertificateMove} is: the write is made only where the
+ * file, read at the write, still pins `fingerprint` under `signing.mode:
+ * certificate` and marks it unconfirmed. Nothing throws: a file that cannot be
+ * written keeps the pin unconfirmed, and the run goes on.
+ *
+ * @returns whether it wrote.
+ */
+export function persistPartnerPinConfirmed(
+  configPath: string,
+  fingerprint: string,
+): boolean {
+  let confirms = false;
+  try {
+    const serialized = editConfigInPlace(
+      configPath,
+      (doc) => {
+        normalizeKeyPathSpelling(configPath, doc, ["signing", "mode"]);
+        confirms =
+          resolvedValueAt(doc, ["signing", "mode"]) === "certificate" &&
+          resolvedValueAt(doc, PARTNER_PIN_WRITE) === fingerprint &&
+          resolvedValueAt(doc, PARTNER_PIN_CONFIRMED_WRITE) === false;
+        if (confirms) markPartnerPinConfirmed(configPath, doc);
+      },
+      { writes: [PARTNER_PIN_CONFIRMED_WRITE], write: false },
+    );
+    if (confirms) writeConfigInPlace(configPath, serialized);
+  } catch {
+    return false;
+  }
+  return confirms;
+}
 
 /**
  * What {@link persistPartnerCertificateMove} did: recorded the move, with the
@@ -842,6 +897,7 @@ export function persistPartnerCertificateMove(
         )
           dropped = kept;
         doc.setIn(PARTNER_PIN_WRITE, move.successor);
+        markPartnerPinConfirmed(configPath, doc);
         doc.setIn(
           PARTNER_PREDECESSOR_WRITE,
           doc.createNode({
@@ -850,7 +906,13 @@ export function persistPartnerCertificateMove(
           }),
         );
       },
-      { writes: [PARTNER_PIN_WRITE, PARTNER_PREDECESSOR_WRITE] },
+      {
+        writes: [
+          PARTNER_PIN_WRITE,
+          PARTNER_PREDECESSOR_WRITE,
+          PARTNER_PIN_CONFIRMED_WRITE,
+        ],
+      },
     );
   } catch (err) {
     return {

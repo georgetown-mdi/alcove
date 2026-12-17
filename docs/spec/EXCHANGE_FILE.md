@@ -197,6 +197,7 @@ declaring an earlier version may hold it.
 | `connection.sftp_relay` | 2 | yes |
 | `key_store` | 2 | yes |
 | `signing.partner_predecessor` | 3 | yes |
+| `signing.partner_fingerprint_confirmed` | 3 | yes |
 
 Version 2 is the version a file holding either field is written at.
 `0.9.0-beta.1` refuses both fields, and its `alcove exchange` refuses a
@@ -215,6 +216,18 @@ leaves `format_version` as the file states it
 ([What a written file targets](#what-a-written-file-targets)), so this build
 reads the key under versions 1 and 2 too. An earlier build refuses that file
 by the key rather than by its version.
+
+Version 3 also adds `signing.partner_fingerprint_confirmed`, which marks a
+pin no run has confirmed
+([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning),
+A pin a run has confirmed). An older reader takes its absence to mean `true`,
+a confirmed pin, so a file written before the key existed reads as
+confirmed, and a writer leaves out a `true`. Only `false` is written: by
+`alcove accept`, which then writes a new configuration at version 3, and in
+place by `alcove accept` into a kept configuration, `alcove exchange
+--invitation` and `alcove config set --partner-fingerprint`, which leave
+`format_version` as the file states it, so this build reads the key under
+versions 1 and 2 too. Every build before it refuses the key.
 
 `parseExchangeSpec` and `safeParseExchangeSpec` check the version in two places:
 

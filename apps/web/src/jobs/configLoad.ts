@@ -232,6 +232,7 @@ function probeIntentFields(): JobExchangeIntentBase & {
     signing: {
       mode: "certificate",
       partnerFingerprint: PROBE_FINGERPRINT,
+      partnerFingerprintConfirmed: false,
       partnerPredecessor: {
         fingerprint: PROBE_FINGERPRINT,
         replacedOn: "2000-01-01",

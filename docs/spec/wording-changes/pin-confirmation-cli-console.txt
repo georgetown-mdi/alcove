@@ -1,0 +1,32 @@
+- Otherwise a different certificate becomes the pin only through a step bound to its fingerprint: the operator trusts the presented fingerprint the divergent refusal shows, or accepts a new invitation that states it. -> Otherwise a different certificate becomes the pin only through a step bound to its fingerprint: the operator trusts the presented fingerprint a divergent refusal shows, where the refusal offers that step, or accepts a new invitation that states it.
+- After the party removes its `succession`, that partner's next run is refused as a divergent certificate, and the remedy is the one named above: the partner trusts the presented fingerprint the refusal shows. -> After the party removes its `succession`, that partner's next run is refused as a divergent certificate, and the remedy is the one named above: the partner trusts the presented fingerprint the refusal shows, or, where the refusal offers no trust step, takes a new invitation from the party.
+- - -> A refusal that offers no trust step, an unconfirmed pin on the side that accepted the invitation ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning), A different certificate against an unconfirmed pin), leaves `partnerCertificate` out.
+- - -> Its `message` states both fingerprints, the reason no trust step is offered, and a new invitation from the partner as the step, so a consumer offers no trust step for it.
+- - -> `signing.partner_fingerprint_confirmed` | 3 | yes
+- - -> Every build before it refuses the key.
+- - -> Version 3 also adds `signing.partner_fingerprint_confirmed`, which marks a pin no run has confirmed ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning), A pin a run has confirmed).
+- - -> An older reader takes its absence to mean `true`, a confirmed pin, so a file written before the key existed reads as confirmed, and a writer leaves out a `true`.
+- - -> Only `false` is written: by `alcove accept`, which then writes a new configuration at version 3, and in place by `alcove accept` into a kept configuration, `alcove exchange --invitation` and `alcove config set --partner-fingerprint`, which leave `format_version` as the file states it, so this build reads the key under versions 1 and 2 too.
+- - -> **A pin a run has confirmed.**
+- - -> A pin is confirmed once a run's certificate check has passed against it.
+- - -> A pin taken from an invitation is written unconfirmed: by `alcove accept`, into a new configuration or a kept one, and by `alcove exchange --invitation` on the run that writes it.
+- - -> So is a pin the operator sets with `alcove config set --partner-fingerprint`, which is the trust step, since that value has appeared only in a run that failed.
+- - -> Setting the value already pinned keeps its mark.
+- - -> A configuration file marks an unconfirmed pin `signing.partner_fingerprint_confirmed: false`, and a file without the key holds a confirmed pin, so every file written before the key existed reads as confirmed ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingpartner_fingerprint_confirmed)).
+- - -> The first run whose certificate check passes against an unconfirmed pin removes the key, by a compare-and-set against that pin.
+- - -> A run whose write does not happen goes on, and the pin stays unconfirmed until a later passing run records it.
+- - -> A first-contact pin is written confirmed, and so is a pin a succession moves, whether its predecessor was confirmed or not, in the same write that moves it: each is written by a run whose check passed.
+- - -> A saved web exchange keeps no mark in this build, so its pin reads as confirmed.
+- - -> **A different certificate against an unconfirmed pin.**
+- - -> On the side that accepted the invitation, a run whose unconfirmed pin meets a different certificate is refused as a divergent certificate, at the same point and with the same abort, but the refusal offers no trust step.
+- - -> It says that no run has confirmed the pin, so a new invitation from the partner is what states which certificate is theirs.
+- - -> It names that step whether or not the partner changed signing identity: ask the partner for a new invitation and take it with `alcove accept`, which replaces the pin.
+- - -> A confirmed pin keeps the trust step, and so does the inviting side, whatever its pin's mark.
+- - -> The CLI places a run on the accepting side by `connection.role` on a `webrtc` configuration, else by the seat an `alcove exchange --invitation` run takes, else by `expected_partner_deduplicate`, which only an acceptance writes.
+- - -> A configuration none of these place keeps the trust step.
+- - -> For a partner that did not change signing identity, it names signing with the identity whose fingerprint is pinned.
+- - -> The refusal of an unconfirmed pin on the accepting side names a new invitation from the partner instead, as **A different certificate against an unconfirmed pin** above sets out.
+- - -> An unrecorded move also leaves the pin's mark as it was.
+- - -> A predecessor pin taken from an invitation and never confirmed stays unconfirmed, so a later refusal of the successor on the accepting side offers no trust step.
+- - -> This holds on a read-only configuration and on a console run of an opened configuration.
+- - -> There the operator asks the partner for a new invitation, which states the successor's fingerprint, and takes it with `alcove accept`.

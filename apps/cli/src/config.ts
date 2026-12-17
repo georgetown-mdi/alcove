@@ -56,6 +56,7 @@ export {
   persistInvitationRelay,
   persistPartnerCertificateMove,
   persistPartnerFingerprint,
+  persistPartnerPinConfirmed,
   persistStatedPayloadSend,
   replacedPayloadSendWarning,
   TERMS_UPDATE_PAYLOAD_SEND_ANCHOR_REFUSAL,
@@ -65,6 +66,7 @@ export type {
   PartnerCertificateMoveWrite,
 } from "./config/persist";
 export {
+  acceptedPinConfirmed,
   acceptedSigningBlock,
   partnerPinReplacement,
   partnerSignsWhereYouDoNot,

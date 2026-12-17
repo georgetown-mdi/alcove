@@ -208,6 +208,14 @@ function pinOnFile(): unknown {
   ).signing.partner_fingerprint;
 }
 
+function pinMarkOnFile(): unknown {
+  return (
+    YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+      signing: { partner_fingerprint_confirmed?: boolean };
+    }
+  ).signing.partner_fingerprint_confirmed;
+}
+
 /** Run the handler, expecting it to exit 64 before the exchange, and return
  * what it reported. */
 async function refusedRun(argv: Arguments): Promise<string> {
@@ -230,8 +238,11 @@ test("the accepting side records the fingerprint its invitation states and holds
   expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
   expect(vi.mocked(runProtocol).mock.calls[0]![0].signing).toMatchObject({
     partnerFingerprint: STATED_FINGERPRINT,
+    partnerFingerprintConfirmed: false,
+    acceptingSide: true,
   });
   expect(pinOnFile()).toBe(STATED_FINGERPRINT);
+  expect(pinMarkOnFile()).toBe(false);
   expect(fs.existsSync(keyFile)).toBe(true);
   expect(logged.infos.join("\n")).toContain(
     `pinned your partner's signing fingerprint ${STATED_FINGERPRINT}, from ` +
@@ -247,6 +258,8 @@ test("the accepting side runs from a pin on file that equals the invitation's, w
   );
   expect(vi.mocked(runProtocol).mock.calls[0]![0].signing).toMatchObject({
     partnerFingerprint: STATED_FINGERPRINT,
+    partnerFingerprintConfirmed: true,
+    acceptingSide: true,
   });
   expect(fs.readFileSync(configFile, "utf8")).toBe(before);
   expect(logged.infos.join("\n")).not.toContain("pinned your partner's");
@@ -296,8 +309,26 @@ test("the inviting side, whose own fingerprint the invitation states, pins nothi
   expect(
     vi.mocked(runProtocol).mock.calls[0]![0].signing?.partnerFingerprint,
   ).toBeUndefined();
+  expect(vi.mocked(runProtocol).mock.calls[0]![0].signing?.acceptingSide).toBe(
+    false,
+  );
   expect(pinOnFile()).toBeUndefined();
   expect(logged.infos.join("\n")).not.toContain("pinned your partner's");
+});
+
+test("the inviting side keeps the trust step whatever its configuration marks the pin", async () => {
+  const own = await seedSignedConfig(INVITER_TERMS, OTHER_FINGERPRINT);
+  const doc = YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+    signing: Record<string, unknown>;
+  };
+  doc.signing.partner_fingerprint_confirmed = false;
+  fs.writeFileSync(configFile, YAML.stringify(doc));
+  await handler(argvWith(await invitationFor(INVITER_TERMS, own)));
+  expect(vi.mocked(runProtocol).mock.calls[0]![0].signing).toMatchObject({
+    partnerFingerprint: OTHER_FINGERPRINT,
+    partnerFingerprintConfirmed: false,
+    acceptingSide: false,
+  });
 });
 
 test("terms the run would refuse are refused before connecting, and nothing is written", async () => {

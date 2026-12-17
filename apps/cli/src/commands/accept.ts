@@ -41,6 +41,7 @@ import type {
 } from "@alcove/core";
 
 import {
+  acceptedPinConfirmed,
   acceptedSigningBlock,
   applyConnectionOverrides,
   assertPartnerFingerprintRecordable,
@@ -1351,6 +1352,10 @@ export async function validateAccept(params: {
           inviterSigningFingerprint: token.inviterSigningFingerprint,
           keptIdentityFile: keptConfig?.signing?.identityFile,
           keptSigningMode: keptConfig?.signing?.mode,
+          pinConfirmed: acceptedPinConfirmed(
+            keptConfig?.signing,
+            token.inviterSigningFingerprint,
+          ),
           keptConfiguration: keptConfig !== undefined,
           termsIdentity: myIdentity,
           configPath: options.configFile,
@@ -1636,6 +1641,10 @@ export async function validateAccept(params: {
             partnerFingerprint:
               token.inviterSigningFingerprint ??
               keptConfig?.signing?.partnerFingerprint,
+            partnerFingerprintConfirmed: acceptedPinConfirmed(
+              keptConfig?.signing,
+              token.inviterSigningFingerprint,
+            ),
             termsIdentity: myIdentity,
             configPath: options.configFile,
           })
@@ -2187,6 +2196,9 @@ async function acceptSigningIdentity(params: {
   inviterSigningFingerprint: string | undefined;
   keptIdentityFile: string | undefined;
   keptSigningMode: SigningConfig["mode"] | undefined;
+  /** Whether the pin the acceptance leaves is confirmed
+   * ({@link acceptedPinConfirmed}). */
+  pinConfirmed: boolean;
   /** The acceptance keeps a configuration already at `configPath`. */
   keptConfiguration: boolean;
   termsIdentity: string;
@@ -2282,6 +2294,8 @@ async function acceptSigningIdentity(params: {
       signer: await signingKeyHandleFromIdentity(identity),
       identityFilePath: identityPath,
       partnerFingerprint: inviterSigningFingerprint,
+      partnerFingerprintConfirmed: params.pinConfirmed,
+      acceptingSide: true,
       configPath,
     },
   };
@@ -2356,6 +2370,8 @@ async function keptConfigurationSigning(params: {
   kept: SigningConfig | undefined;
   /** The partner fingerprint the run holds the partner to, if any. */
   partnerFingerprint: string | undefined;
+  /** Whether a run has confirmed {@link partnerFingerprint}. */
+  partnerFingerprintConfirmed: boolean;
   termsIdentity: string;
   configPath: string;
 }): Promise<KeptConfigurationSigning | undefined> {
@@ -2385,6 +2401,8 @@ async function keptConfigurationSigning(params: {
         ...(params.partnerFingerprint !== undefined && {
           partnerFingerprint: params.partnerFingerprint,
         }),
+        partnerFingerprintConfirmed: params.partnerFingerprintConfirmed,
+        acceptingSide: true,
         configPath,
       },
     },

@@ -14,6 +14,7 @@ import type {
   ConnectionConfig,
   FileSyncOptions,
   KeyStoreConfig,
+  SigningConfig,
 } from "@alcove/core";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
@@ -736,6 +737,35 @@ function impliedKeyStoreEdits(
   }));
 }
 
+/**
+ * The edit that marks a partner fingerprint this command sets as one no run
+ * has confirmed (`signing.partner_fingerprint_confirmed: false`), or drops the
+ * mark with the pin it removes: a pin set here has met no passing certificate
+ * check, so only a later run's confirms it. A value the file already pins
+ * keeps its mark.
+ */
+function impliedPinConfirmationEdits(
+  requests: readonly SettingRequest[],
+  stated: SigningConfig | undefined,
+): SettingEdit[] {
+  const request = requests.find(
+    ({ setting }) => setting.name === "partner-fingerprint",
+  );
+  if (request === undefined) return [];
+  if (
+    request.value !== undefined &&
+    request.value === stated?.partnerFingerprint
+  )
+    return [];
+  return [
+    {
+      keyPath: ["signing", "partner_fingerprint_confirmed"],
+      label: "signing.partner_fingerprint_confirmed",
+      value: request.value === undefined ? undefined : false,
+    },
+  ];
+}
+
 function shownLocation(keyStore: KeyStoreConfig): string {
   return redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(vaultKeyStore(keyStore).location),
@@ -892,6 +922,7 @@ export async function handler(argv: Arguments): Promise<void> {
             return settingEdit(configPath, setting, value);
           }),
           ...impliedKeyStoreEdits(argv, requests, loaded.keyStore),
+          ...impliedPinConfirmationEdits(requests, loaded.signing),
         ],
         blocks,
       );

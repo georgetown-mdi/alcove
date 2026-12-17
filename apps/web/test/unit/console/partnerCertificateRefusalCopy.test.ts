@@ -4,6 +4,7 @@ import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   sanitizeForDisplay,
+  unconfirmedPinDivergenceMessage,
 } from "@alcove/core";
 
 import {
@@ -134,7 +135,8 @@ describe("the console's copy states the cause and a step the operator holds", ()
         "your data. The pin on file is unchanged. If your partner changed " +
         "signing identity, check with them that the presented fingerprint is " +
         `theirs, then choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' and run ` +
-        "the exchange again. If they did not, keep the pin on file.",
+        "the exchange again. If they did not, keep the pin on file and ask " +
+        "them to sign with the identity whose fingerprint is pinned.",
     );
   });
 
@@ -256,6 +258,40 @@ describe("the seat shows the console's copy", () => {
       failureFor("security", new RelayedSelfExplainingError(message)).message,
     ).toBe(message);
   });
+});
+
+describe("a certificate other than a pin no run has confirmed", () => {
+  // The CLI withholds the trust step on that refusal, and states why in a
+  // sentence the console matches.
+  const message = unconfirmedPinDivergenceMessage(DIVERGENCE);
+
+  test("the message survives the display escape and fits one relayed cause link", () => {
+    expect(sanitizeForDisplay(message, { maxLength: Infinity })).toBe(message);
+    expect(message.length).toBeLessThan(COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH);
+  });
+
+  test.each(["inviter", "acceptor"] as const)(
+    "the %s copy names a new invitation and no trust control",
+    (seat) => {
+      for (const divergence of [undefined, DIVERGENCE]) {
+        const copy = consolePartnerCertificateRefusal(
+          `the exchange failed\ncaused by: ${message}`,
+          seat,
+          divergence,
+        )!;
+        expect(copy).toMatch(/sent none of your data/);
+        expect(copy).toContain("No run has confirmed the pin yet");
+        expect(copy).toContain(
+          seat === "inviter"
+            ? "start over, create a new invitation, and send it to your partner."
+            : "ask your partner for a new invitation and choose Start over " +
+                "with a fresh invitation.",
+        );
+        expect(copy).not.toContain(TRUST_PRESENTED_FINGERPRINT_LABEL);
+        for (const key of CONFIGURATION_KEYS) expect(copy).not.toContain(key);
+      }
+    },
+  );
 });
 
 describe("why a trust of the presented fingerprint changed nothing", () => {

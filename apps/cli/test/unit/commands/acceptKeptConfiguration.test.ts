@@ -470,6 +470,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(keptConfig(files)["signing"]).toEqual({
       mode: "none",
       partner_fingerprint: INVITER_FINGERPRINT,
+      partner_fingerprint_confirmed: false,
     });
     expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
     expect(stderr).toContain("replacing the fingerprint pinned there");
@@ -489,6 +490,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(keptConfig(files)["signing"]).toEqual({
       mode: "none",
       partner_fingerprint: INVITER_FINGERPRINT,
+      partner_fingerprint_confirmed: false,
     });
   });
 
@@ -1774,6 +1776,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         expect(keptConfig(files)["signing"]).toEqual({
           mode: "none",
           partner_fingerprint: INVITER_FINGERPRINT,
+          partner_fingerprint_confirmed: false,
         });
         expect(stderr).toContain(
           `this acceptance did not run the exchange: ${SIGN_TOO_NOTE}` +
@@ -1837,6 +1840,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(keptConfig(files)["signing"]).toEqual({
         mode: "certificate",
         partner_fingerprint: INVITER_FINGERPRINT,
+        partner_fingerprint_confirmed: false,
         identity_file: path.basename(identityFile),
       });
     });
@@ -1900,6 +1904,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(keptConfig(files)["signing"]).toEqual({
         mode: "certificate",
         partner_fingerprint: INVITER_FINGERPRINT,
+        partner_fingerprint_confirmed: false,
         identity_file: "signing-identity.json",
       });
     });

@@ -6210,6 +6210,7 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
       expect(written.signing).toEqual({
         mode: "none",
         partnerFingerprint: INVITER_FINGERPRINT,
+        partnerFingerprintConfirmed: false,
       });
       const stderr = stderrWrites.join("");
       expect(stderr).toContain(
@@ -6259,6 +6260,7 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
         mode: "certificate",
         identityFile: "/run/signing/id.json",
         partnerFingerprint: INVITER_FINGERPRINT,
+        partnerFingerprintConfirmed: false,
       });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -6277,6 +6279,7 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
       expect(parseExchangeSpec(YAML.parse(raw)).signing).toEqual({
         mode: "none",
         partnerFingerprint: INVITER_FINGERPRINT,
+        partnerFingerprintConfirmed: false,
       });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -6408,6 +6411,7 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
         mode: "certificate",
         identityFile: SIGNING_IDENTITY_FILE,
         partnerFingerprint: INVITER_FINGERPRINT,
+        partnerFingerprintConfirmed: false,
       });
       expect(stderrWrites.join("")).toContain(
         `pinned your partner's signing fingerprint ${INVITER_FINGERPRINT}`,

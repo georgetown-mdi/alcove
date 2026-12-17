@@ -1,4 +1,7 @@
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core";
+import {
+  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  UNCONFIRMED_PIN_DIVERGENCE_REASON,
+} from "@alcove/core";
 
 import type {
   DivergentPartnerCertificate,
@@ -128,7 +131,23 @@ function divergentRefusalCopy(
     "The pin on file is unchanged. If your partner changed signing " +
     "identity, check with them that the presented fingerprint is theirs, " +
     `then choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' and run the exchange ` +
-    "again. If they did not, keep the pin on file."
+    "again. If they did not, keep the pin on file and ask them to sign with " +
+    "the identity whose fingerprint is pinned."
+  );
+}
+
+/**
+ * The console's copy for a certificate other than a pin no run has
+ * confirmed, which the CLI refuses with no trust step
+ * ({@link UNCONFIRMED_PIN_DIVERGENCE_REASON}): a new invitation is the step.
+ */
+function unconfirmedPinRefusalCopy(seat: ExchangeSeat): string {
+  return (
+    "Your partner presented a signing certificate other than the one pinned " +
+    "for this exchange, so the exchange stopped and sent none of your data. " +
+    "No run has confirmed the pin yet, so it cannot be replaced by trusting " +
+    "the presented fingerprint. Whether or not your partner changed signing " +
+    `identity, ${consoleNewInvitationStep(seat)}.`
   );
 }
 
@@ -177,13 +196,17 @@ const CONSOLE_REFUSAL_COPY: Record<
  * text holds, for the seat that ran it, or `undefined` for a failure that is
  * none of them, or a divergent one stating no fingerprints -- which the seat
  * then shows as it arrived. `divergence` is the two fingerprints the run's
- * terminal event stated.
+ * terminal event stated. The CLI decides whether a divergent refusal offers
+ * the trust step; one that does not states
+ * {@link UNCONFIRMED_PIN_DIVERGENCE_REASON} and no fingerprints on the event.
  */
 export function consolePartnerCertificateRefusal(
   failureText: string,
   seat: ExchangeSeat,
   divergence?: DivergentPartnerCertificate,
 ): string | undefined {
+  if (failureText.includes(UNCONFIRMED_PIN_DIVERGENCE_REASON))
+    return unconfirmedPinRefusalCopy(seat);
   for (const [kind, message] of Object.entries(
     PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   ))

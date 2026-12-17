@@ -380,12 +380,14 @@ export interface JobSigningChoice {
 
 /**
  * The signing choice a run is composed from: the request's, plus the
- * `signing.partner_fingerprint` and `signing.partner_predecessor` of the
- * opened configuration the run is of ({@link withOpenedPartnerPin}). An absent
- * pin is a first authenticated contact.
+ * `signing.partner_fingerprint`, `signing.partner_fingerprint_confirmed` and
+ * `signing.partner_predecessor` of the opened configuration the run is of
+ * ({@link withOpenedPartnerPin}). An absent pin is a first authenticated
+ * contact.
  */
 export interface ComposedJobSigningChoice extends JobSigningChoice {
   partnerFingerprint?: string;
+  partnerFingerprintConfirmed?: boolean;
   partnerPredecessor?: PartnerPredecessor;
 }
 
@@ -438,6 +440,10 @@ export function withOpenedPartnerPin<TIntent extends JobCreateIntent>(
       ...(openedSigning.partnerFingerprint !== undefined
         ? { partnerFingerprint: openedSigning.partnerFingerprint }
         : {}),
+      ...(openedSigning.partnerFingerprint !== undefined &&
+      openedSigning.partnerFingerprintConfirmed === false
+        ? { partnerFingerprintConfirmed: false }
+        : {}),
       ...(openedSigning.partnerPredecessor !== undefined
         ? { partnerPredecessor: openedSigning.partnerPredecessor }
         : {}),
@@ -468,6 +474,9 @@ export function composedSigning(
     identityFile,
     ...(intent.signing.partnerFingerprint !== undefined
       ? { partnerFingerprint: intent.signing.partnerFingerprint }
+      : {}),
+    ...(intent.signing.partnerFingerprintConfirmed === false
+      ? { partnerFingerprintConfirmed: false }
       : {}),
     ...(intent.signing.partnerPredecessor !== undefined
       ? { partnerPredecessor: intent.signing.partnerPredecessor }

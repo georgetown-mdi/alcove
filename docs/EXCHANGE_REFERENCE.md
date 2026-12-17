@@ -1402,7 +1402,7 @@ What each pin is anchored to: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#pinned-sel
 
 - `alcove accept` writes the value its invitation states.
 - `alcove config set --partner-fingerprint=VALUE` writes the value you give it.
-- `alcove exchange` writes it only into the configuration file named on its command line, and only when the file holds none, or when a succession verified against the pin on file moves it (below). A run whose partner presents a different certificate otherwise is refused, states both fingerprints, and leaves the file unchanged; the refusal names the `alcove config set` command that trusts the presented one.
+- `alcove exchange` writes it only into the configuration file named on its command line, and only when the file holds none, or when a succession verified against the pin on file moves it (below). A run whose partner presents a different certificate otherwise is refused, states both fingerprints, and leaves the file unchanged. The refusal names the `alcove config set` command that trusts the presented one, except where [`signing.partner_fingerprint_confirmed`](#signingpartner_fingerprint_confirmed) marks the pin unconfirmed on the side that accepted the invitation: that refusal names a new invitation instead.
 
 **When your partner's certificate moves.** A partner that upgrades its signing identity, as `alcove fingerprint --upgrade` does, presents a new certificate with a statement its pinned certificate's key signed, naming the new one ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)). A run that verifies the statement against this value continues with the new certificate. `alcove exchange` then writes the new fingerprint here and the replaced one into [`signing.partner_predecessor`](#signingpartner_predecessor), in one write, and states both on stderr and on the warning stream. It writes nothing where the file cannot be written or its signing settings no longer name the replaced fingerprint as the pin; the run still continues, and its warning names the two values to set by hand.
 
@@ -1413,6 +1413,27 @@ signing:
   mode: certificate
   identity_file: /run/signing/alcove-signing-identity.json
   partner_fingerprint: iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg
+```
+
+### `signing.partner_fingerprint_confirmed`
+
+*Type:* boolean; only `false` is written  
+*Required:* no; absent means the pin is confirmed
+
+Marks a [`signing.partner_fingerprint`](#signingpartner_fingerprint) that no exchange has confirmed yet ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning), A pin a run has confirmed). An exchange confirms the pin when your partner's certificate matches it.
+
+- `alcove accept` and `alcove exchange --invitation` write `false` with the pin an invitation states, and `alcove config set --partner-fingerprint` writes `false` with a new value. Giving the value already pinned keeps the mark as it is, and `--unset partner-fingerprint` removes it with the pin.
+- The first `alcove exchange` whose partner certificate matches the pin removes the setting. So does a run that pins on first contact or moves the pin by a verified succession. A run that cannot write the file goes on, and the pin stays unconfirmed.
+- While the pin is unconfirmed, on the side that accepted the invitation, a partner certificate that does not match it stops the run before any data is sent. The refusal does not offer `alcove config set --partner-fingerprint`. Ask your partner for a new invitation, whether or not they changed signing identity, and take it with `alcove accept`, which replaces the pin. The inviting side, and a confirmed pin, keep the `alcove config set` step.
+
+A file written before this setting existed has no mark, so its pin reads as confirmed. A file Alcove writes holding it states format version 3 ([EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#the-format-version)); a run that adds it to your file in place leaves the file's version as it is. An Alcove release from before the setting refuses the file.
+
+```yaml
+signing:
+  mode: certificate
+  identity_file: /run/signing/alcove-signing-identity.json
+  partner_fingerprint: iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg
+  partner_fingerprint_confirmed: false
 ```
 
 ### `signing.partner_predecessor`
@@ -2031,6 +2052,7 @@ The cells:
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
 | `signing.identity_file` | authored (`alcove config set`, only where the file names none) | carried with a notice (a shared-folder file's signed run waits for converting, which replaces it with a location you pick in the console; an `sftp` or `webrtc` file's signed run starts only where it names the console's own identity) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
 | `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set --partner-fingerprint`) | authored (recorded on accept, or pinned on first contact or moved by a verified succession by any run but one of an opened SFTP or shared-folder file; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) or where a run meets a verified succession (moved, with the replaced one kept) |
+| `signing.partner_fingerprint_confirmed` | authored (written `false` with a pin `alcove accept`, `alcove exchange --invitation` or `alcove config set --partner-fingerprint` writes; removed by the run that confirms the pin) | authored (by the CLI runs the console starts, as on the command line; the trust control writes `false`) | not applicable (a saved exchange's pin reads as confirmed in this build) |
 | `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; held unchanged in the hand-off) | authored (written with a moved pin by a run of the saved exchange; kept by its imports and written back by its export) |
 | **Other top-level settings** | | | |
 | `key_store` | carried | carried with a notice | refused |

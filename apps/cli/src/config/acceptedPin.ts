@@ -1,3 +1,4 @@
+import { partnerPinConfirmed } from "@alcove/core";
 import type { SigningConfig } from "@alcove/core";
 
 import { isMap } from "yaml";
@@ -5,6 +6,8 @@ import { isMap } from "yaml";
 import {
   configFileRefusal,
   editConfigInPlace,
+  normalizeKeyPathSpelling,
+  PARTNER_PIN_CONFIRMED_WRITE,
   writeConfigInPlace,
 } from "./persist";
 
@@ -48,23 +51,47 @@ export function partnerPinReplacement(
 
 /**
  * The `signing` block a configuration an acceptance writes takes from an
- * invitation stating the inviter's fingerprint: the pin, under `mode: none`
- * until the operator turns signing on, so the first signed run already
- * verifies against it. Given `identityFile` (`accept --identity-file`), the
- * block signs with that file, as `alcove config set --identity-file
- * IDENTITY_FILE signing.mode=certificate` would set it.
+ * invitation stating the inviter's fingerprint: the pin, unconfirmed until a
+ * run's certificate check passes against it, under `mode: none` until the
+ * operator turns signing on, so the first signed run already verifies against
+ * it. Given `identityFile` (`accept --identity-file`), the block signs with
+ * that file, as `alcove config set --identity-file IDENTITY_FILE
+ * signing.mode=certificate` would set it.
  */
 export function acceptedSigningBlock(
   inviterSigningFingerprint: string,
   identityFile?: string,
 ): SigningConfig {
   return identityFile === undefined
-    ? { mode: "none", partnerFingerprint: inviterSigningFingerprint }
+    ? {
+        mode: "none",
+        partnerFingerprint: inviterSigningFingerprint,
+        partnerFingerprintConfirmed: false,
+      }
     : {
         mode: "certificate",
         partnerFingerprint: inviterSigningFingerprint,
+        partnerFingerprintConfirmed: false,
         identityFile,
       };
+}
+
+/**
+ * Whether the pin a run holds after an acceptance of an invitation stating
+ * `inviterSigningFingerprint` into a configuration whose `signing` block is
+ * `kept` is confirmed: a pin the invitation sets or replaces is not, and one
+ * it leaves as it is keeps the configuration's mark.
+ */
+export function acceptedPinConfirmed(
+  kept: SigningConfig | undefined,
+  inviterSigningFingerprint: string | undefined,
+): boolean {
+  if (
+    inviterSigningFingerprint !== undefined &&
+    inviterSigningFingerprint !== kept?.partnerFingerprint
+  )
+    return false;
+  return partnerPinConfirmed(kept);
 }
 
 /**
@@ -90,7 +117,9 @@ export function partnerSignsWhereYouDoNot(
  * Write the fingerprint an accepted invitation states into
  * `signing.partner_fingerprint` of the existing configuration at
  * `configPath`, replacing any pin on file: accepting a new invitation is how
- * a pin changes. A configuration with no `signing` block takes
+ * a pin changes. A pin set or replaced is marked unconfirmed
+ * (`signing.partner_fingerprint_confirmed: false`), and one already on file
+ * keeps its mark. A configuration with no `signing` block takes
  * {@link acceptedSigningBlock}. Every other key is left as it is, through
  * {@link editConfigInPlace}, and the file is written only when the pin
  * changed.
@@ -117,6 +146,7 @@ export function persistAcceptedPartnerFingerprint(
           doc.createNode({
             mode: "none",
             partner_fingerprint: inviterSigningFingerprint,
+            partner_fingerprint_confirmed: false,
           }),
         );
         return;
@@ -132,8 +162,10 @@ export function persistAcceptedPartnerFingerprint(
       outcome =
         existing === undefined || existing === null ? "set" : "replaced";
       doc.setIn(field, inviterSigningFingerprint);
+      normalizeKeyPathSpelling(configPath, doc, PARTNER_PIN_CONFIRMED_WRITE);
+      doc.setIn(PARTNER_PIN_CONFIRMED_WRITE, false);
     },
-    { writes: [field], write: false },
+    { writes: [field, PARTNER_PIN_CONFIRMED_WRITE], write: false },
   );
   if (outcome !== "unchanged") writeConfigInPlace(configPath, serialized);
   return outcome;

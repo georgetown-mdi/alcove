@@ -249,8 +249,9 @@ export function safeParseExchangeSpec(
 
 /**
  * The format version table of the exchange file. Version 2 adds the two
- * fields `0.9.0-beta.1` refuses, and version 3 the replaced fingerprint, which
- * every earlier build refuses. A file declaring an earlier
+ * fields `0.9.0-beta.1` refuses, and version 3 the replaced fingerprint and
+ * the unconfirmed-pin mark, which every earlier build refuses. A file
+ * declaring an earlier
  * version holding any of them is read too, so an operator who adds one to a
  * file by hand, or a run that writes one in place, need not change its
  * version (docs/spec/EXCHANGE_FILE.md, "The format version").
@@ -274,6 +275,13 @@ export const EXCHANGE_FILE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
       path: Object.freeze(["signing", "partnerPredecessor"]),
       name: "signing.partner_predecessor",
       version: 3,
+      readUnderEarlierVersions: true,
+    }),
+    Object.freeze({
+      path: Object.freeze(["signing", "partnerFingerprintConfirmed"]),
+      name: "signing.partner_fingerprint_confirmed",
+      version: 3,
+      oldDefault: true,
       readUnderEarlierVersions: true,
     }),
   ]),

@@ -436,9 +436,10 @@ const DIVERGENT_PARTNER_CERTIFICATE =
 /**
  * The command-line message of a `divergent` refusal: the fixed literal
  * {@link PARTNER_CERTIFICATE_REFUSAL_MESSAGES} registers, both fingerprints,
- * and the one step that trusts the presented certificate, bound to its
- * fingerprint. Both values are digests this party derived or holds, so the
- * message holds no partner-authored text.
+ * the one step that trusts the presented certificate, bound to its
+ * fingerprint, and the step where the partner did not change identity. Both
+ * values are digests this party derived or holds, so the message holds no
+ * partner-authored text.
  */
 export function divergentPartnerCertificateMessage({
   pinned,
@@ -450,14 +451,50 @@ export function divergentPartnerCertificateMessage({
     "signing identity, check with them that the presented fingerprint is " +
     `theirs (${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}), then trust it with ` +
     `'alcove config set --partner-fingerprint=${presented}', giving it the ` +
-    "same --config-file if this run was given one, and run the exchange again."
+    "same --config-file if this run was given one, and run the exchange " +
+    "again. If they did not, keep the pin: ask them to sign with the " +
+    "identity whose fingerprint is pinned, then run the exchange again."
+  );
+}
+
+/**
+ * Why a `divergent` refusal of an unconfirmed pin offers no trust step, and
+ * what to do instead, as {@link unconfirmedPinDivergenceMessage} states it. A
+ * fixed literal, so a display layer composing its own copy identifies this
+ * refusal from the text core raised.
+ */
+export const UNCONFIRMED_PIN_DIVERGENCE_REASON =
+  "No run has confirmed the pin on file yet, so this run does not offer to " +
+  "trust the presented fingerprint: a new invitation from your partner is " +
+  "what states which certificate is theirs.";
+
+/**
+ * The command-line message of a `divergent` refusal of a pin no run has
+ * confirmed, on the side that accepted the invitation: the fixed literal
+ * {@link PARTNER_CERTIFICATE_REFUSAL_MESSAGES} registers, both fingerprints,
+ * {@link UNCONFIRMED_PIN_DIVERGENCE_REASON}, and the new invitation as the one
+ * step, whether or not the partner changed identity. It names no step that
+ * trusts the presented fingerprint.
+ */
+export function unconfirmedPinDivergenceMessage({
+  pinned,
+  presented,
+}: DivergentPartnerCertificate): string {
+  return (
+    `${PARTNER_CERTIFICATE_REFUSALS.divergent.message} Pinned fingerprint: ` +
+    `${pinned}. Presented fingerprint: ${presented}. ` +
+    `${UNCONFIRMED_PIN_DIVERGENCE_REASON} Ask your partner for a new ` +
+    "invitation, whether or not they changed signing identity, and take it " +
+    "with 'alcove accept', which replaces the pin, giving it the same " +
+    "--config-file if this run was given one."
   );
 }
 
 /**
  * The two fingerprints of the `divergent` refusal `error`, or a link of its
  * `cause` chain, raised; `undefined` for any other failure. A display layer
- * shows both and binds its trust step to `presented`.
+ * shows both and binds its trust step to `presented`. A refusal of an
+ * unconfirmed pin offers no trust step and holds none.
  */
 export function divergentPartnerCertificate(
   error: unknown,
@@ -468,17 +505,22 @@ export function divergentPartnerCertificate(
 async function refuseDivergentPartnerCertificate(
   conn: MessageConnection,
   divergence: DivergentPartnerCertificate,
+  offersTrustStep: boolean,
 ): Promise<ReceiptVerificationError> {
   await sendAbort(conn, [PARTNER_CERTIFICATE_REFUSALS.divergent.abortReason]);
-  return annotate(
-    withPartnerCertificateCondition(
-      markStatesItsOwnNextStep(
-        new ReceiptVerificationError(
-          divergentPartnerCertificateMessage(divergence),
-        ),
+  const refusal = withPartnerCertificateCondition(
+    markStatesItsOwnNextStep(
+      new ReceiptVerificationError(
+        offersTrustStep
+          ? divergentPartnerCertificateMessage(divergence)
+          : unconfirmedPinDivergenceMessage(divergence),
       ),
-      "divergent",
     ),
+    "divergent",
+  );
+  if (!offersTrustStep) return refusal;
+  return annotate(
+    refusal,
     DIVERGENT_PARTNER_CERTIFICATE,
     Object.freeze({ ...divergence }),
   );
@@ -498,6 +540,15 @@ export interface PartnerCertificateResolution {
   partnerCertificateMalformed: boolean;
   /** The configured `signing.partner_fingerprint`, absent on a first contact. */
   pinnedFingerprint: string | undefined;
+  /** Whether a run has confirmed {@link pinnedFingerprint}
+   * (`signing.partner_fingerprint_confirmed`); absent, confirmed. */
+  pinnedFingerprintConfirmed?: boolean;
+  /** Whether this party accepted the invitation the exchange came from. Only
+   * there does a certificate other than an unconfirmed pin withhold the trust
+   * step, since the inviting side gets no invitation that could replace it. */
+  acceptingSide?: boolean;
+  /** Records that an unconfirmed pin matched the presented certificate. */
+  onPartnerCertificateConfirmed?: PartnerCertificateConfirmationRecorder;
   /** The identity under which the partner agreed on the terms, which a
    * certificate adopted on a first contact has to authorize: the swap verifies the presented
    * certificate against this same name, so a fingerprint pinned against any
@@ -533,6 +584,15 @@ export interface PartnerCertificateResolution {
  * not verify ML-DSA-87 (docs/spec/SIGNED_RECEIPT.md, "Limits").
  */
 export type PinnedCertificateSelfSignature = Exclude<SignatureCheck, "failed">;
+
+/**
+ * Records that the pin on file, `fingerprint`, which no run had confirmed,
+ * matched the certificate the partner presented. A throw or a rejected
+ * promise leaves the pin unconfirmed and does not stop the run.
+ */
+export type PartnerCertificateConfirmationRecorder = (
+  fingerprint: string,
+) => void | Promise<void>;
 
 /** Records a fingerprint adopted on a first authenticated contact. */
 export type PartnerCertificatePinRecorder = (
@@ -619,6 +679,20 @@ async function recordPartnerCertificateMove(
     );
 }
 
+/** Hand an unconfirmed pin the presented certificate matched to the caller's
+ * recorder; a recorder that throws leaves the pin unconfirmed, and the run
+ * goes on, since the check itself passed. */
+async function recordPartnerCertificateConfirmed(
+  resolution: PartnerCertificateResolution,
+  fingerprint: string,
+): Promise<void> {
+  try {
+    await resolution.onPartnerCertificateConfirmed?.(fingerprint);
+  } catch {
+    // The recorder tells its own operator; see the type's contract.
+  }
+}
+
 /**
  * Resolve the partner certificate fingerprint this run verifies its receipt
  * against, from the certificate the partner presented on the terms exchange.
@@ -650,6 +724,12 @@ async function recordPartnerCertificateMove(
  * the pin on file is changed only by that caller. A statement that fails any
  * check, or that failed the bounded parse, is refused as a divergence.
  *
+ * A divergence from a pin no run has confirmed, on the accepting side, is
+ * refused naming a new invitation rather than the trust step
+ * ({@link unconfirmedPinDivergenceMessage}), and holds no
+ * {@link divergentPartnerCertificate}. An unconfirmed pin the presented
+ * certificate matches is handed to `onPartnerCertificateConfirmed`.
+ *
  * @returns the fingerprint the signature swap verifies against.
  * @throws {ReceiptVerificationError}
  */
@@ -670,8 +750,11 @@ export async function resolvePartnerCertificateOrAbort(
     // presented certificate's own self-signature is not checked here: the
     // fingerprint covers the body alone, so the swap is where the signature
     // beside that body is weighed.
-    if (await matchesPinnedFingerprint(partnerCertificate, pinnedFingerprint))
+    if (await matchesPinnedFingerprint(partnerCertificate, pinnedFingerprint)) {
+      if (resolution.pinnedFingerprintConfirmed === false)
+        await recordPartnerCertificateConfirmed(resolution, pinnedFingerprint);
       return pinnedFingerprint;
+    }
     const succession =
       resolution.partnerSuccession === undefined ||
       resolution.partnerSuccessionMalformed === true
@@ -696,10 +779,15 @@ export async function resolvePartnerCertificateOrAbort(
       );
       return succession.successor;
     }
-    throw await refuseDivergentPartnerCertificate(conn, {
-      pinned: pinnedFingerprint,
-      presented: await computeCertificateFingerprint(partnerCertificate),
-    });
+    throw await refuseDivergentPartnerCertificate(
+      conn,
+      {
+        pinned: pinnedFingerprint,
+        presented: await computeCertificateFingerprint(partnerCertificate),
+      },
+      resolution.pinnedFingerprintConfirmed !== false ||
+        resolution.acceptingSide !== true,
+    );
   }
   // First authenticated contact. The self-signature is checked before the
   // fingerprint is adopted: a certificate that does not verify under its own

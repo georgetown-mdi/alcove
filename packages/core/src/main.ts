@@ -796,6 +796,7 @@ export type {
 } from "./config/metadata";
 export {
   FINGERPRINT_REGEX,
+  partnerPinConfirmed,
   partnerPinIsPresent,
   safeParsePartnerFingerprint,
   safeParsePartnerPredecessor,
@@ -1002,9 +1003,12 @@ export {
   divergentPartnerCertificate,
   divergentPartnerCertificateMessage,
   partnerCertificateMoveUnrecordedMessage,
+  UNCONFIRMED_PIN_DIVERGENCE_REASON,
+  unconfirmedPinDivergenceMessage,
 } from "./exchange/signingChecks";
 export type {
   DivergentPartnerCertificate,
+  PartnerCertificateConfirmationRecorder,
   PartnerCertificateMove,
   PartnerCertificateMoveRecorder,
   PartnerCertificateMoveUnrecordedNotice,

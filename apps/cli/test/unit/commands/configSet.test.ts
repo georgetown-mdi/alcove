@@ -12,6 +12,7 @@ import { signingIdentityEdits } from "../../../src/commands/configSet";
 import { loadConfig } from "../../../src/config/exchangeConfig";
 import { persistOwnSettings } from "../../../src/config/settingsEdit";
 import { saveKeyFile } from "../../../src/keyFile";
+import { partnerCertificateConfirmationHandler } from "../../../src/protocol";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 
@@ -332,6 +333,76 @@ describe("--unset", () => {
     expect(exit).toBe("exit:64");
     expect(stderr).toContain("--unset takes polling-frequency");
     expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+});
+
+describe("--partner-fingerprint marks the pin it sets as one no run has confirmed", () => {
+  const PINNED = `${"B".repeat(42)}A`;
+  const pinned = (extra = ""): string =>
+    `${FILEDROP}signing:\n  mode: certificate\n` +
+    `  partner_fingerprint: ${PINNED}\n${extra}`;
+
+  test("a new value is written unconfirmed", async () => {
+    seed(pinned());
+    expect(
+      (await runSet(["--partner-fingerprint", PARTNER_FINGERPRINT])).exit,
+    ).toBe("");
+    expect(loaded().signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+      partnerFingerprintConfirmed: false,
+    });
+  });
+
+  test("a trusted pin is confirmed by the next run whose certificate check passes against it", async () => {
+    seed(pinned());
+    expect(
+      (await runSet(["--partner-fingerprint", PARTNER_FINGERPRINT])).exit,
+    ).toBe("");
+    partnerCertificateConfirmationHandler(configFile, {
+      debug: () => undefined,
+    } as never)(PARTNER_FINGERPRINT);
+    expect(loaded().signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+  });
+
+  test("a new value replaces a mark written in its camelCase spelling", async () => {
+    seed(pinned("  partnerFingerprintConfirmed: false\n"));
+    expect(
+      (await runSet(["--partner-fingerprint", PARTNER_FINGERPRINT])).exit,
+    ).toBe("");
+    expect(loaded().signing?.partnerFingerprintConfirmed).toBe(false);
+    expect(fs.readFileSync(configFile, "utf8")).not.toContain(
+      "partnerFingerprintConfirmed",
+    );
+  });
+
+  test("the value already pinned keeps its mark, confirmed or not", async () => {
+    seed(pinned());
+    expect((await runSet(["--partner-fingerprint", PINNED])).exit).toBe("");
+    expect(loaded().signing?.partnerFingerprintConfirmed).toBeUndefined();
+    seed(pinned("  partner_fingerprint_confirmed: false\n"));
+    expect((await runSet(["--partner-fingerprint", PINNED])).exit).toBe("");
+    expect(loaded().signing?.partnerFingerprintConfirmed).toBe(false);
+  });
+
+  test("--unset partner-fingerprint removes the mark with the pin", async () => {
+    seed(pinned("  partner_fingerprint_confirmed: false\n"));
+    expect((await runSet(["--unset", "partner-fingerprint"])).exit).toBe("");
+    expect(loaded().signing).toEqual({ mode: "certificate" });
+  });
+
+  test("the mark is not a setting the command writes", async () => {
+    seed(pinned("  partner_fingerprint_confirmed: false\n"));
+    const before = fs.readFileSync(configFile, "utf8");
+    const { exit, stderr } = await runSet([
+      "signing.partner_fingerprint_confirmed=true",
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("is not a setting");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(before);
   });
 });
 

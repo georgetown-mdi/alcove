@@ -55,6 +55,14 @@ export interface SigningConfig {
    */
   partnerFingerprint?: string;
   /**
+   * Whether a run has confirmed {@link partnerFingerprint} by passing the
+   * certificate check against it: `false` for a pin taken from an invitation,
+   * or set through the trust step, that no run has passed yet. Absent means
+   * confirmed, as in every file written before the key existed
+   * ({@link partnerPinConfirmed}).
+   */
+  partnerFingerprintConfirmed?: boolean;
+  /**
    * The partner's replaced fingerprint: the pin a verified succession moved
    * off, kept beside the new pin by the write that moved it
    * (docs/spec/SIGNED_RECEIPT.md, "The replaced fingerprint").
@@ -95,6 +103,9 @@ const SigningConfigSchema: z.ZodType<SigningConfig> = z.object({
   mode: SigningModeSchema,
   identityFile: z.string().min(1).optional(),
   partnerFingerprint: PartnerFingerprintSchema.optional(),
+  partnerFingerprintConfirmed: z
+    .boolean("partner_fingerprint_confirmed must be true or false")
+    .optional(),
   partnerPredecessor: PartnerPredecessorSchema.optional(),
 });
 
@@ -118,6 +129,17 @@ export function partnerPinIsPresent(
   pinnedFingerprint: string | undefined,
 ): pinnedFingerprint is string {
   return pinnedFingerprint !== undefined && pinnedFingerprint.length > 0;
+}
+
+/**
+ * Whether the pin of `signing` is confirmed: only an explicit
+ * `partner_fingerprint_confirmed: false` marks it unconfirmed, so a block
+ * written before the key existed reads as confirmed.
+ */
+export function partnerPinConfirmed(
+  signing: Pick<SigningConfig, "partnerFingerprintConfirmed"> | undefined,
+): boolean {
+  return signing?.partnerFingerprintConfirmed !== false;
 }
 
 /**
