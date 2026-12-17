@@ -433,7 +433,7 @@ export class ConfigurationSaveBusyError extends Error {
 
 /**
  * Thrown by {@link JobManager.createJob} and {@link JobManager.mintInvitation}
- * while a terms apply runs: `alcove apply` reads the working folder's
+ * while a terms apply runs: `alcove terms apply` reads the working folder's
  * `alcove.yaml` and writes it back, which a run or a mint would read or
  * replace in between. The routes map it to a 409.
  */
@@ -446,7 +446,7 @@ export class TermsApplyBusyError extends Error {
 
 /**
  * Thrown by {@link JobManager.createJob} and {@link JobManager.mintInvitation}
- * while a terms update is being made: `alcove update` reads the working
+ * while a terms update is being made: `alcove terms update` reads the working
  * folder's `alcove.yaml` and may write it back, which a run or a mint would
  * read or replace in between. The routes map it to a 409.
  */
@@ -3743,12 +3743,12 @@ export class JobManager {
 
   /**
    * Make a terms update from the opened configuration by running
-   * `alcove update` on the working folder's `alcove.yaml` and `.alcove.key`
-   * ({@link runTermsUpdateChild}), one request at a time. Nothing runs while
-   * another request holds those files, while a run is starting or its child
-   * has not exited, which may rotate the secret the update is made under, or
-   * where the file is not the bytes this console opened or last saved. Where
-   * a made update wrote the file (it fills or replaces
+   * `alcove terms update` on the working folder's `alcove.yaml` and
+   * `.alcove.key` ({@link runTermsUpdateChild}), one request at a time. Nothing
+   * runs while another request holds those files, while a run is starting or
+   * its child has not exited, which may rotate the secret the update is made
+   * under, or where the file is not the bytes this console opened or last
+   * saved. Where a made update wrote the file (it fills or replaces
    * `linkage_terms.payload.send`), the configuration is opened again from
    * the new bytes, so a later save, apply or run is not refused as changed;
    * an open that refuses them leaves nothing opened, and the next of those
@@ -3787,8 +3787,8 @@ export class JobManager {
 
   /**
    * Apply the text of a terms update a preview listed, pasted or read from
-   * a chosen file, to the opened configuration by running `alcove apply` on
-   * the working folder's `alcove.yaml` and `.alcove.key`
+   * a chosen file, to the opened configuration by running `alcove terms apply`
+   * on the working folder's `alcove.yaml` and `.alcove.key`
    * ({@link runPastedTermsApply}), which reads, checks and applies it; the
    * console passes the text on unread. It runs as the run's proposal apply
    * does, under the same claim on those files ({@link applyTermsProposal}),
@@ -3847,7 +3847,7 @@ export class JobManager {
 
   /**
    * What a terms update the operator pasted or chose would change in the
-   * opened configuration, from `alcove apply --dry-run` on the working
+   * opened configuration, from `alcove terms apply --dry-run` on the working
    * folder's `alcove.yaml` and `.alcove.key` ({@link runPastedTermsPreview}),
    * which checks it as {@link applyTermsUpdate}'s child does and writes
    * nothing. A chosen file is read once ({@link readTermsUpdateFile}) and its
@@ -4109,7 +4109,7 @@ export class JobManager {
 
   /**
    * Apply the terms proposal a run of the opened configuration ended on to the
-   * mounted configuration, by running the CLI's `alcove apply`
+   * mounted configuration, by running the CLI's `alcove terms apply`
    * ({@link runTermsProposalApply}); the console writes nothing itself.
    *
    * `unavailable` where no live job has the id or its run wrote no proposal
@@ -4890,7 +4890,7 @@ export const TERMS_CHANGE_REFUSAL =
 /**
  * Replace the CLI's refusal of a partner terms change it wrote as a proposal,
  * whose wording names the container paths of the job's composed configuration
- * and an `alcove apply` command for them, with the console's own account.
+ * and an `alcove terms apply` command for them, with the console's own account.
  * Every other event passes through untouched.
  */
 function rewrittenTermsProposalRefusal(

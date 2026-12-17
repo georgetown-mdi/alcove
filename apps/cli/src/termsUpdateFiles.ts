@@ -1,8 +1,8 @@
 /**
- * What `alcove update` and `alcove apply` read: the established
+ * What `alcove terms update` and `alcove terms apply` read: the established
  * partnership's configuration and the key store holding the shared secret a
  * terms update is authenticated under. Neither command writes the key.
- * Also the file `alcove update` saves a made update to.
+ * Also the file `alcove terms update` saves a made update to.
  */
 
 import fs from "node:fs";

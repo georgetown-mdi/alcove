@@ -1,4 +1,8 @@
-import { sanitizeForDisplay } from "@alcove/core";
+import {
+  partnerCommandsSentence,
+  partnerTermsApplyCommands,
+  sanitizeForDisplay,
+} from "@alcove/core";
 
 import {
   workingFolderFileListingAnnouncement,
@@ -108,13 +112,15 @@ export const TERMS_UPDATE_FOLDER_PHRASE = "the folder that holds alcove.yaml";
 export function termsUpdateNextStep(file: TermsUpdateFileAnswer): string {
   return file.written
     ? `Send ${file.name}, or all of this text, to your partner unchanged. ` +
-        `On the command line they run alcove apply @${file.name}. In the ` +
-        `console they choose the file in ${TERMS_UPDATE_FOLDER_PHRASE}. In ` +
-        "the web app they paste the text on their exchange's page."
-    : "Send all of this text to your partner, unchanged. On the command " +
-        "line they save it to a file and run alcove apply @<file>. In the " +
-        "console they paste it on the review step. In the web app they " +
-        "paste it on their exchange's page.";
+        `In the console they choose the file in ${TERMS_UPDATE_FOLDER_PHRASE}. ` +
+        "In the web app they paste the text on their exchange's page. Or " +
+        "they apply it on the command line. " +
+        partnerCommandsSentence(partnerTermsApplyCommands(`@${file.name}`))
+    : "Send all of this text to your partner, unchanged. In the console " +
+        "they paste it on the review step. In the web app they paste it on " +
+        "their exchange's page. Or they save it to a file and apply it on " +
+        "the command line. " +
+        partnerCommandsSentence(partnerTermsApplyCommands("@<file>"));
 }
 
 /** The line beside a made update on the file it was saved to, or that it

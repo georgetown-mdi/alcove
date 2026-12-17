@@ -3647,7 +3647,7 @@ function summarizeKeyRoundDrops(
 const WIDE_ROW_PRIVACY_AND_REMEDY =
   "When both parties receive output, a row this wide tells your partner " +
   "more about it. To narrow it, change the key in the agreed terms with " +
-  "'alcove update', or the cleaning steps in your configuration.";
+  "'alcove terms update', or the cleaning steps in your configuration.";
 
 function warnWideRowInKeyRound(
   tally: KeyRoundRowTally,

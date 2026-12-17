@@ -2544,7 +2544,7 @@ describe("buildKeyStrings", () => {
     expect(built?.size).toBe(FAN_OUT_CANDIDATES_PER_ELEMENT + 1);
     expect(built?.has("NAME2019750716")).toBe(true);
     expect(warn.mock.calls[0][0]).toMatch(
-      /^row 0, key "[^"]*": produced 21 key strings\. When both parties receive output, a row this wide tells your partner more about it\. To narrow it, change the key in the agreed terms with 'alcove update', or the cleaning steps in your configuration\.$/,
+      /^row 0, key "[^"]*": produced 21 key strings\. When both parties receive output, a row this wide tells your partner more about it\. To narrow it, change the key in the agreed terms with 'alcove terms update', or the cleaning steps in your configuration\.$/,
     );
   });
 

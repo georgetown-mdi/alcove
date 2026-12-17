@@ -1279,11 +1279,16 @@ export {
   webSocketRelayRefusalWords,
 } from "./relayCheckWords";
 export type {
-  PartnerCommand,
-  PartnerCommandStep,
   RelayCheckWords,
   WebSocketRelayRefusalContext,
 } from "./relayCheckWords";
+export {
+  partnerCommandLead,
+  partnerCommandsSentence,
+  partnerTermsApplyCommands,
+  partnerTermsUpdateCommands,
+} from "./partnerCommands";
+export type { PartnerCommand, PartnerCommandStep } from "./partnerCommands";
 export {
   enrollRelayKey,
   enrollRelayKeyWithinWait,

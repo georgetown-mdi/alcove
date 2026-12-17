@@ -1604,8 +1604,8 @@ replaces it.
 ### Changing the terms of a saved exchange
 
 The exchange's page has a **Change terms** section, offered once the exchange
-holds its shared secret. It does for a saved exchange what `alcove update` and
-`alcove apply` do for a command-line configuration
+holds its shared secret. It does for a saved exchange what `alcove terms update` and
+`alcove terms apply` do for a command-line configuration
 ([CLI.md](CLI.md#changing-the-terms-of-an-established-partnership)).
 
 - **Columns you send.** Where the terms send your partner columns for matched
@@ -1620,9 +1620,9 @@ holds its shared secret. It does for a saved exchange what `alcove update` and
   the names of the columns you send, authenticated under the shared secret, with
   no secret, credential, or connection detail. Send it to your partner over any
   channel that delivers it unchanged; they apply it on their exchange's page, or
-  with `alcove apply`. **Download terms update file** beside the text saves the
+  with `alcove terms apply`. **Download terms update file** beside the text saves the
   same update as `terms-update-<UTC time>.txt`, the name and contents `alcove
-  update` gives its file, which `alcove apply @<file>` reads. A run that gets
+  update` gives its file, which `alcove terms apply @<file>` reads. A run that gets
   past the terms check replaces the secret an update was made under, so an
   update not applied before such a run is refused and has to be made again. A
   run that the changed terms stop replaces nothing, and the update still
@@ -1636,7 +1636,7 @@ holds its shared secret. It does for a saved exchange what `alcove update` and
   changed. An update is refused, naming what is wrong, when it is incomplete,
   made for a different exchange or under a replaced secret, altered, made from
   your own terms, changes terms this exchange cannot take on here (such as the
-  columns used to match), or fails a check `alcove apply` makes. An update that
+  columns used to match), or fails a check `alcove terms apply` makes. An update that
   passes shows its change as a run shows it. **Accept** saves your partner's
   terms, and the next run uses them; **Decline** leaves the exchange as it is.
   Where the new terms leave your result file no linkage key to name

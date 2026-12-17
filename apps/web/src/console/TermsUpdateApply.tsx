@@ -30,12 +30,12 @@ import type {
 /**
  * The review step's intake for a terms update the partner sent: a file the
  * operator chooses in the folder that holds `alcove.yaml`, or text they
- * paste beneath it. The console runs `alcove apply --dry-run` on the update
- * as it is, the step shows what it would change -- as a run's terms change
- * is shown, as text -- or the CLI's reason where it refused, and Apply runs
- * `alcove apply` on the text that check read only once that list is shown. A
- * polite status region says the update is being checked and then leads the
- * list.
+ * paste beneath it. The console runs `alcove terms apply --dry-run` on the
+ * update as it is, the step shows what it would change -- as a run's terms
+ * change is shown, as text -- or the CLI's reason where it refused, and Apply
+ * runs `alcove terms apply` on the text that check read only once that list is
+ * shown. A polite status region says the update is being checked and then leads
+ * the list.
  */
 export function TermsUpdateApply({
   state,

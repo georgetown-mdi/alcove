@@ -495,7 +495,7 @@ function refusalFor(category: RefusalCategory, name: string): UsageError {
               "with --terms-file"
             : `${CONFIG_SET_INVOCATION} does not change. Change the terms ` +
               "in alcove.yaml") +
-          `, then run alcove update: ${TERMS_CHANGE_DOC_URL}`,
+          `, then run alcove terms update: ${TERMS_CHANGE_DOC_URL}`,
       );
     }
     case "path":
@@ -932,7 +932,7 @@ export async function handler(argv: Arguments): Promise<void> {
       if (keyStoreNotice?.level === "info") log.info(keyStoreNotice.text);
       if (changesPartnerTerms(before, spec))
         log.info(
-          "The terms you agree with your partner changed. Run alcove update " +
+          "The terms you agree with your partner changed. Run alcove terms update " +
             "and send your partner what it prints, so their next exchange " +
             `takes these terms: ${TERMS_CHANGE_DOC_URL}`,
         );

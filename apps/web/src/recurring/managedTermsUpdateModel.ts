@@ -1,6 +1,8 @@
 import {
   TERMS_UPDATE_NEWER_REMEDY,
   TermsUpdateRefusedError,
+  partnerCommandsSentence,
+  partnerTermsApplyCommands,
   sanitizeErrorForDisplay,
 } from "@alcove/core";
 
@@ -54,8 +56,8 @@ export const SEND_TERMS_UPDATE_LABEL = "Send a terms update";
 
 export const SEND_TERMS_UPDATE_TEXT =
   "A terms update lists the linkage terms and the columns you send, with no " +
-  "secret. Your partner applies it on this exchange's page or with alcove " +
-  "apply.";
+  "secret. Your partner applies it on this exchange's page or on the " +
+  `command line. ${partnerCommandsSentence(partnerTermsApplyCommands("@<file>"))}`;
 
 export const TERMS_UPDATE_COPY_HINT =
   "Send all of it to your partner, unchanged. If a run between you goes " +
@@ -69,11 +71,11 @@ export const DOWNLOAD_TERMS_UPDATE_FILE_LABEL = "Download terms update file";
 
 /** The line beside {@link DOWNLOAD_TERMS_UPDATE_FILE_LABEL}. */
 export const TERMS_UPDATE_FILE_NOTE =
-  "Your partner opens this file on their exchange's page, or runs alcove " +
-  "apply @<file>.";
+  "Your partner opens this file on their exchange's page, or applies it " +
+  `on the command line. ${partnerCommandsSentence(partnerTermsApplyCommands("@<file>"))}`;
 
 /**
- * The name of a terms update file made at `at`, the name `alcove update`
+ * The name of a terms update file made at `at`, the name `alcove terms update`
  * saves its file under: `terms-update-` and the UTC time, to the second.
  */
 export function termsUpdateFileName(at: Date): string {
@@ -82,7 +84,7 @@ export function termsUpdateFileName(at: Date): string {
 }
 
 /** The text of a terms update file holding `update`: the update and a line
- * break, as `alcove update` writes it. */
+ * break, as `alcove terms update` writes it. */
 export function termsUpdateFileContent(update: string): string {
   return `${update}\n`;
 }
@@ -234,7 +236,7 @@ export const NEWER_TERMS_UPDATE_TEXT =
 /**
  * What the apply control says when a terms update was not applied: the
  * reason it was refused, or a write that failed. A `not-runnable` refusal adds core's message naming the rule
- * the terms break, the one `alcove apply` prints for the same update. An
+ * the terms break, the one `alcove terms apply` prints for the same update. An
  * update a newer Alcove made says so and gives the update remedy.
  */
 export function termsUpdateNotAppliedText(error: unknown): string {

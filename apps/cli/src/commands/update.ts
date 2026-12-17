@@ -11,6 +11,7 @@ import {
   operatorSuppliedText,
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
+  partnerTermsApplyCommands,
   termsUpdateFor,
 } from "@alcove/core";
 
@@ -29,6 +30,7 @@ import {
   UNCHANGED_KEY_FILE_DESCRIPTION,
 } from "../optionDefinitions";
 import { declarePositionals } from "../util/positionals";
+import { partnerCommandBlock } from "../partnerCommandLines";
 import { resolveTermsUpdateIdentity } from "../partyIdentity";
 import {
   readPartnershipTermsSource,
@@ -41,15 +43,16 @@ import { configureLogging, logLevelFlag } from "../util/logging";
 
 export function builder(cmd: Argv): Argv {
   return addLoggingOptions(
-    declarePositionals(cmd, { command: "update", usage: "" })
+    declarePositionals(cmd, { command: "terms update", usage: "" })
       .usage(
-        "Usage: $0 update [options]\n\n" +
+        "Usage: $0 terms update [options]\n\n" +
           "Make a terms update from this party's configuration: its linkage\n" +
           "terms and the columns it discloses, authenticated under the shared\n" +
           "secret in the key file. The update is printed to stdout and saved\n" +
-          "to a new file, terms-update-<time>.txt, beside the configuration;\n" +
-          "your partner applies it with 'alcove apply @<file>'. The key file\n" +
-          "and the connection block are not changed.",
+          "to a new file, terms-update-<time>.txt, beside the configuration.\n" +
+          "The key file and the connection block are not changed.\n" +
+          "Your partner applies the update.\n" +
+          partnerCommandBlock(partnerTermsApplyCommands("@<file>")),
       )
       .option("config-file", {
         type: "string",
@@ -93,34 +96,39 @@ function saveUpdateFileOrWarn(
 /** Where the update went and how the partner applies it on each of the
  * command line, the console and the web app. */
 function partnerRouteLines(savedPath: string | undefined): string {
-  const webApp =
-    "or in the web app by pasting the update on their exchange's page. ";
+  const elsewhere =
+    "in the web app by pasting the update on their exchange's page, or on " +
+    "the command line. ";
   if (savedPath === undefined)
     return (
       "Your partner saves the update printed on stdout to a file and " +
-      "applies it on the command line with:\n  alcove apply @<file>\n" +
-      `in the console by choosing that file or pasting the update, ${webApp}`
+      "applies it in the console by choosing that file or pasting the " +
+      `update, ${elsewhere}` +
+      `${partnerCommandBlock(partnerTermsApplyCommands("@<file>"))}\n`
     );
   const shownFile = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(savedPath),
   );
   return (
     `The update was saved to ${shownFile}. Send that file, or the update ` +
-    "printed on stdout, unchanged. Your partner applies it on the command " +
-    `line with:\n  alcove apply @${path.basename(savedPath)}\nin the ` +
-    "console by choosing the file in the folder that holds their " +
-    `alcove.yaml, ${webApp}`
+    "printed on stdout, unchanged. Your partner applies it in the console " +
+    "by choosing the file in the folder that holds their alcove.yaml, " +
+    elsewhere +
+    partnerCommandBlock(
+      partnerTermsApplyCommands(`@${path.basename(savedPath)}`),
+    ) +
+    "\n"
   );
 }
 
 export async function handler(argv: Arguments): Promise<void> {
   let closeLogging: (() => void) | undefined;
   try {
-    await runOrExit("update", async () => {
+    await runOrExit("terms-update", async () => {
       const { log, close } = configureLogging({
         logLevel: logLevelFlag(argv),
         logFile: singleValue(argv, "log-file") as string | undefined,
-        name: "update",
+        name: "terms-update",
       });
       closeLogging = close;
       const configPath = configFileFlag(argv);

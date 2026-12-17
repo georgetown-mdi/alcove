@@ -22,9 +22,9 @@ const FILE_PLACEHOLDER = "FILE";
 
 /** Each one-off command the console's copy names, by what it does. */
 const COMMANDS: Record<string, WorkingFolderCommandLines> = {
-  update: workingFolderCommand(["update"]),
+  update: workingFolderCommand(["terms", "update"]),
   "apply a run's proposal": workingFolderCommand(
-    ["apply", "@job-1/alcove.proposed-terms"],
+    ["terms", "apply", "@job-1/alcove.proposed-terms"],
     { interactive: true },
   ),
   "fingerprint the default identity": fingerprintCommand(false),

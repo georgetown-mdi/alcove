@@ -121,11 +121,15 @@ test.each([
   ["init", ["sftp://h/p", "-in.csv"]],
   ["invite", ["sftp://h/p", "-in.csv", "-out"]],
   ["accept", ["-invitation", "-in.csv", "-out"]],
-  ["apply", ["-update"]],
+  ["terms apply", ["-update"]],
 ])(
   "%s appends the tokens after `--` to its positionals",
   async (command, after) => {
-    const { parsed, exit } = await parsedArgv([command, "--", ...after]);
+    const { parsed, exit } = await parsedArgv([
+      ...command.split(" "),
+      "--",
+      ...after,
+    ]);
     expect(exit).toBe("");
     expect(parsed?.["args"]).toEqual(after);
   },
@@ -235,9 +239,10 @@ test("accept's handler takes `--`-leading paths after `--` as its input and outp
   expect(exit).toBe("exit:64");
 });
 
-test("apply's handler takes a `--`-leading update after `--`", async () => {
+test("terms apply's handler takes a `--`-leading update after `--`", async () => {
   const missingConfig = join(tmpdir(), `alcove-absent-${randomUUID()}.yaml`);
   const { exit, stderr } = await handlerRun([
+    "terms",
     "apply",
     "--config-file",
     missingConfig,
@@ -260,8 +265,8 @@ test.each([
   ["doctor host-key", ["doctor", "host-key", "sftp://h", "extra"], "SFTP_URL"],
   ["doctor mount", ["doctor", "mount", "dir", "extra"], "DIRECTORY"],
   ["doctor probe", ["doctor", "probe", "extra"], "[options]"],
-  ["update", ["update", "extra"], "[options]"],
-  ["update", ["update", "--", "extra"], "[options]"],
+  ["terms update", ["terms", "update", "extra"], "[options]"],
+  ["terms update", ["terms", "update", "--", "extra"], "[options]"],
   ["fingerprint", ["fingerprint", "extra.json"], "[options]"],
   ["relay enroll", ["relay", "enroll", "extra"], "[options]"],
 ])(
@@ -281,13 +286,16 @@ test.each([
   ["exchange", ["exchange", "--", "in.csv", "out"]],
   ["verify-receipt", ["verify-receipt", "r.json", "in.csv", "out.csv"]],
   ["doctor mount", ["doctor", "mount", "dir"]],
-  ["update", ["update"]],
+  ["terms update", ["terms", "update"]],
 ])("%s takes as many positionals as it declares", async (_command, argv) => {
   const { exit } = await parsedArgv(argv);
   expect(exit).toBe("");
 });
 
-test.each([["apply", "update"], ["update"]])(
+test.each([
+  ["terms", "apply", "update"],
+  ["terms", "update"],
+])(
   "%s reads --config-file with a leading ~ under the home directory",
   async (...command) => {
     const name = `alcove-absent-${randomUUID()}.yaml`;
@@ -301,7 +309,7 @@ test.each([["apply", "update"], ["update"]])(
   },
 );
 
-test.each([["apply", "update"], ["init"]])(
+test.each([["terms", "apply", "update"], ["init"]])(
   "%s refuses an empty --config-file, exit 64",
   async (...command) => {
     const { exit, stderr } = await handlerRun([...command, "--config-file= "]);
@@ -356,9 +364,14 @@ test("exchange --help still prints help and exits 0", async () => {
   expect(printed.join("\n")).toContain("--retain-files");
 });
 
-test("apply's handler refuses a second positional, exit 64", async () => {
-  const { exit, stderr } = await handlerRun(["apply", "update", "extra"]);
-  expect(stderr).toContain("too many arguments for alcove apply");
+test("terms apply's handler refuses a second positional, exit 64", async () => {
+  const { exit, stderr } = await handlerRun([
+    "terms",
+    "apply",
+    "update",
+    "extra",
+  ]);
+  expect(stderr).toContain("too many arguments for alcove terms apply");
   expect(stderr).not.toContain("extra");
   expect(exit).toBe("exit:64");
 });

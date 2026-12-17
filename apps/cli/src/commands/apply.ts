@@ -13,9 +13,10 @@ import {
   decodeTermsUpdate,
   disclosedColumnNames,
   keepFirstPartyLinesWithOperatorText,
-  keepOperatorSuppliedText,
+  keepFirstPartyLineBreaks,
   messageWithOperatorText,
   operatorSuppliedText,
+  partnerTermsUpdateCommands,
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
   stripInvitationWhitespace,
@@ -53,6 +54,7 @@ import {
 import { exchangeKeyStore } from "../config/exchangeConfig";
 import { keyFilePathOf, type KeyStore } from "../keyStore";
 import { keyStoreWords } from "../keyStoreWords";
+import { partnerCommandBlock } from "../partnerCommandLines";
 import { resolveTermsUpdateIdentity } from "../partyIdentity";
 import {
   readPartnershipConfig,
@@ -98,7 +100,7 @@ export function builder(cmd: Argv): Argv {
   return addLoggingOptions(
     declarePositionals(
       cmd,
-      { command: "apply", usage: APPLY_USAGE, optional: ["args"] },
+      { command: "terms apply", usage: APPLY_USAGE, optional: ["args"] },
       {
         // A terms update is base64url and may begin with `-`, so an unknown
         // `-`-leading token is taken as the positional, as accept takes an
@@ -112,14 +114,15 @@ export function builder(cmd: Argv): Argv {
         describe: "UPDATE: the terms update, or an @path to a file holding it",
       })
       .usage(
-        "Usage: $0 apply [options] UPDATE\n\n" +
-          "Apply a terms update your partner made with 'alcove update' to\n" +
-          "this party's configuration. The update is checked against the\n" +
-          "shared secret in the key file, its terms are shown, and nothing is\n" +
-          "written unless you confirm or pass --consent-to-terms. The key file\n" +
-          "and the connection block are not changed. With --dry-run, it\n" +
-          "prints what the update would change as one JSON line and writes\n" +
-          "nothing.",
+        "Usage: $0 terms apply [options] UPDATE\n\n" +
+          "Apply a terms update to this party's\n" +
+          "configuration. The update is checked against the shared secret in\n" +
+          "the key file, its terms are shown, and nothing is written unless\n" +
+          "you confirm or pass --consent-to-terms. The key file and the\n" +
+          "connection block are not changed. With --dry-run, it prints what\n" +
+          "the update would change as one JSON line and writes nothing.\n" +
+          "Your partner makes the update.\n" +
+          partnerCommandBlock(partnerTermsUpdateCommands()),
       )
       .option("config-file", {
         type: "string",
@@ -188,22 +191,31 @@ function refusalOf(
   paths: { configPath: string; keyStore: KeyStore; updateArgument: string },
 ): UsageError {
   const unchanged = " Nothing was changed.";
+  const updateCommandLines = partnerCommandBlock(
+    partnerTermsUpdateCommands(),
+  ).split("\n");
   switch (err.check) {
-    case "format":
+    case "format": {
       if (err.madeByNewerAlcove)
         return new UsageError(`${err.message}${unchanged}`);
-      return new UsageError(
+      const lines = [
         `the terms update could not be read: ${err.message}.${unchanged} ` +
-          "Ask your partner to run 'alcove update' again and send you its " +
+          "Ask your partner to make the update again and send you its " +
           "whole output.",
-      );
+        ...updateCommandLines,
+      ];
+      return keepFirstPartyLineBreaks(new UsageError(lines.join("\n")), lines);
+    }
     case "partnership": {
       const refused = messageWithOperatorText`the terms update was refused by the partnership check: it was made under a shared secret other than the one in ${operatorSuppliedText(
         paths.keyStore.location,
       )}, so it is for a different partnership, or an exchange between you has replaced the secret since it was made.${unchanged}`;
       const askAgain =
-        "your partner to run 'alcove update' again from the configuration " +
-        "and key file they use with you.";
+        "your partner to make the update again from the configuration and " +
+        "key file they use with you.";
+      const commandLines = updateCommandLines.map(
+        (line) => messageWithOperatorText`${line}`,
+      );
       const proposalPath = termsProposalPath(paths.configPath);
       if (
         !namesFile(paths.updateArgument, proposalPath) &&
@@ -222,14 +234,21 @@ function refusalOf(
             }),
           )}`,
           messageWithOperatorText`If those are not the terms you expect, ask ${askAgain}`,
+          ...commandLines,
         ];
         return keepFirstPartyLinesWithOperatorText(
           new UsageError(lines.map((line) => line.text).join("\n")),
           lines,
         );
       }
-      const message = messageWithOperatorText`${refused} Ask ${askAgain}`;
-      return keepOperatorSuppliedText(new UsageError(message.text), message);
+      const lines = [
+        messageWithOperatorText`${refused} Ask ${askAgain}`,
+        ...commandLines,
+      ];
+      return keepFirstPartyLinesWithOperatorText(
+        new UsageError(lines.map((line) => line.text).join("\n")),
+        lines,
+      );
     }
     case "authentication":
       return new UsageError(
@@ -466,12 +485,12 @@ function dryRunLine(changes: UpdateChanges): string {
 export async function handler(argv: Arguments): Promise<void> {
   let closeLogging: (() => void) | undefined;
   try {
-    await runOrExit("apply", async () => {
+    await runOrExit("terms-apply", async () => {
       const logFile = singleValue(argv, "log-file") as string | undefined;
       const { log, close } = configureLogging({
         logLevel: logLevelFlag(argv),
         logFile,
-        name: "apply",
+        name: "terms-apply",
       });
       closeLogging = close;
       const positionals = (
@@ -480,9 +499,14 @@ export async function handler(argv: Arguments): Promise<void> {
       assertNoUnknownOptions(positionalsBeforeDoubleDash(argv, positionals));
       if (positionals.length === 0)
         throw new UsageError(
-          `a terms update is required; usage: alcove apply ${APPLY_USAGE}`,
+          `a terms update is required; usage: alcove terms apply ${APPLY_USAGE}`,
         );
-      refuseSurplusPositionals(positionals.length, 1, "apply", APPLY_USAGE);
+      refuseSurplusPositionals(
+        positionals.length,
+        1,
+        "terms apply",
+        APPLY_USAGE,
+      );
       const configPath = configFileFlag(argv);
       const keyPath = keyFileFlag(argv);
       const consentToTerms = argv["consent-to-terms"] === true;

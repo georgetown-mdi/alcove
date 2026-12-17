@@ -1,6 +1,6 @@
 /**
  * A terms update the command line printed, for the web app's send and apply
- * tests: `alcove update` (built from this repository) run over a filedrop
+ * tests: `alcove terms update` (built from this repository) run over a filedrop
  * configuration for "Agency A" whose `linkage_terms` were
  * `getDefaultLinkageTerms("Agency A", inferMetadata(LINKAGE_COLUMNS, []))`
  * dated 2026-09-29, with `payload.send` unset, and whose `metadata` was

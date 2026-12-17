@@ -45,6 +45,17 @@ function moved(from: string): (typeof MOVED_COMMANDS)[number] {
 }
 
 const OLD_COMMAND_LINES: ReadonlyArray<[string, string[]]> = [
+  ["update", ["update"]],
+  ["update", ["update", "--json", "--config-file", "a.yaml"]],
+  ["update", ["update", "--help"]],
+  ["update", ["update", "extra", "--no-such-flag"]],
+  ["update", ["--log-level", "debug", "update"]],
+  ["apply", ["apply"]],
+  ["apply", ["apply", "@terms-update.txt"]],
+  ["apply", ["apply", "--dry-run", "@terms-update.txt"]],
+  ["apply", ["apply", "--consent-to-terms", "-update-text"]],
+  ["apply", ["apply", "--help"]],
+  ["apply", ["apply", "--", "-update-text"]],
   ["enroll-relay", ["enroll-relay"]],
   ["enroll-relay", ["enroll-relay", "--config-file", "a.yaml"]],
   ["enroll-relay", ["enroll-relay", "--replace-relay-key", "--no-such-flag"]],
@@ -103,6 +114,14 @@ test.each([
 );
 
 test("each refusal says nothing was run and names the new form to run with the same options", () => {
+  expect(movedCommandMessage(moved("update"))).toBe(
+    "'alcove update' is now 'alcove terms update', so nothing was run. " +
+      "Run 'alcove terms update' with the same options.",
+  );
+  expect(movedCommandMessage(moved("apply"))).toBe(
+    "'alcove apply' is now 'alcove terms apply', so nothing was run. " +
+      "Run 'alcove terms apply' with the same options.",
+  );
   expect(movedCommandMessage(moved("enroll-relay"))).toBe(
     "'alcove enroll-relay' is now 'alcove relay enroll', so nothing was " +
       "run. Run 'alcove relay enroll' with the same options.",
@@ -122,6 +141,8 @@ test("an old name writes nothing, not even the log file it names", async () => {
   try {
     const logFile = path.join(dir, "run.log");
     for (const argv of [
+      ["update", "--log-file", logFile],
+      ["apply", "@update.txt", "--consent-to-terms", "--log-file", logFile],
       ["enroll-relay", "--log-file", logFile],
       ["doctor", "relay", "--log-file", logFile],
       ["probe-host-key", "sftp://h", "--log-file", logFile],
@@ -139,7 +160,9 @@ test("the old names are left out of the help and the command names", async () =>
   const { stdout } = await parse(["--help"]);
   for (const { from } of MOVED_COMMANDS) {
     expect(COMMAND_NAMES).not.toContain(from);
-    if (!from.includes(" ")) expect(stdout).not.toContain(from);
+    expect(stdout).not.toMatch(
+      new RegExp(`^ {2}alcove ${from}(?![\\w-])`, "m"),
+    );
   }
   const doctorHelp = await parse(["doctor", "--help"]);
   expect(doctorHelp.stdout).toContain("host-key");

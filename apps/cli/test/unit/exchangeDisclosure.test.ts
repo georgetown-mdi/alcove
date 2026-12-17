@@ -695,8 +695,10 @@ test.each([
   [
     "configuredExchange",
     "To leave them out, delete them from linkage_keys in your configuration, " +
-      "run alcove update, and have your partner run alcove apply on what it " +
-      "prints.",
+      "run alcove terms update, and have your partner apply what it prints. " +
+      "They run the command for their version of Alcove:\n" +
+      "  alcove terms apply @<file>\n" +
+      "  alcove apply @<file>         (Alcove 0.9.0-beta.1)",
   ],
   [
     "quickExchange",
@@ -710,8 +712,11 @@ test.each([
   (run, remedy) => {
     expect(LESS_CERTAIN_REMEDY[run]).toBe(remedy);
     const lines = rendered(lessCertainTerms, [], run);
-    expect(lines).toContain(
-      `    ${LESS_CERTAIN_KEY_COPY.explanation} ${remedy}`,
+    const note = `${LESS_CERTAIN_KEY_COPY.explanation} ${remedy}`.split("\n");
+    const start = lines.indexOf(`    ${note[0]}`);
+    expect(start).toBeGreaterThan(-1);
+    expect(lines.slice(start, start + note.length)).toEqual(
+      note.map((line) => `    ${line}`),
     );
     const shown = lines.join("\n");
     expect(shown).not.toContain(LESS_CERTAIN_KEY_COPY.acceptorRemedy);

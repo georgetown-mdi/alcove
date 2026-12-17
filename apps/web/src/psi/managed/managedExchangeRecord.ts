@@ -2101,7 +2101,7 @@ export function applyManagedExchangePayloadReceiveFill(
 /**
  * How a record takes on a partner's changed linkage terms, mirroring the
  * writes the command line makes (docs/CLI.md, "When your partner's terms
- * change", and `alcove apply`):
+ * change", and `alcove terms apply`):
  *
  * - `run`: an attended run took the change on at the terms exchange and
  *   continues under `adoptedTerms` (core's `TermsChange.adoptedTerms`), whose

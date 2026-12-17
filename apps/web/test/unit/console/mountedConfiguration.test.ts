@@ -977,7 +977,7 @@ describe("a webrtc configuration stating no relay settings", () => {
     );
     expect(warning?.savesAndMakesUpdate).toBe(true);
     expect(warning?.message).not.toMatch(/close the configuration/);
-    expect(warning?.message).not.toMatch(/alcove update/);
+    expect(warning?.message).not.toMatch(/alcove terms update/);
   });
 });
 
@@ -1114,7 +1114,7 @@ describe("the terms of an opened configuration changed here", () => {
       `To change them, choose ${SAVE_AND_MAKE_TERMS_UPDATE_LABEL}, then send the update to your partner.`,
     );
     expect(warning?.savesAndMakesUpdate).toBe(true);
-    expect(warning?.message).not.toMatch(/alcove update/);
+    expect(warning?.message).not.toMatch(/alcove terms update/);
   });
 
   test("a run of an opened sftp configuration says the start saves the edited terms", () => {

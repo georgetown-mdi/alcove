@@ -1,10 +1,10 @@
 // The next step the CLI states beneath a refusal over a difference in the
 // linkage terms (core's `termsDifferenceRefusedBy`), by which party refused and
 // by the kind of run: a run from a configuration and key file, which settles
-// terms through `alcove update` and `alcove apply`; an online invite or accept,
-// which writes its configuration and key file only once the terms are agreed on,
-// so a fresh invitation sets it up again; or a quick exchange, whose terms each
-// party infers from its own input file.
+// terms through `alcove terms update` and `alcove terms apply`; an online
+// invite or accept, which writes its configuration and key file only once the
+// terms are agreed on, so a fresh invitation sets it up again; or a quick
+// exchange, whose terms each party infers from its own input file.
 
 import {
   CONTACT_AND_LOCATION_FIELD_TYPES,
@@ -12,6 +12,8 @@ import {
   annotationKey,
   annotationOf,
   matchedFieldColumns,
+  partnerTermsApplyCommands,
+  partnerTermsUpdateCommands,
   redactAndSanitizeForDisplay,
   termsDifferenceLocalKeys,
   termsDifferenceRefusedBy,
@@ -21,6 +23,8 @@ import type {
   Metadata,
   TermsDifferenceRefusedBy,
 } from "@alcove/core";
+
+import { partnerCommandBlock } from "./partnerCommandLines";
 
 /**
  * The kind of run a terms refusal ended: `configured` for a run from a
@@ -55,15 +59,18 @@ export const TERMS_REFUSAL_NEXT_STEPS: {
 } = {
   configured: {
     "this-party":
-      "Agree on the linkage terms with your partner: to take on theirs, ask " +
-      "them for an update made with alcove update and apply it with alcove " +
-      "apply, or change your configuration to match theirs, then run the same " +
-      "command again.",
+      "Agree on the linkage terms with your partner: to take on theirs, " +
+      "apply a terms update with alcove terms apply, or change your " +
+      "configuration to match theirs, then run the same command again. " +
+      "Your partner makes the update. " +
+      partnerCommandBlock(partnerTermsUpdateCommands()),
     partner:
       "Agree on the linkage terms with your partner: to have them take on " +
-      "yours, send them an update made with alcove update for them to apply " +
-      "with alcove apply, or change your configuration to match theirs, then " +
-      "run the same command again.",
+      "yours, make an update with alcove terms update and send it to them, " +
+      "or change your configuration to match theirs, then run the same " +
+      "command again. " +
+      "Your partner applies the update. " +
+      partnerCommandBlock(partnerTermsApplyCommands("@<file>")),
   },
   "online-invitation": {
     "this-party": ONLINE_INVITATION_NEXT_STEP,

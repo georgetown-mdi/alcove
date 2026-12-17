@@ -50,9 +50,9 @@ const REFUSAL_EVENT = {
   category: "config",
   message:
     "this run is not attended. Your partner's terms were written to " +
-    "__CONFIG_FILE__. Review and apply them.\nRun alcove apply, then run " +
+    "__CONFIG_FILE__. Review and apply them.\nRun alcove terms apply, then run " +
     "the same command again.",
-  nextStep: "Run alcove apply, then run the same command again.",
+  nextStep: "Run alcove terms apply, then run the same command again.",
   termsChange: {
     proposalWritten: true,
     received: { added: ["county"], removed: [] },
@@ -115,7 +115,7 @@ async function settledRun(manager: JobManager, id: string): Promise<JobRecord> {
 }
 
 describe("applying the terms proposal a run of the opened configuration stopped on", () => {
-  test("runs alcove apply with --consent-to-terms against the mounted files, writing nothing to its stdin", async () => {
+  test("runs alcove terms apply with --consent-to-terms against the mounted files, writing nothing to its stdin", async () => {
     const root = mountedRoot();
     const answerFile = path.join(scratchDir("answer"), "stdin");
     const manager = managerFor(root, {
@@ -152,6 +152,7 @@ describe("applying the terms proposal a run of the opened configuration stopped 
       }),
     ).toEqual([
       "/app/cli.js",
+      "terms",
       "apply",
       "--consent-to-terms",
       "--config-file=/data/alcove.yaml",

@@ -31,7 +31,7 @@ export function isEncodedTermsUpdate(value: unknown): value is string {
   );
 }
 
-/** What became of the file `alcove update` saves a made update to: its
+/** What became of the file `alcove terms update` saves a made update to: its
  * `name` in the working folder where it was written, and where it was not,
  * nothing more; the command's warning says why. */
 export type TermsUpdateFileAnswer =
@@ -39,7 +39,7 @@ export type TermsUpdateFileAnswer =
 
 /**
  * The `200` answer:
- * - `made`: `alcove update` exited 0 and printed `update`; `file` is the
+ * - `made`: `alcove terms update` exited 0 and printed `update`; `file` is the
  *   file in the working folder it saved the update to, or that it saved
  *   none; `cliWarning`, where it warned, is its labelled stderr, raw as
  *   `cliMessage` is.
@@ -66,8 +66,8 @@ export const TERMS_UPDATE_EXCHANGE_RUNNING_REASON = "exchange-running";
 
 /**
  * The longest update the console takes, pasted (in UTF-16 code units) or
- * read from a chosen file (in bytes): the longest text `alcove apply` strips
- * the whitespace from, twice an update's encoded length.
+ * read from a chosen file (in bytes): the longest text `alcove terms apply`
+ * strips the whitespace from, twice an update's encoded length.
  */
 export const MAX_TERMS_UPDATE_TEXT_LENGTH = 2 * MAX_ENCODED_TERMS_UPDATE_LENGTH;
 
@@ -123,7 +123,7 @@ export const TERMS_PREVIEW_DIGEST_LENGTH = 64;
 const TERMS_PREVIEW_DIGEST_PATTERN = /^[0-9a-f]{64}$/;
 
 /** Whether `value` is a preview's `previewDigest`: the SHA-256, in lowercase
- * hex, of the change list line `alcove apply --dry-run` printed. */
+ * hex, of the change list line `alcove terms apply --dry-run` printed. */
 export function isTermsPreviewDigest(value: unknown): value is string {
   return typeof value === "string" && TERMS_PREVIEW_DIGEST_PATTERN.test(value);
 }
@@ -169,7 +169,7 @@ export type TermsUpdateFileStatus = WorkingFolderFileStatus;
 
 /**
  * The `200` answer of `POST /api/jobs/config/apply-terms`:
- * - `applied`: `alcove apply` exited 0, having written `alcove.yaml`.
+ * - `applied`: `alcove terms apply` exited 0, having written `alcove.yaml`.
  * - `preview-changed`: the check just before the apply listed other changes
  *   than the preview whose digest the body sent, so nothing was applied;
  *   `changes`, `update` and `previewDigest` are that check's, as a `preview`
@@ -199,7 +199,7 @@ export interface JobTermsListedPreview {
 }
 
 /**
- * What `alcove apply --dry-run` says a terms update would change in the
+ * What `alcove terms apply --dry-run` says a terms update would change in the
  * configuration: `delta`, as a console run's terms change is shown, and
  * `stated`, the lines for what that comparison does not show. Every string
  * is the CLI's escaped text: printable ASCII, shown as text.
@@ -228,7 +228,7 @@ const PREVIEW_NAME_LINE_MAX_LENGTH = 4 + PREVIEW_NAME_MAX_LENGTH;
 const PREVIEW_STATED_LINE_MAX_LENGTH = 256 + PREVIEW_NAME_MAX_LENGTH;
 
 /** The lines of `stated` naming no column: one per term heading and list
- * label, of which `alcove apply` writes at most nine. */
+ * label, of which `alcove terms apply` writes at most nine. */
 const PREVIEW_MAX_FIXED_LINES = 16;
 
 /**
@@ -250,9 +250,9 @@ function jsonStringElementLength(length: number): number {
 }
 
 /**
- * The cap on `alcove apply --dry-run`'s stdout, in code units: the longest
- * line it prints for any update and configuration the schema admits, each
- * string at its escaped maximum. Not smaller, so no preview is cut.
+ * The cap on `alcove terms apply --dry-run`'s stdout, in code units: the
+ * longest line it prints for any update and configuration the schema admits,
+ * each string at its escaped maximum. Not smaller, so no preview is cut.
  */
 export const MAX_TERMS_PREVIEW_STDOUT_LENGTH =
   1024 +
@@ -369,8 +369,8 @@ export function termsUpdatePreviewOf(
 
 /**
  * The `200` answer of `POST /api/jobs/config/preview-terms`:
- * - `preview`: `alcove apply --dry-run` exited 0 and printed what the update
- *   would change; `changes` is its `delta`'s fields and `stated`, as the CLI
+ * - `preview`: `alcove terms apply --dry-run` exited 0 and printed what the
+ *   update would change; `changes` is its `delta`'s fields and `stated`, as the CLI
  *   printed them, and `update` is the text it checked, the pasted text or
  *   the chosen file's as read, which is what an apply of this list sends,
  *   with `previewDigest`. Nothing was written.
@@ -387,8 +387,8 @@ export type JobTermsPreviewResponse =
         TermsUpdateFileStatus | "configuration-changed" | "timeout" | "error";
     };
 
-/** The `changes` of a `preview` answer: the fields `alcove apply --dry-run`
- * prints but its `version`, an absent part left out. */
+/** The `changes` of a `preview` answer: the fields `alcove terms apply
+ * --dry-run` prints but its `version`, an absent part left out. */
 export type JobTermsPreviewChanges = Omit<ApplyDryRunOutput, "version">;
 
 /** `preview` as the `changes` of a {@link JobTermsPreviewResponse}. */

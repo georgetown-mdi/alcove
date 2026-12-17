@@ -6304,7 +6304,7 @@ test("columns the metadata sends beyond payload.send are named on the log and th
     "This run tells your partner it sends 2 columns that payload.send in " +
       "the configuration does not list, because the metadata sends them. " +
       "To record them, add them to payload.send and send the change with " +
-      "alcove update. Columns: county, zip.",
+      "alcove terms update. Columns: county, zip.",
   );
   await runWithPrepared(prepared);
   expect(mockState.warnings).toContain(notice);
@@ -7093,7 +7093,7 @@ test("runProtocol after rotation prints no retry line beneath a terms-change ref
     "To fix, review and apply them, then run the exchange again:",
   );
   expect(lines[2]).toMatch(
-    /^ {2}alcove apply --config-file \S+\.yaml --key-file \S+\.key @\S+\.proposed-terms$/,
+    /^ {2}alcove terms apply --config-file \S+\.yaml --key-file \S+\.key @\S+\.proposed-terms$/,
   );
 }, 20_000);
 
@@ -8819,7 +8819,7 @@ const onlineSetupIn = (kept: boolean) => ({
 
 const KEPT_NEXT_RUN = (k: string, c: string) =>
   `Run 'alcove exchange' again. If it stops because your partner's ` +
-  `deduplicate differs from the one ${c} records, run the 'alcove apply' ` +
+  `deduplicate differs from the one ${c} records, run the 'alcove terms apply' ` +
   `command it prints, then 'alcove exchange' again. If it fails to ` +
   `authenticate or never meets your partner, ask your partner for a new ` +
   `invitation and accept it with 'alcove accept', which replaces ${k} in place.`;

@@ -287,7 +287,8 @@ function SendTermsUpdate({
 }
 
 /** A made update as a file, beside its copy text: a labelled action that
- * saves `update`, made at `at`, under the name `alcove update` gives one. */
+ * saves `update`, made at `at`, under the name `alcove terms update` gives
+ * one. */
 function TermsUpdateFileDownload({ update, at }: { update: string; at: Date }) {
   const noteId = useId();
   return (

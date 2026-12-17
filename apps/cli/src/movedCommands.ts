@@ -19,6 +19,8 @@ export interface MovedCommand {
  * once rather than doing something else.
  */
 export const MOVED_COMMANDS: readonly MovedCommand[] = [
+  { from: "update", to: "terms update" },
+  { from: "apply", to: "terms apply" },
   { from: "enroll-relay", to: "relay enroll" },
   { from: "doctor relay", to: "relay check" },
   { from: "probe-host-key", to: "doctor host-key" },

@@ -1040,7 +1040,7 @@ export function compareTerms(
 }
 
 /**
- * This party's terms with the partner's adopted, as `alcove apply` adopts
+ * This party's terms with the partner's adopted, as `alcove terms apply` adopts
  * them from a terms update: every agreed field is the partner's, `output` and
  * `payload` are mirrored, and `identity` and `deduplicate` stay this party's
  * own. A partner stating no receive list leaves this party's send list as it

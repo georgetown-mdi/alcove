@@ -264,10 +264,10 @@ sharply:
   absence is a valid state (`expected_partner_deduplicate`), so stripping a
   misspelling of it would silently disable the control it names; that hazard
   governs the whole top level rather than being spot-checked key by key.
-  `alcove invite`, `alcove update` and `alcove verify-receipt --partner-terms`
+  `alcove invite`, `alcove terms update` and `alcove verify-receipt --partner-terms`
   read only the blocks they use, so they do not run this check: an unknown
   top-level key, a retired one included, is refused by the file's next
-  whole-file load (`alcove exchange`, `alcove apply`), not by them.
+  whole-file load (`alcove exchange`, `alcove terms apply`), not by them.
 - **An unknown field inside a spec block is rejected loudly too.** The blocks
   themselves (`linkage_terms`, `metadata`, `standardization`, `connection`) strip
   unrecognized keys on parse, the `connection` union's webrtc member excepted
@@ -527,7 +527,7 @@ How a party arrives at its list, by exchange mode:
 ### The send side is in the agreed terms
 
 No local record holds a party's send set. Every mint -- `alcove invite` online,
-offline from an input file, or from a configuration, and `alcove update` --
+offline from an input file, or from a configuration, and `alcove terms update` --
 states `payload.send` as the columns its metadata discloses
 (`termsStatingDeclaredPayloadSend`), and writes the list into the configuration
 it writes or reuses where that configuration leaves it unset or names other
@@ -546,11 +546,11 @@ the partner as a terms change before any key or data moves
 
 ### A stated `payload.send` that differs from the metadata
 
-Every mint -- `alcove invite`, `alcove update`, the web re-invite and the web
+Every mint -- `alcove invite`, `alcove terms update`, the web re-invite and the web
 terms update -- and every run states `payload.send` as the columns the metadata
 discloses (`termsStatingDeclaredPayloadSend`) in place of a present list naming
 other columns, keeping a description authored for a column in both. `alcove
-invite` and `alcove update` rewrite the configuration's list to the stated one
+invite` and `alcove terms update` rewrite the configuration's list to the stated one
 before printing, with a warning naming the file; the web re-invite and terms
 update state it from the stored document's metadata. A partner holding the
 earlier list meets the difference as a terms change at the terms exchange
@@ -691,7 +691,7 @@ Every path that reaches an acceptance records it: the CLI's offline accept write
 it into the config it composes, the online accept includes it in the bootstrap's
 config write and refreshes a reused config in place, the browser's managed
 deposit persists it into the record's document, and a console server-job accept
-forwards it into the composed config. `alcove apply` writes the `deduplicate`
+forwards it into the composed config. `alcove terms apply` writes the `deduplicate`
 a [terms update](#terms-update) states for its sender, in the same write that
 adopts the update's terms. A later run restores it from the config
 onto `prepared.expectedPartnerDeduplicate`. No mint path records it: an inviter
@@ -699,7 +699,7 @@ accepted no declaration.
 
 ## Terms update
 
-A terms update is the artifact that changes an established partnership's linkage terms without a new invitation (`alcove update` mints it, `alcove apply` consumes it; operator behavior in [CLI.md](../CLI.md#changing-the-terms-of-an-established-partnership)). It is implemented in `packages/core/src/config/termsUpdate.ts`.
+A terms update is the artifact that changes an established partnership's linkage terms without a new invitation (`alcove terms update` mints it, `alcove terms apply` consumes it; operator behavior in [CLI.md](../CLI.md#changing-the-terms-of-an-established-partnership)). It is implemented in `packages/core/src/config/termsUpdate.ts`.
 
 ### Relation to the invitation token
 

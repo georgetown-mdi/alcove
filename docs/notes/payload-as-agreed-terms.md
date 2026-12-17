@@ -55,7 +55,7 @@ Strict comparison in both directions means one party's deliberate change stops t
 - **The party that changed its terms just runs.** Its new terms reach the partner on the terms exchange.
 - **An attended partner** (a terminal on standard input, no `--consent-to-terms`) sees the change -- columns added and removed, and any other term changed -- confirms it, has the terms written into its configuration, and the run continues.
 - **An unattended partner** refuses before any data moves, writes the proposed terms beside its configuration, and the failure names the one command that applies them. The console and the web app show the same change with a control that applies it, after which the operator runs again.
-- `alcove update` and `alcove apply` ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#terms-update)) stay as the route for agreeing on a change before either party runs.
+- `alcove terms update` and `alcove terms apply` ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#terms-update)) stay as the route for agreeing on a change before either party runs.
 
 ## Alternatives weighed
 
@@ -81,5 +81,5 @@ Three designs were weighed. All three kept tool-written records of the set in ea
 - [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#payload-disclosure-consent) - the payload lists as agreed terms, and [what a terms update writes](../spec/EXCHANGE_FILE.md#what-applying-writes)
 - [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#linkage_termspayload) - `payload.send` and `payload.receive`, and how they are cross-checked
 - [PROTOCOL.md](../spec/PROTOCOL.md#linkage-strategies-cascade-and-single-pass) - the payload-intent flag on the terms-exchange envelope, outside the agreed-terms hash
-- [CLI.md](../CLI.md#changing-the-terms-of-an-established-partnership) - `alcove update` and `alcove apply`
+- [CLI.md](../CLI.md#changing-the-terms-of-an-established-partnership) - `alcove terms update` and `alcove terms apply`
 - [one-sided-disclosure.md](one-sided-disclosure.md) - the same rule for linkage keys: a run the input cannot satisfy is refused, not narrowed

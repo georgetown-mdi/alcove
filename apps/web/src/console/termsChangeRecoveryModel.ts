@@ -29,6 +29,7 @@ function termsApplyCommand(
 ): WorkingFolderCommandLines {
   return workingFolderCommand(
     [
+      "terms",
       "apply",
       "jobId" in proposal
         ? `@${proposal.jobId}/${TERMS_PROPOSAL_FILE_NAME}`
@@ -39,7 +40,8 @@ function termsApplyCommand(
 }
 
 /** What the run step says after an apply that did not write the file, and
- * the `alcove apply` command its message points to, where it names one. */
+ * the `alcove terms apply` command its message points to, where it names
+ * one. */
 export interface TermsApplyOutcomeMessage {
   message: string;
   command?: WorkingFolderCommandLines;

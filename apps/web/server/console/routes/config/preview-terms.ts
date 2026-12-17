@@ -16,7 +16,7 @@ import { defineJobRoute } from "../../jobRoute";
 import type { JobTermsPreviewResponse } from "@jobContract/termsUpdate";
 
 /** The cause link's head for the CLI's reason. */
-const TERMS_PREVIEW_CAUSE_HEAD = "alcove apply";
+const TERMS_PREVIEW_CAUSE_HEAD = "alcove terms apply";
 
 /**
  * `POST /api/jobs/config/preview-terms` -- what a terms update the operator

@@ -16,12 +16,12 @@ import { defineJobRoute } from "../../jobRoute";
 import type { JobTermsApplyResponse } from "@jobContract/termsUpdate";
 
 /** The cause link's head for the CLI's reason. */
-const TERMS_APPLY_CAUSE_HEAD = "alcove apply";
+const TERMS_APPLY_CAUSE_HEAD = "alcove terms apply";
 
 /**
  * `POST /api/jobs/config/apply-terms` -- apply the text of a terms update a
  * preview listed, pasted or read from a chosen file, to the opened
- * configuration by running `alcove apply` on the working folder's
+ * configuration by running `alcove terms apply` on the working folder's
  * `alcove.yaml` and `.alcove.key`, the text passed to it unread, once a
  * check just before it lists what that preview listed
  * (docs/spec/SERVER_JOB_API.md, Applying a pasted terms update).

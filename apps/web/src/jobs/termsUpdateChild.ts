@@ -1,5 +1,5 @@
 /**
- * The `alcove update` child that makes a terms update from the working
+ * The `alcove terms update` child that makes a terms update from the working
  * folder's `alcove.yaml` and `.alcove.key`, as an operator runs it there by
  * hand. The CLI reads both files, saves the update to a new file beside the
  * configuration, and prints the update and that file's name on stdout. It
@@ -32,8 +32,8 @@ const TERMS_UPDATE_SIGTERM_MS = 15_000;
 
 const TERMS_UPDATE_SIGKILL_GRACE_MS = 5_000;
 
-/** The JSON line `alcove update --json` prints: the update, the file's name,
- * the field names and the line break, with room to spare. */
+/** The JSON line `alcove terms update --json` prints: the update, the file's
+ * name, the field names and the line break, with room to spare. */
 const TERMS_UPDATE_STDOUT_CAP = MAX_ENCODED_TERMS_UPDATE_LENGTH + 1024;
 
 /** The stderr kept for a refusal, whose reason the CLI writes last, or for
@@ -77,6 +77,7 @@ export interface TermsUpdateChildArgs {
 export function termsUpdateArgv(args: TermsUpdateChildArgs): Array<string> {
   return [
     args.binaryPath,
+    "terms",
     "update",
     "--log-level=warn",
     "--json",
@@ -117,7 +118,7 @@ export function termsUpdateOf(
 }
 
 /**
- * Run `alcove update` in the working folder (`cwd`) through the shared
+ * Run `alcove terms update` in the working folder (`cwd`) through the shared
  * captured-child boundary and reconcile how it ended.
  */
 export async function runTermsUpdateChild(

@@ -8,11 +8,11 @@ import { defineJobRoute } from "../../jobRoute";
 import type { JobTermsUpdateResponse } from "@jobContract/termsUpdate";
 
 /** The cause link's head for the CLI's reason or warning. */
-const TERMS_UPDATE_CAUSE_HEAD = "alcove update";
+const TERMS_UPDATE_CAUSE_HEAD = "alcove terms update";
 
 /**
  * `POST /api/jobs/config/terms-update` -- make a terms update from the opened
- * configuration by running `alcove update` on the working folder's
+ * configuration by running `alcove terms update` on the working folder's
  * `alcove.yaml` and `.alcove.key`, and answer the update it printed and the
  * file in the working folder it saved the update to
  * (docs/spec/SERVER_JOB_API.md, Making a terms update).

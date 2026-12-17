@@ -698,6 +698,7 @@ describe("a partner's terms change, met by a console run of the opened configura
     // the configuration is not changed.
     const refusedApply = await startCli({
       args: [
+        "terms",
         "apply",
         `--config-file=${workspace.mountedConfig}`,
         `--key-file=${path.join(workspace.mount, ".alcove.key")}`,
@@ -782,7 +783,7 @@ async function previewPastedThroughConsoleRoute(
   );
 }
 
-/** The update `alcove update` printed, from its interleaved output. */
+/** The update `alcove terms update` printed, from its interleaved output. */
 function termsUpdateFrom(run: CliRun): string {
   const candidates = run.output
     .split("\n")
@@ -804,11 +805,11 @@ describe("a terms update the partner sends by hand, pasted into the console", ()
 
     partnerStartsSendingCounty();
     const made = await startCli({
-      args: ["update"],
+      args: ["terms", "update"],
       cwd: workspace.partnerDir,
       timeoutMs: CLI_DEADLINE_MS,
     });
-    expectCliSucceeded(made, "update");
+    expectCliSucceeded(made, "terms update");
     const update = termsUpdateFrom(made);
 
     // The update reaches the console only after a run the change stopped:

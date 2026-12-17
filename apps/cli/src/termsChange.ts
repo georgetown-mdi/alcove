@@ -3,9 +3,9 @@
  * its configuration's at the terms exchange: show how they differ, and either
  * take them on -- written into the configuration, the run continuing under
  * them -- or refuse, writing them beside the configuration as a terms update
- * `alcove apply` reads. Also the question an attended run asks before it takes
- * a partner's first declared payload columns into a configuration that lists
- * none it receives.
+ * `alcove terms apply` reads. Also the question an attended run asks before it
+ * takes a partner's first declared payload columns into a configuration that
+ * lists none it receives.
  */
 
 import path from "node:path";
@@ -66,7 +66,7 @@ export function termsProposalPath(configPath: string): string {
 }
 
 /**
- * The `alcove apply` invocation that applies the proposal for `paths`; a
+ * The `alcove terms apply` invocation that applies the proposal for `paths`; a
  * `keyPath` of `undefined` is a key kept outside a key file, so no
  * `--key-file` is named.
  */
@@ -84,7 +84,7 @@ export function applyCommand(paths: {
       ? []
       : [`--key-file ${paths.keyPath}`]),
   ];
-  return ["alcove apply", ...flags, `@${paths.proposalPath}`].join(" ");
+  return ["alcove terms apply", ...flags, `@${paths.proposalPath}`].join(" ");
 }
 
 /**
@@ -149,7 +149,7 @@ const UNATTENDED_REFUSAL =
 const NOT_CONTINUABLE_REFUSAL =
   "your partner's linkage terms change the linkage fields, keys, algorithm, " +
   "strategy, or output direction, which this run was prepared " +
-  "under, or your partner's deduplicate, which only alcove apply takes on, " +
+  "under, or your partner's deduplicate, which only alcove terms apply takes on, " +
   "so it stopped before any linkage key or data moved.";
 
 /**
@@ -207,11 +207,11 @@ function notTaken<E extends Error>(
  *   asking where `configPath` would not load with the partner's terms
  *   written into it, or where that write meets a YAML anchor, alias, or
  *   merge key; otherwise asks, and on yes writes them through the
- *   write `alcove apply` makes (`termsUpdateWrite`) and resolves, so the run
- *   continues under them. A no refuses, and nothing is written.
+ *   write `alcove terms apply` makes (`termsUpdateWrite`) and resolves, so
+ *   the run continues under them. A no refuses, and nothing is written.
  * - otherwise: writes the partner's terms as a terms update beside the
  *   configuration ({@link termsProposalPath}), authenticated under the
- *   shared secret in `keyStore`, and refuses naming the `alcove apply`
+ *   shared secret in `keyStore`, and refuses naming the `alcove terms apply`
  *   command that applies it.
  *
  * Each refusal is an {@link OperatorConfigError} composed of this party's own
