@@ -89,9 +89,10 @@ Four layers, so prompt-free operation inside is safe:
    `ssh_config` drop-in (`.devcontainer/ssh_config`, `ProxyCommand nc -X
    connect`), because `ssh` opens a socket the firewall would otherwise
    reject; `localhost` and the Docker host are exempt. That is why the
-   default list names GitHub: a push to `git@github.com` keeps working. The
+   default list names GitHub: `ssh git@github.com` works through the lane. The
    start-up check fails if the lane refuses GitHub on port 22, and warns
-   without failing if GitHub's `sshd` does not answer. Both profiles set the
+   without failing if GitHub's `sshd` does not answer. A push does not use it:
+   the container pushes over HTTPS ([Using it](#using-it)). Both profiles set the
    proxy variables globally and exempt the hosts the IP allowlist admits
    through `NO_PROXY`, so those go direct as before and only a destination
    neither lane admitted before takes the proxy
@@ -188,6 +189,14 @@ the host filesystem, not an airtight seal:
   Scope the token narrowly (a fine-grained PAT limited to this repo, contents +
   pull-requests write) so a leak cannot reach other repos. With no token, push/PR
   are unauthenticated and fail.
+- **Several channels reach the host, and the container's boundary does not
+  close them.** VS Code forwards the host's `ssh-agent` into a container it
+  attaches to (`SSH_AUTH_SOCK` names a socket under `/tmp`), so a key in that
+  agent is usable from inside. It also installs a git credential helper in
+  the container's git config that answers from the host's stored git
+  credentials, and Dev Containers relays Docker registry credentials from the
+  host. Keep keys and credentials you would not hand a session out of the
+  host's agent and credential stores before attaching.
 - **The push hook is not a security boundary.** It blocks direct or accidental
   pushes to `staging`/`main`, but a wrapped command (`sh -c`, `eval`, a subshell,
   `git -c remote.origin.push=...`) bypasses it, and it does not gate `gh` API
@@ -254,6 +263,12 @@ Granting, once per container:
    the lab's list, which lives with the lab's configuration outside this
    repository, and run that list's push command.
 
+The Linux bench box is for timing runs. Lab SSH is never a route around the
+egress allowlist: do not use a lab host to reach what the allowlist refuses.
+The Windows test VMs and the Proxmox host have their own uses (Windows
+testing; starting and stopping the guests), and this limit does not restrict
+them.
+
 The procedure touches the lab hosts only: no hosted instance, the relay, the
 SFTP demo host, or any AWS- or Cloudflare-hosted machine.
 
@@ -287,8 +302,9 @@ What it does not protect against:
   accounts, with one exception the owner controls: VS Code forwards the host's
   `ssh-agent` into a container it attaches to (`SSH_AUTH_SOCK` names a socket
   under `/tmp`), so any key in that agent that a lab host trusts is usable from
-  the container, and so is a GitHub key, since GitHub's SSH servers are
-  reachable from the container. Keep such keys out of the agent.
+  the container. Keep such keys out of the agent; the other channels to the
+  host are listed under [What it does not protect
+  against](#what-it-does-not-protect-against).
 - Each listed host is reachable on ports 22 and 443. The Proxmox host's `sshd`
   is a login target for any other credential; it accepts keys only.
 - In either profile, anything running as `node` can re-run the proxy script
@@ -314,8 +330,10 @@ What it does not protect against:
 - Push/PR credentials (optional): to let a session push and open PRs from inside,
   copy `.env.example` to `.env` at the repository root and set `GH_TOKEN` to a
   GitHub PAT. The container loads `.env` via docker `--env-file` (`devcontainer.json`
-  `runArgs`) and `post-create.sh` runs `gh auth setup-git`, so both `git push`
-  (HTTPS) and `gh pr create` authenticate with no prompt. Use a fine-grained PAT
+  `runArgs`) and `post-create.sh` runs `gh auth setup-git`, so a push to the repository's HTTPS
+  URL and `gh pr create` authenticate with no prompt. A bare `git push` does
+  not: a checkout's `.git/config` can carry an SSH `pushurl`, and a container
+  has no GitHub SSH key. Push by URL, as [Using it](#using-it) shows. Use a fine-grained PAT
   scoped to this repo (contents + pull-requests write); add the organization
   Projects (read and write) permission as well if the session uses the
   `.claude/scripts` board tooling, since those hit the org's GitHub Projects
@@ -379,8 +397,14 @@ npm run dev                        # web dev server on localhost:3000, with core
 
 With a `GH_TOKEN` set in `.env` (see Prerequisites) a session can push feature
 branches and open PRs from inside; pushes to `staging`/`main` are refused by the
-push hook and by GitHub branch protection. With no token, push/PR are
-unauthenticated and fail.
+push hook and by GitHub branch protection. A push goes over HTTPS by URL, not
+through the checkout's `origin` push URL, which may be SSH:
+
+```sh
+git -C <tree> push https://github.com/georgetown-mdi/alcove.git <branch>:<branch>
+```
+
+With no token, push/PR are unauthenticated and fail.
 
 ## Playwright and the baked browser
 
