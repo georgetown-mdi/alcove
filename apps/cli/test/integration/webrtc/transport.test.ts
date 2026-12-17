@@ -33,6 +33,7 @@ import {
 } from "../../../src/connection/webrtc/iceDiagnostics";
 import {
   WERIFT_BUILT_IN_STUN_URI,
+  buildPeerConfiguration,
   openWebRtcPeerSession,
 } from "../../../src/connection/webrtc/weriftPeer";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
@@ -447,6 +448,21 @@ test("a list holding only a turn url still resolves werift's built-in Google STU
     ],
   });
   expect([...turnOnly]).toContain(BUILT_IN_STUN.host);
+}, 60_000);
+
+test("a run's list from a UDP turn url alone does not resolve the Google default, and from a TCP one does", async () => {
+  const silent = { warn: () => {}, info: () => {} };
+  const runList = (urls: string) =>
+    buildPeerConfiguration(
+      [{ urls, username: "user", credential: "credential" }],
+      silent,
+    );
+  const overUdp = await stunHostsLookedUp(runList("turn:127.0.0.1:3478"));
+  expect([...overUdp]).not.toContain(BUILT_IN_STUN.host);
+  const overTcp = await stunHostsLookedUp(
+    runList("turn:127.0.0.1:3478?transport=tcp"),
+  );
+  expect([...overTcp]).toContain(BUILT_IN_STUN.host);
 }, 60_000);
 
 /**

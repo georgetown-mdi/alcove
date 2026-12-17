@@ -911,7 +911,13 @@ Nothing about the exchange itself changes: the same authentication handshake, th
 
 #### STUN, and what it discloses
 
-Finding a path between two parties behind NAT needs a STUN server, which tells each party how it appears from the outside. **When a run lists no STUN url, a built-in default (`stun:stun.l.google.com:19302`) is used.** That is the case whenever the connection sets no `stun` and its [`invitation_relay`](EXCHANGE_REFERENCE.md#connectioninvitation_relay) names no STUN url, including a connection that sets only `turn`. A run that lists neither `stun` nor `turn` warns on every run, naming what the default discloses and how to override it; a run that lists only `turn` uses the default without a warning. That disclosure is connection metadata -- this host's public address, and the fact of a session -- never exchange content. Set `stun` to your own server to avoid it; setting `turn` does not.
+Finding a path between two parties behind NAT needs a STUN server, which tells each party how it appears from the outside. Which one a run asks depends on the urls it lists, the connection's own `stun` and `turn` and those its [`invitation_relay`](EXCHANGE_REFERENCE.md#connectioninvitation_relay) names:
+
+- **A STUN url listed.** The run asks the first STUN url it lists.
+- **No STUN url, and a TURN url over UDP.** The run asks its relay: the first TURN url it lists, where that url is a `turn:` url whose `transport` is unset or `udp`, serves as its STUN server at the same host and port (3478 where the url names none). This host's public address goes to that relay, which learns it anyway when the run allocates a relay there.
+- **Otherwise, a built-in default (`stun:stun.l.google.com:19302`) is used, and the run warns** on every run, naming what the default discloses and how to avoid it. That includes a run whose TURN url is a `turns:` url or sets `transport=tcp`, such as `turns:relay.example.org:443?transport=tcp`: the CLI learns its public address over UDP only.
+
+That disclosure is connection metadata -- this host's public address, and the fact of a session -- never exchange content. Set `stun` to your own server to avoid it.
 
 A `stun` list replaces the built-in default rather than adding to it, so a list you set is the list actually used. An **empty** list is not "no STUN": to the ICE layer an empty list and an absent one both mean "use the default". To gather host candidates only -- for two parties on the same network, or a VPN -- give a single unreachable entry, for example `stun:127.0.0.1:3478`. That is the supported no-STUN idiom; it costs about five seconds of gathering while the unreachable entry times out, and it works only where a direct path exists. Each entry must name a host: a bare `stun:`, which an empty environment substitution can leave behind, is a usage error (exit 64). The same host requirement applies to a `turn` entry's `url`.
 
@@ -1267,7 +1273,7 @@ A scheduled run has no terminal, and Alcove never reads that as consent: a quest
 Two cases proceed unattended where an attended run would ask or tell a person:
 
 - **Your partner's first payload columns** are taken without asking, and one line records them ([Your partner's first payload columns](#your-partners-first-payload-columns)).
-- **The default STUN server.** On `webrtc`, a run that lists no STUN url uses the built-in default ([STUN, and what it discloses](#stun-and-what-it-discloses)); a run that sets neither `stun` nor `turn` warns, and on a schedule that warning goes only to a log. Decide the disclosure when you set the schedule up: accept it, or set `stun` to a server of your own.
+- **The default STUN server.** On `webrtc`, a run that lists no STUN url and no TURN url over UDP uses the built-in default and warns ([STUN, and what it discloses](#stun-and-what-it-discloses)), and on a schedule that warning goes only to a log. Decide the disclosure when you set the schedule up: accept it, or set `stun` to a server of your own.
 
 ### Runs that overlap, and runs that wait
 
