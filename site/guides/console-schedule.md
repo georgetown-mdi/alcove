@@ -120,7 +120,7 @@ Under **Schedule it (set the time you agreed on with your partner)**, the panel 
 It offers no other cadence. For weekly, monthly or quarterly, replace the cron `0 2 * * *` with the row for your cadence in [Cadences](./cli-schedule.md#cadences). Your partner uses the same row and time.
 In the Task Scheduler command, for weekly on Mondays replace `-Daily` with `-Weekly -DaysOfWeek Monday`. It has no monthly option: for monthly or quarterly, write a `schtasks` line instead, as [Schedule it](./cli-schedule.md#1-write-the-schedule-line) shows.
 Add the cron line with `crontab -e`, or run the Task Scheduler command once in PowerShell.
-On Linux and macOS, the cron line names `/usr/bin/docker`. A scheduled job does not use your shell's PATH, so check where Docker is with `command -v docker` and correct the line if it differs. With rootless Podman, use the Podman cron line printed after the schedule lines, and check `command -v podman` the same way.
+On Linux and macOS, the cron line names `/usr/bin/docker`. A scheduled job does not use your shell's PATH, so check where Docker is with `command -v docker` and correct the line if it differs. With rootless Podman, use the Podman cron line printed after the schedule lines, and check `command -v podman` the same way. On Linux, also enable lingering once for your account, with `sudo loginctl enable-linger "$USER"`; without it, a rootless Podman job started by cron stops before the exchange runs.
 
 The configuration the console writes sets no inactivity limit on the secret, so a missed run does not end the exchange.
 
