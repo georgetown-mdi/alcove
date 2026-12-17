@@ -91,6 +91,7 @@ import {
   displayInvitation,
   renderDialedBroker,
 } from "../../../src/invitationDisplay";
+import { runsAcceptingSide } from "../../../src/invitationProvisioning";
 import {
   generateSharedSecret,
   runOnlineBootstrap,
@@ -6212,6 +6213,8 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
         partnerFingerprint: INVITER_FINGERPRINT,
         partnerFingerprintConfirmed: false,
       });
+      expect(written.connection.channel).not.toBe("webrtc");
+      expect(runsAcceptingSide(written.signing)).toBe(true);
       const stderr = stderrWrites.join("");
       expect(stderr).toContain(
         `pinned your partner's signing fingerprint ${INVITER_FINGERPRINT}`,

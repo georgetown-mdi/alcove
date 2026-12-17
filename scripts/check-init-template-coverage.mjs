@@ -72,7 +72,7 @@ export const ALLOWED_OMISSIONS = new Map([
   ],
   [
     "signing.partner_fingerprint_confirmed",
-    "Written false beside a partner pin taken from an invitation or the trust step, and removed by the run that confirms it; not authored by hand.",
+    "Added false beside a partner pin an acceptance takes from an invitation, and set true by the run that confirms it; not authored by hand.",
   ],
   ["connection.inbound_path", SPLIT_DIRECTORY],
   ["connection.outbound_path", SPLIT_DIRECTORY],

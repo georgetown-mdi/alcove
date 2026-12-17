@@ -13,6 +13,7 @@ import {
 import type { InvitationToken, LinkageTerms } from "@alcove/core";
 
 import { handler } from "../../../src/commands/exchange";
+import { persistTermsUpdate } from "../../../src/config";
 import { runProtocol } from "../../../src/protocol";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureProcessExit } from "../../exitCapture";
@@ -200,6 +201,14 @@ function argvWith(invitation: string): Arguments {
   } as unknown as Arguments;
 }
 
+/** A later run, from the key an earlier `--invitation` run stored. */
+function storedKeyArgv(): Arguments {
+  const { invitation: _invitation, ...argv } = argvWith("") as Arguments & {
+    invitation?: string;
+  };
+  return argv as Arguments;
+}
+
 function pinOnFile(): unknown {
   return (
     YAML.parse(fs.readFileSync(configFile, "utf8")) as {
@@ -329,6 +338,47 @@ test("the inviting side keeps the trust step whatever its configuration marks th
     partnerFingerprintConfirmed: false,
     acceptingSide: false,
   });
+});
+
+// A later run is placed by the file alone. The decision the pair below feeds
+// -- an unconfirmed pin on the accepting side withholds the trust step, any
+// other keeps it -- is pinned in packages/core/test/records/partnerPinConfirmation.test.ts.
+
+test("the accepting side's later runs, from the stored key, hold the unconfirmed pin on the accepting side", async () => {
+  await seedSignedConfig(ACCEPTOR_TERMS);
+  await handler(
+    argvWith(await invitationFor(INVITER_TERMS, STATED_FINGERPRINT)),
+  );
+  expect(pinMarkOnFile()).toBe(false);
+  await handler(storedKeyArgv());
+  expect(vi.mocked(runProtocol)).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(runProtocol).mock.calls[1]![0].signing).toMatchObject({
+    partnerFingerprint: STATED_FINGERPRINT,
+    partnerFingerprintConfirmed: false,
+    acceptingSide: true,
+  });
+});
+
+test("the inviting side's configuration, after the write 'alcove apply' makes, reads as the inviting side and keeps the trust step", async () => {
+  const own = await seedSignedConfig(INVITER_TERMS, OTHER_FINGERPRINT);
+  await handler(argvWith(await invitationFor(INVITER_TERMS, own)));
+  persistTermsUpdate(configFile, {
+    linkageTerms: INVITER_TERMS,
+    expectedPartnerDeduplicate: false,
+  });
+  const applied = YAML.parse(fs.readFileSync(configFile, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  expect(applied["expected_partner_deduplicate"]).toBe(false);
+  await handler(storedKeyArgv());
+  expect(vi.mocked(runProtocol)).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(runProtocol).mock.calls[1]![0].signing).toMatchObject({
+    partnerFingerprint: OTHER_FINGERPRINT,
+    partnerFingerprintConfirmed: true,
+    acceptingSide: false,
+  });
+  expect(pinMarkOnFile()).toBeUndefined();
 });
 
 test("terms the run would refuse are refused before connecting, and nothing is written", async () => {

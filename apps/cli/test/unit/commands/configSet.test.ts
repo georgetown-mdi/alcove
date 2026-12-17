@@ -336,14 +336,14 @@ describe("--unset", () => {
   });
 });
 
-describe("--partner-fingerprint marks the pin it sets as one no run has confirmed", () => {
+describe("--partner-fingerprint marks the pin it sets as one no run has confirmed where the file states the mark", () => {
   const PINNED = `${"B".repeat(42)}A`;
   const pinned = (extra = ""): string =>
     `${FILEDROP}signing:\n  mode: certificate\n` +
     `  partner_fingerprint: ${PINNED}\n${extra}`;
 
   test("a new value is written unconfirmed", async () => {
-    seed(pinned());
+    seed(pinned("  partner_fingerprint_confirmed: true\n"));
     expect(
       (await runSet(["--partner-fingerprint", PARTNER_FINGERPRINT])).exit,
     ).toBe("");
@@ -354,8 +354,22 @@ describe("--partner-fingerprint marks the pin it sets as one no run has confirme
     });
   });
 
-  test("a trusted pin is confirmed by the next run whose certificate check passes against it", async () => {
+  test("an inviter's file, which states no mark, takes the new value with no mark", async () => {
     seed(pinned());
+    expect(
+      (await runSet(["--partner-fingerprint", PARTNER_FINGERPRINT])).exit,
+    ).toBe("");
+    expect(loaded().signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+    expect(fs.readFileSync(configFile, "utf8")).not.toContain(
+      "partner_fingerprint_confirmed",
+    );
+  });
+
+  test("a trusted pin is confirmed by the next run whose certificate check passes against it", async () => {
+    seed(pinned("  partner_fingerprint_confirmed: true\n"));
     expect(
       (await runSet(["--partner-fingerprint", PARTNER_FINGERPRINT])).exit,
     ).toBe("");
@@ -365,6 +379,7 @@ describe("--partner-fingerprint marks the pin it sets as one no run has confirme
     expect(loaded().signing).toEqual({
       mode: "certificate",
       partnerFingerprint: PARTNER_FINGERPRINT,
+      partnerFingerprintConfirmed: true,
     });
   });
 
@@ -388,8 +403,14 @@ describe("--partner-fingerprint marks the pin it sets as one no run has confirme
     expect(loaded().signing?.partnerFingerprintConfirmed).toBe(false);
   });
 
-  test("--unset partner-fingerprint removes the mark with the pin", async () => {
+  test("--unset partner-fingerprint removes the pin and leaves the mark as it is", async () => {
     seed(pinned("  partner_fingerprint_confirmed: false\n"));
+    expect((await runSet(["--unset", "partner-fingerprint"])).exit).toBe("");
+    expect(loaded().signing).toEqual({
+      mode: "certificate",
+      partnerFingerprintConfirmed: false,
+    });
+    seed(pinned());
     expect((await runSet(["--unset", "partner-fingerprint"])).exit).toBe("");
     expect(loaded().signing).toEqual({ mode: "certificate" });
   });

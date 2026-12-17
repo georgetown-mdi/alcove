@@ -8,12 +8,13 @@ import YAML from "yaml";
 import {
   getDefaultLinkageTerms,
   parseExchangeSpec,
+  partnerPinConfirmed,
   parseSensitiveYaml,
   snakeizeKeys,
 } from "@alcove/core";
-import type { ConnectionConfig } from "@alcove/core";
 
 import {
+  persistAcceptedPartnerFingerprint,
   persistPartnerCertificateMove,
   persistPartnerFingerprint,
   persistPartnerPinConfirmed,
@@ -22,9 +23,11 @@ import { runsAcceptingSide } from "../../src/invitationProvisioning";
 import { partnerCertificateConfirmationHandler } from "../../src/protocol";
 
 // A pin no run has confirmed carries `signing.partner_fingerprint_confirmed:
-// false`; each write that confirms one removes the key, and a confirmation
-// write happens only against the unconfirmed pin it was asked to confirm
-// (docs/spec/SIGNED_RECEIPT.md, "A re-invite keeps the pin").
+// false`; each write that confirms one sets the key to `true` where the file
+// holds it and adds it nowhere, since only an acceptance adds it and it marks
+// the accepting side whatever its value. A confirmation write happens only
+// against the unconfirmed pin it was asked to confirm
+// (docs/spec/SIGNED_RECEIPT.md, "A pin a run has confirmed").
 
 const PIN = "WiJHb37O9YMHrcF0R6g0UXgzAjW60jWYVSTgqA326yg";
 const OTHER = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
@@ -72,7 +75,7 @@ function signingOf(configPath: string) {
 }
 
 describe("persistPartnerPinConfirmed", () => {
-  test("removes the mark from the unconfirmed pin it names, keeping the operator's comments", () => {
+  test("marks the unconfirmed pin it names confirmed, keeping the key and the operator's comments", () => {
     const configPath = writeConfig([
       `  partner_fingerprint: ${PIN}`,
       "  partner_fingerprint_confirmed: false",
@@ -82,6 +85,7 @@ describe("persistPartnerPinConfirmed", () => {
       mode: "certificate",
       identityFile: "/run/signing/alcove-signing-identity.json",
       partnerFingerprint: PIN,
+      partnerFingerprintConfirmed: true,
     });
     const raw = fs.readFileSync(configPath, "utf8");
     expect(raw).toContain("# hand-authored config");
@@ -94,7 +98,10 @@ describe("persistPartnerPinConfirmed", () => {
       "  partnerFingerprintConfirmed: false",
     ]);
     expect(persistPartnerPinConfirmed(configPath, PIN)).toBe(true);
-    expect(signingOf(configPath)?.partnerFingerprintConfirmed).toBeUndefined();
+    expect(signingOf(configPath)?.partnerFingerprintConfirmed).toBe(true);
+    expect(fs.readFileSync(configPath, "utf8")).not.toContain(
+      "partnerFingerprintConfirmed",
+    );
   });
 
   test.each<[string, Array<string>, string]>([
@@ -108,6 +115,14 @@ describe("persistPartnerPinConfirmed", () => {
     ],
     [
       "the pin on file is already confirmed",
+      [
+        `  partner_fingerprint: ${PIN}`,
+        "  partner_fingerprint_confirmed: true",
+      ],
+      "certificate",
+    ],
+    [
+      "the file states no mark",
       [`  partner_fingerprint: ${PIN}`],
       "certificate",
     ],
@@ -152,13 +167,13 @@ describe("persistPartnerPinConfirmed", () => {
   );
 });
 
-describe("the writes that confirm a pin remove the mark", () => {
+describe("the writes that confirm a pin mark it confirmed where the file holds the mark", () => {
   test("a first-contact pin is written confirmed", () => {
     const configPath = writeConfig(["  partner_fingerprint_confirmed: false"]);
     persistPartnerFingerprint(configPath, PIN);
     const signing = signingOf(configPath);
     expect(signing?.partnerFingerprint).toBe(PIN);
-    expect(signing?.partnerFingerprintConfirmed).toBeUndefined();
+    expect(signing?.partnerFingerprintConfirmed).toBe(true);
   });
 
   test("a moved pin is written confirmed", () => {
@@ -175,7 +190,30 @@ describe("the writes that confirm a pin remove the mark", () => {
     ).toEqual({ recorded: true });
     const signing = signingOf(configPath);
     expect(signing?.partnerFingerprint).toBe(OTHER);
-    expect(signing?.partnerFingerprintConfirmed).toBeUndefined();
+    expect(signing?.partnerFingerprintConfirmed).toBe(true);
+  });
+
+  test("neither adds the mark to an inviter's file, which keeps reading as the inviting side", () => {
+    const firstContact = writeConfig([]);
+    persistPartnerFingerprint(firstContact, PIN);
+    expect(signingOf(firstContact)?.partnerFingerprint).toBe(PIN);
+    expect(
+      signingOf(firstContact)?.partnerFingerprintConfirmed,
+    ).toBeUndefined();
+    expect(
+      persistPartnerCertificateMove(
+        firstContact,
+        { predecessor: PIN, successor: OTHER },
+        "2026-12-16",
+      ),
+    ).toEqual({ recorded: true });
+    const moved = signingOf(firstContact);
+    expect(moved?.partnerFingerprint).toBe(OTHER);
+    expect(moved?.partnerFingerprintConfirmed).toBeUndefined();
+    expect(fs.readFileSync(firstContact, "utf8")).not.toContain(
+      "partner_fingerprint_confirmed",
+    );
+    expect(runsAcceptingSide(moved)).toBe(false);
   });
 });
 
@@ -195,7 +233,7 @@ describe("partnerCertificateConfirmationHandler", () => {
     ]);
     const { record, debug } = handler(configPath);
     record(PIN);
-    expect(signingOf(configPath)?.partnerFingerprintConfirmed).toBeUndefined();
+    expect(signingOf(configPath)?.partnerFingerprintConfirmed).toBe(true);
     expect(debug).toEqual([]);
   });
 
@@ -212,47 +250,43 @@ describe("partnerCertificateConfirmationHandler", () => {
   });
 });
 
+// The trust step is withheld only where a pin is unconfirmed on the accepting
+// side; the core's own table pins that decision
+// (packages/core/test/records/partnerPinConfirmation.test.ts).
 describe("runsAcceptingSide", () => {
-  const filedrop: ConnectionConfig = { channel: "filedrop", path: "/srv/drop" };
-  const webrtc = (role: "inviter" | "acceptor"): ConnectionConfig =>
-    ({
-      channel: "webrtc",
-      server: { host: "peers.example.org", port: 9000, secure: true },
-      role,
-    }) as ConnectionConfig;
-
-  test("a webrtc role decides it, over the seat and the acceptance record", () => {
+  test("the seat an invitation run found decides it, whatever the file holds", () => {
+    expect(runsAcceptingSide(undefined, "acceptor")).toBe(true);
     expect(
-      runsAcceptingSide({ connection: webrtc("acceptor") }, "inviter"),
-    ).toBe(true);
-    expect(
-      runsAcceptingSide(
-        { connection: webrtc("inviter"), expectedPartnerDeduplicate: false },
-        "acceptor",
-      ),
+      runsAcceptingSide({ partnerFingerprintConfirmed: false }, "inviter"),
     ).toBe(false);
   });
 
-  test("else the seat an invitation run found", () => {
-    expect(runsAcceptingSide({ connection: filedrop }, "acceptor")).toBe(true);
-    expect(
-      runsAcceptingSide(
-        { connection: filedrop, expectedPartnerDeduplicate: false },
-        "inviter",
-      ),
-    ).toBe(false);
+  test.each([true, false])(
+    "else a file stating the mark, here %s, is on the accepting side",
+    (mark) => {
+      const configPath = writeConfig([
+        `  partner_fingerprint: ${PIN}`,
+        `  partner_fingerprint_confirmed: ${mark}`,
+      ]);
+      expect(runsAcceptingSide(signingOf(configPath))).toBe(true);
+    },
+  );
+
+  test("an acceptance's pin write into a kept file adds the mark, so its later runs are on the accepting side and hold the pin unconfirmed", () => {
+    const configPath = writeConfig([`  partner_fingerprint: ${OTHER}`]);
+    expect(runsAcceptingSide(signingOf(configPath))).toBe(false);
+    expect(persistAcceptedPartnerFingerprint(configPath, PIN)).toBe("replaced");
+    const signing = signingOf(configPath);
+    expect(signing?.partnerFingerprint).toBe(PIN);
+    expect(runsAcceptingSide(signing)).toBe(true);
+    expect(partnerPinConfirmed(signing)).toBe(false);
   });
 
-  test("else the acceptance record only an acceptance writes", () => {
-    expect(
-      runsAcceptingSide({
-        connection: filedrop,
-        expectedPartnerDeduplicate: false,
-      }),
-    ).toBe(true);
-  });
-
-  test("a configuration nothing places keeps the trust step", () => {
-    expect(runsAcceptingSide({ connection: filedrop })).toBe(false);
+  test("a file stating no mark reads as confirmed and as the inviting side, both of which keep the trust step", () => {
+    const configPath = writeConfig([`  partner_fingerprint: ${PIN}`]);
+    const signing = signingOf(configPath);
+    expect(runsAcceptingSide(signing)).toBe(false);
+    expect(partnerPinConfirmed(signing)).toBe(true);
+    expect(runsAcceptingSide(undefined)).toBe(false);
   });
 });

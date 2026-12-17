@@ -796,23 +796,26 @@ const PARTNER_PREDECESSOR_WRITE: readonly string[] = [
   "partner_predecessor",
 ];
 
-/** `signing.partner_fingerprint_confirmed`, which only an unconfirmed pin
- * states: every write that confirms a pin removes it. */
+/** `signing.partner_fingerprint_confirmed`, which only an acceptance adds to
+ * a file and which marks the file as the accepting side's whatever its value
+ * (`runsAcceptingSide`, invitationProvisioning.ts). */
 export const PARTNER_PIN_CONFIRMED_WRITE: readonly string[] = [
   "signing",
   "partner_fingerprint_confirmed",
 ];
 
-/** Remove {@link PARTNER_PIN_CONFIRMED_WRITE} from `doc`, in any spelling. */
+/** Set {@link PARTNER_PIN_CONFIRMED_WRITE} in `doc` to `true` where the file
+ * holds it, in any spelling, and add it nowhere. */
 function markPartnerPinConfirmed(configPath: string, doc: Document): void {
   normalizeKeyPathSpelling(configPath, doc, PARTNER_PIN_CONFIRMED_WRITE);
-  doc.deleteIn(PARTNER_PIN_CONFIRMED_WRITE);
+  if (doc.hasIn(PARTNER_PIN_CONFIRMED_WRITE))
+    doc.setIn(PARTNER_PIN_CONFIRMED_WRITE, true);
 }
 
 /**
  * Record that a run's certificate check passed against the pin on file,
  * `fingerprint`, which no run had confirmed: `signing.partner_fingerprint_confirmed`
- * is removed, which reads as confirmed. A compare-and-set, as
+ * is set to `true`. A compare-and-set, as
  * {@link persistPartnerCertificateMove} is: the write is made only where the
  * file, read at the write, still pins `fingerprint` under `signing.mode:
  * certificate` and marks it unconfirmed. Nothing throws: a file that cannot be

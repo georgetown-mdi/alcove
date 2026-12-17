@@ -18,7 +18,6 @@ import {
   UsageError,
 } from "@alcove/core";
 import type {
-  ConnectionConfig,
   ExchangeDataSpec,
   InvitationToken,
   SigningConfig,
@@ -72,25 +71,19 @@ export function invitationSeat(
 /**
  * Whether the party running a configuration accepted the invitation its
  * exchange came from, which is where a certificate other than an unconfirmed
- * pin withholds the trust step. A `webrtc` configuration's `connection.role`
- * decides it; else the seat an `exchange --invitation` run found, `seat`;
- * else the acceptance record `expected_partner_deduplicate`, which only an
- * acceptance writes. A configuration none of them place, such as one both
- * parties wrote by hand, keeps the trust step.
+ * pin withholds the trust step. The seat an `exchange --invitation` run
+ * found, `seat`, decides it; else the configuration's
+ * `signing.partner_fingerprint_confirmed`, at any value, which only an
+ * acceptance adds to a file. A configuration without it, such as one written
+ * before the key existed, reads as the inviting side and keeps the trust
+ * step.
  */
 export function runsAcceptingSide(
-  spec: Pick<ExchangeDataSpec, "expectedPartnerDeduplicate"> & {
-    connection: ConnectionConfig;
-  },
+  signing: Pick<SigningConfig, "partnerFingerprintConfirmed"> | undefined,
   seat: InvitationSeat = "unknown",
 ): boolean {
-  if (
-    spec.connection.channel === "webrtc" &&
-    spec.connection.role !== undefined
-  )
-    return spec.connection.role === "acceptor";
   if (seat !== "unknown") return seat === "acceptor";
-  return spec.expectedPartnerDeduplicate !== undefined;
+  return signing?.partnerFingerprintConfirmed !== undefined;
 }
 
 // The comparison reads no party's identity, so the derived terms take any

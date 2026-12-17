@@ -5,15 +5,18 @@
 - - -> `signing.partner_fingerprint_confirmed` | 3 | yes
 - - -> Every build before it refuses the key.
 - - -> Version 3 also adds `signing.partner_fingerprint_confirmed`, which marks a pin no run has confirmed ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning), A pin a run has confirmed).
-- - -> An older reader takes its absence to mean `true`, a confirmed pin, so a file written before the key existed is treated as confirmed, and a writer leaves out a `true`.
-- - -> Only `false` is written: by `alcove accept`, which then writes a new configuration at version 3, and in place by `alcove accept` into a kept configuration, `alcove exchange --invitation` and `alcove config set --partner-fingerprint`, which leave `format_version` as the file states it, so this build reads the key under versions 1 and 2 too.
+- - -> An older reader takes its absence to mean `true`, a confirmed pin, so a file written before the key existed is treated as confirmed, and a writer of a whole file leaves out a `true`.
+- - -> Only an acceptance adds the key, as `false`: `alcove accept`, which then writes a new configuration at version 3, and in place `alcove accept` into a kept configuration and `alcove exchange --invitation`.
+- - -> Where a file holds it, `alcove config set --partner-fingerprint` sets it to `false` and a run that confirms the pin sets it to `true`, in place.
+- - -> Each in-place write leaves `format_version` as the file states it, so this build reads the key under versions 1 and 2 too.
 - - -> **A pin a run has confirmed.**
 - - -> A pin is confirmed once a run's certificate check has passed against it.
 - - -> A pin taken from an invitation is written unconfirmed: by `alcove accept`, into a new configuration or a kept one, and by `alcove exchange --invitation` on the run that writes it.
-- - -> So is a pin the operator sets with `alcove config set --partner-fingerprint`, which is the trust step, since that value has appeared only in a run that failed.
+- - -> A configuration file marks an unconfirmed pin `signing.partner_fingerprint_confirmed: false` and a confirmed one `true`, and a file without the key holds a confirmed pin, so every file written before the key existed is treated as confirmed ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingpartner_fingerprint_confirmed)).
+- - -> Only those acceptance writes add the key to a file; every other write changes it only where the file already holds it.
+- - -> A pin the operator sets with `alcove config set --partner-fingerprint`, which is the trust step, is written unconfirmed where the file holds the key, since that value has appeared only in a run that failed.
 - - -> Setting the value already pinned keeps its mark.
-- - -> A configuration file marks an unconfirmed pin `signing.partner_fingerprint_confirmed: false`, and a file without the key holds a confirmed pin, so every file written before the key existed is treated as confirmed ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingpartner_fingerprint_confirmed)).
-- - -> The first run whose certificate check passes against an unconfirmed pin removes the key, by a compare-and-set against that pin.
+- - -> The first run whose certificate check passes against an unconfirmed pin sets the key to `true`, by a compare-and-set against that pin.
 - - -> A run whose write does not happen goes on, and the pin stays unconfirmed until a later passing run records it.
 - - -> A first-contact pin is written confirmed, and so is a pin a succession moves, whether its predecessor was confirmed or not, in the same write that moves it: each is written by a run whose check passed.
 - - -> A saved web exchange keeps no mark in this build, so its pin is treated as confirmed.
@@ -22,8 +25,8 @@
 - - -> It says that no run has confirmed the pin, so a new invitation from the partner is what states which certificate is theirs.
 - - -> It names that step whether or not the partner changed signing identity: ask the partner for a new invitation and take it with `alcove accept`, which replaces the pin.
 - - -> A confirmed pin keeps the trust step, and so does the inviting side, whatever its pin's mark.
-- - -> The CLI places a run on the accepting side by `connection.role` on a `webrtc` configuration, else by the seat an `alcove exchange --invitation` run takes, else by `expected_partner_deduplicate`, which only an acceptance writes.
-- - -> A configuration none of these place keeps the trust step.
+- - -> The CLI places a run on the accepting side by the seat an `alcove exchange --invitation` run takes, else by whether its configuration holds `signing.partner_fingerprint_confirmed`, at either value, which only an acceptance adds.
+- - -> A configuration without the key reads as the inviting side, and its pin as confirmed, so it keeps the trust step.
 - - -> For a partner that did not change signing identity, it names signing with the identity whose fingerprint is pinned.
 - - -> The refusal of an unconfirmed pin on the accepting side names a new invitation from the partner instead, as **A different certificate against an unconfirmed pin** above sets out.
 - - -> An unrecorded move also leaves the pin's mark as it was.

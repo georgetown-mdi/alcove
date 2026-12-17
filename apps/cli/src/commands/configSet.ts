@@ -739,10 +739,11 @@ function impliedKeyStoreEdits(
 
 /**
  * The edit that marks a partner fingerprint this command sets as one no run
- * has confirmed (`signing.partner_fingerprint_confirmed: false`), or drops the
- * mark with the pin it removes: a pin set here has met no passing certificate
- * check, so only a later run's confirms it. A value the file already pins
- * keeps its mark.
+ * has confirmed (`signing.partner_fingerprint_confirmed: false`), made only
+ * where the file already states the mark, which only an acceptance adds: a
+ * pin set here has met no passing certificate check, so only a later run's
+ * confirms it. A value the file already pins, and a pin removed, leave the
+ * mark as it is.
  */
 function impliedPinConfirmationEdits(
   requests: readonly SettingRequest[],
@@ -751,17 +752,17 @@ function impliedPinConfirmationEdits(
   const request = requests.find(
     ({ setting }) => setting.name === "partner-fingerprint",
   );
-  if (request === undefined) return [];
   if (
-    request.value !== undefined &&
-    request.value === stated?.partnerFingerprint
+    request?.value === undefined ||
+    stated?.partnerFingerprintConfirmed === undefined ||
+    request.value === stated.partnerFingerprint
   )
     return [];
   return [
     {
       keyPath: ["signing", "partner_fingerprint_confirmed"],
       label: "signing.partner_fingerprint_confirmed",
-      value: request.value === undefined ? undefined : false,
+      value: false,
     },
   ];
 }

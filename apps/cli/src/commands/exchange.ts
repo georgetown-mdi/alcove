@@ -1015,14 +1015,7 @@ export async function runExchangeFromConfiguration(
   if (signing !== null)
     signing = {
       ...signing,
-      acceptingSide: runsAcceptingSide(
-        {
-          connection,
-          expectedPartnerDeduplicate:
-            exchangeDataSpec.expectedPartnerDeduplicate,
-        },
-        seat,
-      ),
+      acceptingSide: runsAcceptingSide(exchangeDataSpec.signing, seat),
     };
 
   // The config is already on disk and exchange does not re-write it, so a
