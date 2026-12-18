@@ -127,8 +127,9 @@
 //                     child and then ask whether it still runs.
 //   STUB_FINGERPRINT_STDOUT
 //                     When the `fingerprint` subcommand is invoked, this raw
-//                     string is written to stdout. When unset a default canonical
-//                     fingerprint line is emitted. The branch also CREATES the
+//                     string is written to stdout. When unset a default `--json`
+//                     line with a canonical fingerprint, not upgradable, is
+//                     emitted. The branch also CREATES the
 //                     file named by --identity-file (and the one named by
 //                     --export-certificate, when present) so the driver's
 //                     created-vs-loaded read of the identity path is exercised
@@ -249,10 +250,16 @@ const DEFAULT_DOCTOR_RELAY_LINE =
     ],
   }) + "\n";
 
-// The default fingerprint line emitted when STUB_FINGERPRINT_STDOUT is unset: a
-// canonical 43-character unpadded base64url digest (the final character drawn
-// from the aligned set the config schema requires).
-const DEFAULT_FINGERPRINT_LINE = "B".repeat(42) + "A\n";
+// The default `--json` line emitted when STUB_FINGERPRINT_STDOUT is unset
+// (`FingerprintOutput`, @alcove/cli-contract): a canonical 43-character
+// unpadded base64url digest (the final character drawn from the aligned set
+// the config schema requires), not upgradable.
+const DEFAULT_FINGERPRINT_LINE =
+  JSON.stringify({
+    version: 1,
+    fingerprint: "B".repeat(42) + "A",
+    upgradable: false,
+  }) + "\n";
 
 // The CLI's usage-error exit code, which is what the real command answers when
 // it cannot create the identity at the path it was given.

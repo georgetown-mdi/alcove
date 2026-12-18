@@ -31,6 +31,7 @@ import { route as ReceiptRoute } from "../../../server/console/routes/$jobId/rec
 
 import {
   STUB_CLI_PATH,
+  fingerprintJsonLine,
   multiChunkText,
   readBodyChunks,
   trackScratchDirs,
@@ -48,6 +49,9 @@ import type { JobCreateIntent } from "@jobContract/intentSchemas";
 // check cannot see are asserted here.
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
+
+/** A canonical fingerprint for the stub child to report. */
+const OWN_FINGERPRINT = "B".repeat(42) + "A";
 
 beforeEach(() => {
   // The server-side job API runs only in a console build, so every enabled case
@@ -417,12 +421,44 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
     });
   });
 
+  test("the offer to upgrade is the child's report", async () => {
+    for (const upgradable of [true, false]) {
+      const { dataRoot } = seedManager({
+        STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT, {
+          upgradable,
+        }),
+      });
+      fs.writeFileSync(
+        path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME),
+        serializeSigningIdentity(
+          await generateSigningIdentity("County Registrar", { format: "v1" }),
+        ),
+      );
+      const body = (await (
+        await postFingerprint({ identity: "County Registrar" })
+      ).json()) as Record<string, unknown>;
+      expect(body).toMatchObject({
+        status: "ok",
+        fingerprint: OWN_FINGERPRINT,
+      });
+      expect(body["upgradable"]).toBe(upgradable ? true : undefined);
+    }
+  });
+
   test("an upgrade runs --upgrade on the default identity and reports the fingerprint it replaced", async () => {
     const scratch = scratchDir("signing-argv");
     const argvFile = path.join(scratch, "argv.json");
-    const { dataRoot } = seedManager({ STUB_ARGV_FILE: argvFile });
     const predecessor = await generateSigningIdentity("County Registrar", {
       format: "v1",
+    });
+    const replacedFingerprint = await computeCertificateFingerprint(
+      predecessor.certificate,
+    );
+    const { dataRoot } = seedManager({
+      STUB_ARGV_FILE: argvFile,
+      STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT, {
+        replacedFingerprint,
+      }),
     });
     fs.writeFileSync(
       path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME),
@@ -432,11 +468,10 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       status: "ok",
+      fingerprint: OWN_FINGERPRINT,
       created: false,
       identityFileName: SIGNING_IDENTITY_FILE_NAME,
-      replacedFingerprint: await computeCertificateFingerprint(
-        predecessor.certificate,
-      ),
+      replacedFingerprint,
     });
     const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
     expect(argv).toContain("--upgrade");

@@ -2,6 +2,8 @@ import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
 import path from "node:path";
 
+import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
+import type { FingerprintOutput } from "@alcove/cli-contract";
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import {
   BIDI_CONTROL_PATTERN,
@@ -159,6 +161,14 @@ export function builder(cmd: Argv): Argv {
         "also regenerates the signing identity and invalidates every " +
         "partner's pin; remove the stale file yourself to replace only the " +
         "export",
+    })
+    .option("json", {
+      type: "boolean",
+      default: false,
+      describe:
+        "print one JSON line on stdout instead of the fingerprint alone: " +
+        "the fingerprint, whether --upgrade can add an ML-DSA-87 key, and " +
+        "after --upgrade the fingerprint it replaced",
     });
   return addLoggingOptions(beforeLogging);
 }
@@ -579,9 +589,42 @@ const UPGRADE_AVAILABLE_NOTICE =
   "fingerprint --upgrade' on the same identity file: a partner who pinned " +
   "this fingerprint accepts the upgraded one on its next exchange with you.";
 
-// The fingerprint value is the command's sole result, so it goes to stdout (via
-// console.log, regardless of log level) as a bare line so `FP=$(alcove identity
-// fingerprint)` captures a clean value; all diagnostics route through the logger.
+/**
+ * Whether `--upgrade` can add an ML-DSA-87 key to the identity `certificate`
+ * belongs to: it has none, and this runtime signs with ML-DSA-87.
+ */
+async function upgradeCanAddMlDsa87Key(
+  certificate: SigningCertificate,
+  mlDsa87: MlDsa87Support,
+): Promise<boolean> {
+  return !isDualCertificate(certificate) && (await mlDsa87.signs());
+}
+
+/**
+ * Print the command's result on stdout, regardless of log level: the bare
+ * fingerprint, so `FP=$(alcove identity fingerprint)` captures a clean value,
+ * or with `--json` the {@link FingerprintOutput} line.
+ */
+function printResult(
+  json: boolean,
+  fingerprint: string,
+  upgradable: boolean,
+  replacedFingerprint?: string,
+): void {
+  if (!json) {
+    console.log(fingerprint);
+    return;
+  }
+  const output: FingerprintOutput = {
+    version: FINGERPRINT_OUTPUT_VERSION,
+    fingerprint,
+    upgradable,
+    ...(replacedFingerprint !== undefined && { replacedFingerprint }),
+  };
+  console.log(JSON.stringify(output));
+}
+
+// All diagnostics route through the logger, leaving stdout to the result.
 async function report(
   log: ReturnType<typeof getLogger>,
   action: SigningIdentityAction,
@@ -589,6 +632,7 @@ async function report(
   identity: SigningIdentity,
   fingerprint: string,
   mlDsa87: MlDsa87Support,
+  json: boolean,
 ): Promise<void> {
   const cert = identity.certificate;
   const where = isDefaultLocation(location)
@@ -620,12 +664,11 @@ async function report(
       "accepts it pins it as signing.partner_fingerprint. Keep the identity " +
       "file private (it holds your signing private key).",
   );
-  if (!isDualCertificate(cert) && (await mlDsa87.signs()))
-    log.info(UPGRADE_AVAILABLE_NOTICE);
-  // The result line: the bare fingerprint value on stdout, nothing else, so a
-  // capture or pipe gets exactly the value. Printed last so on an interactive
-  // terminal it follows the line about the invitation stating it.
-  console.log(fingerprint);
+  const upgradable = await upgradeCanAddMlDsa87Key(cert, mlDsa87);
+  if (upgradable) log.info(UPGRADE_AVAILABLE_NOTICE);
+  // Printed last so on an interactive terminal it follows the line about the
+  // invitation stating it.
+  printResult(json, fingerprint, upgradable);
 }
 
 /** What a certificate's holder signs with, as the report names it. */
@@ -835,8 +878,8 @@ async function identityWriteFailure(
 /**
  * `alcove identity fingerprint --upgrade`: upgrade the identity at
  * `identityPath`, or answer an identity that already has an ML-DSA-87 key with
- * its fingerprint and no change. Prints the resulting fingerprint alone on
- * stdout.
+ * its fingerprint and no change. Prints the resulting fingerprint on stdout,
+ * alone or, with `json`, in the {@link FingerprintOutput} line.
  */
 async function runUpgrade(input: {
   identityPath: string;
@@ -847,6 +890,7 @@ async function runUpgrade(input: {
   log: ReturnType<typeof getLogger>;
   /** Thrown, with nothing written, where the upgrade would write. */
   writeRefusal: UsageError | undefined;
+  json: boolean;
 }): Promise<void> {
   const { identityPath, exportPath, mlDsa87, writeIdentity, log } = input;
   const loaded = await loadSigningIdentityFile(
@@ -932,7 +976,12 @@ async function runUpgrade(input: {
       log,
       ...(upgraded !== undefined && { upgraded }),
     });
-  console.log(fingerprint);
+  printResult(
+    input.json,
+    fingerprint,
+    await upgradeCanAddMlDsa87Key(identity.certificate, mlDsa87),
+    upgraded?.replacedFingerprint,
+  );
 }
 
 /**
@@ -1152,6 +1201,7 @@ export async function handler(
       const configFileArg = namedConfigFileFlag(argv);
       const force = argv["force"] as boolean;
       const upgrade = argv["upgrade"] === true;
+      const json = argv["json"] === true;
       if (upgrade && force) throw new UsageError(UPGRADE_WITH_FORCE_REFUSAL);
       if (upgrade && identityArg !== undefined)
         throw new UsageError(UPGRADE_WITH_IDENTITY_REFUSAL);
@@ -1219,6 +1269,7 @@ export async function handler(
           writeIdentity: options.writeIdentity ?? rewriteFileOwnerOnly,
           log,
           writeRefusal,
+          json,
         });
         return;
       }
@@ -1270,7 +1321,7 @@ export async function handler(
           log,
         });
 
-      await report(log, action, location, identity, fingerprint, mlDsa87);
+      await report(log, action, location, identity, fingerprint, mlDsa87, json);
     });
   } finally {
     closeLogging();

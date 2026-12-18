@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Arguments } from "yargs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -996,5 +997,106 @@ describe("--export-certificate", () => {
     expect((thrown as Error).message).toBe("exit:64");
     expect(fs.readFileSync(idPath).equals(before)).toBe(true);
     expect(fs.readFileSync(certPath, "utf8")).toBe("an earlier file\n");
+  });
+});
+
+describe("--json", () => {
+  /** The one line `stdout` holds, parsed. */
+  function jsonLine(stdout: string): unknown {
+    expect(stdout.endsWith("\n")).toBe(true);
+    expect(stdout.slice(0, -1)).not.toContain("\n");
+    return JSON.parse(stdout);
+  }
+
+  test.each([
+    { kind: "v1", make: () => v1Identity() },
+    { kind: "ECDSA-only v2", make: ecdsaOnlyIdentity },
+  ])(
+    "a $kind identity is reported upgradable exactly where the probe signs",
+    async ({ make }) => {
+      const { idPath, fingerprint } = await saveIdentity(
+        "id.json",
+        await make(),
+      );
+      const signs = await run({ "identity-file": idPath, json: true });
+      const cannot = await run(
+        { "identity-file": idPath, json: true },
+        CANNOT_SIGN,
+      );
+      expect(signs.thrown).toBeUndefined();
+      expect(cannot.thrown).toBeUndefined();
+      expect(jsonLine(signs.stdout)).toEqual({
+        version: FINGERPRINT_OUTPUT_VERSION,
+        fingerprint,
+        upgradable: true,
+      });
+      expect(jsonLine(cannot.stdout)).toEqual({
+        version: FINGERPRINT_OUTPUT_VERSION,
+        fingerprint,
+        upgradable: false,
+      });
+    },
+  );
+
+  test("a dual identity is not upgradable, loaded or created", async () => {
+    const { idPath, fingerprint } = await saveIdentity(
+      "id.json",
+      await generateSigningIdentity("Party A", {
+        format: "v2",
+        mlDsa87: SIGNS,
+      }),
+    );
+    const loaded = await run({ "identity-file": idPath, json: true });
+    expect(jsonLine(loaded.stdout)).toEqual({
+      version: FINGERPRINT_OUTPUT_VERSION,
+      fingerprint,
+      upgradable: false,
+    });
+    const newPath = path.join(dir, "new.json");
+    const created = await run({
+      "identity-file": newPath,
+      identity: "Party B",
+      json: true,
+    });
+    expect(created.thrown).toBeUndefined();
+    const made = await loadSigningIdentity(newPath);
+    expect(jsonLine(created.stdout)).toEqual({
+      version: FINGERPRINT_OUTPUT_VERSION,
+      fingerprint: await computeCertificateFingerprint(made!.certificate),
+      upgradable: false,
+    });
+  });
+
+  test("an upgrade reports the fingerprint it replaced, and a repeat reports none", async () => {
+    const predecessor = await v1Identity();
+    const { idPath, fingerprint: old } = await saveIdentity(
+      "id.json",
+      predecessor,
+    );
+    const first = await run({
+      "identity-file": idPath,
+      upgrade: true,
+      json: true,
+    });
+    expect(first.thrown).toBeUndefined();
+    const upgraded = await loadSigningIdentity(idPath);
+    const fresh = await computeCertificateFingerprint(upgraded!.certificate);
+    expect(jsonLine(first.stdout)).toEqual({
+      version: FINGERPRINT_OUTPUT_VERSION,
+      fingerprint: fresh,
+      upgradable: false,
+      replacedFingerprint: old,
+    });
+    const repeat = await run({
+      "identity-file": idPath,
+      upgrade: true,
+      json: true,
+    });
+    expect(repeat.thrown).toBeUndefined();
+    expect(jsonLine(repeat.stdout)).toEqual({
+      version: FINGERPRINT_OUTPUT_VERSION,
+      fingerprint: fresh,
+      upgradable: false,
+    });
   });
 });

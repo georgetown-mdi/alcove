@@ -4,7 +4,7 @@ title: "CLI Machine-Interface Event Stream"
 
 # CLI machine-interface event stream
 
-This document specifies the opt-in machine-readable event stream the `alcove` CLI emits under `--event-stream`. It covers the file descriptor the stream is written to, the NDJSON framing and per-line schema version, every event type and its fields, the registry of warning sources, the four terminal-error categories and the rules that classify them, the security marker and the internal-fault code that sits opposite it, the single-terminal-event guarantees, the sanitization applied to every field, and, outside the stream, the disclosure digest line the human log records and the lines `alcove terms apply --dry-run`, `alcove terms update --json`, and `alcove accept --review-only` print on stdout. It is the spec-tier complement to the operator-facing `--event-stream` description in [CLI.md](../CLI.md#machine-readable-event-stream), which says what the stream is for and how to consume it; this document says how each line is constructed. It does not include the exit-code table (see [CLI.md](../CLI.md#exit-codes)) -- only the two codes a supervisor must read against the category beside them -- nor the exchange protocol that produces the stages (see [PROTOCOL.md](PROTOCOL.md)), nor the display-sanitization escape format the fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format) and `packages/core/src/utils/sanitizeForDisplay.ts`). Intended readers are implementors writing a supervising process and security auditors.
+This document specifies the opt-in machine-readable event stream the `alcove` CLI emits under `--event-stream`. It covers the file descriptor the stream is written to, the NDJSON framing and per-line schema version, every event type and its fields, the registry of warning sources, the four terminal-error categories and the rules that classify them, the security marker and the internal-fault code that sits opposite it, the single-terminal-event guarantees, the sanitization applied to every field, and, outside the stream, the disclosure digest line the human log records and the lines `alcove terms apply --dry-run`, `alcove terms update --json`, `alcove identity fingerprint --json`, and `alcove accept --review-only` print on stdout. It is the spec-tier complement to the operator-facing `--event-stream` description in [CLI.md](../CLI.md#machine-readable-event-stream), which says what the stream is for and how to consume it; this document says how each line is constructed. It does not include the exit-code table (see [CLI.md](../CLI.md#exit-codes)) -- only the two codes a supervisor must read against the category beside them -- nor the exchange protocol that produces the stages (see [PROTOCOL.md](PROTOCOL.md)), nor the display-sanitization escape format the fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format) and `packages/core/src/utils/sanitizeForDisplay.ts`). Intended readers are implementors writing a supervising process and security auditors.
 
 The stream is a machine interface for a supervising process (an orchestrator, a job runner, a test harness) that spawns `alcove` and reads structured progress and outcome events without parsing the human log. It is off by default; passing `--event-stream` turns it on for every exchange-running command (the zero-setup exchange, `alcove exchange`, and the online `alcove invite`/`accept`). It has no effect on an offline `invite`/`accept`, which runs no exchange, except an [acceptance that runs the exchange itself](../CLI.md#accepting-and-running-a-webrtc-exchange): given an `INPUT_FILE`, that offline-form accept emits the stream exactly as the online form does. An `accept` that does not run the exchange, on either form -- declined at the prompt, stopped by `--no-run`, by a requested column its configuration does not send, or by a partner that signs receipts where its configuration does not, or given no `INPUT_FILE` -- opens no stream and writes nothing to fd 3.
 
@@ -526,6 +526,24 @@ On exit 0, stdout holds exactly one JSON object followed by `\n`. A refused upda
 | `updateFile` | optional string | The name of the file the command saved the update to, in the folder holding the configuration: `terms-update-<YYYYMMDD>T<HHMMSS>Z.txt`, named for the UTC time the update was made. Absent where the command saved no file; its warning on stderr says why, and where a link or a folder is at the name it gives the reason a lost race gets, that another process may have created it. |
 
 The file is created owner-only, as the key file is ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#posix-write-discipline)), and only where nothing is at the name, a link included, so it never replaces or writes through what is there. It holds the update followed by `\n`. Every string in the line is printable ASCII by construction.
+
+## The fingerprint line
+
+This section is about stdout, not the event stream.
+It fixes the line `alcove identity fingerprint --json` prints in place of the fingerprint alone ([CLI.md](../CLI.md#output-for-a-program)), which a supervisor such as the console reads to learn whether to offer the upgrade to ML-DSA-87.
+The line is declared in `@alcove/cli-contract` (`FingerprintOutput` and `FINGERPRINT_OUTPUT_VERSION` in `packages/cli-contract/src/fingerprintOutput.ts`).
+
+On exit 0, stdout holds exactly one JSON object followed by `\n`, with or without `--upgrade`.
+A refused run prints nothing on stdout, with or without the flag.
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
+| `fingerprint` | string | The fingerprint of the signing certificate the run created, loaded, regenerated, or upgraded, as the command prints it without the flag. |
+| `upgradable` | boolean | `true` exactly where that identity has no ML-DSA-87 key and the runtime running the command signs with ML-DSA-87 ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#where-a-runtime-offers-ml-dsa-87)), so `--upgrade` can add one: the condition under which the command names `--upgrade` on stderr. |
+| `replacedFingerprint` | optional string | On an `--upgrade` that replaced the identity, the fingerprint of the certificate it replaced. Absent on every other run, an `--upgrade` of an identity that already had an ML-DSA-87 key included. |
+
+Every string in the line is printable ASCII by construction: a fingerprint is unpadded base64url.
 
 ## The invitation review line
 
