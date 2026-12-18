@@ -11,6 +11,7 @@ import type {
 } from "./config/connection.js";
 import { RELAY_CREDENTIAL_MAX_TTL_SECONDS } from "./relayCredential.js";
 import { readBoundedJsonBody } from "./utils/boundedJsonBody.js";
+import type { FailureCauseOfKind } from "./failureCause.js";
 
 /**
  * The minting of a TURN credential from a relay provider's API under the
@@ -24,6 +25,9 @@ import { readBoundedJsonBody } from "./utils/boundedJsonBody.js";
 export const TURN_PROVIDER_NAMES: Readonly<
   Record<TurnProviderEntry["provider"], string>
 > = { cloudflare: "Cloudflare" };
+
+/** The HTTP statuses with which a TURN provider refuses the key id or its API token. */
+export const TURN_KEY_REFUSED_STATUSES = [401, 403, 404] as const;
 
 /** The host Cloudflare's TURN servers answer on, and the one name kept. */
 export const CLOUDFLARE_TURN_HOST = "turn.cloudflare.com";
@@ -271,5 +275,44 @@ export async function mintProviderTurnCredential(
     };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * The catalog cause of a mint by `provider` that yielded no servers: a
+ * refusal of the key id or token ({@link TURN_KEY_REFUSED_STATUSES}), or any
+ * other outcome. `timeoutMs` is the wait the mint was sent under. Built from
+ * the outcome's status or reason alone, so it holds no text the provider sent.
+ */
+export function turnProviderMintFailureCause(
+  provider: TurnProviderEntry["provider"],
+  outcome: Exclude<TurnProviderMintOutcome, { kind: "minted" }>,
+  timeoutMs: number = TURN_PROVIDER_REQUEST_TIMEOUT_MS,
+):
+  | FailureCauseOfKind<"turn-key-refused">
+  | FailureCauseOfKind<"turn-credential-not-minted"> {
+  const kind = "turn-credential-not-minted";
+  switch (outcome.kind) {
+    case "refused": {
+      const refused = TURN_KEY_REFUSED_STATUSES.find(
+        (status) => status === outcome.status,
+      );
+      return refused === undefined
+        ? { kind, provider, failure: "refused", status: outcome.status }
+        : { kind: "turn-key-refused", provider, status: refused };
+    }
+    case "unreachable":
+      return outcome.reason === "timeout"
+        ? { kind, provider, failure: "no-answer", timedOutMs: timeoutMs }
+        : { kind, provider, failure: "no-connection" };
+    case "malformed":
+      return {
+        kind,
+        provider,
+        failure:
+          outcome.problem === "no-kept-url"
+            ? "no-usable-server"
+            : "not-ice-servers",
+      };
   }
 }

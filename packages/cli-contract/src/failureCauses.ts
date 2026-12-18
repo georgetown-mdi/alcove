@@ -14,6 +14,7 @@ import type {
   RelayRegistrarUnreachableFailure,
   SetOverLimitFailure,
   SinglePassOverLimitFailure,
+  TurnCredentialNotMintedFailure,
 } from "@alcove/core";
 
 type SinglePassPartySizeField = Extract<
@@ -46,6 +47,22 @@ function relayRegistrarFailureFields(
             timedOutMs: toStreamCount(cause.timedOutMs),
           }
         : { failure: cause.failure, code: cause.code };
+  }
+}
+
+function turnCredentialFailureFields(
+  cause: TurnCredentialNotMintedFailure,
+): TurnCredentialNotMintedFailure {
+  switch (cause.failure) {
+    case "refused":
+      return { failure: cause.failure, status: toStreamCount(cause.status) };
+    case "no-answer":
+      return {
+        failure: cause.failure,
+        timedOutMs: toStreamCount(cause.timedOutMs),
+      };
+    default:
+      return { failure: cause.failure };
   }
 }
 
@@ -242,6 +259,16 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
   "partner-left-before-start": ({ at }) => ({
     kind: "partner-left-before-start",
     at,
+  }),
+  "turn-key-refused": ({ provider, status }) => ({
+    kind: "turn-key-refused",
+    provider,
+    status,
+  }),
+  "turn-credential-not-minted": (cause) => ({
+    kind: "turn-credential-not-minted",
+    provider: cause.provider,
+    ...turnCredentialFailureFields(cause),
   }),
 };
 

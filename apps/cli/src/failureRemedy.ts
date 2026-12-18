@@ -23,6 +23,8 @@ import {
   relayRegistrarUnreachableRemedy,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
+  TURN_PROVIDER_NAMES,
+  turnCredentialNotMintedRemedy,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   IGNORE_FILES_OLDER_THAN_KEY,
   type FailureCause,
@@ -227,6 +229,14 @@ export const CLI_FAILURE_REMEDIES: {
         "connection.server.port. To check whether the certificate is the " +
         "cause, run without NODE_USE_ENV_PROXY or --use-env-proxy.",
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
+  "turn-key-refused": ({ provider, status }) =>
+    status === 404
+      ? "Check that the turn entry's key_id names a TURN key in your " +
+        `${TURN_PROVIDER_NAMES[provider]} account, then run the exchange again.`
+      : "Check that the turn entry's api_token, or the file it names, holds " +
+        "the API token of the TURN key its key_id names, then run the " +
+        "exchange again.",
+  "turn-credential-not-minted": turnCredentialNotMintedRemedy,
 };
 
 /**

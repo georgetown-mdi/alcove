@@ -10,6 +10,7 @@ import {
   markFailureCause,
   sanitizeErrorForDisplay,
   setOverLimitError,
+  turnCredentialNotMintedRemedy,
 } from "@alcove/core";
 import { createMessagePipe } from "@alcove/core/testing";
 
@@ -23,6 +24,46 @@ import { failureFor } from "@exchange/useInviterExchange";
 
 const SPLIT =
   "Split the input into smaller files and run one exchange for each.";
+
+test("the TURN provider causes name the saved exchange's own fields, and share the network step", () => {
+  expect(
+    webRemedyForCause({
+      kind: "turn-key-refused",
+      provider: "cloudflare",
+      status: 403,
+    }),
+  ).toBe(
+    'Check the "Cloudflare TURN key id" and the "Cloudflare TURN key API ' +
+      "token\" under Connection settings on this exchange's page, then run " +
+      "it again.",
+  );
+  expect(
+    webRemedyForCause({
+      kind: "turn-key-refused",
+      provider: "cloudflare",
+      status: 404,
+    }),
+  ).toBe(
+    'Check the "Cloudflare TURN key id" under Connection settings on this ' +
+      "exchange's page, then run it again.",
+  );
+  const unreachable = {
+    kind: "turn-credential-not-minted",
+    provider: "cloudflare",
+    failure: "no-connection",
+  } as const;
+  expect(webRemedyForCause(unreachable)).toBe(
+    turnCredentialNotMintedRemedy(unreachable),
+  );
+  expect(
+    webRemedyForCause({
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "refused",
+      status: 502,
+    }),
+  ).toBe("Run the exchange again later.");
+});
 
 test("a set too large to send states core's sentence, then the remedy", () => {
   const err = setOverLimitError({

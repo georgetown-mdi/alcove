@@ -352,6 +352,24 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "coordination-certificate-unverified", check: "skipped-proxy" },
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
+    { kind: "turn-key-refused", provider: "cloudflare", status: 403 },
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "refused",
+      status: 429,
+    },
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "no-answer",
+      timedOutMs: 15_000,
+    },
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "no-usable-server",
+    },
   ];
   expect(new Set(emitted.map((cause) => cause.kind))).toEqual(
     new Set(FAILURE_CAUSE_KINDS),

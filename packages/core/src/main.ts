@@ -57,10 +57,12 @@ export {
   setOverLimitError,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
+  turnCredentialNotMintedRemedy,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
 } from "./failureCause";
 export type {
   CoordinationServerConnectionFailure,
+  TurnCredentialNotMintedFailure,
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
@@ -1234,6 +1236,7 @@ export {
   TURN_PROVIDER_MINT_HOSTS,
   TURN_PROVIDER_NAMES,
   TURN_PROVIDER_REQUEST_TIMEOUT_MS,
+  turnProviderMintFailureCause,
   turnProviderMintRequest,
 } from "./turnProvider";
 export type {
