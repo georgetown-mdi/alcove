@@ -85,7 +85,7 @@ Stated limit: browser storage is per origin, so a record saved at an origin
 that later redirects elsewhere stays with that origin, and a recurring exchange
 comes across only as a backup taken there before the redirect.
 
-Stated limit: the record schema reads and re-validates a stored STUN url, in `exchangeFile` and in `ownRelay`, without the comma refusal, so the refusal of a comma inside a STUN host is applied where a value enters (the settings input, an import, an invitation's decode), not at the record write.
+Stated limit: the record schema reads and re-validates a stored STUN url, in `exchangeFile` and in `ownRelay`, without the comma refusal, so the refusal of a comma inside a STUN host is applied where a value enters (the settings input, the import of a configuration file, an invitation's decode), not at the record write or at the restore of a backup, which reads a stun url holding a comma as stored.
 
 The nine bookkeeping fields, `schedule`, `lastRun`, `recentRuns`,
 `standingCondition`, `heldAppUpdate`, `defaultRelayRefusal`, `rotationInFlightSince`, `relayRegistrationPendingSince`,

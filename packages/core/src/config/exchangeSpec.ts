@@ -248,9 +248,10 @@ export function safeParseExchangeSpec(
 
 /**
  * {@link parseExchangeSpec} for a document this app stored itself and reads
- * back, such as a saved exchange's backup: the same refusals, but a stun url
- * holding a comma still reads ({@link StoredExchangeSpecSchema}). A document a
- * user or a partner gives is read under {@link parseExchangeSpec}.
+ * back, or restores from a backup of a saved exchange: the same refusals, but a
+ * stun url holding a comma still reads ({@link StoredExchangeSpecSchema}). A
+ * document a user or a partner gives, other than a backup, is read under
+ * {@link parseExchangeSpec}.
  *
  * @throws {ZodError} as {@link parseExchangeSpec} does.
  */
