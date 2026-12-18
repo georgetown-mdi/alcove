@@ -2034,6 +2034,14 @@ describe("the receipts card's model", () => {
     );
   });
 
+  test("a picked file name holding ! is named FILE, since an interactive shell expands it", () => {
+    const picked = identityUpgradeNotice(["keys", "id!!.json"]);
+    expect(picked.message).toContain("with FILE the file you picked");
+    expect(picked.command).toEqual(
+      withArgs(PICKED_IDENTITY_COMMAND, "--upgrade"),
+    );
+  });
+
   test("the upgraded statement names both fingerprints and the copies to delete", () => {
     const statement = identityUpgradedStatement(
       PARTNER_FINGERPRINT,

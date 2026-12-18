@@ -834,7 +834,8 @@ export function identityRegenerationNotice(
  * folder, undefined at the default location. The command names that file,
  * unless a segment holds a character the card shows escaped
  * ({@link identityLocationLabel}), where it names FILE instead, so the command
- * shown is the command copied.
+ * shown is the command copied, or a `!`, which an interactive shell expands
+ * inside double quotes.
  */
 export function identityUpgradeNotice(
   pickedSubPath: ReadonlyArray<string> | undefined,
@@ -848,7 +849,8 @@ export function identityUpgradeNotice(
     "accepts on its next exchange with you.";
   if (pickedSubPath === undefined) return { message: condition };
   const named = pickedSubPath.every(
-    (segment) => sanitizeForDisplay(segment) === segment,
+    (segment) =>
+      sanitizeForDisplay(segment) === segment && !segment.includes("!"),
   );
   return {
     message:
