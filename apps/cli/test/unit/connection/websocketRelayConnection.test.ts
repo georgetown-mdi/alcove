@@ -1327,9 +1327,10 @@ test("a refused proof after a cut rotation says to leave the relay's key in plac
   expectRelayCause(
     relay.failure,
     { kind: "relay-key-refused", state: "other-key-after-rotation" },
-    "Leave the relay's key in place",
+    "Leave the relay's key in place.",
   );
   expect(failureRemedy(relay.failure)).not.toContain("--replace-relay-key");
+  expect(failureRemedy(relay.failure)).not.toMatch(/\bsince\b|\bstill\b/);
 });
 
 test("a binary message to a parked relay the partner has started is refused as a protocol fault", async () => {

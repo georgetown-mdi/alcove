@@ -143,9 +143,8 @@ const RELAY_KEY_REFUSED_REMEDIES = {
     "Register the current key with 'alcove relay enroll " +
     "--replace-relay-key', then run the exchange again.",
   "other-key-after-rotation":
-    "Leave the relay's key in place, since the exchange can still meet your " +
-    "partner over WebRTC or another relay. If no run meets your partner, ask " +
-    "your partner for a new invitation.",
+    "Leave the relay's key in place. If no run meets your partner, ask your " +
+    "partner for a new invitation.",
 } as const;
 
 const interceptedTlsStep = (interceptor: string): string =>

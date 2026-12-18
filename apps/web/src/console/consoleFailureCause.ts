@@ -161,9 +161,8 @@ const CONSOLE_RELAY_KEY_REFUSED_REMEDIES = {
     "replacing the key it holds, or ask whoever runs the relay to, then try " +
     "again.",
   "other-key-after-rotation":
-    "Leave the relay's key in place: the exchange can still reach your " +
-    "partner over WebRTC or another relay. If the next run does not reach " +
-    "them either, ask your partner for a new invitation.",
+    "Leave the relay's key in place. If the next run does not reach your " +
+    "partner, ask your partner for a new invitation.",
 } as const;
 
 const partnerNeverArrived = (

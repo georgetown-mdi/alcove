@@ -106,9 +106,8 @@ const WEB_RELAY_KEY_REFUSED_REMEDIES = {
     "Check that both of you use the current invitation, then run the " +
     "exchange again.",
   "other-key-after-rotation":
-    "Leave the relay's key in place: the exchange can still reach your " +
-    "partner over WebRTC or another relay. If the next run does not reach " +
-    "them either, ask your partner for a new invitation.",
+    "Leave the relay's key in place. If the next run does not reach your " +
+    "partner, ask your partner for a new invitation.",
 } as const;
 
 const WEB_FAILURE_REMEDIES: {

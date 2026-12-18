@@ -716,8 +716,11 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.title).toBe(
       "The WebSocket relay refused this exchange's key",
     );
-    expect(failure.message).toContain("Leave the relay's key in place");
+    expect(failure.message).toContain("Leave the relay's key in place.");
     expect(failure.message).not.toMatch(/replacing|enroll/i);
+    expect(failure.message.slice(failure.message.indexOf("Leave"))).not.toMatch(
+      /\bsince\b|\bstill\b/,
+    );
   });
 
   test("the coordination-server and WebSocket relay causes name no setting from the CLI's configuration", () => {

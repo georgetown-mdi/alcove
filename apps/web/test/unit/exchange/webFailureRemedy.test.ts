@@ -224,8 +224,9 @@ test("a relay key refused after a cut rotation names no step that replaces or re
     kind: "relay-key-refused",
     state: "other-key-after-rotation",
   });
-  expect(remedy).toContain("Leave the relay's key in place");
+  expect(remedy).toContain("Leave the relay's key in place.");
   expect(remedy).not.toMatch(/replace|enroll|delete|remove/i);
+  expect(remedy).not.toMatch(/\bsince\b|\bstill\b/);
 });
 
 // The file-sync cause the inviter's SFTP run meets takes this app's no-show

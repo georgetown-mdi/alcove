@@ -6,6 +6,8 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/core";
 
+import { failureRemedy } from "../../failureRemedy";
+
 import { openWebRtcMessageConnection } from "./webrtcMessageConnection";
 import { parkWebSocketRelay } from "./websocketRelayConnection";
 
@@ -39,7 +41,11 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
   isFatal: (error) => error instanceof AuthenticationError,
   displayUrl: (url) => redactAndSanitizeForDisplay(url),
   describeWebRtcFailure: (error) => sanitizeErrorForDisplay(error),
-  displayRefusal: (refusal) => sanitizeErrorForDisplay(refusal),
+  displayRefusal: (refusal) => {
+    const shown = sanitizeErrorForDisplay(refusal);
+    const remedy = failureRemedy(refusal);
+    return remedy === undefined ? shown : `${shown} ${remedy}`;
+  },
 };
 
 /**
