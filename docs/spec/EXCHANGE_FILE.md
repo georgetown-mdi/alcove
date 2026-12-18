@@ -109,7 +109,7 @@ A relative path written in the configuration file is read from the folder holdin
 
 ### The settings that name a path
 
-- **An `@path` reference.** A value beginning with `@` is read from the file the rest names. The settings that take one are `connection.server.password`, `private_key`, `private_key_passphrase`, and each `host_key_fingerprint` entry; `connection.server.provision.auth.bearer` and `password`; each `connection.turn` entry's `credential` or `api_token`; each string value in `connection.provider_options`; and `key_store.auth.service_account_token`.
+- **An `@path` reference.** A value of `@` followed by a path is read from the file that path names; a lone `@` is a literal. The settings that take one are `connection.server.password`, `private_key`, `private_key_passphrase`, and each `host_key_fingerprint` entry; `connection.server.provision.auth.bearer` and `password`; each `connection.turn` entry's `credential` or `api_token`; each string value in `connection.provider_options`; and `key_store.auth.service_account_token`.
 - **`signing.identity_file`.** A path with no `@`.
 - **No other setting.** A free-text value that begins with `@`, such as `linkage_terms.identity`, is a literal.
 
@@ -136,26 +136,13 @@ A path whose leading form cannot name the file it means is refused at load with 
 
 ### What a writer saves
 
-A command that writes a path given on the command line into the file (`pathToSave`, `packages/cli-contract/src/configPaths.ts`) saves the text that names the same file when read from the file's folder. A file inside the folder is saved relative to it, and a file outside is saved as an absolute path. A path that a load would refuse is refused before the command writes anything.
+A command that writes a path given on the command line into the file (`pathToSave`, `packages/cli-contract/src/configPaths.ts`) saves the text that names the same file when read from the file's folder. A file inside the folder is saved relative to it, and a file outside is saved as an absolute path, or as typed where it was given with `~/`. Where the text it would save is one a load refuses, the command refuses the path before it writes anything.
 
 ## The `server.provision` block
 
 `connection.server.provision` states an HTTPS endpoint a run calls before it connects to its server, or that `alcove invite` calls to make a new server. It is a sub-object of `connection.server` on the `sftp` and `webrtc` channels; a `filedrop` connection has no primary server and no block (`serverProvisionOf`, `packages/core/src/config/serverProvision.ts`). The field table is [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning), and the request and its answers are [Server-provisioning endpoint call](SFTP_CONNECTION.md#server-provisioning-endpoint-call).
 
-### Fields
-
-The block is a strict object, so a key it does not define is refused at load.
-
-- **`mode`.** `start` (the default when the field is absent) or `create`; another value is refused.
-- **`host`.** Required, a non-empty string: the provisioning API's host.
-- **`port`.** Optional; 443 where unset.
-- **`path`.** Optional; `/` where unset.
-- **`auth`.** Optional: `bearer`, or `username` with `password`, at most one method. A `bearer` or `password` may be an `@path` reference, resolved as [Local paths the file names](#local-paths-the-file-names) sets out.
-
-### What each mode does
-
-- **`start`.** `alcove exchange` sends one `POST` before the run's first connection to the server, which stays at the address `server` states, and `--server-provision` replaces the file's block for that run. An online `alcove invite` or `alcove accept` and a quick exchange, which build their connection from a URL or an invitation, send it from the block `--server-provision` states.
-- **`create`.** An offline `alcove invite` sends it once, before it creates the invitation. The endpoint answers with the new server's address, and the invite writes `host` into `connection.server`, with `port` and `path` where the answer states them and, on `sftp`, `host_key_fingerprint`. The block is kept. A `create` server may leave `host` out until then.
+A `bearer` or `password` in the block's `auth` may be an `@path` reference, resolved as [Local paths the file names](#local-paths-the-file-names) sets out.
 
 ### Who writes it
 
