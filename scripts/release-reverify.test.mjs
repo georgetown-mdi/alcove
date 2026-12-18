@@ -103,13 +103,13 @@ describe("the read-back's failed output", () => {
 
 describe("the re-check", () => {
   const readBack = (outcomes) => (version) =>
-    outcomes[version] ?? { status: 0, failed: [] };
+    outcomes[version] ?? { status: 0, failed: [], incomplete: [] };
 
   it("passes when every release passes, reading each in turn", () => {
     const read = [];
     const outcome = reverify(["0.9.0", "0.9.1"], (version) => {
       read.push(version);
-      return { status: 0, failed: [] };
+      return { status: 0, failed: [], incomplete: [] };
     });
     expect(read).toEqual(["0.9.0", "0.9.1"]);
     expect(outcome).toEqual({ exitCode: 0, failed: [], errors: [] });
@@ -122,8 +122,9 @@ describe("the re-check", () => {
         "0.9.0": {
           status: 1,
           failed: ["tag docker.io/gumdi/alcove:0.9.0", "signature x@sha256:0"],
+          incomplete: [],
         },
-        "0.9.2": { status: 1, failed: ["tag ghcr.io/a:0.9.2"] },
+        "0.9.2": { status: 1, failed: ["tag ghcr.io/a:0.9.2"], incomplete: [] },
       }),
     );
     expect(outcome.exitCode).toBe(1);
@@ -137,36 +138,65 @@ describe("the re-check", () => {
     ]);
   });
 
-  it("fails a release whose read-back exited non-zero naming no failed check", () => {
+  it("reports a release whose read-back exited non-zero naming no failed check as a run failure", () => {
     const outcome = reverify(
       ["0.9.0"],
-      readBack({ "0.9.0": { status: 1, failed: [] } }),
+      readBack({ "0.9.0": { status: 1, failed: [], incomplete: [] } }),
     );
     expect(outcome.exitCode).toBe(1);
     expect(outcome.failed).toEqual([
-      "v0.9.0 The verification stopped before it named a failed check; the run's log says where.",
+      "v0.9.0 run The run stopped before it finished the verification, so it did not show the release to pass or fail. The run's log, linked above, says where it stopped.",
     ]);
-    expect(outcome.errors[0]).toContain(
-      "The verification of release 0.9.0 exited 1 and named no failed check.",
-    );
+    expect(outcome.errors).toEqual([
+      "The verification of release 0.9.0 exited 1 and named no failed check. Its log above says where it stopped.",
+      "The run did not complete the verification of 1 of 1 releases: v0.9.0. A timeout or a pull-limit refusal says nothing about a release; run the verification again later. What to do: docs/RELEASES.md, The post-release checks.",
+    ]);
   });
 
-  it("names a crashed release beside one with a named failure, so each reaches its own issue", () => {
+  it("reports a timeout and a pull-limit refusal as run failures, not failed checks", () => {
     const outcome = reverify(
       ["0.9.0", "0.9.1"],
       readBack({
-        "0.9.0": { status: 1, failed: ["tag ghcr.io/a:0.9.0"] },
-        "0.9.1": { status: 2, failed: [] },
+        "0.9.0": {
+          status: 1,
+          failed: [],
+          incomplete: [
+            "tag docker.io/gumdi/alcove:0.9.0 timed out",
+            "signature ghcr.io/a@sha256:0 refused under the registry's pull limit",
+          ],
+        },
       }),
     );
     expect(outcome.exitCode).toBe(1);
     expect(outcome.failed).toEqual([
-      "v0.9.0 tag ghcr.io/a:0.9.0",
-      "v0.9.1 The verification stopped before it named a failed check; the run's log says where.",
+      "v0.9.0 run The tag check of docker.io/gumdi/alcove:0.9.0 did not complete (timed out), so it says nothing about the release. The run's log, linked above, has the detail.",
+      "v0.9.0 run The signature check of ghcr.io/a@sha256:0 did not complete (refused under the registry's pull limit), so it says nothing about the release. The run's log, linked above, has the detail.",
     ]);
     expect(outcome.errors).toEqual([
-      "The verification of release 0.9.1 exited 2 and named no failed check. Its log above says where it stopped.",
-      "2 of 2 releases failed their verification: v0.9.0, v0.9.1. What to do: docs/RELEASES.md, The post-release checks.",
+      "The run did not complete the verification of 1 of 2 releases: v0.9.0. A timeout or a pull-limit refusal says nothing about a release; run the verification again later. What to do: docs/RELEASES.md, The post-release checks.",
+    ]);
+  });
+
+  it("names a release with a failed check and one that did not complete apart, so each reaches its own issue", () => {
+    const outcome = reverify(
+      ["0.9.0", "0.9.1", "0.9.2"],
+      readBack({
+        "0.9.0": { status: 1, failed: ["tag ghcr.io/a:0.9.0"], incomplete: [] },
+        "0.9.1": { status: 2, failed: [], incomplete: [] },
+        "0.9.2": {
+          status: 1,
+          failed: ["signature ghcr.io/a@sha256:2"],
+          incomplete: ["tag docker.io/a:0.9.2 timed out"],
+        },
+      }),
+    );
+    expect(outcome.exitCode).toBe(1);
+    expect(
+      outcome.failed.map((line) => line.split(" ").slice(0, 2).join(" ")),
+    ).toEqual(["v0.9.0 tag", "v0.9.1 run", "v0.9.2 signature", "v0.9.2 run"]);
+    expect(outcome.errors.slice(1)).toEqual([
+      "2 of 3 releases failed their verification: v0.9.0, v0.9.2. What to do: docs/RELEASES.md, The post-release checks.",
+      "The run did not complete the verification of 2 of 3 releases: v0.9.1, v0.9.2. A timeout or a pull-limit refusal says nothing about a release; run the verification again later. What to do: docs/RELEASES.md, The post-release checks.",
     ]);
   });
 

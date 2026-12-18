@@ -23,8 +23,9 @@
 // tag `vX.Y.Z`, and GitHub Actions' issuer, rather than the regexp
 // docs/RELEASES.md publishes, which any release's signature satisfies. Every
 // check runs, each failure names its reference, and the exit code is 1 if any
-// check failed or the arguments are refused. Needs `cosign` on the PATH and the
-// network; no login, since every artifact is public.
+// check failed, did not complete (a request timed out, or a registry refused
+// it under its pull limit), or the arguments are refused. Needs `cosign` on
+// the PATH and the network; no login, since every artifact is public.
 
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -146,10 +147,20 @@ export function cosignArguments(kind, reference, version) {
 
 const COMMAND = { attestation: "verify-attestation", signature: "verify" };
 
+/** Why a check did not complete, as a result's `incomplete` field names it. */
+export const TIMED_OUT = "timed out";
+export const PULL_LIMIT = "refused under the registry's pull limit";
+
+const PULL_LIMIT_OUTPUT = /toomanyrequests|too many requests/i;
+
 /**
  * Every check of `version`, run in order, as `{kind, reference, passed,
- * detail}`. `resolveDigest(tagReference)` returns the digest a tag names or
- * throws; `runCosign(args)` returns `{status, output}`.
+ * detail}`. A check that did not pass because a request timed out or a
+ * registry refused it under its pull limit, which says nothing about the
+ * release, also has `incomplete`, TIMED_OUT or PULL_LIMIT.
+ * `resolveDigest(tagReference)` returns the digest a tag names or throws, the
+ * error's `incomplete` set for one of those two; `runCosign(args)` returns
+ * `{status, output}`, `incomplete` set for a timeout.
  */
 export async function verifyRelease(version, { resolveDigest, runCosign }) {
   const results = [];
@@ -165,7 +176,12 @@ export async function verifyRelease(version, { resolveDigest, runCosign }) {
           digest: await resolveDigest(reference),
         });
       } catch (error) {
-        resolved.push({ repository, reference, error: error.message });
+        resolved.push({
+          repository,
+          reference,
+          error: error.message,
+          incomplete: error.incomplete,
+        });
       }
     }
     for (const entry of resolved) {
@@ -175,6 +191,7 @@ export async function verifyRelease(version, { resolveDigest, runCosign }) {
           reference: entry.reference,
           passed: false,
           detail: entry.error,
+          ...(entry.incomplete && { incomplete: entry.incomplete }),
         });
         continue;
       }
@@ -201,9 +218,14 @@ export async function verifyRelease(version, { resolveDigest, runCosign }) {
         ? ["attestation", "signature"]
         : ["signature"];
       for (const kind of kinds) {
-        const { status, output } = runCosign(
+        const { status, output, incomplete } = runCosign(
           cosignArguments(kind, byDigest, version),
         );
+        const unfinished =
+          status === 0
+            ? undefined
+            : (incomplete ??
+              (PULL_LIMIT_OUTPUT.test(output) ? PULL_LIMIT : undefined));
         results.push({
           kind,
           reference: byDigest,
@@ -212,6 +234,7 @@ export async function verifyRelease(version, { resolveDigest, runCosign }) {
             status === 0
               ? `cosign ${COMMAND[kind]} passed`
               : `cosign ${COMMAND[kind]} failed: ${output.trim().split("\n").slice(-3).join(" ")}`,
+          ...(unfinished && { incomplete: unfinished }),
         });
       }
     }
@@ -235,10 +258,19 @@ const NOT_PUBLIC = [401, 403];
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
+const refusal = (message, incomplete) =>
+  Object.assign(new Error(message), { incomplete });
+
+const isTimeout = (error) =>
+  error.name === "TimeoutError" ||
+  /TIMEOUT|TIMEDOUT/.test(error.cause?.code ?? "");
+
 /**
  * The digest a `host/repository:tag` reference names on its registry, read
  * with an anonymous pull token from the registry's own challenge. Throws a
- * message naming what the registry answered.
+ * message naming what the registry answered, with `incomplete` set to
+ * TIMED_OUT or PULL_LIMIT when the request timed out or the registry answered
+ * 429.
  */
 export async function registryDigest(reference, fetchImpl = fetch) {
   const match = /^([^/]+)\/(.+):([^:/]+)$/.exec(reference);
@@ -254,6 +286,12 @@ export async function registryDigest(reference, fetchImpl = fetch) {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (error) {
+      if (isTimeout(error)) {
+        throw refusal(
+          `the request to ${new URL(target).host} timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds`,
+          TIMED_OUT,
+        );
+      }
       throw new Error(
         `could not reach ${new URL(target).host}: ${[error.cause?.code, error.cause?.message].filter(Boolean).join(" ") || error.message}`,
       );
@@ -280,6 +318,9 @@ export async function registryDigest(reference, fetchImpl = fetch) {
       fields.scope ?? `repository:${path}:pull`,
     );
     const tokenResponse = await request(tokenUrl.href);
+    if (tokenResponse.status === 429) {
+      throw refusal("the registry's token service answered 429", PULL_LIMIT);
+    }
     if (!tokenResponse.ok) {
       throw new Error(
         `the registry's token service answered ${tokenResponse.status}${NOT_PUBLIC.includes(tokenResponse.status) ? ", so the repository does not exist or is not public" : ""}`,
@@ -288,6 +329,9 @@ export async function registryDigest(reference, fetchImpl = fetch) {
     const body = await tokenResponse.json();
     headers.authorization = `Bearer ${body.token ?? body.access_token}`;
     response = await request(url, { method: "HEAD", headers });
+  }
+  if (response.status === 429) {
+    throw refusal("the registry answered 429", PULL_LIMIT);
   }
   if (!response.ok) {
     throw new Error(
@@ -307,7 +351,10 @@ export async function registryDigest(reference, fetchImpl = fetch) {
 
 const COSIGN_TIMEOUT_MS = 180_000;
 
-/** `cosign` run with `args`, as `{status, output}`, output its stderr. */
+/**
+ * `cosign` run with `args`, as `{status, output}`, output its stderr, and
+ * `incomplete` TIMED_OUT when it ran past its time limit.
+ */
 export function runCosign(args) {
   const result = spawnSync("cosign", args, {
     encoding: "utf8",
@@ -317,6 +364,7 @@ export function runCosign(args) {
     return {
       status: 1,
       output: `cosign could not be run: ${result.error.message}`,
+      ...(result.error.code === "ETIMEDOUT" && { incomplete: TIMED_OUT }),
     };
   }
   return { status: result.status ?? 1, output: `${result.stderr}` };
@@ -325,8 +373,8 @@ export function runCosign(args) {
 /** The results as the lines the command prints, one per check. */
 export function reportLines(results) {
   return results.map(
-    ({ kind, reference, passed, detail }) =>
-      `${passed ? "PASS" : "FAIL"}  ${kind.padEnd(11)} ${reference}: ${detail}`,
+    ({ kind, reference, passed, detail, incomplete }) =>
+      `${passed ? "PASS" : incomplete ? "INCOMPLETE" : "FAIL"}  ${kind.padEnd(11)} ${reference}: ${detail}`,
   );
 }
 
@@ -355,7 +403,9 @@ export async function verifyCommand(
     runCosign: cosign,
   });
   const lines = reportLines(results);
-  const failed = results.filter(({ passed }) => !passed);
+  const unpassed = results.filter(({ passed }) => !passed);
+  const failed = unpassed.filter(({ incomplete }) => !incomplete);
+  const unfinished = unpassed.filter(({ incomplete }) => incomplete);
   if (results.length === 0) {
     return {
       exitCode: 1,
@@ -365,14 +415,23 @@ export async function verifyCommand(
       errors: [`No check ran for release ${version}.`],
     };
   }
-  if (failed.length > 0) {
+  if (unpassed.length > 0) {
     return {
       exitCode: 1,
       version,
       results,
       lines,
       errors: [
-        `${failed.length} of ${results.length} checks failed for release ${version}. Each FAIL line names the reference that failed. What to do: docs/RELEASES.md, The post-release checks.`,
+        ...(failed.length > 0
+          ? [
+              `${failed.length} of ${results.length} checks failed for release ${version}. Each FAIL line names the reference that failed. What to do: docs/RELEASES.md, The post-release checks.`,
+            ]
+          : []),
+        ...(unfinished.length > 0
+          ? [
+              `${unfinished.length} of ${results.length} checks did not complete for release ${version}, which says nothing about the release. Each INCOMPLETE line names the reference and why. Run the verification again later.`,
+            ]
+          : []),
       ],
     };
   }
@@ -389,12 +448,18 @@ export async function verifyCommand(
 }
 
 // Writes the results where a GitHub Actions job reads them: an annotation per
-// failure, the run's summary page, and the `failed` step output that
-// verify-release.yaml's issue names the failed references from.
+// failure, the run's summary page, the `failed` step output that
+// verify-release.yaml's issue names the failed references from, and the
+// `incomplete` step output, one `<kind> <reference> <reason>` line per check
+// that did not complete, which scripts/release-reverify.mjs reads.
 function reportToActions({ version, results }) {
-  const failed = results.filter(({ passed }) => !passed);
-  for (const { kind, reference, detail } of failed) {
-    console.log(`::error::The ${kind} check of ${reference} failed: ${detail}`);
+  const unpassed = results.filter(({ passed }) => !passed);
+  const failed = unpassed.filter(({ incomplete }) => !incomplete);
+  const unfinished = unpassed.filter(({ incomplete }) => incomplete);
+  for (const { kind, reference, detail, incomplete } of unpassed) {
+    console.log(
+      `::error::The ${kind} check of ${reference} ${incomplete ? `did not complete (${incomplete})` : "failed"}: ${detail}`,
+    );
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
@@ -405,23 +470,28 @@ function reportToActions({ version, results }) {
         "| Result | Check | Reference | Detail |",
         "| --- | --- | --- | --- |",
         ...results.map(
-          ({ kind, reference, passed, detail }) =>
-            `| ${passed ? "pass" : "FAIL"} | ${kind} | \`${reference}\` | ${detail.replaceAll("|", "\\|")} |`,
+          ({ kind, reference, passed, detail, incomplete }) =>
+            `| ${passed ? "pass" : incomplete ? "INCOMPLETE" : "FAIL"} | ${kind} | \`${reference}\` | ${detail.replaceAll("|", "\\|")} |`,
         ),
         "",
       ].join("\n"),
     );
   }
-  if (process.env.GITHUB_OUTPUT && failed.length > 0) {
-    const delimiter = `FAILED_${randomUUID()}`;
+  for (const [name, checks, describe] of [
+    ["failed", failed, ({ kind, reference }) => `${kind} ${reference}`],
+    [
+      "incomplete",
+      unfinished,
+      ({ kind, reference, incomplete }) => `${kind} ${reference} ${incomplete}`,
+    ],
+  ]) {
+    if (!process.env.GITHUB_OUTPUT || checks.length === 0) continue;
+    const delimiter = `${name.toUpperCase()}_${randomUUID()}`;
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      [
-        `failed<<${delimiter}`,
-        ...failed.map(({ kind, reference }) => `${kind} ${reference}`),
-        delimiter,
-        "",
-      ].join("\n"),
+      [`${name}<<${delimiter}`, ...checks.map(describe), delimiter, ""].join(
+        "\n",
+      ),
     );
   }
 }

@@ -149,8 +149,14 @@ jobs:
 
   # A failed re-check reaches the maintainer as a release-time failure does:
   # through the issue titled with each failed release's tag, opened or
-  # commented on. A run that failed before it named a failed reference opens
-  # or comments on one issue of its own.
+  # commented on. The `failed` output holds one line per failed check,
+  # `vX.Y.Z <kind> <reference>`, and one line per release whose run could not
+  # complete, `vX.Y.Z run <text>`, which a timeout, a registry's pull-limit
+  # refusal, or a read-back that stopped writes. The issue lists the checks
+  # under "Each failed check and its reference" and a run line apart from them,
+  # since it names no check that failed; a release with run lines alone gets
+  # an issue that says its run did not complete. A run that failed before it
+  # named any release opens or comments on one issue of its own.
   reverify-report:
     name: Open an issue for each release whose re-check failed
     needs: reverify
@@ -192,11 +198,19 @@ jobs:
           for tag in "${tags[@]}"; do
             title="Release ${tag} failed its post-release verification"
             body="$(mktemp)"
+            checks="$(printf '%s\n' "${FAILED}" | awk -v tag="${tag}" '$1 == tag && $2 != "run" { sub(/^[^ ]+ /, ""); print }')"
+            unfinished="$(printf '%s\n' "${FAILED}" | awk -v tag="${tag}" '$1 == tag && $2 == "run" { sub(/^[^ ]+ run /, ""); print }')"
             {
-              printf 'The daily verification of the published release %s failed: %s\n\n' "${tag}" "${RUN_URL}"
-              printf 'Each failed check and its reference:\n\n```\n'
-              printf '%s\n' "${FAILED}" | awk -v tag="${tag}" '$1 == tag { sub(/^[^ ]+ /, ""); print }'
-              printf '```\n\n'
+              if [ -n "${checks}" ]; then
+                printf 'The daily verification of the published release %s failed: %s\n\n' "${tag}" "${RUN_URL}"
+                printf 'Each failed check and its reference:\n\n```\n%s\n```\n\n' "${checks}"
+                if [ -n "${unfinished}" ]; then
+                  printf 'The run also did not complete these, which says nothing about the release:\n\n```\n%s\n```\n\n' "${unfinished}"
+                fi
+              else
+                printf 'The daily verification of the published release %s did not complete, so the run failed. No check of it failed: %s\n\n' "${tag}" "${RUN_URL}"
+                printf 'What the run did not complete:\n\n```\n%s\n```\n\n' "${unfinished}"
+              fi
               printf 'What to do: docs/RELEASES.md, The post-release checks.\n'
             } >"${body}"
             open_or_comment || status=1
