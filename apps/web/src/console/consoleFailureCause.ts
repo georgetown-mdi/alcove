@@ -285,7 +285,10 @@ const CONSOLE_FAILURE_REMEDIES: {
       "public Alcove web app names, then start over.",
   }),
   "coordination-certificate-unverified": ({ check }) => ({
-    title: "The coordination server's certificate was not trusted",
+    title:
+      check === "failed"
+        ? "The coordination server's certificate was not trusted"
+        : COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
     remedy:
       check === "failed"
         ? "If this network intercepts TLS, start the console with that " +

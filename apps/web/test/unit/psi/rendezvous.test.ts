@@ -6,6 +6,7 @@ import {
   ConnectionError,
   deriveRendezvousPeerId,
   failureCauseOf,
+  failureCauseSentence,
   generateSharedSecret,
 } from "@alcove/core";
 
@@ -22,8 +23,8 @@ import {
 } from "../../../src/psi/transport/waitForConnection.js";
 
 import type { DataConnection, PeerOptions } from "peerjs";
+import type { FailureCause, WebRTCEndpoint } from "@alcove/core";
 import type Peer from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core";
 
 // A fake PeerJS data channel: just the events and methods the rendezvous touches.
 class FakeConn extends EventEmitter {
@@ -59,6 +60,11 @@ function captureFactory(fake: FakePeer): {
       return capturedId;
     },
   };
+}
+
+/** An error as PeerJS emits one: a `type`, and the server's text as its message. */
+function peerJsError(type: string, message: string): Error {
+  return Object.assign(new Error(message), { type });
 }
 
 const endpoint: WebRTCEndpoint = {
@@ -111,9 +117,18 @@ describe("listenAsInviter", () => {
     await vi.waitFor(() =>
       expect(fake.listenerCount("error")).toBeGreaterThan(0),
     );
-    fake.emit("error", new Error("broker unreachable"));
+    fake.emit("error", peerJsError("server-error", "the server refused"));
 
-    await expect(promise).rejects.toThrow("broker unreachable");
+    const rejection = await promise.catch((e: unknown) => e);
+    expect(rejection).toMatchObject({
+      name: "ConnectionError",
+      kind: "transport",
+      message: failureCauseSentence({
+        kind: "coordination-server-connection-failed",
+        failure: "server-error",
+      }),
+    });
+    expect((rejection as Error).message).not.toContain("the server refused");
     expect(fake.destroy).toHaveBeenCalledTimes(1);
   });
 
@@ -531,6 +546,113 @@ describe("a signaling server that never confirms registration", () => {
         "The coordination server did not accept this side within 0.005 seconds.",
     });
     expect(fake.destroy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a registration a PeerJS error ends", () => {
+  const SERVER_TEXT = "text the coordination server chose";
+  const connectionFailed = (
+    failure: "no-connection" | "closed" | "server-error",
+  ): FailureCause => ({
+    kind: "coordination-server-connection-failed",
+    failure,
+  });
+  const cases: Array<[string, string, string, FailureCause, string]> = [
+    [
+      "server-error",
+      "server-error",
+      SERVER_TEXT,
+      connectionFailed("server-error"),
+      "transport",
+    ],
+    [
+      "a server-error naming an invalid key",
+      "server-error",
+      "Invalid key provided",
+      { kind: "coordination-key-refused" },
+      "usage",
+    ],
+    [
+      "invalid-key",
+      "invalid-key",
+      SERVER_TEXT,
+      { kind: "coordination-key-refused" },
+      "usage",
+    ],
+    [
+      "unavailable-id",
+      "unavailable-id",
+      SERVER_TEXT,
+      { kind: "role-taken", at: "coordination-server" },
+      "usage",
+    ],
+    [
+      "network",
+      "network",
+      SERVER_TEXT,
+      connectionFailed("no-connection"),
+      "transport",
+    ],
+    [
+      "socket-error",
+      "socket-error",
+      SERVER_TEXT,
+      connectionFailed("no-connection"),
+      "transport",
+    ],
+    [
+      "socket-closed",
+      "socket-closed",
+      SERVER_TEXT,
+      connectionFailed("closed"),
+      "transport",
+    ],
+  ];
+
+  async function rejectionOf(
+    role: "inviter" | "acceptor",
+    error: Error,
+  ): Promise<unknown> {
+    stubWindow();
+    const fake = new FakePeer();
+    const options = { peerFactory: captureFactory(fake).factory };
+    const settled =
+      role === "inviter"
+        ? listenAsInviter(generateSharedSecret(), endpoint, options)
+        : dialAsAcceptor(generateSharedSecret(), endpoint, options);
+    const rejection = settled.catch((e: unknown) => e);
+    await vi.waitFor(() =>
+      expect(fake.listenerCount("error")).toBeGreaterThan(0),
+    );
+    fake.emit("error", error);
+    const result = await rejection;
+    expect(fake.destroy).toHaveBeenCalledTimes(1);
+    return result;
+  }
+
+  describe.each(["inviter", "acceptor"] as const)("as the %s", (role) => {
+    test.each(cases)(
+      "%s states core's sentence for its cause and none of the server's text",
+      async (_name, type, text, cause, kind) => {
+        const rejection = await rejectionOf(role, peerJsError(type, text));
+        expect(rejection).toBeInstanceOf(ConnectionError);
+        expect(rejection).toMatchObject({
+          kind,
+          message: failureCauseSentence(cause),
+        });
+        expect(failureCauseOf(rejection)).toEqual(cause);
+        expect((rejection as Error).message).not.toContain(text);
+      },
+    );
+
+    test("a type with a message of PeerJS's own keeps it", async () => {
+      const rejection = await rejectionOf(
+        role,
+        peerJsError("browser-incompatible", "no WebRTC here"),
+      );
+      expect(rejection).toMatchObject({ message: "no WebRTC here" });
+      expect(failureCauseOf(rejection)).toBeUndefined();
+    });
   });
 });
 

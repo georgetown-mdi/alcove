@@ -9,6 +9,8 @@ import {
   deriveRelayExchangeId,
   deriveRelayKey,
   deriveRendezvousPeerId,
+  failureCauseOf,
+  failureCauseSentence,
   generateSharedSecret,
   prepareForExchange,
 } from "@alcove/core";
@@ -37,7 +39,11 @@ import {
   serverRows,
 } from "../utils/pspiFixtures.js";
 
-import type { PreparedExchange, RendezvousRole } from "@alcove/core";
+import type {
+  FailureCause,
+  PreparedExchange,
+  RendezvousRole,
+} from "@alcove/core";
 import type {
   WebRtcPathFailure,
   WebRtcPathHooks,
@@ -510,6 +516,114 @@ test.each([
     } finally {
       peer.destroy();
     }
+  },
+);
+
+/** `listenAsInviter` on the test broker, where `act` runs on the peer's socket
+ * once the registration waits, before the broker's own answer. */
+function listenWithSocketAct(
+  secret: string,
+  act: (socket: WebSocket) => void,
+): Promise<Peer> {
+  const endpoint = {
+    channel: "webrtc" as const,
+    host: brokerHost,
+    port: brokerPort,
+    path: "/api/",
+  };
+  return listenAsInviter(secret, endpoint, {
+    peerFactory: (id, options) => {
+      const peer = boundPeerSignaling(
+        new Peer(id, {
+          ...options,
+          host: brokerHost,
+          port: brokerPort,
+          path: "/api/",
+          secure: false,
+        }),
+      );
+      queueMicrotask(() => act(signalingSocketOf(peer)));
+      return peer;
+    },
+  });
+}
+
+test.each([
+  {
+    refusal: "an ERROR message",
+    act: (socket: WebSocket) =>
+      socket.dispatchEvent(
+        new MessageEvent("message", {
+          data: '{"type":"ERROR","payload":{"msg":"the server refused"}}',
+        }),
+      ),
+    serverText: "the server refused",
+    cause: {
+      kind: "coordination-server-connection-failed",
+      failure: "server-error",
+    },
+    errorKind: "transport",
+  },
+  {
+    refusal: "an ERROR message naming an invalid key",
+    act: (socket: WebSocket) =>
+      socket.dispatchEvent(
+        new MessageEvent("message", {
+          data: '{"type":"ERROR","payload":{"msg":"Invalid key provided"}}',
+        }),
+      ),
+    serverText: "Invalid key provided",
+    cause: { kind: "coordination-key-refused" },
+    errorKind: "usage",
+  },
+  {
+    refusal: "INVALID-KEY",
+    act: (socket: WebSocket) =>
+      socket.dispatchEvent(
+        new MessageEvent("message", { data: '{"type":"INVALID-KEY"}' }),
+      ),
+    serverText: "is invalid",
+    cause: { kind: "coordination-key-refused" },
+    errorKind: "usage",
+  },
+  {
+    refusal: "ID-TAKEN",
+    act: (socket: WebSocket) =>
+      socket.dispatchEvent(
+        new MessageEvent("message", { data: '{"type":"ID-TAKEN"}' }),
+      ),
+    serverText: "is taken",
+    cause: { kind: "role-taken", at: "coordination-server" },
+    errorKind: "usage",
+  },
+  {
+    refusal: "the socket closing",
+    act: (socket: WebSocket) => socket.close(),
+    serverText: "Lost connection",
+    cause: {
+      kind: "coordination-server-connection-failed",
+      failure: "no-connection",
+    },
+    errorKind: "transport",
+  },
+])(
+  "a registration the coordination server ends with $refusal fails with core's sentence for its cause and none of the server's text",
+  { timeout: 30_000 },
+  async ({ act, serverText, cause, errorKind }) => {
+    const secret = generateSharedSecret();
+    const inviterId = await deriveRendezvousPeerId(secret, "inviter");
+    const rejection = await listenWithSocketAct(secret, act).catch(
+      (error: unknown) => error,
+    );
+
+    expect(rejection).toMatchObject({
+      name: "ConnectionError",
+      kind: errorKind,
+      message: failureCauseSentence(cause as FailureCause),
+    });
+    expect(failureCauseOf(rejection)).toEqual(cause);
+    expect(ownText(rejection)).not.toContain(serverText);
+    expect(ownText(rejection)).not.toContain(inviterId);
   },
 );
 

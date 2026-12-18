@@ -102,6 +102,72 @@ function brokerRegistrationTimedOut(timeoutMs: number): ConnectionError {
   );
 }
 
+/** The cause of a pre-open PeerJS error, keyed on its `type`; none for a type
+ * whose message is PeerJS's own rather than the coordination server's. A
+ * `server-error` whose text names an invalid key is the refused key, as the
+ * command-line client reads it; the text is consulted, never shown. */
+function registrationCauseOf(
+  err: unknown,
+): { cause: FailureCause; kind: "transport" | "usage" } | undefined {
+  if (typeof err !== "object" || err === null) return undefined;
+  const { type, message } = err as { type?: unknown; message?: unknown };
+  switch (type) {
+    case "server-error":
+      if (
+        typeof message === "string" &&
+        message.toLowerCase().includes("invalid key")
+      )
+        return { cause: { kind: "coordination-key-refused" }, kind: "usage" };
+      return {
+        cause: {
+          kind: "coordination-server-connection-failed",
+          failure: "server-error",
+        },
+        kind: "transport",
+      };
+    case "invalid-key":
+      return { cause: { kind: "coordination-key-refused" }, kind: "usage" };
+    case "unavailable-id":
+      return {
+        cause: { kind: "role-taken", at: "coordination-server" },
+        kind: "usage",
+      };
+    case "network":
+    case "socket-error":
+      return {
+        cause: {
+          kind: "coordination-server-connection-failed",
+          failure: "no-connection",
+        },
+        kind: "transport",
+      };
+    case "socket-closed":
+      return {
+        cause: {
+          kind: "coordination-server-connection-failed",
+          failure: "closed",
+        },
+        kind: "transport",
+      };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * What a registration that failed with `err` throws: core's sentence for the
+ * cause of a PeerJS error from the coordination server, which holds none of
+ * the server's text, else `err` itself.
+ */
+function registrationFailure(err: unknown): unknown {
+  const found = registrationCauseOf(err);
+  if (found === undefined) return err;
+  return markFailureCause(
+    new ConnectionError(failureCauseSentence(found.cause), found.kind),
+    found.cause,
+  );
+}
+
 /**
  * Backoff between dial attempts while the inviter has not yet registered its
  * derived id (`peer-unavailable`). Human-timescale polling: the inviter starts
@@ -439,7 +505,7 @@ export async function listenAsInviter(
     peer.destroy();
     // PeerJS embeds a derived id in some emitted errors (e.g. `ID "<id>" is
     // taken`); strip the ids before the error escapes to the app's error sinks.
-    throw redactErrorIds(err, [inviterId, acceptorId]);
+    throw redactErrorIds(registrationFailure(err), [inviterId, acceptorId]);
   }
   return peer;
 }
@@ -720,7 +786,7 @@ export async function dialAsAcceptor(
     } catch (err) {
       if (signalingUnreachable(err))
         options?.onPathFailed?.("signaling-unreachable");
-      throw err;
+      throw registrationFailure(err);
     }
     const conn = await dialInviterWithRetry(peer, inviterId, {
       retryDelayMs: options?.retryDelayMs ?? DEFAULT_DIAL_RETRY_DELAY_MS,

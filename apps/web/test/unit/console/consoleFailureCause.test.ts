@@ -661,7 +661,7 @@ describe("a console run that failed on a catalog cause", () => {
     );
     expect(failure).toMatchObject({
       category: "exchange",
-      title: "The coordination server's certificate was not trusted",
+      title: "The connection to the coordination server failed",
       retry: "offered",
     });
     expect(failure.stepOutsideApp).toBeUndefined();

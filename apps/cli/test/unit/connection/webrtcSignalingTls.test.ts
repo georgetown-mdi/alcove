@@ -309,7 +309,7 @@ test("a run configured for an environment proxy is asked nothing", async () => {
   const rendered = sanitizeErrorForDisplay(failure);
   // The operator is told the check was not made, and still given the remedy
   // for the interception a proxy is where they would have needed it.
-  expect(rendered).toContain("was not checked");
+  expect(rendered).toContain("did not check whether");
   expect(failureRemedy(failure)).toContain("NODE_EXTRA_CA_CERTS");
   expect(rendered).not.toContain("certificate check reported");
 });
@@ -397,7 +397,7 @@ test("a plaintext dial is told of no certificate, proxied or not", async () => {
     });
     const rendered = sanitizeErrorForDisplay(failure);
     expect(rendered).not.toContain("TLS certificate");
-    expect(rendered).not.toContain("was not checked");
+    expect(rendered).not.toContain("did not check whether");
     expect(rendered).not.toContain("NODE_EXTRA_CA_CERTS");
   }
 });

@@ -732,14 +732,14 @@ test("an unverified coordination server certificate names NODE_EXTRA_CA_CERTS, a
       "connection.server.host, then run again.",
   );
   expect(rendered(skipped!)).toBe(
-    "The connection to the coordination server failed, and its TLS " +
-      "certificate was not checked, since this run's connections may go " +
-      "through a proxy.\n" +
+    "The connection to the coordination server failed, and this run's " +
+      "connections may go through a proxy, so it did not check whether the " +
+      "server's TLS certificate was the cause.\n" +
       "If the proxy intercepts TLS, add its certificate authority to this " +
       "computer's trust store, or name a file holding it in " +
       "NODE_EXTRA_CA_CERTS; otherwise check that this computer can reach " +
-      "connection.server.host on connection.server.port. To have the " +
-      "certificate checked, run without NODE_USE_ENV_PROXY or " +
+      "connection.server.host on connection.server.port. To check whether " +
+      "the certificate is the cause, run without NODE_USE_ENV_PROXY or " +
       "--use-env-proxy.",
   );
 });
