@@ -11,8 +11,11 @@ import {
   invitationRelayWithDefault,
   relayWithDefaultForRun,
 } from "@psi/transport/defaultRelay";
+import {
+  ownRelayForInvitation,
+  relayForRun,
+} from "@psi/transport/ownRelaySetting";
 import { defaultRelayNotEnrolledNotice } from "@psi/transport/defaultRelayRefusal";
-import { relayForRun } from "@psi/transport/ownRelaySetting";
 import { relayPlanForRun } from "@psi/transport/runRelayPlan";
 
 import type { OwnRelayRead } from "@psi/transport/ownRelaySetting";
@@ -265,6 +268,33 @@ describe("relayPlanForRun", () => {
       );
       expect(plan.relay).toEqual({ turn: [PARTNER_URL], stun: [OTHER_STUN] });
     });
+
+    test.each([
+      ["unset", undefined],
+      ["leaving the TURN url out", ["own.example.org"]],
+      ["keeping the TURN url", ["own.example.org", "site.example.com"]],
+    ])(
+      "the switched off relay's invitation lists the STUN urls the run does, allowed relays %s",
+      async (_, allowedRelays) => {
+        const own = (): OwnRelayRead => ({
+          kind: "set",
+          relay: { turn: [OWN_URL], stun: [STUN, OTHER_STUN] },
+        });
+        const plan = await relayPlanForRun(
+          generateSharedSecret(),
+          undefined,
+          allowedRelays,
+          { readOwn: own, build: switchedOff },
+        );
+        const invited = invitationRelayWithDefault(
+          ownRelayForInvitation(allowedRelays, own),
+          undefined,
+          allowedRelays,
+          withStun,
+        );
+        expect(invited?.stun ?? []).toEqual(plan.relay?.stun ?? []);
+      },
+    );
 
     test("is left out where the exchange's own relay names it", async () => {
       const plan = await relayPlanForRun(

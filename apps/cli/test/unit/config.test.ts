@@ -1987,6 +1987,26 @@ describe("loadConfigWebRTCConnection", () => {
     );
   });
 
+  test("refuses a stun entry naming two urls, telling the operator to list each as its own entry", () => {
+    const configPath = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
+      [
+        "connection:",
+        "  channel: webrtc",
+        "  server:",
+        "    host: peer.example.org",
+        "  stun:",
+        '    - "stun:a.example.org:3478,stun:b.example.org"',
+        "",
+      ].join("\n"),
+    );
+    expect(() => loadConfigWebRTCConnection(configPath)).toThrow(UsageError);
+    expect(() => loadConfigWebRTCConnection(configPath)).toThrow(
+      "the 1st stun url holds a comma; list each stun url as its own entry",
+    );
+  });
+
   test("keeps a websocket_relay written in canonical form", () => {
     const configPath = writeWebSocketRelay("wss://wsrelay.example.org/relay");
     expect(loadConfigWebRTCConnection(configPath)).toHaveProperty(

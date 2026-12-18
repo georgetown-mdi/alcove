@@ -37,15 +37,21 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type Peer from "peerjs";
 import type { ReinviteLocation } from "@psi/managed/managedReinvite";
 
 const TEST_RETIRED = { verifier: "A".repeat(43), at: 0 };
 
+const build = vi.hoisted(() => ({
+  current: undefined as DefaultRelayBuild | undefined,
+}));
+
 vi.mock("@utils/clientConfig", async (importOriginal) =>
   (await import("../../utils/clientConfigMock")).clientConfigMock(
     importOriginal,
     {
+      defaultRelayBuild: () => build.current ?? { kind: "none" },
       isConsoleBuild: () => false,
       signalingServerSetting: () => ({
         secure: true,
@@ -328,6 +334,47 @@ describe("composeManagedReinvite", () => {
     const token = await decodeInvitation(reinvite.encoded);
     expect(token.connectionEndpoint).not.toHaveProperty("relay");
   });
+
+  test.each([
+    [
+      "leave its TURN url out",
+      ["relay.example.org"],
+      ["stun:other.example.org"],
+    ],
+    [
+      "keep its TURN url",
+      ["relay.example.org", "turn.example.org"],
+      ["stun:turn.example.org", "stun:other.example.org"],
+    ],
+  ])(
+    "with the default relay off, the build's STUN url is named or left out as the allowed relays decide: they %s",
+    async (_, allowedRelays, stun) => {
+      build.current = {
+        kind: "opt-in",
+        relay: { ...DEFAULT_RELAY, stunUrl: "stun:turn.example.org" },
+      };
+      try {
+        const record = inviterRecord({
+          exchangeFile: composeManagedExchangeFile({
+            connection: { channel: "webrtc", host: "signaling.example.org" },
+            linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+            allowedRelays,
+          }),
+        });
+        const reinvite = await composeManagedReinvite(record, location, {
+          ...seams,
+          ownRelay: {
+            turn: ["turns:relay.example.org:443?transport=tcp"],
+            stun: ["stun:turn.example.org", "stun:other.example.org"],
+          },
+        });
+        const token = await decodeInvitation(reinvite.encoded);
+        expect(token.connectionEndpoint).toMatchObject({ relay: { stun } });
+      } finally {
+        build.current = undefined;
+      }
+    },
+  );
 
   test("keeps the build's default relay where the record's allowed relays name it", async () => {
     const record = inviterRecord({

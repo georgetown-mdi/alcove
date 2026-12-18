@@ -44,8 +44,20 @@ import { prepareAcceptedInvitation } from "../../../src/psi/acceptInvitation.js"
 import { webrtcEndpointForSignalingServer } from "../../../src/console/signalingServerModel.js";
 
 import type { LinkageTerms, Metadata } from "@alcove/core";
+import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { InvitationLocation } from "../../../src/psi/invitation.js";
 import type { OwnRelay } from "../../../src/psi/transport/ownRelaySetting.js";
+
+const build = vi.hoisted(() => ({
+  current: undefined as DefaultRelayBuild | undefined,
+}));
+
+vi.mock("@utils/clientConfig", async (importOriginal) =>
+  (await import("../../utils/clientConfigMock")).clientConfigMock(
+    importOriginal,
+    { defaultRelayBuild: () => build.current ?? { kind: "none" } },
+  ),
+);
 
 const signaling = {
   host: "example.org",
@@ -433,6 +445,49 @@ describe("generateInvitation", () => {
           registrar: DEFAULT_RELAY.registrarUrl,
         },
       });
+    });
+
+    describe("with the project relay switched off", () => {
+      const STUN = "stun:turn.example.org:3478";
+      const OTHER_STUN = "stun:other.example.org:3478";
+      const ownRelay = {
+        turn: ["turns:relay.example.org:443?transport=tcp"],
+        stun: [STUN, OTHER_STUN],
+      };
+
+      afterEach(() => {
+        build.current = undefined;
+      });
+
+      test.each([
+        ["leave its TURN url out", ["relay.example.org"], [OTHER_STUN]],
+        [
+          "keep its TURN url",
+          ["relay.example.org", "turn.example.org"],
+          [STUN, OTHER_STUN],
+        ],
+      ])(
+        "the build's STUN url is named or left out as the allowed relays decide: they %s",
+        async (_, allowedRelays, stun) => {
+          build.current = {
+            kind: "opt-in",
+            relay: { ...DEFAULT_RELAY, stunUrl: STUN },
+          };
+          const minted = await generateInvitation({
+            inviterName: "County Health Dept",
+            profiledColumns: ["ssn", "first_name", "last_name", "dob"],
+            location,
+            allowedRelays,
+            ownRelay,
+          });
+          expect(
+            (await decodeInvitation(minted.encoded)).connectionEndpoint,
+          ).toStrictEqual({
+            ...WEBRTC_ENDPOINT,
+            relay: { turn: ownRelay.turn, stun },
+          });
+        },
+      );
     });
 
     test("names only the TURN urls the allowed relays keep, and returns the list", async () => {

@@ -12,7 +12,11 @@ import {
   relayForRun,
   webSocketRelaysForRun,
 } from "./ownRelaySetting";
-import { defaultRelayForRun, relayWithDefaultForRun } from "./defaultRelay";
+import {
+  defaultRelayForRun,
+  relayWithDefaultForRun,
+  stunUrlLeftOut,
+} from "./defaultRelay";
 import { allowedRelaysRunNotice } from "./relayRestriction";
 
 import type {
@@ -319,13 +323,9 @@ function withoutLeftOutStun(
   offered: DefaultRelaySetting | undefined,
   allowedRelays: ReadonlyArray<string> | undefined,
 ): RelayLocator | undefined {
-  if (
-    relay === undefined ||
-    offered?.stunUrl === undefined ||
-    turnUrlIsAllowed(offered.turnUrl, allowedRelays)
-  )
-    return relay;
-  const stun = relay.stun.filter((url) => url !== offered.stunUrl);
+  const leftOut = stunUrlLeftOut(offered, allowedRelays);
+  if (relay === undefined || leftOut === undefined) return relay;
+  const stun = relay.stun.filter((url) => url !== leftOut);
   return relay.turn.length + stun.length > 0 ? { ...relay, stun } : undefined;
 }
 

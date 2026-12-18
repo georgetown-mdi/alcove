@@ -550,7 +550,9 @@ export function turnServerEntries(
 // define no path or fragment, and a url an invitation holds names only where
 // the relay is.
 const TURN_URL_PATTERN = /^turns?:[^\s:?@/#][^\s?@/#]*(?:\?[^\s#]*)?$/;
-const STUN_URI_PATTERN = /^stuns?:[^\s:?@/#][^\s?@/#]*(?:\?[^\s#]*)?$/;
+// A stun host holds no comma, so an entry naming two urls
+// (`stun:a.org:3478,stun:b.org`) is refused rather than read as one host.
+const STUN_URI_PATTERN = /^stuns?:[^\s:,?@/#][^\s,?@/#]*(?:\?[^\s#]*)?$/;
 
 const SCHEME_PREFIX = /^([a-z][a-z0-9+.-]*):/i;
 const USER_BEFORE_HOST = /^[a-z]+:[^?]*@/i;
@@ -624,9 +626,11 @@ function urlGrammarMessage(
           ? `has a fragment; ${noPathOrFragment}`
           : PATH_AFTER_HOST.test(url)
             ? `has a path after its host; ${noPathOrFragment}`
-            : scheme !== scheme.toLowerCase()
-              ? `must write its scheme in lowercase, ${schemes}`
-              : `must name a host after ${schemes}, for example ${example}`;
+            : kind === "stun" && /^[^?]*,/.test(url)
+              ? "holds a comma; list each stun url as its own entry"
+              : scheme !== scheme.toLowerCase()
+                ? `must write its scheme in lowercase, ${schemes}`
+                : `must name a host after ${schemes}, for example ${example}`;
     return `${entry} ${refusal}`;
   };
 }

@@ -33,6 +33,7 @@ import { standardizationForTerms } from "./authoring/advancedInviteTerms";
 
 import {
   defaultRelayInUse,
+  defaultRelayOffered,
   invitationRelayWithDefault,
 } from "./transport/defaultRelay";
 
@@ -356,15 +357,18 @@ function resolveConnectionEndpoint(
   allowedRelays: ReadonlyArray<string> | undefined,
   ownRelay: OwnRelay | undefined,
 ): ConnectionEndpoint {
-  if (request.channel === "webrtc" && !("host" in request))
+  if (request.channel === "webrtc" && !("host" in request)) {
+    const inUse = readDefaultRelay();
     return invitationWebrtcEndpoint(
       location,
       invitationRelayWithDefault(
         ownRelayForInvitation(allowedRelays, () => ownRelayRead(ownRelay)),
-        readDefaultRelay(),
+        inUse,
         allowedRelays,
+        inUse ?? defaultRelayOffered(),
       ),
     );
+  }
   return request;
 }
 

@@ -64,7 +64,10 @@ import {
   invitationDeclaresRetainedFiles,
   webrtcEndpointWithRelay,
 } from "../invitation";
-import { invitationRelayWithDefault } from "../transport/defaultRelay";
+import {
+  defaultRelayOffered,
+  invitationRelayWithDefault,
+} from "../transport/defaultRelay";
 
 import {
   managedAllowedRelays,
@@ -383,6 +386,7 @@ export async function composeManagedReinvite(
             withOwnWebSocketExchangeId(seams.ownRelay, record),
             seams.defaultRelay,
             managedAllowedRelays(record.exchangeFile),
+            seams.defaultRelay ?? defaultRelayOffered(),
           ),
         ),
     freshSecret,
