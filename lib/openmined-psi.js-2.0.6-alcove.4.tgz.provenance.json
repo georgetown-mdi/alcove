@@ -1,9 +1,0 @@
-{
-  "attestation_expected": true,
-  "artifact": "openmined-psi.js-2.0.6-alcove.4.tgz",
-  "sha256": "5cf4864607e6d9711ddc2ae2df41de5b5e58c32364cbf0c7b932dc62b1b6502d",
-  "producer_repository": "georgetown-mdi/OpenMinedPSI",
-  "signer_workflow": "georgetown-mdi/OpenMinedPSI/.github/workflows/native-prebuilds.yml",
-  "source_ref": "refs/heads/master",
-  "source_digest": "d852ff44051a7d64ce7731b45a0bf46d100adc94"
-}
