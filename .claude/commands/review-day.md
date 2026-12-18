@@ -1,12 +1,12 @@
 ---
 name: review-day
-description: Run the off-week review day -- cut the fortnight's changed and hot code into slices small enough to read whole, review each by lens with a verifier and a triage, consolidate, file the fixes as board items for the dev container, then run the user-journey audit; only the owner's own calls reach him.
+description: Run the off-week review day -- cut the fortnight's changed and hot code into slices small enough to read whole, review each by lens with a verifier and a triage, consolidate, file the fixes as board items for the dev container, then run the user-journey audit; only the owner's own calls reach him. With --reproduce <board 9 item id>, run only the audit, to reproduce a pain-point intake.
 ---
 
     /review-day [--reproduce <board 9 item id of a pain-point intake>]
 
 A review day runs on the Fridays without a retro, when the owner starts one; the user-journey audit is its last phase (Step 7).
-With `--reproduce`, the session runs only the audit phase (`.claude/review-day/audit.md`) with that intake, in its own audit directory, and skips Steps 1 to 6: it writes no `scratch/review-days/` directory, so it does not count as the off-week day.
+With `--reproduce`, the session runs only `.claude/review-day/audit.md`, from its First, step 2, with that intake, in its own audit directory, and skips this command's Steps 1 to 7: it writes no `scratch/review-days/` directory and no record, so it does not count as the off-week day.
 It is a review-and-file day: it writes no branch, runs no fix, and holds nothing for a follow-ups pass.
 The owner's words that set it: "Fixes go into board issues, which get passed back to the dev container." and "Yes, no need to wait. This is not an orchestration session."
 Why the day is shaped as it is: `docs/notes/review-day.md`.

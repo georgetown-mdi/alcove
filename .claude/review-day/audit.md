@@ -10,7 +10,7 @@ Agents are the testers: no human usability session is run, and no partner is ask
 
 1. Run in a Claude Code session on the host, the owner's machine, from the repository root.
    The dev container cannot run an audit day: from it `staging.alcoveproject.org` does not answer (measured 2026-12-14), `signal.data-bridge.org` is outside its egress allowlist (`.devcontainer/init-firewall.sh`), and it has no browser and cannot download one (measured 2026-11-02).
-   A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is this command and whose result file is the day's summary.
+   A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is `/review-day` (or `/review-day --reproduce <id>` for a pain-point intake) and whose result file is the day's summary.
 2. Choose the day's scenario `S`, a directory under `.claude/audit/` holding a `journey.md`.
    A scenario's last run is the newest `scratch/audit-days/*/summary.md` with trial rows that names it; one naming no scenario ran `paired-web-exchange`.
    Run `git fetch origin staging` first.
