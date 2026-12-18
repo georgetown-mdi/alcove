@@ -15,6 +15,8 @@ import {
   TURN_PROVIDER_NAMES,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
+  relayConnectionFailedRemedy,
+  relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
@@ -23,6 +25,9 @@ import {
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  RELAY_CONNECTION_FAILED_TITLE,
+  RELAY_KEY_REFUSED_TITLE,
+  RELAY_PROOF_EXPIRED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   turnCredentialNotMintedTitle,
   turnKeyRefusedTitle,
@@ -143,6 +148,23 @@ const IGNORED_HELLO_REMEDY =
   "If the file this run ignored was your partner's, raise " +
   `"${IGNORE_FILES_OLDER_THAN_LABEL}" under ${CONNECTION_TUNING_HEADING}, ` +
   `or give both sides the same "${PEER_TIMEOUT_LABEL}", then run again.`;
+
+// After a cut rotation the relay may hold the partner's key, so no step
+// replaces it (docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation").
+const CONSOLE_RELAY_KEY_REFUSED_REMEDIES = {
+  "not-enrolled":
+    "Enroll the exchange at the relay's registrar by running alcove relay " +
+    "enroll in the working folder, or ask whoever runs the relay to register " +
+    "its key, then try again.",
+  "other-key":
+    "Register this exchange's current key at the relay's registrar, " +
+    "replacing the key it holds, or ask whoever runs the relay to, then try " +
+    "again.",
+  "other-key-after-rotation":
+    "Leave the relay's key in place: the exchange can still reach your " +
+    "partner over WebRTC or another relay. If the next run does not reach " +
+    "them either, ask your partner for a new invitation.",
+} as const;
 
 const partnerNeverArrived = (
   {
@@ -324,6 +346,18 @@ const CONSOLE_FAILURE_REMEDIES: {
   "turn-credential-not-minted": (cause) => ({
     title: turnCredentialNotMintedTitle(cause.provider),
     remedy: turnCredentialNotMintedRemedy(cause),
+  }),
+  "relay-key-refused": ({ state }) => ({
+    title: RELAY_KEY_REFUSED_TITLE,
+    remedy: CONSOLE_RELAY_KEY_REFUSED_REMEDIES[state],
+  }),
+  "relay-proof-expired": (cause) => ({
+    title: RELAY_PROOF_EXPIRED_TITLE,
+    remedy: relayProofExpiredRemedy(cause),
+  }),
+  "relay-connection-failed": (cause) => ({
+    title: RELAY_CONNECTION_FAILED_TITLE,
+    remedy: relayConnectionFailedRemedy(cause),
   }),
 };
 

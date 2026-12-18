@@ -17,6 +17,9 @@ import {
   formatWaitDuration,
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
+  RELAY_CLOCKS,
+  RELAY_CONNECTION_FAILURES,
+  relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
   markFailureCause,
   setOverLimitError,
@@ -342,6 +345,23 @@ const SAMPLES: {
       failure: "no-usable-server",
     },
   ],
+  "relay-key-refused": [
+    { kind: "relay-key-refused", state: "not-enrolled" },
+    { kind: "relay-key-refused", state: "other-key" },
+    { kind: "relay-key-refused", state: "other-key-after-rotation" },
+  ],
+  "relay-proof-expired": [
+    { kind: "relay-proof-expired" },
+    { kind: "relay-proof-expired", relayClock: "used" },
+    { kind: "relay-proof-expired", relayClock: "unusable" },
+  ],
+  "relay-connection-failed": [
+    ...RELAY_CONNECTION_FAILURES.map((failure) => ({
+      kind: "relay-connection-failed" as const,
+      failure,
+    })),
+    { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
+  ],
 };
 
 const allSamples: FailureCause[] = Object.values(SAMPLES).flat();
@@ -574,6 +594,48 @@ describe("the failure-cause catalog", () => {
         reason: "timeout",
       }),
     ).toMatchObject({ timedOutMs: TURN_PROVIDER_REQUEST_TIMEOUT_MS });
+  });
+
+  test("the WebSocket relay causes read as expected", () => {
+    const sentences = (
+      [
+        "relay-key-refused",
+        "relay-proof-expired",
+        "relay-connection-failed",
+      ] as const
+    ).flatMap((kind) =>
+      SAMPLES[kind].map((cause: FailureCause) => failureCauseSentence(cause)),
+    );
+    expect(sentences).toEqual([
+      "The WebSocket relay holds no key for this exchange.",
+      "The WebSocket relay refused this side's proof: the key it holds for this exchange is not the one this side's shared secret derives.",
+      "The WebSocket relay refused this side's proof: the key it holds for this exchange is not the one this side's shared secret derives, and may be the one your partner's derives, since a run stopped before both of you saved a new shared secret.",
+      "The WebSocket relay refused this side's proof as expired, so this computer's clock and the relay's differ.",
+      "The WebSocket relay refused this side's proof as expired again, after this side made it on the relay's own clock.",
+      "The WebSocket relay refused this side's proof as expired, and the time it stated as its clock is one this side cannot make a proof at.",
+      "This computer could not connect to the WebSocket relay.",
+      "The WebSocket relay is serving as many exchanges as it allows.",
+      "The WebSocket relay could not check this side's proof.",
+      "The WebSocket relay closed the connection before this side's proof reached it.",
+      "The WebSocket relay refused a message this side sent.",
+      "The WebSocket relay sent a message this side does not take at that point.",
+      "The WebSocket relay shut down.",
+      "The WebSocket relay closed the connection because nothing crossed it within its idle limit.",
+      "The WebSocket relay ended the exchange because your partner stopped receiving.",
+      "Your partner's connection to the WebSocket relay ended without a clean close.",
+      "Your partner reached the WebSocket relay but did not start the exchange in time.",
+      "The connection to the WebSocket relay was lost (close code 1006).",
+    ]);
+  });
+
+  test("a relay remedy names a clock step only for a refusal this side's own clock can explain", () => {
+    expect(relayProofExpiredRemedy({ kind: "relay-proof-expired" })).toMatch(
+      /^Correct this computer's clock/,
+    );
+    for (const relayClock of RELAY_CLOCKS)
+      expect(
+        relayProofExpiredRemedy({ kind: "relay-proof-expired", relayClock }),
+      ).not.toMatch(/clock/);
   });
 
   test("unread messages over a bound are a transport failure, which a retry can get past, stating the sentence", () => {
@@ -1310,6 +1372,30 @@ describe("failureCauseFromUntrusted", () => {
     [
       "a TURN credential not issued with no provider",
       { kind: "turn-credential-not-minted", failure: "no-connection" },
+    ],
+    [
+      "a relay key state off the list",
+      { kind: "relay-key-refused", state: "revoked" },
+    ],
+    [
+      "a relay clock off the list",
+      { kind: "relay-proof-expired", relayClock: "skewed" },
+    ],
+    [
+      "a relay connection failure off the list",
+      { kind: "relay-connection-failed", failure: "refused" },
+    ],
+    [
+      "a lost relay connection with no close code",
+      { kind: "relay-connection-failed", failure: "lost" },
+    ],
+    [
+      "a lost relay connection with a fractional close code",
+      { kind: "relay-connection-failed", failure: "lost", closeCode: 1006.5 },
+    ],
+    [
+      "a lost relay connection whose close code is text",
+      { kind: "relay-connection-failed", failure: "lost", closeCode: "1006" },
     ],
     ["an array", ["partner-never-arrived"]],
     ["a string", "partner-never-arrived"],

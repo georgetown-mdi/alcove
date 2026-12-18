@@ -10,6 +10,8 @@ import {
   deriveRelayExchangeId,
   deriveRelayKey,
   deriveWebSocketRelayProofKey,
+  failureCauseOf,
+  failureCauseSentence,
   packCloseSentinel,
   parseWebSocketRelayProof,
   sanitizeErrorForDisplay,
@@ -27,6 +29,8 @@ import {
 } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import {
   RELAY_ABANDON_CLOSE_CODE,
+  RELAY_CLOSE,
+  UnexpectedRelayMessageError,
   openWebSocketRelayMessageConnection,
   parkWebSocketRelay,
   relayRefusalError,
@@ -35,12 +39,13 @@ import {
   webSocketRelayDialFor,
   websocketRelayNeedsSecretMessage,
 } from "../../../src/connection/webrtc/websocketRelayDial";
+import { failureRemedy } from "../../../src/failureRemedy";
 
 import type {
   WebSocketRelayConnectionOptions,
   WebSocketRelayDial,
 } from "../../../src/connection/webrtc/websocketRelayConnection";
-import type { MessageConnection } from "@alcove/core";
+import type { FailureCause, MessageConnection } from "@alcove/core";
 import type { InboundBoundOverrides } from "@alcove/core/testing";
 
 /**
@@ -166,6 +171,26 @@ async function socketDialed(sockets: Array<FakeRelaySocket>, count = 1) {
   const socket = sockets[count - 1];
   if (socket === undefined) throw new Error("no socket was dialed");
   return socket;
+}
+
+const RELAY_URL = "wss://relay.example.org/relay";
+
+/**
+ * Assert `error` states core's sentence for `cause`, carries it, links the
+ * relay's address, and has the CLI's remedy containing `remedy`.
+ */
+function expectRelayCause(
+  error: unknown,
+  cause: FailureCause,
+  remedy: string,
+): void {
+  expect(error).toBeInstanceOf(ConnectionError);
+  expect(failureCauseOf(error)).toEqual(cause);
+  expect((error as Error).message).toBe(failureCauseSentence(cause));
+  expect(sanitizeErrorForDisplay(error)).toContain(
+    `WebSocket relay address: ${RELAY_URL}`,
+  );
+  expect(failureRemedy(error)).toContain(remedy);
 }
 
 /** Dial, open, pair and start: a connection in its forwarding phase. */
@@ -615,31 +640,79 @@ test("a text message once the exchange has started fails the connection", async 
   });
 });
 
-test.each([
-  [4000, "ended without a clean close"],
-  [4009, "within its idle limit"],
-  [4010, "partner stopped receiving"],
-  [1001, "shut down"],
-  [1006, "was lost (close code 1006)"],
-])("a relay close %i once started fails the connection", async (code, text) => {
-  const { connection, socket } = await startedConnection();
-  socket.closedByRelay(code);
-  await expect(connection.receive()).rejects.toThrow(text);
-});
+test.each<[number, FailureCause, string]>([
+  [
+    4000,
+    { kind: "relay-connection-failed", failure: "partner-dropped" },
+    "Ask your partner to check their run",
+  ],
+  [
+    4009,
+    { kind: "relay-connection-failed", failure: "idle" },
+    "Agree on a time",
+  ],
+  [
+    4010,
+    { kind: "relay-connection-failed", failure: "partner-stopped-receiving" },
+    "Ask your partner to check their run",
+  ],
+  [
+    1001,
+    { kind: "relay-connection-failed", failure: "shut-down" },
+    "once the relay is back",
+  ],
+  [
+    1006,
+    { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
+    "can reach the WebSocket relay",
+  ],
+])(
+  "a relay close %i once started fails the connection with its cause",
+  async (code, cause, remedy) => {
+    const { connection, socket } = await startedConnection();
+    socket.closedByRelay(code);
+    const error = await connection.receive().catch((err: unknown) => err);
+    expectRelayCause(error, cause, remedy);
+  },
+);
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-test.each([
-  [4004, "other than the one", "--replace-relay-key"],
-  [4008, "as many exchanges as it allows", "again later"],
-  [1011, "could not check this side's proof", "key table"],
-  [1001, "shut down", "once it is back"],
-  [4007, "refused a message this side sent (close code 4007)", "names an"],
-  [4010, "the exchange partner stopped receiving", "Run the exchange again."],
+test.each<[number, FailureCause, string]>([
+  [
+    4004,
+    { kind: "relay-key-refused", state: "other-key" },
+    "--replace-relay-key",
+  ],
+  [
+    4008,
+    { kind: "relay-connection-failed", failure: "full" },
+    "Wait a few minutes",
+  ],
+  [
+    1011,
+    { kind: "relay-connection-failed", failure: "proof-not-checked" },
+    "ask whoever runs the relay to check it",
+  ],
+  [
+    1001,
+    { kind: "relay-connection-failed", failure: "shut-down" },
+    "once the relay is back",
+  ],
+  [
+    4007,
+    { kind: "relay-connection-failed", failure: "hello-timed-out" },
+    "network connection",
+  ],
+  [
+    4010,
+    { kind: "relay-connection-failed", failure: "partner-stopped-receiving" },
+    "Ask your partner to check their run",
+  ],
 ])(
-  "a relay close %i before the start is refused at once with its cause and next step",
-  async (code, what, next) => {
+  "a relay close %i before the start is refused at once with its cause and remedy",
+  async (code, cause, remedy) => {
     const { sockets, options } = harness({ redialIntervalMs: 1 });
     const opening = openWebSocketRelayMessageConnection(
       await relayDial(),
@@ -649,9 +722,32 @@ test.each([
     socket.open();
     socket.closedByRelay(code);
     const error = await opening.catch((err: unknown) => err);
-    expect(error).toBeInstanceOf(ConnectionError);
-    expect((error as Error).message).toContain(what);
-    expect((error as Error).message).toContain(next);
+    expectRelayCause(error, cause, remedy);
+    expect(error).toMatchObject({ kind: "transport" });
+    expect(statesItsOwnNextStep(error)).toBe(false);
+    await sleep(20);
+    expect(sockets).toHaveLength(1);
+  },
+);
+
+test.each([1009, 4001, 4002])(
+  "a relay close %i refusing a message this side sent is a protocol fault stating its own remedy",
+  async (code) => {
+    const { sockets, options } = harness({ redialIntervalMs: 1 });
+    const opening = openWebSocketRelayMessageConnection(
+      await relayDial(),
+      options,
+    );
+    const socket = await socketDialed(sockets);
+    socket.open();
+    socket.closedByRelay(code);
+    const error = await opening.catch((err: unknown) => err);
+    expectRelayCause(
+      error,
+      { kind: "relay-connection-failed", failure: "refused-message" },
+      "connection.websocket_relay names an Alcove WebSocket relay",
+    );
+    expect(error).toMatchObject({ kind: "protocol" });
     expect(statesItsOwnNextStep(error)).toBe(true);
     await sleep(20);
     expect(sockets).toHaveLength(1);
@@ -659,14 +755,16 @@ test.each([
 );
 
 /**
- * Open each socket the side dials and close it with `code`, after `paired`
- * where `pairFirst`, until `settled` has settled; resolves with how many.
+ * Open each socket the side dials and close it with `code` and `reason`, after
+ * `paired` where `pairFirst`, until `settled` has settled; resolves with how
+ * many.
  */
 async function refuseEachDial(
   sockets: Array<FakeRelaySocket>,
   code: number,
   pairFirst: boolean,
   settled: Promise<unknown>,
+  reason = "",
 ): Promise<number> {
   let done = false;
   void settled.finally(() => {
@@ -679,34 +777,54 @@ async function refuseEachDial(
       refused++;
       socket.open();
       if (pairFirst) socket.control("paired");
-      socket.closedByRelay(code);
+      socket.closedByRelay(code, reason);
     }
     await tick();
   }
   return refused;
 }
 
-test.each([
-  [4003, false, "holds no key for this exchange", "alcove relay enroll"],
-  [4006, false, "already holds a connection in this side's role", "role"],
-  [4000, true, "partner left the WebSocket relay", "Agree on a time"],
-  [1000, true, "partner left the WebSocket relay", "Agree on a time"],
-  [4009, true, "within its idle limit", "Agree on a time"],
+test.each<[number, boolean, FailureCause, string]>([
+  [
+    4003,
+    false,
+    { kind: "relay-key-refused", state: "not-enrolled" },
+    "alcove relay enroll",
+  ],
+  [4006, false, { kind: "role-taken", at: "relay" }, "connection.role"],
+  [
+    4000,
+    true,
+    { kind: "partner-left-before-start", at: "relay" },
+    "Agree on a time",
+  ],
+  [
+    1000,
+    true,
+    { kind: "partner-left-before-start", at: "relay" },
+    "Agree on a time",
+  ],
+  [
+    4009,
+    true,
+    { kind: "relay-connection-failed", failure: "idle" },
+    "Agree on a time",
+  ],
   [
     1006,
     false,
-    "closed before the exchange started (close code 1006)",
-    "reach",
+    { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
+    "can reach the WebSocket relay",
   ],
   [
     4999,
     false,
-    "closed before the exchange started (close code 4999)",
-    "reach",
+    { kind: "relay-connection-failed", failure: "lost", closeCode: 4999 },
+    "can reach the WebSocket relay",
   ],
 ])(
   "a relay close %i before the start is dialed again, and refused with its cause once the rendezvous budget ends",
-  async (code, pairFirst, what, next) => {
+  async (code, pairFirst, cause, remedy) => {
     const { sockets, options } = harness({
       redialIntervalMs: 5,
       rendezvousTimeoutMs: 150,
@@ -718,10 +836,8 @@ test.each([
     const refused = await refuseEachDial(sockets, code, pairFirst, settled);
     const error = await settled;
     expect(refused).toBeGreaterThan(1);
-    expect(error).toBeInstanceOf(ConnectionError);
-    expect((error as Error).message).toContain(what);
-    expect((error as Error).message).toContain(next);
-    expect(statesItsOwnNextStep(error)).toBe(true);
+    expectRelayCause(error, cause, remedy);
+    expect(statesItsOwnNextStep(error)).toBe(false);
     for (const socket of sockets.slice(0, refused)) {
       const [hello, start, ...rest] = socket.textSent();
       expect(JSON.parse(hello)).toMatchObject({ type: "hello" });
@@ -764,15 +880,12 @@ test("a proof refused as expired twice is refused naming the relay's clock, not 
   second.open();
   second.closedByRelay(4005, String(NOW_SECONDS + 7_200));
   const error = await opening.catch((err: unknown) => err);
-  expect(error).toBeInstanceOf(ConnectionError);
-  expect((error as Error).message).toBe(
-    "the WebSocket relay at wss://relay.example.org/relay refused this " +
-      "side's proof as expired twice, the second time with a proof made on " +
-      "the relay's own clock. Run the exchange again, and if the relay " +
-      "refuses it the same way, check the relay and the exchange's " +
-      "enrollment at its registrar.",
+  expectRelayCause(
+    error,
+    { kind: "relay-proof-expired", relayClock: "used" },
+    "ask whoever runs the relay to check it",
   );
-  expect(statesItsOwnNextStep(error)).toBe(true);
+  expect(failureRemedy(error)).not.toContain("clock");
   expect(sockets).toHaveLength(2);
 });
 
@@ -786,8 +899,11 @@ test("a proof refused as expired with a relay clock past any date is not made ag
   first.open();
   first.closedByRelay(4005, "9999999999999999");
   const error = await opening.catch((err: unknown) => err);
-  expect(error).toBeInstanceOf(ConnectionError);
-  expect((error as Error).message).toContain("Correct this computer's clock");
+  expectRelayCause(
+    error,
+    { kind: "relay-proof-expired" },
+    "Correct this computer's clock",
+  );
   expect(sockets).toHaveLength(1);
 });
 
@@ -800,7 +916,12 @@ test("a proof refused as expired with no relay clock is not made again", async (
   const first = await socketDialed(sockets);
   first.open();
   first.closedByRelay(4005, "soon");
-  await expect(opening).rejects.toThrow("Correct this computer's clock");
+  const error = await opening.catch((err: unknown) => err);
+  expectRelayCause(
+    error,
+    { kind: "relay-proof-expired" },
+    "Correct this computer's clock",
+  );
   expect(sockets).toHaveLength(1);
 });
 
@@ -824,7 +945,7 @@ test("an expired-proof close after the rendezvous budget ends the attempt withou
   expect(sockets).toHaveLength(1);
 });
 
-test("a proof time on the relay's clock past the last date is refused naming the relay and the invitation", async () => {
+test("a proof time on the relay's clock past the last date is refused as a clock no proof can be made at", async () => {
   let reads = 0;
   const { sockets, options } = harness({
     now: () => new Date(NOW.getTime() + reads++ * 2_000),
@@ -837,17 +958,14 @@ test("a proof time on the relay's clock past the last date is refused naming the
   first.open();
   first.closedByRelay(4005, "8639999999999");
   const error = await opening.catch((err: unknown) => err);
-  expect(error).toBeInstanceOf(ConnectionError);
-  expect((error as ConnectionError).message).toBe(
-    "could not build this side's proof for the WebSocket relay at " +
-      "wss://relay.example.org/relay: the relay stated a time this side " +
-      "cannot use. Run the exchange again, and if it fails the same way, " +
-      "tell whoever runs the relay.",
+  expectRelayCause(
+    error,
+    { kind: "relay-proof-expired", relayClock: "unusable" },
+    "ask whoever runs the relay to check it",
   );
   expect(sanitizeErrorForDisplay(error)).not.toContain(
     "buildWebSocketRelayProof",
   );
-  expect(statesItsOwnNextStep(error)).toBe(true);
   expect(sockets).toHaveLength(1);
 });
 
@@ -859,8 +977,11 @@ test("a partner that never arrives ends the wait at the rendezvous budget", asyn
   );
   const socket = await socketDialed(sockets);
   socket.open();
-  await expect(opening).rejects.toThrow(
-    "did not reach the WebSocket relay at wss://relay.example.org/relay in time",
+  const error = await opening.catch((err: unknown) => err);
+  expectRelayCause(
+    error,
+    { kind: "partner-never-arrived", channel: "webrtc", waitedMs: 20 },
+    "Check that your partner has started their side",
   );
   expect(socket.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
 });
@@ -874,7 +995,12 @@ test("a paired partner that never starts ends the wait at the channel-open budge
   const socket = await socketDialed(sockets);
   socket.open();
   socket.control("paired");
-  await expect(opening).rejects.toThrow("did not start the exchange in time");
+  const error = await opening.catch((err: unknown) => err);
+  expectRelayCause(
+    error,
+    { kind: "relay-connection-failed", failure: "partner-not-started" },
+    "Ask your partner to check their run",
+  );
   expect(socket.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
 });
 
@@ -889,7 +1015,12 @@ test("a relay that does not open the socket in time is abandoned and dialed agai
     options,
   );
   const socket = await socketDialed(sockets);
-  await expect(opening).rejects.toThrow("did not answer in time");
+  const error = await opening.catch((err: unknown) => err);
+  expectRelayCause(
+    error,
+    { kind: "relay-connection-failed", failure: "no-connection" },
+    "connection.websocket_relay names its address and path",
+  );
   expect(sockets.length).toBeGreaterThan(1);
   for (const dialed of sockets)
     expect(dialed.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
@@ -924,7 +1055,15 @@ test.each([
   const socket = await socketDialed(sockets);
   socket.open();
   deliver(socket);
-  await expect(opening).rejects.toMatchObject({ kind: "protocol" });
+  const error = await opening.catch((err: unknown) => err);
+  expect(error).toBeInstanceOf(UnexpectedRelayMessageError);
+  expect(error).toMatchObject({ kind: "protocol" });
+  expectRelayCause(
+    error,
+    { kind: "relay-connection-failed", failure: "unexpected-message" },
+    "connection.websocket_relay names an Alcove WebSocket relay",
+  );
+  expect(statesItsOwnNextStep(error)).toBe(true);
   expect(socket.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
 });
 
@@ -1168,7 +1307,10 @@ test("a parked relay's refusal reaches its listeners and a later start", async (
   const socket = await socketDialed(sockets);
   socket.open();
   socket.closedByRelay(4004);
-  expect(relay.failure?.message).toContain("other than the one");
+  expect(failureCauseOf(relay.failure)).toEqual({
+    kind: "relay-key-refused",
+    state: "other-key",
+  });
   expect(changes).toEqual([[false, false]]);
   await expect(relay.start()).rejects.toBe(relay.failure);
 });
@@ -1182,16 +1324,12 @@ test("a refused proof after a cut rotation says to leave the relay's key in plac
   const socket = await socketDialed(sockets);
   socket.open();
   socket.closedByRelay(4004);
-  expect(relay.failure?.message).toBe(
-    "the WebSocket relay at wss://relay.example.org/relay holds a key for " +
-      "this exchange other than the one this side's shared secret derives. A " +
-      "run stopped before both of you saved a new shared secret, so the key " +
-      "may be the one your partner's secret derives: leave it in place, " +
-      "since the exchange can still meet over WebRTC or another relay. If no " +
-      "run meets your partner, ask your partner for a new invitation.",
+  expectRelayCause(
+    relay.failure,
+    { kind: "relay-key-refused", state: "other-key-after-rotation" },
+    "Leave the relay's key in place",
   );
-  expect(relay.failure?.message).not.toContain("--replace-relay-key");
-  expect(statesItsOwnNextStep(relay.failure)).toBe(true);
+  expect(failureRemedy(relay.failure)).not.toContain("--replace-relay-key");
 });
 
 test("a binary message to a parked relay the partner has started is refused as a protocol fault", async () => {
@@ -1254,9 +1392,60 @@ test("the dial names relay_registrar's exchange id when one is set", async () =>
 });
 
 test("an unknown relay close code before the start names the code", () => {
-  const error = relayRefusalError("wss://relay.example.org/relay", 4999, "");
+  const error = relayRefusalError(RELAY_URL, 4999, "");
+  expect(failureCauseOf(error)).toEqual({
+    kind: "relay-connection-failed",
+    failure: "lost",
+    closeCode: 4999,
+  });
   expect(error.message).toContain("(close code 4999)");
   expect(error.kind).toBe("transport");
+});
+
+test("an unknown close on a socket that never opened is a failure to connect", () => {
+  const error = relayRefusalError(RELAY_URL, 1006, "", { opened: false });
+  expect(failureCauseOf(error)).toEqual({
+    kind: "relay-connection-failed",
+    failure: "no-connection",
+  });
+});
+
+const SERVER_TEXT = "SERVER-TEXT run alcove relay enroll --insecure";
+
+test.each([...Object.values(RELAY_CLOSE), 1006, 4999])(
+  "a close reason the relay sends with %i reaches no message, display or cause",
+  (code) => {
+    for (const opened of [true, false]) {
+      const error = relayRefusalError(RELAY_URL, code, SERVER_TEXT, {
+        opened,
+      });
+      expect(error.message).not.toContain("SERVER-TEXT");
+      expect(sanitizeErrorForDisplay(error)).not.toContain("SERVER-TEXT");
+      expect(JSON.stringify(failureCauseOf(error))).not.toContain(
+        "SERVER-TEXT",
+      );
+      expect(failureRemedy(error) ?? "").not.toContain("SERVER-TEXT");
+    }
+  },
+);
+
+test("a close reason the relay sends on a refusal never reaches the run's failure", async () => {
+  for (const code of [4003, 4004, 4005, 4999]) {
+    const { sockets, options } = harness({
+      redialIntervalMs: 1,
+      rendezvousTimeoutMs: 40,
+    });
+    const settled = openWebSocketRelayMessageConnection(
+      await relayDial(),
+      options,
+    ).catch((err: unknown) => err);
+    await refuseEachDial(sockets, code, false, settled, SERVER_TEXT);
+    const error = await settled;
+    expect(failureCauseOf(error)).toBeDefined();
+    expect((error as Error).message).not.toContain("SERVER-TEXT");
+    expect(sanitizeErrorForDisplay(error)).not.toContain("SERVER-TEXT");
+    expect(JSON.stringify(failureCauseOf(error))).not.toContain("SERVER-TEXT");
+  }
 });
 
 test("the frame encoder the transport uses chunks at the relay's chunk size", () => {

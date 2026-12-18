@@ -9,6 +9,7 @@ import {
   authenticateConnection,
   deriveRelayExchangeId,
   deriveRelayKey,
+  failureCauseOf,
   generateSharedSecret,
   handshakeRoleForRendezvousRole,
 } from "@alcove/core";
@@ -321,18 +322,18 @@ test("a sender the relay paces keeps its socket's buffer within the send window"
 
 test("a relay that holds no key for the exchange is dialed again until the budget ends, then refused with the enrollment step", async () => {
   const sockets = recordingSockets();
-  await expect(
-    openWebSocketRelayMessageConnection(
-      await dialFor("inviter", UNENROLLED_SECRET),
-      {
-        socketFactory: sockets.socketFactory,
-        rendezvousTimeoutMs: 2_000,
-        redialIntervalMs: 200,
-      },
-    ),
-  ).rejects.toThrow(
-    `the WebSocket relay at ${relay.url} holds no key for this exchange`,
-  );
+  const refusal = await openWebSocketRelayMessageConnection(
+    await dialFor("inviter", UNENROLLED_SECRET),
+    {
+      socketFactory: sockets.socketFactory,
+      rendezvousTimeoutMs: 2_000,
+      redialIntervalMs: 200,
+    },
+  ).catch((err: unknown) => err);
+  expect(failureCauseOf(refusal)).toEqual({
+    kind: "relay-key-refused",
+    state: "not-enrolled",
+  });
   expect(sockets.closeCodes.length).toBeGreaterThan(1);
   expect(new Set(sockets.closeCodes)).toEqual(new Set([4003]));
 }, 30_000);
@@ -428,9 +429,7 @@ test("a start one party defers reaches its partner through the relay, and the pa
   expect(sockets.closeCodes).toEqual([1000, 1000]);
 }, 60_000);
 
-const PROOF_REFUSED_MESSAGE =
-  "holds a key for this exchange other than the one this side's shared " +
-  "secret derives";
+const PROOF_REFUSED = { kind: "relay-key-refused", state: "other-key" };
 
 test("a proof made with a key other than the enrolled one is refused before any frame crosses", async () => {
   const sockets = recordingSockets();
@@ -443,7 +442,7 @@ test("a proof made with a key other than the enrolled one is refused before any 
     socketFactory: sockets.socketFactory,
   }).catch((err: unknown) => err);
   expect(refusal).toBeInstanceOf(ConnectionError);
-  expect((refusal as Error).message).toContain(PROOF_REFUSED_MESSAGE);
+  expect(failureCauseOf(refusal)).toEqual(PROOF_REFUSED);
   expect(sockets.closeCodes).toEqual([4004]);
   expect(sockets.binarySent).toEqual([]);
   expect(sockets.binaryForwarded).toEqual([]);
@@ -467,7 +466,7 @@ test("a proof made for one role in a hello claiming the other is refused before 
   ).catch((err: unknown) => err);
   expect(rewritten).toBe(1);
   expect(refusal).toBeInstanceOf(ConnectionError);
-  expect((refusal as Error).message).toContain(PROOF_REFUSED_MESSAGE);
+  expect(failureCauseOf(refusal)).toEqual(PROOF_REFUSED);
   expect(sockets.closeCodes).toEqual([4004]);
   expect(sockets.binarySent).toEqual([]);
   expect(sockets.binaryForwarded).toEqual([]);
@@ -482,13 +481,15 @@ test("a second socket in a role the relay already holds is dialed again, then re
   // The relay checks hellos in arrival order, so let the first one land.
   await new Promise((resolve) => setTimeout(resolve, 500));
   const sockets = recordingSockets();
-  await expect(
-    openWebSocketRelayMessageConnection(await dialFor("inviter"), {
+  const refusal = await openWebSocketRelayMessageConnection(
+    await dialFor("inviter"),
+    {
       socketFactory: sockets.socketFactory,
       rendezvousTimeoutMs: 1_500,
       redialIntervalMs: 200,
-    }),
-  ).rejects.toThrow("already holds a connection in this side's role");
+    },
+  ).catch((err: unknown) => err);
+  expect(failureCauseOf(refusal)).toEqual({ kind: "role-taken", at: "relay" });
   expect(sockets.closeCodes.length).toBeGreaterThan(1);
   expect(new Set(sockets.closeCodes)).toEqual(new Set([4006]));
   controller.abort();

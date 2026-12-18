@@ -22,6 +22,8 @@ import {
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/useInviterExchange";
 
+import type { FailureCause } from "@alcove/core";
+
 const SPLIT =
   "Split the input into smaller files and run one exchange for each.";
 
@@ -175,6 +177,55 @@ test("a connection to the coordination server that failed in this browser states
     retry: "offered",
   });
   expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
+});
+
+test.each<[FailureCause, string, string]>([
+  [
+    { kind: "relay-key-refused", state: "other-key" },
+    "The WebSocket relay refused this exchange's key",
+    "Check that both of you use the current invitation, then run the " +
+      "exchange again.",
+  ],
+  [
+    { kind: "relay-proof-expired" },
+    "The WebSocket relay refused this side's proof",
+    "Correct this computer's clock, then run the exchange again.",
+  ],
+  [
+    { kind: "relay-connection-failed", failure: "partner-dropped" },
+    "The connection to the WebSocket relay failed",
+    "Ask your partner to check their run, then run the exchange again.",
+  ],
+])(
+  "a WebSocket relay failure in this browser (%j) states core's sentence and this app's remedy, and offers a retry",
+  (cause, title, remedy) => {
+    const error = markFailureCause(
+      new ConnectionError(failureCauseSentence(cause), "transport"),
+      cause,
+    );
+    expect(webRemedyForCause(cause)).toBe(remedy);
+    for (const seat of ["inviter", "acceptor"] as const) {
+      const failure = failureFor("exchange", error, {
+        seat,
+        channel: "webrtc",
+      });
+      expect(failure).toMatchObject({
+        title,
+        message: `${failureCauseSentence(cause)} ${remedy}`,
+        retry: "offered",
+      });
+      expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
+    }
+  },
+);
+
+test("a relay key refused after a cut rotation names no step that replaces or removes the key", () => {
+  const remedy = webRemedyForCause({
+    kind: "relay-key-refused",
+    state: "other-key-after-rotation",
+  });
+  expect(remedy).toContain("Leave the relay's key in place");
+  expect(remedy).not.toMatch(/replace|enroll|delete|remove/i);
 });
 
 // The file-sync cause the inviter's SFTP run meets takes this app's no-show

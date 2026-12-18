@@ -13,6 +13,8 @@ import {
   TURN_PROVIDER_NAMES,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
+  relayConnectionFailedRemedy,
+  relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
   sanitizeErrorForDisplay,
   sanitizeErrorForDisplayWithStep,
@@ -79,6 +81,36 @@ const KEY_REFUSED_STEP =
   "Whoever creates the invitation can change the Coordination server under " +
   "Connection settings and send a new invitation.";
 
+/** The title over a run whose WebSocket relay refused this exchange's key;
+ * shared by the one-shot exchange and the console. */
+export const RELAY_KEY_REFUSED_TITLE =
+  "The WebSocket relay refused this exchange's key";
+
+/** The title over a run whose WebSocket relay refused this side's proof as
+ * expired; shared by the one-shot exchange and the console. */
+export const RELAY_PROOF_EXPIRED_TITLE =
+  "The WebSocket relay refused this side's proof";
+
+/** The title over a run whose connection to a WebSocket relay failed or
+ * ended; shared by the one-shot exchange and the console. */
+export const RELAY_CONNECTION_FAILED_TITLE =
+  "The connection to the WebSocket relay failed";
+
+// After a cut rotation the relay may hold the partner's key, so no step
+// replaces it (docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation").
+const WEB_RELAY_KEY_REFUSED_REMEDIES = {
+  "not-enrolled":
+    "Enroll the exchange at the relay's registrar, or ask whoever runs the " +
+    "relay to, then run the exchange again.",
+  "other-key":
+    "Check that both of you use the current invitation, then run the " +
+    "exchange again.",
+  "other-key-after-rotation":
+    "Leave the relay's key in place: the exchange can still reach your " +
+    "partner over WebRTC or another relay. If the next run does not reach " +
+    "them either, ask your partner for a new invitation.",
+} as const;
+
 const WEB_FAILURE_REMEDIES: {
   readonly [K in FailureCauseKind]:
     ((cause: FailureCauseOfKind<K>) => string) | undefined;
@@ -132,7 +164,25 @@ const WEB_FAILURE_REMEDIES: {
       : `Check the "${TURN_PROVIDER_KEY_ID_LABEL}" and the ` +
         `"${TURN_PROVIDER_TOKEN_LABEL}" ${PROVIDER_SETTING}.`,
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
+  "relay-key-refused": ({ state }) => WEB_RELAY_KEY_REFUSED_REMEDIES[state],
+  "relay-proof-expired": relayProofExpiredRemedy,
+  "relay-connection-failed": relayConnectionFailedRemedy,
 };
+
+/** The title over a run a WebSocket relay refused or whose connection to one
+ * failed, for a `cause` of a relay kind, else `undefined`. */
+export function relayFailureTitle(cause: FailureCause): string | undefined {
+  switch (cause.kind) {
+    case "relay-key-refused":
+      return RELAY_KEY_REFUSED_TITLE;
+    case "relay-proof-expired":
+      return RELAY_PROOF_EXPIRED_TITLE;
+    case "relay-connection-failed":
+      return RELAY_CONNECTION_FAILED_TITLE;
+    default:
+      return undefined;
+  }
+}
 
 /** The web app's remedy for `cause`, else `undefined`. */
 export function webRemedyForCause(cause: FailureCause): string | undefined {

@@ -304,6 +304,49 @@ export type TurnCredentialNotMintedFailure =
   | { readonly failure: "no-answer"; readonly timedOutMs: number };
 
 /**
+ * What a WebSocket relay that refused this side's proof holds for the
+ * exchange: no key (`not-enrolled`), or a key other than this side's
+ * (`other-key`), where this side's key file shows a rotation a run stopped
+ * part way through (`other-key-after-rotation`).
+ */
+export const RELAY_KEY_STATES = [
+  "not-enrolled",
+  "other-key",
+  "other-key-after-rotation",
+] as const;
+
+/**
+ * What a WebSocket relay's refusal of an expired proof followed: a proof this
+ * side made again on the clock the relay stated, refused too (`used`), or a
+ * stated time no proof can be made at (`unusable`). Unset for the first
+ * refusal.
+ */
+export const RELAY_CLOCKS = ["used", "unusable"] as const;
+
+/** Every way a WebSocket relay connection fails but a loss with a close code. */
+export const RELAY_CONNECTION_FAILURES = [
+  "no-connection",
+  "full",
+  "proof-not-checked",
+  "hello-timed-out",
+  "refused-message",
+  "unexpected-message",
+  "shut-down",
+  "idle",
+  "partner-stopped-receiving",
+  "partner-dropped",
+  "partner-not-started",
+] as const;
+
+/**
+ * How the connection to a WebSocket relay failed or ended; `lost` holds the
+ * close code of a close the relay's close codes do not name.
+ */
+export type RelayConnectionFailure =
+  | { readonly failure: (typeof RELAY_CONNECTION_FAILURES)[number] }
+  | { readonly failure: "lost"; readonly closeCode: number };
+
+/**
  * A failure whose cause the catalog names. Members hold facts only: a channel,
  * a path, an errno code, a duration. A path is composed into the sentence raw
  * and escaped where the message is shown, like every other error fragment.
@@ -442,7 +485,21 @@ export type FailureCause =
       /** A TURN provider issued this run no credential, as `failure` names. */
       readonly kind: "turn-credential-not-minted";
       readonly provider: TurnProviderEntry["provider"];
-    } & TurnCredentialNotMintedFailure);
+    } & TurnCredentialNotMintedFailure)
+  | {
+      /** A WebSocket relay refused this side's proof under the key it holds. */
+      readonly kind: "relay-key-refused";
+      readonly state: (typeof RELAY_KEY_STATES)[number];
+    }
+  | {
+      /** A WebSocket relay refused this side's proof as expired. */
+      readonly kind: "relay-proof-expired";
+      readonly relayClock?: (typeof RELAY_CLOCKS)[number];
+    }
+  | ({
+      /** The connection to a WebSocket relay failed or ended. */
+      readonly kind: "relay-connection-failed";
+    } & RelayConnectionFailure);
 
 /** The discriminant of {@link FailureCause}. */
 export type FailureCauseKind = FailureCause["kind"];
@@ -480,6 +537,9 @@ export const FAILURE_CAUSE_KINDS = [
   "partner-left-before-start",
   "turn-key-refused",
   "turn-credential-not-minted",
+  "relay-key-refused",
+  "relay-proof-expired",
+  "relay-connection-failed",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
 
 const FAILURE_CAUSE = annotationKey<FailureCause>("failure cause");
@@ -816,6 +876,25 @@ const FROM_UNTRUSTED: {
       ? undefined
       : { kind: "turn-credential-not-minted", provider, ...failure };
   },
+  "relay-key-refused": ({ state }) =>
+    oneOf(RELAY_KEY_STATES, state)
+      ? { kind: "relay-key-refused", state }
+      : undefined,
+  "relay-proof-expired": ({ relayClock }) => {
+    if (relayClock === undefined) return { kind: "relay-proof-expired" };
+    return oneOf(RELAY_CLOCKS, relayClock)
+      ? { kind: "relay-proof-expired", relayClock }
+      : undefined;
+  },
+  "relay-connection-failed": ({ failure, closeCode }) => {
+    if (failure === "lost")
+      return isWholeNumber(closeCode)
+        ? { kind: "relay-connection-failed", failure, closeCode }
+        : undefined;
+    return oneOf(RELAY_CONNECTION_FAILURES, failure)
+      ? { kind: "relay-connection-failed", failure }
+      : undefined;
+  },
 };
 
 /**
@@ -1047,6 +1126,68 @@ function coordinationServerConnectionFailedSentence(
   }
 }
 
+const RELAY_KEY_SENTENCES: Record<(typeof RELAY_KEY_STATES)[number], string> = {
+  "not-enrolled": "The WebSocket relay holds no key for this exchange.",
+  "other-key":
+    "The WebSocket relay refused this side's proof: the key it holds for " +
+    "this exchange is not the one this side's shared secret derives.",
+  "other-key-after-rotation":
+    "The WebSocket relay refused this side's proof: the key it holds for " +
+    "this exchange is not the one this side's shared secret derives, and " +
+    "may be the one your partner's derives, since a run stopped before both " +
+    "of you saved a new shared secret.",
+};
+
+function relayProofExpiredSentence({
+  relayClock,
+}: FailureCauseOfKind<"relay-proof-expired">): string {
+  switch (relayClock) {
+    case undefined:
+      return (
+        "The WebSocket relay refused this side's proof as expired, so this " +
+        "computer's clock and the relay's differ."
+      );
+    case "used":
+      return (
+        "The WebSocket relay refused this side's proof as expired again, " +
+        "after this side made it on the relay's own clock."
+      );
+    case "unusable":
+      return (
+        "The WebSocket relay refused this side's proof as expired, and the " +
+        "time it stated as its clock is one this side cannot make a proof at."
+      );
+  }
+}
+
+const RELAY_CONNECTION_SENTENCES: Record<
+  (typeof RELAY_CONNECTION_FAILURES)[number],
+  string
+> = {
+  "no-connection": "This computer could not connect to the WebSocket relay.",
+  full: "The WebSocket relay is serving as many exchanges as it allows.",
+  "proof-not-checked": "The WebSocket relay could not check this side's proof.",
+  "hello-timed-out":
+    "The WebSocket relay closed the connection before this side's proof " +
+    "reached it.",
+  "refused-message": "The WebSocket relay refused a message this side sent.",
+  "unexpected-message":
+    "The WebSocket relay sent a message this side does not take at that point.",
+  "shut-down": "The WebSocket relay shut down.",
+  idle:
+    "The WebSocket relay closed the connection because nothing crossed it " +
+    "within its idle limit.",
+  "partner-stopped-receiving":
+    "The WebSocket relay ended the exchange because your partner stopped " +
+    "receiving.",
+  "partner-dropped":
+    "Your partner's connection to the WebSocket relay ended without a clean " +
+    "close.",
+  "partner-not-started":
+    "Your partner reached the WebSocket relay but did not start the exchange " +
+    "in time.",
+};
+
 const MEETING_SERVER_NAMES: Record<MeetingServer, string> = {
   "coordination-server": "coordination server",
   relay: "WebSocket relay",
@@ -1169,6 +1310,13 @@ const SENTENCES: {
     `${TURN_PROVIDER_NAMES[provider]} refused the TURN key id or its API ` +
     `token: it answered HTTP ${status}.`,
   "turn-credential-not-minted": turnCredentialNotMintedSentence,
+  "relay-key-refused": ({ state }) => RELAY_KEY_SENTENCES[state],
+  "relay-proof-expired": relayProofExpiredSentence,
+  "relay-connection-failed": (cause) =>
+    cause.failure === "lost"
+      ? "The connection to the WebSocket relay was lost (close code " +
+        `${cause.closeCode}).`
+      : RELAY_CONNECTION_SENTENCES[cause.failure],
 };
 
 /**
@@ -1218,6 +1366,61 @@ export const PARTNER_LEFT_BEFORE_START_REMEDY =
 /** The remedy for a partner that stopped responding during matching. */
 export const PARTNER_STOPPED_RESPONDING_REMEDY =
   "Ask your partner to check their run, then run the exchange again.";
+
+const RELAY_OPERATOR_CHECK_STEP =
+  "Run the exchange again; if the relay refuses it the same way, ask whoever " +
+  "runs the relay to check it.";
+
+/**
+ * The remedy for a WebSocket relay's refusal of an expired proof: no setting
+ * changes it, so every app states it alike.
+ */
+export function relayProofExpiredRemedy({
+  relayClock,
+}: FailureCauseOfKind<"relay-proof-expired">): string {
+  return relayClock === undefined
+    ? "Correct this computer's clock, then run the exchange again."
+    : RELAY_OPERATOR_CHECK_STEP;
+}
+
+/**
+ * The remedy for a WebSocket relay connection that failed or ended, naming no
+ * setting; an app whose operator sets the relay's address names that setting
+ * for `no-connection`, `refused-message` and `unexpected-message`.
+ */
+export function relayConnectionFailedRemedy(
+  cause: FailureCauseOfKind<"relay-connection-failed">,
+): string {
+  switch (cause.failure) {
+    case "no-connection":
+    case "lost":
+      return (
+        "Check that this computer can reach the WebSocket relay, then run " +
+        "the exchange again; if it keeps failing, ask whoever runs that " +
+        "relay to check it."
+      );
+    case "full":
+      return "Wait a few minutes, then run the exchange again.";
+    case "proof-not-checked":
+      return RELAY_OPERATOR_CHECK_STEP;
+    case "hello-timed-out":
+      return "Check this computer's network connection, then run the exchange again.";
+    case "refused-message":
+    case "unexpected-message":
+      return (
+        "Check that the relay address names an Alcove WebSocket relay, then " +
+        "run the exchange again."
+      );
+    case "shut-down":
+      return "Run the exchange again once the relay is back.";
+    case "idle":
+      return PARTNER_LEFT_BEFORE_START_REMEDY;
+    case "partner-stopped-receiving":
+    case "partner-dropped":
+    case "partner-not-started":
+      return PARTNER_STOPPED_RESPONDING_REMEDY;
+  }
+}
 
 /**
  * The `transport` failure a parked receive raises when the partner-silence

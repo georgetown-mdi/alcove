@@ -101,4 +101,10 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     failure: "no-answer",
     timedOutMs: 15_000,
   },
+  "relay-key-refused": { kind: "relay-key-refused", state: "not-enrolled" },
+  "relay-proof-expired": { kind: "relay-proof-expired" },
+  "relay-connection-failed": {
+    kind: "relay-connection-failed",
+    failure: "partner-dropped",
+  },
 };

@@ -1184,8 +1184,17 @@ test.each([
       },
     },
   },
+  {
+    payload: "a frame stating a WebSocket relay refusal",
+    frame: {
+      decision: "abort",
+      abortReasons: ["relay-proof-expired"],
+      failureCause: { kind: "relay-key-refused", state: "other-key" },
+      cause: { kind: "relay-connection-failed", failure: "full" },
+    },
+  },
 ])(
-  "a partner abort frame with $payload never yields a coordination cause on this side",
+  "a partner abort frame with $payload never yields a coordination or relay cause on this side",
   ({ frame }) => {
     let raised: unknown;
     try {
@@ -1195,7 +1204,9 @@ test.each([
     }
     expect(raised).toBeInstanceOf(PeerAbortError);
     const cause = failureCauseOf(raised);
-    expect(cause?.kind ?? "").not.toMatch(/^coordination-|^role-taken$/);
+    expect(cause?.kind ?? "").not.toMatch(
+      /^coordination-|^relay-(key|proof|connection)-|^role-taken$/,
+    );
     expect([undefined, "partner-refused-certificate"]).toContain(cause?.kind);
   },
 );

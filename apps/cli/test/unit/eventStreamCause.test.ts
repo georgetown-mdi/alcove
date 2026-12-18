@@ -370,6 +370,13 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
       provider: "cloudflare",
       failure: "no-usable-server",
     },
+    { kind: "relay-key-refused", state: "not-enrolled" },
+    { kind: "relay-key-refused", state: "other-key-after-rotation" },
+    { kind: "relay-proof-expired" },
+    { kind: "relay-proof-expired", relayClock: "used" },
+    { kind: "relay-proof-expired", relayClock: "unusable" },
+    { kind: "relay-connection-failed", failure: "partner-dropped" },
+    { kind: "relay-connection-failed", failure: "lost", closeCode: 4999 },
   ];
   expect(new Set(emitted.map((cause) => cause.kind))).toEqual(
     new Set(FAILURE_CAUSE_KINDS),

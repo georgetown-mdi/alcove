@@ -4,7 +4,7 @@ import { once } from "node:events";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { ConnectionError } from "@alcove/core";
+import { ConnectionError, failureCauseOf } from "@alcove/core";
 import { RELAY_PATH } from "@alcove/websocket-relay/protocol";
 import { attachWebSocketRelay } from "@alcove/websocket-relay";
 
@@ -257,10 +257,12 @@ describe("refusals from the real relay", () => {
         pairingTimeoutMs: 2_000,
         redialIntervalMs: 200,
       });
-      await expect(opening).rejects.toMatchObject({ kind: "transport" });
-      await expect(opening).rejects.toThrow(
-        /^The WebSocket relay has no key enrolled for this exchange\./,
-      );
+      const error = await opening.catch((e: unknown) => e);
+      expect(error).toMatchObject({ kind: "transport" });
+      expect(failureCauseOf(error)).toEqual({
+        kind: "relay-key-refused",
+        state: "not-enrolled",
+      });
       expect(closeCodes.length).toBeGreaterThan(1);
       expect(new Set(closeCodes)).toEqual(new Set([4003]));
     },
@@ -276,10 +278,13 @@ describe("refusals from the real relay", () => {
 
   test("a partner that never arrives", async () => {
     const opening = openParty("inviter", { pairingTimeoutMs: 300 });
-    await expect(opening).rejects.toMatchObject({ kind: "transport" });
-    await expect(opening).rejects.toThrow(
-      /^The exchange partner did not reach the WebSocket relay/,
-    );
+    const error = await opening.catch((e: unknown) => e);
+    expect(error).toMatchObject({ kind: "transport" });
+    expect(failureCauseOf(error)).toEqual({
+      kind: "partner-never-arrived",
+      channel: "webrtc",
+      waitedMs: 300,
+    });
   });
 });
 

@@ -180,6 +180,28 @@ describe("the stream field", () => {
     });
   });
 
+  it("floors a lost relay connection's close code and copies no close code for another failure", () => {
+    expect(
+      failureCauseStreamField({
+        kind: "relay-connection-failed",
+        failure: "lost",
+        closeCode: 4999.7,
+      }),
+    ).toEqual({
+      kind: "relay-connection-failed",
+      failure: "lost",
+      closeCode: 4999,
+    });
+    const full = Object.assign(
+      { kind: "relay-connection-failed", failure: "full" } as const,
+      { closeCode: 4008, reason: "relay text" },
+    );
+    expect(failureCauseStreamField(full as FailureCause)).toEqual({
+      kind: "relay-connection-failed",
+      failure: "full",
+    });
+  });
+
   it("copies a set-size cause's facts, floors its counts, and drops another limit's", () => {
     const counted = Object.assign(
       {

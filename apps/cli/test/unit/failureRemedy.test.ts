@@ -220,6 +220,34 @@ const SAMPLES: {
       timedOutMs: 15_000,
     },
   ],
+  "relay-key-refused": [
+    { kind: "relay-key-refused", state: "not-enrolled" },
+    { kind: "relay-key-refused", state: "other-key" },
+    { kind: "relay-key-refused", state: "other-key-after-rotation" },
+  ],
+  "relay-proof-expired": [
+    { kind: "relay-proof-expired" },
+    { kind: "relay-proof-expired", relayClock: "used" },
+    { kind: "relay-proof-expired", relayClock: "unusable" },
+  ],
+  "relay-connection-failed": [
+    ...(
+      [
+        "no-connection",
+        "full",
+        "proof-not-checked",
+        "hello-timed-out",
+        "refused-message",
+        "unexpected-message",
+        "shut-down",
+        "idle",
+        "partner-stopped-receiving",
+        "partner-dropped",
+        "partner-not-started",
+      ] as const
+    ).map((failure) => ({ kind: "relay-connection-failed" as const, failure })),
+    { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
+  ],
 };
 
 // The kinds whose cause chain already ends in its step.
@@ -800,6 +828,54 @@ test("a TURN credential the provider did not issue names the network, or a later
       "answer within 15 seconds.\n" +
       "Check that this computer can reach Cloudflare over HTTPS, then run " +
       "the exchange again.",
+  );
+});
+
+test("a relay refusing this side's key names the enroll command, and after a cut rotation no step that replaces the key", () => {
+  const [notEnrolled, otherKey, afterRotation] = SAMPLES["relay-key-refused"];
+  expect(rendered(notEnrolled!)).toBe(
+    "The WebSocket relay holds no key for this exchange.\n" +
+      "Enroll the exchange at the relay's registrar with 'alcove relay " +
+      "enroll', then run the exchange again.",
+  );
+  expect(remedyForCause(otherKey!)).toContain("--replace-relay-key");
+  expect(remedyForCause(afterRotation!)).not.toMatch(/replace|enroll/);
+  expect(remedyForCause(afterRotation!)).toContain(
+    "ask your partner for a new invitation",
+  );
+});
+
+test("an expired proof names this computer's clock only before the relay's clock was used", () => {
+  const [first, used, unusable] = SAMPLES["relay-proof-expired"];
+  expect(rendered(first!)).toBe(
+    "The WebSocket relay refused this side's proof as expired, so this " +
+      "computer's clock and the relay's differ.\n" +
+      "Correct this computer's clock, then run the exchange again.",
+  );
+  for (const cause of [used!, unusable!])
+    expect(remedyForCause(cause)).toBe(
+      "Run the exchange again; if the relay refuses it the same way, ask " +
+        "whoever runs the relay to check it.",
+    );
+});
+
+test("a relay connection that could not be made or took no message names connection.websocket_relay", () => {
+  const byFailure = (failure: string) =>
+    SAMPLES["relay-connection-failed"].find(
+      (cause) => cause.failure === failure,
+    )!;
+  expect(rendered(byFailure("no-connection"))).toBe(
+    "This computer could not connect to the WebSocket relay.\n" +
+      "Check that this computer can reach the relay and that " +
+      "connection.websocket_relay names its address and path, then run the " +
+      "exchange again.",
+  );
+  for (const failure of ["refused-message", "unexpected-message"])
+    expect(remedyForCause(byFailure(failure))).toContain(
+      "connection.websocket_relay names an Alcove WebSocket relay",
+    );
+  expect(rendered(byFailure("lost"))).toMatch(
+    /^The connection to the WebSocket relay was lost \(close code 1006\)\.\n/,
   );
 });
 
