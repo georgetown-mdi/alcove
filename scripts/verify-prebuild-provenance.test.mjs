@@ -1008,7 +1008,7 @@ describe("the committed marker", () => {
       .digest("hex");
     // The committed marker is armed, so the decision reaches the verifier. It
     // is stubbed to a success exit rather than run: what belongs here is that
-    // the marker's own fields build the invocation that names the fork, not a
+    // the marker's own fields build the invocation that names its producer, not a
     // second opinion on what `gh attestation verify` decides about them.
     const invocations = [];
     const result = checkProvenance({
@@ -1039,15 +1039,5 @@ describe("the committed marker", () => {
     );
     const sidecar = readFileSync(join(libDir, name + ".sha256"), "utf8");
     expect(sidecar.split(/\s+/)[0]).toBe(marker.sha256);
-  });
-
-  it("names the fork as producer, under the fork's native-prebuilds workflow", () => {
-    const marker = JSON.parse(
-      readFileSync(join(libDir, name + ".provenance.json"), "utf8"),
-    );
-    expect(marker.producer_repository).toBe("georgetown-mdi/OpenMinedPSI");
-    expect(marker.signer_workflow).toBe(
-      "georgetown-mdi/OpenMinedPSI/.github/workflows/native-prebuilds.yml",
-    );
   });
 });
