@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
   divergentPartnerCertificateMessage,
   replacedPartnerCertificateMessage,
   sanitizeForDisplay,
@@ -245,6 +246,53 @@ describe("each seat's copy names that seat's way back", () => {
     );
     expect(failure.retry).toBe("withheld");
   });
+});
+
+describe("a check failure where a pin is on file", () => {
+  // The pin is unchanged and the partner fixes its own identity, so neither
+  // seat is sent to a new invitation, asked to move files out of the working
+  // folder, or offered a certificate to trust.
+  const PINNED_COPY = {
+    unverified:
+      "Your partner's signing certificate does not verify under its own key, " +
+      "so the exchange stopped and sent none of your data. The pin on file " +
+      "is unchanged. Their signing identity is damaged: ask your partner to " +
+      "make a new signing identity, then run the exchange again.",
+    unauthorizedIdentity:
+      "Your partner's signing certificate does not cover the name under " +
+      "which they agreed on the terms, so the exchange stopped and sent none " +
+      "of your data. The pin on file is unchanged. Ask your partner to sign " +
+      "with the identity bound to the name in their terms, then run the " +
+      "exchange again.",
+  } as const;
+
+  test.each(["unverified", "unauthorizedIdentity"] as const)(
+    "the %s copy keeps the pin and asks the partner to fix its identity, in both seats",
+    (kind) => {
+      const failureText = `${PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]} ${PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS[kind]}`;
+      for (const seat of ["inviter", "acceptor"] as const) {
+        const copy = consolePartnerCertificateRefusal(failureText, seat);
+        expect(copy).toBe(PINNED_COPY[kind]);
+        expect(copy).not.toMatch(
+          /invitation|re-invite|move |alcove\.key|Start over|signing\.partner_/i,
+        );
+        expect(copy).not.toContain(TRUST_PRESENTED_FINGERPRINT_LABEL);
+      }
+    },
+  );
+
+  test.each(["unverified", "unauthorizedIdentity"] as const)(
+    "the %s copy for a first contact is not the pinned copy",
+    (kind) => {
+      for (const seat of ["inviter", "acceptor"] as const)
+        expect(
+          consolePartnerCertificateRefusal(
+            PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind],
+            seat,
+          ),
+        ).not.toBe(PINNED_COPY[kind]);
+    },
+  );
 });
 
 describe("the seat shows the console's copy", () => {

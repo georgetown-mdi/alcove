@@ -63,6 +63,18 @@ const sessionKey = new Uint8Array(32).fill(7) as Uint8Array<ArrayBuffer>;
 
 const TRUST_STEP = "alcove config set --partner-fingerprint=";
 
+/** The step each check failure's message ends with where a pin is on file,
+ * written out whole so a byte moving in core fails here. */
+const PINNED_STEP = {
+  unverified:
+    "Their signing identity is damaged. The pin on file is unchanged. Ask " +
+    "your partner to make a new signing identity, then run the exchange again.",
+  unauthorizedIdentity:
+    "The pin on file is unchanged. Ask your partner to sign with the " +
+    "certificate bound to the identity in their terms, then run the exchange " +
+    "again.",
+} as const;
+
 /** The refusal `resolvePartnerCertificateOrAbort` raised, and the frames it
  * sent the partner first. */
 async function refusalOf(
@@ -135,9 +147,11 @@ describe("a changed partner certificate is checked before the trust step is offe
       expect(raised).toBeInstanceOf(ReceiptVerificationError);
       expect(partnerCertificateCondition(raised)).toBe(kind);
       expect((raised as Error).message).toBe(
-        PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind],
+        `${PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]} ${PINNED_STEP[kind]}`,
       );
       expect((raised as Error).message).not.toContain(TRUST_STEP);
+      expect((raised as Error).message).not.toContain("partner_fingerprint");
+      expect((raised as Error).message).not.toContain("--partner-fingerprint=");
       expect((raised as Error).message).not.toMatch(/\bverified\b/);
       expect(divergentPartnerCertificate(raised)).toBeUndefined();
       expect(sent).toEqual([
@@ -245,6 +259,9 @@ describe("a run whose partner presents a changed certificate that fails a check"
       );
 
       expect(partnerCertificateCondition(raised)).toBe(kind);
+      expect((raised as Error).message).toBe(
+        `${PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]} ${PINNED_STEP[kind]}`,
+      );
       expect((raised as Error).message).not.toContain(TRUST_STEP);
       expect(divergentPartnerCertificate(raised)).toBeUndefined();
       expect(adopted).toEqual([]);

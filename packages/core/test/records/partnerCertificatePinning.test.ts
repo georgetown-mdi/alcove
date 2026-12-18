@@ -40,6 +40,18 @@ import type { RunExchangeOptions } from "../../src/exchange";
 import type { PartnerCertificateRefusalKind } from "../../src/exchange/signingChecks";
 import { firstNameTerms, prepared } from "../utils/support";
 
+/** The step a first contact's check-failure message adds to the registered
+ * literal, written out whole so a byte moving in core fails here. */
+const FIRST_CONTACT_STEP = {
+  unverified:
+    "Their signing identity is damaged. Ask your partner to make a new one " +
+    "and send you only its fingerprint, and set signing.partner_fingerprint " +
+    "to it.",
+  unauthorizedIdentity:
+    "Ask your partner to sign with the certificate bound to the identity in " +
+    "their terms, or to set that identity to the name their certificate holds.",
+} as const;
+
 // The partner-certificate pin resolved at the terms exchange: both parties
 // present their self-signed certificate on the terms envelope, each holds the
 // presented value to the pin it has on file, and a party with none adopts the
@@ -924,6 +936,11 @@ describe("every terms-time pin refusal states its own next step and condition", 
             presented: fingerprintB,
           }),
         );
+      } else if (kind === "unverified" || kind === "unauthorizedIdentity") {
+        // A first contact: the registered literal, then the step that sets a pin.
+        expect(message).toBe(
+          `${PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]} ${FIRST_CONTACT_STEP[kind]}`,
+        );
       } else expect(message).toBe(PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]);
       expect(partnerCertificateCondition(raised)).toBe(kind);
     },
@@ -952,18 +969,14 @@ describe("every terms-time pin refusal states its own next step and condition", 
     expect(divergentPartnerCertificate(new Error("other"))).toBeUndefined();
   });
 
-  test.each(["unreadable", "unverified"] as const)(
-    "the %s refusal asks the partner for a new identity's fingerprint alone",
-    (kind) => {
-      // The signing identity file holds the partner's private key; the
-      // fingerprint is the only value that crosses to this party.
-      const message = PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind];
-      expect(message).toContain(
-        "to make a new one and send you only its fingerprint, and set " +
-          "signing.partner_fingerprint to it.",
-      );
-    },
-  );
+  test("the unreadable refusal asks the partner for a new identity's fingerprint alone", () => {
+    // The signing identity file holds the partner's private key; the
+    // fingerprint is the only value that crosses to this party.
+    expect(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.unreadable).toContain(
+      "to make a new one and send you only its fingerprint, and set " +
+        "signing.partner_fingerprint to it.",
+    );
+  });
 
   test.each(Object.keys(PARTNER_CERTIFICATE_REFUSAL_MESSAGES))(
     "the %s refusal assumes no command the partner runs",

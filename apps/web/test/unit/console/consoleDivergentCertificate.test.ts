@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
   divergentPartnerCertificateMessage,
   replacedPartnerCertificateMessage,
 } from "@alcove/core";
@@ -173,7 +174,7 @@ describe("a console run that refused a changed certificate failing a check", () 
           "security",
           relayedDivergence(
             undefined,
-            PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind],
+            `${PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]} ${PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS[kind]}`,
           ),
           { seat },
         );
@@ -182,7 +183,11 @@ describe("a console run that refused a changed certificate failing a check", () 
         expect(failure.message).not.toContain(
           TRUST_PRESENTED_FINGERPRINT_LABEL,
         );
-        expect(failure.message).not.toMatch(/\bverified\b|signing\.partner_/);
+        expect(failure.message).not.toMatch(
+          /invitation|\bverified\b|signing\.partner_/,
+        );
+        expect(failure.message).toContain("The pin on file is unchanged.");
+        expect(failure.message).toMatch(/run the exchange again\.$/);
         expect(failure.partnerCertificate).toBeUndefined();
         expect(withPartnerCertificateTrusted(failure)).toBe(failure);
       }
