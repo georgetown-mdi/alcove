@@ -20,6 +20,8 @@ import {
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   redactAndRenderOperatorSuppliedText,
+  relayConnectionFailedRemedy,
+  relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
@@ -131,6 +133,20 @@ const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
     "to trust it on their side, then run again.",
 } as const;
 
+// After a cut rotation the relay may hold the partner's key, which replacing
+// it would refuse (docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation").
+const RELAY_KEY_REFUSED_REMEDIES = {
+  "not-enrolled":
+    "Enroll the exchange at the relay's registrar with 'alcove relay " +
+    "enroll', then run the exchange again.",
+  "other-key":
+    "Register the current key with 'alcove relay enroll " +
+    "--replace-relay-key', then run the exchange again.",
+  "other-key-after-rotation":
+    "Leave the relay's key in place. If no run meets your partner, ask your " +
+    "partner for a new invitation.",
+} as const;
+
 const interceptedTlsStep = (interceptor: string): string =>
   `If ${interceptor} intercepts TLS, add its certificate authority to this ` +
   "computer's trust store, or name a file holding it in NODE_EXTRA_CA_CERTS";
@@ -237,6 +253,26 @@ export const CLI_FAILURE_REMEDIES: {
         "the API token of the TURN key its key_id names, then run the " +
         "exchange again.",
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
+  "relay-key-refused": ({ state }) => RELAY_KEY_REFUSED_REMEDIES[state],
+  "relay-proof-expired": relayProofExpiredRemedy,
+  "relay-connection-failed": (cause) => {
+    switch (cause.failure) {
+      case "no-connection":
+        return (
+          "Check that this computer can reach the relay and that " +
+          "connection.websocket_relay names its address and path, then run " +
+          "the exchange again."
+        );
+      case "refused-message":
+      case "unexpected-message":
+        return (
+          "Check that connection.websocket_relay names an Alcove WebSocket " +
+          "relay, then run the exchange again."
+        );
+      default:
+        return relayConnectionFailedRemedy(cause);
+    }
+  },
 };
 
 /**

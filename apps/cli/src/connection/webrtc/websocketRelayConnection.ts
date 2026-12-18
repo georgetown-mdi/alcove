@@ -5,6 +5,10 @@ import {
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
   asConnectionError,
   buildWebSocketRelayProof,
+  chainDetailCauses,
+  failureCauseSentence,
+  fittedCauseLink,
+  markFailureCause,
   markStatesItsOwnNextStep,
   packCloseSentinel,
   parseBoundedJson,
@@ -28,6 +32,8 @@ import {
 
 import type {
   BoundedInboundFrames,
+  FailureCause,
+  FailureCauseOfKind,
   MessageConnection,
   RendezvousRole,
 } from "@alcove/core";
@@ -212,14 +218,39 @@ const MAX_RELAY_CONTROL_FRAME_LENGTH = JSON.stringify({
   type: "paired",
 }).length;
 
+/** Label the relay's address takes a cause link of its own under. */
+const RELAY_ADDRESS_LINK_LABEL = "WebSocket relay address: ";
+
+/**
+ * An error of `ErrorClass` stating core's sentence for `cause`, tagged with
+ * it, with the address of the relay at `url` as its cause link. A `protocol`
+ * one is marked as stating its own next step, so the CLI states the cause's
+ * remedy beneath it in place of the partner-refusal step.
+ */
+function relayFailure<E extends ConnectionError>(
+  ErrorClass: new (
+    message: string,
+    kind: "transport" | "protocol",
+    options: ErrorOptions,
+  ) => E,
+  cause: FailureCause,
+  url: string,
+  kind: "transport" | "protocol" = "transport",
+): E {
+  const error = markFailureCause(
+    new ErrorClass(failureCauseSentence(cause), kind, {
+      cause: chainDetailCauses([
+        fittedCauseLink(RELAY_ADDRESS_LINK_LABEL, url),
+      ]),
+    }),
+    cause,
+  );
+  return kind === "protocol" ? markStatesItsOwnNextStep(error) : error;
+}
+
 /** A refusal of an expired proof, holding the relay's clock. */
 class ProofExpiredRefusal extends ConnectionError {
-  constructor(
-    message: string,
-    readonly relayNowSeconds: number | undefined,
-  ) {
-    super(message, "transport");
-  }
+  relayNowSeconds: number | undefined;
 }
 
 /**
@@ -228,16 +259,28 @@ class ProofExpiredRefusal extends ConnectionError {
  */
 export class UnexpectedRelayMessageError extends ConnectionError {}
 
-function withNextStep(message: string, kind: "transport" | "protocol") {
-  return markStatesItsOwnNextStep(new ConnectionError(message, kind));
+function relayConnectionFailed(
+  url: string,
+  failure: Exclude<
+    FailureCauseOfKind<"relay-connection-failed">["failure"],
+    "lost"
+  >,
+): ConnectionError {
+  return relayFailure(
+    ConnectionError,
+    { kind: "relay-connection-failed", failure },
+    url,
+    failure === "refused-message" ? "protocol" : "transport",
+  );
 }
 
 /**
- * The failure a relay close before the exchange starts becomes, stating what
- * the code means and what to do. After a cut rotation
- * ({@link WebSocketRelayDial.afterCutRotation}) a refused proof is the state
- * docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation", describes, where
- * replacing the relay key would refuse the partner instead.
+ * The failure a relay close before the exchange starts becomes, on a socket
+ * that had `opened` or not: core's sentence for the cause the code states.
+ * After a cut rotation ({@link WebSocketRelayDial.afterCutRotation}) a refused
+ * proof is the state docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation",
+ * describes, where replacing the relay key would refuse the partner instead.
+ * The close reason is read only as a 4005's time, never shown.
  *
  * @internal exported for testing
  */
@@ -245,139 +288,95 @@ export function relayRefusalError(
   url: string,
   code: number,
   reason: string,
-  afterCutRotation = false,
+  { afterCutRotation = false, opened = true } = {},
 ): ConnectionError {
-  const relay = `the WebSocket relay at ${url}`;
   switch (code) {
     case RELAY_CLOSE.notEnrolled:
-      return withNextStep(
-        `${relay} holds no key for this exchange. Enroll the exchange at the ` +
-          "relay's registrar with 'alcove relay enroll', and run the exchange " +
-          "again.",
-        "transport",
+      return relayFailure(
+        ConnectionError,
+        { kind: "relay-key-refused", state: "not-enrolled" },
+        url,
       );
     case RELAY_CLOSE.proofRefused:
-      if (afterCutRotation)
-        return withNextStep(
-          `${relay} holds a key for this exchange other than the one this ` +
-            "side's shared secret derives. A run stopped before both of you " +
-            "saved a new shared secret, so the key may be the one your " +
-            "partner's secret derives: leave it in place, since the exchange " +
-            "can still meet over WebRTC or another relay. If no run meets " +
-            "your partner, ask your partner for a new invitation.",
-          "transport",
-        );
-      return withNextStep(
-        `${relay} holds a key for this exchange other than the one this ` +
-          "side's shared secret derives. Register the current key with " +
-          "'alcove relay enroll --replace-relay-key', and run the exchange " +
-          "again.",
-        "transport",
+      return relayFailure(
+        ConnectionError,
+        {
+          kind: "relay-key-refused",
+          state: afterCutRotation ? "other-key-after-rotation" : "other-key",
+        },
+        url,
       );
-    case RELAY_CLOSE.proofExpired:
-      return markStatesItsOwnNextStep(
-        new ProofExpiredRefusal(
-          `${relay} refused this side's proof as expired, so this computer's ` +
-            "clock and the relay's differ. Correct " +
-            "this computer's clock, and run the exchange again.",
-          /^(0|[1-9][0-9]{0,15})$/.test(reason) ? Number(reason) : undefined,
-        ),
+    case RELAY_CLOSE.proofExpired: {
+      const refusal = relayFailure(
+        ProofExpiredRefusal,
+        { kind: "relay-proof-expired" },
+        url,
       );
+      refusal.relayNowSeconds = /^(0|[1-9][0-9]{0,15})$/.test(reason)
+        ? Number(reason)
+        : undefined;
+      return refusal;
+    }
     case RELAY_CLOSE.roleTaken:
-      return withNextStep(
-        `${relay} already holds a connection in this side's role for this ` +
-          "exchange, from your partner if both of you set the same " +
-          "connection.role, or from an earlier run of this side. Check that " +
-          "your connection.role differs from your partner's, and run the " +
-          "exchange again.",
-        "transport",
+      return relayFailure(
+        ConnectionError,
+        { kind: "role-taken", at: "relay" },
+        url,
       );
     case RELAY_CLOSE.full:
-      return withNextStep(
-        `${relay} is serving as many exchanges as it allows. Run the ` +
-          "exchange again later.",
-        "transport",
-      );
+      return relayConnectionFailed(url, "full");
     case RELAY_CLOSE.uncheckable:
-      return withNextStep(
-        `${relay} could not check this side's proof. Ask the relay's ` +
-          "operator to check its key table, and run the exchange again.",
-        "transport",
-      );
+      return relayConnectionFailed(url, "proof-not-checked");
     case RELAY_CLOSE.goingAway:
-      return withNextStep(
-        `${relay} shut down. Run the exchange again once it is back.`,
-        "transport",
-      );
+      return relayConnectionFailed(url, "shut-down");
     case RELAY_CLOSE.normal:
     case RELAY_CLOSE.partnerAbnormal:
-      return withNextStep(
-        "the exchange partner left the WebSocket relay before the exchange " +
-          "started. Agree on a time with your partner, and run the exchange " +
-          "again.",
-        "transport",
+      return relayFailure(
+        ConnectionError,
+        { kind: "partner-left-before-start", at: "relay" },
+        url,
       );
     case RELAY_CLOSE.idle:
-      return withNextStep(
-        `${relay} closed the connection because nothing crossed it within ` +
-          "its idle limit. Agree on a time with your partner, and run the " +
-          "exchange again.",
-        "transport",
-      );
+      return relayConnectionFailed(url, "idle");
     case RELAY_CLOSE.queueLimit:
-      return withNextStep(
-        `${relay} ended the exchange because the exchange partner stopped ` +
-          "receiving. Run the exchange again.",
-        "transport",
-      );
+      return relayConnectionFailed(url, "partner-stopped-receiving");
+    case RELAY_CLOSE.helloTimeout:
+      return relayConnectionFailed(url, "hello-timed-out");
     case RELAY_CLOSE.tooBig:
     case RELAY_CLOSE.malformedHello:
     case RELAY_CLOSE.unexpected:
-    case RELAY_CLOSE.helloTimeout:
-      return withNextStep(
-        `${relay} refused a message this side sent (close code ${code}). ` +
-          "Check that connection.websocket_relay names an Alcove WebSocket " +
-          "relay.",
-        "protocol",
-      );
+      return relayConnectionFailed(url, "refused-message");
     default:
-      return withNextStep(
-        `the connection to ${relay} closed before the exchange started ` +
-          `(close code ${code}). Check that this computer can reach the ` +
-          "relay and that connection.websocket_relay names its address and " +
-          "path, and run the exchange again.",
-        "transport",
-      );
+      return opened
+        ? relayFailure(
+            ConnectionError,
+            {
+              kind: "relay-connection-failed",
+              failure: "lost",
+              closeCode: code,
+            },
+            url,
+          )
+        : relayConnectionFailed(url, "no-connection");
   }
 }
 
 /** The failure a relay close after the exchange has started becomes. */
-function relayDropError(code: number): ConnectionError {
+function relayDropError(url: string, code: number): ConnectionError {
   switch (code) {
     case RELAY_CLOSE.partnerAbnormal:
-      return new ConnectionError(
-        "the exchange partner's connection to the WebSocket relay ended " +
-          "without a clean close",
-        "transport",
-      );
+      return relayConnectionFailed(url, "partner-dropped");
     case RELAY_CLOSE.idle:
-      return new ConnectionError(
-        "the WebSocket relay closed the connection because nothing crossed " +
-          "it within its idle limit",
-        "transport",
-      );
+      return relayConnectionFailed(url, "idle");
     case RELAY_CLOSE.queueLimit:
-      return new ConnectionError(
-        "the WebSocket relay ended the exchange because the exchange " +
-          "partner stopped receiving",
-        "transport",
-      );
+      return relayConnectionFailed(url, "partner-stopped-receiving");
     case RELAY_CLOSE.goingAway:
-      return new ConnectionError("the WebSocket relay shut down", "transport");
+      return relayConnectionFailed(url, "shut-down");
     default:
-      return new ConnectionError(
-        `the connection to the WebSocket relay was lost (close code ${code})`,
-        "transport",
+      return relayFailure(
+        ConnectionError,
+        { kind: "relay-connection-failed", failure: "lost", closeCode: code },
+        url,
       );
   }
 }
@@ -473,30 +472,20 @@ export function openWebSocketRelayMessageConnection(
 }
 
 /**
- * The failure a second expired refusal becomes: that proof was made on the
- * relay's own clock, so this computer's clock is not the cause.
+ * The failure an expired refusal becomes after the first, which stated the
+ * relay's clock: a proof made on that clock refused too (`used`), so this
+ * computer's clock is not the cause, or no proof could be made at it
+ * (`unusable`), as when a proof time falls past the last date a JavaScript
+ * `Date` can hold.
  */
-function proofExpiredOnRelayClockError(url: string): ConnectionError {
-  return withNextStep(
-    `the WebSocket relay at ${url} refused this side's proof as expired ` +
-      "twice, the second time with a proof made on the relay's own clock. " +
-      "Run the exchange again, and if the relay refuses it the same way, " +
-      "check the relay and the exchange's enrollment at its registrar.",
-    "transport",
-  );
-}
-
-/**
- * The failure a proof this side cannot make becomes, as when a proof time on
- * the relay's clock falls past the last date a JavaScript `Date` can hold.
- */
-function proofNotBuiltError(url: string): ConnectionError {
-  return withNextStep(
-    "could not build this side's proof for the WebSocket relay at " +
-      `${url}: the relay stated a time this side cannot use. Run the ` +
-      "exchange again, and if it fails the same way, tell whoever runs the " +
-      "relay.",
-    "transport",
+function proofExpiredOnRelayClockError(
+  url: string,
+  relayClock: "used" | "unusable",
+): ConnectionError {
+  return relayFailure(
+    ConnectionError,
+    { kind: "relay-proof-expired", relayClock },
+    url,
   );
 }
 
@@ -619,8 +608,12 @@ class ParkedRelay implements ParkedWebSocketRelay {
         this.dial,
         new Date(now.getTime() + this.clockOffsetMs),
       );
-    } catch {
-      this.fail(proofNotBuiltError(this.url));
+    } catch (err) {
+      this.fail(
+        this.clockCorrected
+          ? proofExpiredOnRelayClockError(this.url, "unusable")
+          : asConnectionError(err, "transport"),
+      );
       return;
     }
     if (this.state !== "dialing") return;
@@ -685,15 +678,7 @@ class ParkedRelay implements ParkedWebSocketRelay {
   private armStartWait(current: RelaySocket): void {
     clearTimeout(current.timer);
     current.timer = setTimeout(
-      () =>
-        this.fail(
-          withNextStep(
-            "the exchange partner reached the WebSocket relay at " +
-              `${this.url} but did not start the exchange in time. Run ` +
-              "the exchange again.",
-            "transport",
-          ),
-        ),
+      () => this.fail(relayConnectionFailed(this.url, "partner-not-started")),
       this.options.channelOpenTimeoutMs ?? DEFAULT_CHANNEL_OPEN_TIMEOUT_MS,
     );
   }
@@ -720,13 +705,11 @@ class ParkedRelay implements ParkedWebSocketRelay {
       return;
     }
     this.fail(
-      markStatesItsOwnNextStep(
-        new UnexpectedRelayMessageError(
-          `the WebSocket relay at ${this.url} sent a message this side does ` +
-            "not take at that point. Check that connection.websocket_relay " +
-            "names an Alcove WebSocket relay.",
-          "protocol",
-        ),
+      relayFailure(
+        UnexpectedRelayMessageError,
+        { kind: "relay-connection-failed", failure: "unexpected-message" },
+        this.url,
+        "protocol",
       ),
     );
   }
@@ -737,19 +720,17 @@ class ParkedRelay implements ParkedWebSocketRelay {
     const wasPaired = this.paired;
     this.paired = false;
     this.partnerStarted = false;
-    const refusal = relayRefusalError(
-      this.url,
-      event.code,
-      event.reason,
-      this.dial.afterCutRotation === true,
-    );
+    const refusal = relayRefusalError(this.url, event.code, event.reason, {
+      afterCutRotation: this.dial.afterCutRotation === true,
+      opened: current.phase !== "connecting",
+    });
     if (refusal instanceof ProofExpiredRefusal) {
       const relayNowMs =
         refusal.relayNowSeconds === undefined
           ? Number.NaN
           : new Date(refusal.relayNowSeconds * 1000).getTime();
       if (this.clockCorrected) {
-        this.fail(proofExpiredOnRelayClockError(this.url));
+        this.fail(proofExpiredOnRelayClockError(this.url, "used"));
       } else if (Number.isNaN(relayNowMs) || this.rendezvousEnded) {
         this.fail(refusal);
       } else {
@@ -793,11 +774,16 @@ class ParkedRelay implements ParkedWebSocketRelay {
     const current = this.current;
     this.fail(
       current?.phase === "awaiting-pair"
-        ? withNextStep(
-            "the exchange partner did not reach the WebSocket relay at " +
-              `${this.url} in time. Agree on a time with your partner, and run ` +
-              "the exchange again.",
-            "transport",
+        ? relayFailure(
+            ConnectionError,
+            {
+              kind: "partner-never-arrived",
+              channel: "webrtc",
+              waitedMs:
+                this.options.rendezvousTimeoutMs ??
+                DEFAULT_RENDEZVOUS_TIMEOUT_MS,
+            },
+            this.url,
           )
         : (this.lastRefusal ?? relayNotAnsweredError(this.url)),
     );
@@ -809,6 +795,7 @@ class ParkedRelay implements ParkedWebSocketRelay {
     current.detachSetup();
     this.current = undefined;
     const connection = relayMessageConnection(
+      this.url,
       current.socket,
       this.options,
       (forwarding) => {
@@ -848,12 +835,7 @@ class ParkedRelay implements ParkedWebSocketRelay {
 
 /** The failure a relay socket that does not open in time becomes. */
 function relayNotAnsweredError(url: string): ConnectionError {
-  return withNextStep(
-    `the WebSocket relay at ${url} did not answer in time. Check that this ` +
-      "computer can reach it and that connection.websocket_relay names its " +
-      "address and path, and run the exchange again.",
-    "transport",
-  );
+  return relayConnectionFailed(url, "no-connection");
 }
 
 /** The forwarding phase's handler for the socket's inbound messages. */
@@ -867,6 +849,7 @@ interface RelayForwarding {
  * forwards directly behind the partner's start is queued rather than lost.
  */
 function relayMessageConnection(
+  url: string,
   socket: WebSocket,
   options: WebSocketRelayConnectionOptions,
   install: (forwarding: RelayForwarding) => void,
@@ -933,7 +916,7 @@ function relayMessageConnection(
           controls.finish(
             new ConnectionError("peer connection closed", "transport"),
           );
-        else controls.fail(relayDropError(event.code));
+        else controls.fail(relayDropError(url, event.code));
       });
 
       install({ onMessage: framed.accept });

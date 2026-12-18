@@ -53,6 +53,8 @@ export {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  relayConnectionFailedRemedy,
+  relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
   setOverLimitError,
   setOverLimitRemedy,

@@ -4,6 +4,7 @@ import {
   ConnectionError,
   deriveRelayExchangeId,
   deriveRelayKey,
+  failureCauseOf,
   generateSharedSecret,
 } from "@alcove/core";
 
@@ -84,10 +85,10 @@ test("on a relay holding one side's key under the id, the other side's proof is 
       (err: unknown) => err,
     );
     expect(refusal).toBeInstanceOf(ConnectionError);
-    expect((refusal as Error).message).toContain(
-      "holds a key for this exchange other than the one this side's shared " +
-        "secret derives",
-    );
+    expect(failureCauseOf(refusal)).toEqual({
+      kind: "relay-key-refused",
+      state: "other-key",
+    });
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(ahead.paired).toBe(false);
     expect(ahead.failure).toBeUndefined();

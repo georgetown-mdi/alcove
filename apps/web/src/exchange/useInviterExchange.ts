@@ -120,7 +120,9 @@ import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal"
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+  relayFailureTitle,
   webFailureMessage,
+  webRemedyForCause,
 } from "@exchange/webFailureRemedy";
 import {
   CoordinationServerUnreachableError,
@@ -1421,6 +1423,18 @@ function failureContentFor(
       settingsCannotResolve: true,
       title: "The coordination server refused this connection",
       message: webFailureMessage(error),
+    };
+  // This browser's connection to a WebSocket relay failed or was refused:
+  // core's sentence and this app's remedy, as for the coordination server.
+  const relayTitle =
+    ownCause === undefined ? undefined : relayFailureTitle(ownCause);
+  if (ownCause !== undefined && relayTitle !== undefined)
+    return {
+      category,
+      title: relayTitle,
+      message: [failureCauseSentence(ownCause), webRemedyForCause(ownCause)]
+        .filter((part) => part !== undefined)
+        .join(" "),
     };
   // A PSI worker of a split operation reported no progress: a fault on this
   // device, which the connection copy below would misname.

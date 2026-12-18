@@ -221,6 +221,23 @@ const SAMPLES: {
       failure: "no-usable-server",
     },
   ],
+  "relay-key-refused": [
+    { kind: "relay-key-refused", state: "not-enrolled" },
+    { kind: "relay-key-refused", state: "other-key" },
+    { kind: "relay-key-refused", state: "other-key-after-rotation" },
+  ],
+  "relay-proof-expired": [
+    { kind: "relay-proof-expired" },
+    { kind: "relay-proof-expired", relayClock: "used" },
+    { kind: "relay-proof-expired", relayClock: "unusable" },
+  ],
+  "relay-connection-failed": [
+    { kind: "relay-connection-failed", failure: "no-connection" },
+    { kind: "relay-connection-failed", failure: "full" },
+    { kind: "relay-connection-failed", failure: "unexpected-message" },
+    { kind: "relay-connection-failed", failure: "partner-dropped" },
+    { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
+  ],
 };
 
 // The kinds the console states in copy outside its remedy map.
@@ -651,13 +668,71 @@ describe("a console run that failed on a catalog cause", () => {
     });
   });
 
-  test("the coordination-server causes name no setting from the CLI's configuration", () => {
+  test("a relay that is full reads as the CLI's sentence and step, with the retry", () => {
+    const cause = SAMPLES["relay-connection-failed"][1];
+    const sentence =
+      "The WebSocket relay is serving as many exchanges as it allows.";
+    const step = "Wait a few minutes, then run the exchange again.";
+    const failure = failureFor(
+      "exchange",
+      relayedFromCli({ report: sentence, nextStep: step, cause, exitCode: 69 }),
+      { channel: "webrtc" },
+    );
+    expect(failure).toMatchObject({
+      category: "exchange",
+      title: "The connection to the WebSocket relay failed",
+      message: `${sentence} ${step}`,
+      retry: "offered",
+    });
+  });
+
+  test("a relay that sent a message out of turn shows the relay's copy, not a partner refusal", () => {
+    const cause = SAMPLES["relay-connection-failed"][2];
+    const failure = failureFor(
+      "exchange",
+      relayed("the CLI's text", {
+        failureCause: cause,
+        exitCode: PARTNER_REFUSED_EXIT_CODE,
+      }),
+      { channel: "webrtc" },
+    );
+    expect(failure.title).toBe("The connection to the WebSocket relay failed");
+    expect(failure.message).toBe(
+      "The WebSocket relay sent a message this side does not take at that " +
+        "point. Check that the relay address names an Alcove WebSocket " +
+        "relay, then run the exchange again.",
+    );
+  });
+
+  test("a relay key refused after a cut rotation names no step that replaces the key", () => {
+    const failure = failureFor(
+      "exchange",
+      relayed("the CLI's text", {
+        failureCause: SAMPLES["relay-key-refused"][2],
+        exitCode: 69,
+      }),
+      { channel: "webrtc" },
+    );
+    expect(failure.title).toBe(
+      "The WebSocket relay refused this exchange's key",
+    );
+    expect(failure.message).toContain("Leave the relay's key in place.");
+    expect(failure.message).not.toMatch(/replacing|enroll/i);
+    expect(failure.message.slice(failure.message.indexOf("Leave"))).not.toMatch(
+      /\bsince\b|\bstill\b/,
+    );
+  });
+
+  test("the coordination-server and WebSocket relay causes name no setting from the CLI's configuration", () => {
     for (const kind of [
       "coordination-server-connection-failed",
       "role-taken",
       "coordination-key-refused",
       "coordination-certificate-unverified",
       "partner-left-before-start",
+      "relay-key-refused",
+      "relay-proof-expired",
+      "relay-connection-failed",
     ] as const)
       for (const cause of SAMPLES[kind]) {
         const failure = failureFor(

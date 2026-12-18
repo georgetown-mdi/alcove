@@ -4,12 +4,16 @@ import logLibrary from "loglevel";
 import {
   AuthenticationError,
   ConnectionError,
+  failureCauseSentence,
+  markFailureCause,
   raceWebRtcAgainstRelays,
   redactAndSanitizeForDisplay,
+  sanitizeErrorForDisplay,
   setDiagnosticSink,
   setLogLevel,
 } from "@alcove/core";
 
+import { failureRemedy } from "../../../src/failureRemedy";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 
 import type {
@@ -219,6 +223,27 @@ test("a relay's address and the WebRTC failure are logged escaped", async () => 
     ),
   ).toBe(true);
   expect(lines.some((line) => line.includes("\u001b"))).toBe(false);
+});
+
+test("a relay refusal logged beside a WebRTC failure is followed by the CLI's remedy", () => {
+  const cause = { kind: "relay-key-refused", state: "other-key" } as const;
+  const refusal = markFailureCause(
+    new ConnectionError(failureCauseSentence(cause), "transport"),
+    cause,
+  );
+  const remedy = failureRemedy(refusal);
+  expect(remedy).toContain("--replace-relay-key");
+  expect(CLI_RELAY_FALLBACK.displayRefusal(refusal)).toBe(
+    `${sanitizeErrorForDisplay(refusal)} ${remedy}`,
+  );
+});
+
+test("a refusal with no remedy is logged as its sanitized sentence alone", () => {
+  const refusal = new ConnectionError("relay refused\u001b[2J", "transport");
+  expect(failureRemedy(refusal)).toBeUndefined();
+  expect(CLI_RELAY_FALLBACK.displayRefusal(refusal)).toBe(
+    sanitizeErrorForDisplay(refusal),
+  );
 });
 
 test("a channel that opens after the relay carried the exchange is closed", async () => {

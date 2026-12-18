@@ -270,6 +270,19 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     provider: cause.provider,
     ...turnCredentialFailureFields(cause),
   }),
+  "relay-key-refused": ({ state }) => ({ kind: "relay-key-refused", state }),
+  "relay-proof-expired": ({ relayClock }) => ({
+    kind: "relay-proof-expired",
+    ...(relayClock !== undefined ? { relayClock } : {}),
+  }),
+  "relay-connection-failed": (cause) =>
+    cause.failure === "lost"
+      ? {
+          kind: "relay-connection-failed",
+          failure: cause.failure,
+          closeCode: toStreamCount(cause.closeCode),
+        }
+      : { kind: "relay-connection-failed", failure: cause.failure },
 };
 
 /** Every cause kind the stream states: the keys of {@link FAILURE_CAUSE_STREAM_FIELDS}. */
