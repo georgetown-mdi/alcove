@@ -202,6 +202,24 @@ const SAMPLES: {
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
   ],
+  "turn-key-refused": [
+    { kind: "turn-key-refused", provider: "cloudflare", status: 401 },
+    { kind: "turn-key-refused", provider: "cloudflare", status: 404 },
+  ],
+  "turn-credential-not-minted": [
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "refused",
+      status: 503,
+    },
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "no-answer",
+      timedOutMs: 15_000,
+    },
+  ],
 };
 
 // The kinds whose cause chain already ends in its step.
@@ -750,6 +768,38 @@ test("a partner who left before the start asks both parties to agree on a time",
       "them opened.\n" +
       "Agree on a time with your partner, then both of you run the exchange " +
       "again.",
+  );
+});
+
+test("a TURN key the provider refused names the turn entry's api_token, or its key_id for a 404", () => {
+  const [unauthorized, notFound] = SAMPLES["turn-key-refused"];
+  expect(rendered(unauthorized!)).toBe(
+    "Cloudflare refused the TURN key id or its API token: it answered HTTP " +
+      "401.\n" +
+      "Check that the turn entry's api_token, or the file it names, holds the " +
+      "API token of the TURN key its key_id names, then run the exchange " +
+      "again.",
+  );
+  expect(rendered(notFound!)).toBe(
+    "Cloudflare refused the TURN key id or its API token: it answered HTTP " +
+      "404.\n" +
+      "Check that the turn entry's key_id names a TURN key in your Cloudflare " +
+      "account, then run the exchange again.",
+  );
+});
+
+test("a TURN credential the provider did not issue names the network, or a later run", () => {
+  const [refused, unanswered] = SAMPLES["turn-credential-not-minted"];
+  expect(rendered(refused!)).toBe(
+    "Cloudflare did not issue a TURN credential for this run: it answered " +
+      "HTTP 503.\n" +
+      "Run the exchange again later.",
+  );
+  expect(rendered(unanswered!)).toBe(
+    "Cloudflare did not issue a TURN credential for this run: it did not " +
+      "answer within 15 seconds.\n" +
+      "Check that this computer can reach Cloudflare over HTTPS, then run " +
+      "the exchange again.",
   );
 });
 

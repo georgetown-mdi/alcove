@@ -22,6 +22,7 @@ import {
   SIGNALING_CERTIFICATE_FAILED_MESSAGE,
 } from "../../../src/connection/webrtc/brokerClient";
 import { ICE_STATS_TIMEOUT_MS } from "../../../src/connection/webrtc/iceDiagnostics";
+import { providerTurnMintError } from "../../../src/connection/webrtc/providerTurn";
 import { webRtcDialFrom } from "../../../src/run/prepare";
 import {
   exitCodeForError,
@@ -2835,6 +2836,30 @@ test("an attempt whose ICE servers cannot be resolved fails the wait", async () 
     /could not be started with a fresh relay credential/,
   );
   expect(sockets).toHaveLength(1);
+});
+
+test("an attempt whose TURN key the provider refused fails the wait with that cause, unwrapped", async () => {
+  holdAttemptClock();
+  const refused = providerTurnMintError("cloudflare", {
+    kind: "refused",
+    status: 401,
+  });
+  const { session } = await startRendezvous({
+    role: "acceptor",
+    attemptMs: ONE_MINUTE_MS,
+    rendezvousTimeoutMs: TEN_MINUTES_MS,
+    attemptIceServers: () => Promise.reject(refused),
+  });
+  await vi.advanceTimersByTimeAsync(ONE_MINUTE_MS);
+  const error = await session.then(
+    () => undefined,
+    (err: unknown) => err,
+  );
+  expect(error).toBe(refused);
+  expect(failureCauseOf(error)?.kind).toBe("turn-key-refused");
+  expect(sanitizeErrorForDisplay(error)).toBe(
+    "Cloudflare refused the TURN key id or its API token: it answered HTTP 401.",
+  );
 });
 
 /** Resolve each later attempt's servers with the real notice, recording why it started. */

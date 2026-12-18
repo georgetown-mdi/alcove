@@ -2,6 +2,11 @@ import { PasswordInput, Stack, TextInput } from "@mantine/core";
 
 import styles from "@styles/app.module.css";
 
+import {
+  TURN_PROVIDER_KEY_ID_LABEL,
+  TURN_PROVIDER_TOKEN_LABEL,
+} from "@psi/transport/providerTurn";
+
 import type {
   TurnProviderErrors,
   TurnProviderText,
@@ -51,14 +56,14 @@ export function ManagedTurnProviderFields({
     <Stack gap="xs">
       <p className={styles.small}>{TURN_PROVIDER_INTRO}</p>
       <TextInput
-        label="Cloudflare TURN key id"
+        label={TURN_PROVIDER_KEY_ID_LABEL}
         value={text.keyId}
         error={errors.keyId}
         errorProps={{ role: "alert" }}
         onChange={(event) => onChange({ keyId: event.currentTarget.value })}
       />
       <PasswordInput
-        label="Cloudflare TURN key API token"
+        label={TURN_PROVIDER_TOKEN_LABEL}
         description={`${status !== undefined ? `${status} ` : ""}${TURN_PROVIDER_TOKEN_AT_REST}`}
         autoComplete="off"
         value={text.token}

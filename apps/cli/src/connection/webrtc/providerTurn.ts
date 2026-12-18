@@ -1,13 +1,14 @@
 import {
   ConnectionError,
+  failureCauseSentence,
   isTurnProviderEntry,
-  markStatesItsOwnNextStep,
+  markFailureCause,
   mintProviderTurnCredential,
   mintRunRelayCredential,
   providerTurnEntryToMint,
   TURN_PROVIDER_MINT_HOSTS,
   TURN_PROVIDER_NAMES,
-  TURN_PROVIDER_REQUEST_TIMEOUT_MS,
+  turnProviderMintFailureCause,
   UsageError,
 } from "@alcove/core";
 
@@ -60,71 +61,29 @@ export const PROVIDER_TURN_ATTEMPT_LIFETIME_MS =
   WEBRTC_ATTEMPT_MS * FINAL_ATTEMPT_STRETCH + DEFAULT_CHANNEL_OPEN_TIMEOUT_MS;
 
 /**
- * The failure a mint that did not yield servers becomes: what the provider
- * answered, and what to do. A refusal of the token or key id is a usage
- * error, the operator's configuration to fix; any other outcome is a
+ * The failure a mint that did not yield servers becomes, stating core's
+ * sentence for its catalog cause (`turnProviderMintFailureCause`), whose
+ * remedy the CLI's remedy map writes. A refusal of the token or key id is a
+ * usage error, the operator's configuration to fix; any other outcome is a
  * transport failure. Built from the provider and the outcome alone, so it
- * holds no token.
+ * holds no token and no text the provider sent. `timeoutMs` is the wait the
+ * mint was sent under.
  *
  * @internal exported for testing
  */
 export function providerTurnMintError(
   provider: TurnProviderEntry["provider"],
   outcome: Exclude<TurnProviderMintOutcome, { kind: "minted" }>,
+  timeoutMs?: number,
 ): Error {
-  const name = TURN_PROVIDER_NAMES[provider];
-  const notMinted = `${name} did not mint a TURN credential for this run`;
-  switch (outcome.kind) {
-    case "refused": {
-      const answered = `${notMinted}: it answered HTTP ${outcome.status}.`;
-      if (outcome.status === 401 || outcome.status === 403)
-        return markStatesItsOwnNextStep(
-          new UsageError(
-            `${answered} Check that the turn entry's api_token, or the file ` +
-              "it names, holds the API token of the TURN key its key_id names, " +
-              "and run the exchange again.",
-          ),
-        );
-      if (outcome.status === 404)
-        return markStatesItsOwnNextStep(
-          new UsageError(
-            `${answered} Check that the turn entry's key_id names a TURN ` +
-              `key in your ${name} account, and run the exchange again.`,
-          ),
-        );
-      return markStatesItsOwnNextStep(
-        new ConnectionError(
-          `${answered} Run the exchange again later.`,
-          "transport",
-        ),
-      );
-    }
-    case "unreachable":
-      return markStatesItsOwnNextStep(
-        new ConnectionError(
-          outcome.reason === "timeout"
-            ? `${notMinted}: it did not answer within ` +
-                `${TURN_PROVIDER_REQUEST_TIMEOUT_MS / 1000} seconds. Check ` +
-                `that this computer can reach ${name} over HTTPS, and run ` +
-                "the exchange again."
-            : `${notMinted}: it could not be reached. Check that this ` +
-                `computer can reach ${name} over HTTPS, and run the ` +
-                "exchange again.",
-          "transport",
-        ),
-      );
-    case "malformed":
-      return markStatesItsOwnNextStep(
-        new ConnectionError(
-          outcome.problem === "no-kept-url"
-            ? `${notMinted}: its answer listed no turns: url on its own ` +
-                "host with a credential. Run the exchange again later."
-            : `${notMinted}: its answer was not a list of TURN servers. Run ` +
-                "the exchange again later.",
-          "transport",
-        ),
-      );
-  }
+  const cause = turnProviderMintFailureCause(provider, outcome, timeoutMs);
+  const message = failureCauseSentence(cause);
+  return markFailureCause(
+    cause.kind === "turn-key-refused"
+      ? new UsageError(message)
+      : new ConnectionError(message, "transport"),
+    cause,
+  );
 }
 
 /**
@@ -152,7 +111,7 @@ async function mintProviderEntry(
 ): Promise<ProviderTurnRun> {
   const outcome = await mintProviderTurnCredential(entry, transport);
   if (outcome.kind !== "minted")
-    throw providerTurnMintError(entry.provider, outcome);
+    throw providerTurnMintError(entry.provider, outcome, transport.timeoutMs);
   const turn = (connection.turn ?? []).flatMap((listed): TurnEntry[] =>
     listed === entry
       ? outcome.servers

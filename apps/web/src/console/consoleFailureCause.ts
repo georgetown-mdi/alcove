@@ -12,16 +12,20 @@ import {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  TURN_PROVIDER_NAMES,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
   relayRegistrarUnreachableRemedy,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
+  turnCredentialNotMintedRemedy,
 } from "@alcove/core";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+  turnCredentialNotMintedTitle,
+  turnKeyRefusedTitle,
 } from "@exchange/webFailureRemedy";
 
 import {
@@ -130,6 +134,8 @@ const NEW_INVITATION_STEP =
   "Ask your partner for a new invitation, or start over, " +
   `${moveOutOfWorkingFolderStep()}, and create one for your partner to ` +
   "accept.";
+
+const TURN_KEY_IN_WORKING_FOLDER = "in your working folder's alcove.yaml";
 
 const IGNORED_HELLO_TITLE = "Your partner's hello file may have been ignored";
 
@@ -302,6 +308,22 @@ const CONSOLE_FAILURE_REMEDIES: {
   "partner-left-before-start": () => ({
     title: "Your partner left before the exchange started",
     remedy: PARTNER_LEFT_BEFORE_START_REMEDY,
+  }),
+  // The console's cards set no provider TURN key: a run reaches one only
+  // from the alcove.yaml it runs in place.
+  "turn-key-refused": ({ provider, status }) => ({
+    title: turnKeyRefusedTitle(provider),
+    remedy:
+      status === 404
+        ? `Check that the key_id ${TURN_KEY_IN_WORKING_FOLDER} is the ` +
+          `id of a TURN key in your ${TURN_PROVIDER_NAMES[provider]} ` +
+          "account, then try again."
+        : `Check that the api_token ${TURN_KEY_IN_WORKING_FOLDER} belongs ` +
+          "to the TURN key set as key_id in the same file, then try again.",
+  }),
+  "turn-credential-not-minted": (cause) => ({
+    title: turnCredentialNotMintedTitle(cause.provider),
+    remedy: turnCredentialNotMintedRemedy(cause),
   }),
 };
 

@@ -10,6 +10,7 @@ import {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  TURN_PROVIDER_NAMES,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
   relayRegistrarUnreachableRemedy,
@@ -18,12 +19,18 @@ import {
   sanitizeForDisplay,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
+  turnCredentialNotMintedRemedy,
 } from "@alcove/core";
 
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
 } from "@psi/managed/managedFailureCopy";
+import {
+  PROVIDER_SETTING,
+  TURN_PROVIDER_KEY_ID_LABEL,
+  TURN_PROVIDER_TOKEN_LABEL,
+} from "@psi/transport/providerTurn";
 
 import type {
   FailureCause,
@@ -40,6 +47,22 @@ export const UNREAD_MESSAGES_OVER_LIMIT_TITLE =
  * or ended; shared by the one-shot exchange and the console. */
 export const COORDINATION_SERVER_CONNECTION_FAILED_TITLE =
   "The connection to the coordination server failed";
+
+/** The title over a run whose TURN provider refused the key id or its API
+ * token; shared by a saved exchange's run and the console. */
+export function turnKeyRefusedTitle(
+  provider: FailureCauseOfKind<"turn-key-refused">["provider"],
+): string {
+  return `${TURN_PROVIDER_NAMES[provider]} refused this exchange's TURN key`;
+}
+
+/** The title over a run whose TURN provider issued no credential for any
+ * other reason; shared by a saved exchange's run and the console. */
+export function turnCredentialNotMintedTitle(
+  provider: FailureCauseOfKind<"turn-credential-not-minted">["provider"],
+): string {
+  return `${TURN_PROVIDER_NAMES[provider]} did not issue a TURN credential for this run`;
+}
 
 const NEW_INVITATION_STEP =
   "Ask your partner for a new invitation, or start over and create one for " +
@@ -102,6 +125,13 @@ const WEB_FAILURE_REMEDIES: {
   // cannot tell a certificate that did not verify from any other failure.
   "coordination-certificate-unverified": undefined,
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
+  // Raised by a saved exchange's run, whose key is set on its own page.
+  "turn-key-refused": ({ status }) =>
+    status === 404
+      ? `Check the "${TURN_PROVIDER_KEY_ID_LABEL}" ${PROVIDER_SETTING}.`
+      : `Check the "${TURN_PROVIDER_KEY_ID_LABEL}" and the ` +
+        `"${TURN_PROVIDER_TOKEN_LABEL}" ${PROVIDER_SETTING}.`,
+  "turn-credential-not-minted": turnCredentialNotMintedRemedy,
 };
 
 /** The web app's remedy for `cause`, else `undefined`. */

@@ -13,6 +13,7 @@ import {
   sanitizeErrorForDisplay,
   setOverLimitError,
   setOverLimitRemedy,
+  turnCredentialNotMintedRemedy,
 } from "@alcove/core";
 import {
   PARTNER_REFUSED_EXIT_CODE,
@@ -202,6 +203,23 @@ const SAMPLES: {
   "partner-left-before-start": [
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
+  ],
+  "turn-key-refused": [
+    { kind: "turn-key-refused", provider: "cloudflare", status: 401 },
+    { kind: "turn-key-refused", provider: "cloudflare", status: 404 },
+  ],
+  "turn-credential-not-minted": [
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "no-answer",
+      timedOutMs: 15_000,
+    },
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "no-usable-server",
+    },
   ],
 };
 
@@ -651,6 +669,66 @@ describe("a console run that failed on a catalog cause", () => {
           /connection\.|NODE_[A-Z_]+|--[a-z]/,
         );
       }
+  });
+
+  test.each([
+    [
+      0,
+      "Check that the api_token in your working folder's alcove.yaml " +
+        "belongs to the TURN key set as key_id in the same file, then try " +
+        "again.",
+    ],
+    [
+      1,
+      "Check that the key_id in your working folder's alcove.yaml is the " +
+        "id of a TURN key in your Cloudflare account, then try again.",
+    ],
+  ] as const)(
+    "a refused TURN key (sample %i), read off the CLI's exit-64 event, names the working folder's alcove.yaml and no CLI setting, with the retry",
+    (index, remedy) => {
+      const cause = SAMPLES["turn-key-refused"][index];
+      const sentence = failureCauseSentence(cause);
+      const failure = failureFor(
+        "exchange",
+        relayedFromCli({
+          report: sentence,
+          nextStep: "Check that the turn entry's api_token holds the token.",
+          cause,
+          exitCode: 64,
+        }),
+        { channel: "webrtc" },
+      );
+      expect(failure).toMatchObject({
+        category: "exchange",
+        title: "Cloudflare refused this exchange's TURN key",
+        message: `${sentence} ${remedy}`,
+        retry: "offered",
+      });
+      expect(failure.message).not.toMatch(/turn entry/);
+    },
+  );
+
+  test("a TURN credential the provider did not issue reads the same in the CLI and the console", () => {
+    const cause = SAMPLES["turn-credential-not-minted"][0];
+    const sentence =
+      "Cloudflare did not issue a TURN credential for this run: it did not " +
+      "answer within 15 seconds.";
+    const step =
+      "Check that this computer can reach Cloudflare over HTTPS, then run " +
+      "the exchange again.";
+    expect(failureCauseSentence(cause)).toBe(sentence);
+    expect(turnCredentialNotMintedRemedy(cause)).toBe(step);
+    const failure = failureFor(
+      "exchange",
+      relayedFromCli({ report: sentence, nextStep: step, cause, exitCode: 69 }),
+      { channel: "webrtc" },
+    );
+    expect(failure).toMatchObject({
+      category: "exchange",
+      title: "Cloudflare did not issue a TURN credential for this run",
+      message: `${sentence} ${step}`,
+      retry: "offered",
+    });
   });
 
   test("a failed certificate check takes the security category with no retry and a step outside the app, ending without a run-again wording", () => {

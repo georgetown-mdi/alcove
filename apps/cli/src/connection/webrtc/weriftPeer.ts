@@ -1418,7 +1418,7 @@ async function openRendezvous(
     try {
       next = await attemptIceServers(reason);
     } catch (err) {
-      throw err instanceof ConnectionError
+      throw err instanceof ConnectionError || failureCauseOf(err) !== undefined
         ? err
         : new ConnectionError(
             "a new WebRTC connection attempt could not be started with a " +

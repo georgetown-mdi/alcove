@@ -90,4 +90,15 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     kind: "partner-left-before-start",
     at: "coordination-server",
   },
+  "turn-key-refused": {
+    kind: "turn-key-refused",
+    provider: "cloudflare",
+    status: 401,
+  },
+  "turn-credential-not-minted": {
+    kind: "turn-credential-not-minted",
+    provider: "cloudflare",
+    failure: "no-answer",
+    timedOutMs: 15_000,
+  },
 };

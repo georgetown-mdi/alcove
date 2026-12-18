@@ -11,9 +11,11 @@
 import {
   CLOUDFLARE_TURN_HOST,
   TURN_PROVIDER_NAMES,
-  TURN_PROVIDER_REQUEST_TIMEOUT_MS,
+  failureCauseSentence,
+  markFailureCause,
   mintProviderTurnCredential,
   providerTurnEntryToMint,
+  turnProviderMintFailureCause,
 } from "@alcove/core";
 
 import type {
@@ -24,8 +26,14 @@ import type {
 import type { OwnRelayProvider } from "./ownRelaySetting";
 
 /** Where an exchange's provider TURN key is set, as a failure names it. */
-const PROVIDER_SETTING =
+export const PROVIDER_SETTING =
   "under Connection settings on this exchange's page, then run it again";
+
+/** The Connection settings field holding an exchange's provider TURN key id. */
+export const TURN_PROVIDER_KEY_ID_LABEL = "Cloudflare TURN key id";
+
+/** The Connection settings field holding that TURN key's API token. */
+export const TURN_PROVIDER_TOKEN_LABEL = "Cloudflare TURN key API token";
 
 /** Visible ASCII with no space: the characters an API token sent as a bearer
  * holds, as the command line requires of one it reads. */
@@ -86,63 +94,35 @@ export class ProviderTurnMintError extends Error {
 }
 
 /**
- * The failure of a run whose mint did not yield servers, or that has no
- * token saved to mint with: what happened, naming the provider and any
- * status it answered, and what to do.
+ * The failure of a run whose mint did not yield servers, stating core's
+ * sentence for its catalog cause (`turnProviderMintFailureCause`), whose
+ * remedy `webFailureRemedy.ts` writes; or of a run that has no token saved to
+ * mint with, which states its own step. `timeoutMs` is the wait the mint was
+ * sent under.
  */
 export function providerTurnMintError(
   provider: OwnRelayProvider["provider"],
   outcome:
     Exclude<TurnProviderMintOutcome, { kind: "minted" }> | { kind: "no-token" },
+  timeoutMs?: number,
 ): ProviderTurnMintError {
-  const name = TURN_PROVIDER_NAMES[provider];
-  const notMinted = `${name} did not issue a TURN credential for this run`;
-  switch (outcome.kind) {
-    case "no-token":
-      return new ProviderTurnMintError(
-        provider,
-        `This browser has no API token saved for this exchange's ${name} ` +
-          `TURN key. Enter it ${PROVIDER_SETTING}.`,
-        "no-token",
-      );
-    case "refused": {
-      const answered = `${notMinted}: it answered HTTP ${outcome.status}.`;
-      if (
-        outcome.status === 401 ||
-        outcome.status === 403 ||
-        outcome.status === 404
-      )
-        return new ProviderTurnMintError(
-          provider,
-          `${answered} It refused the TURN key id or its API token. Check ` +
-            `both ${PROVIDER_SETTING}.`,
-          "key-refused",
-        );
-      return new ProviderTurnMintError(
-        provider,
-        `${answered} Run the exchange again later.`,
-        "not-issued",
-      );
-    }
-    case "unreachable":
-      return new ProviderTurnMintError(
-        provider,
-        outcome.reason === "timeout"
-          ? `${notMinted}: it did not answer within ` +
-              `${TURN_PROVIDER_REQUEST_TIMEOUT_MS / 1000} seconds. Check ` +
-              "this computer's network connection, then run it again."
-          : `${notMinted}: it could not be reached. Check this computer's ` +
-              "network connection, then run it again.",
-        "not-issued",
-      );
-    case "malformed":
-      return new ProviderTurnMintError(
-        provider,
-        `${notMinted}: its answer listed no TURN server this app can use. ` +
-          "Run the exchange again later.",
-        "not-issued",
-      );
-  }
+  if (outcome.kind === "no-token")
+    return new ProviderTurnMintError(
+      provider,
+      "This browser has no API token saved for this exchange's " +
+        `${TURN_PROVIDER_NAMES[provider]} TURN key. Enter it ` +
+        `${PROVIDER_SETTING}.`,
+      "no-token",
+    );
+  const cause = turnProviderMintFailureCause(provider, outcome, timeoutMs);
+  return markFailureCause(
+    new ProviderTurnMintError(
+      provider,
+      failureCauseSentence(cause),
+      cause.kind === "turn-key-refused" ? "key-refused" : "not-issued",
+    ),
+    cause,
+  );
 }
 
 /** The servers a run minted, and when their credential expires. */
@@ -208,7 +188,11 @@ export async function mintOwnRelayProviderTurn(
   if (entry === undefined) return undefined;
   const outcome = await mintProviderTurnCredential(entry, transport);
   if (outcome.kind !== "minted")
-    throw providerTurnMintError(provider.provider, outcome);
+    throw providerTurnMintError(
+      provider.provider,
+      outcome,
+      transport.timeoutMs,
+    );
   return {
     provider: provider.provider,
     servers: outcome.servers,

@@ -22,12 +22,17 @@ import {
   setOverLimitError,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
+  turnCredentialNotMintedRemedy,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   unreadMessagesOverLimitError,
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
 } from "../src/failureCause";
+import {
+  TURN_PROVIDER_REQUEST_TIMEOUT_MS,
+  turnProviderMintFailureCause,
+} from "../src/turnProvider";
 
 // Every kind is a key, so a cause added to the catalog fails to compile here
 // until it has samples, and the checks below then run over its sentences.
@@ -303,6 +308,40 @@ const SAMPLES: {
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
   ],
+  "turn-key-refused": [
+    { kind: "turn-key-refused", provider: "cloudflare", status: 401 },
+    { kind: "turn-key-refused", provider: "cloudflare", status: 403 },
+    { kind: "turn-key-refused", provider: "cloudflare", status: 404 },
+  ],
+  "turn-credential-not-minted": [
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "refused",
+      status: 503,
+    },
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "no-connection",
+    },
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "no-answer",
+      timedOutMs: 15_000,
+    },
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "not-ice-servers",
+    },
+    {
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "no-usable-server",
+    },
+  ],
 };
 
 const allSamples: FailureCause[] = Object.values(SAMPLES).flat();
@@ -464,6 +503,77 @@ describe("the failure-cause catalog", () => {
       "Your partner left the coordination server before the connection to them opened.",
       "Your partner left the WebSocket relay before the exchange started.",
     ]);
+  });
+
+  test("the TURN provider causes read as expected, with the shared remedy for a credential not issued", () => {
+    expect(
+      (["turn-key-refused", "turn-credential-not-minted"] as const).flatMap(
+        (kind) =>
+          SAMPLES[kind].map((cause: FailureCause) =>
+            failureCauseSentence(cause),
+          ),
+      ),
+    ).toEqual([
+      "Cloudflare refused the TURN key id or its API token: it answered HTTP 401.",
+      "Cloudflare refused the TURN key id or its API token: it answered HTTP 403.",
+      "Cloudflare refused the TURN key id or its API token: it answered HTTP 404.",
+      "Cloudflare did not issue a TURN credential for this run: it answered HTTP 503.",
+      "Cloudflare did not issue a TURN credential for this run: this computer could not reach it.",
+      "Cloudflare did not issue a TURN credential for this run: it did not answer within 15 seconds.",
+      "Cloudflare did not issue a TURN credential for this run: its answer was not a list of TURN servers.",
+      "Cloudflare did not issue a TURN credential for this run: its answer listed no TURN server this run can use.",
+    ]);
+    expect(
+      SAMPLES["turn-credential-not-minted"].map((cause) =>
+        turnCredentialNotMintedRemedy(cause),
+      ),
+    ).toEqual([
+      "Run the exchange again later.",
+      "Check that this computer can reach Cloudflare over HTTPS, then run the exchange again.",
+      "Check that this computer can reach Cloudflare over HTTPS, then run the exchange again.",
+      "Run the exchange again later.",
+      "Run the exchange again later.",
+    ]);
+  });
+
+  test.each([
+    [{ kind: "refused", status: 401 }, { status: 401 }],
+    [{ kind: "refused", status: 403 }, { status: 403 }],
+    [{ kind: "refused", status: 404 }, { status: 404 }],
+    [
+      { kind: "refused", status: 429 },
+      { failure: "refused", status: 429 },
+    ],
+    [
+      { kind: "unreachable", reason: "timeout" },
+      { failure: "no-answer", timedOutMs: 2_000 },
+    ],
+    [{ kind: "unreachable", reason: "network" }, { failure: "no-connection" }],
+    [
+      { kind: "malformed", problem: "not-ice-servers" },
+      { failure: "not-ice-servers" },
+    ],
+    [
+      { kind: "malformed", problem: "no-kept-url" },
+      { failure: "no-usable-server" },
+    ],
+  ] as const)("a mint outcome %j is the cause %j", (outcome, facts) => {
+    const cause = turnProviderMintFailureCause("cloudflare", outcome, 2_000);
+    expect(cause).toEqual({
+      kind:
+        "failure" in facts ? "turn-credential-not-minted" : "turn-key-refused",
+      provider: "cloudflare",
+      ...facts,
+    });
+  });
+
+  test("a timed-out mint states the default wait when none is given", () => {
+    expect(
+      turnProviderMintFailureCause("cloudflare", {
+        kind: "unreachable",
+        reason: "timeout",
+      }),
+    ).toMatchObject({ timedOutMs: TURN_PROVIDER_REQUEST_TIMEOUT_MS });
   });
 
   test("unread messages over a bound are a transport failure, which a retry can get past, stating the sentence", () => {
@@ -1151,6 +1261,55 @@ describe("failureCauseFromUntrusted", () => {
     [
       "a partner who left a server off the list",
       { kind: "partner-left-before-start" },
+    ],
+    [
+      "a refused TURN key from a provider off the list",
+      { kind: "turn-key-refused", provider: "acme", status: 401 },
+    ],
+    [
+      "a refused TURN key with a status off the list",
+      { kind: "turn-key-refused", provider: "cloudflare", status: 500 },
+    ],
+    [
+      "a refused TURN key with its status as text",
+      { kind: "turn-key-refused", provider: "cloudflare", status: "401" },
+    ],
+    [
+      "a TURN credential not issued for a reason off the list",
+      {
+        kind: "turn-credential-not-minted",
+        provider: "cloudflare",
+        failure: "invalid key: placeholder-turn-api-token",
+      },
+    ],
+    [
+      "a TURN credential refusal with no status",
+      {
+        kind: "turn-credential-not-minted",
+        provider: "cloudflare",
+        failure: "refused",
+      },
+    ],
+    [
+      "a TURN credential refusal with a fractional status",
+      {
+        kind: "turn-credential-not-minted",
+        provider: "cloudflare",
+        failure: "refused",
+        status: 500.5,
+      },
+    ],
+    [
+      "an unanswered TURN mint with no duration",
+      {
+        kind: "turn-credential-not-minted",
+        provider: "cloudflare",
+        failure: "no-answer",
+      },
+    ],
+    [
+      "a TURN credential not issued with no provider",
+      { kind: "turn-credential-not-minted", failure: "no-connection" },
     ],
     ["an array", ["partner-never-arrived"]],
     ["a string", "partner-never-arrived"],

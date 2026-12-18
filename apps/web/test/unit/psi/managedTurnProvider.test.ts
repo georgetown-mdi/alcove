@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   PROVIDER_TURN_CREDENTIAL_TTL_SECONDS,
+  failureCauseOf,
   generateSharedSecret,
   getDefaultLinkageTerms,
   turnProviderMintRequest,
@@ -55,6 +56,7 @@ import { readManagedCommandLinePair } from "@psi/managed/managedCommandLineImpor
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 import { runHistoryEntries } from "@recurring/managedDetailModel";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
+import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
@@ -445,12 +447,92 @@ describe("a run of an exchange naming a provider key", () => {
 
     expect(error).toBeInstanceOf(ProviderTurnMintError);
     expect((error as ProviderTurnMintError).retryable).toBe(false);
+    expect(failureCauseOf(error)).toEqual({
+      kind: "turn-key-refused",
+      provider: "cloudflare",
+      status: 401,
+    });
     expect((error as Error).message).toBe(
-      "Cloudflare did not issue a TURN credential for this run: it answered " +
-        "HTTP 401. It refused the TURN key id or its API token. Check both " +
-        "under Connection settings on this exchange's page, then run it again.",
+      "Cloudflare refused the TURN key id or its API token: it answered " +
+        "HTTP 401.",
     );
-    expect((error as Error).message).not.toContain(TOKEN);
+    expect(webFailureMessage(error)).not.toContain(TOKEN);
+  });
+
+  test("no text the provider sent reaches the error or its message", async () => {
+    const record = runnableManagedExchangeOrRefuse(await savedWithToken());
+    const PROVIDER_TEXT = "provider-chosen-text-7f3a";
+    for (const fetch of [
+      () =>
+        Promise.resolve(
+          new Response(`{"errors":[{"message":"${PROVIDER_TEXT}"}]}`, {
+            status: 403,
+            statusText: PROVIDER_TEXT,
+          }),
+        ),
+      () =>
+        Promise.resolve(
+          new Response(PROVIDER_TEXT, {
+            status: 500,
+            statusText: PROVIDER_TEXT,
+          }),
+        ),
+      () =>
+        Promise.resolve(
+          new Response(`{"error":"${PROVIDER_TEXT}"}`, { status: 201 }),
+        ),
+      () => Promise.reject(new TypeError(PROVIDER_TEXT)),
+    ] as Array<typeof globalThis.fetch>) {
+      const error = await managedRunRelayPlan(record, {
+        providerTurn: { transport: { fetch } },
+      }).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect(failureCauseOf(error)).toBeDefined();
+      expect(webFailureMessage(error)).not.toContain(PROVIDER_TEXT);
+      expect(JSON.stringify(failureCauseOf(error))).not.toContain(
+        PROVIDER_TEXT,
+      );
+    }
+  });
+
+  test("the token and a minted username and credential stay out of the error and its cause", async () => {
+    const record = runnableManagedExchangeOrRefuse(await savedWithToken());
+    const error = await managedRunRelayPlan(record, {
+      providerTurn: {
+        transport: {
+          fetch: () =>
+            Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  iceServers: [
+                    {
+                      urls: ["turn:turn.cloudflare.com:3478?transport=udp"],
+                      username: "minted-username-5c1e",
+                      credential: "minted-credential-9b2d",
+                    },
+                  ],
+                }),
+                { status: 201 },
+              ),
+            ),
+        },
+      },
+    }).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    expect(failureCauseOf(error)).toMatchObject({
+      failure: "no-usable-server",
+    });
+    const shown = `${webFailureMessage(error)}\n${JSON.stringify(failureCauseOf(error))}`;
+    for (const secret of [
+      "minted-username-5c1e",
+      "minted-credential-9b2d",
+      TOKEN,
+    ])
+      expect(shown).not.toContain(secret);
   });
 
   test("a server error from the provider is a failure the run may retry", async () => {
@@ -581,9 +663,21 @@ describe("a run that could not mint from its provider key", () => {
     });
   });
 
-  test.each([401, 403, 404])(
-    "refused with HTTP %i records its own kind and says to check the key id and token",
-    (status) => {
+  test.each([
+    [
+      401,
+      'Check the "Cloudflare TURN key id" and the "Cloudflare TURN key API ' +
+        'token" under',
+    ],
+    [
+      403,
+      'Check the "Cloudflare TURN key id" and the "Cloudflare TURN key API ' +
+        'token" under',
+    ],
+    [404, 'Check the "Cloudflare TURN key id" under'],
+  ])(
+    "refused with HTTP %i records its own kind and names the fields to check",
+    (status, step) => {
       const { kind, failure, atNextVisit } = shown(
         providerTurnMintError("cloudflare", { kind: "refused", status }),
       );
@@ -594,15 +688,35 @@ describe("a run that could not mint from its provider key", () => {
         title: "Cloudflare refused this exchange's TURN key",
         message:
           "The run stopped before connecting to your partner. Cloudflare " +
-          "did not issue a TURN credential for this run: it answered HTTP " +
-          `${status}. It refused the TURN key id or its API token. Check ` +
-          "both under Connection settings on this exchange's page, then run " +
-          "it again.",
+          "refused the TURN key id or its API token: it answered HTTP " +
+          `${status}. ${step} Connection settings on this exchange's page, ` +
+          "then run it again.",
         recovery: "none",
       });
       expect(atNextVisit?.kind).toBe("turn-provider-credential");
     },
   );
+
+  test("not reached in time records a transport failure naming the wait and the network", () => {
+    const { kind, failure } = shown(
+      providerTurnMintError(
+        "cloudflare",
+        { kind: "unreachable", reason: "timeout" },
+        15_000,
+      ),
+    );
+
+    expect(kind).toBe("transport");
+    expect(failure).toMatchObject({
+      title: "Cloudflare did not issue a TURN credential for this run",
+      message:
+        "The run stopped before connecting to your partner. Cloudflare did " +
+        "not issue a TURN credential for this run: it did not answer within " +
+        "15 seconds. Check that this computer can reach Cloudflare over " +
+        "HTTPS, then run the exchange again.",
+      recovery: "retry",
+    });
+  });
 
   test("answered with another status records a transport failure and is retried, naming the provider and the status", () => {
     const { kind, failure, atNextVisit } = shown(

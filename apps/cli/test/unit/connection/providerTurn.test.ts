@@ -3,9 +3,10 @@ import { describe, expect, test } from "vitest";
 import {
   ConnectionError,
   UsageError,
+  failureCauseOf,
+  failureCauseSentence,
   generateSharedSecret,
   sanitizeErrorForDisplay,
-  statesItsOwnNextStep,
 } from "@alcove/core";
 import type { TurnProviderEntry, WebRTCConnectionConfig } from "@alcove/core";
 
@@ -21,7 +22,11 @@ import {
   webRtcDialFrom,
   webRtcDialWithProviderTurn,
 } from "../../../src/run/prepare";
-import { exitCodeForError } from "../../../src/util/exit";
+import {
+  exitCodeForError,
+  nextStepBeneathFailure,
+  renderFailureForOperator,
+} from "../../../src/util/exit";
 
 const TOKEN = "placeholder-turn-api-token-1111";
 const PROVIDER: TurnProviderEntry = {
@@ -131,17 +136,26 @@ describe("a mint that fails", () => {
     [429, ConnectionError, "again later"],
     [503, ConnectionError, "again later"],
   ])(
-    "a %i answer names the provider and the status",
+    "a %i answer states core's sentence for its cause, and the remedy beneath it",
     async (status, errorClass, nextStep) => {
       const failure = await mintProviderTurn(CONNECTION, {
         fetch: stubbedApi(status).fetch,
       }).catch((err: unknown) => err);
       expect(failure).toBeInstanceOf(errorClass);
-      const message = (failure as Error).message;
-      expect(message).toContain("Cloudflare did not mint a TURN credential");
-      expect(message).toContain(`HTTP ${status}`);
-      expect(message).toContain(nextStep);
-      expect(statesItsOwnNextStep(failure)).toBe(true);
+      const cause = failureCauseOf(failure);
+      expect(cause).toEqual(
+        errorClass === UsageError
+          ? { kind: "turn-key-refused", provider: "cloudflare", status }
+          : {
+              kind: "turn-credential-not-minted",
+              provider: "cloudflare",
+              failure: "refused",
+              status,
+            },
+      );
+      expect((failure as Error).message).toBe(failureCauseSentence(cause!));
+      expect((failure as Error).message).toContain(`HTTP ${status}`);
+      expect(nextStepBeneathFailure(failure)).toContain(nextStep);
     },
   );
 
@@ -151,9 +165,93 @@ describe("a mint that fails", () => {
     }).catch((err: unknown) => err);
     expect(failure).toBeInstanceOf(ConnectionError);
     expect((failure as ConnectionError).kind).toBe("transport");
-    expect((failure as Error).message).toContain(
-      "its answer was not a list of TURN servers",
+    expect((failure as Error).message).toBe(
+      "Cloudflare did not issue a TURN credential for this run: its answer " +
+        "was not a list of TURN servers.",
     );
+  });
+
+  test("an unanswered mint states the wait it was sent under", async () => {
+    const failure = await mintProviderTurn(CONNECTION, {
+      fetch: (_url, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          ),
+        ),
+      timeoutMs: 20,
+    }).catch((err: unknown) => err);
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "turn-credential-not-minted",
+      provider: "cloudflare",
+      failure: "no-answer",
+      timedOutMs: 20,
+    });
+  });
+
+  test("no text the provider sent reaches the error, its remedy or its event", async () => {
+    const PROVIDER_TEXT = "provider-chosen-text-7f3a";
+    for (const fetch of [
+      async () =>
+        new Response(`{"errors":[{"message":"${PROVIDER_TEXT}"}]}`, {
+          status: 401,
+          statusText: PROVIDER_TEXT,
+        }),
+      async () =>
+        new Response(PROVIDER_TEXT, { status: 502, statusText: PROVIDER_TEXT }),
+      async () =>
+        new Response(`{"error":"${PROVIDER_TEXT}"}`, {
+          status: 201,
+          statusText: PROVIDER_TEXT,
+        }),
+      async () => {
+        throw new TypeError(PROVIDER_TEXT);
+      },
+    ] as Array<typeof globalThis.fetch>) {
+      const failure = await mintProviderTurn(CONNECTION, { fetch }).catch(
+        (err: unknown) => err as Error,
+      );
+      expect(failureCauseOf(failure)).toBeDefined();
+      expect(renderFailureForOperator(failure)).not.toContain(PROVIDER_TEXT);
+      expect(
+        JSON.stringify(
+          buildErrorEvent(failure, "prepare", exitCodeForError(failure)),
+        ),
+      ).not.toContain(PROVIDER_TEXT);
+    }
+  });
+
+  test("a minted username and credential in an answer the run cannot use stay out of the error and its event", async () => {
+    const failure = await mintProviderTurn(CONNECTION, {
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            iceServers: [
+              {
+                urls: ["turn:turn.cloudflare.com:3478?transport=udp"],
+                username: "minted-username-5c1e",
+                credential: "minted-credential-9b2d",
+              },
+            ],
+          }),
+          { status: 201 },
+        ),
+    }).catch((err: unknown) => err as Error);
+    expect(failureCauseOf(failure)).toMatchObject({
+      failure: "no-usable-server",
+    });
+    const shown = [
+      renderFailureForOperator(failure),
+      JSON.stringify(
+        buildErrorEvent(failure, "prepare", exitCodeForError(failure)),
+      ),
+    ].join("\n");
+    for (const secret of [
+      "minted-username-5c1e",
+      "minted-credential-9b2d",
+      TOKEN,
+    ])
+      expect(shown).not.toContain(secret);
   });
 
   test.each([

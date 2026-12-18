@@ -5,11 +5,14 @@
 // that has no remedy for it. No flag, control or command name belongs here; a
 // remedy every app states alike, naming none, is here for the apps to share.
 
+import { TURN_PROVIDERS } from "./config/connection";
 import { ConnectionError, RoundSetLimitError } from "./errors";
 import { annotate, annotationKey, annotationOf } from "./failureAnnotation";
 import { formatCount } from "./utils/formatCount";
 import { singlePassCeilingBreach, valueSlots } from "./psi/singlePassSizing";
+import { TURN_KEY_REFUSED_STATUSES, TURN_PROVIDER_NAMES } from "./turnProvider";
 
+import type { TurnProviderEntry } from "./config/connection";
 import type { RoundSetLimitReason } from "./errors";
 import type { SinglePassPartySize } from "./psi/singlePassSizing";
 
@@ -277,6 +280,29 @@ export const COORDINATION_CERTIFICATE_CHECKS = [
   "skipped-proxy",
 ] as const;
 
+/** Every way a TURN provider issued no credential that holds no other fact. */
+export const TURN_CREDENTIAL_NOT_MINTED_FAILURES = [
+  "no-connection",
+  "not-ice-servers",
+  "no-usable-server",
+] as const;
+
+/**
+ * Why a TURN provider issued this run no credential:
+ *
+ * - `refused`: it answered `status`, other than the
+ *   {@link TURN_KEY_REFUSED_STATUSES};
+ * - `no-connection`: it could not be reached;
+ * - `no-answer`: it did not answer within `timedOutMs`;
+ * - `not-ice-servers`: its answer was not a list of ICE servers;
+ * - `no-usable-server`: its answer listed no `turns:` url on its own host
+ *   with a credential.
+ */
+export type TurnCredentialNotMintedFailure =
+  | { readonly failure: (typeof TURN_CREDENTIAL_NOT_MINTED_FAILURES)[number] }
+  | { readonly failure: "refused"; readonly status: number }
+  | { readonly failure: "no-answer"; readonly timedOutMs: number };
+
 /**
  * A failure whose cause the catalog names. Members hold facts only: a channel,
  * a path, an errno code, a duration. A path is composed into the sentence raw
@@ -405,7 +431,18 @@ export type FailureCause =
       /** The partner left the server the two met at before the exchange started. */
       readonly kind: "partner-left-before-start";
       readonly at: MeetingServer;
-    };
+    }
+  | {
+      /** A TURN provider refused the key id or API token this side's run sent. */
+      readonly kind: "turn-key-refused";
+      readonly provider: TurnProviderEntry["provider"];
+      readonly status: (typeof TURN_KEY_REFUSED_STATUSES)[number];
+    }
+  | ({
+      /** A TURN provider issued this run no credential, as `failure` names. */
+      readonly kind: "turn-credential-not-minted";
+      readonly provider: TurnProviderEntry["provider"];
+    } & TurnCredentialNotMintedFailure);
 
 /** The discriminant of {@link FailureCause}. */
 export type FailureCauseKind = FailureCause["kind"];
@@ -441,6 +478,8 @@ export const FAILURE_CAUSE_KINDS = [
   "coordination-key-refused",
   "coordination-certificate-unverified",
   "partner-left-before-start",
+  "turn-key-refused",
+  "turn-credential-not-minted",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
 
 const FAILURE_CAUSE = annotationKey<FailureCause>("failure cause");
@@ -606,6 +645,20 @@ function matchesFailureFromUntrusted({
     : undefined;
 }
 
+function turnCredentialFailureFromUntrusted({
+  failure,
+  status,
+  timedOutMs,
+}: Record<string, unknown>): TurnCredentialNotMintedFailure | undefined {
+  if (failure === "refused")
+    return isWholeNumber(status) ? { failure, status } : undefined;
+  if (failure === "no-answer")
+    return isWholeNumber(timedOutMs) ? { failure, timedOutMs } : undefined;
+  return oneOf(TURN_CREDENTIAL_NOT_MINTED_FAILURES, failure)
+    ? { failure }
+    : undefined;
+}
+
 const FROM_UNTRUSTED: {
   readonly [K in FailureCauseKind]: (
     fields: Record<string, unknown>,
@@ -748,6 +801,21 @@ const FROM_UNTRUSTED: {
     oneOf(MEETING_SERVERS, at)
       ? { kind: "partner-left-before-start", at }
       : undefined,
+  "turn-key-refused": ({ provider, status }) => {
+    if (!oneOf(TURN_PROVIDERS, provider)) return undefined;
+    const refused = TURN_KEY_REFUSED_STATUSES.find((s) => s === status);
+    return refused === undefined
+      ? undefined
+      : { kind: "turn-key-refused", provider, status: refused };
+  },
+  "turn-credential-not-minted": (fields) => {
+    const { provider } = fields;
+    if (!oneOf(TURN_PROVIDERS, provider)) return undefined;
+    const failure = turnCredentialFailureFromUntrusted(fields);
+    return failure === undefined
+      ? undefined
+      : { kind: "turn-credential-not-minted", provider, ...failure };
+  },
 };
 
 /**
@@ -984,6 +1052,26 @@ const MEETING_SERVER_NAMES: Record<MeetingServer, string> = {
   relay: "WebSocket relay",
 };
 
+function turnCredentialNotMintedSentence(
+  cause: FailureCauseOfKind<"turn-credential-not-minted">,
+): string {
+  const notMinted =
+    `${TURN_PROVIDER_NAMES[cause.provider]} did not issue a TURN credential ` +
+    "for this run: ";
+  switch (cause.failure) {
+    case "refused":
+      return `${notMinted}it answered HTTP ${cause.status}.`;
+    case "no-connection":
+      return `${notMinted}this computer could not reach it.`;
+    case "no-answer":
+      return `${notMinted}it did not answer within ${formatWaitDuration(cause.timedOutMs)}.`;
+    case "not-ice-servers":
+      return `${notMinted}its answer was not a list of TURN servers.`;
+    case "no-usable-server":
+      return `${notMinted}its answer listed no TURN server this run can use.`;
+  }
+}
+
 const SENTENCES: {
   readonly [K in FailureCauseKind]: (cause: FailureCauseOfKind<K>) => string;
 } = {
@@ -1077,6 +1165,10 @@ const SENTENCES: {
       ? "Your partner left the WebSocket relay before the exchange started."
       : "Your partner left the coordination server before the connection " +
         "to them opened.",
+  "turn-key-refused": ({ provider, status }) =>
+    `${TURN_PROVIDER_NAMES[provider]} refused the TURN key id or its API ` +
+    `token: it answered HTTP ${status}.`,
+  "turn-credential-not-minted": turnCredentialNotMintedSentence,
 };
 
 /**
@@ -1104,6 +1196,19 @@ export const COORDINATION_SERVER_CONNECTION_FAILED_REMEDY =
   "Check that this computer can reach the coordination server, then run the " +
   "exchange again; if it keeps failing, ask whoever runs that server to " +
   "check it.";
+
+/**
+ * The remedy for a TURN credential the provider did not issue: no setting
+ * changes it, so every app states it alike.
+ */
+export function turnCredentialNotMintedRemedy(
+  cause: FailureCauseOfKind<"turn-credential-not-minted">,
+): string {
+  return cause.failure === "no-connection" || cause.failure === "no-answer"
+    ? `Check that this computer can reach ${TURN_PROVIDER_NAMES[cause.provider]} ` +
+        "over HTTPS, then run the exchange again."
+    : "Run the exchange again later.";
+}
 
 /** The remedy for a partner that left before the exchange started. */
 export const PARTNER_LEFT_BEFORE_START_REMEDY =

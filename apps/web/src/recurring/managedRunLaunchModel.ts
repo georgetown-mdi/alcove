@@ -119,9 +119,13 @@ import {
   ManagedInputFileMissingError,
 } from "@psi/managed/managedInputHandle";
 
+import {
+  turnCredentialNotMintedTitle,
+  turnKeyRefusedTitle,
+  webFailureMessage,
+} from "@exchange/webFailureRemedy";
 import { dateTimeLabel } from "@psi/formatting";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
-import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 
@@ -894,23 +898,24 @@ function recordedSigningIdentityMissingFailure(
 
 /** The state of a run that stopped before connecting because it could not
  * mint from its own relay's provider TURN key, as a live launch reads it off
- * the error, whose message names the provider, any HTTP status it answered,
- * and what to do. Retried in place only where running again can change the
+ * the error: core's sentence naming the provider and any HTTP status it
+ * answered, with this app's remedy for its catalog cause, or the missing
+ * token's own step. Retried in place only where running again can change the
  * outcome; a missing token or a refused token or key id fails the same way
  * until the setting changes. */
 function turnProviderFailure(error: ProviderTurnMintError): ManagedRunFailure {
   const name = TURN_PROVIDER_NAMES[error.provider];
   const titles: Record<ProviderTurnMintError["failure"], string> = {
     "no-token": `No API token is saved for this exchange's ${name} TURN key`,
-    "key-refused": `${name} refused this exchange's TURN key`,
-    "not-issued": `${name} did not issue a TURN credential for this run`,
+    "key-refused": turnKeyRefusedTitle(error.provider),
+    "not-issued": turnCredentialNotMintedTitle(error.provider),
   };
   return {
     kind: "turn-provider-credential",
     title: titles[error.failure],
     message:
       "The run stopped before connecting to your partner. " +
-      sanitizeErrorForDisplay(error),
+      webFailureMessage(error),
     recovery: error.retryable ? "retry" : "none",
   };
 }
