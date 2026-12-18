@@ -222,11 +222,10 @@ export const CLI_FAILURE_REMEDIES: {
       ? `${interceptedTlsStep("this network")}; otherwise ask whoever runs ` +
         "the coordination server to check that its certificate is current " +
         "and issued for connection.server.host, then run again."
-      : "This run turns on Node's environment proxying (NODE_USE_ENV_PROXY " +
-        "or --use-env-proxy), which the certificate check does not use. " +
-        `${interceptedTlsStep("the proxy")}; otherwise check that this ` +
+      : `${interceptedTlsStep("the proxy")}; otherwise check that this ` +
         "computer can reach connection.server.host on " +
-        "connection.server.port, then run again.",
+        "connection.server.port. To have the certificate checked, run " +
+        "without NODE_USE_ENV_PROXY or --use-env-proxy.",
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
 };
 

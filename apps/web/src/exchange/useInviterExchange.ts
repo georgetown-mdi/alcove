@@ -290,8 +290,9 @@ export interface RunFailure {
    * back to the SFTP connection, where the username is set. */
   passwordRefused?: true;
   /** Set when the failure's own message states a step outside this
-   * application, as for an SFTP server that takes no password. The seat
-   * offers no action. */
+   * application, as for an SFTP server that takes no password or a
+   * coordination server certificate this host does not trust. The seat offers
+   * no action. */
   stepOutsideApp?: true;
   /** Set when a file with this side's name appeared while the partner never
    * arrived, so both sides likely set the same name. The seat offers its way
@@ -1127,6 +1128,12 @@ function failureContentFor(
           ? { category: "exchange" as const }
           : { category }),
       ...causeCopy,
+      // A certificate the host does not trust is fixed outside the app, and a
+      // fresh invitation names the same server.
+      ...(cause.kind === "coordination-certificate-unverified" &&
+      cause.check === "failed"
+        ? { stepOutsideApp: true as const }
+        : {}),
       ...((cause.kind === "partner-never-arrived" &&
         cause.sharedName === true) ||
       cause.kind === "shared-name-at-entry"

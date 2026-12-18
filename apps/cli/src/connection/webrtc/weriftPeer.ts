@@ -1469,11 +1469,13 @@ async function openRendezvous(
     let unreachableReported = false;
     let delayMs = ID_TAKEN_RETRY_FIRST_DELAY_MS;
     for (;;) {
+      // A retry's open wait ends with the rendezvous deadline, not past it.
+      const openTimeoutMs = Math.min(
+        BROKER_OPEN_TIMEOUT_MS,
+        Math.max(1, deadline - Date.now()),
+      );
       try {
-        // A retry's open wait ends with the rendezvous deadline, not past it.
-        return await connect(
-          Math.min(BROKER_OPEN_TIMEOUT_MS, Math.max(1, deadline - Date.now())),
-        );
+        return await connect(openTimeoutMs);
       } catch (err) {
         const idTaken = err instanceof BrokerIdTakenError;
         const unreachable =
@@ -1481,6 +1483,15 @@ async function openRendezvous(
           err instanceof BrokerSocketDroppedError;
         if (!idTaken && !unreachable) throw err;
         if (unreachable) onPathFailed?.("signaling-unreachable");
+        // The deadline cut this open short, so the wait for the partner ran
+        // out, not the open's own bound the clipped number would report.
+        const cause = failureCauseOf(err);
+        if (
+          openTimeoutMs < BROKER_OPEN_TIMEOUT_MS &&
+          cause?.kind === "coordination-server-connection-failed" &&
+          cause.failure === "no-confirmation"
+        )
+          throw arrivalTimeout();
         const now = Date.now();
         if (now >= deadline) throw idTaken ? arrivalTimeout() : err;
         let waitMs = Math.min(delayMs, deadline - now);

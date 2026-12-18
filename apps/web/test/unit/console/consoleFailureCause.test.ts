@@ -296,7 +296,9 @@ describe("a console run that failed on a catalog cause", () => {
         (cause.kind === "partner-refused-certificate" &&
           cause.certificate === "absent") ||
         cause.kind === "shared-secret-unusable" ||
-        cause.kind === "message-write-unconfirmed"
+        cause.kind === "message-write-unconfirmed" ||
+        (cause.kind === "coordination-certificate-unverified" &&
+          cause.check === "failed")
         ? "withheld"
         : "offered",
     );
@@ -631,22 +633,40 @@ describe("a console run that failed on a catalog cause", () => {
       }
   });
 
-  test("an unverified coordination server certificate takes the console's copy in the security category, with no retry", () => {
-    for (const cause of SAMPLES["coordination-certificate-unverified"]) {
-      const failure = failureFor(
-        "security",
-        relayed("the CLI's text", { failureCause: cause, exitCode: 77 }),
-        { channel: "webrtc" },
-      );
-      expect(failure).toMatchObject({
-        category: "security",
-        title: "The coordination server's certificate was not trusted",
-        retry: "withheld",
-      });
-      expect(failure.message.startsWith(failureCauseSentence(cause))).toBe(
-        true,
-      );
-    }
+  test("a failed certificate check takes the security category with no retry and a step outside the app, ending without a run-again wording", () => {
+    const cause = SAMPLES["coordination-certificate-unverified"][0];
+    expect(cause.check).toBe("failed");
+    const failure = failureFor(
+      "security",
+      relayed("the CLI's text", { failureCause: cause, exitCode: 77 }),
+      { channel: "webrtc" },
+    );
+    expect(failure).toMatchObject({
+      category: "security",
+      title: "The coordination server's certificate was not trusted",
+      retry: "withheld",
+      stepOutsideApp: true,
+    });
+    expect(failure.message.startsWith(failureCauseSentence(cause))).toBe(true);
+    expect(failure.message).not.toMatch(/try again|run again/i);
+  });
+
+  test("a certificate check skipped for a proxy takes the exchange category with the retry and no step outside the app", () => {
+    const cause = SAMPLES["coordination-certificate-unverified"][1];
+    expect(cause.check).toBe("skipped-proxy");
+    const failure = failureFor(
+      "exchange",
+      relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+      { channel: "webrtc" },
+    );
+    expect(failure).toMatchObject({
+      category: "exchange",
+      title: "The coordination server's certificate was not trusted",
+      retry: "offered",
+    });
+    expect(failure.stepOutsideApp).toBeUndefined();
+    expect(failure.message.startsWith(failureCauseSentence(cause))).toBe(true);
+    expect(failure.message).toMatch(/then try again\.$/);
   });
 
   test("a partner that never arrived names the console's wait control, not the flag", () => {

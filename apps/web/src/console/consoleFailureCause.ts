@@ -272,14 +272,14 @@ const CONSOLE_FAILURE_REMEDIES: {
     remedy: COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   }),
   "role-taken": () => ({
-    title: "Another connection holds this side's place",
+    title: "Another connection holds this side's role",
     remedy:
       "Stop any other run of this exchange on this side, and check with " +
       "your partner that one of you created the invitation and the other " +
       "accepted it, then try again.",
   }),
   "coordination-key-refused": () => ({
-    title: "The coordination server refused this console",
+    title: "The coordination server refused the API key",
     remedy:
       "Set a coordination server this console can use, such as the one the " +
       "public Alcove web app names, then start over.",
@@ -291,7 +291,7 @@ const CONSOLE_FAILURE_REMEDIES: {
         ? "If this network intercepts TLS, start the console with that " +
           "network's certificate authority trusted; otherwise ask whoever " +
           "runs the coordination server to check that its certificate is " +
-          "current and issued for its address, then try again."
+          "current and issued for its address."
         : "If a proxy on this network intercepts TLS, start the console with " +
           "its certificate authority trusted; otherwise check that this " +
           "computer can reach the coordination server, then try again.",

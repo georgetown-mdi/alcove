@@ -2339,8 +2339,13 @@ test("a re-registration the server never confirms ends at the deadline, not its 
   );
   expect(failure).toBeInstanceOf(ConnectionError);
   expect((failure as ConnectionError).kind).toBe("transport");
-  expect((failure as ConnectionError).message).toMatch(
-    /^The coordination server did not accept this side within/,
+  expect(failureCauseOf(failure)).toEqual({
+    kind: "partner-never-arrived",
+    channel: "webrtc",
+    waitedMs: waitMs,
+  });
+  expect((failure as ConnectionError).message).not.toMatch(
+    /coordination server did not accept/,
   );
   expect(sockets).toHaveLength(3);
 });

@@ -731,9 +731,17 @@ test("an unverified coordination server certificate names NODE_EXTRA_CA_CERTS, a
       "server to check that its certificate is current and issued for " +
       "connection.server.host, then run again.",
   );
-  const proxied = rendered(skipped!);
-  expect(proxied).toContain("NODE_USE_ENV_PROXY");
-  expect(proxied).toContain("NODE_EXTRA_CA_CERTS");
+  expect(rendered(skipped!)).toBe(
+    "The connection to the coordination server failed, and its TLS " +
+      "certificate was not checked, since this run's connections may go " +
+      "through a proxy.\n" +
+      "If the proxy intercepts TLS, add its certificate authority to this " +
+      "computer's trust store, or name a file holding it in " +
+      "NODE_EXTRA_CA_CERTS; otherwise check that this computer can reach " +
+      "connection.server.host on connection.server.port. To have the " +
+      "certificate checked, run without NODE_USE_ENV_PROXY or " +
+      "--use-env-proxy.",
+  );
 });
 
 test("a partner who left before the start asks both parties to agree on a time", () => {
