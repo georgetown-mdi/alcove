@@ -1,12 +1,12 @@
 ---
 name: audit-day
-description: Run a user-journey audit day -- agent testers run the paired web exchange on staging in two browser sessions, cold and guided, keeping confusion logs; problems that recur or are critical become Decision items the owner reads first.
+description: Run a user-journey audit day -- agent testers run one journey scenario on staging in two browser sessions, cold and guided, keeping confusion logs, and an agent re-checks the journey list when the guides or screens changed; problems that recur or are critical, and journeys with no support, become Decision items the owner reads first.
 ---
 
     /audit-day [board 9 item id of a pain-point intake to reproduce]
 
-An audit day runs on the Fridays between retros, when the owner starts one, and never per pull request (owner ruling, 2026-10-30).
-The code-and-doc review day runs the same Friday (`.claude/commands/review-day.md`), its workflows before the trials by default.
+The audit runs as the last phase of the review day (`.claude/commands/review-day.md`, Step 7), on the Fridays without a retro, and never per pull request (owner ruling, 2026-10-30).
+It runs alone only when the owner starts it alone, for example to reproduce a pain-point intake.
 Agents are the testers: no human usability session is run, and no partner is asked to test.
 
 ## First
@@ -15,7 +15,10 @@ Agents are the testers: no human usability session is run, and no partner is ask
 2. Run in a Claude Code session on the host, the owner's machine, from the repository root.
    The dev container cannot run an audit day: from it `staging.alcoveproject.org` does not answer (measured 2026-12-14), `signal.data-bridge.org` is outside its egress allowlist (`.devcontainer/init-firewall.sh`), and it has no browser and cannot download one (measured 2026-11-02).
    A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is this command and whose result file is the day's summary.
-3. Read `.claude/audit/paired-web-exchange/journey.md`: the journey, the planted mismatch, the correct outcome and the critical errors. No tester sees it.
+3. Choose the day's scenario `S`, a directory under `.claude/audit/` holding a `journey.md`.
+   A scenario's last run is the newest `scratch/audit-days/*/summary.md` with trial rows that names it; one naming no scenario ran `paired-web-exchange`.
+   Take a scenario never run first; else one whose trigger paths (its `journey.md`, Trigger paths) changed between its last run's tested commit and `origin/staging`; else the one run longest ago. Among several, take the one run longest ago.
+   Read `S/journey.md`: the journey, what is planted, the correct outcome and the critical errors. No tester sees it.
 
 The day's directory `D` is `scratch/audit-days/<date -I>/`, gitignored and host-local; every artifact below goes under it.
 
@@ -52,8 +55,8 @@ A smoke that read the link only by `eval`, the clipboard, or another command the
 - **A pain-point intake** (its form: `.claude/pm/ruleset.md`, Filing and updating items), when the command names one: fetch it (`node .claude/scripts/fetch-issues.mjs 9 <id>`) and run one reproduction trial, `repro`, first, in the cold form. Add to the card of the party the person was a goal sentence saying what the person was trying, never a step. It reproduces when a confusion log or report stops at the same screen on the same text as the intake.
 - **Cold**: `cold-1`, `cold-2`, `cold-3`.
 - **Guided**: `guided-1`, `guided-2`, `guided-3`.
-- **Haiku cold**, on the first audit day only (no earlier day whose `scratch/audit-days/*/summary.md` has trial rows; a day that stopped at a precondition has none): `haiku-1`, `haiku-2`, `haiku-3`, both testers on Haiku. It is a one-round hypothesis: kept only if it finds a problem the Opus trials did not, which the summary records.
-- **Step-down.** When the two latest earlier summaries that have trial rows each found no problem, run one trial per form, until a commit on staging since the tested commit of the last day that ran trials changes a screen of the invite, accept or run steps (`git log --stat <last>..<this> -- apps/web/src`), which restores three.
+- A trial row is a summary table row whose first cell is a trial id (`repro`, `cold-1`); a day that stopped at a precondition has none.
+- **Step-down.** When the two latest earlier summaries of `S` with trial rows each found no problem, run one trial per form, until a commit on staging since the tested commit of the last day that ran `S` changes one of its trigger paths, which restores three.
 
 Run one trial at a time, or two at once: four testers is the writing-spawn cap of `.claude/orchestration/ruleset.md`, Models and spawns.
 
@@ -61,8 +64,8 @@ Run one trial at a time, or two at once: four testers is the writing-spawn cap o
 
 `T` is `D/<trial>/`.
 
-1. Make `T/inviter/`, `T/acceptor/` and `T/mail/`. Copy each role's card, as `card.md`, and its CSV from `.claude/audit/paired-web-exchange/` into its role directory.
-2. Spawn both testers in one message, in the background, each `subagent_type: "journey-tester"` (its definition pins Opus; the Haiku trials pass `model: "haiku"`). The prompt is this and nothing more -- no step, hint or term, since the card is the tester's whole brief:
+1. Make `T/inviter/`, `T/acceptor/` and `T/mail/`. Copy each role's card, as `card.md`, and its CSV from `S` into its role directory, as `S/journey.md`, Files, lists.
+2. Spawn both testers in one message, in the background, each `subagent_type: "journey-tester"` (its definition pins Opus). The prompt is this and nothing more -- no step, hint or term, since the card is the tester's whole brief:
 
    ```
    Role: <inviter | acceptor>. Form: <cold | guided>.
@@ -72,16 +75,16 @@ Run one trial at a time, or two at once: four testers is the writing-spawn cap o
    Your partner starts at the same time.
    ```
 
-   The guided form adds two lines, naming `web-invite.md` for the inviter and `web-accept.md` for the acceptor:
+   The guided form adds two lines, naming the role's guides from `S/journey.md`, Guides:
 
    ```
-   Guide: <repo>/site/guides/agree-on-terms.md and <repo>/site/guides/<web-invite.md | web-accept.md>.
+   Guide: <each of the role's guides as <repo>/site/guides/<name>, joined by "and">.
    Read them before you start and follow them; they name the production site, so use the site above.
    Where a guide holds an `<!--@include: ...-->` line, read the region it names from that file in its place.
    ```
 3. The invitation's lifetime and the inviter page's 10-minute wait are the app's own: the session never shortens, extends or pauses them, and never relays anything between the testers.
 4. When both have reported, run `npx --yes @playwright/cli@0.1.23 list` and close any of the trial's sessions still open.
-5. Write each tester's final report to its `<role dir>/report.md`, then `T/outcome.md`: pass or fail against the correct outcome, and each critical error with the file that shows it, checked as `.claude/audit/paired-web-exchange/journey.md`, How the session checks a trial, sets out.
+5. Write each tester's final report to its `<role dir>/report.md`, then `T/outcome.md`: pass or fail against the correct outcome, and each critical error with the file that shows it, checked as `S/journey.md`, How the session checks a trial, sets out.
 
 ## Step 4 -- Problems
 
@@ -104,15 +107,24 @@ Each problem becomes one item on board 9, where end-user behavior and user docs 
 - Epic: the audit findings epic once the owner ratifies one; until then, none.
 - A pain-point intake the day reproduced is now a problem: add the reproduction to its item, which stays in Decision.
 
-## Step 6 -- The summary
+## Step 6 -- The journey check
+
+`.claude/audit/journeys.md` lists the user journeys and their coverage, with the commit it was checked at and its watched paths.
+Run the check when `git log --oneline <that commit>..<the tested commit> -- <the watched paths>` prints a line; otherwise the summary says it did not run.
+
+- Spawn one `general-purpose` agent with `model: "opus"`. Its brief: re-check every row of `journeys.md` against the guides, the web app's screens and the CLI's commands, read at the tested commit through `git show <sha>:<path>`, and add the journeys a user would attempt that it lacks. It writes `D/journeys-check.md`: each row out of date, and each journey `unsupported`, each with its evidence (`path:line` or the guide's words).
+- Each `unsupported` journey is a problem of its own class, `unsupported`, routed as Step 5 routes problems, but grouped: one Decision item per application, listing its journeys with their evidence. A row out of date is named in that application's item, filed for it when the application has no unsupported journey.
+- The day writes the board and `scratch/`, never the tree: the list is corrected by the pull request that works the item.
+
+## Step 7 -- The summary
 
 Write `D/summary.md` and end by printing its path:
 
-- the tested commit, from the footer, and `origin/staging` at the start;
-- one row per trial: form, model, outcome, critical errors, confusion-line count;
+- the scenario `S`, the tested commit, from the footer, and `origin/staging` at the start;
+- one row per trial: trial id, form, model, outcome, critical errors, confusion-line count;
 - each problem: class, the trials it appeared in, and its board item;
-- on the first day, the Haiku comparison: each problem and confusion group the Haiku trials found that the Opus trials did not, and whether the arm is kept;
-- the count of problems, and the trials per form the next audit day runs under the step-down rule;
+- the journey check: whether it ran, each row out of date, and each application's item;
+- the count of problems, and the trials per form the next run of `S` takes under the step-down rule;
 - the subagent spend the task notifications reported.
 
 Leave `D` in place: the items cite it.

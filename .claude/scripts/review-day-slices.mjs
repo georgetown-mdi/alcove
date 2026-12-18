@@ -134,6 +134,21 @@ export const BOUNDARIES = [
       "PSI keys and blinded sets, the invitation token and its secret, channel keys and MACs, signing identities, receipts and their signatures, the match result and its counts.",
   },
   {
+    id: "L2-engine",
+    paths: ["engine/"],
+    except: [],
+    specs: [
+      "PSI_C",
+      "PROTOCOL",
+      "THIRD_PARTY_CODE",
+      "DEPENDENCY_PINS",
+      "engine/DEPENDENCY_PINS.md",
+      "docs/PREBUILD_REVENDOR.md",
+    ].map(spec),
+    assets:
+      "Serialized messages derived from the partner's input that the engine parses (setup, request and response messages, packed frames), PSI keys and blinded sets, the patched BoringSSL it links, and the boundary between the WebAssembly or native addon and its JavaScript callers.",
+  },
+  {
     id: "L2-webrtc",
     paths: [
       "packages/core/src/connection/",
@@ -306,11 +321,23 @@ export const DELIVERY_PATHS = [
   "infra/",
 ];
 
-const CENSUS_ROOTS = ["apps/", "packages/", "infra/"];
+const CENSUS_ROOTS = ["apps/", "packages/", "infra/", "engine/"];
+
+/**
+ * The PSI engine's native sources and its BoringSSL patches. Every window change
+ * to one is a census change whatever the diff adds, since CENSUS_PATTERNS read
+ * only JavaScript-shaped lines.
+ */
+export function isEngineNativePath(path) {
+  if (!path.startsWith("engine/")) return false;
+  if (/^engine\/patches\/[^/]+\.patch$/.test(path)) return true;
+  return NATIVE_EXTENSION.test(path) && !TEST_PATH.test(path);
+}
 
 /**
  * What a line the window adds must match for its file to be a census change.
- * Best effort: a listener or parser written another way is missed.
+ * Best effort: a listener or parser written another way is missed, and a
+ * native source is not matched against these at all (isEngineNativePath).
  */
 export const CENSUS_PATTERNS = [
   {
@@ -345,9 +372,11 @@ const USER_STRING_ROOTS = ["apps/cli/src/", "apps/web/src/"];
 const USER_STRING_PATTERN =
   /throw new \w*Error\(|console\.(error|warn)\(|process\.std(err|out)\.write\(|\b\w*([wW]arn|[rR]efus|[rR]emedy|[hH]int|[uU]sage|[hH]elp|[mM]essage|[tT]itle|[dD]escription|[lL]abel|[pP]laceholder|[eE]rror)\w*\s*[:=(]\s*["'`][^"'`]*[A-Za-z]{2}|(^|>)\s*[A-Z][a-z]+(\s+[a-z,.'-]+){2,}\s*(<|$)/;
 
-const SOURCE_EXTENSION = /\.(ts|tsx|js|jsx|mjs|cjs|py|sh|ya?ml)$/;
+const NATIVE_EXTENSION = /\.(c|cc|cpp|h|hpp|inc)$/;
+const SOURCE_EXTENSION =
+  /\.(ts|tsx|js|jsx|mjs|cjs|py|sh|ya?ml|c|cc|cpp|h|hpp|inc)$/;
 const TEST_PATH =
-  /(^|\/)(test|tests|__tests__|__mocks__|e2e|fixtures?)\/|\.(test|spec)\.[^/]+$/;
+  /(^|\/)(test|tests|__tests__|__mocks__|e2e|fixtures?|testdata)\/|\.(test|spec)\.[^/]+$|_(test|benchmark)\.(c|cc|cpp)$/;
 const MIN_NAME_LENGTH = 4;
 // A name all in lower case ("exchange", "relay") cannot be told from prose.
 const isDistinctiveName = (name) =>
@@ -1114,7 +1143,9 @@ export function planDay({
   // 2. Census changes.
   const censusCandidates = windowFiles.filter(
     (path) =>
-      isSourcePath(path) && CENSUS_ROOTS.some((root) => path.startsWith(root)),
+      isSourcePath(path) &&
+      !NATIVE_EXTENSION.test(path) &&
+      CENSUS_ROOTS.some((root) => path.startsWith(root)),
   );
   const userStringCandidates = windowFiles.filter(
     (path) =>
@@ -1131,12 +1162,18 @@ export function planDay({
     ).map(({ kind }) => kind);
     if (kinds.length > 0) censusKinds.set(path, kinds);
   }
-  for (const path of windowFiles)
+  for (const path of windowFiles) {
     if (matchesAny(DELIVERY_PATHS, path))
       censusKinds.set(path, [
         ...(censusKinds.get(path) ?? []),
         "delivery path",
       ]);
+    if (isEngineNativePath(path))
+      censusKinds.set(path, [
+        ...(censusKinds.get(path) ?? []),
+        "engine native code",
+      ]);
+  }
   const censusFiles = [...censusKinds.keys()].sort();
   for (const { boundary, files } of byBoundary(censusFiles))
     addSlices("census", 2, files, (sliceFiles) => ({

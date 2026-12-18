@@ -23,6 +23,11 @@ push:
 - `context-size.mjs`, which prints the session's context size in tokens, read
   from the usage of the last model call in the session's transcript, against
   the compaction window `.claude/settings.json` sets
+- `assessment-signals.mjs`, run at the start of an orchestration session: it
+  prints the scheduled workflows whose latest runs on the default branch end
+  in consecutive failures, the open Dependabot and code-scanning alerts, and
+  which of the two alternating Friday runs is due, the retro or the review
+  day. It reads through `gh` and `git` only, and exits 1 when `gh` fails
 - `worktree-init.sh`, which places a fresh worktree on its branching base and
   provisions its `node_modules`
 - `host-build.sh`, which a host session runs from a hand-off brief to build a

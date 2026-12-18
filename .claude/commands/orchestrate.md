@@ -32,7 +32,9 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
      No resume reads it; the docket and the follow-ups pass search it with `grep` when they need history.
      Its name must not begin `continuation-`, or the line above would pick it as the brief.
    - `pending-<date -I>.md` collects what waits for the follow-ups pass, which reads it whole: each answer and ruling the owner gives outside a docket, verbatim, potential follow-ups, and the shortlist's delivered list.
-3. If you have questions before you start, ask them now and wait for the answers.
+3. Run `node .claude/scripts/assessment-signals.mjs`.
+   Each failing workflow or open alert no board item covers (`.claude/pm/ruleset.md`, Checking for duplicates) goes in the pending file as a potential follow-up; a due review day or retro goes in your report to the owner, who starts it on the host.
+4. If you have questions before you start, ask them now and wait for the answers.
 
 ## The work
 
