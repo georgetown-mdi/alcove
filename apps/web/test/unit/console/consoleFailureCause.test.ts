@@ -297,6 +297,7 @@ describe("a console run that failed on a catalog cause", () => {
           cause.certificate === "absent") ||
         cause.kind === "shared-secret-unusable" ||
         cause.kind === "message-write-unconfirmed" ||
+        cause.kind === "coordination-key-refused" ||
         (cause.kind === "coordination-certificate-unverified" &&
           cause.check === "failed")
         ? "withheld"
@@ -325,6 +326,25 @@ describe("a console run that failed on a catalog cause", () => {
     });
     expect(shown(expired).message).not.toContain("alcove invite");
   });
+
+  test.each(["inviter", "acceptor"] as const)(
+    "a refused coordination key in the %s's seat is config with no retry, so the fresh invitation is the way on",
+    (seat) => {
+      const failure = failureFor(
+        "exchange",
+        relayed("the CLI's text", {
+          failureCause: SAMPLES["coordination-key-refused"][0],
+          exitCode: 69,
+        }),
+        { seat },
+      );
+      expect(failure).toMatchObject({
+        category: "config",
+        settingsCannotResolve: true,
+        retry: "withheld",
+      });
+    },
+  );
 
   test("a partner stop at matching keeps the partner-refusal disposition", () => {
     const failure = failureFor(
