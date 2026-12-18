@@ -4374,6 +4374,31 @@ describe("the exchange's own relays and default relay switch", () => {
     );
   });
 
+  test("a stun url holding a comma, stored before it was refused, still reads", () => {
+    const commaStun = "stun:a.org:3478,stun:b.org";
+    const record = buildManagedExchangeRecord(newExchange());
+    if (record.exchangeFile.connection.channel !== "webrtc")
+      throw new Error("not a webrtc record");
+    const stored = {
+      ...record,
+      ownRelay: { turn: [], stun: [commaStun] },
+      exchangeFile: {
+        ...record.exchangeFile,
+        connection: {
+          ...record.exchangeFile.connection,
+          stun: [commaStun],
+          invitationRelay: { stun: [commaStun] },
+        },
+      },
+    };
+    const read = parseManagedExchangeRecord(stored);
+    expect(read.ownRelay?.stun).toEqual([commaStun]);
+    expect(read.exchangeFile.connection).toMatchObject({
+      stun: [commaStun],
+      invitationRelay: { stun: [commaStun] },
+    });
+  });
+
   test("a switch stored as false is refused", () => {
     const record = buildManagedExchangeRecord(newExchange());
     expect(() =>

@@ -57,6 +57,32 @@ export function defaultRelayInUse(
   return offer.kind === "on" || switchedOn() ? offer.relay : undefined;
 }
 
+/**
+ * The default relay the build names, whether or not an exchange uses it:
+ * none where the build names none.
+ */
+export function defaultRelayOffered(
+  build: () => DefaultRelayBuild = defaultRelayBuild,
+): DefaultRelaySetting | undefined {
+  const offer = build();
+  return offer.kind === "none" ? undefined : offer.relay;
+}
+
+/**
+ * The STUN url a run and an invitation both leave out: the offered default
+ * relay's, where `allowedRelays` leave out its TURN url, whichever relay
+ * names it and whether or not the exchange uses that relay. None otherwise.
+ */
+export function stunUrlLeftOut(
+  offered: DefaultRelaySetting | undefined,
+  allowedRelays: ReadonlyArray<string> | undefined,
+): string | undefined {
+  return offered?.stunUrl !== undefined &&
+    !turnUrlIsAllowed(offered.turnUrl, allowedRelays)
+    ? offered.stunUrl
+    : undefined;
+}
+
 // The part of `defaultRelay` that `relay`, an invitation's or the exchange's
 // own, names, service by service: none where it does not name the TURN url,
 // since the TURN url is what a run enrolls for, and the WebSocket relay url
@@ -162,17 +188,20 @@ export interface DefaultRelayDependencies {
  * without a token. Where it names the default TURN url, it also names the
  * default relay's STUN url, when the build names one, after the own relay's,
  * once, and only where the STUN list has room for it. Where `allowedRelays`
- * leaves the default TURN url out, the result also leaves out the default
- * relay's STUN url, whichever relay names it. A new invitation and a
- * managed re-invite both name it this way; with none in use, the result is
- * `ownRelay`.
+ * leaves the TURN url of `offeredRelay`, the relay the build names whether
+ * or not one is in use ({@link stunUrlLeftOut}), out, the result also leaves
+ * out its STUN url, whichever relay names it and with none in use too. A new
+ * invitation and a managed re-invite both name it this way; with none in
+ * use, the result is `ownRelay` less that STUN url.
  */
 export function invitationRelayWithDefault(
   ownRelay: RelayUrls | undefined,
   defaultRelay: DefaultRelaySetting | undefined,
   allowedRelays: ReadonlyArray<string> | undefined,
+  offeredRelay: DefaultRelaySetting | undefined = defaultRelay,
 ): RelayUrls | undefined {
-  if (defaultRelay === undefined) return ownRelay;
+  const stunLeftOut = stunUrlLeftOut(offeredRelay, allowedRelays);
+  if (defaultRelay === undefined) return withoutStunUrl(ownRelay, stunLeftOut);
   const relay = withDefaultWebSocketRelay(
     ownRelay,
     defaultRelay,
@@ -185,7 +214,7 @@ export function invitationRelayWithDefault(
       ? { ...relay, ...registrar }
       : relay;
   if (!turnUrlIsAllowed(defaultRelay.turnUrl, allowedRelays))
-    return withoutDefaultStun(withoutTurn, defaultRelay);
+    return withoutStunUrl(withoutTurn, stunLeftOut);
   const turn = relay?.turn ?? [];
   if (turn.includes(defaultRelay.turnUrl))
     return withDefaultStun({ ...relay, ...registrar }, defaultRelay);
@@ -196,13 +225,12 @@ export function invitationRelayWithDefault(
   );
 }
 
-// `relay` less the default relay's STUN url, with no `stun` key where that
-// leaves the list empty.
-function withoutDefaultStun(
+// `relay` less `stunUrl`, with no `stun` key where that leaves the list
+// empty.
+function withoutStunUrl(
   relay: RelayUrls | undefined,
-  defaultRelay: DefaultRelaySetting,
+  stunUrl: string | undefined,
 ): RelayUrls | undefined {
-  const { stunUrl } = defaultRelay;
   if (relay?.stun === undefined || stunUrl === undefined) return relay;
   if (!relay.stun.includes(stunUrl)) return relay;
   const { stun, ...rest } = relay;

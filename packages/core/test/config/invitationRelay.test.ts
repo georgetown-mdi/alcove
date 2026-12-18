@@ -139,6 +139,10 @@ describe("the invitation's relay locator", () => {
       { turn: ["turns:r.example:443?transport=udp"] },
     ],
     ["a stun url under the turn scheme", { stun: ["turn:r.example"] }],
+    [
+      "a stun entry naming two urls",
+      { stun: ["stun:a.example:3478,stun:b.example"] },
+    ],
     ["an http url", { turn: ["https://r.example"] }],
     [
       "more urls than the bound",

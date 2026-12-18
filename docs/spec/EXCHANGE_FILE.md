@@ -445,6 +445,7 @@ Limits:
 - An `allowed_relays` entry holding a comma is refused at load with the
   `allowed_relays` form message. `0.9.0-beta.1` read it as one host, which
   matched no relay.
+- A configuration file whose stun url, in `connection.stun` or `connection.invitation_relay`, holds a comma inside its host is refused at load, including one an earlier `alcove accept` wrote from a partner's invitation, and the refusal says to list each stun url as its own entry.
 
 ## What a consumer does with a setting it cannot honor
 

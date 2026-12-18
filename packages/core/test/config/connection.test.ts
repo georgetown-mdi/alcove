@@ -1657,6 +1657,25 @@ test("a STUN url with a query string is refused naming no part of it", () => {
   ]);
 });
 
+test.each([
+  "stun:a.example.org:3478,stun:b.example.org",
+  "stun:a.example.org,b.example.org",
+  "stuns:a.example.org:5349,",
+  "stun:,a.example.org",
+])("a STUN url holding a comma in its host is refused: %s", (url) => {
+  expect(grammarMessages(StunUrlSchema, url)).toEqual([
+    "the stun url holds a comma; list each stun url as its own entry",
+  ]);
+});
+
+test("a STUN url's refusal of a comma names none of the url", () => {
+  const messages = grammarMessages(
+    StunUrlSchema,
+    "stun:relayhost,stun:SECRETHOST",
+  );
+  expect(messages.join("\n")).not.toMatch(/relayhost|SECRET/);
+});
+
 // --- a relay url refusal repeats none of the url -----------------------------
 
 // Each url's user, password, path, query value, fragment, and host carry a

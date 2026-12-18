@@ -189,6 +189,46 @@ describe("the invitation kept for a resume", () => {
     expect(outcome.invitation.defaultRelayOn).toBe(true);
   });
 
+  test("an invitation stored with a comma in its stun url still resumes", async () => {
+    const ownRelay = {
+      turn: ["turns:relay.example.org:443?transport=tcp"],
+      stun: ["stun:a.org:3478"],
+    };
+    const minted = await generateInvitation({
+      allowedRelays: undefined,
+      inviterName: "County Health Dept",
+      file: Readable.from(CSV),
+      location,
+      ownRelay,
+      defaultRelayOn: true,
+    });
+    writePendingInvitation(minted, context);
+    const entry = JSON.parse(storage.getItem(STORAGE_KEY) ?? "") as {
+      encoded: string;
+      deepLink: string;
+      ownRelay: { stun: Array<string> };
+    };
+    const commaStun = "stun:a.org:3478,stun:b.org";
+    const body = Buffer.from(entry.encoded.slice(0, -6), "base64url")
+      .toString("utf8")
+      .replace("stun:a.org:3478", commaStun);
+    const bytes = Buffer.from(body, "utf8");
+    const hash = await crypto.subtle.digest("SHA-256", bytes);
+    const encoded =
+      bytes.toString("base64url") +
+      Buffer.from(hash).subarray(0, 4).toString("base64url");
+    entry.deepLink = entry.deepLink.replace(entry.encoded, encoded);
+    entry.encoded = encoded;
+    entry.ownRelay.stun = [commaStun];
+    storage.setItem(STORAGE_KEY, JSON.stringify(entry));
+
+    const pending = await readPendingInvitation(new Date());
+    expect(pending?.invitation.ownRelay?.stun).toEqual([commaStun]);
+    expect(pending?.invitation.connectionEndpoint).toMatchObject({
+      relay: { stun: [commaStun] },
+    });
+  });
+
   test("an invitation minted with no relay keeps none, and the switch off", async () => {
     writePendingInvitation(await mint(), context);
     const entry: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? "");

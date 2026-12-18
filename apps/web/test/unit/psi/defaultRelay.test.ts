@@ -887,6 +887,58 @@ describe("invitationRelayWithDefault", () => {
       });
     });
 
+    describe("with the project relay switched off", () => {
+      const other = "stun:other.example.org:3478";
+      const own = {
+        turn: ["turns:own.example.org:443?transport=tcp"],
+        stun: [STUN, other],
+      };
+
+      test("is left out of the own relay's, where the allowed relays leave the TURN url out", () => {
+        expect(
+          invitationRelayWithDefault(
+            own,
+            undefined,
+            ["own.example.org"],
+            withStun,
+          ),
+        ).toEqual({ turn: own.turn, stun: [other] });
+        expect(
+          invitationRelayWithDefault(
+            { stun: [STUN] },
+            undefined,
+            ["own.example.org"],
+            withStun,
+          ),
+        ).toEqual({});
+      });
+
+      test("is kept where the allowed relays keep the TURN url, or leave none unset", () => {
+        expect(
+          invitationRelayWithDefault(
+            own,
+            undefined,
+            ["own.example.org", "turn.example.org"],
+            withStun,
+          ),
+        ).toBe(own);
+        expect(
+          invitationRelayWithDefault(own, undefined, NO_RESTRICTION, withStun),
+        ).toBe(own);
+      });
+
+      test("is kept where the build names no default relay", () => {
+        expect(
+          invitationRelayWithDefault(
+            own,
+            undefined,
+            ["own.example.org"],
+            undefined,
+          ),
+        ).toBe(own);
+      });
+    });
+
     test("is left out where the STUN list is full", () => {
       const own = {
         stun: Array.from(

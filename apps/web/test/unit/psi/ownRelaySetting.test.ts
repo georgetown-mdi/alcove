@@ -5,6 +5,7 @@ import { deriveRelayExchangeId, generateSharedSecret } from "@alcove/core";
 import {
   MAX_RELAY_URLS,
   OwnRelaySchema,
+  StoredOwnRelaySchema,
   ownRelayForInvitation,
   ownRelayRead,
   parseRelayUrlLines,
@@ -47,6 +48,13 @@ describe("an exchange's own relay", () => {
     expect(OwnRelaySchema.safeParse({ turn: [], stun: [] }).success).toBe(
       false,
     );
+  });
+
+  test("a stored relay reads a stun url holding a comma, and a new one is refused", () => {
+    const relay = { turn: [], stun: ["stun:a.org:3478,stun:b.org"] };
+    expect(StoredOwnRelaySchema.parse(relay)).toEqual(relay);
+    expect(OwnRelaySchema.safeParse(relay).success).toBe(false);
+    expect(parseRelayUrlLines(relay.stun[0] ?? "", "stun").ok).toBe(false);
   });
 
   test("reads as none where it is absent", () => {

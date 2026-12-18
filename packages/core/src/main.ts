@@ -446,6 +446,7 @@ export {
   WRITE_WITHOUT_RENAMING_KEY,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
+  StoredStunUrlSchema,
   StunUrlSchema,
   TurnUrlSchema,
   UNALLOCATED_SERVER_HOST_MESSAGE,
@@ -563,8 +564,10 @@ export { getDefaultStandardization } from "./defaults/builtInStandardization";
 export { lastNameColumn } from "./personColumns";
 export {
   ExchangeSpecSchema,
+  StoredExchangeSpecSchema,
   atLowestExchangeFileVersion,
   parseExchangeSpec,
+  parseStoredExchangeSpec,
   safeParseExchangeSpec,
 } from "./config/exchangeSpec";
 export type { ExchangeSpec } from "./config/exchangeSpec";
@@ -668,6 +671,7 @@ export {
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_INVITATION_LIFETIME_SECONDS,
   decodeInvitation,
+  decodeStoredInvitation,
   encodeInvitation,
   endpointRequiresRetainedFiles,
   hasExpiryInstantPassed,

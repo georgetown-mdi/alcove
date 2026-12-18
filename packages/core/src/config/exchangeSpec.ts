@@ -21,7 +21,12 @@ import {
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
 } from "../csvDelimiter.js";
-import { AuthenticationSchema, ConnectionConfigSchema } from "./connection.js";
+import {
+  AuthenticationSchema,
+  ConnectionConfigSchema,
+  StoredConnectionConfigSchema,
+} from "./connection.js";
+import type { ConnectionConfig } from "./connection.js";
 import { StandardizationSchema } from "./standardizationSchema.js";
 import { MetadataSchema, OwnColumnSelectionSchema } from "./metadata.js";
 import {
@@ -56,114 +61,128 @@ import { SigningConfigSchema } from "./signing.js";
  * where the config is read rather than at the run that would have nothing to
  * apply it to.
  */
-export const ExchangeSpecSchema = z
-  .strictObject({
-    // The file's format version, distinct from linkageTerms.version. Absent
-    // is read as 1; the parse functions below refuse one this build does not
-    // read and one below what the file's fields need.
-    formatVersion: z.int().min(1).optional(),
-    // Notes about the file that no reader acts on; held, never read.
-    about: FormatInfoBlockSchema.optional(),
-    connection: ConnectionConfigSchema,
-    linkageTerms: LinkageTermsSchema,
-    metadata: MetadataSchema.optional(),
-    standardization: StandardizationSchema.optional(),
-    // Optional top-level authentication block: the partner shared-secret
-    // trust mechanism, channel-agnostic across sftp/filedrop/webrtc. A
-    // sibling of `signing`, kept separate since the two have opposed
-    // lifetimes and trust models (see SECURITY_DESIGN.md). Mixes
-    // runtime-injected secret state (from .alcove.key, never written to
-    // YAML) with operator-settable policy fields. See connection.ts and
-    // EXCHANGE_REFERENCE.md.
-    authentication: AuthenticationSchema.optional(),
-    // Optional signing block (receipt signing mode, this party's signing identity
-    // file path, and the pinned partner fingerprint). Absent in exchanges that
-    // do not sign receipts; see signing.ts and EXCHANGE_REFERENCE.md.
-    signing: SigningConfigSchema.optional(),
-    // Optional local setting: where the CLI keeps the rotating shared secret
-    // in place of the key file (keyStore.ts). Per-party and local, never sent.
-    keyStore: KeyStoreConfigSchema.optional(),
-    // Optional self-facing retention/disposition note for the self-attested
-    // exchange record: free text describing where this party files its copy
-    // and under what retention schedule. Per-party and local -- written into
-    // THIS party's record only, never swapped, cross-validated, or folded
-    // into the agreed-terms hash. Metadata only: must carry no protected,
-    // linkage-field, or payload value. Length-capped to the record schema's
-    // bound (MAX_TEXT_LENGTH) so an over-long note fails here rather than at
-    // record build. See EXCHANGE_REFERENCE.md and EXCHANGE_RECORD.md.
-    retentionDisposition: z
-      .string()
-      .min(1)
-      .check(maxCodeUnits(MAX_TEXT_LENGTH))
-      .optional(),
-    // Optional local TERMS-side enforcement record: the `deduplicate` the accepted
-    // INVITATION declared for the INVITING party's own side, which a later
-    // `alcove exchange` holds the partner's presented value to
-    // (assertPresentedDeduplicateMatchesInvitation), refusing a
-    // contradiction before any key or payload moves. Per-party and local,
-    // distinct from linkageTerms.deduplicate (THIS party's own side).
-    // Written by every acceptance that persists a config. ABSENT means no
-    // invitation binding -- an exchange authored from two parties' own
-    // config files, where a differing pair is legitimate and runs
-    // unaffected.
-    expectedPartnerDeduplicate: z.boolean().optional(),
-    // Optional local output-composition setting: which of THIS party's own
-    // input columns its result file holds beside the partner's values
-    // (config/metadata.ts, ownResultColumnNames). Per-party and local like
-    // retentionDisposition -- never exchanged, cross-validated, or folded
-    // into the agreed-terms hash, and not a linkage term: it changes only
-    // the file this party writes for itself, never what either party sends,
-    // sees, or receives. Absent writes the result the partner's values
-    // alone compose.
-    includeOwnColumns: OwnColumnSelectionSchema.optional(),
-    // Optional local output-composition setting: whether THIS party's result
-    // file ends with a `matched_on_key` column naming the linkage key each
-    // pair matched on. Local like includeOwnColumns: each party counts its
-    // own cascade rounds, so nothing is sent for it and the agreed-terms hash
-    // does not change. Absent or false writes no such column.
-    includeMatchingKey: z.boolean().optional(),
-    // Optional local file-format setting: the field delimiter this party's CSV
-    // input is read by and its result file is written with. Per-party and
-    // local like the fields above -- never exchanged, cross-validated, or
-    // folded into the agreed-terms hash, and not a linkage term: the two
-    // parties' files need not agree on it, and neither reads the other's.
-    // Written as the character itself, `tab` / `\t` for a tab, or `detect` to
-    // take the delimiter from the file itself, and resolved before the
-    // accepted-set rule grades it, so a configuration and a command line take
-    // the same spellings. Absent reads and writes commas.
-    csvDelimiter: z
-      .string()
-      .transform(normalizeCsvDelimiter)
-      .superRefine((value, ctx) => {
-        if (isCsvDelimiterChoice(value)) return;
-        ctx.addIssue({ code: "custom", message: csvDelimiterRefusal(value) });
-      })
-      .optional(),
-  })
-  .refine(
-    (spec) =>
-      spec.includeOwnColumns === undefined ||
-      spec.linkageTerms.algorithm !== "psi-c",
-    {
-      path: ["includeOwnColumns"],
-      message:
-        'include_own_columns is set on a count-only ("psi-c") exchange, which ' +
-        "writes no result file: it reports the size of the intersection and " +
-        "hands neither party a table of matched records, so there is nothing " +
-        "for your own columns to be written into. Remove include_own_columns, " +
-        'or set the algorithm to "psi".',
-    },
-  )
-  .superRefine((spec, ctx) => {
-    if (spec.includeMatchingKey !== true) return;
-    const reason = matchingKeyUnavailableReason(spec.linkageTerms);
-    if (reason === undefined) return;
-    ctx.addIssue({
-      code: "custom",
-      path: ["includeMatchingKey"],
-      message: MATCHING_KEY_CONFIG_REFUSALS[reason],
+export const ExchangeSpecSchema = exchangeSpecSchema(ConnectionConfigSchema);
+
+/**
+ * {@link ExchangeSpecSchema} for a document read back from storage: its
+ * connection reads under {@link StoredConnectionConfigSchema}, so a stun url
+ * holding a comma still reads. A document a user or a partner gives is read
+ * under {@link ExchangeSpecSchema}.
+ */
+export const StoredExchangeSpecSchema = exchangeSpecSchema(
+  StoredConnectionConfigSchema,
+);
+
+function exchangeSpecSchema(connection: z.ZodType<ConnectionConfig>) {
+  return z
+    .strictObject({
+      // The file's format version, distinct from linkageTerms.version. Absent
+      // is read as 1; the parse functions below refuse one this build does not
+      // read and one below what the file's fields need.
+      formatVersion: z.int().min(1).optional(),
+      // Notes about the file that no reader acts on; held, never read.
+      about: FormatInfoBlockSchema.optional(),
+      connection,
+      linkageTerms: LinkageTermsSchema,
+      metadata: MetadataSchema.optional(),
+      standardization: StandardizationSchema.optional(),
+      // Optional top-level authentication block: the partner shared-secret
+      // trust mechanism, channel-agnostic across sftp/filedrop/webrtc. A
+      // sibling of `signing`, kept separate since the two have opposed
+      // lifetimes and trust models (see SECURITY_DESIGN.md). Mixes
+      // runtime-injected secret state (from .alcove.key, never written to
+      // YAML) with operator-settable policy fields. See connection.ts and
+      // EXCHANGE_REFERENCE.md.
+      authentication: AuthenticationSchema.optional(),
+      // Optional signing block (receipt signing mode, this party's signing identity
+      // file path, and the pinned partner fingerprint). Absent in exchanges that
+      // do not sign receipts; see signing.ts and EXCHANGE_REFERENCE.md.
+      signing: SigningConfigSchema.optional(),
+      // Optional local setting: where the CLI keeps the rotating shared secret
+      // in place of the key file (keyStore.ts). Per-party and local, never sent.
+      keyStore: KeyStoreConfigSchema.optional(),
+      // Optional self-facing retention/disposition note for the self-attested
+      // exchange record: free text describing where this party files its copy
+      // and under what retention schedule. Per-party and local -- written into
+      // THIS party's record only, never swapped, cross-validated, or folded
+      // into the agreed-terms hash. Metadata only: must carry no protected,
+      // linkage-field, or payload value. Length-capped to the record schema's
+      // bound (MAX_TEXT_LENGTH) so an over-long note fails here rather than at
+      // record build. See EXCHANGE_REFERENCE.md and EXCHANGE_RECORD.md.
+      retentionDisposition: z
+        .string()
+        .min(1)
+        .check(maxCodeUnits(MAX_TEXT_LENGTH))
+        .optional(),
+      // Optional local TERMS-side enforcement record: the `deduplicate` the accepted
+      // INVITATION declared for the INVITING party's own side, which a later
+      // `alcove exchange` holds the partner's presented value to
+      // (assertPresentedDeduplicateMatchesInvitation), refusing a
+      // contradiction before any key or payload moves. Per-party and local,
+      // distinct from linkageTerms.deduplicate (THIS party's own side).
+      // Written by every acceptance that persists a config. ABSENT means no
+      // invitation binding -- an exchange authored from two parties' own
+      // config files, where a differing pair is legitimate and runs
+      // unaffected.
+      expectedPartnerDeduplicate: z.boolean().optional(),
+      // Optional local output-composition setting: which of THIS party's own
+      // input columns its result file holds beside the partner's values
+      // (config/metadata.ts, ownResultColumnNames). Per-party and local like
+      // retentionDisposition -- never exchanged, cross-validated, or folded
+      // into the agreed-terms hash, and not a linkage term: it changes only
+      // the file this party writes for itself, never what either party sends,
+      // sees, or receives. Absent writes the result the partner's values
+      // alone compose.
+      includeOwnColumns: OwnColumnSelectionSchema.optional(),
+      // Optional local output-composition setting: whether THIS party's result
+      // file ends with a `matched_on_key` column naming the linkage key each
+      // pair matched on. Local like includeOwnColumns: each party counts its
+      // own cascade rounds, so nothing is sent for it and the agreed-terms hash
+      // does not change. Absent or false writes no such column.
+      includeMatchingKey: z.boolean().optional(),
+      // Optional local file-format setting: the field delimiter this party's CSV
+      // input is read by and its result file is written with. Per-party and
+      // local like the fields above -- never exchanged, cross-validated, or
+      // folded into the agreed-terms hash, and not a linkage term: the two
+      // parties' files need not agree on it, and neither reads the other's.
+      // Written as the character itself, `tab` / `\t` for a tab, or `detect` to
+      // take the delimiter from the file itself, and resolved before the
+      // accepted-set rule grades it, so a configuration and a command line take
+      // the same spellings. Absent reads and writes commas.
+      csvDelimiter: z
+        .string()
+        .transform(normalizeCsvDelimiter)
+        .superRefine((value, ctx) => {
+          if (isCsvDelimiterChoice(value)) return;
+          ctx.addIssue({ code: "custom", message: csvDelimiterRefusal(value) });
+        })
+        .optional(),
+    })
+    .refine(
+      (spec) =>
+        spec.includeOwnColumns === undefined ||
+        spec.linkageTerms.algorithm !== "psi-c",
+      {
+        path: ["includeOwnColumns"],
+        message:
+          'include_own_columns is set on a count-only ("psi-c") exchange, which ' +
+          "writes no result file: it reports the size of the intersection and " +
+          "hands neither party a table of matched records, so there is nothing " +
+          "for your own columns to be written into. Remove include_own_columns, " +
+          'or set the algorithm to "psi".',
+      },
+    )
+    .superRefine((spec, ctx) => {
+      if (spec.includeMatchingKey !== true) return;
+      const reason = matchingKeyUnavailableReason(spec.linkageTerms);
+      if (reason === undefined) return;
+      ctx.addIssue({
+        code: "custom",
+        path: ["includeMatchingKey"],
+        message: MATCHING_KEY_CONFIG_REFUSALS[reason],
+      });
     });
-  });
+}
 
 export type ExchangeSpec = z.infer<typeof ExchangeSpecSchema>;
 
@@ -224,6 +243,32 @@ export function safeParseExchangeSpec(
   raw: unknown,
   policy: FormatVersionPolicy = EXCHANGE_FILE_VERSION_POLICY,
 ): z.ZodSafeParseResult<ExchangeSpec> {
+  return safeParseWith(ExchangeSpecSchema, raw, policy);
+}
+
+/**
+ * {@link parseExchangeSpec} for a document this app stored itself and reads
+ * back, or restores from a backup of a saved exchange: the same refusals, but a
+ * stun url holding a comma still reads ({@link StoredExchangeSpecSchema}). A
+ * document a user or a partner gives, other than a backup, is read under
+ * {@link parseExchangeSpec}.
+ *
+ * @throws {ZodError} as {@link parseExchangeSpec} does.
+ */
+export function parseStoredExchangeSpec(
+  raw: unknown,
+  policy: FormatVersionPolicy = EXCHANGE_FILE_VERSION_POLICY,
+): ExchangeSpec {
+  const result = safeParseWith(StoredExchangeSpecSchema, raw, policy);
+  if (!result.success) throw result.error;
+  return result.data;
+}
+
+function safeParseWith(
+  schema: z.ZodType<ExchangeSpec>,
+  raw: unknown,
+  policy: FormatVersionPolicy,
+): z.ZodSafeParseResult<ExchangeSpec> {
   // A synthesized failure holds no `data`, so the cast's output type is never
   // read (as in safeParseCamelized).
   const failure = (
@@ -235,7 +280,7 @@ export function safeParseExchangeSpec(
   const newer = newerExchangeFileIssue(raw, policy);
   if (newer !== undefined) return failure([newer]);
   const result = safeParseCamelized(
-    ExchangeSpecSchema,
+    schema,
     raw,
     EXCHANGE_FILE_WIDTH_BOUNDS,
     (camelized, parsed) => [

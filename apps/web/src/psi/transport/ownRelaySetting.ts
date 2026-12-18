@@ -12,6 +12,7 @@
 import { z } from "zod";
 
 import {
+  StoredStunUrlSchema,
   StunUrlSchema,
   TURN_PROVIDERS,
   TurnProviderKeyIdSchema,
@@ -34,9 +35,8 @@ export const MAX_RELAY_URL_LENGTH = 1024;
 const TurnListSchema = z
   .array(TurnUrlSchema.check(maxCodeUnits(MAX_RELAY_URL_LENGTH)))
   .max(MAX_RELAY_URLS);
-const StunListSchema = z
-  .array(StunUrlSchema.check(maxCodeUnits(MAX_RELAY_URL_LENGTH)))
-  .max(MAX_RELAY_URLS);
+const stunListSchema = (url: typeof StunUrlSchema) =>
+  z.array(url.check(maxCodeUnits(MAX_RELAY_URL_LENGTH))).max(MAX_RELAY_URLS);
 
 const WebSocketUrlSchema = webSocketRelayUrlSchema("the WebSocket relay url");
 
@@ -49,12 +49,12 @@ const OwnRelayProviderSchema: z.ZodType<OwnRelayProvider> = z.strictObject({
   keyId: TurnProviderKeyIdSchema,
 });
 
-const ownRelayFields = {
+const ownRelayFields = (stunUrl: typeof StunUrlSchema) => ({
   turn: TurnListSchema,
-  stun: StunListSchema,
+  stun: stunListSchema(stunUrl),
   websocket: WebSocketUrlSchema.optional(),
   provider: OwnRelayProviderSchema.optional(),
-};
+});
 
 function namesARelay(value: {
   turn: ReadonlyArray<string>;
@@ -85,7 +85,17 @@ export interface OwnRelay extends RelayLocator {
  * provider's key.
  */
 export const OwnRelaySchema: z.ZodType<OwnRelay> = z
-  .strictObject(ownRelayFields)
+  .strictObject(ownRelayFields(StunUrlSchema))
+  .refine(namesARelay, { message: "a relay names no url" });
+
+/**
+ * {@link OwnRelaySchema} for a relay read back from storage: a stun url may
+ * hold a comma, as it could when the relay was stored. Only a stored read
+ * takes it; the Connection settings and an imported file read under
+ * {@link OwnRelaySchema}.
+ */
+export const StoredOwnRelaySchema: z.ZodType<OwnRelay> = z
+  .strictObject(ownRelayFields(StoredStunUrlSchema))
   .refine(namesARelay, { message: "a relay names no url" });
 
 /** An exchange's own relay as a run reads it. */
