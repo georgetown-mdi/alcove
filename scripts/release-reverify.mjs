@@ -133,7 +133,6 @@ export function reverify(versions, runReadBack) {
       failed.push(
         `v${version} run The run stopped before it finished the verification, so it did not show the release to pass or fail. The run's log, linked above, says where it stopped.`,
       );
-      unfinishedReleases.add(`v${version}`);
       errors.push(
         `The verification of release ${version} exited ${status} and named no failed check. Its log above says where it stopped.`,
       );

@@ -302,6 +302,9 @@ describe("a verification that could not complete", () => {
     expect(unpassed.every(({ incomplete }) => incomplete === TIMED_OUT)).toBe(
       true,
     );
+    expect(unpassed.map(({ detail }) => detail)).toContain(
+      "cosign verify did not complete: context deadline",
+    );
   });
 
   it("marks a cosign call a registry refused under its pull limit", async () => {
@@ -601,7 +604,7 @@ describe("verify-release.yaml", () => {
 
   // The report step run with a `gh` that prints what it would file: the
   // issues the `failed` lines open, as [title, body] pairs.
-  function filedIssues(failed) {
+  function filedIssues(failed, { job = reverifyReport, env = {} } = {}) {
     const directory = mkdtempSync(join(tmpdir(), "reverify-report-"));
     try {
       writeFileSync(
@@ -617,12 +620,13 @@ describe("verify-release.yaml", () => {
         ].join("\n"),
       );
       chmodSync(join(directory, "gh"), 0o755);
-      const result = spawnSync("bash", ["-c", reverifyReport.steps[0].run], {
+      const result = spawnSync("bash", ["-c", job.steps[0].run], {
         encoding: "utf8",
         env: {
           PATH: `${directory}:${process.env.PATH}`,
           FAILED: failed,
           RUN_URL: "https://example.test/run/1",
+          ...env,
         },
       });
       expect(result.status).toBe(0);
@@ -685,7 +689,35 @@ describe("verify-release.yaml", () => {
     });
     expect(verify.outputs).toEqual({
       failed: "${{ steps.verify.outputs.failed }}",
+      incomplete: "${{ steps.verify.outputs.incomplete }}",
     });
+  });
+
+  it("names an incomplete check in the release-time issue, alone or beside a failed one", () => {
+    const incomplete = "tag docker.io/a:1.2.3 timed out";
+    const run = (failed, unfinished) =>
+      filedIssues(failed, {
+        job: report,
+        env: { RELEASE_TAG: "v1.2.3", INCOMPLETE: unfinished },
+      });
+
+    const [[title, alone]] = run("", incomplete);
+    expect(title).toBe("Release v1.2.3 failed its post-release verification");
+    expect(alone).toContain(
+      `The run did not complete these checks, which says nothing about the release:\n\n\`\`\`\n${incomplete}\n\`\`\``,
+    );
+    expect(alone).not.toContain("Each failed check and its reference");
+    expect(alone).not.toContain("The run names no failed reference");
+
+    const [[, mixed]] = run("signature ghcr.io/a@sha256:0", incomplete);
+    expect(mixed).toContain(
+      "Each failed check and its reference:\n\n```\nsignature ghcr.io/a@sha256:0\n```",
+    );
+    expect(mixed).toContain(incomplete);
+    expect(mixed).not.toContain("The run names no failed reference");
+
+    const [[, neither]] = run("", "");
+    expect(neither).toContain("The run names no failed reference");
   });
 
   it("checks out the default branch's commit, not the release's, and installs the release's cosign", () => {

@@ -149,7 +149,6 @@ describe("the re-check", () => {
     ]);
     expect(outcome.errors).toEqual([
       "The verification of release 0.9.0 exited 1 and named no failed check. Its log above says where it stopped.",
-      "The run did not complete the verification of 1 of 1 releases: v0.9.0. A timeout or a pull-limit refusal says nothing about a release; run the verification again later. What to do: docs/RELEASES.md, The post-release checks.",
     ]);
   });
 
@@ -196,7 +195,7 @@ describe("the re-check", () => {
     ).toEqual(["v0.9.0 tag", "v0.9.1 run", "v0.9.2 signature", "v0.9.2 run"]);
     expect(outcome.errors.slice(1)).toEqual([
       "2 of 3 releases failed their verification: v0.9.0, v0.9.2. What to do: docs/RELEASES.md, The post-release checks.",
-      "The run did not complete the verification of 2 of 3 releases: v0.9.1, v0.9.2. A timeout or a pull-limit refusal says nothing about a release; run the verification again later. What to do: docs/RELEASES.md, The post-release checks.",
+      "The run did not complete the verification of 1 of 3 releases: v0.9.2. A timeout or a pull-limit refusal says nothing about a release; run the verification again later. What to do: docs/RELEASES.md, The post-release checks.",
     ]);
   });
 

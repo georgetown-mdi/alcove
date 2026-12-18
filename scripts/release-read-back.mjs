@@ -233,7 +233,7 @@ export async function verifyRelease(version, { resolveDigest, runCosign }) {
           detail:
             status === 0
               ? `cosign ${COMMAND[kind]} passed`
-              : `cosign ${COMMAND[kind]} failed: ${output.trim().split("\n").slice(-3).join(" ")}`,
+              : `cosign ${COMMAND[kind]} ${unfinished ? "did not complete" : "failed"}: ${output.trim().split("\n").slice(-3).join(" ")}`,
           ...(unfinished && { incomplete: unfinished }),
         });
       }

@@ -50,6 +50,7 @@ jobs:
       contents: read
     outputs:
       failed: ${{ steps.verify.outputs.failed }}
+      incomplete: ${{ steps.verify.outputs.incomplete }}
     steps:
       # No ref: on workflow_run this is the default branch's last commit, not
       # the release's.
@@ -91,6 +92,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
           FAILED: ${{ needs.verify.outputs.failed }}
+          INCOMPLETE: ${{ needs.verify.outputs.incomplete }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -100,7 +102,11 @@ jobs:
             printf 'The post-release verification of %s failed: %s\n\n' "${RELEASE_TAG}" "${RUN_URL}"
             if [ -n "${FAILED}" ]; then
               printf 'Each failed check and its reference:\n\n```\n%s\n```\n\n' "${FAILED}"
-            else
+            fi
+            if [ -n "${INCOMPLETE}" ]; then
+              printf 'The run did not complete these checks, which says nothing about the release:\n\n```\n%s\n```\n\n' "${INCOMPLETE}"
+            fi
+            if [ -z "${FAILED}" ] && [ -z "${INCOMPLETE}" ]; then
               printf 'The run names no failed reference. Its log says where it stopped.\n\n'
             fi
             printf 'What to do: docs/RELEASES.md, The post-release checks.\n'
