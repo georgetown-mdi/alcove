@@ -189,7 +189,7 @@ const CONSOLE_REFUSAL_COPY: Record<
   unauthorizedIdentity: (seat) =>
     "Your partner's signing certificate does not cover the name under which " +
     "they agreed on the terms, so the exchange stopped and sent none of your " +
-    "data: a certificate bound to another party could " +
+    "data: a certificate bound to another name could " +
     "never sign a receipt this exchange would accept. Ask your partner to " +
     "present the certificate bound to the name under which they agree on the " +
     "terms, or to agree on terms under the name their certificate holds, then " +

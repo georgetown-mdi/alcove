@@ -324,6 +324,30 @@ export const REFUSED_PARTNER_CERTIFICATE_REMEDY =
   "identity, the next run that meets it shows both fingerprints and offers " +
   "to trust theirs.";
 
+/** What stopped a live run whose partner presented a certificate failing a
+ * check every certificate this exchange pins has to pass, by the check,
+ * completing a sentence that ends "stopped because", and the step after it.
+ * Neither offers the trust step: a certificate failing either check can never
+ * sign a receipt this exchange accepts. */
+export const PARTNER_CERTIFICATE_CHECK_FAILURE = {
+  unverified: {
+    problem:
+      "the signing certificate your partner presented does not verify " +
+      "under its own key",
+    remedy:
+      "Their signing identity is damaged. Ask them to make a new one, then " +
+      "run this exchange again.",
+  },
+  unauthorizedIdentity: {
+    problem:
+      "the signing certificate your partner presented is for a name other " +
+      "than the one in their terms",
+    remedy:
+      "Ask your partner to sign as the name in their terms, then run this " +
+      "exchange again.",
+  },
+} as const;
+
 /** The title over a run of an exchange that signs, stopped because the
  * partner presented a certificate other than the one pinned for them. */
 export const DIVERGENT_PARTNER_CERTIFICATE_TITLE =

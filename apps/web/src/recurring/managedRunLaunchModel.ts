@@ -18,6 +18,7 @@ import {
   isPartnerStopAtMatchingStart,
   isSetTooLargeError,
   isShardStalled,
+  partnerCertificateCondition,
   sanitizeErrorForDisplay,
 } from "@alcove/core";
 
@@ -29,6 +30,7 @@ import {
   IMPORTED_FAILURE_TITLE,
   INPUT_FAILURE_TITLE,
   PARTIAL_ROTATION_FAILURE_TITLE,
+  PARTNER_CERTIFICATE_CHECK_FAILURE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM,
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
@@ -766,11 +768,13 @@ function recordedPartnerRefusedCertificateFailure(
  * state names both fingerprints and the trust step bound to the presented
  * one, after the step back to the current identity where the presented one is
  * the record's replaced fingerprint; once `record` pins that one, it is the
- * retry state. No state here
+ * retry state. A live refusal of a certificate failing a check every pinned
+ * certificate has to pass names that check. No state here
  * names a new invitation, which leaves the pin as it is. */
 function refusedPartnerCertificateFailure(
   record: ManagedExchangeRecord,
   refused: DivergentPartnerCertificate | undefined,
+  condition?: ReturnType<typeof partnerCertificateCondition>,
 ): ManagedRunFailure {
   const stopped =
     "It stopped before any linkage key or data was sent. Running it again " +
@@ -803,13 +807,18 @@ function refusedPartnerCertificateFailure(
         TRUSTED_PARTNER_CERTIFICATE_STEP,
       recovery: "retry",
     };
+  const failedCheck =
+    condition === "unverified" || condition === "unauthorizedIdentity"
+      ? PARTNER_CERTIFICATE_CHECK_FAILURE[condition]
+      : undefined;
   return {
     kind: "refused-partner-certificate",
     title: REFUSED_PARTNER_CERTIFICATE_TITLE,
     message:
-      `The run stopped because ${REFUSED_PARTNER_CERTIFICATE_PROBLEM}. ` +
+      "The run stopped because " +
+      `${failedCheck?.problem ?? REFUSED_PARTNER_CERTIFICATE_PROBLEM}. ` +
       stopped +
-      REFUSED_PARTNER_CERTIFICATE_REMEDY,
+      (failedCheck?.remedy ?? REFUSED_PARTNER_CERTIFICATE_REMEDY),
     recovery: "ask-partner",
   };
 }
@@ -1536,6 +1545,7 @@ function classifyLaunchState(
       return refusedPartnerCertificateFailure(
         records.afterRun,
         divergentPartnerCertificate(error),
+        partnerCertificateCondition(error),
       );
     case "signing-identity-missing":
       if (error instanceof ManagedSigningIdentityMissingError)

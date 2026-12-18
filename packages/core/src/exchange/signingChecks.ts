@@ -564,7 +564,8 @@ export interface PartnerCertificateResolution {
    * refusal of a certificate other than the pin; never accepted. */
   partnerPredecessor?: PartnerPredecessor;
   /** The identity under which the partner agreed on the terms, which a
-   * certificate adopted on a first contact has to authorize: the swap verifies the presented
+   * certificate adopted on a first contact, or presented in place of the pin,
+   * has to authorize: the swap verifies the presented
    * certificate against this same name, so a fingerprint pinned against any
    * other one names a party whose receipts this exchange refuses. */
   partnerAgreedIdentity: string;
@@ -685,6 +686,40 @@ async function recordPartnerCertificateMove(
 }
 
 /**
+ * Hold a presented partner certificate to the two checks any certificate a pin
+ * could name has to pass: its self-signature verifies under its own key, and it
+ * authorizes the identity under which the partner agreed on the terms, which
+ * the swap holds it to. A certificate failing either can never sign a receipt
+ * this exchange accepts, so a pin naming it is one no run could satisfy. Run
+ * before a first contact adopts the fingerprint and before a certificate other
+ * than the pin is refused with the step that trusts it, so a failure withholds
+ * that step. Sends the partner the failed check's abort and raises its refusal.
+ *
+ * @returns how the certificate's self-signatures were checked.
+ * @throws {ReceiptVerificationError}
+ */
+async function assertPartnerCertificatePinnableOrAbort(
+  conn: MessageConnection,
+  partnerCertificate: SigningCertificate,
+  resolution: PartnerCertificateResolution,
+): Promise<PinnedCertificateSelfSignature> {
+  const selfSignature = await checkCertificateSelfSignature(
+    partnerCertificate,
+    resolution.mlDsa87,
+  );
+  if (selfSignature === "failed")
+    throw await refusePartnerCertificate(conn, "unverified");
+  if (
+    !certificateAuthorizesIdentity(
+      partnerCertificate,
+      resolution.partnerAgreedIdentity,
+    )
+  )
+    throw await refusePartnerCertificate(conn, "unauthorizedIdentity");
+  return selfSignature;
+}
+
+/**
  * Resolve the partner certificate fingerprint this run verifies its receipt
  * against, from the certificate the partner presented on the terms exchange.
  * A configured pin governs when one is on file; otherwise this is the first
@@ -697,9 +732,10 @@ async function recordPartnerCertificateMove(
  * the refusal is one-sided, so without the frame a peer deriving no refusal of
  * its own waits out its peer-inactivity budget. A certificate the wire format
  * does not admit, no certificate at all, a certificate that on a first contact
- * either does not verify under its own key or does not authorize the identity
- * under which the partner agreed on the terms, and a certificate diverging
- * from the pin are each a {@link ReceiptVerificationError}: the disagreeing value is the
+ * or in place of the pin either does not verify under its own key or does not
+ * authorize the identity under which the partner agreed on the terms
+ * ({@link assertPartnerCertificatePinnableOrAbort}), and a certificate passing
+ * both that diverges from the pin are each a {@link ReceiptVerificationError}: the disagreeing value is the
  * partner's, not this party's config. All five fire at the terms exchange,
  * before the bootstrap frame and before any linkage key or payload row moves.
  *
@@ -766,6 +802,11 @@ export async function resolvePartnerCertificateOrAbort(
       );
       return succession.successor;
     }
+    await assertPartnerCertificatePinnableOrAbort(
+      conn,
+      partnerCertificate,
+      resolution,
+    );
     const predecessor = resolution.partnerPredecessor;
     const presentsPredecessor =
       predecessor !== undefined &&
@@ -782,30 +823,11 @@ export async function resolvePartnerCertificateOrAbort(
       presentsPredecessor ? predecessor.replacedOn : undefined,
     );
   }
-  // First authenticated contact. The self-signature is checked before the
-  // fingerprint is adopted: a certificate that does not verify under its own
-  // key can never sign an acceptable receipt, and adopting its fingerprint
-  // would write a pin onto the operator's configuration that no later run
-  // could satisfy.
-  const selfSignature = await checkCertificateSelfSignature(
+  const selfSignature = await assertPartnerCertificatePinnableOrAbort(
+    conn,
     partnerCertificate,
-    resolution.mlDsa87,
+    resolution,
   );
-  if (selfSignature === "failed") {
-    throw await refusePartnerCertificate(conn, "unverified");
-  }
-  // The certificate also has to name the party that agreed on these terms: the
-  // swap authorizes it against that same name, so adopting the fingerprint of
-  // a certificate bound elsewhere would write a pin every later run refuses --
-  // this one included, after its keys, payload and receipt had gone out.
-  if (
-    !certificateAuthorizesIdentity(
-      partnerCertificate,
-      resolution.partnerAgreedIdentity,
-    )
-  ) {
-    throw await refusePartnerCertificate(conn, "unauthorizedIdentity");
-  }
   const adopted = await computeCertificateFingerprint(partnerCertificate);
   try {
     await resolution.onPartnerCertificatePinned?.(adopted, selfSignature);

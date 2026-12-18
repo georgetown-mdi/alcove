@@ -201,7 +201,7 @@ describe("a move tells the caller how the successor was checked", () => {
       partnerSuccession: succession,
       mlDsa87: VERIFIES,
     });
-    expect(partnerCertificateCondition(checked.refusal)).toBe("divergent");
+    expect(partnerCertificateCondition(checked.refusal)).toBe("unverified");
     expect(checked.moved).toEqual([]);
     expect(checked.unrecorded).toEqual([]);
   });
