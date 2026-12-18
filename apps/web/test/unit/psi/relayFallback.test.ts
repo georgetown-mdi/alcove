@@ -439,16 +439,16 @@ function dropCoordinationServer(peer: EventEmitter): Error {
 const SIGNALING_FAILED = {
   kind: "transport",
   message:
-    "the connection to the coordination server failed while waiting for " +
-    "the other party to connect",
+    "The connection to the coordination server failed while this side " +
+    "waited for your partner.",
 };
 
 /** The inviter's wait's failure for a refusal from the coordination server. */
 const SIGNALING_ENDED = {
   kind: "transport",
   message:
-    "the connection to the coordination server ended while waiting for " +
-    "the other party to connect",
+    "The coordination server closed the connection while this side waited " +
+    "for your partner.",
 };
 
 /** `promise`'s rejection, or "still waiting" if it has not settled within `ms`. */

@@ -9,12 +9,14 @@
 
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
+  COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseOf,
   keepOperatorSuppliedText,
   markStatesItsOwnNextStep,
   MATCHES_OVER_LIMIT_REMEDY,
   messageWithOperatorText,
   operatorSuppliedText,
+  PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   redactAndRenderOperatorSuppliedText,
@@ -127,6 +129,10 @@ const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
     "to trust it on their side, then run again.",
 } as const;
 
+const interceptedTlsStep = (interceptor: string): string =>
+  `If ${interceptor} intercepts TLS, add its certificate authority to this ` +
+  "computer's trust store, or name a file holding it in NODE_EXTRA_CA_CERTS";
+
 const partnerNeverArrived = (
   {
     channel,
@@ -202,6 +208,25 @@ export const CLI_FAILURE_REMEDIES: {
   // to raise, which the transport supplies.
   "key-exchange-timed-out": undefined,
   "unread-messages-over-limit": () => UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
+  "coordination-server-connection-failed": () =>
+    COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  "role-taken": () =>
+    "Stop any other run of this exchange on this side, and check that your " +
+    "connection.role differs from your partner's, one inviter and one " +
+    "acceptor, then run again.",
+  "coordination-key-refused": () =>
+    "Check that connection.server.key is the API key this coordination " +
+    "server takes, then run again.",
+  "coordination-certificate-unverified": ({ check }) =>
+    check === "failed"
+      ? `${interceptedTlsStep("this network")}; otherwise ask whoever runs ` +
+        "the coordination server to check that its certificate is current " +
+        "and issued for connection.server.host, then run again."
+      : `${interceptedTlsStep("the proxy")}; otherwise check that this ` +
+        "computer can reach connection.server.host on " +
+        "connection.server.port. To check whether the certificate is the " +
+        "cause, run without NODE_USE_ENV_PROXY or --use-env-proxy.",
+  "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
 };
 
 /**

@@ -6,10 +6,13 @@ import {
   chainDetailCauses,
   fittedCauseLink,
   ConnectionError,
+  failureCauseSentence,
+  markFailureCause,
   markStatesItsOwnNextStep,
   parseBoundedJson,
   UsageError,
 } from "@alcove/core";
+import type { FailureCause } from "@alcove/core";
 
 import {
   askSignalingCertificate,
@@ -181,20 +184,18 @@ export interface BrokerConnectOptions {
 }
 
 /**
- * The message a symmetric role misconfiguration produces. The broker cannot see
+ * The cause a symmetric role misconfiguration produces. The broker cannot see
  * the mistake -- from its side a second socket simply claimed a live id -- so
  * naming the likely cause is this client's job. Without it the operator sees
  * only a dropped socket and, on the other side, a dial that never completes.
- *
- * Short enough to survive the display boundary whole: the remedy is its last
- * clause, so a message over the render cap loses exactly the part the operator
- * acts on, and only at the terminal.
  */
-export const ID_TAKEN_MESSAGE =
-  "the coordination server reports this peer id is already registered. The " +
-  "usual cause is both parties running the same connection role: check the " +
-  "`role` field on each party's webrtc connection, one inviter and one " +
-  "acceptor.";
+const ID_TAKEN: FailureCause = {
+  kind: "role-taken",
+  at: "coordination-server",
+};
+
+/** What the broker's `ID-TAKEN` refusal states: core's sentence for it. */
+export const ID_TAKEN_MESSAGE = failureCauseSentence(ID_TAKEN);
 
 /**
  * The broker's `ID-TAKEN` refusal, as its own class so a caller that
@@ -205,11 +206,20 @@ export const ID_TAKEN_MESSAGE =
 export class BrokerIdTakenError extends ConnectionError {
   constructor() {
     super(ID_TAKEN_MESSAGE, "usage");
+    markFailureCause(this, ID_TAKEN);
   }
 }
 
 function idTakenError(): ConnectionError {
   return new BrokerIdTakenError();
+}
+
+/** An error of `ErrorClass` stating core's sentence for `cause`, tagged with it. */
+function brokerConnectionError<E extends ConnectionError>(
+  ErrorClass: new (message: string) => E,
+  cause: FailureCause,
+): E {
+  return markFailureCause(new ErrorClass(failureCauseSentence(cause)), cause);
 }
 
 /**
@@ -233,41 +243,48 @@ export class BrokerUnreachableError extends ConnectionError {
   }
 }
 
-/** What a failed signaling socket reports when the certificate verified. */
+const SOCKET_FAILED = {
+  kind: "coordination-server-connection-failed",
+  failure: "no-connection",
+} as const satisfies FailureCause;
+
+/** What a signaling socket that failed before registering reports when the certificate verified. */
 export const SIGNALING_SOCKET_FAILED_MESSAGE =
-  "the connection to the coordination server failed";
+  failureCauseSentence(SOCKET_FAILED);
 
 /**
- * What a failed signaling socket reports when the certificate did not verify.
- * Names the remedy an operator on a managed network needs: the failure is
- * usually a proxy presenting its own certificate, and trusting that proxy's
- * certificate authority is what fixes it.
+ * The cause a failed signaling socket reports when the certificate did not
+ * verify. Its remedy names the step an operator on a managed network needs:
+ * the failure is usually a proxy presenting its own certificate, and trusting
+ * that proxy's certificate authority is what fixes it.
  */
+const CERTIFICATE_FAILED: FailureCause = {
+  kind: "coordination-certificate-unverified",
+  check: "failed",
+};
+
+/** What a failed signaling socket reports when the certificate did not verify. */
 export const SIGNALING_CERTIFICATE_FAILED_MESSAGE =
-  "the connection to the coordination server failed because its TLS certificate " +
-  "did not verify on this machine. If this network intercepts TLS, add its " +
-  "certificate authority to this machine's trust store, or name a file " +
-  "holding it in NODE_EXTRA_CA_CERTS; otherwise check that the coordination " +
-  "server's own certificate is current and issued for the configured `host`.";
+  failureCauseSentence(CERTIFICATE_FAILED);
 
 /**
- * What a failed `wss://` signaling socket reports on a run that turns Node's
- * environment proxying on, where no check is made at all: the check dials the
- * signaling server directly and never through a proxy, so it cannot tell
- * which path the failed connection took -- `NO_PROXY` decides that per dial --
- * and any verdict it reached might be about a connection the run never made.
- * It names the same remedy as its sibling above, an intercepting proxy being
- * at least as likely the cause here.
+ * The cause a failed `wss://` signaling socket reports on a run that turns
+ * Node's environment proxying on, where no check is made at all: the check
+ * dials the signaling server directly and never through a proxy, so it cannot
+ * tell which path the failed connection took -- `NO_PROXY` decides that per
+ * dial -- and any verdict it reached might be about a connection the run never
+ * made. Its remedy names the same step as its sibling above, an intercepting
+ * proxy being at least as likely the cause here.
  */
-export const SIGNALING_PROXIED_FAILED_MESSAGE =
-  "the connection to the coordination server failed, and its TLS certificate " +
-  "was not checked: this run has Node's environment proxying turned on " +
-  "(NODE_USE_ENV_PROXY or --use-env-proxy, with a proxy address in the " +
-  "environment), and the check dials the coordination server directly, so it " +
-  "cannot tell whether this connection went through a proxy. If a proxy " +
-  "intercepts TLS, add its certificate authority to this machine's trust " +
-  "store, or name a file holding it in NODE_EXTRA_CA_CERTS; otherwise check " +
-  "that the configured `host` and `port` are reachable.";
+const CERTIFICATE_NOT_CHECKED: FailureCause = {
+  kind: "coordination-certificate-unverified",
+  check: "skipped-proxy",
+};
+
+/** What a failed `wss://` signaling socket reports on a run that turns Node's environment proxying on. */
+export const SIGNALING_PROXIED_FAILED_MESSAGE = failureCauseSentence(
+  CERTIFICATE_NOT_CHECKED,
+);
 
 /** Label the verification failure's code takes a cause link of its own under. */
 const CERTIFICATE_PROBLEM_LINK_LABEL = "certificate check reported: ";
@@ -289,15 +306,21 @@ function signalingSocketError(
   certificate: SignalingCertificateAnswer,
 ): ConnectionError {
   if (certificate === undefined)
-    return new BrokerUnreachableError(SIGNALING_SOCKET_FAILED_MESSAGE);
+    return brokerConnectionError(BrokerUnreachableError, SOCKET_FAILED);
   if (certificate.kind === "not-checked-proxied")
-    return new BrokerUnreachableError(SIGNALING_PROXIED_FAILED_MESSAGE);
+    return brokerConnectionError(
+      BrokerUnreachableError,
+      CERTIFICATE_NOT_CHECKED,
+    );
   return markStatesItsOwnNextStep(
-    new AuthenticationError(SIGNALING_CERTIFICATE_FAILED_MESSAGE, {
-      cause: chainDetailCauses([
-        fittedCauseLink(CERTIFICATE_PROBLEM_LINK_LABEL, certificate.code),
-      ]),
-    }),
+    markFailureCause(
+      new AuthenticationError(SIGNALING_CERTIFICATE_FAILED_MESSAGE, {
+        cause: chainDetailCauses([
+          fittedCauseLink(CERTIFICATE_PROBLEM_LINK_LABEL, certificate.code),
+        ]),
+      }),
+      CERTIFICATE_FAILED,
+    ),
   );
 }
 
@@ -542,12 +565,13 @@ function parseSignalingFrame(data: unknown): BrokerMessage | undefined {
   };
 }
 
+const KEY_REFUSED: FailureCause = { kind: "coordination-key-refused" };
+
 /** The error a rejected API key produces, whichever way the broker signals it. */
 function invalidKeyError(): ConnectionError {
-  return new ConnectionError(
-    "the coordination server rejected the configured API key; check the `key` " +
-      "field on the webrtc connection's server block",
-    "usage",
+  return markFailureCause(
+    new ConnectionError(failureCauseSentence(KEY_REFUSED), "usage"),
+    KEY_REFUSED,
   );
 }
 
@@ -571,26 +595,35 @@ function isInvalidKeyPayload(payload: unknown): boolean {
 }
 
 /**
- * Map a terminal broker message to the error the caller fails on. Returns
- * `undefined` for a message the caller handles itself (an OFFER, say).
+ * Map a terminal broker message to the error the caller fails on, on a socket
+ * that has `registered` or not. Returns `undefined` for a message the caller
+ * handles itself (an OFFER, say).
  */
-function terminalErrorFor(message: BrokerMessage): ConnectionError | undefined {
+function terminalErrorFor(
+  message: BrokerMessage,
+  registered: boolean,
+): ConnectionError | undefined {
   switch (message.type) {
     case BROKER_MESSAGE.idTaken:
       return idTakenError();
     case BROKER_MESSAGE.invalidKey:
       return invalidKeyError();
-    case BROKER_MESSAGE.error:
+    case BROKER_MESSAGE.error: {
       // The payload is server-authored free text. Beyond the one shape above it
       // is not interpolated: the broker's wording adds nothing an operator can
       // act on, and echoing it would put unbounded server-controlled bytes into
       // an error message.
-      return isInvalidKeyPayload(message.payload)
-        ? invalidKeyError()
-        : new ConnectionError(
-            "the coordination server reported an error and closed the connection",
-            "transport",
-          );
+      if (isInvalidKeyPayload(message.payload)) return invalidKeyError();
+      const cause: FailureCause = {
+        kind: "coordination-server-connection-failed",
+        failure: "server-error",
+        ...(registered ? { waiting: true } : {}),
+      };
+      return markFailureCause(
+        new ConnectionError(failureCauseSentence(cause), "transport"),
+        cause,
+      );
+    }
     default:
       return undefined;
   }
@@ -693,10 +726,10 @@ export function connectToBroker(
       if (!opened) {
         reject(
           error ??
-            new BrokerUnreachableError(
-              "the connection to the coordination server ended before it was " +
-                "registered",
-            ),
+            brokerConnectionError(BrokerUnreachableError, {
+              kind: "coordination-server-connection-failed",
+              failure: "closed",
+            }),
         );
         return;
       }
@@ -760,7 +793,7 @@ export function connectToBroker(
       // fatal: the broker is entitled to add message types, and an unknown one
       // is not evidence of an attack.
       if (message === undefined) return;
-      const terminal = terminalErrorFor(message);
+      const terminal = terminalErrorFor(message, opened);
       if (terminal !== undefined) {
         end(terminal);
         return;
@@ -813,7 +846,12 @@ export function connectToBroker(
 
     const onSocketError = (): void => {
       if (opened) {
-        end(new BrokerSocketDroppedError(SIGNALING_SOCKET_FAILED_MESSAGE));
+        end(
+          brokerConnectionError(BrokerSocketDroppedError, {
+            ...SOCKET_FAILED,
+            waiting: true,
+          }),
+        );
         return;
       }
       if (!claimTerminal()) return;
@@ -824,9 +862,11 @@ export function connectToBroker(
 
     const onSocketClose = (): void =>
       end(
-        new BrokerSocketDroppedError(
-          "the coordination server closed the connection",
-        ),
+        brokerConnectionError(BrokerSocketDroppedError, {
+          kind: "coordination-server-connection-failed",
+          failure: "closed",
+          ...(opened ? { waiting: true } : {}),
+        }),
       );
 
     function sendRaw(message: {
@@ -846,10 +886,11 @@ export function connectToBroker(
     openTimer = setTimeout(
       () =>
         end(
-          new BrokerUnreachableError(
-            `the coordination server did not confirm registration within ` +
-              `${openTimeoutMs}ms`,
-          ),
+          brokerConnectionError(BrokerUnreachableError, {
+            kind: "coordination-server-connection-failed",
+            failure: "no-confirmation",
+            timedOutMs: openTimeoutMs,
+          }),
         ),
       openTimeoutMs,
     );

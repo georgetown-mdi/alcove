@@ -7,7 +7,9 @@
 
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
+  COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
+  PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -17,7 +19,10 @@ import {
   singlePassOverLimitRemedy,
 } from "@alcove/core";
 
-import { UNREAD_MESSAGES_OVER_LIMIT_TITLE } from "@exchange/webFailureRemedy";
+import {
+  COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+} from "@exchange/webFailureRemedy";
 
 import {
   PARTNER_STOPPED_RESPONDING_TITLE,
@@ -261,6 +266,42 @@ const CONSOLE_FAILURE_REMEDIES: {
   "unread-messages-over-limit": () => ({
     title: UNREAD_MESSAGES_OVER_LIMIT_TITLE,
     remedy: UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
+  }),
+  "coordination-server-connection-failed": () => ({
+    title: COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+    remedy: COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  }),
+  "role-taken": () => ({
+    title: "Another connection holds this side's role",
+    remedy:
+      "Stop any other run of this exchange on this side, and check with " +
+      "your partner that one of you created the invitation and the other " +
+      "accepted it, then try again.",
+  }),
+  "coordination-key-refused": () => ({
+    title: "The coordination server refused the API key",
+    remedy:
+      "Set a coordination server this console can use, such as the one the " +
+      "public Alcove web app names, then start over.",
+  }),
+  "coordination-certificate-unverified": ({ check }) => ({
+    title:
+      check === "failed"
+        ? "The coordination server's certificate was not trusted"
+        : COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+    remedy:
+      check === "failed"
+        ? "If this network intercepts TLS, start the console with that " +
+          "network's certificate authority trusted; otherwise ask whoever " +
+          "runs the coordination server to check that its certificate is " +
+          "current and issued for its address."
+        : "If a proxy on this network intercepts TLS, start the console with " +
+          "its certificate authority trusted; otherwise check that this " +
+          "computer can reach the coordination server, then try again.",
+  }),
+  "partner-left-before-start": () => ({
+    title: "Your partner left before the exchange started",
+    remedy: PARTNER_LEFT_BEFORE_START_REMEDY,
   }),
 };
 

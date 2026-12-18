@@ -5,7 +5,9 @@
 // or one its runs do not meet.
 
 import {
+  COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
+  PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -34,9 +36,25 @@ import type {
 export const UNREAD_MESSAGES_OVER_LIMIT_TITLE =
   "This computer could not keep up with your partner";
 
+/** The title over a run whose connection to the coordination server failed
+ * or ended; shared by the one-shot exchange and the console. */
+export const COORDINATION_SERVER_CONNECTION_FAILED_TITLE =
+  "The connection to the coordination server failed";
+
 const NEW_INVITATION_STEP =
   "Ask your partner for a new invitation, or start over and create one for " +
   "your partner to accept.";
+
+// A browser party's role follows the invitation, which one party creates and
+// the other accepts, so its operator sets no role to change.
+const SAME_ROLE_STEP =
+  "Close any other window running this exchange, and check with your " +
+  "partner that one of you created the invitation and the other accepted " +
+  "it, then run the exchange again.";
+
+const KEY_REFUSED_STEP =
+  "Whoever creates the invitation can change the Coordination server under " +
+  "Connection settings and send a new invitation.";
 
 const WEB_FAILURE_REMEDIES: {
   readonly [K in FailureCauseKind]:
@@ -74,6 +92,16 @@ const WEB_FAILURE_REMEDIES: {
   // A handshake timeout is stated by this app's connection copy.
   "key-exchange-timed-out": undefined,
   "unread-messages-over-limit": () => UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
+  "coordination-server-connection-failed": () =>
+    COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  "role-taken": () => SAME_ROLE_STEP,
+  // Connection settings hold the coordination server's address and no API
+  // key, and only the party creating the invitation sets that address.
+  "coordination-key-refused": () => KEY_REFUSED_STEP,
+  // Not raised in a browser: it does not say why a WebSocket failed, so it
+  // cannot tell a certificate that did not verify from any other failure.
+  "coordination-certificate-unverified": undefined,
+  "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
 };
 
 /** The web app's remedy for `cause`, else `undefined`. */

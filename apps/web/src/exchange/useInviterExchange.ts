@@ -6,6 +6,7 @@ import PSI from "@openmined/psi.js/psi_wasm_web";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
   PSI_SET_REFUSED_ABORT_REASON,
@@ -117,6 +118,11 @@ import { ownRelayRead } from "@psi/transport/ownRelaySetting";
 import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal";
 
 import {
+  COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+  webFailureMessage,
+} from "@exchange/webFailureRemedy";
+import {
   CoordinationServerUnreachableError,
   settingServerNamedBy,
 } from "@psi/transport/signalingAddress";
@@ -125,10 +131,6 @@ import {
   PartnerNoShowError,
   waitForIncomingConnection,
 } from "@psi/transport/waitForConnection";
-import {
-  UNREAD_MESSAGES_OVER_LIMIT_TITLE,
-  webFailureMessage,
-} from "@exchange/webFailureRemedy";
 import { relayPlanForRun, runRelayHosts } from "@psi/transport/runRelayPlan";
 
 import { isConsoleBuild } from "@utils/clientConfig";
@@ -258,7 +260,8 @@ export interface RunFailure {
    * {@link partnerCertificate}, which offers the retry against that pin. */
   partnerCertificatePinChanged?: true;
   /** Set on a `config` failure that no change to this party's exchange
-   * settings resolves: the partner's refusal, or a set over a size ceiling. A
+   * settings resolves: the partner's refusal, a set over a size ceiling, or
+   * the coordination server's refusal of this browser's key. A
    * seat whose config recovery returns to its settings offers a fresh start
    * instead. */
   settingsCannotResolve?: true;
@@ -288,8 +291,9 @@ export interface RunFailure {
    * back to the SFTP connection, where the username is set. */
   passwordRefused?: true;
   /** Set when the failure's own message states a step outside this
-   * application, as for an SFTP server that takes no password. The seat
-   * offers no action. */
+   * application, as for an SFTP server that takes no password or a
+   * coordination server certificate this host does not trust. The seat offers
+   * no action. */
   stepOutsideApp?: true;
   /** Set when a file with this side's name appeared while the partner never
    * arrived, so both sides likely set the same name. The seat offers its way
@@ -1088,11 +1092,15 @@ function failureContentFor(
     };
   // A console run that failed on a cause core's catalog names: core's sentence
   // with the console's own remedy. The CLI's report is left out, since its
-  // remedy names a command-line flag this operator does not set.
+  // remedy names a command-line flag this operator does not set. The one
+  // security cause is the coordination server's certificate, which says
+  // nothing about the partner.
   const causeCopy =
     error instanceof RelayedTerminalError &&
     error.failureCause !== undefined &&
-    (category === "exchange" || category === "config")
+    (category === "exchange" ||
+      category === "config" ||
+      error.failureCause.kind === "coordination-certificate-unverified")
       ? consoleFailureForCause(error.failureCause, {
           thisSideNamed,
           deleteModeSweep: sweepExchangeFiles && !retainFiles,
@@ -1107,20 +1115,28 @@ function failureContentFor(
     const cause = error.failureCause;
     return {
       // The partner's run stopped, the partner refused this side's
-      // certificate for presenting none, the shared secret is unusable, or
-      // the folder needs cleaning: neither a retry nor a settings change on
-      // this run gets past it. A partner holding another fingerprint for this
-      // side trusts the presented one on their side, then this run is retried.
+      // certificate for presenting none, the shared secret is unusable, the
+      // folder needs cleaning, or the coordination server refused the key:
+      // neither a retry nor a settings change on this run gets past it. A
+      // partner holding another fingerprint for this side trusts the presented
+      // one on their side, then this run is retried.
       ...(cause.kind === "partner-stopped-at-matching" ||
       (cause.kind === "partner-refused-certificate" &&
         cause.certificate === "absent") ||
       cause.kind === "shared-secret-unusable" ||
-      cause.kind === "message-write-unconfirmed"
+      cause.kind === "message-write-unconfirmed" ||
+      cause.kind === "coordination-key-refused"
         ? { category: "config" as const, settingsCannotResolve: true as const }
         : cause.kind === "partner-refused-certificate"
           ? { category: "exchange" as const }
           : { category }),
       ...causeCopy,
+      // A certificate the host does not trust is fixed outside the app, and a
+      // fresh invitation names the same server.
+      ...(cause.kind === "coordination-certificate-unverified" &&
+      cause.check === "failed"
+        ? { stepOutsideApp: true as const }
+        : {}),
       ...((cause.kind === "partner-never-arrived" &&
         cause.sharedName === true) ||
       cause.kind === "shared-name-at-entry"
@@ -1378,15 +1394,33 @@ function failureContentFor(
   // The partner's messages arrived faster than this browser read them: core's
   // sentence and remedy in place of the connection copy below, with the retry,
   // which can succeed. Read off the cause, which a transport wrap keeps.
-  const unreadOverLimit = failureCauseOf(error);
-  if (
-    !(error instanceof RelayedTerminalError) &&
-    unreadOverLimit?.kind === "unread-messages-over-limit"
-  )
+  const ownCause =
+    error instanceof RelayedTerminalError ? undefined : failureCauseOf(error);
+  if (ownCause?.kind === "unread-messages-over-limit")
     return {
       category,
       title: UNREAD_MESSAGES_OVER_LIMIT_TITLE,
-      message: `${failureCauseSentence(unreadOverLimit)} ${UNREAD_MESSAGES_OVER_LIMIT_REMEDY}`,
+      message: `${failureCauseSentence(ownCause)} ${UNREAD_MESSAGES_OVER_LIMIT_REMEDY}`,
+    };
+  // This browser's connection to the coordination server failed: core's
+  // sentence and remedy, which the connection copy below would leave to the
+  // report.
+  if (ownCause?.kind === "coordination-server-connection-failed")
+    return {
+      category,
+      title: COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+      message: `${failureCauseSentence(ownCause)} ${COORDINATION_SERVER_CONNECTION_FAILED_REMEDY}`,
+    };
+  // The coordination server refused this browser's key: the connection copy
+  // below would call it a temporary problem, which a retry does not clear. The
+  // `config` category withholds the retry, and each seat offers the fresh
+  // invitation its copy names, where the Coordination server is changed.
+  if (ownCause?.kind === "coordination-key-refused")
+    return {
+      category: "config",
+      settingsCannotResolve: true,
+      title: "The coordination server refused this connection",
+      message: webFailureMessage(error),
     };
   // A PSI worker of a split operation reported no progress: a fault on this
   // device, which the connection copy below would misname.

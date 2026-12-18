@@ -76,4 +76,18 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     limit: "bytes",
     limitBytes: 1_879_048_192,
   },
+  "coordination-server-connection-failed": {
+    kind: "coordination-server-connection-failed",
+    failure: "no-connection",
+  },
+  "role-taken": { kind: "role-taken", at: "coordination-server" },
+  "coordination-key-refused": { kind: "coordination-key-refused" },
+  "coordination-certificate-unverified": {
+    kind: "coordination-certificate-unverified",
+    check: "failed",
+  },
+  "partner-left-before-start": {
+    kind: "partner-left-before-start",
+    at: "coordination-server",
+  },
 };

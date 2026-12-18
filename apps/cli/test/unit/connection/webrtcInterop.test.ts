@@ -388,7 +388,7 @@ describe("the rendezvous ids the CLI registers and addresses", () => {
       expect(settlement()).toBe("rejected");
 
       await expect(session).rejects.toThrow(
-        /left the coordination server before the connection was established/,
+        "Your partner left the coordination server before the connection to them opened.",
       );
     },
   );

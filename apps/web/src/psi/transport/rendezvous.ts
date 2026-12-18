@@ -3,7 +3,9 @@ import Peer from "peerjs";
 import {
   ConnectionError,
   deriveRendezvousPeerId,
+  failureCauseSentence,
   getLogger,
+  markFailureCause,
   markStatesItsOwnNextStep,
 } from "@alcove/core";
 
@@ -36,7 +38,11 @@ import { mintedTurnIceServers } from "./providerTurn";
 import { turnIceServer } from "./turnIceServer";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { MintedTurnServer, WebRTCEndpoint } from "@alcove/core";
+import type {
+  FailureCause,
+  MintedTurnServer,
+  WebRTCEndpoint,
+} from "@alcove/core";
 import type { WebRtcPathFailure } from "./relayFallback";
 
 const log = getLogger("rendezvous");
@@ -83,14 +89,82 @@ const DEFAULT_DIAL_ATTEMPT_TIMEOUT_MS = 30_000;
  */
 export const BROKER_REGISTRATION_TIMEOUT_MS = 30_000;
 
-/** What a party whose registration ran past a `timeoutMs` bound is told. */
-export function brokerRegistrationTimedOutMessage(timeoutMs: number): string {
-  const seconds = Math.max(1, Math.round(timeoutMs / 1000));
-  return (
-    `The coordination server did not accept the connection within ` +
-    `${seconds} second${seconds === 1 ? "" : "s"}. Check the network ` +
-    `connection and try again; if it keeps happening, the coordination server ` +
-    `may be down.`
+/** The failure of a registration that ran past a `timeoutMs` bound. */
+function brokerRegistrationTimedOut(timeoutMs: number): ConnectionError {
+  const cause: FailureCause = {
+    kind: "coordination-server-connection-failed",
+    failure: "no-confirmation",
+    timedOutMs: timeoutMs,
+  };
+  return markFailureCause(
+    new ConnectionError(failureCauseSentence(cause), "transport"),
+    cause,
+  );
+}
+
+/** The cause of a pre-open PeerJS error, keyed on its `type`; none for a type
+ * whose message is PeerJS's own rather than the coordination server's. A
+ * `server-error` whose text names an invalid key is the refused key, as the
+ * command-line client reads it; the text is consulted, never shown. */
+function registrationCauseOf(
+  err: unknown,
+): { cause: FailureCause; kind: "transport" | "usage" } | undefined {
+  if (typeof err !== "object" || err === null) return undefined;
+  const { type, message } = err as { type?: unknown; message?: unknown };
+  switch (type) {
+    case "server-error":
+      if (
+        typeof message === "string" &&
+        message.toLowerCase().includes("invalid key")
+      )
+        return { cause: { kind: "coordination-key-refused" }, kind: "usage" };
+      return {
+        cause: {
+          kind: "coordination-server-connection-failed",
+          failure: "server-error",
+        },
+        kind: "transport",
+      };
+    case "invalid-key":
+      return { cause: { kind: "coordination-key-refused" }, kind: "usage" };
+    case "unavailable-id":
+      return {
+        cause: { kind: "role-taken", at: "coordination-server" },
+        kind: "usage",
+      };
+    case "network":
+    case "socket-error":
+      return {
+        cause: {
+          kind: "coordination-server-connection-failed",
+          failure: "no-connection",
+        },
+        kind: "transport",
+      };
+    case "socket-closed":
+      return {
+        cause: {
+          kind: "coordination-server-connection-failed",
+          failure: "closed",
+        },
+        kind: "transport",
+      };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * What a registration that failed with `err` throws: core's sentence for the
+ * cause of a PeerJS error from the coordination server, which holds none of
+ * the server's text, else `err` itself.
+ */
+function registrationFailure(err: unknown): unknown {
+  const found = registrationCauseOf(err);
+  if (found === undefined) return err;
+  return markFailureCause(
+    new ConnectionError(failureCauseSentence(found.cause), found.kind),
+    found.cause,
   );
 }
 
@@ -293,8 +367,8 @@ function acceptorLocationFromEndpoint(
 /**
  * Resolves once `peer` is registered with the broker (its `open` event), or
  * rejects on a pre-open `error`, an abort, or `timeoutMs` passing first -- the
- * last as a `transport`-kind {@link ConnectionError} stating
- * {@link brokerRegistrationTimedOutMessage} for that bound. A settle-once guard
+ * last as a `transport`-kind {@link ConnectionError} from
+ * {@link brokerRegistrationTimedOut} for that bound. A settle-once guard
  * detaches every listener and clears the timer exactly once. Does NOT destroy
  * the peer on failure -- the public caller owns that, so the destroy happens in
  * exactly one place.
@@ -322,14 +396,7 @@ function waitForPeerOpen(
         reject(new Error("connecting to the coordination server was aborted")),
       );
     const timer = setTimeout(() => {
-      settle(() =>
-        reject(
-          new ConnectionError(
-            brokerRegistrationTimedOutMessage(options.timeoutMs),
-            "transport",
-          ),
-        ),
-      );
+      settle(() => reject(brokerRegistrationTimedOut(options.timeoutMs)));
     }, options.timeoutMs);
     peer.once("open", onOpen);
     peer.once("error", onError);
@@ -438,7 +505,7 @@ export async function listenAsInviter(
     peer.destroy();
     // PeerJS embeds a derived id in some emitted errors (e.g. `ID "<id>" is
     // taken`); strip the ids before the error escapes to the app's error sinks.
-    throw redactErrorIds(err, [inviterId, acceptorId]);
+    throw redactErrorIds(registrationFailure(err), [inviterId, acceptorId]);
   }
   return peer;
 }
@@ -719,7 +786,7 @@ export async function dialAsAcceptor(
     } catch (err) {
       if (signalingUnreachable(err))
         options?.onPathFailed?.("signaling-unreachable");
-      throw err;
+      throw registrationFailure(err);
     }
     const conn = await dialInviterWithRetry(peer, inviterId, {
       retryDelayMs: options?.retryDelayMs ?? DEFAULT_DIAL_RETRY_DELAY_MS,

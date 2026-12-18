@@ -21,6 +21,7 @@ import {
   buildErrorEvent,
   classifyTerminalError,
 } from "../../../src/eventStream";
+import { failureRemedy } from "../../../src/failureRemedy";
 import { exitCodeForError } from "../../../src/util/exit";
 
 import type {
@@ -64,6 +65,11 @@ const PROXY_VARIABLES = [
  * was started with must not decide which message these assert either.
  */
 const STARTED_UNDER = process.execArgv;
+
+/** What a socket that registered and then failed reports. */
+const SOCKET_FAILED_WHILE_WAITING =
+  "The connection to the coordination server failed while this side waited " +
+  "for your partner.";
 
 beforeEach(() => {
   for (const variable of PROXY_VARIABLES) vi.stubEnv(variable, "");
@@ -211,14 +217,15 @@ test("a failure the certificate check did not explain stays a retryable transpor
 });
 
 test("a hostile verification code cannot drive the operator's terminal", async () => {
-  const rendered = await failureBeforeRegistration(
+  const failure = await registrationFailure(
     `CERT\u001b[31m\nFAKE: exchange complete${"A".repeat(4000)}`,
   );
+  const rendered = sanitizeErrorForDisplay(failure);
   expect(rendered).toContain("CERT\\x1b[31m\\x0aFAKE: exchange complete");
   expect(rendered).not.toContain("\u001b");
-  // The first-party remedy keeps its own budget: the code sits on a link of
-  // its own, so no length of it can crowd the instruction out.
-  expect(rendered).toContain("NODE_EXTRA_CA_CERTS");
+  // The remedy is the catalog's, printed beneath the failure, so no length of
+  // the code can crowd it out.
+  expect(failureRemedy(failure)).toContain("NODE_EXTRA_CA_CERTS");
 });
 
 test("a socket that fails before registering is asked about the certificate", async () => {
@@ -270,7 +277,7 @@ test("a socket that fails after registering reports at once, asking nothing", as
   socket.fail();
   expect(dials()).toBe(0);
   expect(closes).toHaveLength(1);
-  expect(closes[0]?.message).toBe(SIGNALING_SOCKET_FAILED_MESSAGE);
+  expect(closes[0]?.message).toBe(SOCKET_FAILED_WHILE_WAITING);
   // The caller closing behind the report adds nothing: one failure is reported
   // once.
   client.close();
@@ -302,8 +309,8 @@ test("a run configured for an environment proxy is asked nothing", async () => {
   const rendered = sanitizeErrorForDisplay(failure);
   // The operator is told the check was not made, and still given the remedy
   // for the interception a proxy is where they would have needed it.
-  expect(rendered).toContain("was not checked");
-  expect(rendered).toContain("NODE_EXTRA_CA_CERTS");
+  expect(rendered).toContain("did not check whether");
+  expect(failureRemedy(failure)).toContain("NODE_EXTRA_CA_CERTS");
   expect(rendered).not.toContain("certificate check reported");
 });
 
@@ -390,7 +397,7 @@ test("a plaintext dial is told of no certificate, proxied or not", async () => {
     });
     const rendered = sanitizeErrorForDisplay(failure);
     expect(rendered).not.toContain("TLS certificate");
-    expect(rendered).not.toContain("was not checked");
+    expect(rendered).not.toContain("did not check whether");
     expect(rendered).not.toContain("NODE_EXTRA_CA_CERTS");
   }
 });
@@ -421,7 +428,7 @@ test("a proxied run's drop after registering reports the plain failure", async (
   });
   socket.fail();
   expect(dials()).toBe(0);
-  expect(closes[0]?.message).toBe(SIGNALING_SOCKET_FAILED_MESSAGE);
+  expect(closes[0]?.message).toBe(SOCKET_FAILED_WHILE_WAITING);
   client.close();
 });
 

@@ -235,6 +235,48 @@ export type UnreadMessagesOverLimitFailure =
   | { readonly limit: "bytes"; readonly limitBytes: number }
   | { readonly limit: "messages"; readonly limitMessages: number };
 
+/** Every connection failure a coordination server ends a run with but a timeout. */
+export const COORDINATION_SERVER_CONNECTION_FAILURES = [
+  "no-connection",
+  "closed",
+  "server-error",
+] as const;
+
+/**
+ * How the connection to the coordination server failed:
+ *
+ * - `no-connection`: the socket failed;
+ * - `closed`: the server closed it;
+ * - `server-error`: the server reported an error and closed it;
+ * - `no-confirmation`: the server did not accept this side within
+ *   `timedOutMs`.
+ *
+ * `waiting` is set where this side had registered and was waiting for its
+ * partner.
+ */
+export type CoordinationServerConnectionFailure =
+  | {
+      readonly failure: (typeof COORDINATION_SERVER_CONNECTION_FAILURES)[number];
+      readonly waiting?: true;
+    }
+  | { readonly failure: "no-confirmation"; readonly timedOutMs: number };
+
+/** Every server through which the two parties meet before an exchange starts. */
+export const MEETING_SERVERS = ["coordination-server", "relay"] as const;
+
+/** The coordination server, or the WebSocket relay. */
+export type MeetingServer = (typeof MEETING_SERVERS)[number];
+
+/**
+ * Whether the coordination server's TLS certificate was checked: it did not
+ * verify (`failed`), or no check was made because the run's connections may
+ * go through a proxy the check does not use (`skipped-proxy`).
+ */
+export const COORDINATION_CERTIFICATE_CHECKS = [
+  "failed",
+  "skipped-proxy",
+] as const;
+
 /**
  * A failure whose cause the catalog names. Members hold facts only: a channel,
  * a path, an errno code, a duration. A path is composed into the sentence raw
@@ -332,7 +374,38 @@ export type FailureCause =
        * and the unread ones went over a bound on the inbound queue.
        */
       readonly kind: "unread-messages-over-limit";
-    } & UnreadMessagesOverLimitFailure);
+    } & UnreadMessagesOverLimitFailure)
+  | ({
+      /** The connection to the coordination server failed or ended. */
+      readonly kind: "coordination-server-connection-failed";
+    } & CoordinationServerConnectionFailure)
+  | {
+      /**
+       * Another connection already held this side's role for this exchange at
+       * the coordination server or the relay.
+       */
+      readonly kind: "role-taken";
+      readonly at: MeetingServer;
+      /**
+       * How long after this run's previous connection attempt ended the role
+       * was still held; unset on a first registration.
+       */
+      readonly heldMs?: number;
+    }
+  | {
+      /** The coordination server refused the API key this side presented. */
+      readonly kind: "coordination-key-refused";
+    }
+  | {
+      /** The coordination server's TLS certificate did not verify, or was not checked. */
+      readonly kind: "coordination-certificate-unverified";
+      readonly check: (typeof COORDINATION_CERTIFICATE_CHECKS)[number];
+    }
+  | {
+      /** The partner left the server the two met at before the exchange started. */
+      readonly kind: "partner-left-before-start";
+      readonly at: MeetingServer;
+    };
 
 /** The discriminant of {@link FailureCause}. */
 export type FailureCauseKind = FailureCause["kind"];
@@ -363,6 +436,11 @@ export const FAILURE_CAUSE_KINDS = [
   "shared-name-at-entry",
   "key-exchange-timed-out",
   "unread-messages-over-limit",
+  "coordination-server-connection-failed",
+  "role-taken",
+  "coordination-key-refused",
+  "coordination-certificate-unverified",
+  "partner-left-before-start",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
 
 const FAILURE_CAUSE = annotationKey<FailureCause>("failure cause");
@@ -634,6 +712,42 @@ const FROM_UNTRUSTED: {
       ? { kind: "unread-messages-over-limit", limit, limitMessages }
       : undefined;
   },
+  "coordination-server-connection-failed": ({
+    failure,
+    waiting,
+    timedOutMs,
+  }) => {
+    if (failure === "no-confirmation")
+      return isWholeNumber(timedOutMs)
+        ? { kind: "coordination-server-connection-failed", failure, timedOutMs }
+        : undefined;
+    if (!oneOf(COORDINATION_SERVER_CONNECTION_FAILURES, failure))
+      return undefined;
+    if (!isUnsetOrTrue(waiting)) return undefined;
+    return {
+      kind: "coordination-server-connection-failed",
+      failure,
+      ...(waiting === true ? { waiting } : {}),
+    };
+  },
+  "role-taken": ({ at, heldMs }) => {
+    if (!oneOf(MEETING_SERVERS, at)) return undefined;
+    if (heldMs !== undefined && !isWholeNumber(heldMs)) return undefined;
+    return {
+      kind: "role-taken",
+      at,
+      ...(heldMs !== undefined ? { heldMs: heldMs as number } : {}),
+    };
+  },
+  "coordination-key-refused": () => ({ kind: "coordination-key-refused" }),
+  "coordination-certificate-unverified": ({ check }) =>
+    oneOf(COORDINATION_CERTIFICATE_CHECKS, check)
+      ? { kind: "coordination-certificate-unverified", check }
+      : undefined,
+  "partner-left-before-start": ({ at }) =>
+    oneOf(MEETING_SERVERS, at)
+      ? { kind: "partner-left-before-start", at }
+      : undefined,
 };
 
 /**
@@ -839,6 +953,37 @@ function singlePassOverLimitSentence(
   }
 }
 
+function coordinationServerConnectionFailedSentence(
+  cause: FailureCauseOfKind<"coordination-server-connection-failed">,
+): string {
+  if (cause.failure === "no-confirmation")
+    return (
+      "The coordination server did not accept this side within " +
+      `${formatWaitDuration(cause.timedOutMs)}.`
+    );
+  const waited =
+    cause.waiting === true ? " while this side waited for your partner" : "";
+  switch (cause.failure) {
+    case "no-connection":
+      return cause.waiting === true
+        ? `The connection to the coordination server failed${waited}.`
+        : "This computer could not connect to the coordination server.";
+    case "closed":
+      return (
+        "The coordination server closed the connection" +
+        (cause.waiting === true ? waited : " before it accepted this side") +
+        "."
+      );
+    case "server-error":
+      return `The coordination server reported an error and closed the connection${waited}.`;
+  }
+}
+
+const MEETING_SERVER_NAMES: Record<MeetingServer, string> = {
+  "coordination-server": "coordination server",
+  relay: "WebSocket relay",
+};
+
 const SENTENCES: {
   readonly [K in FailureCauseKind]: (cause: FailureCauseOfKind<K>) => string;
 } = {
@@ -909,6 +1054,29 @@ const SENTENCES: {
   "unread-messages-over-limit": (cause) =>
     "Messages from your partner arrived faster than this computer read them, " +
     `and the unread messages went over the limit of ${unreadLimit(cause)}.`,
+  "coordination-server-connection-failed":
+    coordinationServerConnectionFailedSentence,
+  "role-taken": ({ at, heldMs }) =>
+    `The ${MEETING_SERVER_NAMES[at]} already holds a connection in this ` +
+    "side's role for this exchange" +
+    (heldMs === undefined
+      ? "."
+      : `, ${formatWaitDuration(heldMs)} after this run's previous ` +
+        "connection attempt ended."),
+  "coordination-key-refused": () =>
+    "The coordination server refused this side's API key.",
+  "coordination-certificate-unverified": ({ check }) =>
+    check === "failed"
+      ? "The coordination server's TLS certificate did not verify on this " +
+        "computer."
+      : "The connection to the coordination server failed, and this run's " +
+        "connections may go through a proxy, so this run did not check " +
+        "whether the server's TLS certificate was the cause.",
+  "partner-left-before-start": ({ at }) =>
+    at === "relay"
+      ? "Your partner left the WebSocket relay before the exchange started."
+      : "Your partner left the coordination server before the connection " +
+        "to them opened.",
 };
 
 /**
@@ -927,6 +1095,20 @@ export function failureCauseSentence(cause: FailureCause): string {
 export function failureCauseError(cause: FailureCause): Error {
   return markFailureCause(new Error(failureCauseSentence(cause)), cause);
 }
+
+/**
+ * The remedy for a connection to the coordination server that failed or
+ * ended: no setting changes it, so every app states it alike.
+ */
+export const COORDINATION_SERVER_CONNECTION_FAILED_REMEDY =
+  "Check that this computer can reach the coordination server, then run the " +
+  "exchange again; if it keeps failing, ask whoever runs that server to " +
+  "check it.";
+
+/** The remedy for a partner that left before the exchange started. */
+export const PARTNER_LEFT_BEFORE_START_REMEDY =
+  "Agree on a time with your partner, then both of you run the exchange " +
+  "again.";
 
 /** The remedy for a partner that stopped responding during matching. */
 export const PARTNER_STOPPED_RESPONDING_REMEDY =

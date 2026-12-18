@@ -264,6 +264,45 @@ const SAMPLES: {
     },
     { kind: "unread-messages-over-limit", limit: "messages", limitMessages: 1 },
   ],
+  "coordination-server-connection-failed": [
+    { kind: "coordination-server-connection-failed", failure: "no-connection" },
+    {
+      kind: "coordination-server-connection-failed",
+      failure: "no-connection",
+      waiting: true,
+    },
+    { kind: "coordination-server-connection-failed", failure: "closed" },
+    {
+      kind: "coordination-server-connection-failed",
+      failure: "closed",
+      waiting: true,
+    },
+    { kind: "coordination-server-connection-failed", failure: "server-error" },
+    {
+      kind: "coordination-server-connection-failed",
+      failure: "server-error",
+      waiting: true,
+    },
+    {
+      kind: "coordination-server-connection-failed",
+      failure: "no-confirmation",
+      timedOutMs: 30_000,
+    },
+  ],
+  "role-taken": [
+    { kind: "role-taken", at: "coordination-server" },
+    { kind: "role-taken", at: "coordination-server", heldMs: 30_000 },
+    { kind: "role-taken", at: "relay" },
+  ],
+  "coordination-key-refused": [{ kind: "coordination-key-refused" }],
+  "coordination-certificate-unverified": [
+    { kind: "coordination-certificate-unverified", check: "failed" },
+    { kind: "coordination-certificate-unverified", check: "skipped-proxy" },
+  ],
+  "partner-left-before-start": [
+    { kind: "partner-left-before-start", at: "coordination-server" },
+    { kind: "partner-left-before-start", at: "relay" },
+  ],
 };
 
 const allSamples: FailureCause[] = Object.values(SAMPLES).flat();
@@ -394,6 +433,37 @@ describe("the failure-cause catalog", () => {
     expect(failureCauseSentence(unreadMessage)).toBe(
       "Messages from your partner arrived faster than this computer read them, and the unread messages went over the limit of 1 message.",
     );
+  });
+
+  test("the coordination-server causes read as expected", () => {
+    const sentences = (
+      [
+        "coordination-server-connection-failed",
+        "role-taken",
+        "coordination-key-refused",
+        "coordination-certificate-unverified",
+        "partner-left-before-start",
+      ] as const
+    ).flatMap((kind) =>
+      SAMPLES[kind].map((cause: FailureCause) => failureCauseSentence(cause)),
+    );
+    expect(sentences).toEqual([
+      "This computer could not connect to the coordination server.",
+      "The connection to the coordination server failed while this side waited for your partner.",
+      "The coordination server closed the connection before it accepted this side.",
+      "The coordination server closed the connection while this side waited for your partner.",
+      "The coordination server reported an error and closed the connection.",
+      "The coordination server reported an error and closed the connection while this side waited for your partner.",
+      "The coordination server did not accept this side within 30 seconds.",
+      "The coordination server already holds a connection in this side's role for this exchange.",
+      "The coordination server already holds a connection in this side's role for this exchange, 30 seconds after this run's previous connection attempt ended.",
+      "The WebSocket relay already holds a connection in this side's role for this exchange.",
+      "The coordination server refused this side's API key.",
+      "The coordination server's TLS certificate did not verify on this computer.",
+      "The connection to the coordination server failed, and this run's connections may go through a proxy, so this run did not check whether the server's TLS certificate was the cause.",
+      "Your partner left the coordination server before the connection to them opened.",
+      "Your partner left the WebSocket relay before the exchange started.",
+    ]);
   });
 
   test("unread messages over a bound are a transport failure, which a retry can get past, stating the sentence", () => {
@@ -1046,6 +1116,41 @@ describe("failureCauseFromUntrusted", () => {
         limit: "messages",
         limitMessages: 1.5,
       },
+    ],
+    [
+      "a coordination-server failure off the list",
+      { kind: "coordination-server-connection-failed", failure: "refused" },
+    ],
+    [
+      "a coordination-server wait that is not true",
+      {
+        kind: "coordination-server-connection-failed",
+        failure: "closed",
+        waiting: false,
+      },
+    ],
+    [
+      "an unconfirmed registration with no duration",
+      {
+        kind: "coordination-server-connection-failed",
+        failure: "no-confirmation",
+      },
+    ],
+    [
+      "a role held at a server off the list",
+      { kind: "role-taken", at: "turn" },
+    ],
+    [
+      "a fractional role hold",
+      { kind: "role-taken", at: "relay", heldMs: 1.5 },
+    ],
+    [
+      "a certificate check off the list",
+      { kind: "coordination-certificate-unverified", check: "expired" },
+    ],
+    [
+      "a partner who left a server off the list",
+      { kind: "partner-left-before-start" },
     ],
     ["an array", ["partner-never-arrived"]],
     ["a string", "partner-never-arrived"],

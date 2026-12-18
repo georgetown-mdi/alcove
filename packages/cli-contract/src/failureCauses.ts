@@ -217,6 +217,32 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           limit: cause.limit,
           limitMessages: toStreamCount(cause.limitMessages),
         },
+  "coordination-server-connection-failed": (cause) =>
+    cause.failure === "no-confirmation"
+      ? {
+          kind: "coordination-server-connection-failed",
+          failure: cause.failure,
+          timedOutMs: toStreamCount(cause.timedOutMs),
+        }
+      : {
+          kind: "coordination-server-connection-failed",
+          failure: cause.failure,
+          ...(cause.waiting === true ? { waiting: true } : {}),
+        },
+  "role-taken": ({ at, heldMs }) => ({
+    kind: "role-taken",
+    at,
+    ...(heldMs !== undefined ? { heldMs: toStreamCount(heldMs) } : {}),
+  }),
+  "coordination-key-refused": () => ({ kind: "coordination-key-refused" }),
+  "coordination-certificate-unverified": ({ check }) => ({
+    kind: "coordination-certificate-unverified",
+    check,
+  }),
+  "partner-left-before-start": ({ at }) => ({
+    kind: "partner-left-before-start",
+    at,
+  }),
 };
 
 /** Every cause kind the stream states: the keys of {@link FAILURE_CAUSE_STREAM_FIELDS}. */

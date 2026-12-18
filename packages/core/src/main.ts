@@ -42,6 +42,7 @@ export { annotate, annotationKey, annotationOf } from "./failureAnnotation";
 export { ISSUES_URL, PROJECT_SITE_URL, SOURCE_CODE_URL } from "./projectLinks";
 export {
   CLEAN_DIRECTORY_RESTART_REMEDY,
+  COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   FAILURE_CAUSE_PATH_MAX_LENGTH,
   failureCauseFromUntrusted,
   failureCauseOf,
@@ -49,6 +50,7 @@ export {
   formatWaitDuration,
   markFailureCause,
   MATCHES_OVER_LIMIT_REMEDY,
+  PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   relayRegistrarUnreachableRemedy,
@@ -58,6 +60,7 @@ export {
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
 } from "./failureCause";
 export type {
+  CoordinationServerConnectionFailure,
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,

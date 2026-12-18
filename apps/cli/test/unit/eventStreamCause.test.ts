@@ -334,6 +334,24 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
       limit: "messages",
       limitMessages: 1_024,
     },
+    { kind: "coordination-server-connection-failed", failure: "no-connection" },
+    {
+      kind: "coordination-server-connection-failed",
+      failure: "server-error",
+      waiting: true,
+    },
+    {
+      kind: "coordination-server-connection-failed",
+      failure: "no-confirmation",
+      timedOutMs: 30_000,
+    },
+    { kind: "role-taken", at: "coordination-server" },
+    { kind: "role-taken", at: "relay", heldMs: 30_000 },
+    { kind: "coordination-key-refused" },
+    { kind: "coordination-certificate-unverified", check: "failed" },
+    { kind: "coordination-certificate-unverified", check: "skipped-proxy" },
+    { kind: "partner-left-before-start", at: "coordination-server" },
+    { kind: "partner-left-before-start", at: "relay" },
   ];
   expect(new Set(emitted.map((cause) => cause.kind))).toEqual(
     new Set(FAILURE_CAUSE_KINDS),

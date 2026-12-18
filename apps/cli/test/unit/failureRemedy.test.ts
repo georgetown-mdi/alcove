@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   authenticateConnection,
+  COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseSentence,
   markFailureCause,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -173,6 +174,33 @@ const SAMPLES: {
       limit: "messages",
       limitMessages: 1_024,
     },
+  ],
+  "coordination-server-connection-failed": [
+    { kind: "coordination-server-connection-failed", failure: "no-connection" },
+    {
+      kind: "coordination-server-connection-failed",
+      failure: "closed",
+      waiting: true,
+    },
+    {
+      kind: "coordination-server-connection-failed",
+      failure: "no-confirmation",
+      timedOutMs: 30_000,
+    },
+  ],
+  "role-taken": [
+    { kind: "role-taken", at: "coordination-server" },
+    { kind: "role-taken", at: "coordination-server", heldMs: 30_000 },
+    { kind: "role-taken", at: "relay" },
+  ],
+  "coordination-key-refused": [{ kind: "coordination-key-refused" }],
+  "coordination-certificate-unverified": [
+    { kind: "coordination-certificate-unverified", check: "failed" },
+    { kind: "coordination-certificate-unverified", check: "skipped-proxy" },
+  ],
+  "partner-left-before-start": [
+    { kind: "partner-left-before-start", at: "coordination-server" },
+    { kind: "partner-left-before-start", at: "relay" },
   ],
 };
 
@@ -656,6 +684,74 @@ test.each([
     );
   },
 );
+
+test("a coordination server that could not be reached names the network, then whoever runs it", () => {
+  for (const cause of SAMPLES["coordination-server-connection-failed"])
+    expect(remedyForCause(cause)).toBe(
+      COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+    );
+  expect(rendered(SAMPLES["coordination-server-connection-failed"][0])).toBe(
+    "This computer could not connect to the coordination server.\n" +
+      "Check that this computer can reach the coordination server, then run " +
+      "the exchange again; if it keeps failing, ask whoever runs that server " +
+      "to check it.",
+  );
+  expect(rendered(SAMPLES["coordination-server-connection-failed"][2])).toMatch(
+    /^The coordination server did not accept this side within 30 seconds\.\n/,
+  );
+});
+
+test("a role another connection holds names the other run and connection.role", () => {
+  expect(rendered(SAMPLES["role-taken"][1])).toBe(
+    "The coordination server already holds a connection in this side's role " +
+      "for this exchange, 30 seconds after this run's previous connection " +
+      "attempt ended.\n" +
+      "Stop any other run of this exchange on this side, and check that your " +
+      "connection.role differs from your partner's, one inviter and one " +
+      "acceptor, then run again.",
+  );
+});
+
+test("a refused API key names connection.server.key", () => {
+  expect(rendered(SAMPLES["coordination-key-refused"][0])).toBe(
+    "The coordination server refused this side's API key.\n" +
+      "Check that connection.server.key is the API key this coordination " +
+      "server takes, then run again.",
+  );
+});
+
+test("an unverified coordination server certificate names NODE_EXTRA_CA_CERTS, and a proxied run names the proxy setting", () => {
+  const [failed, skipped] = SAMPLES["coordination-certificate-unverified"];
+  expect(rendered(failed!)).toBe(
+    "The coordination server's TLS certificate did not verify on this " +
+      "computer.\n" +
+      "If this network intercepts TLS, add its certificate authority to this " +
+      "computer's trust store, or name a file holding it in " +
+      "NODE_EXTRA_CA_CERTS; otherwise ask whoever runs the coordination " +
+      "server to check that its certificate is current and issued for " +
+      "connection.server.host, then run again.",
+  );
+  expect(rendered(skipped!)).toBe(
+    "The connection to the coordination server failed, and this run's " +
+      "connections may go through a proxy, so this run did not check " +
+      "whether the server's TLS certificate was the cause.\n" +
+      "If the proxy intercepts TLS, add its certificate authority to this " +
+      "computer's trust store, or name a file holding it in " +
+      "NODE_EXTRA_CA_CERTS; otherwise check that this computer can reach " +
+      "connection.server.host on connection.server.port. To check whether " +
+      "the certificate is the cause, run without NODE_USE_ENV_PROXY or " +
+      "--use-env-proxy.",
+  );
+});
+
+test("a partner who left before the start asks both parties to agree on a time", () => {
+  expect(rendered(SAMPLES["partner-left-before-start"][0])).toBe(
+    "Your partner left the coordination server before the connection to " +
+      "them opened.\n" +
+      "Agree on a time with your partner, then both of you run the exchange " +
+      "again.",
+  );
+});
 
 test("the remedy follows the cause through a wrap", () => {
   const cause = SAMPLES["folder-missing"][0];

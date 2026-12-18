@@ -1151,3 +1151,51 @@ test("a partner abort with any other reason holds no catalog cause", () => {
       "contact them.",
   );
 });
+
+test.each([
+  {
+    payload: "a reason naming a coordination cause",
+    frame: {
+      decision: "abort",
+      abortReasons: ["coordination-certificate-unverified"],
+    },
+  },
+  {
+    payload: "a cause field naming the coordination certificate",
+    frame: {
+      decision: "abort",
+      abortReasons: [PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON],
+      failureCause: {
+        kind: "coordination-certificate-unverified",
+        check: "failed",
+      },
+      cause: { kind: "coordination-key-refused" },
+      kind: "role-taken",
+    },
+  },
+  {
+    payload: "a frame stating a coordination server failure",
+    frame: {
+      decision: "abort",
+      abortReasons: [{ kind: "coordination-server-connection-failed" }],
+      failureCause: {
+        kind: "coordination-server-connection-failed",
+        failure: "server-error",
+      },
+    },
+  },
+])(
+  "a partner abort frame with $payload never yields a coordination cause on this side",
+  ({ frame }) => {
+    let raised: unknown;
+    try {
+      throwIfPartnerAbort(frame);
+    } catch (err) {
+      raised = err;
+    }
+    expect(raised).toBeInstanceOf(PeerAbortError);
+    const cause = failureCauseOf(raised);
+    expect(cause?.kind ?? "").not.toMatch(/^coordination-|^role-taken$/);
+    expect([undefined, "partner-refused-certificate"]).toContain(cause?.kind);
+  },
+);

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { ConnectionError, UsageError } from "@alcove/core";
+import { ConnectionError, failureCauseOf, UsageError } from "@alcove/core";
 
 import {
   BROKER_ADDRESS_REFUSED,
@@ -8,7 +8,6 @@ import {
   BROKER_MESSAGE,
   BrokerSocketDroppedError,
   INVITATION_BROKER_ADDRESS_REFUSED,
-  SIGNALING_SOCKET_FAILED_MESSAGE,
   assertDialsConfiguredBroker,
   connectToBroker,
   dialedBrokerHostAndPort,
@@ -393,10 +392,14 @@ test("ID-TAKEN becomes an error naming the role misconfiguration", async () => {
   );
   expect(error).toBeInstanceOf(ConnectionError);
   expect(error?.kind).toBe("usage");
-  expect(error?.message).toContain("already registered");
-  expect(error?.message).toContain("inviter");
-  expect(error?.message).toContain("acceptor");
-  expect(error?.message).toContain("role");
+  expect(failureCauseOf(error)).toEqual({
+    kind: "role-taken",
+    at: "coordination-server",
+  });
+  expect(error?.message).toBe(
+    "The coordination server already holds a connection in this side's role " +
+      "for this exchange.",
+  );
   // Not a generic timeout: the socket is closed at once rather than left to
   // stall until a dial deadline.
   expect(socket.closed).toBe(true);
@@ -630,7 +633,15 @@ test("a socket error after registration is a dropped-socket failure", async () =
   socket.fail();
   expect(closes).toHaveLength(1);
   expect(closes[0]).toBeInstanceOf(BrokerSocketDroppedError);
-  expect(closes[0]?.message).toBe(SIGNALING_SOCKET_FAILED_MESSAGE);
+  expect(failureCauseOf(closes[0])).toEqual({
+    kind: "coordination-server-connection-failed",
+    failure: "no-connection",
+    waiting: true,
+  });
+  expect(closes[0]?.message).toBe(
+    "The connection to the coordination server failed while this side " +
+      "waited for your partner.",
+  );
 });
 
 test("a socket close after registration is a dropped-socket failure", async () => {
@@ -805,6 +816,13 @@ test("a registration that is never confirmed times out", async () => {
     (err: unknown) => err as ConnectionError,
   );
   expect(error?.kind).toBe("transport");
-  expect(error?.message).toContain("1000ms");
+  expect(failureCauseOf(error)).toEqual({
+    kind: "coordination-server-connection-failed",
+    failure: "no-confirmation",
+    timedOutMs: 1_000,
+  });
+  expect(error?.message).toBe(
+    "The coordination server did not accept this side within 1 second.",
+  );
   expect(sockets[0].closed).toBe(true);
 });
