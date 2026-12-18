@@ -99,7 +99,7 @@ driven here.
   - `docs/RELEASES.md` step 11, whose compare command the test holds to
     `REVIEW_PATHS`.
   - `docs/README.md` (the Guides heading).
-  - `.claude/commands/audit-day.md` (2 guide paths).
+  - `.claude/review-day/audit.md` (2 guide paths).
 - **Links to the published site:**
   - The web app links 10 `/docs/...` addresses from 6 files, 3 root pages
     (`/PRIVACY`, `/SECURITY`, `/SUPPORT`), `/instructions` (redirected to
@@ -154,7 +154,7 @@ here.
   - About 25 path strings in code, workflows and tests, plus the
     `check-guide-labels` fixtures.
   - About 12 lines of prose in `CONTRIBUTING.md`, `DEPLOYMENT.md`,
-    `docs/README.md` and `audit-day.md`.
+    `docs/README.md` and `audit.md`.
 - **Readers and URLs:** no address changes, so no redirect is needed.
   - Deciders, operators and agency reviewers see the same site.
   - On GitHub, the guides are under `site/guides/`, and the documentation index

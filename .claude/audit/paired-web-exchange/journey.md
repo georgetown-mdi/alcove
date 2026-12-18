@@ -1,6 +1,6 @@
 # Journey: the paired web exchange
 
-For the session running an audit day (`.claude/commands/audit-day.md`).
+For the session running an audit day (`.claude/review-day/audit.md`).
 Never give this file to a tester: it names the planted mismatch.
 
 Two agencies run one exchange in the web app on the staging deploy, each in its own browser session.

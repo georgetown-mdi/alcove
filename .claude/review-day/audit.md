@@ -1,21 +1,17 @@
----
-name: audit-day
-description: Run a user-journey audit day -- agent testers run one journey scenario on staging in two browser sessions, cold and guided, keeping confusion logs, and an agent re-checks the journey list when the guides or screens changed; problems that recur or are critical, and journeys with no support, become Decision items the owner reads first.
----
+# Review day: the user-journey audit
 
-    /audit-day [board 9 item id of a pain-point intake to reproduce]
+Agent testers run one journey scenario on staging in two browser sessions, cold and guided, keeping confusion logs, and an agent re-checks the journey list when the guides or screens changed; problems that recur or are critical, and journeys with no support, become Decision items the owner reads first.
 
-The audit runs as the last phase of the review day (`.claude/commands/review-day.md`, Step 7), on the Fridays without a retro, and never per pull request (owner ruling, 2026-10-30).
-It runs alone only when the owner starts it alone, for example to reproduce a pain-point intake.
+The audit is the last phase of the review day, run by the review day's session from `.claude/commands/review-day.md`, Step 7, on the Fridays without a retro, and never per pull request (owner ruling, 2026-10-30).
+It also runs alone, by `/review-day --reproduce <id>`, to reproduce a pain-point intake.
 Agents are the testers: no human usability session is run, and no partner is asked to test.
 
 ## First
 
-1. If `.claude/orchestration/ruleset.md` is not already in your context, read it before proceeding -- it holds the session rules this command's steps assume.
-2. Run in a Claude Code session on the host, the owner's machine, from the repository root.
+1. Run in a Claude Code session on the host, the owner's machine, from the repository root.
    The dev container cannot run an audit day: from it `staging.alcoveproject.org` does not answer (measured 2026-12-14), `signal.data-bridge.org` is outside its egress allowlist (`.devcontainer/init-firewall.sh`), and it has no browser and cannot download one (measured 2026-11-02).
    A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is this command and whose result file is the day's summary.
-3. Choose the day's scenario `S`, a directory under `.claude/audit/` holding a `journey.md`.
+2. Choose the day's scenario `S`, a directory under `.claude/audit/` holding a `journey.md`.
    A scenario's last run is the newest `scratch/audit-days/*/summary.md` with trial rows that names it; one naming no scenario ran `paired-web-exchange`.
    Run `git fetch origin staging` first.
    Take a scenario never run first; else one whose trigger paths (its `journey.md`, Trigger paths) changed between its last run's tested commit and `origin/staging`; else the one run longest ago. Among several, take the one run longest ago.
@@ -53,7 +49,7 @@ A smoke that read the link only by `eval`, the clipboard, or another command the
 
 ## Step 2 -- The trial matrix
 
-- **A pain-point intake** (its form: `.claude/pm/ruleset.md`, Filing and updating items), when the command names one: fetch it (`node .claude/scripts/fetch-issues.mjs 9 <id>`) and run one reproduction trial, `repro`, first, in the cold form. Add to the card of the party the person was a goal sentence saying what the person was trying, never a step. It reproduces when a confusion log or report stops at the same screen on the same text as the intake.
+- **A pain-point intake** (its form: `.claude/pm/ruleset.md`, Filing and updating items), when `--reproduce` names one: fetch it (`node .claude/scripts/fetch-issues.mjs 9 <id>`) and run one reproduction trial, `repro`, first, in the cold form. Add to the card of the party the person was a goal sentence saying what the person was trying, never a step. It reproduces when a confusion log or report stops at the same screen on the same text as the intake.
 - **Cold**: `cold-1`, `cold-2`, `cold-3`.
 - **Guided**: `guided-1`, `guided-2`, `guided-3`.
 - A trial row is a summary table row whose first cell is a trial id (`repro`, `cold-1`); a day that stopped at a precondition has none.

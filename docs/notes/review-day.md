@@ -100,6 +100,7 @@ Per finding $0.93, per major $11.49, per behaviour-changing finding $5.75.
 The review and the user-journey audit are one day, on the Fridays without a retro, so it alternates weekly with the retro.
 It runs on the host and is not an orchestration session; the review and the audit share the four-writing-spawn cap and the load guard.
 The review workflows run first, since four parallel workflows of four slices ran unattended in about 90 minutes, then the consolidation and filing, then the audit as the day's last phase.
+The day's record and window include the audit, so the retro prices the whole day.
 They route differently by design: an audit problem is a Decision item the owner reads first, because it is about what a person saw on a screen; a review finding is an ordinary work item, and only an owner call reaches the Decision column.
 
 ## The pinned commit

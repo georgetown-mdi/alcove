@@ -1,6 +1,6 @@
 # User journeys and their audit coverage
 
-For the session running an audit day (`.claude/commands/audit-day.md`).
+For the session running an audit day (`.claude/review-day/audit.md`).
 Never give this file to a tester.
 
 Checked at commit: `13904dafa890b99730f7ecb2bbf58d63a6262005`.
