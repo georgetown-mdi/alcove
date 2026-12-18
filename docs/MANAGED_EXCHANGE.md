@@ -803,8 +803,9 @@ offers a retry:
   and the notification say to open the exchange's page for it. A
   re-invite keeps the fingerprint on file. A presented certificate that is
   damaged or for another name is refused for that, with no trust control:
-  the run screen names which, and asks your partner to fix their signing
-  identity. For any other refusal, the run
+  the run screen names which and says what your partner should fix; the
+  next visit, the list, and the notification say what they say for any
+  other refusal. For any other refusal, the run
   screen, the next visit, the list, and the notification say to ask your
   partner to check how they sign. An acceptor can also take a partner's
   invitation that names a new fingerprint, over SFTP by pasting it on the
