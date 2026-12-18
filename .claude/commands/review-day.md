@@ -27,7 +27,7 @@ The previous day is the newest other directory there that contains `FINAL/`, the
 
 **Spend.** No default budget, ceiling, or cap applies, to the day or to its one extra (owner ruling, 2026-11-06, verbatim: "Sure, no cap.").
 The day reviews the slices the slice cutter picks, less those the every-other-day rule cuts (Step 2), plus at most one same-day extra (Step 3).
-It stops early only when its spend so far, read from the workflows' task notifications, passes twice the estimate the slice cutter printed: then it starts no further workflow, extra, consolidation or filing, writes the slices not run to `D/cut.md`, writes `D/summary.md` with the spend against the estimate and what ran, and reports to the owner, whose word resumes it at Step 4.
+It stops early only when its spend so far, read from the workflows' task notifications, passes twice the estimate the slice cutter printed: then it starts no further workflow, extra, consolidation or filing, writes the slices not run to `D/cut.md`, writes `D/summary.md` with the spend against the estimate and what ran, and reports to the owner, whose word resumes it at Step 4; the audit (Step 7) waits for that word too.
 The retro judges the day by its cost per fix that merged.
 
 ## Step 1 -- Preconditions

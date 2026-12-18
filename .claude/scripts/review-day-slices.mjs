@@ -331,6 +331,7 @@ const CENSUS_ROOTS = ["apps/", "packages/", "infra/", "engine/"];
 export function isEngineNativePath(path) {
   if (!path.startsWith("engine/")) return false;
   if (/^engine\/patches\/[^/]+\.patch$/.test(path)) return true;
+  if (/\.proto$/.test(path)) return true;
   return NATIVE_EXTENSION.test(path) && !TEST_PATH.test(path);
 }
 

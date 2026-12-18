@@ -855,6 +855,10 @@ describe("the PSI engine's native code", () => {
     ).toBe(false);
     expect(isEngineNativePath(CLIENT)).toBe(true);
     expect(isEngineNativePath(PATCH)).toBe(true);
+    expect(
+      isEngineNativePath("engine/private_set_intersection/proto/psi.proto"),
+    ).toBe(true);
+    expect(isEngineNativePath("apps/web/src/a.proto")).toBe(false);
     expect(isEngineNativePath(NATIVE_TEST)).toBe(false);
     expect(isEngineNativePath("engine/README.md")).toBe(false);
     expect(

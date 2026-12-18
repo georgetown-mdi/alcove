@@ -4,7 +4,7 @@ For the session running an audit day (`.claude/commands/audit-day.md`).
 Never give this file to a tester.
 
 Checked at commit: `13904dafa890b99730f7ecb2bbf58d63a6262005`.
-Watched paths, whose change since that commit starts the audit day's journey check: `site/guides/`, `apps/web/src/routes/`, `apps/web/src/exchange/`, `apps/web/src/recurring/`, `apps/web/src/console/`, `apps/web/src/components/`, `apps/cli/src/commands/`.
+Watched paths, whose change since the last check starts the audit day's journey check: `site/guides/`, `apps/web/src/`, `apps/cli/src/`.
 
 One row per journey: a user's goal on one application, with the partner's application in brackets where it matters.
 The web app is an equal partner to the command line (`.claude/product-principles.md`), so the rows pairing them are journeys of their own.

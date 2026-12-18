@@ -283,7 +283,9 @@ export function renderSignals(signals) {
         : `  ${reviewDay.commitsSince} first-parent commits on origin/staging since its pinned sha ${reviewDay.sha.slice(0, 12)}.`,
     );
   else if (reviewDay.last !== null)
-    out.push("  Its FINAL/record.json pins no sha; no commit count.");
+    out.push(
+      "  No pinned sha (its FINAL/record.json is missing or names none); no commit count.",
+    );
   return `${out.join("\n")}\n`;
 }
 

@@ -17,6 +17,7 @@ Agents are the testers: no human usability session is run, and no partner is ask
    A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is this command and whose result file is the day's summary.
 3. Choose the day's scenario `S`, a directory under `.claude/audit/` holding a `journey.md`.
    A scenario's last run is the newest `scratch/audit-days/*/summary.md` with trial rows that names it; one naming no scenario ran `paired-web-exchange`.
+   Run `git fetch origin staging` first.
    Take a scenario never run first; else one whose trigger paths (its `journey.md`, Trigger paths) changed between its last run's tested commit and `origin/staging`; else the one run longest ago. Among several, take the one run longest ago.
    Read `S/journey.md`: the journey, what is planted, the correct outcome and the critical errors. No tester sees it.
 
@@ -110,10 +111,12 @@ Each problem becomes one item on board 9, where end-user behavior and user docs 
 ## Step 6 -- The journey check
 
 `.claude/audit/journeys.md` lists the user journeys and their coverage, with the commit it was checked at and its watched paths.
-Run the check when `git log --oneline <that commit>..<the tested commit> -- <the watched paths>` prints a line; otherwise the summary says it did not run.
+The last check is the newest `scratch/audit-days/*/journeys-check.md`, whose first line names the commit it read; with none, it is the list's own commit.
+Run the check when `git log --oneline <the last check's commit>..<the tested commit> -- <the watched paths>` prints a line; otherwise the summary says it did not run.
 
-- Spawn one `general-purpose` agent with `model: "opus"`. Its brief: re-check every row of `journeys.md` against the guides, the web app's screens and the CLI's commands, read at the tested commit through `git show <sha>:<path>`, and add the journeys a user would attempt that it lacks. It writes `D/journeys-check.md`: each row out of date, and each journey `unsupported`, each with its evidence (`path:line` or the guide's words).
+- Spawn one `general-purpose` agent with `model: "opus"`. Its brief: re-check every row of `journeys.md` against the guides, the web app's screens and the CLI's commands, read at the tested commit through `git show <sha>:<path>`, and add the journeys a user would attempt that it lacks. It writes `D/journeys-check.md`, opening `Checked at commit: <the tested commit>.`, then each row out of date, and each journey `unsupported`, each with its evidence (`path:line` or the guide's words).
 - Each `unsupported` journey is a problem of its own class, `unsupported`, routed as Step 5 routes problems, but grouped: one Decision item per application, listing its journeys with their evidence. A row out of date is named in that application's item, filed for it when the application has no unsupported journey.
+- A journey or row an earlier day's `journeys-check.md` already reported is not filed again: its item exists.
 - The day writes the board and `scratch/`, never the tree: the list is corrected by the pull request that works the item.
 
 ## Step 7 -- The summary
