@@ -36,6 +36,12 @@ export {
   COMMAND_LINE_EXPORT_RELAY_REGISTRAR,
 } from "./config/commandLineExportRelayDocuments.js";
 
+export { STUN_CHOICE_CASES } from "./config/stunChoiceCases.js";
+export type {
+  StunChoiceCase,
+  StunChoiceConnection,
+} from "./config/stunChoiceCases.js";
+
 export { keyFileSchemaFor } from "./config/keyFile.js";
 
 // The one key_store schema, so the CLI's test can check that a Vault flag
