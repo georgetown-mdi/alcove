@@ -1,11 +1,11 @@
 ---
 name: review-day
-description: Run the code-and-doc review day -- cut the fortnight's changed and hot code into slices small enough to read whole, review each by lens with a verifier and a triage, consolidate, and file the fixes as board items for the dev container; only the owner's own calls reach him.
+description: Run the off-week review day -- cut the fortnight's changed and hot code into slices small enough to read whole, review each by lens with a verifier and a triage, consolidate, file the fixes as board items for the dev container, then run the user-journey audit; only the owner's own calls reach him.
 ---
 
     /review-day
 
-A review day runs on the Fridays between retros, beside the user-journey audit day (`.claude/commands/audit-day.md`), when the owner starts one.
+A review day runs on the Fridays without a retro, when the owner starts one; the user-journey audit is its last phase (Step 7).
 It is a review-and-file day: it writes no branch, runs no fix, and holds nothing for a follow-ups pass.
 The owner's words that set it: "Fixes go into board issues, which get passed back to the dev container." and "Yes, no need to wait. This is not an orchestration session."
 Why the day is shaped as it is: `docs/notes/review-day.md`.
@@ -23,12 +23,11 @@ Why the day is shaped as it is: `docs/notes/review-day.md`.
 The day's directory `D` is `scratch/review-days/<date -I>/`, gitignored and host-local, and every artifact below goes under it.
 The previous day is the newest other directory there that contains `FINAL/`, the one the slice cutter picks.
 
-**Beside the audit day.** By default the review workflows run first, then this day's consolidation and filing, then the audit's trials (owner, 2026-11-06, on the design: "The rest is fine.").
-The owner can reverse the order; the spawn cap and the load guard keep the two from running their spawns at once either way.
+**One day with the audit.** The review workflows run first, then this day's consolidation and filing, then the audit (owner, 2026-11-06, on the design: "The rest is fine."; and on the cadence: "Wait, audit day is not supposed to be separate from review day. We run retro every other week, and I want something that runs on the same cadence, just on the weeks we don't run retro.").
 
 **Spend.** No default budget, ceiling, or cap applies, to the day or to its one extra (owner ruling, 2026-11-06, verbatim: "Sure, no cap.").
 The day reviews the slices the slice cutter picks, less those the every-other-day rule cuts (Step 2), plus at most one same-day extra (Step 3).
-It stops early only when its spend so far, read from the workflows' task notifications, passes twice the estimate the slice cutter printed: then it starts no further workflow, extra, consolidation or filing, writes the slices not run to `D/cut.md`, writes `D/summary.md` with the spend against the estimate and what ran, and reports to the owner, whose word resumes it at Step 4.
+It stops early only when its spend so far, read from the workflows' task notifications, passes twice the estimate the slice cutter printed: then it starts no further workflow, extra, consolidation or filing, writes the slices not run to `D/cut.md`, writes `D/summary.md` with the spend against the estimate and what ran, and reports to the owner, whose word resumes it at Step 4; the audit (Step 7) waits for that word too.
 The retro judges the day by its cost per fix that merged.
 
 ## Step 1 -- Preconditions
@@ -117,7 +116,7 @@ If `D/FINAL/host-checks.md` exists, check it with `bash .claude/scripts/host-han
 
 ## Step 6 -- The summary
 
-Write `D/summary.md` and end by printing its path:
+Write `D/summary.md`:
 
 - the sha and the window, from `D/SLICES.md`;
 - slices run by lens and selector, lines read whole, slices cut and why;
@@ -128,7 +127,13 @@ Write `D/summary.md` and end by printing its path:
 - the spend: by workflow from the task notifications, the extra, the consolidation, the filing, and the main session priced with the retro kit (`aggregate.mjs --only <this session>`, `.claude/scripts/README.md`, `retro/`), and the day's total;
 - beside it, the fortnight's agent spend from the kit over the window's dates, and, when a reading of the plan's weekly allowance is available, the day's total as a share of it.
   The owner judges spend that way: "I think of spend in terms of percentages of the weekly token allowance."
+- the audit's summary path, added when Step 7 ends.
 
 Add the same spend figures to `D/FINAL/record.json` as `spend`: `{"day", "fortnight", "weeklyAllowanceShare"}`, the share `null` when no reading was available, so the retro reads them from the record. In the same write, set `endedAt` to the time `date -u +%Y-%m-%dT%H:%M:%SZ` prints, so the day's window covers filing and this summary.
 
 Leave `D` in place: the items cite it, and the next day reads `FINAL/`.
+
+## Step 7 -- The audit
+
+In this session, run `.claude/commands/audit-day.md` from its First, step 3, with its own directory and summary.
+Then add the audit summary's path to `D/summary.md`, and end by printing both summaries' paths.

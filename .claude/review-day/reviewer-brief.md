@@ -113,6 +113,12 @@ Threat model: `$R/docs/SECURITY_DESIGN.md`.
 
 Put the census table and the asset traces in an appendix; findings first.
 
+Native code (the `L2-engine` boundary, C and C++ under `engine/`), beyond the steps above.
+Check memory safety: bounds and lengths, integer overflow in sizes and counts, object lifetime and ownership, uninitialized reads.
+Trace every parse of a serialized message whose bytes come from the partner, to the size and count checks applied before allocation.
+At the WebAssembly or native-addon boundary, check what each side assumes of the other's buffers, lengths and errors.
+For each crypto primitive call, check its inputs are validated and its return value or error checked; a BoringSSL patch is read as a change to the library.
+
 Out of a code read (note in one line if you see a gap): repository and cloud settings, what the hosted services actually run, fuzzing.
 
 ## Lens 3: outward claims and copy

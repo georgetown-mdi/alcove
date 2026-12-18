@@ -26,6 +26,7 @@ The evidence below is from the first whole-repo review pass, run on 2026-11-06 o
 - Code no per-branch round touched: 6 of the 10 security majors were there.
 
 The slice cutter's selectors aim at these: census changes (new listeners, handlers, deserializers and key writes), hot files, outward text, the spec statements that name changed code, and one rotation slice over the directory read longest ago.
+Any change to the PSI engine's C and C++ sources under `engine/`, or to its BoringSSL patches, is a census change whatever it adds, because the census patterns match JavaScript-shaped lines and cannot read C++.
 An earlier whole-repo review does not use up the value of another, which is why rotation exists.
 
 ## Why a slice is at most 8,000 lines and read whole
@@ -94,10 +95,11 @@ The cutter's `WORKING_VALUES` in [`.claude/scripts/review-day-slices.mjs`](../..
 
 Per finding $0.93, per major $11.49, per behaviour-changing finding $5.75.
 
-## Beside the audit day
+## One day with the audit
 
-Both days run on the host and both are not orchestration sessions; they share the four-writing-spawn cap and the load guard, so their spawns do not overlap.
-The review workflows run first by default, since four parallel workflows of four slices ran unattended in about 90 minutes, then the consolidation and filing, then the audit's trials.
+The review and the user-journey audit are one day, on the Fridays without a retro, so it alternates weekly with the retro.
+It runs on the host and is not an orchestration session; the review and the audit share the four-writing-spawn cap and the load guard.
+The review workflows run first, since four parallel workflows of four slices ran unattended in about 90 minutes, then the consolidation and filing, then the audit as the day's last phase.
 They route differently by design: an audit problem is a Decision item the owner reads first, because it is about what a person saw on a screen; a review finding is an ordinary work item, and only an owner call reaches the Decision column.
 
 ## The pinned commit

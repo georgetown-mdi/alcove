@@ -18,6 +18,14 @@ The inviter creates the invitation and sends it by mail; the acceptor reviews it
 The files are synthetic: made-up names, generated dates of birth, and five ZIP codes.
 They were built to share 12 people with the same name, date of birth and ZIP code; no run has measured the count the app reports.
 
+## Guides
+
+The guided form's guides, under `site/guides/`: the inviter's `agree-on-terms.md` and `web-invite.md`; the acceptor's `agree-on-terms.md` and `web-accept.md`.
+
+## Trigger paths
+
+`apps/web/src`, which holds the invite, accept and run screens: a commit there since this scenario's last run makes it a changed scenario (`git log --stat <last>..<this> -- apps/web/src`).
+
 ## The planted mismatch
 
 The two cards disagree on one term, who receives the result:

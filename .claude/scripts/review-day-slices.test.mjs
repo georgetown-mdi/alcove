@@ -12,6 +12,8 @@ import {
   cutByDirectory,
   deliveredByOnBoard,
   fitHotThreshold,
+  isEngineNativePath,
+  isSourcePath,
   owedFiles,
   parseOwed,
   planDay,
@@ -830,5 +832,101 @@ describe("the boundary table", () => {
     );
     expect(boundaryOf("Dockerfile.fips")?.id).toBe("L2-delivery");
     expect(boundaryOf("docs/README.md")).toBeNull();
+    expect(
+      boundaryOf("engine/private_set_intersection/cpp/psi_client.cpp")?.id,
+    ).toBe("L2-engine");
+  });
+});
+
+describe("the PSI engine's native code", () => {
+  const CLIENT = "engine/private_set_intersection/cpp/psi_client.cpp";
+  const HEADER = "engine/private_set_intersection/cpp/psi_client.h";
+  const CIPHER = "engine/private_join_and_compute/crypto/openssl.inc";
+  const NATIVE_TEST = "engine/private_set_intersection/cpp/psi_client_test.cpp";
+  const PATCH = "engine/patches/boringssl_fix.patch";
+
+  it("counts native sources as source and native tests as tests", () => {
+    expect(isSourcePath(CLIENT)).toBe(true);
+    expect(isSourcePath(HEADER)).toBe(true);
+    expect(isSourcePath(CIPHER)).toBe(true);
+    expect(isSourcePath(NATIVE_TEST)).toBe(false);
+    expect(
+      isSourcePath("engine/private_set_intersection/cpp/psi_benchmark.cpp"),
+    ).toBe(false);
+    expect(isEngineNativePath(CLIENT)).toBe(true);
+    expect(isEngineNativePath(PATCH)).toBe(true);
+    expect(
+      isEngineNativePath("engine/private_set_intersection/proto/psi.proto"),
+    ).toBe(true);
+    expect(isEngineNativePath("apps/web/src/a.proto")).toBe(false);
+    expect(isEngineNativePath(NATIVE_TEST)).toBe(false);
+    expect(isEngineNativePath("engine/README.md")).toBe(false);
+    expect(
+      isEngineNativePath("engine/private_set_intersection/javascript/src/a.ts"),
+    ).toBe(false);
+  });
+
+  it("makes any window change to a native source a lens-2 census change on the engine boundary", () => {
+    const { fixture, base } = baseRepo();
+    fixture.write("docs/spec/PSI_C.md", "# PSI-C\n\nThe count.\n");
+    const from = fixture.commit("Spec");
+    fixture.write(CLIENT, "int Add(int a, int b) {\n  return a + b;\n}\n");
+    fixture.write(HEADER, "int Add(int a, int b);\n");
+    fixture.write(NATIVE_TEST, "TEST(Add, Works) {}\n");
+    fixture.write(PATCH, "--- a/x.c\n+++ b/x.c\n");
+    fixture.write("engine/README.md", "# Engine\n");
+    const head = fixture.commit("Change the engine");
+    const { dayDir } = daysRoot();
+
+    const plan = planDay({
+      cwd: fixture.dir,
+      sha: head,
+      dayDir,
+      prevSha: from,
+      deliveredBy: noBoardRead,
+    });
+
+    const census = plan.slices.filter((slice) => slice.selector === "census");
+    expect(census).toHaveLength(1);
+    expect(census[0]).toMatchObject({
+      lens: 2,
+      boundary: "L2-engine",
+      specs: ["docs/spec/PSI_C.md"],
+      files: [PATCH, CLIENT, HEADER],
+      kinds: {
+        [PATCH]: ["engine native code"],
+        [CLIENT]: ["engine native code"],
+        [HEADER]: ["engine native code"],
+      },
+    });
+    expect(census[0].assets).toContain("BoringSSL");
+    const hotFiles = plan.slices
+      .filter((slice) => slice.selector === "hot" && slice.lens === 4)
+      .flatMap((slice) => slice.files);
+    expect(hotFiles).toEqual([CLIENT, HEADER]);
+  });
+
+  it("rotates through native sources no day has read", () => {
+    const { fixture } = baseRepo();
+    fixture.write(CLIENT, textOfLines(10, "c"));
+    fixture.write(HEADER, textOfLines(5, "h"));
+    fixture.write(NATIVE_TEST, textOfLines(5, "t"));
+    const head = fixture.commit("Add the engine");
+    const { dayDir } = daysRoot();
+
+    const plan = planDay({
+      cwd: fixture.dir,
+      sha: head,
+      dayDir,
+      prevSha: head,
+      deliveredBy: noBoardRead,
+    });
+
+    const rotation = plan.slices.find((slice) => slice.selector === "rotation");
+    expect(rotation).toMatchObject({
+      lens: 2,
+      boundary: "L2-engine",
+      files: [CLIENT, HEADER],
+    });
   });
 });
