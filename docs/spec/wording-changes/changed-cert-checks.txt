@@ -10,6 +10,6 @@
 - A run that meets a partner certificate other than the pinned one stops at the terms exchange, and its terminal `error` event states both fingerprints in `partnerCertificate` ([CLI_EVENTS.md](CLI_EVENTS.md#a-partner-certificate-other-than-the-pin)). -> A run that meets a changed partner certificate, one other than the pinned one, that passes its self-signature and identity checks stops at the terms exchange, and its terminal `error` event states both fingerprints in `partnerCertificate` ([CLI_EVENTS.md](CLI_EVENTS.md#a-partner-certificate-other-than-the-pin)).
 - - -> A changed certificate that fails either check is refused for that check: its `error` event has no `partnerCertificate`, and its `message` states that the pin on file is unchanged and holds no fingerprint and no trust step.
 - - -> A changed certificate that fails either check is refused for that check, with no fingerprints and no trust step.
-- - -> **A party whose certificate fails its partner's self-signature or identity check on the pinned path is not told which.**
-- - -> It sees only the generic message that its partner stopped the exchange, with no reason, because the abort frame names only the absent and divergent reasons.
+- - -> **A party whose certificate fails its partner's self-signature or identity check is not told which.**
+- - -> It sees only the generic message that its partner stopped the exchange, with no reason, on a first contact and where a pin is on file alike, because the receiver keeps only the absent, divergent and unreadable certificate reasons from an abort frame.
 - - -> The refusing party's own message names the check.
