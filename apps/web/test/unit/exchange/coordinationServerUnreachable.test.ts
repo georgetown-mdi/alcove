@@ -100,12 +100,15 @@ describe("an inviter's unanswered registration", () => {
     expect(failure.coordinationServerUnreachable).toBe(true);
   });
 
-  test("at the build's own server keeps the generic failure", async () => {
+  test("at the build's own server states the failed connection, not the setting", async () => {
     const error = await listenUnanswered(BUILD_SERVER);
 
     expect(error).not.toBeInstanceOf(CoordinationServerUnreachableError);
     const failure = failureFor("exchange", error, { channel: "browser" });
-    expect(failure.title).toBe("Exchange failed");
+    expect(failure.title).toBe(
+      "The connection to the coordination server failed",
+    );
+    expect(failure.retry).toBe("offered");
     expect(failure.coordinationServerUnreachable).toBeUndefined();
   });
 

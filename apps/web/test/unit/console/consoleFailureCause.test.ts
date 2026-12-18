@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   KEX_HANDSHAKE_TIMEOUT_MESSAGE,
   PeerAbortError,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -175,6 +176,32 @@ const SAMPLES: {
       limit: "messages",
       limitMessages: 1_024,
     },
+  ],
+  "coordination-server-connection-failed": [
+    { kind: "coordination-server-connection-failed", failure: "no-connection" },
+    {
+      kind: "coordination-server-connection-failed",
+      failure: "server-error",
+      waiting: true,
+    },
+    {
+      kind: "coordination-server-connection-failed",
+      failure: "no-confirmation",
+      timedOutMs: 30_000,
+    },
+  ],
+  "role-taken": [
+    { kind: "role-taken", at: "coordination-server" },
+    { kind: "role-taken", at: "relay", heldMs: 30_000 },
+  ],
+  "coordination-key-refused": [{ kind: "coordination-key-refused" }],
+  "coordination-certificate-unverified": [
+    { kind: "coordination-certificate-unverified", check: "failed" },
+    { kind: "coordination-certificate-unverified", check: "skipped-proxy" },
+  ],
+  "partner-left-before-start": [
+    { kind: "partner-left-before-start", at: "coordination-server" },
+    { kind: "partner-left-before-start", at: "relay" },
   ],
 };
 
@@ -560,6 +587,66 @@ describe("a console run that failed on a catalog cause", () => {
       retry: "offered",
     });
     expect(failure.settingsCannotResolve).toBeUndefined();
+  });
+
+  test("a failed connection to the coordination server reads as the CLI's sentence and step, with the retry", () => {
+    const cause = SAMPLES["coordination-server-connection-failed"][0];
+    const sentence =
+      "This computer could not connect to the coordination server.";
+    const failure = failureFor(
+      "exchange",
+      relayedFromCli({
+        report: sentence,
+        nextStep: COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+        cause,
+        exitCode: 69,
+      }),
+      { channel: "webrtc" },
+    );
+    expect(failure).toMatchObject({
+      category: "exchange",
+      title: "The connection to the coordination server failed",
+      message: `${sentence} ${COORDINATION_SERVER_CONNECTION_FAILED_REMEDY}`,
+      retry: "offered",
+    });
+  });
+
+  test("the coordination-server causes name no setting from the CLI's configuration", () => {
+    for (const kind of [
+      "coordination-server-connection-failed",
+      "role-taken",
+      "coordination-key-refused",
+      "coordination-certificate-unverified",
+      "partner-left-before-start",
+    ] as const)
+      for (const cause of SAMPLES[kind]) {
+        const failure = failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+          { channel: "webrtc" },
+        );
+        expect(failure.message).not.toMatch(
+          /connection\.|NODE_[A-Z_]+|--[a-z]/,
+        );
+      }
+  });
+
+  test("an unverified coordination server certificate takes the console's copy in the security category, with no retry", () => {
+    for (const cause of SAMPLES["coordination-certificate-unverified"]) {
+      const failure = failureFor(
+        "security",
+        relayed("the CLI's text", { failureCause: cause, exitCode: 77 }),
+        { channel: "webrtc" },
+      );
+      expect(failure).toMatchObject({
+        category: "security",
+        title: "The coordination server's certificate was not trusted",
+        retry: "withheld",
+      });
+      expect(failure.message.startsWith(failureCauseSentence(cause))).toBe(
+        true,
+      );
+    }
   });
 
   test("a partner that never arrived names the console's wait control, not the flag", () => {

@@ -5,6 +5,7 @@ import { default as EventEmitter } from "eventemitter3";
 import {
   ConnectionError,
   deriveRendezvousPeerId,
+  failureCauseOf,
   generateSharedSecret,
 } from "@alcove/core";
 
@@ -12,7 +13,6 @@ import {
   BROKER_REGISTRATION_TIMEOUT_MS,
   WEBRTC_ENDPOINT_HOST_REFUSED,
   WEBRTC_ENDPOINT_PATH_REFUSED,
-  brokerRegistrationTimedOutMessage,
   dialAsAcceptor,
   listenAsInviter,
 } from "../../../src/psi/transport/rendezvous.js";
@@ -488,16 +488,6 @@ describe("the inbound connections a registered peer holds", () => {
 describe("a signaling server that never confirms registration", () => {
   test("the spec's 30 s bound is the default", () => {
     expect(BROKER_REGISTRATION_TIMEOUT_MS).toBe(30_000);
-    expect(
-      brokerRegistrationTimedOutMessage(BROKER_REGISTRATION_TIMEOUT_MS),
-    ).toContain("within 30 seconds.");
-  });
-
-  test("the timed-out message states the bound that was applied", () => {
-    expect(brokerRegistrationTimedOutMessage(12_000)).toContain(
-      "within 12 seconds.",
-    );
-    expect(brokerRegistrationTimedOutMessage(5)).toContain("within 1 second.");
   });
 
   test("the acceptor gives up at the bound and destroys the peer", async () => {
@@ -512,7 +502,13 @@ describe("a signaling server that never confirms registration", () => {
     expect(rejection).toBeInstanceOf(ConnectionError);
     expect(rejection).toMatchObject({
       kind: "transport",
-      message: brokerRegistrationTimedOutMessage(5),
+      message:
+        "The coordination server did not accept this side within 0.005 seconds.",
+    });
+    expect(failureCauseOf(rejection)).toEqual({
+      kind: "coordination-server-connection-failed",
+      failure: "no-confirmation",
+      timedOutMs: 5,
     });
     expect(rejection).not.toBeInstanceOf(PartnerNoShowError);
     expect(fake.connect).not.toHaveBeenCalled();
@@ -531,7 +527,8 @@ describe("a signaling server that never confirms registration", () => {
 
     expect(rejection).toMatchObject({
       kind: "transport",
-      message: brokerRegistrationTimedOutMessage(5),
+      message:
+        "The coordination server did not accept this side within 0.005 seconds.",
     });
     expect(fake.destroy).toHaveBeenCalledTimes(1);
   });

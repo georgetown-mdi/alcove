@@ -265,8 +265,8 @@ describe("waitForIncomingConnection", () => {
     name: "ConnectionError",
     kind: "transport",
     message:
-      "the connection to the coordination server failed while waiting for " +
-      "the other party to connect",
+      "The connection to the coordination server failed while this side " +
+      "waited for your partner.",
   };
 
   /** The wait's failure for a refusal, or a disconnect no error explains. */
@@ -274,8 +274,8 @@ describe("waitForIncomingConnection", () => {
     name: "ConnectionError",
     kind: "transport",
     message:
-      "the connection to the coordination server ended while waiting for " +
-      "the other party to connect",
+      "The coordination server closed the connection while this side waited " +
+      "for your partner.",
   };
 
   test("losing the coordination server reports a path failure and ends the wait with a fixed transport failure", async () => {

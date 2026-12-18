@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
 
 import {
+  COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   ConnectionError,
   MATCHES_OVER_LIMIT_REMEDY,
+  PARTNER_LEFT_BEFORE_START_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
   markFailureCause,
@@ -77,6 +79,60 @@ test("a failure with no cause, or a cause this app states in its own copy, is re
   });
   expect(webRemedyForCause({ kind: "partner-never-arrived" })).toBeUndefined();
   expect(webFailureMessage(noShow)).toBe(sanitizeErrorForDisplay(noShow));
+});
+
+test("the coordination-server causes take the remedy this app can act on, and none for those a browser does not raise", () => {
+  expect(
+    webRemedyForCause({
+      kind: "coordination-server-connection-failed",
+      failure: "closed",
+      waiting: true,
+    }),
+  ).toBe(COORDINATION_SERVER_CONNECTION_FAILED_REMEDY);
+  expect(webRemedyForCause({ kind: "role-taken", at: "relay" })).toBe(
+    "Close any other window running this exchange, and check with your " +
+      "partner that one of you created the invitation and the other " +
+      "accepted it, then run the exchange again.",
+  );
+  expect(
+    webRemedyForCause({
+      kind: "partner-left-before-start",
+      at: "coordination-server",
+    }),
+  ).toBe(PARTNER_LEFT_BEFORE_START_REMEDY);
+  expect(
+    webRemedyForCause({ kind: "coordination-key-refused" }),
+  ).toBeUndefined();
+  expect(
+    webRemedyForCause({
+      kind: "coordination-certificate-unverified",
+      check: "failed",
+    }),
+  ).toBeUndefined();
+});
+
+test("a connection to the coordination server that failed in this browser states core's sentence and remedy, and offers a retry", () => {
+  const cause = {
+    kind: "coordination-server-connection-failed",
+    failure: "no-confirmation",
+    timedOutMs: 30_000,
+  } as const;
+  const error = markFailureCause(
+    new ConnectionError(failureCauseSentence(cause), "transport"),
+    cause,
+  );
+  const failure = failureFor("exchange", error, {
+    seat: "acceptor",
+    channel: "webrtc",
+  });
+  expect(failure).toMatchObject({
+    title: "The connection to the coordination server failed",
+    message:
+      "The coordination server did not accept this side within 30 seconds. " +
+      COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+    retry: "offered",
+  });
+  expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
 });
 
 // The file-sync cause the inviter's SFTP run meets takes this app's no-show

@@ -6,6 +6,7 @@ import PSI from "@openmined/psi.js/psi_wasm_web";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
   PSI_SET_REFUSED_ABORT_REASON,
@@ -117,6 +118,11 @@ import { ownRelayRead } from "@psi/transport/ownRelaySetting";
 import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal";
 
 import {
+  COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+  webFailureMessage,
+} from "@exchange/webFailureRemedy";
+import {
   CoordinationServerUnreachableError,
   settingServerNamedBy,
 } from "@psi/transport/signalingAddress";
@@ -125,10 +131,6 @@ import {
   PartnerNoShowError,
   waitForIncomingConnection,
 } from "@psi/transport/waitForConnection";
-import {
-  UNREAD_MESSAGES_OVER_LIMIT_TITLE,
-  webFailureMessage,
-} from "@exchange/webFailureRemedy";
 import { relayPlanForRun, runRelayHosts } from "@psi/transport/runRelayPlan";
 
 import { isConsoleBuild } from "@utils/clientConfig";
@@ -1088,11 +1090,15 @@ function failureContentFor(
     };
   // A console run that failed on a cause core's catalog names: core's sentence
   // with the console's own remedy. The CLI's report is left out, since its
-  // remedy names a command-line flag this operator does not set.
+  // remedy names a command-line flag this operator does not set. The one
+  // security cause is the coordination server's certificate, which says
+  // nothing about the partner.
   const causeCopy =
     error instanceof RelayedTerminalError &&
     error.failureCause !== undefined &&
-    (category === "exchange" || category === "config")
+    (category === "exchange" ||
+      category === "config" ||
+      error.failureCause.kind === "coordination-certificate-unverified")
       ? consoleFailureForCause(error.failureCause, {
           thisSideNamed,
           deleteModeSweep: sweepExchangeFiles && !retainFiles,
@@ -1378,15 +1384,22 @@ function failureContentFor(
   // The partner's messages arrived faster than this browser read them: core's
   // sentence and remedy in place of the connection copy below, with the retry,
   // which can succeed. Read off the cause, which a transport wrap keeps.
-  const unreadOverLimit = failureCauseOf(error);
-  if (
-    !(error instanceof RelayedTerminalError) &&
-    unreadOverLimit?.kind === "unread-messages-over-limit"
-  )
+  const ownCause =
+    error instanceof RelayedTerminalError ? undefined : failureCauseOf(error);
+  if (ownCause?.kind === "unread-messages-over-limit")
     return {
       category,
       title: UNREAD_MESSAGES_OVER_LIMIT_TITLE,
-      message: `${failureCauseSentence(unreadOverLimit)} ${UNREAD_MESSAGES_OVER_LIMIT_REMEDY}`,
+      message: `${failureCauseSentence(ownCause)} ${UNREAD_MESSAGES_OVER_LIMIT_REMEDY}`,
+    };
+  // This browser's connection to the coordination server failed: core's
+  // sentence and remedy, which the connection copy below would leave to the
+  // report.
+  if (ownCause?.kind === "coordination-server-connection-failed")
+    return {
+      category,
+      title: COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+      message: `${failureCauseSentence(ownCause)} ${COORDINATION_SERVER_CONNECTION_FAILED_REMEDY}`,
     };
   // A PSI worker of a split operation reported no progress: a fault on this
   // device, which the connection copy below would misname.

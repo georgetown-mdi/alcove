@@ -1,9 +1,14 @@
-import { ConnectionError } from "@alcove/core";
+import {
+  ConnectionError,
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/core";
 
 import { takeInboundConnection } from "./inboundConnections";
 import { watchIceGathering } from "./iceGathering";
 
 import type { DataConnection } from "peerjs";
+import type { FailureCause } from "@alcove/core";
 import type Peer from "peerjs";
 import type { WebRtcPathFailure } from "./relayFallback";
 
@@ -63,17 +68,21 @@ export function signalingSocketFailed(err: unknown): boolean {
   );
 }
 
-/** What the inviter's wait fails with when the coordination server's socket
- * failed or closed ({@link signalingSocketFailed}). */
-const SIGNALING_FAILED_DURING_WAIT =
-  "the connection to the coordination server failed while waiting for the " +
-  "other party to connect";
+/** The cause the inviter's wait fails with when the coordination server's
+ * socket failed or closed ({@link signalingSocketFailed}). */
+const SIGNALING_FAILED_DURING_WAIT: FailureCause = {
+  kind: "coordination-server-connection-failed",
+  failure: "no-connection",
+  waiting: true,
+};
 
-/** What the inviter's wait fails with when the coordination server refused
- * the peer, or the peer left it with no error before. */
-const SIGNALING_ENDED_DURING_WAIT =
-  "the connection to the coordination server ended while waiting for the " +
-  "other party to connect";
+/** The cause the inviter's wait fails with when the coordination server
+ * refused the peer, or the peer left it with no error before. */
+const SIGNALING_ENDED_DURING_WAIT: FailureCause = {
+  kind: "coordination-server-connection-failed",
+  failure: "closed",
+  waiting: true,
+};
 
 /**
  * Resolves with the incoming {@link DataConnection} `peer`'s inbound guard
@@ -148,11 +157,12 @@ export function waitForIncomingConnection(
     // built before `settle`, which disarms the deadline and the abort.
     const onDisconnected = () => {
       const socketFailed = signalingSocketFailed(lastPeerError);
-      const failure = new ConnectionError(
-        socketFailed
-          ? SIGNALING_FAILED_DURING_WAIT
-          : SIGNALING_ENDED_DURING_WAIT,
-        "transport",
+      const cause = socketFailed
+        ? SIGNALING_FAILED_DURING_WAIT
+        : SIGNALING_ENDED_DURING_WAIT;
+      const failure = markFailureCause(
+        new ConnectionError(failureCauseSentence(cause), "transport"),
+        cause,
       );
       if (socketFailed) onPathFailed?.("signaling-unreachable");
       settle(() => reject(failure));

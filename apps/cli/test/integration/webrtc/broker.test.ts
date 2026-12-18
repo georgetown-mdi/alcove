@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import {
   ConnectionError,
   deriveRendezvousPeerId,
+  failureCauseOf,
   generateSharedSecret,
   getDiagnosticSink,
   getLogger,
@@ -244,8 +245,11 @@ test("both parties on the same role collide at the broker with an actionable err
   expect(collision).toBeInstanceOf(ConnectionError);
   // Not a generic timeout: the operator is told what to change.
   expect(collision?.kind).toBe("usage");
-  expect(collision?.message).toContain("already registered");
-  expect(collision?.message).toContain("role");
+  expect(failureCauseOf(collision)).toEqual({
+    kind: "role-taken",
+    at: "coordination-server",
+  });
+  expect(collision?.message).toContain("already holds a connection");
   // And the derived ids stay out of it.
   expect(collision?.message).not.toContain(inviterId);
 }, 60_000);

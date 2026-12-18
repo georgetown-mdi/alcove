@@ -37,7 +37,11 @@ import {
   readIceStats,
   relaysLeftOutDetails,
 } from "./iceDiagnostics";
-import { keyStoreWords, type KeyStoreKind } from "../../keyStoreWords";
+import {
+  keyStoreWords,
+  sentenceStart,
+  type KeyStoreKind,
+} from "../../keyStoreWords";
 
 import type {
   BrokerClient,
@@ -46,6 +50,7 @@ import type {
 } from "./brokerClient";
 import type { SignalingCertificateProbe } from "./signalingTls";
 import type {
+  FailureCause,
   RelayCredential,
   RendezvousRole,
   RunRelayConnection,
@@ -1230,15 +1235,16 @@ function waitUnlessCancelled(
  * The refusal a wait gets when a re-registration is still answered `ID-TAKEN`
  * once {@link ID_TAKEN_RETRY_WINDOW_MS} has passed: longer than the broker
  * holds the id of a socket that vanished, so something else holds it.
- *
- * @internal exported for testing
  */
-export function idTakenAfterRetryMessage(windowMs: number): string {
-  return (
-    "the coordination server still reports this party's peer id as registered " +
-    `${budgetSeconds(windowMs)} after the previous connection attempt ended. ` +
-    "Another run of this exchange in the same role may be holding it: stop " +
-    "that run, or check the `role` field on each party's webrtc connection."
+function idTakenAfterRetryError(windowMs: number): ConnectionError {
+  const cause: FailureCause = {
+    kind: "role-taken",
+    at: "coordination-server",
+    heldMs: windowMs,
+  };
+  return markFailureCause(
+    new ConnectionError(failureCauseSentence(cause), "usage"),
+    cause,
   );
 }
 
@@ -1482,10 +1488,7 @@ async function openRendezvous(
           refusedSince ??= now;
           const windowLeftMs = refusedSince + idTakenRetryWindowMs - now;
           if (windowLeftMs <= 0)
-            throw new ConnectionError(
-              idTakenAfterRetryMessage(idTakenRetryWindowMs),
-              "usage",
-            );
+            throw idTakenAfterRetryError(idTakenRetryWindowMs);
           waitMs = Math.min(waitMs, windowLeftMs);
           log.debug(
             "the coordination server still holds this party's peer id from the " +
@@ -1494,13 +1497,13 @@ async function openRendezvous(
         } else if (!unreachableReported) {
           unreachableReported = true;
           log.info(
-            `${sanitizeErrorForDisplay(err)}; trying again until the wait ` +
-              "for the partner ends",
+            retryNotice(
+              err,
+              "trying again until the wait for the partner ends",
+            ),
           );
         } else {
-          log.debug(
-            `${sanitizeErrorForDisplay(err)}; registering again shortly`,
-          );
+          log.debug(retryNotice(err, "registering again shortly"));
         }
         await waitUnlessCancelled(waitMs, signal, rendezvousCancelledError);
         if (Date.now() >= deadline) throw idTaken ? arrivalTimeout() : err;
@@ -1664,6 +1667,17 @@ async function logSelectedCandidatePair(
  */
 function budgetSeconds(ms: number): string {
   return `${ms / 1000}s`;
+}
+
+/**
+ * A notice that a wait goes on past `error`: a catalog sentence is a whole
+ * sentence, so `next` follows it as one; other error text is a clause.
+ */
+function retryNotice(error: unknown, next: string): string {
+  const text = sanitizeErrorForDisplay(error);
+  return text.endsWith(".")
+    ? `${text} ${sentenceStart(next)}.`
+    : `${text}; ${next}`;
 }
 
 interface NegotiationOptions {
@@ -1884,9 +1898,7 @@ class Negotiation {
       this.fail(error);
       return;
     }
-    log.info(
-      `${sanitizeErrorForDisplay(error)}; starting a new connection attempt`,
-    );
+    log.info(retryNotice(error, "starting a new connection attempt"));
     this.endUnmet({ cause: "signaling-dropped" });
   }
 
@@ -2081,15 +2093,19 @@ class Negotiation {
       case BROKER_MESSAGE.expire:
         this.resendOfferOnExpire();
         return;
-      case BROKER_MESSAGE.leave:
+      case BROKER_MESSAGE.leave: {
+        const cause: FailureCause = {
+          kind: "partner-left-before-start",
+          at: "coordination-server",
+        };
         this.fail(
-          new ConnectionError(
-            "the exchange partner left the coordination server before the " +
-              "connection was established",
-            "transport",
+          markFailureCause(
+            new ConnectionError(failureCauseSentence(cause), "transport"),
+            cause,
           ),
         );
         return;
+      }
       default:
         return;
     }

@@ -432,8 +432,8 @@ test(
         name: "ConnectionError",
         kind: "transport",
         message:
-          "the connection to the coordination server failed while waiting " +
-          "for the other party to connect",
+          "The connection to the coordination server failed while this side " +
+          "waited for your partner.",
       });
       expect(ownText(rejection)).not.toContain("Lost connection");
       expect(pathFailures).toEqual(["signaling-unreachable"]);
@@ -500,8 +500,8 @@ test.each([
         name: "ConnectionError",
         kind: "transport",
         message:
-          "the connection to the coordination server ended while waiting " +
-          "for the other party to connect",
+          "The coordination server closed the connection while this side " +
+          "waited for your partner.",
       });
       expect(ownText(rejection)).not.toContain(inviterId);
       expect(ownText(rejection)).not.toContain(serverText);

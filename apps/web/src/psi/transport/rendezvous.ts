@@ -3,7 +3,9 @@ import Peer from "peerjs";
 import {
   ConnectionError,
   deriveRendezvousPeerId,
+  failureCauseSentence,
   getLogger,
+  markFailureCause,
   markStatesItsOwnNextStep,
 } from "@alcove/core";
 
@@ -36,7 +38,11 @@ import { mintedTurnIceServers } from "./providerTurn";
 import { turnIceServer } from "./turnIceServer";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { MintedTurnServer, WebRTCEndpoint } from "@alcove/core";
+import type {
+  FailureCause,
+  MintedTurnServer,
+  WebRTCEndpoint,
+} from "@alcove/core";
 import type { WebRtcPathFailure } from "./relayFallback";
 
 const log = getLogger("rendezvous");
@@ -83,14 +89,16 @@ const DEFAULT_DIAL_ATTEMPT_TIMEOUT_MS = 30_000;
  */
 export const BROKER_REGISTRATION_TIMEOUT_MS = 30_000;
 
-/** What a party whose registration ran past a `timeoutMs` bound is told. */
-export function brokerRegistrationTimedOutMessage(timeoutMs: number): string {
-  const seconds = Math.max(1, Math.round(timeoutMs / 1000));
-  return (
-    `The coordination server did not accept the connection within ` +
-    `${seconds} second${seconds === 1 ? "" : "s"}. Check the network ` +
-    `connection and try again; if it keeps happening, the coordination server ` +
-    `may be down.`
+/** The failure of a registration that ran past a `timeoutMs` bound. */
+function brokerRegistrationTimedOut(timeoutMs: number): ConnectionError {
+  const cause: FailureCause = {
+    kind: "coordination-server-connection-failed",
+    failure: "no-confirmation",
+    timedOutMs: timeoutMs,
+  };
+  return markFailureCause(
+    new ConnectionError(failureCauseSentence(cause), "transport"),
+    cause,
   );
 }
 
@@ -293,8 +301,8 @@ function acceptorLocationFromEndpoint(
 /**
  * Resolves once `peer` is registered with the broker (its `open` event), or
  * rejects on a pre-open `error`, an abort, or `timeoutMs` passing first -- the
- * last as a `transport`-kind {@link ConnectionError} stating
- * {@link brokerRegistrationTimedOutMessage} for that bound. A settle-once guard
+ * last as a `transport`-kind {@link ConnectionError} from
+ * {@link brokerRegistrationTimedOut} for that bound. A settle-once guard
  * detaches every listener and clears the timer exactly once. Does NOT destroy
  * the peer on failure -- the public caller owns that, so the destroy happens in
  * exactly one place.
@@ -322,14 +330,7 @@ function waitForPeerOpen(
         reject(new Error("connecting to the coordination server was aborted")),
       );
     const timer = setTimeout(() => {
-      settle(() =>
-        reject(
-          new ConnectionError(
-            brokerRegistrationTimedOutMessage(options.timeoutMs),
-            "transport",
-          ),
-        ),
-      );
+      settle(() => reject(brokerRegistrationTimedOut(options.timeoutMs)));
     }, options.timeoutMs);
     peer.once("open", onOpen);
     peer.once("error", onError);

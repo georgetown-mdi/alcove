@@ -37,7 +37,6 @@ import {
   ID_TAKEN_RETRY_MAX_DELAY_MS,
   MIN_OFFER_RESEND_INTERVAL_MS,
   NO_STUN_URL_WARNING,
-  idTakenAfterRetryMessage,
   openWebRtcPeerSession,
   relayCredentialAttemptNotice,
 } from "../../../src/connection/webrtc/weriftPeer";
@@ -2103,8 +2102,15 @@ test("a re-registration still refused past the retry window fails naming another
   );
   expect(failure).toBeInstanceOf(ConnectionError);
   expect((failure as ConnectionError).kind).toBe("usage");
+  expect(failureCauseOf(failure)).toEqual({
+    kind: "role-taken",
+    at: "coordination-server",
+    heldMs: windowMs,
+  });
   expect((failure as ConnectionError).message).toBe(
-    idTakenAfterRetryMessage(windowMs),
+    "The coordination server already holds a connection in this side's role " +
+      "for this exchange, 5 seconds after this run's previous connection " +
+      "attempt ended.",
   );
   expect(sockets.length).toBeGreaterThan(2);
   expect(peers[1].closeCalls).toBe(1);
@@ -2153,9 +2159,9 @@ test("a re-registration the coordination server drops is retried within the wait
   expect(await settlementOf(session)).toBe("waiting");
   expect(
     lines.find((line) =>
-      line.includes("the coordination server closed the connection"),
+      line.includes("The coordination server closed the connection"),
     ),
-  ).toContain("trying again until the wait for the partner ends");
+  ).toContain("Trying again until the wait for the partner ends.");
   await vi.advanceTimersByTimeAsync(ID_TAKEN_RETRY_FIRST_DELAY_MS);
   await settleRegistration(sockets, 3);
   expect(peers).toHaveLength(2);
@@ -2267,9 +2273,9 @@ test("a re-registration over wss whose certificate verified is retried", async (
   expect(await settlementOf(session)).toBe("waiting");
   expect(
     lines.find((line) =>
-      line.includes("the connection to the coordination server failed"),
+      line.includes("could not connect to the coordination server"),
     ),
-  ).toContain("trying again until the wait for the partner ends");
+  ).toContain("Trying again until the wait for the partner ends.");
   await vi.advanceTimersByTimeAsync(ID_TAKEN_RETRY_FIRST_DELAY_MS);
   await settleRegistration(sockets, 3);
   expect(await settlementOf(session)).toBe("waiting");
@@ -2334,7 +2340,7 @@ test("a re-registration the server never confirms ends at the deadline, not its 
   expect(failure).toBeInstanceOf(ConnectionError);
   expect((failure as ConnectionError).kind).toBe("transport");
   expect((failure as ConnectionError).message).toMatch(
-    /^the coordination server did not confirm registration within/,
+    /^The coordination server did not accept this side within/,
   );
   expect(sockets).toHaveLength(3);
 });
@@ -2359,7 +2365,7 @@ test("a re-registration still failing at the deadline fails with the coordinatio
   expect(failure).toBeInstanceOf(ConnectionError);
   expect((failure as ConnectionError).kind).toBe("transport");
   expect((failure as ConnectionError).message).toBe(
-    "the coordination server closed the connection",
+    "The coordination server closed the connection before it accepted this side.",
   );
   expect(sockets.length).toBeGreaterThan(3);
   expect(sockets.every((socket) => socket.closeCalls === 1)).toBe(true);
@@ -2372,7 +2378,7 @@ test("a first registration the coordination server drops fails at once", async (
   });
   socket.drop();
   await expect(session).rejects.toThrow(
-    "the coordination server closed the connection",
+    "The coordination server closed the connection before it accepted this side.",
   );
   expect(sockets).toHaveLength(1);
 });
@@ -2396,9 +2402,9 @@ test("a broker socket dropped before the partner arrives starts the next attempt
   expect(peers[0].closeCalls).toBe(1);
   expect(
     lines.find((line) =>
-      line.includes("the coordination server closed the connection"),
+      line.includes("The coordination server closed the connection"),
     ),
-  ).toContain("starting a new connection attempt");
+  ).toContain("Starting a new connection attempt.");
 
   // The broker still holds the dropped socket's id, and the retry waits it out.
   await vi.advanceTimersByTimeAsync(ID_TAKEN_RETRY_FIRST_DELAY_MS);
@@ -2461,9 +2467,9 @@ test("a broker socket error before the partner arrives starts the next attempt",
   expect(peers[0].closeCalls).toBe(1);
   expect(
     lines.find((line) =>
-      line.includes("the connection to the coordination server failed"),
+      line.includes("The connection to the coordination server failed"),
     ),
-  ).toContain("starting a new connection attempt");
+  ).toContain("Starting a new connection attempt.");
 
   await waitFor(
     () => sockets[1].ofType(BROKER_MESSAGE.offer).length === 1,
@@ -2507,7 +2513,7 @@ test("a broker socket dropped once the partner has answered fails the wait", asy
   await waitFor(() => peer.remoteDescriptions.length === 1, NEGOTIATION_POLL);
   socket.drop();
   await expect(session).rejects.toThrow(
-    /the coordination server closed the connection/,
+    /The coordination server closed the connection while this side waited/,
   );
   expect(sockets).toHaveLength(1);
 });
@@ -2704,7 +2710,7 @@ test("an attempt that another follows whose channel does not open after the part
   expect(warning).toContain(
     "local candidates gathered: no relay candidate gathered; 1 (host)",
   );
-  expect(warning).toContain("starting a new connection attempt");
+  expect(warning).toContain("; starting a new connection attempt");
 
   await waitFor(
     () => sockets[1].ofType(BROKER_MESSAGE.offer).length === 1,
@@ -2950,7 +2956,7 @@ test("a first registration the coordination server drops reports a path failure"
   });
   socket.drop();
   await expect(session).rejects.toThrow(
-    "the coordination server closed the connection",
+    "The coordination server closed the connection before it accepted this side.",
   );
   expect(failures).toEqual(["signaling-unreachable"]);
 });
