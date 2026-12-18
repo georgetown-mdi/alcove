@@ -8,7 +8,12 @@ import type { LinkageTerms } from "./linkageTermsSchema.js";
 import { camelizeKeys } from "../utils/camelizeKeys.js";
 import { redactAndFitUnescaped } from "../utils/sanitizeErrorForDisplay.js";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "../utils/sanitizeForDisplay.js";
-import { SHARED_SECRET_REGEX, relayLocatorSchema } from "./connection.js";
+import {
+  SHARED_SECRET_REGEX,
+  StoredStunUrlSchema,
+  StunUrlSchema,
+  relayLocatorSchema,
+} from "./connection.js";
 import type { RelayLocator } from "./connection.js";
 import { FINGERPRINT_REGEX } from "./signing.js";
 import {
@@ -144,14 +149,16 @@ const endpointKeyError: z.core.$ZodErrorMap = (issue) => {
 // The inviter's relay: TURN and STUN urls, a WebSocket relay url with its
 // exchange id, and a registrar url only. Any other key, a credential included,
 // is refused rather than stripped.
-const InvitationRelayLocatorSchema = relayLocatorSchema(
-  (keys) =>
-    "a connection endpoint's relay may hold only turn and stun url lists, " +
-    "a websocket url with its exchange id, and a registrar url; " +
-    "a relay credential is derived by each party from the shared secret and " +
-    "is never part of an invitation. Remove unexpected field(s): " +
-    keys.map(fittedEndpointKeyName).join(", "),
-);
+const invitationRelayLocatorSchema = (stunUrl: z.ZodType<string>) =>
+  relayLocatorSchema(
+    (keys) =>
+      "a connection endpoint's relay may hold only turn and stun url lists, " +
+      "a websocket url with its exchange id, and a registrar url; " +
+      "a relay credential is derived by each party from the shared secret and " +
+      "is never part of an invitation. Remove unexpected field(s): " +
+      keys.map(fittedEndpointKeyName).join(", "),
+    stunUrl,
+  );
 
 /**
  * The relay locator an inviter names in its invitation, from its own relay's
@@ -204,21 +211,25 @@ export const MAX_ENDPOINT_PATH_LENGTH = 4096;
  * `channel`/`host`/`port`/`path`/`relay` is rejected. Exported as the shape
  * `connectionFromLocator` (exchangeFile.ts) composes a webrtc connection from.
  */
-export const WebRTCEndpointSchema = z.strictObject(
-  {
-    channel: z.literal("webrtc"),
-    host: z.string().min(1).check(maxCodeUnits(MAX_ENDPOINT_HOST_LENGTH)),
-    // Stricter than the connection block's webrtc server port, which admits 0.
-    port: DialPortSchema.optional(),
-    path: z
-      .string()
-      .min(1)
-      .check(maxCodeUnits(MAX_ENDPOINT_PATH_LENGTH))
-      .optional(),
-    relay: InvitationRelayLocatorSchema.optional(),
-  },
-  { error: endpointKeyError },
-);
+export const WebRTCEndpointSchema = webRtcEndpointSchema(StunUrlSchema);
+
+function webRtcEndpointSchema(stunUrl: z.ZodType<string>) {
+  return z.strictObject(
+    {
+      channel: z.literal("webrtc"),
+      host: z.string().min(1).check(maxCodeUnits(MAX_ENDPOINT_HOST_LENGTH)),
+      // Stricter than the connection block's webrtc server port, which admits 0.
+      port: DialPortSchema.optional(),
+      path: z
+        .string()
+        .min(1)
+        .check(maxCodeUnits(MAX_ENDPOINT_PATH_LENGTH))
+        .optional(),
+      relay: invitationRelayLocatorSchema(stunUrl).optional(),
+    },
+    { error: endpointKeyError },
+  );
+}
 
 const SFTPEndpointSchema = z.strictObject(
   {
@@ -299,42 +310,48 @@ export function endpointRequiresRetainedFiles(
 // The directory rules of connection.ts, in this site's own order and wording
 // (fileSyncDirectories.ts). Distinctness survives the acceptor's swap, so it is
 // checked here at decode.
-const ConnectionEndpointSchema: z.ZodType<ConnectionEndpoint> = z
-  .discriminatedUnion("channel", [
-    WebRTCEndpointSchema,
-    SFTPEndpointSchema,
-    FileDropEndpointSchema,
-  ])
-  // A lone half cannot be swapped into a pair.
-  .refine(
-    (endpoint) => splitDirectoriesAreWhole(endpointDirectories(endpoint)),
-    {
-      message:
-        "inbound_path and outbound_path must be set together; a split " +
-        "directory endpoint needs both halves",
-    },
-  )
-  .refine((endpoint) => splitDirectoriesDiffer(endpointDirectories(endpoint)), {
-    message:
-      "inbound_path and outbound_path on a connection endpoint must differ",
-  })
-  .refine(
-    (endpoint) => directoryFormsAreExclusive(endpointDirectories(endpoint)),
-    {
-      message:
-        "set either a single path or the inbound_path/outbound_path pair on a " +
-        "connection endpoint, not both",
-    },
-  )
-  .refine(
-    (endpoint) =>
-      filedropNamesDirectory(endpoint.channel, endpointDirectories(endpoint)),
-    {
-      message:
-        "a filedrop endpoint requires a directory: set path, or both " +
-        "inbound_path and outbound_path",
-    },
-  );
+const connectionEndpointSchema = (
+  stunUrl: z.ZodType<string>,
+): z.ZodType<ConnectionEndpoint> =>
+  z
+    .discriminatedUnion("channel", [
+      webRtcEndpointSchema(stunUrl),
+      SFTPEndpointSchema,
+      FileDropEndpointSchema,
+    ])
+    // A lone half cannot be swapped into a pair.
+    .refine(
+      (endpoint) => splitDirectoriesAreWhole(endpointDirectories(endpoint)),
+      {
+        message:
+          "inbound_path and outbound_path must be set together; a split " +
+          "directory endpoint needs both halves",
+      },
+    )
+    .refine(
+      (endpoint) => splitDirectoriesDiffer(endpointDirectories(endpoint)),
+      {
+        message:
+          "inbound_path and outbound_path on a connection endpoint must differ",
+      },
+    )
+    .refine(
+      (endpoint) => directoryFormsAreExclusive(endpointDirectories(endpoint)),
+      {
+        message:
+          "set either a single path or the inbound_path/outbound_path pair on a " +
+          "connection endpoint, not both",
+      },
+    )
+    .refine(
+      (endpoint) =>
+        filedropNamesDirectory(endpoint.channel, endpointDirectories(endpoint)),
+      {
+        message:
+          "a filedrop endpoint requires a directory: set path, or both " +
+          "inbound_path and outbound_path",
+      },
+    );
 
 // --- Token -------------------------------------------------------------------
 
@@ -501,43 +518,48 @@ export function isNewerInvitationVersionError(
 
 // Strict: a member outside this shape is one a newer Alcove wrote, and is
 // refused by name rather than dropped. `about` is the one block skipped.
-const InvitationTokenBodySchema = z.strictObject(
-  {
-    version: z.string().regex(FORMAT_VERSION_TEXT),
-    about: FormatInfoBlockSchema.optional(),
-    // Camelizes transform.params before validating (InvitationLinkageTermsSchema).
-    linkageTerms: InvitationLinkageTermsSchema,
-    sharedSecret: z
-      .string()
-      .regex(
-        SHARED_SECRET_REGEX,
-        "invitation sharedSecret must be a base64url-encoded 32-byte value " +
-          "(43 base64url characters; final character must be in " +
-          "[AEIMQUYcgkosw048])",
+const invitationTokenBodySchema = (stunUrl: z.ZodType<string>) =>
+  z.strictObject(
+    {
+      version: z.string().regex(FORMAT_VERSION_TEXT),
+      about: FormatInfoBlockSchema.optional(),
+      // Camelizes transform.params before validating (InvitationLinkageTermsSchema).
+      linkageTerms: InvitationLinkageTermsSchema,
+      sharedSecret: z
+        .string()
+        .regex(
+          SHARED_SECRET_REGEX,
+          "invitation sharedSecret must be a base64url-encoded 32-byte value " +
+            "(43 base64url characters; final character must be in " +
+            "[AEIMQUYcgkosw048])",
+        ),
+      expires: z.iso.datetime().optional(),
+      connectionEndpoint: connectionEndpointSchema(stunUrl).optional(),
+      // No default: absence means nothing declared.
+      inviterRetainsFiles: z.boolean().optional(),
+      inviterSigningFingerprint: z
+        .string()
+        .regex(
+          FINGERPRINT_REGEX,
+          "invitation inviterSigningFingerprint must be an unpadded base64url " +
+            "SHA-256 digest (43 characters)",
+        )
+        .optional(),
+    },
+    {
+      error: newerFormatMemberErrorMap(
+        INVITATION_FILE_NAME,
+        INVITATION_NEWER_REMEDY,
       ),
-    expires: z.iso.datetime().optional(),
-    connectionEndpoint: ConnectionEndpointSchema.optional(),
-    // No default: absence means nothing declared.
-    inviterRetainsFiles: z.boolean().optional(),
-    inviterSigningFingerprint: z
-      .string()
-      .regex(
-        FINGERPRINT_REGEX,
-        "invitation inviterSigningFingerprint must be an unpadded base64url " +
-          "SHA-256 digest (43 characters)",
-      )
-      .optional(),
-  },
-  {
-    error: newerFormatMemberErrorMap(
-      INVITATION_FILE_NAME,
-      INVITATION_NEWER_REMEDY,
-    ),
-  },
-);
+    },
+  );
 
-const InvitationTokenSchema: z.ZodType<InvitationToken> =
-  InvitationTokenBodySchema
+const InvitationTokenBodySchema = invitationTokenBodySchema(StunUrlSchema);
+
+const invitationTokenSchema = (
+  stunUrl: z.ZodType<string>,
+): z.ZodType<InvitationToken> =>
+  invitationTokenBodySchema(stunUrl)
     // A webrtc endpoint has no retain mode, so a retain declaration beside it
     // states a mode no run could be in. A token with no endpoint is
     // unconstrained.
@@ -575,6 +597,8 @@ const InvitationTokenSchema: z.ZodType<InvitationToken> =
  * declaration, since every read path derives retention from the endpoint's
  * shape.
  */
+const InvitationTokenSchema = invitationTokenSchema(StunUrlSchema);
+
 const MintedInvitationTokenSchema: z.ZodType<InvitationToken> =
   InvitationTokenSchema.refine(
     (token) =>
@@ -945,6 +969,28 @@ export async function decodeInvitation(
   encoded: string,
   policy: FormatVersionPolicy = INVITATION_VERSION_POLICY,
 ): Promise<InvitationToken> {
+  return decodeInvitationUnder(InvitationTokenSchema, encoded, policy);
+}
+
+const StoredInvitationTokenSchema = invitationTokenSchema(StoredStunUrlSchema);
+
+/**
+ * {@link decodeInvitation} for an invitation this app stored: its relay's stun
+ * url may hold a comma ({@link StoredStunUrlSchema}). An invitation a partner
+ * delivers is decoded by {@link decodeInvitation}.
+ */
+export async function decodeStoredInvitation(
+  encoded: string,
+  policy: FormatVersionPolicy = INVITATION_VERSION_POLICY,
+): Promise<InvitationToken> {
+  return decodeInvitationUnder(StoredInvitationTokenSchema, encoded, policy);
+}
+
+async function decodeInvitationUnder(
+  schema: z.ZodType<InvitationToken>,
+  encoded: string,
+  policy: FormatVersionPolicy,
+): Promise<InvitationToken> {
   // The checksum gates nothing, so this cap is the size bound.
   if (encoded.length > MAX_ENCODED_INVITATION_LENGTH) {
     throw new InvitationDecodeError(
@@ -1011,7 +1057,7 @@ export async function decodeInvitation(
         ),
       },
     ]);
-  const token = InvitationTokenSchema.parse(raw);
+  const token = schema.parse(raw);
   const refused = parsedBodyRefusals(
     INVITATION_FILE_NAME,
     INVITATION_NEWER_REMEDY,

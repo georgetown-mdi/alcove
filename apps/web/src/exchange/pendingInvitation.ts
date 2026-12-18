@@ -6,7 +6,7 @@ import {
   MAX_ENCODED_INVITATION_LENGTH,
   MAX_FILE_NAME_BYTES,
   MAX_TEXT_LENGTH,
-  decodeInvitation,
+  decodeStoredInvitation,
   getLogger,
   isCsvDelimiterChoice,
   normalizeAllowedRelay,
@@ -15,7 +15,7 @@ import {
   safeParseStandardization,
 } from "@alcove/core";
 
-import { OwnRelaySchema } from "@psi/transport/ownRelaySetting";
+import { StoredOwnRelaySchema } from "@psi/transport/ownRelaySetting";
 import { deepLinkFor } from "@psi/invitation";
 import { invitationUsable } from "@psi/formatting";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
@@ -407,7 +407,7 @@ function storedRecordOf(value: unknown): StoredRecord | undefined {
     return undefined;
   let ownRelay: OwnRelay | undefined;
   if (fields.ownRelay !== undefined) {
-    const parsed = OwnRelaySchema.safeParse(fields.ownRelay);
+    const parsed = StoredOwnRelaySchema.safeParse(fields.ownRelay);
     if (!parsed.success) return undefined;
     ownRelay = parsed.data;
   }
@@ -486,7 +486,7 @@ async function pendingInvitationOf(
   if (stored === undefined) return undefined;
   let token;
   try {
-    token = await decodeInvitation(stored.encoded);
+    token = await decodeStoredInvitation(stored.encoded);
   } catch {
     return undefined;
   }

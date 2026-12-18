@@ -22,7 +22,6 @@
  */
 
 import {
-  ExchangeSpecSchema,
   FINGERPRINT_REGEX,
   HOST_KEY_FINGERPRINT_REGEX,
   InternalConsistencyError,
@@ -32,6 +31,7 @@ import {
   ROTATION_HISTORY_MAX_ENTRIES,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
+  StoredExchangeSpecSchema,
   UsageError,
   WebRTCEndpointSchema,
   assembleExchangeSpec,
@@ -52,7 +52,7 @@ import { z } from "zod";
 import { APP_UPDATE_HOLDERS } from "@utils/appUpdateHolder";
 
 import { DEFAULT_RELAY_REFUSAL_CAUSES } from "../transport/defaultRelayRefusal";
-import { OwnRelaySchema } from "../transport/ownRelaySetting";
+import { StoredOwnRelaySchema } from "../transport/ownRelaySetting";
 import { applyDisclosure } from "../metadataEditing";
 import { refusedSignalingEndpointField } from "../transport/signalingAddress";
 import { tokenMaxAgeDaysSchema } from "../tokenMaxAge";
@@ -997,7 +997,7 @@ export { tokenMaxAgeDaysSchema };
  * half. Guards the read path against a hand-edited or corrupted store;
  * composition never produces the block (see {@link composeManagedExchangeFile}).
  */
-const persistedExchangeFileSchema = ExchangeSpecSchema.refine(
+const persistedExchangeFileSchema = StoredExchangeSpecSchema.refine(
   (spec) => spec.authentication === undefined,
   { message: "exchangeFile must not contain an authentication block" },
 );
@@ -1191,7 +1191,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
     relayRegistrar: RelayRegistrarSchema.optional(),
     relayRegistrationPendingSince: z.iso.datetime().optional(),
     relayRegistrationPendingReason: z.literal("reinvite").optional(),
-    ownRelay: OwnRelaySchema.optional(),
+    ownRelay: StoredOwnRelaySchema.optional(),
     defaultRelayOn: z.literal(true).optional(),
     rotationHistory: rotationHistorySchema.optional(),
     previousSharedSecret: z.string().regex(SHARED_SECRET_REGEX).optional(),
