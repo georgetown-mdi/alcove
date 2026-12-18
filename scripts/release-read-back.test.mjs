@@ -1,5 +1,13 @@
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -12,7 +20,9 @@ import {
   CERTIFICATE_OIDC_ISSUER,
   IMAGES_ONLY_RELEASES,
   PROVENANCE_PREDICATE_TYPE,
+  PULL_LIMIT,
   RELEASE_ARTIFACTS,
+  TIMED_OUT,
   certificateIdentity,
   cosignArguments,
   parseArguments,
@@ -271,6 +281,99 @@ describe("a verification that fails", () => {
   });
 });
 
+describe("a verification that could not complete", () => {
+  const timedOut = {
+    status: 1,
+    output: "context deadline",
+    incomplete: TIMED_OUT,
+  };
+
+  it("marks a cosign call that timed out, not one that found no signature", async () => {
+    const fake = registry();
+    const results = await verifyRelease("1.2.3", {
+      resolveDigest: fake.resolveDigest,
+      runCosign: (args) =>
+        args.at(-1).startsWith("docker.io/gumdi/alcove@")
+          ? timedOut
+          : fake.runCosign(args),
+    });
+    const unpassed = results.filter(({ passed }) => !passed);
+    expect(unpassed.length).toBeGreaterThan(0);
+    expect(unpassed.every(({ incomplete }) => incomplete === TIMED_OUT)).toBe(
+      true,
+    );
+    expect(unpassed.map(({ detail }) => detail)).toContain(
+      "cosign verify did not complete: context deadline",
+    );
+  });
+
+  it("marks a cosign call a registry refused under its pull limit", async () => {
+    const fake = registry();
+    const results = await verifyRelease("1.2.3", {
+      resolveDigest: fake.resolveDigest,
+      runCosign: (args) =>
+        args.at(-1).startsWith("docker.io/gumdi/alcove-chart@")
+          ? {
+              status: 1,
+              output:
+                "Error: GET https://index.docker.io/v2/: TOOMANYREQUESTS: You have reached your unauthenticated pull rate limit",
+            }
+          : fake.runCosign(args),
+    });
+    expect(
+      results
+        .filter(({ passed }) => !passed)
+        .map(({ incomplete }) => incomplete),
+    ).toEqual([PULL_LIMIT]);
+  });
+
+  it("marks a tag read that timed out or was refused, and leaves a missing tag a failure", async () => {
+    const fake = registry();
+    const refused = (message, incomplete) =>
+      Object.assign(new Error(message), { incomplete });
+    const results = await verifyRelease("1.2.3", {
+      runCosign: fake.runCosign,
+      resolveDigest: async (reference) => {
+        if (reference === "docker.io/gumdi/alcove:1.2.3") {
+          throw refused("timed out", TIMED_OUT);
+        }
+        if (reference === "ghcr.io/georgetown-mdi/alcove-chart:1.2.3") {
+          throw refused("answered 429", PULL_LIMIT);
+        }
+        if (reference === "ghcr.io/georgetown-mdi/alcove:1.2.3-fips") {
+          throw new Error("the registry has no such tag");
+        }
+        return fake.resolveDigest(reference);
+      },
+    });
+    const unpassed = results.filter(({ passed }) => !passed);
+    expect(
+      unpassed.map(({ reference, incomplete }) => [reference, incomplete]),
+    ).toEqual([
+      ["docker.io/gumdi/alcove:1.2.3", TIMED_OUT],
+      ["ghcr.io/georgetown-mdi/alcove:1.2.3-fips", undefined],
+      ["ghcr.io/georgetown-mdi/alcove-chart:1.2.3", PULL_LIMIT],
+    ]);
+  });
+
+  it("exits 1 and names the checks that did not complete apart from the failed ones", async () => {
+    const outcome = await verifyCommand(["--version", "1.2.3"], {
+      resolveDigest: registry().resolveDigest,
+      runCosign: (args) =>
+        args.at(-1).includes("alcove-chart@")
+          ? timedOut
+          : { status: 0, output: "" },
+    });
+    expect(outcome.exitCode).toBe(1);
+    expect(
+      outcome.lines.filter((line) => line.startsWith("INCOMPLETE")),
+    ).toHaveLength(2);
+    expect(outcome.lines.some((line) => line.startsWith("FAIL"))).toBe(false);
+    expect(outcome.errors).toHaveLength(1);
+    expect(outcome.errors[0]).toContain("2 of 22 checks did not complete");
+  });
+});
+
 describe("the arguments", () => {
   it.each([
     [[], "--version is required"],
@@ -343,6 +446,51 @@ describe("the registry read", () => {
     await expect(
       registryDigest("ghcr.io/org/app:1.2.3", fetchImpl),
     ).rejects.toThrow("does not exist or is not public");
+  });
+
+  it("marks a request that timed out, whether the fetch or its connection timed out", async () => {
+    await expect(
+      registryDigest("ghcr.io/org/app:1.2.3", async () => {
+        throw new DOMException("The operation timed out", "TimeoutError");
+      }),
+    ).rejects.toMatchObject({
+      message: "the request to ghcr.io timed out after 30 seconds",
+      incomplete: TIMED_OUT,
+    });
+    await expect(
+      registryDigest("ghcr.io/org/app:1.2.3", async () => {
+        throw new TypeError("fetch failed", {
+          cause: Object.assign(new Error(""), {
+            code: "UND_ERR_CONNECT_TIMEOUT",
+          }),
+        });
+      }),
+    ).rejects.toMatchObject({ incomplete: TIMED_OUT });
+  });
+
+  it("marks a 429 from the registry or its token service as its pull limit", async () => {
+    await expect(
+      registryDigest(
+        "docker.io/org/app:1.2.3",
+        async () => new Response(null, { status: 429 }),
+      ),
+    ).rejects.toMatchObject({
+      message: "the registry answered 429",
+      incomplete: PULL_LIMIT,
+    });
+    await expect(
+      registryDigest("docker.io/org/app:1.2.3", async (url) =>
+        String(url).startsWith("https://auth.example/")
+          ? new Response(null, { status: 429 })
+          : new Response(null, {
+              status: 401,
+              headers: headers({ "www-authenticate": challenge }),
+            }),
+      ),
+    ).rejects.toMatchObject({
+      message: "the registry's token service answered 429",
+      incomplete: PULL_LIMIT,
+    });
   });
 
   it("refuses a missing tag, an unreachable host, and a digest header of another form", async () => {
@@ -454,6 +602,74 @@ describe("verify-release.yaml", () => {
     );
   });
 
+  // The report step run with a `gh` that prints what it would file: the
+  // issues the `failed` lines open, as [title, body] pairs.
+  function filedIssues(failed, { job = reverifyReport, env = {} } = {}) {
+    const directory = mkdtempSync(join(tmpdir(), "reverify-report-"));
+    try {
+      writeFileSync(
+        join(directory, "gh"),
+        [
+          "#!/bin/sh",
+          '[ "$2" = list ] && exit 0',
+          'if [ "$2" = create ]; then',
+          '  echo "=== $4"',
+          '  cat "$6"',
+          "fi",
+          "",
+        ].join("\n"),
+      );
+      chmodSync(join(directory, "gh"), 0o755);
+      const result = spawnSync("bash", ["-c", job.steps[0].run], {
+        encoding: "utf8",
+        env: {
+          PATH: `${directory}:${process.env.PATH}`,
+          FAILED: failed,
+          RUN_URL: "https://example.test/run/1",
+          ...env,
+        },
+      });
+      expect(result.status).toBe(0);
+      return result.stdout
+        .split("=== ")
+        .filter(Boolean)
+        .map((issue) => [
+          issue.slice(0, issue.indexOf("\n")),
+          issue.slice(issue.indexOf("\n") + 1),
+        ]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
+  it("files a failed check under its header and a run failure apart from it, in the release's one issue", () => {
+    const issues = filedIssues(
+      [
+        "v1.0.0 signature ghcr.io/a@sha256:0",
+        "v1.0.0 run The tag check of docker.io/a:1.0.0 did not complete (timed out), so it says nothing about the release. The run's log, linked above, has the detail.",
+        "v1.0.1 run The run stopped before it finished the verification, so it did not show the release to pass or fail. The run's log, linked above, says where it stopped.",
+      ].join("\n"),
+    );
+    expect(issues.map(([title]) => title)).toEqual([
+      "Release v1.0.0 failed its post-release verification",
+      "Release v1.0.1 failed its post-release verification",
+    ]);
+    const [failedRelease, runFailure] = issues.map(([, body]) => body);
+    expect(failedRelease).toContain(
+      "Each failed check and its reference:\n\n```\nsignature ghcr.io/a@sha256:0\n```",
+    );
+    expect(failedRelease).toContain(
+      "The run also did not complete these, which says nothing about the release:\n\n```\nThe tag check of docker.io/a:1.0.0 did not complete (timed out)",
+    );
+    expect(runFailure).not.toContain("Each failed check and its reference");
+    expect(runFailure).toContain(
+      "did not complete, so the run failed. No check of it failed: https://example.test/run/1",
+    );
+    expect(runFailure).toContain(
+      "The run's log, linked above, says where it stopped.",
+    );
+  });
+
   it("verifies a release's tag push or a dispatched version, read-only, with the script and the version alone", () => {
     expect(verify.if).toBe(
       "${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push') }}",
@@ -473,7 +689,35 @@ describe("verify-release.yaml", () => {
     });
     expect(verify.outputs).toEqual({
       failed: "${{ steps.verify.outputs.failed }}",
+      incomplete: "${{ steps.verify.outputs.incomplete }}",
     });
+  });
+
+  it("names an incomplete check in the release-time issue, alone or beside a failed one", () => {
+    const incomplete = "tag docker.io/a:1.2.3 timed out";
+    const run = (failed, unfinished) =>
+      filedIssues(failed, {
+        job: report,
+        env: { RELEASE_TAG: "v1.2.3", INCOMPLETE: unfinished },
+      });
+
+    const [[title, alone]] = run("", incomplete);
+    expect(title).toBe("Release v1.2.3 failed its post-release verification");
+    expect(alone).toContain(
+      `The run did not complete these checks, which says nothing about the release:\n\n\`\`\`\n${incomplete}\n\`\`\``,
+    );
+    expect(alone).not.toContain("Each failed check and its reference");
+    expect(alone).not.toContain("The run names no failed reference");
+
+    const [[, mixed]] = run("signature ghcr.io/a@sha256:0", incomplete);
+    expect(mixed).toContain(
+      "Each failed check and its reference:\n\n```\nsignature ghcr.io/a@sha256:0\n```",
+    );
+    expect(mixed).toContain(incomplete);
+    expect(mixed).not.toContain("The run names no failed reference");
+
+    const [[, neither]] = run("", "");
+    expect(neither).toContain("The run names no failed reference");
   });
 
   it("checks out the default branch's commit, not the release's, and installs the release's cosign", () => {

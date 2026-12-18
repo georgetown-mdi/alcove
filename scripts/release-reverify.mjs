@@ -15,10 +15,15 @@
 //
 // The read-back writes its own log lines, annotations and summary. This writes
 // the `failed` step output that verify-release.yaml's scheduled issue reads,
-// one `vX.Y.Z <kind> <reference>` line per failed check, or one `vX.Y.Z <text>`
-// line for a read-back that exited non-zero naming none, and exits 1 when any
-// release failed or when no release was found to verify. Needs `gh` with a token that reads
-// the repository's releases, GITHUB_REPOSITORY, and what the read-back needs.
+// and exits 1 when any release failed, when any run did not complete, or when
+// no release was found to verify. A verification that ran and failed is one
+// `vX.Y.Z <kind> <reference>` line per failed check. A run that could not
+// complete is a `vX.Y.Z run <text>` line: one for each check that timed out or
+// was refused under a registry's pull limit, and one for a read-back that
+// exited non-zero naming no failed check and no such check. Each names its
+// release alone, so it goes to that release's issue, which reports it apart
+// from the failed checks. Needs `gh` with a token that reads the repository's
+// releases, GITHUB_REPOSITORY, and what the read-back needs.
 
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -88,9 +93,12 @@ export function outputLines(text, name) {
 
 /**
  * The re-check of `versions`: `runReadBack(version)` returns the read-back's
- * `{status, failed}`, `failed` its failed checks as `<kind> <reference>`.
- * Returns `{exitCode, failed, errors}`, `failed` as `vX.Y.Z <kind>
- * <reference>` lines.
+ * `{status, failed, incomplete}`, `failed` its failed checks as `<kind>
+ * <reference>` and `incomplete` its checks that did not complete as `<kind>
+ * <reference> <reason>`. Returns `{exitCode, failed, errors}`, `failed` as
+ * `vX.Y.Z <kind> <reference>` lines for the checks that failed, and `vX.Y.Z
+ * run <text>` lines for the runs that did not complete, whose text says the
+ * run's log link is above it in the issue.
  */
 export function reverify(versions, runReadBack) {
   if (versions.length === 0) {
@@ -104,22 +112,40 @@ export function reverify(versions, runReadBack) {
   }
   const failed = [];
   const errors = [];
+  const failedReleases = new Set();
+  const unfinishedReleases = new Set();
   for (const version of versions) {
-    const { status, failed: checks } = runReadBack(version);
+    const {
+      status,
+      failed: checks,
+      incomplete: unfinished,
+    } = runReadBack(version);
     failed.push(...checks.map((check) => `v${version} ${check}`));
-    if (status !== 0 && checks.length === 0) {
+    if (checks.length > 0) failedReleases.add(`v${version}`);
+    for (const line of unfinished) {
+      const [kind, reference, ...reason] = line.split(" ");
       failed.push(
-        `v${version} The verification stopped before it named a failed check; the run's log says where.`,
+        `v${version} run The ${kind} check of ${reference} did not complete (${reason.join(" ")}), so it says nothing about the release. The run's log, linked above, has the detail.`,
+      );
+      unfinishedReleases.add(`v${version}`);
+    }
+    if (status !== 0 && checks.length === 0 && unfinished.length === 0) {
+      failed.push(
+        `v${version} run The run stopped before it finished the verification, so it did not show the release to pass or fail. The run's log, linked above, says where it stopped.`,
       );
       errors.push(
         `The verification of release ${version} exited ${status} and named no failed check. Its log above says where it stopped.`,
       );
     }
   }
-  const failedReleases = new Set(failed.map((line) => line.split(" ")[0]));
   if (failedReleases.size > 0) {
     errors.push(
       `${failedReleases.size} of ${versions.length} releases failed their verification: ${[...failedReleases].join(", ")}. What to do: docs/RELEASES.md, The post-release checks.`,
+    );
+  }
+  if (unfinishedReleases.size > 0) {
+    errors.push(
+      `The run did not complete the verification of ${unfinishedReleases.size} of ${versions.length} releases: ${[...unfinishedReleases].join(", ")}. A timeout or a pull-limit refusal says nothing about a release; run the verification again later. What to do: docs/RELEASES.md, The post-release checks.`,
     );
   }
   return { exitCode: errors.length > 0 ? 1 : 0, failed, errors };
@@ -148,7 +174,11 @@ function runReadBack(version) {
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
-    return { status: result.status ?? 1, failed: outputLines(text, "failed") };
+    return {
+      status: result.status ?? 1,
+      failed: outputLines(text, "failed"),
+      incomplete: outputLines(text, "incomplete"),
+    };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
