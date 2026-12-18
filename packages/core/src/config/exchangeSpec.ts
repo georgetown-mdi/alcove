@@ -243,6 +243,31 @@ export function safeParseExchangeSpec(
   raw: unknown,
   policy: FormatVersionPolicy = EXCHANGE_FILE_VERSION_POLICY,
 ): z.ZodSafeParseResult<ExchangeSpec> {
+  return safeParseWith(ExchangeSpecSchema, raw, policy);
+}
+
+/**
+ * {@link parseExchangeSpec} for a document this app stored itself and reads
+ * back, such as a saved exchange's backup: the same refusals, but a stun url
+ * holding a comma still reads ({@link StoredExchangeSpecSchema}). A document a
+ * user or a partner gives is read under {@link parseExchangeSpec}.
+ *
+ * @throws {ZodError} as {@link parseExchangeSpec} does.
+ */
+export function parseStoredExchangeSpec(
+  raw: unknown,
+  policy: FormatVersionPolicy = EXCHANGE_FILE_VERSION_POLICY,
+): ExchangeSpec {
+  const result = safeParseWith(StoredExchangeSpecSchema, raw, policy);
+  if (!result.success) throw result.error;
+  return result.data;
+}
+
+function safeParseWith(
+  schema: z.ZodType<ExchangeSpec>,
+  raw: unknown,
+  policy: FormatVersionPolicy,
+): z.ZodSafeParseResult<ExchangeSpec> {
   // A synthesized failure holds no `data`, so the cast's output type is never
   // read (as in safeParseCamelized).
   const failure = (
@@ -254,7 +279,7 @@ export function safeParseExchangeSpec(
   const newer = newerExchangeFileIssue(raw, policy);
   if (newer !== undefined) return failure([newer]);
   const result = safeParseCamelized(
-    ExchangeSpecSchema,
+    schema,
     raw,
     EXCHANGE_FILE_WIDTH_BOUNDS,
     (camelized, parsed) => [

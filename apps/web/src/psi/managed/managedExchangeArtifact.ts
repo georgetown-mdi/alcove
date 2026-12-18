@@ -52,15 +52,15 @@ import {
   keyFileFieldNameForDisplay,
   migrateOnRead,
   newerFormatMemberMessage,
-  parseExchangeSpec,
   parseSensitiveJson,
   parseSensitiveYaml,
+  parseStoredExchangeSpec,
   serializeExchangeDocument,
 } from "@alcove/core";
 
 import { z } from "zod";
 
-import { OwnRelaySchema } from "../transport/ownRelaySetting";
+import { StoredOwnRelaySchema } from "../transport/ownRelaySetting";
 
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
@@ -280,7 +280,7 @@ const artifactLocalSchema: ZodType<ManagedExchangeArtifactLocal> = z
     tokenMaxAgeDays: tokenMaxAgeDaysSchema.optional(),
     relayRegistrar: RelayRegistrarSchema.optional(),
     relayRegistrationPendingReason: z.literal("reinvite").optional(),
-    ownRelay: OwnRelaySchema.optional(),
+    ownRelay: StoredOwnRelaySchema.optional(),
     defaultRelayOn: z.literal(true).optional(),
     sftpRelayUrl: z.string().optional(),
     signingIdentity: z.string().regex(FINGERPRINT_REGEX).optional(),
@@ -291,7 +291,7 @@ const artifactLocalSchema: ZodType<ManagedExchangeArtifactLocal> = z
 
 /** The whole-artifact validator: reader-rejects-unknown at the top level and on
  * the key and local blocks, with the embedded document parsed separately (it is
- * YAML text, validated through {@link parseExchangeSpec} in
+ * YAML text, validated through {@link parseStoredExchangeSpec} in
  * {@link parseManagedExchangeArtifact}). A pending registration's reason is held
  * only beside the key block's marker and the local block's registrar, as the
  * record holds it, so a backup holding it alone is refused whole. */
@@ -398,7 +398,7 @@ function unknownMembersNamedForDisplay(
 /**
  * Reconstruct a runnable record from a validated artifact: a take-over that
  * installs the one owner. The embedded document is parsed back through
- * {@link parseSensitiveYaml} and {@link parseExchangeSpec}, the secret,
+ * {@link parseSensitiveYaml} and {@link parseStoredExchangeSpec}, the secret,
  * `expires`, and any pending relay registration come from the key pair, and
  * the local fields pass through unchanged, so the first run of a restored
  * record retries a pending registration before it connects. Built through
@@ -419,7 +419,7 @@ export function reconstructRecordFromArtifact(
     artifact.exchangeDocument,
     "managed exchange backup document",
   );
-  const exchangeFile: ExchangeSpec = parseExchangeSpec(document);
+  const exchangeFile: ExchangeSpec = parseStoredExchangeSpec(document);
   refuseDocumentNotHeld(exchangeFile, document);
   return buildManagedExchangeRecord({
     label: artifact.local.label,

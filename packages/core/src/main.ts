@@ -567,6 +567,7 @@ export {
   StoredExchangeSpecSchema,
   atLowestExchangeFileVersion,
   parseExchangeSpec,
+  parseStoredExchangeSpec,
   safeParseExchangeSpec,
 } from "./config/exchangeSpec";
 export type { ExchangeSpec } from "./config/exchangeSpec";

@@ -9,6 +9,8 @@ import {
 import {
   ExchangeSpecSchema,
   StoredExchangeSpecSchema,
+  parseExchangeSpec,
+  parseStoredExchangeSpec,
 } from "../../src/config/exchangeSpec";
 import {
   decodeInvitation,
@@ -72,6 +74,14 @@ describe("a stored read of a stun url holding a comma", () => {
       stun: [COMMA_STUN],
     });
     expect(ExchangeSpecSchema.safeParse(spec).success).toBe(false);
+  });
+
+  test("a document read through the parse functions keeps the same split", () => {
+    const spec = { connection, linkageTerms: terms };
+    expect(parseStoredExchangeSpec(spec).connection).toMatchObject({
+      stun: [COMMA_STUN],
+    });
+    expect(() => parseExchangeSpec(spec)).toThrow();
   });
 
   test("an encoded invitation reads its relay", async () => {

@@ -590,6 +590,8 @@ const invitationTokenSchema = (
       },
     );
 
+const InvitationTokenSchema = invitationTokenSchema(StunUrlSchema);
+
 /**
  * {@link InvitationTokenSchema} plus a rule binding a mint only: a split
  * endpoint must declare `inviterRetainsFiles: true`, so an artifact composed
@@ -597,8 +599,6 @@ const invitationTokenSchema = (
  * declaration, since every read path derives retention from the endpoint's
  * shape.
  */
-const InvitationTokenSchema = invitationTokenSchema(StunUrlSchema);
-
 const MintedInvitationTokenSchema: z.ZodType<InvitationToken> =
   InvitationTokenSchema.refine(
     (token) =>
