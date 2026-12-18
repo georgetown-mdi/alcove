@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
   divergentPartnerCertificateMessage,
   replacedPartnerCertificateMessage,
 } from "@alcove/core";
@@ -155,6 +156,41 @@ describe("a console run that refused a certificate other than the pin", () => {
         PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
       );
       expect(failure.message).toContain(DIVERGENCE.presented);
+    },
+  );
+});
+
+describe("a console run that refused a changed certificate failing a check", () => {
+  // The CLI raises the check's own refusal, with no partnerCertificate on
+  // the event, in place of the refusal that offers the trust control.
+  test.each([
+    ["unverified", /does not verify under its own key/],
+    ["unauthorizedIdentity", /does not cover the name under which they agreed/],
+  ] as const)(
+    "a %s refusal names the check and offers no trust control",
+    (kind, named) => {
+      for (const seat of ["inviter", "acceptor"] as const) {
+        const failure = failureFor(
+          "security",
+          relayedDivergence(
+            undefined,
+            `${PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]} ${PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS[kind]}`,
+          ),
+          { seat },
+        );
+        expect(failure.title).toBe("The exchange stopped on a trust check");
+        expect(failure.message).toMatch(named);
+        expect(failure.message).not.toContain(
+          TRUST_PRESENTED_FINGERPRINT_LABEL,
+        );
+        expect(failure.message).not.toMatch(
+          /invitation|\bverified\b|signing\.partner_/,
+        );
+        expect(failure.message).toContain("The pin on file is unchanged.");
+        expect(failure.message).toMatch(/run the exchange again\.$/);
+        expect(failure.partnerCertificate).toBeUndefined();
+        expect(withPartnerCertificateTrusted(failure)).toBe(failure);
+      }
     },
   );
 });

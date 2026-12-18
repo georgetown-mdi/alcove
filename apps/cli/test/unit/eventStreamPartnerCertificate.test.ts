@@ -15,6 +15,7 @@ import { buildErrorEvent } from "../../src/eventStream";
 
 const pinnedIdentity = await generateSigningIdentity("Responder Co");
 const presentedIdentity = await generateSigningIdentity("Responder Co");
+const otherNameIdentity = await generateSigningIdentity("Elsewhere Co");
 const pinned = await computeCertificateFingerprint(pinnedIdentity.certificate);
 const presented = await computeCertificateFingerprint(
   presentedIdentity.certificate,
@@ -64,3 +65,27 @@ test("every other failure's error event has no partnerCertificate", async () => 
     "partnerCertificate" in buildErrorEvent(new Error("other"), "run"),
   ).toBe(false);
 });
+
+test.each([
+  ["self-signature", "does not verify under its own key"],
+  [
+    "terms-identity",
+    "is bound to a name other than the identity in their agreed",
+  ],
+] as const)(
+  "a changed certificate failing the %s check names the check and offers no trust step",
+  async (check, named) => {
+    const certificate =
+      check === "self-signature"
+        ? {
+            ...presentedIdentity.certificate,
+            signature: pinnedIdentity.certificate.signature,
+          }
+        : otherNameIdentity.certificate;
+    const event = buildErrorEvent(await refusal(pinned, certificate), "run");
+    expect(event.message).toContain(named);
+    expect(event.message).not.toContain("--partner-fingerprint=");
+    expect("partnerCertificate" in event).toBe(false);
+    expect(event.exitCode).toBe(76);
+  },
+);

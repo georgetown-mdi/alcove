@@ -1,5 +1,6 @@
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
   REPLACED_PARTNER_CERTIFICATE_SENTENCE,
 } from "@alcove/core";
 
@@ -159,7 +160,9 @@ function divergentRefusalCopy(
 /**
  * The console's remedy copy, one per refusal and seat. Declared over core's
  * union, so a refusal added there is a compile error here rather than a case
- * that reaches the operator naming a configuration key.
+ * that reaches the operator naming a configuration key. The two check
+ * failures take their pinned-path copy where core's message holds the step it
+ * adds there: the pin is unchanged, and no step re-invites or trusts.
  */
 const CONSOLE_REFUSAL_COPY: Record<
   PartnerCertificateRefusalKind,
@@ -181,19 +184,34 @@ const CONSOLE_REFUSAL_COPY: Record<
     "none of your data. Ask them to sign receipts (in the web app, 'Sign a " +
     `receipt' under 'Signed receipt'), then ${consoleStartOverStep(seat)}. ` +
     `To run it unsigned instead, ${consoleStartOverStep(seat, RUN_UNSIGNED)}.`,
-  unverified: (seat) =>
-    "Your partner's signing certificate does not verify under its own key, so " +
-    "the exchange stopped and sent none of your data. " +
-    "Their signing identity is damaged. Ask your partner to make a new one, " +
-    `then ${consoleNewInvitationStep(seat)}.`,
-  unauthorizedIdentity: (seat) =>
-    "Your partner's signing certificate does not cover the name under which " +
-    "they agreed on the terms, so the exchange stopped and sent none of your " +
-    "data: a certificate bound to another party could " +
-    "never sign a receipt this exchange would accept. Ask your partner to " +
-    "present the certificate bound to the name under which they agree on the " +
-    "terms, or to agree on terms under the name their certificate holds, then " +
-    `${consoleStartOverStep(seat)}.`,
+  unverified: (seat, _divergence, failureText) =>
+    failureText.includes(
+      PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS.unverified,
+    )
+      ? "Your partner's signing certificate does not verify under its own " +
+        "key, so the exchange stopped and sent none of your data. The pin on " +
+        "file is unchanged. Their signing identity is damaged: ask your " +
+        "partner to make a new signing identity, then run the exchange again."
+      : "Your partner's signing certificate does not verify under its own " +
+        "key, so the exchange stopped and sent none of your data. " +
+        "Their signing identity is damaged. Ask your partner to make a new " +
+        `one, then ${consoleNewInvitationStep(seat)}.`,
+  unauthorizedIdentity: (seat, _divergence, failureText) =>
+    failureText.includes(
+      PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS.unauthorizedIdentity,
+    )
+      ? "Your partner's signing certificate does not cover the name under " +
+        "which they agreed on the terms, so the exchange stopped and sent " +
+        "none of your data. The pin on file is unchanged. Ask your partner " +
+        "to sign with the identity bound to the name in their terms, then " +
+        "run the exchange again."
+      : "Your partner's signing certificate does not cover the name under " +
+        "which they agreed on the terms, so the exchange stopped and sent " +
+        "none of your data: a certificate bound to another name could " +
+        "never sign a receipt this exchange would accept. Ask your partner " +
+        "to present the certificate bound to the name under which they " +
+        "agree on the terms, or to agree on terms under the name their " +
+        `certificate holds, then ${consoleStartOverStep(seat)}.`,
   divergent: (_seat, divergence, failureText) =>
     divergentRefusalCopy(divergence, failureText),
 };

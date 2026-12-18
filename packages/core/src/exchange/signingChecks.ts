@@ -288,6 +288,39 @@ export async function assertReceiptBindingsOrAbort(
 }
 
 /**
+ * The step each check failure of a partner certificate names on a first
+ * contact, after the literal {@link PARTNER_CERTIFICATE_REFUSAL_MESSAGES}
+ * registers for it: no pin is on file yet, so the step sets one.
+ */
+const FIRST_CONTACT_CHECK_FAILURE_STEPS = {
+  unverified:
+    "Their signing identity is damaged. Ask your partner to make a new one " +
+    "and send you only its fingerprint, and set signing.partner_fingerprint " +
+    "to it.",
+  unauthorizedIdentity:
+    "Ask your partner to sign with the certificate bound to the identity in " +
+    "their terms, or to set that identity to the name their certificate holds.",
+} as const;
+
+/**
+ * The step each check failure names where a pin is on file, after the literal
+ * {@link PARTNER_CERTIFICATE_REFUSAL_MESSAGES} registers for it. The pin is
+ * unchanged and no step sets one: the partner fixes its own signing identity,
+ * and a new one that passes both checks reaches the divergent refusal on the
+ * next run. A display layer tells this path from a first contact by finding
+ * the step in the failure text.
+ */
+export const PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS = {
+  unverified:
+    "Their signing identity is damaged. The pin on file is unchanged. Ask " +
+    "your partner to make a new signing identity, then run the exchange again.",
+  unauthorizedIdentity:
+    "The pin on file is unchanged. Ask your partner to sign with the " +
+    "certificate bound to the identity in their terms, then run the exchange " +
+    "again.",
+} as const;
+
+/**
  * The five refusals the terms-time pin resolution raises, by the condition the
  * partner's certificate met, each holding the abort reason its refusal sends
  * the partner and the message it raises to this party's operator.
@@ -301,7 +334,9 @@ export async function assertReceiptBindingsOrAbort(
  * the same failure at the signature swap, and then names its own next step,
  * but for `divergent`'s, which is the opening of the message
  * {@link divergentPartnerCertificateMessage}, or
- * {@link replacedPartnerCertificateMessage}, completes with both fingerprints.
+ * {@link replacedPartnerCertificateMessage}, completes with both fingerprints,
+ * and for the two check failures', which are the opening of a message that
+ * adds the step for its path ({@link refusePartnerCertificate}).
  *
  * Keyed on the vocabulary the swap's own refusals use
  * (PARTNER_CERTIFICATE_MISMATCH_OBSERVED, records/signingIdentity.ts), so one
@@ -335,19 +370,14 @@ const PARTNER_CERTIFICATE_REFUSALS = {
     abortReason: PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,
     message:
       "your partner's signing certificate does not verify under its own key, " +
-      "so the run stopped before any linkage key or payload row was sent. " +
-      "Their signing identity is damaged. Ask your " +
-      "partner to make a new one and send you only its fingerprint, and set " +
-      "signing.partner_fingerprint to it.",
+      "so the run stopped before any linkage key or payload row was sent.",
   },
   unauthorizedIdentity: {
     abortReason: PARTNER_CERTIFICATE_UNAUTHORIZED_IDENTITY_ABORT_REASON,
     message:
       "your partner's signing certificate is bound to a name other than the " +
       "identity in their agreed linkage terms. The run stopped before any " +
-      "linkage key or payload row was sent. Ask your " +
-      "partner to sign with the certificate bound to the identity in their " +
-      "terms, or to set that identity to the name their certificate holds.",
+      "linkage key or payload row was sent.",
   },
   divergent: {
     abortReason: PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
@@ -367,8 +397,10 @@ const PARTNER_CERTIFICATE_REFUSALS = {
  * The five terms-time pin refusals by what the partner's certificate did, so a
  * display layer composing its own remedy copy for one of them identifies it
  * from the literal core raised rather than from a fragment of it: each raised
- * message is its literal whole, but for `divergent`, whose raised message
- * starts with it ({@link divergentPartnerCertificateMessage}). The remedies
+ * message is its literal whole, but for `divergent`, `unverified` and
+ * `unauthorizedIdentity`, whose raised messages start with it
+ * ({@link divergentPartnerCertificateMessage}, and the step each check
+ * failure adds for its path). The remedies
  * these messages name are configuration-file edits, which is the right
  * instruction for the command line and not one every seat's operator can take.
  *
@@ -426,11 +458,22 @@ export type PartnerCertificateRefusalKind = PartnerCertificateConditionKey<
 async function refusePartnerCertificate(
   conn: MessageConnection,
   condition: Exclude<PartnerCertificateRefusalKind, "divergent">,
+  pinOnFile = false,
 ): Promise<ReceiptVerificationError> {
   const { abortReason, message } = PARTNER_CERTIFICATE_REFUSALS[condition];
   await sendAbort(conn, [abortReason]);
+  const step =
+    condition === "unverified" || condition === "unauthorizedIdentity"
+      ? (pinOnFile
+          ? PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS
+          : FIRST_CONTACT_CHECK_FAILURE_STEPS)[condition]
+      : undefined;
   return withPartnerCertificateCondition(
-    markStatesItsOwnNextStep(new ReceiptVerificationError(message)),
+    markStatesItsOwnNextStep(
+      new ReceiptVerificationError(
+        step === undefined ? message : `${message} ${step}`,
+      ),
+    ),
     condition,
   );
 }
@@ -564,7 +607,8 @@ export interface PartnerCertificateResolution {
    * refusal of a certificate other than the pin; never accepted. */
   partnerPredecessor?: PartnerPredecessor;
   /** The identity under which the partner agreed on the terms, which a
-   * certificate adopted on a first contact has to authorize: the swap verifies the presented
+   * certificate adopted on a first contact, or presented in place of the pin,
+   * has to authorize: the swap verifies the presented
    * certificate against this same name, so a fingerprint pinned against any
    * other one names a party whose receipts this exchange refuses. */
   partnerAgreedIdentity: string;
@@ -685,6 +729,46 @@ async function recordPartnerCertificateMove(
 }
 
 /**
+ * Hold a presented partner certificate to the two checks any certificate a pin
+ * could name has to pass: its self-signature verifies under its own key, and it
+ * authorizes the identity under which the partner agreed on the terms, which
+ * the swap holds it to. A certificate failing either can never sign a receipt
+ * this exchange accepts, so a pin naming it is one no run could satisfy. Run
+ * before a first contact adopts the fingerprint and before a certificate other
+ * than the pin is refused with the step that trusts it, so a failure withholds
+ * that step. Sends the partner the failed check's abort and raises its refusal,
+ * whose step is the pinned one where `pinOnFile`.
+ *
+ * @returns how the certificate's self-signatures were checked.
+ * @throws {ReceiptVerificationError}
+ */
+async function assertPartnerCertificatePinnableOrAbort(
+  conn: MessageConnection,
+  partnerCertificate: SigningCertificate,
+  resolution: PartnerCertificateResolution,
+  pinOnFile: boolean,
+): Promise<PinnedCertificateSelfSignature> {
+  const selfSignature = await checkCertificateSelfSignature(
+    partnerCertificate,
+    resolution.mlDsa87,
+  );
+  if (selfSignature === "failed")
+    throw await refusePartnerCertificate(conn, "unverified", pinOnFile);
+  if (
+    !certificateAuthorizesIdentity(
+      partnerCertificate,
+      resolution.partnerAgreedIdentity,
+    )
+  )
+    throw await refusePartnerCertificate(
+      conn,
+      "unauthorizedIdentity",
+      pinOnFile,
+    );
+  return selfSignature;
+}
+
+/**
  * Resolve the partner certificate fingerprint this run verifies its receipt
  * against, from the certificate the partner presented on the terms exchange.
  * A configured pin governs when one is on file; otherwise this is the first
@@ -697,9 +781,10 @@ async function recordPartnerCertificateMove(
  * the refusal is one-sided, so without the frame a peer deriving no refusal of
  * its own waits out its peer-inactivity budget. A certificate the wire format
  * does not admit, no certificate at all, a certificate that on a first contact
- * either does not verify under its own key or does not authorize the identity
- * under which the partner agreed on the terms, and a certificate diverging
- * from the pin are each a {@link ReceiptVerificationError}: the disagreeing value is the
+ * or in place of the pin either does not verify under its own key or does not
+ * authorize the identity under which the partner agreed on the terms
+ * ({@link assertPartnerCertificatePinnableOrAbort}), and a certificate passing
+ * both that diverges from the pin are each a {@link ReceiptVerificationError}: the disagreeing value is the
  * partner's, not this party's config. All five fire at the terms exchange,
  * before the bootstrap frame and before any linkage key or payload row moves.
  *
@@ -766,6 +851,12 @@ export async function resolvePartnerCertificateOrAbort(
       );
       return succession.successor;
     }
+    await assertPartnerCertificatePinnableOrAbort(
+      conn,
+      partnerCertificate,
+      resolution,
+      true,
+    );
     const predecessor = resolution.partnerPredecessor;
     const presentsPredecessor =
       predecessor !== undefined &&
@@ -782,30 +873,12 @@ export async function resolvePartnerCertificateOrAbort(
       presentsPredecessor ? predecessor.replacedOn : undefined,
     );
   }
-  // First authenticated contact. The self-signature is checked before the
-  // fingerprint is adopted: a certificate that does not verify under its own
-  // key can never sign an acceptable receipt, and adopting its fingerprint
-  // would write a pin onto the operator's configuration that no later run
-  // could satisfy.
-  const selfSignature = await checkCertificateSelfSignature(
+  const selfSignature = await assertPartnerCertificatePinnableOrAbort(
+    conn,
     partnerCertificate,
-    resolution.mlDsa87,
+    resolution,
+    false,
   );
-  if (selfSignature === "failed") {
-    throw await refusePartnerCertificate(conn, "unverified");
-  }
-  // The certificate also has to name the party that agreed on these terms: the
-  // swap authorizes it against that same name, so adopting the fingerprint of
-  // a certificate bound elsewhere would write a pin every later run refuses --
-  // this one included, after its keys, payload and receipt had gone out.
-  if (
-    !certificateAuthorizesIdentity(
-      partnerCertificate,
-      resolution.partnerAgreedIdentity,
-    )
-  ) {
-    throw await refusePartnerCertificate(conn, "unauthorizedIdentity");
-  }
   const adopted = await computeCertificateFingerprint(partnerCertificate);
   try {
     await resolution.onPartnerCertificatePinned?.(adopted, selfSignature);
