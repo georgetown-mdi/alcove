@@ -103,6 +103,54 @@ below.
   `alcove init` writes, so the "fill this in" marker, and the refusal, are
   identical wherever a config was minted.
 
+## Local paths the file names
+
+A relative path written in the configuration file is read from the folder holding that file, not from the directory the process runs in. The rule lives in `@alcove/cli-contract/config-paths` (`packages/cli-contract/src/configPaths.ts`), which the CLI's load (`resolveConfigFilePaths`, `apps/cli/src/config/configFilePaths.ts`) and the console's checks of the same paths share. The operator's guide to it is [The working directory](../CLI.md#the-working-directory).
+
+### The settings that name a path
+
+- **An `@path` reference.** A value of `@` followed by a path is read from the file that path names; a lone `@` is a literal. The settings that take one are `connection.server.password`, `private_key`, `private_key_passphrase`, and each `host_key_fingerprint` entry; `connection.server.provision.auth.bearer` and `password`; each `connection.turn` entry's `credential` or `api_token`; each string value in `connection.provider_options`; and `key_store.auth.service_account_token`.
+- **`signing.identity_file`.** A path with no `@`.
+- **No other setting.** A free-text value that begins with `@`, such as `linkage_terms.identity`, is a literal.
+
+### Paths that are not file settings
+
+- **The input file, the results folder, and the log file.** No setting names them. They are command-line arguments and resolve against the working directory.
+- **The key file.** No setting names it. Without `--key-file`, it is `.alcove.key` in the folder holding the configuration file named by `--config-file`, or in the working directory where no configuration file is named; a typed `--key-file` resolves against the working directory. A configuration with a `key_store` keeps its key there and reads no key file.
+- **A file-drop folder.** `path`, `inbound_path`, and `outbound_path` of a `filedrop` connection are absolute paths, and the schema refuses a relative one.
+
+### How a written path resolves
+
+- **The folder.** The folder holding the configuration file as `--config-file` names it, a link to the file not followed. A relative `--config-file` is first made absolute against the working directory.
+- **A relative path.** It is joined to that folder as text, and the system resolves each `..` as it opens the file, so a link before a `..` is followed first.
+- **A `~` path.** A leading `~` or `~/` expands to the home directory, and `~\` does on Windows. An absolute path is used as written.
+- **A setting the command does not read.** It is left as written and not checked, such as an SFTP credential a `--server-*` flag replaces for the run, or `signing.identity_file` where the mode signs with none.
+- **A working-directory conflict.** Where the working directory holds a file at a relative path that is not the file the folder gives, or the folder gives none, the command reads the folder's path and warns once, naming both.
+
+### Forms refused
+
+A path whose leading form cannot name the file it means is refused at load with a usage error (exit 64), naming the setting, the path as written, and the configuration's folder:
+
+- **Off Windows.** A path beginning with a drive letter: `C:\x`, `C:/x`, and `C:x`.
+- **On Windows.** A drive-relative path such as `C:x`, which names a file from the current folder of a drive, and a path with one leading separator such as `/x` or `\x`, which names a file from the root of the current drive. Neither depends on the configuration's folder. `C:\x` and `\\server\share` are absolute and used as written.
+
+### What a writer saves
+
+A command that writes a path given on the command line into the file (`pathToSave`, `packages/cli-contract/src/configPaths.ts`) saves the text that names the same file when read from the file's folder. A file inside the folder is saved relative to it, and a file outside is saved as an absolute path, or as typed where it was given with `~/`. Where the text it would save is one a load refuses, the command refuses the path before it writes anything.
+
+## The `server.provision` block
+
+`connection.server.provision` states an HTTPS endpoint a run calls before it connects to its server, or that `alcove invite` calls to make a new server. It is a sub-object of `connection.server` on the `sftp` and `webrtc` channels; a `filedrop` connection has no primary server and no block (`serverProvisionOf`, `packages/core/src/config/serverProvision.ts`). The field table is [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning), and the request and its answers are [Server-provisioning endpoint call](SFTP_CONNECTION.md#server-provisioning-endpoint-call).
+
+A `bearer` or `password` in the block's `auth` may be an `@path` reference, resolved as [Local paths the file names](#local-paths-the-file-names) sets out.
+
+### Who writes it
+
+- **The operator.** Authors it in the file by hand. A configuration saved from an online `alcove invite` or `alcove accept`, or a quick exchange with `--save`, keeps the block `--server-provision` stated, its credential as the `@path` reference given and not the secret.
+- **`alcove invite`.** Writes only the server's address fields, never a field of the block.
+- **The mint layer.** Builds none: an exchange file's locator types have no `provision` field.
+- **The invitation.** Carries none; each party states its own endpoint and credential.
+
 ## Writing a configuration back
 
 A tool that reads an `alcove.yaml` and writes one -- the console opening the
