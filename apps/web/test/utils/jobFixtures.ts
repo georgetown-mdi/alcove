@@ -10,7 +10,10 @@ import {
 } from "@alcove/core";
 import { parse as parseYaml } from "yaml";
 
-import { TERMS_UPDATE_OUTPUT_VERSION } from "@alcove/cli-contract";
+import {
+  FINGERPRINT_OUTPUT_VERSION,
+  TERMS_UPDATE_OUTPUT_VERSION,
+} from "@alcove/cli-contract";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import { spawnExchangeJob, spawnZeroSetupJob } from "@jobs/cliDriver";
@@ -52,6 +55,22 @@ export const STUB_CONFIG_FILE_TOKEN = "__CONFIG_FILE__";
 
 /** The name a stubbed `alcove terms update` reports saving its update to. */
 export const STUB_TERMS_UPDATE_FILE = "terms-update-20261210T090503Z.txt";
+
+/** The stdout of `alcove identity fingerprint --json` for `fingerprint`, not
+ * upgradable unless `report` says so. */
+export function fingerprintJsonLine(
+  fingerprint: string,
+  report: { upgradable?: boolean; replacedFingerprint?: string } = {},
+): string {
+  return `${JSON.stringify({
+    version: FINGERPRINT_OUTPUT_VERSION,
+    fingerprint,
+    upgradable: report.upgradable ?? false,
+    ...(report.replacedFingerprint !== undefined
+      ? { replacedFingerprint: report.replacedFingerprint }
+      : {}),
+  })}\n`;
+}
 
 /** The stdout of `alcove terms update --json` for `update`, naming `updateFile`
  * where given. */

@@ -88,6 +88,7 @@ import { runArtifactPaths } from "@jobs/runArtifacts";
 
 import {
   STUB_CLI_PATH,
+  fingerprintJsonLine,
   testSftpServerEntry,
   trackScratchDirs,
   validIntent,
@@ -768,6 +769,7 @@ describe("the fingerprint driver", () => {
       "/cli/index.js",
       "identity",
       "fingerprint",
+      "--json",
       "--identity-file=/data/.alcove-signing-identity.json",
       "--identity=-Agency A, contact@example.org",
       "--export-certificate=/data/alcove-certificate.json",
@@ -788,6 +790,7 @@ describe("the fingerprint driver", () => {
       "/cli/index.js",
       "identity",
       "fingerprint",
+      "--json",
       "--identity-file=/data/.alcove-signing-identity.json",
       "--upgrade",
     ]);
@@ -803,15 +806,68 @@ describe("the fingerprint driver", () => {
     ).not.toContain("--export-certificate=/data/id.json");
   });
 
-  test("only a canonical digest is read off stdout", () => {
-    expect(parseFingerprintStdout(`${OWN_FINGERPRINT}\n`)).toBe(
-      OWN_FINGERPRINT,
-    );
-    expect(parseFingerprintStdout("  not a fingerprint  ")).toBeUndefined();
-    expect(parseFingerprintStdout("")).toBeUndefined();
+  test("the child's --json line is read, with every fingerprint canonical", () => {
+    expect(
+      parseFingerprintStdout(fingerprintJsonLine(OWN_FINGERPRINT)),
+    ).toEqual({ fingerprint: OWN_FINGERPRINT, upgradable: false });
+    expect(
+      parseFingerprintStdout(
+        fingerprintJsonLine(OWN_FINGERPRINT, { upgradable: true }),
+      ),
+    ).toEqual({ fingerprint: OWN_FINGERPRINT, upgradable: true });
+    expect(
+      parseFingerprintStdout(
+        fingerprintJsonLine(OWN_FINGERPRINT, {
+          replacedFingerprint: PARTNER_FINGERPRINT,
+        }),
+      ),
+    ).toEqual({
+      fingerprint: OWN_FINGERPRINT,
+      upgradable: false,
+      replacedFingerprint: PARTNER_FINGERPRINT,
+    });
+    expect(
+      parseFingerprintStdout(
+        `${JSON.stringify({ version: 1, fingerprint: OWN_FINGERPRINT, upgradable: false, later: 1 })}\n`,
+      ),
+    ).toEqual({ fingerprint: OWN_FINGERPRINT, upgradable: false });
+  });
+
+  test.each([
+    ["the bare fingerprint", `${OWN_FINGERPRINT}\n`],
+    ["nothing", ""],
+    ["two lines", fingerprintJsonLine(OWN_FINGERPRINT).repeat(2)],
+    ["not JSON", "not a fingerprint\n"],
+    ["an array", "[]\n"],
+    [
+      "another version",
+      `${JSON.stringify({ version: 2, fingerprint: OWN_FINGERPRINT, upgradable: false })}\n`,
+    ],
     // A non-canonical final character decodes to the same digest but is not the
     // value Alcove prints, so it is refused rather than shown to share.
-    expect(parseFingerprintStdout("D".repeat(43))).toBeUndefined();
+    ["a non-canonical fingerprint", fingerprintJsonLine("D".repeat(43))],
+    [
+      "no upgradable flag",
+      `${JSON.stringify({ version: 1, fingerprint: OWN_FINGERPRINT })}\n`,
+    ],
+    [
+      "an upgradable flag that is not a boolean",
+      `${JSON.stringify({ version: 1, fingerprint: OWN_FINGERPRINT, upgradable: "yes" })}\n`,
+    ],
+    [
+      "a non-canonical replaced fingerprint",
+      fingerprintJsonLine(OWN_FINGERPRINT, {
+        replacedFingerprint: "D".repeat(43),
+      }),
+    ],
+    [
+      "a replaced fingerprint equal to the fingerprint",
+      fingerprintJsonLine(OWN_FINGERPRINT, {
+        replacedFingerprint: OWN_FINGERPRINT,
+      }),
+    ],
+  ])("stdout holding %s is no report", (_case, stdout) => {
+    expect(parseFingerprintStdout(stdout)).toBeUndefined();
   });
 
   test("exit 64 is its own actionable category, apart from a generic failure", () => {
@@ -829,7 +885,7 @@ describe("the fingerprint driver", () => {
 
   test("a clean exit has the created flag and the export acknowledgement", () => {
     expect(
-      reconcileFingerprintExit(0, `${OWN_FINGERPRINT}\n`, {
+      reconcileFingerprintExit(0, fingerprintJsonLine(OWN_FINGERPRINT), {
         created: true,
         exportRequested: true,
       }),
@@ -838,6 +894,37 @@ describe("the fingerprint driver", () => {
       fingerprint: OWN_FINGERPRINT,
       created: true,
       certificateExported: true,
+    });
+  });
+
+  test("a clean exit takes the offer to upgrade and the replaced fingerprint from the child's report", () => {
+    expect(
+      reconcileFingerprintExit(
+        0,
+        fingerprintJsonLine(OWN_FINGERPRINT, { upgradable: true }),
+        { created: false, exportRequested: false },
+      ),
+    ).toEqual({
+      kind: "ok",
+      fingerprint: OWN_FINGERPRINT,
+      created: false,
+      certificateExported: false,
+      upgradable: true,
+    });
+    expect(
+      reconcileFingerprintExit(
+        0,
+        fingerprintJsonLine(OWN_FINGERPRINT, {
+          replacedFingerprint: PARTNER_FINGERPRINT,
+        }),
+        { created: false, exportRequested: false },
+      ),
+    ).toEqual({
+      kind: "ok",
+      fingerprint: OWN_FINGERPRINT,
+      created: false,
+      certificateExported: false,
+      replacedFingerprint: PARTNER_FINGERPRINT,
     });
   });
 
@@ -855,7 +942,7 @@ describe("the fingerprint driver", () => {
       }),
     ).toEqual({ kind: "error" });
     expect(
-      reconcileFingerprintExit(69, `${OWN_FINGERPRINT}\n`, {
+      reconcileFingerprintExit(69, fingerprintJsonLine(OWN_FINGERPRINT), {
         created: false,
         exportRequested: false,
       }),
@@ -870,7 +957,9 @@ describe("the fingerprint driver", () => {
       dataRoot: root,
       identityPath,
       identityLabel: "Agency A",
-      childEnv: { STUB_FINGERPRINT_STDOUT: `${OWN_FINGERPRINT}\n` },
+      childEnv: {
+        STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT),
+      },
     });
     expect(first).toEqual({
       kind: "ok",
@@ -886,7 +975,9 @@ describe("the fingerprint driver", () => {
       identityPath,
       identityLabel: "Agency A",
       exportPath: signingCertificatePath(root),
-      childEnv: { STUB_FINGERPRINT_STDOUT: `${OWN_FINGERPRINT}\n` },
+      childEnv: {
+        STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT),
+      },
     });
     expect(second).toEqual({
       kind: "ok",
@@ -919,7 +1010,7 @@ describe("the fingerprint driver", () => {
         identityPath: signingIdentityPath(root),
         identityLabel: "Agency A",
         childEnv: {
-          STUB_FINGERPRINT_STDOUT: `${OWN_FINGERPRINT}\n`,
+          STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT),
           STUB_CWD_FILE: cwdFile,
         },
       });
@@ -942,7 +1033,9 @@ describe("the fingerprint driver", () => {
       dataRoot: unmade,
       identityPath: signingIdentityPath(unmade),
       identityLabel: "Agency A",
-      childEnv: { STUB_FINGERPRINT_STDOUT: `${OWN_FINGERPRINT}\n` },
+      childEnv: {
+        STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT),
+      },
     });
     expect(result).toMatchObject({ kind: "ok", created: true });
     expect(fs.existsSync(signingIdentityPath(unmade))).toBe(true);
@@ -1040,40 +1133,56 @@ describe("the fingerprint driver", () => {
     await expect(readBoundIdentity(tampered)).resolves.toBeUndefined();
   });
 
-  test("an identity without an ML-DSA-87 key is upgradable only where the probe signs", async () => {
-    const root = scratchDir("receipts");
-    const identityPath = signingIdentityPath(root);
-    const run = (mlDsa87: MlDsa87Support) =>
-      runSigningFingerprint({
-        binaryPath: STUB_CLI_PATH,
-        dataRoot: root,
-        identityPath,
-        identityLabel: "Agency A",
-        childEnv: { STUB_FINGERPRINT_STDOUT: `${OWN_FINGERPRINT}\n` },
-        mlDsa87,
-      });
-    for (const withoutMlDsa87 of [
-      await generateSigningIdentity("Agency A", { format: "v1" }),
-      await generateSigningIdentity("Agency A", {
-        format: "v2",
-        mlDsa87: CANNOT_SIGN,
-      }),
-    ]) {
-      fs.writeFileSync(identityPath, serializeSigningIdentity(withoutMlDsa87));
-      expect(await run(SIGNS)).toMatchObject({ kind: "ok", upgradable: true });
-      expect(await run(CANNOT_SIGN)).not.toHaveProperty("upgradable");
-    }
-    fs.writeFileSync(
-      identityPath,
-      serializeSigningIdentity(
-        await generateSigningIdentity("Agency A", {
+  test.each([
+    {
+      identity: "an ECDSA-only identity",
+      make: () => generateSigningIdentity("Agency A", { format: "v1" }),
+      reported: true,
+    },
+    {
+      identity:
+        "an ECDSA-only identity on a runtime that cannot sign ML-DSA-87",
+      make: () =>
+        generateSigningIdentity("Agency A", {
           format: "v2",
-          mlDsa87: SIGNS,
+          mlDsa87: CANNOT_SIGN,
         }),
-      ),
-    );
-    expect(await run(SIGNS)).not.toHaveProperty("upgradable");
-  });
+      reported: false,
+    },
+    {
+      identity: "a dual identity",
+      make: () =>
+        generateSigningIdentity("Agency A", { format: "v2", mlDsa87: SIGNS }),
+      reported: false,
+    },
+  ])(
+    "$identity is offered the upgrade exactly as the child reports it",
+    async ({ make, reported }) => {
+      const root = scratchDir("receipts");
+      const identityPath = signingIdentityPath(root);
+      fs.writeFileSync(identityPath, serializeSigningIdentity(await make()));
+      const run = (upgradable: boolean) =>
+        runSigningFingerprint({
+          binaryPath: STUB_CLI_PATH,
+          dataRoot: root,
+          identityPath,
+          identityLabel: "Agency A",
+          childEnv: {
+            STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT, {
+              upgradable,
+            }),
+          },
+        });
+      const offered = async (upgradable: boolean): Promise<boolean> => {
+        const result = await run(upgradable);
+        expect(result).toMatchObject({ kind: "ok", boundIdentity: "Agency A" });
+        return result.kind === "ok" && result.upgradable === true;
+      };
+      expect(await offered(reported)).toBe(reported);
+      // The file on disk does not decide it: the opposite report wins.
+      expect(await offered(!reported)).toBe(!reported);
+    },
+  );
 
   test("an upgrade runs the CLI's --upgrade and reports the fingerprint it replaced", async () => {
     const root = scratchDir("receipts");
@@ -1082,6 +1191,9 @@ describe("the fingerprint driver", () => {
       format: "v1",
     });
     fs.writeFileSync(identityPath, serializeSigningIdentity(predecessor));
+    const replacedFingerprint = await computeCertificateFingerprint(
+      predecessor.certificate,
+    );
     const argvFile = path.join(root, "argv.json");
     const result = await runSigningFingerprint({
       binaryPath: STUB_CLI_PATH,
@@ -1089,7 +1201,9 @@ describe("the fingerprint driver", () => {
       identityPath,
       upgrade: true,
       childEnv: {
-        STUB_FINGERPRINT_STDOUT: `${OWN_FINGERPRINT}\n`,
+        STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT, {
+          replacedFingerprint,
+        }),
         STUB_ARGV_FILE: argvFile,
       },
     });
@@ -1097,9 +1211,7 @@ describe("the fingerprint driver", () => {
       kind: "ok",
       fingerprint: OWN_FINGERPRINT,
       created: false,
-      replacedFingerprint: await computeCertificateFingerprint(
-        predecessor.certificate,
-      ),
+      replacedFingerprint,
     });
     const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
     expect(argv).toContain("--upgrade");
@@ -1120,7 +1232,9 @@ describe("the fingerprint driver", () => {
       identityPath,
       upgrade: true,
       childEnv: {
-        STUB_FINGERPRINT_STDOUT: `${await computeCertificateFingerprint(dual.certificate)}\n`,
+        STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(
+          await computeCertificateFingerprint(dual.certificate),
+        ),
       },
     });
     expect(result).toMatchObject({ kind: "ok" });
@@ -1228,7 +1342,9 @@ describe("the fingerprint driver", () => {
         dataRoot: occupied,
         identityPath: signingIdentityPath(occupied),
         identityLabel: "Agency A",
-        childEnv: { STUB_FINGERPRINT_STDOUT: `${OWN_FINGERPRINT}\n` },
+        childEnv: {
+          STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT),
+        },
       }),
     ).resolves.toEqual({ kind: "error" });
   });
@@ -1877,12 +1993,41 @@ describe("the receipts card's model", () => {
   });
 
   test("the upgrade is offered at the default location and named as a command at a picked one", () => {
-    const folder = identityUpgradeNotice(false);
+    const folder = identityUpgradeNotice(undefined);
     expect(folder.message).toContain(
       "Your signing identity has no ML-DSA-87 key.",
     );
     expect(folder.command).toBeUndefined();
-    const picked = identityUpgradeNotice(true);
+    const picked = identityUpgradeNotice(["keys", "alcove identity.json"]);
+    expect(picked.message).not.toContain("FILE");
+    const named = (command: string): string =>
+      command.replace(
+        '"/path/to/your/secrets-folder/FILE"',
+        '"/path/to/your/secrets-folder/keys/alcove identity.json"',
+      );
+    const expected = withArgs(PICKED_IDENTITY_COMMAND, "--upgrade");
+    expect(picked.command).toEqual({
+      runCommand: named(expected.runCommand),
+      windowsRunCommand: named(expected.windowsRunCommand),
+      podmanRunCommand: named(expected.podmanRunCommand),
+    });
+  });
+
+  test("a picked file name a shell reads inside double quotes is escaped for each shell", () => {
+    const command = identityUpgradeNotice(['id "$HOME".json']).command;
+    expect(command?.runCommand).toContain(
+      '--identity-file "/path/to/your/secrets-folder/id \\"\\$HOME\\".json"',
+    );
+    expect(command?.podmanRunCommand).toContain(
+      '--identity-file "/path/to/your/secrets-folder/id \\"\\$HOME\\".json"',
+    );
+    expect(command?.windowsRunCommand).toContain(
+      '--identity-file "/path/to/your/secrets-folder/id ""`$HOME"".json"',
+    );
+  });
+
+  test("a picked file name the card shows escaped is named FILE, as the sentence says", () => {
+    const picked = identityUpgradeNotice(["id\u202Egnp.json"]);
     expect(picked.message).toContain("with FILE the file you picked");
     expect(picked.command).toEqual(
       withArgs(PICKED_IDENTITY_COMMAND, "--upgrade"),

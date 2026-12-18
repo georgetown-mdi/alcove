@@ -3,10 +3,9 @@ import path from "node:path";
 
 import {
   FINGERPRINT_REGEX,
-  RUNTIME_ML_DSA_87_SUPPORT,
   certificateFromIdentityDocument,
   computeCertificateFingerprint,
-  isDualCertificate,
+  parseBoundedJson,
   parseSensitiveJson,
 } from "@alcove/core";
 import {
@@ -14,6 +13,7 @@ import {
   resolveWrittenPath,
   settledPath,
 } from "@alcove/cli-contract/config-paths";
+import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 
 import {
   SIGNING_CERTIFICATE_FILE_NAME,
@@ -30,9 +30,9 @@ import {
 import { resolveMountPath } from "./mountBrowse";
 import { runCapturedCliChild } from "./capturedCliChild";
 
-import type { MlDsa87Support, SigningCertificate } from "@alcove/core";
 import type { InPlaceSigningIdentity } from "@jobContract/disclosedConfiguration";
 import type { JobSigningIdentityLocation } from "@jobContract/intentSchemas";
+import type { SigningCertificate } from "@alcove/core";
 
 import type { CapturedChildStop } from "./capturedCliChild";
 
@@ -46,9 +46,10 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * or `--upgrade` at the console's default location; the console never passes
  * `--force`.
  *
- * The child's stdout fingerprint is re-validated against core's canonical
- * regex; stderr is discarded (it can name filesystem paths), and the child
- * is watchdog-bounded.
+ * The child prints its result as the `--json` line (`@alcove/cli-contract`,
+ * `FingerprintOutput`), decoded as untrusted input with each fingerprint
+ * re-validated against core's canonical regex; stderr is discarded (it can
+ * name filesystem paths), and the child is watchdog-bounded.
  */
 
 export { SIGNING_CERTIFICATE_FILE_NAME };
@@ -359,12 +360,12 @@ const FINGERPRINT_SIGKILL_GRACE_MS = 5_000;
  *   identity was bound to when it was created, which the label this request
  *   sent does not rebind, so it is the only way the console can tell the run's
  *   agreed terms and the certificate apart. `upgradable` is set where the
- *   identity has no ML-DSA-87 key and this runtime signs with ML-DSA-87, so
- *   `alcove identity fingerprint --upgrade` can add one.
- *   `replacedFingerprint` is set where an upgrade replaced the identity, and
- *   names the one it replaced. An upgrade whose child did not succeed after
- *   replacing the identity file is `ok` too, with `certificateExportFailed`
- *   set where an export was asked for ({@link upgradedDespiteFailure}).
+ *   child reported that `alcove identity fingerprint --upgrade` can add an
+ *   ML-DSA-87 key. `replacedFingerprint` is set where an upgrade replaced the
+ *   identity, and names the one it replaced. An upgrade whose child did not
+ *   succeed after replacing the identity file is `ok` too, with
+ *   `certificateExportFailed` set where an export was asked for
+ *   ({@link upgradedDespiteFailure}).
  * - `refused`: the CLI exited 64 (usage error). The request is schema-valid
  *   and every path is server-composed, so the cause is a condition in the
  *   console's mounted working directory (an unreadable or unparsable
@@ -400,16 +401,50 @@ export type SigningFingerprintResult =
   | { kind: "timeout" }
   | { kind: "error" };
 
+/** What the console reads off the child's `--json` line. */
+export interface FingerprintReport {
+  fingerprint: string;
+  upgradable: boolean;
+  replacedFingerprint?: string;
+}
+
 /**
- * Parse and re-validate the child's single stdout line. The command prints the
- * bare fingerprint value and nothing else there, so a line that is not a
- * canonical digest is an error rather than a value to show.
+ * Decode the child's stdout as the one `alcove identity fingerprint --json`
+ * line, or undefined unless it is a single line holding the version this
+ * reader takes, a canonical fingerprint, a boolean `upgradable`, and either
+ * no `replacedFingerprint` or a canonical one other than the fingerprint.
+ * A field this reader does not know is ignored.
  *
  * @internal exported for testing
  */
-export function parseFingerprintStdout(stdout: string): string | undefined {
-  const line = stdout.trim();
-  return FINGERPRINT_REGEX.test(line) ? line : undefined;
+export function parseFingerprintStdout(
+  stdout: string,
+): FingerprintReport | undefined {
+  const line = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
+  if (line.length === 0 || line.includes("\n")) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = parseBoundedJson(line);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+    return undefined;
+  const { version, fingerprint, upgradable, replacedFingerprint } =
+    parsed as Record<string, unknown>;
+  if (
+    version !== FINGERPRINT_OUTPUT_VERSION ||
+    typeof fingerprint !== "string" ||
+    !FINGERPRINT_REGEX.test(fingerprint) ||
+    typeof upgradable !== "boolean"
+  )
+    return undefined;
+  if (replacedFingerprint === undefined) return { fingerprint, upgradable };
+  return typeof replacedFingerprint === "string" &&
+    FINGERPRINT_REGEX.test(replacedFingerprint) &&
+    replacedFingerprint !== fingerprint
+    ? { fingerprint, upgradable, replacedFingerprint }
+    : undefined;
 }
 
 /**
@@ -428,13 +463,17 @@ export function reconcileFingerprintExit(
 ): SigningFingerprintResult {
   if (code === 64) return { kind: "refused" };
   if (code !== 0 || stdout === undefined) return { kind: "error" };
-  const fingerprint = parseFingerprintStdout(stdout);
-  if (fingerprint === undefined) return { kind: "error" };
+  const report = parseFingerprintStdout(stdout);
+  if (report === undefined) return { kind: "error" };
   return {
     kind: "ok",
-    fingerprint,
+    fingerprint: report.fingerprint,
     created: context.created,
     certificateExported: context.exportRequested,
+    ...(report.upgradable && { upgradable: true as const }),
+    ...(report.replacedFingerprint !== undefined && {
+      replacedFingerprint: report.replacedFingerprint,
+    }),
   };
 }
 
@@ -446,11 +485,11 @@ export type FingerprintAction =
   { identityLabel: string; upgrade?: false } | { upgrade: true };
 
 /**
- * The argv a fingerprint run drives: a fixed template plus two
- * server-composed absolute paths and the operator's identity label, or
- * `--upgrade` in its place. Each value-bearing flag is a single
- * `--flag=value` token so a `-`-leading label cannot be misparsed by yargs as
- * its own flag.
+ * The argv a fingerprint run drives: a fixed template, with `--json` so the
+ * result is the contract line, plus two server-composed absolute paths and
+ * the operator's identity label, or `--upgrade` in its place. Each
+ * value-bearing flag is a single `--flag=value` token so a `-`-leading label
+ * cannot be misparsed by yargs as its own flag.
  *
  * No `--config-file`: the CLI falls back to `./alcove.yaml` relative to
  * the child's cwd, bounded by the pinned `cwd` ({@link runSigningFingerprint}).
@@ -469,6 +508,7 @@ export function fingerprintArgv(
     args.binaryPath,
     "identity",
     "fingerprint",
+    "--json",
     `--identity-file=${args.identityPath}`,
     args.upgrade === true ? "--upgrade" : `--identity=${args.identityLabel}`,
     ...(args.exportPath !== undefined
@@ -498,10 +538,10 @@ async function fingerprintOf(
  * party name is read from the file after it ({@link readBoundIdentity}), and a
  * file that names none this console can read leaves the field absent rather
  * than failing an attempt the child completed. Whether the identity can be
- * upgraded is read from the same certificate and this process's signing probe
- * (`mlDsa87`, the runtime's by default), since the CLI child's stderr, where
- * it says so, is discarded. An upgrade's replaced fingerprint is the file's
- * before the child, where the child printed a different one.
+ * upgraded, and the fingerprint a successful upgrade replaced, are the
+ * child's own report on its `--json` line. The file's fingerprint is read
+ * before an upgrade's child only for a child that did not succeed
+ * ({@link upgradedDespiteFailure}), which prints no line.
  *
  * The child's cwd is `dataRoot` rather than inherited, and rather than the
  * identity's own directory: an inherited cwd would let an unmounted
@@ -543,7 +583,6 @@ type SigningFingerprintRun = {
   sigtermMs?: number;
   sigkillGraceMs?: number;
   stop?: CapturedChildStop;
-  mlDsa87?: MlDsa87Support;
 } & FingerprintAction;
 
 /**
@@ -610,18 +649,9 @@ async function runFingerprintChild(
     return (await upgradedDespiteFailure(args, fingerprintBefore)) ?? result;
   // Read after the child, not before: on a first run the file the bound name
   // is in does not exist until the child writes it.
-  const certificate = await readIdentityCertificate(args.identityPath);
-  const upgradable =
-    certificate !== undefined &&
-    !isDualCertificate(certificate) &&
-    (await (args.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT).signs());
+  const boundIdentity = await readBoundIdentity(args.identityPath);
   return {
     ...result,
-    ...(certificate !== undefined && { boundIdentity: certificate.identity }),
-    ...(upgradable && { upgradable: true as const }),
-    ...(fingerprintBefore !== undefined &&
-      fingerprintBefore !== result.fingerprint && {
-        replacedFingerprint: fingerprintBefore,
-      }),
+    ...(boundIdentity !== undefined && { boundIdentity }),
   };
 }

@@ -1428,7 +1428,7 @@ The output and exit codes are those of the other checks ([Output](#output)): a `
 ## Signing identity fingerprint
 
 ```sh
-alcove identity fingerprint [--identity-file PATH] [--identity STRING] [--config-file PATH] [--force | --upgrade] [--export-certificate PATH]
+alcove identity fingerprint [--identity-file PATH] [--identity STRING] [--config-file PATH] [--force | --upgrade] [--export-certificate PATH] [--json]
 ```
 
 Print this party's signing certificate fingerprint, creating the signing identity on first use: the long-lived keypair and self-signed certificate behind a certificate-backed receipt, which a partner pins once ([Receipt signing identities](SECURITY_DESIGN.md#receipt-signing-identities)). An invitation you create states it ([Offline invitation](#offline-invitation)).
@@ -1485,6 +1485,16 @@ Where the Node running it signs with ML-DSA-87, `alcove identity fingerprint` wi
 - **Refused.** The upgrade exits 64 and leaves the file as it was: together with `--force` or `--identity`, since the new identity keeps the identity string; with no identity file at the path, or one it cannot read; where the Node running the command cannot sign with ML-DSA-87, as in the `-fips` image, where the identity keeps working as it is; and when the file changes on disk while the upgrade runs.
 
 The upgrade replaces the file, so its directory must be writable for that run ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)). Where the identity path is a symbolic link, the upgrade writes the file the link names, so that file's directory must be writable, and the link stays as it is. Where the file has another name through a hard link, the run warns before it writes that the other name keeps the replaced key. Once the upgrade is done, delete every other copy of the replaced identity file, including the original a copy was upgraded from and any other name a hard link gave it, because its key can still move your partners' pins.
+
+### Output for a program
+
+With `--json`, stdout holds one JSON line in place of the fingerprint alone, for a program that runs the command, such as the [console](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed). It states the fingerprint, whether `--upgrade` can add an ML-DSA-87 key to the identity, and, after an `--upgrade` that replaced the identity, the fingerprint it replaced. For example:
+
+```json
+{"version":1,"fingerprint":"ODk...Q","upgradable":true}
+```
+
+The line's fields and its version: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-fingerprint-line).
 
 ## Verifying a receipt
 

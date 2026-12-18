@@ -30,6 +30,7 @@ import { route as JobsRoute } from "../../../server/console/routes/index";
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
+  fingerprintJsonLine,
   trackScratchDirs,
   validIntent,
   validSftpIntent,
@@ -118,7 +119,7 @@ function makeManager(options: {
     binaryPath: STUB_CLI_PATH,
     childEnv: {
       STUB_FD3_EVENTS: "[]",
-      STUB_FINGERPRINT_STDOUT: `${OWN_FINGERPRINT}\n`,
+      STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT),
       ...(options.delayMs !== undefined
         ? { STUB_DELAY_MS: String(options.delayMs) }
         : {}),

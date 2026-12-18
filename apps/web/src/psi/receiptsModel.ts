@@ -338,12 +338,15 @@ const PICKED_IDENTITY_FILE_PLACEHOLDER = `${SECRETS_FOLDER_PLACEHOLDER}/FILE`;
  * that folder, or, where `picked`, the file they picked in their secrets
  * folder, that folder mounted at its own path: read-write for a command that
  * creates or replaces the identity (one naming `--identity`, `--force`, or
- * `--upgrade`), read-only otherwise. The sentence naming a picked command says
- * FILE is the file they picked.
+ * `--upgrade`), read-only otherwise. The picked file is named by
+ * `pickedSubPath`, its segments under the secrets folder, where given, and
+ * otherwise by FILE, which the sentence naming the command says is the file
+ * they picked.
  */
 export function fingerprintCommand(
   picked: boolean,
   args: ReadonlyArray<string> = [],
+  pickedSubPath?: ReadonlyArray<string>,
 ): WorkingFolderCommandLines {
   return picked
     ? workingFolderCommand(
@@ -351,7 +354,9 @@ export function fingerprintCommand(
           "identity",
           "fingerprint",
           "--identity-file",
-          PICKED_IDENTITY_FILE_PLACEHOLDER,
+          pickedSubPath === undefined
+            ? PICKED_IDENTITY_FILE_PLACEHOLDER
+            : [SECRETS_FOLDER_PLACEHOLDER, ...pickedSubPath].join("/"),
           ...args,
         ],
         {
@@ -824,10 +829,16 @@ export function identityRegenerationNotice(
  * What the console says of an identity without an ML-DSA-87 key where the
  * upgrade can run. At the default location the card offers the upgrade, which
  * the console runs; a picked location is one the console reads, so there the
- * card names the command, with the secrets folder mounted writable. `picked`
- * names the identity at the location the operator picked.
+ * card names the command, with the secrets folder mounted writable.
+ * `pickedSubPath` is the segments of the file the operator picked in that
+ * folder, undefined at the default location. The command names that file,
+ * unless a segment holds a character the card shows escaped
+ * ({@link identityLocationLabel}), where it names FILE instead, so the command
+ * shown is the command copied.
  */
-export function identityUpgradeNotice(picked: boolean): {
+export function identityUpgradeNotice(
+  pickedSubPath: ReadonlyArray<string> | undefined,
+): {
   message: string;
   command?: WorkingFolderCommandLines;
 } {
@@ -835,15 +846,21 @@ export function identityUpgradeNotice(picked: boolean): {
     "Your signing identity has no ML-DSA-87 key. Upgrading it adds one and " +
     "gives it a new fingerprint, which a partner who pinned the current one " +
     "accepts on its next exchange with you.";
-  return picked
-    ? {
-        message:
-          `${condition} Upgrade it at the command line with the command ` +
-          "below for your system, with FILE the file you picked, then show " +
-          "your fingerprint again.",
-        command: fingerprintCommand(true, ["--upgrade"]),
-      }
-    : { message: condition };
+  if (pickedSubPath === undefined) return { message: condition };
+  const named = pickedSubPath.every(
+    (segment) => sanitizeForDisplay(segment) === segment,
+  );
+  return {
+    message:
+      `${condition} Upgrade it at the command line with the command below ` +
+      `for your system${named ? "" : ", with FILE the file you picked"}, ` +
+      "then show your fingerprint again.",
+    command: fingerprintCommand(
+      true,
+      ["--upgrade"],
+      named ? pickedSubPath : undefined,
+    ),
+  };
 }
 
 /** What the console says once an upgrade replaced the identity, as the CLI

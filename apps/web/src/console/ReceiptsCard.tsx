@@ -340,9 +340,7 @@ export function ReceiptsCard({
   const regenerationNotice = identityRegenerationNotice(
     draft.identityLocation !== undefined,
   );
-  const upgradeNotice = identityUpgradeNotice(
-    draft.identityLocation !== undefined,
-  );
+  const upgradeNotice = identityUpgradeNotice(draft.identityLocation?.subPath);
   const set = <TField extends keyof ReceiptsDraft>(
     field: TField,
     value: ReceiptsDraft[TField],

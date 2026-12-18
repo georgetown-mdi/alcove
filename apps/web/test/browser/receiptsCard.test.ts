@@ -1233,13 +1233,39 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     expect(upgradeButton().query()).toBeNull();
     const picked = expectWorkingFolderCommandPerShell(
       app.container,
-      "identity fingerprint --identity-file /path/to/your/secrets-folder/FILE --upgrade",
+      `identity fingerprint --identity-file /path/to/your/secrets-folder/${PICKED_IDENTITY} --upgrade`,
     );
     expect(picked.posix).toContain(
       '--mount "type=bind,src=/path/to/your/secrets-folder,' +
         'dst=/path/to/your/secrets-folder" ',
     );
+    expect(app.container.textContent).not.toContain(
+      "with FILE the file you picked",
+    );
     expect(stub.bodies).toHaveLength(1);
+  });
+
+  test("at a picked location whose name the card shows escaped keeps FILE in the command", async () => {
+    stubSigningApi({
+      secretsEntries: [{ name: REORDERING_IDENTITY, kind: "file" }],
+      responses: [{ body: okBody({ created: false, upgradable: true }) }],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+    await pickIdentityLocation(REORDERING_IDENTITY_SHOWN);
+
+    await page.getByRole("button", { name: "Show my fingerprint" }).click();
+
+    await expect
+      .element(page.getByText("Your signing identity has no ML-DSA-87 key."))
+      .toBeInTheDocument();
+    expectWorkingFolderCommandPerShell(
+      app.container,
+      "identity fingerprint --identity-file /path/to/your/secrets-folder/FILE --upgrade",
+    );
+    expect(app.container.textContent).toContain(
+      "with FILE the file you picked",
+    );
   });
 });
 
