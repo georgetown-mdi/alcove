@@ -674,15 +674,14 @@ describe("a console run that failed on a catalog cause", () => {
   test.each([
     [
       0,
-      "Check that the API token the alcove.yaml in your working folder gives " +
-        "for its TURN provider is the token of the TURN key it names, then " +
-        "try again.",
+      "Check that the api_token in your working folder's alcove.yaml " +
+        "belongs to the TURN key set as key_id in the same file, then try " +
+        "again.",
     ],
     [
       1,
-      "Check that the TURN key id the alcove.yaml in your working folder " +
-        "gives for its TURN provider is the id of a TURN key in your " +
-        "Cloudflare account, then try again.",
+      "Check that the key_id in your working folder's alcove.yaml is the " +
+        "id of a TURN key in your Cloudflare account, then try again.",
     ],
   ] as const)(
     "a refused TURN key (sample %i), read off the CLI's exit-64 event, names the working folder's alcove.yaml and no CLI setting, with the retry",
@@ -705,7 +704,7 @@ describe("a console run that failed on a catalog cause", () => {
         message: `${sentence} ${remedy}`,
         retry: "offered",
       });
-      expect(failure.message).not.toMatch(/api_token|key_id|turn entry/);
+      expect(failure.message).not.toMatch(/turn entry/);
     },
   );
 

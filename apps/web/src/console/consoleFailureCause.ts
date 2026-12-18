@@ -135,8 +135,7 @@ const NEW_INVITATION_STEP =
   `${moveOutOfWorkingFolderStep()}, and create one for your partner to ` +
   "accept.";
 
-const TURN_KEY_IN_WORKING_FOLDER =
-  "the alcove.yaml in your working folder gives for its TURN provider";
+const TURN_KEY_IN_WORKING_FOLDER = "in your working folder's alcove.yaml";
 
 const IGNORED_HELLO_TITLE = "Your partner's hello file may have been ignored";
 
@@ -316,11 +315,11 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: turnKeyRefusedTitle(provider),
     remedy:
       status === 404
-        ? `Check that the TURN key id ${TURN_KEY_IN_WORKING_FOLDER} is the ` +
+        ? `Check that the key_id ${TURN_KEY_IN_WORKING_FOLDER} is the ` +
           `id of a TURN key in your ${TURN_PROVIDER_NAMES[provider]} ` +
           "account, then try again."
-        : `Check that the API token ${TURN_KEY_IN_WORKING_FOLDER} is the ` +
-          "token of the TURN key it names, then try again.",
+        : `Check that the api_token ${TURN_KEY_IN_WORKING_FOLDER} belongs ` +
+          "to the TURN key set as key_id in the same file, then try again.",
   }),
   "turn-credential-not-minted": (cause) => ({
     title: turnCredentialNotMintedTitle(cause.provider),
