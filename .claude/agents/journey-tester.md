@@ -1,6 +1,6 @@
 ---
 name: journey-tester
-description: One-shot Alcove journey tester for an audit day (.claude/commands/audit-day.md). Plays one party of a scenario card in the deployed web app through its own browser session, keeps a confusion log of every point where it had to guess, and reports the outcome. Spawn one per role per trial.
+description: One-shot Alcove journey tester for an audit day (.claude/review-day/audit.md). Plays one party of a scenario card in the deployed web app through its own browser session, keeps a confusion log of every point where it had to guess, and reports the outcome. Spawn one per role per trial.
 tools: Bash, Read, Write, Edit
 model: opus
 effort: medium

@@ -278,7 +278,7 @@ the first. In order:
 
   One intake is not yet a problem: it becomes one when a second intake matches
   it or an audit day pointed at it reproduces it
-  (`.claude/commands/audit-day.md`).
+  (`/review-day --reproduce <id>`).
 
 The board is the only queue, for work and decisions alike. Anything not
 settled in the session that raised it becomes an item -- listed as a

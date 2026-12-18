@@ -1,11 +1,12 @@
 ---
 name: review-day
-description: Run the off-week review day -- cut the fortnight's changed and hot code into slices small enough to read whole, review each by lens with a verifier and a triage, consolidate, file the fixes as board items for the dev container, then run the user-journey audit; only the owner's own calls reach him.
+description: Run the off-week review day -- cut the fortnight's changed and hot code into slices small enough to read whole, review each by lens with a verifier and a triage, consolidate, file the fixes as board items for the dev container, then run the user-journey audit; only the owner's own calls reach him. With --reproduce <board 9 item id>, run only the audit, to reproduce a pain-point intake.
 ---
 
-    /review-day
+    /review-day [--reproduce <board 9 item id of a pain-point intake>]
 
 A review day runs on the Fridays without a retro, when the owner starts one; the user-journey audit is its last phase (Step 7).
+With `--reproduce`, the session runs only `.claude/review-day/audit.md`, from its First, step 2, with that intake, in its own audit directory, and skips this command's Steps 1 to 7: it writes no `scratch/review-days/` directory and no record, so it does not count as the off-week day.
 It is a review-and-file day: it writes no branch, runs no fix, and holds nothing for a follow-ups pass.
 The owner's words that set it: "Fixes go into board issues, which get passed back to the dev container." and "Yes, no need to wait. This is not an orchestration session."
 Why the day is shaped as it is: `docs/notes/review-day.md`.
@@ -18,7 +19,7 @@ Why the day is shaped as it is: `docs/notes/review-day.md`.
 2. Run in a Claude Code session on the host, from the repository root.
    The dev container's session shares this clone and is live: every agent reads the code under review at the pinned commit through `git show <sha>:<path>`, and nothing here edits the checkout.
    The day writes the board and `scratch/`, never the tree.
-3. The rules that bind the day's agents are in the briefs under `.claude/review-day/`; this session passes their paths and reads none of them.
+3. The rules that bind the day's agents are in the briefs under `.claude/review-day/`; this session passes their paths and reads none of them, except `audit.md`, the phase this session runs itself.
 
 The day's directory `D` is `scratch/review-days/<date -I>/`, gitignored and host-local, and every artifact below goes under it.
 The previous day is the newest other directory there that contains `FINAL/`, the one the slice cutter picks.
@@ -129,11 +130,17 @@ Write `D/summary.md`:
   The owner judges spend that way: "I think of spend in terms of percentages of the weekly token allowance."
 - the audit's summary path, added when Step 7 ends.
 
-Add the same spend figures to `D/FINAL/record.json` as `spend`: `{"day", "fortnight", "weeklyAllowanceShare"}`, the share `null` when no reading was available, so the retro reads them from the record. In the same write, set `endedAt` to the time `date -u +%Y-%m-%dT%H:%M:%SZ` prints, so the day's window covers filing and this summary.
+Add the same spend figures to `D/FINAL/record.json` as `spend`: `{"day", "fortnight", "weeklyAllowanceShare"}`, the share `null` when no reading was available, so the retro reads them from the record. In the same write, set `endedAt` to the time `date -u +%Y-%m-%dT%H:%M:%SZ` prints, so the day's window covers filing and this summary; Step 7 updates `spend.day`, `spend.weeklyAllowanceShare` and `endedAt` after the audit.
 
 Leave `D` in place: the items cite it, and the next day reads `FINAL/`.
 
 ## Step 7 -- The audit
 
-In this session, run `.claude/commands/audit-day.md` from its First, step 3, with its own directory and summary.
-Then add the audit summary's path to `D/summary.md`, and end by printing both summaries' paths.
+In this session, run `.claude/review-day/audit.md` from its First, step 2, the scenario choice, with its own directory and summary.
+Then add the audit summary's path to `D/summary.md`.
+
+The day's record counts the audit.
+Re-price the day as Step 6 does, now with the audit in it: the audit's subagent spend from its task notifications, and this session re-priced with the retro kit, which now covers the audit too.
+Write the new day total and its weekly-allowance share to `D/summary.md` and to `D/FINAL/record.json` `spend.day` and `spend.weeklyAllowanceShare`, leaving `spend.fortnight` unchanged.
+Set `endedAt` to the time `date -u +%Y-%m-%dT%H:%M:%SZ` prints, so the retro prices the whole day.
+End by printing both summaries' paths.
