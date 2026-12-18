@@ -260,7 +260,8 @@ export interface RunFailure {
    * {@link partnerCertificate}, which offers the retry against that pin. */
   partnerCertificatePinChanged?: true;
   /** Set on a `config` failure that no change to this party's exchange
-   * settings resolves: the partner's refusal, or a set over a size ceiling. A
+   * settings resolves: the partner's refusal, a set over a size ceiling, or
+   * the coordination server's refusal of this browser's key. A
    * seat whose config recovery returns to its settings offers a fresh start
    * instead. */
   settingsCannotResolve?: true;
@@ -1409,10 +1410,13 @@ function failureContentFor(
       message: `${failureCauseSentence(ownCause)} ${COORDINATION_SERVER_CONNECTION_FAILED_REMEDY}`,
     };
   // The coordination server refused this browser's key: the connection copy
-  // below would call it a temporary problem, which a retry does not clear.
+  // below would call it a temporary problem, which a retry does not clear. The
+  // `config` category withholds the retry, and each seat offers the fresh
+  // invitation its copy names, where the Coordination server is changed.
   if (ownCause?.kind === "coordination-key-refused")
     return {
-      category,
+      category: "config",
+      settingsCannotResolve: true,
       title: "The coordination server refused this connection",
       message: webFailureMessage(error),
     };

@@ -670,6 +670,30 @@ describe("a registration a PeerJS error ends", () => {
       },
     );
 
+    // A refused key meets the same refusal on every retry, so the alert
+    // withholds Try again and leaves a fresh invitation as the way on. A
+    // passing network fault, or a stale registration that expires, can
+    // succeed on a retry, which stays offered with no fresh invitation.
+    test.each([
+      ["invalid-key", "invalid-key", "withheld", true],
+      ["server-error", "server-error", "offered", false],
+      ["unavailable-id", "unavailable-id", "offered", false],
+    ] as const)(
+      "a %s registration failure's alert has its retry %s",
+      async (_name, type, retry, freshInvitationOnly) => {
+        const rejection = await rejectionOf(role, peerJsError(type, "x"));
+        const failure = failureFor("exchange", rejection, { seat: role });
+        expect(failure.retry).toBe(retry);
+        expect(failure.settingsCannotResolve === true).toBe(
+          freshInvitationOnly,
+        );
+        expect(failure.category).toBe(
+          freshInvitationOnly ? "config" : "exchange",
+        );
+        expect(failure.coordinationServerUnreachable).toBeUndefined();
+      },
+    );
+
     test("a type with a message of PeerJS's own keeps it", async () => {
       const rejection = await rejectionOf(
         role,
