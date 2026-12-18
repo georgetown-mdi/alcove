@@ -460,7 +460,7 @@ describe("the failure-cause catalog", () => {
       "The WebSocket relay already holds a connection in this side's role for this exchange.",
       "The coordination server refused this side's API key.",
       "The coordination server's TLS certificate did not verify on this computer.",
-      "The connection to the coordination server failed, and this run's connections may go through a proxy, so it did not check whether the server's TLS certificate was the cause.",
+      "The connection to the coordination server failed, and this run's connections may go through a proxy, so this run did not check whether the server's TLS certificate was the cause.",
       "Your partner left the coordination server before the connection to them opened.",
       "Your partner left the WebSocket relay before the exchange started.",
     ]);

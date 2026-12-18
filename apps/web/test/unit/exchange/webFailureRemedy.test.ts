@@ -100,9 +100,10 @@ test("the coordination-server causes take the remedy this app can act on, and no
       at: "coordination-server",
     }),
   ).toBe(PARTNER_LEFT_BEFORE_START_REMEDY);
-  expect(
-    webRemedyForCause({ kind: "coordination-key-refused" }),
-  ).toBeUndefined();
+  expect(webRemedyForCause({ kind: "coordination-key-refused" })).toBe(
+    "Whoever creates the invitation can change the Coordination server " +
+      "under Connection settings and send a new invitation.",
+  );
   expect(
     webRemedyForCause({
       kind: "coordination-certificate-unverified",

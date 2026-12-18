@@ -21,6 +21,8 @@ import {
   PartnerNoShowError,
   waitForIncomingConnection,
 } from "../../../src/psi/transport/waitForConnection.js";
+import { failureFor } from "../../../src/exchange/useInviterExchange.js";
+import { webRemedyForCause } from "../../../src/exchange/webFailureRemedy.js";
 
 import type { DataConnection, PeerOptions } from "peerjs";
 import type { FailureCause, WebRTCEndpoint } from "@alcove/core";
@@ -641,7 +643,30 @@ describe("a registration a PeerJS error ends", () => {
           message: failureCauseSentence(cause),
         });
         expect(failureCauseOf(rejection)).toEqual(cause);
+        expect(webRemedyForCause(cause)).toEqual(expect.any(String));
         expect((rejection as Error).message).not.toContain(text);
+      },
+    );
+
+    test.each([
+      ["invalid-key", "invalid-key"],
+      ["a server-error naming an invalid key", "server-error"],
+    ])(
+      "%s reaches the run's alert as the sentence and this app's remedy",
+      async (_name, type) => {
+        const rejection = await rejectionOf(
+          role,
+          peerJsError(type, "Invalid key provided"),
+        );
+        expect(failureFor("exchange", rejection, { seat: role })).toMatchObject(
+          {
+            title: "The coordination server refused this connection",
+            message:
+              "The coordination server refused this side's API key. " +
+              "Whoever creates the invitation can change the Coordination " +
+              "server under Connection settings and send a new invitation.",
+          },
+        );
       },
     );
 

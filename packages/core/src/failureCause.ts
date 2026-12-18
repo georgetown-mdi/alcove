@@ -1070,8 +1070,8 @@ const SENTENCES: {
       ? "The coordination server's TLS certificate did not verify on this " +
         "computer."
       : "The connection to the coordination server failed, and this run's " +
-        "connections may go through a proxy, so it did not check whether " +
-        "the server's TLS certificate was the cause.",
+        "connections may go through a proxy, so this run did not check " +
+        "whether the server's TLS certificate was the cause.",
   "partner-left-before-start": ({ at }) =>
     at === "relay"
       ? "Your partner left the WebSocket relay before the exchange started."

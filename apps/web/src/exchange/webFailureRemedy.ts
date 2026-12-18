@@ -52,6 +52,10 @@ const SAME_ROLE_STEP =
   "partner that one of you created the invitation and the other accepted " +
   "it, then run the exchange again.";
 
+const KEY_REFUSED_STEP =
+  "Whoever creates the invitation can change the Coordination server under " +
+  "Connection settings and send a new invitation.";
+
 const WEB_FAILURE_REMEDIES: {
   readonly [K in FailureCauseKind]:
     ((cause: FailureCauseOfKind<K>) => string) | undefined;
@@ -91,10 +95,11 @@ const WEB_FAILURE_REMEDIES: {
   "coordination-server-connection-failed": () =>
     COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   "role-taken": () => SAME_ROLE_STEP,
-  // Not raised in a browser: its coordination server client does not tell a
-  // refused key from the server's other refusals, and a browser does not say
-  // why a WebSocket failed.
-  "coordination-key-refused": undefined,
+  // Connection settings hold the coordination server's address and no API
+  // key, and only the party creating the invitation sets that address.
+  "coordination-key-refused": () => KEY_REFUSED_STEP,
+  // Not raised in a browser: it does not say why a WebSocket failed, so it
+  // cannot tell a certificate that did not verify from any other failure.
   "coordination-certificate-unverified": undefined,
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
 };

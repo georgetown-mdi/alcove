@@ -1408,6 +1408,14 @@ function failureContentFor(
       title: COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
       message: `${failureCauseSentence(ownCause)} ${COORDINATION_SERVER_CONNECTION_FAILED_REMEDY}`,
     };
+  // The coordination server refused this browser's key: the connection copy
+  // below would call it a temporary problem, which a retry does not clear.
+  if (ownCause?.kind === "coordination-key-refused")
+    return {
+      category,
+      title: "The coordination server refused this connection",
+      message: webFailureMessage(error),
+    };
   // A PSI worker of a split operation reported no progress: a fault on this
   // device, which the connection copy below would misname.
   const stalled = shardStalledCopy(error);
