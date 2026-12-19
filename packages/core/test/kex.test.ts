@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { describe, expect, test } from "vitest";
+import { z } from "zod";
 
 import {
   KEX_HANDSHAKE_TIMEOUT_MESSAGE,
@@ -1151,6 +1152,26 @@ test("responder sends abort when the initiator's msg1 is malformed", async () =>
   // generic security-kind error.
   expect(err).toBeInstanceOf(AuthenticationError);
   expect((err as ConnectionError).kind).toBe("security");
+  expect((err as ConnectionError).message).toBe(GENERIC_FAILURE);
+  expect(await connA.receive()).toEqual({ kexMsg: "abort" });
+});
+
+test("a responder refuses a message 1 whose share map holds a member beyond the listed suites", async () => {
+  const [connA, connB] = createMessagePipe();
+  const responder = runKex(connB, "responder", PSK_A, false);
+  responder.catch(() => {});
+  const eph = await generateEphemeral();
+  const wire = `{"kexMsg":"1","hello":"${HELLO_WIRE}","e":{"__proto__":"x","${SUITE}":"${toBase64Url(eph.publicKey)}"},"reqEnc":false}`;
+  const received: unknown = JSON.parse(wire);
+  // A schema check on the parsed share map never sees the extra member.
+  const parsedMap = z
+    .record(z.string().regex(/^[1-9][0-9]{0,9}$/), z.string())
+    .refine((map) => Object.getOwnPropertyNames(map).length === 1)
+    .parse((received as { e: unknown }).e);
+  expect(Object.getOwnPropertyNames(parsedMap)).toEqual([SUITE]);
+  await connA.send(received);
+  const err = await responder.catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(AuthenticationError);
   expect((err as ConnectionError).message).toBe(GENERIC_FAILURE);
   expect(await connA.receive()).toEqual({ kexMsg: "abort" });
 });

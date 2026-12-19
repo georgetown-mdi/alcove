@@ -1690,7 +1690,8 @@ export async function runKex(
   } else {
     // Message 1: receive initiator's hello and one share per offered suite.
     // Every failure path below sends an abort so the initiator stops waiting.
-    const msg1 = KexMsg1Schema.safeParse(await receiveHandshake(conn));
+    const received = await receiveHandshake(conn);
+    const msg1 = KexMsg1Schema.safeParse(received);
     if (!msg1.success) {
       await sendAbort(conn);
       throw new AuthenticationError(GENERIC_FAILURE);
@@ -1705,7 +1706,9 @@ export async function runKex(
       hello: helloWire(myHello),
     });
     const offered = new Set(peerHello.versions.kex.map(String));
-    const shareIds = Object.keys(msg1.data.e);
+    // The share map's members are read from the received object, not the
+    // parsed record: every own member must be a listed suite.
+    const shareIds = Object.getOwnPropertyNames((received as { e: object }).e);
     if (
       shareIds.length !== offered.size ||
       !shareIds.every((id) => offered.has(id))
