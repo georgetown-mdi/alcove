@@ -9,6 +9,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  sanitizeForDisplay,
   UsageError,
 } from "@alcove/core";
 
@@ -270,7 +271,12 @@ async function writeResultToStdout(
             if (err === undefined || err === null) resolve();
             else reject(err);
           };
-          const lines = resultLines(headers, rows, delimiter);
+          const lines = resultLines(
+            headers,
+            rows,
+            delimiter,
+            process.stdout.isTTY === true ? escapeCellForTerminal : undefined,
+          );
           const step = (): IteratorResult<string, void> | undefined => {
             try {
               return lines.next();
@@ -351,7 +357,9 @@ async function writeResultToStdout(
  * flushed write, arriving after `'finish'` -- which would report a truncated
  * result CSV as written.
  *
- * The stdout branch (no path given) writes to `process.stdout` and resolves
+ * The stdout branch (no path given) writes to `process.stdout`, escaping each
+ * cell with {@link sanitizeForDisplay} when stdout is a terminal and writing it
+ * byte for byte to a pipe or a redirect, and resolves
  * once the last line has been flushed to the descriptor. A write to a pipe is
  * buffered, so resolving before the flush would hand the caller a result that
  * is only partly out of the process, and the run's exit would truncate it.
@@ -413,7 +421,7 @@ export function writeOutput(
     });
     // Written under backpressure, each line built as it is reached, so the
     // stream never queues the whole result.
-    const lines = resultLines(headers, rows, delimiter);
+    const lines = resultLines(headers, rows, delimiter, undefined);
     const pump = (): void => {
       try {
         while (failure === undefined) {
@@ -436,12 +444,23 @@ export function writeOutput(
   });
 }
 
+// A cell shown on a terminal, escaped without the display length cut, so the
+// delimiter and the line feed that end the line stay as written.
+function escapeCellForTerminal(cell: string): string {
+  return sanitizeForDisplay(cell, { maxLength: Infinity });
+}
+
 // The result's lines: the header, then each row, every line ending in LF.
+// `escapeCell` is applied to each cell before the join.
 function* resultLines(
   headers: ReadonlyArray<string>,
   rows: Iterable<ReadonlyArray<string>>,
   delimiter: string,
+  escapeCell: ((cell: string) => string) | undefined,
 ): Generator<string, void, undefined> {
-  yield headers.join(delimiter) + "\n";
-  for (const row of rows) yield row.join(delimiter) + "\n";
+  const line = (cells: ReadonlyArray<string>): string =>
+    (escapeCell === undefined ? cells : cells.map(escapeCell)).join(delimiter) +
+    "\n";
+  yield line(headers);
+  for (const row of rows) yield line(row);
 }

@@ -1104,6 +1104,8 @@ An exchange writes its matched records to a file in the `OUTPUT_FOLDER` it was g
 - **With no identifier column declared**, the first column is `your_row`, your own row number for that match, counting from 0.
 - **One row per matched pair**: one per matched record under `one-to-one`, more under a deduplicating cardinality.
 
+A result on `stdout` that is a terminal has each cell escaped, with every character outside printable ASCII shown as a `\xHH` or `\uHHHH` escape. Pipe it or redirect it, or name an `OUTPUT_FOLDER`, to get the exact bytes.
+
 Header derivation, column order, and row count: [PROTOCOL.md](spec/PROTOCOL.md#output).
 
 **`OUTPUT_FOLDER` is the folder for every file the run writes:** the result as `alcove-results-<time>.csv`, and beside it the exchange record `alcove-record-<time>.json`, its verification keys and agreed-terms file, and a signed run's receipt `alcove-receipt-<time>.json`, all with the same time stamp. Each run adds files rather than replacing the last run's. No setting moves the receipt. Anything that reads the output folder -- a sync service, a network share, a downstream job -- receives the record files too, so name a folder only this machine's user reads, or pass `--no-record`.
