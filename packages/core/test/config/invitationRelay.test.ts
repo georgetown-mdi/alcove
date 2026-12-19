@@ -140,8 +140,8 @@ describe("the invitation's relay locator", () => {
     ],
     ["a stun url under the turn scheme", { stun: ["turn:r.example"] }],
     [
-      "a stun entry naming two urls",
-      { stun: ["stun:a.example:3478,stun:b.example"] },
+      "a stun entry naming a url that is not valid after a comma",
+      { stun: ["stun:a.example:3478,https://b.example"] },
     ],
     ["an http url", { turn: ["https://r.example"] }],
     [

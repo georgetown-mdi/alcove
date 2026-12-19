@@ -146,8 +146,8 @@ describe("export/import round-trip", () => {
     expect(plain.local).not.toHaveProperty("defaultRelayOn");
   });
 
-  test("restores the backup of a record whose own relay holds a stun url with a comma, stored before it was refused", () => {
-    const commaStun = "stun:a.org:3478,stun:b.org";
+  test("restores the backup of a record whose own relay holds a stun entry joining urls with commas, as those urls", () => {
+    const commaStun = "stun:a.org:3478,b.org,https://c.org";
     const built = buildManagedExchangeRecord(newExchange());
     const stored = runnableManagedExchangeOrRefuse(
       parseManagedExchangeRecord({
@@ -158,7 +158,7 @@ describe("export/import round-trip", () => {
     const restored = importManagedExchangeArtifact(
       serializeManagedExchangeArtifact(encodeManagedExchangeArtifact(stored)),
     ).record;
-    expect(restored.ownRelay?.stun).toEqual([commaStun]);
+    expect(restored.ownRelay?.stun).toEqual(["stun:a.org:3478", "stun:b.org"]);
   });
 
   test("keeps the run bookkeeping across the round trip", () => {

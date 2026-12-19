@@ -24,8 +24,7 @@ import {
   statesServerHost,
   withProvisionedServerAddress,
   MAX_RELAY_LOCATOR_URLS,
-  StunUrlSchema,
-  TurnUrlSchema,
+  readRelayUrlValue,
   InternalConsistencyError,
   UsageError,
   isBareSignalingHost,
@@ -33,7 +32,7 @@ import {
   MAX_FOLDER_NAME_LENGTH,
   isBareFolderName,
   lastPathSegment,
-  safeParseConnectionConfigAwaitingAddress,
+  safeParseStoredConnectionConfigAwaitingAddress,
   sftpRelayUrlRefusal,
 } from "@alcove/core";
 import type {
@@ -273,8 +272,8 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
         "named in the invitation for your partner and saved as a " +
         "connection.turn entry. Each run signs in with a credential minted " +
         "from the shared secret, so the relay must accept those and the url " +
-        "takes no username or credential. Repeat the flag to name more than " +
-        "one.",
+        "takes no username or credential. Separate several urls with commas, " +
+        "or repeat the flag.",
     })
     .option("stun", {
       type: "string",
@@ -282,8 +281,8 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
         "online webrtc invitation only (an http://, https://, ws://, or " +
         "wss:// URL): a STUN server url (stun: or " +
         "stuns:) named in the invitation for your partner and saved in " +
-        "connection.stun, in place of the built-in default. Repeat the flag " +
-        "to name more than one.",
+        "connection.stun, in place of the built-in default. Separate several " +
+        "urls with commas, or repeat the flag.",
     })
     .option("folder-name", {
       type: "string",
@@ -434,7 +433,7 @@ function endpointFieldsComplete(block: Record<string, unknown>): boolean {
     return false;
   return (
     placeholders.length === 0 ||
-    safeParseConnectionConfigAwaitingAddress(block).success
+    safeParseStoredConnectionConfigAwaitingAddress(block).success
   );
 }
 
@@ -559,9 +558,11 @@ function warnFolderNamesIgnored(
 
 /**
  * Read a repeatable relay url flag (`--turn` / `--stun`) off parsed args:
- * `undefined` when absent, else every occurrence in order, each checked
- * against the connection block's own url grammar. A refusal names the flag
- * and which occurrence, never the value, which may hold a pasted credential.
+ * `undefined` when absent, else the urls every occurrence names in order, an
+ * occurrence joining several with commas naming each, checked against the
+ * connection block's own url grammar. A refusal names the flag, which
+ * occurrence, and which url of it, never the value, which may hold a pasted
+ * credential.
  *
  * @internal exported for testing
  */
@@ -572,16 +573,15 @@ export function relayUrlFlag(
   const raw = argv[name];
   if (raw === undefined) return undefined;
   const values = (Array.isArray(raw) ? raw : [raw]).map(String);
-  const schema = name === "turn" ? TurnUrlSchema : StunUrlSchema;
-  return values.map((value, index) => {
-    const result = schema.safeParse(value);
-    if (!result.success)
+  return values.flatMap((value, index) => {
+    const { urls, refusals } = readRelayUrlValue(value, name);
+    if (refusals.length > 0)
       throw new UsageError(
         `--${name}` +
           (values.length > 1 ? ` (occurrence ${index + 1})` : "") +
-          `: ${result.error.issues.map((issue) => issue.message).join("; ")}`,
+          `: ${refusals.join("; ")}`,
       );
-    return result.data;
+    return urls;
   });
 }
 

@@ -121,6 +121,39 @@ describe("connectionSettingsEdits", () => {
     });
   });
 
+  test("urls a line joins with commas are saved as separate urls", () => {
+    const read = connectionSettingsEdits(
+      text({
+        turn: `${OWN_TURN},turns:relay2.example.org:443`,
+        stun: "stun:a.example.org:3478, b.example.org",
+      }),
+      saved,
+      https,
+    );
+    expect(read).toMatchObject({
+      ok: true,
+      edits: {
+        ownRelay: {
+          turn: [OWN_TURN, "turns:relay2.example.org:443"],
+          stun: ["stun:a.example.org:3478", "stun:b.example.org"],
+        },
+      },
+    });
+  });
+
+  test("a url a line joins that is not valid is refused, naming its line and position", () => {
+    const read = connectionSettingsEdits(
+      text({ stun: "stun:a.example.org,ftp:b.example.org" }),
+      saved,
+      https,
+    );
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.errors.stun).toMatch(
+      /^Line 1: the 2nd stun url in this line must begin with stun: or stuns:/,
+    );
+  });
+
   test("a refused url is named by its field and line", () => {
     const read = connectionSettingsEdits(
       text({ turn: `${OWN_TURN}\nturn:`, websocket: "ftp://relay" }),

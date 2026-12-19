@@ -203,6 +203,39 @@ describe("relayUrlFlag", () => {
       relayUrlFlag({ _: [], $0: "", stun: "turn:relay.example.org" }, "stun"),
     ).toThrow(UsageError);
   });
+
+  test("reads an occurrence joining urls with commas as each url, the first one's scheme carried", () => {
+    expect(
+      relayUrlFlag(
+        {
+          _: [],
+          $0: "",
+          stun: [`${OWN_STUN},second.example.org`, "stun:third.example.org"],
+        } as Arguments,
+        "stun",
+      ),
+    ).toEqual([OWN_STUN, "stun:second.example.org", "stun:third.example.org"]);
+    expect(
+      relayUrlFlag(
+        { _: [], $0: "", turn: `${OWN_TURN},turn:second.example.org` },
+        "turn",
+      ),
+    ).toEqual([OWN_TURN, "turn:second.example.org"]);
+  });
+
+  test("refuses an occurrence one of whose urls is not valid, naming which and not its text", () => {
+    expect(() =>
+      relayUrlFlag(
+        { _: [], $0: "", stun: `${OWN_STUN},http://SECRETHOST` },
+        "stun",
+      ),
+    ).toThrow(
+      new UsageError(
+        "--stun: the 2nd stun url in this value must begin with stun: or " +
+          "stuns:, for example stun:stun.example.org:3478",
+      ),
+    );
+  });
 });
 
 describe("online invite", () => {

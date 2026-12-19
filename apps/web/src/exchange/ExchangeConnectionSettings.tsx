@@ -50,11 +50,11 @@ export const DEFAULT_RELAY_SWITCH_HELP = `Use it when a network blocks a direct 
 
 /** The TURN field's description. */
 export const TURN_FIELD_DESCRIPTION =
-  "One per line, for example turns:relay.example.org:443?transport=tcp";
+  "One or more, one per line or separated by commas, for example turns:relay.example.org:443?transport=tcp";
 
 /** The STUN field's description. */
 const STUN_FIELD_DESCRIPTION =
-  "One per line, for example stun:stun.example.org:3478";
+  "One or more, one per line or separated by commas, for example stun:stun.example.org:3478";
 
 /** The WebSocket relay field's description. */
 const WEBSOCKET_RELAY_FIELD_DESCRIPTION =

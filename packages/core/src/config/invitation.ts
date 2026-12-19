@@ -8,13 +8,8 @@ import type { LinkageTerms } from "./linkageTermsSchema.js";
 import { camelizeKeys } from "../utils/camelizeKeys.js";
 import { redactAndFitUnescaped } from "../utils/sanitizeErrorForDisplay.js";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "../utils/sanitizeForDisplay.js";
-import {
-  SHARED_SECRET_REGEX,
-  StoredStunUrlSchema,
-  StunUrlSchema,
-  relayLocatorSchema,
-} from "./connection.js";
-import type { RelayLocator } from "./connection.js";
+import { SHARED_SECRET_REGEX, relayLocatorSchema } from "./connection.js";
+import type { RelayLocator, RelayUrlRead } from "./connection.js";
 import { FINGERPRINT_REGEX } from "./signing.js";
 import {
   directoryFormsAreExclusive,
@@ -149,7 +144,7 @@ const endpointKeyError: z.core.$ZodErrorMap = (issue) => {
 // The inviter's relay: TURN and STUN urls, a WebSocket relay url with its
 // exchange id, and a registrar url only. Any other key, a credential included,
 // is refused rather than stripped.
-const invitationRelayLocatorSchema = (stunUrl: z.ZodType<string>) =>
+const invitationRelayLocatorSchema = (read: RelayUrlRead) =>
   relayLocatorSchema(
     (keys) =>
       "a connection endpoint's relay may hold only turn and stun url lists, " +
@@ -157,7 +152,7 @@ const invitationRelayLocatorSchema = (stunUrl: z.ZodType<string>) =>
       "a relay credential is derived by each party from the shared secret and " +
       "is never part of an invitation. Remove unexpected field(s): " +
       keys.map(fittedEndpointKeyName).join(", "),
-    stunUrl,
+    read,
   );
 
 /**
@@ -211,9 +206,9 @@ export const MAX_ENDPOINT_PATH_LENGTH = 4096;
  * `channel`/`host`/`port`/`path`/`relay` is rejected. Exported as the shape
  * `connectionFromLocator` (exchangeFile.ts) composes a webrtc connection from.
  */
-export const WebRTCEndpointSchema = webRtcEndpointSchema(StunUrlSchema);
+export const WebRTCEndpointSchema = webRtcEndpointSchema("refuse");
 
-function webRtcEndpointSchema(stunUrl: z.ZodType<string>) {
+function webRtcEndpointSchema(read: RelayUrlRead) {
   return z.strictObject(
     {
       channel: z.literal("webrtc"),
@@ -225,7 +220,7 @@ function webRtcEndpointSchema(stunUrl: z.ZodType<string>) {
         .min(1)
         .check(maxCodeUnits(MAX_ENDPOINT_PATH_LENGTH))
         .optional(),
-      relay: invitationRelayLocatorSchema(stunUrl).optional(),
+      relay: invitationRelayLocatorSchema(read).optional(),
     },
     { error: endpointKeyError },
   );
@@ -311,11 +306,11 @@ export function endpointRequiresRetainedFiles(
 // (fileSyncDirectories.ts). Distinctness survives the acceptor's swap, so it is
 // checked here at decode.
 const connectionEndpointSchema = (
-  stunUrl: z.ZodType<string>,
+  read: RelayUrlRead,
 ): z.ZodType<ConnectionEndpoint> =>
   z
     .discriminatedUnion("channel", [
-      webRtcEndpointSchema(stunUrl),
+      webRtcEndpointSchema(read),
       SFTPEndpointSchema,
       FileDropEndpointSchema,
     ])
@@ -518,7 +513,7 @@ export function isNewerInvitationVersionError(
 
 // Strict: a member outside this shape is one a newer Alcove wrote, and is
 // refused by name rather than dropped. `about` is the one block skipped.
-const invitationTokenBodySchema = (stunUrl: z.ZodType<string>) =>
+const invitationTokenBodySchema = (read: RelayUrlRead) =>
   z.strictObject(
     {
       version: z.string().regex(FORMAT_VERSION_TEXT),
@@ -534,7 +529,7 @@ const invitationTokenBodySchema = (stunUrl: z.ZodType<string>) =>
             "[AEIMQUYcgkosw048])",
         ),
       expires: z.iso.datetime().optional(),
-      connectionEndpoint: connectionEndpointSchema(stunUrl).optional(),
+      connectionEndpoint: connectionEndpointSchema(read).optional(),
       // No default: absence means nothing declared.
       inviterRetainsFiles: z.boolean().optional(),
       inviterSigningFingerprint: z
@@ -554,12 +549,12 @@ const invitationTokenBodySchema = (stunUrl: z.ZodType<string>) =>
     },
   );
 
-const InvitationTokenBodySchema = invitationTokenBodySchema(StunUrlSchema);
+const InvitationTokenBodySchema = invitationTokenBodySchema("refuse");
 
 const invitationTokenSchema = (
-  stunUrl: z.ZodType<string>,
+  read: RelayUrlRead,
 ): z.ZodType<InvitationToken> =>
-  invitationTokenBodySchema(stunUrl)
+  invitationTokenBodySchema(read)
     // A webrtc endpoint has no retain mode, so a retain declaration beside it
     // states a mode no run could be in. A token with no endpoint is
     // unconstrained.
@@ -590,7 +585,7 @@ const invitationTokenSchema = (
       },
     );
 
-const InvitationTokenSchema = invitationTokenSchema(StunUrlSchema);
+const InvitationTokenSchema = invitationTokenSchema("refuse");
 
 /**
  * {@link InvitationTokenSchema} plus a rule binding a mint only: a split
@@ -972,12 +967,13 @@ export async function decodeInvitation(
   return decodeInvitationUnder(InvitationTokenSchema, encoded, policy);
 }
 
-const StoredInvitationTokenSchema = invitationTokenSchema(StoredStunUrlSchema);
+const StoredInvitationTokenSchema = invitationTokenSchema("leave-out");
 
 /**
- * {@link decodeInvitation} for an invitation this app stored: its relay's stun
- * url may hold a comma ({@link StoredStunUrlSchema}). An invitation a partner
- * delivers is decoded by {@link decodeInvitation}.
+ * {@link decodeInvitation} for an invitation this app stored: a url of a
+ * comma-joined relay entry that is not valid is left out rather than refused
+ * (`leave-out`, {@link RelayUrlRead}). An invitation a partner delivers is
+ * decoded by {@link decodeInvitation}, which refuses it.
  */
 export async function decodeStoredInvitation(
   encoded: string,

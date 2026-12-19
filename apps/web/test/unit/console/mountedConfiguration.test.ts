@@ -46,6 +46,7 @@ import {
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
+  relayUrlsLeftOutNotice,
   runWithheldReason,
   runsOpenedConfiguration,
   savesFirstContactFingerprint,
@@ -663,6 +664,26 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(credentialWarningNotice([])).toBeUndefined();
     expect(inlineCredentialNotice([])).toBeUndefined();
     expect(consoleOwnedCredentialNotice([])).toBeUndefined();
+  });
+
+  test("a relay url left out is called one the run cannot use, never not valid", () => {
+    expect(relayUrlsLeftOutNotice([])).toBeUndefined();
+    const past =
+      "connection.invitation_relay.stun: the 9th stun url, in the 1st " +
+      "entry, is more than the 8 a relay locator holds";
+    expect(relayUrlsLeftOutNotice([past])).toBe(
+      "alcove.yaml lists a relay url the run cannot use, so it leaves it " +
+        `out and uses the other urls of the same entry: ${past}. Correct ` +
+        "or remove it in the file.",
+    );
+    const bad = "connection.stun: the 2nd stun url in the 1st entry is bad";
+    const several = relayUrlsLeftOutNotice([bad, past]);
+    expect(several).toBe(
+      "alcove.yaml lists relay urls the run cannot use, so it leaves them " +
+        `out and uses the other urls of the same entry: ${bad}; ${past}. ` +
+        "Correct or remove them in the file.",
+    );
+    expect(several).not.toContain("not valid");
   });
 
   test("a credential written in alcove.yaml is named, with where to keep it instead", () => {

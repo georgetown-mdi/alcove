@@ -50,11 +50,36 @@ describe("an exchange's own relay", () => {
     );
   });
 
-  test("a stored relay reads a stun url holding a comma, and a new one is refused", () => {
-    const relay = { turn: [], stun: ["stun:a.org:3478,stun:b.org"] };
-    expect(StoredOwnRelaySchema.parse(relay)).toEqual(relay);
+  test("an entry joining urls with commas names each", () => {
+    const relay = {
+      turn: ["turn:t.org,u.org:3478"],
+      stun: ["stun:a.org:3478,b.org"],
+    };
+    const split = {
+      turn: ["turn:t.org", "turn:u.org:3478"],
+      stun: ["stun:a.org:3478", "stun:b.org"],
+    };
+    expect(OwnRelaySchema.parse(relay)).toEqual(split);
+    expect(StoredOwnRelaySchema.parse(relay)).toEqual(split);
+  });
+
+  test("a stored relay leaves out a url of a joined entry that is not valid, and a new one is refused", () => {
+    const relay = { turn: [], stun: ["stun:a.org:3478,ftp:b.org"] };
+    expect(StoredOwnRelaySchema.parse(relay)).toEqual({
+      turn: [],
+      stun: ["stun:a.org:3478"],
+    });
     expect(OwnRelaySchema.safeParse(relay).success).toBe(false);
-    expect(parseRelayUrlLines(relay.stun[0] ?? "", "stun").ok).toBe(false);
+  });
+
+  test("a stored relay keeps the first eight urls of an entry joining more, and a new one is refused", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+    const relay = { turn: [], stun: [`stun:${nine}`] };
+    expect(StoredOwnRelaySchema.parse(relay)).toEqual({
+      turn: [],
+      stun: Array.from({ length: 8 }, (_, i) => `stun:h${i}.org`),
+    });
+    expect(OwnRelaySchema.safeParse(relay).success).toBe(false);
   });
 
   test("reads as none where it is absent", () => {
@@ -88,6 +113,39 @@ describe("parseRelayUrlLines", () => {
     if (result.ok) return;
     expect(result.problems.map((problem) => problem.line)).toEqual([2, 3]);
     expect(result.problems[0].message).toMatch(/must name a host/);
+  });
+
+  test("reads urls a line joins with commas as separate urls", () => {
+    expect(
+      parseRelayUrlLines("stun:a.org:3478,b.org\nstun:c.org", "stun"),
+    ).toEqual({
+      ok: true,
+      urls: ["stun:a.org:3478", "stun:b.org", "stun:c.org"],
+    });
+  });
+
+  test("refuses a url a line joins that is not valid, naming which", () => {
+    expect(
+      parseRelayUrlLines("stun:c.org\nstun:a.org,ftp:SECRETHOST", "stun"),
+    ).toEqual({
+      ok: false,
+      problems: [
+        {
+          line: 2,
+          message:
+            "the 2nd stun url in this line must begin with stun: or " +
+            "stuns:, for example stun:stun.example.org:3478",
+        },
+      ],
+    });
+  });
+
+  test("refuses more urls than a list holds once a line is split", () => {
+    const line = Array.from(
+      { length: MAX_RELAY_URLS + 1 },
+      (_, index) => `stun:stun${index}.example.org`,
+    ).join(",");
+    expect(parseRelayUrlLines(line, "stun").ok).toBe(false);
   });
 
   test("holds a stun list to the stun grammar", () => {

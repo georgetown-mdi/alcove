@@ -13,13 +13,15 @@ import type {
 import {
   CSV_DELIMITER_DETECT,
   csvDelimiterRefusal,
+  getLogger,
   InternalConsistencyError,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
   operatorSuppliedText,
   rawDecodeErrorDescription,
   redactAndRenderOperatorSuppliedText,
-  safeParseConnectionConfigAwaitingAddress,
+  relayUrlsLeftOut,
+  safeParseStoredConnectionConfigAwaitingAddress,
   safeParseKeyStoreConfig,
   safeParsePartnerFingerprint,
   safeParsePartnerPredecessor,
@@ -307,6 +309,26 @@ export function describeConfigSchemaError(err: unknown): string {
 }
 
 /**
+ * Warn of each url a comma-joined relay entry of the configuration `raw`, read
+ * from `configPath`, names that its load left out ({@link relayUrlsLeftOut}),
+ * naming the setting and the url's position, never its text. `warn` is the
+ * config logger's where not given.
+ */
+export function warnOfRelayUrlsLeftOut(
+  configPath: string,
+  raw: unknown,
+  warn: (message: string) => void = (message) =>
+    getLogger("config").warn(message),
+): void {
+  for (const { setting, refusal } of relayUrlsLeftOut(raw))
+    warn(
+      `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))}: ` +
+        `${setting}: ${refusal}. That url is left out and the entry's ` +
+        "other urls are used; correct it in the file, or remove it.",
+    );
+}
+
+/**
  * Read the linkage-terms source from a config file, reporting a missing file
  * and a config that defines no `linkage_terms` as distinct outcomes, so each
  * caller attributes them in its own terms.
@@ -371,8 +393,8 @@ export function configLinkageSourceFrom(
 
   // The explicit standardization is optional. The parse camelizes the on-disk
   // snake_case keys (a step's `input_format`) before validating, like
-  // linkage_terms above and like the `parseExchangeSpec` the run path reads the
-  // same block through, so a step's params meet the declared-type check and the
+  // linkage_terms above and like the `parseStoredExchangeSpec` the run path
+  // reads the same block through, so a step's params meet the declared-type check and the
   // function library under the one spelling both look up. An invalid block is
   // reported as a usage error, like invalid linkage_terms above.
   const rawStd = obj["standardization"];
@@ -599,7 +621,7 @@ function loadConfigConnectionBlock(
   if (connection === null || typeof connection !== "object") return undefined;
   const block = connection as Record<string, unknown>;
   if (!wanted(block)) return undefined;
-  const result = safeParseConnectionConfigAwaitingAddress(connection);
+  const result = safeParseStoredConnectionConfigAwaitingAddress(connection);
   if (!result.success)
     throw configFileRefusal(
       configPath,
@@ -614,6 +636,7 @@ function loadConfigConnectionBlock(
           "camelized",
         ),
     );
+  warnOfRelayUrlsLeftOut(configPath, raw);
   return result.data;
 }
 

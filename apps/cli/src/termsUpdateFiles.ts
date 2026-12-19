@@ -12,7 +12,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  parseExchangeSpec,
+  parseStoredExchangeSpec,
   UsageError,
 } from "@alcove/core";
 import type { ExchangeSpec } from "@alcove/core";
@@ -20,6 +20,8 @@ import type { ExchangeSpec } from "@alcove/core";
 import {
   describeConfigSchemaError,
   loadConfigLinkageSource,
+  readConfigDocument,
+  warnOfRelayUrlsLeftOut,
   type ConfigLinkageSource,
 } from "./config";
 import { writeFileOwnerOnly } from "./fileUtils";
@@ -71,6 +73,10 @@ export function readPartnershipTermsSource(
       configPath,
       "." + ESTABLISHED_PARTNERSHIP_REMEDY,
     );
+  warnOfRelayUrlsLeftOut(
+    configPath,
+    readConfigDocument(configPath, { whenMissing: "refuse" }),
+  );
   return source;
 }
 
@@ -103,7 +109,9 @@ export function readPartnershipConfig(configPath: string): ExchangeSpec {
     messageWithOperatorText`config file ${operatorSuppliedText(configPath)}`,
   );
   try {
-    return parseExchangeSpec(parsed);
+    const spec = parseStoredExchangeSpec(parsed);
+    warnOfRelayUrlsLeftOut(configPath, parsed);
+    return spec;
   } catch (err) {
     throw refusalAbout(
       "config file ",
