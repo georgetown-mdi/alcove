@@ -56,7 +56,21 @@ const CAS_MISMATCH_TEXT = "check-and-set parameter did not match";
 // signed in earlier is retried once on a new sign-in.
 const TOKEN_REFUSED_STATUS = 403;
 
-const SERVICE_ACCOUNT_TOKEN_SETTING = "key_store.auth.service_account_token";
+export const SERVICE_ACCOUNT_TOKEN_SETTING =
+  "key_store.auth.service_account_token";
+
+/**
+ * The `@path` reference to the service account token a run signing in under
+ * `auth` reads: the one the configuration writes, else the pod's default
+ * (`byDefault`).
+ */
+export function serviceAccountTokenReference(
+  auth: VaultKeyStoreConfig["auth"],
+): { reference: string; byDefault: boolean } {
+  return auth.serviceAccountToken === undefined
+    ? { reference: DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE, byDefault: true }
+    : { reference: auth.serviceAccountToken, byDefault: false };
+}
 
 /**
  * The {@link vaultKeyStore} the `key_store` block of the configuration file
@@ -253,9 +267,7 @@ export function vaultKeyStore(
   // replaces the token before it expires.
   async function signIn(): Promise<string> {
     if (clientToken !== undefined) return clientToken;
-    const reference =
-      config.auth.serviceAccountToken ??
-      DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE;
+    const { reference } = serviceAccountTokenReference(config.auth);
     const jwt = readToken(reference);
     sent.push(jwt);
     const answer = await request(`${base}/v1/auth/${authMount}/login`, {

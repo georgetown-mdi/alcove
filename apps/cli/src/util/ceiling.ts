@@ -1,8 +1,9 @@
 // The one shape a bounded wait takes in this command: race work the run does
-// not control against an idle deadline, and report which way it ended. Two
-// waits use it -- the transport's close (../transportTeardown) and the result
-// CSV's drain to stdout (./dataIo) -- and each decides for itself what an
-// expiry means, which is the part a shared race must not settle for them.
+// not control against an idle deadline, and report which way it ended. Three
+// waits use it -- the transport's close (../transportTeardown), the result
+// CSV's drain to stdout (./dataIo), and `alcove check`'s report before its exit
+// (../commands/check) -- and each decides for itself what an expiry means,
+// which is the part a shared race must not settle for them.
 
 /** How a bounded wait ended. */
 export interface CeilingOutcome {
