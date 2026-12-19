@@ -14,11 +14,13 @@ import {
   webSocketRelayEnrollsAtInvitationRegistrar,
   webSocketRelayIsPartnersUnderInvitationExchangeId,
 } from "./relayCredential.js";
+import { WebSocketRelayCloseCode } from "./websocketRelayCloseCodes.js";
 import type {
   RunRelayConnection,
   RunTurnServer,
   RunWebSocketRelay,
 } from "./relayCredential.js";
+import type { WebSocketRelayCloseName } from "./websocketRelayCloseCodes.js";
 
 /**
  * The one bound on the relay request: a relay that has given no relay
@@ -457,25 +459,50 @@ export function webSocketRelayCheckId(position: number): string {
   return `websocket_${position}`;
 }
 
-// The closes the WebSocket relay refuses a hello with, each with what it
-// means for the check (docs/spec/WEBSOCKET_RELAY.md, Close codes). 4006, role
-// taken, is absent: the relay sends it only once the proof has verified.
-const WEBSOCKET_RELAY_REFUSALS: ReadonlyMap<number, string> = new Map([
-  [1001, "the relay is shutting down"],
-  [1009, "the relay refused a message this side sent"],
-  [1011, "the relay could not check the proof"],
-  [4001, "the relay refused a message this side sent"],
-  [4002, "the relay refused a message this side sent"],
-  [4003, "the relay holds no key for this exchange"],
-  [
-    4004,
+/**
+ * The closes the WebSocket relay refuses a hello with. Left out are the
+ * closes it sends only to an admitted party or its partner (normal,
+ * partnerEnded, roleTaken, idle, queueLimit), and controlFrameLimit, which
+ * answers a flood of control frames, not the hello.
+ */
+type WebSocketRelayHelloRefusal = Exclude<
+  WebSocketRelayCloseName,
+  | "normal"
+  | "partnerEnded"
+  | "roleTaken"
+  | "idle"
+  | "queueLimit"
+  | "controlFrameLimit"
+>;
+
+// What each refusal means for the check (docs/spec/WEBSOCKET_RELAY.md, Close
+// codes).
+const WEBSOCKET_RELAY_REFUSAL_WORDS: Readonly<
+  Record<WebSocketRelayHelloRefusal, string>
+> = {
+  goingAway: "the relay is shutting down",
+  tooManyFragments: "the relay refused a message this side sent",
+  messageTooBig: "the relay refused a message this side sent",
+  internalError: "the relay could not check the proof",
+  helloMalformed: "the relay refused a message this side sent",
+  unexpectedMessage: "the relay refused a message this side sent",
+  notEnrolled: "the relay holds no key for this exchange",
+  proofRefused:
     "the relay holds a key for this exchange other than the one this " +
-      "side's shared secret derives",
-  ],
-  [4005, "the relay refused the proof as expired"],
-  [4007, "the relay did not receive the proof in time"],
-  [4008, "the relay is serving as many exchanges as it allows"],
-]);
+    "side's shared secret derives",
+  proofExpired: "the relay refused the proof as expired",
+  helloTimeout: "the relay did not receive the proof in time",
+  relayFull: "the relay is serving as many exchanges as it allows",
+};
+
+const WEBSOCKET_RELAY_REFUSALS: ReadonlyMap<number, string> = new Map(
+  (
+    Object.keys(WEBSOCKET_RELAY_REFUSAL_WORDS) as WebSocketRelayHelloRefusal[]
+  ).map((name) => [
+    WebSocketRelayCloseCode[name],
+    WEBSOCKET_RELAY_REFUSAL_WORDS[name],
+  ]),
+);
 
 /**
  * Whether `code` is a close the WebSocket relay refuses a hello with before

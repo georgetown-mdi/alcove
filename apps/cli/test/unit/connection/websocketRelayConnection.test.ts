@@ -21,6 +21,7 @@ import {
   boundedInboundFramesWithBounds,
   packValue,
 } from "@alcove/core/testing";
+import { WebSocketRelayCloseCode } from "@alcove/core/websocket-relay";
 
 import {
   FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
@@ -29,7 +30,6 @@ import {
 } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import {
   RELAY_ABANDON_CLOSE_CODE,
-  RELAY_CLOSE,
   UnexpectedRelayMessageError,
   openWebSocketRelayMessageConnection,
   parkWebSocketRelay,
@@ -754,6 +754,32 @@ test.each([1009, 4001, 4002])(
   },
 );
 
+test.each([1008, 4011])(
+  "a relay close %i, past a relay limit on what this side sends, ends the attempt as a refused message without dialing again",
+  async (code) => {
+    const { sockets, options } = harness({
+      redialIntervalMs: 1,
+      rendezvousTimeoutMs: 200,
+    });
+    const opening = openWebSocketRelayMessageConnection(
+      await relayDial(),
+      options,
+    );
+    const socket = await socketDialed(sockets);
+    socket.open();
+    socket.closedByRelay(code);
+    const error = await opening.catch((err: unknown) => err);
+    expectRelayCause(
+      error,
+      { kind: "relay-connection-failed", failure: "refused-message" },
+      "connection.websocket_relay names an Alcove WebSocket relay",
+    );
+    expect(error).toMatchObject({ kind: "protocol" });
+    await sleep(20);
+    expect(sockets).toHaveLength(1);
+  },
+);
+
 /**
  * Open each socket the side dials and close it with `code` and `reason`, after
  * `paired` where `pairFirst`, until `settled` has settled; resolves with how
@@ -1413,7 +1439,7 @@ test("an unknown close on a socket that never opened is a failure to connect", (
 
 const SERVER_TEXT = "SERVER-TEXT run alcove relay enroll --insecure";
 
-test.each([...Object.values(RELAY_CLOSE), 1006, 4999])(
+test.each([...Object.values(WebSocketRelayCloseCode), 1006, 4999])(
   "a close reason the relay sends with %i reaches no message, display or cause",
   (code) => {
     for (const opened of [true, false]) {

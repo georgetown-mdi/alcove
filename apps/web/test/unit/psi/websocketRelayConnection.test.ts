@@ -1080,6 +1080,23 @@ describe("a parked socket", () => {
     },
   );
 
+  test.each([1008, 4011])(
+    "ends the attempt on a close with code %i, past a relay limit on what this side sends, as a refused message without dialing again",
+    async (code) => {
+      const { parked, sockets, dialed } = park({ pairingTimeoutMs: 200 });
+      const socket = await dialed(1);
+      socket.open();
+      socket.closeFromRelay(code);
+      expectRelayCause(
+        parked.failure,
+        { kind: "relay-connection-failed", failure: "refused-message" },
+        "protocol",
+      );
+      await settleTimers(40);
+      expect(sockets).toHaveLength(1);
+    },
+  );
+
   test("a start already sent goes behind the hello on the socket dialed after the partner leaves", async () => {
     const { parked, dialed } = park();
     const started = parked.start();

@@ -36,6 +36,7 @@ const ADMITTED_VALUE_IMPORTS: Record<string, ReadonlyArray<string>> = {
     "parseBoundedJson",
     "parseWebSocketRelayProof",
     "RENDEZVOUS_ROLES",
+    "WebSocketRelayCloseCode",
     "WebSocketRelayProofRefusedError",
   ],
   "@alcove/core/untrusted-text": ["redactAndSanitizeForDisplay"],

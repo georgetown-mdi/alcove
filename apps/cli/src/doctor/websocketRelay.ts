@@ -1,4 +1,5 @@
 import { isWebSocketRelayRefusal } from "@alcove/core";
+import { WebSocketRelayCloseCode } from "@alcove/core/websocket-relay";
 
 import {
   askSignalingCertificate,
@@ -10,7 +11,6 @@ import type {
 } from "../connection/webrtc/signalingTls";
 import {
   parkWebSocketRelay,
-  RELAY_CLOSE,
   UnexpectedRelayMessageError,
 } from "../connection/webrtc/websocketRelayConnection";
 import type {
@@ -148,10 +148,13 @@ export function askWebSocketRelay(
     function onSocketClose(index: number, code: number, opened: boolean) {
       if (concluded) return;
       lastClose.set(index, code);
-      if (code === RELAY_CLOSE.roleTaken)
+      if (code === WebSocketRelayCloseCode.roleTaken)
         return answer({ outcome: "admitted" });
       // The transport makes the proof again at once on the relay's clock.
-      if (code === RELAY_CLOSE.proofExpired && !expiredOnce.has(index)) {
+      if (
+        code === WebSocketRelayCloseCode.proofExpired &&
+        !expiredOnce.has(index)
+      ) {
         expiredOnce.add(index);
         return;
       }
@@ -159,7 +162,7 @@ export function askWebSocketRelay(
         return answer({
           outcome: "not_admitted",
           closeCode: code,
-          ...(code === RELAY_CLOSE.proofExpired && {
+          ...(code === WebSocketRelayCloseCode.proofExpired && {
             proofRemadeOnRelayClock: true,
           }),
         });

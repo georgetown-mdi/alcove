@@ -555,6 +555,7 @@ describe("relayCheckHeadline", () => {
   test("ids the WebSocket relay checks from 1, and takes as a refusal only a close the relay refuses a hello with", () => {
     expect(webSocketRelayCheckId(2)).toBe("websocket_2");
     expect(isWebSocketRelayRefusal(4003)).toBe(true);
+    expect(isWebSocketRelayRefusal(1008)).toBe(true);
     expect(isWebSocketRelayRefusal(4006)).toBe(false);
     expect(isWebSocketRelayRefusal(1006)).toBe(false);
     expect(isWebSocketRelayRefusal(1000)).toBe(false);
