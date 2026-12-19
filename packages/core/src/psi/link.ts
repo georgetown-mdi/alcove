@@ -1080,6 +1080,11 @@ export async function linkViaPSI(
   // group (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged
   // association maps).
   const partnerEntriesByIter: Array<ExpectedRoundEntries | undefined> = [];
+  // This party's positions standing in each round's pairs, ascending, held
+  // where the partner's partition is not: an entry for such a round may name
+  // only these (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the
+  // exchanged association maps).
+  const matchedPositionsByIter: Array<Int32Array | undefined> = [];
   // A round is built and resolved on an open connection, over as many entries
   // as it holds, so each pass below yields to the event loop as it goes, and
   // stops at a yield once the connection has ended.
@@ -1360,6 +1365,7 @@ export async function linkViaPSI(
       };
     } else {
       partnerEntriesByIter[j] = undefined;
+      matchedPositionsByIter[j] = sortedDistinctInt32(localPositions);
     }
 
     const lowestPartnerRank = new Int32Array(localRecords).fill(-1);
@@ -1476,8 +1482,36 @@ export async function linkViaPSI(
   // quantity we accumulate from the list already checked above and our own
   // pairing, never one read off the frame under check.
   let returnedEntries = 0;
-  const named = new Uint8Array(indexIterationMap.length);
-  let namedRecords = 0;
+  // Where the partner's partition is not held, a position of round `j` names
+  // our records only where it is one of that round's matched positions and
+  // every row behind it was accepted in that round. A side keeping no
+  // duplicates is named by each record's canonical position alone, since a
+  // partner reading positions for groups cannot tell a widened record's
+  // positions apart. Returns the refusal's detail, or undefined.
+  const refusalOfNamedPosition = (
+    j: number,
+    position: number,
+  ): string | undefined => {
+    if (indexInSorted(matchedPositionsByIter[j]!, position) < 0)
+      return "names a record this side did not match on that round";
+    const candidates = candidatesByIter[j];
+    const [from, to] = positionRowRange(candidates, position);
+    for (let r = from; r < to; ++r)
+      if (indexIterationMap[candidates.rows[r]]?.iteration !== j)
+        return "names a record this side did not match on that round";
+    if (
+      !sides.localKeepsDuplicates &&
+      canonicalPositionOf[candidates.rows[from]] !== position
+    )
+      return "names a position other than the one the record was matched at";
+    return undefined;
+  };
+  // Which of each such round's matched positions the partner's list named,
+  // slot for slot with `matchedPositionsByIter`.
+  const namedPositionsByIter: Array<Uint8Array | undefined> =
+    matchedPositionsByIter.map((positions) =>
+      positions === undefined ? undefined : new Uint8Array(positions.length),
+    );
   const entriesReadPerIter = new Int32Array(candidatesByIter.length);
   const {
     columns: [theirRounds],
@@ -1542,31 +1576,18 @@ export async function linkViaPSI(
         );
       const groupRows: Array<number> = [];
       const inGroups = new Set<number>();
+      const namedPositions = namedPositionsByIter[e.iteration]!;
       for (const position of positions) {
+        const refusal = refusalOfNamedPosition(e.iteration, position);
+        if (refusal !== undefined)
+          throw partnerProtocolError(
+            participant.id,
+            `the partner's mapped-element list ${refusal}`,
+          );
+        namedPositions[
+          indexInSorted(matchedPositionsByIter[e.iteration]!, position)
+        ] = 1;
         const [from, to] = positionRowRange(candidates, position);
-        const i = candidates.rows[from];
-        if (indexIterationMap[i]?.iteration !== e.iteration)
-          throw partnerProtocolError(
-            participant.id,
-            "the partner's mapped-element list names a record this side did " +
-              "not match on that round",
-          );
-        // Where a candidate set widened this party and its partner keeps no
-        // duplicates, one record owns several of the round's matched positions
-        // and only the lowest names it, since a partner reading positions for
-        // groups cannot tell them apart. A position standing for a GROUP of
-        // this party's records names the group rather than one record.
-        if (!sides.localKeepsDuplicates && canonicalPositionOf[i] !== position)
-          throw partnerProtocolError(
-            participant.id,
-            "the partner's mapped-element list names a position other than " +
-              "the one the record was matched at",
-          );
-        if (named[i] === 1 && !sides.partnerKeepsDuplicates)
-          throw partnerProtocolError(
-            participant.id,
-            "the partner's mapped-element list names one record twice",
-          );
         for (let r = from; r < to; ++r)
           if (!inGroups.has(candidates.rows[r])) {
             inGroups.add(candidates.rows[r]);
@@ -1575,11 +1596,6 @@ export async function linkViaPSI(
       }
       rows = groupRows.sort((a, b) => a - b);
     }
-    for (const row of rows)
-      if (named[row] === 0) {
-        named[row] = 1;
-        ++namedRecords;
-      }
     if (returnedEntriesPerRecord) {
       for (const row of rows) ++returnedEntriesPerRecord[row];
       returnedEntries += rows.length;
@@ -1592,28 +1608,33 @@ export async function linkViaPSI(
     for (const row of rows)
       expanded.push({ theirIndex: row, iteration: e.iteration });
   }
+  // Coverage, read over (round, position): a round whose entries are held
+  // entry for entry must state every one, and in any other round every
+  // matched position that names our records must be named.
   for (let j = 0; j < candidatesByIter.length; ++j) {
     const expectedEntries = partnerEntriesByIter[j];
-    if (
-      expectedEntries !== undefined &&
-      entriesReadPerIter[j] !== expectedEntries.ranks.length
-    )
-      throw partnerProtocolError(
-        participant.id,
-        "the partner's mapped-element list states fewer entries for a key " +
-          "round than the records it accepted there",
-      );
+    if (expectedEntries !== undefined) {
+      if (entriesReadPerIter[j] !== expectedEntries.ranks.length)
+        throw partnerProtocolError(
+          participant.id,
+          "the partner's mapped-element list states fewer entries for a key " +
+            "round than the records it accepted there",
+        );
+      continue;
+    }
+    const matchedPositions = matchedPositionsByIter[j]!;
+    const namedPositions = namedPositionsByIter[j]!;
+    for (let t = 0; t < matchedPositions.length; ++t)
+      if (
+        namedPositions[t] === 0 &&
+        refusalOfNamedPosition(j, matchedPositions[t]) === undefined
+      )
+        throw partnerProtocolError(
+          participant.id,
+          "the partner's mapped-element list does not name every record " +
+            "this side matched",
+        );
   }
-  // Coverage: the list must name every record this side matched. With the
-  // per-entry rules above that also pins its length -- to this side's matched
-  // position count from a "one" partner, and to the partner's own matched record
-  // count from a "many" one.
-  if (namedRecords !== numMappedElements)
-    throw partnerProtocolError(
-      participant.id,
-      "the partner's mapped-element list does not name every record this " +
-        "side matched",
-    );
 
   log.debug(
     `${participant.id}: returning partner's map with original indices, ` +
