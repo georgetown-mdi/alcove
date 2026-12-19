@@ -751,7 +751,7 @@ Checked config file alcove.yaml: 2 problems found.
     To fix, change signing.identity_file in the config file.
 ```
 
-- **Each problem** names the setting, what is wrong at the path checked, and what to do: change the setting, or mount the folder. A missing file whose folder is not there either is remedied by mounting that folder.
+- **Each problem** names the setting, what is wrong at the path checked, and what to do: change the setting, mount the folder, or give the user the process runs as permission to read the file or to read and write in the folder. A missing file whose folder is not there either is remedied by mounting that folder.
 - **The exit code** is 0 where there is no problem and 78 where there is one ([Exit codes](#exit-codes)).
 - **Where the file is missing**, cannot be read, or is not a valid configuration, the command exits 64 and its message names the file and the cause, as for `alcove config show`. So does a file path written in a form this system cannot open, such as a Windows drive path in a container.
 

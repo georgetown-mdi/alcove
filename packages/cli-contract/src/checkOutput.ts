@@ -7,14 +7,16 @@ export const CHECK_OUTPUT_VERSION = 1;
 /**
  * What a problem's remedy asks of the operator: change a setting of the
  * configuration (`changeSetting`), run a command (`runCommand`), ask the
- * partner (`askPartner`), or mount a folder where this process can reach it
- * (`mountFolder`).
+ * partner (`askPartner`), mount a folder where this process can reach it
+ * (`mountFolder`), or give the user this process runs as access to a file or
+ * folder (`grantAccess`).
  */
 export const CHECK_REMEDY_KINDS = [
   "changeSetting",
   "runCommand",
   "askPartner",
   "mountFolder",
+  "grantAccess",
 ] as const;
 
 /** One of {@link CHECK_REMEDY_KINDS}. */
@@ -24,13 +26,15 @@ export type CheckRemedyKind = (typeof CHECK_REMEDY_KINDS)[number];
  * A problem's remedy, one of {@link CHECK_REMEDY_KINDS} with its parameters:
  * the `setting` to change, as the configuration file spells it; the `command`
  * to run, as its words, the first `alcove`; the `setting` whose value came from
- * the partner; or the `folder` to mount, as an absolute path.
+ * the partner; the `folder` to mount, as an absolute path; or the `path` of the
+ * file or folder to give this process access to.
  */
 export type CheckRemedy =
   | { kind: "changeSetting"; setting: string }
   | { kind: "runCommand"; command: string[] }
   | { kind: "askPartner"; setting: string }
-  | { kind: "mountFolder"; folder: string };
+  | { kind: "mountFolder"; folder: string }
+  | { kind: "grantAccess"; path: string };
 
 /**
  * Why a setting cannot be used as written: nothing is at the file it names

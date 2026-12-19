@@ -30,8 +30,10 @@ import { readConfigAsWritten } from "../config/exchangeConfig";
 import { checkFiledropDirectory } from "../connection/localFSClient";
 import { CHECK_DOC_URL } from "../docLinks";
 import { addLoggingOptions, configFileFlag } from "../optionDefinitions";
+import { settleWithinCeiling } from "../util/ceiling";
 import { shownCommandArgument, shownPath } from "../util/commandLine";
 import { runOrExit } from "../util/exit";
+import { PROCESS_RETURN_BUDGET_MS } from "../util/exitGate";
 import { singleValue } from "../util/flags";
 import { asciiSafeJsonText } from "../util/jsonLine";
 import { configureLogging, logLevelFlag } from "../util/logging";
@@ -82,6 +84,12 @@ function errnoOf(err: unknown): unknown {
   return (err as { code?: unknown } | null)?.code;
 }
 
+/** Whether `err` is the system refusing this process access to a path. */
+function accessRefused(err: unknown): boolean {
+  const code = errnoOf(err);
+  return code === "EACCES" || code === "EPERM";
+}
+
 function problem(
   setting: string,
   kind: CheckCauseKind,
@@ -103,21 +111,28 @@ async function nothingAt(checked: string): Promise<boolean> {
 
 /**
  * The problem with the file `named` names, if any. A missing file whose
- * folder is not there either is remedied by mounting that folder. The file is
- * opened for nothing: only its type and this process's access are checked.
+ * folder is not there either is remedied by mounting that folder, and one
+ * this process is refused access to by granting it. The file is opened for
+ * nothing: only its type and this process's access are checked.
  */
 async function fileProblem({
   setting,
   path: file,
 }: Named): Promise<CheckProblem | undefined> {
   const changeSetting: CheckRemedy = { kind: "changeSetting", setting };
+  const unreadable = (err: unknown): CheckProblem =>
+    problem(
+      setting,
+      "fileUnreadable",
+      file,
+      accessRefused(err) ? { kind: "grantAccess", path: file } : changeSetting,
+    );
   let isFile: boolean;
   try {
     isFile = (await fs.stat(file)).isFile();
   } catch (err) {
     const code = errnoOf(err);
-    if (code !== "ENOENT" && code !== "ENOTDIR")
-      return problem(setting, "fileUnreadable", file, changeSetting);
+    if (code !== "ENOENT" && code !== "ENOTDIR") return unreadable(err);
     const folder = path.dirname(file);
     return problem(
       setting,
@@ -132,8 +147,22 @@ async function fileProblem({
   try {
     await fs.access(file, fs.constants.R_OK);
     return undefined;
-  } catch {
-    return problem(setting, "fileUnreadable", file, changeSetting);
+  } catch (err) {
+    return unreadable(err);
+  }
+}
+
+/**
+ * Whether this process is refused read and write access to `folder`. The
+ * run's folder check reports such a failure without its code, so the access
+ * call is made again to read it.
+ */
+async function folderAccessRefused(folder: string): Promise<boolean> {
+  try {
+    await fs.access(folder, fs.constants.R_OK | fs.constants.W_OK);
+    return false;
+  } catch (err) {
+    return accessRefused(err);
   }
 }
 
@@ -155,13 +184,26 @@ async function folderProblem({
         kind: "changeSetting",
         setting,
       });
+    if (cause?.kind === "folder-missing")
+      return problem(setting, "folderMissing", folder, {
+        kind: "mountFolder",
+        folder,
+      });
     return problem(
       setting,
-      cause?.kind === "folder-missing" ? "folderMissing" : "folderUnreachable",
+      "folderUnreachable",
       folder,
-      { kind: "mountFolder", folder },
+      (await folderAccessRefused(folder))
+        ? { kind: "grantAccess", path: folder }
+        : { kind: "mountFolder", folder },
     );
   }
+}
+
+/** A check's problem, if any, and whether it was abandoned on its time limit. */
+interface Checked {
+  found: CheckProblem | undefined;
+  abandoned: boolean;
 }
 
 /**
@@ -173,15 +215,16 @@ async function bounded(
   check: (named: Named) => Promise<CheckProblem | undefined>,
   unanswered: CheckCauseKind,
   timeoutMs: number,
-): Promise<CheckProblem | undefined> {
+): Promise<Checked> {
   try {
-    return await withTimeout(
+    const found = await withTimeout(
       check(named),
       timeoutMs,
       `timed out checking ${named.path} after ${timeoutMs} ms`,
     );
+    return { found, abandoned: false };
   } catch {
-    return problem(
+    const found = problem(
       named.setting,
       unanswered,
       named.path,
@@ -189,15 +232,16 @@ async function bounded(
         ? { kind: "mountFolder", folder: named.path }
         : { kind: "changeSetting", setting: named.setting },
     );
+    return { found, abandoned: true };
   }
 }
 
 /**
  * The problems a run of the configuration at `configFile` would meet in the
  * files and folders it names, as this process sees them: each shared folder,
- * then each file. Each is checked under the connection's
- * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
- * written, and no file's contents are read.
+ * then each file, with whether any check was abandoned on its time limit. Each
+ * is checked under the connection's `server_connect_timeout_ms`, the bound a
+ * run's folder check has. Nothing is written, and no file's contents are read.
  *
  * @throws {OperatorConfigError} where the file is missing, cannot be read or
  *   parsed, or is not a valid configuration, naming the file and the cause.
@@ -206,12 +250,12 @@ async function bounded(
  */
 export async function configurationProblems(
   configFile: string,
-): Promise<CheckProblem[]> {
+): Promise<{ problems: CheckProblem[]; abandoned: boolean }> {
   const { spec } = readConfigAsWritten(configFile);
   const timeoutMs =
     spec.connection.options?.serverConnectTimeoutMs ??
     DEFAULT_SERVER_CONNECT_TIMEOUT_MS;
-  const found = await Promise.all([
+  const checked = await Promise.all([
     ...foldersNamed(spec).map((named) =>
       bounded(named, folderProblem, "folderUnreachable", timeoutMs),
     ),
@@ -219,7 +263,10 @@ export async function configurationProblems(
       bounded(named, fileProblem, "fileUnreadable", timeoutMs),
     ),
   ]);
-  return found.filter((entry): entry is CheckProblem => entry !== undefined);
+  return {
+    problems: checked.flatMap(({ found }) => (found ? [found] : [])),
+    abandoned: checked.some(({ abandoned }) => abandoned),
+  };
 }
 
 /** What each cause tells the operator happened, at the path shown. */
@@ -234,8 +281,8 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
       `This process could not read and write in the folder ${shown}.`,
   };
 
-/** What each remedy tells the operator to do. */
-function remedyText(remedy: CheckRemedy): string {
+/** What each remedy tells the operator to do about a problem of `cause`. */
+function remedyText(remedy: CheckRemedy, cause: CheckCauseKind): string {
   switch (remedy.kind) {
     case "changeSetting":
       return `change ${sanitizeForDisplay(remedy.setting)} in the config file.`;
@@ -250,6 +297,13 @@ function remedyText(remedy: CheckRemedy): string {
       return (
         `mount ${shownPath(remedy.folder)} so this process can reach it; ` +
         "in a container, mount it at that path."
+      );
+    case "grantAccess":
+      return (
+        "give the user this process runs as permission to " +
+        `${cause === "folderUnreachable" ? "read and write in" : "read"} ` +
+        `${shownPath(remedy.path)}; in a container, that is the user the ` +
+        "container runs as."
       );
   }
 }
@@ -272,7 +326,7 @@ export function problemsReport(
   for (const { setting, cause, remedy } of problems) {
     lines.push(
       `  ${sanitizeForDisplay(setting)}: ${CAUSE_TEXT[cause.kind](shownPath(cause.path))}`,
-      `    To fix, ${remedyText(remedy)}`,
+      `    To fix, ${remedyText(remedy, cause.kind)}`,
     );
   }
   return lines.join("\n");
@@ -288,8 +342,8 @@ export function builder(cmd: Argv): Argv {
           "there): each file is there and readable, and the shared folder is\n" +
           "there and can be read and written. Each problem is printed with\n" +
           "its setting, its cause, and what to do, and the command then\n" +
-          "exits 78. Runs no exchange, reads no credential, and writes\n" +
-          "nothing.",
+          "exits 78. Runs no exchange, opens no credential file, and\n" +
+          "writes nothing.",
       )
       .epilog(`See ${CHECK_DOC_URL}`)
       .option("config-file", {
@@ -306,8 +360,20 @@ export function builder(cmd: Argv): Argv {
   );
 }
 
+/**
+ * Write `text` to stdout, resolving once it has left the process or the write
+ * failed: the write's own callback, the one the result CSV's drain to stdout
+ * waits on for its last line (`../util/dataIo`).
+ */
+function writeToStdout(text: string): Promise<void> {
+  return new Promise((resolve) => {
+    process.stdout.write(text, () => resolve());
+  });
+}
+
 export async function handler(argv: Arguments): Promise<void> {
   let closeLogging: (() => void) | undefined;
+  let writtenBeforeExit: Promise<void> | undefined;
   try {
     await runOrExit("check", async () => {
       const { close } = configureLogging({
@@ -317,15 +383,24 @@ export async function handler(argv: Arguments): Promise<void> {
       });
       closeLogging = close;
       const configPath = configFileFlag(argv);
-      const problems = await configurationProblems(configPath);
-      if (argv["json"] === true) {
-        const output: CheckOutput = { version: CHECK_OUTPUT_VERSION, problems };
-        process.stdout.write(`${asciiSafeJsonText(JSON.stringify(output))}\n`);
-      } else process.stdout.write(`${problemsReport(configPath, problems)}\n`);
+      const { problems, abandoned } = await configurationProblems(configPath);
+      const output: CheckOutput = { version: CHECK_OUTPUT_VERSION, problems };
+      const written = writeToStdout(
+        argv["json"] === true
+          ? `${asciiSafeJsonText(JSON.stringify(output))}\n`
+          : `${problemsReport(configPath, problems)}\n`,
+      );
       // Not process.exit: the report may still be draining to a pipe.
       if (problems.length > 0) process.exitCode = CHECK_PROBLEMS_EXIT_CODE;
+      if (abandoned) writtenBeforeExit = written;
     });
   } finally {
     closeLogging?.();
   }
+  if (writtenBeforeExit === undefined) return;
+  // An abandoned check's file-system request holds the event loop until the
+  // mount answers, so the process ends here once the report is out.
+  const report = writtenBeforeExit;
+  await settleWithinCeiling(PROCESS_RETURN_BUDGET_MS, () => report);
+  process.exit(CHECK_PROBLEMS_EXIT_CODE);
 }

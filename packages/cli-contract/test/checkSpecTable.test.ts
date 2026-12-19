@@ -47,6 +47,7 @@ const REMEDY_MEMBERS: {
   runCommand: ["command"],
   askPartner: ["setting"],
   mountFolder: ["folder"],
+  grantAccess: ["path"],
 };
 
 describe("the CLI_EVENTS.md configuration check tables", () => {

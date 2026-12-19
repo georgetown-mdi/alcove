@@ -44,7 +44,12 @@ beforeEach(() => {
 
 afterEach(() => {
   process.exitCode = undefined;
-  for (const entry of [dir, shared, path.join(dir, "locked.txt")])
+  for (const entry of [
+    dir,
+    shared,
+    path.join(dir, "locked.txt"),
+    path.join(dir, "locked"),
+  ])
     if (fs.existsSync(entry)) fs.chmodSync(entry, 0o700);
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -188,15 +193,34 @@ describe("alcove check, the shared folder", () => {
   });
 
   test.skipIf(runsAsRoot)(
-    "reports a folder this process cannot write in, with a mount remedy",
+    "reports a folder this process cannot write in, with a grant-access remedy",
     async () => {
       fs.chmodSync(shared, 0o500);
       writeConfig(filedropConfig());
       expect(await onlyProblem()).toEqual({
         setting: "connection.path",
         cause: { kind: "folderUnreachable", path: shared },
-        remedy: { kind: "mountFolder", folder: shared },
+        remedy: { kind: "grantAccess", path: shared },
       });
+    },
+  );
+
+  test.skipIf(runsAsRoot)(
+    "reports a folder whose mode refuses this process, with a grant-access remedy",
+    async () => {
+      fs.chmodSync(shared, 0o000);
+      writeConfig(filedropConfig());
+      expect(await onlyProblem()).toEqual({
+        setting: "connection.path",
+        cause: { kind: "folderUnreachable", path: shared },
+        remedy: { kind: "grantAccess", path: shared },
+      });
+      expect((await check()).stdout.split("\n")).toEqual([
+        `Checked config file ${configFile}: 1 problem found.`,
+        `  connection.path: This process could not read and write in the folder ${shared}.`,
+        `    To fix, give the user this process runs as permission to read and write in ${shared}; in a container, that is the user the container runs as.`,
+        "",
+      ]);
     },
   );
 
@@ -268,7 +292,7 @@ describe("alcove check, a file the configuration names", () => {
   });
 
   test.skipIf(runsAsRoot)(
-    "reports a file this process cannot read, with a change-setting remedy",
+    "reports a file whose mode refuses this process, with a grant-access remedy",
     async () => {
       const locked = path.join(dir, "locked.txt");
       fs.writeFileSync(locked, "x");
@@ -277,7 +301,35 @@ describe("alcove check, a file the configuration names", () => {
       expect(await onlyProblem()).toEqual({
         setting: "signing.identity_file",
         cause: { kind: "fileUnreadable", path: locked },
-        remedy: { kind: "changeSetting", setting: "signing.identity_file" },
+        remedy: { kind: "grantAccess", path: locked },
+      });
+      expect((await check()).stdout.split("\n")).toEqual([
+        `Checked config file ${configFile}: 1 problem found.`,
+        `  signing.identity_file: This process cannot read ${locked}.`,
+        `    To fix, give the user this process runs as permission to read ${locked}; in a container, that is the user the container runs as.`,
+        "",
+      ]);
+    },
+  );
+
+  test.skipIf(runsAsRoot)(
+    "reports a file in a folder this process cannot search, with a grant-access remedy",
+    async () => {
+      const locked = path.join(dir, "locked");
+      fs.mkdirSync(locked);
+      fs.writeFileSync(path.join(locked, "identity.json"), "{}");
+      fs.chmodSync(locked, 0o000);
+      writeConfig(certificateConfig("./locked/identity.json"));
+      expect(await onlyProblem()).toEqual({
+        setting: "signing.identity_file",
+        cause: {
+          kind: "fileUnreadable",
+          path: path.join(locked, "identity.json"),
+        },
+        remedy: {
+          kind: "grantAccess",
+          path: path.join(locked, "identity.json"),
+        },
       });
     },
   );
@@ -459,13 +511,17 @@ describe("alcove check's report", () => {
       { kind: "mountFolder", folder: "/mnt/share" },
       "To fix, mount /mnt/share so this process can reach it; in a container, mount it at that path.",
     ],
+    [
+      { kind: "grantAccess", path: "/mnt/share/key" },
+      "To fix, give the user this process runs as permission to read /mnt/share/key; in a container, that is the user the container runs as.",
+    ],
   ];
 
   test.each(REMEDY_LINES)("words the %o remedy", (remedy, line) => {
     const report = problemsReport("alcove.yaml", [
       {
         setting: "connection.path",
-        cause: { kind: "folderMissing", path: "/mnt/share" },
+        cause: { kind: "fileUnreadable", path: "/mnt/share" },
         remedy,
       },
     ]);

@@ -651,6 +651,7 @@ A reader that meets a kind it does not know shows the `setting` and takes no oth
 ### Problem causes
 
 Each cause has a `path`: the absolute path this process checked, a relative one resolved against the configuration's folder.
+A shared folder written as a Windows drive path, such as `C:\share`, is the exception on Linux and macOS, the container included: a run and the check both take it as the relative path `C:/share`, resolved against the working directory rather than the configuration's folder, so its cause has that relative `path`, and is `folderMissing` unless a folder is at it.
 
 | Cause | Meaning |
 | ----- | ------- |
@@ -665,8 +666,9 @@ Each cause has a `path`: the absolute path this process checked, a relative one 
 
 | Remedy | Members | Meaning |
 | ------ | ------- | ------- |
-| `changeSetting` | `setting` | Change the setting, as the file spells it, in the configuration. Given for `notAFile`, `fileUnreadable`, `notAFolder`, and a `fileMissing` whose folder is there. |
-| `mountFolder` | `folder` | Mount the folder at that absolute path, so this process reaches it there; in a container, mount it into the container at that path. Given for `folderMissing` and `folderUnreachable` with the shared folder, and for a `fileMissing` with the folder that would hold the file, where nothing is at that folder. |
+| `changeSetting` | `setting` | Change the setting, as the file spells it, in the configuration. Given for `notAFile`, `notAFolder`, a `fileMissing` whose folder is there, and a `fileUnreadable` other than a refusal of access. |
+| `mountFolder` | `folder` | Mount the folder at that absolute path, so this process reaches it there; in a container, mount it into the container at that path. Given for `folderMissing` with the shared folder, for a `folderUnreachable` other than a refusal of access, and for a `fileMissing` with the folder that would hold the file, where nothing is at that folder. |
+| `grantAccess` | `path` | Give the user this process runs as permission to read the file, or to read and write in the folder, at that absolute path; in a container, the user the container runs as. Given for a `fileUnreadable` or `folderUnreachable` where the system refused this process access to the path (`EACCES` or `EPERM`), not for a check that did not answer in time. |
 | `runCommand` | `command` | Run the command, given as its words, the first `alcove`. No cause this version reports gives it. |
 | `askPartner` | `setting` | Ask the partner about the setting, whose value came from the partner's invitation. No cause this version reports gives it. |
 
