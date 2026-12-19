@@ -176,7 +176,7 @@ const hostKeyNotPinned = (
   { hostKeyTrustForRunOnly }: RemedyContext,
 ): string =>
   hostKeyTrustForRunOnly === true
-    ? `${READ_HOST_KEY_STEP}. Or run from an interactive terminal (with ` +
+    ? `${READ_HOST_KEY_STEP}, or run from an interactive terminal (with ` +
       "docker, add -it) to review and accept the presented key for this run " +
       "only."
     : `${READ_HOST_KEY_STEP}, or set connection.server.host_key_fingerprint ` +
