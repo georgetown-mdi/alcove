@@ -5,7 +5,7 @@
 # and packs the tarball in one shot.
 #
 # This is a thin wrapper over the two phases CI runs as separate parallel jobs:
-#   1. build-bundle.sh          -- the arch-independent WASM/protoc/rollup work
+#   1. build-bundle.sh          -- the arch-independent WASM/rollup work
 #   2. pack-native-package.sh   -- fold in the native prebuilds and `npm pack`
 # Keeping the wrapper preserves the single-command local / one-shot build path.
 #

@@ -20,9 +20,9 @@ The protocol proceeds as follows:
 1. Setup (server)
 
 The server encrypts all its elements `x` under a commutative encryption scheme,
-computing `H(x)^s` where `s` is its secret key. The encrypted elements are then
-sorted and sent to the client in the form of a serialized protobuf that
-resembles the following:
+computing `H(x)^s`, where `s` is its secret key and `H` is the RFC 9380 hash
+to the P-384 curve. The encrypted elements are then sorted and sent to the
+client as one buffer of 49-byte compressed points:
 
 ```
 [ H(x_1)^(s), H(x_2)^(s), ... , H(x_n)^(s) ]
@@ -32,10 +32,7 @@ resembles the following:
 
 The client encrypts all their elements `x` using the commutative encryption
 scheme, computing `H(x)^c`, where `c` is its secret key. The client sends its
-encrypted elements to the server along with a boolean flag,
-`reveal_intersection`, indicating whether the client wants to learn the elements
-in the intersection or only its size (cardinality). The payload is sent as a
-serialized protobuf and resembles* the following:
+encrypted elements to the server as one buffer of points, in its own order:
 
 ```
 [ H(x_1)^(c), H(x_2)^(c), ... , H(x_n)^(c) ]
@@ -46,7 +43,7 @@ serialized protobuf and resembles* the following:
 For each encrypted element `H(x)^c` received from the client, the server
 encrypts it again under the commutative encryption scheme with its secret key
 `s`, computing `(H(x)^c)^s = H(x)^(cs)`. The result is sent back to the client
-in a serialized protobuf and resembles the following:
+as one buffer of points, in the request's order:
 
 ```
 [ H(x_1)^(cs), H(x_2)^(cs), ... , H(x_n)^(cs) ]
@@ -55,10 +52,10 @@ in a serialized protobuf and resembles the following:
 4. Compute intersection (client)
 
 The client decrypts each element received from the server's response using its
-secret key `c`, computing `(H(x)^(cs))^(1/c) = H(x)^s`. It then checks whether
-each decrypted element is present in the setup received from the server, and
-reports the number of matches as the intersection size. The setup holds every
-encrypted server element, so the result has no false positives.
+secret key `c`, computing `(H(x)^(cs))^(1/c) = H(x)^s`. It then looks up each
+decrypted element in the setup received from the server, and reports the
+matched pairs of response and setup positions and their count. The setup holds
+every encrypted server element, so the result has no false positives.
 
 ## Security
 
@@ -95,11 +92,13 @@ See the [JavaScript README.md](private_set_intersection/javascript/README.md)
 
 ## Usage
 
-A full description of the protocol can be found in the documentation of the
-[PsiClient](private_set_intersection/cpp/psi_client.h) class. The corresponding
-server class is [PsiServer](private_set_intersection/cpp/psi_server.h). An
-example of how to interleave the different phases of the protocol can be found
-in [psi_server_test.cpp](private_set_intersection/cpp/psi_server_test.cpp).
+The engine's operations -- make or load a key, mask values, sort a masked
+set, re-mask points, and the streamed match -- are documented in
+[key.h](private_set_intersection/cpp/packed/key.h),
+[masking.h](private_set_intersection/cpp/packed/masking.h) and
+[match.h](private_set_intersection/cpp/packed/match.h). An example of how to
+interleave the phases of the protocol can be found in
+[match_test.cpp](private_set_intersection/cpp/packed/match_test.cpp).
 
 ## Changes
 
@@ -123,7 +122,7 @@ See [CONTRIBUTORS.md](CONTRIBUTORS.md).
 # Fork info
 
 This fork holds only the C++ engine and its JavaScript bindings (WebAssembly
-and the native addon), with the raw setup alone. It no longer tracks upstream
+and the native addon), over the P-384 curve alone. It no longer tracks upstream
 OpenMined/PSI. It lives in the `engine/` directory of georgetown-mdi/alcove,
 whose `PSI Engine` workflow (`.github/workflows/psi_engine.yaml`) builds and
 tests it.
@@ -138,7 +137,6 @@ From `engine/`:
 npm install
 npm run clean
 npm run build
-npm run build:proto
 npm run compile
 npm run test
 npm run coverage

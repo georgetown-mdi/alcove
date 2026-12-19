@@ -4,8 +4,8 @@ title: "The P-384 PSI Data Path"
 
 # The P-384 PSI data path: measured profile, plan and decisions
 
-_Status: decided on 2026-12-11; stages F1 to F6 and A1 to A3 built.
-The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); of the thirteen stages ([Build stages](#build-stages)), F1 to F6 and A1 to A3 are built, and F7, A4, A5 and A6 are not.
+_Status: decided on 2026-12-11; stages F1 to F6 and A1 to A3 built, and F7's removal of the old data path.
+The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); of the thirteen stages ([Build stages](#build-stages)), F1 to F6 and A1 to A3 are built, F7 has removed the old data path but not published the tarball, and A4, A5 and A6 are not built.
 The measurements, the plan and this record are agent-written.
 Nothing here is normative: the masking Alcove runs is specified in [PROTOCOL.md](../spec/PROTOCOL.md#the-masking-map), and each stage that changes it changes the spec.
 It follows the curve measurement in [psi-masking-curve-spike.md](psi-masking-curve-spike.md).
@@ -377,6 +377,9 @@ That move lands before F7, the stage that publishes the tarball; until then an `
   No release is cut between the two.
 - **An outside reading.**
   If a reader for the suite's specification (the map, the tag and the wire format) is found before A4 merges, A4 waits for that reading.
+- **The module size F7 measured.**
+  Removing the old data path took the WebAssembly module from 1,468,764 to 198,157 bytes (524,366 to 79,945 gzipped), and the single-file Node bundle that embeds it from 1,982,608 to 286,983 bytes.
+  Both builds ran in the dev container with the same emsdk and flags, on the commits before and after the removal.
 
 ### Limits
 
@@ -392,7 +395,6 @@ That move lands before F7, the stage that publishes the tarball; until then an `
 | The CLI's musl build and its allocator | A5 measures the rebuilt engine on musl |
 | Memory with long input values. The packed design removes the per-value heap block by construction, unmeasured | A5 measures at a realistic value length |
 | Threaded native floors. The six-thread figures are totals, not floors | A5 |
-| WebAssembly module size with the old path removed | F7 reports it |
 | What 0.9.0-beta.1 shows against a version-2 partner. Read from its code, not run: the update message on every surface, the older side named by the web application only | A4 runs the released image against the new build, in both hello orders and on a run with no key exchange |
 | What a build older than the version hello reports to a version-2 partner | None needed: no such build is supported ([PROTOCOL.md](../spec/PROTOCOL.md#protocol-version-reconcile-at-the-terms-exchange)) |
 | Stage sizes, estimated from the files each stage replaces, not from a prototype | Each stage's own report |

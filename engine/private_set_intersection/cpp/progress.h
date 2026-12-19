@@ -22,8 +22,8 @@
 
 namespace private_set_intersection {
 
-// A best-effort per-operation progress counter: the number of elements a PSI
-// operation has encrypted / re-encrypted / decrypted so far. It is written into
+// A best-effort per-operation progress counter: the number of points a PSI
+// operation has masked / re-masked / unmasked so far. It is written into
 // a caller-owned 32-bit slot -- a JS ArrayBuffer/SharedArrayBuffer element for
 // the native addon, a WASM linear-memory word for the emscripten build -- so a
 // UI can poll "n so far" against the known input size N. `slot` is null when
@@ -31,7 +31,7 @@ namespace private_set_intersection {
 //
 // This is a UI hint, NOT a synchronization primitive: relaxed memory order,
 // updates batched by the callers. Correctness of the PSI protocol never depends
-// on it, and it never touches the ciphertext or wire format.
+// on it, and it never touches the masked points.
 //
 // The slot is caller-owned int32 memory; std::atomic<int32_t> is lock-free and
 // layout-compatible with int32_t on every target we build (x86-64, arm64,
@@ -47,43 +47,6 @@ static_assert(sizeof(std::atomic<int32_t>) == sizeof(int32_t) &&
               "with int32_t");
 static_assert(std::atomic<int32_t>::is_always_lock_free,
               "progress slot requires a lock-free std::atomic<int32_t>");
-
-// A monotonically increasing view onto one progress slot, batching updates from
-// a single thread (each shard of a parallel loop owns its own ProgressCounter
-// over the shared slot). Contention is negligible: one relaxed fetch_add per
-// kBatch elements.
-class ProgressCounter {
- public:
-  explicit ProgressCounter(int32_t* slot) : slot_(slot) {}
-
-  // Non-copyable: a copy would share the slot and both destructors would Flush
-  // the buffered count, double-publishing it. (The user-declared destructor
-  // already suppresses the implicit move.)
-  ProgressCounter(const ProgressCounter&) = delete;
-  ProgressCounter& operator=(const ProgressCounter&) = delete;
-
-  // Publishes any buffered count. Call once when the loop finishes.
-  ~ProgressCounter() { Flush(); }
-
-  // Records that one more element was processed.
-  void Increment() {
-    if (slot_ == nullptr) return;
-    if (++pending_ >= kBatch) Flush();
-  }
-
-  // Publishes the buffered count to the shared slot.
-  void Flush() {
-    if (slot_ == nullptr || pending_ == 0) return;
-    reinterpret_cast<std::atomic<int32_t>*>(slot_)->fetch_add(
-        pending_, std::memory_order_relaxed);
-    pending_ = 0;
-  }
-
- private:
-  static constexpr int32_t kBatch = 256;
-  int32_t* slot_;
-  int32_t pending_ = 0;
-};
 
 // Resets a progress slot to zero at the start of an operation, so a poller
 // never observes a previous operation's final count. No-op when `slot` is null.

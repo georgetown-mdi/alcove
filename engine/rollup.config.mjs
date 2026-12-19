@@ -5,182 +5,86 @@ import replace from '@rollup/plugin-replace'
 import terser from '@rollup/plugin-terser'
 import typescript from 'rollup-plugin-typescript2'
 
+const SRC = 'private_set_intersection/javascript/src'
+const DIST = 'private_set_intersection/javascript/dist'
+
+// Order of plugins matters: the build is transformed for Node or the browser
+// before the module aliases resolve.
+const plugins = ({ node }) => [
+  ...(node
+    ? [
+        // UGLY hack to 'fix' nodejs complaining about 'window' and 'self'
+        replace({
+          'return this || window || global || self ||':
+            'return this || global ||',
+          delimiters: ['', ''],
+          preventAssignment: true
+        })
+      ]
+    : []),
+  resolve(node ? { preferBuiltins: true } : { browser: true }),
+  // The Node module emscripten emits is CommonJS.
+  commonjs(),
+  alias({
+    entries: [
+      // `import psi from 'psi_*'` names the emscripten module the build copies
+      // into bin/.
+      {
+        find: /^psi_(.*)$/,
+        replacement: './private_set_intersection/javascript/bin/psi_$1.js'
+      }
+    ]
+  }),
+  typescript({
+    verbosity: 2
+  })
+]
+
+// Each bundle's default export loads a new packed engine (src/packed).
+const bundle = ({ input, file, format, node, external }) => ({
+  input: `${SRC}/${input}`,
+  ...(external && { external }),
+  output: {
+    file: `${DIST}/${file}`,
+    sourcemap: true,
+    format,
+    name: 'PSI',
+    exports: 'auto',
+    plugins: [terser()]
+  },
+  plugins: plugins({ node })
+})
+
 const outputs = [
-  {
-    input: `private_set_intersection/javascript/src/wasm_node.ts`,
-    onwarn(warning, warn) {
-      // suppress eval warnings from google-protobuf
-      if (warning.code === 'EVAL') return
-      warn(warning)
-    },
-    output: {
-      file: `private_set_intersection/javascript/dist/psi_wasm_node.js`,
-      sourcemap: true,
-      format: 'cjs',
-      name: 'PSI',
-      exports: 'auto',
-      plugins: [terser()]
-    },
-    plugins: [
-      // UGLY hack to 'fix' nodejs complaining about 'window' and 'self'
-      replace({
-        'return this || window || global || self ||':
-          'return this || global ||',
-        delimiters: ['', ''],
-        preventAssignment: true
-      }),
-      // Order of plugins matters!
-      // Depending on the format, we need to correctly transform the build for brower or nodejs
-      resolve({ preferBuiltins: true }), // needed to include the external google-protobuf module in the bundle
-      commonjs(), // needed to convert commonjs to es6 for protobuf
-      alias({
-        entries: [
-          // Used to replace the paths that use `import * psi from './psi_*'` statement to point to their respective JS files
-          {
-            find: /^psi_(.*)$/,
-            replacement: './private_set_intersection/javascript/bin/psi_$1.js'
-          },
-          // Used to replace the `import { ServerSetup, Request, Response } from './proto/psi_pb'` statement to point to the JS file
-          {
-            find: /^\.\/proto\/psi_(.*)$/,
-            replacement: './private_set_intersection/javascript/bin/psi_$1.js'
-          }
-        ]
-      }),
-      typescript({
-        verbosity: 2
-      })
-    ]
-  },
-  {
-    input: `private_set_intersection/javascript/src/wasm_web.ts`,
-    onwarn(warning, warn) {
-      // suppress eval warnings from google-protobuf
-      if (warning.code === 'EVAL') return
-      warn(warning)
-    },
-    output: {
-      file: `private_set_intersection/javascript/dist/psi_wasm_web.js`,
-      sourcemap: true,
-      format: 'umd',
-      name: 'PSI',
-      exports: 'auto',
-      plugins: [terser()]
-    },
-    plugins: [
-      // Order of plugins matters!
-      // Depending on the format, we need to correctly transform the build for brower or nodejs
-      resolve({ browser: true }), // needed to include the external google-protobuf module in the bundle
-      commonjs(), // needed to convert commonjs to es6 for protobuf
-      alias({
-        entries: [
-          // Used to replace the paths that use `import * psi from './psi_*'` statement to point to their respective JS files
-          {
-            find: /^psi_(.*)$/,
-            replacement: './private_set_intersection/javascript/bin/psi_$1.js'
-          },
-          // Used to replace the `import { ServerSetup, Request, Response } from './proto/psi_pb'` statement to point to the JS file
-          {
-            find: /^\.\/proto\/psi_(.*)$/,
-            replacement: './private_set_intersection/javascript/bin/psi_$1.js'
-          }
-        ]
-      }),
-      typescript({
-        verbosity: 2
-      })
-    ]
-  },
-  {
-    input: `private_set_intersection/javascript/src/wasm_worker.ts`,
-    onwarn(warning, warn) {
-      // suppress eval warnings from google-protobuf
-      if (warning.code === 'EVAL') return
-      warn(warning)
-    },
-    output: {
-      file: `private_set_intersection/javascript/dist/psi_wasm_worker.js`,
-      sourcemap: true,
-      format: 'umd',
-      name: 'PSI',
-      exports: 'auto',
-      plugins: [terser()]
-    },
-    plugins: [
-      // Order of plugins matters!
-      // Depending on the format, we need to correctly transform the build for brower or nodejs
-      resolve({ browser: true }), // needed to include the external google-protobuf module in the bundle
-      commonjs(), // needed to convert commonjs to es6 for protobuf
-      alias({
-        entries: [
-          // Used to replace the paths that use `import * psi from './psi_*'` statement to point to their respective JS files
-          {
-            find: /^psi_(.*)$/,
-            replacement: './private_set_intersection/javascript/bin/psi_$1.js'
-          },
-          // Used to replace the `import { ServerSetup, Request, Response } from './proto/psi_pb'` statement to point to the JS file
-          {
-            find: /^\.\/proto\/psi_(.*)$/,
-            replacement: './private_set_intersection/javascript/bin/psi_$1.js'
-          }
-        ]
-      }),
-      typescript({
-        verbosity: 2
-      })
-    ]
-  },
-  {
-    // Native (Node-only) N-API build. Same implementation/ layer as the Node
-    // WASM bundle, but the raw module comes from the prebuilt .node addon
-    // resolved at runtime by node-gyp-build (kept external so it is required
-    // from node_modules, not inlined). The prebuilt binaries are shipped
-    // alongside this bundle under prebuilds/<platform>-<arch>/.
-    input: `private_set_intersection/javascript/src/native_node.ts`,
-    onwarn(warning, warn) {
-      // suppress eval warnings from google-protobuf
-      if (warning.code === 'EVAL') return
-      warn(warning)
-    },
-    external: ['node-gyp-build'],
-    output: {
-      file: `private_set_intersection/javascript/dist/psi_native_node.js`,
-      sourcemap: true,
-      format: 'cjs',
-      name: 'PSI',
-      exports: 'auto',
-      plugins: [terser()]
-    },
-    plugins: [
-      // UGLY hack to 'fix' nodejs complaining about 'window' and 'self'
-      replace({
-        'return this || window || global || self ||':
-          'return this || global ||',
-        delimiters: ['', ''],
-        preventAssignment: true
-      }),
-      // Order of plugins matters!
-      resolve({ preferBuiltins: true }), // needed to include the external google-protobuf module in the bundle
-      commonjs(), // needed to convert commonjs to es6 for protobuf
-      alias({
-        entries: [
-          // Used to replace the paths that use `import * psi from './psi_*'` statement to point to their respective JS files
-          {
-            find: /^psi_(.*)$/,
-            replacement: './private_set_intersection/javascript/bin/psi_$1.js'
-          },
-          // Used to replace the `import { ServerSetup, Request, Response } from './proto/psi_pb'` statement to point to the JS file
-          {
-            find: /^\.\/proto\/psi_(.*)$/,
-            replacement: './private_set_intersection/javascript/bin/psi_$1.js'
-          }
-        ]
-      }),
-      typescript({
-        verbosity: 2
-      })
-    ]
-  }
+  bundle({
+    input: 'packed_wasm_node.ts',
+    file: 'psi_wasm_node.js',
+    format: 'cjs',
+    node: true
+  }),
+  bundle({
+    input: 'packed_wasm_web.ts',
+    file: 'psi_wasm_web.js',
+    format: 'umd',
+    node: false
+  }),
+  bundle({
+    input: 'packed_wasm_worker.ts',
+    file: 'psi_wasm_worker.js',
+    format: 'umd',
+    node: false
+  }),
+  // The native (Node-only) N-API engine. The addon is resolved at runtime by
+  // node-gyp-build (kept external so it is required from node_modules, not
+  // inlined) from the prebuilds shipped beside this bundle under
+  // prebuilds/<platform>-<arch>/.
+  bundle({
+    input: 'packed_native_node.ts',
+    file: 'psi_native_node.js',
+    format: 'cjs',
+    node: true,
+    external: ['node-gyp-build']
+  })
 ]
 
 export default outputs

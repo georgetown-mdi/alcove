@@ -19,9 +19,9 @@ load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
 package(default_visibility = ["//visibility:public"])
 
-# The native Node-API addon. It reuses the same C++ PsiServer / PsiClient /
-# BoringSSL dep graph as the emscripten (WASM) binding, so the two backends emit
-# identical wire bytes by construction.
+# The native Node-API addon. It reuses the same packed core and BoringSSL dep
+# graph as the emscripten (WASM) binding, so the two backends emit identical
+# points by construction.
 #
 # The Node process provides the N-API symbols at load time, so the addon is
 # linked leaving them undefined:
@@ -61,11 +61,11 @@ cc_binary(
     linkopts = select({
         "@platforms//os:osx": ["-Wl,-undefined,dynamic_lookup"],
         "@platforms//os:windows": [],
-        # Linux/ELF. -pthread: parallel_ec uses std::thread; older glibc /
+        # Linux/ELF. -pthread: the packed core uses std::thread; older glibc /
         # non-glibc libc need it explicitly (recent glibc folds it into libc, a
         # harmless no-op there). The version script exports ONLY the Node entry
         # point and binds every other defined symbol locally (local: *), so the
-        # symbols pulled from static archives (BoringSSL, protobuf, abseil) and
+        # symbols pulled from static archives (BoringSSL, abseil) and
         # the addon's statically linked libc++ (zig cc) stay out of the dynamic
         # table and are never interposed by the host process's libstdc++ -- see
         # napi.lds. (zig cc's linker driver rejects --exclude-libs, but the
@@ -73,9 +73,9 @@ cc_binary(
         #
         # The one export local: * cannot hide is the linker-SYNTHESIZED section
         # marker pair __start_<sec>/__stop_<sec>: ld creates them after version
-        # assignment (protobuf 30's `pb_defaults` default-instance registry is
-        # the only such section here). They cannot be hidden at link either --
-        # zig's driver rejects `-z start-stop-visibility=hidden` the same way it
+        # assignment, for any object that iterates a named section. They cannot
+        # be hidden at link either -- zig's driver rejects
+        # `-z start-stop-visibility=hidden` the same way it
         # rejects --exclude-libs (error: unsupported linker extension flag). They
         # carry no crypto/libc++ meaning, so check-libc-floor.sh tolerates that
         # specific marker class rather than the link forcing it hidden -- see the
@@ -88,11 +88,6 @@ cc_binary(
     deps = [
         ":packed_binding",
         "//private_set_intersection/cpp:package",
-        "//private_set_intersection/cpp:psi_client",
-        "//private_set_intersection/cpp:psi_match",
-        "//private_set_intersection/cpp:psi_server",
-        "//private_set_intersection/cpp/datastructure",
-        "//private_set_intersection/proto:psi_cc_proto",
         "//private_set_intersection/cpp/packed:masking",
         "//private_set_intersection/cpp/packed:match",
         "@abseil-cpp//absl/status",
@@ -101,7 +96,7 @@ cc_binary(
         "@abseil-cpp//absl/types:span",
         # Direct: psi_napi.cpp includes openssl/thread.h for OPENSSL_thread_stop
         # (the worker-teardown drain). Otherwise reached only transitively via
-        # psi_client / psi_server, like the cpp/ libraries that include openssl/*.h.
+        # the packed core.
         "@boringssl//:crypto",
         "@node_addon_api",
     ],

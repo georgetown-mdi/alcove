@@ -63,8 +63,8 @@ fi
 # regressed and crypto symbols leaked into the process's global namespace.
 #
 # The __start_/__stop_ markers are not addon code: ld synthesizes them for any
-# object that iterates a named section (protobuf 30's `pb_defaults`
-# default-instance registry here). lld creates them AFTER version-script
+# object that iterates a named section, such as a library's static
+# registry. lld creates them AFTER version-script
 # assignment, so `local: *` never demotes them, and they cannot be hidden at the
 # link -- zig's driver rejects `-z start-stop-visibility=hidden` (see napi/BUILD).
 # They resolve to section-boundary addresses, not to any BoringSSL/libc++ symbol,

@@ -84,7 +84,7 @@ The PSI engine in `engine/` needs bazelisk, which runs the Bazel release `engine
 
 ```sh
 bazel test //private_set_intersection/cpp/...   # the C++ core
-npm ci && npm run build && npm run build:proto && npm run compile   # WebAssembly engine, protobuf bindings, TypeScript
+npm ci && npm run build && npm run compile   # WebAssembly engine, TypeScript
 bazel build -c opt --config=napi //private_set_intersection/napi:addon   # the native addon
 PSI_REQUIRE_NATIVE=1 npm run test   # the JavaScript tests, on both backends
 ```
