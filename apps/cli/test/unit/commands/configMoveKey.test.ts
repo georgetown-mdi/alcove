@@ -166,7 +166,7 @@ describe("alcove config move-key", () => {
       expect(vault.stored()).toBe(serializeKeyFile(key));
       expect(fs.existsSync(named)).toBe(false);
       expect(() => fs.lstatSync(keyFile)).toThrow(/ENOENT/);
-      expect(stderr).toContain("and removed the file.");
+      expect(stderr).toContain("and removed the link and the file it names. ");
       expect(stderr).not.toContain("another name");
       expectNoSecret(stderr);
     },
@@ -196,6 +196,49 @@ describe("alcove config move-key", () => {
       expect(exit).toBe("");
       expect(fs.existsSync(named)).toBe(false);
       expect(fs.readFileSync(second, "utf8")).toBe("not the key file");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a link that cannot be resolved leaves the key file in place and says the key file changed",
+    async () => {
+      const named = path.join(dir, "named-by-link");
+      fs.renameSync(keyFile, named);
+      fs.symlinkSync(named, keyFile);
+      const realpath = fs.realpathSync;
+      const resolving = vi.spyOn(fs, "realpathSync").mockImplementation(((
+        target: fs.PathLike,
+        ...rest: unknown[]
+      ) => {
+        if (target === keyFile)
+          throw Object.assign(new Error("no such file or directory"), {
+            code: "ENOENT",
+          });
+        return (realpath as (...args: unknown[]) => string)(target, ...rest);
+      }) as typeof fs.realpathSync);
+      const removing = vi.spyOn(fs, "rmSync");
+      stubFetch();
+      const { exit, stderr } = await moveKey();
+      expect(resolving).toHaveBeenCalledWith(keyFile);
+      expect(exit).not.toBe("");
+      expect(stderr).toContain(
+        "the key file changed while this command copied it to " +
+          `the Vault secret secret/${vault.path} at ${vault.address}, and ` +
+          `the key file at ${keyFile} ` +
+          "was left in place. Make sure no exchange runs with this key file, " +
+          "delete the secret's current version in Vault, then run this " +
+          "command again.",
+      );
+      expect(stderr).not.toContain("could not be removed");
+      expect(removing.mock.calls.map(([target]) => target)).not.toContain(
+        keyFile,
+      );
+      expect(removing.mock.calls.map(([target]) => target)).not.toContain(
+        named,
+      );
+      expect(fs.readlinkSync(keyFile)).toBe(named);
+      expect(fs.readFileSync(named, "utf8")).toBe(serializeKeyFile(key));
+      expectNoSecret(stderr);
     },
   );
 
@@ -237,9 +280,16 @@ describe("alcove config move-key", () => {
       expect(() => fs.lstatSync(keyFile)).toThrow(/ENOENT/);
       expect(stderr).toContain(
         `key file ${path.join(fs.realpathSync(dir), "named-by-link")} has ` +
-          "another name (a hard link).",
+          "another name (a hard link). Removing " +
+          `${path.join(fs.realpathSync(dir), "named-by-link")} leaves the ` +
+          "other name, which still holds the shared secret.",
+      );
+      expect(stderr).toContain(
+        "and removed the link and the file it names, but another name of " +
+          "that file still holds the shared secret. ",
       );
       expect(stderr).not.toContain("and removed the file.");
+      expect(stderr).not.toContain("and removed that name");
     },
   );
 

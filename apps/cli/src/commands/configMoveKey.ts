@@ -103,9 +103,22 @@ function attemptOnKeyFile<T>(path: string, location: string, step: () => T): T {
   }
 }
 
+/** {@link leftInPlace} for a key file that is not the one this command copied. */
+function keyFileChanged(keyFilePath: string, location: string): Error {
+  return leftInPlace(
+    Error,
+    `the key file changed while this command copied it to ${location}`,
+    keyFilePath,
+    "Make sure no exchange runs with this key file, delete the secret's " +
+      "current version in Vault, then run this command again.",
+  );
+}
+
 /**
  * The file the key file at `keyFilePath` is: the file a link names, resolved
- * once, where `keyFilePath` is a link, and `keyFilePath` itself otherwise.
+ * once, where `keyFilePath` is a link, and `keyFilePath` itself otherwise. A
+ * link that cannot be resolved is a key file that changed, and nothing is
+ * removed.
  */
 function resolveKeyFile(keyFilePath: string, location: string): string {
   let isLink: boolean;
@@ -114,11 +127,12 @@ function resolveKeyFile(keyFilePath: string, location: string): string {
   } catch {
     return keyFilePath;
   }
-  return isLink
-    ? attemptOnKeyFile(keyFilePath, location, () =>
-        fs.realpathSync(keyFilePath),
-      )
-    : keyFilePath;
+  if (!isLink) return keyFilePath;
+  try {
+    return fs.realpathSync(keyFilePath);
+  } catch {
+    throw keyFileChanged(keyFilePath, location);
+  }
 }
 
 /**
@@ -147,13 +161,14 @@ function removeKeyFile(
  * link, `log` warns that the other name still holds the key. No message
  * repeats any part of the key.
  *
- * @returns where the key was stored, and whether another name still holds it.
+ * @returns where the key was stored, whether another name still holds it, and
+ * whether the key file was a link.
  */
 export async function moveKeyFileToStore(
   configPath: string,
   keyFilePath: string,
   log: { warn: (message: string) => void },
-): Promise<{ location: string; otherNameRemains: boolean }> {
+): Promise<{ location: string; otherNameRemains: boolean; wasLink: boolean }> {
   readConfigDocument(configPath, { whenMissing: "refuse" });
   const keyStoreConfig = loadConfigKeyStore(configPath);
   if (keyStoreConfig === undefined)
@@ -219,13 +234,7 @@ export async function moveKeyFileToStore(
   const target = resolveKeyFile(keyFilePath, store.location);
   const current = loadKeyFile(target, { warnOnPermissive: false });
   if (current === undefined || !sameKeyContents(current, keyFile))
-    throw leftInPlace(
-      Error,
-      `the key file changed while this command copied it to ${store.location}`,
-      keyFilePath,
-      "Make sure no exchange runs with this key file, delete the secret's " +
-        "current version in Vault, then run this command again.",
-    );
+    throw keyFileChanged(keyFilePath, store.location);
   const otherNameRemains = warnIfHardLinked(
     target,
     "key file",
@@ -234,7 +243,11 @@ export async function moveKeyFileToStore(
     "remove",
   );
   removeKeyFile(keyFilePath, target, store.location);
-  return { location: store.location, otherNameRemains };
+  return {
+    location: store.location,
+    otherNameRemains,
+    wasLink: target !== keyFilePath,
+  };
 }
 
 export function builder(cmd: Argv): Argv {
@@ -274,19 +287,25 @@ export async function handler(argv: Arguments): Promise<void> {
       closeLogging = close;
       const configPath = configFileFlag(argv);
       const keyFilePath = keyFileFlag(argv);
-      const { location, otherNameRemains } = await moveKeyFileToStore(
+      const { location, otherNameRemains, wasLink } = await moveKeyFileToStore(
         configPath,
         keyFilePath,
         log,
       );
       const shown = (text: string): string =>
         redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
+      const removed = wasLink
+        ? otherNameRemains
+          ? "and removed the link and the file it names, but another name of " +
+            "that file still holds the shared secret. "
+          : "and removed the link and the file it names. "
+        : otherNameRemains
+          ? "and removed that name, but another name of the file still holds " +
+            "the shared secret. "
+          : "and removed the file. ";
       log.info(
         `Moved the key file at ${shown(keyFilePath)} into ${shown(location)} ` +
-          (otherNameRemains
-            ? "and removed that name, but another name of the file still " +
-              "holds the shared secret. "
-            : "and removed the file. ") +
+          removed +
           "Runs with this configuration read and write the shared secret there.",
       );
     });
