@@ -337,9 +337,11 @@ async function writeResultToStdout(
  *
  * `headers` and `rows` arrive as RFC 4180 FIELDS, not as raw values: core's
  * `buildOutputTable` quotes any cell containing `delimiter`, a double quote,
- * CR or LF and doubles that cell's embedded quotes. Both branches join the
- * fields with `delimiter` and escape nothing themselves -- a second pass here
- * would double-escape and break the verify path's re-supply. The caller must
+ * CR or LF and doubles that cell's embedded quotes. The file branch and a
+ * piped or redirected stdout join the fields with `delimiter` and escape
+ * nothing themselves -- a second pass there would double-escape and break the
+ * verify path's re-supply. Stdout on a terminal escapes each cell for display,
+ * and that output is not re-supplied. The caller must
  * pass the delimiter it built the table under: escaping against one delimiter
  * and joining with another writes a file that does not read back. Pinned by the
  * write-then-read round trip in `test/unit/util/resultCsvEscaping.test.ts`.

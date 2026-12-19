@@ -1104,7 +1104,7 @@ An exchange writes its matched records to a file in the `OUTPUT_FOLDER` it was g
 - **With no identifier column declared**, the first column is `your_row`, your own row number for that match, counting from 0.
 - **One row per matched pair**: one per matched record under `one-to-one`, more under a deduplicating cardinality.
 
-A result on `stdout` that is a terminal has each cell escaped, with every character outside printable ASCII shown as a `\xHH` or `\uHHHH` escape. Pipe it or redirect it, or name an `OUTPUT_FOLDER`, to get the exact bytes.
+A result on `stdout` that is a terminal has each cell escaped for display, in the [display escape format](spec/DISPLAY_ESCAPE.md#display-sanitization-escape-format). Pipe it or redirect it, or name an `OUTPUT_FOLDER`, to get the exact bytes.
 
 Header derivation, column order, and row count: [PROTOCOL.md](spec/PROTOCOL.md#output).
 
