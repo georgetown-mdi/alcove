@@ -1,3 +1,5 @@
+import * as v8 from "node:v8";
+import * as vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -793,6 +795,35 @@ describe("get", () => {
       2 * SFTP_MAX_READ_BYTES + 100,
       SFTP_MAX_READ_BYTES - 100,
     ]);
+  });
+
+  test("holds the bytes of a read within a small multiple of maxBytes however small the replies", async () => {
+    v8.setFlagsFromString("--expose-gc");
+    const collect = vm.runInNewContext("gc") as () => void;
+    const { transport, sftp } = await connected();
+    const maxBytes = 20_000;
+    const packetBytes = 4096;
+    const data = new Uint8Array(maxBytes).map((_, index) => index % 251);
+    sftp.files.set(`${ROOT}/m.json`, data);
+    let replies = 0;
+    let retained = 0;
+    const baseline = (collect(), process.memoryUsage().arrayBuffers);
+    sftp.readReply = (offset) => {
+      if (offset >= maxBytes) return Promise.resolve(null);
+      replies += 1;
+      // Repeated passes let the collector finish freeing buffers it swept.
+      if (replies === (3 * maxBytes) / 4) {
+        for (let pass = 0; pass < 5; pass++) collect();
+        retained = process.memoryUsage().arrayBuffers - baseline;
+      }
+      const packet = new Uint8Array(packetBytes);
+      packet[7] = data[offset];
+      return Promise.resolve(packet.subarray(7, 8));
+    };
+    const read = await transport.get(`${ROOT}/m.json`, { maxBytes });
+    expect(new Uint8Array(read)).toEqual(data);
+    expect(replies).toBeGreaterThan(maxBytes / 2);
+    expect(retained).toBeLessThan(8 * maxBytes);
   });
 
   test("refuses a reply holding the byte past the cap before earlier replies arrive", async () => {
