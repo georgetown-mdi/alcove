@@ -100,6 +100,20 @@ describe("TermsImportExport", () => {
         reason: "other-type",
         fieldType: "last_name",
       },
+      {
+        output: "x4",
+        input: "SSN_RAW",
+        reason: "other-name",
+        fieldType: "ssn4",
+        builtType: "ssn",
+      },
+      {
+        output: "ssn4",
+        input: "SSN_RAW",
+        reason: "other-name",
+        fieldType: "ssn",
+        builtType: "ssn4",
+      },
     ]);
     await userEvent.fill(pasteBox(), exportLinkageTerms(currentTerms, "json"));
     await userEvent.click(importButton());
@@ -117,6 +131,14 @@ describe("TermsImportExport", () => {
         "the configuration again. " +
         "last_name: your column dob is not a Last name column. Set its type " +
         "under Matching & sharing, then paste the configuration again. " +
+        "x4: a Last 4 of Social Security number field taken from your " +
+        "column SSN_RAW loads only under its standard name, ssn4. Rename " +
+        "the field in the configuration, then paste the configuration " +
+        "again. " +
+        "ssn4: the name ssn4 cannot name a Social Security number field " +
+        "taken from your column SSN_RAW, because it is the standard name " +
+        "of a Last 4 of Social Security number field. Rename the field in " +
+        "the configuration, then paste the configuration again. " +
         "Review the loaded terms before you continue.",
     );
   });

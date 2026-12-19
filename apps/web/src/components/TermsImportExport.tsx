@@ -16,7 +16,7 @@ import {
   IconUpload,
 } from "@tabler/icons-react";
 
-import { sanitizeForDisplay } from "@alcove/core";
+import { fieldSourceColumnTypes, sanitizeForDisplay } from "@alcove/core";
 
 import { DISCLOSURE_LABELS, SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { exportLinkageTerms, importLinkageTerms } from "@psi/linkageTermsIO";
@@ -52,6 +52,28 @@ function notLoadedSentence(entry: CleaningNotLoaded): string {
         `${SEMANTIC_TYPE_LABELS[entry.fieldType]} column. Set its type under ` +
         "Matching & sharing, then paste the configuration again."
       );
+    case "other-name": {
+      const label = SEMANTIC_TYPE_LABELS[entry.fieldType];
+      if (
+        entry.builtType !== undefined &&
+        fieldSourceColumnTypes(entry.fieldType).includes(entry.builtType)
+      )
+        return (
+          `${field}: a ${label} field taken from your column ${column} ` +
+          `loads only under its standard name, ${entry.fieldType}. Rename ` +
+          "the field in the configuration, then paste the configuration again."
+        );
+      return (
+        `${field}: the name ${field} cannot name a ${label} field taken ` +
+        `from your column ${column}` +
+        (entry.builtType === undefined
+          ? ""
+          : ", because it is the standard name of a " +
+            `${SEMANTIC_TYPE_LABELS[entry.builtType]} field`) +
+        ". Rename the field in the configuration, then paste the " +
+        "configuration again."
+      );
+    }
   }
 }
 

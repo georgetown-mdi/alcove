@@ -2609,7 +2609,13 @@ describe("customize tabs", () => {
       result.standardization,
     );
     expect(loaded.notLoaded).toEqual([
-      { output: "x4", input: "ssn", reason: "other-type", fieldType: "ssn4" },
+      {
+        output: "x4",
+        input: "ssn",
+        reason: "other-name",
+        fieldType: "ssn4",
+        builtType: "ssn",
+      },
     ]);
     expect(
       loaded.editor.draft.keys.find((entry) => entry.key.name === "x4 + DOB")
@@ -2620,6 +2626,45 @@ describe("customize tabs", () => {
         (field) => field.name,
       ),
     ).not.toContain("x4");
+  });
+
+  /** `terms` with the field `name` declared as a Social Security number. */
+  function retypedField(terms: LinkageTerms, name: string): LinkageTerms {
+    return {
+      ...terms,
+      linkageFields: terms.linkageFields.map((field) =>
+        field.name === name ? { name, type: "ssn" } : field,
+      ),
+    };
+  }
+
+  test("a pasted Social Security number field named for the last four does not load from an ssn column", () => {
+    const editor = editorFromCsv("Dana", ssnOnlyCsv);
+    const result = importLinkageTerms(
+      stringifyYaml({
+        linkage_terms: snakeizeKeys(
+          retypedField(mintedTerms(editorFromCsv("Dana", ssnOnlyCsv)), "ssn4"),
+        ),
+        standardization: [{ output: "ssn4", input: "ssn", steps: [] }],
+      }),
+    );
+    if (!result.success) throw new Error(result.error);
+    expect(
+      editorWithPastedConfiguration(
+        editor,
+        ssnOnlyCsv,
+        result.terms,
+        result.standardization,
+      ).notLoaded,
+    ).toEqual([
+      {
+        output: "ssn4",
+        input: "ssn",
+        reason: "other-name",
+        fieldType: "ssn",
+        builtType: "ssn4",
+      },
+    ]);
   });
 
   test("column edits preserve authored keys", () => {

@@ -5,6 +5,7 @@ import {
   INVITATION_LIFETIME_SECONDS,
   authoredLinkageFields,
   columnValues,
+  fieldSourceColumnTypes,
   getDefaultLinkageTerms,
   getDefaultStandardization,
   inferDateFormat,
@@ -1316,11 +1317,17 @@ export function draftFromTerms(
 /** A transformation of a configuration's `standardization` block that did not
  * load onto the draft, and why: the terms declare no field named by its
  * `output`, the file has no column named by its `input`, that column is not
- * used to match, or cleaned from that column the field would not keep its
- * declared type (`fieldType`). */
+ * used to match, that column's type is not one the field's declared type
+ * (`fieldType`) may be read from, or the column's type fits but the field's
+ * name makes the build declare another type (`builtType`) for it. */
 export type CleaningNotLoaded = { output: string; input: string } & (
   | { reason: "no-field" | "no-column" | "not-matching" }
   | { reason: "other-type"; fieldType: LinkageField["type"] }
+  | {
+      reason: "other-name";
+      fieldType: LinkageField["type"];
+      builtType: LinkageField["type"] | undefined;
+    }
 );
 
 /** The type {@link buildAdvancedTerms} declares for the field `transformation`
@@ -1372,14 +1379,25 @@ export function draftWithConfigurationCleaning(
       notLoaded.push({ output, input, reason: "no-column" });
     else if (column.role !== "linkage")
       notLoaded.push({ output, input, reason: "not-matching" });
-    else if (builtFieldType(column, transformation) !== field.type)
+    else if (!fieldSourceColumnTypes(field.type).includes(column.type))
       notLoaded.push({
         output,
         input,
         reason: "other-type",
         fieldType: field.type,
       });
-    else loaded.set(output, transformation);
+    else {
+      const builtType = builtFieldType(column, transformation);
+      if (builtType !== field.type)
+        notLoaded.push({
+          output,
+          input,
+          reason: "other-name",
+          fieldType: field.type,
+          builtType,
+        });
+      else loaded.set(output, transformation);
+    }
   }
 
   const named = new Set(standardization.map(({ output }) => output));
