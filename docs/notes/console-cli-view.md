@@ -63,6 +63,7 @@ It shares the web application's look (components, layout, wording style), not it
 ### 4. The container as the runtime
 
 The launcher mounts the working folder and the shared folder at fixed paths.
+The separate input folder (`JOB_INPUT_DIR`) and the split inbound and outbound shared folders that [CONSOLE.md](../CONSOLE.md) supports need fixed paths of their own or a stated removal, which this design does not yet settle.
 A file naming paths outside them gets `check`'s verdict, never a translation.
 
 ## What is removed
@@ -79,7 +80,7 @@ A file naming paths outside them gets `check`'s verdict, never a translation.
 
 ## Steps
 
-1. `alcove config show` and `alcove check`, with structured remedies. This step stands alone: the CLI gains a check of a configuration, useful without the console.
+1. `alcove config show` and `alcove check`, with structured remedies. This step stands alone: the CLI gains a check of a configuration, useful without the console. Whether the check is its own command or an `alcove doctor` subcommand on doctor's verdict contract ([CLI_DOCTOR.md](../spec/CLI_DOCTOR.md)) is settled when this step is built.
 2. Point the console's open and review screens at them, and delete the console's own checks one small pull request at a time.
 3. Move each app's remedy maps onto structured remedies.
 4. Draw the less-used settings forms from `config describe`, and keep the hand-built create and accept forms.
