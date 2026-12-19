@@ -15,14 +15,14 @@
 # The per-architecture sha256 the tarball is checked against is committed below
 # and covers this release's bytes only, so a Node bump moves this version and
 # both of those hashes together.
-ARG NODE_VERSION=v26.15.0
+ARG NODE_VERSION=v26.15.1
 
 # The Amazon Linux release snapshot every dnf transaction below resolves
 # against. AWS retains superseded NVRs -- both certified provider packages are
 # still served by every snapshot since they first appeared -- so pinning the
 # snapshot as well as the package NVR is what makes the provider layer
 # reproducible rather than a function of the build date.
-ARG AL2023_RELEASEVER=2023.12.20261210
+ARG AL2023_RELEASEVER=2023.12.20261218
 
 # CMVP certificate 5438. The package and version pin which build is installed;
 # the module version string is what the module itself reports. Many NVRs share
@@ -40,7 +40,7 @@ ARG FIPS_MODULE_VERSION=3.2.2-799901ad7ab41d45
 # assertion in the stage below holds rather than this comment. Where the digest
 # was resolved, and the checklist a bump of it works through, are in
 # docs/spec/DEPENDENCY_PINS.md.
-FROM public.ecr.aws/amazonlinux/amazonlinux@sha256:1c4790c50f55b2e7b1640de5c0f064f76065d52f81182763b54f968853fc34a3 AS nodebase
+FROM public.ecr.aws/amazonlinux/amazonlinux@sha256:9285a494aa14d4abba53a79af576ac2662b2a13a103beba224293707a8fd253d AS nodebase
 ARG NODE_VERSION
 ARG AL2023_RELEASEVER
 # The coupling the digest above is pinned for, asserted rather than described:
@@ -73,8 +73,8 @@ RUN dnf -y --releasever=${AL2023_RELEASEVER} install tar gzip xz findutils libat
 RUN set -eux; \
   arch="$(uname -m)"; \
   case "$arch" in \
-  x86_64) node_arch=x64; node_sha256=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6 ;; \
-  aarch64) node_arch=arm64; node_sha256=9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af ;; \
+  x86_64) node_arch=x64; node_sha256=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae ;; \
+  aarch64) node_arch=arm64; node_sha256=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420 ;; \
   *) echo "unsupported architecture $arch" >&2; exit 1 ;; \
   esac; \
   cd /tmp; \

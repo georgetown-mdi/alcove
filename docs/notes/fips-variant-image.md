@@ -639,15 +639,22 @@ key the base image holds.
 trust was placed in the bytes at pin time, so the signature is checked by hand
 when the values are resolved. No build runs any of this.
 
-The committed pair is v26.15.0, released 2026-12-07 and checked on 2026-12-10.
+The committed pair is v26.15.1, checked on 2026-12-19.
 Both hashes match the `SHASUMS256.txt` lines for the two tarballs the
-Dockerfile fetches, and `sha256sum -c` over the tarballs downloaded on the host
+Dockerfile fetches, and `shasum -c` over the tarballs downloaded on the host
 passed for both. The signature on `SHASUMS256.txt` was not verified for this
 release, so this pair has the manifest's integrity check and not the
 provenance check the earlier pairs below have. Both architectures' image builds
-passed the committed `sha256sum -c` on 2026-12-10 and again on 2026-12-11.
+passed the committed `sha256sum -c` on 2026-12-19.
 
-The pair before it, v26.14.0, was checked on 2026-12-07, released 2026-11-30.
+The pair before it, v26.15.0, was released 2026-12-07 and checked on
+2026-12-10. Both hashes matched the `SHASUMS256.txt` lines for the two
+tarballs, and `sha256sum -c` over the tarballs downloaded on the host passed
+for both. The signature on `SHASUMS256.txt` was not verified for that release
+either. Both architectures' image builds passed the committed `sha256sum -c`
+on 2026-12-10 and again on 2026-12-11.
+
+The pair before v26.15.0, v26.14.0, was checked on 2026-12-07, released 2026-11-30.
 Its `SHASUMS256.txt.sig` is an EdDSA signature made 2026-11-30 by
 `5BE8A3F6C8A5C01D106C0AD820B1A390B168D356` (Antoine du Hamel), a fingerprint
 listed under the Node.js releasers in `nodejs/node`'s README. The signature
