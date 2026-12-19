@@ -632,12 +632,31 @@ describe("warnIfHardLinked", () => {
     );
   });
 
+  test("warns that the other name still holds the secret where the file is to be removed", () => {
+    const p = path.join(dir, "secret");
+    fs.writeFileSync(p, "x");
+    fs.linkSync(p, path.join(dir, "other-name"));
+    const warn = vi.fn();
+    expect(
+      warnIfHardLinked(p, "key file", "shared secret", { warn }, "remove"),
+    ).toBe(true);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      `key file ${p} has another name (a hard link). Removing ${p} leaves ` +
+        "the other name, which still holds the shared secret. Remove the " +
+        "other name too.",
+    );
+  });
+
   test("is silent for a file with one name, and for no file", () => {
     const p = path.join(dir, "secret");
     fs.writeFileSync(p, "x");
     const warn = vi.fn();
-    warnIfHardLinked(p, "key file", "shared secret", { warn });
-    warnIfHardLinked(path.join(dir, "missing"), "key file", "x", { warn });
+    expect(warnIfHardLinked(p, "key file", "shared secret", { warn })).toBe(
+      false,
+    );
+    expect(
+      warnIfHardLinked(path.join(dir, "missing"), "key file", "x", { warn }),
+    ).toBe(false);
     expect(warn).not.toHaveBeenCalled();
   });
 

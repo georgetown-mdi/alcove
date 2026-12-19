@@ -17,6 +17,7 @@ import { DEFAULT_CONFIG_PATH } from "../config";
 import { loadConfigKeyStore, readConfigDocument } from "../config/loaders";
 import { configFileRefusal } from "../config/persist";
 import { KEY_MOVE_DOC_URL } from "../docLinks";
+import { warnIfHardLinked } from "../fileUtils";
 import { DEFAULT_KEY_FILE_HELP, loadKeyFile, type KeyFile } from "../keyFile";
 import { KeyStoreWriteConflictError } from "../keyStore";
 import {
@@ -85,18 +86,50 @@ function storeFailure(
 }
 
 /**
+ * Remove the key file at `keyFilePath`: the file a link names, where it is a
+ * link, and then the link. Each failure names the path that could not be
+ * removed.
+ */
+function removeKeyFile(keyFilePath: string, location: string): void {
+  const attempt = (path: string, step: () => void): void => {
+    try {
+      step();
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      const message = messageWithOperatorText`the key is stored in ${operatorSuppliedText(
+        location,
+      )}, but the key file at ${operatorSuppliedText(path)} could not be removed${
+        code === undefined ? "" : ` (${code})`
+      }. Remove the key file yourself.`;
+      throw keepOperatorSuppliedText(new Error(message.text), message);
+    }
+  };
+  let target = keyFilePath;
+  attempt(keyFilePath, () => {
+    if (fs.lstatSync(keyFilePath).isSymbolicLink())
+      target = fs.realpathSync(keyFilePath);
+  });
+  attempt(target, () => fs.rmSync(target));
+  if (target !== keyFilePath)
+    attempt(keyFilePath, () => fs.rmSync(keyFilePath));
+}
+
+/**
  * Copy the key file into the store the configuration's `key_store` names
  * and remove it: an exclusive (check-and-set) write, a read back compared in
  * constant time, and a second read of the key file, so a key file a run
  * rewrote meanwhile is kept. Every failure before the removal leaves the key
- * file in place. No message repeats any part of the key.
+ * file in place. Where the key file is a link, the file it names is removed,
+ * then the link. Where that file has another hard link, `log` warns that the
+ * other name still holds the key. No message repeats any part of the key.
  *
- * @returns where the key was stored.
+ * @returns where the key was stored, and whether another name still holds it.
  */
 export async function moveKeyFileToStore(
   configPath: string,
   keyFilePath: string,
-): Promise<string> {
+  log: { warn: (message: string) => void },
+): Promise<{ location: string; otherNameRemains: boolean }> {
   readConfigDocument(configPath, { whenMissing: "refuse" });
   const keyStoreConfig = loadConfigKeyStore(configPath);
   if (keyStoreConfig === undefined)
@@ -168,18 +201,15 @@ export async function moveKeyFileToStore(
       "Make sure no exchange runs with this key file, delete the secret's " +
         "current version in Vault, then run this command again.",
     );
-  try {
-    fs.rmSync(keyFilePath);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    const message = messageWithOperatorText`the key is stored in ${operatorSuppliedText(
-      store.location,
-    )}, but the key file at ${operatorSuppliedText(keyFilePath)} could not be removed${
-      code === undefined ? "" : ` (${code})`
-    }. Remove the key file yourself.`;
-    throw keepOperatorSuppliedText(new Error(message.text), message);
-  }
-  return store.location;
+  const otherNameRemains = warnIfHardLinked(
+    keyFilePath,
+    "key file",
+    "shared secret",
+    log,
+    "remove",
+  );
+  removeKeyFile(keyFilePath, store.location);
+  return { location: store.location, otherNameRemains };
 }
 
 export function builder(cmd: Argv): Argv {
@@ -219,13 +249,20 @@ export async function handler(argv: Arguments): Promise<void> {
       closeLogging = close;
       const configPath = configFileFlag(argv);
       const keyFilePath = keyFileFlag(argv);
-      const location = await moveKeyFileToStore(configPath, keyFilePath);
+      const { location, otherNameRemains } = await moveKeyFileToStore(
+        configPath,
+        keyFilePath,
+        log,
+      );
       const shown = (text: string): string =>
         redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
       log.info(
         `Moved the key file at ${shown(keyFilePath)} into ${shown(location)} ` +
-          "and removed the file. Runs with this configuration read and " +
-          "write the shared secret there.",
+          (otherNameRemains
+            ? "and removed that name, but another name of the file still " +
+              "holds the shared secret. "
+            : "and removed the file. ") +
+          "Runs with this configuration read and write the shared secret there.",
       );
     });
   } finally {
