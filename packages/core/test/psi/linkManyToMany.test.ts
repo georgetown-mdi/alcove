@@ -837,6 +837,83 @@ for (const party of ["starter", "joiner"] as const) {
   });
 }
 
+// --- each named position held to the round's matched positions -----------------
+// The checking party's row 0 holds "a" and "b" and matched on "a" alone, and its
+// row 1 holds "b" alone, which matched nothing. The partner omits its grouping,
+// each of its records owning one matched position, so the checking party reads
+// its entries as positions standing for groups. An entry naming "b" names a
+// position the round did not match, even though the first row behind it did.
+const widenedCheckingKeys: Keys = [[new Set(["a", "b"]), "b", "c"]];
+const widenedPartnerKeys: Keys = [["a", "c", "J"]];
+
+// `conn` with every frame it sends counted as a returned mapped-element list or not.
+function countingReturnedLists(
+  conn: MessageConnection,
+  counted: { returnedLists: number },
+): MessageConnection {
+  return {
+    send: (data) => {
+      if (readPartFrame(data)?.layout?.tag === RETURNED_ELEMENT_LAYOUT.tag)
+        counted.returnedLists += 1;
+      return conn.send(data);
+    },
+    receive: (timeoutMs?: number) => conn.receive(timeoutMs),
+    close: () => conn.close(),
+    setInboundFrameCap: conn.setInboundFrameCap?.bind(conn),
+  };
+}
+
+for (const party of ["starter", "joiner"] as const) {
+  test(`a partner entry naming a position the round did not match is refused before any returned list is sent (deviating party: ${party})`, async () => {
+    const [starterKeys, joinerKeys] =
+      party === "starter"
+        ? [widenedCheckingKeys, widenedPartnerKeys]
+        : [widenedPartnerKeys, widenedCheckingKeys];
+    const run = (deviation?: Deviation) => {
+      const counted = { returnedLists: 0 };
+      const outcome = runCascade({
+        library: psiLibrary,
+        cardinality: "many-to-many",
+        starterKeys,
+        joinerKeys,
+        keyWidths: [1],
+        wrap: {
+          [party]: (conn: MessageConnection) =>
+            countingReturnedLists(conn, counted),
+        },
+        deviate: deviation && { party, deviation },
+      });
+      return outcome.then((settled) => ({ settled, counted }));
+    };
+
+    // Non-vacuity: the undeviated run completes, the checking party sending its
+    // returned list, and the partner's list names positions 0 ("a") and 2 ("c")
+    // of the round's candidate list, leaving position 1 ("b") unnamed.
+    const conforming = await run();
+    expectTables(conforming.settled);
+    expect(conforming.counted.returnedLists).toBe(1);
+
+    let named: Array<MappedElement> | undefined;
+    const deviated = await run(
+      onMappedElementList(1, (list) => {
+        named = list;
+        return [{ theirIndex: 1, iteration: 0 }];
+      }),
+    );
+    expect(named).toStrictEqual([
+      { theirIndex: 0, iteration: 0 },
+      { theirIndex: 2, iteration: 0 },
+    ]);
+    const outcome = deviated.settled[party];
+    expect(outcome).toBeInstanceOf(ConnectionError);
+    expect((outcome as ConnectionError).kind).toBe("protocol");
+    expect((outcome as Error).message).toMatch(
+      /names a record this side did not match on that round/,
+    );
+    expect(deviated.counted.returnedLists).toBe(0);
+  });
+}
+
 // --- a row named in two key rounds ---------------------------------------------
 // Removal on a potential match takes a record matched in one round out of every
 // later round's candidate set (docs/spec/FAN_OUT_MATCHING.md, Removal on a potential
