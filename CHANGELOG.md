@@ -11,6 +11,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Added
 
 - `alcove config show` prints each setting of a configuration with its value, where the value comes from, and any problem, and a `--json` form for a program. See `docs/CLI.md`.
+- `alcove check` reports, before a run, each file or folder a configuration names that this machine cannot use, with the setting and what to do, and a `--json` form for a program. See `docs/CLI.md`.
 
 ### Fixed
 

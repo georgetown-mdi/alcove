@@ -28,6 +28,10 @@ import {
   builder as initBuilder,
   handler as initHandler,
 } from "./commands/init";
+import {
+  builder as checkBuilder,
+  handler as checkHandler,
+} from "./commands/check";
 import { builder as configBuilder } from "./commands/config";
 import { builder as doctorBuilder } from "./commands/doctor";
 import { builder as identityBuilder } from "./commands/identity";
@@ -159,6 +163,14 @@ export function buildCli(argv: string[]): Argv {
           "party's own settings in it (config set), or move the key file " +
           "into Vault (config move-key)",
         configBuilder,
+      )
+      .command(
+        "check",
+        "Check that alcove.yaml's files, folders, and signing identity can " +
+          "be used here, and with --relay its relays, without running an " +
+          "exchange",
+        checkBuilder,
+        checkHandler,
       )
       // Registered with a builder and no handler, as `doctor` is.
       .command(

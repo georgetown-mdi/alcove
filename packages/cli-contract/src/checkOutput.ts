@@ -1,0 +1,116 @@
+// The line `alcove check --json` prints on stdout. Contract:
+// docs/spec/CLI_EVENTS.md#the-configuration-check-line.
+
+/** The `version` of the line `alcove check --json` prints. */
+export const CHECK_OUTPUT_VERSION = 1;
+
+/**
+ * What a problem's remedy asks of the operator: change a setting of the
+ * configuration (`changeSetting`), run a command (`runCommand`), ask the
+ * partner (`askPartner`), or mount a folder where this process can reach it
+ * (`mountFolder`).
+ */
+export const CHECK_REMEDY_KINDS = [
+  "changeSetting",
+  "runCommand",
+  "askPartner",
+  "mountFolder",
+] as const;
+
+/** One of {@link CHECK_REMEDY_KINDS}. */
+export type CheckRemedyKind = (typeof CHECK_REMEDY_KINDS)[number];
+
+/**
+ * A problem's remedy, one of {@link CHECK_REMEDY_KINDS} with its parameters:
+ * the `setting` to change, as the configuration file spells it; the `command`
+ * to run, as its words, the first `alcove`; the `setting` whose value came from
+ * the partner; or the `folder` to mount, as an absolute path.
+ */
+export type CheckRemedy =
+  | { kind: "changeSetting"; setting: string }
+  | { kind: "runCommand"; command: string[] }
+  | { kind: "askPartner"; setting: string }
+  | { kind: "mountFolder"; folder: string };
+
+/**
+ * Why a setting cannot be used as written, at a path: nothing is at the file
+ * it names (`fileMissing`), something other than a file is (`notAFile`), or
+ * this process cannot read it (`fileUnreadable`); nothing is at the folder it
+ * names (`folderMissing`), something other than a folder is (`notAFolder`),
+ * or this process could not read and write in it (`folderUnreachable`). Or
+ * the signing identity file does not load: it is not an identity this version
+ * reads (`identityMalformed`), a newer version of Alcove wrote it
+ * (`identityFormatNewer`), it is an older format this version no longer reads
+ * (`identityFormatOlder`), its ML-DSA-87 key cannot sign here
+ * (`identityKeyUnsupported`), or its certificate is bound to a name other than
+ * `linkage_terms.identity` (`identityNameDiffers`).
+ */
+export const CHECK_PATH_CAUSE_KINDS = [
+  "fileMissing",
+  "notAFile",
+  "fileUnreadable",
+  "folderMissing",
+  "notAFolder",
+  "folderUnreachable",
+  "identityMalformed",
+  "identityFormatNewer",
+  "identityFormatOlder",
+  "identityKeyUnsupported",
+  "identityNameDiffers",
+] as const;
+
+/** One of {@link CHECK_PATH_CAUSE_KINDS}. */
+export type CheckPathCauseKind = (typeof CHECK_PATH_CAUSE_KINDS)[number];
+
+/**
+ * Why a relay a run uses would not carry it, as `alcove check --relay` asked
+ * it: nothing reached it (`relayNotReached`), a TURN relay gave no relay
+ * address and named no cause (`relayNoAddress`), it refused the credential or
+ * proof a run presents (`relayRefused`), its TLS certificate did not verify on
+ * this host (`relayCertificateNotVerified`), or it answered as no Alcove
+ * WebSocket relay does (`relayUnexpectedAnswer`).
+ */
+export const CHECK_RELAY_CAUSE_KINDS = [
+  "relayNotReached",
+  "relayNoAddress",
+  "relayRefused",
+  "relayCertificateNotVerified",
+  "relayUnexpectedAnswer",
+] as const;
+
+/** One of {@link CHECK_RELAY_CAUSE_KINDS}. */
+export type CheckRelayCauseKind = (typeof CHECK_RELAY_CAUSE_KINDS)[number];
+
+/** Every cause kind: {@link CHECK_PATH_CAUSE_KINDS}, then {@link CHECK_RELAY_CAUSE_KINDS}. */
+export const CHECK_CAUSE_KINDS = [
+  ...CHECK_PATH_CAUSE_KINDS,
+  ...CHECK_RELAY_CAUSE_KINDS,
+] as const;
+
+/** One of {@link CHECK_CAUSE_KINDS}. */
+export type CheckCauseKind = (typeof CHECK_CAUSE_KINDS)[number];
+
+/**
+ * A problem's cause: one of {@link CHECK_PATH_CAUSE_KINDS} with the absolute
+ * `path` of the file or folder this process checked, or one of
+ * {@link CHECK_RELAY_CAUSE_KINDS} with the `url` of the relay it asked.
+ */
+export type CheckCause =
+  | { kind: CheckPathCauseKind; path: string }
+  | { kind: CheckRelayCauseKind; url: string };
+
+/**
+ * One problem the check found: the `setting` it is in, as the configuration
+ * file spells it, its `cause`, and its `remedy`.
+ */
+export interface CheckProblem {
+  setting: string;
+  cause: CheckCause;
+  remedy: CheckRemedy;
+}
+
+/** The object `alcove check --json` prints as one JSON line. */
+export interface CheckOutput {
+  version: typeof CHECK_OUTPUT_VERSION;
+  problems: CheckProblem[];
+}

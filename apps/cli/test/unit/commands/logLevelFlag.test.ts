@@ -15,6 +15,7 @@ import {
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
 import { handler as applyHandler } from "../../../src/commands/apply";
+import { handler as checkHandler } from "../../../src/commands/check";
 import { handler as configMoveKeyHandler } from "../../../src/commands/configMoveKey";
 import { handler as configSetHandler } from "../../../src/commands/configSet";
 import { handler as configShowHandler } from "../../../src/commands/configShow";
@@ -120,6 +121,7 @@ interface CommandEntryPoint {
 const COMMAND_ENTRY_POINTS: CommandEntryPoint[] = [
   { entryPoint: "accept.ts#handler", run: acceptHandler },
   { entryPoint: "apply.ts#handler", run: applyHandler },
+  { entryPoint: "check.ts#handler", run: checkHandler },
   { entryPoint: "configMoveKey.ts#handler", run: configMoveKeyHandler },
   { entryPoint: "configSet.ts#handler", run: configSetHandler },
   { entryPoint: "configShow.ts#handler", run: configShowHandler },

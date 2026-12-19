@@ -20,6 +20,7 @@ Before a first SFTP exchange against a server you do not administer, work throug
 | Exchange with a partner who uses the web app | `alcove invite` with the web app's address | [Inviting over WebRTC](#inviting-over-webrtc) |
 | Run an exchange that is already set up | `alcove exchange` | [Recurring exchange](#recurring-exchange) |
 | See each setting of a configuration, where its value comes from, and what is wrong with it | `alcove config show` | [Showing a configuration's settings](#showing-a-configurations-settings) |
+| Check that a configuration's files, folders, signing identity, and relays can be used here before a run | `alcove check` | [Checking a configuration before a run](#checking-a-configuration-before-a-run) |
 | Change one of my own settings, such as how often the shared folder is checked | `alcove config set` | [Changing your own settings](#changing-your-own-settings) |
 | Run it on a schedule | cron or the Task Scheduler | [Scheduling the run](#scheduling-the-run) |
 | Read an SFTP server's host key before a scheduled run | `alcove doctor host-key` | [Reading a host key](#reading-a-host-key-with-doctor-host-key) |
@@ -728,6 +729,53 @@ With `--json`, stdout holds one JSON line in place of the listing, for a program
 ```
 
 The line's fields and its version: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-configuration-settings-line).
+
+## Checking a configuration before a run
+
+```sh
+alcove check [--config-file FILE] [--relay [--key-file FILE]] [--json]
+```
+
+`alcove check` checks, without running an exchange, that a run of an `alcove.yaml` can use the files and folders it names on this machine, as the process running it sees them: inside the container when it runs there. It checks:
+
+- **The shared folder** of a `filedrop` connection, or its inbound and outbound folders: each is there, is a folder, and can be read and written.
+- **Each file a setting names** that a run reads: each `@path` reference, such as `connection.server.private_key: "@./id_ed25519"`, the signing identity file where `signing.mode` is `certificate`, and the Vault service account token. Each is there, is a file, and can be read. A relative path is resolved against the folder holding the configuration, as a run resolves it.
+- **The signing identity**, where `signing.mode` is `certificate`: it loads as a run loads it before it connects, from `signing.identity_file` or, where that is not set, from the [default location](#where-the-signing-identity-lives). A file that is there and does not load is reported with why: it is not a signing identity, a newer or an older version of Alcove wrote it, its ML-DSA-87 key cannot sign on this system, or its certificate is bound to a name other than `linkage_terms.identity`.
+- **The relays, with `--relay`**: each relay a WebRTC run uses is asked as [`alcove relay check`](#checking-the-relay-of-a-webrtc-exchange) asks it, and one that does not answer, or refuses what a run presents, is reported with the setting that names it. It reads the key file, at `--key-file` or beside the configuration, or the `key_store`, and first names the hosts it contacts on stderr. A configuration that is not WebRTC has no relay, and nothing is contacted. The configurations `alcove relay check` refuses are refused here too, exit 64.
+
+Without `--relay` it contacts no host, reads no key file, opens no credential file, and writes nothing; the signing identity is the one file it reads. For example, for a configuration whose shared folder is not mounted and whose signing identity file is missing:
+
+```text
+Checked config file alcove.yaml: 2 problems found.
+  connection.path: There is no folder at /mnt/exchange.
+    To fix, mount /mnt/exchange so this process can reach it; in a container, mount it at that path.
+  signing.identity_file: There is no file at /work/identity.json.
+    To fix, change signing.identity_file in the config file.
+```
+
+With `--relay`, for a WebRTC configuration whose own TURN relay nothing on this host reaches:
+
+```text
+Checked config file alcove.yaml: 1 problem found.
+  connection.turn[0]: Nothing on this host reached the relay at turn:relay.example.org:3478?transport=tcp.
+    To fix, change connection.turn[0] in the config file.
+```
+
+- **Each problem** names the setting, what is wrong at the path or relay checked, and what to do: change the setting, mount the folder, run a command, or ask your partner. A missing file whose folder is not there either is remedied by mounting that folder. A signing identity missing from its default location is remedied by `alcove identity fingerprint`, which makes one; one in a format this version cannot use, or whose key cannot sign here, by that command with `--force`, which replaces it with a new fingerprint your partner must trust again. A relay your partner's invitation named is remedied by asking your partner, and your own TURN relay refusing the credential derived from the shared secret by [`alcove relay enroll`](#registering-the-relay-key-at-your-relay).
+- **The exit code** is 0 where there is no problem and 78 where there is one ([Exit codes](#exit-codes)).
+- **Where the file is missing**, cannot be read, or is not a valid configuration, the command exits 64 and its message names the file and the cause, as for `alcove config show`. So does a file path written in a form this system cannot open, such as a Windows drive path in a container.
+
+It does not check the key file without `--relay`. `alcove relay check` prints more about each relay -- what each answer means, the enrollment at the registrar, and the TURN urls a run does not contact; to check a network folder's mount in depth, use [`alcove doctor`](#checking-a-network-shared-folder).
+
+### Output for a program
+
+With `--json`, stdout holds one JSON line in place of the report, with the same exit code. Each problem has its setting, its cause, and its remedy, each a `kind` with the values that kind names. For example:
+
+```json
+{"version":1,"problems":[{"setting":"connection.path","cause":{"kind":"folderMissing","path":"/mnt/exchange"},"remedy":{"kind":"mountFolder","folder":"/mnt/exchange"}}]}
+```
+
+The line's fields, each cause and remedy, and its version: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-configuration-check-line).
 
 ## Changing your own settings
 
@@ -1824,14 +1872,14 @@ Every `alcove` command exits with one of the following codes. The failure classe
 | `73` | `EX_CANTCREAT` | The exchange completed and a local write did not: the result file, an audit artifact, the configuration and consent records an online `invite`/`accept` writes, or the configuration and key a quick exchange with `--save` writes. Also a completed exchange whose rotated relay key your relay's registrar did not register. The data was exchanged. | Do not re-run; fix the local write the message names. |
 | `76` | `EX_PROTOCOL` | The partner or the agreed terms refused the run: incompatible terms, an incompatible Alcove version, a malformed or unconsented frame or payload, or a signing certificate that is absent, unreadable, or not the pinned one. Also a partner abort, whose cause the partner's own error states, and a completed exchange whose result table could not be built from the partner's payload. Also a partner whose messages arrived during the key exchange faster than this side read them, over the bound on messages not yet read, which no partner following the handshake sends; [The inbound queue](spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound) names the two such cases that exit 69 or 77 instead. Also, on a WebRTC exchange, a partner that opened a data channel that can lose or reorder messages, which this side refuses before anything is sent. A refusal before the key exchange authenticated the partner -- an unreadable file-sync envelope version byte, an out-of-bounds WebRTC frame during the key exchange, a partner data channel that can lose or reorder messages, or a version hello sharing no version with this build ([KEY_EXCHANGE.md](spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), The version hello, "A limit.") -- may come from the storage or network in between; check them when the partner reports no failure. | Do not retry; contact the partner. |
 | `77` | `EX_NOPERM` | Authentication failed: the key exchange rejected the shared secret or the peer, or showed that the partner runs from an older copy of the key file, the SFTP server presented a host key other than the pinned one, or the WebRTC coordination server's TLS certificate did not verify on this host. Also, in an online `alcove invite` or `alcove accept` run, the rotated secret could not be saved after the partner saved it or the partner could not save the one this side saved, and on a WebRTC inviter, the rotated secret could not be saved after an acceptor that may keep no earlier secret saved it. Also a relay registrar refusing the relay-owner token `alcove relay enroll` sent, or refusing to confirm the relay key an earlier run rotated to. | Do not retry. Re-invite for the shared secret ([Out-of-sync tokens](#out-of-sync-tokens)); verify the server out of band and re-pin for the host key ([SFTP host-key trust](#sftp-host-key-trust)); trust the certificate authority the error names for the coordination server; run `alcove relay enroll --replace-relay-key` for the registrar ([Registering the relay key at your relay](#registering-the-relay-key-at-your-relay)). Treat an unexpected one as a possible security event. |
-| `78` | `EX_CONFIG` | `alcove doctor` only: the checks ran and found something to change before an exchange will work ([Checking a network shared folder](#checking-a-network-shared-folder)). | Fix what the checks found, then run them again. |
+| `78` | `EX_CONFIG` | `alcove doctor` and `alcove check` only: the checks ran and found something to change before an exchange will work ([Checking a network shared folder](#checking-a-network-shared-folder), [Checking a configuration before a run](#checking-a-configuration-before-a-run)). | Fix what the checks found, then run them again. |
 | `130` | interrupted (SIGINT) | Interrupted by `SIGINT` (Ctrl-C), 128 + 2. Before the exchange installs its signal handlers, and in a command that runs no exchange, the signal ends the process itself: a shell reports 130, a supervisor reading the wait status sees the signal. During the PSI crypto, an interrupt first finishes the current step (at most one encryption chunk, or the current match response piece). A second signal exits at once and can end with another code, such as 134 ([details](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)). On `filedrop` and `sftp`, an interrupt also removes this run's files from the exchange folder; if that is still running after 2 seconds, a notice says it can take up to 3 minutes on a folder or server that does not respond. A second Ctrl-C then exits 130 at once and can leave those files, which [`--sweep-exchange-files`](#sweeping-a-stale-exchange-directory) removes on the next run. | Nothing: someone or something sent the signal. |
 | `143` | terminated (SIGTERM) | Terminated by `SIGTERM`, 128 + 15. Outside the exchange's handlers, as for 130. | Nothing: someone or something sent the signal. |
 | `134` | aborted (SIGABRT) | Not set by Alcove: aborted by `SIGABRT`, as when Node.js runs out of memory. Nothing the run owed is known to be on disk. | Alert. |
 | `137` | killed (SIGKILL) | Not set by Alcove: killed by `SIGKILL`, as when a memory limit or `docker kill` ends it. Nothing the run owed is known to be on disk. | Alert. |
 | `1` | unexpected error | A last-resort code for an error that escaped every command handler. | Alert. |
 
-A failure wrapped as a transport failure keeps its own class (64, 66, 70, 76, or 77); any other failure at the command boundary takes its own exit code or 69. 78 is set only by `alcove doctor`; 130 and 143 by the exchange's signal handlers; 134 and 137 by the platform.
+A failure wrapped as a transport failure keeps its own class (64, 66, 70, 76, or 77); any other failure at the command boundary takes its own exit code or 69. 78 is set only by `alcove doctor` and `alcove check`; 130 and 143 by the exchange's signal handlers; 134 and 137 by the platform.
 
 ### Exit 64 mid-run: a refusal the next attempt repeats
 

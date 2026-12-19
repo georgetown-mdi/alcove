@@ -487,20 +487,42 @@ function serverNotReachedWords(transport: RelayTransport): RelayCheckWords {
 }
 
 /**
+ * What a TURN relay's answer to the gathering says: it gave a relay address
+ * (`gathered`), refused the credential (`credentialRefused`), was not reached
+ * (`notReached`), or gave none and named no cause the check reports
+ * (`causeNotReported`). Only the numeric codes are read: the event's text is
+ * the relay's.
+ */
+export type TurnAnswerCause =
+  "gathered" | "credentialRefused" | "notReached" | "causeNotReported";
+
+/** The {@link TurnAnswerCause} of `answer`. */
+export function turnAnswerCause(answer: RelayCandidateAnswer): TurnAnswerCause {
+  if (answer.gathered) return "gathered";
+  const { errorCodes } = answer;
+  if (errorCodes.some((code) => TURN_CREDENTIAL_REFUSED_CODES.includes(code)))
+    return "credentialRefused";
+  if (errorCodes.includes(TURN_SERVER_NOT_REACHED_CODE)) return "notReached";
+  return "causeNotReported";
+}
+
+/**
  * What the gathering's error codes say about a relay that gave no relay
- * candidate, or `undefined` where they name no cause the check reports. Only
- * the numeric codes are read: the event's text is the relay's.
+ * candidate, or `undefined` where they name no cause the check reports.
  */
 function turnFailureWords(
   target: RelayCheckTarget,
-  errorCodes: ReadonlyArray<number>,
+  answer: RelayCandidateAnswer,
   enrollment: RelayCheckEnrollment | undefined,
 ): RelayCheckWords | undefined {
-  if (errorCodes.some((code) => TURN_CREDENTIAL_REFUSED_CODES.includes(code)))
-    return credentialRefusedWords(target, enrollment);
-  if (errorCodes.includes(TURN_SERVER_NOT_REACHED_CODE))
-    return serverNotReachedWords(target.transport);
-  return undefined;
+  switch (turnAnswerCause(answer)) {
+    case "credentialRefused":
+      return credentialRefusedWords(target, enrollment);
+    case "notReached":
+      return serverNotReachedWords(target.transport);
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -519,7 +541,7 @@ function relayCheckRecord(
   const { server, transport } = target;
   if (answer.gathered)
     return withHeadline({ id, status: "ok", url: server.url, transport });
-  const words = turnFailureWords(target, answer.errorCodes, enrollment) ?? {
+  const words = turnFailureWords(target, answer, enrollment) ?? {
     meaning: causeNotReportedMeaning(target, enrollment),
     action: RELAY_NOT_REACHED_REMEDY,
   };
@@ -683,12 +705,49 @@ function webSocketRelayCheckRecord(
 }
 
 /**
+ * What the relays of a plan answered: the TURN relay a run allocates on,
+ * where the plan contacts one, and each WebSocket relay, in the plan's order.
+ */
+export interface RelayAnswers {
+  turn?: RelayCandidateAnswer;
+  websocket: WebSocketRelayAnswer[];
+}
+
+/**
  * Ask the relay a run allocates on and every WebSocket relay it dials, at
- * once and under the one bound, and report them after the registrar's line,
- * if the configuration names a registrar: the TURN relay's line, a `skipped`
- * line for each later TURN url, then each WebSocket relay's line.
- * `enrollment` is the one made before the requests, present exactly where
- * the plan's registrar is contacted.
+ * once and under the one bound.
+ */
+export async function askRelays(
+  plan: RelayCheckPlan,
+  gather: RelayCandidateGathering,
+  boundMs: number = RELAY_CHECK_BOUND_MS,
+  askWebSocket: WebSocketRelayAsking = askWebSocketRelay,
+): Promise<RelayAnswers> {
+  const bound = new AbortController();
+  const timer = setTimeout(() => bound.abort(), boundMs);
+  try {
+    const { contacted } = plan;
+    const [turn, websocket] = await Promise.all([
+      contacted === undefined
+        ? undefined
+        : gather(contacted.iceServer, bound.signal),
+      Promise.all(
+        plan.websocketDials.map((dial) => askWebSocket(dial, bound.signal)),
+      ),
+    ]);
+    return { ...(turn !== undefined && { turn }), websocket };
+  } finally {
+    clearTimeout(timer);
+    bound.abort();
+  }
+}
+
+/**
+ * Ask the relays of `plan` ({@link askRelays}) and report them after the
+ * registrar's line, if the configuration names a registrar: the TURN relay's
+ * line, a `skipped` line for each later TURN url, then each WebSocket relay's
+ * line. `enrollment` is the one made before the requests, present exactly
+ * where the plan's registrar is contacted.
  */
 export async function runRelayCheck(
   plan: RelayCheckPlan,
@@ -701,60 +760,46 @@ export async function runRelayCheck(
     throw new InternalConsistencyError(
       "runRelayCheck: an enrollment is given exactly where a run enrolls",
     );
-  const bound = new AbortController();
-  const timer = setTimeout(() => bound.abort(), boundMs);
-  try {
-    const { contacted } = plan;
-    const [gathered, websocketAnswers] = await Promise.all([
-      contacted === undefined
-        ? undefined
-        : gather(contacted.iceServer, bound.signal),
-      Promise.all(
-        plan.websocketDials.map((dial) => askWebSocket(dial, bound.signal)),
-      ),
-    ]);
-    const registrarRecords =
-      enrollment !== undefined
-        ? [enrollmentCheckRecord(enrollment)]
-        : plan.registrar !== undefined
-          ? [registrarNotContactedRecord(plan)]
-          : [];
-    const turnRecords =
-      contacted === undefined || gathered === undefined
-        ? []
-        : [
-            relayCheckRecord(
-              contacted,
-              gathered,
-              boundMs,
-              enrollment,
-              plan.websocket.length > 0,
-            ),
-            ...plan.notContacted.map(laterUrlRecord),
-          ];
-    return {
-      mode: "relay",
-      checks: [
-        ...registrarRecords,
-        ...turnRecords,
-        ...plan.websocket.map((relay, index) => {
-          const answer = websocketAnswers[index];
-          if (answer === undefined)
-            throw new InternalConsistencyError(
-              "runRelayCheck: a WebSocket relay was not asked",
-            );
-          return webSocketRelayCheckRecord(
-            relay,
-            index + 1,
-            answer,
+  const answers = await askRelays(plan, gather, boundMs, askWebSocket);
+  const { contacted } = plan;
+  const registrarRecords =
+    enrollment !== undefined
+      ? [enrollmentCheckRecord(enrollment)]
+      : plan.registrar !== undefined
+        ? [registrarNotContactedRecord(plan)]
+        : [];
+  const turnRecords =
+    contacted === undefined || answers.turn === undefined
+      ? []
+      : [
+          relayCheckRecord(
+            contacted,
+            answers.turn,
             boundMs,
             enrollment,
+            plan.websocket.length > 0,
+          ),
+          ...plan.notContacted.map(laterUrlRecord),
+        ];
+  return {
+    mode: "relay",
+    checks: [
+      ...registrarRecords,
+      ...turnRecords,
+      ...plan.websocket.map((relay, index) => {
+        const answer = answers.websocket[index];
+        if (answer === undefined)
+          throw new InternalConsistencyError(
+            "runRelayCheck: a WebSocket relay was not asked",
           );
-        }),
-      ],
-    };
-  } finally {
-    clearTimeout(timer);
-    bound.abort();
-  }
+        return webSocketRelayCheckRecord(
+          relay,
+          index + 1,
+          answer,
+          boundMs,
+          enrollment,
+        );
+      }),
+    ],
+  };
 }

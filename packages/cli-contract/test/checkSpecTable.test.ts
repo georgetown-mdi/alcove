@@ -1,0 +1,130 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  CHECK_CAUSE_KINDS,
+  CHECK_PATH_CAUSE_KINDS,
+  CHECK_RELAY_CAUSE_KINDS,
+  CHECK_REMEDY_KINDS,
+  type CheckCause,
+  type CheckCauseKind,
+  type CheckOutput,
+  type CheckPathCauseKind,
+  type CheckProblem,
+  type CheckRelayCauseKind,
+  type CheckRemedy,
+} from "../src/checkOutput.js";
+import { expectSpecTableLists, specTableRows } from "../src/testSupport.js";
+
+const SPEC_PATH = fileURLToPath(
+  new URL("../../../docs/spec/CLI_EVENTS.md", import.meta.url),
+);
+
+const OUTPUT_FIELDS: Record<keyof CheckOutput, true> = {
+  version: true,
+  problems: true,
+};
+
+const PROBLEM_MEMBERS: Record<keyof CheckProblem, true> = {
+  setting: true,
+  cause: true,
+  remedy: true,
+};
+
+/** The members past `kind` of the causes whose kind is one of `Kinds`. */
+type CauseMember<Kinds extends CheckCauseKind> = Exclude<
+  keyof Extract<CheckCause, { kind: Kinds }>,
+  "kind"
+>;
+
+/** Each cause kind's member past `kind`, as the type declares it. */
+const CAUSE_MEMBERS: {
+  [K in CheckCauseKind]: K extends CheckPathCauseKind
+    ? CauseMember<CheckPathCauseKind>
+    : CauseMember<CheckRelayCauseKind>;
+} = {
+  fileMissing: "path",
+  notAFile: "path",
+  fileUnreadable: "path",
+  folderMissing: "path",
+  notAFolder: "path",
+  folderUnreachable: "path",
+  identityMalformed: "path",
+  identityFormatNewer: "path",
+  identityFormatOlder: "path",
+  identityKeyUnsupported: "path",
+  identityNameDiffers: "path",
+  relayNotReached: "url",
+  relayNoAddress: "url",
+  relayRefused: "url",
+  relayCertificateNotVerified: "url",
+  relayUnexpectedAnswer: "url",
+};
+
+/** Each remedy kind's members past `kind`, as the type declares them. */
+const REMEDY_MEMBERS: {
+  [K in CheckRemedy["kind"]]: Array<
+    Exclude<keyof Extract<CheckRemedy, { kind: K }>, "kind">
+  >;
+} = {
+  changeSetting: ["setting"],
+  runCommand: ["command"],
+  askPartner: ["setting"],
+  mountFolder: ["folder"],
+};
+
+describe("the CLI_EVENTS.md configuration check tables", () => {
+  it("lists exactly the fields CheckOutput declares", () => {
+    expectSpecTableLists(
+      SPEC_PATH,
+      "## The configuration check line",
+      Object.keys(OUTPUT_FIELDS),
+    );
+  });
+
+  it("lists exactly the members CheckProblem declares", () => {
+    expectSpecTableLists(
+      SPEC_PATH,
+      "### A problem",
+      Object.keys(PROBLEM_MEMBERS),
+    );
+  });
+
+  it("lists exactly the causes CHECK_CAUSE_KINDS declares, each once, with its member", () => {
+    expect([...CHECK_CAUSE_KINDS].sort()).toEqual(
+      Object.keys(CAUSE_MEMBERS).sort(),
+    );
+    expect(new Set(CHECK_CAUSE_KINDS).size).toBe(
+      CHECK_PATH_CAUSE_KINDS.length + CHECK_RELAY_CAUSE_KINDS.length,
+    );
+    expectSpecTableLists(SPEC_PATH, "### Problem causes", CHECK_CAUSE_KINDS);
+    const rows = specTableRows(
+      readFileSync(SPEC_PATH, "utf8"),
+      "### Problem causes",
+    );
+    for (const row of rows) {
+      const member = row.description.split("|")[0].trim();
+      expect(member, row.source).toBe(
+        `\`${CAUSE_MEMBERS[row.source as CheckCauseKind]}\``,
+      );
+    }
+  });
+
+  it("lists exactly the remedies CHECK_REMEDY_KINDS declares, each once, with its members", () => {
+    expect([...CHECK_REMEDY_KINDS].sort()).toEqual(
+      Object.keys(REMEDY_MEMBERS).sort(),
+    );
+    expectSpecTableLists(SPEC_PATH, "### Remedies", CHECK_REMEDY_KINDS);
+    const rows = specTableRows(readFileSync(SPEC_PATH, "utf8"), "### Remedies");
+    for (const row of rows) {
+      const members = row.description.split("|")[0].trim();
+      expect(members, row.source).toBe(
+        REMEDY_MEMBERS[row.source as CheckRemedy["kind"]]
+          .map((member) => `\`${member}\``)
+          .join(", "),
+      );
+    }
+  });
+});

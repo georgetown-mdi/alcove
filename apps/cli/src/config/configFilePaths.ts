@@ -256,6 +256,28 @@ function recordingMap(record: Map<string, string>): PathMap {
   };
 }
 
+/** A local path a configuration names, at the setting that names it. */
+export interface NamedLocalPath {
+  setting: string;
+  /** The path, without the `@` of a reference. */
+  written: string;
+  /** The value as the file writes it, a reference with its `@`. */
+  shown: string;
+}
+
+/**
+ * Each local path `spec` names: those under `connection`, then `signing`,
+ * then `key_store`.
+ */
+export function localPathsNamed(spec: ExchangeSpec): NamedLocalPath[] {
+  const named: NamedLocalPath[] = [];
+  mapSpecPaths(spec, (setting, written, shown) => {
+    named.push({ setting, written, shown: shown ?? written });
+    return written;
+  });
+  return named;
+}
+
 /**
  * Each local path `spec` writes, by setting, as the configuration file writes
  * it: an `@path` reference with its `@`.
@@ -263,9 +285,9 @@ function recordingMap(record: Map<string, string>): PathMap {
 export function pathsAsWritten(
   spec: ExchangeSpec,
 ): ReadonlyMap<string, string> {
-  const record = new Map<string, string>();
-  mapSpecPaths(spec, recordingMap(record));
-  return record;
+  return new Map(
+    localPathsNamed(spec).map(({ setting, shown }) => [setting, shown]),
+  );
 }
 
 /** {@link pathsAsWritten} for a `server.provision` block's auth. */
