@@ -1055,6 +1055,25 @@ function turnEntryListSchema(read: RelayUrlRead): z.ZodType<TurnEntry[]> {
   return split.pipe(z.array(TurnEntrySchema));
 }
 
+/**
+ * For each entry the connection block's `turn` list reads to, the index of
+ * the entry of `written`, the list as the file holds it, it was read from: an
+ * entry whose url joins several with commas reads to one entry for each url a
+ * saved file's read keeps ({@link RelayUrlRead}), in order. A caller reads it
+ * after the document parses, so every entry of `written` reads to at least one.
+ */
+export function turnEntryWrittenIndexes(written: readonly unknown[]): number[] {
+  const indexes: number[] = [];
+  written.forEach((entry, index) => {
+    const url = serverEntryUrl(entry);
+    const value =
+      url === undefined ? undefined : readRelayUrlValue(url, "turn", index);
+    const count = value === undefined || !value.joined ? 1 : value.urls.length;
+    for (let each = 0; each < count; each += 1) indexes.push(index);
+  });
+  return indexes;
+}
+
 /** One url a saved file's comma-joined relay entry names that a `leave-out`
  * read left out ({@link RelayUrlRead}). */
 export interface RelayUrlLeftOut {

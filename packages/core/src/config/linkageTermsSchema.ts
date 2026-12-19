@@ -980,6 +980,26 @@ const payloadColumnList = (message: string): z.ZodType<PayloadColumn[]> =>
     columnsNamedOnce,
   );
 
+/**
+ * For each column a payload list reads to ({@link payloadColumnList}), the
+ * index of the entry of `written`, the list as the file holds it, it was read
+ * from: the first entry naming it. A caller reads it after the document
+ * parses.
+ */
+export function payloadColumnWrittenIndexes(
+  written: readonly unknown[],
+): number[] {
+  const kept = new Set<string>();
+  const indexes: number[] = [];
+  written.forEach((entry, index) => {
+    const result = PayloadColumnSchema.safeParse(entry);
+    if (!result.success || kept.has(result.data.name)) return;
+    kept.add(result.data.name);
+    indexes.push(index);
+  });
+  return indexes;
+}
+
 const PayloadSchema: z.ZodType<Payload> = z.object({
   send: payloadColumnList(
     `send must not exceed ${MAX_PAYLOAD_ENTRIES} entries`,

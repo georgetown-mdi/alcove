@@ -10,10 +10,12 @@ import {
 } from "@alcove/cli-contract";
 import {
   operatorSuppliedText,
+  payloadColumnWrittenIndexes,
   redactAndRenderOperatorSuppliedText,
   sanitizeForDisplay,
   snakeizeKey,
   snakeizeKeys,
+  turnEntryWrittenIndexes,
 } from "@alcove/core";
 import type { ExchangeSpec } from "@alcove/core";
 
@@ -117,6 +119,79 @@ function states(document: unknown, path: readonly Segment[]): boolean {
   return node !== undefined;
 }
 
+/** The list at `keys` in `document`, or `undefined` where it holds none. */
+function listAt(
+  document: unknown,
+  keys: readonly string[],
+): unknown[] | undefined {
+  let node = document;
+  for (const key of keys) {
+    if (!isMapping(node) || !Object.hasOwn(node, key)) return undefined;
+    node = node[key];
+  }
+  return Array.isArray(node) ? node : undefined;
+}
+
+/**
+ * The lists of mappings the configuration reads to a different number of
+ * entries than the file wrote, with each read entry's written index as core
+ * reads it: a `turn` entry joining several urls with commas reads to one
+ * entry each, and a repeated payload column reads to the first.
+ */
+const REREAD_LISTS: ReadonlyArray<{
+  keys: readonly string[];
+  writtenIndexes: (written: readonly unknown[]) => number[];
+}> = [
+  { keys: ["connection", "turn"], writtenIndexes: turnEntryWrittenIndexes },
+  {
+    keys: ["linkage_terms", "payload", "send"],
+    writtenIndexes: payloadColumnWrittenIndexes,
+  },
+  {
+    keys: ["linkage_terms", "payload", "receive"],
+    writtenIndexes: payloadColumnWrittenIndexes,
+  },
+];
+
+/** A list of the document that reads to other entries than it wrote. */
+interface RereadList {
+  keys: readonly string[];
+  /** The written index of each entry the list reads to. */
+  indexes: readonly number[];
+}
+
+/** Each list of the document that is one of {@link REREAD_LISTS}. */
+function rereadListsOf(document: unknown): RereadList[] {
+  const found: RereadList[] = [];
+  for (const { keys, writtenIndexes } of REREAD_LISTS) {
+    const written = listAt(document, keys);
+    if (written !== undefined)
+      found.push({ keys, indexes: writtenIndexes(written) });
+  }
+  return found;
+}
+
+/**
+ * The path in the document as the file writes it of the setting at `path` in
+ * the configuration as read: where `path` is within an entry of one of
+ * `lists`, the index is the written entry's.
+ */
+function writtenPath(
+  lists: readonly RereadList[],
+  path: readonly Segment[],
+): Segment[] {
+  for (const { keys, indexes } of lists) {
+    const index = path[keys.length];
+    if (typeof index !== "number" || !keys.every((key, at) => path[at] === key))
+      continue;
+    const origin = indexes[index];
+    return origin === undefined
+      ? [...path]
+      : [...keys, origin, ...path.slice(keys.length + 1)];
+  }
+  return [...path];
+}
+
 /**
  * Whether the setting at `path` holds a secret value: a credential of the
  * connection ({@link isCredentialSetting}), the connection's
@@ -184,6 +259,7 @@ function problemsByKey(
 export function configSettings(configFile: string): ConfigShowSetting[] {
   const { document, spec, injectedAuth } = readConfigAsWritten(configFile);
   const asWritten = snakeizeKeys(document);
+  const rereadLists = rereadListsOf(asWritten);
   const settings: ConfigShowSetting[] = [];
   const setting = (
     path: readonly Segment[],
@@ -218,7 +294,7 @@ export function configSettings(configFile: string): ConfigShowSetting[] {
   for (const leaf of leaves) {
     const source: ConfigSettingSource = injected.includes(leaf)
       ? "file"
-      : !states(asWritten, leaf.path)
+      : !states(asWritten, writtenPath(rereadLists, leaf.path))
         ? "default"
         : recordedFromInvitation(leaf.path)
           ? "invitation"

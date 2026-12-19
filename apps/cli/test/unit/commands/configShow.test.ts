@@ -500,6 +500,167 @@ describe("alcove config show, a credential", () => {
   });
 });
 
+describe("alcove config show, a list read to other entries than it wrote", () => {
+  const webrtcWithTurn = (turn: object[]) => ({
+    connection: {
+      channel: "webrtc",
+      server: { host: "broker.example.org" },
+      turn,
+    },
+    linkage_terms: LINKAGE_TERMS,
+  });
+  const turnSettings = (output: ConfigShowOutput, index: number) =>
+    output.settings.filter((setting) =>
+      setting.key.startsWith(`connection.turn[${index}].`),
+    );
+
+  test("each entry split from a comma-joined turn url takes its settings' sources from the entry it was read from", async () => {
+    writeConfig(
+      webrtcWithTurn([
+        {
+          url: "turn:a.example.org:3478,turn:b.example.org:3478",
+          username: "alcove",
+          credential: "@./turn.txt",
+        },
+      ]),
+    );
+    const output = await showJson();
+    for (const [index, url] of [
+      "turn:a.example.org:3478",
+      "turn:b.example.org:3478",
+    ].entries()) {
+      expect(turnSettings(output, index)).toEqual([
+        { key: `connection.turn[${index}].url`, source: "file", value: url },
+        {
+          key: `connection.turn[${index}].username`,
+          source: "file",
+          value: "alcove",
+        },
+        {
+          key: `connection.turn[${index}].credential`,
+          source: "file",
+          secret: "present",
+        },
+      ]);
+    }
+    expect(turnSettings(output, 2)).toEqual([]);
+  });
+
+  test("shows the problem of a setting so read on each entry", async () => {
+    writeConfig(
+      webrtcWithTurn([
+        {
+          url: "turn:a.example.org:3478,turn:b.example.org:3478",
+          username: "alcove",
+          credential: "REPLACE_WITH_TURN_CREDENTIAL",
+        },
+      ]),
+    );
+    const output = await showJson();
+    for (const index of [0, 1])
+      expect(settingAt(output, `connection.turn[${index}].credential`)).toEqual(
+        {
+          key: `connection.turn[${index}].credential`,
+          source: "file",
+          secret: "present",
+          problems: ["placeholder"],
+        },
+      );
+    const lines = (await show()).stdout.split("\n");
+    expect(
+      lines.filter(
+        (line) =>
+          line ===
+          "    Problem: This is still a REPLACE_WITH_... placeholder. " +
+            "Replace it with this exchange's value.",
+      ),
+    ).toHaveLength(2);
+  });
+
+  test("a url the file read leaves out does not shift the entries after it", async () => {
+    writeConfig(
+      webrtcWithTurn([
+        {
+          url: "turn:a.example.org:3478,ftp:bad,turn:c.example.org:3478",
+          username: "first",
+          credential: "@./first.txt",
+        },
+        {
+          url: "turn:d.example.org:3478",
+          username: "second",
+          credential: "REPLACE_WITH_SECOND_CREDENTIAL",
+        },
+      ]),
+    );
+    const output = await showJson();
+    expect(
+      output.settings
+        .filter((setting) => setting.key.endsWith(".url"))
+        .map(({ key, source, value }) => [key, source, value]),
+    ).toEqual([
+      ["connection.turn[0].url", "file", "turn:a.example.org:3478"],
+      ["connection.turn[1].url", "file", "turn:c.example.org:3478"],
+      ["connection.turn[2].url", "file", "turn:d.example.org:3478"],
+    ]);
+    expect(settingAt(output, "connection.turn[1].username")).toMatchObject({
+      source: "file",
+      value: "first",
+    });
+    expect(settingAt(output, "connection.turn[2].username")).toMatchObject({
+      source: "file",
+      value: "second",
+    });
+    expect(
+      settingAt(output, "connection.turn[2].credential")?.problems,
+    ).toEqual(["placeholder"]);
+    expect(
+      settingAt(output, "connection.turn[1].credential")?.problems,
+    ).toBeUndefined();
+  });
+
+  test("a field the written entry does not state is not listed as the file's, and a default stays a default", async () => {
+    writeConfig(
+      webrtcWithTurn([
+        { url: "turn:a.example.org:3478,turn:b.example.org:3478" },
+      ]),
+    );
+    const output = await showJson();
+    expect(turnSettings(output, 1).map(({ key }) => key)).toEqual([
+      "connection.turn[1].url",
+    ]);
+    expect(settingAt(output, "linkage_terms.linkage_strategy")).toEqual({
+      key: "linkage_terms.linkage_strategy",
+      source: "default",
+      value: "cascade",
+    });
+  });
+
+  test("a payload column kept past a repeated one takes its source from the entry that states it", async () => {
+    writeConfig({
+      ...webrtcWithTurn([]),
+      connection: WEBRTC_CONFIG.connection,
+      linkage_terms: {
+        ...LINKAGE_TERMS,
+        payload: {
+          send: [
+            { name: "program" },
+            { name: "program" },
+            { name: "cohort", description: "the year entered" },
+          ],
+        },
+      },
+    });
+    const output = await showJson();
+    expect(
+      settingAt(output, "linkage_terms.payload.send[1].description"),
+    ).toEqual({
+      key: "linkage_terms.payload.send[1].description",
+      source: "file",
+      value: "the year entered",
+    });
+  });
+});
+
 describe("alcove config show refuses", () => {
   const refusals: Array<[string, () => void, RegExp]> = [
     ["a missing configuration", () => undefined, /does not exist/],

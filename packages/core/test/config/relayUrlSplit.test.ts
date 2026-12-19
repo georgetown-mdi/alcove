@@ -8,6 +8,7 @@ import {
   relayUrlListSchema,
   relayUrlsLeftOut,
   splitRelayUrlValue,
+  turnEntryWrittenIndexes,
 } from "../../src/config/connection";
 import {
   ExchangeSpecSchema,
@@ -231,6 +232,31 @@ describe("the connection block", () => {
         "turn.0",
         expect.stringContaining("sets username and credential together"),
       ],
+    ]);
+  });
+});
+
+describe("the written entry each turn entry is read from", () => {
+  const written = [
+    { url: "turn:a.org,turn:b.org", username: "u", credential: "c" },
+    { url: "turn:c.org,ftp:d,turn:e.org", username: "u", credential: "c" },
+    { url: "turn:f.org", username: "u", credential: "c" },
+    { provider: "cloudflare", key_id: "k", api_token: "@./token.txt" },
+  ];
+
+  test("names one written entry for each entry the saved file reads", () => {
+    const parsed = parseStoredExchangeSpec({
+      connection: webrtc({ turn: written }),
+      linkage_terms: terms,
+    }).connection as { turn: Array<{ url?: string }> };
+    expect(turnEntryWrittenIndexes(written)).toEqual([0, 0, 1, 1, 2, 3]);
+    expect(parsed.turn.map((entry) => entry.url)).toEqual([
+      "turn:a.org",
+      "turn:b.org",
+      "turn:c.org",
+      "turn:e.org",
+      "turn:f.org",
+      undefined,
     ]);
   });
 });
