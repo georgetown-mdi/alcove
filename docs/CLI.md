@@ -19,6 +19,7 @@ Before a first SFTP exchange against a server you do not administer, work throug
 | Accept an invitation I was sent | `alcove accept` | [Offline acceptance](#offline-acceptance), [Online acceptance](#online-acceptance) |
 | Exchange with a partner who uses the web app | `alcove invite` with the web app's address | [Inviting over WebRTC](#inviting-over-webrtc) |
 | Run an exchange that is already set up | `alcove exchange` | [Recurring exchange](#recurring-exchange) |
+| See each setting of a configuration, where its value comes from, and what is wrong with it | `alcove config show` | [Showing a configuration's settings](#showing-a-configurations-settings) |
 | Change one of my own settings, such as how often the shared folder is checked | `alcove config set` | [Changing your own settings](#changing-your-own-settings) |
 | Run it on a schedule | cron or the Task Scheduler | [Scheduling the run](#scheduling-the-run) |
 | Read an SFTP server's host key before a scheduled run | `alcove doctor host-key` | [Reading a host key](#reading-a-host-key-with-doctor-host-key) |
@@ -685,6 +686,48 @@ If `--config-file` is not used and a configuration file already exists at the de
 - **A field absent from the URL**, with no override, is never a conflict.
 
 A pre-existing key file with no configuration beside it is refused as in [Existing files](#existing-files), before any connection is opened. Beside a kept configuration, and over a kept configuration whose `key_store` secret holds a key, the acceptance [takes the invitation into them](#taking-a-new-invitation-into-a-kept-configuration), then runs the exchange from the two. Where it stops instead, for `--no-run`, a requested column the configuration does not send, or a partner that signs where it does not, it takes the invitation and stops. Over a kept configuration whose `key_store` secret holds no key yet, the run saves its key there, and an acceptance that stops for any of those three saves the invitation's secret there and writes no key file.
+
+## Showing a configuration's settings
+
+```sh
+alcove config show [--config-file FILE] [--json]
+```
+
+`alcove config show` prints each setting of an `alcove.yaml`, with its value and where the value comes from. It reads the file as `alcove exchange` reads it, but reads no key file and no `@path` reference, and writes nothing, so it runs where the credentials are not present. For example, the start and end of the listing for the file `alcove init` writes:
+
+```text
+Settings in config file ./alcove.yaml:
+  format_version: 1
+  connection.channel: "sftp"
+  connection.server.host: "REPLACE_WITH_SFTP_HOST"
+    Problem: This is still a REPLACE_WITH_... placeholder. Replace it with this exchange's value.
+  connection.server.port: 22
+  ...
+  linkage_terms.linkage_keys[40].condition.missing_field: "date_of_birth"
+  connection.server.password: absent
+  connection.server.private_key: absent
+  connection.server.private_key_passphrase: absent
+  connection.options.peer_id: (not set)
+  ...
+```
+
+- **Each setting** is on a line of its own as `key: value`, the key spelled as in the file, with `[N]` for the entry at index `N` of a list. The value is the one a run uses, the configuration as parsed, so `csv_delimiter: tab` shows the tab as `"\t"`. Text, a list, and a block are shown as JSON.
+- **Where the value comes from** follows the value where it is not the file's own: `(default)` where the file does not state it and the configuration supplies a value, and `(recorded from your partner's invitation)` for the settings an acceptance records from it, `expected_partner_deduplicate` and the relay under `connection.invitation_relay`. A setting the file does not state and the configuration supplies no value for is shown as `(not set)`; a run may still apply a default of its own, which [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) states.
+- **A credential** is shown as `present (value not shown)` or `absent`, never its value: the server's password, private key and passphrase, the `server.provision` credentials, a WebRTC coordination server's `server.key`, a TURN credential or API token, the connection's `provider_options`, and the shared secret.
+- **A problem** is printed under its setting as a `Problem:` line saying what is wrong and what to do: a `REPLACE_WITH_...` placeholder, a credential of the SFTP server's sign-in, or of its `provision` call, written as typed rather than as an `@path` reference, the shared secret or its expiry written in the file where a run reads them from the key file or the key store, and a setting a run with the file's other settings does not read.
+- **Where the file is missing**, cannot be read, or is not a valid configuration, the command exits 64 and its message names the file and the cause, as for `alcove exchange`. Nothing is printed on stdout.
+
+To change a setting, use [`alcove config set`](#changing-your-own-settings) or edit the file.
+
+### Output for a program
+
+With `--json`, stdout holds one JSON line in place of the listing, for a program that runs the command, such as the [console](CONSOLE.md). It lists each setting with its key, its source (`file`, `default`, or `invitation`), its value or, for a credential, `present` or `absent`, and its problems. For example:
+
+```json
+{"version":1,"settings":[{"key":"connection.channel","source":"file","value":"sftp"},{"key":"connection.server.host","source":"file","value":"REPLACE_WITH_SFTP_HOST","problems":["placeholder"]},{"key":"connection.server.password","source":"default","secret":"absent"}]}
+```
+
+The line's fields and its version: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-configuration-settings-line).
 
 ## Changing your own settings
 

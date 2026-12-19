@@ -4,7 +4,7 @@ title: "CLI Machine-Interface Event Stream"
 
 # CLI machine-interface event stream
 
-This document specifies the opt-in machine-readable event stream the `alcove` CLI emits under `--event-stream`. It covers the file descriptor the stream is written to, the NDJSON framing and per-line schema version, every event type and its fields, the registry of warning sources, the four terminal-error categories and the rules that classify them, the security marker and the internal-fault code that sits opposite it, the single-terminal-event guarantees, the sanitization applied to every field, and, outside the stream, the disclosure digest line the human log records and the lines `alcove terms apply --dry-run`, `alcove terms update --json`, `alcove identity fingerprint --json`, and `alcove accept --review-only` print on stdout. It is the spec-tier complement to the operator-facing `--event-stream` description in [CLI.md](../CLI.md#machine-readable-event-stream), which says what the stream is for and how to consume it; this document says how each line is constructed. It does not include the exit-code table (see [CLI.md](../CLI.md#exit-codes)) -- only the two codes a supervisor must read against the category beside them -- nor the exchange protocol that produces the stages (see [PROTOCOL.md](PROTOCOL.md)), nor the display-sanitization escape format the fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format) and `packages/core/src/utils/sanitizeForDisplay.ts`). Intended readers are implementors writing a supervising process and security auditors.
+This document specifies the opt-in machine-readable event stream the `alcove` CLI emits under `--event-stream`. It covers the file descriptor the stream is written to, the NDJSON framing and per-line schema version, every event type and its fields, the registry of warning sources, the four terminal-error categories and the rules that classify them, the security marker and the internal-fault code that sits opposite it, the single-terminal-event guarantees, the sanitization applied to every field, and, outside the stream, the disclosure digest line the human log records and the lines `alcove terms apply --dry-run`, `alcove terms update --json`, `alcove identity fingerprint --json`, `alcove config show --json`, and `alcove accept --review-only` print on stdout. It is the spec-tier complement to the operator-facing `--event-stream` description in [CLI.md](../CLI.md#machine-readable-event-stream), which says what the stream is for and how to consume it; this document says how each line is constructed. It does not include the exit-code table (see [CLI.md](../CLI.md#exit-codes)) -- only the two codes a supervisor must read against the category beside them -- nor the exchange protocol that produces the stages (see [PROTOCOL.md](PROTOCOL.md)), nor the display-sanitization escape format the fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format) and `packages/core/src/utils/sanitizeForDisplay.ts`). Intended readers are implementors writing a supervising process and security auditors.
 
 The stream is a machine interface for a supervising process (an orchestrator, a job runner, a test harness) that spawns `alcove` and reads structured progress and outcome events without parsing the human log. It is off by default; passing `--event-stream` turns it on for every exchange-running command (the zero-setup exchange, `alcove exchange`, and the online `alcove invite`/`accept`). It has no effect on an offline `invite`/`accept`, which runs no exchange, except an [acceptance that runs the exchange itself](../CLI.md#accepting-and-running-a-webrtc-exchange): given an `INPUT_FILE`, that offline-form accept emits the stream exactly as the online form does. An `accept` that does not run the exchange, on either form -- declined at the prompt, stopped by `--no-run`, by a requested column its configuration does not send, or by a partner that signs receipts where its configuration does not, or given no `INPUT_FILE` -- opens no stream and writes nothing to fd 3.
 
@@ -559,6 +559,62 @@ A refused run prints nothing on stdout, with or without the flag.
 | `replacedFingerprint` | optional string | On an `--upgrade` that replaced the identity, the fingerprint of the certificate it replaced. Absent on every other run, an `--upgrade` of an identity that already had an ML-DSA-87 key included. |
 
 Every string in the line is printable ASCII by construction: a fingerprint is unpadded base64url.
+
+## The configuration settings line
+
+This section is about stdout, not the event stream.
+It fixes the line `alcove config show --json` prints in place of the listing ([CLI.md](../CLI.md#showing-a-configurations-settings)), which a supervisor such as the console reads in place of reading the configuration itself.
+The line is declared in `@alcove/cli-contract` (`ConfigShowOutput`, `CONFIG_SHOW_OUTPUT_VERSION`, `CONFIG_SETTING_SOURCES`, and `CONFIG_SETTING_PROBLEMS` in `packages/cli-contract/src/configShowOutput.ts`).
+
+The command reads and validates the configuration as `alcove exchange` does, apart from the key, the `@path` references, and the refusal of a placeholder, which it reports as a problem instead.
+It writes nothing.
+On exit 0, stdout holds exactly one JSON object followed by `\n`.
+A configuration that is missing, cannot be read or parsed, or is not a valid configuration is refused (exit 64) as `alcove exchange` refuses it, naming the file and the cause on stderr, and stdout holds nothing.
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
+| `settings` | array of objects | One per setting, [below](#a-setting). |
+
+### A setting
+
+`settings` lists each setting the file states, in the order the configuration schema reads them, the shared secret and its expiry in the `authentication` block among them.
+It lists after them, as not stated, each credential of an `sftp` connection's `server` block and each setting `alcove config set` writes on the file's channel, but the fields of `key_store`, where the file does not state it.
+A mapping is entered key by key, and so is each entry of a list holding a mapping or a list.
+A list of plain values is one setting, and so is a transform's `params` and the connection's `provider_options`.
+
+| Member | Type | Meaning |
+| ------ | ---- | ------- |
+| `key` | string | The setting as the file spells it: snake_case keys joined by `.`, with `[N]` for the entry at index `N` of a list, such as `connection.turn[0].url`. Each key is listed once. |
+| `source` | string | One of the [setting sources](#setting-sources). |
+| `value` | optional | The value a run uses, as JSON: the configuration as parsed, so a `csv_delimiter` the file writes as `tab` is the tab character. Absent for a credential, and for a setting the file does not state whose default the run supplies itself ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) states each default). |
+| `secret` | optional string | Present only for a credential, in place of `value`: `present` or `absent`. |
+| `problems` | optional array of strings | The [problems](#setting-problems) of a setting the file states, each once. Absent where it has none, and on every setting whose source is `default`. |
+
+A credential is a setting `alcove config set` refuses as one, under `connection`: a key named `password`, `private_key`, `private_key_passphrase`, `credential`, `bearer`, or `api_token`, `connection.server.key`, and anything under `connection.server.provision.auth`.
+The connection's `provider_options` and `authentication.shared_secret` are credentials too.
+No value of a credential is in the line, in any form.
+
+Each other string is the configuration's own, neither escaped for display nor cut.
+The line is written as an event line is ([Sanitization](#sanitization)), each code unit outside printable ASCII as its `\uXXXX` escape, so it holds no raw control character and parses back to the same strings.
+A supervisor that shows a string escapes it for display itself.
+
+### Setting sources
+
+| Source | Meaning |
+| ------ | ------- |
+| `file` | The file states it. |
+| `default` | The file does not state it. A `value` beside it is the one the configuration schema supplies, such as `linkage_terms.linkage_strategy`. |
+| `invitation` | The file states it as an acceptance records it from the partner's invitation: `expected_partner_deduplicate` and anything under `connection.invitation_relay`. |
+
+### Setting problems
+
+| Problem | Meaning |
+| ------- | ------- |
+| `placeholder` | The value holds a `REPLACE_WITH_...` placeholder, which `alcove exchange` refuses on a connection setting. |
+| `typedCredential` | A credential of the SFTP server's sign-in, or of its `provision` call, is written as typed rather than as an `@path` reference, the case a command that writes a configuration warns of. |
+| `ignored` | `authentication.shared_secret` or `authentication.expires`: a run reads both from the key file or the key store, never the configuration. |
+| `unread` | A run with the file's other settings does not read it, such as `signing.identity_file` where `signing.mode` is not `certificate`. |
 
 ## The invitation review line
 

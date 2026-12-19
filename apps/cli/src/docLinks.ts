@@ -23,6 +23,12 @@ export const TERMS_CHANGE_DOC_URL = docsSectionUrl(
   "changing-the-terms-of-an-established-partnership",
 );
 
+/** The CLI guide's section on `alcove config show`. */
+export const CONFIG_SHOW_DOC_URL = docsSectionUrl(
+  "CLI",
+  "showing-a-configurations-settings",
+);
+
 /** The CLI guide's section on `alcove config set`. */
 export const OWN_SETTINGS_DOC_URL = docsSectionUrl(
   "CLI",

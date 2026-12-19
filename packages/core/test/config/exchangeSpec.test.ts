@@ -17,6 +17,7 @@ import {
   MAX_TEXT_LENGTH,
   MAX_TRANSFORM_PARAM_LENGTH,
   NAME_SHAPE_MESSAGE,
+  payloadColumnWrittenIndexes,
   safeParseLinkageTermsTheReaderWrote,
 } from "../../src/config/linkageTermsSchema";
 import { unreadKeyIssues } from "../../src/config/unreadKeys";
@@ -901,6 +902,20 @@ test("a repeated payload column that states nothing beyond the entry kept is col
       ]),
     ).linkageTerms.payload?.send,
   ).toHaveLength(1);
+});
+
+test("each payload column read names the entry it was read from", () => {
+  const send = [
+    { name: "program" },
+    { name: "program" },
+    { name: "cohort", description: "the year entered" },
+  ];
+  const parsed = parseExchangeSpec(sendingColumns(send));
+  expect(parsed.linkageTerms.payload?.send?.map(({ name }) => name)).toEqual([
+    "program",
+    "cohort",
+  ]);
+  expect(payloadColumnWrittenIndexes(send)).toEqual([0, 2]);
 });
 
 test("a repeated payload column that states more is refused as a duplicate", () => {

@@ -155,8 +155,9 @@ export function buildCli(argv: string[]): Argv {
       // builder demands a subcommand.
       .command(
         "config",
-        "Change this party's own settings in alcove.yaml (config set), or " +
-          "move the key file into Vault (config move-key)",
+        "Print the settings of alcove.yaml (config show), change this " +
+          "party's own settings in it (config set), or move the key file " +
+          "into Vault (config move-key)",
         configBuilder,
       )
       // Registered with a builder and no handler, as `doctor` is.
