@@ -1362,6 +1362,53 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
     expect(notice).toContain("standardization");
   });
 
+  test("a last-four-SSN field of another name cleaned from an ssn column is named beside the load", () => {
+    const terms = getDefaultLinkageTerms("County Health");
+    const applied = withFileRead(
+      loadedInto(
+        INVITER_SCREEN_INITIAL,
+        sftpDocument({
+          linkageTerms: {
+            ...terms,
+            linkageFields: [
+              ...terms.linkageFields,
+              { name: "x4", type: "ssn4", constraints: { validOnly: true } },
+            ],
+            linkageKeys: [
+              ...terms.linkageKeys,
+              {
+                name: "x4 + DOB",
+                elements: [{ field: "x4" }, { field: "date_of_birth" }],
+              },
+            ],
+          },
+          standardization: [
+            {
+              output: "x4",
+              input: "ssn",
+              steps: [{ function: "trim_whitespace" }],
+            },
+          ],
+        }),
+      ),
+      withSsnColumn("ssn"),
+    );
+    const notice = noticesOf(applied).find((text) =>
+      text.includes("cannot supply"),
+    );
+    expect(notice).toContain("standardization");
+    if (applied.editor === undefined) throw new Error("expected an editor");
+    expect(
+      applied.editor.draft.keys.find((entry) => entry.key.name === "x4 + DOB")
+        ?.enabled,
+    ).toBe(false);
+    expect(
+      buildAdvancedTerms(applied.editor.draft).linkageFields.map(
+        (field) => field.name,
+      ),
+    ).not.toContain("x4");
+  });
+
   test("the description the document states rides each column", () => {
     const described = statedColumns().map((column) =>
       column.name === "program_code" || column.name === "dob"

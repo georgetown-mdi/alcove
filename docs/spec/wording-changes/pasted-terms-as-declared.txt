@@ -1,0 +1,8 @@
+- - -> Three limits of how a pasted document loads onto the inviter's own columns:
+- - -> Measured in `apps/web/test/unit/psi/pastedTermsLimits.test.ts`.
+- - -> Measured in `apps/web/test/unit/psi/pastedTermsLimits.test.ts`.
+- - -> Measured in `apps/web/test/unit/exchange/inviterConfigurationLoad.test.ts`.
+- - -> A pasted key over a field the inviter's columns, as edited, cannot supply loads disabled.
+- - -> That field is left out of the built terms, and any custom constraint on it is neither checked nor built.
+- - -> A pasted cleaning binding that does not load leaves the field on the binding it had, so its keys stay enabled where that binding still supplies the field.
+- - -> The console's load of an opened configuration names only the section that did not apply (`standardization`), not each binding the web paste names.

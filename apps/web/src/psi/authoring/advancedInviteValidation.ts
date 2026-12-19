@@ -1,6 +1,5 @@
 import {
   CanonicalEncodingError,
-  INVITATION_LIFETIME_SECONDS,
   MAX_DISPLAYED_PARAMS,
   MAX_INVITATION_LIFETIME_SECONDS,
   MAX_NAME_LENGTH,
@@ -20,6 +19,7 @@ import {
   countOnlyTransmitsColumn,
   decideLinkageTermsVerdict,
   disclosedColumnNames,
+  fieldSourceColumnTypes,
   keyConditionRefusal,
   loneSurrogateIndex,
   safeParseLinkageTerms,
@@ -29,6 +29,10 @@ import {
 } from "@alcove/core";
 
 import {
+  SEMANTIC_TYPE_LABELS,
+  withIndefiniteArticle,
+} from "../metadataEditing";
+import {
   descriptorFor,
   functionDisplay,
   isFanOutFunction,
@@ -36,23 +40,17 @@ import {
   isStepValid,
   refusedCleaningFanOut,
 } from "../standardizationAuthoring";
-import { SEMANTIC_TYPE_LABELS } from "../metadataEditing";
 
 import {
   REVEAL_IDENTIFIERS_INSTEAD,
   keyConditionRefusalMessage,
   keyPositionLabel,
 } from "./keyCondition";
-import {
-  declarableFieldNames,
-  draftFromTerms,
-  keyIsSupplyable,
-} from "./advancedInviteDraft";
+import { declarableFieldNames, keyIsSupplyable } from "./advancedInviteDraft";
 import { buildAdvancedTerms } from "./advancedInviteTerms";
 import { outputForDirection } from "./advancedInviteTypes";
 
 import type {
-  CSVRow,
   CountOnlyShapeViolation,
   LinkageTerms,
   LinkageTermsVerdict,
@@ -65,7 +63,6 @@ import type {
   AdvancedInviteDraft,
   AdvancedInviteSeed,
   AdvancedValidation,
-  ProfiledDateInputFormats,
 } from "./advancedInviteTypes";
 
 /**
@@ -953,12 +950,14 @@ function messageForField(field: AdvancedField): string {
  * at the one door (import) that can introduce a constraint the authoring UI never
  * produces.
  *
- * Rather than enumerate the constraint shapes, it reconstructs exactly what an
- * import would generate ({@link draftFromTerms} then {@link buildAdvancedTerms})
- * and compares each GENERATED field against the imported field of the same name
- * in the canonical form the agreement hashes (`canonicalString`). Name and type
- * are reproduced verbatim, so a surviving field whose canonical form differs
- * differs only in its constraints. This also catches the inverse -- an import
+ * Rather than enumerate the constraint shapes, it builds the terms of `draft`,
+ * the draft the import loads -- its terms over the operator's columns as they
+ * stand, with any pasted cleaning -- ({@link buildAdvancedTerms}) and compares
+ * each GENERATED field against the imported field of the same name in the
+ * canonical form the agreement hashes (`canonicalString`). Name and type are
+ * reproduced verbatim, except where the build declares another type for the
+ * field's name ({@link changedTypeMessage}, refused in its own words); any
+ * other difference is in the constraints. This also catches the inverse -- an import
  * that STRIPS a default the rebuild adds back. An import holding only
  * type-default constraints rebuilds identically and is accepted unchanged.
  *
@@ -975,19 +974,9 @@ function messageForField(field: AdvancedField): string {
  */
 export function importedConstraintDivergenceMessage(
   terms: LinkageTerms,
-  seed: AdvancedInviteSeed,
-  rawRows: ReadonlyArray<CSVRow> = [],
-  dateInputFormats?: ProfiledDateInputFormats,
+  draft: AdvancedInviteDraft,
 ): string | undefined {
-  const rebuilt = buildAdvancedTerms(
-    draftFromTerms(
-      terms,
-      seed,
-      INVITATION_LIFETIME_SECONDS,
-      rawRows,
-      dateInputFormats,
-    ),
-  );
+  const rebuilt = buildAdvancedTerms(draft);
   const importedByName = new Map(
     terms.linkageFields.map((field) => [field.name, field]),
   );
@@ -997,16 +986,63 @@ export function importedConstraintDivergenceMessage(
     // did not name takes its declaration from the editor rather than the document,
     // so there is nothing imported for it to diverge from -- skip it.
     if (imported === undefined) continue;
-    if (canonicalString(generated) !== canonicalString(imported))
-      return (
-        "These terms set custom constraints on one or more linkage fields that " +
-        "this editor cannot represent. Importing them would silently change the " +
-        "agreement the parties commit to (and the data-quality warnings shown), so " +
-        "they are refused. Edit the document to use the default field constraints, " +
-        "or use it directly without the editor."
-      );
+    if (canonicalString(generated) === canonicalString(imported)) continue;
+    if (generated.type !== imported.type)
+      return changedTypeMessage(imported, generated.type, draft);
+    return (
+      "These terms set custom constraints on one or more linkage fields that " +
+      "this editor cannot represent. Importing them would silently change the " +
+      "agreement the parties commit to (and the data-quality warnings shown), so " +
+      "they are refused. Edit the document to use the default field constraints, " +
+      "or use it directly without the editor."
+    );
   }
   return undefined;
+}
+
+/** The refusal for an imported field whose type the build would change,
+ * naming the field (sanitized: the document supplies it) and both types. Where
+ * a matching column the declared type may be read from exists, the field's
+ * name is what makes the build declare the other type, and the remedy is the
+ * one the cleaning sentence gives for the same cause. */
+function changedTypeMessage(
+  imported: LinkageTerms["linkageFields"][number],
+  builtType: LinkageTerms["linkageFields"][number]["type"],
+  draft: AdvancedInviteDraft,
+): string {
+  const field = sanitizeForDisplay(imported.name);
+  const declared = SEMANTIC_TYPE_LABELS[imported.type];
+  const bound = draft.standardization.find(
+    (transformation) => transformation.output === imported.name,
+  )?.input;
+  const readable = fieldSourceColumnTypes(imported.type);
+  const nameIsCause = draft.metadata.some(
+    (column) =>
+      column.role === "linkage" &&
+      (bound === undefined || column.name === bound) &&
+      readable.includes(column.type),
+  );
+  const declaredWithArticle = withIndefiniteArticle(declared);
+  const builtWithArticle = withIndefiniteArticle(
+    SEMANTIC_TYPE_LABELS[builtType],
+  );
+  return (
+    `${field}: these terms declare it as ${declaredWithArticle} field, but ` +
+    `your columns build a field of that name as ${builtWithArticle} field, ` +
+    "so the terms are refused. " +
+    (!nameIsCause
+      ? "Edit the document to declare the type your columns build, or use it " +
+        "directly without the editor."
+      : readable.includes(builtType)
+        ? `${declaredWithArticle.charAt(0).toUpperCase()}${declaredWithArticle.slice(1)} ` +
+          `field loads only under its standard name, ${imported.type}. ` +
+          "Rename the field in the configuration, then paste the " +
+          "configuration again."
+        : `The name ${field} cannot name ${declaredWithArticle} field, ` +
+          `because it is the standard name of ${builtWithArticle} field. ` +
+          "Rename the field in the configuration, then paste the " +
+          "configuration again.")
+  );
 }
 
 /** The label of the Matching keys action that replaces keys written in Expert

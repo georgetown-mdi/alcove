@@ -58,7 +58,7 @@ The matching algorithm is selectable, `psi` or count-only `psi-c`; a count-only 
 
 Expert mode adds building linkage keys element by element (each element's field chosen from the declared columns, with a typed-parameter transform pipeline and a two-of-N "match in either order" swap), adding a second field of one semantic type bound to a different column (for example a maiden and a current name), and a JSON/YAML import/export of the whole terms document, validated the same way.
 
-Import refuses a document whose keys use a custom per-field constraint. The rest of an imported declaration is re-emitted as declared, including field order, unreferenced fields, and an empty constraints object. An imported key that references a field the inviter's columns cannot supply loads disabled but visible, so the remaining keys still generate.
+Import refuses a document whose keys use a custom per-field constraint. The check runs on the keys as the inviter's columns build them, so a key that loads disabled is not checked. The rest of an imported declaration is re-emitted as declared, including field order, unreferenced fields, and an empty constraints object. An imported key that references a field the inviter's columns cannot supply loads disabled but visible, so the remaining keys still generate.
 
 ### Per-party disclosure
 
