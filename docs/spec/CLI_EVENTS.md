@@ -4,7 +4,7 @@ title: "CLI Machine-Interface Event Stream"
 
 # CLI machine-interface event stream
 
-This document specifies the opt-in machine-readable event stream the `alcove` CLI emits under `--event-stream`. It covers the file descriptor the stream is written to, the NDJSON framing and per-line schema version, every event type and its fields, the registry of warning sources, the four terminal-error categories and the rules that classify them, the security marker and the internal-fault code that sits opposite it, the single-terminal-event guarantees, the sanitization applied to every field, and, outside the stream, the disclosure digest line the human log records and the lines `alcove terms apply --dry-run`, `alcove terms update --json`, `alcove identity fingerprint --json`, `alcove config show --json`, and `alcove accept --review-only` print on stdout. It is the spec-tier complement to the operator-facing `--event-stream` description in [CLI.md](../CLI.md#machine-readable-event-stream), which says what the stream is for and how to consume it; this document says how each line is constructed. It does not include the exit-code table (see [CLI.md](../CLI.md#exit-codes)) -- only the two codes a supervisor must read against the category beside them -- nor the exchange protocol that produces the stages (see [PROTOCOL.md](PROTOCOL.md)), nor the display-sanitization escape format the fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format) and `packages/core/src/utils/sanitizeForDisplay.ts`). Intended readers are implementors writing a supervising process and security auditors.
+This document specifies the opt-in machine-readable event stream the `alcove` CLI emits under `--event-stream`. It covers the file descriptor the stream is written to, the NDJSON framing and per-line schema version, every event type and its fields, the registry of warning sources, the four terminal-error categories and the rules that classify them, the security marker and the internal-fault code that sits opposite it, the single-terminal-event guarantees, the sanitization applied to every field, and, outside the stream, the disclosure digest line the human log records and the lines `alcove terms apply --dry-run`, `alcove terms update --json`, `alcove identity fingerprint --json`, `alcove config show --json`, `alcove check --json`, and `alcove accept --review-only` print on stdout. It is the spec-tier complement to the operator-facing `--event-stream` description in [CLI.md](../CLI.md#machine-readable-event-stream), which says what the stream is for and how to consume it; this document says how each line is constructed. It does not include the exit-code table (see [CLI.md](../CLI.md#exit-codes)) -- only the two codes a supervisor must read against the category beside them -- nor the exchange protocol that produces the stages (see [PROTOCOL.md](PROTOCOL.md)), nor the display-sanitization escape format the fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format) and `packages/core/src/utils/sanitizeForDisplay.ts`). Intended readers are implementors writing a supervising process and security auditors.
 
 The stream is a machine interface for a supervising process (an orchestrator, a job runner, a test harness) that spawns `alcove` and reads structured progress and outcome events without parsing the human log. It is off by default; passing `--event-stream` turns it on for every exchange-running command (the zero-setup exchange, `alcove exchange`, and the online `alcove invite`/`accept`). It has no effect on an offline `invite`/`accept`, which runs no exchange, except an [acceptance that runs the exchange itself](../CLI.md#accepting-and-running-a-webrtc-exchange): given an `INPUT_FILE`, that offline-form accept emits the stream exactly as the online form does. An `accept` that does not run the exchange, on either form -- declined at the prompt, stopped by `--no-run`, by a requested column its configuration does not send, or by a partner that signs receipts where its configuration does not, or given no `INPUT_FILE` -- opens no stream and writes nothing to fd 3.
 
@@ -615,6 +615,63 @@ A supervisor that shows a string escapes it for display itself.
 | `typedCredential` | A credential of the SFTP server's sign-in, or of its `provision` call, is written as typed rather than as an `@path` reference, the case a command that writes a configuration warns of. |
 | `ignored` | `authentication.shared_secret` or `authentication.expires`: a run reads both from the key file or the key store, never the configuration. |
 | `unread` | A run with the file's other settings does not read it, such as `signing.identity_file` where `signing.mode` is not `certificate`. |
+
+## The configuration check line
+
+This section is about stdout, not the event stream.
+It fixes the line `alcove check --json` prints in place of the report ([CLI.md](../CLI.md#checking-a-configuration-before-a-run)), which a supervisor such as the console reads to learn what a run of the configuration would meet on this machine and what to do about it.
+The line is declared in `@alcove/cli-contract` (`CheckOutput`, `CHECK_OUTPUT_VERSION`, `CHECK_CAUSE_KINDS`, `CHECK_REMEDY_KINDS`, and `CHECK_PROBLEMS_EXIT_CODE` in `packages/cli-contract/src/checkOutput.ts` and `exitCodes.ts`).
+
+The command reads and validates the configuration as `alcove config show` does, then checks, as the process running it sees them, each shared folder of a `filedrop` connection and each local file a setting the run reads names: each `@path` reference, `signing.identity_file` where `signing.mode` is `certificate`, and `key_store.auth.service_account_token`.
+A relative path is resolved against the folder holding the configuration, as a run resolves it.
+A folder is checked as a run checks it before it connects: it is there, is a folder, and can be read and written.
+A file is checked for its type and for read access, and is not opened.
+Each check is bounded by the connection's `server_connect_timeout_ms`, and one that outlasts it is reported as a folder that could not be read and written, or a file that cannot be read.
+The command writes nothing.
+
+On exit 0 and on exit 78, stdout holds exactly one JSON object followed by `\n`: exit 0 where `problems` is empty, and 78 (`EX_CONFIG`, as `alcove doctor` uses it) where it is not.
+A configuration that is missing, cannot be read or parsed, or is not a valid configuration is refused (exit 64) as `alcove config show` refuses it, and so is a file path written in a form that cannot name a file on this system, as `alcove exchange` refuses it; each refusal names the file and the cause on stderr, and stdout holds nothing.
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
+| `problems` | array of objects | One per problem, [below](#a-problem), the shared folders first, then the files under `connection`, `signing`, and `key_store`, in that order. Empty where the check found none. |
+
+### A problem
+
+| Member | Type | Meaning |
+| ------ | ---- | ------- |
+| `setting` | string | The setting the problem is in, as the file spells it, keyed as in [the configuration settings line](#a-setting), such as `connection.path` or `connection.turn[0].credential`. |
+| `cause` | object | What is wrong: `kind`, one of the [causes](#problem-causes), and the members that kind names. |
+| `remedy` | object | What to do: `kind`, one of the [remedies](#remedies), and the members that kind names. |
+
+A later version of the line adds a cause or a remedy kind, with its own members, without changing these three.
+A reader that meets a kind it does not know shows the `setting` and takes no other step.
+
+### Problem causes
+
+Each cause has a `path`: the absolute path this process checked, a relative one resolved against the configuration's folder.
+
+| Cause | Meaning |
+| ----- | ------- |
+| `fileMissing` | Nothing is at the file the setting names, or a folder above it is a file. |
+| `notAFile` | Something other than a file, such as a folder, is at the path. |
+| `fileUnreadable` | This process cannot read the file, a folder above it cannot be searched, or it did not answer in time. |
+| `folderMissing` | Nothing is at the shared folder's path. |
+| `notAFolder` | Something other than a folder is at the shared folder's path, or a folder above it is a file. |
+| `folderUnreachable` | This process could not read and write in the shared folder, or it did not answer in time. |
+
+### Remedies
+
+| Remedy | Members | Meaning |
+| ------ | ------- | ------- |
+| `changeSetting` | `setting` | Change the setting, as the file spells it, in the configuration. Given for `notAFile`, `fileUnreadable`, `notAFolder`, and a `fileMissing` whose folder is there. |
+| `mountFolder` | `folder` | Mount the folder at that absolute path, so this process reaches it there; in a container, mount it into the container at that path. Given for `folderMissing` and `folderUnreachable` with the shared folder, and for a `fileMissing` with the folder that would hold the file, where nothing is at that folder. |
+| `runCommand` | `command` | Run the command, given as its words, the first `alcove`. No cause this version reports gives it. |
+| `askPartner` | `setting` | Ask the partner about the setting, whose value came from the partner's invitation. No cause this version reports gives it. |
+
+No value of a credential is in the line: a file is checked for its type and access only, so the line holds a credential's file path and never what the file holds, and a credential written in the configuration as typed names no file and is not checked.
+Each string is the configuration's own, or a path built from it, neither escaped for display nor cut, and the line is written as [the configuration settings line](#a-setting) is, each code unit outside printable ASCII as its `\uXXXX` escape.
 
 ## The invitation review line
 
