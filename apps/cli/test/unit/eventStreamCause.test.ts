@@ -377,6 +377,7 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "relay-proof-expired", relayClock: "unusable" },
     { kind: "relay-connection-failed", failure: "partner-dropped" },
     { kind: "relay-connection-failed", failure: "lost", closeCode: 4999 },
+    { kind: "partner-channel-not-reliable" },
   ];
   expect(new Set(emitted.map((cause) => cause.kind))).toEqual(
     new Set(FAILURE_CAUSE_KINDS),

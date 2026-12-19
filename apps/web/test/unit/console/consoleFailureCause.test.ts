@@ -238,6 +238,7 @@ const SAMPLES: {
     { kind: "relay-connection-failed", failure: "partner-dropped" },
     { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
   ],
+  "partner-channel-not-reliable": [{ kind: "partner-channel-not-reliable" }],
 };
 
 // The kinds the console states in copy outside its remedy map.
@@ -333,6 +334,7 @@ describe("a console run that failed on a catalog cause", () => {
         cause.kind === "shared-secret-unusable" ||
         cause.kind === "message-write-unconfirmed" ||
         cause.kind === "coordination-key-refused" ||
+        cause.kind === "partner-channel-not-reliable" ||
         (cause.kind === "coordination-certificate-unverified" &&
           cause.check === "failed")
         ? "withheld"
@@ -380,6 +382,31 @@ describe("a console run that failed on a catalog cause", () => {
       });
     },
   );
+
+  test("a partner channel that can lose messages, read off the CLI's exit-76 event, withholds the retry", () => {
+    const cause = SAMPLES["partner-channel-not-reliable"][0];
+    const failure = failureFor(
+      "exchange",
+      relayedFromCli({
+        report: failureCauseSentence(cause),
+        nextStep: "Ask your partner to connect with Alcove.",
+        cause,
+        exitCode: PARTNER_REFUSED_EXIT_CODE,
+      }),
+      { channel: "webrtc" },
+    );
+    expect(failure).toMatchObject({
+      title: "Your partner's data channel was refused",
+      message:
+        "Your partner opened a data channel that can lose or reorder " +
+        "messages, so this run refused it before anything was sent. Ask " +
+        "your partner to connect with the Alcove web app or command-line " +
+        "application, then run the exchange again.",
+      category: "config",
+      settingsCannotResolve: true,
+      retry: "withheld",
+    });
+  });
 
   test("a partner stop at matching keeps the partner-refusal disposition", () => {
     const failure = failureFor(

@@ -10,6 +10,7 @@ import {
   formatWaitDuration,
   InternalConsistencyError,
   markFailureCause,
+  markStatesItsOwnNextStep,
   PEERJS_SERIALIZATION,
   UsageError,
   deriveRendezvousPeerId,
@@ -1249,6 +1250,36 @@ function idTakenAfterRetryError(windowMs: number): ConnectionError {
 }
 
 /**
+ * Whether a channel the partner opened delivers every message, in order: it is
+ * ordered and limits neither retransmissions nor packet lifetime. The framing
+ * and the protocol above it assume both, so any other channel is refused.
+ */
+function deliversEveryMessageInOrder(
+  channel: Pick<
+    RTCDataChannel,
+    "ordered" | "maxRetransmits" | "maxPacketLifeTime"
+  >,
+): boolean {
+  return (
+    channel.ordered === true &&
+    (channel.maxRetransmits === null || channel.maxRetransmits === undefined) &&
+    (channel.maxPacketLifeTime === null ||
+      channel.maxPacketLifeTime === undefined)
+  );
+}
+
+/** The refusal of a partner's channel that can lose or reorder messages. */
+function partnerChannelNotReliableError(): ConnectionError {
+  const cause: FailureCause = { kind: "partner-channel-not-reliable" };
+  return markStatesItsOwnNextStep(
+    markFailureCause(
+      new ConnectionError(failureCauseSentence(cause), "protocol"),
+      cause,
+    ),
+  );
+}
+
+/**
  * Bring up a data channel to the rendezvous peer, resolving once it is open.
  *
  * The wait for the partner is a series of connection attempts, each a fresh
@@ -1850,7 +1881,17 @@ class Negotiation {
       }
     };
     if (this.options.role === "inviter")
-      peer.ondatachannel = ({ channel }) => this.watchChannel(channel);
+      peer.ondatachannel = ({ channel }) => this.takePartnerChannel(channel);
+  }
+
+  /** Watch the channel the partner opened, or refuse it if it can lose or reorder a frame. */
+  private takePartnerChannel(channel: RTCDataChannel): void {
+    if (this.channel !== undefined) return;
+    if (deliversEveryMessageInOrder(channel)) {
+      this.watchChannel(channel);
+      return;
+    }
+    this.fail(partnerChannelNotReliableError());
   }
 
   /** Open this side's data channel and offer it; the acceptor's opening move. */

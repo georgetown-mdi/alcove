@@ -4,6 +4,7 @@ import logLibrary from "loglevel";
 import {
   AuthenticationError,
   ConnectionError,
+  failureCauseOf,
   failureCauseSentence,
   markFailureCause,
   raceWebRtcAgainstRelays,
@@ -85,6 +86,7 @@ class FakeRelay implements ParkedRelay {
   closeCalls = 0;
   readonly connection = fakeConnection();
   private readonly listeners = new Set<() => void>();
+  private resolveStart: ((connection: MessageConnection) => void) | undefined;
   private rejectStart: ((error: unknown) => void) | undefined;
 
   constructor(
@@ -101,9 +103,15 @@ class FakeRelay implements ParkedRelay {
   start(): Promise<MessageConnection> {
     if (this.paired && this.partnerStarted)
       return Promise.resolve(this.connection);
-    return new Promise((_resolve, reject) => {
+    return new Promise((resolve, reject) => {
+      this.resolveStart = resolve;
       this.rejectStart = reject;
     });
+  }
+
+  /** Open a start that was waiting, as a partner's start reaching the relay does. */
+  open(): void {
+    this.resolveStart?.(this.connection);
   }
 
   close(): void {
@@ -179,6 +187,23 @@ test("a signaling certificate that did not verify stays fatal after a path failu
   const refusal = new AuthenticationError("certificate did not verify");
   webRtc.fails(refusal);
   await expect(outcome).rejects.toBe(refusal);
+  expect(relay.closeCalls).toBe(1);
+});
+
+test("a refused lossy partner channel ends the run after a path failure, even where the relay then opens", async () => {
+  const relay = new FakeRelay("wss://a.test/relay", true);
+  const { outcome, webRtc } = race("acceptor", [relay]);
+  webRtc.pathFails();
+  await settle();
+  const cause = { kind: "partner-channel-not-reliable" } as const;
+  const refusal = markFailureCause(
+    new ConnectionError(failureCauseSentence(cause), "protocol"),
+    cause,
+  );
+  webRtc.fails(refusal);
+  relay.open();
+  await expect(outcome).rejects.toBe(refusal);
+  expect(failureCauseOf(refusal)).toEqual(cause);
   expect(relay.closeCalls).toBe(1);
 });
 

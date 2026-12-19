@@ -44,8 +44,9 @@ import type { StandaloneBroker } from "../utils/standaloneBroker.ts";
  * The state below is per vitest node process. The leg's broker, the signaling
  * probe's broker (`signalingProbe.test.ts`), the console leg's broker
  * (`consoleExchange.test.ts`), the relay case's broker
- * (`relayUnused.test.ts`) and the signed leg's broker
- * (`signedScreensExchange.test.ts`) are held apart, so no file stops another's
+ * (`relayUnused.test.ts`), the signed leg's broker
+ * (`signedScreensExchange.test.ts`) and the lossy-channel case's broker
+ * (`lossyChannelRefusal.test.ts`) are held apart, so no file stops another's
  * broker.
  */
 
@@ -59,6 +60,8 @@ let relay: LiveRelay | undefined;
 let relayInviter: CliInviter | undefined;
 let signedBroker: StandaloneBroker | undefined;
 let signedParty: SignedCliParty | undefined;
+let lossyBroker: StandaloneBroker | undefined;
+let lossyInviter: CliInviter | undefined;
 
 /**
  * Start the broker on its own loopback origin, then an `alcove invite` waiting
@@ -227,6 +230,35 @@ async function stopSignedLeg(): Promise<void> {
 }
 
 /**
+ * Start a broker and an `alcove invite` waiting at it, as {@link startLeg}
+ * does, for the case whose browser peer opens a channel that can lose or
+ * reorder messages.
+ */
+async function startLossyChannelLeg(): Promise<string> {
+  await stopLossyChannelLeg();
+  lossyBroker = await startStandaloneBroker(LEG_ENVIRONMENT_FAILURE);
+  lossyInviter = await startCliInviter(
+    `ws://127.0.0.1:${lossyBroker.port}${lossyBroker.path}`,
+  );
+  return lossyInviter.invitation;
+}
+
+/** Wait for the lossy-channel case's CLI party to finish and report its run. */
+async function lossyChannelCliOutcome(): Promise<LiveLegCliOutcome> {
+  if (lossyInviter === undefined)
+    throw new Error("no CLI party is running; the case was never started");
+  return await lossyInviter.outcome();
+}
+
+/** Stop the lossy-channel case's CLI party and broker. Idempotent. */
+async function stopLossyChannelLeg(): Promise<void> {
+  const running = [lossyInviter?.stop(), lossyBroker?.stop()];
+  lossyInviter = undefined;
+  lossyBroker = undefined;
+  await Promise.all(running);
+}
+
+/**
  * The commands `test.browser.commands` registers. Each takes the browser
  * command context, which this leg does not read: the processes are the Node
  * side's own, not the page's.
@@ -291,4 +323,8 @@ export const liveWebrtcLegCommands = {
   ): Promise<ReceiptVerification> =>
     runningSignedParty().verifyBrowserReceipt(files),
   stopSignedWebrtcLeg: (): Promise<void> => stopSignedLeg(),
+  startLossyChannelLeg: (): Promise<string> => startLossyChannelLeg(),
+  lossyChannelCliOutcome: (): Promise<LiveLegCliOutcome> =>
+    lossyChannelCliOutcome(),
+  stopLossyChannelLeg: (): Promise<void> => stopLossyChannelLeg(),
 };

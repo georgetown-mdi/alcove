@@ -499,7 +499,15 @@ export type FailureCause =
   | ({
       /** The connection to a WebSocket relay failed or ended. */
       readonly kind: "relay-connection-failed";
-    } & RelayConnectionFailure);
+    } & RelayConnectionFailure)
+  | {
+      /**
+       * The partner opened a WebRTC data channel that is unordered or limits
+       * its retransmissions or packet lifetime, so this side refused it
+       * before any frame.
+       */
+      readonly kind: "partner-channel-not-reliable";
+    };
 
 /** The discriminant of {@link FailureCause}. */
 export type FailureCauseKind = FailureCause["kind"];
@@ -540,6 +548,7 @@ export const FAILURE_CAUSE_KINDS = [
   "relay-key-refused",
   "relay-proof-expired",
   "relay-connection-failed",
+  "partner-channel-not-reliable",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
 
 const FAILURE_CAUSE = annotationKey<FailureCause>("failure cause");
@@ -895,6 +904,9 @@ const FROM_UNTRUSTED: {
       ? { kind: "relay-connection-failed", failure }
       : undefined;
   },
+  "partner-channel-not-reliable": () => ({
+    kind: "partner-channel-not-reliable",
+  }),
 };
 
 /**
@@ -1317,6 +1329,9 @@ const SENTENCES: {
       ? "The connection to the WebSocket relay was lost (close code " +
         `${cause.closeCode}).`
       : RELAY_CONNECTION_SENTENCES[cause.failure],
+  "partner-channel-not-reliable": () =>
+    "Your partner opened a data channel that can lose or reorder messages, " +
+    "so this run refused it before anything was sent.",
 };
 
 /**
@@ -1362,6 +1377,14 @@ export function turnCredentialNotMintedRemedy(
 export const PARTNER_LEFT_BEFORE_START_REMEDY =
   "Agree on a time with your partner, then both of you run the exchange " +
   "again.";
+
+/**
+ * The remedy for a partner data channel that can lose or reorder messages:
+ * no setting on this side changes what the partner's software opens.
+ */
+export const PARTNER_CHANNEL_NOT_RELIABLE_REMEDY =
+  "Ask your partner to connect with the Alcove web app or command-line " +
+  "application, then run the exchange again.";
 
 /** The remedy for a partner that stopped responding during matching. */
 export const PARTNER_STOPPED_RESPONDING_REMEDY =

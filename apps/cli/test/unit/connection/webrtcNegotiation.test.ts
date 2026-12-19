@@ -268,6 +268,9 @@ class ScriptedPeer {
 
 class FakeChannel {
   readyState = "connecting";
+  ordered: boolean = true;
+  maxRetransmits: number | null = null;
+  maxPacketLifeTime: number | null = null;
   bufferedAmount = 0;
   onopen: (() => void) | undefined;
   onclose: (() => void) | undefined;
@@ -978,6 +981,54 @@ test("the inviter answers an offer and adopts its connection id", async () => {
   channel.open();
   await session;
 });
+
+test.each([
+  { name: "unordered", settings: { ordered: false } },
+  { name: "with a retransmission limit", settings: { maxRetransmits: 0 } },
+  { name: "with a packet lifetime", settings: { maxPacketLifeTime: 500 } },
+])(
+  "the inviter refuses a partner channel $name, with a cause that exits 76 and states its remedy",
+  async ({ settings }: { settings: Partial<FakeChannel> }) => {
+    const pathFailures: Array<WebRtcPathFailure> = [];
+    const { socket, peer, session, acceptorId } = await startRendezvous({
+      role: "inviter",
+      onPathFailed: (failure) => pathFailures.push(failure),
+    });
+    socket.deliver({
+      type: BROKER_MESSAGE.offer,
+      src: acceptorId,
+      payload: {
+        sdp: { type: "offer", sdp: "v=0\r\noffer\r\n" },
+        type: "data",
+        connectionId: "dc_fromtheirside",
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const channel = Object.assign(
+      new FakeChannel("dc_fromtheirside"),
+      settings,
+    );
+    peer.ondatachannel?.({ channel });
+    channel.open();
+    const error: unknown = await session.then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    expect(failureCauseOf(error)).toEqual({
+      kind: "partner-channel-not-reliable",
+    });
+    expect(exitCodeForError(error)).toBe(76);
+    expect(renderFailureForOperator(error)).toBe(
+      "Your partner opened a data channel that can lose or reorder " +
+        "messages, so this run refused it before anything was sent.\n" +
+        "Ask your partner to connect with the Alcove web app or " +
+        "command-line application, then run the exchange again.",
+    );
+    // The refusal reports no path failure; that a run racing a WebSocket relay
+    // ends on it is held in the CLI's relayFallback.test.ts.
+    expect(pathFailures).toEqual([]);
+  },
+);
 
 test("an over-long connection id in an offer is neither adopted nor echoed", async () => {
   const { socket, peer, session, acceptorId } = await startRendezvous({

@@ -674,6 +674,13 @@ offered, the identity file, and the partner fingerprint the screen listed.
 The browser party's signed receipt and its record both verify, with no check
 left unrun.
 
+`lossyChannelRefusal.test.ts` has the browser party dial an `alcove invite`
+through the app's own dial with one change: PeerJS is asked for
+`reliable: false`, for which it opens an unordered channel. The case asserts
+that the channel was opened unordered and that the CLI party refused it with
+exit 76 and the partner-channel cause, writing no result. The reliable channel
+the app itself opens is the one `liveExchange.test.ts` exchanges over.
+
 A cross-origin broker is what lets the leg answer whether that broker needs a
 CORS header for the browser peer. It does not: PeerJS asks the broker for an id
 over HTTP only when constructed without one, and Alcove always supplies the id
