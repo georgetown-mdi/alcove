@@ -31,6 +31,8 @@ check off it. Beside them:
   over the built image's tree and the lockfile's, to diff the two;
 - `wait-container-pair.mjs`, the container-pair wait that `image_smoke.yaml`'s
   bind-mount smoke step runs the exchange under;
+- `read-ssh-client-offer.mjs`, the one-connection SSH listener whose read of
+  the client's key-exchange offer `image_smoke.yaml`'s FIPS leg asserts on;
 - `kubernetes-example-check.mjs`, which `image_smoke.yaml` runs to apply the
   Kubernetes manifests in docs/DEPLOYMENT.md to a kind cluster and run
   exchanges through them;

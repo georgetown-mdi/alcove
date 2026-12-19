@@ -69,6 +69,8 @@ on:
       # Both sides of the production-scope measurement below are read by this
       # one lister, so an edit to it moves what that step measures.
       - "scripts/list-node-modules-packages.mjs"
+      # The FIPS leg reads the SSH offer of a CLI process the console starts through this.
+      - "scripts/read-ssh-client-offer.mjs"
       # The bind-mount and arbitrary-uid smoke steps wait on their two exchange halves through this.
       - "scripts/wait-container-pair.mjs"
       # The Kubernetes example job runs this check, which installs this chart.
@@ -741,6 +743,90 @@ jobs:
             cat probe.out >&2
             exit 1
           fi
+
+      # The steps above measure processes the image starts itself; this one
+      # measures a CLI process the console starts, which runs under the
+      # environment `serve` hands its children. The console's host-key probe
+      # starts `doctor host-key` against a listener inside the same container
+      # that reads the client's SSH_MSG_KEXINIT off the wire and closes. Under
+      # the image's provider that offer has no X25519 key exchange (the module
+      # carries none, and sftpKexCapability.ts withholds what the process
+      # cannot perform) and no ChaCha20-Poly1305 cipher (ssh2 offers only the
+      # ciphers the provider serves), as measured in docs/spec/SFTP_STACK.md;
+      # under Node's default provider it offers both. getFips() is not read: it
+      # returns 1 with no module loaded (docs/notes/fips-provider-surface.md).
+      - name: Assert a CLI process the console starts runs under the FIPS provider
+        if: matrix.fips == 'true'
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/serve-child-smoke"
+          mkdir -p "$data"
+          sudo chown 1000:1000 "$data"
+          cid=$(docker run -d -p 127.0.0.1:3000:3000 \
+            --env JOB_DATA_ROOT=/data -v "$data":/data \
+            -v "$PWD/scripts/read-ssh-client-offer.mjs":/smoke/read-ssh-client-offer.mjs:ro \
+            ${{ matrix.tag }} serve)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+
+          ok=false
+          for attempt in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+              ok=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ok" != true ]; then
+            echo "the console did not answer HTTP 200 within the timeout" >&2
+            docker logs "$cid" || true
+            exit 1
+          fi
+
+          offer_file="$RUNNER_TEMP/client-offer.json"
+          listener_log="$RUNNER_TEMP/client-offer.log"
+          : >"$listener_log"
+          docker exec "$cid" node /smoke/read-ssh-client-offer.mjs 2222 60 \
+            >"$offer_file" 2>"$listener_log" &
+          listener=$!
+          for attempt in $(seq 1 30); do
+            if grep -q '^listening on' "$listener_log"; then
+              break
+            fi
+            sleep 1
+          done
+          if ! grep -q '^listening on' "$listener_log"; then
+            echo "the SSH listener did not start in the console's container" >&2
+            cat "$listener_log" >&2
+            exit 1
+          fi
+
+          probe=$(curl -fsS -X POST -H 'Content-Type: application/json' \
+            --data '{"host":"127.0.0.1","port":2222}' \
+            http://127.0.0.1:3000/api/jobs/sftp/probe)
+          echo "the console's host-key probe answered: $probe"
+          listener_status=0
+          wait "$listener" || listener_status=$?
+          if [ "$listener_status" != 0 ]; then
+            echo "the SSH listener read no offer from the CLI process the console started" >&2
+            cat "$listener_log" >&2
+            exit 1
+          fi
+          echo "the CLI process the console started offered:"
+          jq . "$offer_file"
+          if ! jq -e '(.kex | length) > 0 and (.encryptionClientToServer | length) > 0' "$offer_file" >/dev/null; then
+            echo "the offer the SSH listener read names no key exchange or no cipher" >&2
+            exit 1
+          fi
+
+          x25519_kex=$(jq -r '.kex[] | select(test("25519"))' "$offer_file")
+          chacha_ciphers=$(jq -r '.encryptionClientToServer[], .encryptionServerToClient[]
+            | select(startswith("chacha20-poly1305"))' "$offer_file")
+          if [ -n "$x25519_kex" ] || [ -n "$chacha_ciphers" ]; then
+            echo "a CLI process the console started offered algorithms the image's FIPS provider does not serve, so it is not running under the image's OpenSSL configuration:" >&2
+            printf '%s\n' "$x25519_kex" "$chacha_ciphers" | sed '/^$/d' | sort -u >&2
+            exit 1
+          fi
+          echo "the CLI process the console started offered no X25519 key exchange and no ChaCha20-Poly1305 cipher"
 
       # A two-party quick exchange inside the built variant: two containers of
       # the image, a working directory each, and one shared volume they drop
