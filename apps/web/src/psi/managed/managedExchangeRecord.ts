@@ -755,7 +755,12 @@ export interface ManagedExchangeRecord {
    * {@link MAX_RECENT_RUNS}, kept for the exchange's page to show. Every
    * `lastRun` write puts its entry at the head; nothing that drops `lastRun`
    * drops these. Optional: where absent, the list starts from `lastRun`.
-   * Display only: no run, tier, or gate reads it. */
+   * The standing-condition model reads it: the rule that clears a failed-save
+   * condition on a later success ({@link standingConditionClearedBySuccess}),
+   * the rule by which an `"auth"` raise replaces one ({@link authRaiseReplaces}),
+   * and the failure tiers (`storageReach` and `partnerStorageReach` in
+   * `managedFailureTiers.ts`). A run past {@link MAX_RECENT_RUNS} is no longer
+   * listed, so those readers count it as not having happened. */
   recentRuns?: ReadonlyArray<ManagedExchangeLastRun>;
   /** ISO 8601 UTC instant a run began a key exchange that has not saved its
    * rotated secret: written before the key exchange starts and removed by the
@@ -3549,8 +3554,8 @@ export interface ManagedExchangeScheduleAdvance {
    * it is about the relay, not the secret. */
   defaultRelayRefusal?: ManagedDefaultRelayRefusalField;
   /** The secret the record held when {@link lastRun} and
-   * {@link standingCondition} were read: the one the window's last attempt ran
-   * under, or the one the wake read. Both land only while the stored record
+   * {@link standingCondition} were read: the one the window's last attempt
+   * last stored, or the one the wake read where no attempt reported one. Both land only while the stored record
    * still holds it, so a re-invite landing during the window keeps what it
    * wrote and the advance moves the plan alone. */
   evidenceSharedSecret: string | undefined;

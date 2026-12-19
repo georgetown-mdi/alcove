@@ -409,6 +409,7 @@ async function runUnattendedAttempt(
       options: {
         lock: { ifAvailable: true },
         onDataExchangeStart: attempt.onDataExchangeStart,
+        onStoredSecret: attempt.onStoredSecret,
       },
       onPairTableFactors: (factors) => {
         pairTableFactors = factors;

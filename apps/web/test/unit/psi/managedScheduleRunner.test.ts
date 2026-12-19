@@ -145,6 +145,11 @@ type AttemptScript = Array<
       spendsMs?: number;
       startsDataExchange?: true;
       defaultRelay?: DefaultRelayOutcome;
+      /** The secret the run stores before it fails: the stored record takes it
+       * and the attempt reports it, as the run's rotation write does. The run's
+       * own bookkeeping stamp is never applied by this harness, which is the
+       * store refusing it. */
+      storesSecret?: string;
     }
 >;
 
@@ -195,6 +200,12 @@ function harness(options: {
   writeDuringAttempt?: (
     record: ManagedExchangeRecord,
   ) => ManagedExchangeRecord | undefined;
+  /** A write applied to the stored record as each failing attempt ends, after
+   * it has stored any secret, standing in for another tab's write landing
+   * before the window's own write. */
+  writeAfterFailedAttempt?: (
+    record: ManagedExchangeRecord,
+  ) => ManagedExchangeRecord;
   /** The apply of a waiting app update asked before a window's first attempt;
    * by default no update is waiting. */
   applyWaitingAppUpdate?: () => Promise<WaitingAppUpdateOutcome>;
@@ -288,6 +299,23 @@ function harness(options: {
       clockMs += step.spendsMs ?? 0;
       if (step.kind === "succeed") return Promise.resolve(undefined);
       if (step.startsDataExchange === true) attempt.onDataExchangeStart();
+      const ending = stored.get(attempt.record.id);
+      if (step.storesSecret !== undefined && ending !== undefined) {
+        stored.set(
+          attempt.record.id,
+          parseManagedExchangeRecord({
+            ...ending,
+            sharedSecret: step.storesSecret,
+          }),
+        );
+        attempt.onStoredSecret(step.storesSecret);
+      }
+      const afterwards = stored.get(attempt.record.id);
+      if (options.writeAfterFailedAttempt !== undefined && afterwards)
+        stored.set(
+          attempt.record.id,
+          options.writeAfterFailedAttempt(afterwards),
+        );
       return Promise.reject(step.error);
     },
     delay: (ms) => {
@@ -1012,6 +1040,80 @@ describe("a window whose run raised a standing condition", () => {
       since: "2026-01-06T14:00:00.000Z",
       kind: "partner-storage",
     });
+  });
+
+  test("a partner save failure after the run stored its own next secret is recorded against that secret", async () => {
+    const record = recordWith();
+    const nextSecret = generateSharedSecret();
+    const runner = harness({
+      records: [record],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        {
+          kind: "fail",
+          error: new PartnerSecretNotSavedError({
+            cause: new PeerAbortError(
+              undefined,
+              NEXT_SECRET_STORE_FAILED_ABORT_REASON,
+            ),
+            keptNextSecret: true,
+          }),
+          storesSecret: nextSecret,
+        },
+      ],
+    });
+
+    await tickManagedSchedules(runner.seams);
+
+    expect(runner.advances[0].advance.evidenceSharedSecret).toBe(nextSecret);
+    expect(runner.stored.get(record.id)?.standingCondition).toEqual({
+      since: "2026-01-06T14:00:00.000Z",
+      kind: "partner-storage",
+    });
+    expect(runner.stored.get(record.id)?.schedule?.nextWindow).toBe(
+      "2026-01-13T14:00:00.000Z",
+    );
+  });
+
+  test("a partner save failure is not recorded over a re-invite that landed after the run stored its secret", async () => {
+    const record = recordWith();
+    const runner = harness({
+      records: [record],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        {
+          kind: "fail",
+          error: new PartnerSecretNotSavedError({
+            cause: new PeerAbortError(
+              undefined,
+              NEXT_SECRET_STORE_FAILED_ABORT_REASON,
+            ),
+            keptNextSecret: true,
+          }),
+          storesSecret: generateSharedSecret(),
+        },
+      ],
+      writeAfterFailedAttempt: (held) =>
+        applyManagedExchangeReinviteRotation(
+          runnableManagedExchangeOrRefuse(held),
+          {
+            sharedSecret: generateSharedSecret(),
+            expires: null,
+            signalingServer: { host: "signaling.example.org" },
+          },
+          TEST_RETIRED,
+        ),
+    });
+
+    await tickManagedSchedules(runner.seams);
+
+    expect(runner.advances[0].advance.standingCondition).toEqual({
+      since: "2026-01-06T14:00:00.000Z",
+      kind: "partner-storage",
+    });
+    const after = runner.stored.get(record.id);
+    expect(after?.standingCondition).toEqual(NO_STANDING_CONDITION);
+    expect(after?.schedule?.nextWindow).toBe("2026-01-13T14:00:00.000Z");
   });
 
   test("a handshake that failed closed is recorded the same way", async () => {

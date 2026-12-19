@@ -177,6 +177,13 @@ export interface ManagedRerunOptions {
    * failure.
    */
   onDataExchangeStart?: () => void;
+  /**
+   * Called with the secret the run last stored: the one it read under the lock,
+   * then the one its rotation stored. It is the secret the run's own failure
+   * stamp is conditioned on, so a caller writing that failure's evidence later
+   * conditions its write on the same one.
+   */
+  onStoredSecret?: (secret: string) => void;
 }
 
 /**
@@ -260,6 +267,7 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
       acquireInput: (read) => {
         current = read;
         storedSecret = read.sharedSecret;
+        options.onStoredSecret?.(read.sharedSecret);
         // Checked on the stored copy before the input is read or any connection
         // opens: a lapsed bound means no run happened, so no lastRun is written.
         if (managedExchangeLapsed(read, now()))
@@ -290,6 +298,7 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
           async (nextSecret, secretUsed) => {
             await persistNextSecret(nextSecret, secretUsed);
             storedSecret = nextSecret;
+            options.onStoredSecret?.(nextSecret);
             rotation.stored = true;
           },
           partnerMayHoldNextSecret,

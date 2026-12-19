@@ -236,8 +236,9 @@ the same rule against the stored plan.
 
 The `lastRun` and standing condition a window's write holds are also
 conditioned on the secret: each lands only while the stored record holds the
-secret it is about, the one the record held at the runner's last read before
-an attempt, or at the wake where no attempt was made. A
+secret it is about, the one the window's last attempt last stored, else the one
+the record held at the runner's last read before an attempt, or at the wake
+where no attempt was made. A
 [re-invite](MANAGED_EXCHANGE_RECORD.md#the-operators-response-to-it) can land while a window is
 occupied, between its attempts or after one it stopped, dropping `lastRun`
 and clearing the standing condition.
