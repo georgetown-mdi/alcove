@@ -349,7 +349,7 @@ async function readPipelined(
   let nextOffset = 0;
   let endOfFile = end;
   const retries: Array<ReadRange> = [];
-  const received: Array<{ offset: number; data: Uint8Array }> = [];
+  const received = new ReadAssembly(maxBytes);
   const inFlight = new InFlight<ReadReply>();
   let allowed = 1;
   const fill = () => {
@@ -379,7 +379,7 @@ async function readPipelined(
     else if (data.length === 0) retries.push(range);
     else {
       if (range.offset + data.length > maxBytes) throw tooLarge();
-      received.push({ offset: range.offset, data });
+      received.add(range.offset, data);
       if (data.length < range.length)
         retries.push({
           offset: range.offset + data.length,
@@ -390,31 +390,61 @@ async function readPipelined(
     }
     fill();
   }
-  return assemble(received, endOfFile);
+  return received.take(endOfFile);
 }
 
-/** The bytes of `[0, length)` from replies at their offsets. */
-function assemble(
-  received: Array<{ offset: number; data: Uint8Array }>,
-  length: number,
-): Buffer<ArrayBufferLike> {
-  const chunks: Array<Uint8Array> = [];
-  let position = 0;
-  for (const { offset, data } of received.sort((a, b) => a.offset - b.offset)) {
-    if (offset >= length) break;
-    if (offset !== position)
-      throw new InternalConsistencyError(
-        `BrowserSftpTransport.get: no data for offset ${position}, below the end of the file at ${length}`,
+/**
+ * The bytes of one file, each reply copied in at its offset. The buffer grows
+ * to the highest offset received, so it never holds more than `limit` bytes
+ * whatever the number or size of the replies.
+ */
+class ReadAssembly {
+  private bytes = new Uint8Array(0);
+  /** Disjoint, ascending runs of offsets already filled, merged on contact. */
+  private readonly filled: Array<{ start: number; end: number }> = [];
+
+  constructor(private readonly limit: number) {}
+
+  add(offset: number, data: Uint8Array): void {
+    const end = offset + data.length;
+    if (end > this.bytes.length) {
+      const grown = new Uint8Array(
+        Math.min(this.limit, Math.max(end, 2 * this.bytes.length)),
       );
-    const kept = data.subarray(0, length - offset);
-    chunks.push(kept);
-    position += kept.length;
+      grown.set(this.bytes);
+      this.bytes = grown;
+    }
+    this.bytes.set(data, offset);
+    this.markFilled(offset, end);
   }
-  if (position !== length)
-    throw new InternalConsistencyError(
-      `BrowserSftpTransport.get: data up to offset ${position}, short of the end of the file at ${length}`,
-    );
-  return Buffer.concat(chunks);
+
+  private markFilled(start: number, end: number): void {
+    let first = 0;
+    while (first < this.filled.length && this.filled[first].end < start)
+      first++;
+    let last = first;
+    while (last < this.filled.length && this.filled[last].start <= end) {
+      start = Math.min(start, this.filled[last].start);
+      end = Math.max(end, this.filled[last].end);
+      last++;
+    }
+    this.filled.splice(first, last - first, { start, end });
+  }
+
+  /** The bytes of `[0, length)`, which the replies must cover without a gap. */
+  take(length: number): Buffer<ArrayBufferLike> {
+    const run = this.filled.at(0);
+    if (length > 0 && (run === undefined || run.start !== 0))
+      throw new InternalConsistencyError(
+        `BrowserSftpTransport.get: no data for offset 0, below the end of the file at ${length}`,
+      );
+    const position = run === undefined ? 0 : Math.min(run.end, length);
+    if (position !== length)
+      throw new InternalConsistencyError(
+        `BrowserSftpTransport.get: data up to offset ${position}, short of the end of the file at ${length}`,
+      );
+    return Buffer.from(this.bytes.subarray(0, length));
+  }
 }
 
 /**
