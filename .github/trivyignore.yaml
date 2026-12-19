@@ -40,4 +40,11 @@
 #       statement: "why this was accepted"
 #       expired_at: 2026-01-01
 
-vulnerabilities: []
+vulnerabilities:
+  - id: CVE-2026-124747
+    purls:
+      - pkg:apk/alpine/busybox
+      - pkg:apk/alpine/busybox-binsh
+      - pkg:apk/alpine/ssl_client
+    statement: "A heap buffer overflow in BusyBox wget when it resumes an FTP download and the server reports a file size below the resume offset, in the Alpine busybox, busybox-binsh and ssl_client packages of the default and SFTP relay images (1.38.0-r9, fixed in 1.38.0-r12). No Alcove role reaches it: it needs wget resuming a download from a malicious FTP server or through an on-path attacker, and no Dockerfile, entrypoint, script or deployment file in this repository runs wget (a search of staging on 2026-12-18; not measured inside a built image). Alpine's v3.25/main repository serves only 1.38.0-r9, and none of the seven newest node:26 Alpine digests probed on 2026-12-19 UTC carries the fix. Cleared by moving node:26-alpine to a digest whose busybox, busybox-binsh and ssl_client are 1.38.0-r12 or later in both Dockerfiles that pin it: the default image's (docs/spec/DEPENDENCY_PINS.md, Bumping the default base image) and the SFTP relay image's (packages/sftp-relay/Dockerfile, a separate pin). The entry comes out only once both images carry a fixed digest."
+    expired_at: 2027-01-08
