@@ -276,36 +276,22 @@ jobs:
             "$LIBC" "$floor"
 
       - name: Load the addon and run a masking (macOS, Windows)
-        # validate-linux loads the Linux prebuilds in their own libc. The
-        # rebuild workflow builds an older commit whose addon exports
-        # PsiServer, not Packed, so the step runs whichever the addon has and
-        # fails on neither.
+        # validate-linux loads the Linux prebuilds in their own libc.
         if: runner.os != 'Linux'
         run: |
           node -e '
             const addon = require("./bazel-bin/private_set_intersection/napi/psi_native.node");
-            if (addon.Packed) {
-              const packed = addon.Packed;
-              const k = packed.GenerateKey(packed.Suite.P384);
-              if (k.Status) throw new Error(k.Status.Message);
-              const enc = new TextEncoder();
-              const bytes = enc.encode("abc");
-              const offsets = new Uint32Array([0, 1, 2, 3]);
-              const out = new Uint8Array(3 * 49);
-              const m = k.Value.MaskValues(bytes, offsets, out);
-              if (m.Status) throw new Error(m.Status.Message);
-              console.log(`addon OK (Packed) on ${process.env.TARGET}; masked bytes:`, out.length);
-              k.Value.delete();
-            } else if (addon.PsiServer) {
-              const s = addon.PsiServer.CreateWithNewKey(true);
-              if (s.Status) throw new Error(s.Status.Message);
-              const r = s.Value.CreateSetupMessage(0, -1, ["a", "b", "c"], addon.DataStructure.Raw, false);
-              if (r.Status) throw new Error(r.Status.Message);
-              console.log(`addon OK (PsiServer) on ${process.env.TARGET}; setup bytes:`, r.Value.length);
-              s.Value.delete();
-            } else {
-              throw new Error("the addon exports neither Packed nor PsiServer");
-            }
+            const packed = addon.Packed;
+            const k = packed.GenerateKey(packed.Suite.P384);
+            if (k.Status) throw new Error(k.Status.Message);
+            const enc = new TextEncoder();
+            const bytes = enc.encode("abc");
+            const offsets = new Uint32Array([0, 1, 2, 3]);
+            const out = new Uint8Array(3 * 49);
+            const m = k.Value.MaskValues(bytes, offsets, out);
+            if (m.Status) throw new Error(m.Status.Message);
+            console.log(`addon OK on ${process.env.TARGET}; masked bytes:`, out.length);
+            k.Value.delete();
           '
 
       - name: Stage the prebuild
@@ -375,50 +361,33 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Load the addon and run it in a ${{ matrix.libc }} container
-        # The rebuild workflow builds an older commit whose addon exports
-        # PsiServer, not Packed, so the step runs whichever the addon has and
-        # fails on neither. Masking splits work into batches of 256 values,
-        # one thread each, so the 2,000-value call with a limit of four
-        # threads takes the threaded path; so does the 2,000-element setup of
-        # the older addon.
+        # Masking splits work into batches of 256 values, one thread each, so
+        # the 2,000-value call with a limit of four threads takes the threaded
+        # path.
         run: |
           docker run --rm -v "$PWD/staging/$TARGET:/p:ro" \
             -e "ADDON=/p/node.napi.$LIBC.node" -e "LABEL=$TARGET/$LIBC" "$IMAGE" \
             node -e '
               const addon = require(process.env.ADDON);
-              if (addon.Packed) {
-                const packed = addon.Packed;
-                const k = packed.GenerateKey(packed.Suite.P384);
-                if (k.Status) throw new Error(k.Status.Message);
-                const enc = new TextEncoder();
-                const mask = (count, threads) => {
-                  const values = Array.from({ length: count }, (_, i) => enc.encode("e" + i));
-                  const offsets = new Uint32Array(count + 1);
-                  values.forEach((v, i) => (offsets[i + 1] = offsets[i] + v.length));
-                  const bytes = new Uint8Array(offsets[count]);
-                  values.forEach((v, i) => bytes.set(v, offsets[i]));
-                  const out = new Uint8Array(count * 49);
-                  const m = k.Value.MaskValues(bytes, offsets, out, undefined, threads);
-                  if (m.Status) throw new Error(m.Status.Message);
-                  return out;
-                };
-                const small = mask(3, 1);
-                const big = mask(2000, 4);
-                console.log(`addon OK (Packed) on ${process.env.LABEL}: masked`, small.length, "threaded", big.length);
-                k.Value.delete();
-              } else if (addon.PsiServer) {
-                const s = addon.PsiServer.CreateWithNewKey(true);
-                if (s.Status) throw new Error(s.Status.Message);
-                const r = s.Value.CreateSetupMessage(0, -1, ["a", "b", "c"], addon.DataStructure.Raw, false);
-                if (r.Status) throw new Error(r.Status.Message);
-                const big = Array.from({ length: 2000 }, (_, i) => "e" + i);
-                const r2 = s.Value.CreateSetupMessage(0, -1, big, addon.DataStructure.Raw, false);
-                if (r2.Status) throw new Error(r2.Status.Message);
-                console.log(`addon OK (PsiServer) on ${process.env.LABEL}: setup`, r.Value.length, "threaded", r2.Value.length);
-                s.Value.delete();
-              } else {
-                throw new Error("the addon exports neither Packed nor PsiServer");
-              }
+              const packed = addon.Packed;
+              const k = packed.GenerateKey(packed.Suite.P384);
+              if (k.Status) throw new Error(k.Status.Message);
+              const enc = new TextEncoder();
+              const mask = (count, threads) => {
+                const values = Array.from({ length: count }, (_, i) => enc.encode("e" + i));
+                const offsets = new Uint32Array(count + 1);
+                values.forEach((v, i) => (offsets[i + 1] = offsets[i] + v.length));
+                const bytes = new Uint8Array(offsets[count]);
+                values.forEach((v, i) => bytes.set(v, offsets[i]));
+                const out = new Uint8Array(count * 49);
+                const m = k.Value.MaskValues(bytes, offsets, out, undefined, threads);
+                if (m.Status) throw new Error(m.Status.Message);
+                return out;
+              };
+              const small = mask(3, 1);
+              const big = mask(2000, 4);
+              console.log(`addon OK on ${process.env.LABEL}: masked`, small.length, "threaded", big.length);
+              k.Value.delete();
             '
 
   build-bundle:
