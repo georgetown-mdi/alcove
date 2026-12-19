@@ -54,8 +54,8 @@ describe("splitting a comma-joined relay value", () => {
     ["stun:a.org,stuns:b.org", ["stun:a.org", "stuns:b.org"]],
     ["stun:a.org,,b.org,", ["stun:a.org", "stun:b.org"]],
     [
-      "turns:a.org:443?transport=tcp,b.org:443",
-      ["turns:a.org:443?transport=tcp", "turns:b.org:443"],
+      "turn:a.org?transport=udp,turn:b.org?transport=tcp",
+      ["turn:a.org?transport=udp", "turn:b.org?transport=tcp"],
     ],
     ["turn:1.2.3.4:3478,turn:5.6.7.8", ["turn:1.2.3.4:3478", "turn:5.6.7.8"]],
     ["stun:a.org,http://b.org", ["stun:a.org", "http://b.org"]],
@@ -69,8 +69,30 @@ describe("splitting a comma-joined relay value", () => {
     ["turn:user:pa,ss@relay.org", "turn:user:pa,ss@relay.org"],
     ["stun:a.org, ", "stun:a.org"],
     [",", ","],
+    ["turn:a.org?transport=udp,tcp", "turn:a.org?transport=udp,tcp"],
+    [
+      "turns:r.example:443?transport=tcp,udp",
+      "turns:r.example:443?transport=tcp,udp",
+    ],
+    ["turn:a.org?transport=udp,b.org", "turn:a.org?transport=udp,b.org"],
   ])("%s names one url", (value, url) => {
     expect(splitRelayUrlValue(value)).toEqual([url]);
+  });
+
+  test.each([
+    "turn:a.org?transport=udp,tcp",
+    "turns:r.example:443?transport=tcp,udp",
+    "turn:a.org?transport=udp,b.org",
+  ])("%s is refused as one url under the refuse rule", (url) => {
+    const read = readRelayUrlValue(url, "turn", 0);
+    expect(read.joined).toBe(false);
+    expect(read.urls).toEqual([]);
+    expect(read.refusals.length).toBeGreaterThan(0);
+    expect(
+      ConnectionConfigSchema.safeParse(
+        webrtc({ turn: [{ url, username: "u", credential: "c" }] }),
+      ).success,
+    ).toBe(false);
   });
 
   test("a url that is not valid is refused by its position, never its text", () => {
@@ -139,7 +161,7 @@ describe("the connection block", () => {
     stun: ["stun:a.org:3478,b.org"],
     turn: [
       {
-        url: "turns:t1.org:443?transport=tcp,t2.org:443",
+        url: "turns:t1.org:443?transport=tcp,turns:t2.org:443",
         username: "alice",
         credential: "pw",
       },

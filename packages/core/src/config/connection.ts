@@ -764,7 +764,10 @@ function namesOwnScheme(part: string): boolean {
  * skipped and the first one's scheme put before each that names none
  * (`stun:a.org:3478`, `stun:b.org`). A value holding an `@` is not split: it
  * names a user before its host, which is refused whole, and a credential may
- * hold a comma.
+ * hold a comma. Nor is a value in which a part naming no scheme follows a part
+ * holding a `?`: a comma after a query is part of the query
+ * (`turn:a.org?transport=udp,tcp`), not a separator, and such a value is read
+ * as one url.
  */
 export function splitRelayUrlValue(value: string): string[] {
   if (!value.includes(",") || value.includes("@")) return [value];
@@ -774,6 +777,13 @@ export function splitRelayUrlValue(value: string): string[] {
     .filter((part) => part !== "");
   const first = parts[0];
   if (first === undefined) return [value];
+  const inQuery = parts.some(
+    (part, index) =>
+      index > 0 &&
+      (parts[index - 1] ?? "").includes("?") &&
+      !namesOwnScheme(part),
+  );
+  if (inQuery) return [value];
   const scheme = namesOwnScheme(first)
     ? SCHEME_PREFIX.exec(first)?.[0]
     : undefined;

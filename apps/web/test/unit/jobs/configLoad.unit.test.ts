@@ -495,7 +495,7 @@ describe("a webrtc configuration", () => {
     const { state } = mountedConfigurationRead(answer);
     expect(mountedConfigurationNotices(state).warnings).toContainEqual(
       expect.stringContaining(
-        `the run leaves it out and uses the other urls of the same entry: ${leftOut}.`,
+        `so it leaves it out and uses the other urls of the same entry: ${leftOut}.`,
       ),
     );
     expect(loadDocument(webrtcDocument())).not.toHaveProperty(

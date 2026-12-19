@@ -3,7 +3,9 @@
 - - -> A url that is not valid is refused, or named, where a value enters: the settings input refuses it, an invitation's decode refuses it, and the import of a configuration file leaves it out and names it.
 - - -> A relay entry listing several urls
 - - -> A `stun` entry or a `turn` entry's `url`, in the connection block or in `connection.invitation_relay`, may list several urls separated by commas, as may a `stun` or `turn` url of an invitation's relay locator.
-- - -> A comma cannot occur in a hostname, so a reader splits the value at each comma and checks each part as its own url (`splitRelayUrlValue` and `relayUrlListSchema` in `packages/core/src/config/connection.ts`).
+- - -> A comma cannot occur in a hostname, so a reader splits the value at each comma and checks each part as its own url, except that a comma after a query string is not a separator when the part after it names no scheme of its own (`splitRelayUrlValue` and `relayUrlListSchema` in `packages/core/src/config/connection.ts`).
+- - -> So is a value in which a part naming no scheme follows a part holding `?`, as `turn:a.org?transport=udp,tcp`: the comma is inside the query, and the url is refused as not valid.
+- - -> A part after a query that names its own scheme still splits, as `turn:a.org?transport=udp,turn:b.org?transport=tcp`.
 - - -> **Scheme.**
 - - -> A part that names no scheme takes the first part's, so `stun:a.org:3478,b.org` is read as `stun:a.org:3478` and `stun:b.org`.
 - - -> A part such as `b.org:3478` is a host and a port, not a scheme.

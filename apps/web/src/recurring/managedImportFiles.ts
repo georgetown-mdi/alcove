@@ -73,17 +73,18 @@ function unreadKeyFileFieldsSentence(
   );
 }
 
-/** The line naming each relay url an imported alcove.yaml lists that is not
- * valid, which the import left out, each escaped for display, or `undefined`
- * where it left out none. */
+/** The line naming each relay url an imported alcove.yaml lists that the
+ * import left out, each escaped for display, or `undefined` where it left out
+ * none. It does not call a url not valid: one may be left out only for being
+ * past the eighth an entry may hold. */
 function relayUrlsLeftOutSentence(
   relayUrlsLeftOut: ReadonlyArray<string>,
 ): string | undefined {
   if (relayUrlsLeftOut.length === 0) return undefined;
   const one = relayUrlsLeftOut.length === 1;
   return (
-    `The alcove.yaml lists ${one ? "a relay url that is" : "relay urls that are"} ` +
-    `not valid, so the import left ${one ? "it" : "them"} out and kept the ` +
+    `The alcove.yaml lists ${one ? "a relay url" : "relay urls"} the import ` +
+    `cannot use, so it left ${one ? "it" : "them"} out and kept the ` +
     "other urls of the same entry: " +
     relayUrlsLeftOut.map((entry) => sanitizeForDisplay(entry)).join("; ") +
     "."

@@ -124,7 +124,7 @@ describe("connectionSettingsEdits", () => {
   test("urls a line joins with commas are saved as separate urls", () => {
     const read = connectionSettingsEdits(
       text({
-        turn: `${OWN_TURN},relay2.example.org:443`,
+        turn: `${OWN_TURN},turns:relay2.example.org:443`,
         stun: "stun:a.example.org:3478, b.example.org",
       }),
       saved,

@@ -153,11 +153,11 @@ A `bearer` or `password` in the block's `auth` may be an `@path` reference, reso
 
 ## A relay entry listing several urls
 
-A `stun` entry or a `turn` entry's `url`, in the connection block or in `connection.invitation_relay`, may list several urls separated by commas, as may a `stun` or `turn` url of an invitation's relay locator. A comma cannot occur in a hostname, so a reader splits the value at each comma and checks each part as its own url (`splitRelayUrlValue` and `relayUrlListSchema` in `packages/core/src/config/connection.ts`).
+A `stun` entry or a `turn` entry's `url`, in the connection block or in `connection.invitation_relay`, may list several urls separated by commas, as may a `stun` or `turn` url of an invitation's relay locator. A comma cannot occur in a hostname, so a reader splits the value at each comma and checks each part as its own url, except that a comma after a query string is not a separator when the part after it names no scheme of its own (`splitRelayUrlValue` and `relayUrlListSchema` in `packages/core/src/config/connection.ts`).
 
 - **Scheme.** A part that names no scheme takes the first part's, so `stun:a.org:3478,b.org` is read as `stun:a.org:3478` and `stun:b.org`. A part such as `b.org:3478` is a host and a port, not a scheme.
 - **TURN credentials.** Each url split from a `turn` entry keeps that entry's `username`, `credential` and `credential_type`.
-- **Not split.** A value holding `@` is read as one url, and is refused as a url with a user before its host. An empty part, as after a trailing comma, is skipped.
+- **Not split.** A value holding `@` is read as one url, and is refused as a url with a user before its host. So is a value in which a part naming no scheme follows a part holding `?`, as `turn:a.org?transport=udp,tcp`: the comma is inside the query, and the url is refused as not valid. A part after a query that names its own scheme still splits, as `turn:a.org?transport=udp,turn:b.org?transport=tcp`. An empty part, as after a trailing comma, is skipped.
 - **Naming a part.** A message names a part that is still not a valid url by its position in the value and the entry's position in the list, never by its text.
 - **Writing.** Input typed at a flag or in the web settings is saved as one url per entry. A saved file is not rewritten: the reader splits the entry each time it reads the file, and a command that writes `alcove.yaml` back edits it in place, keeping each relay entry's text as the operator wrote it, never writing the split form or dropping a part.
 - **Count bound.** A list of a relay locator, in an invitation or in `connection.invitation_relay`, holds at most 8 urls after the split (`MAX_RELAY_LOCATOR_URLS`).

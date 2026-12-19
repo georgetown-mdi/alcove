@@ -1186,14 +1186,16 @@ export function inlineCredentialNotice(
 }
 
 /** The notice for the relay urls the open left out of comma-joined entries,
- * each as `<setting>: <why>`, or `undefined` where it left none out. */
+ * each as `<setting>: <why>`, or `undefined` where it left none out. It says
+ * the run cannot use each url, not that it is not valid: a url may be left out
+ * only for being past the eighth an entry may hold. */
 export function relayUrlsLeftOutNotice(
   leftOut: ReadonlyArray<string>,
 ): string | undefined {
   if (leftOut.length === 0) return undefined;
   return (
-    `alcove.yaml lists ${leftOut.length === 1 ? "a relay url that is" : "relay urls that are"} ` +
-    `not valid, so the run leaves ${leftOut.length === 1 ? "it" : "them"} ` +
+    `alcove.yaml lists ${leftOut.length === 1 ? "a relay url" : "relay urls"} ` +
+    `the run cannot use, so it leaves ${leftOut.length === 1 ? "it" : "them"} ` +
     "out and uses the other urls of the same entry: " +
     leftOut.map((each) => sanitizeForDisplay(each)).join("; ") +
     ". Correct or remove " +

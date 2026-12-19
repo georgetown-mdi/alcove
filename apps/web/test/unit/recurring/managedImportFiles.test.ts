@@ -235,10 +235,25 @@ describe("what the pair import says", () => {
       relayUrls: [leftOut, "connection.turn: x\u202ey"],
     });
     expect(notice.consequences).toEqual([
-      "The alcove.yaml lists relay urls that are not valid, so the import " +
-        "left them out and kept the other urls of the same entry: " +
+      "The alcove.yaml lists relay urls the import cannot use, so it left " +
+        "them out and kept the other urls of the same entry: " +
         `${leftOut}; connection.turn: x\\u202ey.`,
     ]);
+  });
+
+  test("a relay url left out only for being past the eighth is not called not valid", () => {
+    const past =
+      "connection.invitation_relay.stun: the 9th stun url, in the 1st " +
+      "entry, is more than the 8 a relay locator holds";
+    const notice = pairImportedNotice(importedPair({}), {
+      relayUrls: [past],
+    });
+    expect(notice.consequences).toEqual([
+      "The alcove.yaml lists a relay url the import cannot use, so it left " +
+        "it out and kept the other urls of the same entry: " +
+        `${past}.`,
+    ]);
+    expect(notice.consequences.join(" ")).not.toContain("not valid");
   });
 
   test("names a single relay url the import left out as one, and ends after the list", () => {
@@ -248,8 +263,8 @@ describe("what the pair import says", () => {
       relayUrls: [leftOut],
     });
     expect(notice.consequences).toEqual([
-      "The alcove.yaml lists a relay url that is not valid, so the import " +
-        "left it out and kept the other urls of the same entry: " +
+      "The alcove.yaml lists a relay url the import cannot use, so it left " +
+        "it out and kept the other urls of the same entry: " +
         `${leftOut}.`,
     ]);
   });
