@@ -196,26 +196,35 @@ export function configSettings(configFile: string): ConfigShowSetting[] {
       ? { secret: value === undefined ? "absent" : "present" }
       : value !== undefined && { value: value as ConfigSettingValue }),
   });
-  for (const { path, value } of leavesOf(snakeizeKeys(spec), [], [])) {
-    const stated = states(asWritten, path);
-    const source: ConfigSettingSource = !stated
-      ? "default"
-      : recordedFromInvitation(path)
-        ? "invitation"
-        : "file";
-    settings.push(setting(path, source, value));
+  const leaves: Leaf[] = [];
+  const injected: Leaf[] = injectedAuth.map(({ key, value }) => ({
+    path: ["authentication", key],
+    value,
+  }));
+  let injectedPlaced = injected.length === 0;
+  for (const [key, value] of Object.entries(
+    snakeizeKeys(spec) as Record<string, unknown>,
+  )) {
+    if (key !== "authentication" || injectedPlaced) {
+      leavesOf(value, [key], leaves);
+      continue;
+    }
+    if (!isMapping(value) || Object.keys(value).length > 0)
+      leavesOf(value, [key], leaves);
+    leaves.push(...injected);
+    injectedPlaced = true;
   }
-  let authenticationEnd = 0;
-  settings.forEach((shown, index) => {
-    if (shown.key.startsWith("authentication.")) authenticationEnd = index + 1;
-  });
-  settings.splice(
-    authenticationEnd === 0 ? settings.length : authenticationEnd,
-    0,
-    ...injectedAuth.map(({ key, value }) =>
-      setting(["authentication", key], "file", value),
-    ),
-  );
+  if (!injectedPlaced) leaves.push(...injected);
+  for (const leaf of leaves) {
+    const source: ConfigSettingSource = injected.includes(leaf)
+      ? "file"
+      : !states(asWritten, leaf.path)
+        ? "default"
+        : recordedFromInvitation(leaf.path)
+          ? "invitation"
+          : "file";
+    settings.push(setting(leaf.path, source, leaf.value));
+  }
   const listed = (key: string): boolean =>
     settings.some((shown) => isWithin(shown.key, key));
   const channel = spec.connection.channel;
@@ -252,14 +261,20 @@ const PROBLEM_TEXT: Readonly<Record<ConfigSettingProblem, string>> = {
   ignored:
     "A run does not read this here: the shared secret and its expiry come " +
     "from the key file or the key store. Remove the line.",
-  unread: "A run with this configuration's other settings does not read it.",
+  unread:
+    "A run with this configuration's other settings does not read it. " +
+    "Remove it, or change the setting that makes a run skip it.",
 };
 
-/** A value as the listing shows it: text, a list or a block as JSON. */
+/**
+ * A value as the listing shows it: text, a list or a block as JSON, escaped
+ * once, so a tab reads `\t`, a backslash `\\`, and a character outside
+ * printable ASCII `\uXXXX`.
+ */
 function shownValue(value: ConfigSettingValue): string {
   return typeof value === "string" ||
     (value !== null && typeof value === "object")
-    ? JSON.stringify(value)
+    ? asciiSafeJsonText(JSON.stringify(value))
     : String(value);
 }
 
@@ -267,8 +282,8 @@ function shownValue(value: ConfigSettingValue): string {
 function shownSetting(setting: ConfigShowSetting): string {
   if (setting.secret === "present") return "present (value not shown)";
   if (setting.secret === "absent") return "absent";
-  if (setting.value === undefined) return "(not set; the default applies)";
-  const value = sanitizeForDisplay(shownValue(setting.value));
+  if (setting.value === undefined) return "(not set)";
+  const value = shownValue(setting.value);
   if (setting.source === "default") return `${value} (default)`;
   if (setting.source === "invitation")
     return `${value} (recorded from your partner's invitation)`;

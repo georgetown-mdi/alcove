@@ -292,15 +292,27 @@ describe("alcove config show, the listing", () => {
     expect(lines).toContain(
       "  expected_partner_deduplicate: true (recorded from your partner's invitation)",
     );
-    expect(lines).toContain(
-      "  connection.options.peer_id: (not set; the default applies)",
-    );
+    expect(lines).toContain("  connection.options.peer_id: (not set)");
+    expect(lines).toContain("  signing.partner_fingerprint: (not set)");
     const username = lines.indexOf(
       '  connection.server.username: "REPLACE_WITH_SFTP_USERNAME"',
     );
     expect(lines[username + 1]).toBe(
       "    Problem: This is still a REPLACE_WITH_... placeholder. Replace it " +
         "with this exchange's value.",
+    );
+  });
+
+  test("states what to do under a setting a run does not read", async () => {
+    writeConfig(SFTP_CONFIG);
+    const lines = (await show()).stdout.split("\n");
+    const identityFile = lines.indexOf(
+      '  signing.identity_file: "./identity.json"',
+    );
+    expect(identityFile).toBeGreaterThan(-1);
+    expect(lines[identityFile + 1]).toBe(
+      "    Problem: A run with this configuration's other settings does not " +
+        "read it. Remove it, or change the setting that makes a run skip it.",
     );
   });
 
@@ -323,6 +335,111 @@ describe("alcove config show, the listing", () => {
     expect(settingAt(output, "connection.server.host")?.problems).toEqual([
       "placeholder",
     ]);
+  });
+});
+
+describe("alcove config show, the value a run uses", () => {
+  test("shows csv_delimiter: tab as the tab, escaped once in the listing", async () => {
+    writeConfig({ ...SFTP_CONFIG, csv_delimiter: "tab" });
+    expect(settingAt(await showJson(), "csv_delimiter")).toEqual({
+      key: "csv_delimiter",
+      source: "file",
+      value: "\t",
+    });
+    expect((await show()).stdout.split("\n")).toContain(
+      '  csv_delimiter: "\\t"',
+    );
+  });
+
+  test("escapes a backslash and a character outside printable ASCII once in the listing", async () => {
+    writeConfig({
+      ...SFTP_CONFIG,
+      retention_disposition: "C:\\data \u00e9",
+    });
+    expect((await show()).stdout.split("\n")).toContain(
+      '  retention_disposition: "C:\\\\data \\u00e9"',
+    );
+    expect(settingAt(await showJson(), "retention_disposition")?.value).toBe(
+      "C:\\data \u00e9",
+    );
+  });
+});
+
+describe("alcove config show, the shared secret and its expiry", () => {
+  const orderedKeys = async (): Promise<string[]> =>
+    (await showJson()).settings.map((setting) => setting.key);
+
+  test("a block holding only those lists no setting of its own, the secret where the block is", async () => {
+    writeConfig({
+      ...SFTP_CONFIG,
+      authentication: { shared_secret: TYPED_SHARED_SECRET },
+    });
+    const keys = await orderedKeys();
+    expect(keys).not.toContain("authentication");
+    const at = keys.indexOf("authentication.shared_secret");
+    expect(at).toBeGreaterThan(-1);
+    expect(keys[at - 1]).toMatch(/^standardization\[/);
+    expect(keys[at + 1]).toBe("signing.mode");
+    const output = await showJson();
+    expect(settingAt(output, "authentication.shared_secret")).toEqual({
+      key: "authentication.shared_secret",
+      source: "file",
+      secret: "present",
+      problems: ["ignored"],
+    });
+    expect(output.settings.filter((s) => s.problems?.length)).toHaveLength(4);
+    const lines = (await show()).stdout.split("\n");
+    expect(lines).toContain(
+      "  authentication.shared_secret: present (value not shown)",
+    );
+    expect(lines.some((line) => line.startsWith("  authentication:"))).toBe(
+      false,
+    );
+  });
+
+  test("a block with a setting of its own lists the secret among them", async () => {
+    writeConfig({
+      ...SFTP_CONFIG,
+      authentication: {
+        shared_secret: TYPED_SHARED_SECRET,
+        expires: "2030-01-01",
+        token_max_age_days: 90,
+      },
+    });
+    const keys = await orderedKeys();
+    const at = keys.indexOf("authentication.token_max_age_days");
+    expect(keys.slice(at, at + 3)).toEqual([
+      "authentication.token_max_age_days",
+      "authentication.shared_secret",
+      "authentication.expires",
+    ]);
+    expect(keys).not.toContain("authentication");
+  });
+
+  test("a file stating both spellings of the secret lists it once, as ignored", async () => {
+    fs.writeFileSync(
+      configFile,
+      YAML.stringify({ ...SFTP_CONFIG, authentication: undefined }) +
+        `authentication:\n  sharedSecret: ${TYPED_SHARED_SECRET}\n` +
+        `  shared_secret: ${TYPED_SHARED_SECRET}\n`,
+    );
+    const output = await showJson();
+    expect(
+      output.settings.filter(
+        (setting) => setting.key === "authentication.shared_secret",
+      ),
+    ).toEqual([
+      {
+        key: "authentication.shared_secret",
+        source: "file",
+        secret: "present",
+        problems: ["ignored"],
+      },
+    ]);
+    const lines = (await show()).stdout.split("\n");
+    expect(
+      lines.filter((line) => line.startsWith("  authentication.shared_secret")),
+    ).toHaveLength(1);
   });
 });
 

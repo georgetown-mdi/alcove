@@ -578,7 +578,7 @@ A list of plain values is one setting, and so is a transform's `params` and the 
 | ------ | ---- | ------- |
 | `key` | string | The setting as the file spells it: snake_case keys joined by `.`, with `[N]` for the entry at index `N` of a list, such as `connection.turn[0].url`. Each key is listed once. |
 | `source` | string | One of the [setting sources](#setting-sources). |
-| `value` | optional | The value, as JSON. Absent for a credential, and for a setting the file does not state whose default the run supplies itself ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) states each default). |
+| `value` | optional | The value a run uses, as JSON: the configuration as parsed, so a `csv_delimiter` the file writes as `tab` is the tab character. Absent for a credential, and for a setting the file does not state whose default the run supplies itself ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) states each default). |
 | `secret` | optional string | Present only for a credential, in place of `value`: `present` or `absent`. |
 | `problems` | optional array of strings | The [problems](#setting-problems) of a setting the file states, each once. Absent where it has none, and on every setting whose source is `default`. |
 

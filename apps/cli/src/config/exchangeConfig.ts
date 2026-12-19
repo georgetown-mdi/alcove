@@ -397,8 +397,10 @@ export interface ConfigAsWritten {
   spec: ExchangeSpec;
   /**
    * The settings of the top-level `authentication` block a run ignores in
-   * the file, the shared secret and its expiry, each by its snake_case key
-   * with the value as written.
+   * the file, the shared secret and its expiry, each once by its snake_case
+   * key, in the order the file states them, with the value as written. A
+   * run reads neither spelling, so a file stating both spellings of one
+   * setting lists the first.
    */
   injectedAuth: Array<{ key: string; value: unknown }>;
 }
@@ -417,7 +419,9 @@ export function readConfigAsWritten(configFile: string): ConfigAsWritten {
       (rawAuth) => {
         for (const key of Object.keys(rawAuth)) {
           if (!INJECTED_AUTH_FORMS.has(key)) continue;
-          injectedAuth.push({ key: snakeizeKey(key), value: rawAuth[key] });
+          const name = snakeizeKey(key);
+          if (!injectedAuth.some((found) => found.key === name))
+            injectedAuth.push({ key: name, value: rawAuth[key] });
           delete rawAuth[key];
         }
       },

@@ -35,7 +35,10 @@ export const CONFIG_SETTING_PROBLEMS = [
 /** One of {@link CONFIG_SETTING_PROBLEMS}. */
 export type ConfigSettingProblem = (typeof CONFIG_SETTING_PROBLEMS)[number];
 
-/** A setting's value, as the configuration file's YAML reads it. */
+/**
+ * A setting's value, as a run uses it: the configuration as parsed, so a
+ * `csv_delimiter` the file writes as `tab` is the tab character.
+ */
 export type ConfigSettingValue =
   | string
   | number

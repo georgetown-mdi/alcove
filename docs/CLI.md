@@ -696,23 +696,24 @@ alcove config show [--config-file FILE] [--json]
 `alcove config show` prints each setting of an `alcove.yaml`, with its value and where the value comes from. It reads the file as `alcove exchange` reads it, but reads no key file and no `@path` reference, and writes nothing, so it runs where the credentials are not present. For example, the start and end of the listing for the file `alcove init` writes:
 
 ```text
-Settings in config file alcove.yaml:
+Settings in config file ./alcove.yaml:
   format_version: 1
   connection.channel: "sftp"
   connection.server.host: "REPLACE_WITH_SFTP_HOST"
     Problem: This is still a REPLACE_WITH_... placeholder. Replace it with this exchange's value.
   connection.server.port: 22
   ...
+  linkage_terms.linkage_keys[40].condition.missing_field: "date_of_birth"
   connection.server.password: absent
   connection.server.private_key: absent
   connection.server.private_key_passphrase: absent
-  connection.options.peer_id: (not set; the default applies)
+  connection.options.peer_id: (not set)
   ...
 ```
 
-- **Each setting** is on a line of its own as `key: value`, the key spelled as in the file, with `[N]` for the entry at index `N` of a list. Text, a list, and a block are shown as JSON.
-- **Where the value comes from** follows the value where it is not the file's own: `(default)` where the file does not state it and the configuration supplies a value, and `(recorded from your partner's invitation)` for the settings an acceptance records from it, `expected_partner_deduplicate` and the relay under `connection.invitation_relay`. A setting the file does not state whose default a run applies itself is shown as `(not set; the default applies)`; [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) states each default.
-- **A credential** is shown as `present (value not shown)` or `absent`, never its value: the server's password, private key and passphrase, the `server.provision` credentials, a TURN credential or API token, the connection's `provider_options`, and the shared secret.
+- **Each setting** is on a line of its own as `key: value`, the key spelled as in the file, with `[N]` for the entry at index `N` of a list. The value is the one a run uses, the configuration as parsed, so `csv_delimiter: tab` shows the tab as `"\t"`. Text, a list, and a block are shown as JSON.
+- **Where the value comes from** follows the value where it is not the file's own: `(default)` where the file does not state it and the configuration supplies a value, and `(recorded from your partner's invitation)` for the settings an acceptance records from it, `expected_partner_deduplicate` and the relay under `connection.invitation_relay`. A setting the file does not state and the configuration supplies no value for is shown as `(not set)`; a run may still apply a default of its own, which [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) states.
+- **A credential** is shown as `present (value not shown)` or `absent`, never its value: the server's password, private key and passphrase, the `server.provision` credentials, a WebRTC coordination server's `server.key`, a TURN credential or API token, the connection's `provider_options`, and the shared secret.
 - **A problem** is printed under its setting as a `Problem:` line saying what is wrong and what to do: a `REPLACE_WITH_...` placeholder, a credential written as typed rather than as an `@path` reference, the shared secret or its expiry written in the file where a run reads them from the key file or the key store, and a setting a run with the file's other settings does not read.
 - **Where the file is missing**, cannot be read, or is not a valid configuration, the command exits 64 and its message names the file and the cause, as for `alcove exchange`. Nothing is printed on stdout.
 
