@@ -322,3 +322,9 @@ The two import-specific bounds:
 - The YAML parser's alias-expansion bound, `maxAliasCount` = 100, is pinned explicitly in the chokepoint's parse options (`SAFE_YAML_OPTIONS` in `packages/core/src/sensitiveFile.ts`) rather than left to the `yaml` library default.
   100 is the library's current default, so pinning is behavior-preserving; pinning it makes the alias-bomb (billion-laughs) bound an enforced constant here rather than an implicit reliance on a default a future `yaml` release could raise.
   It would only need revisiting if a legitimate document required more than 100 alias references - none does.
+
+Three limits of how a pasted document loads onto the inviter's own columns, each measured in `apps/web/test/unit/psi/pastedTermsLimits.test.ts` and `apps/web/test/unit/exchange/inviterConfigurationLoad.test.ts`:
+
+- A pasted key over a field the inviter's columns, as edited, cannot supply loads disabled. That field is left out of the built terms, and any custom constraint on it is neither checked nor built.
+- A pasted cleaning binding that does not load leaves the field on the binding it had, so its keys stay enabled where that binding still supplies the field.
+- The console's load of an opened configuration names only the section that did not apply (`standardization`), not each binding the web paste names.

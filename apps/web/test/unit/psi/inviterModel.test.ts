@@ -2667,6 +2667,34 @@ describe("customize tabs", () => {
     ]);
   });
 
+  test("the import guard refuses a changed field type in its own words, with the rename remedy where the name is the cause", () => {
+    const editor = editorFromCsv("Dana", ssnOnlyCsv);
+    const result = importLinkageTerms(
+      stringifyYaml({
+        linkage_terms: snakeizeKeys(
+          retypedField(mintedTerms(editorFromCsv("Dana", ssnOnlyCsv)), "ssn4"),
+        ),
+        standardization: [{ output: "ssn4", input: "ssn", steps: [] }],
+      }),
+    );
+    if (!result.success) throw new Error(result.error);
+    const loaded = editorWithPastedConfiguration(
+      editor,
+      ssnOnlyCsv,
+      result.terms,
+      result.standardization,
+    );
+    expect(
+      importedConstraintDivergenceMessage(result.terms, loaded.editor.draft),
+    ).toBe(
+      "ssn4: these terms declare it as a Social Security number field, but " +
+        "your columns build a field of that name as a Last 4 of Social " +
+        "Security number field, so the terms are refused. A Social Security " +
+        "number field loads only under its standard name, ssn. Rename the " +
+        "field in the configuration, then paste the configuration again.",
+    );
+  });
+
   test("column edits preserve authored keys", () => {
     const seeded = editorFromCsv("Dana", csv);
     const keyNames = (candidate: typeof seeded) =>

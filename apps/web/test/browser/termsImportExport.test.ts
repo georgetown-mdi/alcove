@@ -222,6 +222,54 @@ describe("TermsImportExport checks the draft a paste produces", () => {
     expect(imported).toEqual([]);
   });
 
+  test("refuses a pasted last-four field typed as a Social Security number in the words for its type", async () => {
+    const withSsn: AcquiredCsv = {
+      ...clients,
+      rawRows: [{ ...clients.rawRows[0], ssn: "078-05-1120" }],
+      columns: [...clients.columns, "ssn"],
+    };
+    const editor = editorFromCsv("County Health Dept", withSsn);
+    const imported: Array<InviterEditor> = [];
+    app.render(
+      createElement(TermsImportExport, {
+        currentTerms: buildAdvancedTerms(editor.draft),
+        pasted: (terms, standardization) =>
+          editorWithPastedConfiguration(
+            editor,
+            withSsn,
+            terms,
+            standardization,
+          ),
+        onImport: (loaded) => imported.push(loaded),
+      }),
+    );
+    const terms = buildAdvancedTerms(editor.draft);
+    await userEvent.fill(
+      pasteBox(),
+      JSON.stringify({
+        linkage_terms: snakeizeKeys({
+          ...terms,
+          linkageFields: terms.linkageFields.map((field) =>
+            field.name === "ssn4" ? { name: "ssn4", type: "ssn" } : field,
+          ),
+        }),
+        standardization: [{ output: "ssn4", input: "ssn", steps: [] }],
+      }),
+    );
+    await userEvent.click(importButton());
+    await expect
+      .element(page.getByText("Could not import these terms"))
+      .toBeInTheDocument();
+    expect(page.getByRole("status").element().textContent).toBe(
+      "ssn4: these terms declare it as a Social Security number field, but " +
+        "your columns build a field of that name as a Last 4 of Social " +
+        "Security number field, so the terms are refused. A Social Security " +
+        "number field loads only under its standard name, ssn. Rename the " +
+        "field in the configuration, then paste the configuration again.",
+    );
+    expect(imported).toEqual([]);
+  });
+
   test("refuses custom constraints on a field a column retyped before the paste supplies", async () => {
     let editor = editorFromCsv("County Health Dept", clients);
     editor = editorWithColumnType(
