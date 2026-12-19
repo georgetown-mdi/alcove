@@ -1088,17 +1088,32 @@ export function relayUrlsLeftOut(document: unknown): RelayUrlLeftOut[] {
     node: unknown,
     prefix: string,
     turnUrl: (entry: unknown) => string | undefined,
+    limit?: number,
   ) => {
     for (const kind of ["stun", "turn"] as const) {
       const list = writtenEntry(node, kind);
       if (list === undefined || !Array.isArray(list.value)) continue;
       const setting = `${prefix}.${list.written}`;
+      let seen = 0;
       list.value.forEach((entry: unknown, index) => {
         const value = (kind === "turn" ? turnUrl : stringEntry)(entry);
         if (value === undefined) return;
         const read = readRelayUrlValue(value, kind, index);
-        if (!read.joined || refusesEntry(read, "leave-out")) return;
-        for (const refusal of read.refusals) leftOut.push({ setting, refusal });
+        if (refusesEntry(read, "leave-out")) return;
+        if (read.joined)
+          for (const refusal of read.refusals)
+            leftOut.push({ setting, refusal });
+        for (let url = 0; url < read.urls.length; url += 1) {
+          seen += 1;
+          if (limit !== undefined && seen > limit)
+            leftOut.push({
+              setting,
+              refusal:
+                `the ${ordinal(seen)} ${kind} url, in the ` +
+                `${ordinal(index + 1)} entry, is more than the ${limit} a ` +
+                "relay locator holds",
+            });
+        }
       });
     }
   };
@@ -1109,6 +1124,7 @@ export function relayUrlsLeftOut(document: unknown): RelayUrlLeftOut[] {
       relay.value,
       `${connection.written}.${relay.written}`,
       stringEntry,
+      MAX_RELAY_LOCATOR_URLS,
     );
   return leftOut;
 }
@@ -1708,7 +1724,8 @@ export const MAX_RELAY_LOCATOR_URLS = 8;
 export const MAX_RELAY_LOCATOR_URL_LENGTH = 1024;
 
 // Each entry's length is bounded before it is split, and the count both
-// before and after.
+// before and after; a `leave-out` read leaves out the urls past the limit
+// where `refuse` refuses the list.
 const relayUrlList = (name: "turn" | "stun", read: RelayUrlRead) => {
   const tooMany =
     `a relay locator's ${name} list must not exceed ` +
@@ -1729,6 +1746,9 @@ const relayUrlList = (name: "turn" | "stun", read: RelayUrlRead) => {
     1,
   )
     .pipe(relayUrlListSchema(name, read))
+    .transform((urls) =>
+      read === "leave-out" ? urls.slice(0, MAX_RELAY_LOCATOR_URLS) : urls,
+    )
     .refine((urls) => urls.length <= MAX_RELAY_LOCATOR_URLS, tooMany);
 };
 
@@ -2502,6 +2522,7 @@ function connectionConfigSchema(
 }
 
 const AwaitingAddressSchema = awaitingAddressSchema("refuse");
+const StoredAwaitingAddressSchema = awaitingAddressSchema("leave-out");
 
 // --- Parse -------------------------------------------------------------------
 
@@ -2526,6 +2547,15 @@ export function safeParseConnectionConfig(raw: unknown) {
  */
 export function safeParseConnectionConfigAwaitingAddress(raw: unknown) {
   return safeParseCamelized(AwaitingAddressSchema, raw);
+}
+
+/**
+ * {@link safeParseConnectionConfigAwaitingAddress} for a connection block read
+ * from a saved file: a url in a comma-joined relay entry that is not valid is
+ * left out ({@link RelayUrlRead}), which {@link relayUrlsLeftOut} names.
+ */
+export function safeParseStoredConnectionConfigAwaitingAddress(raw: unknown) {
+  return safeParseCamelized(StoredAwaitingAddressSchema, raw);
 }
 
 /**

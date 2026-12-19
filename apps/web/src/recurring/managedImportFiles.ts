@@ -80,11 +80,13 @@ function relayUrlsLeftOutSentence(
   relayUrlsLeftOut: ReadonlyArray<string>,
 ): string | undefined {
   if (relayUrlsLeftOut.length === 0) return undefined;
+  const one = relayUrlsLeftOut.length === 1;
   return (
-    "The alcove.yaml lists a relay url that is not valid, so the import " +
-    "left it out and kept the other urls of the same entry: " +
+    `The alcove.yaml lists ${one ? "a relay url that is" : "relay urls that are"} ` +
+    `not valid, so the import left ${one ? "it" : "them"} out and kept the ` +
+    "other urls of the same entry: " +
     relayUrlsLeftOut.map((entry) => sanitizeForDisplay(entry)).join("; ") +
-    ". Correct or remove it in the file before you run it with Alcove."
+    "."
   );
 }
 

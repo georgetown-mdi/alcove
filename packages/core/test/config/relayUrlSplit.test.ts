@@ -13,6 +13,8 @@ import {
   ExchangeSpecSchema,
   parseExchangeSpec,
   parseStoredExchangeSpec,
+  safeParseExchangeSpec,
+  safeParseStoredExchangeSpec,
 } from "../../src/config/exchangeSpec";
 import {
   decodeInvitation,
@@ -264,6 +266,63 @@ describe("a saved file", () => {
     expect(relayUrlsLeftOut(null)).toEqual([]);
   });
 
+  test("leaves out the urls of an invitation relay entry past the eighth, and names them", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+    const over = {
+      connection: webrtc({ invitation_relay: { stun: [`stun:${nine}`] } }),
+      linkage_terms: terms,
+    };
+    const stored = safeParseStoredExchangeSpec(over);
+    expect(stored.success).toBe(true);
+    expect(stored.data?.connection).toMatchObject({
+      invitationRelay: {
+        stun: Array.from({ length: 8 }, (_, i) => `stun:h${i}.org`),
+      },
+    });
+    expect(relayUrlsLeftOut(over)).toEqual([
+      {
+        setting: "connection.invitation_relay.stun",
+        refusal:
+          "the 9th stun url, in the 1st entry, is more than the 8 a relay " +
+          "locator holds",
+      },
+    ]);
+    expect(safeParseExchangeSpec(over).success).toBe(false);
+  });
+
+  test("counts the urls of the entries before a single url past the eighth", () => {
+    const seven = Array.from({ length: 7 }, (_, i) => `h${i}.org`).join(",");
+    const over = {
+      connection: webrtc({
+        invitation_relay: {
+          stun: [`stun:${seven}`, "stun:x.org", "stun:y.org"],
+        },
+      }),
+      linkage_terms: terms,
+    };
+    expect(safeParseStoredExchangeSpec(over).data?.connection).toMatchObject({
+      invitationRelay: {
+        stun: [
+          ...Array.from({ length: 7 }, (_, i) => `stun:h${i}.org`),
+          "stun:x.org",
+        ],
+      },
+    });
+    expect(relayUrlsLeftOut(over).map(({ refusal }) => refusal)).toEqual([
+      "the 9th stun url, in the 3rd entry, is more than the 8 a relay " +
+        "locator holds",
+    ]);
+  });
+
+  test("a connection's own stun list has no limit to leave urls out of", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+    const own = {
+      connection: webrtc({ stun: [`stun:${nine}`] }),
+      linkage_terms: terms,
+    };
+    expect(relayUrlsLeftOut(own)).toEqual([]);
+  });
+
   test("the stored connection schema reads the same way", () => {
     expect(
       StoredConnectionConfigSchema.parse(webrtc({ stun: ["stun:a,ftp:b"] })),
@@ -324,5 +383,17 @@ describe("an invitation", () => {
     await expect(
       decodeInvitation(await encodeRawInvitation(token([`stun:${nine}`]))),
     ).rejects.toThrow("a relay locator's stun list must not exceed 8 urls");
+  });
+
+  test("a stored invitation keeps the first eight urls of an entry", async () => {
+    const nine = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+    const decoded = await decodeStoredInvitation(
+      await encodeRawInvitation(token([`stun:${nine}`])),
+    );
+    expect(decoded.connectionEndpoint).toMatchObject({
+      relay: {
+        stun: Array.from({ length: 8 }, (_, i) => `stun:h${i}.org`),
+      },
+    });
   });
 });

@@ -228,17 +228,29 @@ describe("what the pair import says", () => {
     ]);
   });
 
-  test("names each relay url the import left out, escaped", () => {
+  test("names each relay url the import left out, escaped, as several", () => {
     const leftOut =
       "connection.stun: the 2nd stun url in the 1st entry is not a valid url";
     const notice = pairImportedNotice(importedPair({}), {
       relayUrls: [leftOut, "connection.turn: x\u202ey"],
     });
     expect(notice.consequences).toEqual([
+      "The alcove.yaml lists relay urls that are not valid, so the import " +
+        "left them out and kept the other urls of the same entry: " +
+        `${leftOut}; connection.turn: x\\u202ey.`,
+    ]);
+  });
+
+  test("names a single relay url the import left out as one, and ends after the list", () => {
+    const leftOut =
+      "connection.stun: the 2nd stun url in the 1st entry is not a valid url";
+    const notice = pairImportedNotice(importedPair({}), {
+      relayUrls: [leftOut],
+    });
+    expect(notice.consequences).toEqual([
       "The alcove.yaml lists a relay url that is not valid, so the import " +
         "left it out and kept the other urls of the same entry: " +
-        `${leftOut}; connection.turn: x\\u202ey. Correct or remove it in ` +
-        "the file before you run it with Alcove.",
+        `${leftOut}.`,
     ]);
   });
 

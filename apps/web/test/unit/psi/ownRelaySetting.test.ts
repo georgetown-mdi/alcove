@@ -72,6 +72,16 @@ describe("an exchange's own relay", () => {
     expect(OwnRelaySchema.safeParse(relay).success).toBe(false);
   });
 
+  test("a stored relay keeps the first eight urls of an entry joining more, and a new one is refused", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+    const relay = { turn: [], stun: [`stun:${nine}`] };
+    expect(StoredOwnRelaySchema.parse(relay)).toEqual({
+      turn: [],
+      stun: Array.from({ length: 8 }, (_, i) => `stun:h${i}.org`),
+    });
+    expect(OwnRelaySchema.safeParse(relay).success).toBe(false);
+  });
+
   test("reads as none where it is absent", () => {
     expect(ownRelayRead(undefined)).toEqual({ kind: "none" });
     expect(ownRelayRead(OWN)).toEqual({ kind: "set", relay: OWN });

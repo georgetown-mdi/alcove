@@ -85,7 +85,7 @@ Stated limit: browser storage is per origin, so a record saved at an origin
 that later redirects elsewhere stays with that origin, and a recurring exchange
 comes across only as a backup taken there before the redirect.
 
-The record schema reads a stored STUN or TURN entry listing several urls separated by commas, in `exchangeFile` and in `ownRelay`, as those urls, and leaves out without a warning one that is not valid ([A relay entry listing several urls](EXCHANGE_FILE.md#a-relay-entry-listing-several-urls)). A url that is not valid is refused, or named, where a value enters: the settings input refuses it, an invitation's decode refuses it, and the import of a configuration file leaves it out and names it.
+The record schema reads a stored STUN or TURN entry listing several urls separated by commas, in `exchangeFile` and in `ownRelay`, as those urls, and leaves out without a warning each url that is not valid and each past the eighth of a list ([A relay entry listing several urls](EXCHANGE_FILE.md#a-relay-entry-listing-several-urls)). A url that is not valid is refused, or named, where a value enters: the settings input refuses it, an invitation's decode refuses it, and the import of a configuration file leaves it out and names it.
 
 The nine bookkeeping fields, `schedule`, `lastRun`, `recentRuns`,
 `standingCondition`, `heldAppUpdate`, `defaultRelayRefusal`, `rotationInFlightSince`, `relayRegistrationPendingSince`,

@@ -10,7 +10,7 @@ import {
   disclosedColumnNames,
   getLogger,
   InternalConsistencyError,
-  parseExchangeSpec,
+  parseStoredExchangeSpec,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
@@ -64,6 +64,7 @@ import {
   persistInvitationRelay,
   readConfigDocument,
   reconcileConflictError,
+  warnOfRelayUrlsLeftOut,
   type AcceptedPinRefresh,
   type InvitationRelayRefresh,
   type PartnerPinReplacement,
@@ -2783,11 +2784,14 @@ const RECONCILE_RETRY_REMEDY =
  *
  * Read through {@link readConfigDocument}, then validated: on a read or parse
  * failure this reports the path and reconciliation guidance, never the
- * parser's message. A schema failure from parseExchangeSpec (Zod) names field
- * paths and issue kinds, not the offending values, so its message is safe to
- * show.
+ * parser's message. A schema failure from parseStoredExchangeSpec (Zod) names
+ * field paths and issue kinds, not the offending values, so its message is
+ * safe to show. A url of a comma-joined relay entry that is not valid is left
+ * out and warned of, as a run's load does.
+ *
+ * @internal exported for testing
  */
-function readExistingAcceptConfig(
+export function readExistingAcceptConfig(
   configPath: string,
   sources: { against: string; retryWith: string },
 ): ExchangeSpec | undefined {
@@ -2809,7 +2813,9 @@ function readExistingAcceptConfig(
     },
   });
   try {
-    return parseExchangeSpec(parsed);
+    const spec = parseStoredExchangeSpec(parsed);
+    warnOfRelayUrlsLeftOut(configPath, parsed);
+    return spec;
   } catch (err) {
     const message = messageWithOperatorText`${EXISTING_CONFIG_PREAMBLE}${operatorSuppliedText(
       configPath,

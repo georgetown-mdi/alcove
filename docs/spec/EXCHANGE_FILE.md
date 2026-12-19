@@ -159,18 +159,18 @@ A `stun` entry or a `turn` entry's `url`, in the connection block or in `connect
 - **TURN credentials.** Each url split from a `turn` entry keeps that entry's `username`, `credential` and `credential_type`.
 - **Not split.** A value holding `@` is read as one url, and is refused as a url with a user before its host. An empty part, as after a trailing comma, is skipped.
 - **Naming a part.** A message names a part that is still not a valid url by its position in the value and the entry's position in the list, never by its text.
-- **Writing.** Input typed at a flag or in the web settings is saved as one url per entry. A saved file is not rewritten: the reader splits the entry each time it reads the file.
+- **Writing.** Input typed at a flag or in the web settings is saved as one url per entry. A saved file is not rewritten: the reader splits the entry each time it reads the file, and a command that writes `alcove.yaml` back edits it in place, keeping each relay entry's text as the operator wrote it, never writing the split form or dropping a part.
+- **Count bound.** A list of a relay locator, in an invitation or in `connection.invitation_relay`, holds at most 8 urls after the split (`MAX_RELAY_LOCATOR_URLS`).
 
-What each reader does with a part that is still not a valid url:
+What each reader does with a part that is still not a valid url, and with the urls of a locator's list past the eighth:
 
-| Where the value comes from | A part that is not a valid url |
+| Where the value comes from | A part that is not a valid url, or a url past the eighth |
 |---|---|
-| A partner's invitation, decoded by `alcove accept` or the web app | Refused, naming the part. |
+| A partner's invitation, decoded by `alcove accept` or the web app | Refused, naming the part or the bound. |
 | `alcove invite --stun` or `--turn` | Refused, naming the flag occurrence and the part. |
-| The web app's Connection settings | Refused, naming the line and the part. |
-| A saved file the CLI loads to run, `alcove config set` loads, the console opens, or the web app imports | Left out with a warning naming the setting and the part; the other urls of the entry are used. The entry is refused when no valid url is left. |
-| A record or invitation token the browser stored, and a backup file | Left out without a warning. |
-| A saved file an offline `alcove invite`, `alcove accept`, `alcove update` or `alcove apply` reads | Refused. |
+| The web app's Connection settings | Refused, naming the line and the part or the bound. |
+| A saved file the CLI loads to run, `alcove config set`, an offline `alcove invite`, `alcove accept` comparing an existing configuration, `alcove terms update` or `alcove terms apply` reads, the console opens, or the web app imports | Left out with a warning naming the setting and the part or the url's position; the other urls of the entry are used, and a list keeps its first eight urls. The entry is refused when no valid url is left. |
+| A record or invitation token the browser stored, and a backup file | Left out without a warning; a list keeps its first eight urls. |
 
 ## Writing a configuration back
 

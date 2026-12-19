@@ -13,6 +13,7 @@ import type {
 import {
   CSV_DELIMITER_DETECT,
   csvDelimiterRefusal,
+  getLogger,
   InternalConsistencyError,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
@@ -20,7 +21,7 @@ import {
   rawDecodeErrorDescription,
   redactAndRenderOperatorSuppliedText,
   relayUrlsLeftOut,
-  safeParseConnectionConfigAwaitingAddress,
+  safeParseStoredConnectionConfigAwaitingAddress,
   safeParseKeyStoreConfig,
   safeParsePartnerFingerprint,
   safeParsePartnerPredecessor,
@@ -310,12 +311,14 @@ export function describeConfigSchemaError(err: unknown): string {
 /**
  * Warn of each url a comma-joined relay entry of the configuration `raw`, read
  * from `configPath`, names that its load left out ({@link relayUrlsLeftOut}),
- * naming the setting and the url's position, never its text.
+ * naming the setting and the url's position, never its text. `warn` is the
+ * config logger's where not given.
  */
 export function warnOfRelayUrlsLeftOut(
   configPath: string,
   raw: unknown,
-  warn: (message: string) => void,
+  warn: (message: string) => void = (message) =>
+    getLogger("config").warn(message),
 ): void {
   for (const { setting, refusal } of relayUrlsLeftOut(raw))
     warn(
@@ -618,7 +621,7 @@ function loadConfigConnectionBlock(
   if (connection === null || typeof connection !== "object") return undefined;
   const block = connection as Record<string, unknown>;
   if (!wanted(block)) return undefined;
-  const result = safeParseConnectionConfigAwaitingAddress(connection);
+  const result = safeParseStoredConnectionConfigAwaitingAddress(connection);
   if (!result.success)
     throw configFileRefusal(
       configPath,
@@ -633,6 +636,7 @@ function loadConfigConnectionBlock(
           "camelized",
         ),
     );
+  warnOfRelayUrlsLeftOut(configPath, raw);
   return result.data;
 }
 

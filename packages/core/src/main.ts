@@ -469,6 +469,7 @@ export {
   relayLocatorSchema,
   safeParseConnectionConfig,
   safeParseConnectionConfigAwaitingAddress,
+  safeParseStoredConnectionConfigAwaitingAddress,
   safeParseFileSyncOptions,
   statesServerHost,
   TURN_PROVIDERS,
