@@ -1,35 +1,42 @@
-![om-logo](https://github.com/OpenMined/design-assets/blob/master/logos/OM/horizontal-primary-trans.png)
-
-[![CD](https://github.com/OpenMined/PSI/actions/workflows/CD.yml/badge.svg?event=release)](https://github.com/OpenMined/PSI/actions/workflows/CD.yml)
-![License](https://img.shields.io/github/license/OpenMined/PSI)
-![OpenCollective](https://img.shields.io/opencollective/all/openmined)
-
 # PSI - JavaScript
 
-Private Set Intersection protocol based on ECDH. The goal of this library is to
-allow a server to compute and return the intersection or intersection size
-(cardinality) from a set on the server and a set from a client without the
-server learning anything about the client's set.
+Private Set Intersection protocol based on ECDH, over the P-384 curve. This
+package is the JavaScript binding of the engine in this repository's `engine/`
+directory: a WebAssembly build for Node.js, the browser and web workers, and
+a native N-API addon for Node.js.
 
-- 💾 Low memory footprint
-- 🚀 Fastest implementation using WebAssembly
-- 🔥 Works in any client / server configuration, even [React
-  Native](https://reactnative.dev/)!
-- 😎 Privacy preserving
+The client learns the intersection, which of its elements are in the server's
+set, and the size of the server's set. The server learns the size of the
+client's set. Both set sizes are public.
+[SECURITY.md](https://github.com/georgetown-mdi/alcove/blob/main/engine/SECURITY.md)
+states what else follows, including what a repeated client key and a small
+domain give away.
 
 ## Installation
 
-To install, run:
+The package is not published to the npm registry. It is built from `engine/` by
+the `PSI Engine Release` workflow and published as the GitHub Release
+`engine-v<version>` of
+[georgetown-mdi/alcove](https://github.com/georgetown-mdi/alcove/releases),
+which holds the tarball `openmined-psi.js-<version>.tgz` and its `.sha256`.
+Alcove vendors the tarball as `lib/openmined-psi.js-<version>.tgz` and depends
+on it as a `file:` dependency.
+
+To install it, download the tarball from the Release, check it against its
+`.sha256`, and run:
 
 ```bash
-npm install @openmined/psi.js
-# or with yarn
-yarn add @openmined/psi.js
+npm install ./openmined-psi.js-<version>.tgz
 ```
+
+The Release's build provenance is attested; read it back with `gh attestation
+verify`, as the repository's
+[PREBUILD_REVENDOR.md](https://github.com/georgetown-mdi/alcove/blob/main/docs/PREBUILD_REVENDOR.md)
+sets out.
 
 ## Usage
 
-Then `import` or `require` the package:
+Import or require the package:
 
 ```javascript
 import PSI from '@openmined/psi.js'
@@ -37,21 +44,27 @@ import PSI from '@openmined/psi.js'
 const PSI = require('@openmined/psi.js')
 ```
 
-By **default**, the package will use the `psi` build with the `wasm` targeting
-the `node` environment.
-
-The deep import structure is as follows: `<package name> /
-<psi>_<wasm>_<node|web|worker>`
-
-Example:
+By **default**, the package uses the WebAssembly build for Node.js. Each
+build is a deep import, `<package name> / psi_<target>_<environment>.js`:
 
 ```javascript
 import PSI from '@openmined/psi.js/psi_wasm_node.js'
 import PSI from '@openmined/psi.js/psi_wasm_web.js'
 import PSI from '@openmined/psi.js/psi_wasm_worker.js'
+import PSI from '@openmined/psi.js/psi_native_node.js'
 ```
 
+The `wasm` targets run in `node`, the browser (`web`) and web workers
+(`worker`). The `native` target is the N-API addon for Node.js. Its prebuilds
+are in the tarball's `prebuilds/<platform>-<arch>/` directories: Linux x64 and
+arm64 for both glibc (2.28 or later) and musl, macOS arm64 (11.0 or later) and
+x64 (10.15 or later), and Windows x64. `psi_native_node.js` resolves the
+prebuild for the running platform and, when there is none, its promise rejects,
+so a caller falls back to the WebAssembly build.
+
 ## React-Native
+
+This section is upstream's and has not been exercised in this repository.
 
 The bundle needs a bit of extra work. Specifically, it expects the browser
 `crypto.getRandomValues` which it will not find by default as react-native
@@ -166,7 +179,7 @@ const POINT_BYTES = 49
 ## Contributors
 
 See
-[CONTRIBUTORS.md](https://github.com/OpenMined/PSI/blob/master/CONTRIBUTORS.md).
+[CONTRIBUTORS.md](https://github.com/georgetown-mdi/alcove/blob/main/engine/CONTRIBUTORS.md).
 
 ## Contributing
 
@@ -200,8 +213,11 @@ Compile TypeScript to JS (sanity checking)
 npm run compile
 ```
 
-Run the tests or generate coverage reports. **Note** tests are run using the
-WASM variant.
+Run the tests or generate coverage reports. The tests run the WebAssembly
+engine on Node.js. When a native addon is built with Bazel
+(`//private_set_intersection/napi:addon`) or named by `PSI_NATIVE_ADDON`, they
+also run it and compare it with the WebAssembly engine byte for byte; set
+`PSI_REQUIRE_NATIVE` to fail, rather than skip, when there is none.
 
 ```bash
 npm run test
@@ -217,51 +233,27 @@ bazel build --config=wasm -c opt //private_set_intersection/javascript/cpp:packe
 node bazel-bin/private_set_intersection/javascript/cpp/packed_benchmark_wasm/packed_benchmark.js
 ```
 
-### Publishing
+### Releasing
 
-Ensure we start with a clean build
+A release is built and published by the `PSI Engine Release` workflow
+(`.github/workflows/psi_engine_release.yaml`), not by a command run here. It
+builds the WebAssembly bundles and one native prebuild per platform, packs the
+tarball from `private_set_intersection/javascript/dist/`, attests its build
+provenance and publishes it as the GitHub Release `engine-v<version>`.
 
-`npm run clean`
-
-Build the engine
-
-`npm run build`
-
-Compile typescript (sanity check)
-
-`npm run compile`
-
-Test your changes and check code coverage
+To release, set the new version in `package.json` as
+`<upstream version>-alcove.<N>`, merge it to `staging`, then dispatch the
+workflow on `staging` with `release` set:
 
 ```bash
-# Test TS
-npm run test
-
-# Generate coverage report
-npm run coverage
+gh workflow run psi_engine_release.yaml --ref staging -f release=true
 ```
 
-Then, bundle all the files
-
-`npm run rollup`
-
-Now, we can test publish
-
-`npm run publish:test`
-
-Finally, publish the bundle
-
-`npm run publish`
-
-**Note**: The default `npm publish` has been disabled to prevent publishing of
-the entire project files. Instead, we have a custom override which will publish
-the npm package from a specific directory. This allows us to publish a single
-package with shortened deep import links that specify the different targets
-listed above.
+A version is released once: an existing tag `engine-v<version>` fails the run.
 
 ## Changes
 
-See `JS` [CHANGES.md](https://github.com/OpenMined/PSI/blob/master/CHANGES.md).
+See [CHANGES.md](https://github.com/georgetown-mdi/alcove/blob/main/engine/CHANGES.md).
 
 ## License
 

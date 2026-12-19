@@ -1,3 +1,94 @@
+# Version 2.0.6-alcove.6 (not yet released)
+
+This version is in the tree and is not built or published yet.
+
+Breaking:
+
+- The old P-256 data path is removed, so the packed P-384 core is the engine's
+  only path: the protobuf messages and runtime, `google-protobuf` and the
+  protoc plugins, the old bindings and TypeScript wrappers, and the vendored
+  Private Join and Compute cipher files are deleted. The four entry points,
+  `psi_wasm_node.js`, `psi_wasm_web.js`, `psi_wasm_worker.js` and
+  `psi_native_node.js`, keep their names and load the packed engine.
+
+# Version 2.0.6-alcove.5
+
+Built from this repository by the `PSI Engine Release` workflow
+(`.github/workflows/psi_engine_release.yaml`) at commit
+`08dd82726a16979d565fff2825706e2c3a28c672`, and published as the GitHub Release
+`engine-v2.0.6-alcove.5`. It is the first version released from this repository.
+
+Feat:
+
+- The packed P-384 masking core: RFC 9380 hash to the curve, batched affine
+  conversion, and the streamed match, bound in both the native addon and
+  WebAssembly. The earlier P-256 data path is still present in this version.
+
+# Version 2.0.6-alcove.4
+
+Built in the fork georgetown-mdi/OpenMinedPSI and vendored on 2026-12-10.
+
+Chore:
+
+- The Private Join and Compute cipher subset is vendored into the engine's own
+  tree rather than pulled from an external module. Its sources are
+  byte-identical to the archive `2.0.6-alcove.3` was built from, and the masking
+  known-answer test passes unchanged on WebAssembly and native, so the masked
+  output is unchanged.
+
+# Version 2.0.6-alcove.3
+
+Built in the fork georgetown-mdi/OpenMinedPSI and vendored on 2026-11-11.
+
+Fix:
+
+- The macOS addons are built for the floor each leg names, macOS 11.0 on arm64
+  and 10.15 on x64, and a build step fails unless the addon has exactly that
+  architecture and minimum. Before, the Apple toolchain's own `-target`
+  overrode the requested floor with the runner's SDK version (15.5).
+
+Feat:
+
+- Includes the WebAssembly build without `new Function` that `2.0.6-alcove.2`
+  made, so the web application can drop `'unsafe-eval'` from its script policy.
+
+# Version 2.0.6-alcove.2
+
+Built in the fork georgetown-mdi/OpenMinedPSI. This repository vendored no
+tarball of this version, and its history shows only that `2.0.6-alcove.3`
+includes the change below. The description is from the fork's commit message and
+was not checked against a build of it.
+
+Feat:
+
+- The WebAssembly bundles are built with Emscripten's `DYNAMIC_EXECUTION=0`, so
+  Embind emits its invokers without `new Function` and a page loading the
+  package can run under a script policy without `'unsafe-eval'`.
+
+# Version 2.0.6-alcove.1
+
+Built in the fork georgetown-mdi/OpenMinedPSI and vendored on 2026-11-10, in
+place of `2.0.6-seclink.7`.
+
+Chore:
+
+- The first build from committed protobuf bindings. No native source changed:
+  the bundles differ only in a simpler `globalThis` polyfill and minifier
+  renames, and the binaries only in the version.
+
+Fix:
+
+- The `darwin-x64` prebuild is an x86_64 binary; before, it was an arm64
+  binary, so Intel macOS fell back to WebAssembly. The macOS floor of both macOS
+  prebuilds was then 15.5, which `2.0.6-alcove.3` lowers.
+
+# Upstream history
+
+The versions below, 2.0.6 and earlier, are the history of the upstream
+OpenMined/PSI repository, kept as it was. They describe OpenMined/PSI's Python,
+Go, Rust, C and protobuf builds as well as its JavaScript one, most of which
+this directory no longer holds.
+
 # Version 2.0.6
 
 Feat:

@@ -1,9 +1,3 @@
-![om-logo](https://github.com/OpenMined/design-assets/blob/master/logos/OM/horizontal-primary-trans.png)
-
-[![CD](https://github.com/OpenMined/PSI/actions/workflows/CD.yml/badge.svg?event=release)](https://github.com/OpenMined/PSI/actions/workflows/CD.yml)
-![License](https://img.shields.io/github/license/OpenMined/PSI)
-![OpenCollective](https://img.shields.io/opencollective/all/openmined)
-
 # PSI
 
 Private Set Intersection protocol based on ECDH.
@@ -12,8 +6,13 @@ Private Set Intersection protocol based on ECDH.
 
 The Private Set Intersection (PSI) protocol involves two parties, a client and a
 server, each holding a dataset. The goal of the protocol is for the client to
-determine the intersection between their dataset and the server's dataset,
-without revealing any information about their respective datasets to each other.
+determine the intersection between their dataset and the server's dataset.
+
+The client learns the intersection, which of its elements are in the server's
+set, and the size of the server's set. The server learns the size of the
+client's set. Both set sizes are public. [SECURITY.md](SECURITY.md) states what
+else follows, including what a repeated client key and a small domain give
+away.
 
 The protocol proceeds as follows:
 
@@ -142,3 +141,19 @@ npm run test
 npm run coverage
 npm run rollup
 ```
+
+## Release
+
+The engine is released from this repository. The fork
+`georgetown-mdi/OpenMinedPSI` is no longer a build route, and the tarball is not
+published to the npm registry. The `PSI Engine Release` workflow
+(`.github/workflows/psi_engine_release.yaml`), dispatched on `staging`, builds
+the `@openmined/psi.js` tarball, attests its build provenance and publishes it
+as the GitHub Release `engine-v<version>`, for example
+`engine-v2.0.6-alcove.5`. Alcove vendors the tarball as
+`lib/openmined-psi.js-<version>.tgz`; the steps are in
+[PREBUILD_REVENDOR.md](../docs/PREBUILD_REVENDOR.md).
+
+To release, set the new version in `package.json` as
+`<upstream version>-alcove.<N>`, merge it to `staging`, then dispatch the
+workflow with `release` set. [CHANGES.md](CHANGES.md) lists each release.
