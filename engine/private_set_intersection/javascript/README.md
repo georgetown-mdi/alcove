@@ -237,11 +237,11 @@ node bazel-bin/private_set_intersection/javascript/cpp/packed_benchmark_wasm/pac
 
 A release is built and published by the `PSI Engine Release` workflow
 (`.github/workflows/psi_engine_release.yaml`), not by a command run here. It
-builds the WebAssembly bundles and one native prebuild per platform, packs the
+builds the WebAssembly bundles and one native prebuild per platform and libc, packs the
 tarball from `private_set_intersection/javascript/dist/`, attests its build
 provenance and publishes it as the GitHub Release `engine-v<version>`.
 
-To release, set the new version in `package.json` as
+To release, set the new version in `engine/package.json` as
 `<upstream version>-alcove.<N>`, merge it to `staging`, then dispatch the
 workflow on `staging` with `release` set:
 

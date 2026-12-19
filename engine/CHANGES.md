@@ -1,6 +1,4 @@
-# Version 2.0.6-alcove.6 (not yet released)
-
-This version is in the tree and is not built or published yet.
+# Version 2.0.6-alcove.6
 
 Breaking:
 
