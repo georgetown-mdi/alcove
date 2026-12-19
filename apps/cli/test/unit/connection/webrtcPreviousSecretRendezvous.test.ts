@@ -1,17 +1,24 @@
 import { afterEach, expect, test } from "vitest";
+import logLibrary from "loglevel";
 
 import {
   ConnectionError,
   deriveRendezvousPeerId,
   failureCauseOf,
   generateSharedSecret,
+  setDiagnosticSink,
+  setLogLevel,
 } from "@alcove/core";
 
 import {
   BROKER_MESSAGE,
   ID_TAKEN_MESSAGE,
 } from "../../../src/connection/webrtc/brokerClient";
-import { openWebRtcPeerSession } from "../../../src/connection/webrtc/weriftPeer";
+import {
+  NO_STUN_URL_WARNING,
+  openWebRtcPeerSession,
+  relaysLeftOutWarning,
+} from "../../../src/connection/webrtc/weriftPeer";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 import { waitFor } from "../../support";
 
@@ -181,6 +188,9 @@ async function startRendezvous(options: {
   refuse?: string;
   expectedRegistrations: number;
   onRegistered?: () => void;
+  /** The ICE servers the run lists; absent is one STUN entry. */
+  iceServers?: Array<{ urls: string }>;
+  relaysLeftOut?: string[];
 }): Promise<{
   session: Promise<WebRtcPeerSession>;
   sockets: Array<ScriptedSocket>;
@@ -204,7 +214,8 @@ async function startRendezvous(options: {
     ...(options.previousSharedSecret !== undefined && {
       previousSharedSecret: options.previousSharedSecret,
     }),
-    iceServers: [{ urls: "stun:127.0.0.1:3478" }],
+    iceServers: options.iceServers ?? [{ urls: "stun:127.0.0.1:3478" }],
+    relaysLeftOut: options.relaysLeftOut,
     rendezvousTimeoutMs: options.rendezvousTimeoutMs ?? 10_000,
     channelOpenTimeoutMs: 10_000,
     signal: teardown.signal,
@@ -343,6 +354,39 @@ test("a failure other than a partner who never arrived, on either rendezvous, en
   expect(legUnder(current.acceptor).socket.closeCalls).toBeGreaterThan(0);
   expect(legUnder(current.acceptor).peer.closeCalls).toBeGreaterThan(0);
 });
+
+test.each([
+  {
+    name: "the no-stun-url warning",
+    iceServers: [],
+    relaysLeftOut: undefined,
+    line: NO_STUN_URL_WARNING,
+  },
+  {
+    name: "the allowed_relays left-out line",
+    iceServers: [{ urls: "stun:127.0.0.1:3478" }],
+    relaysLeftOut: ["turn:relay.example:3478"],
+    line: relaysLeftOutWarning(["turn:relay.example:3478"]),
+  },
+])(
+  "an acceptor holding a previous secret logs $name once for the run",
+  async ({ iceServers, relaysLeftOut, line }) => {
+    const lines: Array<string> = [];
+    setDiagnosticSink((_method, _prefix, args) => {
+      lines.push(args.map((arg) => String(arg)).join(" "));
+    });
+    setLogLevel(logLibrary.levels.DEBUG);
+    await startRendezvous({
+      role: "acceptor",
+      sharedSecret: CURRENT,
+      previousSharedSecret: PREVIOUS,
+      iceServers,
+      relaysLeftOut,
+      expectedRegistrations: 2,
+    });
+    expect(lines.filter((logged) => logged.includes(line))).toHaveLength(1);
+  },
+);
 
 test("a wait no partner arrives at under either secret ends as a partner who never arrived", async () => {
   const { session } = await startRendezvous({
