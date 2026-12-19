@@ -382,6 +382,8 @@ test(
     expect(probe.stderr).toContain("missing.yaml");
     expect(probeReturnMs(probe)).toBeLessThan(RETURN_ALLOWANCE_MS);
     expect(probe.stderr).toContain("still held open");
+    expect(probe.stderr).toContain("ended this run with exit status 64");
+    expect(probe.stderr).not.toContain("wrote its files");
     expect(probe.stderr).toContain("Timeout");
   },
   CASE_TIMEOUT_MS,
