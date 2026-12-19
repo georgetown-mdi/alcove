@@ -3,6 +3,7 @@ import {
   parseBoundedJson,
   parseWebSocketRelayProof,
   RENDEZVOUS_ROLES,
+  WebSocketRelayCloseCode,
 } from "@alcove/core/websocket-relay";
 
 import {
@@ -183,56 +184,8 @@ export const RELAY_PROOF_MAX_LIFETIME_SECONDS = 300;
  */
 export const RELAY_PROOF_EXPIRY_SLACK_SECONDS = 5;
 
-/** The close codes the relay sends. */
-export const RelayCloseCode = Object.freeze({
-  /** The partner closed normally. */
-  normal: 1000,
-  /** The relay is shutting down. */
-  goingAway: 1001,
-  /** A message in more than {@link RELAY_MAX_MESSAGE_FRAGMENTS} fragments. */
-  tooManyFragments: 1008,
-  /** A message above {@link RELAY_MAX_MESSAGE_BYTES}. */
-  messageTooBig: 1009,
-  /**
-   * The relay could not check the hello: its key table could not be read, the
-   * key enrolled under the exchange id is not 64 lowercase hex characters, or
-   * the check failed in some other way.
-   */
-  internalError: 1011,
-  /** The partner's socket ended without a normal close. */
-  partnerEnded: 4000,
-  /** The first message was not a well-formed hello. */
-  helloMalformed: 4001,
-  /** A message the relay does not take at that point. */
-  unexpectedMessage: 4002,
-  /** No relay key is enrolled under the hello's exchange id. */
-  notEnrolled: 4003,
-  /** The proof does not verify under the exchange's relay key. */
-  proofRefused: 4004,
-  /**
-   * The proof's expiry has passed, or is more than
-   * {@link RELAY_PROOF_MAX_LIFETIME_SECONDS} plus
-   * {@link RELAY_PROOF_EXPIRY_SLACK_SECONDS} past the relay's clock; the reason
-   * is the relay's Unix second.
-   */
-  proofExpired: 4005,
-  /** Another socket holds the role under the exchange's relay key. */
-  roleTaken: 4006,
-  /** No hello arrived within {@link RELAY_HELLO_TIMEOUT_MS}. */
-  helloTimeout: 4007,
-  /** The relay holds {@link RELAY_MAX_PAIRINGS} pairings already. */
-  relayFull: 4008,
-  /** No message crossed the pairing within {@link RELAY_IDLE_TIMEOUT_MS}, or
-   * its second party did not arrive within
-   * {@link RELAY_LONE_PAIRING_TIMEOUT_MS}. */
-  idle: 4009,
-  /** The messages this party sent and its partner has not read counted above
-   * {@link RELAY_QUEUE_LIMIT_BYTES}. */
-  queueLimit: 4010,
-  /** The socket sent more than {@link RELAY_MAX_CONTROL_FRAMES} control
-   * frames between two of the relay's pings. */
-  controlFrameLimit: 4011,
-});
+/** The close codes the relay sends: core's table, which both clients read. */
+export const RelayCloseCode = WebSocketRelayCloseCode;
 
 /** The text frame the relay sends both parties once both hellos verified. */
 export const PAIRED_FRAME = '{"type":"paired"}';

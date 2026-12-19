@@ -38,7 +38,12 @@ export interface RelayFallbackOutcome<Connection> {
   path: ExchangePath;
 }
 
-/** A WebSocket relay the run dialed and holds this side's start on. */
+/**
+ * A WebSocket relay the run dialed and holds this side's start on: a socket
+ * with its hello sent, which each application's relay transport parks
+ * (apps/cli/src/connection/webrtc/websocketRelayConnection.ts,
+ * apps/web/src/psi/transport/websocketRelayConnection.ts).
+ */
 export interface ParkedRelay {
   /** The relay's address. */
   readonly url: string;
@@ -46,7 +51,10 @@ export interface ParkedRelay {
   readonly paired: boolean;
   /** Whether the partner's start has reached this side on that pairing. */
   readonly partnerStarted: boolean;
-  /** Why the relay ended before the exchange started on it, once it has. */
+  /**
+   * Why the relay ended before the exchange started on it, once it has. It
+   * stays undefined after {@link close}.
+   */
   readonly failure: ConnectionError | undefined;
   /**
    * Call `listener` after each change of `paired`, `partnerStarted` or
@@ -54,11 +62,21 @@ export interface ParkedRelay {
    */
   onChange(listener: () => void): () => void;
   /**
-   * Send this side's start, and resolve with the connection once the
-   * partner's start has arrived. Each call returns the same promise.
+   * Send this side's start, behind the hello on a socket that has not opened
+   * yet and on every socket dialed after it, and resolve with the connection
+   * once the partner's start has arrived. Each call returns the same promise.
+   *
+   * @throws {ConnectionError} with the relay's {@link failure}, or of kind
+   *   `closed` after {@link close}.
    */
   start(): Promise<MessageConnection>;
-  /** Stop dialing and close the socket, unless {@link start} has resolved. */
+  /**
+   * Stop dialing and close the socket: with 1000 while this side's start has
+   * not been sent on it, and with 4000 once it has, since a partner that has
+   * read the start may hold a started connection that must not take the close
+   * for delivery. Does nothing once {@link start} has resolved, as the
+   * connection then owns the socket, or once the relay has failed.
+   */
   close(): void;
 }
 

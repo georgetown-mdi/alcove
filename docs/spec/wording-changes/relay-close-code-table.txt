@@ -1,0 +1,2 @@
+- When the rendezvous budget ends with a socket waiting for `paired`, it reports that the partner did not arrive, and otherwise the last close it dialed again on, or, with none, that the relay did not answer. -> When the rendezvous budget ends with a socket waiting for `paired`, it reports that the partner did not arrive, and otherwise the last close it dialed again on, or, with none, that it could not connect.
+- - -> Once the exchange has begun, it refuses any text message.

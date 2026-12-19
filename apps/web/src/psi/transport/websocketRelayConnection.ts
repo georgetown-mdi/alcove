@@ -3,6 +3,7 @@ import {
   BROWSER_QUEUE_BYTE_CAPACITY,
   BoundedInboundFrames,
   ConnectionError,
+  DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
   PeerJsFrameEncoder,
   QueuedMessageConnection,
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
@@ -15,6 +16,10 @@ import {
   parseBoundedJson,
   toFrameBytes,
 } from "@alcove/core";
+import {
+  WebSocketRelayCloseCode,
+  webSocketRelayCloseName,
+} from "@alcove/core/websocket-relay";
 
 import { DEFAULT_PEER_CLOSE_TIMEOUT_MS } from "./waitForPeerClose";
 
@@ -22,17 +27,19 @@ import type {
   FailureCause,
   FailureCauseOfKind,
   MessageConnection,
+  ParkedRelay,
   RendezvousRole,
   WebSocketRelayProof,
 } from "@alcove/core";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
+import type { WebSocketRelayCloseName } from "@alcove/core/websocket-relay";
 
 /**
  * The wait for the partner's hello: the WebRTC rendezvous budget, since one
  * party may start well before the other (docs/spec/WEBRTC_TRANSPORT.md,
  * Budgets). It counts from the park, across every socket dialed after it.
  */
-const DEFAULT_RELAY_PAIRING_TIMEOUT_MS = 10 * 60 * 1000;
+const DEFAULT_RELAY_PAIRING_TIMEOUT_MS = DEFAULT_WEBRTC_PEER_TIMEOUT_MS;
 
 /**
  * The wait for the partner's start once the relay has paired the two
@@ -70,53 +77,42 @@ const SEND_WINDOW_POLL_INTERVAL_MS = 50;
 const SOCKET_CONNECTING = 0;
 const SOCKET_OPEN = 1;
 
-const CLOSE_NORMAL = 1000;
+const CLOSE_NORMAL = WebSocketRelayCloseCode.normal;
 /** The code this side closes with when it ends the socket without a clean
  * close; the relay passes any code but 1000 to the partner as 4000. */
 const CLOSE_ABNORMAL = 4000;
 
-/** The close codes the relay sends (docs/spec/WEBSOCKET_RELAY.md, Close
- * codes). */
-const RelayCloseCode = {
-  goingAway: 1001,
-  messageTooBig: 1009,
-  internalError: 1011,
-  partnerEnded: 4000,
-  helloMalformed: 4001,
-  unexpectedMessage: 4002,
-  notEnrolled: 4003,
-  proofRefused: 4004,
-  proofExpired: 4005,
-  roleTaken: 4006,
-  helloTimeout: 4007,
-  relayFull: 4008,
-  idle: 4009,
-  queueLimit: 4010,
-} as const;
-
-const RELAY_CLOSE_CODES: ReadonlySet<number> = new Set([
-  CLOSE_NORMAL,
-  ...Object.values(RelayCloseCode),
-]);
-
 /**
- * The closes before the exchange begins that are followed by a new socket:
- * the partner leaving the pairing (1000, 4000), a key the partner may enroll
- * later (4003), an earlier socket of this side still holding the role
- * (4006), and the relay's idle bound (4009).
+ * Whether each close the relay sends before the exchange begins is followed
+ * by a new socket: the partner leaving the pairing (1000, 4000), a key the
+ * partner may enroll later (4003), an earlier socket of this side still
+ * holding the role (4006), and the relay's idle bound (4009).
  */
-const REDIALED_RELAY_CLOSES: ReadonlySet<number> = new Set([
-  CLOSE_NORMAL,
-  RelayCloseCode.partnerEnded,
-  RelayCloseCode.notEnrolled,
-  RelayCloseCode.roleTaken,
-  RelayCloseCode.idle,
-]);
+const REDIALS_ON: Readonly<Record<WebSocketRelayCloseName, boolean>> = {
+  normal: true,
+  goingAway: false,
+  tooManyFragments: false,
+  messageTooBig: false,
+  internalError: false,
+  partnerEnded: true,
+  helloMalformed: false,
+  unexpectedMessage: false,
+  notEnrolled: true,
+  proofRefused: false,
+  proofExpired: false,
+  roleTaken: true,
+  helloTimeout: false,
+  relayFull: false,
+  idle: true,
+  queueLimit: false,
+  controlFrameLimit: false,
+};
 
 /** Whether a close before the exchange begins is followed by a new socket;
  * a code the relay does not send is a dropped connection, and is. */
 function redialsOn(code: number): boolean {
-  return REDIALED_RELAY_CLOSES.has(code) || !RELAY_CLOSE_CODES.has(code);
+  const name = webSocketRelayCloseName(code);
+  return name === undefined || REDIALS_ON[name];
 }
 
 /** Options for {@link parkWebSocketRelayConnection} and
@@ -385,102 +381,73 @@ function setupCloseError(
   opened: boolean,
   afterCutRotation: boolean,
 ): ConnectionError {
-  switch (event.code) {
-    case RelayCloseCode.notEnrolled:
+  const name = webSocketRelayCloseName(event.code);
+  switch (name) {
+    case "notEnrolled":
       return relayFailure({ kind: "relay-key-refused", state: "not-enrolled" });
-    case RelayCloseCode.proofRefused:
+    case "proofRefused":
       return relayFailure({
         kind: "relay-key-refused",
         state: afterCutRotation ? "other-key-after-rotation" : "other-key",
       });
-    case RelayCloseCode.proofExpired:
+    case "proofExpired":
       return new ProofExpiredRefusal(relayClockOf(event.reason));
-    case RelayCloseCode.roleTaken:
+    case "roleTaken":
       return relayFailure({ kind: "role-taken", at: "relay" });
-    case RelayCloseCode.relayFull:
+    case "relayFull":
       return relayConnectionFailed("full");
-    case RelayCloseCode.internalError:
+    case "internalError":
       return relayConnectionFailed("proof-not-checked");
-    case RelayCloseCode.helloTimeout:
+    case "helloTimeout":
       return relayConnectionFailed("hello-timed-out");
-    case RelayCloseCode.helloMalformed:
-    case RelayCloseCode.unexpectedMessage:
-    case RelayCloseCode.messageTooBig:
+    case "tooManyFragments":
+    case "messageTooBig":
+    case "helloMalformed":
+    case "unexpectedMessage":
+    case "controlFrameLimit":
       return relayConnectionFailed("refused-message");
-    case RelayCloseCode.goingAway:
+    case "goingAway":
       return relayConnectionFailed("shut-down");
-    case RelayCloseCode.idle:
+    case "idle":
       return relayConnectionFailed("idle");
-    case RelayCloseCode.queueLimit:
+    case "queueLimit":
       return relayConnectionFailed("partner-stopped-receiving");
-    case CLOSE_NORMAL:
-    case RelayCloseCode.partnerEnded:
+    case "normal":
+    case "partnerEnded":
       return relayFailure({ kind: "partner-left-before-start", at: "relay" });
+    case undefined:
+      return opened ? relayConnectionLost(event.code) : couldNotConnectError();
+    default: {
+      const unhandled: never = name;
+      return unhandled;
+    }
   }
-  return opened ? relayConnectionLost(event.code) : couldNotConnectError();
 }
 
 /** The failure for a close the relay sent once forwarding had started, other
  * than the partner's clean close. */
 function forwardingCloseError(event: CloseEvent): ConnectionError {
   switch (event.code) {
-    case RelayCloseCode.partnerEnded:
+    case WebSocketRelayCloseCode.partnerEnded:
       return relayConnectionFailed("partner-dropped");
-    case RelayCloseCode.idle:
+    case WebSocketRelayCloseCode.idle:
       return relayConnectionFailed("idle");
-    case RelayCloseCode.goingAway:
+    case WebSocketRelayCloseCode.goingAway:
       return relayConnectionFailed("shut-down");
-    case RelayCloseCode.queueLimit:
+    case WebSocketRelayCloseCode.queueLimit:
       return relayConnectionFailed("partner-stopped-receiving");
     default:
       return relayConnectionLost(event.code);
   }
 }
 
-/**
- * A socket to the WebSocket relay with its hello sent and this side's start
- * held until {@link ParkedWebSocketRelayConnection.start}: what
- * {@link parkWebSocketRelayConnection} returns.
- */
-export interface ParkedWebSocketRelayConnection {
-  /** The relay address it was parked with. */
-  readonly url: string;
-  /** Whether the relay has paired this side with its partner on the socket
-   * it holds. */
-  readonly paired: boolean;
-  /** Whether the partner's start has reached this side on that pairing. */
-  readonly partnerStarted: boolean;
-  /** Why the relay ended before the exchange began on it, once it has. It
-   * stays undefined after {@link close}. */
-  readonly failure: ConnectionError | undefined;
-  /**
-   * Call `listener` after each change of `paired`, `partnerStarted` or
-   * `failure`, until {@link close}. Returns the call that removes it.
-   */
-  onChange: (listener: () => void) => () => void;
-  /**
-   * Send this side's start, behind the hello on a socket that has not opened
-   * yet and on every socket dialed after it, and resolve with the connection
-   * once the partner's start has arrived. Each call returns the same promise.
-   *
-   * @throws {ConnectionError} the relay's {@link failure}, or of kind
-   *         `closed` after {@link close}.
-   */
-  start: () => Promise<MessageConnection>;
-  /**
-   * Stop dialing and close the socket: with 1000 while this side's start has
-   * not been sent on it, and with 4000 once it has, since a partner that has
-   * read the start may hold a started connection that must not take the
-   * close for delivery. Does nothing once {@link start} has resolved, as the
-   * connection then owns the socket, or once the relay has failed.
-   */
-  close: () => void;
-}
+/** What {@link parkWebSocketRelayConnection} returns: core's parked relay. */
+export type ParkedWebSocketRelayConnection = ParkedRelay;
 
 /**
  * Dial the WebSocket relay at `options.url` and send the hello with a proof
  * under the exchange's relay key, holding this side's start until
- * {@link ParkedWebSocketRelayConnection.start} (docs/spec/WEBSOCKET_RELAY.md,
+ * {@link ParkedRelay.start} (docs/spec/WEBSOCKET_RELAY.md,
  * The web application's client).
  *
  * Until the exchange begins, a close the spec lists is followed by a new
@@ -488,12 +455,12 @@ export interface ParkedWebSocketRelayConnection {
  * lasts. A proof the relay refuses as expired is signed again once, on the
  * second the refusal states as the relay's clock, and so is every later
  * proof. It never throws: an address or relay key it refuses is its
- * {@link ParkedWebSocketRelayConnection.failure}, of kind `usage`.
+ * {@link ParkedRelay.failure}, of kind `usage`.
  */
 export function parkWebSocketRelayConnection(
   options: WebSocketRelayConnectionOptions,
 ): ParkedWebSocketRelayConnection {
-  return new ParkedRelay(options);
+  return new RelayParking(options);
 }
 
 /**
@@ -532,7 +499,7 @@ function proofExpiredTwiceError(): ConnectionError {
   return relayFailure({ kind: "relay-proof-expired", relayClock: "used" });
 }
 
-/** One socket of a {@link ParkedRelay}, from its dial until it closes or the
+/** One socket of a {@link RelayParking}, from its dial until it closes or the
  * exchange begins on it. */
 interface RelaySocket {
   readonly socket: WebSocket;
@@ -549,7 +516,7 @@ interface RelaySocket {
   detach: () => void;
 }
 
-class ParkedRelay implements ParkedWebSocketRelayConnection {
+class RelayParking implements ParkedRelay {
   readonly url: string;
   paired = false;
   partnerStarted = false;
