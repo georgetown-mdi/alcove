@@ -143,6 +143,16 @@ The `broker-core-build` prerelease on the repository's Releases page is not a re
 - **Who writes it.** `.github/workflows/broker_core_build.yaml`, on every push to `main`: it signs the archive keylessly under its own identity at `refs/heads/main`, uploads the new commit's assets and then deletes the earlier commit's. Its tag marks the commit of the first publish and is not moved; the asset names state the commit built.
 - **How it differs from a release.** It is never marked latest, and its tag does not have the `vX.Y.Z` form that starts the release workflow. The broker's host cannot build core and installs this build instead; how that host verifies and unpacks it is in [infra/broker/README.md, Install](../infra/broker/README.md#install).
 
+## The engine releases
+
+The `engine-v<version>` entries on the repository's Releases page, such as `engine-v2.0.6-alcove.5`, are not releases of Alcove, and nothing above or in the [Release Checklist](#release-checklist) touches them.
+
+- **What each holds.** The PSI engine tarball built from `engine/`, `openmined-psi.js-<version>.tgz`, and its sha256, with the tarball's build provenance in the GitHub attestation store.
+- **Who writes them.** `.github/workflows/psi_engine_release.yaml`, dispatched on `staging` with `release` set. It creates the tag at the run's commit, and a tag that already exists fails the run, so each version is released once. `psi_revendor.yaml` reads the highest one daily and, when it is newer than the vendored tarball, opens the pull request that vendors it into `lib/` ([PREBUILD_REVENDOR.md](PREBUILD_REVENDOR.md)); the controls over the flow are in [THIRD_PARTY_CODE.md](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon).
+- **How they differ from a release.** Each is published as a prerelease and never marked latest. Its tag does not have the `vX.Y.Z` form that starts the release workflow, and lies outside the "Protect release tags" ruleset, which covers `v*.*.*`.
+
+**No release holds GitHub's Latest marker until the first final Alcove release.** GitHub marks as Latest only a release that is neither a draft nor a prerelease, and while one such release is the only one, it holds the marker even when published with `--latest=false`. Alcove's own prereleases, the broker core build, the manifest of a `main` deploy and the engine releases are all published as prereleases, so no release holds the marker until the first final release is published at [step 10](#10-publish-the-github-release). An engine release published as a full release, as `engine-v2.0.6-alcove.5` was, holds the marker until `gh release edit <tag> --prerelease` makes it a prerelease.
+
 ## Stamped launchers
 
 A launcher, and each Windows file-drop setup script, names the image by digest rather than by a floating tag, so a release copy runs exactly the manifest this release signed. The repository copy of each holds placeholder lines, and the release workflow fills them in.

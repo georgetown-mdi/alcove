@@ -65,7 +65,7 @@ runs:
       shell: bash
     - name: Verify vendored native tarball provenance
       # The sidecar above is written in the same Alcove commit as the bytes it
-      # describes, so it cannot bind them to the fork build that produced them.
+      # describes, so it cannot bind them to the build that produced them.
       # This reads the GitHub artifact attestation stored against the PRODUCING
       # repository instead. It is armed per artifact by the marker committed
       # beside the tarball: armed, a non-zero verifier exit fails the job;

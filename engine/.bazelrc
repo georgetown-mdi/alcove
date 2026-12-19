@@ -11,7 +11,7 @@
 #   the build succeeds. A
 #   global Windows /W0 would not help -- it just re-triggers D9025 against abseil's /W3.
 #   -std=c++17: cl.exe ignores the gcc-style spelling (emitting D9002) and needs
-#   /std:c++17, which the Windows build passes explicitly (see native-prebuilds.yml);
+#   /std:c++17, which the Windows build passes explicitly (see psi_engine_build.yaml);
 #   keeping -std=c++17 off the Windows command line drops that per-unit D9002 noise
 #   without changing the standard actually compiled against.
 common --enable_platform_specific_config
@@ -30,6 +30,6 @@ build:wasm --platforms=@emsdk//:platform_wasm
 # The SHIPPED per-platform prebuilds add the hermetic zig cross-toolchain and,
 # on Linux, --force_pic -- which makes the object a proper shared library with a
 # dlopen-safe (dynamic) TLS model. A local build without --force_pic runs on the
-# host but is not what ships; see .github/workflows/native-prebuilds.yml for the
+# host but is not what ships; see .github/workflows/psi_engine_build.yaml for the
 # exact per-leg command.
 build:napi --copt=-DPSI_ENABLE_THREADS

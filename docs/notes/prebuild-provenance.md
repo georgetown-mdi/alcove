@@ -20,10 +20,8 @@ the procedure and the reviewer's steps are in
 
 ## The gap
 
-`@openmined/psi.js` is an Alcove fork of the engine, built by a release
-workflow -- the fork's `native-prebuilds.yml` for the tarball vendored today,
-this repository's `psi_engine_release.yaml` for a release cut here -- and
-vendored as `lib/openmined-psi.js-<version>.tgz`. It ships native N-API addons that are
+`@openmined/psi.js` is Alcove's own build of the engine, built by this
+repository's release workflow, `psi_engine_release.yaml`, and vendored as `lib/openmined-psi.js-<version>.tgz`. It ships native N-API addons that are
 `dlopen`'d with full process privilege and run the PSI crypto. The digests that
 stand between the tree and those bytes -- the committed `.sha256` sidecar, and
 the lockfile's own `integrity` for the `file:` dependency -- are both recorded
@@ -51,7 +49,7 @@ The consumer story is one command with no key material to distribute.
 
 **npm provenance**, structurally inapplicable. It is a property of a package
 published to the npm registry, and this tarball is a `file:` dependency that is
-never published. Adopting it would mean publishing the fork under a scope --
+never published. Adopting it would mean publishing the engine under a scope --
 trading an artifact the project controls for a registry dependency it does not,
 a distribution decision far larger than this one and not otherwise wanted.
 
@@ -76,13 +74,14 @@ truncated checkout or a corrupt download -- and it keeps working when
 `gh attestation verify` unavailable.
 
 What changes is what the documentation claims for it. It is an availability and
-accident control, not a tamper control across the fork boundary, and it says so
+accident control, not a tamper control between the producing workflow and this
+tree, and it says so
 rather than leaving a reader to infer that a committed hash proves origin.
 
 ## Why the check is armed, not unconditional
 
 Attestation coverage is a property of the run that packed a given tarball, not
-of the fork: one packed before the producing workflow attested has nothing
+of the producer: one packed before the producing workflow attested has nothing
 to verify. A check that unconditionally demanded an attestation would redden CI
 over such an artifact, and the pressure would then be to weaken or revert it --
 the wrong direction for a control that is meant to tighten. So the enforcement
@@ -123,24 +122,23 @@ offline, before `gh` runs. Widening that list is a change to the check and to
 the literal its test holds, which a reviewer reads as what it is, rather than a
 field in a `lib/` file beside a 16 MB tarball.
 
-Two producers are listed. This repository's `psi_engine_release.yaml`,
-dispatched on `staging`, is the producer from its first release on. The fork's
-`native-prebuilds.yml` built the tarball vendored before that, so it stays
-accepted for that one tarball, pinned by its sha256: the check keeps verifying
-what is vendored, and no later build of the fork passes it.
+One producer is listed: this repository's `psi_engine_release.yaml`,
+dispatched on `staging`. The fork's `native-prebuilds.yml` built every tarball
+vendored before this repository's first release; once that release was
+vendored, the fork's identity was dropped from the list, so no build of the
+fork passes the check. A release tag keeps its own copy of the check, so an
+older line's tarball is re-checked by the check that line shipped.
 
 The list is matched in both arming states, as the other marker fields are, so
 a disarmed marker cannot name an identity that arming would then trust.
 
 An attestation binds the bytes to a run of the release workflow on `staging`,
 not to the review of what that run built: a change merged into `staging` that
-alters the engine or that workflow is attested like any other, as a change
-merged into the fork's `master` was. What stands over that change is the
-`staging` ruleset and the review of the merge, not the attestation. The rebuild
-check covers a tarball this repository built as it covers one the fork built,
-and for this repository's tarball it first holds the attested commit to the
-history of `staging`, the check the re-vendor workflow also runs before it
-downloads a Release.
+alters the engine or that workflow is attested like any other. What stands
+over that change is the `staging` ruleset and the review of the merge, not the
+attestation. The rebuild check first holds the attested commit to the history
+of `staging`, the check the re-vendor workflow also runs before it downloads a
+Release.
 
 The re-vendor and rebuild workflows read this repository's identity from the
 same list, through `node scripts/revendor-psi.mjs --producer`, rather than
@@ -170,19 +168,20 @@ and Windows addons rest on the attestation alone
 ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
 That `source_digest` is reviewed source stays a step the reviewer
 performs, not one a tool performs -- the one part of this chain no tool closes.
-For a tarball this repository built, the staging-history check narrows it to
+The staging-history check narrows it to
 a commit that reached `staging` through that branch's ruleset; whether the
 merge's review covered what the engine needs stays the reviewer's question.
 
 The rest is settled and recorded rather than assumed. The positive path runs:
-the fork attests and the armed check verifies a real attestation, so the
-invocation is exercised in both directions and not only in its failing one. The
-two questions the first armed re-vendor was left to answer are answered in
-[PREBUILD_REVENDOR.md](../PREBUILD_REVENDOR.md#first-armed-run) -- a public
-fork's attestations are readable unauthenticated, so CI's `GITHUB_TOKEN` reaches
-them, and `--source-ref` is matched exactly rather than by commit reachability,
-so a run minted on a branch fails a `refs/heads/master` verification even once
-that branch has fast-forwarded onto it. Where that pass can be observed is
+the release workflow attests and the armed check verifies a real attestation,
+so the invocation is exercised in both directions and not only in its failing
+one. The two questions the first armed re-vendor was left to answer are
+answered in [PREBUILD_REVENDOR.md](../PREBUILD_REVENDOR.md#first-armed-run) --
+a public repository's attestations are readable unauthenticated, so CI's
+`GITHUB_TOKEN` reaches them, and `--source-ref` is matched exactly rather than
+by commit reachability, so a run minted on a branch fails a
+`refs/heads/staging` verification even once that branch has fast-forwarded
+onto it. Where that pass can be observed is
 bounded by egress the verifier needs beyond `api.github.com`: an environment
 fenced from the Sigstore bundle host or the TUF CDN fails closed and cannot
 re-establish it, which is why CI's own run is where it stands. The spec states

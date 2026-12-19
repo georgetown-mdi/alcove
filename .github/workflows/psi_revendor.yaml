@@ -9,7 +9,7 @@ name: PSI Re-vendor
 #
 # The producer identity every job verifies against -- the repository, the
 # signer workflow and the source ref -- is the one ACCEPTED_IDENTITIES in
-# scripts/verify-prebuild-provenance.mjs accepts for any tarball, which the
+# scripts/verify-prebuild-provenance.mjs accepts, which the
 # check job reads with `node scripts/revendor-psi.mjs --producer` and hands on
 # as its outputs. No job names it itself.
 #

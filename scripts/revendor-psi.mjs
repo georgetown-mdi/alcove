@@ -35,18 +35,17 @@ const CORE_MANIFEST = "packages/core/package.json";
 const CORE_SPEC = /^file:\.\.\/\.\.\/lib\/openmined-psi\.js-(.+)\.tgz$/;
 
 /**
- * The one entry of `identities` accepted for any tarball, without its digest
- * pin: the producer a new release comes from. Throws when there is not exactly
- * one, since a re-vendor could then not tell which to verify against.
+ * The one entry of `identities`, as the three fields a marker records: the
+ * producer a new release comes from. Throws when there is not exactly one,
+ * since a re-vendor could then not tell which to verify against.
  */
 export function releaseProducer(identities) {
-  const unpinned = identities.filter((entry) => entry.sha256 === undefined);
-  if (unpinned.length !== 1) {
+  if (identities.length !== 1) {
     throw new Error(
-      `ACCEPTED_IDENTITIES lists ${unpinned.length} identities accepted for any tarball; a re-vendor needs exactly one`,
+      `ACCEPTED_IDENTITIES lists ${identities.length} identities; a re-vendor needs exactly one`,
     );
   }
-  const { producer_repository, signer_workflow, source_ref } = unpinned[0];
+  const { producer_repository, signer_workflow, source_ref } = identities[0];
   return Object.freeze({ producer_repository, signer_workflow, source_ref });
 }
 

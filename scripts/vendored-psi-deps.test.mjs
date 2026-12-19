@@ -8,10 +8,10 @@ import { describe, expect, it } from "vitest";
 // google-protobuf, whose jspb runtime backs the psi_pb wire types and whose
 // package the shipped type declarations import, and node-gyp-build, which
 // psi_native_node.js requires to resolve a prebuild. Upstream additionally
-// miscategorises a gRPC / protoc codegen set as runtime dependencies; the fork
+// miscategorises a gRPC / protoc codegen set as runtime dependencies; engine/
 // holds those as devDependencies, so they stay out of every Alcove install.
 // These assertions stand in for the "Alcove loads no gRPC and no proto codegen
-// at runtime" claim -- a re-roll that regresses the fork's manifest fails here
+// at runtime" claim -- a re-roll that regresses the engine's manifest fails here
 // rather than silently restoring the surface, which is what a comment or a doc
 // note alone could not do. Rationale: docs/spec/THIRD_PARTY_CODE.md.
 
@@ -23,7 +23,7 @@ const lock = JSON.parse(
 const VENDORED = "node_modules/@openmined/psi.js";
 
 // Named individually rather than pattern-matched so that reintroducing any of
-// them -- through the fork or through any other dependency -- is a decision a
+// them -- through the engine or through any other dependency -- is a decision a
 // reviewer makes against a red check, not new supply-chain surface that arrives
 // unnoticed.
 const CODEGEN_AND_RPC = [

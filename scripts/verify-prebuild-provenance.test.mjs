@@ -56,8 +56,8 @@ const FORK = {
   source_ref: "refs/heads/master",
 };
 
-// The one tarball the fork's identity is accepted for: the alcove.4 tarball
-// vendored in lib/.
+// The tarball the engine fork built for 2.0.6-alcove.4, the last it built that
+// was vendored here. Its producer is not accepted, even for these bytes.
 const FORK_TARBALL_SHA256 =
   "5cf4864607e6d9711ddc2ae2df41de5b5e58c32364cbf0c7b932dc62b1b6502d";
 
@@ -768,7 +768,7 @@ describe("reading the marker", () => {
 describe("the accepted producer identities", () => {
   // A literal rather than a read of the script's list, so widening what the
   // check accepts is an edit to this file in the same diff.
-  it("are this repository's release workflow, and the fork for one digest", () => {
+  it("are this repository's release workflow alone", () => {
     expect(ACCEPTED_IDENTITIES).toEqual([
       {
         producer_repository: "georgetown-mdi/alcove",
@@ -776,7 +776,6 @@ describe("the accepted producer identities", () => {
           "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml",
         source_ref: "refs/heads/staging",
       },
-      { ...FORK, sha256: FORK_TARBALL_SHA256 },
     ]);
     expect(Object.isFrozen(ACCEPTED_IDENTITIES)).toBe(true);
     for (const entry of ACCEPTED_IDENTITIES) {
@@ -814,24 +813,13 @@ describe("the accepted producer identities", () => {
     },
   );
 
-  it("accepts the fork's identity for the tarball vendored from it", () => {
-    const marker = armedFor(FORK, FORK_TARBALL_SHA256);
-    const { result, calls } = verifiedWith(marker, FORK_TARBALL_SHA256);
-    expect(result.problems).toEqual([]);
-    expect(result.ok).toBe(true);
-    expect(calls).toEqual([verifyArgv(TARBALL_PATH, marker)]);
-  });
-
   it.each([
     ["armed", true],
     ["disarmed", false],
   ])(
-    "refuses the fork's identity for any other tarball, %s, without the verifier",
+    "refuses the fork's identity, %s, even for the tarball it built, without the verifier",
     (_, attestation_expected) => {
-      for (const digest of [
-        "a".repeat(64),
-        FORK_TARBALL_SHA256.replace(/d$/, "e"),
-      ]) {
+      for (const digest of [FORK_TARBALL_SHA256, "a".repeat(64)]) {
         const result = check({
           marker: { ...armedFor(FORK, digest), attestation_expected },
           digest,
@@ -839,21 +827,28 @@ describe("the accepted producer identities", () => {
         });
         expect(result.ok).toBe(false);
         expect(result.problems.join("\n")).toMatch(
-          `accepted only for the tarball with sha256 ${FORK_TARBALL_SHA256}`,
+          /not an accepted producer identity/,
         );
       }
     },
   );
 
-  it("refuses a disarmed fork marker with no source ref for any other tarball", () => {
+  it("refuses a disarmed fork marker with no source ref", () => {
     const { source_ref, ...forkWithoutRef } = FORK;
     expect(source_ref).toBeDefined();
     const result = check({
-      marker: { ...DISARMED, ...forkWithoutRef },
+      marker: {
+        ...DISARMED,
+        ...forkWithoutRef,
+        sha256: FORK_TARBALL_SHA256,
+      },
+      digest: FORK_TARBALL_SHA256,
       runVerifier: unreachableVerifier,
     });
     expect(result.ok).toBe(false);
-    expect(result.problems.join("\n")).toMatch(/accepted only for the tarball/);
+    expect(result.problems.join("\n")).toMatch(
+      /not an accepted producer identity/,
+    );
   });
 
   const UNKNOWN = [
@@ -895,6 +890,7 @@ describe("the accepted producer identities", () => {
       "this repository's workflow under the fork",
       { producer_repository: FORK.producer_repository },
     ],
+    ["the fork's prebuild workflow", FORK],
     ["the fork at another ref", { ...FORK, source_ref: "refs/heads/staging" }],
     [
       "a differently cased repository",
@@ -950,10 +946,9 @@ describe("the accepted producer identities", () => {
     );
   });
 
-  it("names the identity it refused and the ones it accepts", () => {
+  it("names the identity it refused and the one it accepts", () => {
     const problem = identityProblem(
       armedFor({ source_ref: "refs/heads/main" }, ARMED.sha256),
-      ARMED.sha256,
     );
     expect(problem).toContain(
       "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml at refs/heads/main",
@@ -961,7 +956,7 @@ describe("the accepted producer identities", () => {
     expect(problem).toContain(
       "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml at refs/heads/staging",
     );
-    expect(problem).toContain(`(sha256 ${FORK_TARBALL_SHA256} only)`);
+    expect(problem).not.toContain(FORK.producer_repository);
   });
 });
 
