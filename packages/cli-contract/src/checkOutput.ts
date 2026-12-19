@@ -37,32 +37,71 @@ export type CheckRemedy =
   | { kind: "grantAccess"; path: string };
 
 /**
- * Why a setting cannot be used as written: nothing is at the file it names
- * (`fileMissing`), something other than a file is (`notAFile`), or this
- * process cannot read it (`fileUnreadable`); nothing is at the folder it
+ * Why a setting cannot be used as written, at a path: nothing is at the file
+ * it names (`fileMissing`), something other than a file is (`notAFile`), or
+ * this process cannot read it (`fileUnreadable`); nothing is at the folder it
  * names (`folderMissing`), something other than a folder is (`notAFolder`),
- * or this process could not read and write in it (`folderUnreachable`).
+ * or this process could not read and write in it (`folderUnreachable`). Or
+ * the signing identity file does not load: it is not an identity this version
+ * reads (`identityMalformed`), a newer version of Alcove wrote it
+ * (`identityFormatNewer`), it is an older format this version no longer reads
+ * (`identityFormatOlder`), its ML-DSA-87 key cannot sign here
+ * (`identityKeyUnsupported`), or its certificate is bound to a name other than
+ * `linkage_terms.identity` (`identityNameDiffers`).
  */
-export const CHECK_CAUSE_KINDS = [
+export const CHECK_PATH_CAUSE_KINDS = [
   "fileMissing",
   "notAFile",
   "fileUnreadable",
   "folderMissing",
   "notAFolder",
   "folderUnreachable",
+  "identityMalformed",
+  "identityFormatNewer",
+  "identityFormatOlder",
+  "identityKeyUnsupported",
+  "identityNameDiffers",
+] as const;
+
+/** One of {@link CHECK_PATH_CAUSE_KINDS}. */
+export type CheckPathCauseKind = (typeof CHECK_PATH_CAUSE_KINDS)[number];
+
+/**
+ * Why a relay a run uses would not carry it, as `alcove check --relay` asked
+ * it: nothing reached it (`relayNotReached`), a TURN relay gave no relay
+ * address and named no cause (`relayNoAddress`), it refused the credential or
+ * proof a run presents (`relayRefused`), its TLS certificate did not verify on
+ * this host (`relayCertificateNotVerified`), or it answered as no Alcove
+ * WebSocket relay does (`relayUnexpectedAnswer`).
+ */
+export const CHECK_RELAY_CAUSE_KINDS = [
+  "relayNotReached",
+  "relayNoAddress",
+  "relayRefused",
+  "relayCertificateNotVerified",
+  "relayUnexpectedAnswer",
+] as const;
+
+/** One of {@link CHECK_RELAY_CAUSE_KINDS}. */
+export type CheckRelayCauseKind = (typeof CHECK_RELAY_CAUSE_KINDS)[number];
+
+/** Every cause kind: {@link CHECK_PATH_CAUSE_KINDS}, then {@link CHECK_RELAY_CAUSE_KINDS}. */
+export const CHECK_CAUSE_KINDS = [
+  ...CHECK_PATH_CAUSE_KINDS,
+  ...CHECK_RELAY_CAUSE_KINDS,
 ] as const;
 
 /** One of {@link CHECK_CAUSE_KINDS}. */
 export type CheckCauseKind = (typeof CHECK_CAUSE_KINDS)[number];
 
 /**
- * A problem's cause, one of {@link CHECK_CAUSE_KINDS} with the absolute `path`
- * of the file or folder this process checked.
+ * A problem's cause: one of {@link CHECK_PATH_CAUSE_KINDS} with the absolute
+ * `path` of the file or folder this process checked, or one of
+ * {@link CHECK_RELAY_CAUSE_KINDS} with the `url` of the relay it asked.
  */
-export interface CheckCause {
-  kind: CheckCauseKind;
-  path: string;
-}
+export type CheckCause =
+  | { kind: CheckPathCauseKind; path: string }
+  | { kind: CheckRelayCauseKind; url: string };
 
 /**
  * One problem the check found: the `setting` it is in, as the configuration

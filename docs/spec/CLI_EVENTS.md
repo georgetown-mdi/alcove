@@ -621,7 +621,7 @@ A supervisor that shows a string escapes it for display itself.
 
 This section is about stdout, not the event stream.
 It fixes the line `alcove check --json` prints in place of the report ([CLI.md](../CLI.md#checking-a-configuration-before-a-run)), which a supervisor such as the console reads to learn what a run of the configuration would meet on this machine and what to do about it.
-The line is declared in `@alcove/cli-contract` (`CheckOutput`, `CHECK_OUTPUT_VERSION`, `CHECK_CAUSE_KINDS`, `CHECK_REMEDY_KINDS`, and `CHECK_PROBLEMS_EXIT_CODE` in `packages/cli-contract/src/checkOutput.ts` and `exitCodes.ts`).
+The line is declared in `@alcove/cli-contract` (`CheckOutput`, `CHECK_OUTPUT_VERSION`, `CHECK_CAUSE_KINDS`, `CHECK_PATH_CAUSE_KINDS`, `CHECK_RELAY_CAUSE_KINDS`, `CHECK_REMEDY_KINDS`, and `CHECK_PROBLEMS_EXIT_CODE` in `packages/cli-contract/src/checkOutput.ts` and `exitCodes.ts`).
 
 The command reads and validates the configuration as `alcove config show` does, then checks, as the process running it sees them, each shared folder of a `filedrop` connection and each local file a setting the run reads names: each `@path` reference, `signing.identity_file` where `signing.mode` is `certificate`, and `key_store.auth.service_account_token`.
 A relative path is resolved against the folder holding the configuration, as a run resolves it.
@@ -630,21 +630,30 @@ A folder is checked as a run checks it before it connects: it is there, is a fol
 A file is checked for its type and for read access, and is not opened.
 Each check is bounded by the connection's `server_connect_timeout_ms`, and one that outlasts it is reported as a folder that could not be read and written, or a file that cannot be read.
 A path is resolved before the checks start, with no time limit, as a run resolves it, so a relative path into a mount that does not answer holds the command, as it holds a run.
-The command writes nothing.
+
+Where `signing.mode` is `certificate`, the command then loads the signing identity where a run finds it, with the load a run makes before it connects: at `signing.identity_file`, else at the default location, which it first checks as a file as above.
+It is the one file the command reads, and the load is skipped where the check of `signing.identity_file` as a file already found a problem.
+
+With `--relay`, and only then, the command then asks the relays a `webrtc` run uses, as `alcove relay check` asks them ([CLI_DOCTOR.md](CLI_DOCTOR.md#the-relay-check)): it reads the key file or key store as a run reads it, signing in to Vault for a key store, names on stderr, before it contacts them, the provider it asks for a TURN credential, the relays, and the registrar, enrolls at the invitation's registrar where a run enrolls there, and asks the TURN relay a run allocates on and each WebSocket relay it dials.
+This command does not report a failed enrollment at the invitation's registrar as a problem of its own: it reports the refusal of the WebSocket relay that follows, as a problem to ask your partner about, and `alcove relay check` reports the enrollment.
+A connection that is not `webrtc` uses no relay, and nothing is contacted.
+Without `--relay` the command contacts no host.
+The command writes no file; with `--relay`, the registrar records the enrollment, as it records a run's.
 
 On exit 0 and on exit 78, stdout holds exactly one JSON object followed by `\n`: exit 0 where `problems` is empty, and 78 (`EX_CONFIG`, as `alcove doctor` uses it) where it is not.
 A configuration that is missing, cannot be read or parsed, or is not a valid configuration is refused (exit 64) as `alcove config show` refuses it, and so is a file path written in a form that cannot name a file on this system, as `alcove exchange` refuses it; each refusal names the file and the cause on stderr, and stdout holds nothing.
+With `--relay`, each `webrtc` configuration `alcove relay check` refuses, and each key file or key store it cannot read, is refused as `alcove relay check` refuses it, with nothing on stdout. `--key-file` without `--relay` is refused (exit 64).
 
 | Field | Type | Meaning |
 | ----- | ---- | ------- |
 | `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
-| `problems` | array of objects | One per problem, [below](#a-problem), the shared folders first, then the files under `connection`, `signing`, and `key_store`, in that order. Empty where the check found none. |
+| `problems` | array of objects | One per problem, [below](#a-problem), the shared folders first, then the files under `connection`, `signing`, and `key_store`, in that order, then the signing identity's load, then, with `--relay`, the TURN relay and each WebSocket relay. Empty where the check found none. |
 
 ### A problem
 
 | Member | Type | Meaning |
 | ------ | ---- | ------- |
-| `setting` | string | The setting the problem is in, as the file spells it, keyed as in [the configuration settings line](#a-setting), such as `connection.path` or `connection.turn[0].credential`. |
+| `setting` | string | The setting the problem is in, as the file spells it, keyed as in [the configuration settings line](#a-setting), such as `connection.path` or `connection.turn[0].credential`. A problem with the signing identity is at `signing.identity_file`, whether or not the file writes it. A relay's is at the entry naming it: `connection.turn[N]`, `connection.websocket_relay`, `connection.invitation_relay.turn[N]`, or `connection.invitation_relay.websocket`. |
 | `cause` | object | What is wrong: `kind`, one of the [causes](#problem-causes), and the members that kind names. |
 | `remedy` | object | What to do: `kind`, one of the [remedies](#remedies), and the members that kind names. |
 
@@ -653,29 +662,42 @@ A reader that meets a kind it does not know shows the `setting` and takes no oth
 
 ### Problem causes
 
-Each cause has a `path`: the absolute path this process checked, a relative one resolved against the configuration's folder.
+A cause of a file, a folder, or the signing identity has a `path`: the absolute path this process checked, a relative one resolved against the configuration's folder.
 A shared folder written as a Windows drive path, such as `C:\share`, is the exception on Linux and macOS, the container included: a run and the check both take it as the relative path `C:/share`, resolved against the working directory rather than the configuration's folder, so its cause has that relative `path`, and is `folderMissing` unless a folder is at it.
+A relay's cause has a `url`: the relay's url as the configuration or the invitation writes it, or as the provider's answer names it for a `connection.turn` entry naming a provider.
 
-| Cause | Meaning |
-| ----- | ------- |
-| `fileMissing` | Nothing is at the file the setting names, or a folder above it is a file. |
-| `notAFile` | Something other than a file, such as a folder, is at the path. |
-| `fileUnreadable` | This process cannot read the file, a folder above it cannot be searched, or it did not answer in time. |
-| `folderMissing` | Nothing is at the shared folder's path. |
-| `notAFolder` | Something other than a folder is at the shared folder's path, or a folder above it is a file. |
-| `folderUnreachable` | This process could not read and write in the shared folder, or it did not answer in time. |
+| Cause | Members | Meaning |
+| ----- | ------- | ------- |
+| `fileMissing` | `path` | Nothing is at the file the setting names, or a folder above it is a file. For the signing identity at its default location, nothing is at that location. |
+| `notAFile` | `path` | Something other than a file, such as a folder, is at the path. |
+| `fileUnreadable` | `path` | This process cannot read the file, a folder above it cannot be searched, or it did not answer in time. |
+| `folderMissing` | `path` | Nothing is at the shared folder's path. |
+| `notAFolder` | `path` | Something other than a folder is at the shared folder's path, or a folder above it is a file. |
+| `folderUnreachable` | `path` | This process could not read and write in the shared folder, or it did not answer in time. |
+| `identityMalformed` | `path` | The signing identity file is not one this version reads: it is not JSON, or does not hold a signing identity. |
+| `identityFormatNewer` | `path` | A newer version of Alcove wrote the signing identity, in a format this version does not read. |
+| `identityFormatOlder` | `path` | The signing identity is in an older format this version does not read, or in one it could not move to its own. |
+| `identityKeyUnsupported` | `path` | The signing identity has an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. |
+| `identityNameDiffers` | `path` | The signing identity's certificate is bound to a name other than `linkage_terms.identity`, the name the partner checks a receipt against. |
+| `relayNotReached` | `url` | Nothing on this host reached the relay: the TURN relay's answer says so, or the WebSocket relay was not reached in time. On a `turns:` url, a TLS certificate this host does not trust gives the same answer. |
+| `relayNoAddress` | `url` | The TURN relay gave no relay address and named no cause the check reports. |
+| `relayRefused` | `url` | The relay answered and refused what a run presents there: a TURN relay the credential, a WebSocket relay the proof. |
+| `relayCertificateNotVerified` | `url` | The WebSocket relay presented a TLS certificate that does not verify on this host. |
+| `relayUnexpectedAnswer` | `url` | The WebSocket relay answered as no Alcove WebSocket relay does. |
 
 ### Remedies
 
 | Remedy | Members | Meaning |
 | ------ | ------- | ------- |
-| `changeSetting` | `setting` | Change the setting, as the file spells it, in the configuration. Given for `notAFile`, `notAFolder`, a `fileMissing` whose folder is there, and a `fileUnreadable` other than a refusal of access. |
+| `changeSetting` | `setting` | Change the setting, as the file spells it, in the configuration. Given for `notAFile`, `notAFolder`, a `fileMissing` whose folder is there, a `fileUnreadable` other than a refusal of access, and a `fileUnreadable` of the signing identity's load; for `identityMalformed` and `identityFormatNewer`, with `signing.identity_file`; for an `identityNameDiffers` whose certificate name `linkage_terms.identity` can hold, with `linkage_terms.identity`; and for a relay cause at your own relay, with its setting, but for the `runCommand` below. |
 | `mountFolder` | `folder` | Mount the folder at that absolute path, so this process reaches it there; in a container, mount it into the container at that path. Given for `folderMissing` with the shared folder, for a `folderUnreachable` other than a refusal of access, and for a `fileMissing` with the folder that would hold the file, where nothing is at that folder. |
-| `grantAccess` | `path` | Give the user this process runs as permission to read the file, or to read and write in the folder, at that absolute path; in a container, the user the container runs as. Given for a `fileUnreadable` or `folderUnreachable` where the system refused this process access to the path (`EACCES` or `EPERM`), not for a check that did not answer in time. |
-| `runCommand` | `command` | Run the command, given as its words, the first `alcove`. No cause this version reports gives it. |
-| `askPartner` | `setting` | Ask the partner about the setting, whose value came from the partner's invitation. No cause this version reports gives it. |
+| `grantAccess` | `path` | Give the user this process runs as permission to read the file, or to read and write in the folder, at that absolute path; in a container, the user the container runs as. Given for a `fileUnreadable` or `folderUnreachable` where the system refused this process access to the path (`EACCES` or `EPERM`), not for a check that did not answer in time, and not for the signing identity's load. |
+| `runCommand` | `command` | Run the command, given as its words, the first `alcove`. Given for a `fileMissing` of the signing identity at its default location, with `alcove identity fingerprint --config-file FILE`, which makes one. Given for `identityFormatOlder`, `identityKeyUnsupported`, and an `identityNameDiffers` whose certificate name the terms cannot hold, with that command and `--force` and `--identity` followed by the value of `linkage_terms.identity` (`--force` alone where the terms state none), which replaces the identity with a new key and fingerprint that each partner who pinned the old one must trust again. Given for a `relayRefused` at your own TURN relay sent the credential derived from the shared secret, with `alcove relay enroll --config-file FILE --key-file FILE`. |
+| `askPartner` | `setting` | Ask the partner about the setting, whose value came from the partner's invitation. Given for each relay cause at a relay the invitation named. |
 
 No value of a credential is in the line: a file is checked for its type and access only, so the line holds a credential's file path and never what the file holds, and a credential written in the configuration as typed names no file and is not checked.
+The signing identity is loaded, and the line holds its path and never what it holds.
+A relay is named by its url, and a url naming a user is refused at the configuration's load, so no relay credential is in the line.
 Each string is the configuration's own, or a path built from it, neither escaped for display nor cut, and the line is written as [the configuration settings line](#a-setting) is, each code unit outside printable ASCII as its `\uXXXX` escape.
 
 ## The invitation review line

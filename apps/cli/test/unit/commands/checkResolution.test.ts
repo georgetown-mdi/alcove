@@ -4,8 +4,10 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
+import { generateSigningIdentity } from "@alcove/core";
 
 import { configurationProblems } from "../../../src/commands/check";
+import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 
 // A relative path into a mount that is slow to answer: resolving it stats it
 // synchronously, so the call holds the process for longer than a check's time
@@ -45,7 +47,10 @@ afterEach(() => {
 test("reports a healthy shared folder as fine though resolving a file's path outlasts the time limit", async () => {
   const shared = path.join(dir, "shared");
   fs.mkdirSync(shared);
-  fs.writeFileSync(path.join(dir, "identity.json"), "{}");
+  saveSigningIdentity(
+    path.join(dir, "identity.json"),
+    await generateSigningIdentity("Test Party", { format: "v2" }),
+  );
   const configFile = path.join(dir, "alcove.yaml");
   fs.writeFileSync(
     configFile,
