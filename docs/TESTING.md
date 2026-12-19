@@ -1281,21 +1281,23 @@ the CLI unit tier, through `apps/cli/vitest.stryker.config.mts`. That tier runs
 without the integration suites' SFTP server or broker, so accept behavior only
 they exercise counts as surviving. Stryker's vitest runner forces the threads
 pool, where `process.chdir` and `process.umask` throw and a worker's
-`os.homedir()` ignores a changed `process.env.HOME`, so the config leaves out
-the unit files that call either function or, in `atSignRefs.test.ts`'s case,
-point `HOME` at a temp dir for tilde expansion; none of them imports
-`accept.ts`. The same runner drives it, as a second job in the nightly
-workflow and locally as:
+`os.homedir()` ignores a changed `process.env.HOME`. The unit tier does all
+three, including tests of `accept.ts` itself, so a plugin in that config puts
+the run back on the forks pool the unit project uses, and a new unit test that
+changes the working directory needs no exclusion. The same runner drives it,
+as a second job in the nightly workflow and locally as:
 
 ```sh
 npm run test:mutation:cli
 ```
 
 It keeps its sandbox and reports under `cli/` in the same work directory, so
-the two legs' reports do not overwrite each other. Its 473 mutants take 14
-minutes at concurrency 3 on a 10-core machine under a load average of about
-7.5, 2.5 of them the initial run of the unit tier. The file scores 75%, its
-committed floor: most survivors are help and message text, and the rest include
+the two legs' reports do not overwrite each other. On 2026-12-18 its 2347
+mutants took 67 minutes at concurrency 9 on a 10-core machine under a load
+average of 17 to 20, 5.5 of them the initial run of the unit tier. The 42
+static mutants, each run against the whole tier, executed 59% of the tests the
+run executed. The file scored 76.10% against its floor of 75%: most survivors
+are help and message text, and the rest include
 a removed call to the count-only column check on the online path, which
 `prepareForOnlineExchange` repeats with the same refusal.
 
