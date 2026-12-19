@@ -16,7 +16,7 @@ import {
   IconUpload,
 } from "@tabler/icons-react";
 
-import { sanitizeForDisplay } from "@alcove/core";
+import { fieldSourceColumnTypes, sanitizeForDisplay } from "@alcove/core";
 
 import { DISCLOSURE_LABELS, SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { exportLinkageTerms, importLinkageTerms } from "@psi/linkageTermsIO";
@@ -24,12 +24,9 @@ import { importedConstraintDivergenceMessage } from "@psi/authoring/advancedInvi
 
 import { triggerBlobDownload } from "./blobDownload";
 
-import type {
-  AdvancedInviteSeed,
-  CleaningNotLoaded,
-  ProfiledDateInputFormats,
-} from "@psi/authoring/advancedInvite";
-import type { CSVRow, LinkageTerms, Standardization } from "@alcove/core";
+import type { LinkageTerms, Standardization } from "@alcove/core";
+import type { CleaningNotLoaded } from "@psi/authoring/advancedInvite";
+import type { InviterEditor } from "@psi/inviterEditor";
 
 const IMPORT_SUCCESS = "Imported. Review the loaded terms before you continue.";
 
@@ -55,6 +52,28 @@ function notLoadedSentence(entry: CleaningNotLoaded): string {
         `${SEMANTIC_TYPE_LABELS[entry.fieldType]} column. Set its type under ` +
         "Matching & sharing, then paste the configuration again."
       );
+    case "other-name": {
+      const label = SEMANTIC_TYPE_LABELS[entry.fieldType];
+      if (
+        entry.builtType !== undefined &&
+        fieldSourceColumnTypes(entry.fieldType).includes(entry.builtType)
+      )
+        return (
+          `${field}: a ${label} field taken from your column ${column} ` +
+          `loads only under its standard name, ${entry.fieldType}. Rename ` +
+          "the field in the configuration, then paste the configuration again."
+        );
+      return (
+        `${field}: the name ${field} cannot name a ${label} field taken ` +
+        `from your column ${column}` +
+        (entry.builtType === undefined
+          ? ""
+          : ", because it is the standard name of a " +
+            `${SEMANTIC_TYPE_LABELS[entry.builtType]} field`) +
+        ". Rename the field in the configuration, then paste the " +
+        "configuration again."
+      );
+    }
   }
 }
 
@@ -77,8 +96,8 @@ function importConfirmation(
  * controls. Export writes the snake_case on-disk form (the "exported from the
  * GUI" reference). Import routes through {@link importLinkageTerms} -- which
  * validates through `safeParseLinkageTerms`, the single validation source --
- * then refuses any terms that contain per-field constraints the editor cannot
- * represent and would silently normalize
+ * then loads the document (`pasted`) and refuses it where the loaded
+ * draft would emit per-field constraints other than the document's
  * ({@link importedConstraintDivergenceMessage}), so they cannot reach the
  * draft past the GUI's own controls. A rejected import shows a readable,
  * value-free error and leaves the draft untouched. A pasted configuration's
@@ -87,29 +106,20 @@ function importConfirmation(
  */
 export function TermsImportExport({
   currentTerms,
-  seed,
-  rawRows,
-  dateInputFormats,
+  pasted,
   onImport,
 }: {
   /** The terms the current draft represents, for export. */
   currentTerms: LinkageTerms;
-  /** The editor seed (inviter columns/metadata), needed to reconstruct what an
-   * imported document would generate for the constraint-divergence refusal. */
-  seed: AdvancedInviteSeed;
-  /** The inviter's parsed rows, the reconstruction's fallback source for the
-   * date-format inference when no profiled formats are threaded (the format does
-   * not affect the constraint comparison, but the rebuild takes it). */
-  rawRows: ReadonlyArray<CSVRow>;
-  /** The profiled per-column date-of-birth input formats, threaded so the
-   * reconstruction never re-derives them from the rows (the console has none). */
-  dateInputFormats?: ProfiledDateInputFormats;
-  /** Called with validated terms, and a pasted configuration's cleaning steps,
-   * to load into the editor. Returns the cleaning that was not loaded. */
-  onImport: (
+  /** The editor validated terms, and a pasted configuration's cleaning steps,
+   * load to, and the cleaning that did not load. Puts nothing in place: the
+   * refusal is decided on the editor it returns. */
+  pasted: (
     terms: LinkageTerms,
     standardization: Standardization | undefined,
-  ) => ReadonlyArray<CleaningNotLoaded>;
+  ) => { editor: InviterEditor; notLoaded: ReadonlyArray<CleaningNotLoaded> };
+  /** Called with the editor an import that was not refused loaded. */
+  onImport: (editor: InviterEditor) => void;
 }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string>();
@@ -124,21 +134,22 @@ export function TermsImportExport({
       setError(result.error);
       return;
     }
-    // Refuse a document whose per-field constraints the rebuild would silently
-    // normalize away (the editor cannot represent custom constraints), which would
-    // otherwise generate a different agreement than the document declared.
+    // Refuse a document whose per-field constraints the loaded draft would
+    // silently normalize away (the editor cannot represent custom constraints),
+    // which would otherwise generate a different agreement than the document
+    // declared.
+    const loaded = pasted(result.terms, result.standardization);
     const constraintDivergence = importedConstraintDivergenceMessage(
       result.terms,
-      seed,
-      rawRows,
-      dateInputFormats,
+      loaded.editor.draft,
     );
     if (constraintDivergence !== undefined) {
       setError(constraintDivergence);
       return;
     }
     setError(undefined);
-    setImported(onImport(result.terms, result.standardization));
+    onImport(loaded.editor);
+    setImported(loaded.notLoaded);
     // Clear the consumed document so a later Reset + Import cannot silently
     // re-import this now-stale paste (the Import button disables on empty text).
     setText("");

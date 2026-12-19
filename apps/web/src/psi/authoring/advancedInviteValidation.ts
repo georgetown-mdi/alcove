@@ -1,6 +1,5 @@
 import {
   CanonicalEncodingError,
-  INVITATION_LIFETIME_SECONDS,
   MAX_DISPLAYED_PARAMS,
   MAX_INVITATION_LIFETIME_SECONDS,
   MAX_NAME_LENGTH,
@@ -43,16 +42,11 @@ import {
   keyConditionRefusalMessage,
   keyPositionLabel,
 } from "./keyCondition";
-import {
-  declarableFieldNames,
-  draftFromTerms,
-  keyIsSupplyable,
-} from "./advancedInviteDraft";
+import { declarableFieldNames, keyIsSupplyable } from "./advancedInviteDraft";
 import { buildAdvancedTerms } from "./advancedInviteTerms";
 import { outputForDirection } from "./advancedInviteTypes";
 
 import type {
-  CSVRow,
   CountOnlyShapeViolation,
   LinkageTerms,
   LinkageTermsVerdict,
@@ -65,7 +59,6 @@ import type {
   AdvancedInviteDraft,
   AdvancedInviteSeed,
   AdvancedValidation,
-  ProfiledDateInputFormats,
 } from "./advancedInviteTypes";
 
 /**
@@ -953,11 +946,12 @@ function messageForField(field: AdvancedField): string {
  * at the one door (import) that can introduce a constraint the authoring UI never
  * produces.
  *
- * Rather than enumerate the constraint shapes, it reconstructs exactly what an
- * import would generate ({@link draftFromTerms} then {@link buildAdvancedTerms})
- * and compares each GENERATED field against the imported field of the same name
- * in the canonical form the agreement hashes (`canonicalString`). Name and type
- * are reproduced verbatim, so a surviving field whose canonical form differs
+ * Rather than enumerate the constraint shapes, it builds the terms of `draft`,
+ * the draft the import loads -- its terms over the operator's columns as they
+ * stand, with any pasted cleaning -- ({@link buildAdvancedTerms}) and compares
+ * each GENERATED field against the imported field of the same name in the
+ * canonical form the agreement hashes (`canonicalString`). Name and type are
+ * reproduced verbatim, so a surviving field whose canonical form differs
  * differs only in its constraints. This also catches the inverse -- an import
  * that STRIPS a default the rebuild adds back. An import holding only
  * type-default constraints rebuilds identically and is accepted unchanged.
@@ -975,19 +969,9 @@ function messageForField(field: AdvancedField): string {
  */
 export function importedConstraintDivergenceMessage(
   terms: LinkageTerms,
-  seed: AdvancedInviteSeed,
-  rawRows: ReadonlyArray<CSVRow> = [],
-  dateInputFormats?: ProfiledDateInputFormats,
+  draft: AdvancedInviteDraft,
 ): string | undefined {
-  const rebuilt = buildAdvancedTerms(
-    draftFromTerms(
-      terms,
-      seed,
-      INVITATION_LIFETIME_SECONDS,
-      rawRows,
-      dateInputFormats,
-    ),
-  );
+  const rebuilt = buildAdvancedTerms(draft);
   const importedByName = new Map(
     terms.linkageFields.map((field) => [field.name, field]),
   );

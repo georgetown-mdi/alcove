@@ -54,12 +54,12 @@ import {
   USE_BUILT_IN_RULES_STATEMENT,
   declaredFieldsFor,
   editorOffersUseBuiltInRules,
+  editorWithPastedConfiguration,
   highestPrecisionHeldWithoutRules,
   highestPrecisionUnavailable,
   keyOrderHelp,
   keySatisfiabilityFor,
   keysAreBuiltIn,
-  seedRows,
 } from "@psi/inviterEditor";
 
 import styles from "@styles/app.module.css";
@@ -67,16 +67,8 @@ import styles from "@styles/app.module.css";
 import { BUILT_IN_RULES_GUIDE_URL } from "./userGuide";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
-import type {
-  AdvancedInviteDraft,
-  CleaningNotLoaded,
-} from "@psi/authoring/advancedInvite";
-import type {
-  LinkageStrategy,
-  LinkageTerms,
-  PrecisionFloorSelection,
-  Standardization,
-} from "@alcove/core";
+import type { LinkageStrategy, PrecisionFloorSelection } from "@alcove/core";
+import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 
 /** The types the guided list states the shared-value caveat beside. */
 const SHARED_VALUE_CAVEAT_TYPES: ReadonlySet<string> = new Set([
@@ -155,12 +147,9 @@ export function KeysTab({
   onAuthoredDraft: (draft: AdvancedInviteDraft) => void;
   onStrategy: (strategy: LinkageStrategy) => void;
   onDeduplicate: (deduplicate: boolean) => void;
-  /** Load imported terms and a pasted configuration's cleaning steps; returns
-   * the cleaning that did not load. */
-  onImport: (
-    terms: LinkageTerms,
-    standardization: Standardization | undefined,
-  ) => ReadonlyArray<CleaningNotLoaded>;
+  /** Put in place the editor imported terms and a pasted configuration's
+   * cleaning steps loaded to. */
+  onImport: (editor: InviterEditor) => void;
   /** The validation message for the key set, rendered inline beside the list
    * it names (the work column's Problems block shows it too). */
   keysError: string | undefined;
@@ -495,9 +484,9 @@ export function KeysTab({
           </p>
           <TermsImportExport
             currentTerms={currentTerms}
-            seed={editor.seed}
-            rawRows={seedRows(csv)}
-            dateInputFormats={csv.dateInputFormats}
+            pasted={(terms, standardization) =>
+              editorWithPastedConfiguration(editor, csv, terms, standardization)
+            }
             onImport={onImport}
           />
         </>
