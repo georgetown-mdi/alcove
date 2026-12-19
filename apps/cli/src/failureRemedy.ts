@@ -25,7 +25,10 @@ import {
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
   setOverLimitRemedy,
+  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   singlePassOverLimitRemedy,
+  sshKeyExchangePrimitiveNames,
   TURN_PROVIDER_NAMES,
   turnCredentialNotMintedRemedy,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -39,6 +42,7 @@ import {
   annotationOf,
 } from "@alcove/core";
 
+import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
 import { raiseInactivityLimit } from "./connection/timeoutGuidance";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
 import type { KeyStore } from "./keyStore";
@@ -72,6 +76,11 @@ export interface RemedyContext {
    * configuration, so a step cannot name `alcove exchange`.
    */
   readonly noConfiguration?: boolean;
+  /**
+   * The run trusts an SFTP server's key for itself only, saving no
+   * configuration to pin it in.
+   */
+  readonly hostKeyTrustForRunOnly?: boolean;
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
@@ -146,6 +155,51 @@ const RELAY_KEY_REFUSED_REMEDIES = {
   "other-key-after-rotation":
     "Leave the relay's key in place. If no run meets your partner, ask your " +
     "partner for a new invitation.",
+} as const;
+
+/**
+ * States that a host-key probe makes a single connection attempt; shared by
+ * the `doctor host-key` help and the first-use trust remedy so both say the
+ * same thing.
+ */
+export const HOST_KEY_PROBE_DIALS_ONCE =
+  "the probe dials once and is not re-dialed";
+
+const READ_HOST_KEY_STEP =
+  "Read the server's key with 'alcove doctor host-key sftp://HOST[:PORT]', " +
+  "HOST being the configured host (with docker, give 'doctor host-key ...' " +
+  "as the image's command), confirm it with the server's administrator, " +
+  "then pass it as --server-host-key-fingerprint SHA256:...";
+
+const hostKeyNotPinned = (
+  _cause: FailureCauseOfKind<"sftp-host-key-not-pinned">,
+  { hostKeyTrustForRunOnly }: RemedyContext,
+): string =>
+  hostKeyTrustForRunOnly === true
+    ? `${READ_HOST_KEY_STEP}. Or run from an interactive terminal (with ` +
+      "docker, add -it) to review and accept the presented key for this run " +
+      "only."
+    : `${READ_HOST_KEY_STEP}, or set connection.server.host_key_fingerprint ` +
+      "in the configuration. Or run once from an interactive terminal (with " +
+      "docker, add -it) to review and pin the presented key.";
+
+const SFTP_SERVER_NOT_SSH_REMEDIES = {
+  "closed-unanswered":
+    "The usual cause is a firewall or gateway enforcing a source-IP " +
+    "allowlist this computer is not on, though a connection throttle looks " +
+    "the same: ask whoever administers the server whether this computer's " +
+    "address may reach the SFTP port, then run again.",
+  "non-ssh":
+    "Check that the configured host and port name the SFTP service, and " +
+    "that no proxy or middlebox stands in front of them, then run again. An " +
+    "SSH server whose banner approaches the " +
+    `${PEER_ANSWER_READ_MAX_BYTES}-byte read bound, or that identifies ` +
+    "itself late, looks this way too.",
+} as const;
+
+const FILE_HANDLING_SETTING_KEYS = {
+  "retain-files": "retain_files",
+  "lockless-rendezvous": "lockless_rendezvous",
 } as const;
 
 const interceptedTlsStep = (interceptor: string): string =>
@@ -275,6 +329,26 @@ export const CLI_FAILURE_REMEDIES: {
     }
   },
   "partner-channel-not-reliable": () => PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  "sftp-host-key-not-pinned": hostKeyNotPinned,
+  "sftp-host-key-not-trusted": () => SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  "sftp-host-key-not-read": () =>
+    `Run the command again (${HOST_KEY_PROBE_DIALS_ONCE}), and if the ` +
+    "server is slow to answer, raise the connect timeout with " +
+    "--connection-timeout or connection.options.server_connect_timeout_ms.",
+  "sftp-server-not-ssh": ({ answer }) => SFTP_SERVER_NOT_SSH_REMEDIES[answer],
+  "sftp-key-exchange-unsupported": ({ missing }) =>
+    "Ask the server's administrator to enable an ECDH or Diffie-Hellman " +
+    "group exchange, or run Alcove on a computer that provides " +
+    `${sshKeyExchangePrimitiveNames(missing)}.`,
+  // Raised only by the browser's SFTP transport: ssh2 reports this CLI's
+  // connect timeout, and the connect loop retries it.
+  "sftp-connect-timed-out": undefined,
+  "sftp-lock-file-not-created": () => SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+  "exchange-file-not-regular": () =>
+    "Remove it from the exchange folder, then run again.",
+  "file-handling-mismatch": ({ setting }) =>
+    `Set ${FILE_HANDLING_SETTING_KEYS[setting]} to the same value as your ` +
+    "partner's, then run again.",
 };
 
 /**
@@ -364,7 +438,22 @@ export function failureRemedy(err: unknown): string | undefined {
         fromKeyFile: annotationOf(err, FROM_KEY_FILE) === true,
         keyStoreKind: annotationOf(err, KEY_STORE_KIND),
         noConfiguration: annotationOf(err, NO_CONFIGURATION) === true,
+        hostKeyTrustForRunOnly:
+          annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
       });
+}
+
+const HOST_KEY_TRUST_FOR_RUN_ONLY = annotationKey<true>(
+  "host key trusted for this run only",
+);
+
+/**
+ * Record on `err` that the run would trust an SFTP server's key for itself
+ * only ({@link RemedyContext.hostKeyTrustForRunOnly}), so the remedy for a
+ * key no one could confirm names no configuration to pin it in.
+ */
+export function markHostKeyTrustForRunOnly<E extends object>(err: E): E {
+  return annotate(err, HOST_KEY_TRUST_FOR_RUN_ONLY, true);
 }
 
 /**

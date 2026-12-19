@@ -5,6 +5,8 @@ import {
   ConnectionError,
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
+  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
   markFailureCause,
@@ -19,6 +21,7 @@ import {
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
 
+import { BrowserSftpConnectTimeoutError } from "@psi/transport/browserSsh/browserSftpTransport";
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/useInviterExchange";
 
@@ -280,3 +283,79 @@ test.each(["inviter", "acceptor"] as const)(
     }
   },
 );
+
+test("the SFTP host-key, server and file causes take the remedy this app can act on, and none for those a browser does not raise", () => {
+  expect(webRemedyForCause({ kind: "sftp-host-key-not-pinned" })).toBe(
+    "Open the exchange, run it once, and trust the server's key when asked.",
+  );
+  expect(webRemedyForCause({ kind: "sftp-host-key-not-trusted" })).toBe(
+    SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  );
+  expect(webRemedyForCause({ kind: "sftp-lock-file-not-created" })).toBe(
+    SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+  );
+  expect(
+    webRemedyForCause({
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: false,
+    }),
+  ).toBe(
+    "Ask your partner to run the exchange with Alcove's default file " +
+      "handling, then try again, or run it with the Alcove command-line " +
+      "tool instead.",
+  );
+  for (const cause of [
+    { kind: "sftp-host-key-not-read" },
+    { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
+    { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
+    { kind: "exchange-file-not-regular", path: "/exchange/hello.json" },
+  ] as const)
+    expect(webRemedyForCause(cause)).toBeUndefined();
+});
+
+test.each([
+  [
+    "handshake",
+    "The SFTP server did not complete the connection within 30 seconds, so " +
+      "no SFTP session was established. Check that the server and its SFTP " +
+      "relay are running, then run the exchange again.",
+  ],
+  [
+    "sftp-start",
+    "The SFTP server accepted this connection's key and then did not start " +
+      "SFTP within 30 seconds, so no SFTP session was established. Check " +
+      "that the account may use SFTP on that server, then run the exchange " +
+      "again.",
+  ],
+] as const)(
+  "an SFTP connect that timed out at %s in this browser states core's sentence and this app's remedy, and offers a retry",
+  (phase, message) => {
+    const error = new BrowserSftpConnectTimeoutError(phase, 30_000);
+    for (const seat of ["inviter", "acceptor"] as const) {
+      const failure = failureFor("exchange", error, { seat, channel: "sftp" });
+      expect(failure).toMatchObject({
+        title: "The SFTP server did not answer in time",
+        message,
+        retry: "offered",
+      });
+      expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
+    }
+  },
+);
+
+test("a lock file the SFTP server could not create in this browser states core's sentence and remedy, and offers a retry", () => {
+  const cause = { kind: "sftp-lock-file-not-created" } as const;
+  const error = markFailureCause(new Error(failureCauseSentence(cause)), cause);
+  for (const seat of ["inviter", "acceptor"] as const) {
+    const failure = failureFor("exchange", error, { seat, channel: "sftp" });
+    expect(failure).toMatchObject({
+      title: "The SFTP server could not create the lock file",
+      message:
+        "The SFTP server could not create the lock file, and no file is " +
+        "there, so the server failed rather than your partner taking the " +
+        `lock first. ${SFTP_LOCK_FILE_NOT_CREATED_REMEDY}`,
+      retry: "offered",
+    });
+  }
+});

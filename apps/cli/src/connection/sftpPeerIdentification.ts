@@ -10,8 +10,11 @@ import net from "node:net";
 import {
   causeChainSome,
   chainDetailCauses,
+  failureCauseSentence,
+  markFailureCause,
   redactPrivateKeyMaterial,
 } from "@alcove/core";
+import type { FailureCause } from "@alcove/core";
 
 /** The port ssh2 dials when connect options hold none. */
 const SSH2_DEFAULT_PORT = 22;
@@ -214,35 +217,17 @@ export function peerIdentificationDiagnosisOf(
   return found;
 }
 
-/**
- * What the peer's first bytes held, worded as a likelihood: an SSH server
- * whose preamble outruns either read bound lands here too.
- */
-const NON_SSH_SHAPE_DESCRIPTION: Record<PeerAnswerShape, string> = {
-  http:
-    `an HTTP response, not an SSH identification string - most likely a web ` +
-    `server, or a proxy or gateway intercepting this port`,
-  "tls-alert":
-    `a TLS alert record, not an SSH identification string - most likely a ` +
-    `service speaking TLS, or a TLS-terminating proxy`,
-  unrecognized:
-    `not an SSH identification string - most likely something other than an ` +
-    `SSH server answering this port`,
-};
-
-/**
- * How the second connection was made. A cause link of its own, since with the
- * recovery step it would outgrow one link's display budget.
- */
+/** How the second connection was made, a cause link of its own. */
 const READ_PROVENANCE =
   `Alcove read this on a second connection to the same endpoint, opened ` +
   `after the dial failed and carrying no credential.`;
 
 /**
  * Compose the operator-facing diagnostic, or return `error` untouched when the
- * read established nothing. The rejection stays the last cause link, and the
- * peer's excerpt and the configured endpoint each take a link of their own so
- * neither can crowd out the recovery step.
+ * read established nothing. Its message is the catalog's sentence for the
+ * `sftp-server-not-ssh` cause it is tagged with, so the recovery step is the
+ * app's remedy beneath it. The rejection stays the last cause link, and the
+ * peer's excerpt and the configured endpoint each take a link of their own.
  *
  * @internal
  */
@@ -256,47 +241,27 @@ export function explainPeerIdentificationFailure(
   const endpointDetail =
     `configured endpoint: ` +
     `${redactPrivateKeyMaterial(endpoint.host)}:${endpoint.port}`;
-  if (answer.kind === "closed-unanswered")
-    return new PeerIdentificationError(
-      `the SFTP server never identified itself: the peer accepted the ` +
-        `connection and closed it having sent nothing. An SSH server sends ` +
-        `its identification string first, so the connection was most likely ` +
-        `stopped in front of the server.`,
-      { kind: "closed-unanswered" },
-      {
-        cause: chainDetailCauses(
-          [
-            `The usual cause is a firewall or gateway enforcing a source-IP ` +
-              `allowlist this host is not on, though a connection throttle ` +
-              `reads the same way: ask whoever administers the server ` +
-              `whether this host's address may reach the SFTP port.`,
-            READ_PROVENANCE,
-            endpointDetail,
-          ],
-          error,
-        ),
-      },
-    );
-  return new PeerIdentificationError(
-    `the SFTP server did not identify itself: the first bytes the peer ` +
-      `answering this endpoint sent were ` +
-      `${NON_SSH_SHAPE_DESCRIPTION[answer.shape]}.`,
-    { kind: "non-ssh", shape: answer.shape, excerpt: answer.excerpt },
-    {
-      cause: chainDetailCauses(
-        [
-          `Check that the configured host and port name the SFTP service, and ` +
-            `that no proxy or middlebox stands in front of them. An SSH ` +
-            `server whose banner approaches the ` +
-            `${PEER_ANSWER_READ_MAX_BYTES}-byte read bound, or that ` +
-            `identifies itself late, reads this way too.`,
+  const cause: FailureCause =
+    answer.kind === "closed-unanswered"
+      ? { kind: "sftp-server-not-ssh", answer: "closed-unanswered" }
+      : { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: answer.shape };
+  const details =
+    answer.kind === "closed-unanswered"
+      ? [READ_PROVENANCE, endpointDetail]
+      : [
           READ_PROVENANCE,
           endpointDetail,
           `first bytes the peer sent; PEM private-key blocks replaced: ${answer.excerpt}`,
-        ],
-        error,
-      ),
-    },
+        ];
+  return markFailureCause(
+    new PeerIdentificationError(
+      failureCauseSentence(cause),
+      answer.kind === "closed-unanswered"
+        ? { kind: "closed-unanswered" }
+        : { kind: "non-ssh", shape: answer.shape, excerpt: answer.excerpt },
+      { cause: chainDetailCauses(details, error) },
+    ),
+    cause,
   );
 }
 

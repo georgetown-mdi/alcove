@@ -20,12 +20,15 @@ import {
   SftpHeartbeat,
   TransportOperationStalledError,
   UsageError,
+  failureCauseSentence,
   getLogger,
   getLoggerForVerbosity,
   isProtocolTempName,
+  markFailureCause,
   retryPromise,
   sanitizeErrorForDisplay,
 } from "@alcove/core";
+import type { FailureCause } from "@alcove/core";
 
 import { createCappedSink } from "./frameSizeGuard";
 import { REPORT_LIBRARY_INCOMPATIBILITY } from "./libraryIncompatibility";
@@ -130,6 +133,12 @@ const sshWireTraceLog = getLogger(SSH_WIRE_TRACE_LOGGER_NAME);
 // through fmtError onto err.code (the same assumption createExclusive's code-4
 // handling relies on).
 const SSH_FX_FAILURE = 4;
+
+// An exclusive create refused with SSH_FX_FAILURE where no file is there: a
+// server-side failure, not a lost lock race.
+const LOCK_FILE_NOT_CREATED: FailureCause = {
+  kind: "sftp-lock-file-not-created",
+};
 
 // A failed put is re-issued on the same session only for SSH_FX_FAILURE: the
 // only status that can report a condition that clears; the others answer a
@@ -3505,20 +3514,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
                             code: "EEXIST",
                             cause: openErr,
                           })
-                        : Object.assign(
+                        : markFailureCause(
                             new Error(
-                              `SFTP exclusive-create failed (SSH_FX_FAILURE) ` +
-                                `and the target file is not present, so the ` +
-                                `cause is a server-side I/O error rather than a ` +
-                                `lock-file race. Check the SFTP server logs for ` +
-                                `the underlying cause (disk full, permissions, ` +
-                                `quota) before retrying; SFTPv3 cannot ` +
-                                `distinguish a transient race from a permanent ` +
-                                `failure, so a single retry is reasonable only ` +
-                                `if a race is plausible. Original error: ` +
-                                `${openErr.message}`,
+                              failureCauseSentence(LOCK_FILE_NOT_CREATED),
+                              { cause: openErr },
                             ),
-                            { cause: openErr },
+                            LOCK_FILE_NOT_CREATED,
                           ),
                     );
                   },

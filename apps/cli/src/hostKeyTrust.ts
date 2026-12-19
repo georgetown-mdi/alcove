@@ -1,7 +1,9 @@
 import {
   classifyFailure,
+  failureCauseOf,
+  failureCauseSentence,
   FileSyncConnection,
-  keepFirstPartyLineBreaks,
+  markFailureCause,
   operatorSuppliedText,
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
@@ -9,9 +11,17 @@ import {
   UsageError,
   getLogger,
 } from "@alcove/core";
-import type { ConnectionConfig, PresentedHostKey } from "@alcove/core";
+import type {
+  ConnectionConfig,
+  FailureCause,
+  PresentedHostKey,
+} from "@alcove/core";
 
 import { SSH2SFTPClientAdapter } from "./connection/ssh2SftpAdapter";
+import {
+  HOST_KEY_PROBE_DIALS_ONCE,
+  markHostKeyTrustForRunOnly,
+} from "./failureRemedy";
 import { persistHostKeyFingerprint } from "./config";
 import { exitCodeForError, withExitCode } from "./util/exit";
 import { logFileSeparateFromStderr } from "./util/logging";
@@ -69,28 +79,37 @@ const hostKeyRefusal = (summary: string, details: string[]): UsageError =>
   });
 
 /**
- * States that a host-key probe makes a single connection attempt; shared by
- * the `doctor host-key` help and the first-use trust refusal so both say the
- * same thing.
+ * A {@link hostKeyRefusal} whose summary is the catalog's sentence for
+ * `cause`, tagged with it, so the remedy beneath it is the app's.
  */
-export const HOST_KEY_PROBE_DIALS_ONCE =
-  "the probe dials once and is not re-dialed";
+const catalogRefusal = (cause: FailureCause, details: string[]): UsageError =>
+  markFailureCause(hostKeyRefusal(failureCauseSentence(cause), details), cause);
+
+const HOST_KEY_NOT_PINNED: FailureCause = { kind: "sftp-host-key-not-pinned" };
+const HOST_KEY_NOT_TRUSTED: FailureCause = {
+  kind: "sftp-host-key-not-trusted",
+};
+const HOST_KEY_NOT_READ: FailureCause = { kind: "sftp-host-key-not-read" };
+
+export { HOST_KEY_PROBE_DIALS_ONCE };
 
 /**
  * The refusal for a first-use probe that read no host key. It keeps the probe's
  * rejection as its cause, and the exit status that rejection maps to, so the
- * run exits as it would have had the exchange's own connect failed.
+ * run exits as it would have had the exchange's own connect failed. A
+ * rejection the catalog already names, such as a server that is not an SSH
+ * server, keeps its own cause and remedy.
  */
 function probeFailureRefusal(failure: unknown): Error {
-  const refusal = new Error(
-    `could not read the SFTP server's host key, so nothing was pinned and no ` +
-      `credential was sent; ${HOST_KEY_PROBE_DIALS_ONCE}. Run the command ` +
-      `again; if the server is slow to answer, raise the connect timeout ` +
-      `with --connection-timeout or ` +
-      `connection.options.server_connect_timeout_ms.`,
-    { cause: failure },
+  const refusal = new Error(failureCauseSentence(HOST_KEY_NOT_READ), {
+    cause: failure,
+  });
+  return withExitCode(
+    failureCauseOf(failure) === undefined
+      ? markFailureCause(refusal, HOST_KEY_NOT_READ)
+      : refusal,
+    exitCodeForError(failure),
   );
-  return withExitCode(refusal, exitCodeForError(failure));
 }
 
 const REAL_DEPS: HostKeyTrustDeps = {
@@ -142,40 +161,18 @@ export function assertHostKeyTrustCanBeEstablished(
   // interpolated -- see
   // docs/spec/DISPLAY_REDACTION.md#message-display-budgets.
   const hostDetail = hostDetailOf(connection.server.host);
-  const lines = [
-    `no host_key_fingerprint is pinned for this SFTP server and this run is ` +
-      `not interactive, so its identity cannot be confirmed; refusing to ` +
-      `connect.`,
-    `To fix, do one of:`,
-    `  - read the server's key with doctor host-key sftp://HOST[:PORT], HOST ` +
-      `being the configured host below (as 'alcove doctor host-key ...', or ` +
-      `with docker as 'docker run --rm IMAGE doctor host-key ...'), confirm ` +
-      `it with the server's administrator, then pass it as ` +
-      `--server-host-key-fingerprint SHA256:...`,
-    ...(persistence.mode !== "ephemeral"
+  const refusal = catalogRefusal(
+    HOST_KEY_NOT_PINNED,
+    persistence.mode !== "ephemeral"
       ? [
-          `  - set connection.server.host_key_fingerprint in the ` +
-            `configuration below`,
-          `  - run once from an interactive terminal (with docker, add -it) ` +
-            `to review and pin the presented key`,
+          `configuration file: ${redactPrivateKeyMaterial(persistence.configPath)}`,
+          hostDetail,
         ]
-      : [
-          `  - run from an interactive terminal (with docker, add -it) to ` +
-            `review and accept the presented key for this run only`,
-        ]),
-  ];
-  throw keepFirstPartyLineBreaks(
-    hostKeyRefusal(
-      lines.join("\n"),
-      persistence.mode !== "ephemeral"
-        ? [
-            `configuration file: ${redactPrivateKeyMaterial(persistence.configPath)}`,
-            hostDetail,
-          ]
-        : [hostDetail],
-    ),
-    lines,
+      : [hostDetail],
   );
+  throw persistence.mode === "ephemeral"
+    ? markHostKeyTrustForRunOnly(refusal)
+    : refusal;
 }
 
 /**
@@ -260,12 +257,7 @@ export async function establishHostKeyTrust(
   writePromptLine(presentedKeyLine);
   const trusted = await deps.confirm(`Trust this host key for ${hostDisplay}?`);
   if (!trusted)
-    throw hostKeyRefusal(
-      `the presented host key was not trusted; no credential was sent and ` +
-        `nothing was written. Obtain and verify the server's fingerprint ` +
-        `out-of-band, then retry.`,
-      [hostDetailOf(host)],
-    );
+    throw catalogRefusal(HOST_KEY_NOT_TRUSTED, [hostDetailOf(host)]);
 
   // Pin in memory so the real open() that follows enforces the confirmed key.
   connection.server.hostKeyFingerprint = presented.fingerprint;

@@ -54,6 +54,7 @@ import {
   formatWaitDuration,
   markFailureCause,
   type FailureCause,
+  type FailureCauseOfKind,
 } from "../failureCause";
 import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
@@ -389,10 +390,25 @@ export function selectRendezvousVersions(
   return { ok: true, selected: selected as RendezvousSelectedVersions };
 }
 
+function fileHandlingMismatchError(
+  setting: FailureCauseOfKind<"file-handling-mismatch">["setting"],
+  thisSideOn: boolean,
+): BilateralModeMismatchError {
+  const cause: FailureCause = {
+    kind: "file-handling-mismatch",
+    setting,
+    thisSideOn,
+  };
+  return markFailureCause(
+    new BilateralModeMismatchError(failureCauseSentence(cause)),
+    cause,
+  );
+}
+
 // Compares a peer's advertised hello flags against a party's own
-// configuration. Returns a BilateralModeMismatchError naming both sides'
-// settings for the offending flag, or undefined when both match. Called at
-// every site that reads a peer hello.
+// configuration. Returns a BilateralModeMismatchError tagged with the
+// file-handling-mismatch cause for the offending flag, or undefined when both
+// match. Called at every site that reads a peer hello.
 //
 // retain_files is compared first, since it implies lockless_rendezvous: the
 // only way both flags differ is retain=true/lockless=true vs
@@ -406,17 +422,11 @@ export function bilateralMismatch(
   own: { locklessRendezvous: boolean; retainFiles: boolean },
 ): BilateralModeMismatchError | undefined {
   if (peer.retainFiles !== own.retainFiles)
-    return new BilateralModeMismatchError(
-      `retain_files mismatch: this party has retain_files=` +
-        `${own.retainFiles} but the peer has retain_files=` +
-        `${peer.retainFiles}; both parties must use the same setting`,
-    );
+    return fileHandlingMismatchError("retain-files", own.retainFiles);
   if (peer.locklessRendezvous !== own.locklessRendezvous)
-    return new BilateralModeMismatchError(
-      `lockless_rendezvous mismatch: this party has lockless_rendezvous=` +
-        `${own.locklessRendezvous} but the peer has ` +
-        `lockless_rendezvous=${peer.locklessRendezvous}; both parties must ` +
-        `use the same setting`,
+    return fileHandlingMismatchError(
+      "lockless-rendezvous",
+      own.locklessRendezvous,
     );
   return undefined;
 }

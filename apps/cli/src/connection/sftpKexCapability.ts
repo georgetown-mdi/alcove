@@ -9,7 +9,12 @@
 
 import { generateKeyPairSync } from "node:crypto";
 
-import { UsageError } from "@alcove/core";
+import {
+  failureCauseSentence,
+  markFailureCause,
+  UsageError,
+} from "@alcove/core";
+import type { FailureCause, SshKeyExchangePrimitive } from "@alcove/core";
 
 /**
  * A key-agreement primitive an SSH key-exchange algorithm can be built on,
@@ -20,7 +25,7 @@ import { UsageError } from "@alcove/core";
  */
 export interface KexPrimitive {
   /** Operator-facing name of the primitive, e.g. `X25519`. */
-  readonly primitive: string;
+  readonly primitive: SshKeyExchangePrimitive;
   /**
    * Matches the SSH key-exchange algorithm NAMES built on {@link primitive}.
    *
@@ -324,8 +329,8 @@ export function isUnperformableKexNegotiationFailure(
 /**
  * Given a dial rejection, return it as it stands, or -- when it is a
  * key-exchange negotiation failure on a process missing a primitive -- an
- * error naming the platform capability behind it, holding the original as
- * its `cause`. This is the permanently-incompatible case: nothing Alcove
+ * error tagged with the `sftp-key-exchange-unsupported` cause, holding the
+ * original as its `cause`. This is the permanently-incompatible case: nothing Alcove
  * offers can satisfy a server that accepts only algorithms built on a
  * missing primitive, and ssh2's own "no matching key exchange algorithm"
  * names neither the withheld algorithms nor the reason, leaving an operator
@@ -342,12 +347,14 @@ export function explainKexNegotiationFailure(
   // wrap the diagnostic in a second copy of itself.
   if (unavailable.length === 0 || !hasNegotiationFailureFragment(error))
     return error;
-  const names = primitiveNames(unavailable);
-  return new UnperformableKexNegotiationError(
-    `the SFTP server accepts no key exchange this host can perform: its ` +
-      `crypto provider offers no ${names}. Ask the server's administrator to ` +
-      `enable an ECDH or Diffie-Hellman group exchange, or run Alcove on a ` +
-      `host that provides ${names}.`,
-    { cause: error },
+  const cause: FailureCause = {
+    kind: "sftp-key-exchange-unsupported",
+    missing: unavailable.map((entry) => entry.primitive),
+  };
+  return markFailureCause(
+    new UnperformableKexNegotiationError(failureCauseSentence(cause), {
+      cause: error,
+    }),
+    cause,
   );
 }

@@ -3,8 +3,12 @@ import { describe, expect, test, vi } from "vitest";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   UsageError,
+  failureCauseOf,
+  failureCauseSentence,
   sanitizeErrorForDisplay,
 } from "@alcove/core";
+
+import { failureRemedy } from "../../../src/failureRemedy";
 
 import {
   KEX_PRIMITIVES,
@@ -369,8 +373,12 @@ describe("explainKexNegotiationFailure", () => {
       MISSING,
     ]) as Error;
     expect(explained).not.toBe(negotiationFailure);
+    expect(failureCauseOf(explained)).toEqual({
+      kind: "sftp-key-exchange-unsupported",
+      missing: ["X25519"],
+    });
     expect(explained.message).toContain("X25519");
-    expect(explained.message).toContain("server's administrator");
+    expect(failureRemedy(explained)).toContain("server's administrator");
     expect(explained.cause).toBe(negotiationFailure);
   });
 
@@ -477,12 +485,18 @@ describe("what the operator actually reads", () => {
     );
   });
 
-  test("the no-common-key-exchange explanation renders whole, remedy included", () => {
+  test("the no-common-key-exchange explanation renders whole, its remedy beneath it", () => {
     const explained = explanationOver([MISSING]);
 
     expect(topLink(explained)).not.toContain("[truncated]");
-    expect(topLink(explained)).toContain(
-      "or run Alcove on a host that provides",
+    expect(topLink(explained)).toBe(
+      failureCauseSentence({
+        kind: "sftp-key-exchange-unsupported",
+        missing: ["X25519"],
+      }),
+    );
+    expect(failureRemedy(explained)).toContain(
+      "or run Alcove on a computer that provides X25519",
     );
     expect(topLink(explained).length).toBeLessThanOrEqual(
       DEFAULT_MAX_DISPLAY_LENGTH,

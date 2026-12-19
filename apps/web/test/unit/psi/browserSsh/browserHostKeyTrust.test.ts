@@ -1,11 +1,17 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { UsageError } from "@alcove/core";
+import {
+  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  UsageError,
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/core";
 
 import {
   BrowserHostKeyFirstUseRefusedError,
   establishBrowserHostKeyTrust,
 } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { SFTPConnectionConfig } from "@alcove/core";
@@ -81,18 +87,23 @@ describe("establishBrowserHostKeyTrust", () => {
     "refuses an unattended run with %s without reaching the server",
     async (_name, pin) => {
       const steps = deps({ confirm: true });
-      await expect(
-        establishBrowserHostKeyTrust(
-          sftpConnection(pin),
-          { attended: false },
-          steps,
-        ),
-      ).rejects.toThrow(
-        new UsageError(
-          "This exchange has no saved key for its SFTP server, so a " +
-            "scheduled run cannot check the server and did not connect. Open " +
-            "the exchange, run it once, and trust the server's key when asked.",
-        ),
+      const refusal = await establishBrowserHostKeyTrust(
+        sftpConnection(pin),
+        { attended: false },
+        steps,
+      ).then(
+        () => undefined,
+        (thrown: unknown) => thrown,
+      );
+      expect(refusal).toBeInstanceOf(UsageError);
+      expect(failureCauseOf(refusal)).toEqual({
+        kind: "sftp-host-key-not-pinned",
+      });
+      expect(webFailureMessage(refusal)).toBe(
+        "No host key is pinned for the SFTP server, and this run cannot ask " +
+          "anyone to trust the key the server presents, so it did not " +
+          "connect. Open the exchange, run it once, and trust the server's " +
+          "key when asked.",
       );
       expect(steps.probe).not.toHaveBeenCalled();
     },
@@ -146,10 +157,18 @@ describe("establishBrowserHostKeyTrust", () => {
       deps({ confirm: false }),
     );
     await expect(refusal).rejects.toThrow(
-      /was not trusted\. Check its fingerprint/,
+      failureCauseSentence({ kind: "sftp-host-key-not-trusted" }),
     );
     await expect(refusal).rejects.toBeInstanceOf(
       BrowserHostKeyFirstUseRefusedError,
+    );
+    const error: unknown = await refusal.catch((thrown: unknown) => thrown);
+    expect(failureCauseOf(error)).toEqual({
+      kind: "sftp-host-key-not-trusted",
+    });
+    expect(webFailureMessage(error)).toBe(
+      `${failureCauseSentence({ kind: "sftp-host-key-not-trusted" })} ` +
+        SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
     );
   });
 });

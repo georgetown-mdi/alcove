@@ -8,6 +8,8 @@ import {
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PeerAbortError,
   setOverLimitError,
+  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UsageError,
   type FailureCause,
   type FailureCauseKind,
@@ -22,6 +24,7 @@ import {
   resolvePartnerCertificateOrAbort,
 } from "@alcove/core/testing";
 
+import { PEER_ANSWER_READ_MAX_BYTES } from "../../src/connection/sftpPeerIdentification";
 import { buildErrorEvent } from "../../src/eventStream";
 import {
   newSetupRemedy,
@@ -34,6 +37,7 @@ import {
   keyFileNotSavedRemedy,
   keyFileSavedConfigNotWrittenRemedy,
   markArrivalWait,
+  markHostKeyTrustForRunOnly,
   markKeyFileSavedConfigNotWritten,
   markKeyStoreKind,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
@@ -249,11 +253,44 @@ const SAMPLES: {
     { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
   ],
   "partner-channel-not-reliable": [{ kind: "partner-channel-not-reliable" }],
+  "sftp-host-key-not-pinned": [{ kind: "sftp-host-key-not-pinned" }],
+  "sftp-host-key-not-trusted": [{ kind: "sftp-host-key-not-trusted" }],
+  "sftp-host-key-not-read": [{ kind: "sftp-host-key-not-read" }],
+  "sftp-server-not-ssh": [
+    { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
+    { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "http" },
+    { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "tls-alert" },
+    { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "unrecognized" },
+  ],
+  "sftp-key-exchange-unsupported": [
+    { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
+  ],
+  "sftp-connect-timed-out": [
+    { kind: "sftp-connect-timed-out", phase: "handshake", timedOutMs: 30_000 },
+  ],
+  "sftp-lock-file-not-created": [{ kind: "sftp-lock-file-not-created" }],
+  "exchange-file-not-regular": [
+    { kind: "exchange-file-not-regular", path: "/data/drop/hello.json" },
+  ],
+  "file-handling-mismatch": [
+    {
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: true,
+    },
+    {
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: false,
+    },
+  ],
 };
 
-// The kinds whose cause chain already ends in its step.
+// The kinds whose cause chain already ends in its step, or that this CLI
+// never raises.
 const KINDS_WITHOUT_REMEDY: ReadonlyArray<FailureCauseKind> = [
   "key-exchange-timed-out",
+  "sftp-connect-timed-out",
 ];
 
 const ARRIVAL_WAITS: ArrivalWait[] = ["exchange", "online-invitation"];
@@ -887,6 +924,90 @@ test("a relay connection that could not be made or took no message names connect
   expect(rendered(byFailure("lost"))).toMatch(
     /^The connection to the WebSocket relay was lost \(close code 1006\)\.\n/,
   );
+});
+
+test("an unpinned SFTP host key names the probe and pin steps, and only the run's own trust when nothing is saved", () => {
+  const cause = { kind: "sftp-host-key-not-pinned" } as const;
+  const saved = remedyForCause(cause, { arrivalWait: "exchange" });
+  const runOnly = remedyForCause(cause, {
+    arrivalWait: "exchange",
+    hostKeyTrustForRunOnly: true,
+  });
+  for (const remedy of [saved, runOnly])
+    expect(remedy).toContain("alcove doctor host-key sftp://HOST[:PORT]");
+  expect(saved).toContain("connection.server.host_key_fingerprint");
+  expect(saved).toContain("review and pin the presented key");
+  expect(runOnly).toContain("for this run only");
+  expect(runOnly).not.toContain("configuration");
+  const refusal = markFailureCause(
+    new Error(failureCauseSentence(cause)),
+    cause,
+  );
+  expect(failureRemedy(refusal)).toBe(saved);
+  expect(failureRemedy(markHostKeyTrustForRunOnly(refusal))).toBe(runOnly);
+});
+
+test("an SFTP host key that was not trusted, or a lock file the server could not create, takes the remedy every app states", () => {
+  expect(remedyForCause({ kind: "sftp-host-key-not-trusted" })).toBe(
+    SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  );
+  expect(remedyForCause({ kind: "sftp-lock-file-not-created" })).toBe(
+    SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+  );
+});
+
+test("a host key the probe could not read names the single dial and the connect timeout", () => {
+  const remedy = remedyForCause({ kind: "sftp-host-key-not-read" });
+  expect(remedy).toContain("the probe dials once and is not re-dialed");
+  expect(remedy).toContain("--connection-timeout");
+});
+
+test("a server that is not an SSH server names the allowlist when it sent nothing, and the host and port with the read bound otherwise", () => {
+  expect(
+    remedyForCause({
+      kind: "sftp-server-not-ssh",
+      answer: "closed-unanswered",
+    }),
+  ).toContain("source-IP allowlist");
+  const nonSsh = remedyForCause({
+    kind: "sftp-server-not-ssh",
+    answer: "non-ssh",
+    shape: "tls-alert",
+  });
+  expect(nonSsh).toContain("configured host and port");
+  expect(nonSsh).toContain(String(PEER_ANSWER_READ_MAX_BYTES));
+});
+
+test("an unsupported key exchange names the missing primitive", () => {
+  expect(
+    remedyForCause({
+      kind: "sftp-key-exchange-unsupported",
+      missing: ["X25519"],
+    }),
+  ).toContain("a computer that provides X25519.");
+});
+
+test("an exchange file that is not a regular file asks to remove it", () => {
+  expect(
+    remedyForCause({ kind: "exchange-file-not-regular", path: "/x/y.json" }),
+  ).toBe("Remove it from the exchange folder, then run again.");
+});
+
+test("a file-handling mismatch names the configuration key that differs", () => {
+  expect(
+    remedyForCause({
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: true,
+    }),
+  ).toContain("retain_files");
+  expect(
+    remedyForCause({
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: false,
+    }),
+  ).toContain("lockless_rendezvous");
 });
 
 test("the remedy follows the cause through a wrap", () => {

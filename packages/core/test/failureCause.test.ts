@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 
+import { bilateralMismatch } from "../src/connection/fileSyncRendezvous";
 import {
+  BilateralModeMismatchError,
   ConnectionError,
   RoundSetLimitError,
   statesItsOwnNextStep,
@@ -24,6 +26,9 @@ import {
   markFailureCause,
   setOverLimitError,
   setOverLimitRemedy,
+  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+  SFTP_PEER_ANSWER_SHAPES,
   singlePassOverLimitRemedy,
   turnCredentialNotMintedRemedy,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -363,6 +368,50 @@ const SAMPLES: {
     { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
   ],
   "partner-channel-not-reliable": [{ kind: "partner-channel-not-reliable" }],
+  "sftp-host-key-not-pinned": [{ kind: "sftp-host-key-not-pinned" }],
+  "sftp-host-key-not-trusted": [{ kind: "sftp-host-key-not-trusted" }],
+  "sftp-host-key-not-read": [{ kind: "sftp-host-key-not-read" }],
+  "sftp-server-not-ssh": [
+    { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
+    ...SFTP_PEER_ANSWER_SHAPES.map((shape) => ({
+      kind: "sftp-server-not-ssh" as const,
+      answer: "non-ssh" as const,
+      shape,
+    })),
+  ],
+  "sftp-key-exchange-unsupported": [
+    { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
+  ],
+  "sftp-connect-timed-out": [
+    { kind: "sftp-connect-timed-out", phase: "handshake", timedOutMs: 30_000 },
+    { kind: "sftp-connect-timed-out", phase: "sftp-start", timedOutMs: 1_500 },
+  ],
+  "sftp-lock-file-not-created": [{ kind: "sftp-lock-file-not-created" }],
+  "exchange-file-not-regular": [
+    { kind: "exchange-file-not-regular", path: "/data/drop/alcove-hello.json" },
+  ],
+  "file-handling-mismatch": [
+    {
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: true,
+    },
+    {
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: false,
+    },
+    {
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: true,
+    },
+    {
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: false,
+    },
+  ],
 };
 
 const allSamples: FailureCause[] = Object.values(SAMPLES).flat();
@@ -635,6 +684,77 @@ describe("the failure-cause catalog", () => {
       "Your partner reached the WebSocket relay but did not start the exchange in time.",
       "The connection to the WebSocket relay was lost (close code 1006).",
     ]);
+  });
+
+  test("the SFTP connect, host-key and file-handling causes read as expected", () => {
+    const sentences = (
+      [
+        "sftp-host-key-not-pinned",
+        "sftp-host-key-not-trusted",
+        "sftp-host-key-not-read",
+        "sftp-server-not-ssh",
+        "sftp-key-exchange-unsupported",
+        "sftp-connect-timed-out",
+        "sftp-lock-file-not-created",
+        "exchange-file-not-regular",
+        "file-handling-mismatch",
+      ] as const
+    ).flatMap((kind) =>
+      SAMPLES[kind].map((cause: FailureCause) => failureCauseSentence(cause)),
+    );
+    expect(sentences).toEqual([
+      "No host key is pinned for the SFTP server, and this run cannot ask anyone to trust the key the server presents, so it did not connect.",
+      "The SFTP server's host key was not trusted, so this run sent no credential and pinned nothing.",
+      "This run could not read the SFTP server's host key, so it pinned nothing and sent no credential.",
+      "The SFTP server never identified itself: it accepted the connection and closed it having sent nothing, so the connection was most likely stopped in front of the server.",
+      "The SFTP server did not identify itself: the first bytes it sent were an HTTP response, not an SSH identification string - most likely a web server, or a proxy or gateway intercepting this port.",
+      "The SFTP server did not identify itself: the first bytes it sent were a TLS alert record, not an SSH identification string - most likely a service speaking TLS, or a TLS-terminating proxy.",
+      "The SFTP server did not identify itself: the first bytes it sent were not an SSH identification string - most likely something other than an SSH server answering this port.",
+      "The SFTP server accepts no key exchange this computer can perform: its crypto provider offers no X25519.",
+      "The SFTP server did not complete the connection within 30 seconds, so no SFTP session was established.",
+      "The SFTP server accepted this connection's key and then did not start SFTP within 1.5 seconds, so no SFTP session was established.",
+      "The SFTP server could not create the lock file, and no file is there, so the server failed rather than your partner taking the lock first.",
+      "The path /data/drop/alcove-hello.json in the exchange folder is not a regular file, so this run did not open it.",
+      "This side keeps the exchange files after the exchange and your partner's run deletes them, so the exchange stopped before any of your data was sent.",
+      "Your partner's run keeps the exchange files after the exchange and this side deletes them, so the exchange stopped before any of your data was sent.",
+      "This side starts the exchange without a lock file and your partner's run uses one, so the exchange stopped before any of your data was sent.",
+      "Your partner's run starts the exchange without a lock file and this side uses one, so the exchange stopped before any of your data was sent.",
+    ]);
+    expect(SFTP_HOST_KEY_NOT_TRUSTED_REMEDY).not.toMatch(/--|_/);
+    expect(SFTP_LOCK_FILE_NOT_CREATED_REMEDY).not.toMatch(/--|_/);
+  });
+
+  test("a file-handling mismatch is the hello's refusal stating the sentence, its setting the one compared first", () => {
+    const hello = {
+      retainFiles: true,
+      locklessRendezvous: true,
+    } as Parameters<typeof bilateralMismatch>[0];
+    const both = bilateralMismatch(hello, {
+      retainFiles: false,
+      locklessRendezvous: false,
+    });
+    expect(both).toBeInstanceOf(BilateralModeMismatchError);
+    expect(failureCauseOf(both)).toEqual({
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: false,
+    });
+    expect(both?.message).toBe(failureCauseSentence(failureCauseOf(both)!));
+    expect(
+      failureCauseOf(
+        bilateralMismatch(hello, {
+          retainFiles: true,
+          locklessRendezvous: false,
+        }),
+      ),
+    ).toEqual({
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: false,
+    });
+    expect(
+      bilateralMismatch(hello, { retainFiles: true, locklessRendezvous: true }),
+    ).toBeUndefined();
   });
 
   test("a relay remedy names a clock step only for a refusal this side's own clock can explain", () => {
@@ -1405,6 +1525,54 @@ describe("failureCauseFromUntrusted", () => {
     [
       "a lost relay connection whose close code is text",
       { kind: "relay-connection-failed", failure: "lost", closeCode: "1006" },
+    ],
+    [
+      "an SFTP answer shape off the list",
+      { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "ftp" },
+    ],
+    [
+      "a closed SFTP answer with a shape",
+      {
+        kind: "sftp-server-not-ssh",
+        answer: "closed-unanswered",
+        shape: "http",
+      },
+    ],
+    [
+      "a key exchange with no primitive missing",
+      { kind: "sftp-key-exchange-unsupported", missing: [] },
+    ],
+    [
+      "a key-exchange primitive off the list",
+      { kind: "sftp-key-exchange-unsupported", missing: ["X448"] },
+    ],
+    [
+      "a key-exchange primitive named twice",
+      { kind: "sftp-key-exchange-unsupported", missing: ["X25519", "X25519"] },
+    ],
+    [
+      "an SFTP connect phase off the list",
+      { kind: "sftp-connect-timed-out", phase: "auth", timedOutMs: 1_000 },
+    ],
+    [
+      "an SFTP connect timeout with no wait",
+      { kind: "sftp-connect-timed-out", phase: "handshake" },
+    ],
+    [
+      "an exchange file with an empty path",
+      { kind: "exchange-file-not-regular", path: "" },
+    ],
+    [
+      "a file-handling setting off the list",
+      { kind: "file-handling-mismatch", setting: "peer-id", thisSideOn: true },
+    ],
+    [
+      "a file-handling value that is not a boolean",
+      {
+        kind: "file-handling-mismatch",
+        setting: "retain-files",
+        thisSideOn: "true",
+      },
     ],
     ["an array", ["partner-never-arrived"]],
     ["a string", "partner-never-arrived"],

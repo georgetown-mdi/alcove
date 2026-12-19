@@ -9,6 +9,8 @@ import {
   InternalConsistencyError,
   TransportOperationStalledError,
   UsageError,
+  failureCauseOf,
+  failureCauseSentence,
   sanitizeErrorForDisplay,
 } from "@alcove/core";
 
@@ -829,12 +831,11 @@ describe("createExclusive", () => {
     expect(mockExists).toHaveBeenCalledWith("/remote/existing.txt");
   });
 
-  test("wraps SFTPv3 FAILURE (numeric 4) with a diagnostic hint when the file does not exist (real I/O error)", async () => {
+  test("tags SFTPv3 FAILURE (numeric 4) as the lock file not created when the file does not exist (real I/O error)", async () => {
     // When exists() reports the file is absent, code 4 indicates a genuine I/O
     // failure (disk full, permissions, etc.) rather than a race. The error is
-    // wrapped with an actionable message that points the user at the SFTP
-    // server logs before retrying; the original error is available as
-    // err.cause.
+    // the catalog's cause, whose remedy points at the server's logs; the
+    // original error is available as err.cause.
     const sftpV3Err = Object.assign(new Error("Failure"), { code: 4 });
     mockOpen.mockImplementation(
       (
@@ -850,10 +851,10 @@ describe("createExclusive", () => {
       .catch((e: unknown) => e);
     expect(err).not.toBe(sftpV3Err);
     expect((err as Error).cause).toBe(sftpV3Err);
-    expect((err as Error).message).toContain("SSH_FX_FAILURE");
-    // The wrap must steer users toward diagnosis (server logs) before any
-    // retry, since the file is absent and the cause is therefore server-side.
-    expect((err as Error).message).toContain("server logs");
+    expect(failureCauseOf(err)).toEqual({ kind: "sftp-lock-file-not-created" });
+    expect((err as Error).message).toBe(
+      failureCauseSentence({ kind: "sftp-lock-file-not-created" }),
+    );
     expect(mockExists).toHaveBeenCalledWith("/remote/new.txt");
   });
 

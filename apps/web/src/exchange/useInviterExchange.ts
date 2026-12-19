@@ -38,7 +38,6 @@ import {
 } from "@psi/transport/defaultRelaySwitch";
 import {
   BrowserSftpFileHandlingMismatchError,
-  SFTP_FILE_HANDLING_MISMATCH_MESSAGE,
   SFTP_FILE_HANDLING_MISMATCH_TITLE,
 } from "@psi/transport/browserSftpFileHandlingMismatch";
 import {
@@ -121,6 +120,7 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   relayFailureTitle,
+  sftpFailureTitle,
   webFailureMessage,
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
@@ -1209,7 +1209,7 @@ function failureContentFor(
     return {
       category: "exchange",
       title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
-      message: SFTP_FILE_HANDLING_MISMATCH_MESSAGE,
+      message: webFailureMessage(error),
     };
   // A browser SFTP run stopped before signing in, by a refusal composed from
   // local values that states its own next step: shown as the alert's message,
@@ -1426,14 +1426,17 @@ function failureContentFor(
       title: "The coordination server refused this connection",
       message: webFailureMessage(error),
     };
-  // This browser's connection to a WebSocket relay failed or was refused:
+  // This browser's connection to a WebSocket relay failed or was refused, or
+  // its SFTP connect timed out or the server could not create the lock file:
   // core's sentence and this app's remedy, as for the coordination server.
-  const relayTitle =
-    ownCause === undefined ? undefined : relayFailureTitle(ownCause);
-  if (ownCause !== undefined && relayTitle !== undefined)
+  const causeTitle =
+    ownCause === undefined
+      ? undefined
+      : (relayFailureTitle(ownCause) ?? sftpFailureTitle(ownCause));
+  if (ownCause !== undefined && causeTitle !== undefined)
     return {
       category,
-      title: relayTitle,
+      title: causeTitle,
       message: [failureCauseSentence(ownCause), webRemedyForCause(ownCause)]
         .filter((part) => part !== undefined)
         .join(" "),

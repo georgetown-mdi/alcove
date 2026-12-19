@@ -108,4 +108,31 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     failure: "partner-dropped",
   },
   "partner-channel-not-reliable": { kind: "partner-channel-not-reliable" },
+  "sftp-host-key-not-pinned": { kind: "sftp-host-key-not-pinned" },
+  "sftp-host-key-not-trusted": { kind: "sftp-host-key-not-trusted" },
+  "sftp-host-key-not-read": { kind: "sftp-host-key-not-read" },
+  "sftp-server-not-ssh": {
+    kind: "sftp-server-not-ssh",
+    answer: "non-ssh",
+    shape: "http",
+  },
+  "sftp-key-exchange-unsupported": {
+    kind: "sftp-key-exchange-unsupported",
+    missing: ["X25519"],
+  },
+  "sftp-connect-timed-out": {
+    kind: "sftp-connect-timed-out",
+    phase: "handshake",
+    timedOutMs: 30_000,
+  },
+  "sftp-lock-file-not-created": { kind: "sftp-lock-file-not-created" },
+  "exchange-file-not-regular": {
+    kind: "exchange-file-not-regular",
+    path: "/data/drop/alcove-hello-a.json",
+  },
+  "file-handling-mismatch": {
+    kind: "file-handling-mismatch",
+    setting: "retain-files",
+    thisSideOn: false,
+  },
 };

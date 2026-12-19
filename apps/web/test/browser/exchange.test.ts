@@ -3831,11 +3831,8 @@ describe("a hosted SFTP invite run in this tab", () => {
   const retryableFailures = [
     {
       name: "a declined host key",
-      error: () =>
-        new BrowserHostKeyFirstUseRefusedError(
-          "The server's host key was not trusted.",
-        ),
-      console: /^UsageError: The server's host key was not trusted\.$/,
+      error: () => new BrowserHostKeyFirstUseRefusedError(),
+      console: /^UsageError: The SFTP server's host key was not trusted, /,
       action: "Try again",
     },
     {

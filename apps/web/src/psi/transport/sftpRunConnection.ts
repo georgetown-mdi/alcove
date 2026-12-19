@@ -13,6 +13,7 @@ import {
   InternalConsistencyError,
   KEX_MESSAGE_MAX_BYTES,
   deriveAbortToken,
+  failureCauseOf,
   fromEventConnection,
   getLogger,
   markStatesItsOwnNextStep,
@@ -161,9 +162,12 @@ export async function openSftpRunConnection(
   } catch (error) {
     await abandon();
     if (signal.aborted) throw signal.reason as Error;
-    // Core's message names configuration keys the web app does not set.
-    if (error instanceof BilateralModeMismatchError)
-      throw new BrowserSftpFileHandlingMismatchError();
+    const mismatch =
+      error instanceof BilateralModeMismatchError
+        ? failureCauseOf(error)
+        : undefined;
+    if (mismatch?.kind === "file-handling-mismatch")
+      throw new BrowserSftpFileHandlingMismatchError(mismatch);
     // Marked so the alert shows the refusal and its browser step in place of
     // its fixed partner-verification or temporary-connection copy
     // (`hasRecoveryHint`).

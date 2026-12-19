@@ -1,14 +1,13 @@
 import { expect, test } from "vitest";
+import { failureCauseSentence } from "@alcove/core";
 
 import {
   probeDiagnosisJsonLine,
   probeHostKeyLines,
 } from "../../../src/commands/probeHostKey";
 import { peerIdentificationDiagnosisOf } from "../../../src/connection/sftpPeerIdentification";
-import {
-  establishHostKeyTrust,
-  HOST_KEY_PROBE_DIALS_ONCE,
-} from "../../../src/hostKeyTrust";
+import { failureRemedy } from "../../../src/failureRemedy";
+import { establishHostKeyTrust } from "../../../src/hostKeyTrust";
 import {
   countingPeer,
   diagnosisCount,
@@ -93,9 +92,15 @@ test(
         (err: unknown) => err,
       );
       const links = displayLinks(raised);
-      // The first-use refusal leads, and the diagnosis follows it whole.
-      expect(links[0]).toContain(HOST_KEY_PROBE_DIALS_ONCE);
+      // The first-use refusal leads, and the diagnosis follows it whole and
+      // keeps its own remedy.
+      expect(links[0]).toBe(
+        failureCauseSentence({ kind: "sftp-host-key-not-read" }),
+      );
       expectNonSshAnswerDiagnosis(links.slice(1), peer);
+      expect(failureRemedy(raised)).toMatch(
+        /^Check that the configured host and port/,
+      );
       expect(diagnosisCount(links)).toBe(1);
       expect(peer.accepted().silent).toBe(1);
     } finally {

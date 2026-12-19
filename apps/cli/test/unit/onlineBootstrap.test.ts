@@ -6131,8 +6131,8 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
       await expect(
         withStdin(streamOf(""), () => runOnlineBootstrap(params)),
       ).rejects.toThrow(
-        "no host_key_fingerprint is pinned for this SFTP server and this " +
-          "run is not interactive",
+        "No host key is pinned for the SFTP server, and this run cannot ask " +
+          "anyone to trust the key the server presents",
       );
       expect(fetch).not.toHaveBeenCalled();
     } finally {

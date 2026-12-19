@@ -7,6 +7,7 @@ import type { SFTPConnectionConfig } from "@alcove/core";
 import { withCapturedLogs } from "@alcove/core/testing";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
+import { failureRemedy } from "../../src/failureRemedy";
 import {
   ensureNamespace,
   remotePath,
@@ -205,10 +206,8 @@ test(
       );
       const links = displayLinks(raised);
       expect(links[0]).toContain("closed it having sent nothing");
-      // The firewall/allowlist copy, and no excerpt: there were no bytes.
-      expect(links.some((link) => link.includes("source-IP allowlist"))).toBe(
-        true,
-      );
+      // The firewall/allowlist remedy, and no excerpt: there were no bytes.
+      expect(failureRemedy(raised)).toContain("source-IP allowlist");
       expect(
         links.filter((link) =>
           link.startsWith(

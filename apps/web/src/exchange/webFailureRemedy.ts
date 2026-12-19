@@ -10,6 +10,8 @@ import {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   TURN_PROVIDER_NAMES,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
@@ -110,6 +112,15 @@ const WEB_RELAY_KEY_REFUSED_REMEDIES = {
     "partner, ask your partner for a new invitation.",
 } as const;
 
+const SFTP_CONNECT_TIMED_OUT_REMEDIES = {
+  handshake:
+    "Check that the server and its SFTP relay are running, then run the " +
+    "exchange again.",
+  "sftp-start":
+    "Check that the account may use SFTP on that server, then run the " +
+    "exchange again.",
+} as const;
+
 const WEB_FAILURE_REMEDIES: {
   readonly [K in FailureCauseKind]:
     ((cause: FailureCauseOfKind<K>) => string) | undefined;
@@ -168,7 +179,48 @@ const WEB_FAILURE_REMEDIES: {
   "relay-connection-failed": relayConnectionFailedRemedy,
   // Raised only by the command-line tool, on the channel its partner opens.
   "partner-channel-not-reliable": undefined,
+  // Raised by a scheduled run, whose exchange page runs it attended.
+  "sftp-host-key-not-pinned": () =>
+    "Open the exchange, run it once, and trust the server's key when asked.",
+  "sftp-host-key-not-trusted": () => SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  // The browser states the probe's own failure.
+  "sftp-host-key-not-read": undefined,
+  // Raised only by the command-line tool, which reads the server's first
+  // bytes and checks its own key-exchange primitives.
+  "sftp-server-not-ssh": undefined,
+  "sftp-key-exchange-unsupported": undefined,
+  "sftp-connect-timed-out": ({ phase }) =>
+    SFTP_CONNECT_TIMED_OUT_REMEDIES[phase],
+  "sftp-lock-file-not-created": () => SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+  // Raised only by the command-line tool's local-filesystem client.
+  "exchange-file-not-regular": undefined,
+  // This browser runs only Alcove's default file handling.
+  "file-handling-mismatch": () =>
+    "Ask your partner to run the exchange with Alcove's default file " +
+    "handling, then try again, or run it with the Alcove command-line tool " +
+    "instead.",
 };
+
+/** The title over a run whose SFTP connect ran out of time. */
+const SFTP_CONNECT_TIMED_OUT_TITLE = "The SFTP server did not answer in time";
+
+/** The title over a run whose SFTP server could not create the lock file;
+ * shared by the one-shot exchange and the console. */
+export const SFTP_LOCK_FILE_NOT_CREATED_TITLE =
+  "The SFTP server could not create the lock file";
+
+/** The title over a run this browser's SFTP connect stopped, for a `cause` of
+ * a kind the one-shot exchange titles on its own, else `undefined`. */
+export function sftpFailureTitle(cause: FailureCause): string | undefined {
+  switch (cause.kind) {
+    case "sftp-connect-timed-out":
+      return SFTP_CONNECT_TIMED_OUT_TITLE;
+    case "sftp-lock-file-not-created":
+      return SFTP_LOCK_FILE_NOT_CREATED_TITLE;
+    default:
+      return undefined;
+  }
+}
 
 /** The title over a run a WebSocket relay refused or whose connection to one
  * failed, for a `cause` of a relay kind, else `undefined`. */

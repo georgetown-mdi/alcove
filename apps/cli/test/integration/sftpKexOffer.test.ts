@@ -26,6 +26,7 @@ import {
   decodeOfferedKexAlgorithms,
 } from "./kexOfferWire";
 import type { KexPrimitive } from "../../src/connection/sftpKexCapability";
+import { failureRemedy } from "../../src/failureRemedy";
 import { inProcessOnly } from "../sftpBackendGate";
 import { withInfoLevelLogs } from "../loggingTestSupport";
 
@@ -551,7 +552,7 @@ describe("a server that accepts only algorithms this process cannot perform", ()
     const error = thrown as Error;
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toContain("X25519");
-    expect(error.message).toContain("server's administrator");
+    expect(failureRemedy(error)).toContain("server's administrator");
     // ssh2's own account of the failure is kept, one cause link down.
     expect((error.cause as Error).message).toContain(
       "no matching key exchange algorithm",
@@ -645,7 +646,7 @@ describe("a real OpenSSH server that accepts only what this process cannot perfo
       const error = thrown as Error;
       expect(error).toBeInstanceOf(Error);
       expect(error.message).toContain("X25519");
-      expect(error.message).toContain("server's administrator");
+      expect(failureRemedy(error)).toContain("server's administrator");
       expect((error.cause as Error).message).toContain(
         "no matching key exchange algorithm",
       );

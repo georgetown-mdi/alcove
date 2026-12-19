@@ -1,10 +1,14 @@
 import { describe, expect, test } from "vitest";
 
-import { AuthenticationError, markStatesItsOwnNextStep } from "@alcove/core";
+import {
+  AuthenticationError,
+  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  failureCauseSentence,
+  markStatesItsOwnNextStep,
+} from "@alcove/core";
 
 import {
   BrowserSftpFileHandlingMismatchError,
-  SFTP_FILE_HANDLING_MISMATCH_MESSAGE,
   SFTP_FILE_HANDLING_MISMATCH_TITLE,
 } from "@psi/transport/browserSftpFileHandlingMismatch";
 import {
@@ -109,11 +113,11 @@ describe("a browser SFTP sign-in refusal", () => {
     },
     {
       name: "a declined first-use question",
-      error: () =>
-        new BrowserHostKeyFirstUseRefusedError(
-          "The server's host key was not trusted. Check its fingerprint with " +
-            "the server's administrator, then run the exchange again.",
-        ),
+      error: () => new BrowserHostKeyFirstUseRefusedError(),
+      message:
+        failureCauseSentence({ kind: "sftp-host-key-not-trusted" }) +
+        " " +
+        SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
       title: SFTP_KEY_NOT_TRUSTED_TITLE,
       step: sameForBothSeats({
         retry: "offered",
@@ -132,7 +136,9 @@ describe("a browser SFTP sign-in refusal", () => {
         const failure = failureFor("exchange", error, { seat });
         const step = refusal.step[seat];
         expect(failure.title).toBe(refusal.title);
-        expect(failure.message).toBe(error.message);
+        expect(failure.message).toBe(
+          "message" in refusal ? refusal.message : error.message,
+        );
         expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
         expect(failure.reportedCause).toBeUndefined();
         expect(failure.retry).toBe(step.retry);
@@ -175,13 +181,22 @@ describe("a browser SFTP partner that handles the files differently", () => {
   test.each(SEATS)(
     "takes its own title and copy in the %s's alert, naming no configuration key, with a retry",
     (seat) => {
+      const cause = {
+        kind: "file-handling-mismatch",
+        setting: "retain-files",
+        thisSideOn: false,
+      } as const;
       const failure = failureFor(
         "exchange",
-        new BrowserSftpFileHandlingMismatchError(),
+        new BrowserSftpFileHandlingMismatchError(cause),
         { seat },
       );
       expect(failure.title).toBe(SFTP_FILE_HANDLING_MISMATCH_TITLE);
-      expect(failure.message).toBe(SFTP_FILE_HANDLING_MISMATCH_MESSAGE);
+      expect(failure.message).toBe(
+        `${failureCauseSentence(cause)} Ask your partner to run the ` +
+          "exchange with Alcove's default file handling, then try again, " +
+          "or run it with the Alcove command-line tool instead.",
+      );
       expect(failure.message).not.toMatch(/retain_files|lockless_rendezvous/);
       expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
       expect(failure.reportedCause).toBeUndefined();

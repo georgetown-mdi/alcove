@@ -6,9 +6,13 @@ import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
+  failureCauseOf,
+  failureCauseSentence,
   redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,
 } from "@alcove/core";
+
+import { failureRemedy } from "../../../src/failureRemedy";
 
 import {
   PEER_ANSWER_READ_MAX_BYTES,
@@ -396,8 +400,12 @@ describe("explainPeerIdentificationFailure partitions the peer's bytes", () => {
       endpoint,
     );
     const text = rendered(explained);
+    expect(failureCauseOf(explained)).toEqual({
+      kind: "sftp-server-not-ssh",
+      answer: "closed-unanswered",
+    });
     expect(text).toContain("closed it having sent nothing");
-    expect(text).toContain("source-IP allowlist");
+    expect(failureRemedy(explained)).toContain("source-IP allowlist");
     expect(text).toContain("sftp.example.test:2222");
     expect(text).toContain("Connection lost before handshake");
     expect(text).not.toContain("first bytes the peer sent");
@@ -433,15 +441,24 @@ describe("explainPeerIdentificationFailure partitions the peer's bytes", () => {
       shape: "http",
       excerpt: "HTTP/1.0 403 Forbidden",
     };
-    const links = rendered(
-      explainPeerIdentificationFailure(dialRejection, answer, endpoint),
-    ).split("\ncaused by: ");
-    expect(links[0]).toContain("an HTTP response");
+    const explained = explainPeerIdentificationFailure(
+      dialRejection,
+      answer,
+      endpoint,
+    );
+    const links = rendered(explained).split("\ncaused by: ");
+    expect(links[0]).toBe(
+      failureCauseSentence({
+        kind: "sftp-server-not-ssh",
+        answer: "non-ssh",
+        shape: "http",
+      }),
+    );
     expect(links).toContain(
       "first bytes the peer sent; PEM private-key blocks replaced: HTTP/1.0 403 Forbidden",
     );
     expect(
-      links.some((link) => link.startsWith("Check that the configured")),
+      failureRemedy(explained)?.startsWith("Check that the configured"),
     ).toBe(true);
   });
 
@@ -454,24 +471,21 @@ describe("explainPeerIdentificationFailure partitions the peer's bytes", () => {
       // the widest a peer's link can ever render, since the read that fills it
       // stops at that bound.
       const excerpt = "\x00".repeat(PEER_EXCERPT_MAX_BYTES);
-      const links = rendered(
-        explainPeerIdentificationFailure(
-          dialRejection,
-          { kind: "non-ssh", shape, excerpt },
-          endpoint,
-        ),
-      ).split("\ncaused by: ");
+      const explained = explainPeerIdentificationFailure(
+        dialRejection,
+        { kind: "non-ssh", shape, excerpt },
+        endpoint,
+      );
+      const links = rendered(explained).split("\ncaused by: ");
       const summary = links[0];
       expect(summary).toContain("did not identify itself");
-      // What the peer's first bytes held, which is what was read -- not a
+      // What the server's first bytes held, which is what was read -- not a
       // verdict on what the peer is, which the bounded read cannot establish.
-      expect(summary).toContain("the first bytes the peer");
+      expect(summary).toContain("the first bytes it sent");
       expect(summary).toContain("not an SSH identification string");
       expect(summary.length).toBeLessThanOrEqual(DEFAULT_MAX_DISPLAY_LENGTH);
-      const guidance = links.find((link) =>
-        link.startsWith("Check that the configured"),
-      );
-      expect(guidance).toBeDefined();
+      const guidance = failureRemedy(explained);
+      expect(guidance?.startsWith("Check that the configured")).toBe(true);
       // The recovery step names the read bound the verdict rests on, so an
       // operator whose server has a long banner can recognize their own case.
       expect(guidance).toContain(String(PEER_ANSWER_READ_MAX_BYTES));

@@ -3484,7 +3484,7 @@ test("(c) lockless vs lock mismatch fails fast on BOTH parties, concurrently", a
     const reason = (r as PromiseRejectedResult).reason;
     expect(reason).toBeInstanceOf(BilateralModeMismatchError);
     expect(reason).toBeInstanceOf(UsageError);
-    expect(reason.message).toMatch(/lockless_rendezvous mismatch/);
+    expect(reason.message).toMatch(/without a lock file/);
     // Distinct from the generic peer-timeout fallback.
     expect(reason.message).not.toMatch(/timed out|synchronization has timed/);
   }
@@ -3511,7 +3511,7 @@ test("(c) retain vs non-retain mismatch (both lockless) fails fast on BOTH parti
     expect(r.status).toBe("rejected");
     const reason = (r as PromiseRejectedResult).reason;
     expect(reason).toBeInstanceOf(BilateralModeMismatchError);
-    expect(reason.message).toMatch(/retain_files mismatch/);
+    expect(reason.message).toMatch(/keeps the exchange files/);
   }
   expect(files.has(`/test/${helloName(ID_LOW, RETAIN_HELLO_BODY)}`)).toBe(true);
   expect(files.has(`/test/${helloName(ID_HIGH, LOCKLESS_HELLO_BODY)}`)).toBe(
@@ -3539,10 +3539,7 @@ test("(c) lock joiner reading a lockless peer hello fails fast and leaves both h
 
   expect(err).toBeInstanceOf(BilateralModeMismatchError);
   expect((err as Error).message).toContain(
-    "this party has lockless_rendezvous=false",
-  );
-  expect((err as Error).message).toContain(
-    "the peer has lockless_rendezvous=true",
+    "Your partner's run starts the exchange without a lock file and this side uses one",
   );
   expect(files.has(`${conn.path}/${helloName(conn.id)}`)).toBe(true);
   expect(files.has(`${conn.path}/${peerHelloName}`)).toBe(true);
@@ -3666,10 +3663,7 @@ test("(c) lockless party reading a lock peer hello fails fast and leaves both he
 
   expect(err).toBeInstanceOf(BilateralModeMismatchError);
   expect((err as Error).message).toContain(
-    "this party has lockless_rendezvous=true",
-  );
-  expect((err as Error).message).toContain(
-    "the peer has lockless_rendezvous=false",
+    "This side starts the exchange without a lock file and your partner's run uses one",
   );
   expect(files.has(ownHelloPath)).toBe(true);
   expect(files.has(`${conn.path}/${peerHelloName}`)).toBe(true);
@@ -3737,7 +3731,7 @@ test("(c) lock two-hellos branch detects the mismatch before createExclusive (EE
   });
 
   expect(err).toBeInstanceOf(BilateralModeMismatchError);
-  expect((err as Error).message).toMatch(/lockless_rendezvous mismatch/);
+  expect((err as Error).message).toMatch(/without a lock file/);
   expect(createExclusiveCalls).toBe(0);
   // The conn's own hello (written before the loop) is left behind, not swept.
   expect(files.has(`${conn.path}/${helloName(conn.id)}`)).toBe(true);
@@ -3795,7 +3789,7 @@ test("(c) lock-detection branch sweeps the lock and leaves both hellos on a mism
   });
 
   expect(err).toBeInstanceOf(BilateralModeMismatchError);
-  expect((err as Error).message).toMatch(/lockless_rendezvous mismatch/);
+  expect((err as Error).message).toMatch(/without a lock file/);
   expect(files.has(lockPath)).toBe(false);
   expect(files.has(`${conn.path}/${helloName(conn.id)}`)).toBe(true);
   expect(files.has(`${conn.path}/${peerHelloName}`)).toBe(true);
@@ -3819,8 +3813,8 @@ test("(c) a both-flags-differ mismatch names retain_files (the implying flag)", 
   });
 
   expect(err).toBeInstanceOf(BilateralModeMismatchError);
-  expect((err as Error).message).toMatch(/retain_files mismatch/);
-  expect((err as Error).message).not.toMatch(/lockless_rendezvous mismatch/);
+  expect((err as Error).message).toMatch(/keeps the exchange files/);
+  expect((err as Error).message).not.toMatch(/without a lock file/);
 });
 
 // (d) A fully-synced hello that parses as JSON but is missing a flag or has

@@ -35,6 +35,7 @@ import type {
   FileTransportClient,
 } from "../../src/connection/fileSyncConnection";
 import { messageFilename } from "../../src/connection/fileSyncMessageLoop";
+import { failureCauseOf } from "../../src/failureCause";
 import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
 import type { HandshakeRole } from "../../src/types";
 import { getLoggerForVerbosity } from "../../src/utils/logger";
@@ -96,9 +97,11 @@ describe("bilateralMismatch", () => {
       { locklessRendezvous: false, retainFiles: false },
     );
     expect(err).toBeInstanceOf(BilateralModeMismatchError);
-    expect(err?.message).toContain("retain_files mismatch");
-    expect(err?.message).toContain("this party has retain_files=false");
-    expect(err?.message).toContain("the peer has retain_files=true");
+    expect(failureCauseOf(err)).toEqual({
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: false,
+    });
   });
 
   test("reports lockless when retain matches but lockless diverges", () => {
@@ -107,9 +110,11 @@ describe("bilateralMismatch", () => {
       { locklessRendezvous: false, retainFiles: false },
     );
     expect(err).toBeInstanceOf(BilateralModeMismatchError);
-    expect(err?.message).toContain("lockless_rendezvous mismatch");
-    expect(err?.message).toContain("this party has lockless_rendezvous=false");
-    expect(err?.message).toContain("lockless_rendezvous=true");
+    expect(failureCauseOf(err)).toEqual({
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: false,
+    });
   });
 
   test("returns undefined when both flags match", () => {
@@ -1425,7 +1430,7 @@ describe("FileSyncRendezvous refusals at every peer-hello read", () => {
         peerFlags: (own) =>
           own.locklessRendezvous ? RETAIN_FLAGS : LOCKLESS_FLAGS,
         refusal: BilateralModeMismatchError,
-        text: "mismatch",
+        text: "the exchange stopped before any of your data was sent",
       },
     ],
     [

@@ -286,6 +286,38 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
   "partner-channel-not-reliable": () => ({
     kind: "partner-channel-not-reliable",
   }),
+  "sftp-host-key-not-pinned": () => ({ kind: "sftp-host-key-not-pinned" }),
+  "sftp-host-key-not-trusted": () => ({ kind: "sftp-host-key-not-trusted" }),
+  "sftp-host-key-not-read": () => ({ kind: "sftp-host-key-not-read" }),
+  "sftp-server-not-ssh": (cause) =>
+    cause.answer === "closed-unanswered"
+      ? { kind: "sftp-server-not-ssh", answer: cause.answer }
+      : {
+          kind: "sftp-server-not-ssh",
+          answer: cause.answer,
+          shape: cause.shape,
+        },
+  "sftp-key-exchange-unsupported": ({ missing }) => ({
+    kind: "sftp-key-exchange-unsupported",
+    missing: [...missing],
+  }),
+  "sftp-connect-timed-out": ({ phase, timedOutMs }) => ({
+    kind: "sftp-connect-timed-out",
+    phase,
+    timedOutMs: toStreamCount(timedOutMs),
+  }),
+  "sftp-lock-file-not-created": () => ({ kind: "sftp-lock-file-not-created" }),
+  "exchange-file-not-regular": ({ path }) => ({
+    kind: "exchange-file-not-regular",
+    path: redactAndSanitizeForDisplay(path, {
+      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+    }),
+  }),
+  "file-handling-mismatch": ({ setting, thisSideOn }) => ({
+    kind: "file-handling-mismatch",
+    setting,
+    thisSideOn,
+  }),
 };
 
 /** Every cause kind the stream states: the keys of {@link FAILURE_CAUSE_STREAM_FIELDS}. */

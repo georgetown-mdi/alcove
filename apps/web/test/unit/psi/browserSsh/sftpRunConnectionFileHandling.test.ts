@@ -1,17 +1,16 @@
 import { describe, expect, test, vi } from "vitest";
 
-import {
-  BrowserSftpFileHandlingMismatchError,
-  SFTP_FILE_HANDLING_MISMATCH_MESSAGE,
-} from "@psi/transport/browserSftpFileHandlingMismatch";
+import { failureCauseOf, failureCauseSentence } from "@alcove/core";
+
+import { BrowserSftpFileHandlingMismatchError } from "@psi/transport/browserSftpFileHandlingMismatch";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
 import type { FileInfo, FileTransportClient } from "@alcove/core";
 
 // A partner whose hello states a file handling other than this browser's
-// (delete mode with the lock rendezvous) stops the run at the hello. The
-// failure is the browser's own, and nothing on its chain names the
-// configuration keys core's refusal names.
+// (delete mode with the lock rendezvous) stops the run at the hello, with the
+// catalog's file-handling-mismatch cause, and nothing on its chain names a
+// configuration key.
 
 const DIRECTORY = "/exchange";
 const PARTNER_ID = "00000000-0000-4000-8000-000000000001";
@@ -81,14 +80,19 @@ function messagesThrough(error: unknown): string {
 
 describe("a browser SFTP run whose partner handles the files differently", () => {
   test.each([
-    ["keeps every file", { locklessRendezvous: true, retainFiles: true }],
+    [
+      "keeps every file",
+      { locklessRendezvous: true, retainFiles: true },
+      "retain-files",
+    ],
     [
       "meets without the lock",
       { locklessRendezvous: true, retainFiles: false },
+      "lockless-rendezvous",
     ],
-  ])(
-    "a partner hello that %s fails with the browser's copy, naming no configuration key",
-    async (_, flags) => {
+  ] as const)(
+    "a partner hello that %s fails with the catalog's sentence, naming no configuration key",
+    async (_, flags, setting) => {
       const hello = Buffer.from(JSON.stringify(flags));
       const files = new Map<string, Buffer>([
         [`${DIRECTORY}/${PARTNER_ID}-hello-${hello.length}.json`, hello],
@@ -116,8 +120,14 @@ describe("a browser SFTP run whose partner handles the files differently", () =>
       );
 
       expect(failure).toBeInstanceOf(BrowserSftpFileHandlingMismatchError);
+      const cause = {
+        kind: "file-handling-mismatch",
+        setting,
+        thisSideOn: false,
+      } as const;
+      expect(failureCauseOf(failure)).toEqual(cause);
       const messages = messagesThrough(failure);
-      expect(messages).toBe(SFTP_FILE_HANDLING_MISMATCH_MESSAGE);
+      expect(messages).toBe(failureCauseSentence(cause));
       expect(messages).not.toMatch(/retain_files|lockless_rendezvous/);
     },
   );
