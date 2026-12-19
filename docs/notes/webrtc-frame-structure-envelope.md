@@ -38,7 +38,7 @@ Raising the per-string cap to the CSV intake cap (`MAX_CSV_FILE_BYTES`) closes a
 
 With the cumulative rule in place a frame is admitted with at most one declared node per wire byte, so the envelope is the wire bytes times the worst retention of one declared node: an empty `bin`, measured at about 208 bytes. That is about 208 times the admitted wire bytes, 52 GiB at the 256 MiB wire cap. It is a stated, measured limit and not a promise that the receiving tab survives every frame the rules admit -- 52 GiB is far more memory than a browser tab has.
 
-This is availability defense in depth against an authenticated party under a signed legal agreement who can abort the exchange at any point, so the posture is a stated bound rather than a memory guarantee. The only lever that would change it is a cap on non-binary wire bytes below the 256 MiB the binary set frame needs. The measurement that decision would rest on is recorded in the spec: the largest legitimate non-binary frames at the single-pass ceiling are 84.0 MB, 48.0 MB and 30.0 MB of wire, retaining 2.3x, 6.0x and 1.6x respectively -- so a non-binary cap has room to sit far below the wire cap without refusing anything Alcove sends.
+This was first accepted as availability defense in depth, with no cap on a frame that is not binary below the wire cap. Such a frame is now held to 4,096 bytes before the key exchange and refused after it (docs/spec/TRANSPORT_BOUNDS.md, _Frames before the key exchange_ and _Binary frames after the key exchange_), so the envelope above applies only to those small frames.
 
 ## The check that replaces the model
 

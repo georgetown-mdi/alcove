@@ -25,6 +25,7 @@ import {
   wrapRotationValue,
 } from "../src/nextSecret";
 import {
+  BEHIND_NOTICE_MAX_COUNT,
   behindNotice,
   deriveHistoryVerifier,
   historyProof,
@@ -993,6 +994,32 @@ test("the ephemeral public key on the wire is the pinned 65-byte uncompressed po
   expect(e[0]).toBe(0x04);
 });
 
+/** A hello at the hello's 1,024-byte limit, as base64url. */
+const HELLO_AT_LIMIT = "A".repeat(Math.ceil(1024 / 3) * 4);
+
+/** The three messages of a completed handshake offering `offer`, each hello
+ * replaced by one at the hello's limit. */
+async function handshakeMessagesWithHelloAtLimit(
+  offer: ReturnType<typeof supportedVersions>,
+): Promise<Array<Record<string, unknown>>> {
+  const [connA, connB] = createMessagePipe();
+  const sent: Array<Record<string, unknown>> = [];
+  for (const conn of [connA, connB]) {
+    const send = conn.send.bind(conn);
+    conn.send = (message) => {
+      sent.push(message as Record<string, unknown>);
+      return send(message);
+    };
+  }
+  const results = await Promise.allSettled([
+    runKex(connA, "initiator", PSK_A, false, { history: [] }, offer),
+    runKex(connB, "responder", PSK_A, false, { history: [] }, offer),
+  ]);
+  expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+  expect(sent.map((m) => m.kexMsg)).toEqual(["1", "2", "3"]);
+  return sent.map((m) => ("hello" in m ? { ...m, hello: HELLO_AT_LIMIT } : m));
+}
+
 test.each([
   ["suite 3", supportedVersions(), [1508, 1683]],
   [
@@ -1003,31 +1030,46 @@ test.each([
 ])(
   "each handshake message offering %s, with its hello at the hello's limit, fits KEX_MESSAGE_MAX_BYTES",
   async (_name, offer, [message1, message2]) => {
-    const [connA, connB] = createMessagePipe();
-    const sent: Array<Record<string, unknown>> = [];
-    for (const conn of [connA, connB]) {
-      const send = conn.send.bind(conn);
-      conn.send = (message) => {
-        sent.push(message as Record<string, unknown>);
-        return send(message);
-      };
-    }
-    const results = await Promise.allSettled([
-      runKex(connA, "initiator", PSK_A, false, { history: [] }, offer),
-      runKex(connB, "responder", PSK_A, false, { history: [] }, offer),
-    ]);
-    expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
-    expect(sent.map((m) => m.kexMsg)).toEqual(["1", "2", "3"]);
-
-    const helloAtLimit = "A".repeat(Math.ceil(1024 / 3) * 4);
-    const sizes = sent.map((m) =>
-      Buffer.byteLength(
-        JSON.stringify("hello" in m ? { ...m, hello: helloAtLimit } : m),
-      ),
-    );
+    const sent = await handshakeMessagesWithHelloAtLimit(offer);
+    const sizes = sent.map((m) => Buffer.byteLength(JSON.stringify(m)));
     expect(sizes.slice(0, 2)).toEqual([message1, message2]);
     expect(Math.max(...sizes)).toBe(message2);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(KEX_MESSAGE_MAX_BYTES);
+  },
+);
+
+test.each([
+  ["suite 3", supportedVersions(), [1490, 1662, 150]],
+  [
+    "suites 3 and 4",
+    supportedVersions({ mlKem1024Available: true }),
+    [3673, 3753, 150],
+  ],
+])(
+  "each key-exchange message offering %s, packed for a WebRTC or relay channel with its hello at the hello's limit, fits KEX_MESSAGE_MAX_BYTES",
+  async (_name, offer, handshakeSizes) => {
+    // A WebRTC or relay channel packs each message with BinaryPack and holds a
+    // frame that is not binary to KEX_MESSAGE_MAX_BYTES until the channel is
+    // encrypted.
+    const sent = await handshakeMessagesWithHelloAtLimit(offer);
+    const proof = "A".repeat(43);
+    const aborts: Array<Record<string, unknown>> = [
+      { kexMsg: "abort" },
+      { kexMsg: "abort", hello: HELLO_AT_LIMIT },
+      { kexMsg: "abort", historyProof: proof },
+      {
+        kexMsg: "abort",
+        behindNotice: { count: BEHIND_NOTICE_MAX_COUNT, tag: proof },
+      },
+    ];
+    const handshake = sent.map((m) => packValue(m).byteLength);
+    const abortSizes = aborts.map((m) => packValue(m).byteLength);
+    expect(handshake).toEqual(handshakeSizes);
+    expect(abortSizes).toEqual([14, 1391, 73, 89]);
+    expect(Math.max(...handshake, ...abortSizes)).toBe(handshakeSizes[1]);
+    expect(Math.max(...handshake, ...abortSizes)).toBeLessThanOrEqual(
+      KEX_MESSAGE_MAX_BYTES,
+    );
   },
 );
 

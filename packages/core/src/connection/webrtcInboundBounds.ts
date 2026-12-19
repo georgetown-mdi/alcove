@@ -1,4 +1,5 @@
 import { ConnectionError } from "../errors";
+import { KEX_MESSAGE_MAX_BYTES } from "../kex";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_CONCURRENT_REASSEMBLIES,
@@ -50,6 +51,9 @@ export interface InboundFrameLimits {
   readonly maxChunks: number;
   readonly minChunkResidentBytes: number;
   readonly maxStringBytes: number;
+  /** The most bytes a frame that is not binary may hold before
+   * `requireBinaryFrames`: the largest key-exchange message. */
+  readonly maxNonBinaryFrameBytes: number;
 }
 
 /**
@@ -65,16 +69,18 @@ const SPEC_INBOUND_FRAME_LIMITS: InboundFrameLimits = Object.freeze({
   maxChunks: MAX_CHUNKS_PER_REASSEMBLY,
   minChunkResidentBytes: MIN_CHUNK_RESIDENT_BYTES,
   maxStringBytes: MAX_WEBRTC_STRING_BYTES,
+  maxNonBinaryFrameBytes: KEX_MESSAGE_MAX_BYTES,
 });
 
 /**
  * A terminal refusal of one frame: `predicate` says what the frame did, so the
  * message names the rule that fired rather than one standing in for the rest.
  * For the five pre-scan rules the predicate comes from core's one renderer, so
- * both transports word those identically; the wire-byte and chunk-cap
- * predicates are composed here, from this side's own fixed limits.
+ * both transports word those identically; the wire-byte, chunk-cap and
+ * non-binary-size predicates are composed here, from this side's own fixed
+ * limits.
  *
- * Kind `protocol`: every bound sits far above any legitimate frame, so meeting
+ * Kind `protocol`: every bound sits above any legitimate frame, so meeting
  * one is the peer violating the message contract, never benign. It holds only
  * the fixed limits, no peer-controlled bytes, so it needs no redaction.
  */
@@ -155,7 +161,9 @@ export class BoundedInboundFrames {
    * From this call on, refuse any frame that is not binary before decoding it
    * (see `MessageConnection.requireBinaryFrames`), as a `security` failure.
    * Admitted after it: a binary value, a chunk envelope over a binary slice
-   * whose chunks assemble into a binary value, and the close sentinel.
+   * whose chunks assemble into a binary value, and the close sentinel. Before
+   * it, a frame of another shape is held to `maxNonBinaryFrameBytes`, the
+   * largest key-exchange message, the only such frames a sender sends then.
    */
   requireBinaryFrames(): void {
     this.binaryFramesRequired = true;
@@ -206,7 +214,8 @@ export class BoundedInboundFrames {
     };
   }
 
-  /** Wire-byte cap, then the binary-only shape where it is required, then
+  /** Wire-byte cap, then the binary-only shape where it is required, or
+   * `maxNonBinaryFrameBytes` for a frame of another shape before then, then
    * structural pre-scan, then `unpack`. In that order. */
   private decodeBounded(
     bytes: Uint8Array,
@@ -217,8 +226,17 @@ export class BoundedInboundFrames {
         `exceeds its ${this.limits.maxFrameBytes}-byte size limit`,
       );
     }
-    if (this.binaryFramesRequired && !admitsBinaryOnlyFrame(bytes, position)) {
-      throw nonBinaryFrameError();
+    const maxNonBinary = this.limits.maxNonBinaryFrameBytes;
+    if (
+      (this.binaryFramesRequired || bytes.byteLength > maxNonBinary) &&
+      !admitsBinaryOnlyFrame(bytes, position)
+    ) {
+      throw this.binaryFramesRequired
+        ? nonBinaryFrameError()
+        : frameRefusalError(
+            `that is not binary exceeds the ${maxNonBinary}-byte limit ` +
+              "before the channel is encrypted",
+          );
     }
     const refusal = scanFrameStructure(
       bytes,
@@ -318,6 +336,8 @@ class BoundedInboundFramesWithBounds extends BoundedInboundFrames {
       minChunkResidentBytes:
         overrides.minChunkResidentBytes ?? spec.minChunkResidentBytes,
       maxStringBytes: overrides.maxStringBytes ?? spec.maxStringBytes,
+      maxNonBinaryFrameBytes:
+        overrides.maxNonBinaryFrameBytes ?? spec.maxNonBinaryFrameBytes,
     });
   }
 }

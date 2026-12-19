@@ -808,13 +808,13 @@ describe("the inbound path", () => {
       mc.armPartnerSilenceBound?.(120_000);
       const received = mc.receive().catch((e: unknown) => e);
       const body = new Uint8Array(3 * PEERJS_CHUNK_MTU).fill(4);
-      const datagrams = partnerFrames({ body });
+      const datagrams = partnerFrames(body);
       expect(datagrams.length).toBeGreaterThan(2);
       for (const datagram of datagrams) {
         await vi.advanceTimersByTimeAsync(100_000);
         socket.fromRelay(datagram);
       }
-      expect(await received).toEqual({ body });
+      expect(await received).toEqual(body);
     } finally {
       vi.useRealTimers();
     }

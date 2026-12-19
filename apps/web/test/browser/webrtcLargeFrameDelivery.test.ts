@@ -4,7 +4,12 @@ import { expect, inject, test } from "vitest";
 
 import { pack } from "peerjs-js-binarypack";
 
-import { encodeBinaryPackValue, generateSharedSecret } from "@alcove/core";
+import {
+  MAX_WEBRTC_FRAME_BYTES,
+  encodeBinaryPackValue,
+  generateSharedSecret,
+} from "@alcove/core";
+import { boundedInboundFramesWithBounds } from "@alcove/core/testing";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection.js";
 
@@ -60,7 +65,15 @@ test("a 200,000-record frame reaches the peer whole", async (ctx) => {
   const pair = await connectRendezvousPair(generateSharedSecret(), addressInfo);
   try {
     const senderMc = await openPeerMessageConnection(pair.acceptorConn);
-    const receiverMc = await openPeerMessageConnection(pair.inviterConn);
+    // An exchange sends this frame inside the channel encryption, so the
+    // receiver lifts the size it holds a frame that is not binary to before
+    // the key exchange.
+    const receiverMc = await openPeerMessageConnection(pair.inviterConn, {
+      inboundFrames: () =>
+        boundedInboundFramesWithBounds({
+          maxNonBinaryFrameBytes: MAX_WEBRTC_FRAME_BYTES,
+        }),
+    });
 
     await senderMc.send(frame);
     const received = await receiverMc.receive(60_000);

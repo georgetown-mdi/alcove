@@ -430,16 +430,16 @@ Both quantities are measured against the pinned unpacker rather than modelled (`
 | a declared array slot the wire does not fill | 8 per declared node |
 | a string, whatever length it is split into | ~32 per wire byte -- the cons-string tree, per character |
 
-A string is the one value whose retention is not per node, and its per-byte figure sits below the per-node worst, so the per-node worst is what the envelope multiplies by: **about 208x the admitted wire bytes**, or **52 GiB at the 256 MiB wire cap**.
-That is a stated, measured limit and not a promise that the receiving tab survives every frame these rules admit -- 52 GiB is far more memory than a browser tab has.
+A string is the one value whose retention is not per node, and its per-byte figure sits below the per-node worst, so the per-node worst is what the envelope multiplies by: **about 208x the admitted wire bytes**.
 What the control does is make a frame's retention a stated multiple of its wire bytes, and refuse the shapes whose retention no wire quantity bounds at all: a coerced map key, and a nested chain that re-reserves the same wire bytes at every level.
-The exchange partner is an authenticated party under a signed legal agreement who can abort the exchange at will, so what remains is availability defense in depth; the only lever that would tighten it further is a cap on non-binary wire bytes below the 256 MiB the binary set frame needs.
+The frames the multiple applies to are small: a frame that is not binary is held to `KEX_MESSAGE_MAX_BYTES`, 4,096 bytes, before the key exchange, about 852 KB retained at the multiple, and refused after it (_Frames before the key exchange_ and _Binary frames after the key exchange_, below).
+The size holds whoever sends the frame: before the key exchange no sender is authenticated, and a sender can be the coordination server or the relay operator as well as the partner.
 
 _The shape that reaches it._
 It is a flat frame rather than a nested one.
-An `array32` of empty `bin` markers spends one wire byte per value, exactly the density the cumulative element rule admits, so a frame filling the wire cap -- 268 MB -- declares 268,435,451 of them and retains ~52 GiB.
-No rule below the wire cap constrains it: the cumulative rule is a bound on declared nodes per wire byte, and one node per byte is the shape that meets it.
-That is the stated limit of this control, accepted rather than closed -- the party who can send it is the authenticated counterparty, who can end the exchange outright at any point, so the defense sized against it is depth rather than a memory guarantee.
+An `array32` of empty `bin` markers spends one wire byte per value, exactly the density the cumulative element rule admits.
+No structural rule constrains it: the cumulative rule is a bound on declared nodes per wire byte, and one node per byte is the shape that meets it.
+It is not binary, so it is held to 4,096 bytes before the key exchange and refused after it.
 
 _The largest legitimate frames._
 Every frame a current build sends after the key exchange is an AEAD envelope ([WEBRTC_TRANSPORT.md, Application-layer encryption](WEBRTC_TRANSPORT.md#application-layer-encryption)), which the packer writes as one binary value.
@@ -509,7 +509,14 @@ From then on both transports refuse, before the scan, a datagram that is not one
 A reassembled frame must be a binary value at the root, and a frame that decodes to anything but binary data is refused before it is delivered.
 Each of these refusals is a terminal `security` failure (`the peer sent a WebRTC frame that is not binary after the channel was encrypted, so it was refused`), the class the encryption layer gives a frame that is not binary, and the WebSocket relay transports apply the same rule to the frames they read.
 So every frame admitted after the key exchange decodes to one binary value, and the retention envelope above (_The envelope these rules leave_) applies only to the frames before it.
-The key-exchange messages are not binary, so that window is held only to the rules of this section: no tighter cap for it is built, a stated limit of the control.
+
+**Frames before the key exchange.**
+Until `requireBinaryFrames`, both transports and both WebSocket relay transports hold a frame that is not binary to `KEX_MESSAGE_MAX_BYTES`, 4,096 bytes (`packages/core/src/kex.ts`).
+After the wire-byte cap and before the scan, they refuse a datagram or a reassembled frame larger than that unless it takes one of the shapes listed above for a frame after the key exchange.
+A binary value at the root and a chunk envelope over a binary slice stay admitted up to the wire-byte cap: the partner's first AEAD frame can arrive before this side calls `requireBinaryFrames`.
+The key-exchange messages are the only frames a sender sends then that are not binary, and the largest packed is 3,753 bytes, message 2 on suite 4 with its hello at the hello's limit ([KEY_EXCHANGE.md, Suite 4](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024), "Message sizes and the message cap"); `packages/core/test/kex.test.ts` pins the packed size of each message under the cap.
+The refusal is a terminal `protocol` failure, `inbound WebRTC frame that is not binary exceeds the 4096-byte limit before the channel is encrypted`, and the shared parity fixtures hold both transports to it on a datagram and on a reassembled frame.
+A chunk stream is checked once it is reassembled, so until its last chunk arrives its chunks are held to the wire-byte cap (_Wire-byte cap_, above), as any chunk stream's are, rather than to 4,096 bytes.
 
 **Delivered-frame safety check.**
 Finally, at the stable `data` event (`checkDeliveredFrameBound`): a fully delivered binary frame (a typed-array view or an `ArrayBuffer`, by the same brand check) over the byte cap is refused there too, regardless of how -- or whether -- PeerJS chunked it, so the bound holds at the public layer even if the assumption about a PeerJS internal below ever breaks.

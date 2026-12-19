@@ -100,10 +100,11 @@ class FakeDataConnection {
 function installProduction(conn: FakeDataConnection) {
   const fail = vi.fn();
   boundChunkReassembly(conn as unknown as DataConnection, fail, {
-    // Never let the wire-byte or chunk-count caps fire for a corpus frame: this
+    // Never let the size or chunk-count caps fire for a corpus frame: this
     // suite isolates the structural pre-scan's agreement with the real unpacker.
     bounds: boundedInboundFramesWithBounds({
       maxFrameBytes: Number.MAX_SAFE_INTEGER,
+      maxNonBinaryFrameBytes: Number.MAX_SAFE_INTEGER,
       maxChunks: Number.MAX_SAFE_INTEGER,
       minChunkResidentBytes: 0,
     }),
