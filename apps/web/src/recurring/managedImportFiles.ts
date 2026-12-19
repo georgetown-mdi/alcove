@@ -84,7 +84,7 @@ function relayUrlsLeftOutSentence(
   const one = relayUrlsLeftOut.length === 1;
   return (
     `The alcove.yaml lists ${one ? "a relay url" : "relay urls"} the import ` +
-    `cannot use, so it left ${one ? "it" : "them"} out and kept the ` +
+    `could not use, so the import left ${one ? "it" : "them"} out and kept the ` +
     "other urls of the same entry: " +
     relayUrlsLeftOut.map((entry) => sanitizeForDisplay(entry)).join("; ") +
     "."

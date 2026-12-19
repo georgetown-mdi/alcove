@@ -153,7 +153,7 @@ A `bearer` or `password` in the block's `auth` may be an `@path` reference, reso
 
 ## A relay entry listing several urls
 
-A `stun` entry or a `turn` entry's `url`, in the connection block or in `connection.invitation_relay`, may list several urls separated by commas, as may a `stun` or `turn` url of an invitation's relay locator. A comma cannot occur in a hostname, so a reader splits the value at each comma and checks each part as its own url, except that a comma after a query string is not a separator when the part after it names no scheme of its own (`splitRelayUrlValue` and `relayUrlListSchema` in `packages/core/src/config/connection.ts`).
+A `stun` entry or a `turn` entry's `url`, in the connection block or in `connection.invitation_relay`, may list several urls separated by commas, as may a `stun` or `turn` url of an invitation's relay locator. A comma cannot occur in a hostname, so a reader splits the value at each comma and checks each part as its own url, except that a value is read as one url, with no comma a separator, when a part naming no scheme of its own follows a part holding a query string (`splitRelayUrlValue` and `relayUrlListSchema` in `packages/core/src/config/connection.ts`).
 
 - **Scheme.** A part that names no scheme takes the first part's, so `stun:a.org:3478,b.org` is read as `stun:a.org:3478` and `stun:b.org`. A part such as `b.org:3478` is a host and a port, not a scheme.
 - **TURN credentials.** Each url split from a `turn` entry keeps that entry's `username`, `credential` and `credential_type`.

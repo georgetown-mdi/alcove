@@ -235,7 +235,7 @@ describe("what the pair import says", () => {
       relayUrls: [leftOut, "connection.turn: x\u202ey"],
     });
     expect(notice.consequences).toEqual([
-      "The alcove.yaml lists relay urls the import cannot use, so it left " +
+      "The alcove.yaml lists relay urls the import could not use, so the import left " +
         "them out and kept the other urls of the same entry: " +
         `${leftOut}; connection.turn: x\\u202ey.`,
     ]);
@@ -249,7 +249,7 @@ describe("what the pair import says", () => {
       relayUrls: [past],
     });
     expect(notice.consequences).toEqual([
-      "The alcove.yaml lists a relay url the import cannot use, so it left " +
+      "The alcove.yaml lists a relay url the import could not use, so the import left " +
         "it out and kept the other urls of the same entry: " +
         `${past}.`,
     ]);
@@ -263,7 +263,7 @@ describe("what the pair import says", () => {
       relayUrls: [leftOut],
     });
     expect(notice.consequences).toEqual([
-      "The alcove.yaml lists a relay url the import cannot use, so it left " +
+      "The alcove.yaml lists a relay url the import could not use, so the import left " +
         "it out and kept the other urls of the same entry: " +
         `${leftOut}.`,
     ]);
