@@ -14,3 +14,4 @@
 - - -> On file-sync the cap counts a message's JSON bytes.
 - - -> On the WebRTC and WebSocket relay transports it counts a message's bytes as BinaryPack packs it, since those transports hold a frame that is not binary to the cap until the channel is encrypted: 3,753 bytes for message 2 on suite 4, the largest ([TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound), Frames before the key exchange).
 - - -> A message over the cap is refused at the transport by a build that holds the cap, so a suite that needs a larger cap cannot complete with such a build.
+- - -> A chunk stream is checked once it is reassembled, so until its last chunk arrives its chunks are held to the wire-byte cap (_Wire-byte cap_, above), as any chunk stream's are, rather than to 4,096 bytes.

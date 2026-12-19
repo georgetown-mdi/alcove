@@ -516,6 +516,7 @@ After the wire-byte cap and before the scan, they refuse a datagram or a reassem
 A binary value at the root and a chunk envelope over a binary slice stay admitted up to the wire-byte cap: the partner's first AEAD frame can arrive before this side calls `requireBinaryFrames`.
 The key-exchange messages are the only frames a sender sends then that are not binary, and the largest packed is 3,753 bytes, message 2 on suite 4 with its hello at the hello's limit ([KEY_EXCHANGE.md, Suite 4](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024), "Message sizes and the message cap"); `packages/core/test/kex.test.ts` pins the packed size of each message under the cap.
 The refusal is a terminal `protocol` failure, `inbound WebRTC frame that is not binary exceeds the 4096-byte limit before the channel is encrypted`, and the shared parity fixtures hold both transports to it on a datagram and on a reassembled frame.
+A chunk stream is checked once it is reassembled, so until its last chunk arrives its chunks are held to the wire-byte cap (_Wire-byte cap_, above), as any chunk stream's are, rather than to 4,096 bytes.
 
 **Delivered-frame safety check.**
 Finally, at the stable `data` event (`checkDeliveredFrameBound`): a fully delivered binary frame (a typed-array view or an `ArrayBuffer`, by the same brand check) over the byte cap is refused there too, regardless of how -- or whether -- PeerJS chunked it, so the bound holds at the public layer even if the assumption about a PeerJS internal below ever breaks.
