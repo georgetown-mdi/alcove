@@ -4217,9 +4217,7 @@ function readRowUnderPlan(
   // element-transform path (which assembles keys outside runCompiledPipeline) and
   // the case where concatenating two NFC parts crosses a base + combining-mark
   // boundary that itself composes (NFC is not closed under concatenation).
-  // Every part is already well-formed (a candidate's lone surrogates are
-  // replaced as it enters its element's set, and the fuzzy expansions work by
-  // code point), and joining well-formed parts leaves a well-formed string.
+  // Every part is well-formed here (pinned by keyStringAssembly.test.ts), so the joined key string is too.
   const result = new DistinctValues({ scanUpTo: SCAN_UP_TO_VALUES });
   for (const keyString of assembleKeyStrings(elementValues, sortedPair))
     result.add(keyString.normalize("NFC"));

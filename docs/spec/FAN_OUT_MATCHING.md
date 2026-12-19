@@ -139,7 +139,7 @@ in exact integer arithmetic. The last term is the per-cell candidate-count prefi
 Both parties MUST derive byte-identical key strings from the agreed terms, so the order in which a key's steps compose is normative rather than an implementation choice. For one (record, key), the order is:
 
 1. The record's own value for each element's field, as this party's local standardization realized it -- one value, or several where a fan-out realized several ([Key input data](PROTOCOL.md#key-input-data)).
-2. That element's `transform` pipeline, applied to each realized value in turn, its outputs collected into the element's deduplicated candidate list.
+2. That element's `transform` pipeline, applied to each realized value in turn, its outputs, each unpaired surrogate replaced with U+FFFD, collected into the element's deduplicated candidate list.
 3. The element's `generate_fuzzy_comparisons` expansion, applied to each candidate in that list, where this party is the one that expands the declared kind ([Which party expands](#which-party-expands-full-variant-and-deletion-neighbourhood-expansions)). The expansion's output leads with the candidate it was handed, so the exact value matches whether or not the expansion widens it.
 4. The cross-product across the key's elements, one candidate from each, concatenated in the elements' declared order. On a key declaring `swap`, each combination's two candidates for the named pair are first placed in sorted order (below).
 5. One NFC normalization of each assembled string, and the deduplicating set that yields the record's candidate values for the round.

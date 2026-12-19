@@ -19,6 +19,7 @@ import {
 } from "../src/consent/displayEscapingFixtures";
 import { UnknownStandardizationFunctionError, UsageError } from "../src/errors";
 import { getLogger } from "../src/utils/logger";
+import { loneSurrogateIndex } from "../src/utils/wellFormedString";
 
 // The reference form: every combination of one candidate per element, built as
 // an array of parts and joined in element order.
@@ -356,6 +357,135 @@ describe("buildKeyStrings with candidates that differ only in a lone surrogate",
     expect(buildKeyStrings(key, dataset, 0)).toEqual(new Set(["\ufffd\ufffd"]));
     expect(info).not.toHaveBeenCalled();
   });
+});
+
+describe("every key string the production pipeline yields is well-formed", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const keyStringsOf = (
+    key: LinkageKey,
+    rows: Array<Record<string, string>>,
+    isReceiver: boolean,
+  ): Set<string> => {
+    const dataset = new StandardizedDataset(
+      [
+        new StandardizedField("d", "D", [], rows),
+        new StandardizedField("t", "T", [], rows),
+      ],
+      [key],
+    );
+    return buildKeyStrings(key, dataset, 0, isReceiver) ?? new Set<string>();
+  };
+
+  const expectWellFormed = (keyStrings: Set<string>, label: string) => {
+    expect(keyStrings.size, label).toBeGreaterThan(0);
+    for (const keyString of keyStrings)
+      expect(loneSurrogateIndex(keyString), `${label}: ${keyString}`).toBe(-1);
+  };
+
+  const TEXT_KINDS = ["transpositions", "edit_distances"] as const;
+  const DATE_KINDS = [
+    "adjacent_years",
+    "adjacent_days",
+    "day_month_swaps",
+  ] as const;
+
+  test.each(TEXT_KINDS)(
+    "a lone surrogate under %s fuzzy comparisons, in either role",
+    (kind) => {
+      for (const isReceiver of [false, true])
+        for (const value of [
+          "a\ud800b",
+          "\udc00ab\u{1F600}",
+          "\ud800\udc00x",
+        ]) {
+          const key: LinkageKey = {
+            name: "K",
+            elements: [
+              {
+                field: "t",
+                transform: [
+                  { function: "substring", params: { start: 1, length: 6 } },
+                ],
+                generateFuzzyComparisons: kind,
+              },
+            ],
+          };
+          expectWellFormed(
+            keyStringsOf(key, [{ D: "", T: value }], isReceiver),
+            `${kind} receiver=${isReceiver} ${JSON.stringify(value)}`,
+          );
+        }
+    },
+  );
+
+  test.each(TEXT_KINDS)(
+    "a substring that splits an astral character under %s fuzzy comparisons",
+    (kind) => {
+      for (const isReceiver of [false, true])
+        for (const [start, length] of [
+          [1, 2],
+          [3, 2],
+          [2, 1],
+        ]) {
+          const key: LinkageKey = {
+            name: "K",
+            elements: [
+              {
+                field: "t",
+                transform: [
+                  { function: "substring", params: { start, length } },
+                ],
+                generateFuzzyComparisons: kind,
+              },
+            ],
+          };
+          expectWellFormed(
+            keyStringsOf(key, [{ D: "", T: "a\u{1F600}bc" }], isReceiver),
+            `${kind} receiver=${isReceiver} substring ${start},${length}`,
+          );
+        }
+    },
+  );
+
+  test.each(DATE_KINDS)(
+    "a lone surrogate beside a canonical date under %s fuzzy comparisons",
+    (kind) => {
+      for (const isReceiver of [false, true]) {
+        const key: LinkageKey = {
+          name: "K",
+          elements: [
+            { field: "d", generateFuzzyComparisons: kind },
+            {
+              field: "t",
+              transform: [
+                { function: "substring", params: { start: 1, length: 2 } },
+              ],
+            },
+          ],
+        };
+        expectWellFormed(
+          keyStringsOf(key, [{ D: "20240315", T: "a\u{1F600}b" }], isReceiver),
+          `${kind} receiver=${isReceiver}`,
+        );
+      }
+    },
+  );
+
+  test.each(DATE_KINDS)(
+    "a lone surrogate in the date under %s fuzzy comparisons is refused",
+    (kind) => {
+      const key: LinkageKey = {
+        name: "K",
+        elements: [{ field: "d", generateFuzzyComparisons: kind }],
+      };
+      expect(() =>
+        keyStringsOf(key, [{ D: "2024\ud80015", T: "" }], true),
+      ).toThrow(UsageError);
+    },
+  );
 });
 
 describe("an element transform that does not compile at the run", () => {
