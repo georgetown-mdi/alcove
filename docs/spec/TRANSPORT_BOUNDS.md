@@ -346,34 +346,30 @@ The web path applies core's `EncryptedMessageConnection` over the data channel (
 The only inbound limiters that do apply are core's count/structure bounds on the *parsed* payload-exchange message (the web wire is BinaryPack, not JSON, but those bounds act on the deserialized structure either way) and the `QueuedMessageConnection` bounds below, which count a frame only once it is delivered -- none a bound on a frame while it is reassembled.
 The large raw PSI set frame -- one party's full encrypted set as raw elliptic-curve points, **35 bytes per element** on the wire (see [PROTOCOL.md](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)) -- is sent as a single binary `Uint8Array` that, left unbounded, PeerJS reassembles with no byte cap.
 
-The control is in two halves.
-Its transport-agnostic half -- the fixed constants below and the `scanFrameStructure` structural pre-scan they parameterize -- lives in `@alcove/core` (`packages/core/src/connection/binaryPackBounds.ts`), so every WebRTC transport enforces one implementation of them rather than a per-transport re-derivation.
-Its other half is the reassembler that applies the bounds, which differs by transport.
-The web transport decodes through PeerJS's own reassembly, so its half wraps PeerJS's internals and lives with that transport, in `apps/web/src/psi/transport/boundedReassembly.ts`.
-The CLI transport owns its reassembler outright, and that reassembler is in `@alcove/core` too: `BoundedInboundFrames` (`packages/core/src/connection/webrtcInboundBounds.ts`), which takes no limit from its caller and decodes through core's PeerJS framing (`packages/core/src/connection/peerjsWire.ts`).
-The werift socket that feeds it datagrams stays with the CLI transport (`apps/cli/src/connection/webrtc/`).
+The control is one reassembler on every inbound path.
+The fixed constants below and the `scanFrameStructure` structural pre-scan they parameterize live in `@alcove/core` (`packages/core/src/connection/binaryPackBounds.ts`), and so does the reassembler that applies them: `BoundedInboundFrames` (`packages/core/src/connection/webrtcInboundBounds.ts`), which takes no limit from its caller and decodes through core's PeerJS framing (`packages/core/src/connection/peerjsWire.ts`).
+Both applications read every datagram of the PeerJS wire through it, on a data channel and on a WebSocket relay path alike, so every WebRTC transport enforces one implementation of the bounds rather than a per-transport re-derivation.
+What hands it datagrams stays with each transport: the werift socket with the CLI transport (`apps/cli/src/connection/webrtc/`), and the read installed over a PeerJS internal, described below, with the web transport (`apps/web/src/psi/transport/boundedReassembly.ts`).
 The control bounds the receive path on several axes, each a fixed constant (not a configurable option, since a configurable bound risks being raised to reintroduce the denial of service) and each fail-closed with a terminal `protocol` `ConnectionError`, since every bound sits far above any legitimate frame so an over-bound frame is never benign.
 Each refusal names the rule that fired -- the nesting-depth cap, the per-string cap, the byte-backed-elements check, the cumulative element rule, or the map-key rule -- so the failure an operator (or a support thread) reads identifies the control that refused the frame.
-The wording of those five rules is rendered once in `@alcove/core` (`describeFrameStructureRefusal`), so both transport halves word each of them identically, and is composed from that rule's own fixed limit: no length, count, depth, or byte the peer chose reaches an operator through it.
-(The wire-byte and chunk-count caps below compose their own predicates at each transport, from the same fixed limits.)
-PeerJS chunks a binary frame larger than its ~16 KiB MTU into slices and reassembles them in `_handleChunk` (accumulating slices keyed by message id, `_chunkedData`), and `unpack`s every frame -- an unchunked one directly, or the reassembled buffer on completion -- into a JS structure in `_handleDataMessage`.
-It has no cap on any of total wire bytes, deserialized structure size, retained chunk count, or concurrent reassemblies, and no eviction of a never-completed partial.
-`boundChunkReassembly` wraps *both* methods to add all of these *before* delegating to the original, so the offending chunk is never stored and the offending frame is never unpacked.
-Wrapping `_handleDataMessage` -- the sole unpack point, which both an unchunked frame and the reassembled-completion path flow through -- rather than only `_handleChunk` is critical: the deserialized-structure attack below needs only a tiny frame, which is sent unchunked and never reaches `_handleChunk`.
+The wording of those five rules is rendered once in `@alcove/core` (`describeFrameStructureRefusal`), so every receive path words each of them identically, and is composed from that rule's own fixed limit: no length, count, depth, or byte the peer chose reaches an operator through it.
+(The wire-byte and chunk-count caps below compose their own predicates in the reassembler, from the same fixed limits.)
+PeerJS chunks a binary frame larger than its ~16 KiB MTU into slices, and its own receive path reassembles and `unpack`s every frame with no cap on any of total wire bytes, deserialized structure size, retained chunk count, or concurrent reassemblies, and no eviction of a never-completed partial.
+So the web transport replaces `_handleDataMessage`, the method PeerJS's binary connection hands every datagram its data channel delivers to, with a read through `BoundedInboundFrames`, and no datagram reaches PeerJS's own unpack or reassembly.
+The reassembler scans each datagram before unpacking it and each frame its chunks assemble into before unpacking that, so the offending chunk is never stored and the offending frame is never unpacked, whether it arrived chunked or, as the deserialized-structure attack below needs only a tiny frame, whole.
+The web read handles what the reassembler returns as PeerJS's dispatch would: a chunk kept toward a frame not yet whole reports progress, the in-band close sentinel closes the connection, and a whole frame is emitted as a `data` event with the length it was received at.
 
 **Chunk envelope shape.**
-Every field of a chunk envelope is peer-chosen, and PeerJS stores a slice as `new Uint8Array(data)`, which for a number or a numeric string allocates a zero-filled buffer of that many bytes.
-So before any bound below charges a chunk, the wrap refuses an envelope whose message id is not an integer, whose chunk count is not a positive integer, whose index is outside that count, or whose `data` is not binary (a typed-array view or an `ArrayBuffer`) or is empty.
+Every field of a chunk envelope is peer-chosen, and a reassembler that stored a slice as `new Uint8Array(data)`, as PeerJS does, would allocate a zero-filled buffer of that many bytes for a number or a numeric string.
+So before any bound below charges a chunk, the reassembler refuses an envelope whose message id is not an integer, whose chunk count is not a positive integer, whose index is outside that count, or whose `data` is not binary (a typed-array view or an `ArrayBuffer`) or is empty.
 The binary test is a brand check, not a prototype check: BinaryPack's `unpack` assigns a map's `__proto__` key as the decoded object's prototype, so a plain object can inherit from a real `ArrayBuffer`.
-This is the same shape rule the CLI's reassembler applies, and a shared fixture set drives both transports so they refuse the same envelopes.
-The charge itself fails closed: a charge or running total that is not a finite number refuses the chunk rather than comparing false against the cap.
-So does any throw during chunk handling, which fails the connection rather than leaving it open to the next chunk.
-Within one frame the wrap also refuses a chunk whose count differs from the frame's first chunk, or whose index was already received: PeerJS keeps the first count and completes a frame on the number of chunks received, so either would complete it with a hole or a missing tail.
-The CLI's reassembler refuses the second count and a repeated index too, each before it charges the chunk.
-A refusal releases every partial the wrap is tracking.
+A shared fixture set (`WEBRTC_CHUNK_ENVELOPE_FIXTURES`, `packages/core/src/connection/webrtcInboundFrameFixtures.ts`) drives both applications' receive paths, so they refuse the same envelopes in the same words.
+Any throw while the reassembler reads a datagram fails the connection rather than leaving it open to the next datagram.
+Within one frame the reassembler also refuses a chunk whose count differs from the frame's first chunk, or whose index was already received, each before it charges the chunk: PeerJS keeps the first count and completes a frame on the number of chunks received, so either would complete it with a hole or a missing tail.
+On the web data channel the first refusal also ends the read: no later datagram is read, and the reassembler, with every partial it holds, is dropped.
 
 **Wire-byte cap.**
-A running total of bytes across all in-flight reassemblies is bounded by **`MAX_WEBRTC_FRAME_BYTES` = 268,435,456 (256 MiB)**; a slice that would push it over fails closed rather than allocating proportional to the peer-chosen size.
+A running total of bytes across all in-flight reassemblies is bounded by **`MAX_WEBRTC_FRAME_BYTES` = 268,435,456 (256 MiB)**, each chunk charged the bytes of the datagram it arrived in; a chunk that would push it over fails closed rather than allocating proportional to the peer-chosen size.
 The total spans every in-flight reassembly, so this single bound caps a single oversized frame, a single big never-completed partial, and the aggregate of concurrent partials alike.
 Like the file-sync frame-size cap it is a chosen memory bound rather than a derived platform ceiling, but sized against a different envelope: this one is a browser-tab *memory envelope*, in the spirit of the directory-listing cap -- above the realistic largest legitimate frame, below a tab-crashing allocation.
 The largest legitimate inbound frame is the raw set frame above, sent as binary with no base64url 4/3 inflation (both this wire and the file-sync wire send a frame as raw bytes).
@@ -491,7 +487,7 @@ Charging length plus overhead would close it, but it lowers the largest admitted
 This is a stated limit of the control, accepted rather than closed.
 
 **Concurrent-reassembly cap.**
-The number of concurrent incomplete reassemblies is bounded by **`MAX_CONCURRENT_REASSEMBLIES` = 8**; a new message id beyond the cap evicts the oldest incomplete partial (deleting its `_chunkedData` entry and releasing its bytes).
+The number of concurrent incomplete reassemblies is bounded by **`MAX_CONCURRENT_REASSEMBLIES` = 8**; a new message id beyond the cap evicts the oldest incomplete partial (releasing its bytes).
 The PSI protocol is strictly lockstep (see [PROTOCOL.md](PROTOCOL.md)) and the data channel is reliable and ordered, so at most one frame is ever mid-reassembly on an honest exchange.
 8 is generous headroom, and the cap bounds a flood of partials from many distinct ids -- the metadata-overhead case the byte running-total does not catch, since many tiny partials stay under it.
 Eviction is silent and non-fatal: a legitimate exchange never has a second partial, so eviction only drops adversarial data, and logging per eviction would itself be a spray-amplified log-flood vector.
@@ -499,9 +495,10 @@ Eviction is silent and non-fatal: a legitimate exchange never has a second parti
 **Datagram shape.**
 Before the structural scan, both transports refuse a datagram that is not binary and one of zero length: a data channel types each message on its own, so a text message can arrive on a binary channel, and BinaryPack decodes a text or an empty message to the number `0` (measured in Chromium) rather than refusing it.
 Both also refuse, rather than drop, a frame the real unpacker throws on, such as a string declaring more bytes than the frame holds, which the scan admits as a read past the end.
-Only a throw from the unpack call itself is refused this way: the web wrap decodes each frame itself and then routes it as PeerJS would, and a throw from a `data` listener or from PeerJS's close fails the connection with that error behind a `transport` wrap, keeping its own class rather than reporting a frame the peer did not send.
+Only a throw from the reassembler itself is refused this way: on the web data channel, a throw from a `data` listener or from PeerJS's close, once the reassembler has returned, fails the connection with that error behind a `transport` wrap, keeping its own class rather than reporting a frame the peer did not send.
 Both hold a datagram to the wire-byte cap before the scan, so one over it is refused as an over-cap frame rather than scanned.
-Both refuse a chunk stream whose chunks reassemble into another chunk envelope rather than a frame.
+That check is not redundant with the SCTP message-size ceiling: the ceiling is negotiated in the SDP, so a peer can raise its side of it, and the wire-byte cap is the check that does not move.
+Both refuse a chunk stream whose chunks reassemble into another chunk envelope rather than a frame; no sender produces one, since a sender chunks an already-packed frame.
 Both refuse a frame that decodes to an object inheriting from binary data without being binary, by the same brand check as a chunk's `data`.
 Each refusal is a `protocol` failure worded the same on both transports (beginning `the peer sent a malformed WebRTC frame:` for a datagram and `the peer sent an invalid WebRTC chunk stream:` for a chunk stream, an over-cap datagram taking the wire-byte cap's own wording); the shared parity fixtures (`WEBRTC_MALFORMED_DATAGRAM_FIXTURES`, `packages/core/src/connection/webrtcInboundFrameFixtures.ts`) hold both transports to each of these refusals, and `apps/web/test/browser/webrtcInboundDatagramShapes.test.ts` sends them over a real data channel.
 
@@ -514,7 +511,7 @@ So every frame admitted after the key exchange decodes to one binary value, and 
 The key-exchange messages are not binary, so that window is held only to the rules of this section: no tighter cap for it is built, a stated limit of the control.
 
 **Delivered-frame safety check.**
-Finally, at the stable `data` event (`checkDeliveredFrameBound`): a fully delivered binary frame (a typed-array view or an `ArrayBuffer`, by the same brand check) over the byte cap is refused there too, regardless of how -- or whether -- PeerJS chunked it, so the bound holds at the public layer even if the internal reassembly assumption below ever breaks.
+Finally, at the stable `data` event (`checkDeliveredFrameBound`): a fully delivered binary frame (a typed-array view or an `ArrayBuffer`, by the same brand check) over the byte cap is refused there too, regardless of how -- or whether -- PeerJS chunked it, so the bound holds at the public layer even if the assumption about a PeerJS internal below ever breaks.
 A parsed object/array is not byte-measured here (the reassembly bounds above govern it before delivery, and core's count/structure bounds after); only binary frames are, which is exactly the raw set frame this is sized for.
 
 The bounds above are *per frame*.
@@ -522,7 +519,7 @@ The bounds above are *per frame*.
 A delivered frame is then queued in core's `QueuedMessageConnection` until the consumer receives it, and the queue is bounded both by count, `DEFAULT_CAPACITY` = 1024 messages, and by the bytes of the frames it holds (`packages/core/src/connection/messageConnection.ts`).
 Every frame is charged the length it was received at, whatever it unpacks to: a structure, a string and a binary frame alike.
 The transport hands each frame to the queue with that length (`TransportControls.deliver`).
-On both WebRTC data channels and both WebSocket relay paths it is the bytes of the reassembled frame, or of the datagram for a frame sent whole, read where the frame is reassembled (`boundChunkReassembly` on the browser's data channel, `BoundedInboundFrames` on the other three); on file-sync it is the bytes of the message file read.
+On both WebRTC data channels and both WebSocket relay paths it is the bytes of the reassembled frame, or of the datagram for a frame sent whole, read where the frame is reassembled (`BoundedInboundFrames` on all four); on file-sync it is the bytes of the message file read.
 A message handed over without a length that is a whole number of bytes fails the connection as a `usage` `ConnectionError`, so no frame enters the queue uncharged.
 The file-sync poll loop holds what it reads ahead of the consumer to its inbound cap ([Inbound frame-size bound](#inbound-frame-size-bound), "Read-ahead"), but a data channel pushes its frames, so on this transport the frames a sender sends back to back queue while the consumer is busy: the parts of a setup arrive while the engine matches the parts before them.
 The byte bound is derived from the longest run of frames the set maximum bounds that a sender sends without waiting for a reply.
@@ -583,12 +580,7 @@ The suites of both transports hold a structured, a string and a binary frame to 
 `apps/cli/test/integration/webrtc/inboundQueueCapacity.test.ts` runs the crossing over real data channels at a lowered receive bound, with sets taking three parts there, and holds it within the bound derived at that receive bound and over one frame less.
 `apps/cli/test/integration/webrtc/inboundQueueStreams.test.ts` runs a cascade with a payload over real data channels against a queue smaller than its mapped-element list and its payload rows, and the exchange completes whole.
 
-The wrap reaches past the public `DataConnection` API into PeerJS internals, so it rests on two dependency assumptions a `peerjs`/`peerjs-js-binarypack` upgrade could silently break.
-The first is the reassembly/unpack shape on the binary/chunked connection class (the one `peer.connect` and an incoming connection use by default): `_handleChunk` reassembling slices keyed by `__peerData` into `_chunkedData` and deleting the entry on completion, and `_handleDataMessage` as the sole point each frame is unpacked (an unchunked frame directly, the reassembled buffer via the completion recursion), which the wrap replaces with its own unpack and a copy of the close/chunk/`data` dispatch that follows it.
-This is encoded as a runtime check, not a comment: `assertChunkReassemblySupported` (called before any listener is attached) throws at install time if any of those internals are absent, so the live browser exchange test -- which installs the guard on every web exchange -- fails loud rather than running with no inbound bound.
-The second is the BinaryPack wire format the structural scan parses (the marker dispatch in `peerjs-js-binarypack`'s `Unpacker.unpack`: fixint/fixraw/fixstr/fixarray/fixmap and the `0xc0`-`0xdf` markers, with maps declaring two child values per pair).
-A format change there would not silently disable the bound -- a misparse either refuses the frame early (fail-closed) or runs the cursor off the end (treated as a malformed frame and delegated to the unpacker, which would itself error); it never admits a frame it did not walk -- but it would weaken the scan's precision, so re-verify the marker table on a `peerjs-js-binarypack` bump.
-On a `peerjs` bump, re-verify both assumptions.
+The web read reaches past the public `DataConnection` API into a PeerJS internal, and the structural scan parses the `peerjs-js-binarypack` wire format directly, so the bound rests on dependency assumptions a `peerjs` or `peerjs-js-binarypack` upgrade could silently break; they, the runtime check that encodes the first, and what to re-verify on a bump are in [WEBRTC_STACK.md, Upgrading the PeerJS stack](WEBRTC_STACK.md#upgrading-the-peerjs-stack-peerjs--peerjs-js-binarypack).
 
 ### Memory a message in parts takes
 

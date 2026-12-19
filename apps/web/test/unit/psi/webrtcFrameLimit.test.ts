@@ -16,6 +16,7 @@ import {
   PSIParticipant,
   PSI_SET_PART_HEADER_BYTES,
   binaryPackByteStringLength,
+  boundedInboundFramesWithBounds,
   webrtcFrameReceiveCharge,
 } from "@alcove/core/testing";
 
@@ -37,8 +38,6 @@ class FakeDataConnection extends EventEmitter {
   peer = "";
   send = vi.fn();
   close = vi.fn();
-  _chunkedData: Record<number, unknown> = {};
-  _handleChunk = (_chunk: unknown) => {};
   _handleDataMessage = (_message: unknown) => {};
   chunker = { chunkedMTU: 16_300 };
   _send = (_data: unknown, _chunked: boolean) => {};
@@ -51,7 +50,10 @@ function open(maxFrameBytes?: number) {
   return {
     fake,
     connection: openPeerMessageConnection(fake as unknown as DataConnection, {
-      maxFrameBytes,
+      inboundFrames:
+        maxFrameBytes === undefined
+          ? undefined
+          : () => boundedInboundFramesWithBounds({ maxFrameBytes }),
       closeDrainTimeoutMs: 0,
     }),
   };

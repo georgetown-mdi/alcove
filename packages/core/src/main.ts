@@ -257,9 +257,9 @@ export { encodeBinaryPackValue } from "./connection/binaryPackEncode";
 // The send-side check of the same bound. Core's PeerJS framing below chunks
 // at the same threshold the check charges for.
 export { PEERJS_CHUNK_MTU } from "./connection/webrtcOutboundBound";
-// The PeerJS DataConnection framing and the bounded inbound reassembler.
-// Published for the CLI's WebRTC transport; the web transport decodes through
-// PeerJS itself, plus its own bounded reassembly
+// The PeerJS DataConnection framing and the bounded inbound reassembler,
+// published for both apps' WebRTC transports: the web transport reads each
+// datagram PeerJS's data channel delivers through the reassembler
 // (apps/web/src/psi/transport/boundedReassembly.ts).
 export {
   PEERJS_SERIALIZATION,
@@ -270,7 +270,7 @@ export {
   toFrameBytes,
 } from "./connection/peerjsWire";
 // The brand check every receive path admits a frame as bytes by, the web
-// transport's PeerJS wrap among them.
+// transport's delivered-frame check among them.
 export {
   binaryByteLength,
   binaryBytes,

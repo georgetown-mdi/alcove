@@ -2,7 +2,10 @@
 
 import { expect, inject, test } from "vitest";
 
-import { WEBRTC_MALFORMED_DATAGRAM_FIXTURES } from "@alcove/core/testing";
+import {
+  WEBRTC_MALFORMED_DATAGRAM_FIXTURES,
+  boundedInboundFramesWithBounds,
+} from "@alcove/core/testing";
 import { generateSharedSecret } from "@alcove/core";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection.js";
@@ -13,9 +16,9 @@ import { connectRendezvousPair } from "../utils/rendezvousPair.js";
 /**
  * The web transport's receive path against the shared malformed datagrams, sent
  * on the real data channel between a real PeerJS pair in real Chromium. Only the
- * real stack says what PeerJS hands its unpack for a text or zero-length message
- * and what that unpack makes of it, so only it can show each is refused rather
- * than delivered or left waiting.
+ * real stack says what PeerJS hands `_handleDataMessage` for a text or
+ * zero-length message, so only it can show each is refused rather than
+ * delivered or left waiting.
  */
 
 const addressInfo = {
@@ -39,7 +42,12 @@ for (const fixture of WEBRTC_MALFORMED_DATAGRAM_FIXTURES) {
         pair.inviterConn,
         fixture.maxFrameBytes === undefined
           ? undefined
-          : { maxFrameBytes: fixture.maxFrameBytes },
+          : {
+              inboundFrames: () =>
+                boundedInboundFramesWithBounds({
+                  maxFrameBytes: fixture.maxFrameBytes,
+                }),
+            },
       );
       const channel = pair.acceptorConn.dataChannel;
       if (typeof fixture.datagram === "string") channel.send(fixture.datagram);

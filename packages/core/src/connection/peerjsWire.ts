@@ -83,8 +83,7 @@ function malformedFrameError(detail: string): ConnectionError {
 }
 
 /** What {@link classifyInboundValue} says of a value that inherits from binary
- * data without being binary. The web app's PeerJS wrap refuses the same value
- * in the same words. */
+ * data without being binary. */
 const INHERITS_FROM_BINARY_DETAIL =
   "it decodes to an object that inherits from binary data but is not binary";
 

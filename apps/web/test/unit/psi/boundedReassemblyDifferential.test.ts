@@ -8,7 +8,11 @@ import {
   scanFrameStructure,
 } from "@alcove/core";
 
-import { normalizeBinary } from "@alcove/core/testing";
+import {
+  boundedInboundFramesWithBounds,
+  normalizeBinary,
+  packWithLibrary,
+} from "@alcove/core/testing";
 
 import { boundChunkReassembly } from "../../../src/psi/transport/boundedReassembly.js";
 
@@ -17,26 +21,25 @@ import type { ConnectionError } from "@alcove/core";
 import type { DataConnection } from "peerjs";
 
 // This suite is the differential counterpart to boundedReassembly.test.ts: rather
-// than hand-rolled BinaryPack fixtures, it drives the bounded reassembler against
-// the real peerjs-js-binarypack `pack`/`unpack` (the library peerjs uses on the
-// wire, reached through apps/web's own `peerjs`/`peerjs-js-binarypack`
-// dependency), so a divergence between the defensive pre-scan and the real
-// unpacker is caught. The pre-scan under test is core's
-// (`connection/binaryPackBounds.ts`), imported rather than mocked; this suite
-// lives here, not beside that module, because the reassembler it drives is this
-// app's.
+// than hand-rolled BinaryPack fixtures, it drives this app's receive path, which
+// reads every datagram through core's reassembler, against the real
+// peerjs-js-binarypack `pack`/`unpack` (the library peerjs uses on the wire,
+// reached through apps/web's own `peerjs`/`peerjs-js-binarypack` dependency), so
+// a divergence between the defensive pre-scan and the real unpacker is caught.
+// The pre-scan under test is core's (`connection/binaryPackBounds.ts`), imported
+// rather than mocked; this suite lives here, not beside that module, because it
+// is held against the unpacker this app links.
 
 /** The real PeerJS chunk MTU (peerjs/dist/bundler chunker), the boundary at which
- * a packed frame is split into `_handleChunk` slices on the wire. */
+ * a packed frame is split into chunk envelopes on the wire. */
 const PEERJS_CHUNK_MTU = 16300;
 
 /**
  * The budget for the whole-corpus differential below, vitest's 5s default being
- * the wrong scale for it: it re-chunks every corpus frame a byte at a time
- * through a fresh reassembler, which is pure CPU and scales with machine load --
- * measured up to 6.2s worst case under container load, an order of magnitude
- * under this budget. Not a timing assertion: nothing waits for it to elapse on a
- * healthy run.
+ * the wrong scale for it: it re-packs every corpus frame into chunk envelopes
+ * and reads them through a fresh reassembler, which is pure CPU and scales with
+ * machine load.
+ * Not a timing assertion: nothing waits for it to elapse on a healthy run.
  */
 const CORPUS_DIFFERENTIAL_TIMEOUT_MS = 60_000;
 
@@ -48,38 +51,13 @@ async function packBytes(value: Packable): Promise<Uint8Array> {
   return new Uint8Array(buf);
 }
 
-/** Unpack a reassembled frame. The published `unpack` type declares an
- * `ArrayBuffer`, but the implementation wraps its argument in `new Uint8Array(...)`
- * and reads `byteLength`/`slice`, so a `Uint8Array` view is exactly what PeerJS
- * hands it on the wire (the reassembled buffer). This adapter is the one place that
- * bridges the declared type to the real call shape. */
+/** Unpack a frame. The published `unpack` type declares an `ArrayBuffer`, but the
+ * implementation wraps its argument in `new Uint8Array(...)` and reads
+ * `byteLength`/`slice`, so a `Uint8Array` view is a call shape it reads the same
+ * way. This adapter is the one place that bridges the declared type to that call
+ * shape. */
 function unpackFrame(bytes: Uint8Array): Unpackable {
   return unpack<Unpackable>(bytes as unknown as ArrayBuffer);
-}
-
-interface Chunk {
-  __peerData: number;
-  n: number;
-  total: number;
-  data: Uint8Array;
-}
-
-/** Split `bytes` into PeerJS-style chunk envelopes at a fixed MTU (default the real
- * `PEERJS_CHUNK_MTU`), mirroring the real chunker: `total` is the chunk count, `n`
- * the index, `data` the slice. A zero-length frame yields one empty chunk. */
-function chunkAtMtu(
-  bytes: Uint8Array,
-  id: number,
-  mtu: number = PEERJS_CHUNK_MTU,
-): Array<Chunk> {
-  const total = Math.max(1, Math.ceil(bytes.length / mtu));
-  const chunks: Array<Chunk> = [];
-  for (let n = 0, start = 0; n < total; n++) {
-    const end = Math.min(bytes.length, start + mtu);
-    chunks.push({ __peerData: id, n, total, data: bytes.subarray(start, end) });
-    start = end;
-  }
-  return chunks;
 }
 
 function concatSlices(slices: Array<Uint8Array>): Uint8Array {
@@ -95,24 +73,17 @@ function concatSlices(slices: Array<Uint8Array>): Uint8Array {
 }
 
 /**
- * A test double for the PeerJS binary connection's reassembly/unpack surface,
- * reassembling exactly as real PeerJS does (accumulate slices keyed by message id,
- * store the total from the first chunk, and on completion concatenate and recurse
- * into `_handleDataMessage`, which the guard replaces). `reassembled` records the
- * wire bytes each completion hands on, and `delivered` each value the guard
- * decoded from them, so the differential can compare both against the real
- * unpacker's result on the original frame.
+ * A test double for the PeerJS binary connection's receive path: the method the
+ * data channel hands each datagram to, `_handleDataMessage`, which the read under
+ * test replaces, and the `data` event it emits a whole frame on. `delivered`
+ * records each value emitted, so the differential can compare it against the
+ * real unpacker's result on the original frame.
  */
-class FakeChunkedConnection {
-  _chunkedData: Record<
-    number,
-    { data: Array<Uint8Array>; count: number; total: number }
-  > = {};
-  reassembled: Array<Uint8Array> = [];
+class FakeDataConnection {
   delivered: Array<unknown> = [];
 
-  _handleDataMessage = (_message: { data: Uint8Array }): void => {
-    throw new Error("the guard replaces _handleDataMessage");
+  _handleDataMessage = (_message: { data: unknown }): void => {
+    throw new Error("the read replaces _handleDataMessage");
   };
 
   emit(event: string, value: unknown): boolean {
@@ -121,40 +92,45 @@ class FakeChunkedConnection {
   }
 
   close(): void {}
-
-  _handleChunk = (chunk: Chunk): void => {
-    const id = chunk.__peerData;
-    const info = this._chunkedData[id] ?? {
-      data: [],
-      count: 0,
-      total: chunk.total,
-    };
-    info.data[chunk.n] = chunk.data;
-    info.count++;
-    this._chunkedData[id] = info;
-    if (info.count === info.total) {
-      delete this._chunkedData[id];
-      const frame = concatSlices(info.data);
-      this.reassembled.push(frame);
-      this._handleDataMessage({ data: frame });
-    }
-  };
 }
 
-/** Install the bound guard with the production per-string cap, so a refusal would
- * mean the pre-scan diverged from the real unpacker on a legitimate frame -- not
- * that a tight test limit fired. */
-function installProduction(conn: FakeChunkedConnection) {
+/** Install the read with the production per-string cap and nesting depth, so a
+ * refusal would mean the pre-scan diverged from the real unpacker on a legitimate
+ * frame -- not that a tight test limit fired. */
+function installProduction(conn: FakeDataConnection) {
   const fail = vi.fn();
   boundChunkReassembly(conn as unknown as DataConnection, fail, {
     // Never let the wire-byte or chunk-count caps fire for a corpus frame: this
     // suite isolates the structural pre-scan's agreement with the real unpacker.
-    maxFrameBytes: Number.MAX_SAFE_INTEGER,
-    maxChunks: Number.MAX_SAFE_INTEGER,
-    minChunkResidentBytes: 0,
-    maxStringBytes: MAX_WEBRTC_STRING_BYTES,
+    bounds: boundedInboundFramesWithBounds({
+      maxFrameBytes: Number.MAX_SAFE_INTEGER,
+      maxChunks: Number.MAX_SAFE_INTEGER,
+      minChunkResidentBytes: 0,
+    }),
   });
   return fail;
+}
+
+/** Hand `frame` to `conn` as chunk envelopes of PeerJS's chunker's shape at `mtu`,
+ * each packed by the real packer and handed over as the data channel delivers it,
+ * an `ArrayBuffer`. A PeerJS sender sends a frame at or under the MTU whole; this
+ * wraps it in one envelope instead, so every frame takes the reassembly path and
+ * is scanned once assembled. */
+function deliverInChunks(
+  conn: FakeDataConnection,
+  frame: Uint8Array,
+  mtu: number = PEERJS_CHUNK_MTU,
+): void {
+  const total = Math.max(1, Math.ceil(frame.byteLength / mtu));
+  for (let n = 0; n < total; n++) {
+    const datagram = packWithLibrary({
+      __peerData: 1,
+      n,
+      data: frame.subarray(n * mtu, Math.min(frame.byteLength, (n + 1) * mtu)),
+      total,
+    });
+    conn._handleDataMessage({ data: datagram.slice().buffer });
+  }
 }
 
 /** A chain of `levels` `array32` headers, each declaring `declared` children, with
@@ -418,13 +394,13 @@ async function corpus(): Promise<Array<{ label: string; packed: Uint8Array }>> {
 
 describe("boundedReassembly differential: real peerjs-js-binarypack", () => {
   test(
-    "delivers the exact wire bytes and unpacks to the real unpacker's result",
+    "delivers each frame as the real unpacker reads it",
     { timeout: CORPUS_DIFFERENTIAL_TIMEOUT_MS },
     async () => {
       for (const { label, packed } of await corpus()) {
-        const conn = new FakeChunkedConnection();
+        const conn = new FakeDataConnection();
         const fail = installProduction(conn);
-        for (const chunk of chunkAtMtu(packed, 1)) conn._handleChunk(chunk);
+        deliverInChunks(conn, packed);
 
         expect(
           fail,
@@ -435,16 +411,11 @@ describe("boundedReassembly differential: real peerjs-js-binarypack", () => {
           `${label}: not delivered exactly once`,
         ).toHaveLength(1);
 
-        expect(
-          Array.from(conn.reassembled[0]),
-          `${label}: reassembled bytes diverge from the packed frame`,
-        ).toEqual(Array.from(packed));
-
-        const reassembledValue = normalizeBinary(conn.delivered[0]);
+        const deliveredValue = normalizeBinary(conn.delivered[0]);
         const referenceValue = normalizeBinary(unpackFrame(packed));
         expect(
-          reassembledValue,
-          `${label}: reassembled frame unpacks differently than the real unpacker`,
+          deliveredValue,
+          `${label}: delivered frame differs from the real unpacker's result`,
         ).toEqual(referenceValue);
       }
     },
@@ -452,8 +423,8 @@ describe("boundedReassembly differential: real peerjs-js-binarypack", () => {
 
   test("reassembles a multi-chunk frame the same as one delivery", async () => {
     // A frame large enough to cross the real 16300-byte MTU into several chunks, so
-    // the completion recursion path (not just the single-frame path) is exercised
-    // against the real packer.
+    // the reassembly path (not just the single-frame path) is exercised against the
+    // real packer.
     const value = mappedElementFrame(4000);
     const packed = await packBytes(value);
     expect(
@@ -461,24 +432,20 @@ describe("boundedReassembly differential: real peerjs-js-binarypack", () => {
       "frame did not exceed the MTU; multi-chunk path not exercised",
     ).toBeGreaterThan(PEERJS_CHUNK_MTU);
 
-    const conn = new FakeChunkedConnection();
+    const conn = new FakeDataConnection();
     const fail = installProduction(conn);
-    const chunks = chunkAtMtu(packed, 1);
-    expect(chunks.length).toBeGreaterThan(1);
-    for (const chunk of chunks) conn._handleChunk(chunk);
+    deliverInChunks(conn, packed);
 
     expect(fail).not.toHaveBeenCalled();
     expect(conn.delivered).toHaveLength(1);
-    expect(Array.from(conn.reassembled[0])).toEqual(Array.from(packed));
     expect(conn.delivered[0]).toEqual(unpackFrame(packed));
   });
 
   test("splits at every byte boundary without changing the outcome", async () => {
-    // The reassembler must be insensitive to WHERE the chunk cuts fall: a value
-    // encoded once, then re-chunked at every possible 1-byte MTU, must always
-    // reassemble to the same bytes and unpack to the same value. This stresses cuts
-    // landing mid-marker, mid-length-prefix, and mid-payload against the real
-    // packer's output.
+    // The reassembly must be insensitive to WHERE the chunk cuts fall: a value
+    // encoded once, then re-chunked at every possible MTU, must always unpack to
+    // the same value. This stresses cuts landing mid-marker, mid-length-prefix,
+    // and mid-payload against the real packer's output.
     const value = {
       theirIndex: 65537,
       iteration: 2,
@@ -489,19 +456,15 @@ describe("boundedReassembly differential: real peerjs-js-binarypack", () => {
     const reference = unpackFrame(packed);
 
     for (let mtu = 1; mtu <= packed.length; mtu++) {
-      const conn = new FakeChunkedConnection();
+      const conn = new FakeDataConnection();
       const fail = installProduction(conn);
-      for (const chunk of chunkAtMtu(packed, 1, mtu)) conn._handleChunk(chunk);
+      deliverInChunks(conn, packed, mtu);
 
       expect(
         fail,
         `mtu=${mtu}: pre-scan rejected the frame`,
       ).not.toHaveBeenCalled();
       expect(conn.delivered, `mtu=${mtu}: not delivered once`).toHaveLength(1);
-      expect(
-        Array.from(conn.reassembled[0]),
-        `mtu=${mtu}: reassembled bytes diverge`,
-      ).toEqual(Array.from(packed));
       expect(conn.delivered[0], `mtu=${mtu}: unpacks differently`).toEqual(
         reference,
       );
@@ -551,8 +514,8 @@ describe("boundedReassembly on the shapes the wire size understates", () => {
   // shapes where what `unpack` retains is decided by something else -- a declared
   // count an ancestor reserves room for, a declared value that decodes to far more
   // than the byte that declared it, and a key the assignment coerces into a property
-  // name -- driven through the web wrap rather than against the scan alone, so the
-  // enforcement this transport actually installs is what the assertions see.
+  // name -- driven through the web receive path rather than against the scan
+  // alone, so the enforcement this transport installs is what the assertions see.
 
   test("fails closed on a nested chain whose reserved stores outrun its wire size", () => {
     // 200 byte-backed levels of 700,000 declared children each, under a megabyte
@@ -563,9 +526,9 @@ describe("boundedReassembly on the shapes the wire size understates", () => {
     const frame = nestedArrayFrame(200, 700_000, 700_000);
     expect(frame.byteLength).toBeLessThan(1024 * 1024);
 
-    const conn = new FakeChunkedConnection();
+    const conn = new FakeDataConnection();
     const fail = installProduction(conn);
-    for (const chunk of chunkAtMtu(frame, 1)) conn._handleChunk(chunk);
+    deliverInChunks(conn, frame);
 
     expect(fail).toHaveBeenCalledTimes(1);
     expect((fail.mock.calls[0][0] as ConnectionError).message).toBe(
@@ -580,9 +543,9 @@ describe("boundedReassembly on the shapes the wire size understates", () => {
     // frame declares more than once, not on the count itself.
     const frame = nestedArrayFrame(1, 700_000, 700_000);
 
-    const conn = new FakeChunkedConnection();
+    const conn = new FakeDataConnection();
     const fail = installProduction(conn);
-    for (const chunk of chunkAtMtu(frame, 1)) conn._handleChunk(chunk);
+    deliverInChunks(conn, frame);
 
     expect(fail).not.toHaveBeenCalled();
     expect(conn.delivered).toHaveLength(1);
@@ -591,16 +554,16 @@ describe("boundedReassembly on the shapes the wire size understates", () => {
 
   test("delivers a frame of declared bin/raw views far under the wire cap", async () => {
     // A `bin`/`raw` element is one wire byte here and decodes to a view of its own,
-    // so half a million views arrive in half a megabyte of wire. The wrap delivers
+    // so half a million views arrive in half a megabyte of wire. The read delivers
     // it, and the real unpacker builds one retained view per element from what it
     // delivered.
     const count = 500_000;
     const frame = await binaryArrayFrame(count);
     expect(frame.byteLength).toBeLessThan(MAX_WEBRTC_FRAME_BYTES);
 
-    const conn = new FakeChunkedConnection();
+    const conn = new FakeDataConnection();
     const fail = installProduction(conn);
-    for (const chunk of chunkAtMtu(frame, 1)) conn._handleChunk(chunk);
+    deliverInChunks(conn, frame);
 
     expect(fail).not.toHaveBeenCalled();
     expect(conn.delivered).toHaveLength(1);
@@ -620,17 +583,15 @@ describe("boundedReassembly on the shapes the wire size understates", () => {
     expect(referenceWalk(stringKeys).nonStringKey).toBe(false);
     expect(referenceWalk(numericKeys).nonStringKey).toBe(true);
 
-    const accepting = new FakeChunkedConnection();
+    const accepting = new FakeDataConnection();
     const acceptFail = installProduction(accepting);
-    for (const chunk of chunkAtMtu(stringKeys, 1))
-      accepting._handleChunk(chunk);
+    deliverInChunks(accepting, stringKeys);
     expect(acceptFail).not.toHaveBeenCalled();
     expect(accepting.delivered).toHaveLength(1);
 
-    const refusing = new FakeChunkedConnection();
+    const refusing = new FakeDataConnection();
     const refuseFail = installProduction(refusing);
-    for (const chunk of chunkAtMtu(numericKeys, 1))
-      refusing._handleChunk(chunk);
+    deliverInChunks(refusing, numericKeys);
     expect(refuseFail).toHaveBeenCalledTimes(1);
     // The failure names the key rule rather than a limit the frame was not over.
     expect((refuseFail.mock.calls[0][0] as ConnectionError).message).toBe(
@@ -641,10 +602,10 @@ describe("boundedReassembly on the shapes the wire size understates", () => {
 
   test("fails closed on a non-string key whose subtree underruns the frame", () => {
     // A non-string map key combined with a cursor underrun, driven through the web
-    // wrap: a map key declaring 8 levels of 20,000 children with only the innermost
-    // level on the wire, so the scan's cursor underruns inside the key subtree. The
-    // real unpacker zero-fills every declared descendant and joins the lot into one
-    // coerced property name; the wrap must refuse the frame before it unpacks.
+    // receive path: a map key declaring 8 levels of 20,000 children with only the
+    // innermost level on the wire, so the scan's cursor underruns inside the key
+    // subtree. The real unpacker zero-fills every declared descendant and joins the lot into one
+    // coerced property name; the read must refuse the frame before it unpacks.
     const levels = 8;
     const width = 20_000;
     const parts: Array<Uint8Array> = [new Uint8Array([0x81])]; // fixmap(1)
@@ -675,9 +636,9 @@ describe("boundedReassembly on the shapes the wire size understates", () => {
     expect(frame.byteLength).toBeLessThan(levels * width);
     expect(referenceWalk(frame).nonStringKey).toBe(true);
 
-    const conn = new FakeChunkedConnection();
+    const conn = new FakeDataConnection();
     const fail = installProduction(conn);
-    for (const chunk of chunkAtMtu(frame, 1)) conn._handleChunk(chunk);
+    deliverInChunks(conn, frame);
 
     expect(fail).toHaveBeenCalledTimes(1);
     expect(conn.delivered).toHaveLength(0);

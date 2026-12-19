@@ -23,24 +23,22 @@ import type {
   WebrtcFrameFixture,
 } from "@alcove/core/testing";
 
-// The WebRTC inbound bound has two enforcement points over one wire format: core's
-// structural pre-scan (packages/core/src/connection/binaryPackBounds.ts), which
-// decides what a frame costs and which rule refuses it, and this transport's
-// reassembler, which owns its own chunk handling and calls that scan at two
-// chokepoints of its own. Nothing about their living in one repository makes them
-// agree, so the labelled fixture set is driven through BOTH below and every
-// divergence fails: a frame the scan refuses that the reassembler delivers, a frame
-// the scan admits that the reassembler refuses, a refusal the two attribute to
-// different rules, and a rule that fires on a whole frame but not on the same frame
-// arriving in chunks.
+// The WebRTC inbound bound applies core's structural pre-scan
+// (packages/core/src/connection/binaryPackBounds.ts), which decides what a frame
+// costs and which rule refuses it, through core's reassembler, which calls that
+// scan on each datagram and on each frame its chunks assemble into. The labelled
+// fixture set is driven through both below and every divergence fails: a frame the
+// scan refuses that the reassembler delivers, a frame the scan admits that the
+// reassembler refuses, a refusal the two attribute to different rules, and a rule
+// that fires on a whole frame but not on the same frame arriving in chunks.
 //
-// The set itself is on `@alcove/core/testing`, shared with the web app's PeerJS
-// wrap, which is held to it the same way (apps/web/test/unit/
-// webrtcInboundParity.test.ts) -- so the two transports' verdicts are compared against
-// one reference and therefore against each other. The reassembler is core's, and
-// the assertion driving it lives in this app's test tree so that the reassembler
-// and the scan it is driven against are the ones this app links from core's
-// BUILD, not a source copy.
+// The set itself is on `@alcove/core/testing`, shared with the web app's receive
+// path, which is held to it the same way (apps/web/test/unit/psi/
+// webrtcInboundParity.test.ts) -- so the two transports' verdicts are compared
+// against one reference and therefore against each other. The assertion driving
+// the reassembler lives in this app's test tree so that the reassembler and the
+// scan it is driven against are the ones this app links from core's BUILD, not a
+// source copy.
 
 /** A reassembler at a fixture's limits. Only the two limits the fixture set
  * varies are set; every other bound stays at its production default, as it does
@@ -185,7 +183,7 @@ describe("the CLI reassembler against core's pre-scan", () => {
 });
 
 describe("the CLI reassembler against the shared chunk envelopes", () => {
-  test("refuses exactly the envelopes the web PeerJS wrap refuses", () => {
+  test("refuses exactly the envelopes the web receive path refuses, in its words", () => {
     for (const fixture of WEBRTC_CHUNK_ENVELOPE_FIXTURES) {
       const bounds = new BoundedInboundFrames();
       let outcome: unknown;
@@ -193,17 +191,26 @@ describe("the CLI reassembler against the shared chunk envelopes", () => {
         outcome = bounds.accept(fixture.datagram);
       } catch (err) {
         if (!(err instanceof ConnectionError)) throw err;
-        outcome = { refused: err.kind };
+        outcome = { kind: err.kind, message: err.message };
       }
       expect(outcome, fixture.label).toEqual(
-        fixture.refused ? { refused: "protocol" } : { kind: "pending" },
+        fixture.message === undefined
+          ? { kind: "pending" }
+          : { kind: "protocol", message: fixture.message },
       );
     }
+    expect(
+      new Set(
+        WEBRTC_CHUNK_ENVELOPE_FIXTURES.map(
+          ({ message }) => message === undefined,
+        ),
+      ),
+    ).toEqual(new Set([true, false]));
   });
 });
 
 describe("the CLI reassembler against the shared chunk sequences", () => {
-  test("refuses a repeated chunk index as the web PeerJS wrap does", () => {
+  test("refuses a repeated chunk index as the web receive path does", () => {
     for (const fixture of WEBRTC_CHUNK_SEQUENCE_FIXTURES) {
       const bounds = new BoundedInboundFrames();
       const outcomes: Array<unknown> = [];
@@ -229,7 +236,7 @@ describe("the CLI reassembler against the shared chunk sequences", () => {
 });
 
 describe("the CLI receive path against the shared malformed datagrams", () => {
-  test("refuses each one in the words the web PeerJS wrap uses", () => {
+  test("refuses each one in the words the web receive path uses", () => {
     // The channel's message handler feeds every datagram through
     // `toFrameBytes` and then the reassembler, so both are driven here.
     for (const fixture of WEBRTC_MALFORMED_DATAGRAM_FIXTURES) {
