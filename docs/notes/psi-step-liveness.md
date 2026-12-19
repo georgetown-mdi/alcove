@@ -4,8 +4,10 @@ title: "Liveness Through a Partner's PSI Step"
 
 # Liveness through a partner's PSI step
 
-*Status: decided on the maintainer's rulings and built; not yet measured in a real browser.
-The interval and the silence bound are working values until the browser figures below are measured.
+*Status: decided on the maintainer's rulings and built; measured in part in a real browser.
+A host run of 2026-11-09 recorded the arrival gap of the frames a hidden tab sends, and not the sent gap or the main thread's longest hold ([The interval and the bound](#the-interval-and-the-bound)).
+The interval and the silence bound stay working values until those two figures are measured.
+A browser party waiting through a browser partner's step over SFTP is open ([File-sync](#file-sync)).
 See [docs/notes/README.md](README.md).*
 
 A party waiting through its partner's PSI step used to wait in silence for a time derived from the two parties' counts, 8,439.4 s at the browser's receive ceiling, and a partner that had stopped looked the same as one still computing until that wait ended.
@@ -60,7 +62,7 @@ What the figures decide:
 ## The design as built
 
 - **The message.**
-  A still-working frame: a JSON object with `working` set to `true` and an optional integer `percent` from 0 to 100 ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame)); this build sends the bare `{"working":true}`. It travels inside the encrypted stream like every frame after the key exchange.
+  A still-working frame: a JSON object with `working` set to `true` and an optional integer `percent` from 0 to 100 ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame)); the first frame is the bare `{"working":true}`, and each frame after it carries the sender's percent of the operation in flight when one is (`packages/core/src/exchange/psiPhase.ts`, `packages/core/src/exchange/stillWorking.ts`). It travels inside the encrypted stream like every frame after the key exchange.
 - **Which connections send it.**
   An optional connection member, `exchangesStillWorkingFrames`, which the CLI and web data-channel and WebSocket relay connections state and the encryption layer forwards.
   A file-sync connection states none, so no still-working frame is sent there, and one that arrives fails the awaited frame's parse as a `protocol` error.
@@ -100,8 +102,15 @@ What the figures decide:
 - **What bounds a step.**
   Nothing on the waiting side bounds a step's length: it ends when it completes, after 120 s of silence, on the computing party's own stall check (split operations only), or on an interrupt.
 - **Both are working values.**
-  The figures still needed, each in a real browser on the x86-64 host: the gap between still-working frames sent from a hidden tab through a step of an hour or more, the browser main thread's longest hold at the ceiling, and whether Chrome freezes a tab with an open data channel.
+  The figures wanted, each in a real browser on the x86-64 host: the gap between still-working frames sent from a hidden tab through a step of an hour or more, the browser main thread's longest hold at the ceiling, and whether Chrome freezes a tab with an open data channel.
   If the hidden-tab gap exceeds 90 s, the timer moves into a worker, whose timers the page's throttling does not reach.
+- **What the 2026-11-09 host run recorded.**
+  The run was on the x86-64 bench host: headed Chromium 156.0.8078.4 as the starter at 2^23 elements a side, its tab hidden, with the throttling switches Playwright adds removed.
+  The result file is host-local and agent-written.
+  The tab crashed at 5,645 s, near the end of its second operation, and its own record of the frames it sent was lost with it.
+  The partner's record of what arrived survived: 186 of 188 frames were still-working frames, at 30.0 to 31.0 s apart, and the largest gap between any two arriving frames was 50.6 s, below the 90 s that would move the timer into a worker.
+  No freeze or discard showed while frames kept arriving.
+  Not recorded: the sent gap, and the main thread's longest hold at the ceiling.
 
 ## Decisions
 
@@ -109,12 +118,18 @@ What the figures decide:
 
 Stays WebRTC and the WebSocket relay only.
 
-- **The user has a remedy.**
-  A file-sync party is a CLI operator, who can set `inactivity_timeout_ms`; a browser user has no setting, which is why the browser case needs the message.
+- **A CLI party has a remedy.**
+  A CLI file-sync party can set `inactivity_timeout_ms`.
+  A browser party over SFTP has no inactivity setting in the UI: its run takes the exchange document's `connection.options.inactivityTimeoutMs`, else the 1 h default (`apps/web/src/psi/transport/sftpRunConnection.ts`), and its connection states no still-working frames.
+  That case is open, below.
 - **The steps are short on the CLI's own backend.**
   At the native rate above, an operation over 2^24 elements runs about 245 s, far inside the 1 h default.
 - **Each message is a file.**
   Every 30 s it would be a write, a listing, a read, and a delete on a server or a synced folder the parties may not run.
+- **Open: a browser party waiting through a browser partner's step over SFTP.**
+  At `BROWSER_PSI_SET_MAX_ELEMENTS` (8,388,608 elements) and the 0.58 ms an element in the longest gap that the spec records, one operation takes about 4,900 s, above the 1 h (3,600 s) default whole-frame budget.
+  This is arithmetic from a per-element figure, not a measured run: no browser file-sync run at the ceiling has been timed.
+  A measured wait above 1 h on this path is a runtime defect, to be filed as its own item.
 
 ### Mixed builds
 

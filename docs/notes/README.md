@@ -29,11 +29,11 @@ a restatement.
 | [backup-import-per-exchange-guard.md](backup-import-per-exchange-guard.md) | A per-exchange guard on the backup import | built |
 | [bound-transformed-value.md](bound-transformed-value.md) | A bound on the value a transform produces | built |
 | [broker-runtime-closure.md](broker-runtime-closure.md) | The signaling broker's runtime closure | built |
-| [browser-sftp-proxy.md](browser-sftp-proxy.md) | The browser SFTP path and its proxy | open |
+| [browser-sftp-proxy.md](browser-sftp-proxy.md) | The browser SFTP path and its proxy | built |
 | [cascade-fan-out.md](cascade-fan-out.md) | Fan-out under the cascade strategy | built |
 | [chunked-aead-envelope.md](chunked-aead-envelope.md) | The chunked AEAD envelope's measurements | built |
 | [claude-md-spawn-cost.md](claude-md-spawn-cost.md) | CLAUDE.md's per-spawn cost and its split | built |
-| [cli-warning-inventory.md](cli-warning-inventory.md) | Every CLI warning site, and its proposed disposition | open |
+| [cli-warning-inventory.md](cli-warning-inventory.md) | Every CLI warning site, and its proposed disposition | built |
 | [cli-webrtc-attempt-cycle.md](cli-webrtc-attempt-cycle.md) | The CLI's WebRTC partner wait in bounded attempts | built |
 | [cli-webrtc-stack.md](cli-webrtc-stack.md) | The CLI's WebRTC library | built |
 | [cloudflare-turn-sizing.md](cloudflare-turn-sizing.md) | Two relayed runs through Cloudflare TURN | measured |
@@ -78,7 +78,7 @@ a restatement.
 | [psi-step-liveness.md](psi-step-liveness.md) | Liveness through a partner's PSI step | built |
 | [rebase-reattestation.md](rebase-reattestation.md) | Re-attesting a review across a rebase | built |
 | [receipt-run-binding.md](receipt-run-binding.md) | Binding a signed receipt to one run | built |
-| [receipt-signing-fips-boundary.md](receipt-signing-fips-boundary.md) | Receipt signing and the FIPS 140-3 boundary | decided |
+| [receipt-signing-fips-boundary.md](receipt-signing-fips-boundary.md) | Receipt signing and the FIPS 140-3 boundary | built |
 | [record-durability-point.md](record-durability-point.md) | When a disclosure record is owed | built |
 | [rename-to-alcove.md](rename-to-alcove.md) | The rename to Alcove | built |
 | [repo-check-scripts.md](repo-check-scripts.md) | Why the repository check scripts have their shape | built |

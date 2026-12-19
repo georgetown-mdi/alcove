@@ -4,7 +4,8 @@ title: "The Browser SFTP Path and its WebSocket-to-TCP Proxy"
 
 # The browser SFTP path, and the WebSocket-to-TCP proxy it needs
 
-_Status: design; the proxy is built as the SFTP relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)), and the rulings on the forks are in [web-websocket-transport.md](web-websocket-transport.md#the-forks-and-their-rulings).
+_Status: built, but for a proxy token (fork 5 under [Forks](#forks)), which stays open, and the recovery of a dropped session, a stated limit.
+The proxy is built as the SFTP relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)), and the rulings on the forks are in [web-websocket-transport.md](web-websocket-transport.md#the-forks-and-their-rulings).
 The relay is first-party and fixed-target, by the maintainer's ruling of 2026-10-29 on fork 5, after spike S7 found no off-the-shelf relay, of three tried, that both refuses by `Origin` and holds backpressure in both directions.
 Spike S8 drove three browser SSH clients: `@microsoft/dev-tunnels-ssh` passed with three additions in the spike's own code, `ssh2` bundled for the browser passed only against a server that also offers an ECDSA host key, and `@verdigris/libssh2.js` failed.
 The browser SSH client is `@microsoft/dev-tunnels-ssh`, chosen by the maintainer on 2026-10-29 and conditional on a dependency check and a sizing, measured on 2026-10-30: the licence check passes, the maintenance check does not, and the client is sized ([The chosen client](#the-chosen-client-dependency-check-and-sizing)).
@@ -13,7 +14,7 @@ The SFTP client over it is built, and so is the file transport over that, which 
 The transport does not recover a dropped session, a stated limit ([SFTP_SESSION_RECOVERY.md, The browser SFTP transport](../spec/SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)); recovery is a separate stage.
 The path is live on the hosted web app, as inviter or acceptor, one-off or saved: the host-key pin and the per-exchange key are built, and the proxy is operator-run with a fixed target ([DEPLOYMENT.md](../DEPLOYMENT.md#websocket-to-tcp-proxy)).
 The sections below keep the reasoning and the sizing made before the build, so their "would" and "projected" are the plan, not the state.
-The note frames what a browser SFTP path would need, recommends where it can, and lists the choices left open for the maintainer.
+The note frames what a browser SFTP path needs, records the recommendation made on each choice, and lists the forks with the ruling or the state built.
 Nothing here is normative: the channel-security rules are in
 [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#which-channels-request-it),
 the host-key rules in
@@ -52,7 +53,7 @@ Two facts bear on it:
   A proxy there would let the tab be the SSH client instead, which no console workflow needs today, at the cost of the browser SSH client, the wrap on the web side, and a WebSocket route on the console server.
 - **The public web application is the one that lacks a route to an SFTP server.**
   A browser SFTP path there would let a hosted-app party exchange with a partner who uses SFTP, and run a recurring managed exchange over SFTP on the app's schedule.
-  It changes the public app's WebRTC-only scope in `CLAUDE.md` (Applications), ships an SSH client to every browser, and needs a proxy the party can reach.
+  It takes the public app past WebRTC alone, to the SFTP exchanges as either party through an SFTP relay that `CLAUDE.md` (Applications) now states, ships an SSH client to every browser, and needs a proxy the party can reach.
 
 ## What the proxy speaks
 
@@ -116,13 +117,18 @@ Two kinds of content reach a proxy, and both are in that class:
   Any page in any browser that can reach the proxy can attempt one, and the same-origin policy does not block a cross-origin WebSocket (unverified here).
   Unbounded, a proxy inside an agency network lets any visited page reach hosts behind that network's firewall.
 - **The invitation's SFTP endpoint.**
-  An `sftp` invitation names a `host` and optional `port` chosen by the inviting partner (`SFTPEndpoint` in `packages/core/src/config/invitation.ts`), so a browser party that dialed it unchecked would let the partner choose where the proxy connects.
+  An `sftp` invitation names a `host` and optional `port` chosen by the inviting partner (`SFTPEndpoint` in `packages/core/src/config/invitation.ts`), and may name the relay's url as `relayUrl`, so a browser party that dialed the partner's choices unchecked would let the partner choose where its traffic goes.
 
-The bound, applied as a refusal in each case:
+The bound, as built:
 
-1. The proxy connects only to its configured target (or allowlist), and refuses an upgrade that names any other target or comes from another origin.
-2. The browser client refuses to run when its SFTP endpoint, from the invitation or the operator's own connection, is not the target of its configured proxy, naming both values and telling the operator which setting to fix.
-3. An invitation never names a proxy: the invitation endpoint schemas are strict (`packages/core/src/config/invitation.ts`), and a proxy field stays off them.
+1. The relay connects only to the one target it was started with, and refuses an upgrade that comes from another origin ([SFTP_RELAY.md, The target](../spec/SFTP_RELAY.md#the-target) and [The `Origin` check](../spec/SFTP_RELAY.md#the-origin-check)).
+   Nothing a browser sends, an invitation included, selects the target.
+2. An invitation may name a relay, never a target.
+   The `relayUrl` it carries chooses which relay the browser dials, and the relay's operator chooses where that relay connects.
+   One function judges the url at decode, at mint and when the party's own setting is read, and the browser party's own relay replaces the invitation's ([INVITATION_TOKEN.md, The SFTP relay url](../spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
+3. The host-key pin protects a party that dials a partner-named relay.
+   A relay that connects to a server other than the one the party expects presents that server's host key, so the party signs in only when the key matches its pin or it confirms the key shown ([SFTP_CONNECTION.md, The browser SFTP path](../spec/SFTP_CONNECTION.md#sftp-host-key-verification)).
+   The browser client does not compare the endpoint to the relay's target, which it cannot read.
 
 What the operator chooses for themselves -- which proxy, one run by another organization, a token in browser storage -- is warn-and-guide under the same rule: the app warns, for instance, that another organization's proxy learns which SFTP server this party uses and when, and proceeds.
 
@@ -139,12 +145,12 @@ What the operator chooses for themselves -- which proxy, one run by another orga
 - **A hosted service the project runs.**
   - It is the only shape that lets a hosted-app party use SFTP with nothing to deploy.
   - It puts the project in the path of every browser SFTP exchange: client addresses, which SFTP server each party uses, timing and volume.
-    The project's only default supporting service is peer coordination ([COMMUNICATION.md](../COMMUNICATION.md#supporting-services)).
+    The project runs peer coordination, the relays and the relay registrar for the hosted web application, and no instance of any other supporting service ([COMMUNICATION.md](../COMMUNICATION.md#supporting-services)).
   - Shared by every party, it cannot have a fixed target, so it needs the allowlist shape, and an open list makes it a TCP relay for anyone.
 - **Operator-run.**
   The party that runs the SFTP server, or the browser party's own organization, runs a fixed-target proxy at its network edge.
   - It matches how the other optional supporting services are run: by a party, who answers for it ([SHARED_RESPONSIBILITY.md](../SHARED_RESPONSIBILITY.md#third-party-supporting-services)).
-  - It needs a reference configuration, which the roadmap lists for version 0.9.0 ([ROADMAP.md](../ROADMAP.md#version-090); [DEPLOYMENT.md](../DEPLOYMENT.md#websocket-to-tcp-proxy)).
+  - It needs a reference configuration, which is built: a signed image the operator runs ([DEPLOYMENT.md](../DEPLOYMENT.md#websocket-to-tcp-proxy)).
   - A browser party accepting a partner's server depends on the partner having deployed a proxy, or on its own organization running one with that target.
 
 The recommendation, if the public application gets the path, is operator-run with a reference configuration; a console-container proxy only if a console workflow comes to need an in-tab SFTP client.
