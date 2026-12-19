@@ -75,6 +75,10 @@
   "dependencies": {
     "node-gyp-build": "^4.8.4"
   },
+  "overrides": {
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8"
+  },
   "allowScripts": {
     "unrs-resolver": false,
     "fsevents@2.3.3": false,
