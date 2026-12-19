@@ -4,7 +4,10 @@ title: "Receipt Signing and the FIPS 140-3 Boundary"
 
 # Receipt signing and the FIPS 140-3 boundary: migrate the algorithm, keep the trust model
 
-*Status: decided. This note records the choice to move both receipt-signing
+*Status: built. ECDSA over P-256 signs receipts and certificates in the
+published builds, from 0.9.0-beta.1 (`packages/core/src/records/signedReceipt.ts`),
+and the ML-DSA-87 measurement below is for the dual signing built on top of it.
+This note records the choice to move both receipt-signing
 operations -- the certificate self-signature and the receipt signature -- from
 Ed25519 to ECDSA over P-256 through `crypto.subtle`, the two alternatives
 weighed against it and rejected, what the migration surrenders and what it does

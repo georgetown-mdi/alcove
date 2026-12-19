@@ -4,8 +4,10 @@ title: "Cloudflare TURN Sizing"
 
 # Cloudflare TURN: what two relayed runs measured, and what a self-hosted relay answers
 
-_Status: measured on 2026-10-27 and 2026-11-04; nothing here is decided or
-built. It records two relayed CLI exchanges through Cloudflare's TURN service,
+_Status: measured on 2026-10-27 and 2026-11-04. Provider minting, which these
+measurements preceded, is built in the CLI and the web application
+([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#provider-minted-credentials));
+nothing else here is decided or built. It records two relayed CLI exchanges through Cloudflare's TURN service,
 the cost per GB the second measured, the credential lifetimes Cloudflare's
 minting endpoint accepts and what its relay enforced of them, and, per agency
 security-review concern, whether a self-hosted coturn answers it where
@@ -192,10 +194,12 @@ its stated lifetime, and one whose key was gone, still opened an allocation. The
 run did not measure how long after expiry or deletion one stops working.
 
 **Does a spec sentence rely on a short `ttl` bounding a Cloudflare allocation?**
-No spec sentence relies on it. The spec's credential sentences concern the
-credential the project mints for its own coturn relay, and none names
-Cloudflare. Those sentences state that the expiry bounds when an allocation can
-be opened, "not how long it lasts"; that the relay, "not Alcove, decides which
+No spec sentence relies on it. The derivation sentences concern the credential
+the project mints for its own coturn relay, and none names Cloudflare. The
+provider-minted credentials section does, and states the `ttl` its requests
+set, 3,600 s, as the one-hour ceiling of a credential a run presents; it states
+no bound on a Cloudflare allocation after that. The derivation sentences state
+that the expiry bounds when an allocation can be opened, "not how long it lasts"; that the relay, "not Alcove, decides which
 expiries it honors"; and that removing the key "does not end one already open"
 ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#relay-credential-derivation), measured
 against coturn on 2026-11-10). Files read for `ttl`, lifetime, expiry,

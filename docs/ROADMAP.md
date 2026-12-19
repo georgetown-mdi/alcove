@@ -10,19 +10,24 @@ Targeting is aspirational; the maintainers do not commit to a release date for a
 
 ## Version 0.9.0
 
-0.9.0 is the feature-complete release: all the work planned for any release goes into it. The user-facing work it waits on:
+0.9.0 is the feature-complete release: all the work planned for any release goes into it.
+
+Shipped in a published beta, 0.9.0-beta.2 or earlier:
 
 - Browser SFTP in the public web application: a browser party runs an SFTP exchange with a CLI party through the first-party relay
 - A published, signed image of the SFTP relay, the WebSocket-to-TCP proxy, so an operator need not build it from a checkout ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy))
 - Signed exchange receipts in the web application, one-off and recurring, so a browser party can pair with a CLI or console party that signs
-- Post-quantum dual signing: certificates and receipts signed with ML-DSA-87 beside ECDSA wherever the runtime signs with ML-DSA-87, as the default image and Chromium-based browsers do, and with ECDSA alone in the same format elsewhere ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256))
-- P-384 in place of P-256 for the private set intersection's masking, on a rebuilt PSI engine, as a flag day: a party on an earlier build and one on 0.9.0 refuse each other before any linkage data moves, naming the side to update ([psi-p384-data-path.md](notes/psi-p384-data-path.md))
 - Console invitations created by the CLI's `alcove invite`, so a console invitation can use a server provisioning endpoint as the CLI does, and console settings saved to the working folder's configuration file
+- Post-quantum dual signing: certificates and receipts signed with ML-DSA-87 beside ECDSA wherever the runtime signs with ML-DSA-87, as the default image and Chromium-based browsers do, and with ECDSA alone in the same format elsewhere ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256))
 - Cloudflare TURN as a relay provider, with credentials minted from the operator's own Cloudflare account, in the CLI and the web application
 - `alcove relay check` reporting a refused credential, an unreachable relay, and a certificate failure as separate causes, each with its own action
 - Removal of the unused `connection.ice_provision` setting: a configuration that states it is refused at load
-- Fewer warnings: a warning shown only where the operator has something to do, and failure advice written the same way on every path that ends a run
 - The one-field key warning on the CLI's own displays
+
+Still to build, the user-facing work it waits on:
+
+- P-384 in place of P-256 for the private set intersection's masking, on a rebuilt PSI engine, as a flag day: a party on an earlier build and one on 0.9.0 refuse each other before any linkage data moves, naming the side to update ([psi-p384-data-path.md](notes/psi-p384-data-path.md))
+- Fewer warnings: a warning shown only where the operator has something to do, and failure advice written the same way on every path that ends a run
 - Faster and lighter large exchanges in the browser: the answering party's PSI step spread across workers, and fewer copies of each frame in memory
 - Screen-reader passes (NVDA on Windows, VoiceOver on a Mac) over the web application and the console, and a Voluntary Product Accessibility Template (VPAT) generated from the [accessibility self-assessment](ACCESSIBILITY.md) and kept current as the applications change
 

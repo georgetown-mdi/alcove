@@ -4,7 +4,7 @@ title: "The Web Application's WebSocket Transport Path"
 
 # The web application's WebSocket transport path: a relay for networks that stop TURN, and the browser SFTP proxy
 
-_Status: the relay path is built and turned on in both applications: the relay proof derivation, the relay service and its deployment, both clients, the wrap on the web side, the relay locator and settings, and the automatic fallback ([WEBSOCKET_RELAY.md](../spec/WEBSOCKET_RELAY.md), [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#falling-back-to-the-websocket-relay)). The browser SFTP path is design only but for its relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)).
+_Status: the relay path is built and turned on in both applications: the relay proof derivation, the relay service and its deployment, both clients, the wrap on the web side, the relay locator and settings, and the automatic fallback ([WEBSOCKET_RELAY.md](../spec/WEBSOCKET_RELAY.md), [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#falling-back-to-the-websocket-relay)). The browser SFTP path is built too: its relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)), the SSH and SFTP clients and file transport over it, the host-key pin, the relay url in an invitation, and the exchange driver ([What the browser SFTP path needed](#what-the-browser-sftp-path-needed-and-where-each-part-stands)).
 The maintainer ruled on the seven forks on 2026-10-09 ([The forks and their rulings](#the-forks-and-their-rulings)).
 What remains open is the spike S2, which has not run, and S1's open parts, S1 having run in a narrower form with its decisive part met; S4 is held by browser and interop tests rather than a recorded measurement; S3, S5 and S6 passed with Node and Chromium parties on 2026-10-18, S6 through the 443 front on a host run (each [below](#the-spikes)).
 The browser SFTP spikes ran on 2026-10-29.
@@ -537,17 +537,19 @@ Each is an experiment with a PASS a reviewer can read off the result, run before
 
   Harness: `node run.mjs --candidate devtunnels --ed25519-patch --bytes 8388608`; `--candidate ssh2 --host-keys ed25519+ecdsa`; `--wrong-pin` for the refused host key; `--origin <other origin>` for S7's refusal from the page; and `node node-ssh2-agent.mjs inner` for the Node agent.
 
-### What the browser SFTP path still needs
+### What the browser SFTP path needed, and where each part stands
 
-Re-scoped from the earlier note's list; its relay is built ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)):
+Re-scoped from the earlier note's list; its relay is built ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)).
+Every part below is built in `apps/web` or core, and the spec that holds it is linked:
 
-- **Browser SSH client** with an external WebCrypto signer, as a new security-relevant dependency under the dependency policy.
-- **Browser file transport client** implementing `FileTransportClient` (`packages/core/src/connection/fileSyncConnection.ts`) with browser counterparts of the CLI adapter's liveness, listing and frame-size bounds.
-- **Host-key pin and first use** in the browser, with reconciliation as on the CLI.
-- **Proxy on the SFTP invitation endpoint**, with the browser-local override and the delimiter refusals.
-- **In-browser key pair for scheduled SFTP runs**, with the at-rest threat model extended.
-- **Exchange driver for browser SFTP** in `exchangeDriverSelection.ts`, on the hosted profile only.
-- **Documentation and tests** as the earlier note lists them, with the `CLAUDE.md` Applications scope of the public application updated for both paths.
+- **Browser SSH client** with an external WebCrypto signer, a new security-relevant dependency under the dependency policy: `apps/web/src/psi/transport/browserSsh/browserSshClient.ts` over `@microsoft/dev-tunnels-ssh`, with its SFTP client in `browserSsh/sftp/sftpClient.ts` ([browser-sftp-proxy.md](browser-sftp-proxy.md#the-chosen-client-dependency-check-and-sizing)).
+- **Browser file transport client** implementing `FileTransportClient`, with browser counterparts of the CLI adapter's liveness, listing and frame-size bounds: `browserSsh/browserSftpTransport.ts` ([TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds), [TRANSPORT_LIVENESS.md](../spec/TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)).
+  A dropped session ends the run, a stated limit ([SFTP_SESSION_RECOVERY.md](../spec/SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)).
+- **Host-key pin and first use** in the browser, with reconciliation as on the CLI: `browserSsh/browserHostKeyTrust.ts` ([SFTP_CONNECTION.md](../spec/SFTP_CONNECTION.md#sftp-host-key-verification)).
+- **The relay url on the SFTP invitation endpoint**, with the browser-local override and the delimiter refusals: `relayUrl` in the token and `apps/web/src/psi/transport/sftpRelaySetting.ts` ([INVITATION_TOKEN.md](../spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
+- **In-browser key pair for scheduled SFTP runs**: a non-extractable key the browser makes for the exchange ([CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-sftp-client-key)).
+- **Exchange driver for browser SFTP**, on the hosted profile only: `selectExchangeDriver` in `apps/web/src/psi/exchangeDriverSelection.ts` routes `sftp` to the browser there.
+- **Documentation and tests**, with the `CLAUDE.md` Applications scope of the public application updated for both paths.
 
 ## The forks and their rulings
 

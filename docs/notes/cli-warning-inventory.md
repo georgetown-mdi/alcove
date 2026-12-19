@@ -4,7 +4,7 @@ title: "CLI Warning Inventory"
 
 # CLI warning inventory: every site where the CLI warns
 
-_Status: applied.
+_Status: built.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
 L110 to L119 are sites added after the first sweep.
