@@ -27,11 +27,16 @@ export function heldResourceKinds(): string[] {
 export function processHeldNotice(
   elapsedMs: number,
   kinds: readonly string[],
+  exitCode: number,
 ): string {
   const held =
     kinds.length === 0 ? "something Node does not name" : kinds.join(", ");
+  const outcome =
+    exitCode === 0
+      ? "Alcove finished this run and wrote its files"
+      : `Alcove ended this run with exit status ${exitCode}`;
   return (
-    `Alcove finished this run and wrote its files, but the process was ` +
+    `${outcome}, but the process was ` +
     `still held open ${Math.round(elapsedMs / 1000)}s later by: ${held}. ` +
     `Exiting with the run's own status; report this with those names.`
   );
@@ -84,7 +89,11 @@ export function armProcessReturnGate(
   const deadline = setTimeout(() => {
     if (signalOwnsExit) return;
     writeStderrLine(
-      processHeldNotice(Date.now() - armedAt, heldResourceKinds()),
+      processHeldNotice(
+        Date.now() - armedAt,
+        heldResourceKinds(),
+        resolvedExitCode(),
+      ),
     );
     process.exit(resolvedExitCode());
   }, budgetMs);

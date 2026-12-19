@@ -18,6 +18,7 @@ import {
 
 import { BARE_INVOCATION_SUMMARY, BareInvocationError } from "../usageHints";
 import { parseDurationFlag, parseFineDurationFlag } from "./duration";
+import { endRun } from "./exit";
 
 /**
  * Read a single-value CLI option, throwing a {@link UsageError} for a repeated
@@ -164,7 +165,7 @@ export function csvDelimiterFlag(argv: Arguments): string | undefined {
 
 /**
  * Run a parse step that precedes the logger, printing a {@link UsageError} to
- * stderr and exiting 64; other errors propagate. A
+ * stderr and ending the run with 64 ({@link endRun}); other errors propagate. A
  * {@link BareInvocationError} prints {@link BARE_INVOCATION_SUMMARY} as
  * written.
  */
@@ -178,6 +179,6 @@ export function parseOrExit<T>(parse: () => T): T {
         ? BARE_INVOCATION_SUMMARY
         : sanitizeErrorForDisplay(err),
     );
-    process.exit(USAGE_EXIT_CODE);
+    endRun(USAGE_EXIT_CODE);
   }
 }

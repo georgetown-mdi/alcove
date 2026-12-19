@@ -22,8 +22,10 @@ const ARM = "armProcessReturnGate";
 
 /** What a file's CLI bootstrap does, reduced to what both files must share. */
 interface BootstrapShape {
-  /** The call chain, outermost last: `buildCli`, `parseAsync`, `then`, ... */
+  /** The call chain, outermost last: `parseAndRun`, `catch`, `then`. */
   chain: string[];
+  /** The call chain the function the bootstrap starts from awaits. */
+  awaited: string[];
   /** How many times the `.then` callback calls the gate. */
   armCallsInThen: number;
   /** Whether that call is the callback's last statement. */
@@ -101,15 +103,37 @@ function bootstrapShape(path: string): BootstrapShape {
     : undefined;
   return {
     chain,
+    awaited: awaitedChain(source, chain[0]),
     armCallsInThen: countArmCalls(body),
     armIsLastInThen: last !== undefined && countArmCalls(last) === 1,
     armCallsInFile: countArmCalls(source),
   };
 }
 
-test("wiring pin, not behaviour: the shipped entry point arms the gate once, in the .then of parseAsync", () => {
+/** The call chain of the one `await` in the top-level function `name`. */
+function awaitedChain(
+  source: ts.SourceFile,
+  name: string | undefined,
+): string[] {
+  const declaration = source.statements.find(
+    (statement): statement is ts.FunctionDeclaration =>
+      ts.isFunctionDeclaration(statement) && statement.name?.text === name,
+  );
+  const statements = declaration?.body?.statements ?? [];
+  const only = statements.length === 1 ? statements[0] : undefined;
+  if (
+    only === undefined ||
+    !ts.isExpressionStatement(only) ||
+    !ts.isAwaitExpression(only.expression)
+  )
+    throw new Error(`${name ?? "(none)"} is not a function of one await`);
+  return readChain(only.expression.expression).chain;
+}
+
+test("wiring pin, not behaviour: the shipped entry point arms the gate once, after the catch of parseAsync", () => {
   const shape = bootstrapShape(ENTRY_POINT);
-  expect(shape.chain).toEqual(["buildCli", "parseAsync", "then", "catch"]);
+  expect(shape.chain).toEqual(["parseAndRun", "catch", "then"]);
+  expect(shape.awaited).toEqual(["buildCli", "parseAsync"]);
   expect(shape.armCallsInThen).toBe(1);
   expect(shape.armIsLastInThen).toBe(true);
   expect(shape.armCallsInFile).toBe(1);

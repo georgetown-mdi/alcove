@@ -19,9 +19,9 @@ import {
 import { assertHostKeyTrustCanBeEstablished } from "../../src/hostKeyTrust";
 import {
   exitCodeForError,
-  exitOnUncaughtError,
   exitWithError,
   installTerminalFailureReporter,
+  reportUncaughtError,
   runOrExit,
   withExitCode,
 } from "../../src/util/exit";
@@ -178,10 +178,14 @@ test("a result file that did not reach disk reports exitCode 73", async () => {
 
 test("an error no command handler caught reports exitCode 1", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
-  const lines = await linesAfterExit(
-    () => exitOnUncaughtError(new Error("escaped every handler")),
-    1,
-  );
+  const exit = captureProcessExit();
+  const { lines } = await captureFd3(async () => {
+    if (openEventStream(true) === undefined)
+      throw new Error("no emitter for an open stream");
+    reportUncaughtError(new Error("escaped every handler"));
+  });
+  expect(exit).not.toHaveBeenCalled();
+  expect(process.exitCode).toBe(1);
   expect(errorEventsOf(lines)).toEqual([
     expect.objectContaining({ exitCode: 1, category: "exchange" }),
   ]);

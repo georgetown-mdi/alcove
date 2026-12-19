@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 test("the notice states the wait in seconds and the kinds that held the loop", () => {
-  const notice = processHeldNotice(3_000, ["TCPSocketWrap", "Timeout"]);
+  const notice = processHeldNotice(3_000, ["TCPSocketWrap", "Timeout"], 0);
   expect(notice).toContain("3s later by: TCPSocketWrap, Timeout");
   // The exit status is the exchange's own, so the line says as much rather
   // than leaving a supervisor's operator to read it as a failed run.
@@ -22,8 +22,14 @@ test("the notice states the wait in seconds and the kinds that held the loop", (
 });
 
 test("a loop held by something Node does not name still reads as a sentence", () => {
-  const notice = processHeldNotice(PROCESS_RETURN_BUDGET_MS, []);
+  const notice = processHeldNotice(PROCESS_RETURN_BUDGET_MS, [], 0);
   expect(notice).toContain("by: something Node does not name.");
+});
+
+test("after a failed run the notice states the status, not that files were written", () => {
+  const notice = processHeldNotice(3_000, ["PipeWrap"], 64);
+  expect(notice).toContain("Alcove ended this run with exit status 64");
+  expect(notice).not.toContain("wrote its files");
 });
 
 test("the resource kinds are deduplicated and ordered", () => {

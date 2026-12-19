@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { FileSyncConnection } from "@alcove/core";
 
 import { buildCli } from "../src/cliParser";
+import { isRunEnded } from "../src/util/exit";
 import { armProcessReturnGate } from "../src/util/exitGate";
 
 /**
@@ -66,16 +67,20 @@ process.on("exit", () => {
   fs.writeSync(2, `PROBE-EXIT ${since}\n`);
 });
 
-void buildCli(cliArgs)
-  .parseAsync()
+async function parseAndRun(): Promise<void> {
+  await buildCli(cliArgs).parseAsync();
+}
+
+void parseAndRun()
+  .catch((err: unknown) => {
+    if (isRunEnded(err)) return;
+    fs.writeSync(2, `PROBE-FAILED ${String(err)}\n`);
+    process.exit(1);
+  })
   .then(async () => {
     if (obligationMs > 0)
       await new Promise((resolve) => setTimeout(resolve, obligationMs));
     settledAt = Date.now();
     fs.writeSync(2, "PROBE-SETTLED\n");
     armProcessReturnGate(gateBudgetMs);
-  })
-  .catch((err: unknown) => {
-    fs.writeSync(2, `PROBE-FAILED ${String(err)}\n`);
-    process.exit(1);
   });

@@ -1,11 +1,25 @@
 import { hideBin } from "yargs/helpers";
 
 import { buildCli } from "./cliParser";
-import { exitOnUncaughtError } from "./util/exit";
+import { isRunEnded, reportUncaughtError } from "./util/exit";
 import { armProcessReturnGate } from "./util/exitGate";
 
-buildCli(hideBin(process.argv))
-  .parseAsync()
+// An async function, so an error yargs throws synchronously out of
+// parseAsync -- a usage fault its fail handler ends the run on -- arrives as
+// a rejection at the catch below.
+async function parseAndRun(): Promise<void> {
+  await buildCli(hideBin(process.argv)).parseAsync();
+}
+
+parseAndRun()
+  .catch((err: unknown) => {
+    // A failure boundary already reported its failure and set the exit code
+    // (endRun). Anything else escaped every command handler: it is rendered
+    // through the display-boundary sanitizer rather than console.error(err),
+    // since a raw transport error can hold partner- or server-controlled
+    // bytes in its message or cause chain, and its stack frames are dropped.
+    if (!isRunEnded(err)) reportUncaughtError(err);
+  })
   .then(() => {
     // The command has finished everything it owes -- every local write, the
     // drain that hands a stdout result to its reader, the terminal event, the
@@ -13,12 +27,4 @@ buildCli(hideBin(process.argv))
     // to empty. Bound that wait (see armProcessReturnGate); a clean loop exits
     // before it and says nothing.
     armProcessReturnGate();
-  })
-  .catch((err: unknown) => {
-    // Last-resort exit for an error that escaped every command handler. It is
-    // rendered through the display-boundary sanitizer rather than
-    // console.error(err): a raw transport error can hold partner- or
-    // server-controlled bytes in its message or cause chain. The stack frames
-    // are dropped as the trade at this catch-all boundary.
-    exitOnUncaughtError(err);
   });

@@ -357,6 +357,39 @@ test(
 );
 
 test(
+  "a failed run whose loop is held returns at the budget with the failure's status",
+  async () => {
+    const probe = await runParty(probeEntry, [
+      "--probe-gate-budget-ms",
+      String(PROBE_GATE_BUDGET_MS),
+      "--probe-leak-ms",
+      String(LEAK_MS),
+      "--probe-obligation-ms",
+      "0",
+      "--probe-cleanup-delay-ms",
+      "0",
+      "--",
+      "exchange",
+      path.join(work, "a-input.csv"),
+      "--config-file",
+      path.join(work, "missing.yaml"),
+    ]);
+
+    // The failure ends the run without process.exit, so the leak holds the
+    // loop and the gate ends it, at the status the failure set.
+    expect(probe.exitCode).toBe(64);
+    expect(probe.signal).toBeNull();
+    expect(probe.stderr).toContain("missing.yaml");
+    expect(probeReturnMs(probe)).toBeLessThan(RETURN_ALLOWANCE_MS);
+    expect(probe.stderr).toContain("still held open");
+    expect(probe.stderr).toContain("ended this run with exit status 64");
+    expect(probe.stderr).not.toContain("wrote its files");
+    expect(probe.stderr).toContain("Timeout");
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test(
   "the budget's clock starts after the run's obligations, not during them",
   async () => {
     const outputFolder = path.join(work, "a-out");
