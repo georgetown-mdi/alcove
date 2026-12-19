@@ -65,8 +65,14 @@ export const INPUT_NOT_FOUND_EXIT_CODE = 66;
  */
 export const PERSISTENCE_LOSS_EXIT_CODE = 73;
 
-/** `EX_CONFIG` (78): `alcove doctor` only, its checks found something to fix. */
+/** `EX_CONFIG` (78): `alcove doctor`'s checks found something to fix. */
 export const DOCTOR_FINDINGS_EXIT_CODE = 78;
+
+/**
+ * `EX_CONFIG` (78), the code {@link DOCTOR_FINDINGS_EXIT_CODE} names: `alcove
+ * check` found a problem with the configuration.
+ */
+export const CHECK_PROBLEMS_EXIT_CODE = DOCTOR_FINDINGS_EXIT_CODE;
 
 /** A run interrupted by `SIGINT`: 128 plus the signal number. */
 export const INTERRUPTED_EXIT_CODE = 130;

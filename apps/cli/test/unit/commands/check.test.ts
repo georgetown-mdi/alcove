@@ -1,0 +1,485 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import YAML from "yaml";
+import {
+  CHECK_OUTPUT_VERSION,
+  CHECK_PROBLEMS_EXIT_CODE,
+  type CheckOutput,
+  type CheckProblem,
+  type CheckRemedy,
+} from "@alcove/cli-contract";
+
+import { buildCli } from "../../../src/cliParser";
+import { problemsReport } from "../../../src/commands/check";
+import { captureProcessExit } from "../../exitCapture";
+import { captureStdio } from "../../loggingTestSupport";
+
+const LINKAGE_TERMS = {
+  version: "1.0.0",
+  identity: "Test Party",
+  date: "2025-01-01",
+  algorithm: "psi",
+  output: { expects_output: true, share_with_partner: false },
+  deduplicate: false,
+  linkage_fields: [{ name: "ssn", type: "ssn" }],
+  linkage_keys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+};
+
+// A process running as root reads and writes whatever its permissions say.
+const runsAsRoot = process.getuid?.() === 0;
+
+let dir: string;
+let configFile: string;
+let shared: string;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-check-"));
+  configFile = path.join(dir, "alcove.yaml");
+  shared = path.join(dir, "shared");
+  fs.mkdirSync(shared);
+});
+
+afterEach(() => {
+  process.exitCode = undefined;
+  for (const entry of [dir, shared, path.join(dir, "locked.txt")])
+    if (fs.existsSync(entry)) fs.chmodSync(entry, 0o700);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function writeConfig(config: object): void {
+  fs.writeFileSync(configFile, YAML.stringify(config));
+}
+
+function filedropConfig(connection: object = { path: shared }): object {
+  return {
+    connection: { channel: "filedrop", ...connection },
+    linkage_terms: LINKAGE_TERMS,
+  };
+}
+
+function certificateConfig(identityFile: string): object {
+  return {
+    ...filedropConfig(),
+    signing: { mode: "certificate", identity_file: identityFile },
+  };
+}
+
+async function check(...args: string[]): Promise<{
+  exit: string;
+  exitCode: number | string | null | undefined;
+  stdout: string;
+  stderr: string;
+}> {
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  let exit = "";
+  let exitCode: number | string | null | undefined;
+  try {
+    await buildCli([
+      "check",
+      "--config-file",
+      configFile,
+      ...args,
+    ]).parseAsync();
+  } catch (err) {
+    exit = err instanceof Error ? err.message : String(err);
+  } finally {
+    exitCode = process.exitCode;
+    process.exitCode = undefined;
+    stdio.restore();
+    exitSpy.mockRestore();
+  }
+  return {
+    exit,
+    exitCode,
+    stdout: stdio.stdoutWrites.join(""),
+    stderr: stdio.stderrWrites.join(""),
+  };
+}
+
+async function checkJson(): Promise<CheckOutput> {
+  const { exit, stdout } = await check("--json");
+  expect(exit).toBe("");
+  expect(stdout.endsWith("\n")).toBe(true);
+  expect(stdout.trimEnd().split("\n")).toHaveLength(1);
+  return JSON.parse(stdout) as CheckOutput;
+}
+
+/** The one problem the configuration has, with the exit code it set. */
+async function onlyProblem(): Promise<CheckProblem> {
+  const output = await checkJson();
+  expect(output.version).toBe(CHECK_OUTPUT_VERSION);
+  expect(output.problems).toHaveLength(1);
+  return output.problems[0];
+}
+
+describe("alcove check, a configuration with no problems", () => {
+  test("prints no problems in either form and exits 0", async () => {
+    fs.writeFileSync(path.join(dir, "identity.json"), "{}");
+    writeConfig(certificateConfig("./identity.json"));
+    const json = await check("--json");
+    expect(json.exitCode).toBeUndefined();
+    expect(JSON.parse(json.stdout)).toEqual({
+      version: CHECK_OUTPUT_VERSION,
+      problems: [],
+    });
+    const report = await check();
+    expect(report.exit).toBe("");
+    expect(report.exitCode).toBeUndefined();
+    expect(report.stdout).toBe(
+      `Checked config file ${configFile}: no problems found.\n`,
+    );
+  });
+
+  test("resolves a relative path against the configuration's folder", async () => {
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-cwd-"));
+    const cwd = process.cwd();
+    fs.writeFileSync(path.join(dir, "identity.json"), "{}");
+    writeConfig(certificateConfig("./identity.json"));
+    try {
+      process.chdir(elsewhere);
+      expect((await checkJson()).problems).toEqual([]);
+    } finally {
+      process.chdir(cwd);
+      fs.rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  test("does not check a file a run with the other settings does not read", async () => {
+    writeConfig({
+      ...filedropConfig(),
+      signing: { mode: "session-derived", identity_file: "./absent.json" },
+    });
+    expect((await checkJson()).problems).toEqual([]);
+  });
+});
+
+describe("alcove check, the shared folder", () => {
+  test("reports a folder that is not there, naming the setting and the folder, with a mount remedy", async () => {
+    const missing = path.join(dir, "not-mounted");
+    writeConfig(filedropConfig({ path: missing }));
+    expect(await onlyProblem()).toEqual({
+      setting: "connection.path",
+      cause: { kind: "folderMissing", path: missing },
+      remedy: { kind: "mountFolder", folder: missing },
+    });
+    const report = await check();
+    expect(report.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+    expect(report.stdout.split("\n")).toEqual([
+      `Checked config file ${configFile}: 1 problem found.`,
+      `  connection.path: There is no folder at ${missing}.`,
+      `    To fix, mount ${missing} so this process can reach it; in a container, mount it at that path.`,
+      "",
+    ]);
+  });
+
+  test("reports a path that names a file, with a change-setting remedy", async () => {
+    const file = path.join(dir, "a-file");
+    fs.writeFileSync(file, "");
+    writeConfig(filedropConfig({ path: file }));
+    expect(await onlyProblem()).toEqual({
+      setting: "connection.path",
+      cause: { kind: "notAFolder", path: file },
+      remedy: { kind: "changeSetting", setting: "connection.path" },
+    });
+  });
+
+  test.skipIf(runsAsRoot)(
+    "reports a folder this process cannot write in, with a mount remedy",
+    async () => {
+      fs.chmodSync(shared, 0o500);
+      writeConfig(filedropConfig());
+      expect(await onlyProblem()).toEqual({
+        setting: "connection.path",
+        cause: { kind: "folderUnreachable", path: shared },
+        remedy: { kind: "mountFolder", folder: shared },
+      });
+    },
+  );
+
+  test("checks each folder of a split pair at its own setting", async () => {
+    const outbound = path.join(dir, "outbound");
+    writeConfig(
+      filedropConfig({
+        inbound_path: shared,
+        outbound_path: outbound,
+        options: {
+          retain_files: true,
+          timestamp_in_filename: true,
+          lockless_rendezvous: true,
+        },
+      }),
+    );
+    expect(await onlyProblem()).toEqual({
+      setting: "connection.outbound_path",
+      cause: { kind: "folderMissing", path: outbound },
+      remedy: { kind: "mountFolder", folder: outbound },
+    });
+  });
+});
+
+describe("alcove check, a file the configuration names", () => {
+  test("reports a missing file whose folder is there, with a change-setting remedy", async () => {
+    writeConfig(certificateConfig("./identity.json"));
+    expect(await onlyProblem()).toEqual({
+      setting: "signing.identity_file",
+      cause: { kind: "fileMissing", path: path.join(dir, "identity.json") },
+      remedy: { kind: "changeSetting", setting: "signing.identity_file" },
+    });
+    expect((await check()).stdout.split("\n")).toEqual([
+      `Checked config file ${configFile}: 1 problem found.`,
+      `  signing.identity_file: There is no file at ${path.join(dir, "identity.json")}.`,
+      "    To fix, change signing.identity_file in the config file.",
+      "",
+    ]);
+  });
+
+  test("reports a missing file whose folder is not there, with a mount remedy for the folder", async () => {
+    const secrets = path.join(dir, "secrets");
+    writeConfig({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          username: "agency",
+          private_key: `@${secrets}/id_ed25519`,
+        },
+      },
+      linkage_terms: LINKAGE_TERMS,
+    });
+    expect(await onlyProblem()).toEqual({
+      setting: "connection.server.private_key",
+      cause: { kind: "fileMissing", path: path.join(secrets, "id_ed25519") },
+      remedy: { kind: "mountFolder", folder: secrets },
+    });
+  });
+
+  test("reports a path that names a folder, with a change-setting remedy", async () => {
+    fs.mkdirSync(path.join(dir, "identity"));
+    writeConfig(certificateConfig("./identity"));
+    expect(await onlyProblem()).toEqual({
+      setting: "signing.identity_file",
+      cause: { kind: "notAFile", path: path.join(dir, "identity") },
+      remedy: { kind: "changeSetting", setting: "signing.identity_file" },
+    });
+  });
+
+  test.skipIf(runsAsRoot)(
+    "reports a file this process cannot read, with a change-setting remedy",
+    async () => {
+      const locked = path.join(dir, "locked.txt");
+      fs.writeFileSync(locked, "x");
+      fs.chmodSync(locked, 0o000);
+      writeConfig(certificateConfig("./locked.txt"));
+      expect(await onlyProblem()).toEqual({
+        setting: "signing.identity_file",
+        cause: { kind: "fileUnreadable", path: locked },
+        remedy: { kind: "changeSetting", setting: "signing.identity_file" },
+      });
+    },
+  );
+
+  test("lists the folders, then the files, each problem once", async () => {
+    const missing = path.join(dir, "not-mounted");
+    writeConfig({
+      ...certificateConfig("./identity.json"),
+      connection: { channel: "filedrop", path: missing },
+    });
+    const output = await checkJson();
+    expect(output.problems.map((found) => found.setting)).toEqual([
+      "connection.path",
+      "signing.identity_file",
+    ]);
+    expect((await check()).stdout).toContain(": 2 problems found.\n");
+  });
+});
+
+describe("alcove check, a secret", () => {
+  const TYPED_PASSWORD = "typed-sftp-password-value";
+  const TYPED_SHARED_SECRET = "typed-shared-secret-value";
+  const KEY_IN_FILE = "private-key-in-a-file-value";
+  const TURN_CREDENTIAL = "turn-static-credential-value";
+  const TURN_API_TOKEN = "turn-provider-api-token-value";
+  const SERVER_KEY = "coordination-server-key-value";
+  const PROVIDER_OPTION = "provider-option-value";
+  const OPTION_IN_FILE = "provider-option-in-a-file-value";
+  const SECRETS = [
+    TYPED_PASSWORD,
+    TYPED_SHARED_SECRET,
+    KEY_IN_FILE,
+    TURN_CREDENTIAL,
+    TURN_API_TOKEN,
+    SERVER_KEY,
+    PROVIDER_OPTION,
+    OPTION_IN_FILE,
+  ];
+
+  function sftpConfig(): object {
+    return {
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          username: "agency",
+          password: TYPED_PASSWORD,
+          provision: {
+            host: "api.example.org",
+            path: "/sftp/start",
+            auth: { bearer: "@./absent-bearer" },
+          },
+        },
+      },
+      linkage_terms: LINKAGE_TERMS,
+      authentication: { shared_secret: TYPED_SHARED_SECRET },
+    };
+  }
+
+  function sftpKeyConfig(): object {
+    fs.writeFileSync(path.join(dir, "key"), KEY_IN_FILE);
+    return {
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          username: "agency",
+          private_key: "@./key",
+          private_key_passphrase: "@./absent-passphrase",
+        },
+      },
+      linkage_terms: LINKAGE_TERMS,
+    };
+  }
+
+  function webrtcConfig(): object {
+    fs.writeFileSync(path.join(dir, "option"), OPTION_IN_FILE);
+    return {
+      connection: {
+        channel: "webrtc",
+        server: { host: "broker.example.org", key: SERVER_KEY },
+        role: "acceptor",
+        turn: [
+          {
+            url: "turn:turn.example.org:3478",
+            username: "alcove",
+            credential: TURN_CREDENTIAL,
+          },
+          {
+            provider: "cloudflare",
+            key_id: "key-id",
+            api_token: TURN_API_TOKEN,
+          },
+          {
+            url: "turn:other.example.org:3478",
+            username: "alcove",
+            credential: "@./absent-credential",
+          },
+        ],
+        provider_options: {
+          typed: PROVIDER_OPTION,
+          read: "@./option",
+          absent: "@./absent-option",
+        },
+      },
+      linkage_terms: LINKAGE_TERMS,
+    };
+  }
+
+  test.each([
+    ["sftp", sftpConfig],
+    ["sftp key", sftpKeyConfig],
+    ["webrtc", webrtcConfig],
+  ])(
+    "of each kind in the %s configuration appears in neither form",
+    async (_channel, config) => {
+      writeConfig(config());
+      const report = await check();
+      const json = await check("--json");
+      expect(JSON.parse(json.stdout).problems.length).toBeGreaterThan(0);
+      for (const output of [report, json])
+        for (const secret of SECRETS) {
+          expect(output.stdout).not.toContain(secret);
+          expect(output.stderr).not.toContain(secret);
+        }
+    },
+  );
+});
+
+describe("alcove check refuses", () => {
+  const refusals: Array<[string, () => void, RegExp]> = [
+    ["a missing configuration", () => undefined, /does not exist/],
+    [
+      "a configuration that is not YAML",
+      () => fs.writeFileSync(configFile, "connection: [unclosed\n"),
+      /could not be parsed as YAML/,
+    ],
+    [
+      "an invalid configuration",
+      () =>
+        writeConfig({
+          ...filedropConfig(),
+          connection: { channel: "ftp", path: shared },
+        }),
+      /is not a valid exchange spec: connection/,
+    ],
+  ];
+
+  test.each(refusals)(
+    "%s, naming the file and the cause, with nothing on stdout",
+    async (_name, arrange, cause) => {
+      arrange();
+      for (const args of [[], ["--json"]]) {
+        const { exit, stdout, stderr } = await check(...args);
+        expect(exit).toBe("exit:64");
+        expect(stdout).toBe("");
+        expect(stderr).toContain(configFile);
+        expect(stderr).toMatch(cause);
+      }
+    },
+  );
+});
+
+describe("alcove check's report", () => {
+  const REMEDY_LINES: Array<[CheckRemedy, string]> = [
+    [
+      { kind: "changeSetting", setting: "connection.path" },
+      "To fix, change connection.path in the config file.",
+    ],
+    [
+      { kind: "runCommand", command: ["alcove", "relay", "enroll"] },
+      "To fix, run alcove relay enroll",
+    ],
+    [
+      { kind: "askPartner", setting: "connection.invitation_relay.turn" },
+      "To fix, ask your partner about connection.invitation_relay.turn, which their invitation set.",
+    ],
+    [
+      { kind: "mountFolder", folder: "/mnt/share" },
+      "To fix, mount /mnt/share so this process can reach it; in a container, mount it at that path.",
+    ],
+  ];
+
+  test.each(REMEDY_LINES)("words the %o remedy", (remedy, line) => {
+    const report = problemsReport("alcove.yaml", [
+      {
+        setting: "connection.path",
+        cause: { kind: "folderMissing", path: "/mnt/share" },
+        remedy,
+      },
+    ]);
+    expect(report.split("\n")[2]).toBe(`    ${line}`);
+  });
+
+  test("escapes a setting, a path, and a command word for the terminal", () => {
+    const report = problemsReport("alcove.yaml", [
+      {
+        setting: "connection.provider_options.a\u001b[2Jb",
+        cause: { kind: "fileMissing", path: "/tmp/x\u001b[2Jy" },
+        remedy: { kind: "runCommand", command: ["alcove", "a\u001b[2Jb"] },
+      },
+    ]);
+    expect(report).not.toContain("\u001b");
+  });
+});
