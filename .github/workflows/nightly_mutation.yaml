@@ -91,9 +91,10 @@ jobs:
     name: CLI accept command mutation score
     runs-on: ubuntu-26.04
     # Upper bound on a hung run. On 2026-12-13 the accept command's 1407
-    # mutants had run about 58 minutes here when the job was cut off, the 41
-    # static mutants (reached outside any test, so each runs the whole unit
-    # tier) still finishing. Scaled to the 2347 mutants and 7198 tests of
+    # mutants were cut off at the 45-minute bound with 1393 tested and Stryker
+    # projecting 10 more minutes, the static mutants (reached outside any test,
+    # so each runs the whole unit tier) still finishing. Scaled to the 2347
+    # mutants and 7198 tests of
     # 2026-12-18, a run takes about 95 minutes; the bound is about twice that.
     # A mutant that reaches two minutes fails as a timeout.
     timeout-minutes: 180
