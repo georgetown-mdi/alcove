@@ -1,0 +1,2 @@
+- - -> Core replaces each unpaired surrogate in each element candidate with U+FFFD as the candidate is collected, before the fuzzy expansion and before keys are assembled, so both bindings encode the same bytes.
+- That element's `transform` pipeline, applied to each realized value in turn, its outputs collected into the element's deduplicated candidate list. -> That element's `transform` pipeline, applied to each realized value in turn, its outputs, each unpaired surrogate replaced with U+FFFD, collected into the element's deduplicated candidate list.

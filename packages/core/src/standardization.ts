@@ -72,6 +72,7 @@ import {
 } from "./sharedValueScreen.js";
 import type { CSVRow } from "./file.js";
 import { isCalendarDateValid } from "./utils/calendarDate.js";
+import { replaceLoneSurrogates } from "./utils/wellFormedString.js";
 import {
   assertFuzzyExpansionAccepts,
   checksInputWithoutExpanding,
@@ -4015,8 +4016,18 @@ function readRowUnderPlan(
         // smaller), which raises a RangeError in place of the assembly cap's
         // refusal below -- fail-closed, but reporting a fault the row does not
         // have.
+        //
+        // Each lone surrogate is replaced with U+FFFD here, where a candidate
+        // enters the element's set, so the dedup, the caps and the swap pair's
+        // sort below all read the string the two engine backends encode (a
+        // `substring` can split an astral character into one, which the
+        // backends would otherwise encode differently). A replacement is one
+        // code unit for one, so the lengths the caps count do not move.
         for (const candidate of realized)
-          rowCandidateCharacters += addCandidate(transformed, candidate);
+          rowCandidateCharacters += addCandidate(
+            transformed,
+            replaceLoneSurrogates(candidate),
+          );
         // The same key fate the charge inside a step takes, so a row's outcome
         // does not turn on which of the two the crossing lands at either.
         if (rowCandidateCharacters > MAX_ASSEMBLED_KEY_LENGTH_PER_ROW) {
@@ -4206,6 +4217,7 @@ function readRowUnderPlan(
   // element-transform path (which assembles keys outside runCompiledPipeline) and
   // the case where concatenating two NFC parts crosses a base + combining-mark
   // boundary that itself composes (NFC is not closed under concatenation).
+  // Every part is well-formed here (pinned by keyStringAssembly.test.ts), so the joined key string is too.
   const result = new DistinctValues({ scanUpTo: SCAN_UP_TO_VALUES });
   for (const keyString of assembleKeyStrings(elementValues, sortedPair))
     result.add(keyString.normalize("NFC"));

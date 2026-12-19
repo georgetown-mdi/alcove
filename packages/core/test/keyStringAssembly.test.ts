@@ -19,6 +19,7 @@ import {
 } from "../src/consent/displayEscapingFixtures";
 import { UnknownStandardizationFunctionError, UsageError } from "../src/errors";
 import { getLogger } from "../src/utils/logger";
+import { loneSurrogateIndex } from "../src/utils/wellFormedString";
 
 // The reference form: every combination of one candidate per element, built as
 // an array of parts and joined in element order.
@@ -265,6 +266,226 @@ describe("buildKeyStrings assembly", () => {
       ).toEqual(expected);
     }
   });
+});
+
+describe("buildKeyStrings with a code unit slice through an astral character", () => {
+  const keyStringsOf = (start: number, length: number): Set<string> | null => {
+    const key: LinkageKey = {
+      name: "K",
+      elements: [
+        {
+          field: "n",
+          transform: [{ function: "substring", params: { start, length } }],
+        },
+      ],
+    };
+    const dataset = new StandardizedDataset(
+      [new StandardizedField("n", "N", [], [{ N: "a\u{1F600}b" }])],
+      [key],
+    );
+    return buildKeyStrings(key, dataset, 0);
+  };
+
+  test.each([
+    ["a leading high surrogate", 1, 2, "a\ufffd"],
+    ["a trailing low surrogate", 3, 2, "\ufffdb"],
+    ["a whole pair", 2, 2, "\u{1F600}"],
+    ["no surrogate", 1, 1, "a"],
+  ])("%s gives a well-formed key string", (_label, start, length, expected) => {
+    expect(keyStringsOf(start, length)).toEqual(new Set([expected]));
+  });
+});
+
+describe("buildKeyStrings with candidates that differ only in a lone surrogate", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const split = [{ function: "split_on", params: { delimiter: "," } }];
+  const lone = (count: number): string =>
+    Array.from({ length: count }, (_unused, i) =>
+      String.fromCharCode(0xd800 + i),
+    ).join(",");
+
+  test("a swap pair sorts on the replaced values, so both parties build one key string", () => {
+    // A lone surrogate sorts below U+E000 and U+FFFD above it, so sorting
+    // before the replacement puts the same two values in opposite orders.
+    const key: LinkageKey = {
+      name: "FN+LN",
+      elements: [
+        { field: "first_name", transform: split },
+        { field: "last_name", transform: split },
+      ],
+      swap: ["first_name", "last_name"],
+    };
+    const keyStringOf = (firstName: string, lastName: string) =>
+      buildKeyStrings(
+        key,
+        new StandardizedDataset(
+          [
+            new StandardizedField("first_name", "FN", [], [{ FN: firstName }]),
+            new StandardizedField("last_name", "LN", [], [{ LN: lastName }]),
+          ],
+          [key],
+        ),
+        0,
+      );
+    expect(keyStringOf("\ud800", "\ue000")).toEqual(new Set(["\ue000\ufffd"]));
+    expect(keyStringOf("\ufffd", "\ue000")).toEqual(new Set(["\ue000\ufffd"]));
+  });
+
+  test("candidates that collapse on replacement count once against the projected count cap", () => {
+    // 33 x 33 distinct raw candidates is 1089 combinations, over the 1024 cap
+    // that drops a fanning row; replaced, each element holds one candidate.
+    const info = vi
+      .spyOn(getLogger("cleaning"), "info")
+      .mockImplementation(() => {});
+    const key: LinkageKey = {
+      name: "A+B",
+      elements: [
+        { field: "a", transform: split },
+        { field: "b", transform: split },
+      ],
+    };
+    const dataset = new StandardizedDataset(
+      [
+        new StandardizedField("a", "A", [], [{ A: lone(33) }]),
+        new StandardizedField("b", "B", [], [{ B: lone(33) }]),
+      ],
+      [key],
+    );
+    expect(buildKeyStrings(key, dataset, 0)).toEqual(new Set(["\ufffd\ufffd"]));
+    expect(info).not.toHaveBeenCalled();
+  });
+});
+
+describe("every key string the production pipeline yields is well-formed", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const keyStringsOf = (
+    key: LinkageKey,
+    rows: Array<Record<string, string>>,
+    isReceiver: boolean,
+  ): Set<string> => {
+    const dataset = new StandardizedDataset(
+      [
+        new StandardizedField("d", "D", [], rows),
+        new StandardizedField("t", "T", [], rows),
+      ],
+      [key],
+    );
+    return buildKeyStrings(key, dataset, 0, isReceiver) ?? new Set<string>();
+  };
+
+  const expectWellFormed = (keyStrings: Set<string>, label: string) => {
+    expect(keyStrings.size, label).toBeGreaterThan(0);
+    for (const keyString of keyStrings)
+      expect(loneSurrogateIndex(keyString), `${label}: ${keyString}`).toBe(-1);
+  };
+
+  const TEXT_KINDS = ["transpositions", "edit_distances"] as const;
+  const DATE_KINDS = [
+    "adjacent_years",
+    "adjacent_days",
+    "day_month_swaps",
+  ] as const;
+
+  test.each(TEXT_KINDS)(
+    "a lone surrogate under %s fuzzy comparisons, in either role",
+    (kind) => {
+      for (const isReceiver of [false, true])
+        for (const value of [
+          "a\ud800b",
+          "\udc00ab\u{1F600}",
+          "\ud800\udc00x",
+        ]) {
+          const key: LinkageKey = {
+            name: "K",
+            elements: [
+              {
+                field: "t",
+                transform: [
+                  { function: "substring", params: { start: 1, length: 6 } },
+                ],
+                generateFuzzyComparisons: kind,
+              },
+            ],
+          };
+          expectWellFormed(
+            keyStringsOf(key, [{ D: "", T: value }], isReceiver),
+            `${kind} receiver=${isReceiver} ${JSON.stringify(value)}`,
+          );
+        }
+    },
+  );
+
+  test.each(TEXT_KINDS)(
+    "a substring that splits an astral character under %s fuzzy comparisons",
+    (kind) => {
+      for (const isReceiver of [false, true])
+        for (const [start, length] of [
+          [1, 2],
+          [3, 2],
+          [2, 1],
+        ]) {
+          const key: LinkageKey = {
+            name: "K",
+            elements: [
+              {
+                field: "t",
+                transform: [
+                  { function: "substring", params: { start, length } },
+                ],
+                generateFuzzyComparisons: kind,
+              },
+            ],
+          };
+          expectWellFormed(
+            keyStringsOf(key, [{ D: "", T: "a\u{1F600}bc" }], isReceiver),
+            `${kind} receiver=${isReceiver} substring ${start},${length}`,
+          );
+        }
+    },
+  );
+
+  test.each(DATE_KINDS)(
+    "a lone surrogate beside a canonical date under %s fuzzy comparisons",
+    (kind) => {
+      for (const isReceiver of [false, true]) {
+        const key: LinkageKey = {
+          name: "K",
+          elements: [
+            { field: "d", generateFuzzyComparisons: kind },
+            {
+              field: "t",
+              transform: [
+                { function: "substring", params: { start: 1, length: 2 } },
+              ],
+            },
+          ],
+        };
+        expectWellFormed(
+          keyStringsOf(key, [{ D: "20240315", T: "a\u{1F600}b" }], isReceiver),
+          `${kind} receiver=${isReceiver}`,
+        );
+      }
+    },
+  );
+
+  test.each(DATE_KINDS)(
+    "a lone surrogate in the date under %s fuzzy comparisons is refused",
+    (kind) => {
+      const key: LinkageKey = {
+        name: "K",
+        elements: [{ field: "d", generateFuzzyComparisons: kind }],
+      };
+      expect(() =>
+        keyStringsOf(key, [{ D: "2024\ud80015", T: "" }], true),
+      ).toThrow(UsageError);
+    },
+  );
 });
 
 describe("an element transform that does not compile at the run", () => {

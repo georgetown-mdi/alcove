@@ -5,6 +5,8 @@ import { beforeAll, describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 
+import { replaceLoneSurrogates } from "../../src/utils/wellFormedString";
+
 // Byte-for-byte interop anchor for the native N-API addon: the vendored WASM
 // engine must reproduce the bytes in psi-engine-wire-vectors.json for the four
 // operations, so a fork re-roll that changes them fails here (the addon shares
@@ -24,6 +26,15 @@ interface WireVectors {
   requestHex: string;
   responseHex: string;
   associationTable: number[][];
+  loneSurrogate: {
+    serverInputs: string[];
+    clientInputs: string[];
+    setupMessageHex: string;
+    sortingPermutation: number[];
+    requestHex: string;
+    responseHex: string;
+    associationTable: number[][];
+  };
 }
 
 const vectors: WireVectors = JSON.parse(
@@ -75,6 +86,52 @@ describe("PSI engine wire vectors", () => {
       const associationTable = client.getAssociationTable(setup, response);
       expect(associationTable.map((row) => [...row])).toEqual(
         vectors.associationTable,
+      );
+    } finally {
+      server.delete();
+      client.delete();
+    }
+  });
+
+  // Binding parity on well-formed input: the inputs are the replaced strings, and
+  // the expected bytes are the generator's. Where the replacement happens is
+  // pinned by loneSurrogateKeyStringsEndToEnd.test.ts, not here.
+  test("the WASM engine reproduces the committed bytes for the replaced key strings", () => {
+    const loneSurrogate = vectors.loneSurrogate;
+    const server = psi.server!.createFromKey(
+      keyBytes(vectors.serverKeyHex),
+      vectors.revealIntersection,
+    );
+    const client = psi.client!.createFromKey(
+      keyBytes(vectors.clientKeyHex),
+      vectors.revealIntersection,
+    );
+
+    try {
+      const sortingPermutation: number[] = [];
+      const setup = server.createSetupMessage(
+        vectors.createSetupMessage.fpr,
+        vectors.createSetupMessage.numClientInputs,
+        loneSurrogate.serverInputs.map(replaceLoneSurrogates),
+        psi.dataStructure.Raw,
+        sortingPermutation,
+      );
+      expect(toHex(setup.serializeBinary())).toBe(
+        loneSurrogate.setupMessageHex,
+      );
+      expect(sortingPermutation).toEqual(loneSurrogate.sortingPermutation);
+
+      const request = client.createRequest(
+        loneSurrogate.clientInputs.map(replaceLoneSurrogates),
+      );
+      expect(toHex(request.serializeBinary())).toBe(loneSurrogate.requestHex);
+
+      const response = server.processRequest(request);
+      expect(toHex(response.serializeBinary())).toBe(loneSurrogate.responseHex);
+
+      const associationTable = client.getAssociationTable(setup, response);
+      expect(associationTable.map((row) => [...row])).toEqual(
+        loneSurrogate.associationTable,
       );
     } finally {
       server.delete();

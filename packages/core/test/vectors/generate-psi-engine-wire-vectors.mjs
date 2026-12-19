@@ -50,11 +50,30 @@ const SERVER_INPUTS = [
 ];
 const CLIENT_INPUTS = ["Carol", "Elizabeth", "Henry"];
 
+// Key strings holding a lone surrogate, as a key built from a custom
+// standardization can. Core replaces each with U+FFFD before the engine sees
+// it (replaceLoneSurrogates), so the elements are those of the replaced
+// strings; the vector stores the raw inputs and the bytes of the replaced ones.
+const LONE_SURROGATE_SERVER_INPUTS = [
+  "a\ud800b",
+  "c\udc00",
+  "\udc00\ud800",
+  "e\ud83d\ude00",
+  "plain",
+];
+const LONE_SURROGATE_CLIENT_INPUTS = [
+  "\udc00\ud800",
+  "c\udc00",
+  "a\ufffdb",
+  "e\ud83d\ude00",
+  "absent",
+];
+
 const toHex = (bytes) => Buffer.from(bytes).toString("hex");
 
 const psi = await PSI();
 
-function generate() {
+function generate(serverInputs, clientInputs) {
   const server = psi.server.createFromKey(SERVER_KEY, REVEAL_INTERSECTION);
   const client = psi.client.createFromKey(CLIENT_KEY, REVEAL_INTERSECTION);
 
@@ -62,11 +81,11 @@ function generate() {
   const setup = server.createSetupMessage(
     FPR,
     NUM_CLIENT_INPUTS,
-    SERVER_INPUTS,
+    serverInputs,
     psi.dataStructure.Raw,
     sortingPermutation,
   );
-  const request = client.createRequest(CLIENT_INPUTS);
+  const request = client.createRequest(clientInputs);
   const response = server.processRequest(request);
   const associationTable = client.getAssociationTable(setup, response);
 
@@ -86,9 +105,25 @@ function generate() {
 // Regenerate twice and assert byte-stability, so a future engine that is NOT
 // deterministic for a fixed key cannot silently produce a fixture the consumer
 // test can never reproduce.
-const first = generate();
-const second = generate();
-if (JSON.stringify(first) !== JSON.stringify(second)) {
+const first = generate(SERVER_INPUTS, CLIENT_INPUTS);
+const second = generate(SERVER_INPUTS, CLIENT_INPUTS);
+// The elements are those of the replaced strings, which String.prototype
+// .toWellFormed makes here independently of core's replacement.
+const wellFormed = (inputs) => inputs.map((input) => input.toWellFormed());
+const loneSurrogateOutputs = generate(
+  wellFormed(LONE_SURROGATE_SERVER_INPUTS),
+  wellFormed(LONE_SURROGATE_CLIENT_INPUTS),
+);
+if (
+  JSON.stringify(first) !== JSON.stringify(second) ||
+  JSON.stringify(loneSurrogateOutputs) !==
+    JSON.stringify(
+      generate(
+        wellFormed(LONE_SURROGATE_SERVER_INPUTS),
+        wellFormed(LONE_SURROGATE_CLIENT_INPUTS),
+      ),
+    )
+) {
   throw new Error(
     "PSI engine output is not deterministic for a fixed key; byte-level " +
       "known-answer vectors are not valid for this engine.",
@@ -116,6 +151,11 @@ const doc = {
   serverInputs: SERVER_INPUTS,
   clientInputs: CLIENT_INPUTS,
   ...first,
+  loneSurrogate: {
+    serverInputs: LONE_SURROGATE_SERVER_INPUTS,
+    clientInputs: LONE_SURROGATE_CLIENT_INPUTS,
+    ...loneSurrogateOutputs,
+  },
 };
 
 const outPath = fileURLToPath(
