@@ -4238,8 +4238,8 @@ test("handler: a non-interactive run on an unpinned sftp config exits 64 without
     await withStdin(streamOf(""), () => expectExchangeExit(argv, 64));
     expect(fetch).not.toHaveBeenCalled();
     expect(mockState.errors.join("\n")).toContain(
-      "no host_key_fingerprint is pinned for this SFTP server and this run " +
-        "is not interactive",
+      "No host key is pinned for the SFTP server, and this run cannot ask " +
+        "anyone to trust the key the server presents",
     );
   } finally {
     vi.unstubAllGlobals();

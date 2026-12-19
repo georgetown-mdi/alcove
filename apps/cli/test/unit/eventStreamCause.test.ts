@@ -378,6 +378,20 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "relay-connection-failed", failure: "partner-dropped" },
     { kind: "relay-connection-failed", failure: "lost", closeCode: 4999 },
     { kind: "partner-channel-not-reliable" },
+    { kind: "sftp-host-key-not-pinned" },
+    { kind: "sftp-host-key-not-trusted" },
+    { kind: "sftp-host-key-not-read" },
+    { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
+    { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "tls-alert" },
+    { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
+    { kind: "sftp-connect-timed-out", phase: "sftp-start", timedOutMs: 30_000 },
+    { kind: "sftp-lock-file-not-created" },
+    { kind: "exchange-file-not-regular", path: "/data/drop/hello.json" },
+    {
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: true,
+    },
   ];
   expect(new Set(emitted.map((cause) => cause.kind))).toEqual(
     new Set(FAILURE_CAUSE_KINDS),

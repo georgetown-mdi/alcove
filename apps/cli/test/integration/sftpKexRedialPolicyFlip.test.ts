@@ -17,6 +17,7 @@ import {
   type RelayedDial,
 } from "./kexOfferWire";
 import type { KexPrimitive } from "../../src/connection/sftpKexCapability";
+import { failureRemedy } from "../../src/failureRemedy";
 import { inProcessOnly } from "../sftpBackendGate";
 import { waitFor } from "../support";
 import { withInfoLevelLogs } from "../loggingTestSupport";
@@ -233,7 +234,7 @@ inProcessOnly(
       expect(failure).toBeInstanceOf(Error);
       const chain = chainedMessages(failure);
       expect(chain[0]).toContain("X25519");
-      expect(chain[0]).toContain("server's administrator");
+      expect(failureRemedy(failure)).toContain("server's administrator");
       // ssh2's own account of the refusal is a link DOWN and no longer on the
       // message: what arrives at the cycle-start re-dial is the diagnostic, the
       // fragment the connect loop matches having been replaced by it. A stubbed

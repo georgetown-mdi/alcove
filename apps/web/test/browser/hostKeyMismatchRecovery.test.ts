@@ -236,11 +236,7 @@ describe("a sign-in refusal's recovery", () => {
     },
     {
       name: "a declined first-use question",
-      error: () =>
-        new BrowserHostKeyFirstUseRefusedError(
-          "The server's host key was not trusted. Check its fingerprint with " +
-            "the server's administrator, then run the exchange again.",
-        ),
+      error: () => new BrowserHostKeyFirstUseRefusedError(),
       title: SFTP_KEY_NOT_TRUSTED_TITLE,
       buttons: ["Try again"],
     },
@@ -308,8 +304,7 @@ describe("a browser SFTP run's retry takes the password again", () => {
     },
     {
       name: "a declined first-use question",
-      error: () =>
-        new BrowserHostKeyFirstUseRefusedError("The key was not trusted."),
+      error: () => new BrowserHostKeyFirstUseRefusedError(),
       action: "Try again",
     },
     {

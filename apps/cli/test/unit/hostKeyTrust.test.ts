@@ -8,11 +8,15 @@ import logLibrary from "loglevel";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
+  failureCauseOf,
+  failureCauseSentence,
   getDiagnosticSink,
   InternalConsistencyError,
+  markFailureCause,
   MAX_ERROR_CAUSE_DEPTH,
   sanitizeErrorForDisplay,
   setDiagnosticSink,
+  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   UsageError,
 } from "@alcove/core";
 import {
@@ -28,6 +32,7 @@ import {
   type HostKeyTrustDeps,
 } from "../../src/hostKeyTrust";
 import { applyConnectionOverrides } from "../../src/config";
+import { failureRemedy } from "../../src/failureRemedy";
 import { connectionOverridesFrom } from "../../src/optionDefinitions";
 import { exitCodeForError, withExitCode } from "../../src/util/exit";
 import { configureLogging } from "../../src/util/logging";
@@ -152,7 +157,7 @@ test("against a silent host the probe dials once, so the connect timeout bounds 
       withinBudget:
         elapsedMs < STALLED_HOST_BUDGET_MS + STALLED_HOST_TOLERANCE_MS,
     }).toEqual({ dials: 1, withinBudget: true });
-    expect(sanitizeErrorForDisplay(error)).toContain(HOST_KEY_PROBE_DIALS_ONCE);
+    expect(failureRemedy(error)).toContain(HOST_KEY_PROBE_DIALS_ONCE);
     if (conn.channel === "sftp")
       expect(conn.server.hostKeyFingerprint).toBeUndefined();
   } finally {
@@ -228,11 +233,16 @@ test("a probe failure is refused naming the single dial and keeps its cause", as
   );
   expect((error as Error).cause).toBe(failure);
   expect(exitCodeForError(error)).toBe(69);
+  expect(failureCauseOf(error)).toEqual({ kind: "sftp-host-key-not-read" });
   const rendered = sanitizeErrorForDisplay(error);
-  expect(rendered).toContain(HOST_KEY_PROBE_DIALS_ONCE);
-  expect(rendered).toContain("--connection-timeout");
-  expect(rendered).toContain("connection.options.server_connect_timeout_ms");
+  expect(rendered).toContain(
+    failureCauseSentence({ kind: "sftp-host-key-not-read" }),
+  );
   expect(rendered).toContain("connect ECONNREFUSED 203.0.113.9:22");
+  const remedy = failureRemedy(error);
+  expect(remedy).toContain(HOST_KEY_PROBE_DIALS_ONCE);
+  expect(remedy).toContain("--connection-timeout");
+  expect(remedy).toContain("connection.options.server_connect_timeout_ms");
   expect(confirmCalls).toBe(0);
   if (conn.channel === "sftp")
     expect(conn.server.hostKeyFingerprint).toBeUndefined();
@@ -264,6 +274,38 @@ test("a probe failure keeps the exit status its cause maps to", async () => {
     );
     expect(exitCodeForError(error)).toBe(exitCode);
   }
+});
+
+test("a probe failure the catalog already names keeps its own cause and remedy", async () => {
+  const notSsh = {
+    kind: "sftp-server-not-ssh",
+    answer: "closed-unanswered",
+  } as const;
+  const failure = markFailureCause(
+    new Error(failureCauseSentence(notSsh)),
+    notSsh,
+  );
+  process.stdin.isTTY = true;
+  const error: unknown = await establishHostKeyTrust(
+    sftpConn(),
+    {
+      verbosity: -1,
+      loggerName: "exchange",
+      persistence: { mode: "ephemeral" },
+    },
+    {
+      probe: () => Promise.reject(failure),
+      confirm: () => Promise.resolve(true),
+    },
+  ).then(
+    () => new Error("establishHostKeyTrust resolved instead of refusing"),
+    (err: unknown) => err,
+  );
+  expect((error as Error).message).toBe(
+    failureCauseSentence({ kind: "sftp-host-key-not-read" }),
+  );
+  expect(failureCauseOf(error)).toEqual(notSsh);
+  expect(failureRemedy(error)).toBe(failureRemedy(failure));
 });
 
 test("a probe failure that is an internal fault is not re-wrapped", async () => {
@@ -732,41 +774,25 @@ const MAX_RENDERED_LINK_LENGTH =
 
 // The first-party copy, restated whole so a link that renders a PREFIX of it --
 // the defect this partition exists to close -- fails rather than matching a
-// phrase that happens to survive the cap.
-const REFUSAL_SUMMARY =
-  "no host_key_fingerprint is pinned for this SFTP server and this run is " +
-  "not interactive, so its identity cannot be confirmed; refusing to connect.";
+// phrase that happens to survive the cap. The remedy is the CLI's for the
+// cause, shown beneath the chain rather than on a link of it.
+const REFUSAL_SUMMARY = failureCauseSentence({
+  kind: "sftp-host-key-not-pinned",
+});
 const PROBE_REMEDY =
-  "  - read the server's key with doctor host-key sftp://HOST[:PORT], HOST " +
-  "being the configured host below (as 'alcove doctor host-key ...', or with " +
-  "docker as 'docker run --rm IMAGE doctor host-key ...'), confirm it with " +
-  "the server's administrator, then pass it as " +
-  "--server-host-key-fingerprint SHA256:...";
-const REFUSAL_WITH_CONFIG = [
-  REFUSAL_SUMMARY,
-  "To fix, do one of:",
-  PROBE_REMEDY,
-  "  - set connection.server.host_key_fingerprint in the configuration below",
-  "  - run once from an interactive terminal (with docker, add -it) to " +
-    "review and pin the presented key",
-].join("\n");
-const REFUSAL_WITHOUT_CONFIG = [
-  REFUSAL_SUMMARY,
-  "To fix, do one of:",
-  PROBE_REMEDY,
-  "  - run from an interactive terminal (with docker, add -it) to review " +
-    "and accept the presented key for this run only",
-].join("\n");
+  "Read the server's key with 'alcove doctor host-key sftp://HOST[:PORT]', " +
+  "HOST being the configured host (with docker, give 'doctor host-key ...' " +
+  "as the image's command), confirm it with the server's administrator, " +
+  "then pass it as --server-host-key-fingerprint SHA256:...";
 // Raised after the probe, itself a connection: this can only accurately
 // assure what that connection disclosed, not that none was opened. ssh2
 // refuses at host-key verification, before userauth (the assumption recorded
 // in docs/spec/SFTP_STACK.md#host-key-diagnostics-and-authentication), so no credential was sent; and the
-// decline returns ahead of every persist arm, so nothing was written (the
+// decline returns ahead of every persist arm, so nothing was pinned (the
 // check above).
-const DECLINED_SUMMARY =
-  "the presented host key was not trusted; no credential was sent and nothing " +
-  "was written. Obtain and verify the server's fingerprint out-of-band, then " +
-  "retry.";
+const DECLINED_SUMMARY = failureCauseSentence({
+  kind: "sftp-host-key-not-trusted",
+});
 
 const HOST_LABEL = "configured host: ";
 const CONFIG_LABEL = "configuration file: ";
@@ -867,7 +893,7 @@ for (const [modeLabel, persistenceFor] of CONFIG_BEARING_MODES)
 
         // A whole link, not a prefix: the refusal and its remedy hold a budget
         // nobody else can spend.
-        expect(links[0]).toBe(REFUSAL_WITH_CONFIG);
+        expect(links[0]).toBe(REFUSAL_SUMMARY);
         // Each unbounded fragment sits alone behind its own first-party label,
         // and a fragment wider than a link spends its own budget and no other.
         expect(links[1]?.startsWith(CONFIG_LABEL)).toBe(true);
@@ -895,7 +921,7 @@ for (const [hostLabel, host, hostOverruns] of HOSTS)
       host,
     });
 
-    expect(links[0]).toBe(REFUSAL_WITHOUT_CONFIG);
+    expect(links[0]).toBe(REFUSAL_SUMMARY);
     expect(links[1]?.startsWith(HOST_LABEL)).toBe(true);
     expect(links[1]?.includes(DISPLAY_TRUNCATION_MARKER)).toBe(hostOverruns);
     // Nothing to name, so nothing is named: the ephemeral shape has no
@@ -913,19 +939,29 @@ for (const persistence of [
   { mode: "save-with-config", configPath: ORDINARY_CONFIG_PATH },
   { mode: "ephemeral" },
 ] satisfies HostKeyPersistence[])
-  test(`the non-interactive refusal (${persistence.mode}) puts one remedy per line under "To fix"`, async () => {
-    const { links } = await refuse({ persistence });
-    const lines = links[0]?.split("\n") ?? [];
+  test(`the non-interactive refusal (${persistence.mode}) is the catalog's cause, with the CLI's remedy for that persistence`, async () => {
+    const { error } = await refuse({ persistence });
 
-    expect(lines[0]).toBe(REFUSAL_SUMMARY);
-    expect(lines[1]).toBe("To fix, do one of:");
-    expect(lines[2]).toBe(PROBE_REMEDY);
-    expect(lines.slice(2).every((line) => line.startsWith("  - "))).toBe(true);
+    expect(failureCauseOf(error)).toEqual({ kind: "sftp-host-key-not-pinned" });
+    const remedy = failureRemedy(error);
+    expect(remedy?.startsWith(PROBE_REMEDY)).toBe(true);
     if (persistence.mode === "ephemeral") {
-      expect(lines.length).toBe(4);
-      expect(links[0]).not.toContain("configuration");
-    } else expect(lines.length).toBe(5);
+      expect(remedy).toContain("for this run only");
+      expect(remedy).not.toContain("configuration");
+    } else {
+      expect(remedy).toContain("connection.server.host_key_fingerprint");
+      expect(remedy).toContain("review and pin the presented key");
+    }
   });
+
+test("the declined-trust refusal is the catalog's cause, with the shared remedy", async () => {
+  const { error } = await refuse({
+    persistence: { mode: "ephemeral" },
+    interactive: true,
+  });
+  expect(failureCauseOf(error)).toEqual({ kind: "sftp-host-key-not-trusted" });
+  expect(failureRemedy(error)).toBe(SFTP_HOST_KEY_NOT_TRUSTED_REMEDY);
+});
 
 for (const [hostLabel, host, hostOverruns] of HOSTS)
   test(`the declined-trust refusal renders whole under ${hostLabel}`, async () => {
@@ -985,7 +1021,7 @@ const FLOODED_REFUSALS: Array<
         },
         host: "h".repeat(100_000),
       }),
-    REFUSAL_WITH_CONFIG,
+    REFUSAL_SUMMARY,
   ],
   [
     "the declined-trust refusal",
@@ -1036,7 +1072,7 @@ test("a control-laden host is escaped at the boundary and cannot forge a link", 
 
   for (const raw of ["\x1b", "\r", "\x00", "\u202e"])
     expect(rendered).not.toContain(raw);
-  expect(links[0]).toBe(REFUSAL_WITH_CONFIG);
+  expect(links[0]).toBe(REFUSAL_SUMMARY);
   expect(links[2]).toBe(
     `${HOST_LABEL}sftp\\x1b[31m.example.org\\x0anot-an-error: forged\\x0d` +
       `\\x0acaused by: forged\\x00\\u202e`,
@@ -1047,7 +1083,7 @@ test("a control-laden host is escaped at the boundary and cannot forge a link", 
   // as a further step in the chain.
   expect(links.length).toBe(3);
   expect(rendered.split("\n").length).toBe(
-    REFUSAL_WITH_CONFIG.split("\n").length + links.length - 1,
+    REFUSAL_SUMMARY.split("\n").length + links.length - 1,
   );
 });
 
@@ -1067,7 +1103,7 @@ test("a bare PEM marker as the host is redacted on the host's own link", async (
     host: PEM_MARKER,
   });
 
-  expect(links[0]).toBe(REFUSAL_WITH_CONFIG);
+  expect(links[0]).toBe(REFUSAL_SUMMARY);
   expect(links[1]).toBe(`${CONFIG_LABEL}${ORDINARY_CONFIG_PATH}`);
   expect(links[2]).toBe(`${HOST_LABEL}${REDACTED}`);
   expect(rendered).not.toContain("PRIVATE KEY");
@@ -1079,7 +1115,7 @@ test("a sliced key in the host is redacted with the surrounding text kept", asyn
     host: `${ORDINARY_HOST} ${PEM_MARKER}\n${KEY_BODY}\ntrailing`,
   });
 
-  expect(links[0]).toBe(REFUSAL_WITH_CONFIG);
+  expect(links[0]).toBe(REFUSAL_SUMMARY);
   expect(links[2]).toBe(`${HOST_LABEL}${ORDINARY_HOST} ${REDACTED}`);
   expect(rendered).not.toContain(KEY_BODY.slice(0, 24));
   expect(rendered).not.toContain("trailing");
@@ -1094,7 +1130,7 @@ test("a sliced key in the config path is redacted on the config path's own link"
     host: ORDINARY_HOST,
   });
 
-  expect(links[0]).toBe(REFUSAL_WITH_CONFIG);
+  expect(links[0]).toBe(REFUSAL_SUMMARY);
   expect(links[1]).toBe(`${CONFIG_LABEL}/etc/${REDACTED}`);
   expect(rendered).not.toContain(KEY_BODY.slice(0, 24));
   // The reach stops at the link boundary: each link is redacted on its own, so

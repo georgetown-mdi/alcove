@@ -19,6 +19,7 @@ import {
   MAX_BYTES_PER_IO_CALL,
 } from "../../../src/connection/localFSClient";
 import { exitCodeForError, InputNotFoundError } from "../../../src/util/exit";
+import { failureRemedy } from "../../../src/failureRemedy";
 import {
   MAX_DIRECTORY_ENTRIES,
   MAX_FILENAME_BYTES,
@@ -1175,11 +1176,20 @@ describe("non-regular entries in the rendezvous directory", () => {
     },
   );
 
-  test("get refuses a directory as not a regular file", async () => {
+  test("get refuses a directory as not a regular file, stating the catalog's cause", async () => {
     const sub = path.join(dir, "sub");
     await fs.mkdir(sub);
-    await expect(client.get(sub, { maxBytes: 1024 })).rejects.toBeInstanceOf(
-      UsageError,
+    const err = await client.get(sub, { maxBytes: 1024 }).then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    );
+    expect(err).toBeInstanceOf(UsageError);
+    expect(failureCauseOf(err)).toEqual({
+      kind: "exchange-file-not-regular",
+      path: sub,
+    });
+    expect(failureRemedy(err)).toBe(
+      "Remove it from the exchange folder, then run again.",
     );
   });
 });

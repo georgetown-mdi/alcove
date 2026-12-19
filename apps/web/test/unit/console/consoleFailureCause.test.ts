@@ -4,11 +4,13 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   KEX_HANDSHAKE_TIMEOUT_MESSAGE,
   PeerAbortError,
+  SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   errorWithPartnerCauseLinks,
   failureCauseFromUntrusted,
   failureCauseSentence,
   keepFirstPartyLineBreaks,
+  markFailureCause,
   partnerOriginText,
   sanitizeErrorForDisplay,
   setOverLimitError,
@@ -26,6 +28,11 @@ import {
   IGNORE_FILES_OLDER_THAN_LABEL,
   PEER_TIMEOUT_LABEL,
 } from "@console/connectionTuningModel";
+import {
+  EXCHANGE_FILES_HEADING,
+  LOCKLESS_RENDEZVOUS_LABEL,
+  RETAIN_FILES_LABEL,
+} from "@console/exchangeFilesModel";
 import {
   RUN_DIAGNOSTICS_HEADING,
   SWEEP_CONTROL_LABEL,
@@ -239,11 +246,44 @@ const SAMPLES: {
     { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
   ],
   "partner-channel-not-reliable": [{ kind: "partner-channel-not-reliable" }],
+  "sftp-host-key-not-pinned": [{ kind: "sftp-host-key-not-pinned" }],
+  "sftp-host-key-not-trusted": [{ kind: "sftp-host-key-not-trusted" }],
+  "sftp-host-key-not-read": [{ kind: "sftp-host-key-not-read" }],
+  "sftp-server-not-ssh": [
+    { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
+    { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "http" },
+  ],
+  "sftp-key-exchange-unsupported": [
+    { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
+  ],
+  "sftp-connect-timed-out": [
+    { kind: "sftp-connect-timed-out", phase: "handshake", timedOutMs: 30_000 },
+  ],
+  "sftp-lock-file-not-created": [{ kind: "sftp-lock-file-not-created" }],
+  "exchange-file-not-regular": [
+    { kind: "exchange-file-not-regular", path: "/exchange/hello.json" },
+  ],
+  "file-handling-mismatch": [
+    {
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: true,
+    },
+    {
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: false,
+    },
+  ],
 };
 
-// The kinds the console states in copy outside its remedy map.
+// The kinds the console states in copy outside its remedy map, and the kinds
+// only a run the console never starts raises.
 const KINDS_WITHOUT_CONSOLE_REMEDY: ReadonlyArray<FailureCauseKind> = [
   "key-exchange-timed-out",
+  "sftp-host-key-not-trusted",
+  "sftp-host-key-not-read",
+  "sftp-connect-timed-out",
 ];
 
 const hasConsoleRemedy = (cause: FailureCause): boolean =>
@@ -832,6 +872,89 @@ describe("a console run that failed on a catalog cause", () => {
       retry: "offered",
     });
   });
+
+  test("a lock file the SFTP server could not create reads the same in the CLI, the console and the web app", () => {
+    const cause = SAMPLES["sftp-lock-file-not-created"][0];
+    const sentence = failureCauseSentence(cause);
+    const consoleFailure = failureFor(
+      "exchange",
+      relayedFromCli({
+        report: sentence,
+        nextStep: SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+        cause,
+        exitCode: 69,
+      }),
+      { channel: "sftp" },
+    );
+    const webFailure = failureFor(
+      "exchange",
+      markFailureCause(new Error(sentence), cause),
+      { channel: "sftp" },
+    );
+    for (const failure of [consoleFailure, webFailure])
+      expect(failure).toMatchObject({
+        category: "exchange",
+        title: "The SFTP server could not create the lock file",
+        message: `${sentence} ${SFTP_LOCK_FILE_NOT_CREATED_REMEDY}`,
+        retry: "offered",
+      });
+  });
+
+  test("the SFTP causes the console states name no CLI flag or configuration path", () => {
+    for (const kind of [
+      "sftp-host-key-not-pinned",
+      "sftp-server-not-ssh",
+      "sftp-key-exchange-unsupported",
+      "sftp-lock-file-not-created",
+      "exchange-file-not-regular",
+      "file-handling-mismatch",
+    ] as const)
+      for (const cause of SAMPLES[kind]) {
+        const failure = failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+          { channel: "sftp" },
+        );
+        expect(failure.message).not.toMatch(
+          /connection\.|retain_files|lockless_rendezvous|--[a-z]/,
+        );
+      }
+  });
+
+  test("a pinned host key the console's run lacks names the working folder's alcove.yaml", () => {
+    const failure = failureFor(
+      "exchange",
+      relayed("the CLI's text", {
+        failureCause: SAMPLES["sftp-host-key-not-pinned"][0],
+        exitCode: 64,
+      }),
+      { channel: "sftp" },
+    );
+    expect(failure.title).toBe("The SFTP server's key is not saved");
+    expect(failure.message).toContain(
+      "set it as host_key_fingerprint in your working folder's alcove.yaml",
+    );
+  });
+
+  test.each([
+    [0, `"${RETAIN_FILES_LABEL}"`],
+    [1, `"${LOCKLESS_RENDEZVOUS_LABEL}"`],
+  ] as const)(
+    "a file-handling mismatch (sample %i) names the console's %s control under its heading",
+    (index, control) => {
+      const failure = failureFor(
+        "exchange",
+        relayed("the CLI's text", {
+          failureCause: SAMPLES["file-handling-mismatch"][index],
+          exitCode: 64,
+        }),
+        { channel: "sftp" },
+      );
+      expect(failure.message).toContain(
+        `Set ${control} under "${EXCHANGE_FILES_HEADING}"`,
+      );
+    },
+  );
 
   test("a failed certificate check takes the security category with no retry and a step outside the app, ending without a run-again wording", () => {
     const cause = SAMPLES["coordination-certificate-unverified"][0];

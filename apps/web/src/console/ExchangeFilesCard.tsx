@@ -17,7 +17,9 @@ import { DisclosureSection } from "../components/DisclosureSection";
 
 import {
   EXCHANGE_FILES_HEADING,
+  LOCKLESS_RENDEZVOUS_LABEL,
   PEER_ID_LABEL,
+  RETAIN_FILES_LABEL,
   RETAIN_MODE_BILATERAL_NOTICE,
   WRITE_WITHOUT_RENAMING_NOTICE,
   exchangeFilesProblems,
@@ -119,7 +121,7 @@ export function ExchangeFilesCard({
           checked={shown.retainFiles}
           disabled={retainRequired}
           onChange={(event) => set("retainFiles", event.currentTarget.checked)}
-          label="Keep every exchange file"
+          label={RETAIN_FILES_LABEL}
           description={
             "Leave the exchange's files in place as a permanent transcript " +
             "instead of deleting each one once it has been read. They stay " +
@@ -165,7 +167,7 @@ export function ExchangeFilesCard({
         />
 
         <NativeSelect
-          label="Lockless rendezvous"
+          label={LOCKLESS_RENDEZVOUS_LABEL}
           description={
             "Connects to your partner using acknowledgement files instead of a " +
             "lock file. Needed on folders kept in step by a sync tool, which " +

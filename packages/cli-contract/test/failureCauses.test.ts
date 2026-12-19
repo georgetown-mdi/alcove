@@ -291,6 +291,77 @@ describe("the stream field", () => {
     });
   });
 
+  it("escapes a path that is not a regular file and copies nothing else", () => {
+    const path = "/exchange/\u001b[2Jhello\u202e.json";
+    const tagged = Object.assign(
+      { kind: "exchange-file-not-regular", path } as const,
+      { code: "EISDIR" },
+    );
+    expect(failureCauseStreamField(tagged as FailureCause)).toEqual({
+      kind: "exchange-file-not-regular",
+      path: sanitizeForDisplay(path, {
+        maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+      }),
+    });
+  });
+
+  it("floors an SFTP connect timeout's wait and copies its phase", () => {
+    expect(
+      failureCauseStreamField({
+        kind: "sftp-connect-timed-out",
+        phase: "sftp-start",
+        timedOutMs: 30_000.6,
+      }),
+    ).toEqual({
+      kind: "sftp-connect-timed-out",
+      phase: "sftp-start",
+      timedOutMs: 30_000,
+    });
+  });
+
+  it("copies a non-SSH answer's shape only where the server sent bytes", () => {
+    const closed = Object.assign(
+      { kind: "sftp-server-not-ssh", answer: "closed-unanswered" } as const,
+      { shape: "http" },
+    );
+    expect(failureCauseStreamField(closed as FailureCause)).toEqual({
+      kind: "sftp-server-not-ssh",
+      answer: "closed-unanswered",
+    });
+    expect(
+      failureCauseStreamField({
+        kind: "sftp-server-not-ssh",
+        answer: "non-ssh",
+        shape: "tls-alert",
+      }),
+    ).toEqual({
+      kind: "sftp-server-not-ssh",
+      answer: "non-ssh",
+      shape: "tls-alert",
+    });
+  });
+
+  it("round trips the SFTP key-exchange and file-handling causes through a stream line and the validator", () => {
+    for (const cause of [
+      { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
+      {
+        kind: "file-handling-mismatch",
+        setting: "lockless-rendezvous",
+        thisSideOn: true,
+      },
+      { kind: "sftp-host-key-not-pinned" },
+      { kind: "sftp-lock-file-not-created" },
+    ] as const satisfies ReadonlyArray<FailureCause>) {
+      const line = JSON.stringify({
+        v: 1,
+        type: "error",
+        cause: failureCauseStreamField(cause),
+      });
+      const read = (parseBoundedJson(line) as { cause: unknown }).cause;
+      expect(failureCauseFromUntrusted(read)).toEqual(cause);
+    }
+  });
+
   it("drops a cause whose kind has no row rather than throwing", () => {
     for (const kind of ["partner-went-away", "toString", "__proto__", ""]) {
       const unknown = { kind } as unknown as FailureCause;

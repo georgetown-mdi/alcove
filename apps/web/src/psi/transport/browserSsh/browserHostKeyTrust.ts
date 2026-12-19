@@ -7,19 +7,34 @@
  * host-key verification, The browser SFTP path.
  */
 
-import { UsageError, markStatesItsOwnNextStep } from "@alcove/core";
+import {
+  UsageError,
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/core";
 
-import type { PresentedHostKey, SFTPConnectionConfig } from "@alcove/core";
+import type {
+  FailureCause,
+  PresentedHostKey,
+  SFTPConnectionConfig,
+} from "@alcove/core";
+
+const HOST_KEY_NOT_TRUSTED: FailureCause = {
+  kind: "sftp-host-key-not-trusted",
+};
+
+const HOST_KEY_NOT_PINNED: FailureCause = { kind: "sftp-host-key-not-pinned" };
 
 /**
  * The operator declined the key the server presented at first use, or
- * closed the question. A run started again asks again. The message states the
- * next step (`markStatesItsOwnNextStep`).
+ * closed the question. A run started again asks again. Its message is the
+ * catalog's sentence for the `sftp-host-key-not-trusted` cause it is tagged
+ * with.
  */
 export class BrowserHostKeyFirstUseRefusedError extends UsageError {
-  constructor(message: string) {
-    super(message);
-    markStatesItsOwnNextStep(this);
+  constructor() {
+    super(failureCauseSentence(HOST_KEY_NOT_TRUSTED));
+    markFailureCause(this, HOST_KEY_NOT_TRUSTED);
   }
 }
 
@@ -97,10 +112,9 @@ export async function establishBrowserHostKeyTrust(
     return { connection };
   }
   if (!context.attended)
-    throw new UsageError(
-      "This exchange has no saved key for its SFTP server, so a scheduled " +
-        "run cannot check the server and did not connect. Open the exchange, " +
-        "run it once, and trust the server's key when asked.",
+    throw markFailureCause(
+      new UsageError(failureCauseSentence(HOST_KEY_NOT_PINNED)),
+      HOST_KEY_NOT_PINNED,
     );
   const newPin = await confirmedPresentedKey(connection, deps);
   return {
@@ -121,9 +135,6 @@ async function confirmedPresentedKey(
   const server: BrowserHostKeyServer =
     port === undefined ? { host } : { host, port };
   if (!(await deps.confirmPresentedKey(presented, server)))
-    throw new BrowserHostKeyFirstUseRefusedError(
-      "The server's host key was not trusted. Check its fingerprint with the " +
-        "server's administrator, then run the exchange again.",
-    );
+    throw new BrowserHostKeyFirstUseRefusedError();
   return presented.fingerprint;
 }

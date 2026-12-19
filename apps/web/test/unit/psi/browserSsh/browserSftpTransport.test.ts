@@ -599,7 +599,7 @@ describe("connect", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(await connecting).toMatchObject({
       name: "BrowserSftpConnectTimeoutError",
-      phase: "protocol start",
+      phase: "sftp-start",
     });
     expect(opened.disposed()).toBe(1);
   });

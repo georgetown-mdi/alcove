@@ -1240,7 +1240,7 @@ describe("sftp", () => {
           writePlainLine: () => {},
           reuseExistingConfig: acceptReady.reuseExistingConfig,
         }),
-      ).rejects.toThrow(/host_key_fingerprint|interactive/i);
+      ).rejects.toThrow(/No host key is pinned for the SFTP server/);
 
       // Failing closed before the handshake persists nothing on the acceptor.
       expect(fs.existsSync(acceptOptions.configFile)).toBe(false);

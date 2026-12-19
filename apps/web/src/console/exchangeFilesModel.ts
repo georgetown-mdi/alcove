@@ -31,6 +31,12 @@ export const EXCHANGE_FILES_HEADING = "How files are handled";
 /** The label of the card's control that sets this party's `peer_id`. */
 export const PEER_ID_LABEL = "Name for this side";
 
+/** The label of the card's control that sets `retain_files`. */
+export const RETAIN_FILES_LABEL = "Keep every exchange file";
+
+/** The label of the card's control that sets `lockless_rendezvous`. */
+export const LOCKLESS_RENDEZVOUS_LABEL = "Lockless rendezvous";
+
 /**
  * A file-sync toggle as the card holds it. `auto` leaves the field unset, so
  * retain mode's implication (or core's own default) decides it; `on` and `off`

@@ -33,6 +33,7 @@ vi.mock("../../../src/connection/sftpKexCapability", async (importOriginal) => {
 
 const { SSH2SFTPClientAdapter } =
   await import("../../../src/connection/ssh2SftpAdapter");
+const { failureRemedy } = await import("../../../src/failureRemedy");
 
 // The adapter is imported for its VALUE after the mock is in place, so its type
 // is taken from that value rather than from a second import of the module.
@@ -128,7 +129,7 @@ describe("a key exchange this process cannot perform", () => {
       // late: the same diagnostic, at the first attempt instead of the last.
       const error = await dialUntilRejected(adapter, 3);
       expect(error.message).toContain("X25519");
-      expect(error.message).toContain("server's administrator");
+      expect(failureRemedy(error)).toContain("server's administrator");
       expect((error.cause as Error).message).toContain(
         "no matching key exchange algorithm",
       );
@@ -323,7 +324,7 @@ describe("a cycle-start re-dial into a key exchange this process cannot perform"
       )) as Error;
 
       expect(outcome.message).toContain("X25519");
-      expect(outcome.message).toContain("server's administrator");
+      expect(failureRemedy(outcome)).toContain("server's administrator");
       expect((outcome.cause as Error).message).toContain(
         "no matching key exchange algorithm",
       );

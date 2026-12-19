@@ -13,6 +13,7 @@ import {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   TURN_PROVIDER_NAMES,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
@@ -29,10 +30,12 @@ import {
   RELAY_CONNECTION_FAILED_TITLE,
   RELAY_KEY_REFUSED_TITLE,
   RELAY_PROOF_EXPIRED_TITLE,
+  SFTP_LOCK_FILE_NOT_CREATED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   turnCredentialNotMintedTitle,
   turnKeyRefusedTitle,
 } from "@exchange/webFailureRemedy";
+import { SFTP_FILE_HANDLING_MISMATCH_TITLE } from "@psi/transport/browserSftpFileHandlingMismatch";
 
 import {
   PARTNER_STOPPED_RESPONDING_TITLE,
@@ -50,7 +53,12 @@ import {
   IGNORE_FILES_OLDER_THAN_LABEL,
   PEER_TIMEOUT_LABEL,
 } from "./connectionTuningModel";
-import { EXCHANGE_FILES_HEADING, PEER_ID_LABEL } from "./exchangeFilesModel";
+import {
+  EXCHANGE_FILES_HEADING,
+  LOCKLESS_RENDEZVOUS_LABEL,
+  PEER_ID_LABEL,
+  RETAIN_FILES_LABEL,
+} from "./exchangeFilesModel";
 import { RUN_SIGNED, consoleStartOverStep } from "./partnerCertificateRefusal";
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
 
@@ -141,7 +149,7 @@ const NEW_INVITATION_STEP =
   `${moveOutOfWorkingFolderStep()}, and create one for your partner to ` +
   "accept.";
 
-const TURN_KEY_IN_WORKING_FOLDER = "in your working folder's alcove.yaml";
+const IN_WORKING_FOLDER_CONFIGURATION = "in your working folder's alcove.yaml";
 
 const IGNORED_HELLO_TITLE = "Your partner's hello file may have been ignored";
 
@@ -337,10 +345,10 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: turnKeyRefusedTitle(provider),
     remedy:
       status === 404
-        ? `Check that the key_id ${TURN_KEY_IN_WORKING_FOLDER} is the ` +
+        ? `Check that the key_id ${IN_WORKING_FOLDER_CONFIGURATION} is the ` +
           `id of a TURN key in your ${TURN_PROVIDER_NAMES[provider]} ` +
           "account, then try again."
-        : `Check that the api_token ${TURN_KEY_IN_WORKING_FOLDER} belongs ` +
+        : `Check that the api_token ${IN_WORKING_FOLDER_CONFIGURATION} belongs ` +
           "to the TURN key set as key_id in the same file, then try again.",
   }),
   "turn-credential-not-minted": (cause) => ({
@@ -362,6 +370,51 @@ const CONSOLE_FAILURE_REMEDIES: {
   "partner-channel-not-reliable": () => ({
     title: "Your partner's data channel was refused",
     remedy: PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  }),
+  // A connection the console authors is saved with the server's key, so only
+  // an opened alcove.yaml reaches this.
+  "sftp-host-key-not-pinned": () => ({
+    title: "The SFTP server's key is not saved",
+    remedy:
+      "Check the server's key with its administrator, set it as " +
+      `host_key_fingerprint ${IN_WORKING_FOLDER_CONFIGURATION}, then try again.`,
+  }),
+  // The command-line tool runs with no terminal here, so it never asks
+  // whether to trust a key, and reads none to ask about.
+  "sftp-host-key-not-trusted": undefined,
+  "sftp-host-key-not-read": undefined,
+  "sftp-server-not-ssh": (cause) => ({
+    title: "The SFTP server did not identify itself",
+    remedy:
+      cause.answer === "closed-unanswered"
+        ? "The usual cause is a firewall that admits only listed addresses: " +
+          "ask whoever administers the server whether this computer's " +
+          "address may reach the SFTP port, then try again."
+        : "Check the SFTP connection's host and port, and that no proxy " +
+          "stands in front of the server, then try again.",
+  }),
+  "sftp-key-exchange-unsupported": () => ({
+    title: "The SFTP server's key exchange is not supported here",
+    remedy:
+      "Ask the server's administrator to enable an ECDH or Diffie-Hellman " +
+      "group exchange, then try again.",
+  }),
+  // Raised only by the browser's SFTP transport.
+  "sftp-connect-timed-out": undefined,
+  "sftp-lock-file-not-created": () => ({
+    title: SFTP_LOCK_FILE_NOT_CREATED_TITLE,
+    remedy: SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+  }),
+  "exchange-file-not-regular": () => ({
+    title: "A file in the shared folder is not a regular file",
+    remedy: "Remove it from the shared folder, then try again.",
+  }),
+  "file-handling-mismatch": ({ setting }) => ({
+    title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
+    remedy:
+      `Set "${setting === "retain-files" ? RETAIN_FILES_LABEL : LOCKLESS_RENDEZVOUS_LABEL}" ` +
+      `under "${EXCHANGE_FILES_HEADING}" the way your partner's run sets it, ` +
+      "then try again.",
   }),
 };
 

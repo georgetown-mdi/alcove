@@ -13,7 +13,9 @@ import {
   TimeoutError,
   TransportOperationStalledError,
   UsageError,
+  failureCauseSentence,
   fittedCauseLink,
+  markFailureCause,
   redactPrivateKeyMaterial,
   withTimeout,
 } from "@alcove/core";
@@ -36,6 +38,8 @@ import type {
   BrowserSshSftpSession,
 } from "./browserSshClient";
 import type {
+  FailureCause,
+  FailureCauseOfKind,
   FileInfo,
   FileTransportClient,
   GetOptions,
@@ -92,20 +96,23 @@ export type BrowserSftpTransportOptions = BrowserSshCredential & {
   transferWindow?: number;
 };
 
-/** The connect deadline ran out before an SFTP session was established. */
+/**
+ * The connect deadline ran out before an SFTP session was established, tagged
+ * with the `sftp-connect-timed-out` cause its message states.
+ */
 export class BrowserSftpConnectTimeoutError extends TimeoutError {
   constructor(
-    readonly phase: "handshake" | "protocol start",
+    readonly phase: FailureCauseOfKind<"sftp-connect-timed-out">["phase"],
     readonly timeoutMs: number,
   ) {
-    super(
-      phase === "handshake"
-        ? `The SFTP server did not complete the connection within ${timeoutMs} ms, so no SFTP session was established. ` +
-            "Check that the server and its SFTP relay are running, then try again."
-        : `The SFTP server accepted this connection's key and then did not start SFTP within ${timeoutMs} ms, so no SFTP session was established. ` +
-            "Check that the account may use SFTP on that server, then try again.",
-    );
+    const cause: FailureCause = {
+      kind: "sftp-connect-timed-out",
+      phase,
+      timedOutMs: timeoutMs,
+    };
+    super(failureCauseSentence(cause));
     this.name = "BrowserSftpConnectTimeoutError";
+    markFailureCause(this, cause);
   }
 }
 
@@ -597,7 +604,7 @@ export class BrowserSftpTransport implements FileTransportClient {
     } catch (error) {
       releaseDialed(dialing);
       throw error instanceof TimeoutError
-        ? new BrowserSftpConnectTimeoutError("protocol start", timeoutMs)
+        ? new BrowserSftpConnectTimeoutError("sftp-start", timeoutMs)
         : error;
     } finally {
       closed.stop();
@@ -882,11 +889,10 @@ export class BrowserSftpTransport implements FileTransportClient {
           },
         );
         if (present) throw new SftpFileExistsError(error);
-        throw new Error(
-          "The SFTP server could not create the lock file, and no file is " +
-            "there. Ask the server's administrator what the server logged " +
-            "(for example a full disk or a quota), then try again.",
-          { cause: error },
+        const cause: FailureCause = { kind: "sftp-lock-file-not-created" };
+        throw markFailureCause(
+          new Error(failureCauseSentence(cause), { cause: error }),
+          cause,
         );
       }
       await deadline.race(sftp.close(handle));

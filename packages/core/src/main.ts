@@ -59,12 +59,17 @@ export {
   relayRegistrarUnreachableRemedy,
   setOverLimitError,
   setOverLimitRemedy,
+  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   singlePassOverLimitRemedy,
+  sshKeyExchangePrimitiveNames,
   turnCredentialNotMintedRemedy,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
 } from "./failureCause";
 export type {
   CoordinationServerConnectionFailure,
+  SftpServerNotSshFailure,
+  SshKeyExchangePrimitive,
   TurnCredentialNotMintedFailure,
   FailureCause,
   FailureCauseKind,

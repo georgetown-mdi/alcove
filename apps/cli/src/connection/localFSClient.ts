@@ -163,10 +163,11 @@ async function openNoFollow(filePath: string, flag: keyof typeof OPEN_FLAGS) {
   }
   if (!isRegularFile) {
     await handle.close().catch(() => {});
-    throw new UsageError(
-      `refusing to open ${redactPrivateKeyMaterial(filePath)}: it is not a ` +
-        "regular file. Remove it from the exchange directory.",
-    );
+    const cause = {
+      kind: "exchange-file-not-regular",
+      path: redactPrivateKeyMaterial(filePath),
+    } as const;
+    throw markFailureCause(new UsageError(failureCauseSentence(cause)), cause);
   }
   return handle;
 }

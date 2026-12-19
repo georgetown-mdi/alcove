@@ -1630,7 +1630,9 @@ describe("alcove accept over a kept configuration and its key file", () => {
         { "consent-to-terms": true },
       );
       expect(refused.exitCalls).toEqual([[64]]);
-      expect(refused.stderr).toContain("no host_key_fingerprint is pinned");
+      expect(refused.stderr).toContain(
+        "No host key is pinned for the SFTP server",
+      );
       expect(refused.stderr).toContain("--server-host-key-fingerprint");
       expectUnchanged(files);
 

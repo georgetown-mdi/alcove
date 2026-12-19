@@ -346,6 +346,50 @@ export type RelayConnectionFailure =
   | { readonly failure: (typeof RELAY_CONNECTION_FAILURES)[number] }
   | { readonly failure: "lost"; readonly closeCode: number };
 
+/** Every shape of a non-SSH answer an SFTP server's first bytes can take. */
+export const SFTP_PEER_ANSWER_SHAPES = [
+  "http",
+  "tls-alert",
+  "unrecognized",
+] as const;
+
+/**
+ * What an SFTP server that never identified itself as an SSH server did:
+ * closed the connection having sent nothing (`closed-unanswered`), or sent
+ * first bytes of the `shape` named that are not an SSH identification string
+ * (`non-ssh`).
+ */
+export type SftpServerNotSshFailure =
+  | { readonly answer: "closed-unanswered" }
+  | {
+      readonly answer: "non-ssh";
+      readonly shape: (typeof SFTP_PEER_ANSWER_SHAPES)[number];
+    };
+
+/** Every key-agreement primitive an SSH key exchange can need that a host may lack. */
+export const SSH_KEY_EXCHANGE_PRIMITIVES = ["X25519"] as const;
+
+/** One of {@link SSH_KEY_EXCHANGE_PRIMITIVES}. */
+export type SshKeyExchangePrimitive =
+  (typeof SSH_KEY_EXCHANGE_PRIMITIVES)[number];
+
+/**
+ * Where an SFTP connect ran out of time: before the SSH connection was made
+ * (`handshake`), or after the server accepted this side's key and before SFTP
+ * started (`sftp-start`).
+ */
+export const SFTP_CONNECT_PHASES = ["handshake", "sftp-start"] as const;
+
+/**
+ * The file-sync setting two parties' hellos differ on: whether the exchange
+ * files are kept after the exchange (`retain-files`), or whether the parties
+ * meet without a lock file (`lockless-rendezvous`).
+ */
+export const FILE_HANDLING_SETTINGS = [
+  "retain-files",
+  "lockless-rendezvous",
+] as const;
+
 /**
  * A failure whose cause the catalog names. Members hold facts only: a channel,
  * a path, an errno code, a duration. A path is composed into the sentence raw
@@ -507,6 +551,61 @@ export type FailureCause =
        * before any frame.
        */
       readonly kind: "partner-channel-not-reliable";
+    }
+  | {
+      /**
+       * No host key is pinned for the SFTP server, and the run has no one to
+       * ask whether to trust the key the server presents.
+       */
+      readonly kind: "sftp-host-key-not-pinned";
+    }
+  | {
+      /** The operator did not trust the key the SFTP server presented at first use. */
+      readonly kind: "sftp-host-key-not-trusted";
+    }
+  | {
+      /** The connection that reads the SFTP server's key at first use read none. */
+      readonly kind: "sftp-host-key-not-read";
+    }
+  | ({
+      /** The SFTP server never identified itself as an SSH server. */
+      readonly kind: "sftp-server-not-ssh";
+    } & SftpServerNotSshFailure)
+  | {
+      /**
+       * The SFTP server accepts only key exchanges built on the primitives
+       * `missing` names, which this computer cannot perform.
+       */
+      readonly kind: "sftp-key-exchange-unsupported";
+      readonly missing: ReadonlyArray<SshKeyExchangePrimitive>;
+    }
+  | {
+      /** An SFTP connect did not finish within `timedOutMs`. */
+      readonly kind: "sftp-connect-timed-out";
+      readonly phase: (typeof SFTP_CONNECT_PHASES)[number];
+      readonly timedOutMs: number;
+    }
+  | {
+      /**
+       * The SFTP server refused to create the lock file, and no file is
+       * there, so the server failed rather than lost a race.
+       */
+      readonly kind: "sftp-lock-file-not-created";
+    }
+  | {
+      /** A file this run opens in the exchange folder is not a regular file. */
+      readonly kind: "exchange-file-not-regular";
+      readonly path: string;
+    }
+  | {
+      /**
+       * The partner's hello states a file handling other than this side's:
+       * `thisSideOn` is this side's value of `setting`, the partner's the
+       * other.
+       */
+      readonly kind: "file-handling-mismatch";
+      readonly setting: (typeof FILE_HANDLING_SETTINGS)[number];
+      readonly thisSideOn: boolean;
     };
 
 /** The discriminant of {@link FailureCause}. */
@@ -549,6 +648,15 @@ export const FAILURE_CAUSE_KINDS = [
   "relay-proof-expired",
   "relay-connection-failed",
   "partner-channel-not-reliable",
+  "sftp-host-key-not-pinned",
+  "sftp-host-key-not-trusted",
+  "sftp-host-key-not-read",
+  "sftp-server-not-ssh",
+  "sftp-key-exchange-unsupported",
+  "sftp-connect-timed-out",
+  "sftp-lock-file-not-created",
+  "exchange-file-not-regular",
+  "file-handling-mismatch",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
 
 const FAILURE_CAUSE = annotationKey<FailureCause>("failure cause");
@@ -907,6 +1015,42 @@ const FROM_UNTRUSTED: {
   "partner-channel-not-reliable": () => ({
     kind: "partner-channel-not-reliable",
   }),
+  "sftp-host-key-not-pinned": () => ({ kind: "sftp-host-key-not-pinned" }),
+  "sftp-host-key-not-trusted": () => ({ kind: "sftp-host-key-not-trusted" }),
+  "sftp-host-key-not-read": () => ({ kind: "sftp-host-key-not-read" }),
+  "sftp-server-not-ssh": ({ answer, shape }) => {
+    if (answer === "closed-unanswered")
+      return shape === undefined
+        ? { kind: "sftp-server-not-ssh", answer }
+        : undefined;
+    return answer === "non-ssh" && oneOf(SFTP_PEER_ANSWER_SHAPES, shape)
+      ? { kind: "sftp-server-not-ssh", answer, shape }
+      : undefined;
+  },
+  "sftp-key-exchange-unsupported": ({ missing }) => {
+    if (!Array.isArray(missing) || missing.length === 0) return undefined;
+    const primitives = missing.filter(
+      (entry): entry is SshKeyExchangePrimitive =>
+        oneOf(SSH_KEY_EXCHANGE_PRIMITIVES, entry),
+    );
+    return primitives.length === missing.length &&
+      new Set(primitives).size === primitives.length
+      ? { kind: "sftp-key-exchange-unsupported", missing: primitives }
+      : undefined;
+  },
+  "sftp-connect-timed-out": ({ phase, timedOutMs }) =>
+    oneOf(SFTP_CONNECT_PHASES, phase) && isWholeNumber(timedOutMs)
+      ? { kind: "sftp-connect-timed-out", phase, timedOutMs }
+      : undefined,
+  "sftp-lock-file-not-created": () => ({ kind: "sftp-lock-file-not-created" }),
+  "exchange-file-not-regular": ({ path }) =>
+    typeof path === "string" && path.length > 0
+      ? { kind: "exchange-file-not-regular", path }
+      : undefined,
+  "file-handling-mismatch": ({ setting, thisSideOn }) =>
+    oneOf(FILE_HANDLING_SETTINGS, setting) && typeof thisSideOn === "boolean"
+      ? { kind: "file-handling-mismatch", setting, thisSideOn }
+      : undefined,
 };
 
 /**
@@ -1225,6 +1369,59 @@ function turnCredentialNotMintedSentence(
   }
 }
 
+// Each worded as a likelihood: an SSH server whose banner outruns the read
+// that classified it lands here too.
+const SFTP_PEER_ANSWER_DESCRIPTIONS: Record<
+  (typeof SFTP_PEER_ANSWER_SHAPES)[number],
+  string
+> = {
+  http:
+    "an HTTP response, not an SSH identification string - most likely a web " +
+    "server, or a proxy or gateway intercepting this port",
+  "tls-alert":
+    "a TLS alert record, not an SSH identification string - most likely a " +
+    "service speaking TLS, or a TLS-terminating proxy",
+  unrecognized:
+    "not an SSH identification string - most likely something other than an " +
+    "SSH server answering this port",
+};
+
+function sftpServerNotSshSentence(
+  cause: FailureCauseOfKind<"sftp-server-not-ssh">,
+): string {
+  return cause.answer === "closed-unanswered"
+    ? "The SFTP server never identified itself: it accepted the connection " +
+        "and closed it having sent nothing, so the connection was most " +
+        "likely stopped in front of the server."
+    : "The SFTP server did not identify itself: the first bytes it sent " +
+        `were ${SFTP_PEER_ANSWER_DESCRIPTIONS[cause.shape]}.`;
+}
+
+/** The key-agreement primitives `missing` names, joined for a sentence. */
+export function sshKeyExchangePrimitiveNames(
+  missing: ReadonlyArray<SshKeyExchangePrimitive>,
+): string {
+  return missing.join(", ");
+}
+
+const NOTHING_SENT_AT_HELLO =
+  ", so the exchange stopped before any of your data was sent.";
+
+function fileHandlingMismatchSentence({
+  setting,
+  thisSideOn,
+}: FailureCauseOfKind<"file-handling-mismatch">): string {
+  const [on, off] =
+    setting === "retain-files"
+      ? ["keeps the exchange files after the exchange", "deletes them"]
+      : ["starts the exchange without a lock file", "uses one"];
+  return (
+    (thisSideOn
+      ? `This side ${on} and your partner's run ${off}`
+      : `Your partner's run ${on} and this side ${off}`) + NOTHING_SENT_AT_HELLO
+  );
+}
+
 const SENTENCES: {
   readonly [K in FailureCauseKind]: (cause: FailureCauseOfKind<K>) => string;
 } = {
@@ -1332,6 +1529,33 @@ const SENTENCES: {
   "partner-channel-not-reliable": () =>
     "Your partner opened a data channel that can lose or reorder messages, " +
     "so this run refused it before anything was sent.",
+  "sftp-host-key-not-pinned": () =>
+    "No host key is pinned for the SFTP server, and this run cannot ask " +
+    "anyone to trust the key the server presents, so it did not connect.",
+  "sftp-host-key-not-trusted": () =>
+    "The SFTP server's host key was not trusted, so this run sent no " +
+    "credential and pinned nothing.",
+  "sftp-host-key-not-read": () =>
+    "This run could not read the SFTP server's host key, so it pinned " +
+    "nothing and sent no credential.",
+  "sftp-server-not-ssh": sftpServerNotSshSentence,
+  "sftp-key-exchange-unsupported": ({ missing }) =>
+    "The SFTP server accepts no key exchange this computer can perform: its " +
+    `crypto provider offers no ${sshKeyExchangePrimitiveNames(missing)}.`,
+  "sftp-connect-timed-out": ({ phase, timedOutMs }) =>
+    (phase === "handshake"
+      ? "The SFTP server did not complete the connection"
+      : "The SFTP server accepted this connection's key and then did not " +
+        "start SFTP") +
+    ` within ${formatWaitDuration(timedOutMs)}, so no SFTP session was ` +
+    "established.",
+  "sftp-lock-file-not-created": () =>
+    "The SFTP server could not create the lock file, and no file is there, " +
+    "so the server failed rather than your partner taking the lock first.",
+  "exchange-file-not-regular": ({ path }) =>
+    `The path ${path} in the exchange folder is not a regular file, so this ` +
+    "run did not open it.",
+  "file-handling-mismatch": fileHandlingMismatchSentence,
 };
 
 /**
@@ -1372,6 +1596,22 @@ export function turnCredentialNotMintedRemedy(
         "over HTTPS, then run the exchange again."
     : "Run the exchange again later.";
 }
+
+/**
+ * The remedy for an SFTP server's host key the operator did not trust at
+ * first use: no setting changes it, so every app states it alike.
+ */
+export const SFTP_HOST_KEY_NOT_TRUSTED_REMEDY =
+  "Check the server's host key fingerprint with its administrator, then run " +
+  "again and trust the key if it matches.";
+
+/**
+ * The remedy for an SFTP server that could not create the lock file: no
+ * setting changes it, so every app states it alike.
+ */
+export const SFTP_LOCK_FILE_NOT_CREATED_REMEDY =
+  "Ask the server's administrator what the server logged, such as a full " +
+  "disk, a permissions problem, or a quota, then run the exchange again.";
 
 /** The remedy for a partner that left before the exchange started. */
 export const PARTNER_LEFT_BEFORE_START_REMEDY =

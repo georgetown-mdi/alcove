@@ -159,8 +159,9 @@ test(
     expect(run.status).toBe(64);
     const terminal = expectOneTerminalError(run);
     expect(terminal.message).toContain(
-      "no host_key_fingerprint is pinned for this SFTP server",
+      "No host key is pinned for the SFTP server",
     );
+    expect(terminal.cause).toEqual({ kind: "sftp-host-key-not-pinned" });
   },
   RUN_DEADLINE_MS + 10_000,
 );
