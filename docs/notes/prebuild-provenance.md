@@ -127,7 +127,7 @@ dispatched on `staging`. The fork's `native-prebuilds.yml` built every tarball
 vendored before this repository's first release; once that release was
 vendored, the fork's identity was dropped from the list, so no build of the
 fork passes the check. A release tag keeps its own copy of the check, so an
-older line re-checks the tarball it shipped against the list it shipped with.
+older line's tarball is re-checked by the check that line shipped.
 
 The list is matched in both arming states, as the other marker fields are, so
 a disarmed marker cannot name an identity that arming would then trust.
