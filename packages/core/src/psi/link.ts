@@ -1503,7 +1503,7 @@ export async function linkViaPSI(
       !sides.localKeepsDuplicates &&
       canonicalPositionOf[candidates.rows[from]] !== position
     )
-      return "names a position other than the one the record was matched at";
+      return "names a position other than the canonical one of the record it matched";
     return undefined;
   };
   // Which of each such round's matched positions the partner's list named,
