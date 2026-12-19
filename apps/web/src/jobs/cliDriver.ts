@@ -452,15 +452,26 @@ function runCliChild(
 }
 
 /**
- * A minimal child environment: PATH and locale only, so the driven CLI inherits
- * no ambient secrets from the server process and behaves deterministically. The
- * job's own inputs reach the child through files in its workdir, not the
+ * A minimal child environment, so the driven CLI inherits no ambient secrets
+ * from the server process and behaves deterministically. It forwards, each
+ * only when the server has it, PATH, HOME, LANG, LC_ALL and TZ, and the
+ * OpenSSL configuration OPENSSL_CONF and OPENSSL_MODULES, so the CLI uses the
+ * same crypto provider as the server (on the -fips image, the FIPS provider).
+ * The job's own inputs reach the child through files in its workdir, not the
  * environment. Shared with the host-key probe driver ({@link ../jobs/sftpProbe}),
  * which spawns the same CLI binary under the same minimal environment.
  */
 export function sanitizedChildEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const name of ["PATH", "HOME", "LANG", "LC_ALL", "TZ"]) {
+  for (const name of [
+    "PATH",
+    "HOME",
+    "LANG",
+    "LC_ALL",
+    "TZ",
+    "OPENSSL_CONF",
+    "OPENSSL_MODULES",
+  ]) {
     const value = process.env[name];
     if (value !== undefined) env[name] = value;
   }
