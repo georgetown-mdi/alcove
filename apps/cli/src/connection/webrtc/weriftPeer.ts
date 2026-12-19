@@ -2369,7 +2369,6 @@ class Negotiation {
       },
     });
     this.flushLocalCandidates();
-    this.armChannelOpenDeadline();
   }
 
   private resendAnswer(): void {
@@ -2450,6 +2449,7 @@ class Negotiation {
       this.sendCandidate(candidate);
       this.sentLocalCandidates.push(candidate);
     }
+    this.armChannelOpenDeadline();
   }
 
   private sendCandidate(candidate: Record<string, unknown>): void {
