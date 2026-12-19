@@ -155,6 +155,9 @@ export interface ManagedScheduleAttempt {
   /** Called at the run's own data-exchange phase boundary. The runner reads it
    * to refuse a re-attempt once payload flow could have started. */
   onDataExchangeStart: () => void;
+  /** Called with the secret the run last stored: the one it ran under, then the
+   * one its rotation stored. The window's write is conditioned on the last. */
+  onStoredSecret: (secret: string) => void;
   /** Called once the run's enrollment at the default relay ends, with the
    * refusal where it failed and `undefined` where it confirmed. The window's
    * write records the latest call's. */
@@ -497,8 +500,9 @@ interface WindowOccupancy {
   /** The first standing condition an attempt raised, carried into the window's
    * own write; absent when none did. */
   standingCondition?: ManagedStandingCondition;
-  /** The secret of the record the occupancy last read before an attempt, which
-   * the window's `lastRun` and standing condition are about. */
+  /** The secret the last attempt reported it last stored, else the one of the
+   * record read before that attempt: the secret the window's `lastRun` and
+   * standing condition are about. */
   evidenceSharedSecret?: string;
   /** Set where the per-attempt read ended the occupancy with nothing to record:
    * the record is gone, its plan no longer holds this window, or it can no
@@ -608,6 +612,9 @@ async function occupyWindow(
         peerWaitTimeoutMs: Math.min(ATTEMPT_PEER_WAIT_MS, remainingMs),
         onDataExchangeStart: () => {
           dataExchangeStarted = true;
+        },
+        onStoredSecret: (secret) => {
+          evidenceSharedSecret = secret;
         },
         ...attemptSinks,
       });

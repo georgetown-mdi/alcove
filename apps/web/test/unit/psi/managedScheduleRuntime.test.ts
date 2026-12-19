@@ -196,6 +196,7 @@ function attempt(
     source: SOURCE,
     peerWaitTimeoutMs: 42_000,
     onDataExchangeStart,
+    onStoredSecret: () => undefined,
     onDefaultRelayEnrollment,
   };
 }
@@ -281,9 +282,12 @@ describe("what a scheduled attempt hands the run driver", () => {
     const onDataExchangeStart = vi.fn();
     const onDefaultRelayEnrollment = vi.fn();
 
-    await browserScheduleTickSeams(controller.signal).runAttempt(
-      attempt(onDataExchangeStart, onDefaultRelayEnrollment),
-    );
+    const onStoredSecret = vi.fn();
+
+    await browserScheduleTickSeams(controller.signal).runAttempt({
+      ...attempt(onDataExchangeStart, onDefaultRelayEnrollment),
+      onStoredSecret,
+    });
 
     expect(mockedRun).toHaveBeenCalledTimes(1);
     const config = driverConfig();
@@ -296,6 +300,8 @@ describe("what a scheduled attempt hands the run driver", () => {
     expect(config.options?.lock).toEqual({ ifAvailable: true });
     config.options?.onDataExchangeStart?.();
     expect(onDataExchangeStart).toHaveBeenCalledTimes(1);
+    config.options?.onStoredSecret?.("next-secret");
+    expect(onStoredSecret).toHaveBeenCalledExactlyOnceWith("next-secret");
     config.onDefaultRelayEnrollment?.({ cause: "relay-full" });
     expect(onDefaultRelayEnrollment).toHaveBeenCalledExactlyOnceWith({
       cause: "relay-full",

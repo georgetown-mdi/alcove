@@ -299,6 +299,33 @@ describe("runManagedRerun: the phase boundary reported to the caller", () => {
     expect(result.exchange).toBe("exchanged");
   });
 
+  test("the caller learns the secret the run read, then the one its rotation stored", async () => {
+    stubGrantingWebLocks();
+    const nextSecret = generateSharedSecret();
+    const stored = record();
+    storedRecord.value = stored;
+    const reported: Array<string> = [];
+
+    await runManagedRerun(
+      stored,
+      {
+        acquireInput: () => Promise.resolve("rows"),
+        handshake: () => Promise.resolve("carried"),
+        dataExchange: rotatingExchange(
+          () => Promise.resolve("exchanged"),
+          nextSecret,
+        ),
+      },
+      {
+        onStoredSecret: (secret) => {
+          reported.push(secret);
+        },
+      },
+    );
+
+    expect(reported).toEqual([stored.sharedSecret, nextSecret]);
+  });
+
   test("a failure before the data exchange leaves the boundary unreported", async () => {
     // The phase every state whose copy says nothing left this device rests on: a
     // run that never reached the data exchange must not be treated as one that did.
