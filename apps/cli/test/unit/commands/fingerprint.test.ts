@@ -2510,3 +2510,13 @@ test("readConfigHints reads identity and identity_file from YAML", () => {
     identityFileAsWritten: "/keys/id.json",
   });
 });
+
+test("the loaded identity's label is escaped where it is logged", async () => {
+  const idPath = path.join(dir, "id.json");
+  idFile.saveSigningIdentity(
+    idPath,
+    await generateSigningIdentity("Sant\u00e9 Records\u0007\u202eUnit"),
+  );
+  const { stderr } = await runFingerprint({ "identity-file": idPath });
+  expect(stderr).toContain("Identity: Sant\\xe9 Records\\x07\\u202eUnit");
+});

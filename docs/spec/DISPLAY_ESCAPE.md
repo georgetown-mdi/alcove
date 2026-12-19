@@ -15,7 +15,7 @@ Every net-new control specified here is subject to the explicit pre-release secu
 
 The display sanitizer escapes a string for operator-facing output by replacing every byte or code point that is not printable ASCII - C0 and C1 control characters, DEL, and any non-ASCII code point - with a hex escape: `\xHH` for a code point <= 0xFF, `\uHHHH` for a code point <= 0xFFFF, and `\u{HHHHH}` or `\u{HHHHHH}` (unpadded) for an astral code point above 0xFFFF.
 A literal backslash is doubled (`\\`), and printable ASCII (0x20 to 0x7E) is otherwise left unchanged.
-The output is truncated to a bounded maximum length with a visible truncation marker.
+The output is truncated to a bounded maximum length with a visible truncation marker, except a cell of the CLI's result on a terminal (`apps/cli/src/util/dataIo.ts`), which is escaped whole so no matched value is cut.
 It is a one-way display transform: the escaped form is never parsed back and never used to build a filesystem path.
 Matching and routing decisions use the original bytes, with one deliberate exception: the console's relay of CLI events (`apps/web/src/jobs/cliDriver.ts`) escapes an event's keys, compares the escaped key against the name of the field the relay itself owns (so a source key that would land as that name is dropped), and uses escaped keys as the keys of the relayed object.
 That use is fail-safe, since escaping can only make a key differ from the source's.

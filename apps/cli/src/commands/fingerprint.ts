@@ -643,7 +643,7 @@ async function report(
       operatorSuppliedText(location.path),
     )}${where}. It signs with ${signsWith(cert)}.`,
   );
-  log.info(`  Identity: ${cert.identity}`);
+  log.info(`  Identity: ${redactAndDisplayPartyIdentity(cert.identity)}`);
   if (action === "Created") {
     log.info(SIGNING_IDENTITY_EXPLAINED);
     const optional = signingFolderOptionalNote(location);
