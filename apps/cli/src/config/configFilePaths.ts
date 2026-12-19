@@ -19,6 +19,7 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
   redactAndRenderOperatorSuppliedText,
+  sanitizeForDisplay,
   UsageError,
 } from "@alcove/core";
 import type {
@@ -326,12 +327,12 @@ function warnOfConflict(
   if (conflictsWarned.has(key)) return;
   conflictsWarned.add(key);
   getLogger("config").warn(
-    `${setting} in ${shownPath(configFile)} is written ` +
+    `${sanitizeForDisplay(setting)} in ${shownPath(configFile)} is written ` +
       `${shownPath(shown)}, so this run reads ` +
       `${shownPath(conflict.inFolder)}, beside the configuration. Earlier ` +
       `releases read ${shownPath(conflict.inWorkingDirectory)}, from the ` +
       `working directory. If you meant that file, write its path in ` +
-      `${setting}.`,
+      `${sanitizeForDisplay(setting)}.`,
   );
 }
 

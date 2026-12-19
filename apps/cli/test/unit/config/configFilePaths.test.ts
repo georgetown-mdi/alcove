@@ -174,6 +174,22 @@ describe("resolveConfigFilePaths", () => {
     expect(warnings[0]).not.toContain("absolute");
   });
 
+  test("escapes control characters in the setting name the warning repeats", () => {
+    fs.mkdirSync(path.join(elsewhere, "secrets"));
+    fs.writeFileSync(path.join(elsewhere, "secrets", "pw"), "old");
+    const warnings = captureConfigWarnings();
+    resolveConfigFilePath(
+      configFile,
+      "connection.provider_options.\x1b]0;T\x07\nkey",
+      "secrets/pw",
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).not.toContain("\x1b");
+    expect(warnings[0]).not.toContain("\x07");
+    expect(warnings[0]).not.toContain("\n");
+    expect(warnings[0]).toContain("\\x1b]0;T\\x07\\x0akey");
+  });
+
   test("names the joined path uncollapsed in the warning where the written path has a ..", () => {
     fs.mkdirSync(path.join(elsewhere, "sub"));
     fs.writeFileSync(path.join(elsewhere, "pw"), "old");

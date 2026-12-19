@@ -40,3 +40,5 @@
 - - -> `askPartner` | `setting` | Ask the partner about the setting, whose value came from the partner's invitation. No cause this version reports gives it.
 - - -> No value of a credential is in the line: a file is checked for its type and access only, so the line holds a credential's file path and never what the file holds, and a credential written in the configuration as typed names no file and is not checked.
 - - -> Each string is the configuration's own, or a path built from it, neither escaped for display nor cut, and the line is written as [the configuration settings line](#a-setting) is, each code unit outside printable ASCII as its `\uXXXX` escape.
+- - -> Where the `key_store` block writes no `key_store.auth.service_account_token`, the file a run reads by default, `/var/run/secrets/kubernetes.io/serviceaccount/token`, is checked at that setting.
+- - -> A path is resolved before the checks start, with no time limit, as a run resolves it, so a relative path into a mount that does not answer holds the command, as it holds a run.

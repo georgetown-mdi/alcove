@@ -37,6 +37,10 @@ import { PROCESS_RETURN_BUDGET_MS } from "../util/exitGate";
 import { singleValue } from "../util/flags";
 import { asciiSafeJsonText } from "../util/jsonLine";
 import { configureLogging, logLevelFlag } from "../util/logging";
+import {
+  SERVICE_ACCOUNT_TOKEN_SETTING,
+  serviceAccountTokenReference,
+} from "../vaultKeyStore";
 
 /** The setting each folder field of a `filedrop` connection is written at. */
 const FOLDER_SETTINGS = [
@@ -72,12 +76,37 @@ function foldersNamed(spec: ExchangeSpec): Named[] {
  */
 function filesNamed(spec: ExchangeSpec, configFile: string): Named[] {
   const unread = settingsUnreadBy(spec, {});
-  return localPathsNamed(spec)
+  const written = localPathsNamed(spec)
     .filter(({ setting }) => !unread.has(setting))
     .map(({ setting, written, shown }) => ({
       setting,
       path: resolveConfigFilePath(configFile, setting, written, shown),
     }));
+  return [...written, ...defaultTokenNamed(spec, configFile)];
+}
+
+/**
+ * The service account token file a run signs in to Vault with where the
+ * configuration does not write one, at the setting that would name it.
+ */
+function defaultTokenNamed(spec: ExchangeSpec, configFile: string): Named[] {
+  if (spec.keyStore === undefined) return [];
+  const { reference, byDefault } = serviceAccountTokenReference(
+    spec.keyStore.auth,
+  );
+  if (!byDefault) return [];
+  const setting = SERVICE_ACCOUNT_TOKEN_SETTING;
+  return [
+    {
+      setting,
+      path: resolveConfigFilePath(
+        configFile,
+        setting,
+        reference.slice(1),
+        reference,
+      ),
+    },
+  ];
 }
 
 function errnoOf(err: unknown): unknown {
@@ -255,11 +284,13 @@ export async function configurationProblems(
   const timeoutMs =
     spec.connection.options?.serverConnectTimeoutMs ??
     DEFAULT_SERVER_CONNECT_TIMEOUT_MS;
+  // Resolving a path stats it synchronously, so it runs before any timer starts.
+  const files = filesNamed(spec, configFile);
   const checked = await Promise.all([
     ...foldersNamed(spec).map((named) =>
       bounded(named, folderProblem, "folderUnreachable", timeoutMs),
     ),
-    ...filesNamed(spec, configFile).map((named) =>
+    ...files.map((named) =>
       bounded(named, fileProblem, "fileUnreadable", timeoutMs),
     ),
   ]);

@@ -739,7 +739,7 @@ alcove check [--config-file FILE] [--json]
 `alcove check` checks, without running an exchange, that a run of an `alcove.yaml` can use the files and folders it names on this machine, as the process running it sees them: inside the container when it runs there. It checks:
 
 - **The shared folder** of a `filedrop` connection, or its inbound and outbound folders: each is there, is a folder, and can be read and written.
-- **Each file a setting names** that a run reads: each `@path` reference, such as `connection.server.private_key: "@./id_ed25519"`, the signing identity file where `signing.mode` is `certificate`, and the Vault service account token. Each is there, is a file, and can be read. A relative path is resolved against the folder holding the configuration, as a run resolves it.
+- **Each file a setting names** that a run reads: each `@path` reference, such as `connection.server.private_key: "@./id_ed25519"`, the signing identity file where `signing.mode` is `certificate`, and the Vault service account token (the pod's default file, `/var/run/secrets/kubernetes.io/serviceaccount/token`, where the `key_store` block writes none). Each is there, is a file, and can be read. A relative path is resolved against the folder holding the configuration, as a run resolves it.
 
 It opens no credential file, reads no key file, and writes nothing. For example, for a configuration whose shared folder is not mounted and whose signing identity file is missing:
 
