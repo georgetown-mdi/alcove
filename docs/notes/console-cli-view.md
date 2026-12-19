@@ -1,0 +1,94 @@
+---
+title: "The console as a view over the CLI"
+---
+
+# The console as a view over the CLI
+
+_Status: decided on 2026-12-18, not built: the console becomes a view over a JSON command line, built in the five steps under [Steps](#steps), the first of which is `alcove config show` and `alcove check`.
+This note records why the console changes shape, the shape it takes, what it removes, and what the change costs.
+The design was drafted by an agent; the decision is the owner's, quoted under [Decision](#decision).
+See [docs/notes/README.md](README.md)._
+
+## Decision
+
+The owner took the design at the 2026-12-18 docket, verbatim: "Let's do that, and with that in mind for item one we can use whatever your recommendation might be."
+
+The console's server runs `alcove` commands as children in the working folder and passes their JSON through, deciding nothing.
+Its interface holds only the CLI's last answer.
+CLAUDE.md, Applications, states the console in these terms.
+
+## Why
+
+The console keeps its own model of the exchange beside the CLI's, and the two then have to agree.
+That is the root of most console churn:
+
+- a composed copy of an opened file
+- folder substitution and path conversion
+- console-side identity-file reads
+- a pre-mint read of a kept `alcove.yaml`
+- a credential chooser
+- per-kind remedy bindings in each app
+- web-app features withheld piecemeal
+- staleness questions
+
+Each is the console deciding something the CLI also decides, so a change to the CLI's behavior has to be repeated in the console.
+
+## The shape
+
+### 1. A small interface on the CLI
+
+The CLI exposes an interface for the console, declared once in `@alcove/cli-contract` beside the event stream and usable by command-line users too:
+
+- `alcove config show --json`: every setting, its value, its source (file, default, invitation), and any problem.
+- `alcove config describe --json`: the settings themselves (type, allowed values, help, editable).
+- `alcove check --json`: everything a run needs, checked against this file (files present, folders reachable inside the container, signing identity, the relay if asked), each problem with a cause and a remedy.
+- Remedies as data: change setting X, run command Y, ask your partner, mount folder Z. Each app keeps one wording per remedy kind.
+- The action commands as they are (`invite`, `accept`, `config set`, `exchange`, `verify`, `identity fingerprint`) and their event stream.
+
+### 2. A server that decides nothing
+
+The console server runs those commands as children in the working folder and passes their JSON through.
+
+### 3. An interface that holds the last answer
+
+The console interface holds only the CLI's last answer:
+
+- Opening a folder runs `config show` and `check`.
+- An edit runs `config set`, then `config show`.
+- Start runs `exchange` on the file as written, which is what a scheduled job runs.
+- A graduation screen shows the command that runs the folder unattended.
+
+It shares the web application's look (components, layout, wording style), not its flows.
+
+### 4. The container as the runtime
+
+The launcher mounts the working folder and the shared folder at fixed paths.
+The separate input folder (`JOB_INPUT_DIR`) and the split inbound and outbound shared folders that [CONSOLE.md](../CONSOLE.md) supports need fixed paths of their own or a stated removal, which this design does not yet settle.
+A file naming paths outside them gets `check`'s verdict, never a translation.
+
+## What is removed
+
+- The "Use the console's paths" conversion.
+- The run's own copy of the configuration.
+- Folder substitution.
+- The credential chooser.
+- Console reads of the signing-identity file.
+- The pre-mint read of a kept `alcove.yaml`.
+- Per-kind console remedy binding.
+- Piecemeal withholding of web-app features.
+- Staleness questions.
+
+## Steps
+
+1. `alcove config show` and `alcove check`, with structured remedies. This step stands alone: the CLI gains a check of a configuration, useful without the console. Whether the check is its own command or an `alcove doctor` subcommand on doctor's verdict contract ([CLI_DOCTOR.md](../spec/CLI_DOCTOR.md)) is settled when this step is built.
+2. Point the console's open and review screens at them, and delete the console's own checks one small pull request at a time.
+3. Move each app's remedy maps onto structured remedies.
+4. Draw the less-used settings forms from `config describe`, and keep the hand-built create and accept forms.
+5. Build a console flow layer apart from the web app's.
+
+## Costs
+
+- A CLI start per screen view. Its time is not measured.
+- Generated forms are plainer than hand-built ones.
+- The work spans several pull requests and several open console items.
+- Console tests shift toward contract tests on the CLI's JSON.
