@@ -290,8 +290,16 @@ async function bounded(
 
 const IDENTITY_SETTING = "signing.identity_file";
 
-/** The command that makes a new signing identity for `configFile`, replacing one with `force`. */
-function identityCommand(configFile: string, force: boolean): CheckRemedy {
+/**
+ * The command that makes a new signing identity for `configFile`. Replacing
+ * one (`replacing`) takes `--force` and the terms' identity as `--identity`,
+ * since a re-key otherwise keeps the label the old identity is bound to.
+ */
+function identityCommand(
+  configFile: string,
+  replacing: boolean,
+  termsIdentity: string | undefined,
+): CheckRemedy {
   return {
     kind: "runCommand",
     command: [
@@ -300,7 +308,14 @@ function identityCommand(configFile: string, force: boolean): CheckRemedy {
       "fingerprint",
       "--config-file",
       configFile,
-      ...(force ? ["--force"] : []),
+      ...(replacing
+        ? [
+            "--force",
+            ...(termsIdentity === undefined || termsIdentity.length === 0
+              ? []
+              : ["--identity", termsIdentity]),
+          ]
+        : []),
     ],
   };
 }
@@ -352,7 +367,11 @@ async function identityLoadProblem(
     kind: "changeSetting",
     setting: IDENTITY_SETTING,
   };
-  const replace = identityCommand(configFile, true);
+  const replace = identityCommand(
+    configFile,
+    true,
+    spec.linkageTerms?.identity,
+  );
   try {
     const identity = await loadExistingCertificateModeIdentity(
       identityPath,
@@ -427,7 +446,10 @@ async function identityProblem(
     );
     if (asFile.found?.cause.kind === "fileMissing")
       return {
-        found: { ...asFile.found, remedy: identityCommand(configFile, false) },
+        found: {
+          ...asFile.found,
+          remedy: identityCommand(configFile, false, undefined),
+        },
         abandoned: asFile.abandoned,
       };
     if (asFile.found !== undefined) return asFile;
@@ -681,7 +703,7 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
     relayNoAddress: (shown) =>
       `The relay at ${shown} gave no relay address and did not say why.`,
     relayRefused: (shown) =>
-      `The relay at ${shown} refused the credential a run presents there.`,
+      `The relay at ${shown} refused what a run presents there.`,
     relayCertificateNotVerified: (shown) =>
       `The relay at ${shown} presented a TLS certificate that does not ` +
       "verify on this host.",
@@ -755,7 +777,7 @@ export function builder(cmd: Argv): Argv {
           "answers, as alcove relay check does. Each problem is printed with\n" +
           "its setting, its cause, and what to do, and the command then\n" +
           "exits 78. Runs no exchange and writes nothing; without --relay it\n" +
-          "contacts no host and reads no credential.",
+          "contacts no host and reads no key file or credential file.",
       )
       .epilog(`See ${CHECK_DOC_URL}`)
       .option("config-file", {

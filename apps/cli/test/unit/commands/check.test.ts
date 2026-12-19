@@ -450,7 +450,8 @@ const IDENTITY_CASES: Array<{
     arrange: (file) =>
       writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v0` }),
     kind: "identityFormatOlder",
-    remedy: () => fingerprintCommand("--force"),
+    remedy: () =>
+      fingerprintCommand("--force", "--identity", LINKAGE_TERMS.identity),
     line: (file) =>
       `The signing identity at ${file} is in an older format this version of Alcove cannot use.`,
   },
@@ -459,7 +460,8 @@ const IDENTITY_CASES: Array<{
     arrange: (file) =>
       writeIdentity(file, { ...identity, version: SIGNING_IDENTITY_VERSION }),
     kind: "identityFormatOlder",
-    remedy: () => fingerprintCommand("--force"),
+    remedy: () =>
+      fingerprintCommand("--force", "--identity", LINKAGE_TERMS.identity),
     line: (file) =>
       `The signing identity at ${file} is in an older format this version of Alcove cannot use.`,
   },
@@ -486,7 +488,8 @@ const IDENTITY_CASES: Array<{
         await generateSigningIdentity("Test\u0007Party", { format: "v2" }),
       ),
     kind: "identityNameDiffers",
-    remedy: () => fingerprintCommand("--force"),
+    remedy: () =>
+      fingerprintCommand("--force", "--identity", LINKAGE_TERMS.identity),
     line: (file) =>
       `The signing identity at ${file} is bound to a name other than linkage_terms.identity, so your partner would refuse it.`,
   },
@@ -511,6 +514,67 @@ describe("alcove check, the signing identity", () => {
       );
     },
   );
+
+  describe("the command that replaces an identity", () => {
+    const REPLACING = IDENTITY_CASES.filter(({ remedy }) => {
+      const given = remedy();
+      return given.kind === "runCommand" && given.command.includes("--force");
+    });
+
+    /** The words of `remedy` run through the real `alcove`, as pasted. */
+    async function runRemedy(remedy: CheckRemedy): Promise<void> {
+      if (remedy.kind !== "runCommand") throw new Error("not a command");
+      const [program, ...words] = remedy.command;
+      expect(program).toBe("alcove");
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      const exitSpy = captureProcessExit();
+      const stdio = captureStdio();
+      try {
+        await buildCli(words).parseAsync();
+        expect(process.exitCode).toBeUndefined();
+      } finally {
+        process.exitCode = undefined;
+        stdio.restore();
+        exitSpy.mockRestore();
+        logSpy.mockRestore();
+      }
+    }
+
+    test.each(REPLACING)(
+      "succeeds for $name, and the check then finds no problem",
+      async ({ arrange, remedy }) => {
+        const file = path.join(dir, "identity.json");
+        await arrange(file);
+        writeConfig(certificateConfig("./identity.json"));
+        const found = await onlyProblem();
+        expect(found.remedy).toEqual(remedy());
+        await runRemedy(found.remedy);
+        expect((await checkJson()).problems).toEqual([]);
+      },
+    );
+
+    test("passes an identity holding spaces and commas as one argument", async () => {
+      const termsIdentity = "Test Party, Test Org, test@example.org";
+      const file = path.join(dir, "identity.json");
+      writeIdentity(file, {
+        ...(await generateSigningIdentity(termsIdentity, { format: "v2" })),
+        version: `${IDENTITY_FAMILY}v0`,
+      });
+      writeConfig({
+        ...certificateConfig("./identity.json"),
+        linkage_terms: { ...LINKAGE_TERMS, identity: termsIdentity },
+      });
+      const found = await onlyProblem();
+      expect(found.remedy).toEqual(
+        fingerprintCommand("--force", "--identity", termsIdentity),
+      );
+      expect((await check()).stdout.split("\n")[2]).toBe(
+        `    To fix, run alcove identity fingerprint --config-file ${configFile} --force --identity '${termsIdentity}'`,
+      );
+      await runRemedy(found.remedy);
+      expect((await checkJson()).problems).toEqual([]);
+    });
+  });
 
   test("does not load an identity a run in another signing mode does not read", async () => {
     writeIdentity(path.join(dir, "identity.json"), { version: "unread" });
