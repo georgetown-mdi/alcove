@@ -48,7 +48,9 @@ import {
   fromEventConnection,
   type MessageConnection,
 } from "../src/connection/messageConnection";
+import { packValue } from "../src/connection/peerjsWire";
 import { failureCauseOf } from "../src/failureCause";
+import { BoundedInboundFrames } from "../src/main";
 
 import { PassthroughConnection } from "./utils/passthroughConnection";
 
@@ -1174,6 +1176,140 @@ test("a responder refuses a message 1 whose share map holds a member beyond the 
   expect(err).toBeInstanceOf(AuthenticationError);
   expect((err as ConnectionError).message).toBe(GENERIC_FAILURE);
   expect(await connA.receive()).toEqual({ kexMsg: "abort" });
+});
+
+test("a responder reads the share map of a message 1 once and aborts when the read value is not an object", async () => {
+  const [connA, connB] = createMessagePipe();
+  const responder = runKex(connB, "responder", PSK_A, false);
+  responder.catch(() => {});
+  const eph = await generateEphemeral();
+  const shares = sharesOf(toBase64Url(eph.publicKey));
+  let reads = 0;
+  const message = {
+    kexMsg: "1",
+    hello: HELLO_WIRE,
+    reqEnc: false,
+    get e(): unknown {
+      return reads++ === 0 ? shares : null;
+    },
+  };
+  await connA.send(message);
+  const err = await responder.catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(AuthenticationError);
+  expect((err as ConnectionError).message).toBe(GENERIC_FAILURE);
+  expect(await connA.receive()).toEqual({ kexMsg: "abort" });
+});
+
+// --- Message 1 through the WebRTC and relay decoder ---------------------------
+
+// The transports behind a WebRTC or relay exchange deliver message 1 through
+// core's BinaryPack encoder and the bounded inbound decoder, so these tests
+// send it the same way.
+
+/** BinaryPack text-string bytes for a short key or value. */
+function packText(text: string): number[] {
+  const bytes = [...new TextEncoder().encode(text)];
+  if (bytes.length > 15) throw new Error("text too long for the short form");
+  return [0xb0 + bytes.length, ...bytes];
+}
+
+/** BinaryPack bytes for a map, which may repeat a key; a null value is nil. */
+function packMapBytes(pairs: Array<[string, string | null | number[]]>) {
+  const out = [0x80 + pairs.length];
+  for (const [key, value] of pairs) {
+    out.push(...packText(key));
+    if (value === null) out.push(0xc0);
+    else if (typeof value === "string") out.push(...bigText(value));
+    else out.push(...value);
+  }
+  return out;
+}
+
+/** BinaryPack text-string bytes using the 16-bit length form. */
+function bigText(text: string): number[] {
+  const bytes = [...new TextEncoder().encode(text)];
+  if (bytes.length <= 15) return packText(text);
+  return [0xd8, bytes.length >> 8, bytes.length & 0xff, ...bytes];
+}
+
+/** Decode one datagram as a WebRTC or relay data channel does. */
+function decodeAsTransport(bytes: Uint8Array): unknown {
+  const outcome = new BoundedInboundFrames().accept(bytes);
+  if (outcome.kind !== "frame") throw new Error(`not a frame: ${outcome.kind}`);
+  return outcome.value;
+}
+
+test("a responder refuses a decoder-delivered message 1 whose share map repeats the reserved key", async () => {
+  const eph = await generateEphemeral();
+  const share = toBase64Url(eph.publicKey);
+  const map = packMapBytes([
+    ["__proto__", null],
+    ["__proto__", "x"],
+    [SUITE, share],
+  ]);
+  const bytes = Uint8Array.from(
+    packMapBytes([
+      ["kexMsg", "1"],
+      ["hello", HELLO_WIRE],
+      ["e", map],
+      ["reqEnc", [0xc2]],
+    ]),
+  );
+  const delivered = decodeAsTransport(bytes) as { e: object };
+  // The decoder yields the repeated key as an own member.
+  expect(Object.getOwnPropertyNames(delivered.e)).toContain("__proto__");
+  const [connA, connB] = createMessagePipe();
+  const responder = runKex(connB, "responder", PSK_A, false);
+  responder.catch(() => {});
+  await connA.send(delivered);
+  const err = await responder.catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(AuthenticationError);
+  expect((err as ConnectionError).message).toBe(GENERIC_FAILURE);
+  expect(await connA.receive()).toEqual({ kexMsg: "abort" });
+});
+
+test("a decoder-delivered message 1 whose share map carries the reserved key once beside the listed suites cannot change the session key", async () => {
+  const [iEnd, iPeer] = createMessagePipe();
+  const [rPeer, rEnd] = createMessagePipe();
+  const initiator = runKex(iEnd, "initiator", PSK_A, false);
+  const responder = runKex(rEnd, "responder", PSK_A, false);
+  const msg1 = (await iPeer.receive()) as {
+    kexMsg: string;
+    hello: string;
+    e: Record<string, string>;
+    reqEnc: boolean;
+  };
+  const wire: unknown = JSON.parse(
+    JSON.stringify(msg1).replace('"e":{', '"e":{"__proto__":"x",'),
+  );
+  const delivered = decodeAsTransport(packValue(wire)) as {
+    e: Record<string, string>;
+  };
+  // The decoder does not yield the member as an own member of the share map.
+  expect(Object.getOwnPropertyNames(delivered.e)).toEqual(
+    Object.getOwnPropertyNames(msg1.e),
+  );
+  await rPeer.send(delivered);
+  const forward = async (
+    from: MessageConnection,
+    to: MessageConnection,
+  ): Promise<void> => {
+    try {
+      for (;;) await to.send(await from.receive());
+    } catch {
+      // The pipe closed.
+    }
+  };
+  const forwards = [forward(rPeer, iPeer), forward(iPeer, rPeer)];
+  const [a, b] = await Promise.all([initiator, responder]);
+  await Promise.allSettled([
+    iEnd.close(),
+    rEnd.close(),
+    iPeer.close(),
+    rPeer.close(),
+  ]);
+  await Promise.allSettled(forwards);
+  expect(b.sessionKey).toEqual(a.sessionKey);
 });
 
 test("initiator sends abort when the responder's msg2 is malformed", async () => {

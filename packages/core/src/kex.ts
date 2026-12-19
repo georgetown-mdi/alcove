@@ -1706,9 +1706,14 @@ export async function runKex(
       hello: helloWire(myHello),
     });
     const offered = new Set(peerHello.versions.kex.map(String));
-    // The share map's members are read from the received object, not the
+    // The share map's members are read once from the received object, not the
     // parsed record: every own member must be a listed suite.
-    const shareIds = Object.getOwnPropertyNames((received as { e: object }).e);
+    const receivedShares = (received as { e: unknown }).e;
+    if (receivedShares === null || typeof receivedShares !== "object") {
+      await sendAbort(conn);
+      throw new AuthenticationError(GENERIC_FAILURE);
+    }
+    const shareIds = Object.getOwnPropertyNames(receivedShares);
     if (
       shareIds.length !== offered.size ||
       !shareIds.every((id) => offered.has(id))
