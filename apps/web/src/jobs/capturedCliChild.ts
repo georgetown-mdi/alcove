@@ -2,7 +2,11 @@ import { spawn } from "node:child_process";
 
 import { partnerOriginText } from "@alcove/core";
 
-import { retainRedactedTail, sanitizedChildEnv } from "./cliDriver";
+import {
+  CLI_CHILD_NODE_FLAG,
+  retainRedactedTail,
+  sanitizedChildEnv,
+} from "./cliDriver";
 
 import type { ChildProcess } from "node:child_process";
 import type { PartnerOriginText } from "@alcove/core";
@@ -114,7 +118,7 @@ export function runCapturedCliChild(args: {
   return new Promise<CapturedChildOutcome>((resolve) => {
     let child: ChildProcess;
     try {
-      child = spawn(process.execPath, args.argv, {
+      child = spawn(process.execPath, [CLI_CHILD_NODE_FLAG, ...args.argv], {
         ...(args.cwd !== undefined ? { cwd: args.cwd } : {}),
         stdio: ["ignore", "pipe", "pipe"],
         shell: false,

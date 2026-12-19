@@ -430,7 +430,7 @@ function runCliChild(
   handlers: CliDriverHandlers,
   extraEnv: NodeJS.ProcessEnv | undefined,
 ): CliDriverHandle {
-  const child = spawn(process.execPath, argv, {
+  const child = spawn(process.execPath, [CLI_CHILD_NODE_FLAG, ...argv], {
     cwd,
     // Nothing reads the child's stdout, and an unread pipe would stall a child
     // writing past the pipe buffer short of its exit.
@@ -452,14 +452,24 @@ function runCliChild(
 }
 
 /**
+ * The node flag every console-started CLI process gets ahead of the binary
+ * path, as the image's entrypoint starts the CLI: the PSI engine releases its
+ * transient allocations through the global gc it exposes.
+ */
+export const CLI_CHILD_NODE_FLAG = "--expose-gc";
+
+/**
  * A minimal child environment, so the driven CLI inherits no ambient secrets
  * from the server process and behaves deterministically. It forwards, each
- * only when the server has it, PATH, HOME, LANG, LC_ALL and TZ, and the
- * OpenSSL configuration OPENSSL_CONF and OPENSSL_MODULES, so the CLI uses the
- * same crypto provider as the server (on the -fips image, the FIPS provider).
- * The job's own inputs reach the child through files in its workdir, not the
- * environment. Shared with the host-key probe driver ({@link ../jobs/sftpProbe}),
- * which spawns the same CLI binary under the same minimal environment.
+ * only when the server has it, PATH, HOME, LANG, LC_ALL and TZ; the OpenSSL
+ * configuration OPENSSL_CONF and OPENSSL_MODULES, so the CLI uses the same
+ * crypto provider as the server (on the -fips image, the FIPS provider); and
+ * the operator's Node settings NODE_EXTRA_CA_CERTS and NODE_OPTIONS, so the CLI
+ * trusts the certificate authority and runs under the heap ceiling the server
+ * was started with. The job's own inputs reach the child through files in its
+ * workdir, not the environment. Shared with the host-key probe driver
+ * ({@link ../jobs/sftpProbe}), which spawns the same CLI binary under the same
+ * minimal environment.
  */
 export function sanitizedChildEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
@@ -471,6 +481,8 @@ export function sanitizedChildEnv(): NodeJS.ProcessEnv {
     "TZ",
     "OPENSSL_CONF",
     "OPENSSL_MODULES",
+    "NODE_EXTRA_CA_CERTS",
+    "NODE_OPTIONS",
   ]) {
     const value = process.env[name];
     if (value !== undefined) env[name] = value;

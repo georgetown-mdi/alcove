@@ -151,6 +151,14 @@ const NEW_INVITATION_STEP =
 
 const IN_WORKING_FOLDER_CONFIGURATION = "in your working folder's alcove.yaml";
 
+// The console's CLI processes take NODE_EXTRA_CA_CERTS from the container's
+// environment, so the step is a docker run flag and a mount.
+const consoleInterceptedTlsStep = (interceptor: string): string =>
+  `If ${interceptor} intercepts TLS, restart the console with its ` +
+  "certificate authority's file mounted read-only and named in " +
+  "NODE_EXTRA_CA_CERTS, by adding -v /path/to/ca.pem:/etc/alcove/ca.pem:ro " +
+  "--env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem to your docker run command";
+
 const IGNORED_HELLO_TITLE = "Your partner's hello file may have been ignored";
 
 const IGNORED_HELLO_REMEDY =
@@ -327,13 +335,12 @@ const CONSOLE_FAILURE_REMEDIES: {
         : COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
     remedy:
       check === "failed"
-        ? "If this network intercepts TLS, start the console with that " +
-          "network's certificate authority trusted; otherwise ask whoever " +
-          "runs the coordination server to check that its certificate is " +
-          "current and issued for its address."
-        : "If a proxy on this network intercepts TLS, start the console with " +
-          "its certificate authority trusted; otherwise check that this " +
-          "computer can reach the coordination server, then try again.",
+        ? `${consoleInterceptedTlsStep("this network")}; otherwise ask ` +
+          "whoever runs the coordination server to check that its " +
+          "certificate is current and issued for its address."
+        : `${consoleInterceptedTlsStep("a proxy on this network")}; ` +
+          "otherwise check that this computer can reach the coordination " +
+          "server, then try again.",
   }),
   "partner-left-before-start": () => ({
     title: "Your partner left before the exchange started",
