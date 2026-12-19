@@ -412,6 +412,10 @@ const SAMPLES: {
       thisSideOn: false,
     },
   ],
+  "result-not-delivered": [
+    { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
+    { kind: "result-not-delivered", failure: "write-failed" },
+  ],
 };
 
 const allSamples: FailureCause[] = Object.values(SAMPLES).flat();
@@ -722,6 +726,17 @@ describe("the failure-cause catalog", () => {
     ]);
     expect(SFTP_HOST_KEY_NOT_TRUSTED_REMEDY).not.toMatch(/--|_/);
     expect(SFTP_LOCK_FILE_NOT_CREATED_REMEDY).not.toMatch(/--|_/);
+  });
+
+  test("an undelivered result reads as expected", () => {
+    expect(
+      SAMPLES["result-not-delivered"].map((cause) =>
+        failureCauseSentence(cause),
+      ),
+    ).toEqual([
+      "Nothing more of the result left the process for 1 minute, so the reader has stopped taking it and what is past that point is lost.",
+      "The result could not be written to stdout, so what is past the point it stopped is lost.",
+    ]);
   });
 
   test("a file-handling mismatch is the hello's refusal stating the sentence, its setting the one compared first", () => {
@@ -1572,6 +1587,30 @@ describe("failureCauseFromUntrusted", () => {
         kind: "file-handling-mismatch",
         setting: "retain-files",
         thisSideOn: "true",
+      },
+    ],
+    [
+      "an undelivered result's failure off the list",
+      { kind: "result-not-delivered", failure: "file-not-written" },
+    ],
+    [
+      "a stalled result with no wait",
+      { kind: "result-not-delivered", failure: "stalled" },
+    ],
+    [
+      "a stalled result with a negative wait",
+      { kind: "result-not-delivered", failure: "stalled", timedOutMs: -1 },
+    ],
+    [
+      "a stalled result with a fractional wait",
+      { kind: "result-not-delivered", failure: "stalled", timedOutMs: 1.5 },
+    ],
+    [
+      "a failed result write with a wait",
+      {
+        kind: "result-not-delivered",
+        failure: "write-failed",
+        timedOutMs: 60_000,
       },
     ],
     ["an array", ["partner-never-arrived"]],

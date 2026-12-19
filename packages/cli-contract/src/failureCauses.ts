@@ -318,6 +318,14 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     setting,
     thisSideOn,
   }),
+  "result-not-delivered": (cause) =>
+    cause.failure === "stalled"
+      ? {
+          kind: "result-not-delivered",
+          failure: cause.failure,
+          timedOutMs: toStreamCount(cause.timedOutMs),
+        }
+      : { kind: "result-not-delivered", failure: cause.failure },
 };
 
 /** Every cause kind the stream states: the keys of {@link FAILURE_CAUSE_STREAM_FIELDS}. */

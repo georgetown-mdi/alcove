@@ -42,6 +42,7 @@ import {
   RelayedTerminalError,
   relayedTerminalErrorOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import { consoleFailureForCause } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/useInviterExchange";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
@@ -275,6 +276,10 @@ const SAMPLES: {
       thisSideOn: false,
     },
   ],
+  "result-not-delivered": [
+    { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
+    { kind: "result-not-delivered", failure: "write-failed" },
+  ],
 };
 
 // The kinds the console states in copy outside its remedy map, and the kinds
@@ -284,6 +289,7 @@ const KINDS_WITHOUT_CONSOLE_REMEDY: ReadonlyArray<FailureCauseKind> = [
   "sftp-host-key-not-trusted",
   "sftp-host-key-not-read",
   "sftp-connect-timed-out",
+  "result-not-delivered",
 ];
 
 const hasConsoleRemedy = (cause: FailureCause): boolean =>
@@ -383,6 +389,23 @@ describe("a console run that failed on a catalog cause", () => {
         : "offered",
     );
   });
+
+  test.each(SAMPLES["result-not-delivered"])(
+    "an undelivered result ($failure) takes no console remedy and shows the CLI's report",
+    (cause) => {
+      expect(consoleFailureForCause(cause)).toBeUndefined();
+      const failure = failureFor(
+        "exchange",
+        relayed("the CLI's text", { failureCause: cause, exitCode: 73 }),
+        { channel: "filedrop" },
+      );
+      expect(failure.message).toBe(
+        "The exchange stopped. Its report below states the cause and what " +
+          "to do next.",
+      );
+      expect(failure.reportedCause).toContain("the CLI's text");
+    },
+  );
 
   test("an unusable shared secret asks for a new invitation without naming a command", () => {
     const [malformed, expired] = SAMPLES["shared-secret-unusable"];

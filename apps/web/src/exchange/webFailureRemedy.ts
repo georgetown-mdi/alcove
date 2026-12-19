@@ -199,6 +199,8 @@ const WEB_FAILURE_REMEDIES: {
     "Ask your partner to run the exchange with Alcove's default file " +
     "handling, then try again, or run it with the Alcove command-line tool " +
     "instead.",
+  // Raised only by the command-line tool, writing its result to stdout.
+  "result-not-delivered": undefined,
 };
 
 /** The title over a run whose SFTP connect ran out of time. */

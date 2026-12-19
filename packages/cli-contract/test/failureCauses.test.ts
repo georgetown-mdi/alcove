@@ -362,6 +362,43 @@ describe("the stream field", () => {
     }
   });
 
+  it("floors an undelivered result's wait and states a failed write with none", () => {
+    expect(
+      failureCauseStreamField({
+        kind: "result-not-delivered",
+        failure: "stalled",
+        timedOutMs: 60_000.9,
+      }),
+    ).toEqual({
+      kind: "result-not-delivered",
+      failure: "stalled",
+      timedOutMs: 60_000,
+    });
+    const writeFailed = Object.assign(
+      { kind: "result-not-delivered", failure: "write-failed" } as const,
+      { timedOutMs: 60_000, code: "EPIPE" },
+    );
+    expect(failureCauseStreamField(writeFailed as FailureCause)).toEqual({
+      kind: "result-not-delivered",
+      failure: "write-failed",
+    });
+  });
+
+  it("round trips an undelivered result through a stream line and the validator", () => {
+    for (const cause of [
+      { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
+      { kind: "result-not-delivered", failure: "write-failed" },
+    ] as const satisfies ReadonlyArray<FailureCause>) {
+      const line = JSON.stringify({
+        v: 1,
+        type: "error",
+        cause: failureCauseStreamField(cause),
+      });
+      const read = (parseBoundedJson(line) as { cause: unknown }).cause;
+      expect(failureCauseFromUntrusted(read)).toEqual(cause);
+    }
+  });
+
   it("drops a cause whose kind has no row rather than throwing", () => {
     for (const kind of ["partner-went-away", "toString", "__proto__", ""]) {
       const unknown = { kind } as unknown as FailureCause;
