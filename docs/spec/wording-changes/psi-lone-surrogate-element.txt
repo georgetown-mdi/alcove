@@ -1,1 +1,1 @@
-- - -> Core replaces each unpaired surrogate in a key string with U+FFFD before either binding sees it, so both bindings encode the same bytes.
+- - -> Core replaces each unpaired surrogate in each key value with U+FFFD before keys are assembled, so both bindings encode the same bytes.

@@ -295,6 +295,69 @@ describe("buildKeyStrings with a code unit slice through an astral character", (
   });
 });
 
+describe("buildKeyStrings with candidates that differ only in a lone surrogate", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const split = [{ function: "split_on", params: { delimiter: "," } }];
+  const lone = (count: number): string =>
+    Array.from({ length: count }, (_unused, i) =>
+      String.fromCharCode(0xd800 + i),
+    ).join(",");
+
+  test("a swap pair sorts on the replaced values, so both parties build one key string", () => {
+    // A lone surrogate sorts below U+E000 and U+FFFD above it, so sorting
+    // before the replacement puts the same two values in opposite orders.
+    const key: LinkageKey = {
+      name: "FN+LN",
+      elements: [
+        { field: "first_name", transform: split },
+        { field: "last_name", transform: split },
+      ],
+      swap: ["first_name", "last_name"],
+    };
+    const keyStringOf = (firstName: string, lastName: string) =>
+      buildKeyStrings(
+        key,
+        new StandardizedDataset(
+          [
+            new StandardizedField("first_name", "FN", [], [{ FN: firstName }]),
+            new StandardizedField("last_name", "LN", [], [{ LN: lastName }]),
+          ],
+          [key],
+        ),
+        0,
+      );
+    expect(keyStringOf("\ud800", "\ue000")).toEqual(new Set(["\ue000\ufffd"]));
+    expect(keyStringOf("\ufffd", "\ue000")).toEqual(new Set(["\ue000\ufffd"]));
+  });
+
+  test("candidates that collapse on replacement count once against the projected count cap", () => {
+    // 33 x 33 distinct raw candidates is 1089 combinations, over the 1024 cap
+    // that drops a fanning row; replaced, each element holds one candidate.
+    const info = vi
+      .spyOn(getLogger("cleaning"), "info")
+      .mockImplementation(() => {});
+    const key: LinkageKey = {
+      name: "A+B",
+      elements: [
+        { field: "a", transform: split },
+        { field: "b", transform: split },
+      ],
+    };
+    const dataset = new StandardizedDataset(
+      [
+        new StandardizedField("a", "A", [], [{ A: lone(33) }]),
+        new StandardizedField("b", "B", [], [{ B: lone(33) }]),
+      ],
+      [key],
+    );
+    expect(buildKeyStrings(key, dataset, 0)).toEqual(new Set(["\ufffd\ufffd"]));
+    expect(info).not.toHaveBeenCalled();
+  });
+});
+
 describe("an element transform that does not compile at the run", () => {
   // A document parsed afresh has not been through the accept boundary's
   // compile check, so the run is where its transforms first compile.

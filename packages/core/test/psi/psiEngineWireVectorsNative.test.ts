@@ -101,7 +101,10 @@ describe("PSI native addon wire vectors", () => {
     }
   });
 
-  test("the native addon gives the replaced elements for key strings with a lone surrogate", (ctx) => {
+  // Binding parity on well-formed input: the inputs are the replaced strings, and
+  // the expected bytes are the generator's. Where the replacement happens is
+  // pinned by loneSurrogateKeyStringsEndToEnd.test.ts, not here.
+  test("the native addon reproduces the committed bytes for the replaced key strings", (ctx) => {
     if (!psi) {
       ctx.skip();
       return;

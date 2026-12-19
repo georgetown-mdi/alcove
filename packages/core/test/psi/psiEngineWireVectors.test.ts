@@ -93,7 +93,10 @@ describe("PSI engine wire vectors", () => {
     }
   });
 
-  test("the WASM engine gives the replaced elements for key strings with a lone surrogate", () => {
+  // Binding parity on well-formed input: the inputs are the replaced strings, and
+  // the expected bytes are the generator's. Where the replacement happens is
+  // pinned by loneSurrogateKeyStringsEndToEnd.test.ts, not here.
+  test("the WASM engine reproduces the committed bytes for the replaced key strings", () => {
     const loneSurrogate = vectors.loneSurrogate;
     const server = psi.server!.createFromKey(
       keyBytes(vectors.serverKeyHex),

@@ -4016,8 +4016,18 @@ function readRowUnderPlan(
         // smaller), which raises a RangeError in place of the assembly cap's
         // refusal below -- fail-closed, but reporting a fault the row does not
         // have.
+        //
+        // Each lone surrogate is replaced with U+FFFD here, where a candidate
+        // enters the element's set, so the dedup, the caps and the swap pair's
+        // sort below all read the string the two engine backends encode (a
+        // `substring` can split an astral character into one, which the
+        // backends would otherwise encode differently). A replacement is one
+        // code unit for one, so the lengths the caps count do not move.
         for (const candidate of realized)
-          rowCandidateCharacters += addCandidate(transformed, candidate);
+          rowCandidateCharacters += addCandidate(
+            transformed,
+            replaceLoneSurrogates(candidate),
+          );
         // The same key fate the charge inside a step takes, so a row's outcome
         // does not turn on which of the two the crossing lands at either.
         if (rowCandidateCharacters > MAX_ASSEMBLED_KEY_LENGTH_PER_ROW) {
@@ -4207,12 +4217,12 @@ function readRowUnderPlan(
   // element-transform path (which assembles keys outside runCompiledPipeline) and
   // the case where concatenating two NFC parts crosses a base + combining-mark
   // boundary that itself composes (NFC is not closed under concatenation).
-  // The same pass replaces each lone surrogate with U+FFFD, which the two
-  // engine backends would otherwise encode differently (a `substring` can
-  // split an astral character into one).
+  // Every part is already well-formed (a candidate's lone surrogates are
+  // replaced as it enters its element's set, and the fuzzy expansions work by
+  // code point), and joining well-formed parts leaves a well-formed string.
   const result = new DistinctValues({ scanUpTo: SCAN_UP_TO_VALUES });
   for (const keyString of assembleKeyStrings(elementValues, sortedPair))
-    result.add(replaceLoneSurrogates(keyString).normalize("NFC"));
+    result.add(keyString.normalize("NFC"));
 
   // The width bound is measured on the assembled, DEDUPLICATED candidate set,
   // which is what a record contributes to the round, and it binds both candidate
