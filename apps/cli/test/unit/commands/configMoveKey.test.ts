@@ -7,6 +7,7 @@ import YAML from "yaml";
 import { generateSharedSecret, serializeKeyFile } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
+import * as keyFileModule from "../../../src/keyFile";
 import { saveKeyFile, type KeyFile } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
@@ -152,6 +153,145 @@ describe("alcove config move-key", () => {
     ]);
     expectNoSecret(stderr);
   });
+
+  test.skipIf(process.platform === "win32")(
+    "a key file that is a link has the file it names removed, then the link",
+    async () => {
+      const named = path.join(dir, "named-by-link");
+      fs.renameSync(keyFile, named);
+      fs.symlinkSync(named, keyFile);
+      stubFetch();
+      const { exit, stderr } = await moveKey();
+      expect(exit).toBe("");
+      expect(vault.stored()).toBe(serializeKeyFile(key));
+      expect(fs.existsSync(named)).toBe(false);
+      expect(() => fs.lstatSync(keyFile)).toThrow(/ENOENT/);
+      expect(stderr).toContain("and removed the link and the file it names. ");
+      expect(stderr).not.toContain("another name");
+      expectNoSecret(stderr);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a link re-pointed after the second read has the file it named removed, and the second file left in place",
+    async () => {
+      const named = path.join(dir, "named-by-link");
+      const second = path.join(dir, "second-file");
+      fs.renameSync(keyFile, named);
+      fs.writeFileSync(second, "not the key file");
+      fs.symlinkSync(named, keyFile);
+      const read = keyFileModule.loadKeyFile;
+      vi.spyOn(keyFileModule, "loadKeyFile").mockImplementation(
+        (...args: Parameters<typeof read>) => {
+          const result = read(...args);
+          if (args[1]?.warnOnPermissive === false) {
+            fs.rmSync(keyFile);
+            fs.symlinkSync(second, keyFile);
+          }
+          return result;
+        },
+      );
+      stubFetch();
+      const { exit } = await moveKey();
+      expect(exit).toBe("");
+      expect(fs.existsSync(named)).toBe(false);
+      expect(fs.readFileSync(second, "utf8")).toBe("not the key file");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a link that cannot be resolved leaves the key file in place and says the key file changed",
+    async () => {
+      const named = path.join(dir, "named-by-link");
+      fs.renameSync(keyFile, named);
+      fs.symlinkSync(named, keyFile);
+      const realpath = fs.realpathSync;
+      const resolving = vi.spyOn(fs, "realpathSync").mockImplementation(((
+        target: fs.PathLike,
+        ...rest: unknown[]
+      ) => {
+        if (target === keyFile)
+          throw Object.assign(new Error("no such file or directory"), {
+            code: "ENOENT",
+          });
+        return (realpath as (...args: unknown[]) => string)(target, ...rest);
+      }) as typeof fs.realpathSync);
+      const removing = vi.spyOn(fs, "rmSync");
+      stubFetch();
+      const { exit, stderr } = await moveKey();
+      expect(resolving).toHaveBeenCalledWith(keyFile);
+      expect(exit).not.toBe("");
+      expect(stderr).toContain(
+        "the key file changed while this command copied it to " +
+          `the Vault secret secret/${vault.path} at ${vault.address}, and ` +
+          `the key file at ${keyFile} ` +
+          "was left in place. Make sure no exchange runs with this key file, " +
+          "delete the secret's current version in Vault, then run this " +
+          "command again.",
+      );
+      expect(stderr).not.toContain("could not be removed");
+      expect(removing.mock.calls.map(([target]) => target)).not.toContain(
+        keyFile,
+      );
+      expect(removing.mock.calls.map(([target]) => target)).not.toContain(
+        named,
+      );
+      expect(fs.readlinkSync(keyFile)).toBe(named);
+      expect(fs.readFileSync(named, "utf8")).toBe(serializeKeyFile(key));
+      expectNoSecret(stderr);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a key file with another hard link warns that the other name still holds the key, and does not say the key was removed",
+    async () => {
+      const otherName = path.join(dir, "other-name");
+      fs.linkSync(keyFile, otherName);
+      stubFetch();
+      const { exit, stderr } = await moveKey();
+      expect(exit).toBe("");
+      expect(fs.existsSync(keyFile)).toBe(false);
+      expect(fs.readFileSync(otherName, "utf8")).toBe(serializeKeyFile(key));
+      expect(stderr).toContain(
+        `key file ${keyFile} has another name (a hard link). Removing ` +
+          `${keyFile} leaves the other name, which still holds the shared ` +
+          "secret.",
+      );
+      expect(stderr).toContain(
+        "and removed that name, but another name of the file still holds " +
+          "the shared secret.",
+      );
+      expect(stderr).not.toContain("and removed the file.");
+      expectNoSecret(stderr);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a key file that is a link to a file with another hard link warns about the file the link names",
+    async () => {
+      const named = path.join(dir, "named-by-link");
+      fs.renameSync(keyFile, named);
+      fs.linkSync(named, path.join(dir, "other-name"));
+      fs.symlinkSync(named, keyFile);
+      stubFetch();
+      const { exit, stderr } = await moveKey();
+      expect(exit).toBe("");
+      expect(fs.existsSync(named)).toBe(false);
+      expect(() => fs.lstatSync(keyFile)).toThrow(/ENOENT/);
+      expect(stderr).toContain(
+        `key file ${path.join(fs.realpathSync(dir), "named-by-link")} has ` +
+          "another name (a hard link). Removing " +
+          `${path.join(fs.realpathSync(dir), "named-by-link")} leaves the ` +
+          "other name, which still holds the shared secret.",
+      );
+      expect(stderr).toContain(
+        "and removed the link and the file it names, but another name of " +
+          "that file still holds the shared secret. ",
+      );
+      expect(stderr).not.toContain("and removed the file.");
+      expect(stderr).not.toContain("and removed that name");
+    },
+  );
 
   test("a secret already holding the same contents is not written again, and the key file is removed", async () => {
     vault.seed(serializeKeyFile(key));

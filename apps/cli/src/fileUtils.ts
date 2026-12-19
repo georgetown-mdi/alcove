@@ -660,29 +660,41 @@ export function rewriteFileOwnerOnly(filePath: string, content: string): void {
 }
 
 /**
- * Warn where the file at `filePath` (a link followed) has another hard link:
- * the rewrite replaces that file, which the warning names beside `filePath`
- * where `filePath` is a link, and the other name keeps the previous content. `kindLabel` names the file ("key file") and `secretLabel`
- * what the other name keeps ("shared secret"). A path that is not a regular
- * file, a folder included, and a file that cannot be read are left to the write
- * to report.
+ * Warn where the file at `filePath` (a link followed) has another hard link,
+ * and return whether it warned. For `action` "write" the rewrite replaces that
+ * file, which the warning names beside `filePath` where `filePath` is a link,
+ * and the other name keeps the previous content. For "remove" `filePath` is
+ * the file about to be deleted, and the other name still holds the content.
+ * `kindLabel`
+ * names the file ("key file") and `secretLabel` what the other name keeps
+ * ("shared secret"). A path that is not a regular file, a folder included, and
+ * a file that cannot be read are left to the write or removal to report.
  */
 export function warnIfHardLinked(
   filePath: string,
   kindLabel: string,
   secretLabel: string,
   logger: { warn: (message: string) => void },
-): void {
+  action: "write" | "remove" = "write",
+): boolean {
   let stat: fs.Stats;
   try {
     stat = fs.statSync(filePath);
   } catch {
-    return;
+    return false;
   }
-  if (!stat.isFile() || stat.nlink <= 1) return;
+  if (!stat.isFile() || stat.nlink <= 1) return false;
   const show = (text: string) =>
     redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
   const shown = show(filePath);
+  if (action === "remove") {
+    logger.warn(
+      `${kindLabel} ${shown} has another name (a hard link). Removing ` +
+        `${shown} leaves the other name, which still holds the ` +
+        `${secretLabel}. Remove the other name too.`,
+    );
+    return true;
+  }
   let written: string = `${shown}`;
   try {
     if (fs.lstatSync(filePath).isSymbolicLink())
@@ -696,6 +708,7 @@ export function warnIfHardLinked(
       `${secretLabel}. Use ${shown} wherever the file is needed, or remove ` +
       "the other name.",
   );
+  return true;
 }
 
 /**
