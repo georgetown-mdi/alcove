@@ -369,7 +369,7 @@ This is the same shape rule the CLI's reassembler applies, and a shared fixture 
 The charge itself fails closed: a charge or running total that is not a finite number refuses the chunk rather than comparing false against the cap.
 So does any throw during chunk handling, which fails the connection rather than leaving it open to the next chunk.
 Within one frame the wrap also refuses a chunk whose count differs from the frame's first chunk, or whose index was already received: PeerJS keeps the first count and completes a frame on the number of chunks received, so either would complete it with a hole or a missing tail.
-The CLI's reassembler refuses the second count too, but drops a repeated index rather than refusing it, since it completes a frame only once every distinct index has arrived.
+The CLI's reassembler refuses the second count and a repeated index too, each before it charges the chunk.
 A refusal releases every partial the wrap is tracking.
 
 **Wire-byte cap.**

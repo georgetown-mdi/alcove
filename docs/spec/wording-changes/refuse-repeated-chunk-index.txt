@@ -1,0 +1,1 @@
+- The CLI's reassembler refuses the second count too, but drops a repeated index rather than refusing it, since it completes a frame only once every distinct index has arrived. -> The CLI's reassembler refuses the second count and a repeated index too, each before it charges the chunk.

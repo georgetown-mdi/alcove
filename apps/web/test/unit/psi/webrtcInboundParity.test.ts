@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   WEBRTC_CHUNK_ENVELOPE_FIXTURES,
+  WEBRTC_CHUNK_SEQUENCE_FIXTURES,
   WEBRTC_INBOUND_FRAME_FIXTURES,
   WEBRTC_MALFORMED_DATAGRAM_FIXTURES,
   comparableVerdict,
@@ -254,6 +255,37 @@ describe("the web PeerJS wrap against the shared chunk envelopes", () => {
     }
     expect(
       new Set(WEBRTC_CHUNK_ENVELOPE_FIXTURES.map(({ refused }) => refused)),
+    ).toEqual(new Set([true, false]));
+  });
+});
+
+describe("the web PeerJS wrap against the shared chunk sequences", () => {
+  test("refuses a repeated chunk index as the CLI reassembler does", () => {
+    for (const fixture of WEBRTC_CHUNK_SEQUENCE_FIXTURES) {
+      const conn = new FakePeerJsConnection();
+      const failures: Array<ConnectionError> = [];
+      boundChunkReassembly(conn as unknown as DataConnection, (error) =>
+        failures.push(error),
+      );
+      const lastIndex = fixture.datagrams.length - 1;
+      fixture.datagrams.forEach((datagram, position) => {
+        conn._handleDataMessage({ data: datagram.slice().buffer });
+        if (position < lastIndex) {
+          expect(failures, fixture.label).toEqual([]);
+        }
+      });
+
+      expect(
+        failures.map(({ kind }) => kind),
+        fixture.label,
+      ).toEqual(fixture.refused ? ["protocol"] : []);
+      expect(Object.keys(conn._chunkedData), fixture.label).toEqual(
+        fixture.refused ? [] : ["1"],
+      );
+      expect(conn.delivered, fixture.label).toEqual([]);
+    }
+    expect(
+      new Set(WEBRTC_CHUNK_SEQUENCE_FIXTURES.map(({ refused }) => refused)),
     ).toEqual(new Set([true, false]));
   });
 });

@@ -30,15 +30,14 @@ import {
  * live once in `@alcove/core` (connection/binaryPackBounds.ts) rather than
  * beside either transport.
  *
- * Where this differs from the web half, and why: the CLI owns its reassembler
- * outright instead of wrapping PeerJS's, so it can be stricter in two places
- * PeerJS is not.
+ * Where this differs from PeerJS's own reassembly, and why: the CLI owns its
+ * reassembler outright instead of wrapping PeerJS's, so it can be stricter in
+ * two places PeerJS is not.
  *
  * - A chunk ordinal is accepted ONCE. PeerJS counts every chunk it receives and
  *   completes a frame when the count reaches the declared total, so a peer that
- *   repeats one ordinal completes a frame full of holes. Here a repeat is charged
- *   against the caps and then dropped, and a frame completes only when every
- *   distinct ordinal has arrived.
+ *   repeats one ordinal completes a frame full of holes. Here a repeat is
+ *   refused, as the web half refuses it, before it is charged against any cap.
  * - A reassembled frame may not itself be an envelope. PeerJS re-enters its
  *   dispatch on the assembled bytes, so a chunk stream that assembles into
  *   another chunk envelope recurses; a legitimate sender never produces one
@@ -51,8 +50,8 @@ import {
  *    can raise its side of it, and this is the check that does not move.
  * 2. The BinaryPack structural pre-scan, before `unpack` allocates anything --
  *    `unpack` can build a structure far larger than the wire bytes it reads.
- * 3. Per reassembly: the declared chunk count and the accepted chunk count,
- *    against `maxChunks`.
+ * 3. Per reassembly: the declared chunk count against `maxChunks`, and a chunk
+ *    ordinal the frame already holds.
  * 4. Across all reassemblies in flight: total retained bytes against
  *    `maxFrameBytes`, each chunk charged at least `minChunkResidentBytes` (a
  *    retained view costs more than its payload, so a tiny-chunk flood would
@@ -166,10 +165,8 @@ export function reassembledFrameValue(decoded: unknown): unknown {
 interface Reassembly {
   readonly total: number;
   readonly parts: Array<Uint8Array | undefined>;
-  /** Distinct ordinals received so far; the frame completes at `total`. */
-  distinct: number;
-  /** Chunks charged to this reassembly, repeats included. */
-  charged: number;
+  /** Chunks received so far, each at its own ordinal; the frame completes at `total`. */
+  count: number;
   /** Bytes charged to the in-flight total, released when it completes. */
   bytes: number;
 }
@@ -283,7 +280,7 @@ export class BoundedInboundFrames {
 
   /**
    * Retain one chunk against every cap, returning the joined frame once the last
-   * distinct ordinal lands and `undefined` while the frame is still incomplete.
+   * ordinal lands and `undefined` while the frame is still incomplete.
    * `wireBytes` is the whole datagram's length, not the slice's: the envelope
    * around the slice is retained too while the reassembly is in flight.
    */
@@ -305,6 +302,9 @@ export class BoundedInboundFrames {
         "one frame's chunks declare two different chunk counts",
       );
     }
+    if (entry?.parts[index] !== undefined) {
+      throw reassemblyProtocolError("a chunk index repeats one already sent");
+    }
     if (entry === undefined) {
       while (this.inFlight.size >= this.limits.maxConcurrentReassemblies) {
         this.evictOldest();
@@ -317,34 +317,21 @@ export class BoundedInboundFrames {
         `exceeds its ${this.limits.maxFrameBytes}-byte size limit`,
       );
     }
-    if ((entry?.charged ?? 0) + 1 > this.limits.maxChunks) {
-      throw frameRefusalError(
-        `exceeds its ${this.limits.maxChunks}-chunk reassembly limit`,
-      );
-    }
 
     if (entry === undefined) {
       entry = {
         total,
         parts: new Array<Uint8Array | undefined>(total),
-        distinct: 0,
-        charged: 0,
+        count: 0,
         bytes: 0,
       };
       this.inFlight.set(messageId, entry);
     }
-    entry.charged += 1;
     entry.bytes += charge;
     this.bytesInFlight += charge;
-
-    // A repeated ordinal is charged above (so a repeat flood still meets the
-    // caps) but never overwrites the slice already held: the first arrival wins,
-    // and the frame stays one ordinal short until a new one lands.
-    if (entry.parts[index] === undefined) {
-      entry.parts[index] = data;
-      entry.distinct += 1;
-    }
-    if (entry.distinct < total) return undefined;
+    entry.parts[index] = data;
+    entry.count += 1;
+    if (entry.count < total) return undefined;
 
     this.release(messageId, entry);
     return concatChunks(entry.parts as Array<Uint8Array>);
