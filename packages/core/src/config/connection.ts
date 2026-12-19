@@ -548,16 +548,13 @@ export function turnServerEntries(
 // Neither admits a user before the host (`turn:user@host`), a path, or a
 // fragment: a TURN credential goes in the entry's own fields, RFC 7064/7065
 // define no path or fragment, and a url an invitation holds names only where
-// the relay is.
-const TURN_URL_PATTERN = /^turns?:[^\s:?@/#][^\s?@/#]*(?:\?[^\s#]*)?$/;
-// A stun host holds no comma, so an entry naming two urls
-// (`stun:a.org:3478,stun:b.org`) is refused rather than read as one host.
+// the relay is. A host holds no comma: a list entry joining several urls with
+// commas is split before either pattern applies (splitRelayUrlValue).
+const TURN_URL_PATTERN = /^turns?:[^\s:,?@/#][^\s,?@/#]*(?:\?[^\s#]*)?$/;
 const STUN_URI_PATTERN = /^stuns?:[^\s:,?@/#][^\s,?@/#]*(?:\?[^\s#]*)?$/;
-// What a stored record was read under before a comma was refused, so a record
-// written then still reads (see {@link StoredStunUrlSchema}).
-const STORED_STUN_URI_PATTERN = /^stuns?:[^\s:?@/#][^\s?@/#]*(?:\?[^\s#]*)?$/;
 
 const SCHEME_PREFIX = /^([a-z][a-z0-9+.-]*):/i;
+const RELAY_SCHEME_PREFIX = /^(?:stuns?|turns?):/i;
 const USER_BEFORE_HOST = /^[a-z]+:[^?]*@/i;
 const PATH_AFTER_HOST = /^[a-z]+:[^\s/?#@]+\//i;
 
@@ -629,8 +626,8 @@ function urlGrammarMessage(
           ? `has a fragment; ${noPathOrFragment}`
           : PATH_AFTER_HOST.test(url)
             ? `has a path after its host; ${noPathOrFragment}`
-            : kind === "stun" && /^[^?]*,/.test(url)
-              ? "holds a comma; list each stun url as its own entry"
+            : /^[^?]*,/.test(url)
+              ? `holds a comma; list each ${kind} url as its own entry`
               : scheme !== scheme.toLowerCase()
                 ? `must write its scheme in lowercase, ${schemes}`
                 : `must name a host after ${schemes}, for example ${example}`;
@@ -737,30 +734,54 @@ export const TurnUrlSchema = z
  * with no query string. Parses to the trimmed url. Shared like
  * {@link TurnUrlSchema}.
  */
-export const StunUrlSchema = stunUrlSchema(STUN_URI_PATTERN);
+export const StunUrlSchema = z
+  .string()
+  .trim()
+  .regex(STUN_URI_PATTERN, {
+    error: urlGrammarMessage("stun", "stun:stun.example.org:3478"),
+  })
+  .refine(
+    ...queryParameterRefinement(
+      "stun",
+      [],
+      "may set no query parameter; a stun url takes no query string, for " +
+        "example stun:stun.example.org:3478",
+    ),
+  );
+
+// A part after a comma names its own scheme when it begins with a relay
+// scheme, or with any other scheme not followed by a port: `b.org:3478` is a
+// host and port, and `http://b.org` a url of the wrong scheme.
+function namesOwnScheme(part: string): boolean {
+  if (RELAY_SCHEME_PREFIX.test(part)) return true;
+  const scheme = SCHEME_PREFIX.exec(part);
+  return scheme !== null && !/^\d/.test(part.slice(scheme[0].length));
+}
 
 /**
- * {@link StunUrlSchema} for a record read back from storage: a host may hold a
- * comma, as it could when the record was written. Only a stored read takes
- * it; a url a user or a partner gives is read under {@link StunUrlSchema}.
+ * The urls one `turn` or `stun` value names. A value joining several with
+ * commas (`stun:a.org:3478,b.org`) names each, trimmed, with an empty one
+ * skipped and the first one's scheme put before each that names none
+ * (`stun:a.org:3478`, `stun:b.org`). A value holding an `@` is not split: it
+ * names a user before its host, which is refused whole, and a credential may
+ * hold a comma.
  */
-export const StoredStunUrlSchema = stunUrlSchema(STORED_STUN_URI_PATTERN);
-
-function stunUrlSchema(pattern: RegExp) {
-  return z
-    .string()
-    .trim()
-    .regex(pattern, {
-      error: urlGrammarMessage("stun", "stun:stun.example.org:3478"),
-    })
-    .refine(
-      ...queryParameterRefinement(
-        "stun",
-        [],
-        "may set no query parameter; a stun url takes no query string, for " +
-          "example stun:stun.example.org:3478",
-      ),
-    );
+export function splitRelayUrlValue(value: string): string[] {
+  if (!value.includes(",") || value.includes("@")) return [value];
+  const parts = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
+  const first = parts[0];
+  if (first === undefined) return [value];
+  const scheme = namesOwnScheme(first)
+    ? SCHEME_PREFIX.exec(first)?.[0]
+    : undefined;
+  return parts.map((part, index) =>
+    index === 0 || scheme === undefined || namesOwnScheme(part)
+      ? part
+      : `${scheme}${part}`,
+  );
 }
 
 const TurnServerSchema = z
@@ -852,6 +873,245 @@ const TurnEntrySchema: z.ZodType<TurnEntry> = z.discriminatedUnion(
         : undefined,
   },
 );
+
+// --- Relay url lists ---------------------------------------------------------
+
+/**
+ * How a list read treats a url, in an entry joining several with commas, that
+ * is not a valid url: `refuse` refuses the list, naming that url; `leave-out`
+ * leaves it out, keeps the entry's other urls, and refuses only an entry with
+ * no valid url. An entry naming one url is refused either way. A value a user
+ * enters or a partner's invitation names is read under `refuse`; a saved file
+ * or a stored record under `leave-out`, with {@link relayUrlsLeftOut} naming
+ * what it left out.
+ */
+export type RelayUrlRead = "refuse" | "leave-out";
+
+/** One `turn` or `stun` value as {@link readRelayUrlValue} reads it. */
+export interface RelayUrlValue {
+  /** Each valid url it names, trimmed, in order. */
+  urls: string[];
+  /** Why each url it names that is not valid is refused, naming the url by
+   * its position and never by its text. */
+  refusals: string[];
+  /** Whether it joins several urls with commas. */
+  joined: boolean;
+}
+
+const RELAY_URL_SCHEMAS = { turn: TurnUrlSchema, stun: StunUrlSchema };
+
+// A url schema parsed on its own names the url `the turn url` or `the stun
+// url` (relayUrlEntry with no path), which `subject` replaces.
+function withSubject(
+  message: string,
+  kind: "turn" | "stun",
+  subject: string,
+): string {
+  const alone = `the ${kind} url`;
+  return message.startsWith(alone)
+    ? `${subject}${message.slice(alone.length)}`
+    : `${subject}: ${message}`;
+}
+
+/**
+ * Read one `turn` or `stun` value: each url {@link splitRelayUrlValue} finds
+ * in it, checked under {@link TurnUrlSchema} or {@link StunUrlSchema}. `where`
+ * names the value in a refusal: its index in a list, or words for it.
+ */
+export function readRelayUrlValue(
+  value: string,
+  kind: "turn" | "stun",
+  where: number | string = "this value",
+): RelayUrlValue {
+  const parts = splitRelayUrlValue(value);
+  const joined = parts.length > 1;
+  const entry =
+    typeof where === "number" ? `the ${ordinal(where + 1)} entry` : where;
+  const urls: string[] = [];
+  const refusals: string[] = [];
+  parts.forEach((part, index) => {
+    const result = RELAY_URL_SCHEMAS[kind].safeParse(part);
+    if (result.success) {
+      urls.push(result.data);
+      return;
+    }
+    const subject = joined
+      ? `the ${ordinal(index + 1)} ${kind} url in ${entry}`
+      : typeof where === "number"
+        ? `the ${ordinal(where + 1)} ${kind} url`
+        : `the ${kind} url`;
+    for (const issue of result.error.issues)
+      refusals.push(withSubject(issue.message, kind, subject));
+  });
+  return { urls, refusals, joined };
+}
+
+function refusesEntry(value: RelayUrlValue, read: RelayUrlRead): boolean {
+  return (
+    value.refusals.length > 0 &&
+    (read === "refuse" || !value.joined || value.urls.length === 0)
+  );
+}
+
+/**
+ * A `turn` or `stun` url list: each entry read by {@link readRelayUrlValue},
+ * parsed to the urls the entries name, in order, under `read`'s rule.
+ */
+export function relayUrlListSchema(
+  kind: "turn" | "stun",
+  read: RelayUrlRead = "refuse",
+): z.ZodType<string[], string[]> {
+  return z.array(z.string()).transform((values, ctx) => {
+    const urls: string[] = [];
+    values.forEach((value, index) => {
+      const entry = readRelayUrlValue(value, kind, index);
+      if (!refusesEntry(entry, read)) {
+        urls.push(...entry.urls);
+        return;
+      }
+      for (const message of entry.refusals)
+        ctx.addIssue({ code: "custom", message, path: [index], input: value });
+    });
+    return urls;
+  });
+}
+
+// A `turn` entry naming its own server, with a url to read, as the file holds
+// it: an entry naming a provider sets no url.
+function serverEntryUrl(entry: unknown): string | undefined {
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry))
+    return undefined;
+  const { provider, url } = entry as { provider?: unknown; url?: unknown };
+  return provider === undefined && typeof url === "string" ? url : undefined;
+}
+
+// The connection block's `turn` list: an entry whose url joins several with
+// commas becomes an entry for each, with the entry's username, credential and
+// credential_type, under `read`'s rule. A refusal from the entry schema is
+// given the entry's position.
+function turnEntryListSchema(read: RelayUrlRead): z.ZodType<TurnEntry[]> {
+  const split = z.array(z.unknown()).transform((entries, ctx): unknown[] => {
+    const kept: TurnEntry[] = [];
+    entries.forEach((entry, index) => {
+      const refuse = (issues: ReadonlyArray<z.core.$ZodIssue>) => {
+        for (const issue of issues)
+          ctx.addIssue({
+            ...issue,
+            path: [index, ...issue.path],
+            message:
+              issue.path[0] === "url"
+                ? withSubject(
+                    issue.message,
+                    "turn",
+                    `the ${ordinal(index + 1)} turn url`,
+                  )
+                : issue.message,
+          } as z.core.$ZodRawIssue);
+      };
+      const url = serverEntryUrl(entry);
+      const value =
+        url === undefined ? undefined : readRelayUrlValue(url, "turn", index);
+      if (value === undefined || !value.joined) {
+        const result = TurnEntrySchema.safeParse(entry);
+        if (result.success) kept.push(result.data);
+        else refuse(result.error.issues);
+        return;
+      }
+      if (refusesEntry(value, read)) {
+        for (const message of value.refusals)
+          ctx.addIssue({
+            code: "custom",
+            message,
+            path: [index, "url"],
+            input: url,
+          });
+        return;
+      }
+      const result = TurnEntrySchema.safeParse({
+        ...(entry as object),
+        url: value.urls[0],
+      });
+      if (!result.success) refuse(result.error.issues);
+      else if (isTurnProviderEntry(result.data)) kept.push(result.data);
+      else {
+        const server = result.data;
+        kept.push(...value.urls.map((each) => ({ ...server, url: each })));
+      }
+    });
+    return kept;
+  });
+  // The entries read again under the entry schema, so a walk of this schema
+  // (check-init-template-coverage.mjs) finds the entry's keys.
+  return split.pipe(z.array(TurnEntrySchema));
+}
+
+/** One url a saved file's comma-joined relay entry names that a `leave-out`
+ * read left out ({@link RelayUrlRead}). */
+export interface RelayUrlLeftOut {
+  /** The list, as the file spells its keys: `connection.stun`,
+   * `connection.turn`, `connection.invitation_relay.stun` or
+   * `connection.invitation_relay.turn`. */
+  setting: string;
+  /** Why the url is not valid, naming it by position, never by its text. */
+  refusal: string;
+}
+
+// The value `node` holds under `key`, written in either case, with the key
+// as written.
+function writtenEntry(
+  node: unknown,
+  key: string,
+): { written: string; value: unknown } | undefined {
+  if (typeof node !== "object" || node === null || Array.isArray(node))
+    return undefined;
+  const snake = key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  for (const written of [key, snake])
+    if (Object.hasOwn(node, written))
+      return { written, value: (node as Record<string, unknown>)[written] };
+  return undefined;
+}
+
+/**
+ * The urls a `leave-out` read of `document`, a configuration file as parsed
+ * from YAML, leaves out of its connection's comma-joined relay entries: the
+ * connection's `stun` and `turn` lists, then its `invitation_relay`'s. It
+ * reads those lists alone and does not check the rest of the document, so a
+ * caller reads it after the document parses.
+ */
+export function relayUrlsLeftOut(document: unknown): RelayUrlLeftOut[] {
+  const connection = writtenEntry(document, "connection");
+  if (connection === undefined) return [];
+  const leftOut: RelayUrlLeftOut[] = [];
+  const stringEntry = (entry: unknown) =>
+    typeof entry === "string" ? entry : undefined;
+  const scanLists = (
+    node: unknown,
+    prefix: string,
+    turnUrl: (entry: unknown) => string | undefined,
+  ) => {
+    for (const kind of ["stun", "turn"] as const) {
+      const list = writtenEntry(node, kind);
+      if (list === undefined || !Array.isArray(list.value)) continue;
+      const setting = `${prefix}.${list.written}`;
+      list.value.forEach((entry: unknown, index) => {
+        const value = (kind === "turn" ? turnUrl : stringEntry)(entry);
+        if (value === undefined) return;
+        const read = readRelayUrlValue(value, kind, index);
+        if (!read.joined || refusesEntry(read, "leave-out")) return;
+        for (const refusal of read.refusals) leftOut.push({ setting, refusal });
+      });
+    }
+  };
+  scanLists(connection.value, connection.written, serverEntryUrl);
+  const relay = writtenEntry(connection.value, "invitationRelay");
+  if (relay !== undefined)
+    scanLists(
+      relay.value,
+      `${connection.written}.${relay.written}`,
+      stringEntry,
+    );
+  return leftOut;
+}
 
 // --- Options -----------------------------------------------------------------
 
@@ -1447,21 +1707,30 @@ export const MAX_RELAY_LOCATOR_URLS = 8;
  */
 export const MAX_RELAY_LOCATOR_URL_LENGTH = 1024;
 
-const relayUrlList = (url: z.ZodType<string>, name: "turn" | "stun") =>
-  boundedArray(
-    url.check(
-      maxCodeUnits(
-        MAX_RELAY_LOCATOR_URL_LENGTH,
-        (issue) =>
-          `${relayUrlEntry(name, issue)} is longer than ` +
-          `${MAX_RELAY_LOCATOR_URL_LENGTH} characters`,
-      ),
-    ),
-    MAX_RELAY_LOCATOR_URLS,
+// Each entry's length is bounded before it is split, and the count both
+// before and after.
+const relayUrlList = (name: "turn" | "stun", read: RelayUrlRead) => {
+  const tooMany =
     `a relay locator's ${name} list must not exceed ` +
-      `${MAX_RELAY_LOCATOR_URLS} urls`,
+    `${MAX_RELAY_LOCATOR_URLS} urls`;
+  return boundedArray(
+    z
+      .string()
+      .check(
+        maxCodeUnits(
+          MAX_RELAY_LOCATOR_URL_LENGTH,
+          (issue) =>
+            `${relayUrlEntry(name, issue)} is longer than ` +
+            `${MAX_RELAY_LOCATOR_URL_LENGTH} characters`,
+        ),
+      ),
+    MAX_RELAY_LOCATOR_URLS,
+    tooMany,
     1,
-  );
+  )
+    .pipe(relayUrlListSchema(name, read))
+    .refine((urls) => urls.length <= MAX_RELAY_LOCATOR_URLS, tooMany);
+};
 
 const relayLocatorRegistrarSchema = relayRegistrarUrlSchema(
   "a relay locator's registrar",
@@ -1484,17 +1753,19 @@ const relayLocatorWebSocketExchangeIdSchema = relayExchangeIdSchema(
  * registrar beside no TURN or WebSocket relay url, and one naming a WebSocket
  * relay's exchange id beside no WebSocket relay url, are refused too. The
  * invitation endpoint and the connection block each supply their own message:
- * one names keys a partner wrote, the other keys the operator wrote.
+ * one names keys a partner wrote, the other keys the operator wrote. An entry
+ * of the `turn` and `stun` lists joining several urls with commas names each,
+ * under `read`'s rule ({@link RelayUrlRead}).
  */
 export function relayLocatorSchema(
   unknownKeysMessage: (keys: ReadonlyArray<string>) => string,
-  stunUrl: z.ZodType<string> = StunUrlSchema,
+  read: RelayUrlRead = "refuse",
 ): z.ZodType<RelayLocator> {
   return z
     .strictObject(
       {
-        turn: relayUrlList(TurnUrlSchema, "turn").optional(),
-        stun: relayUrlList(stunUrl, "stun").optional(),
+        turn: relayUrlList("turn", read).optional(),
+        stun: relayUrlList("stun", read).optional(),
         websocket: relayLocatorWebSocketSchema.optional(),
         websocketExchangeId: relayLocatorWebSocketExchangeIdSchema.optional(),
         registrar: relayLocatorRegistrarSchema.optional(),
@@ -1542,13 +1813,13 @@ export function relayLocatorSchema(
     );
 }
 
-const connectionRelayLocatorSchema = (stunUrl: z.ZodType<string>) =>
+const connectionRelayLocatorSchema = (read: RelayUrlRead) =>
   relayLocatorSchema(
     (keys) =>
       `invitation_relay has no ${keys.length === 1 ? "key" : "keys"} ` +
       `${keys.join(", ")}; it holds only turn and stun url lists, a ` +
       "websocket url with its websocket_exchange_id, and a registrar url",
-    stunUrl,
+    read,
   );
 
 // --- Allowed relays ----------------------------------------------------------
@@ -2042,15 +2313,15 @@ function sftpRelayOnSftpOnlyMessage(key: string): string {
  * choose. {@link AuthenticationSchema} is strict for the same reason, and
  * EXCHANGE_FILE.md records what both cost an older reader.
  */
-const webRtcConnectionConfigSchema = (stunUrl: z.ZodType<string>) =>
+const webRtcConnectionConfigSchema = (read: RelayUrlRead) =>
   z.strictObject(
     {
       channel: z.literal("webrtc"),
       server: WebRTCServerSchema,
       role: z.enum(["inviter", "acceptor"]).optional(),
-      stun: z.array(stunUrl).optional(),
-      turn: z.array(TurnEntrySchema).optional(),
-      invitationRelay: connectionRelayLocatorSchema(stunUrl).optional(),
+      stun: relayUrlListSchema("stun", read).optional(),
+      turn: turnEntryListSchema(read).optional(),
+      invitationRelay: connectionRelayLocatorSchema(read).optional(),
       allowedRelays: z.array(AllowedRelaySchema).optional(),
       relayRegistrar: RelayRegistrarSchema.optional(),
       websocketRelay: WebSocketRelayUrlSchema.optional(),
@@ -2122,11 +2393,11 @@ function retainsFiles(conn: ConnectionConfigAwaitingAddress): boolean {
 }
 
 const awaitingAddressSchema = (
-  stunUrl: z.ZodType<string>,
+  read: RelayUrlRead,
 ): z.ZodType<ConnectionConfigAwaitingAddress> =>
   z
     .discriminatedUnion("channel", [
-      webRtcConnectionConfigSchema(stunUrl),
+      webRtcConnectionConfigSchema(read),
       SFTPConnectionConfigSchema,
       FileDropConnectionConfigSchema,
     ])
@@ -2210,26 +2481,27 @@ function statesCreatedServerHost(
  * issues.
  */
 export const ConnectionConfigSchema: z.ZodType<ConnectionConfig> =
-  connectionConfigSchema(StunUrlSchema);
+  connectionConfigSchema("refuse");
 
 /**
- * {@link ConnectionConfigSchema} for a connection read back from storage: a
- * stun url may hold a comma ({@link StoredStunUrlSchema}).
+ * {@link ConnectionConfigSchema} for a connection read back from a saved file
+ * or from storage: a url in a comma-joined relay entry that is not valid is
+ * left out ({@link RelayUrlRead}).
  */
 export const StoredConnectionConfigSchema: z.ZodType<ConnectionConfig> =
-  connectionConfigSchema(StoredStunUrlSchema);
+  connectionConfigSchema("leave-out");
 
 function connectionConfigSchema(
-  stunUrl: z.ZodType<string>,
+  read: RelayUrlRead,
 ): z.ZodType<ConnectionConfig> {
-  return awaitingAddressSchema(stunUrl).refine(statesCreatedServerHost, {
+  return awaitingAddressSchema(read).refine(statesCreatedServerHost, {
     path: ["server", "host"],
     message: UNALLOCATED_SERVER_HOST_MESSAGE,
     ...SERVER_HOST_REQUIREMENT_WHEN,
   });
 }
 
-const AwaitingAddressSchema = awaitingAddressSchema(StunUrlSchema);
+const AwaitingAddressSchema = awaitingAddressSchema("refuse");
 
 // --- Parse -------------------------------------------------------------------
 

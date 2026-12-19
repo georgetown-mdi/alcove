@@ -151,6 +151,27 @@ A `bearer` or `password` in the block's `auth` may be an `@path` reference, reso
 - **The mint layer.** Builds none: an exchange file's locator types have no `provision` field.
 - **The invitation.** Carries none; each party states its own endpoint and credential.
 
+## A relay entry listing several urls
+
+A `stun` entry or a `turn` entry's `url`, in the connection block or in `connection.invitation_relay`, may list several urls separated by commas, as may a `stun` or `turn` url of an invitation's relay locator. A comma cannot occur in a hostname, so a reader splits the value at each comma and checks each part as its own url (`splitRelayUrlValue` and `relayUrlListSchema` in `packages/core/src/config/connection.ts`).
+
+- **Scheme.** A part that names no scheme takes the first part's, so `stun:a.org:3478,b.org` is read as `stun:a.org:3478` and `stun:b.org`. A part such as `b.org:3478` is a host and a port, not a scheme.
+- **TURN credentials.** Each url split from a `turn` entry keeps that entry's `username`, `credential` and `credential_type`.
+- **Not split.** A value holding `@` is read as one url, and is refused as a url with a user before its host. An empty part, as after a trailing comma, is skipped.
+- **Naming a part.** A message names a part that is still not a valid url by its position in the value and the entry's position in the list, never by its text.
+- **Writing.** Input typed at a flag or in the web settings is saved as one url per entry. A saved file is not rewritten: the reader splits the entry each time it reads the file.
+
+What each reader does with a part that is still not a valid url:
+
+| Where the value comes from | A part that is not a valid url |
+|---|---|
+| A partner's invitation, decoded by `alcove accept` or the web app | Refused, naming the part. |
+| `alcove invite --stun` or `--turn` | Refused, naming the flag occurrence and the part. |
+| The web app's Connection settings | Refused, naming the line and the part. |
+| A saved file the CLI loads to run, `alcove config set` loads, the console opens, or the web app imports | Left out with a warning naming the setting and the part; the other urls of the entry are used. The entry is refused when no valid url is left. |
+| A record or invitation token the browser stored, and a backup file | Left out without a warning. |
+| A saved file an offline `alcove invite`, `alcove accept`, `alcove update` or `alcove apply` reads | Refused. |
+
 ## Writing a configuration back
 
 A tool that reads an `alcove.yaml` and writes one -- the console opening the
@@ -445,7 +466,6 @@ Limits:
 - An `allowed_relays` entry holding a comma is refused at load with the
   `allowed_relays` form message. `0.9.0-beta.1` read it as one host, which
   matched no relay.
-- A configuration file whose stun url, in `connection.stun` or `connection.invitation_relay`, holds a comma inside its host is refused at load, including one an earlier `alcove accept` wrote from a partner's invitation, and the refusal says to list each stun url as its own entry.
 
 ## What a consumer does with a setting it cannot honor
 

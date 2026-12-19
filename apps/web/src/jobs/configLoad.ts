@@ -54,7 +54,8 @@ import {
   getDefaultLinkageTerms,
   parseExchangeSpec,
   parseSensitiveYaml,
-  safeParseExchangeSpec,
+  relayUrlsLeftOut,
+  safeParseStoredExchangeSpec,
   selectRunRelay,
   snakeizeKey,
 } from "@alcove/core";
@@ -187,6 +188,10 @@ export interface LoadedConfigurationResponse {
   folderPathSettings?: Array<string>;
   /** The block's own settings are not sent ({@link namesRelayRegistrar}). */
   relayRegistrarNamed?: true;
+  /** Each url of a comma-joined relay entry the read left out, as
+   * `<setting>: <why>`, naming the url by position and never by its text
+   * (core's `relayUrlsLeftOut`). Absent where there are none. */
+  relayUrlsLeftOut?: Array<string>;
   /** The identity file a configuration run in place signs with, as the
    * file spells it ({@link inPlaceSigningIdentityFile}). Absent where the file
    * names none, and for any other configuration. */
@@ -549,9 +554,11 @@ function parsedYaml(source: string): unknown {
  * a setting it rejects is a line they can fix. The non-throwing parse is what
  * puts a file too deeply nested for the case conversion into the same refusal
  * as a schema violation rather than past this handler: its bound is reported at
- * the document root, which names no line to fix. */
+ * the document root, which names no line to fix. It reads the file as the
+ * CLI's load does, leaving out a url of a comma-joined relay entry that is not
+ * valid ({@link openedConfiguration} names each). */
 function parsedDocument(raw: unknown): ExchangeSpec {
-  const parsed = safeParseExchangeSpec(raw);
+  const parsed = safeParseStoredExchangeSpec(raw);
   if (parsed.success) return parsed.data;
   const fields = refusedDocumentFields(parsed.error, raw);
   const awaitingServerAddress = refusesUnallocatedServerHost(parsed.error);
@@ -941,18 +948,27 @@ export function disclosedDocument(
  *   the console can open.
  */
 export function mountedConfigurationDocument(source: string): ExchangeSpec {
-  return openedConfiguration(source);
+  return openedConfiguration(source).document;
 }
 
-/** The document {@link mountedConfigurationDocument} reads. */
-function openedConfiguration(source: string): ExchangeSpec {
+/** The document {@link mountedConfigurationDocument} reads, with each url
+ * the read left out of a comma-joined relay entry. */
+function openedConfiguration(source: string): {
+  document: ExchangeSpec;
+  relayUrlsLeftOut: Array<string>;
+} {
   const raw = parsedYaml(source);
   const document = parsedDocument(raw);
   openedChannel(document);
   assertNoStatedSecret(document);
   assertRecordsSurvive(document);
   assertHeldSettingsSurvive(document);
-  return document;
+  return {
+    document,
+    relayUrlsLeftOut: relayUrlsLeftOut(raw).map(
+      ({ setting, refusal }) => `${setting}: ${refusal}`,
+    ),
+  };
 }
 
 /**
@@ -970,7 +986,10 @@ export function readMountedConfiguration(
 }
 
 /** The response body stating an opened document. */
-function responseFor(document: ExchangeSpec): LoadedConfigurationResponse {
+function responseFor({
+  document,
+  relayUrlsLeftOut: leftOut,
+}: ReturnType<typeof openedConfiguration>): LoadedConfigurationResponse {
   return {
     configured: true,
     present: true,
@@ -982,6 +1001,7 @@ function responseFor(document: ExchangeSpec): LoadedConfigurationResponse {
     ...(namesRelayRegistrar(document)
       ? { relayRegistrarNamed: true as const }
       : {}),
+    ...(leftOut.length > 0 ? { relayUrlsLeftOut: leftOut } : {}),
   };
 }
 
@@ -1033,7 +1053,8 @@ export function openMountedConfiguration(
       },
       opened: undefined,
     };
-  const document = openedConfiguration(source);
+  const opened = openedConfiguration(source);
+  const { document } = opened;
   const { channel } = document.connection;
   const keyFileFault =
     isJobChannel(channel) || runsInPlace(channel)
@@ -1049,7 +1070,7 @@ export function openMountedConfiguration(
   const credentials = credentialFieldFindings(document, dataRoot, secretsDir);
   return {
     response: {
-      ...responseFor(document),
+      ...responseFor(opened),
       warnings: credentials.inWorkingFolder,
       ...(credentials.inline.length > 0
         ? { inlineCredentials: credentials.inline }

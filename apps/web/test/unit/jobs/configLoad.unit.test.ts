@@ -469,6 +469,40 @@ describe("a webrtc configuration", () => {
     expect(document?.linkageTerms.identity).toBe("County Health");
   });
 
+  test("opens a relay entry joining urls with commas, warning of each url it leaves out", async () => {
+    const connection = webrtcDocument().connection as Record<string, unknown>;
+    const response = loadDocument(
+      webrtcDocument({
+        connection: {
+          ...connection,
+          stun: ["stun:a.example.org:3478,ftp:SECRETHOST,b.example.org"],
+        },
+      }),
+    );
+    const leftOut =
+      "connection.stun: the 2nd stun url in the 1st entry must begin with " +
+      "stun: or stuns:, for example stun:stun.example.org:3478";
+    expect(response.relayUrlsLeftOut).toEqual([leftOut]);
+    expect(JSON.stringify(response)).not.toContain("SECRETHOST");
+    const answer = await fetchMountedConfiguration(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(response), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    const { state } = mountedConfigurationRead(answer);
+    expect(mountedConfigurationNotices(state).warnings).toContainEqual(
+      expect.stringContaining(
+        `the run leaves it out and uses the other urls of the same entry: ${leftOut}.`,
+      ),
+    );
+    expect(loadDocument(webrtcDocument())).not.toHaveProperty(
+      "relayUrlsLeftOut",
+    );
+  });
+
   test("discloses its coordination server's address and its relay's urls of its connection, and no credential", () => {
     const response = loadDocument(webrtcDocument());
     expect(response.document?.server).toBeUndefined();

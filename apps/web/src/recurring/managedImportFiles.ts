@@ -73,6 +73,35 @@ function unreadKeyFileFieldsSentence(
   );
 }
 
+/** The line naming each relay url an imported alcove.yaml lists that is not
+ * valid, which the import left out, each escaped for display, or `undefined`
+ * where it left out none. */
+function relayUrlsLeftOutSentence(
+  relayUrlsLeftOut: ReadonlyArray<string>,
+): string | undefined {
+  if (relayUrlsLeftOut.length === 0) return undefined;
+  return (
+    "The alcove.yaml lists a relay url that is not valid, so the import " +
+    "left it out and kept the other urls of the same entry: " +
+    relayUrlsLeftOut.map((entry) => sanitizeForDisplay(entry)).join("; ") +
+    ". Correct or remove it in the file before you run it with Alcove."
+  );
+}
+
+/** What an import of an alcove.yaml on its own says when it left out a relay
+ * url, or `undefined` where it left out none. */
+export function configurationImportedNotice(
+  relayUrlsLeftOut: ReadonlyArray<string>,
+): ManagedImportGrantNotice | undefined {
+  const sentence = relayUrlsLeftOutSentence(relayUrlsLeftOut);
+  if (sentence === undefined) return undefined;
+  return {
+    title: "Imported without a relay url",
+    lead: "Check the exchange's relay settings before it runs.",
+    consequences: [sentence],
+  };
+}
+
 /** The line naming the identity a landed pair signs its receipts with, or
  * `undefined` where it signs none. */
 export function pairSigningIdentitySentence(
@@ -94,12 +123,14 @@ export function pairSigningIdentitySentence(
 export interface PairImportDropped {
   /** The names of the key-file fields the import did not read. */
   keyFileFields?: ReadonlyArray<string>;
+  /** Each relay url the import left out, as `<setting>: <why>`. */
+  relayUrls?: ReadonlyArray<string>;
 }
 
 /** The notice a landed pair import shows: {@link PAIR_IMPORTED_NOTICE}, and a
  * line each for the identity it signs with, the settings the imported
  * document states that this app keeps unchanged without a control, and the
- * key-file fields it did not read. */
+ * key-file fields and relay urls it did not read. */
 export function pairImportedNotice(
   record: ManagedExchangeRecord,
   dropped: PairImportDropped = {},
@@ -108,6 +139,7 @@ export function pairImportedNotice(
     pairSigningIdentitySentence(record),
     heldSettingsSentence(record),
     unreadKeyFileFieldsSentence(dropped.keyFileFields ?? []),
+    relayUrlsLeftOutSentence(dropped.relayUrls ?? []),
   ].filter((line) => line !== undefined);
   return { ...PAIR_IMPORTED_NOTICE, consequences: lines };
 }

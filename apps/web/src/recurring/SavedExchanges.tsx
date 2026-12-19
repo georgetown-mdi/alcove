@@ -69,6 +69,7 @@ import {
   savedExchangesFailedCauses,
 } from "./savedExchangesRecovery";
 import {
+  configurationImportedNotice,
   managedImportFileChoice,
   pairImportedNotice,
 } from "./managedImportFiles";
@@ -768,8 +769,9 @@ const KEY_FILE_CHOOSER_NOTE =
  * what they have to choose again, and the notice is only read where it is
  * shown. A pair import stops the same way to say the exchange now runs
  * here and to name the settings it keeps without a control
- * ({@link pairImportedNotice}). An import with nothing to say goes
- * straight through. */
+ * ({@link pairImportedNotice}), and an alcove.yaml import that left out a
+ * relay url names it ({@link configurationImportedNotice}). An import with
+ * nothing to say goes straight through. */
 function ImportExchangeFile() {
   const {
     onFiles,
@@ -961,7 +963,7 @@ function useImportFile(): {
         // Best-effort persistence on the imported record's origin, the same request
         // a create makes; a denied grant does not fail the import.
         void requestPersistentStorage();
-        const { record, missingGrants, unreadKeyFileFields } =
+        const { record, missingGrants, unreadKeyFileFields, relayUrlsLeftOut } =
           keySource === undefined
             ? await importManagedExchangeFile(source, undefined, backupAnswer)
             : await importManagedCommandLinePair(
@@ -972,9 +974,11 @@ function useImportFile(): {
               );
         const notice =
           keySource === undefined
-            ? managedImportGrantNotice(missingGrants)
+            ? (managedImportGrantNotice(missingGrants) ??
+              configurationImportedNotice(relayUrlsLeftOut ?? []))
             : pairImportedNotice(record, {
                 keyFileFields: unreadKeyFileFields,
+                relayUrls: relayUrlsLeftOut,
               });
         if (notice !== undefined) {
           setOutcome({ kind: "grant-notice", id: record.id, notice });

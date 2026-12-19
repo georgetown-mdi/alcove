@@ -12,19 +12,18 @@
 import { z } from "zod";
 
 import {
-  StoredStunUrlSchema,
-  StunUrlSchema,
   TURN_PROVIDERS,
   TurnProviderKeyIdSchema,
-  TurnUrlSchema,
   maxCodeUnits,
+  readRelayUrlValue,
+  relayUrlListSchema,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
   webSocketRelayUrlSchema,
 } from "@alcove/core";
 
+import type { RelayUrlRead, TurnProviderEntry } from "@alcove/core";
 import type { RelayLocator } from "./rendezvous";
-import type { TurnProviderEntry } from "@alcove/core";
 
 /** How many urls each list holds at most. */
 export const MAX_RELAY_URLS = 8;
@@ -32,11 +31,16 @@ export const MAX_RELAY_URLS = 8;
 /** How long one url may be, in UTF-16 code units. */
 export const MAX_RELAY_URL_LENGTH = 1024;
 
-const TurnListSchema = z
-  .array(TurnUrlSchema.check(maxCodeUnits(MAX_RELAY_URL_LENGTH)))
-  .max(MAX_RELAY_URLS);
-const stunListSchema = (url: typeof StunUrlSchema) =>
-  z.array(url.check(maxCodeUnits(MAX_RELAY_URL_LENGTH))).max(MAX_RELAY_URLS);
+// An entry joining several urls with commas names each (core's
+// `relayUrlListSchema`), under `read`'s rule.
+const relayListSchema = (kind: "turn" | "stun", read: RelayUrlRead) =>
+  z
+    .array(z.string().check(maxCodeUnits(MAX_RELAY_URL_LENGTH)))
+    .max(MAX_RELAY_URLS)
+    .pipe(relayUrlListSchema(kind, read))
+    .refine((urls) => urls.length <= MAX_RELAY_URLS, {
+      message: `a ${kind} list holds at most ${MAX_RELAY_URLS} urls`,
+    });
 
 const WebSocketUrlSchema = webSocketRelayUrlSchema("the WebSocket relay url");
 
@@ -49,9 +53,9 @@ const OwnRelayProviderSchema: z.ZodType<OwnRelayProvider> = z.strictObject({
   keyId: TurnProviderKeyIdSchema,
 });
 
-const ownRelayFields = (stunUrl: typeof StunUrlSchema) => ({
-  turn: TurnListSchema,
-  stun: stunListSchema(stunUrl),
+const ownRelayFields = (read: RelayUrlRead) => ({
+  turn: relayListSchema("turn", read),
+  stun: relayListSchema("stun", read),
   websocket: WebSocketUrlSchema.optional(),
   provider: OwnRelayProviderSchema.optional(),
 });
@@ -85,17 +89,17 @@ export interface OwnRelay extends RelayLocator {
  * provider's key.
  */
 export const OwnRelaySchema: z.ZodType<OwnRelay> = z
-  .strictObject(ownRelayFields(StunUrlSchema))
+  .strictObject(ownRelayFields("refuse"))
   .refine(namesARelay, { message: "a relay names no url" });
 
 /**
- * {@link OwnRelaySchema} for a relay read back from storage: a stun url may
- * hold a comma, as it could when the relay was stored. Only a stored read
- * takes it; the Connection settings and an imported file read under
- * {@link OwnRelaySchema}.
+ * {@link OwnRelaySchema} for a relay read back from storage: a url of an entry
+ * joining several with commas that is not valid is left out rather than
+ * refused (core's `RelayUrlRead`). The Connection settings and an imported
+ * file read under {@link OwnRelaySchema}.
  */
 export const StoredOwnRelaySchema: z.ZodType<OwnRelay> = z
-  .strictObject(ownRelayFields(StoredStunUrlSchema))
+  .strictObject(ownRelayFields("leave-out"))
   .refine(namesARelay, { message: "a relay names no url" });
 
 /** An exchange's own relay as a run reads it. */
@@ -143,28 +147,31 @@ export type RelayUrlLines =
   | { ok: false; problems: Array<RelayUrlProblem> };
 
 /**
- * Read one url per line from `text` under the `turn` or `stun` grammar,
- * skipping blank lines. Every refused line is reported, with core's own
- * message for it.
+ * Read the urls in `text` under the `turn` or `stun` grammar: one per line,
+ * or several on a line separated by commas, skipping blank lines. Every
+ * refused url is reported, with core's own message for it.
  */
 export function parseRelayUrlLines(
   text: string,
   kind: "turn" | "stun",
 ): RelayUrlLines {
-  const schema = (kind === "turn" ? TurnUrlSchema : StunUrlSchema).check(
-    maxCodeUnits(MAX_RELAY_URL_LENGTH),
-  );
+  const lengthCheck = z.string().check(maxCodeUnits(MAX_RELAY_URL_LENGTH));
   const urls: Array<string> = [];
   const problems: Array<RelayUrlProblem> = [];
   text.split(/\r?\n/).forEach((entry, index) => {
     if (entry.trim() === "") return;
-    const result = schema.safeParse(entry);
-    if (result.success) urls.push(result.data);
-    else
-      problems.push({
-        line: index + 1,
-        message: result.error.issues[0]?.message ?? "not a valid url",
-      });
+    const length = lengthCheck.safeParse(entry.trim());
+    const read = length.success
+      ? readRelayUrlValue(entry, kind, "this line")
+      : {
+          urls: [],
+          refusals: [
+            length.error.issues[0]?.message ?? `the ${kind} url is too long`,
+          ],
+        };
+    urls.push(...read.urls);
+    for (const message of read.refusals)
+      problems.push({ line: index + 1, message });
   });
   if (problems.length > 0) return { ok: false, problems };
   if (urls.length > MAX_RELAY_URLS)

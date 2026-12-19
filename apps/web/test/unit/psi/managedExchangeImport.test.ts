@@ -342,6 +342,29 @@ describe("importManagedExchangeFile routes by what the file is", () => {
     expect(deps.installed).toHaveLength(1);
   });
 
+  test("a configuration whose relay entry joins a url that is not valid names it on the result", async () => {
+    const deps = recordingDeps();
+    const source = configurationBytes().replace(
+      /^connection:\n/m,
+      "connection:\n  invitation_relay:\n    stun:\n" +
+        "      - stun:a.example.org:3478,https://b.example\n",
+    );
+
+    const { record, relayUrlsLeftOut } = await importManagedExchangeFile(
+      source,
+      deps,
+    );
+
+    expect(record.exchangeFile.connection).toMatchObject({
+      invitationRelay: { stun: ["stun:a.example.org:3478"] },
+    });
+    expect(relayUrlsLeftOut).toEqual([
+      expect.stringMatching(
+        /^connection\.invitation_relay\.stun: the 2nd stun url /,
+      ),
+    ]);
+  });
+
   test("a configuration reconciles against nothing and marks nothing", async () => {
     // It brings no secret to match a stored record on, and no file it could be
     // restored from: neither the reconciliation nor the import marker has anything to

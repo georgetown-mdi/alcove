@@ -1987,7 +1987,7 @@ describe("loadConfigWebRTCConnection", () => {
     );
   });
 
-  test("refuses a stun entry naming two urls, telling the operator to list each as its own entry", () => {
+  function writeStun(entry: string): string {
     const configPath = path.join(dir, "alcove.yaml");
     fs.writeFileSync(
       configPath,
@@ -1997,13 +1997,26 @@ describe("loadConfigWebRTCConnection", () => {
         "  server:",
         "    host: peer.example.org",
         "  stun:",
-        '    - "stun:a.example.org:3478,stun:b.example.org"',
+        `    - "${entry}"`,
         "",
       ].join("\n"),
     );
+    return configPath;
+  }
+
+  test("reads a stun entry joining two urls with a comma as two urls", () => {
+    const configPath = writeStun("stun:a.example.org:3478,b.example.org");
+    expect(loadConfigWebRTCConnection(configPath)).toHaveProperty("stun", [
+      "stun:a.example.org:3478",
+      "stun:b.example.org",
+    ]);
+  });
+
+  test("refuses, for an invitation, a url of a joined stun entry that is not valid", () => {
+    const configPath = writeStun("stun:a.example.org,ftp:b.example.org");
     expect(() => loadConfigWebRTCConnection(configPath)).toThrow(UsageError);
     expect(() => loadConfigWebRTCConnection(configPath)).toThrow(
-      "the 1st stun url holds a comma; list each stun url as its own entry",
+      "the 2nd stun url in the 1st entry must begin with stun: or stuns:",
     );
   });
 

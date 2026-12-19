@@ -189,7 +189,7 @@ describe("the invitation kept for a resume", () => {
     expect(outcome.invitation.defaultRelayOn).toBe(true);
   });
 
-  test("an invitation stored with a comma in its stun url still resumes", async () => {
+  test("an invitation stored with a stun entry joining urls with commas resumes with those urls", async () => {
     const ownRelay = {
       turn: ["turns:relay.example.org:443?transport=tcp"],
       stun: ["stun:a.org:3478"],
@@ -208,7 +208,8 @@ describe("the invitation kept for a resume", () => {
       deepLink: string;
       ownRelay: { stun: Array<string> };
     };
-    const commaStun = "stun:a.org:3478,stun:b.org";
+    const commaStun = "stun:a.org:3478,b.org,https://c.org";
+    const split = ["stun:a.org:3478", "stun:b.org"];
     const body = Buffer.from(entry.encoded.slice(0, -6), "base64url")
       .toString("utf8")
       .replace("stun:a.org:3478", commaStun);
@@ -223,9 +224,9 @@ describe("the invitation kept for a resume", () => {
     storage.setItem(STORAGE_KEY, JSON.stringify(entry));
 
     const pending = await readPendingInvitation(new Date());
-    expect(pending?.invitation.ownRelay?.stun).toEqual([commaStun]);
+    expect(pending?.invitation.ownRelay?.stun).toEqual(split);
     expect(pending?.invitation.connectionEndpoint).toMatchObject({
-      relay: { stun: [commaStun] },
+      relay: { stun: split },
     });
   });
 

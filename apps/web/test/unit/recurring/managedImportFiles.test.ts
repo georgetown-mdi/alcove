@@ -20,6 +20,7 @@ import {
   NOT_A_PAIR_REASON,
   PAIR_IMPORTED_NOTICE,
   TOO_MANY_FILES_REASON,
+  configurationImportedNotice,
   managedImportFileChoice,
   pairImportedNotice,
 } from "@recurring/managedImportFiles";
@@ -225,6 +226,30 @@ describe("what the pair import says", () => {
       "The key file holds fields this app does not read, so they were not " +
         "imported: previousSharedSecret, prev\\u202eExpires.",
     ]);
+  });
+
+  test("names each relay url the import left out, escaped", () => {
+    const leftOut =
+      "connection.stun: the 2nd stun url in the 1st entry is not a valid url";
+    const notice = pairImportedNotice(importedPair({}), {
+      relayUrls: [leftOut, "connection.turn: x\u202ey"],
+    });
+    expect(notice.consequences).toEqual([
+      "The alcove.yaml lists a relay url that is not valid, so the import " +
+        "left it out and kept the other urls of the same entry: " +
+        `${leftOut}; connection.turn: x\\u202ey. Correct or remove it in ` +
+        "the file before you run it with Alcove.",
+    ]);
+  });
+
+  test("a configuration imported on its own says nothing unless it left out a relay url", () => {
+    expect(configurationImportedNotice([])).toBeUndefined();
+    expect(configurationImportedNotice(["connection.stun: why"])).toMatchObject(
+      {
+        title: "Imported without a relay url",
+        consequences: [expect.stringContaining("connection.stun: why.")],
+      },
+    );
   });
 
   test("says nothing of the key file when it holds only fields it reads", () => {

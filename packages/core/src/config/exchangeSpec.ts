@@ -64,10 +64,9 @@ import { SigningConfigSchema } from "./signing.js";
 export const ExchangeSpecSchema = exchangeSpecSchema(ConnectionConfigSchema);
 
 /**
- * {@link ExchangeSpecSchema} for a document read back from storage: its
- * connection reads under {@link StoredConnectionConfigSchema}, so a stun url
- * holding a comma still reads. A document a user or a partner gives is read
- * under {@link ExchangeSpecSchema}.
+ * {@link ExchangeSpecSchema} for a saved document read back
+ * ({@link parseStoredExchangeSpec}): its connection reads under
+ * {@link StoredConnectionConfigSchema}.
  */
 export const StoredExchangeSpecSchema = exchangeSpecSchema(
   StoredConnectionConfigSchema,
@@ -247,9 +246,11 @@ export function safeParseExchangeSpec(
 }
 
 /**
- * {@link parseExchangeSpec} for a document this app stored itself and reads
- * back, or restores from a backup of a saved exchange: the same refusals, but a
- * stun url holding a comma still reads ({@link StoredExchangeSpecSchema}). A
+ * {@link parseExchangeSpec} for a saved document read back: a configuration
+ * file a run loads, the console opens or the web app imports, a document this
+ * app stored, or one restored from a backup. The same refusals, but a url of a
+ * comma-joined relay entry that is not valid is left out
+ * ({@link StoredExchangeSpecSchema}); `relayUrlsLeftOut` names each. A
  * document a user or a partner gives, other than a backup, is read under
  * {@link parseExchangeSpec}.
  *
@@ -259,9 +260,17 @@ export function parseStoredExchangeSpec(
   raw: unknown,
   policy: FormatVersionPolicy = EXCHANGE_FILE_VERSION_POLICY,
 ): ExchangeSpec {
-  const result = safeParseWith(StoredExchangeSpecSchema, raw, policy);
+  const result = safeParseStoredExchangeSpec(raw, policy);
   if (!result.success) throw result.error;
   return result.data;
+}
+
+/** Non-throwing version of {@link parseStoredExchangeSpec}. */
+export function safeParseStoredExchangeSpec(
+  raw: unknown,
+  policy: FormatVersionPolicy = EXCHANGE_FILE_VERSION_POLICY,
+): z.ZodSafeParseResult<ExchangeSpec> {
+  return safeParseWith(StoredExchangeSpecSchema, raw, policy);
 }
 
 function safeParseWith(
