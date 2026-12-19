@@ -1024,7 +1024,8 @@ test.each([
         "Ask your partner to connect with the Alcove web app or " +
         "command-line application, then run the exchange again.",
     );
-    // Not a path failure, so a run racing a WebSocket relay does not fall back to it.
+    // The refusal reports no path failure; that a run racing a WebSocket relay
+    // ends on it is held in the CLI's relayFallback.test.ts.
     expect(pathFailures).toEqual([]);
   },
 );

@@ -1,5 +1,6 @@
 import {
   AuthenticationError,
+  failureCauseOf,
   getLogger,
   raceWebRtcAgainstRelays,
   redactAndSanitizeForDisplay,
@@ -27,7 +28,8 @@ import type { MessageConnection, RelayFallbackAdapter } from "@alcove/core";
 
 /**
  * The command-line application's side of the race: a certificate that did not
- * verify stays fatal after a path failure, and a relay's address and every
+ * verify, and a partner's channel refused as unreliable, stay fatal after a
+ * path failure, and a relay's address and every
  * failure are logged redacted and escaped.
  *
  * @internal
@@ -38,7 +40,9 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
   closeUnused: (connection) => {
     void connection.close().catch(() => {});
   },
-  isFatal: (error) => error instanceof AuthenticationError,
+  isFatal: (error) =>
+    error instanceof AuthenticationError ||
+    failureCauseOf(error)?.kind === "partner-channel-not-reliable",
   displayUrl: (url) => redactAndSanitizeForDisplay(url),
   describeWebRtcFailure: (error) => sanitizeErrorForDisplay(error),
   displayRefusal: (refusal) => {

@@ -6,3 +6,4 @@
 - - -> Firefox and WebKit openers were not measured.
 - - -> `test/integration/webrtc/partnerChannelReliability.test.ts` refuses each of those lossy channels between two werift peers meeting through the broker, and takes an ordered one; the live WebRTC leg's `lossyChannelRefusal.test.ts` (`docs/TESTING.md`) has the built CLI refuse the unordered channel a browser PeerJS peer opens for `reliable: false`.
 - - -> A bump that stopped reporting the opener's values reddens the first.
+- - -> A stated limit: when the web app waits for its partner's channel, it takes the channel without reading those settings, so a partner client that opens a lossy channel can make the web app's frames lossy; the CLI refuses such a channel.
