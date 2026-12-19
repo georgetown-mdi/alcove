@@ -25,15 +25,14 @@ import {
   SftpNoSuchFileError,
   SftpSessionClosedError,
 } from "./sftp/sftpErrors";
+import { connectBrowserSsh, onHostKeyFromVerifier } from "./browserSshClient";
 import { BrowserSftpPasswordMissingError } from "./browserSftpSignInRefusal";
 import { Buffer } from "./sshLibrary";
 import { SftpOpenFlags } from "./sftp/sftpPacket";
-import { connectBrowserSsh } from "./browserSshClient";
 
 import type {
   BrowserSshConnectOptions,
   BrowserSshCredential,
-  BrowserSshHostKey,
   BrowserSshSftpSession,
 } from "./browserSshClient";
 import type {
@@ -576,8 +575,7 @@ export class BrowserSftpTransport implements FileTransportClient {
         ...credential,
         relayUrl: this.options.relayUrl,
         username,
-        onHostKey: (hostKey: BrowserSshHostKey) =>
-          new Promise<boolean>((resolve) => verify(hostKey.blob, resolve)),
+        onHostKey: onHostKeyFromVerifier(verify),
         signal: handshake.signal,
       });
     } finally {

@@ -412,6 +412,43 @@ describe("connect", () => {
     ).rejects.toThrow("host key refused");
   });
 
+  test.each([
+    [
+      "returns a promise that rejects",
+      () => Promise.reject(new Error("verifier failed")),
+    ],
+    [
+      "throws",
+      () => {
+        throw new Error("verifier failed");
+      },
+    ],
+  ])(
+    "answers the host-key hook through the shared adaptor, which refuses the key when the verifier %s",
+    async (_name, hostVerifier) => {
+      const answers: Array<boolean | "no answer"> = [];
+      const { transport } = harness({
+        dial: async (options) => {
+          answers.push(
+            await Promise.race([
+              options.onHostKey(HOST_KEY),
+              new Promise<"no answer">((resolve) =>
+                setTimeout(() => resolve("no answer"), 1_000),
+              ),
+            ]),
+          );
+          throw new Error("dial stopped");
+        },
+      });
+      const stopped = failure(
+        transport.connect({ ...CONNECT_OPTIONS, hostVerifier }),
+      );
+      await vi.advanceTimersByTimeAsync(1_000);
+      await stopped;
+      expect(answers).toEqual([false]);
+    },
+  );
+
   test("refuses a config with no username, and a dial with no verifier", async () => {
     await expect(
       harness().transport.connect({ ...CONNECT_OPTIONS, username: undefined }),
