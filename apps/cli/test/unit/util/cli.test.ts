@@ -8,6 +8,7 @@ import type { Arguments } from "yargs";
 import {
   AuthenticationError,
   ConnectionError,
+  failureCauseOf,
   InternalConsistencyError,
   loadCSVFile,
   MAX_RECONNECT_ATTEMPTS,
@@ -35,7 +36,6 @@ import {
 import {
   openInputSource,
   resetStdoutErrorGuard,
-  stdoutDrainExpiredNotice,
   writeOutput,
 } from "../../../src/util/dataIo";
 import {
@@ -43,6 +43,7 @@ import {
   exitCodeForError,
   InputNotFoundError,
   exitWithError,
+  renderFailureForOperator,
   withExitCode,
   withPersistenceLossExitCode,
 } from "../../../src/util/exit";
@@ -1151,7 +1152,7 @@ test("writeOutput: a reader that stops mid-result fails at the ceiling after the
   try {
     await expect(
       writeOutput(undefined, ["a"], rows, logCollector(), idleCeilingMs),
-    ).rejects.toThrow(/nothing more of the result left the process/);
+    ).rejects.toThrow(/Nothing more of the result left the process/);
   } finally {
     stdoutSpy.mockRestore();
     resetStdoutErrorGuard();
@@ -1172,7 +1173,7 @@ test("writeOutput: a reader that stops taking the result fails the write at the 
   try {
     await expect(
       writeOutput(undefined, ["a"], [["1"]], logCollector(), 20),
-    ).rejects.toThrow(/nothing more of the result left the process/);
+    ).rejects.toThrow(/Nothing more of the result left the process/);
   } finally {
     stdoutSpy.mockRestore();
   }
@@ -1180,14 +1181,43 @@ test("writeOutput: a reader that stops taking the result fails the write at the 
 
 test("writeOutput: the drain failure says the exchange happened and how to receive it", async () => {
   // The operator reads this beside exit 73, whose instruction is not to
-  // re-run: the notice has to say why, and what to change before any retry.
-  const notice = stdoutDrainExpiredNotice(60_000);
+  // re-run: the failure has to say why, and what to change before any retry.
+  const stdoutSpy = vi
+    .spyOn(process.stdout, "write")
+    .mockImplementation(
+      ((_chunk: string | Uint8Array): boolean =>
+        true) as typeof process.stdout.write,
+    );
+  let failure: unknown;
+  try {
+    failure = await writeOutput(
+      undefined,
+      ["a"],
+      [["1"]],
+      logCollector(),
+      20,
+    ).catch((err: unknown) => err);
+  } finally {
+    stdoutSpy.mockRestore();
+    resetStdoutErrorGuard();
+  }
+  expect(failureCauseOf(failure)).toEqual({
+    kind: "result-not-delivered",
+    failure: "stalled",
+    timedOutMs: 20,
+  });
   // The bound it states is the idle one, so the operator is told what the run
   // observed -- a reader that stopped -- rather than how long the drain ran.
-  expect(notice).toContain("nothing more of the result left the process");
-  expect(notice).toContain("60s");
-  expect(notice).toContain("The exchange itself completed");
-  expect(notice).toContain("write the result to a path");
+  expect(renderFailureForOperator(failure)).toBe(
+    "Nothing more of the result left the process for 0.02 seconds, so the " +
+      "reader has stopped taking it and what is past that point is lost.\n" +
+      "The exchange itself completed, so re-running conducts a second one: " +
+      "fix the receiving command to keep reading, and write the result to a " +
+      "path instead of a pipe if it cannot.",
+  );
+  expect(exitCodeForError(withPersistenceLossExitCode(failure))).toBe(
+    PERSISTENCE_LOSS_EXIT_CODE,
+  );
 });
 
 test("writeOutput: a write the reader refused fails the run rather than reporting delivery", async () => {
@@ -1210,19 +1240,23 @@ test("writeOutput: a write the reader refused fails the run rather than reportin
       logCollector(),
     ).catch((err: unknown) => err);
     expect(failure).toBeInstanceOf(Error);
-    // Beside exit 73, whose instruction is not to re-run: the notice states
-    // why, and what to change before any retry.
-    expect((failure as Error).message).toContain(
-      "could not be written to stdout",
-    );
-    expect((failure as Error).message).toContain(
-      "The exchange itself completed",
-    );
-    expect((failure as Error).message).toContain("write the result to a path");
-    // The cause is kept, so the operator log names EPIPE beneath the notice.
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "result-not-delivered",
+      failure: "write-failed",
+    });
+    // Beside exit 73, whose instruction is not to re-run: the failure states
+    // why, and what to change before any retry, beneath the EPIPE it kept.
     expect((failure as Error).cause).toBe(refused);
+    expect(renderFailureForOperator(failure)).toBe(
+      "The result could not be written to stdout, so what is past the point " +
+        "it stopped is lost.\ncaused by: write EPIPE\n" +
+        "The exchange itself completed, so re-running conducts a second one: " +
+        "fix the receiving command to read the result to its end, and write " +
+        "the result to a path instead of a pipe if it cannot.",
+    );
   } finally {
     stdoutSpy.mockRestore();
+    resetStdoutErrorGuard();
   }
 });
 
@@ -1272,7 +1306,7 @@ test("writeOutput: stdout errors after the drain expiry do not end the run", asy
   try {
     await expect(
       writeOutput(undefined, ["a"], [["1"]], logCollector(), 20),
-    ).rejects.toThrow(/nothing more of the result left the process/);
+    ).rejects.toThrow(/Nothing more of the result left the process/);
     expect(process.stdout.listenerCount("error")).toBe(listenersBefore + 1);
     expect(() =>
       process.stdout.emit(

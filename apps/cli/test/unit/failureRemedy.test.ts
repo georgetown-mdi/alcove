@@ -284,6 +284,10 @@ const SAMPLES: {
       thisSideOn: false,
     },
   ],
+  "result-not-delivered": [
+    { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
+    { kind: "result-not-delivered", failure: "write-failed" },
+  ],
 };
 
 // The kinds whose cause chain already ends in its step, or that this CLI
@@ -1008,6 +1012,27 @@ test("a file-handling mismatch names the configuration key that differs", () => 
       thisSideOn: false,
     }),
   ).toContain("lockless_rendezvous");
+});
+
+test("an undelivered result says the exchange completed and how to receive it", () => {
+  expect(
+    remedyForCause({
+      kind: "result-not-delivered",
+      failure: "stalled",
+      timedOutMs: 60_000,
+    }),
+  ).toBe(
+    "The exchange itself completed, so re-running conducts a second one: " +
+      "fix the receiving command to keep reading, and write the result to a " +
+      "path instead of a pipe if it cannot.",
+  );
+  expect(
+    remedyForCause({ kind: "result-not-delivered", failure: "write-failed" }),
+  ).toBe(
+    "The exchange itself completed, so re-running conducts a second one: " +
+      "fix the receiving command to read the result to its end, and write " +
+      "the result to a path instead of a pipe if it cannot.",
+  );
 });
 
 test("the remedy follows the cause through a wrap", () => {

@@ -135,4 +135,9 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     setting: "retain-files",
     thisSideOn: false,
   },
+  "result-not-delivered": {
+    kind: "result-not-delivered",
+    failure: "stalled",
+    timedOutMs: 60_000,
+  },
 };

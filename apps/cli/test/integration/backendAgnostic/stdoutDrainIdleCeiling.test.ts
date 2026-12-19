@@ -175,7 +175,7 @@ test(
     });
 
     expect(run.exitCode).toBe(1);
-    expect(run.stderr).toContain("nothing more of the result left the process");
+    expect(run.stderr).toContain("Nothing more of the result left the process");
     expect(run.lines).toBeLessThan(RESULT_ROWS + 1);
     // It gave up on the stall rather than on the clock the whole result would
     // have taken, which the case above measures at many times the ceiling.

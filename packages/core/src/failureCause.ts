@@ -391,6 +391,15 @@ export const FILE_HANDLING_SETTINGS = [
 ] as const;
 
 /**
+ * How a result written to standard output failed to reach the program reading
+ * it: a write failed (`write-failed`), or nothing more of it left the process
+ * for `timedOutMs` (`stalled`).
+ */
+export type ResultNotDeliveredFailure =
+  | { readonly failure: "write-failed" }
+  | { readonly failure: "stalled"; readonly timedOutMs: number };
+
+/**
  * A failure whose cause the catalog names. Members hold facts only: a channel,
  * a path, an errno code, a duration. A path is composed into the sentence raw
  * and escaped where the message is shown, like every other error fragment.
@@ -606,7 +615,14 @@ export type FailureCause =
       readonly kind: "file-handling-mismatch";
       readonly setting: (typeof FILE_HANDLING_SETTINGS)[number];
       readonly thisSideOn: boolean;
-    };
+    }
+  | ({
+      /**
+       * The result of an exchange that completed, written to standard output,
+       * did not all reach the program reading it.
+       */
+      readonly kind: "result-not-delivered";
+    } & ResultNotDeliveredFailure);
 
 /** The discriminant of {@link FailureCause}. */
 export type FailureCauseKind = FailureCause["kind"];
@@ -657,6 +673,7 @@ export const FAILURE_CAUSE_KINDS = [
   "sftp-lock-file-not-created",
   "exchange-file-not-regular",
   "file-handling-mismatch",
+  "result-not-delivered",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
 
 const FAILURE_CAUSE = annotationKey<FailureCause>("failure cause");
@@ -1051,6 +1068,15 @@ const FROM_UNTRUSTED: {
     oneOf(FILE_HANDLING_SETTINGS, setting) && typeof thisSideOn === "boolean"
       ? { kind: "file-handling-mismatch", setting, thisSideOn }
       : undefined,
+  "result-not-delivered": ({ failure, timedOutMs }) => {
+    if (failure === "stalled")
+      return isWholeNumber(timedOutMs)
+        ? { kind: "result-not-delivered", failure, timedOutMs }
+        : undefined;
+    return failure === "write-failed" && timedOutMs === undefined
+      ? { kind: "result-not-delivered", failure }
+      : undefined;
+  },
 };
 
 /**
@@ -1556,6 +1582,13 @@ const SENTENCES: {
     `The path ${path} in the exchange folder is not a regular file, so this ` +
     "run did not open it.",
   "file-handling-mismatch": fileHandlingMismatchSentence,
+  "result-not-delivered": (cause) =>
+    cause.failure === "stalled"
+      ? "Nothing more of the result left the process for " +
+        `${formatWaitDuration(cause.timedOutMs)}, so the reader has stopped ` +
+        "taking it and what is past that point is lost."
+      : "The result could not be written to stdout, so what is past the " +
+        "point it stopped is lost.",
 };
 
 /**

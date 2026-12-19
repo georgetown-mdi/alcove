@@ -6,7 +6,9 @@ import fs from "node:fs";
 
 import {
   DEFAULT_CSV_DELIMITER,
+  failureCauseSentence,
   keepOperatorSuppliedText,
+  markFailureCause,
   messageWithOperatorText,
   operatorSuppliedText,
   sanitizeForDisplay,
@@ -144,35 +146,6 @@ function stdoutIsRedirectedFile(): boolean {
  * holding. Each time the reader takes what is buffered starts it again.
  */
 const STDOUT_RESULT_IDLE_CEILING_MS = 60_000;
-
-/**
- * What the run reports when the drain went its whole idle ceiling with nothing
- * leaving the process: the result was not delivered, and the exchange it came
- * from still happened.
- */
-export function stdoutDrainExpiredNotice(idleCeilingMs: number): string {
-  return (
-    `nothing more of the result left the process for ` +
-    `${Math.round(idleCeilingMs / 1000)}s, so the reader has stopped taking ` +
-    `it and what is past that point is lost. The exchange itself completed, ` +
-    `so re-running conducts a second one: fix the receiving command to keep ` +
-    `reading, and write the result to a path instead of a pipe if it cannot.`
-  );
-}
-
-/**
- * What the run reports when the write to stdout failed outright: the same loss
- * the ceiling reports, reached by the reader closing the pipe rather than by
- * stopping at it.
- */
-function stdoutWriteFailedNotice(): string {
-  return (
-    `the result could not be written to stdout, so what is past the point it ` +
-    `stopped is lost. The exchange itself completed, so re-running conducts a ` +
-    `second one: fix the receiving command to read the result to its end, and ` +
-    `write the result to a path instead of a pipe if it cannot.`
-  );
-}
 
 // Installed for the rest of the process once a result write to stdout has
 // failed or reached its drain ceiling. The pipe still holds what was not
@@ -315,7 +288,14 @@ async function writeResultToStdout(
   } catch (err) {
     ignoreLaterStdoutErrors();
     if (rowErrors.length > 0) throw rowErrors[0];
-    throw new Error(stdoutWriteFailedNotice(), { cause: err });
+    const cause = {
+      kind: "result-not-delivered",
+      failure: "write-failed",
+    } as const;
+    throw markFailureCause(
+      new Error(failureCauseSentence(cause), { cause: err }),
+      cause,
+    );
   } finally {
     // The pump is parked on a drain that never came where the wait expired,
     // and writing on once the run has reported the loss would hand lines to a
@@ -325,7 +305,12 @@ async function writeResultToStdout(
   }
   if (!outcome.finished) {
     ignoreLaterStdoutErrors();
-    throw new Error(stdoutDrainExpiredNotice(idleCeilingMs));
+    const cause = {
+      kind: "result-not-delivered",
+      failure: "stalled",
+      timedOutMs: idleCeilingMs,
+    } as const;
+    throw markFailureCause(new Error(failureCauseSentence(cause)), cause);
   }
 }
 

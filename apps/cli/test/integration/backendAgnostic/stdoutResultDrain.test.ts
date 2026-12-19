@@ -149,7 +149,7 @@ test("a reader that stops mid-result fails the run at 73 rather than reporting o
   };
   expect(annotatedExitCode(reason)).toBe(73);
   expect(reason.message).toContain(
-    "nothing more of the result left the process",
+    "Nothing more of the result left the process",
   );
 
   // On fd 3 the run reports a failed output stage, not a written result: a
