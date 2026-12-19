@@ -90,8 +90,10 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    whole orchestration session on the host, and ends "action: host-session
    -- <the condition>" in place of a handoff tag:
    - Work on the PSI engine: a stage the Repository column of the build
-     stages in docs/notes/psi-p384-data-path.md places in the fork, or the
-     fork georgetown-mdi/OpenMinedPSI's CI or releases. Engine source or
+     stages in docs/notes/psi-p384-data-path.md places in the fork, or a
+     change to the fork georgetown-mdi/OpenMinedPSI itself. The engine's
+     builds and releases run in this repository's workflows
+     (.github/workflows/psi_engine_release.yaml). Engine source or
      Bazel work under engine/ is container work when the container has the
      engine tooling (`command -v bazel` succeeds in it; .devcontainer/README.md,
      Building the engine), and a host session otherwise. A change here to the

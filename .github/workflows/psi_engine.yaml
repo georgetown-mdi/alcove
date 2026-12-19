@@ -5,8 +5,8 @@ name: PSI Engine
 # the JavaScript package on both backends (WebAssembly
 # and the native N-API addon). Every job that runs Bazel ends by checking
 # that the build left engine/MODULE.bazel.lock unchanged. The vendored tarball
-# in lib/ is not built here: georgetown-mdi/OpenMinedPSI's release workflow
-# builds it, and psi_engine_rebuild.yaml checks it.
+# in lib/ is not built here: psi_engine_release.yaml builds and releases it,
+# and psi_engine_rebuild.yaml checks it.
 #
 # Built to be a required status check, so the workflow runs on EVERY pull
 # request: a `paths:`-filtered required check leaves an unrelated pull request
@@ -120,8 +120,8 @@ jobs:
         with:
           # The root's engines.node and the dev container's Node: its npm 11
           # is what makes engine/package.json's allowScripts map and
-          # engine/.npmrc bind (Node 22's npm 10 ignores both). Parity with the
-          # shipped tarball's Node 22 build is psi_engine_rebuild.yaml's job.
+          # engine/.npmrc bind (Node 22's npm 10 ignores both), and the major
+          # psi_engine_build.yaml builds the shipped tarball with.
           node-version: "26"
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
         with:

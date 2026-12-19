@@ -25,13 +25,14 @@ Source: https://github.com/OpenMined/PSI
 Fork: https://github.com/georgetown-mdi/OpenMinedPSI
 
 The OpenMined PSI module is vendored in this repository at
-lib/openmined-psi.js-2.0.6-alcove.5.tgz, built from the fork above. It is a
-JavaScript binding for the Google Private Join and Compute library, shipping a
-WebAssembly build alongside native N-API prebuilds.
+lib/openmined-psi.js-2.0.6-alcove.5.tgz, built from engine/ by this
+repository's engine release workflow. It is a JavaScript binding for the Google
+Private Join and Compute library, shipping a WebAssembly build alongside native
+N-API prebuilds.
 
-The fork's source is in this repository at engine/, imported from the fork
-above with its LICENSE, its CONTRIBUTORS.md and its source headers, which
-remain under the Apache License, Version 2.0.
+Its source is in this repository at engine/, imported from the fork above with
+its LICENSE, its CONTRIBUTORS.md and its source headers, which remain under the
+Apache License, Version 2.0.
 
 ---
 

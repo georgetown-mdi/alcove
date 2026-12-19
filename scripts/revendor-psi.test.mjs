@@ -191,24 +191,18 @@ describe("the producer a re-vendor verifies against and writes", () => {
     expect(Object.isFrozen(PRODUCER)).toBe(true);
   });
 
-  it("is the one accepted identity pinned to no digest, without the digest key", () => {
-    const unpinned = ACCEPTED_IDENTITIES.filter(
-      (entry) => entry.sha256 === undefined,
+  it("is the one accepted identity, as the three fields a marker records", () => {
+    expect(ACCEPTED_IDENTITIES).toHaveLength(1);
+    expect(PRODUCER).toEqual(ACCEPTED_IDENTITIES[0]);
+    expect(releaseProducer([{ ...PRODUCER, sha256: "a".repeat(64) }])).toEqual(
+      PRODUCER,
     );
-    expect(unpinned).toHaveLength(1);
-    expect(PRODUCER).toEqual(unpinned[0]);
-    expect(
-      releaseProducer([
-        { ...PRODUCER, source_ref: "refs/heads/other", sha256: "a".repeat(64) },
-        PRODUCER,
-      ]),
-    ).toEqual(PRODUCER);
   });
 
   it.each([
-    ["none", [{ ...PRODUCER, sha256: "a".repeat(64) }]],
+    ["none", []],
     ["two", [PRODUCER, { ...PRODUCER, source_ref: "refs/heads/other" }]],
-  ])("is refused when %s of the identities is unpinned", (_, identities) => {
+  ])("is refused when the list holds %s", (_, identities) => {
     expect(() => releaseProducer(identities)).toThrow(/needs exactly one/);
   });
 
@@ -320,9 +314,25 @@ describe("the workflows take the producer identity from this script", () => {
     expect(source).not.toContain(PRODUCER.producer_repository);
     expect(source).not.toContain(PRODUCER.signer_workflow);
     expect(build).toMatchObject({
-      if: "needs.locate.outputs.producer == 'release'",
       uses: "./.github/workflows/psi_engine_build.yaml",
       with: { commit: "${{ needs.locate.outputs.commit }}" },
     });
+  });
+});
+
+describe("the engine Release psi_revendor.yaml reads", () => {
+  // GitHub ignores `--latest=false` while no full release exists, so only the
+  // pre-release flag keeps an engine Release off the repository's Latest.
+  it("is published as a pre-release", () => {
+    const { release } = loadWorkflow("psi_engine_release.yaml").document.jobs;
+    const creates = release.steps
+      .map((step) => step.run ?? "")
+      .filter((run) => /\bgh release create\b/.test(run));
+    expect(creates).toHaveLength(1);
+    const command = creates[0]
+      .slice(creates[0].indexOf("gh release create"))
+      .split(/;\s*then/)[0];
+    expect(command).toMatch(/\s--prerelease\s/);
+    expect(command).toMatch(/\s--latest=false\b/);
   });
 });

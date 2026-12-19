@@ -66,7 +66,7 @@ single_version_override(
 ## The toolchains are deliberately NOT register_toolchains'd here: the addon
 ## build opts in per-leg with --platforms=@zig_sdk//libc_aware/platform:<leg>
 ## and --extra_toolchains=@zig_sdk//libc_aware/toolchain:<leg> (see
-## native-prebuilds.yml), so the host, WASM, and every other build resolve the
+## .github/workflows/psi_engine_build.yaml), so the host, WASM, and every other build resolve the
 ## default toolchain unchanged. That last part also relies on
 ## hermetic_cc_toolchain's own register_toolchains being dev_dependency-gated
 ## (bzlmod ignores it for a non-root dep) -- re-verify that on any version bump,

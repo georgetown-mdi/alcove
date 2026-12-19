@@ -99,9 +99,7 @@
   "psi_engine_rebuild.yaml": {
     "build": "contents: read",
     "compare": "contents: read",
-    "locate": "contents: read",
-    "native": "contents: read",
-    "wasm": "contents: read"
+    "locate": "contents: read"
   },
   "psi_engine_release.yaml": {
     "attest": "attestations: write, contents: read, id-token: write",

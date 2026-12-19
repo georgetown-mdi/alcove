@@ -41,8 +41,7 @@ const GIT_REF = /^[\w./-]+$/;
  * beside the bytes it describes, so an identity read from it alone would let
  * the writer of `lib/` choose whose attestation counts; this list is what a
  * marker is held to, offline, before `gh` runs. This repository's release
- * workflow, dispatched on `staging`, is the producer. The fork's identity is
- * accepted only for the one tarball it built that is vendored here, by digest.
+ * workflow, dispatched on `staging`, is the producer.
  * docs/spec/THIRD_PARTY_CODE.md, Provenance.
  */
 export const ACCEPTED_IDENTITIES = Object.freeze([
@@ -51,13 +50,6 @@ export const ACCEPTED_IDENTITIES = Object.freeze([
     signer_workflow:
       "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml",
     source_ref: "refs/heads/staging",
-  }),
-  Object.freeze({
-    producer_repository: "georgetown-mdi/OpenMinedPSI",
-    signer_workflow:
-      "georgetown-mdi/OpenMinedPSI/.github/workflows/native-prebuilds.yml",
-    source_ref: "refs/heads/master",
-    sha256: "5cf4864607e6d9711ddc2ae2df41de5b5e58c32364cbf0c7b932dc62b1b6502d",
   }),
 ]);
 
@@ -163,30 +155,22 @@ export function markerProblems(marker) {
 }
 
 /**
- * Why a well-formed marker's producer identity is not accepted for bytes
- * hashing to `digest`, or `undefined` when an entry of `ACCEPTED_IDENTITIES`
- * covers it. A marker with no `source_ref`, which only a disarmed one can be,
- * is matched on its repository and workflow; an entry pinned to a digest
- * covers only the bytes with that digest.
+ * Why a well-formed marker's producer identity is not accepted, or `undefined`
+ * when an entry of `ACCEPTED_IDENTITIES` covers it. A marker with no
+ * `source_ref`, which only a disarmed one can be, is matched on its repository
+ * and workflow.
  */
-export function identityProblem(marker, digest) {
-  const named = ACCEPTED_IDENTITIES.filter(
+export function identityProblem(marker) {
+  const accepted = ACCEPTED_IDENTITIES.some(
     (entry) =>
       entry.producer_repository === marker.producer_repository &&
       entry.signer_workflow === marker.signer_workflow &&
       (marker.source_ref === undefined ||
         entry.source_ref === marker.source_ref),
   );
-  if (
-    named.some((entry) => entry.sha256 === undefined || entry.sha256 === digest)
-  ) {
-    return undefined;
-  }
+  if (accepted) return undefined;
   const identity = `${marker.producer_repository}, ${marker.signer_workflow}${marker.source_ref === undefined ? "" : ` at ${marker.source_ref}`}`;
-  if (named.length > 0) {
-    return `the marker names ${identity}, which is accepted only for the tarball with sha256 ${named.map((entry) => entry.sha256).join(" or ")}, not for these bytes (sha256 ${digest}).`;
-  }
-  return `the marker names ${identity}, which is not an accepted producer identity. Accepted: ${ACCEPTED_IDENTITIES.map((entry) => `${entry.signer_workflow} at ${entry.source_ref}${entry.sha256 === undefined ? "" : ` (sha256 ${entry.sha256} only)`}`).join("; ")}.`;
+  return `the marker names ${identity}, which is not an accepted producer identity. Accepted: ${ACCEPTED_IDENTITIES.map((entry) => `${entry.signer_workflow} at ${entry.source_ref}`).join("; ")}.`;
 }
 
 /**
@@ -382,7 +366,7 @@ export function checkProvenance({
       `${markerPath} records sha256 ${marker.sha256} but ${artifact} hashes to ${digest}.`,
     );
   }
-  const identity = identityProblem(marker, digest);
+  const identity = identityProblem(marker);
   if (identity !== undefined) problems.push(`${markerPath}: ${identity}`);
   if (problems.length > 0) {
     return {

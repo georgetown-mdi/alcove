@@ -8,9 +8,7 @@ The PSI addon `@openmined/psi.js` is not installed from a registry. It is built
 from `engine/` by this repository's release workflow,
 `.github/workflows/psi_engine_release.yaml`, published as the GitHub Release
 `engine-v<version>`, and copied into this repository as
-`lib/openmined-psi.js-<version>.tgz`, a `file:` dependency. The tarball
-vendored before the first such release was built by the fork
-[`georgetown-mdi/OpenMinedPSI`](https://github.com/georgetown-mdi/OpenMinedPSI).
+`lib/openmined-psi.js-<version>.tgz`, a `file:` dependency.
 This is the procedure for replacing those bytes, and the steps a reviewer
 performs to establish where they came from.
 
@@ -24,7 +22,7 @@ this document, not a formality.
 | --- | --- | --- |
 | `lib/<tarball>.sha256` | The bytes in the tree are the bytes the commit intended: no truncated checkout, corrupt download, or half-finished re-vendor | `sha256sum` alone -- no network, no token |
 | `lib/<tarball>.provenance.json` plus `gh attestation verify` | The bytes came out of a named workflow run in the producing repository, at a named commit | Network, a GitHub token, and `gh` |
-| `.github/workflows/psi_engine_rebuild.yaml` | The source at that commit, built by the toolchain pinned there, gives the same bytes for every file outside `prebuilds/` and the four Linux addons | A pull request changing the tarball, and about 8 minutes of CI for the fork's tarball |
+| `.github/workflows/psi_engine_rebuild.yaml` | The source at that commit, built by the toolchain pinned there, gives the same bytes for every file outside `prebuilds/` and the four Linux addons | A pull request changing the tarball, and about 20 minutes of CI (the `2.0.6-alcove.5` re-vendor's run, 2026-12-18) |
 
 The sidecar cannot do the provenance job: it is committed alongside the bytes it
 describes, so whoever writes one writes the other. The attestation lives in the
@@ -274,11 +272,12 @@ procedure. Against the branch:
 
 ## First armed run
 
-The positive path has run end to end for the fork's tarball: the fork attests,
-and `npm run check:prebuild-provenance` passes against a real attestation
-rather than only in its failing direction. Two things still need watching on
-the pull request that arms a marker, and above all on the first one naming this
-repository:
+The positive path has run end to end for a tarball this repository released:
+the marker for `2.0.6-alcove.5`, the first to name this repository, merged
+armed on 2026-12-18, and CI's runs of `npm run check:prebuild-provenance` on
+its pull request passed against the release's attestation rather than only in
+the check's failing direction. Two things stay standing checks on every pull
+request that arms a marker:
 
 - **The verifier passes in CI, not only locally**, which only CI's own run can
   exercise. CI authenticates with the workflow's `GITHUB_TOKEN` against the
@@ -289,8 +288,8 @@ repository:
   this breaks.
 
 - **The `--source-ref` recorded matches the branch the producing run ran
-  on**: `refs/heads/staging` for this repository, `refs/heads/master` for the
-  fork. It is checked independently of `--source-digest`: an attestation
+  on**, `refs/heads/staging`. It is checked independently of
+  `--source-digest`: an attestation
   issued on another branch fails the verification even when the two refs
   point at the same commit (a fast-forwarded branch run still fails this way
   even though its commit already sits on the producer's branch), and the

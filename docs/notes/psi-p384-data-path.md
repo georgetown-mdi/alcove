@@ -12,7 +12,7 @@ It follows the curve measurement in [psi-masking-curve-spike.md](psi-masking-cur
 See [docs/notes/README.md](README.md)._
 
 Alcove masks each linkage value by hashing it to a point on an elliptic curve and multiplying the point by a secret scalar that lives for one exchange ([PROTOCOL.md, PSI base function](../spec/PROTOCOL.md#psi-base-function)).
-The engine that does it is the project's fork of OpenMined PSI, `georgetown-mdi/OpenMinedPSI`, whose source is in this repository under `engine/`, vendored as `@openmined/psi.js`: a WebAssembly module in the browser and a native N-API addon in the CLI ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
+The engine that does it is the project's own build of OpenMined PSI, imported from its fork `georgetown-mdi/OpenMinedPSI` into this repository under `engine/`, built and released here, and vendored as `@openmined/psi.js`: a WebAssembly module in the browser and a native N-API addon in the CLI ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
 On 2026-12-10 the maintainer decided that P-384 masking ships and that the engine's data path is rebuilt in the fork, not patched to accept a second curve: "If we're going to pull in the Google code and vendor it ourselves for this work, we can own the whole pipeline and do it right."
 This note records where the engine's memory and time go today, the plan for the rebuild, and the decisions it rests on.
 
@@ -212,7 +212,7 @@ Elements travel as one packed buffer of fixed-width points, 49 bytes each, never
   The WebAssembly binding gives the caller a writable view of module memory to fill, in place of today's byte-by-byte copy.
 - **One suite.**
   Every operation takes the suite as a parameter, and the core has one suite, P-384.
-- **Curve arithmetic stays in BoringSSL**, the library and version the fork pins today with its one thread-teardown patch.
+- **Curve arithmetic stays in BoringSSL**, the library and version the engine pins today with its one thread-teardown patch.
   The core calls its public functions: hash to the curve, decode, multiply, encode and random scalar, plus the one function stage F3's patch adds.
 
 Removed from the fork:
@@ -345,8 +345,8 @@ The allowance is today's worst measured share above the floor, 2.7 percent: the 
 Each stage is one pull request: F1 in the fork, and every other stage in Alcove, F2 to F7 under `engine/`.
 Every engine stage takes the project's full review, review rounds plus a security panel, and the maintainer's approval ([CONTRIBUTING.md, Dependency Policy](../../CONTRIBUTING.md#dependency-policy)).
 Every stage lands before 0.9.0 final.
-The attested tarball is built from the fork until the release flow moves to Alcove.
-That move lands before F7, the stage that publishes the tarball; until then an `engine/` change reaches the shipped tarball only when that move lands.
+The attested tarball is built by Alcove's release flow, `psi_engine_release.yaml`, whose first release was `engine-v2.0.6-alcove.5`.
+An `engine/` change reaches the shipped tarball only when a release holding it is vendored; F7 is the stage that publishes the rebuilt engine.
 
 | # | Stage | Repository | Delivers | After |
 | --- | --- | --- | --- | --- |

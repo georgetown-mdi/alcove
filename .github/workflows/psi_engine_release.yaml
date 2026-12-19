@@ -11,7 +11,10 @@ name: PSI Engine Release
 #   release  as attest, with `release` set. Creates the tag engine-v<version>
 #            at the run's commit and the Release holding the tarball and its
 #            sha256. An existing tag fails the job, so a version is released
-#            once. Never marked latest: release.yaml owns that marker.
+#            once. Published as a pre-release, so it never holds GitHub's
+#            Latest marker, which only a final Alcove release (release.yaml)
+#            takes: `--latest=false` alone is ignored while no full release
+#            exists.
 #
 # The tag is not v<version>: the "Protect release tags" ruleset reserves
 # refs/tags/v*.*.* for Alcove's own releases, which release.yaml builds.
@@ -176,7 +179,7 @@ jobs:
             echo "sha256: $SHA256"
           } > notes.md
           if ! gh release create "$tag" "$TARBALL" "$TARBALL.sha256" \
-            --verify-tag --title "$tag" --notes-file notes.md --latest=false; then
+            --verify-tag --title "$tag" --notes-file notes.md --prerelease --latest=false; then
             echo "::error::tag $tag was created at $GITHUB_SHA, but its Release was not. Create the Release for that tag from this run's openmined-psi-tarball artifact, or delete the tag and re-run this job."
             exit 1
           fi
