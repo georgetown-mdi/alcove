@@ -53,7 +53,7 @@ Two facts bear on it:
   A proxy there would let the tab be the SSH client instead, which no console workflow needs today, at the cost of the browser SSH client, the wrap on the web side, and a WebSocket route on the console server.
 - **The public web application is the one that lacks a route to an SFTP server.**
   A browser SFTP path there would let a hosted-app party exchange with a partner who uses SFTP, and run a recurring managed exchange over SFTP on the app's schedule.
-  It takes the public app past WebRTC alone, to the SFTP exchanges as either party through an SFTP relay that `CLAUDE.md` (Applications) now states, ships an SSH client to every browser, and needs a proxy the party can reach.
+  It takes the public app past WebRTC alone, to the SFTP exchanges as either party through an SFTP relay that `CLAUDE.md` (Applications) states, ships an SSH client to every browser, and needs a proxy the party can reach.
 
 ## What the proxy speaks
 
@@ -145,7 +145,7 @@ What the operator chooses for themselves -- which proxy, one run by another orga
 - **A hosted service the project runs.**
   - It is the only shape that lets a hosted-app party use SFTP with nothing to deploy.
   - It puts the project in the path of every browser SFTP exchange: client addresses, which SFTP server each party uses, timing and volume.
-    The project runs peer coordination, the relays and the relay registrar for the hosted web application, and no instance of any other supporting service ([COMMUNICATION.md](../COMMUNICATION.md#supporting-services)).
+    The project runs peer coordination, the TURN and WebSocket relays and the relay registrar for the hosted web application, and no instance of any other supporting service ([COMMUNICATION.md](../COMMUNICATION.md#supporting-services)).
   - Shared by every party, it cannot have a fixed target, so it needs the allowlist shape, and an open list makes it a TCP relay for anyone.
 - **Operator-run.**
   The party that runs the SFTP server, or the browser party's own organization, runs a fixed-target proxy at its network edge.

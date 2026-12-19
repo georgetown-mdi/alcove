@@ -106,7 +106,6 @@ What the figures decide:
   If the hidden-tab gap exceeds 90 s, the timer moves into a worker, whose timers the page's throttling does not reach.
 - **What the 2026-11-09 host run recorded.**
   The run was on the x86-64 bench host: headed Chromium 156.0.8078.4 as the starter at 2^23 elements a side, its tab hidden, with the throttling switches Playwright adds removed.
-  The result file is host-local and agent-written.
   The tab crashed at 5,645 s, near the end of its second operation, and its own record of the frames it sent was lost with it.
   The partner's record of what arrived survived: 186 of 188 frames were still-working frames, at 30.0 to 31.0 s apart, and the largest gap between any two arriving frames was 50.6 s, below the 90 s that would move the timer into a worker.
   No freeze or discard showed while frames kept arriving.
@@ -129,8 +128,6 @@ Stays WebRTC and the WebSocket relay only.
 - **Open: a browser party waiting through a browser partner's step over SFTP.**
   At `BROWSER_PSI_SET_MAX_ELEMENTS` (8,388,608 elements) and the 0.58 ms an element in the longest gap that the spec records, one operation takes about 4,900 s, above the 1 h (3,600 s) default whole-frame budget.
   This is arithmetic from a per-element figure, not a measured run: no browser file-sync run at the ceiling has been timed.
-  A measured wait above 1 h on this path is a runtime defect, to be filed as its own item.
-
 ### Mixed builds
 
 No wire field and no fallback.
