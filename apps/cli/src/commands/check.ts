@@ -82,31 +82,20 @@ function filesNamed(spec: ExchangeSpec, configFile: string): Named[] {
       setting,
       path: resolveConfigFilePath(configFile, setting, written, shown),
     }));
-  return [...written, ...defaultTokenNamed(spec, configFile)];
+  return [...written, ...defaultTokenNamed(spec)];
 }
 
 /**
  * The service account token file a run signs in to Vault with where the
  * configuration does not write one, at the setting that would name it.
  */
-function defaultTokenNamed(spec: ExchangeSpec, configFile: string): Named[] {
+function defaultTokenNamed(spec: ExchangeSpec): Named[] {
   if (spec.keyStore === undefined) return [];
   const { reference, byDefault } = serviceAccountTokenReference(
     spec.keyStore.auth,
   );
   if (!byDefault) return [];
-  const setting = SERVICE_ACCOUNT_TOKEN_SETTING;
-  return [
-    {
-      setting,
-      path: resolveConfigFilePath(
-        configFile,
-        setting,
-        reference.slice(1),
-        reference,
-      ),
-    },
-  ];
+  return [{ setting: SERVICE_ACCOUNT_TOKEN_SETTING, path: reference.slice(1) }];
 }
 
 function errnoOf(err: unknown): unknown {
@@ -316,7 +305,7 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
 function remedyText(remedy: CheckRemedy, cause: CheckCauseKind): string {
   switch (remedy.kind) {
     case "changeSetting":
-      return `change ${sanitizeForDisplay(remedy.setting)} in the config file.`;
+      return `set ${sanitizeForDisplay(remedy.setting)} in the config file.`;
     case "runCommand":
       return `run ${remedy.command.map(shownCommandArgument).join(" ")}`;
     case "askPartner":

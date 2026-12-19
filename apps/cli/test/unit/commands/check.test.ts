@@ -256,7 +256,7 @@ describe("alcove check, a file the configuration names", () => {
     expect((await check()).stdout.split("\n")).toEqual([
       `Checked config file ${configFile}: 1 problem found.`,
       `  signing.identity_file: There is no file at ${path.join(dir, "identity.json")}.`,
-      "    To fix, change signing.identity_file in the config file.",
+      "    To fix, set signing.identity_file in the config file.",
       "",
     ]);
   });
@@ -497,7 +497,7 @@ describe("alcove check's report", () => {
   const REMEDY_LINES: Array<[CheckRemedy, string]> = [
     [
       { kind: "changeSetting", setting: "connection.path" },
-      "To fix, change connection.path in the config file.",
+      "To fix, set connection.path in the config file.",
     ],
     [
       { kind: "runCommand", command: ["alcove", "relay", "enroll"] },

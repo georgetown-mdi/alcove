@@ -748,7 +748,7 @@ Checked config file alcove.yaml: 2 problems found.
   connection.path: There is no folder at /mnt/exchange.
     To fix, mount /mnt/exchange so this process can reach it; in a container, mount it at that path.
   signing.identity_file: There is no file at /work/identity.json.
-    To fix, change signing.identity_file in the config file.
+    To fix, set signing.identity_file in the config file.
 ```
 
 - **Each problem** names the setting, what is wrong at the path checked, and what to do: change the setting, mount the folder, or give the user the process runs as permission to read the file or to read and write in the folder. A missing file whose folder is not there either is remedied by mounting that folder.
