@@ -20,6 +20,7 @@ import type {
   RunTurnServer,
   RunWebSocketRelay,
 } from "./relayCredential.js";
+import type { WebSocketRelayCloseName } from "./websocketRelayCloseCodes.js";
 
 /**
  * The one bound on the relay request: a relay that has given no relay
@@ -459,20 +460,20 @@ export function webSocketRelayCheckId(position: number): string {
 }
 
 /**
- * The closes the WebSocket relay refuses a hello with. 4006, role taken, is
- * absent: the relay sends it only once the proof has verified.
+ * The closes the WebSocket relay refuses a hello with. Left out are the
+ * closes it sends only to an admitted party or its partner (normal,
+ * partnerEnded, roleTaken, idle, queueLimit), and controlFrameLimit, which
+ * answers a flood of control frames, not the hello.
  */
-type WebSocketRelayHelloRefusal =
-  | "goingAway"
-  | "messageTooBig"
-  | "internalError"
-  | "helloMalformed"
-  | "unexpectedMessage"
-  | "notEnrolled"
-  | "proofRefused"
-  | "proofExpired"
-  | "helloTimeout"
-  | "relayFull";
+type WebSocketRelayHelloRefusal = Exclude<
+  WebSocketRelayCloseName,
+  | "normal"
+  | "partnerEnded"
+  | "roleTaken"
+  | "idle"
+  | "queueLimit"
+  | "controlFrameLimit"
+>;
 
 // What each refusal means for the check (docs/spec/WEBSOCKET_RELAY.md, Close
 // codes).
@@ -480,6 +481,7 @@ const WEBSOCKET_RELAY_REFUSAL_WORDS: Readonly<
   Record<WebSocketRelayHelloRefusal, string>
 > = {
   goingAway: "the relay is shutting down",
+  tooManyFragments: "the relay refused a message this side sent",
   messageTooBig: "the relay refused a message this side sent",
   internalError: "the relay could not check the proof",
   helloMalformed: "the relay refused a message this side sent",

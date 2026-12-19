@@ -71,3 +71,38 @@ export function webSocketRelayCloseName(
 ): WebSocketRelayCloseName | undefined {
   return CLOSE_NAMES.get(code);
 }
+
+/**
+ * Whether a client that has not started dials again after each close the
+ * relay sends: the partner may enroll the key later (notEnrolled), an earlier
+ * socket of this side may still hold the role (roleTaken), the partner left
+ * the pairing (normal, partnerEnded), or the pairing sat idle (idle).
+ */
+const REDIALS_ON: Readonly<Record<WebSocketRelayCloseName, boolean>> = {
+  normal: true,
+  goingAway: false,
+  tooManyFragments: false,
+  messageTooBig: false,
+  internalError: false,
+  partnerEnded: true,
+  helloMalformed: false,
+  unexpectedMessage: false,
+  notEnrolled: true,
+  proofRefused: false,
+  proofExpired: false,
+  roleTaken: true,
+  helloTimeout: false,
+  relayFull: false,
+  idle: true,
+  queueLimit: false,
+  controlFrameLimit: false,
+};
+
+/**
+ * Whether a close before the exchange begins is followed by a new socket. A
+ * code the relay does not send is a dropped connection, and is.
+ */
+export function webSocketRelayRedialsOn(code: number): boolean {
+  const name = webSocketRelayCloseName(code);
+  return name === undefined || REDIALS_ON[name];
+}

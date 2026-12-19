@@ -11,11 +11,12 @@
 // takes the line escape from `./untrusted-text`, which reaches no package
 // either (scripts/broker-core-reach.test.mjs). A name belongs here only when
 // the relay's own source uses it, or it reads the close-code table the relay
-// and both clients share.
+// and both clients share (the redial answer included).
 
 export {
   WebSocketRelayCloseCode,
   webSocketRelayCloseName,
+  webSocketRelayRedialsOn,
 } from "./websocketRelayCloseCodes";
 export type { WebSocketRelayCloseName } from "./websocketRelayCloseCodes";
 export {

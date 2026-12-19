@@ -16,6 +16,7 @@ import {
 import {
   WebSocketRelayCloseCode,
   webSocketRelayCloseName,
+  webSocketRelayRedialsOn,
 } from "@alcove/core/websocket-relay";
 
 import { inactivityTimeoutGuidance } from "../timeoutGuidance";
@@ -42,7 +43,6 @@ import type {
   ParkedRelay,
   RendezvousRole,
 } from "@alcove/core";
-import type { WebSocketRelayCloseName } from "@alcove/core/websocket-relay";
 
 /**
  * The CLI's transport over the WebSocket relay (docs/spec/WEBSOCKET_RELAY.md,
@@ -147,38 +147,6 @@ export const RELAY_ABANDON_CLOSE_CODE = 4000;
 const WEBSOCKET_OPEN = 1;
 const WEBSOCKET_CLOSING = 2;
 const WEBSOCKET_CLOSED = 3;
-
-/**
- * Whether a relay that has not started dials again after each close the relay
- * sends: the partner may enroll the key later (4003), an earlier socket of
- * this side may still hold the role (4006), the partner left the pairing
- * (1000, 4000), or the pairing sat idle (4009).
- */
-const REDIALS_ON: Readonly<Record<WebSocketRelayCloseName, boolean>> = {
-  normal: true,
-  goingAway: false,
-  tooManyFragments: false,
-  messageTooBig: false,
-  internalError: false,
-  partnerEnded: true,
-  helloMalformed: false,
-  unexpectedMessage: false,
-  notEnrolled: true,
-  proofRefused: false,
-  proofExpired: false,
-  roleTaken: true,
-  helloTimeout: false,
-  relayFull: false,
-  idle: true,
-  queueLimit: false,
-  controlFrameLimit: false,
-};
-
-/** Whether a close before the start is dialed again on; any code the relay does not send is a drop. */
-function redialsOn(code: number): boolean {
-  const name = webSocketRelayCloseName(code);
-  return name === undefined || REDIALS_ON[name];
-}
 
 /**
  * The hello frame a party sends first: its role, the exchange id its relay key
@@ -706,7 +674,7 @@ class RelayParking implements ParkedRelay {
       }
       return;
     }
-    if (!redialsOn(event.code)) {
+    if (!webSocketRelayRedialsOn(event.code)) {
       this.fail(refusal);
       return;
     }

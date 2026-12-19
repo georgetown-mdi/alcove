@@ -19,6 +19,7 @@ import {
 import {
   WebSocketRelayCloseCode,
   webSocketRelayCloseName,
+  webSocketRelayRedialsOn,
 } from "@alcove/core/websocket-relay";
 
 import { DEFAULT_PEER_CLOSE_TIMEOUT_MS } from "./waitForPeerClose";
@@ -32,7 +33,6 @@ import type {
   WebSocketRelayProof,
 } from "@alcove/core";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
-import type { WebSocketRelayCloseName } from "@alcove/core/websocket-relay";
 
 /**
  * The wait for the partner's hello: the WebRTC rendezvous budget, since one
@@ -81,39 +81,6 @@ const CLOSE_NORMAL = WebSocketRelayCloseCode.normal;
 /** The code this side closes with when it ends the socket without a clean
  * close; the relay passes any code but 1000 to the partner as 4000. */
 const CLOSE_ABNORMAL = 4000;
-
-/**
- * Whether each close the relay sends before the exchange begins is followed
- * by a new socket: the partner leaving the pairing (1000, 4000), a key the
- * partner may enroll later (4003), an earlier socket of this side still
- * holding the role (4006), and the relay's idle bound (4009).
- */
-const REDIALS_ON: Readonly<Record<WebSocketRelayCloseName, boolean>> = {
-  normal: true,
-  goingAway: false,
-  tooManyFragments: false,
-  messageTooBig: false,
-  internalError: false,
-  partnerEnded: true,
-  helloMalformed: false,
-  unexpectedMessage: false,
-  notEnrolled: true,
-  proofRefused: false,
-  proofExpired: false,
-  roleTaken: true,
-  helloTimeout: false,
-  relayFull: false,
-  idle: true,
-  queueLimit: false,
-  controlFrameLimit: false,
-};
-
-/** Whether a close before the exchange begins is followed by a new socket;
- * a code the relay does not send is a dropped connection, and is. */
-function redialsOn(code: number): boolean {
-  const name = webSocketRelayCloseName(code);
-  return name === undefined || REDIALS_ON[name];
-}
 
 /** Options for {@link parkWebSocketRelayConnection} and
  * {@link openWebSocketRelayConnection}. */
@@ -764,7 +731,7 @@ class RelayParking implements ParkedRelay {
       }
       return;
     }
-    if (!redialsOn(event.code)) {
+    if (!webSocketRelayRedialsOn(event.code)) {
       this.fail(error);
       return;
     }
