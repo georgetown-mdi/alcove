@@ -197,8 +197,8 @@ priced -- not this note.
   parity tests. Same handling: a case wanted on both loaders reaches them by
   living in a published package.
 - `webrtcInboundFrameFixtures.ts` -- test-only. The labelled WebRTC inbound
-  frames, chunk envelopes and malformed datagrams both transports' parity suites
-  drive, built with the packer core declares.
+  frames, chunk envelopes, chunk sequences and malformed datagrams both
+  transports' parity suites drive, built with the packer core declares.
 - `websocketRelayProofFixtures.ts` -- test-only. The labelled refused WebSocket
   relay proofs and the refusal each draws, driven through core's proof parse
   and check and through the relay's hello. It imports only core's own modules,

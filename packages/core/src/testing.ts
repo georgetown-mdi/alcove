@@ -181,11 +181,12 @@ export {
 export { boundedInboundFramesWithBounds } from "./connection/webrtcInboundBounds.js";
 export type { InboundBoundOverrides } from "./connection/webrtcInboundBounds.js";
 
-// The labelled WebRTC inbound frames, chunk envelopes and malformed datagrams
+// The labelled WebRTC inbound frames, chunk envelopes, chunk sequences and malformed datagrams
 // both transports' suites hold their receive paths to, built with the real
 // packer core declares.
 export {
   WEBRTC_CHUNK_ENVELOPE_FIXTURES,
+  WEBRTC_CHUNK_SEQUENCE_FIXTURES,
   WEBRTC_INBOUND_FRAME_FIXTURES,
   WEBRTC_MALFORMED_DATAGRAM_FIXTURES,
   comparableVerdict,
@@ -200,6 +201,7 @@ export type {
   FrameScanLimits,
   FrameVerdict,
   WebrtcChunkEnvelopeFixture,
+  WebrtcChunkSequenceFixture,
   WebrtcFrameFixture,
   WebrtcMalformedDatagramFixture,
 } from "./connection/webrtcInboundFrameFixtures.js";

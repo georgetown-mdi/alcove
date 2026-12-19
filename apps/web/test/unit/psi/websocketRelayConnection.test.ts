@@ -759,23 +759,21 @@ describe("the inbound path", () => {
     expect(socket.closedWith).toBe(4000);
   });
 
-  test("refuses a chunk repeated past the chunk limit before the frame is joined", async () => {
+  test("refuses a repeated chunk before the frame is joined", async () => {
     const { socket, mc } = await openStarted({
       inboundFrames: () => boundedInboundFramesWithBounds({ maxChunks: 4 }),
     });
     const chunks = partnerFrames(new Uint8Array(20_000).fill(3));
     expect(chunks).toHaveLength(2);
     const [first, last] = chunks;
-    // Repeats past the declared two chunks are charged against the limit of
-    // four, and the fifth arrival is refused.
-    for (let i = 0; i < 4; i++) socket.fromRelay(first);
+    socket.fromRelay(first);
     expect(socket.closedWith).toBeUndefined();
     socket.fromRelay(first);
     expect(socket.closedWith).toBe(4000);
     socket.fromRelay(last);
     await expect(mc.receive()).rejects.toMatchObject({
       kind: "protocol",
-      message: expect.stringMatching(/exceeds its 4-chunk reassembly limit/),
+      message: expect.stringMatching(/a chunk index repeats one already sent/),
     });
   });
 

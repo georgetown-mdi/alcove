@@ -176,16 +176,19 @@ test("a reassembly declaring more chunks than the cap is refused up front", () =
   ).toContain("4-chunk reassembly limit");
 });
 
-test("a repeated chunk ordinal is charged but never completes the frame", () => {
-  const bounds = boundedInboundFramesWithBounds({ maxChunks: 6 });
+test("a repeated chunk ordinal is refused before it is charged", () => {
+  const bounds = boundedInboundFramesWithBounds({
+    maxFrameBytes: MIN_CHUNK_RESIDENT_BYTES,
+  });
   const repeated = chunk(1, 0, 3, new Uint8Array(8));
-  for (let i = 0; i < 6; i += 1) {
-    expect(bounds.accept(repeated)).toEqual({ kind: "pending" });
-  }
-  // Only one distinct ordinal ever arrived, so the frame is still incomplete;
-  // the seventh repeat trips the per-reassembly chunk cap.
-  expect(refusal(() => bounds.accept(repeated)).message).toContain(
-    "6-chunk reassembly limit",
+  expect(bounds.accept(repeated)).toEqual({ kind: "pending" });
+  // The byte cap is spent by the first chunk, so a refusal naming the chunk
+  // stream rather than the size limit shows the repeat is refused ahead of the
+  // byte charge.
+  const { kind, message } = refusal(() => bounds.accept(repeated));
+  expect(kind).toBe("protocol");
+  expect(message).toBe(
+    "the peer sent an invalid WebRTC chunk stream: a chunk index repeats one already sent",
   );
 });
 

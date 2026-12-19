@@ -7,6 +7,7 @@ import {
 } from "@alcove/core";
 import {
   WEBRTC_CHUNK_ENVELOPE_FIXTURES,
+  WEBRTC_CHUNK_SEQUENCE_FIXTURES,
   WEBRTC_INBOUND_FRAME_FIXTURES,
   WEBRTC_MALFORMED_DATAGRAM_FIXTURES,
   boundedInboundFramesWithBounds,
@@ -198,6 +199,32 @@ describe("the CLI reassembler against the shared chunk envelopes", () => {
         fixture.refused ? { refused: "protocol" } : { kind: "pending" },
       );
     }
+  });
+});
+
+describe("the CLI reassembler against the shared chunk sequences", () => {
+  test("refuses a repeated chunk index as the web PeerJS wrap does", () => {
+    for (const fixture of WEBRTC_CHUNK_SEQUENCE_FIXTURES) {
+      const bounds = new BoundedInboundFrames();
+      const outcomes: Array<unknown> = [];
+      for (const datagram of fixture.datagrams) {
+        try {
+          outcomes.push(bounds.accept(datagram));
+        } catch (err) {
+          if (!(err instanceof ConnectionError)) throw err;
+          outcomes.push({ refused: err.kind });
+        }
+      }
+      const held = fixture.datagrams.map(() => ({ kind: "pending" }));
+      expect(outcomes, fixture.label).toEqual(
+        fixture.refused
+          ? [...held.slice(0, -1), { refused: "protocol" }]
+          : held,
+      );
+    }
+    expect(
+      new Set(WEBRTC_CHUNK_SEQUENCE_FIXTURES.map(({ refused }) => refused)),
+    ).toEqual(new Set([true, false]));
   });
 });
 

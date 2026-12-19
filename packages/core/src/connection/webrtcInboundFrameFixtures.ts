@@ -534,6 +534,64 @@ export const WEBRTC_CHUNK_ENVELOPE_FIXTURES: Array<WebrtcChunkEnvelopeFixture> =
     refused,
   }));
 
+/** One labelled run of chunk envelopes for one frame, in arrival order, and whether
+ * both transports must refuse the run at its last datagram (`true`) or hold the
+ * frame as a partial (`false`). Each datagram before the last is one both
+ * transports hold. */
+export interface WebrtcChunkSequenceFixture {
+  readonly label: string;
+  readonly datagrams: ReadonlyArray<Uint8Array>;
+  readonly refused: boolean;
+}
+
+function sequenceOf(
+  total: number,
+  indexes: ReadonlyArray<number>,
+): ReadonlyArray<Uint8Array> {
+  return indexes.map((n) => chunkEnvelope({ n, total }));
+}
+
+const chunkSequences: Array<{
+  label: string;
+  total: number;
+  indexes: ReadonlyArray<number>;
+  refused: boolean;
+}> = [
+  {
+    label: "two distinct indexes of three",
+    total: 3,
+    indexes: [0, 1],
+    refused: false,
+  },
+  {
+    label: "the same index twice in a row",
+    total: 3,
+    indexes: [0, 0],
+    refused: true,
+  },
+  {
+    label: "an index repeated after another arrived between",
+    total: 3,
+    indexes: [0, 1, 0],
+    refused: true,
+  },
+  {
+    label: "a repeat of the last index of the frame",
+    total: 2,
+    indexes: [1, 1],
+    refused: true,
+  },
+];
+
+/** The chunk sequences both transports are held to: distinct indexes held
+ * pending, and an index repeated, adjacent or not, refused. */
+export const WEBRTC_CHUNK_SEQUENCE_FIXTURES: Array<WebrtcChunkSequenceFixture> =
+  chunkSequences.map(({ label, total, indexes, refused }) => ({
+    label,
+    datagrams: sequenceOf(total, indexes),
+    refused,
+  }));
+
 /** One labelled datagram no PeerJS binary sender emits, as the data channel hands
  * it to a transport, and the refusal both transports must raise for it. A data
  * channel types each message on its own, so a text or zero-length message can
