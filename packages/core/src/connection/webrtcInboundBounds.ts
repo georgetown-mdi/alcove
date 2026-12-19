@@ -78,7 +78,7 @@ import {
 
 /** What one accepted datagram produced. */
 export type InboundOutcome =
-  /** Nothing to deliver yet: a chunk was retained, dropped, or evicted. */
+  /** Nothing to deliver yet: a chunk was retained or evicted. */
   | { kind: "pending" }
   /** The peer's in-band clean close. */
   | { kind: "close" }
