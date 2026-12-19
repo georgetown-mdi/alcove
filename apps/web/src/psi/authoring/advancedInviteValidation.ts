@@ -29,6 +29,10 @@ import {
 } from "@alcove/core";
 
 import {
+  SEMANTIC_TYPE_LABELS,
+  withIndefiniteArticle,
+} from "../metadataEditing";
+import {
   descriptorFor,
   functionDisplay,
   isFanOutFunction,
@@ -36,7 +40,6 @@ import {
   isStepValid,
   refusedCleaningFanOut,
 } from "../standardizationAuthoring";
-import { SEMANTIC_TYPE_LABELS } from "../metadataEditing";
 
 import {
   REVEAL_IDENTIFIERS_INSTEAD,
@@ -1019,16 +1022,26 @@ function changedTypeMessage(
       (bound === undefined || column.name === bound) &&
       readable.includes(column.type),
   );
+  const declaredWithArticle = withIndefiniteArticle(declared);
+  const builtWithArticle = withIndefiniteArticle(
+    SEMANTIC_TYPE_LABELS[builtType],
+  );
   return (
-    `${field}: these terms declare it as a ${declared} field, but your ` +
-    `columns build a field of that name as a ${SEMANTIC_TYPE_LABELS[builtType]} ` +
-    "field, so the terms are refused. " +
-    (nameIsCause
-      ? `A ${declared} field loads only under its standard name, ` +
-        `${imported.type}. Rename the field in the configuration, then ` +
-        "paste the configuration again."
-      : "Edit the document to declare the type your columns build, or use it " +
-        "directly without the editor.")
+    `${field}: these terms declare it as ${declaredWithArticle} field, but ` +
+    `your columns build a field of that name as ${builtWithArticle} field, ` +
+    "so the terms are refused. " +
+    (!nameIsCause
+      ? "Edit the document to declare the type your columns build, or use it " +
+        "directly without the editor."
+      : readable.includes(builtType)
+        ? `${declaredWithArticle.charAt(0).toUpperCase()}${declaredWithArticle.slice(1)} ` +
+          `field loads only under its standard name, ${imported.type}. ` +
+          "Rename the field in the configuration, then paste the " +
+          "configuration again."
+        : `The name ${field} cannot name ${declaredWithArticle} field, ` +
+          `because it is the standard name of ${builtWithArticle} field. ` +
+          "Rename the field in the configuration, then paste the " +
+          "configuration again.")
   );
 }
 

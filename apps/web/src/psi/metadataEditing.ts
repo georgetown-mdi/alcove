@@ -71,6 +71,11 @@ export const SEMANTIC_TYPE_LABELS: Record<SemanticType, string> = {
   other: "Other (not used for matching)",
 };
 
+/** `label` after the indefinite article it is read with. */
+export function withIndefiniteArticle(label: string): string {
+  return `${/^[AEIO]/.test(label) ? "an" : "a"} ${label}`;
+}
+
 /** Consequence-labeled text for each disclosure choice. The wording states the
  * consequence ("not sent" / "Sent to your partner") so disclosure is conveyed by
  * the label, not by color or by an opaque role name. */

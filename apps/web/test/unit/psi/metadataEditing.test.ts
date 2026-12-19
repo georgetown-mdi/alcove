@@ -22,9 +22,10 @@ import {
   setColumnDisclosure,
   setColumnType,
   setColumnTypeForMatching,
+  withIndefiniteArticle,
 } from "../../../src/psi/metadataEditing.js";
 
-import type { ColumnMetadata, Metadata } from "@alcove/core";
+import type { ColumnMetadata, Metadata, SemanticType } from "@alcove/core";
 
 import type { DisclosureChoice } from "../../../src/psi/metadataEditing.js";
 
@@ -638,5 +639,33 @@ describe("the street name, unit and city column types", () => {
     expect(out[0].type).toBe("unit");
     expect(disclosureOf(out[0])).toBe("match");
     expect(isDisclosedToPartner(out[0])).toBe(false);
+  });
+});
+
+describe("withIndefiniteArticle", () => {
+  test("reads each type label with the article it is spoken with", () => {
+    const article: Record<SemanticType, "a" | "an"> = {
+      ssn: "a",
+      ssn4: "a",
+      first_name: "a",
+      last_name: "a",
+      date_of_birth: "a",
+      identifier: "a",
+      phone_number: "a",
+      email_address: "an",
+      street_number: "a",
+      street_name: "a",
+      unit: "an",
+      city: "a",
+      zip_code: "a",
+      state: "a",
+      county: "a",
+      other: "an",
+    };
+    for (const [type, label] of Object.entries(SEMANTIC_TYPE_LABELS)) {
+      expect(withIndefiniteArticle(label)).toBe(
+        `${article[type as SemanticType]} ${label}`,
+      );
+    }
   });
 });

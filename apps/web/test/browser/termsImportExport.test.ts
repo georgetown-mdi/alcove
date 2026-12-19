@@ -263,9 +263,10 @@ describe("TermsImportExport checks the draft a paste produces", () => {
     expect(page.getByRole("status").element().textContent).toBe(
       "ssn4: these terms declare it as a Social Security number field, but " +
         "your columns build a field of that name as a Last 4 of Social " +
-        "Security number field, so the terms are refused. A Social Security " +
-        "number field loads only under its standard name, ssn. Rename the " +
-        "field in the configuration, then paste the configuration again.",
+        "Security number field, so the terms are refused. The name ssn4 " +
+        "cannot name a Social Security number field, because it is the " +
+        "standard name of a Last 4 of Social Security number field. Rename " +
+        "the field in the configuration, then paste the configuration again.",
     );
     expect(imported).toEqual([]);
   });

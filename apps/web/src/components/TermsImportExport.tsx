@@ -18,7 +18,11 @@ import {
 
 import { fieldSourceColumnTypes, sanitizeForDisplay } from "@alcove/core";
 
-import { DISCLOSURE_LABELS, SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
+import {
+  DISCLOSURE_LABELS,
+  SEMANTIC_TYPE_LABELS,
+  withIndefiniteArticle,
+} from "@psi/metadataEditing";
 import { exportLinkageTerms, importLinkageTerms } from "@psi/linkageTermsIO";
 import { importedConstraintDivergenceMessage } from "@psi/authoring/advancedInvite";
 
@@ -48,8 +52,8 @@ function notLoadedSentence(entry: CleaningNotLoaded): string {
       );
     case "other-type":
       return (
-        `${field}: your column ${column} is not a ` +
-        `${SEMANTIC_TYPE_LABELS[entry.fieldType]} column. Set its type under ` +
+        `${field}: your column ${column} is not ` +
+        `${withIndefiniteArticle(SEMANTIC_TYPE_LABELS[entry.fieldType])} column. Set its type under ` +
         "Matching & sharing, then paste the configuration again."
       );
     case "other-name": {
@@ -59,17 +63,17 @@ function notLoadedSentence(entry: CleaningNotLoaded): string {
         fieldSourceColumnTypes(entry.fieldType).includes(entry.builtType)
       )
         return (
-          `${field}: a ${label} field taken from your column ${column} ` +
+          `${field}: ${withIndefiniteArticle(label)} field taken from your column ${column} ` +
           `loads only under its standard name, ${entry.fieldType}. Rename ` +
           "the field in the configuration, then paste the configuration again."
         );
       return (
-        `${field}: the name ${field} cannot name a ${label} field taken ` +
+        `${field}: the name ${field} cannot name ${withIndefiniteArticle(label)} field taken ` +
         `from your column ${column}` +
         (entry.builtType === undefined
           ? ""
-          : ", because it is the standard name of a " +
-            `${SEMANTIC_TYPE_LABELS[entry.builtType]} field`) +
+          : ", because it is the standard name of " +
+            `${withIndefiniteArticle(SEMANTIC_TYPE_LABELS[entry.builtType])} field`) +
         ". Rename the field in the configuration, then paste the " +
         "configuration again."
       );
