@@ -3,7 +3,11 @@
 import { expect, inject, test } from "vitest";
 
 import { EncryptedMessageConnection, generateSharedSecret } from "@alcove/core";
-import { PSIParticipant, linkViaPSI } from "@alcove/core/testing";
+import {
+  PSIParticipant,
+  boundedInboundFramesWithBounds,
+  linkViaPSI,
+} from "@alcove/core/testing";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 
@@ -103,10 +107,12 @@ test("two browser parties read one match table sent in several parts", async (ct
   try {
     const [inviter, acceptor] = await Promise.all([
       openPeerMessageConnection(inviterConn, {
-        maxFrameBytes: TEST_FRAME_BYTES,
+        inboundFrames: () =>
+          boundedInboundFramesWithBounds({ maxFrameBytes: TEST_FRAME_BYTES }),
       }),
       openPeerMessageConnection(acceptorConn, {
-        maxFrameBytes: TEST_FRAME_BYTES,
+        inboundFrames: () =>
+          boundedInboundFramesWithBounds({ maxFrameBytes: TEST_FRAME_BYTES }),
       }),
     ]);
     opened.push(inviter, acceptor);

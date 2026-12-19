@@ -213,18 +213,11 @@ export type {
   MessageConnection,
 } from "./connection/messageConnection";
 export { EncryptedMessageConnection } from "./connection/encryptedMessageConnection";
-// The transport-agnostic half of the WebRTC data-channel inbound bound. Published
-// because the enforcement point is per-transport and lives outside this package
-// (the web app's PeerJS reassembly wrapper), while the constants and the
-// structural pre-scan they parameterize must stay one implementation.
+// Published for the apps' frame-size copy and for the tests that check the
+// bound against the real PeerJS packer; the reassembler applies them in core.
 export {
-  MAX_CHUNKS_PER_REASSEMBLY,
-  MAX_CONCURRENT_REASSEMBLIES,
   MAX_WEBRTC_FRAME_BYTES,
-  MAX_WEBRTC_REASSEMBLY_DEPTH,
   MAX_WEBRTC_STRING_BYTES,
-  MIN_CHUNK_RESIDENT_BYTES,
-  describeFrameStructureRefusal,
   scanFrameStructure,
 } from "./connection/binaryPackBounds";
 // The PSI set element ceilings the front ends size to: the CLI's heap ceiling
@@ -262,9 +255,9 @@ export { encodeBinaryPackValue } from "./connection/binaryPackEncode";
 // The send-side check of the same bound. Core's PeerJS framing below chunks
 // at the same threshold the check charges for.
 export { PEERJS_CHUNK_MTU } from "./connection/webrtcOutboundBound";
-// The PeerJS DataConnection framing and the bounded inbound reassembler.
-// Published for the CLI's WebRTC transport; the web transport decodes through
-// PeerJS itself, plus its own bounded reassembly
+// The PeerJS DataConnection framing and the bounded inbound reassembler,
+// published for both apps' WebRTC transports: the web transport reads each
+// datagram PeerJS's data channel delivers through the reassembler
 // (apps/web/src/psi/transport/boundedReassembly.ts).
 export {
   PEERJS_SERIALIZATION,
@@ -275,7 +268,7 @@ export {
   toFrameBytes,
 } from "./connection/peerjsWire";
 // The brand check every receive path admits a frame as bytes by, the web
-// transport's PeerJS wrap among them.
+// transport's delivered-frame check among them.
 export {
   binaryByteLength,
   binaryBytes,

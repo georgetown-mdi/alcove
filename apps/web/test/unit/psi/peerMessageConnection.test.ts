@@ -10,6 +10,7 @@ import {
   PeerJsFrameEncoder,
   failureCauseOf,
 } from "@alcove/core";
+import { boundedInboundFramesWithBounds } from "@alcove/core/testing";
 
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 
@@ -53,11 +54,10 @@ class FakeDataConnection extends EventEmitter {
     this.torndown = true;
   });
 
-  // The PeerJS reassembly/unpack internals openPeerMessageConnection wraps to
-  // bound inbound memory (see boundedReassembly.ts). Modeled here so the install
-  // assertion passes; the bound itself is exercised in boundedReassembly.test.ts.
-  _chunkedData: Record<number, unknown> = {};
-  _handleChunk = (_chunk: unknown) => {};
+  // The PeerJS receive internal openPeerMessageConnection replaces to read every
+  // datagram through core's bounded reassembler (see boundedReassembly.ts).
+  // Modeled here so the install assertion passes; the read itself is exercised
+  // in boundedReassembly.test.ts.
   _handleDataMessage = (_message: unknown) => {};
 
   // The PeerJS send internals openPeerMessageConnection replaces so an outbound
@@ -111,7 +111,9 @@ describe("openPeerMessageConnection", () => {
     // event fails the exchange rather than being handed to receive(). A tiny cap
     // keeps the test cheap (the production cap is a fixed 256 MiB).
     const { fake, conn } = makeConn();
-    const mc = await openPeerMessageConnection(conn, { maxFrameBytes: 8 });
+    const mc = await openPeerMessageConnection(conn, {
+      inboundFrames: () => boundedInboundFramesWithBounds({ maxFrameBytes: 8 }),
+    });
 
     fake.emit("data", new Uint8Array(9), 14); // one byte over the cap
 
@@ -141,7 +143,9 @@ describe("openPeerMessageConnection", () => {
 
   test("accepts an at-cap delivered binary frame", async () => {
     const { fake, conn } = makeConn();
-    const mc = await openPeerMessageConnection(conn, { maxFrameBytes: 8 });
+    const mc = await openPeerMessageConnection(conn, {
+      inboundFrames: () => boundedInboundFramesWithBounds({ maxFrameBytes: 8 }),
+    });
 
     const atCap = new Uint8Array(8); // exactly at the cap is accepted
     fake.emit("data", atCap, 13);
@@ -153,7 +157,9 @@ describe("openPeerMessageConnection", () => {
     // A parsed object/array is not byte-measured here (core's count bounds govern
     // it); the byte bound only refuses binary frames.
     const { fake, conn } = makeConn();
-    const mc = await openPeerMessageConnection(conn, { maxFrameBytes: 1 });
+    const mc = await openPeerMessageConnection(conn, {
+      inboundFrames: () => boundedInboundFramesWithBounds({ maxFrameBytes: 1 }),
+    });
 
     const obj = { theirIndex: 1, iteration: 0 };
     fake.emit("data", obj, 25);
@@ -161,9 +167,9 @@ describe("openPeerMessageConnection", () => {
     expect(await mc.receive()).toBe(obj);
   });
 
-  // Hands one value to the wrap's unpack, as PeerJS's data channel handler
+  // Hands one value to the bounded read, as PeerJS's data channel handler
   // does with each datagram, and returns the datagram's length.
-  function arriveThroughWrap(fake: FakeDataConnection, value: unknown): number {
+  function arriveThroughRead(fake: FakeDataConnection, value: unknown): number {
     const [datagram] = new PeerJsFrameEncoder().encode(value);
     fake._handleDataMessage({
       data: datagram.buffer.slice(
@@ -184,10 +190,10 @@ describe("openPeerMessageConnection", () => {
       const { fake, conn } = makeConn();
       const mc = await openPeerMessageConnection(conn, { byteCapacity: 1_000 });
 
-      const first = arriveThroughWrap(fake, frame());
-      const second = arriveThroughWrap(fake, frame());
+      const first = arriveThroughRead(fake, frame());
+      const second = arriveThroughRead(fake, frame());
       expect(first + second).toBeLessThanOrEqual(1_000);
-      arriveThroughWrap(fake, frame()); // past the bound, behind two queued
+      arriveThroughRead(fake, frame()); // past the bound, behind two queued
 
       await mc.receive();
       await mc.receive();
@@ -214,8 +220,8 @@ describe("openPeerMessageConnection", () => {
         byteCapacity: 2 * frameBytes - 1,
       });
 
-      arriveThroughWrap(fake, frame());
-      arriveThroughWrap(fake, frame());
+      arriveThroughRead(fake, frame());
+      arriveThroughRead(fake, frame());
 
       await mc.receive();
       const refusal = await mc.receive().catch((e: unknown) => e);
@@ -261,7 +267,7 @@ describe("openPeerMessageConnection", () => {
 
   test("fails to install the outbound encoder on a connection lacking PeerJS send internals", async () => {
     // The other half of the dependency-assumption check: a connection with the
-    // reassembly internals but no send internals fails loud rather than leaving
+    // receive internal but no send internals fails loud rather than leaving
     // PeerJS's recursive packer in place, which fails only once an exchange is
     // large enough.
     const { fake, conn } = makeConn();
@@ -273,12 +279,12 @@ describe("openPeerMessageConnection", () => {
   });
 
   test("fails to install the inbound bound on a connection lacking PeerJS internals", async () => {
-    // The dependency-assumption check: a connection without _handleChunk/_chunkedData
-    // (a future peerjs that renamed them) fails loud rather than running unbounded.
+    // The dependency-assumption check: a connection without _handleDataMessage
+    // (a future peerjs that renamed it) fails loud rather than running unbounded.
     const fake = new EventEmitter();
     await expect(
       openPeerMessageConnection(fake as unknown as DataConnection),
-    ).rejects.toThrow(/reassembly\/unpack internals/);
+    ).rejects.toThrow(/_handleDataMessage/);
     // The assumption is checked before any listener is attached, so a broken
     // assumption strands nothing: no data/open/error/close listener is left on the channel.
     expect(fake.eventNames()).toHaveLength(0);

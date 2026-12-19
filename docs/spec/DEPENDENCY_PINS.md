@@ -144,7 +144,7 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   and pulled out of the routine Dependabot batch into the reviewed
   `cryptographic` group (`.github/dependabot.yml`).
 - **WebRTC stack (`peerjs` / `peerjs-js-binarypack`).** The web data-channel
-  inbound bound reaches into PeerJS reassembly/unpack internals
+  inbound bound replaces the PeerJS internal each datagram is handed to
   (`apps/web/src/psi/transport/boundedReassembly.ts`). Both are declared in
   `apps/web/package.json` and pulled out of the routine Dependabot batch into a
   reviewed `webrtc-stack` group (`.github/dependabot.yml`).
@@ -157,9 +157,9 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   with it, and because the marker scan's differential test drives the real
   encoder as its oracle -- so the guard over the shared bound holds whether or
   not an app keeps the dependency.
-  The CLI's WebRTC transport uses that framing; the web transport decodes
-  through PeerJS itself, plus its own bounded reassembly
-  (`apps/web/src/psi/transport/boundedReassembly.ts`).
+  Both applications' WebRTC transports read the wire through that framing and
+  core's bounded reassembler, the web transport in place of PeerJS's own
+  unpack (`apps/web/src/psi/transport/boundedReassembly.ts`).
   The shared WebRTC inbound frame fixtures both transports are held to are
   built with the real packer in core as well
   (`packages/core/src/connection/webrtcInboundFrameFixtures.ts`, published on

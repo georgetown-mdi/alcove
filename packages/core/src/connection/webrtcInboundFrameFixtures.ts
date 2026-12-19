@@ -1,22 +1,20 @@
 // The labelled WebRTC inbound frames both transports are held to, and the pre-scan
 // verdict each one must draw.
 //
-// One wire format has three enforcement points. Core's structural pre-scan
-// (packages/core/src/connection/binaryPackBounds.ts) decides what a frame costs and
-// which rule refuses it; core's reassembler, which the CLI's transport uses, and the
-// web app's PeerJS wrap each own their own chunk handling and call that scan at two
-// chokepoints of their own.
-// Nothing about the three living in one repository makes them agree, so this set is
-// driven through every one of them, and each transport's verdict is compared against
-// {@link preScanVerdict} -- and so, transitively, against the other transport's. What
-// fails: a frame the scan refuses that a transport delivers, a frame the scan admits
-// that a transport refuses, a refusal the two attribute to different rules or word
-// differently, and a rule that fires on a whole frame but not on the same frame
-// arriving in chunks.
+// Core's structural pre-scan (packages/core/src/connection/binaryPackBounds.ts)
+// decides what a frame costs and which rule refuses it, and core's reassembler
+// (webrtcInboundBounds.ts) calls that scan on each datagram and on each frame its
+// chunks assemble into. Each transport reads its data channel through that
+// reassembler in a receive path of its own, so this set is driven through each
+// transport's path, and each verdict is compared against {@link preScanVerdict} --
+// and so, transitively, against the other transport's. What fails: a frame the scan
+// refuses that a transport delivers, a frame the scan admits that a transport
+// refuses, a refusal the two attribute to different rules or word differently, and a
+// rule that fires on a whole frame but not on the same frame arriving in chunks.
 //
 // Test-only, published on `@alcove/core/testing` because both apps' test trees
 // need it and neither may import the other. What each transport contributes is
-// the half that cannot move: the assertion that drives its own reassembler.
+// the half that cannot move: the assertion that drives its own receive path.
 //
 // Every frame is the real packer's output. The three shapes that packer never emits
 // -- a container declaring more elements than the bytes behind it, nested containers
@@ -430,14 +428,15 @@ export function comparableVerdict(verdict: FrameVerdict): FrameVerdict {
 }
 
 /** One labelled chunk envelope, packed as the datagram a peer puts on the wire, and
- * whether both transports must refuse it (`true`) or hold it as a partial
- * (`false`). Every field of an envelope is peer-chosen, and PeerJS turns `data` into
- * `new Uint8Array(data)`, which allocates a buffer of the peer's declared size for a
- * number or a numeric string. */
+ * the refusal both transports must raise for it, or `undefined` where both must
+ * hold it as a partial. Every field of an envelope is peer-chosen, and a
+ * reassembler that turned `data` into `new Uint8Array(data)`, as PeerJS does,
+ * would allocate a buffer of the peer's declared size for a number or a numeric
+ * string. */
 export interface WebrtcChunkEnvelopeFixture {
   readonly label: string;
   readonly datagram: Uint8Array;
-  readonly refused: boolean;
+  readonly message: string | undefined;
 }
 
 /** A map whose one key is `__proto__`, holding a byte slice. BinaryPack's `unpack`
@@ -462,76 +461,123 @@ function chunkEnvelope(fields: Record<string, unknown>): Uint8Array {
   });
 }
 
+const MALFORMED_DATAGRAM_PREFIX = "the peer sent a malformed WebRTC frame: ";
+
+const NOT_BINARY_SLICE = `${MALFORMED_DATAGRAM_PREFIX}its chunk payload is not binary`;
+const INDEX_OUTSIDE_COUNT = `${MALFORMED_DATAGRAM_PREFIX}its chunk index is outside the declared count`;
+const COUNT_NOT_POSITIVE = `${MALFORMED_DATAGRAM_PREFIX}its chunk count is not a positive integer`;
+
 const chunkEnvelopes: Array<{
   label: string;
   fields: Record<string, unknown>;
-  refused: boolean;
+  message: string | undefined;
 }> = [
-  { label: "a well-formed first chunk", fields: {}, refused: false },
+  { label: "a well-formed first chunk", fields: {}, message: undefined },
   {
     label: "a number as chunk data",
     fields: { data: 2_000_000 },
-    refused: true,
+    message: NOT_BINARY_SLICE,
   },
   {
     label: "a numeric string as chunk data",
     fields: { data: "2000000" },
-    refused: true,
+    message: NOT_BINARY_SLICE,
   },
   {
     label: "an array-like object as chunk data",
     fields: { data: { length: 2_000_000 } },
-    refused: true,
+    message: NOT_BINARY_SLICE,
+  },
+  {
+    label: "an object claiming a byte length as chunk data",
+    fields: { data: { byteLength: 1 } },
+    message: NOT_BINARY_SLICE,
+  },
+  {
+    label: "an array as chunk data",
+    fields: { data: [1, 2, 3] },
+    message: NOT_BINARY_SLICE,
   },
   {
     label: "an object inheriting from a byte slice as chunk data",
     fields: { data: sliceAsPrototype() },
-    refused: true,
+    message: NOT_BINARY_SLICE,
   },
-  { label: "no chunk data", fields: { data: undefined }, refused: true },
+  {
+    label: "no chunk data",
+    fields: { data: undefined },
+    message: NOT_BINARY_SLICE,
+  },
   {
     label: "an empty chunk slice",
     fields: { data: new Uint8Array(0) },
-    refused: true,
+    message: `${MALFORMED_DATAGRAM_PREFIX}its chunk payload is empty`,
   },
   {
     label: "a string message id",
     fields: { __peerData: "1" },
-    refused: true,
+    message: `${MALFORMED_DATAGRAM_PREFIX}its chunk message id is not an integer`,
   },
   {
     label: "an object message id that is not the close sentinel",
     fields: { __peerData: { type: "other" } },
-    refused: true,
+    message: `${MALFORMED_DATAGRAM_PREFIX}its __peerData is an object that is not the close sentinel`,
   },
-  { label: "a zero chunk count", fields: { total: 0 }, refused: true },
-  { label: "a fractional chunk count", fields: { total: 1.5 }, refused: true },
+  {
+    label: "a zero chunk count",
+    fields: { total: 0 },
+    message: COUNT_NOT_POSITIVE,
+  },
+  {
+    label: "a fractional chunk count",
+    fields: { total: 1.5 },
+    message: COUNT_NOT_POSITIVE,
+  },
   {
     label: "an index one below the declared count",
     fields: { n: 1 },
-    refused: false,
+    message: undefined,
   },
-  { label: "an index at the declared count", fields: { n: 2 }, refused: true },
+  {
+    label: "an index at the declared count",
+    fields: { n: 2 },
+    message: INDEX_OUTSIDE_COUNT,
+  },
+  {
+    label: "a negative index",
+    fields: { n: -1 },
+    message: INDEX_OUTSIDE_COUNT,
+  },
+  {
+    label: 'the index "length"',
+    fields: { n: "length" },
+    message: INDEX_OUTSIDE_COUNT,
+  },
+  {
+    label: 'the index "__proto__"',
+    fields: { n: "__proto__" },
+    message: INDEX_OUTSIDE_COUNT,
+  },
   {
     label: "a declared count exactly at the reassembly limit",
     fields: { total: MAX_CHUNKS_PER_REASSEMBLY },
-    refused: false,
+    message: undefined,
   },
   {
     label: "a declared count one past the reassembly limit",
     fields: { total: MAX_CHUNKS_PER_REASSEMBLY + 1 },
-    refused: true,
+    message: `inbound WebRTC frame exceeds its ${MAX_CHUNKS_PER_REASSEMBLY}-chunk reassembly limit`,
   },
 ];
 
-/** The chunk envelopes both transports are held to: each malformed shape the CLI's
+/** The chunk envelopes both transports are held to: each malformed shape the
  * receive dispatch refuses, an index and a declared count on each side of their
  * limits, and a well-formed first chunk both must hold pending. */
 export const WEBRTC_CHUNK_ENVELOPE_FIXTURES: Array<WebrtcChunkEnvelopeFixture> =
-  chunkEnvelopes.map(({ label, fields, refused }) => ({
+  chunkEnvelopes.map(({ label, fields, message }) => ({
     label,
     datagram: chunkEnvelope(fields),
-    refused,
+    message,
   }));
 
 /** One labelled run of chunk envelopes for one frame, in arrival order, and whether
@@ -547,16 +593,32 @@ export interface WebrtcChunkSequenceFixture {
 function sequenceOf(
   total: number,
   indexes: ReadonlyArray<number>,
+  lastTotal: number = total,
 ): ReadonlyArray<Uint8Array> {
-  return indexes.map((n) => chunkEnvelope({ n, total }));
+  return indexes.map((n, position) =>
+    chunkEnvelope({
+      n,
+      total: position === indexes.length - 1 ? lastTotal : total,
+    }),
+  );
 }
 
+/** `lastTotal`, where set, is the chunk count the last datagram declares in place
+ * of `total`. */
 const chunkSequences: Array<{
   label: string;
   total: number;
   indexes: ReadonlyArray<number>;
+  lastTotal?: number;
   refused: boolean;
 }> = [
+  {
+    label: "a second chunk count for one frame",
+    total: 3,
+    indexes: [0, 1],
+    lastTotal: 2,
+    refused: true,
+  },
   {
     label: "two distinct indexes of three",
     total: 3,
@@ -584,11 +646,12 @@ const chunkSequences: Array<{
 ];
 
 /** The chunk sequences both transports are held to: distinct indexes held
- * pending, and an index repeated, adjacent or not, refused. */
+ * pending, and an index repeated, adjacent or not, or a second chunk count for
+ * one frame, refused. */
 export const WEBRTC_CHUNK_SEQUENCE_FIXTURES: Array<WebrtcChunkSequenceFixture> =
-  chunkSequences.map(({ label, total, indexes, refused }) => ({
+  chunkSequences.map(({ label, total, indexes, lastTotal, refused }) => ({
     label,
-    datagrams: sequenceOf(total, indexes),
+    datagrams: sequenceOf(total, indexes, lastTotal),
     refused,
   }));
 
@@ -605,8 +668,6 @@ export interface WebrtcMalformedDatagramFixture {
    * measured against a cap lower than the production one. */
   readonly maxFrameBytes?: number;
 }
-
-const MALFORMED_DATAGRAM_PREFIX = "the peer sent a malformed WebRTC frame: ";
 
 /** A datagram of one-byte values one byte over the cap it is measured against:
  * not binary, so only a cap applied to the datagram before it is decoded refuses

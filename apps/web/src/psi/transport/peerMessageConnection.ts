@@ -1,8 +1,8 @@
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   BROWSER_QUEUE_BYTE_CAPACITY,
+  BoundedInboundFrames,
   ConnectionError,
-  MAX_WEBRTC_FRAME_BYTES,
   QueuedMessageConnection,
   asConnectionError,
 } from "@alcove/core";
@@ -48,10 +48,10 @@ const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
  * cancelled paths, where the frame can still be in flight; how the wait ended
  * is reported unjudged through `onCloseOutcome`.
  *
- * The inbound path is byte-bounded against a hostile or buggy peer
- * ({@link boundChunkReassembly}, re-checked at delivery by
- * {@link checkDeliveredFrameBound}) -- the WebRTC transport's own bound,
- * applied before core's AEAD wrapper above this connection reads a frame.
+ * The inbound path is bounded against a hostile or buggy peer: every datagram
+ * is read through core's bounded reassembler ({@link boundChunkReassembly}),
+ * and a delivered frame is re-checked by {@link checkDeliveredFrameBound},
+ * before core's AEAD wrapper above this connection reads a frame.
  * The outbound path packs through core's iterative encoder
  * ({@link packOutboundFramesIteratively}), so a frame's element count is
  * bounded by memory rather than by the JavaScript stack, and states the same
@@ -67,10 +67,10 @@ const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
  * close it.
  *
  * @param conn     A PeerJS data connection, open or not yet open.
- * @param options  `openTimeoutMs`, `inactivityTimeoutMs`, `maxFrameBytes`,
- *                 `maxConcurrentReassemblies`, `byteCapacity`, and
- *                 `closeDrainTimeoutMs` override the fixed defaults; test-only, none is an
- *                 operator-facing setting. `onCloseOutcome` reports
+ * @param options  `openTimeoutMs`, `inactivityTimeoutMs`, `byteCapacity`, and
+ *                 `closeDrainTimeoutMs` override the fixed defaults, and
+ *                 `inboundFrames` builds the reassembler with lowered limits;
+ *                 test-only, none is an operator-facing setting. `onCloseOutcome` reports
  *                 {@link PeerCloseOutcome} once per connection, left unwritten
  *                 to the operator here; a non-flushing close reports nothing.
  *                 `signal` cuts the close-drain wait short, since core's
@@ -83,8 +83,7 @@ export async function openPeerMessageConnection(
   options?: {
     openTimeoutMs?: number;
     inactivityTimeoutMs?: number;
-    maxFrameBytes?: number;
-    maxConcurrentReassemblies?: number;
+    inboundFrames?: () => BoundedInboundFrames;
     byteCapacity?: number;
     closeDrainTimeoutMs?: number;
     onCloseOutcome?: (outcome: PeerCloseOutcome) => void;
@@ -92,12 +91,11 @@ export async function openPeerMessageConnection(
     onPathFailed?: (failure: WebRtcPathFailure) => void;
   },
 ): Promise<MessageConnection> {
-  const maxFrameBytes = options?.maxFrameBytes ?? MAX_WEBRTC_FRAME_BYTES;
-  // Validate the PeerJS chunk-reassembly assumption before attaching any
-  // listener or constructing the connection: throwing here leaves nothing to
-  // tear down, whereas throwing from the constructor callback below would
-  // strand the half-wired channel (the QueuedMessageConnection is never
-  // returned, so its catch-driven close cannot run).
+  // Validate the PeerJS internals assumption before attaching any listener or
+  // constructing the connection: throwing here leaves nothing to tear down,
+  // whereas throwing from the constructor callback below would strand the
+  // half-wired channel (the QueuedMessageConnection is never returned, so its
+  // catch-driven close cannot run).
   assertChunkReassemblySupported(conn);
   assertIterativePackingSupported(conn);
   const opened = waitForConnectionOpen(
@@ -107,24 +105,28 @@ export async function openPeerMessageConnection(
   );
   const mc = new QueuedMessageConnection(
     (controls) => {
-      // Bound PeerJS chunk reassembly before any chunk arrives, so an oversized
-      // frame or a partial-reassembly flood fails closed (via controls.fail)
-      // rather than allocating proportional to the peer-chosen size. The over-cap
-      // error holds no peer id, so it needs no redaction.
+      // Read every datagram through the bounded reassembler before the first
+      // arrives, so an oversized frame or a partial-reassembly flood fails
+      // closed (via controls.fail) rather than allocating proportional to the
+      // peer-chosen size. Its refusals hold no peer id, so they need no
+      // redaction. Built here, where no closure below holds it, so that when
+      // the read drops it on its first refusal its partials go too.
+      const bounds = options?.inboundFrames?.() ?? new BoundedInboundFrames();
+      const maxFrameBytes = bounds.limits.maxFrameBytes;
       const inbound = boundChunkReassembly(conn, controls.fail, {
-        maxFrameBytes,
-        maxConcurrentReassemblies: options?.maxConcurrentReassemblies,
-        onChunkKept: controls.inboundProgress,
+        bounds,
+        onPending: controls.inboundProgress,
       });
       // Replace PeerJS's recursive BinaryPack encode before the first send: its
       // own packer overflows the stack a few thousand matched records in, on
       // the sender, after both parties have paid for the PSI compute.
       packOutboundFramesIteratively(conn);
       // Re-check a fully delivered frame at this stable layer: a safety check
-      // for the chunk-layer bound above (which reaches into PeerJS internals)
-      // that refuses an over-cap binary frame as delivered, however assembled.
-      // `receivedBytes` is the frame length the wrap unpacked it from; a data
-      // event without one did not pass the wrap, and the queue refuses it.
+      // for the read above (which reaches into PeerJS internals) that refuses
+      // an over-cap binary frame as delivered, however assembled.
+      // `receivedBytes` is the frame length the reassembler unpacked it from; a
+      // data event without one did not pass the reassembler, and the queue
+      // refuses it.
       const onData = (data: unknown, receivedBytes?: unknown) => {
         const overCap = checkDeliveredFrameBound(data, maxFrameBytes);
         if (overCap) {

@@ -20,60 +20,14 @@ import {
 } from "./peerjsWire";
 
 /**
- * The CLI's WebRTC data-channel inbound bound: the reassembler the transport
- * feeds every datagram through, so a hostile or buggy peer cannot drive this
- * process toward memory exhaustion by choosing what it sends. It is the CLI half
- * of the control specified in docs/spec/TRANSPORT_BOUNDS.md ("WebRTC data-channel
- * inbound bound"); the web half wraps PeerJS's own reassembly internals
- * (apps/web/src/psi/transport/boundedReassembly.ts). Both enforce the SAME
- * constants and the SAME BinaryPack structural pre-scan, which is why those
- * live once in `@alcove/core` (connection/binaryPackBounds.ts) rather than
- * beside either transport.
- *
- * Where this differs from PeerJS's own reassembly, and why: the CLI owns its
- * reassembler outright instead of wrapping PeerJS's, so it can be stricter in
- * two places PeerJS is not.
- *
- * - A chunk ordinal is accepted ONCE. PeerJS counts every chunk it receives and
- *   completes a frame when the count reaches the declared total, so a peer that
- *   repeats one ordinal completes a frame full of holes. Here a repeat is
- *   refused, as the web half refuses it, before it is charged against any cap.
- * - A reassembled frame may not itself be an envelope. PeerJS re-enters its
- *   dispatch on the assembled bytes, so a chunk stream that assembles into
- *   another chunk envelope recurses; a legitimate sender never produces one
- *   (it chunks an already-packed application frame), so nesting is refused.
- *
- * The bounds themselves, in the order a datagram meets them:
- *
- * 1. The datagram's own wire bytes, against `maxFrameBytes`. Not redundant with
- *    the SCTP message ceiling: that ceiling is negotiated in the SDP, so a peer
- *    can raise its side of it, and this is the check that does not move.
- * 2. The BinaryPack structural pre-scan, before `unpack` allocates anything --
- *    `unpack` can build a structure far larger than the wire bytes it reads.
- * 3. Per reassembly: the declared chunk count against `maxChunks`, and a chunk
- *    ordinal the frame already holds.
- * 4. Across all reassemblies in flight: total retained bytes against
- *    `maxFrameBytes`, each chunk charged at least `minChunkResidentBytes` (a
- *    retained view costs more than its payload, so a tiny-chunk flood would
- *    otherwise be undercounted).
- * 5. Concurrent incomplete reassemblies against `maxConcurrentReassemblies`,
- *    evicting the oldest past the cap. Eviction is silent and non-fatal: the
- *    lockstep PSI protocol never has a legitimate second partial, so it only ever
- *    drops adversarial data, and logging per eviction would itself be a
- *    log-flood vector.
- * 6. The assembled frame meets the structural pre-scan again before its own
- *    `unpack`.
- *
- * Once the encryption layer requires binary frames ({@link
- * BoundedInboundFrames.requireBinaryFrames}), a datagram must also be, on its
- * wire bytes before the scan, a binary value, a chunk envelope over a binary
- * slice or the close sentinel, and an assembled frame a binary value.
- *
- * Every breach is terminal and fail-closed: the offending bytes are never
- * unpacked and never delivered, and the failure names the rule that refused them
- * -- the pre-scan enforces the nesting depth, the per-string cap, the
- * byte-backed-elements check, the cumulative element rule and the map-key rule
- * on one walk.
+ * The WebRTC data-channel inbound bound: the reassembler both applications feed
+ * every datagram of the PeerJS wire through, on a data channel and on a
+ * WebSocket relay path alike, so a hostile or buggy peer cannot drive the
+ * receiving process toward memory exhaustion by choosing what it sends. What it
+ * bounds, in what order, and why each bound sits where it does:
+ * docs/spec/TRANSPORT_BOUNDS.md, WebRTC data-channel inbound bound. The
+ * constants and the BinaryPack structural pre-scan it applies are in
+ * binaryPackBounds.ts.
  */
 
 /** What one accepted datagram produced. */
@@ -144,8 +98,7 @@ function reassemblyProtocolError(detail: string): ConnectionError {
 /**
  * The application value of a completed reassembly's decoded frame, classified
  * as a datagram is, so a malformed envelope draws the same malformed-frame
- * refusal either way. The web app's PeerJS wrap
- * (apps/web/src/psi/transport/boundedReassembly.ts) refuses through it too.
+ * refusal either way.
  *
  * @throws {ConnectionError} of kind `protocol` if `decoded` is a malformed
  *         value ({@link classifyInboundValue}) or is itself a close sentinel

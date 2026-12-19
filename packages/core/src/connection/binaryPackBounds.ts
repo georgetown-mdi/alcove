@@ -3,12 +3,8 @@
 // BinaryPack structural pre-scan that rejects a frame before it is unpacked.
 // It lives here, not beside a transport, because every WebRTC transport
 // speaks the same PeerJS BinaryPack wire and must enforce one implementation
-// of these bounds.
-//
-// The half that is NOT here is the part bound to a specific reassembler: the
-// web app wraps PeerJS's `_handleChunk`/`_handleDataMessage` internals to
-// apply these constants at its unpack chokepoint
-// (apps/web/src/psi/transport/boundedReassembly.ts).
+// of these bounds. The reassembler that applies them, on every inbound path,
+// is webrtcInboundBounds.ts.
 //
 // The scan reads only the BinaryPack wire format -- the marker dispatch in
 // `peerjs-js-binarypack`'s `Unpacker.unpack` -- never the library's API, so
@@ -64,8 +60,8 @@ export const MAX_WEBRTC_FRAME_BYTES = 256 * 1024 * 1024;
  * reply, and the reliable, ordered data channel delivers a frame's chunks
  * contiguously, so at most one frame is ever mid-reassembly on an honest
  * exchange. This cap is generous headroom above that maximum of one; beyond
- * it the oldest incomplete partial is evicted (`boundChunkReassembly` in
- * apps/web/src/psi/transport/boundedReassembly.ts), bounding a flood
+ * it the oldest incomplete partial is evicted (`BoundedInboundFrames` in
+ * webrtcInboundBounds.ts), bounding a flood
  * of never-completed partials from distinct message ids -- the case
  * PeerJS leaves unbounded, retaining a partial keyed by message id
  * indefinitely. Fixed, not configurable, for the same reason as the byte

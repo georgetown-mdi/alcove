@@ -61,8 +61,8 @@ export function binaryPackByteStringLength(payloadBytes: number): number {
  * The most bytes a WebRTC receiver charges against its frame bound for one
  * packed frame of `packedFrameBytes` bytes. A chunked frame is charged per
  * chunk, each at least {@link MIN_CHUNK_RESIDENT_BYTES} and with the widest
- * envelope added, an upper bound for both receivers: the web app counts chunk
- * payloads, the CLI whole datagrams.
+ * envelope added, an upper bound for the receiver's charge of each whole
+ * datagram.
  */
 export function webrtcFrameReceiveCharge(packedFrameBytes: number): number {
   if (packedFrameBytes <= PEERJS_CHUNK_MTU) return packedFrameBytes;
