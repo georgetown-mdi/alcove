@@ -72,6 +72,7 @@ import {
 } from "./sharedValueScreen.js";
 import type { CSVRow } from "./file.js";
 import { isCalendarDateValid } from "./utils/calendarDate.js";
+import { replaceLoneSurrogates } from "./utils/wellFormedString.js";
 import {
   assertFuzzyExpansionAccepts,
   checksInputWithoutExpanding,
@@ -4206,9 +4207,12 @@ function readRowUnderPlan(
   // element-transform path (which assembles keys outside runCompiledPipeline) and
   // the case where concatenating two NFC parts crosses a base + combining-mark
   // boundary that itself composes (NFC is not closed under concatenation).
+  // The same pass replaces each lone surrogate with U+FFFD, which the two
+  // engine backends would otherwise encode differently (a `substring` can
+  // split an astral character into one).
   const result = new DistinctValues({ scanUpTo: SCAN_UP_TO_VALUES });
   for (const keyString of assembleKeyStrings(elementValues, sortedPair))
-    result.add(keyString.normalize("NFC"));
+    result.add(replaceLoneSurrogates(keyString).normalize("NFC"));
 
   // The width bound is measured on the assembled, DEDUPLICATED candidate set,
   // which is what a record contributes to the round, and it binds both candidate

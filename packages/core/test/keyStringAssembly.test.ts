@@ -267,6 +267,34 @@ describe("buildKeyStrings assembly", () => {
   });
 });
 
+describe("buildKeyStrings with a code unit slice through an astral character", () => {
+  const keyStringsOf = (start: number, length: number): Set<string> | null => {
+    const key: LinkageKey = {
+      name: "K",
+      elements: [
+        {
+          field: "n",
+          transform: [{ function: "substring", params: { start, length } }],
+        },
+      ],
+    };
+    const dataset = new StandardizedDataset(
+      [new StandardizedField("n", "N", [], [{ N: "a\u{1F600}b" }])],
+      [key],
+    );
+    return buildKeyStrings(key, dataset, 0);
+  };
+
+  test.each([
+    ["a leading high surrogate", 1, 2, "a\ufffd"],
+    ["a trailing low surrogate", 3, 2, "\ufffdb"],
+    ["a whole pair", 2, 2, "\u{1F600}"],
+    ["no surrogate", 1, 1, "a"],
+  ])("%s gives a well-formed key string", (_label, start, length, expected) => {
+    expect(keyStringsOf(start, length)).toEqual(new Set([expected]));
+  });
+});
+
 describe("an element transform that does not compile at the run", () => {
   // A document parsed afresh has not been through the accept boundary's
   // compile check, so the run is where its transforms first compile.

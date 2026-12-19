@@ -28,3 +28,32 @@ export function loneSurrogateIndex(value: string): number {
   }
   return -1;
 }
+
+/**
+ * `value` with each unpaired surrogate replaced by U+FFFD, the replacement
+ * `String.prototype.toWellFormed` makes (ES2024; this package compiles
+ * against the ES2022 lib). A well-formed string is returned unchanged.
+ */
+export function replaceLoneSurrogates(value: string): string {
+  let index = loneSurrogateIndex(value);
+  if (index === -1) return value;
+  let result = value.slice(0, index);
+  while (index < value.length) {
+    const unit = value.charCodeAt(index);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        result += value.slice(index, index + 2);
+        index += 2;
+        continue;
+      }
+      result += "\ufffd";
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      result += "\ufffd";
+    } else {
+      result += value[index];
+    }
+    index++;
+  }
+  return result;
+}
