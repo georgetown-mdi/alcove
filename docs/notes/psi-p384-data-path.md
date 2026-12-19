@@ -395,7 +395,6 @@ That move lands before F7, the stage that publishes the tarball; until then an `
 | The CLI's musl build and its allocator | A5 measures the rebuilt engine on musl |
 | Memory with long input values. The packed design removes the per-value heap block by construction, unmeasured | A5 measures at a realistic value length |
 | Threaded native floors. The six-thread figures are totals, not floors | A5 |
-| WebAssembly module size with the old path removed | F7 reports it |
 | What 0.9.0-beta.1 shows against a version-2 partner. Read from its code, not run: the update message on every surface, the older side named by the web application only | A4 runs the released image against the new build, in both hello orders and on a run with no key exchange |
 | What a build older than the version hello reports to a version-2 partner | None needed: no such build is supported ([PROTOCOL.md](../spec/PROTOCOL.md#protocol-version-reconcile-at-the-terms-exchange)) |
 | Stage sizes, estimated from the files each stage replaces, not from a prototype | Each stage's own report |

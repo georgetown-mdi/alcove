@@ -27,9 +27,7 @@ are in the server's set, as pairs of positions, and their count. An application
 that shows only the **size** (cardinality) of the intersection does so above the
 engine; the client's process still learns the intersection.
 
-Where only the size is shown, coordinated clients could get the actual
-intersection. However, server set items not in any of the client sets will
-never be uncovered.
+Server set items not in any of the client sets will never be uncovered.
 Situations where it’s feasible for clients to send one request per element in
 the domain - there is a possbility that coordinated clients could uncover server
 set.
