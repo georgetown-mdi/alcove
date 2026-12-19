@@ -1347,7 +1347,7 @@ test("handler: a first round over the per-set maximum exits 64 with no host-key 
         (err: unknown) => err,
       ),
     );
-    expect(raised).toEqual(new Error("exit:64"));
+    expect(raised).toMatchObject({ message: "exit:64" });
     expect(vi.mocked(assertFirstRoundWithinSetMaximum)).toHaveBeenCalled();
     expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
@@ -1390,7 +1390,7 @@ test("handler: an OUTPUT naming a file exits 64 with no host-key probe or run", 
       () => undefined,
       (err: unknown) => err,
     );
-    expect(raised).toEqual(new Error("exit:64"));
+    expect(raised).toMatchObject({ message: "exit:64" });
     expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
   } finally {
@@ -1444,7 +1444,7 @@ test("handler: the memory check is decided before the first-round count", async 
         (err: unknown) => err,
       ),
     );
-    expect(raised).toEqual(new Error("exit:64"));
+    expect(raised).toMatchObject({ message: "exit:64" });
     expect(memory).toHaveBeenCalledTimes(1);
     expect(count).not.toHaveBeenCalled();
     expect(lines.filter((l) => l.type === "error")).toEqual([

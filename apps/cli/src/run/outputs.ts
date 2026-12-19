@@ -189,7 +189,7 @@ export async function writeExchangeOutputs(params: {
       // it instead of the 69 a transport fault gets; exitCodeForError
       // (util/exit.ts) reads the annotated code, measured (not asserted)
       // by exchange.test.ts and zeroSetup.test.ts driving each handler to
-      // a trapped process.exit.
+      // its captured exit.
       withPersistenceLossExitCode(err);
       // Raised below, after the record and the receipt: a disclosure that
       // occurred is owed its record whatever became of the result

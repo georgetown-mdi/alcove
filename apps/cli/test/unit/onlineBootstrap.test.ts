@@ -115,7 +115,7 @@ import { undeclaredColumnsNotice } from "../../src/run/notices";
 import type { RunProtocolOptions } from "../../src/protocol";
 import { captureFd3 } from "../eventStreamTestSupport";
 import { streamOf, ttyStream, withStdin } from "../stdinStream";
-import { captureProcessExit, recordProcessExit } from "../exitCapture";
+import { captureProcessExit } from "../exitCapture";
 
 const VAULT_SECRET =
   "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200";
@@ -828,15 +828,15 @@ describe("runOrExit", () => {
     exit.mockRestore();
   });
 
-  test("a rejected body (e.g. a stdin/prompt error) exits cleanly, never throwing", async () => {
-    const exit = recordProcessExit();
+  test("a rejected body (e.g. a stdin/prompt error) ends the run with its code", async () => {
+    const exit = captureProcessExit();
     // A readline rejection mid-prompt is just a rejected promise inside the body;
     // runOrExit maps it to an exit rather than letting it crash unhandled.
     await expect(
       runOrExit("bootstrap-test", async () => {
         await Promise.reject(new Error("stdin closed"));
       }),
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow("exit:69");
     expect(exit).toHaveBeenCalledWith(69);
     exit.mockRestore();
   });

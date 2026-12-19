@@ -367,13 +367,13 @@ export function exitCodeForError(err: unknown): number {
 }
 
 /**
- * Log a caught error ({@link renderFailureForOperator}) at error level and exit the process with
- * `code`. The single log-and-exit step {@link runOrExit} routes a caught error
- * through, so the error-level routing and the sanitized formatting cannot
- * drift between call sites. The caller passes `code`, usually the result of
- * {@link exitCodeForError}, which classifies the error and maps it to its
- * code. Typed `never` so a caller's definite-assignment narrowing treats it
- * like `process.exit`.
+ * Log a caught error ({@link renderFailureForOperator}) at error level and end
+ * the run with `code` ({@link endRun}). The single log-and-exit step
+ * {@link runOrExit} routes a caught error through, so the error-level routing
+ * and the sanitized formatting cannot drift between call sites. The caller
+ * passes `code`, usually the result of {@link exitCodeForError}, which
+ * classifies the error and maps it to its code. Typed `never`, since it
+ * always throws.
  */
 export function exitWithError(
   log: { error: (message: string) => void },
@@ -382,6 +382,48 @@ export function exitWithError(
 ): never {
   log.error(renderFailureForOperator(err));
   return exitOnFailure(err, code);
+}
+
+/**
+ * Thrown by {@link endRun} once the run's exit code is set. Its message is
+ * the `exit:<code>` form the CLI's tests match an exit by.
+ */
+class RunEnded extends Error {
+  constructor(readonly exitCode: number) {
+    super(`exit:${exitCode}`);
+    this.name = "RunEnded";
+  }
+}
+
+/**
+ * End the run with `code`: set `process.exitCode` and throw an error that
+ * unwinds the command to the entry point (`index.ts`), which recognizes it
+ * with {@link isRunEnded} and lets the process exit on its own. Not
+ * `process.exit`: on Node 26 it can hang for good when a V8 background thread
+ * is waiting for the main thread to collect garbage, which a natural exit
+ * does not.
+ */
+export function endRun(code: number): never {
+  process.exitCode = code;
+  runEndObserver?.(code);
+  throw new RunEnded(code);
+}
+
+let runEndObserver: ((code: number) => void) | undefined;
+
+/** @internal */
+export function observeRunEnd(
+  observer: ((code: number) => void) | undefined,
+): void {
+  runEndObserver = observer;
+}
+
+/**
+ * Whether `err` is the error {@link endRun} throws, which every catch between
+ * an exit boundary and the entry point passes on unchanged.
+ */
+export function isRunEnded(err: unknown): boolean {
+  return err instanceof RunEnded;
 }
 
 /**
@@ -396,8 +438,8 @@ let terminalFailureReporter:
 
 /**
  * Install the function {@link exitOnFailure} hands each failure to before
- * the process exits, replacing any installed before it; `undefined` removes
- * it. Called by the machine-interface stream when it opens.
+ * the run ends, replacing any installed before it; `undefined` removes it.
+ * Called by the machine-interface stream when it opens.
  */
 export function installTerminalFailureReporter(
   reporter: ((err: unknown, exitCode: number) => void) | undefined,
@@ -407,44 +449,59 @@ export function installTerminalFailureReporter(
 
 /**
  * Report `err` to the installed terminal-failure reporter, when one is
- * installed, and exit the process with `code` even if the reporter throws, in
- * which case its failure is written to stderr on one line.
+ * installed. A reporter that throws has its failure written to stderr on one
+ * line.
  */
-function exitOnFailure(err: unknown, code: number): never {
+function reportTerminalFailure(err: unknown, code: number): void {
   try {
     terminalFailureReporter?.(err, code);
   } catch (reportErr) {
     process.stderr.write(
       `Could not write the failure to the event stream: ${sanitizeErrorForDisplay(reportErr).replace(/\s+/g, " ")}\n`,
     );
-  } finally {
-    process.exit(code);
   }
 }
 
 /**
- * The last-resort exit for an error that escaped every command handler:
- * shown through {@link renderFailureForOperator} on stderr, reported as
- * {@link exitWithError} reports a failure, and exit 1.
+ * {@link reportTerminalFailure}, then {@link endRun} with `code` even if the
+ * report itself throws.
  */
-export function exitOnUncaughtError(err: unknown): never {
-  console.error(renderFailureForOperator(err));
-  return exitOnFailure(err, UNCAUGHT_ERROR_EXIT_CODE);
+function exitOnFailure(err: unknown, code: number): never {
+  try {
+    reportTerminalFailure(err, code);
+  } finally {
+    endRun(code);
+  }
 }
 
 /**
- * Run a command body, mapping any thrown error to a process exit through
+ * The last resort for an error that escaped every command handler: shown
+ * through {@link renderFailureForOperator} on stderr, reported as
+ * {@link exitWithError} reports a failure, and exit code 1 set. It returns:
+ * its one caller is the entry point, where the process then exits on its own.
+ */
+export function reportUncaughtError(err: unknown): void {
+  try {
+    console.error(renderFailureForOperator(err));
+    reportTerminalFailure(err, UNCAUGHT_ERROR_EXIT_CODE);
+  } finally {
+    process.exitCode = UNCAUGHT_ERROR_EXIT_CODE;
+  }
+}
+
+/**
+ * Run a command body, mapping any thrown error to the run's exit through
  * {@link exitCodeForError}. This is the single error->exit boundary for the
  * commands that conduct or set up an exchange: routing the whole handler body
  * through it means a thrown or rejected step exits with its classified code
- * rather than crashing with an unhandled rejection or exiting 1.
+ * rather than crashing with an unhandled rejection or exiting 1. The error
+ * {@link endRun} throws passes through unchanged.
  *
  * `logger` is the logger the failure is shown on, or the name of one. A name
  * is resolved lazily in the catch, so it picks up whatever sink and level the
  * body installed rather than binding to the defaults before the command has
  * parsed its flags; a command that configures its logging before the body
- * passes that logger itself. `process.exit` is typed `never`, so values
- * produced inside `body` keep their definite-assignment narrowing.
+ * passes that logger itself.
  */
 export async function runOrExit(
   logger: string | { error: (message: string) => void },
@@ -453,6 +510,7 @@ export async function runOrExit(
   try {
     await body();
   } catch (err) {
+    if (isRunEnded(err)) throw err;
     const log = typeof logger === "string" ? getLogger(logger) : logger;
     exitWithError(log, err, exitCodeForError(err));
   }

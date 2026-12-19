@@ -208,11 +208,11 @@ function openLogFileForAppend(logFilePath: string): {
  * so `--log-level silent` writes nothing to the file.
  *
  * Writes are synchronous (`fs.writeSync`), not buffered through a
- * `WriteStream`: a handler reports its final error with `log.error(...)`
- * immediately before `process.exit`, which would abandon a stream's unflushed
- * buffer, losing exactly the diagnostic an unattended operator opened the file
- * to capture. A synchronous write is durable before the call returns, so
- * `process.exit` cannot truncate it.
+ * `WriteStream`: a signal handler logs its last lines immediately before
+ * `process.exit`, which would abandon a stream's unflushed buffer, losing
+ * exactly the diagnostic an unattended operator opened the file to capture.
+ * A synchronous write is durable before the call returns, so `process.exit`
+ * cannot truncate it.
  *
  * {@link LogSink.close} restores the prior sink before closing the descriptor,
  * so a log emitted after `close()` routes to the restored sink -- stderr, when
@@ -582,8 +582,9 @@ export interface ConfiguredLogging {
    * Restore the diagnostic sink in place before the redirect -- or
    * {@link stderrSinkAfterClose} when there was none -- and, for the file
    * sink, close the underlying descriptor; best-effort and idempotent. A handler
-   * calls this in its `finally`; the error path's `process.exit` bypasses it, but
-   * the sink's writes are synchronous and already durable, so nothing is lost.
+   * calls this in its `finally`; a signal handler's `process.exit` bypasses it,
+   * but the sink's writes are synchronous and already durable, so nothing is
+   * lost.
    */
   close(): void;
 }

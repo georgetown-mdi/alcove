@@ -4,6 +4,7 @@ import * as path from "node:path";
 import yargs from "yargs";
 import type { Argv } from "yargs";
 
+import { USAGE_EXIT_CODE } from "@alcove/cli-contract";
 import { sanitizeForDisplay } from "@alcove/core";
 
 import {
@@ -39,6 +40,7 @@ import {
   longOptionNames,
   unknownLongOptions,
 } from "./usageHints";
+import { endRun } from "./util/exit";
 import { joinFingerprintFlagValues } from "./util/fingerprintFlags";
 import { protectBareDashes, restoreBareDashes } from "./util/stdinDash";
 
@@ -81,16 +83,17 @@ function unknownOptionsIn(
 }
 
 /**
- * Report a command-line usage fault and exit 64 (EX_USAGE). The message comes
- * from this operator's own command line but still routes through the
- * display-boundary sanitizer; the trailing hint is fixed text, kept outside
- * the sanitize call to preserve its literal newline.
+ * Report a command-line usage fault and end the run with 64 (EX_USAGE,
+ * {@link endRun}). The message comes from this operator's own command line
+ * but still routes through the display-boundary sanitizer; the trailing hint
+ * is fixed text, kept outside the sanitize call to preserve its literal
+ * newline.
  */
 function failUsage(message: string): never {
   console.error(
     `${sanitizeForDisplay(message)}\nRun with --help to see the available options.`,
   );
-  process.exit(64);
+  endRun(USAGE_EXIT_CODE);
 }
 
 /**

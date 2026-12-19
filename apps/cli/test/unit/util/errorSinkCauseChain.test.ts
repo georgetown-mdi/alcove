@@ -16,7 +16,7 @@ import { EVENT_STREAM_FD, type ErrorEvent } from "@alcove/cli-contract";
 import { openEventStreamWithFdWired } from "../../eventStreamTestSupport";
 import { exitWithError, runOrExit } from "../../../src/util/exit";
 import { parseOrExit } from "../../../src/util/flags";
-import { captureProcessExit, recordProcessExit } from "../../exitCapture";
+import { captureProcessExit } from "../../exitCapture";
 
 // src/index.ts is a module-top-level side effect -- buildCli(...).parseAsync()
 // with the last-resort catch attached to it -- so its own catch runs only when
@@ -26,6 +26,11 @@ const { parseAsync } = vi.hoisted(() => ({
 }));
 vi.mock("../../../src/cliParser", () => ({
   buildCli: () => ({ parseAsync }),
+}));
+// The entry point arms the return gate after its catch; the real one would end
+// this worker with process.exit at its budget.
+vi.mock("../../../src/util/exitGate", () => ({
+  armProcessReturnGate: vi.fn(),
 }));
 
 afterEach(() => {
@@ -170,14 +175,13 @@ const SINK_PROBES: SinkProbe[] = [
     name: "the last-resort catch (apps/cli/src/index.ts)",
     drive: async (error) => {
       const written = captureConsoleError();
-      const exit = recordProcessExit();
       parseAsync.mockRejectedValue(error);
       vi.resetModules();
       await import("../../../src/index");
       // The catch runs on the microtask the rejected parseAsync settles, after
       // the module finishes evaluating; drain the queue before reading.
       await new Promise((resolve) => setImmediate(resolve));
-      expect(exit).toHaveBeenCalledWith(1);
+      expect(process.exitCode).toBe(1);
       return written;
     },
   },
