@@ -473,6 +473,7 @@ The other rows lifted the count and byte caps to show how the cost moves with th
   The V8 heap holds about 208 bytes of each chunk.
 - **Chromium** (151.0.7922.34, Playwright's headless shell): two peer connections in one page, the receiving end PeerJS's binary `DataConnection` with `boundChunkReassembly` installed, fed each message as PeerJS's own listener does; renderer resident set from `/proc`.
   The V8 heap holds about 127 bytes of each chunk, and reverse chunk order retains the same (661 bytes for 349,525 chunks of one frame, with the count cap lifted).
+  This column predates the web receive path's move onto core's `BoundedInboundFrames`; a re-measure of the current path in Chromium 160.0.8195.19, at 349,525 chunks with every cap at its default, read 612 to 726 bytes per one-byte chunk across 13 runs on a host whose load average reached 23 on 10 cores, under the 768-byte floor but too noisy to replace the column.
 
 The cost per chunk falls as the count grows, so the figure that bounds the floor is the one at the most chunks a receiver can retain: Chromium's 668 bytes at 349,525; the floor is 15% above it.
 A flood of one-byte chunks that fills the cap holds about 234 MB resident in Chromium and 205 MB in Node, against the 256 MiB cap.

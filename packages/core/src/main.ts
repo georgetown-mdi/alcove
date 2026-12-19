@@ -208,18 +208,11 @@ export type {
   MessageConnection,
 } from "./connection/messageConnection";
 export { EncryptedMessageConnection } from "./connection/encryptedMessageConnection";
-// The transport-agnostic half of the WebRTC data-channel inbound bound. Published
-// because the enforcement point is per-transport and lives outside this package
-// (the web app's PeerJS reassembly wrapper), while the constants and the
-// structural pre-scan they parameterize must stay one implementation.
+// Published for the apps' frame-size copy and for the tests that check the
+// bound against the real PeerJS packer; the reassembler applies them in core.
 export {
-  MAX_CHUNKS_PER_REASSEMBLY,
-  MAX_CONCURRENT_REASSEMBLIES,
   MAX_WEBRTC_FRAME_BYTES,
-  MAX_WEBRTC_REASSEMBLY_DEPTH,
   MAX_WEBRTC_STRING_BYTES,
-  MIN_CHUNK_RESIDENT_BYTES,
-  describeFrameStructureRefusal,
   scanFrameStructure,
 } from "./connection/binaryPackBounds";
 // The PSI set element ceilings the front ends size to: the CLI's heap ceiling

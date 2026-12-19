@@ -361,6 +361,9 @@ export function classifyInboundValue(unpacked: unknown): InboundValue {
   if (binaryByteLength(data) === undefined) {
     throw malformedFrameError("its chunk payload is not binary");
   }
+  if (binaryByteLength(data) === 0) {
+    throw malformedFrameError("its chunk payload is empty");
+  }
   return {
     kind: "chunk",
     messageId: peerData,

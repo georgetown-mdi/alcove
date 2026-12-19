@@ -511,7 +511,7 @@ const chunkEnvelopes: Array<{
   {
     label: "an empty chunk slice",
     fields: { data: new Uint8Array(0) },
-    message: `${MALFORMED_DATAGRAM_PREFIX}it is an empty datagram`,
+    message: `${MALFORMED_DATAGRAM_PREFIX}its chunk payload is empty`,
   },
   {
     label: "a string message id",
