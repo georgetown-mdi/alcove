@@ -112,7 +112,7 @@ The stop at a chunk boundary and at a match's response piece boundary in both ma
 
 - The imported fork commit: `fff8b3498f3b9db5ebf8a3d00ccd59d8f6dfa959`, the fork's `master`.
 - The upstream commit the fork branched from: `OpenMined/PSI` `d1edfcf1fda362ecf4f508dd6b7ed150fc31d4af`, the newest commit of the fork's history on upstream's `master`, and upstream's `master` tip when measured on 2026-12-13.
-- The vendored `engine/private_join_and_compute/`: files copied unchanged from `google/private-join-and-compute` at commit `4076b6494afb4f6d8857c12c97ebdf48c467f00d`, taken through `s0l0ist/private-join-and-compute` at `e81563e0e3caa0f6178e8668be8a4434d2cef352`, as that directory's `README.md` records.
+- The vendored `engine/private_join_and_compute/`: files copied unchanged from `google/private-join-and-compute` at commit `4076b6494afb4f6d8857c12c97ebdf48c467f00d`, taken through `s0l0ist/private-join-and-compute` at `e81563e0e3caa0f6178e8668be8a4434d2cef352`, as that directory's `README.md` records at commit `08dd82726a16979d565fff2825706e2c3a28c672`, the source of the engine build vendored in `lib/`, which still contains them.
 
 The fork's history and its pull request reviews before the import stay in the fork. Once the fork is retired, it is kept archived and read-only as that record.
 
