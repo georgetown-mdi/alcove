@@ -5,10 +5,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   CHECK_CAUSE_KINDS,
+  CHECK_PATH_CAUSE_KINDS,
+  CHECK_RELAY_CAUSE_KINDS,
   CHECK_REMEDY_KINDS,
+  type CheckCause,
   type CheckCauseKind,
   type CheckOutput,
+  type CheckPathCauseKind,
   type CheckProblem,
+  type CheckRelayCauseKind,
   type CheckRemedy,
 } from "../src/checkOutput.js";
 import { expectSpecTableLists, specTableRows } from "../src/testSupport.js";
@@ -28,13 +33,34 @@ const PROBLEM_MEMBERS: Record<keyof CheckProblem, true> = {
   remedy: true,
 };
 
-const CAUSE_KINDS: Record<CheckCauseKind, true> = {
-  fileMissing: true,
-  notAFile: true,
-  fileUnreadable: true,
-  folderMissing: true,
-  notAFolder: true,
-  folderUnreachable: true,
+/** The members past `kind` of the causes whose kind is one of `Kinds`. */
+type CauseMember<Kinds extends CheckCauseKind> = Exclude<
+  keyof Extract<CheckCause, { kind: Kinds }>,
+  "kind"
+>;
+
+/** Each cause kind's member past `kind`, as the type declares it. */
+const CAUSE_MEMBERS: {
+  [K in CheckCauseKind]: K extends CheckPathCauseKind
+    ? CauseMember<CheckPathCauseKind>
+    : CauseMember<CheckRelayCauseKind>;
+} = {
+  fileMissing: "path",
+  notAFile: "path",
+  fileUnreadable: "path",
+  folderMissing: "path",
+  notAFolder: "path",
+  folderUnreachable: "path",
+  identityMalformed: "path",
+  identityFormatNewer: "path",
+  identityFormatOlder: "path",
+  identityKeyUnsupported: "path",
+  identityNameDiffers: "path",
+  relayNotReached: "url",
+  relayNoAddress: "url",
+  relayRefused: "url",
+  relayCertificateNotVerified: "url",
+  relayUnexpectedAnswer: "url",
 };
 
 /** Each remedy kind's members past `kind`, as the type declares them. */
@@ -66,11 +92,24 @@ describe("the CLI_EVENTS.md configuration check tables", () => {
     );
   });
 
-  it("lists exactly the causes CHECK_CAUSE_KINDS declares, each once", () => {
+  it("lists exactly the causes CHECK_CAUSE_KINDS declares, each once, with its member", () => {
     expect([...CHECK_CAUSE_KINDS].sort()).toEqual(
-      Object.keys(CAUSE_KINDS).sort(),
+      Object.keys(CAUSE_MEMBERS).sort(),
+    );
+    expect(new Set(CHECK_CAUSE_KINDS).size).toBe(
+      CHECK_PATH_CAUSE_KINDS.length + CHECK_RELAY_CAUSE_KINDS.length,
     );
     expectSpecTableLists(SPEC_PATH, "### Problem causes", CHECK_CAUSE_KINDS);
+    const rows = specTableRows(
+      readFileSync(SPEC_PATH, "utf8"),
+      "### Problem causes",
+    );
+    for (const row of rows) {
+      const member = row.description.split("|")[0].trim();
+      expect(member, row.source).toBe(
+        `\`${CAUSE_MEMBERS[row.source as CheckCauseKind]}\``,
+      );
+    }
   });
 
   it("lists exactly the remedies CHECK_REMEDY_KINDS declares, each once, with its members", () => {

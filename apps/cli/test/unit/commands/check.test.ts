@@ -2,7 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import YAML from "yaml";
 import {
   CHECK_OUTPUT_VERSION,
@@ -11,9 +19,20 @@ import {
   type CheckProblem,
   type CheckRemedy,
 } from "@alcove/cli-contract";
+import {
+  SIGNING_FOLDER_VARIABLE,
+  SIGNING_IDENTITY_FILE_NAME,
+} from "@alcove/cli-contract/signing-identity-location";
+import {
+  generateSigningIdentity,
+  SIGNING_IDENTITY_V2_VERSION,
+  SIGNING_IDENTITY_VERSION,
+} from "@alcove/core";
+import type { SigningIdentity } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
 import { problemsReport } from "../../../src/commands/check";
+import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 
@@ -34,6 +53,19 @@ const runsAsRoot = process.getuid?.() === 0;
 let dir: string;
 let configFile: string;
 let shared: string;
+let identity: SigningIdentity;
+
+beforeAll(async () => {
+  identity = await generateSigningIdentity(LINKAGE_TERMS.identity, {
+    format: "v2",
+  });
+});
+
+/** Write `written` (this party's identity by default) at `file`, owner-only. */
+function writeIdentity(file: string, written: object = identity): void {
+  if (written === identity) saveSigningIdentity(file, identity);
+  else fs.writeFileSync(file, JSON.stringify(written), { mode: 0o600 });
+}
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-check-"));
@@ -118,7 +150,7 @@ async function onlyProblem(): Promise<CheckProblem> {
 
 describe("alcove check, a configuration with no problems", () => {
   test("prints no problems in either form and exits 0", async () => {
-    fs.writeFileSync(path.join(dir, "identity.json"), "{}");
+    writeIdentity(path.join(dir, "identity.json"));
     writeConfig(certificateConfig("./identity.json"));
     const json = await check("--json");
     expect(json.exitCode).toBeUndefined();
@@ -137,7 +169,7 @@ describe("alcove check, a configuration with no problems", () => {
   test("resolves a relative path against the configuration's folder", async () => {
     const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-cwd-"));
     const cwd = process.cwd();
-    fs.writeFileSync(path.join(dir, "identity.json"), "{}");
+    writeIdentity(path.join(dir, "identity.json"));
     writeConfig(certificateConfig("./identity.json"));
     try {
       process.chdir(elsewhere);
@@ -297,6 +329,194 @@ describe("alcove check, a file the configuration names", () => {
   });
 });
 
+const IDENTITY_FAMILY = SIGNING_IDENTITY_V2_VERSION.slice(
+  0,
+  SIGNING_IDENTITY_V2_VERSION.lastIndexOf("/") + 1,
+);
+
+/** The `alcove identity fingerprint` command for the configuration. */
+function fingerprintCommand(...flags: string[]): CheckRemedy {
+  return {
+    kind: "runCommand",
+    command: [
+      "alcove",
+      "identity",
+      "fingerprint",
+      "--config-file",
+      configFile,
+      ...flags,
+    ],
+  };
+}
+
+/**
+ * Each signing identity file that is there and readable and does not load,
+ * as the file at `./identity.json` written by `arrange`, with the cause and
+ * the remedy the check gives it and the cause's line in the report.
+ */
+const IDENTITY_CASES: Array<{
+  name: string;
+  arrange: (file: string) => Promise<void> | void;
+  kind: string;
+  remedy: () => CheckRemedy;
+  line: (file: string) => string;
+}> = [
+  {
+    name: "a file that is not a signing identity",
+    arrange: (file) =>
+      writeIdentity(file, {
+        version: SIGNING_IDENTITY_V2_VERSION,
+        privateKey: identity.privateKey,
+      }),
+    kind: "identityMalformed",
+    remedy: () => ({ kind: "changeSetting", setting: "signing.identity_file" }),
+    line: (file) =>
+      `${file} is not a signing identity this version of Alcove can read.`,
+  },
+  {
+    name: "a file that is not JSON",
+    arrange: (file) =>
+      fs.writeFileSync(file, `{"privateKey": ${identity.privateKey.d}`, {
+        mode: 0o600,
+      }),
+    kind: "identityMalformed",
+    remedy: () => ({ kind: "changeSetting", setting: "signing.identity_file" }),
+    line: (file) =>
+      `${file} is not a signing identity this version of Alcove can read.`,
+  },
+  {
+    name: "an identity a newer version wrote",
+    arrange: (file) =>
+      writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v99` }),
+    kind: "identityFormatNewer",
+    remedy: () => ({ kind: "changeSetting", setting: "signing.identity_file" }),
+    line: (file) =>
+      `The signing identity at ${file} was written by a newer version of Alcove, in a format this version cannot read.`,
+  },
+  {
+    name: "an identity in a format older than this version reads",
+    arrange: (file) =>
+      writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v0` }),
+    kind: "identityFormatOlder",
+    remedy: () => fingerprintCommand("--force"),
+    line: (file) =>
+      `The signing identity at ${file} is in an older format this version of Alcove cannot use.`,
+  },
+  {
+    name: "an older-format identity this version cannot move to its own",
+    arrange: (file) =>
+      writeIdentity(file, { ...identity, version: SIGNING_IDENTITY_VERSION }),
+    kind: "identityFormatOlder",
+    remedy: () => fingerprintCommand("--force"),
+    line: (file) =>
+      `The signing identity at ${file} is in an older format this version of Alcove cannot use.`,
+  },
+  {
+    name: "an identity bound to a name other than linkage_terms.identity",
+    arrange: async (file) =>
+      saveSigningIdentity(
+        file,
+        await generateSigningIdentity("Another Party", { format: "v2" }),
+      ),
+    kind: "identityNameDiffers",
+    remedy: () => ({
+      kind: "changeSetting",
+      setting: "linkage_terms.identity",
+    }),
+    line: (file) =>
+      `The signing identity at ${file} is bound to a name other than linkage_terms.identity, so your partner would refuse it.`,
+  },
+  {
+    name: "an identity bound to a name linkage terms cannot hold",
+    arrange: async (file) =>
+      saveSigningIdentity(
+        file,
+        await generateSigningIdentity("Test\u0007Party", { format: "v2" }),
+      ),
+    kind: "identityNameDiffers",
+    remedy: () => fingerprintCommand("--force"),
+    line: (file) =>
+      `The signing identity at ${file} is bound to a name other than linkage_terms.identity, so your partner would refuse it.`,
+  },
+];
+
+describe("alcove check, the signing identity", () => {
+  test.each(IDENTITY_CASES)(
+    "reports $name as $kind, with its remedy",
+    async ({ arrange, kind, remedy, line }) => {
+      const file = path.join(dir, "identity.json");
+      await arrange(file);
+      writeConfig(certificateConfig("./identity.json"));
+      expect(await onlyProblem()).toEqual({
+        setting: "signing.identity_file",
+        cause: { kind, path: file },
+        remedy: remedy(),
+      });
+      const report = await check();
+      expect(report.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      expect(report.stdout.split("\n")[1]).toBe(
+        `  signing.identity_file: ${line(file)}`,
+      );
+    },
+  );
+
+  test("does not load an identity a run in another signing mode does not read", async () => {
+    writeIdentity(path.join(dir, "identity.json"), { version: "unread" });
+    writeConfig({
+      ...filedropConfig(),
+      signing: { mode: "session-derived", identity_file: "./identity.json" },
+    });
+    expect((await checkJson()).problems).toEqual([]);
+  });
+
+  describe("at the default location", () => {
+    let signingFolder: string;
+
+    beforeEach(() => {
+      signingFolder = path.join(dir, "signing");
+      fs.mkdirSync(signingFolder);
+      vi.stubEnv(SIGNING_FOLDER_VARIABLE, signingFolder);
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function defaultLocationConfig(): object {
+      return { ...filedropConfig(), signing: { mode: "certificate" } };
+    }
+
+    test("loads the identity the run finds there", async () => {
+      writeIdentity(path.join(signingFolder, SIGNING_IDENTITY_FILE_NAME));
+      writeConfig(defaultLocationConfig());
+      expect((await checkJson()).problems).toEqual([]);
+    });
+
+    test("reports a missing identity, with the command that makes one", async () => {
+      writeConfig(defaultLocationConfig());
+      const file = path.join(signingFolder, SIGNING_IDENTITY_FILE_NAME);
+      expect(await onlyProblem()).toEqual({
+        setting: "signing.identity_file",
+        cause: { kind: "fileMissing", path: file },
+        remedy: fingerprintCommand(),
+      });
+      expect((await check()).stdout.split("\n")[2]).toBe(
+        `    To fix, run alcove identity fingerprint --config-file ${configFile}`,
+      );
+    });
+
+    test("reports an identity that does not load", async () => {
+      const file = path.join(signingFolder, SIGNING_IDENTITY_FILE_NAME);
+      writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v99` });
+      writeConfig(defaultLocationConfig());
+      expect((await onlyProblem()).cause).toEqual({
+        kind: "identityFormatNewer",
+        path: file,
+      });
+    });
+  });
+});
+
 describe("alcove check, a secret", () => {
   const TYPED_PASSWORD = "typed-sftp-password-value";
   const TYPED_SHARED_SECRET = "typed-shared-secret-value";
@@ -400,6 +620,30 @@ describe("alcove check, a secret", () => {
       expect(JSON.parse(json.stdout).problems.length).toBeGreaterThan(0);
       for (const output of [report, json])
         for (const secret of SECRETS) {
+          expect(output.stdout).not.toContain(secret);
+          expect(output.stderr).not.toContain(secret);
+        }
+    },
+  );
+
+  test.each([
+    { name: "an identity that loads", arrange: writeIdentity },
+    ...IDENTITY_CASES,
+  ])(
+    "of the signing identity, $name, appears in neither form",
+    async ({ arrange }) => {
+      const file = path.join(dir, "identity.json");
+      await arrange(file);
+      writeConfig(certificateConfig("./identity.json"));
+      const secrets = [
+        identity.privateKey.d,
+        ...[
+          ...fs.readFileSync(file, "utf8").matchAll(/"d"\s*:\s*"([^"]+)"/g),
+        ].map((match) => match[1]),
+      ];
+      expect(secrets.length).toBeGreaterThan(0);
+      for (const output of [await check(), await check("--json")])
+        for (const secret of secrets) {
           expect(output.stdout).not.toContain(secret);
           expect(output.stderr).not.toContain(secret);
         }

@@ -20,7 +20,7 @@ Before a first SFTP exchange against a server you do not administer, work throug
 | Exchange with a partner who uses the web app | `alcove invite` with the web app's address | [Inviting over WebRTC](#inviting-over-webrtc) |
 | Run an exchange that is already set up | `alcove exchange` | [Recurring exchange](#recurring-exchange) |
 | See each setting of a configuration, where its value comes from, and what is wrong with it | `alcove config show` | [Showing a configuration's settings](#showing-a-configurations-settings) |
-| Check that a configuration's files and folders can be used here before a run | `alcove check` | [Checking a configuration before a run](#checking-a-configuration-before-a-run) |
+| Check that a configuration's files, folders, signing identity, and relays can be used here before a run | `alcove check` | [Checking a configuration before a run](#checking-a-configuration-before-a-run) |
 | Change one of my own settings, such as how often the shared folder is checked | `alcove config set` | [Changing your own settings](#changing-your-own-settings) |
 | Run it on a schedule | cron or the Task Scheduler | [Scheduling the run](#scheduling-the-run) |
 | Read an SFTP server's host key before a scheduled run | `alcove doctor host-key` | [Reading a host key](#reading-a-host-key-with-doctor-host-key) |
@@ -733,15 +733,17 @@ The line's fields and its version: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-config
 ## Checking a configuration before a run
 
 ```sh
-alcove check [--config-file FILE] [--json]
+alcove check [--config-file FILE] [--relay [--key-file FILE]] [--json]
 ```
 
 `alcove check` checks, without running an exchange, that a run of an `alcove.yaml` can use the files and folders it names on this machine, as the process running it sees them: inside the container when it runs there. It checks:
 
 - **The shared folder** of a `filedrop` connection, or its inbound and outbound folders: each is there, is a folder, and can be read and written.
 - **Each file a setting names** that a run reads: each `@path` reference, such as `connection.server.private_key: "@./id_ed25519"`, the signing identity file where `signing.mode` is `certificate`, and the Vault service account token. Each is there, is a file, and can be read. A relative path is resolved against the folder holding the configuration, as a run resolves it.
+- **The signing identity**, where `signing.mode` is `certificate`: it loads as a run loads it before it connects, from `signing.identity_file` or, where that is not set, from the [default location](#where-the-signing-identity-lives). A file that is there and does not load is reported with why: it is not a signing identity, a newer or an older version of Alcove wrote it, its ML-DSA-87 key cannot sign on this system, or its certificate is bound to a name other than `linkage_terms.identity`.
+- **The relays, with `--relay`**: each relay a WebRTC run uses is asked as [`alcove relay check`](#checking-the-relay-of-a-webrtc-exchange) asks it, and one that does not answer, or refuses what a run presents, is reported with the setting that names it. It reads the key file, at `--key-file` or beside the configuration, or the `key_store`, and first names the hosts it contacts on stderr. A configuration that is not WebRTC has no relay, and nothing is contacted. The configurations `alcove relay check` refuses are refused here too, exit 64.
 
-It opens no credential file, reads no key file, and writes nothing. For example, for a configuration whose shared folder is not mounted and whose signing identity file is missing:
+Without `--relay` it contacts no host, reads no key file, opens no credential file, and writes nothing; the signing identity is the one file it reads. For example, for a configuration whose shared folder is not mounted and whose signing identity file is missing:
 
 ```text
 Checked config file alcove.yaml: 2 problems found.
@@ -751,11 +753,19 @@ Checked config file alcove.yaml: 2 problems found.
     To fix, change signing.identity_file in the config file.
 ```
 
-- **Each problem** names the setting, what is wrong at the path checked, and what to do: change the setting, or mount the folder. A missing file whose folder is not there either is remedied by mounting that folder.
+With `--relay`, for a WebRTC configuration whose own TURN relay nothing on this host reaches:
+
+```text
+Checked config file alcove.yaml: 1 problem found.
+  connection.turn[0]: Nothing on this host reached the relay at turn:relay.example.org:3478?transport=tcp.
+    To fix, change connection.turn[0] in the config file.
+```
+
+- **Each problem** names the setting, what is wrong at the path or relay checked, and what to do: change the setting, mount the folder, run a command, or ask your partner. A missing file whose folder is not there either is remedied by mounting that folder. A signing identity missing from its default location is remedied by `alcove identity fingerprint`, which makes one; one in a format this version cannot use, or whose key cannot sign here, by that command with `--force`, which replaces it with a new fingerprint your partner must trust again. A relay your partner's invitation named is remedied by asking your partner, and your own TURN relay refusing the credential derived from the shared secret by [`alcove relay enroll`](#registering-the-relay-key-at-your-relay).
 - **The exit code** is 0 where there is no problem and 78 where there is one ([Exit codes](#exit-codes)).
 - **Where the file is missing**, cannot be read, or is not a valid configuration, the command exits 64 and its message names the file and the cause, as for `alcove config show`. So does a file path written in a form this system cannot open, such as a Windows drive path in a container.
 
-It does not check the key file, the signing identity's contents, or the relay. To check the relay, use [`alcove relay check`](#checking-the-relay-of-a-webrtc-exchange); to check a network folder's mount in depth, [`alcove doctor`](#checking-a-network-shared-folder).
+It does not check the key file without `--relay`. `alcove relay check` prints more about each relay -- what each answer means, the enrollment at the registrar, and the TURN urls a run does not contact; to check a network folder's mount in depth, use [`alcove doctor`](#checking-a-network-shared-folder).
 
 ### Output for a program
 
