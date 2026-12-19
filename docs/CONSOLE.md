@@ -66,7 +66,7 @@ docker run --rm \
 On a network that intercepts TLS, a WebRTC exchange fails until the console trusts that network's certificate authority. Mount the certificate authority's file read-only and name it in `NODE_EXTRA_CA_CERTS`, by adding these flags to any of the commands above, just before the image name:
 
 ```sh
--v "/host/network-ca.pem:/etc/alcove/ca.pem:ro" --env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem
+-v /path/to/ca.pem:/etc/alcove/ca.pem:ro --env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem
 ```
 
 Each exchange the console runs gets `NODE_EXTRA_CA_CERTS` and `NODE_OPTIONS` from the container, as the CLI does ([Giving a run more memory](DEPLOYMENT.md#giving-a-run-more-memory)).
