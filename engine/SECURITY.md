@@ -22,15 +22,14 @@ Several caveats should be carefully considered before using PSI.
 
 ### Security Limitations for the PSI protocol
 
-There are two configurations for instantiating a new client/server pair by
-passing in a boolean switch into their respective constructors.
+The match gives the client the actual **intersection**: which of its elements
+are in the server's set, as pairs of positions, and their count. An application
+that shows only the **size** (cardinality) of the intersection does so above the
+engine; the client's process still learns the intersection.
 
-1. One that reveals only the **size** (cardinality) of the intersection to the
-   client.
-2. One that reveals the actual **intersecion** to the client.
-
-In the case of #1, coordinated clients could get the actual intersection.
-However, server set items not in any of the client sets will never be uncovered.
+Where only the size is shown, coordinated clients could get the actual
+intersection. However, server set items not in any of the client sets will
+never be uncovered.
 Situations where it’s feasible for clients to send one request per element in
 the domain - there is a possbility that coordinated clients could uncover server
 set.

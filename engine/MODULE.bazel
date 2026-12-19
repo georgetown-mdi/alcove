@@ -13,13 +13,12 @@ bazel_dep(name = "google_benchmark", version = "1.9.2")
 bazel_dep(name = "googletest", version = "1.17.0")
 bazel_dep(name = "hermetic_cc_toolchain", version = "3.1.1")  # zig cc, for the portable Linux native prebuilds
 bazel_dep(name = "platforms", version = "0.0.11")
-bazel_dep(name = "protobuf", version = "30.2")
 bazel_dep(name = "rules_apple", version = "3.22.0")
 bazel_dep(name = "rules_cc", version = "0.1.1")
 bazel_dep(name = "rules_java", version = "8.12.0")
 bazel_dep(name = "rules_pkg", version = "1.1.0")
 
-# rules_swift is only pulled in transitively (by protobuf) and is never used
+# rules_swift is only pulled in transitively (by rules_apple) and is never used
 # here, but its Windows swift-toolchain autoconfiguration emits an invalid BUILD
 # file (target_compatible_with = APPLE_PLATFORMS_CONSTRAINTS[arch], names defined
 # only on the Apple path), which breaks all toolchain resolution on Windows --

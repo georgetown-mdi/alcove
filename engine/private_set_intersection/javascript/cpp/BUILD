@@ -35,9 +35,15 @@ WORKER_LINKOPTS = [
     "-s ENVIRONMENT=worker",
 ]
 
-# packed.cpp, the packed core's binding, reuses the native addon's
-# Node-API-free layer.
-PACKED_DEPS = [
+# The module's sources: the packed core's binding, which reuses the native
+# addon's Node-API-free layer, and the engine version.
+MODULE_SRCS = [
+    "package.cpp",
+    "packed.cpp",
+]
+
+MODULE_DEPS = [
+    "//private_set_intersection/cpp:package",
     "//private_set_intersection/cpp/packed:masking",
     "//private_set_intersection/cpp/packed:match",
     "//private_set_intersection/napi:packed_binding",
@@ -48,65 +54,28 @@ PACKED_DEPS = [
     "@boringssl//:crypto",
 ]
 
-# psi server + client build
 cc_binary(
     name = "wasm_node.js",
-    srcs = [
-        "client.cpp",
-        "data_structure.cpp",
-        "package.cpp",
-        "packed.cpp",
-        "server.cpp",
-        "utils.h",
-    ],
+    srcs = MODULE_SRCS,
     linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + NODE_LINKOPTS,
     visibility = ["//visibility:private"],
-    deps = PACKED_DEPS + [
-        "//private_set_intersection/cpp:package",
-        "//private_set_intersection/cpp:psi_client",
-        "//private_set_intersection/cpp:psi_match",
-        "//private_set_intersection/cpp:psi_server",
-    ],
+    deps = MODULE_DEPS,
 )
 
 cc_binary(
     name = "wasm_web.js",
-    srcs = [
-        "client.cpp",
-        "data_structure.cpp",
-        "package.cpp",
-        "packed.cpp",
-        "server.cpp",
-        "utils.h",
-    ],
+    srcs = MODULE_SRCS,
     linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + WEB_LINKOPTS,
     visibility = ["//visibility:private"],
-    deps = PACKED_DEPS + [
-        "//private_set_intersection/cpp:package",
-        "//private_set_intersection/cpp:psi_client",
-        "//private_set_intersection/cpp:psi_match",
-        "//private_set_intersection/cpp:psi_server",
-    ],
+    deps = MODULE_DEPS,
 )
 
 cc_binary(
     name = "wasm_worker.js",
-    srcs = [
-        "client.cpp",
-        "data_structure.cpp",
-        "package.cpp",
-        "packed.cpp",
-        "server.cpp",
-        "utils.h",
-    ],
+    srcs = MODULE_SRCS,
     linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + WORKER_LINKOPTS,
     visibility = ["//visibility:private"],
-    deps = PACKED_DEPS + [
-        "//private_set_intersection/cpp:package",
-        "//private_set_intersection/cpp:psi_client",
-        "//private_set_intersection/cpp:psi_match",
-        "//private_set_intersection/cpp:psi_server",
-    ],
+    deps = MODULE_DEPS,
 )
 
 wasm_cc_binary(
@@ -122,25 +91,6 @@ wasm_cc_binary(
 wasm_cc_binary(
     name = "psi_wasm_worker.js",
     cc_target = ":wasm_worker.js",
-)
-
-# Benchmark
-cc_binary(
-    name = "benchmark_wasm.js",
-    srcs = ["//private_set_intersection/cpp:psi_benchmark.cpp"],
-    linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + NODE_LINKOPTS,
-    visibility = ["//visibility:private"],
-    deps = [
-        "//private_set_intersection/cpp:psi_client",
-        "//private_set_intersection/cpp:psi_match",
-        "//private_set_intersection/cpp:psi_server",
-        "@google_benchmark//:benchmark_main",
-    ],
-)
-
-wasm_cc_binary(
-    name = "psi_benchmark_wasm.js",
-    cc_target = ":benchmark_wasm.js",
 )
 
 # The packed core's C++ tests and benchmark as plain Node programs, each run

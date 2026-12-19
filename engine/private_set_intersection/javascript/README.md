@@ -68,11 +68,10 @@ import PSI from '@openmined/psi.js/psi_wasm_web'
 ;(async () => {
   // Spoof the browser document
   global.document = {}
-  // Wait for the library to initialize
-  const psi = await PSI()
+  // Wait for the engine to initialize
+  const engine = await PSI()
 
-  const client = psi.client.createWithNewKey()
-  const server = psi.server.createWithNewKey()
+  const key = engine.generateKey(0) // 0 is the P-384 suite
   //...
 })()
 ```
@@ -81,131 +80,85 @@ import PSI from '@openmined/psi.js/psi_wasm_web'
 
 We show an example following the steps:
 
-1. Initialize the server and create the `server setup` to be sent later
-2. Initialize the client and create a client `request` to be sent to the server
-3. Process the `request` and send both the `server setup` and `response` to the
-   client
-4. Client receives the `setup` and `response` and computes the intersection
+1. The server masks its values under its key and sorts them into the `setup`
+2. The client masks its values under its key into a `request` for the server
+3. The server re-masks the `request` under its key into a `response`, and
+   sends both the `setup` and the `response` to the client
+4. The client matches the `response` against the `setup`
+
+Values, points and indices travel as buffers the engine allocates, filled and
+read through `view()`. Each masked value is one 49-byte point, so a set of N
+values is N x 49 bytes.
 
 ```javascript
 const PSI = require('@openmined/psi.js')
 
-;(async () => {
-  const psi = await PSI()
+const SUITE = 0 // P-384
+const POINT_BYTES = 49
 
-  // Define mutually agreed upon parameters for both client and server
-  const fpr = 0 // ignored: the setup has no false positives
-  const numClientElements = 10 // Size of the client set to check
-  const numTotalElements = 100 // Maximum size of the server set
-  const revealIntersection = false // Allows to reveal the intersection (true)
+;(async () => {
+  const engine = await PSI()
+
+  // N values as their UTF-8 bytes and N + 1 offsets into them
+  const pack = strings => {
+    const encoded = strings.map(s => new TextEncoder().encode(s))
+    const values = engine.allocateBytes(
+      encoded.reduce((sum, bytes) => sum + bytes.length, 0)
+    )
+    const offsets = engine.allocateIndices(strings.length + 1)
+    let at = 0
+    encoded.forEach((bytes, i) => {
+      values.view().set(bytes, at)
+      offsets.view()[i] = at
+      at += bytes.length
+    })
+    offsets.view()[strings.length] = at
+    return { values, offsets, count: strings.length }
+  }
+
   /******************
    *** 1. Server ****
    ******************/
-  // Create new server instance
-  //
-  // By default, the server will only support calculating
-  // the intersection size (cardinality). To obtain the
-  // intersection of the two sets, pass in the boolean `true`.
-  //
-  // Ex: const server = psi.server.createWithNewKey(true)
-  const server = psi.server.createWithNewKey(revealIntersection)
-  // Specifying no parameters is equivalent to passing in `false`
-  // const server = psi.server.createWithNewKey()
-
-  // Example server set of data
-  const serverInputs = Array.from(
-    { length: numTotalElements },
-    (_, i) => `Element ${i * 2}`
-  )
-
-  // Create the setup message that will later
-  // be used to compute the intersection.
-  const serverSetup = server.createSetupMessage(
-    fpr,
-    numClientElements,
-    serverInputs
-    // psi.dataStructure.Raw // The only one; the default
-  )
+  const serverKey = engine.generateKey(SUITE)
+  const server = pack(Array.from({ length: 100 }, (_, i) => `Element ${i * 2}`))
+  const setup = engine.allocateBytes(server.count * POINT_BYTES)
+  serverKey.maskValues(server.values, server.offsets, setup)
+  // Sorted setup point j is server value permutation[j]
+  const permutation = engine.allocateIndices(server.count)
+  engine.sortPoints(SUITE, setup, permutation)
 
   /******************
    *** 2. Client ****
    ******************/
-  // Create new client instance
-  //
-  // By default, the client will only support calculating
-  // the intersection size (cardinality). To obtain the
-  // intersection of the two sets, pass in the boolean `true`.
-  //
-  // Ex: const server = psi.client.createWithNewKey(true)
-  const client = psi.client.createWithNewKey(revealIntersection)
-  // Specifying no parameters is equivalent to passing in `false`
-  // const client = psi.client.createWithNewKey()
-
-  // Example client set of data to check
-  const clientInputs = Array.from(
-    { length: numClientElements },
-    (_, i) => `Element ${i}`
-  )
-  // Create a client request to send to the server
-  const clientRequest = client.createRequest(clientInputs)
-
-  // Serialize the client request. Will be a Uint8Array.
-  const serializedClientRequest = clientRequest.serializeBinary()
-
-  // ... send the serialized client request from client -> server
+  const clientKey = engine.generateKey(SUITE)
+  const client = pack(Array.from({ length: 10 }, (_, i) => `Element ${i}`))
+  const request = engine.allocateBytes(client.count * POINT_BYTES)
+  clientKey.maskValues(client.values, client.offsets, request)
+  // ... send request.view() from client -> server
 
   /******************
    *** 3. Server ****
    ******************/
-  // Deserialize the client request for the server
-  const deserializedClientRequest = psi.request.deserializeBinary(
-    serializedClientRequest
-  )
-
-  // Process the client's request and return to the client
-  const serverResponse = server.processRequest(deserializedClientRequest)
-
-  // Serialize the server response. Will be a Uint8Array.
-  const serializedServerResponse = serverResponse.serializeBinary()
-
-  // Serialize the server setup. Will be an Uint8Array.
-  const serializedServerSetup = serverSetup.serializeBinary()
-  // ... send the serialized server setup _and_ server response from server -> client
+  const response = engine.allocateBytes(client.count * POINT_BYTES)
+  serverKey.reMaskPoints(request, response)
+  // ... send setup.view() and response.view() from server -> client
 
   /******************
    *** 4. Client ****
    ******************/
-  // Deserialize the server response
-  const deserializedServerResponse = psi.response.deserializeBinary(
-    serializedServerResponse
-  )
+  const match = clientKey.createMatch()
+  match.addSetupPiece(setup)
+  match.sealSetup()
+  match.matchResponsePiece(response)
+  const { matchCount } = match.finish()
+  console.log('intersectionSize', matchCount)
+  // intersectionSize 5
 
-  // Deserialize the server setup
-  const deserializedServerSetup = psi.serverSetup.deserializeBinary(
-    serializedServerSetup
-  )
-
-  // NOTE:
-  // A client can always compute the intersection size (cardinality), but by
-  // default does not reveal the actual intersection between the two arrays.
-  // This is dependent on whether or not _both_ client/server were initialized
-  // with the same boolean `true` value which sets an internal `reveal_intersection` flag.
-  // Any calls made to `getIntersection` will throw an error if this flag was not set to true.
-
-  // Reveal the cardinality
-  const intersectionSize = client.getIntersectionSize(
-    deserializedServerSetup,
-    deserializedServerResponse
-  )
-  console.log('intersectionSize', intersectionSize)
-  // intsersectionSize 5
-
-  // Reveal the intersection (only if `revealIntersection` was set to true)
-  // const intersection = client.getIntersection(
-  //   deserializedServerSetup,
-  //   deserializedServerResponse
-  // )
-  // console.log('intersection', intersection)
+  // Client value responseIndices[i] matched sorted setup point setupIndices[i]
+  const responseIndices = engine.allocateIndices(matchCount)
+  const setupIndices = engine.allocateIndices(matchCount)
+  match.copyMatches(responseIndices, setupIndices)
+  console.log('intersection', Array.from(responseIndices.view()))
   // intersection [ 0, 2, 4, 6, 8 ]
 })()
 ```
@@ -235,17 +188,10 @@ Now, install the rest of the dev dependencies
 npm install
 ```
 
-To compile the client, server, or psi (both client and server) for WebAssembly
-and pure JS
+To compile the engine for WebAssembly
 
 ```bash
 npm run build
-```
-
-Now, build the JS protobufs for TypeScript.
-
-```bash
-npm run build:proto
 ```
 
 Compile TypeScript to JS (sanity checking)
@@ -264,17 +210,11 @@ npm run coverage
 
 ### Benchmarks
 
-Build the benchmark for WebAssembly and pure JS
+Build and run the benchmark for WebAssembly
 
 ```bash
-npm run compile
-npm run build:benchmark
-```
-
-Finally, run the benchmark for WebAssembly
-
-```bash
-npm run benchmark
+bazel build --config=wasm -c opt //private_set_intersection/javascript/cpp:packed_benchmark_wasm
+node bazel-bin/private_set_intersection/javascript/cpp/packed_benchmark_wasm/packed_benchmark.js
 ```
 
 ### Publishing
@@ -283,13 +223,9 @@ Ensure we start with a clean build
 
 `npm run clean`
 
-Build the client, server, and psi (client and server)
+Build the engine
 
 `npm run build`
-
-Build protobufs
-
-`npm run build:proto`
 
 Compile typescript (sanity check)
 

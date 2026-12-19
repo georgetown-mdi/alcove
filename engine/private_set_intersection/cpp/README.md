@@ -16,8 +16,8 @@ bazel build //private_set_intersection/cpp/...
 bazel build -c opt //private_set_intersection/cpp/...
 
 # Specific module(s)
-bazel build -c opt //private_set_intersection/cpp:psi_client
-bazel build -c opt //private_set_intersection/cpp:psi_server
+bazel build -c opt //private_set_intersection/cpp/packed:masking
+bazel build -c opt //private_set_intersection/cpp/packed:match
 ```
 
 Build and run tests
@@ -29,5 +29,5 @@ bazel test //private_set_intersection/cpp/...
 Build and run benchmarks
 
 ```
-bazel run -c opt //private_set_intersection/cpp:psi_benchmark
+bazel run -c opt //private_set_intersection/cpp/packed:masking_benchmark
 ```
