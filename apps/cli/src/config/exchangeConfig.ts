@@ -11,6 +11,7 @@ import {
   parseStoredExchangeSpec,
   PLACEHOLDER_SSH_USERNAME,
   redactAndRenderOperatorSuppliedText,
+  snakeizeKey,
   UsageError,
 } from "@alcove/core";
 import type {
@@ -110,6 +111,10 @@ const INJECTED_AUTH_FIELDS: Record<
       "(any @-file reference in this field was also not resolved)",
   },
 };
+
+const INJECTED_AUTH_FORMS: ReadonlySet<string> = new Set(
+  Object.values(INJECTED_AUTH_FIELDS).flatMap(({ forms }) => forms),
+);
 
 /**
  * Report and strip the runtime-injected authentication fields
@@ -356,14 +361,15 @@ function configLoadFailure(err: unknown, configFile: string): unknown {
 /**
  * The configuration at `configFile`, read and parsed to its spec as a saved
  * file is, with `stripInjected` applied to a top-level `authentication` block
- * before the schema sees it. Each url the parse leaves out of a comma-joined
+ * before the schema sees it, and the document as read, less what
+ * `stripInjected` removed. Each url the parse leaves out of a comma-joined
  * relay entry is warned of.
  */
 function parseConfigSpec(
   configFile: string,
   stripInjected: (rawAuth: Record<string, unknown>) => void,
   log: ReturnType<typeof getLogger>,
-): ExchangeSpec {
+): { document: unknown; spec: ExchangeSpec } {
   const rawConfig = readConfigDocument(configFile, {
     whenMissing: "refuse",
     refusal: (failure) => configReadRefusal(configFile, failure),
@@ -376,11 +382,50 @@ function parseConfigSpec(
     warnOfRelayUrlsLeftOut(configFile, rawConfig, (message) =>
       log.warn(message),
     );
-    return spec;
+    return { document: rawConfig, spec };
   } catch (err) {
     // Well-formed YAML that fails schema validation is still invalid caller
     // configuration (exit 64), not a transport failure.
     throw invalidExchangeSpecError(configFile, err);
+  }
+}
+
+/** What {@link readConfigAsWritten} returns. */
+export interface ConfigAsWritten {
+  /** The document as the file writes it, less {@link injectedAuth}. */
+  document: unknown;
+  spec: ExchangeSpec;
+  /**
+   * The settings of the top-level `authentication` block a run ignores in
+   * the file, the shared secret and its expiry, each by its snake_case key
+   * with the value as written.
+   */
+  injectedAuth: Array<{ key: string; value: unknown }>;
+}
+
+/**
+ * The configuration at `configFile` read and validated as {@link loadConfig}
+ * reads it, without the key, the `@path` references, or the placeholder
+ * refusal, and refused as that refuses a file that cannot be read, parsed, or
+ * validated.
+ */
+export function readConfigAsWritten(configFile: string): ConfigAsWritten {
+  const injectedAuth: ConfigAsWritten["injectedAuth"] = [];
+  try {
+    const { document, spec } = parseConfigSpec(
+      configFile,
+      (rawAuth) => {
+        for (const key of Object.keys(rawAuth)) {
+          if (!INJECTED_AUTH_FORMS.has(key)) continue;
+          injectedAuth.push({ key: snakeizeKey(key), value: rawAuth[key] });
+          delete rawAuth[key];
+        }
+      },
+      getLogger("exchange"),
+    );
+    return { document, spec, injectedAuth };
+  } catch (err) {
+    throw configLoadFailure(err, configFile);
   }
 }
 
@@ -538,7 +583,7 @@ function readExchangeConfig(
         keyStoreKind,
       ),
     log,
-  );
+  ).spec;
 
   // Resolve @-file references in the supported credential/opaque fields after
   // schema validation: a missing or unreadable referenced file is a UsageError

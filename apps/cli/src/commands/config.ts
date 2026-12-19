@@ -5,6 +5,7 @@ import {
   handler as moveKeyHandler,
 } from "./configMoveKey";
 import { builder as setBuilder, handler as setHandler } from "./configSet";
+import { builder as showBuilder, handler as showHandler } from "./configShow";
 
 /**
  * The `alcove config` family. Registered with a builder and no handler: the
@@ -14,11 +15,19 @@ import { builder as setBuilder, handler as setHandler } from "./configSet";
 export function builder(cmd: Argv): Argv {
   return cmd
     .usage(
-      "Usage: $0 config set [options]\n" +
+      "Usage: $0 config show [options]\n" +
+        "       $0 config set [options]\n" +
         "       $0 config move-key [options]\n\n" +
-        "Work on this party's own alcove.yaml: config set changes your own\n" +
-        "settings in place, and config move-key moves the key file into the\n" +
-        "Vault secret the configuration's key_store names.",
+        "Work on this party's own alcove.yaml: config show prints its\n" +
+        "settings, config set changes your own settings in place, and\n" +
+        "config move-key moves the key file into the Vault secret the\n" +
+        "configuration's key_store names.",
+    )
+    .command(
+      "show",
+      "Print the settings of alcove.yaml and where each value comes from",
+      showBuilder,
+      showHandler,
     )
     .command(
       "set [settings..]",
@@ -34,7 +43,7 @@ export function builder(cmd: Argv): Argv {
     )
     .demandCommand(
       1,
-      "specify what to do with the configuration: `config set` or " +
-        "`config move-key`",
+      "specify what to do with the configuration: `config show`, " +
+        "`config set`, or `config move-key`",
     );
 }

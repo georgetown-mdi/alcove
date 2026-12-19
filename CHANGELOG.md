@@ -8,6 +8,10 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ## [Unreleased]
 
+### Added
+
+- `alcove config show` prints each setting of a configuration with its value, where the value comes from, and any problem, and a `--json` form for a program. See `docs/CLI.md`.
+
 ### Fixed
 
 - On the -fips image, the CLI processes the console starts run under the image's OpenSSL configuration, and so use its FIPS provider. See `docs/spec/SERVER_JOB_SUBPROCESS.md`.

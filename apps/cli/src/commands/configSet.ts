@@ -17,6 +17,7 @@ import type {
 } from "@alcove/core";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
+import { isCredentialSetting } from "../config/credentialSettings";
 import { configFileRefusal } from "../config/persist";
 import {
   pathsNameOneFile,
@@ -388,6 +389,19 @@ const OWN_SETTINGS: readonly OwnSetting[] = [
   KEY_STORE_BLOCK,
 ];
 
+/**
+ * The key of each setting `alcove config set` writes on `channel`, but the
+ * fields of the optional `key_store` block.
+ */
+export function ownSettingKeys(channel: Channel): string[] {
+  return OWN_SETTINGS.filter(
+    (setting) =>
+      setting.channels.includes(channel) &&
+      setting !== KEY_STORE_BLOCK &&
+      !isKeyStoreField(setting),
+  ).map((setting) => setting.keyPath.join("."));
+}
+
 type RefusalCategory =
   "credential" | "secret" | "terms" | "path" | "key-store" | "other";
 
@@ -413,15 +427,6 @@ const TERMS_FLAG_BLOCKS: Readonly<Record<string, string>> = {
   identity: "linkage_terms",
   "linkage-strategy": "linkage_terms",
 };
-
-const CREDENTIAL_KEYS = new Set([
-  "password",
-  "private_key",
-  "private_key_passphrase",
-  "credential",
-  "bearer",
-  "api_token",
-]);
 
 const TERMS_BLOCKS = new Set([
   "linkage_terms",
@@ -450,14 +455,8 @@ function keyCategory(keyPath: readonly string[]): RefusalCategory {
     return "secret";
   if (TERMS_BLOCKS.has(top)) return "terms";
   if (top !== "connection") return "other";
-  const joined = keyPath.join(".");
-  if (
-    CREDENTIAL_KEYS.has(keyPath[keyPath.length - 1]) ||
-    joined === "connection.server.key" ||
-    joined.startsWith("connection.server.provision.auth")
-  )
-    return "credential";
-  return FOLDER_PATH_KEYS.has(joined) ? "path" : "other";
+  if (isCredentialSetting(keyPath)) return "credential";
+  return FOLDER_PATH_KEYS.has(keyPath.join(".")) ? "path" : "other";
 }
 
 /** The block of the terms `name`, a key or a `--` flag, belongs to. */

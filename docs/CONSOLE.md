@@ -510,7 +510,7 @@ The console runs `alcove` to create an invitation, accept one, run an exchange, 
 
 - **Writing `alcove.yaml` from your settings.** On the command line you write this file by hand, or `alcove init` writes it. The console writes it from the steps, and `alcove invite` reads it ([Creating an invitation](#creating-an-invitation)).
 - **Writing the run's copy of an opened shared-folder configuration.** The run uses the shared folder and signing identity mounted on this console ([Opening a configuration from your folder](#opening-a-configuration-from-your-folder)).
-- **Reading an opened configuration to fill in the steps.** No `alcove` command prints a configuration's settings.
+- **Reading an opened configuration to fill in the steps.** The console reads the configuration itself; `alcove config show --json` prints a configuration's settings ([Showing a configuration's settings](CLI.md#showing-a-configurations-settings)), but the console does not use it yet.
 - **Finding a web app's coordination server from its address** (`/alcove.json`). `alcove invite` does this only when it contacts the server, and the console runs it offline, so the address is read before `alcove.yaml` is written.
 - **The accept link.** Offline, `alcove invite` prints the invitation alone; the console puts the web app's address in front of it.
 - **Profiling your input and its cleaning coverage.** These help you set up the terms; `alcove invite` and `alcove accept` check your input against the terms again.
