@@ -746,7 +746,7 @@ alcove config move-key
 
 - It removes the key file only once the secret holds the same contents; the order of its steps is in [Vault key store](spec/CREDENTIAL_STORAGE.md#vault-key-store).
 - A secret already holding the same contents is not written again, and the key file is removed.
-- Where the key file path is a symbolic link, it removes the file the link names, then the link. Where that file has another hard link, it warns that the other name still holds the shared secret, removes the name you gave, and its success line does not say the secret was removed; remove the other name yourself.
+- Where the key file path is a symbolic link, it removes the file the link names, then the link. Where that file has another hard link, it warns that the other name still holds the shared secret; remove the other name yourself.
 - Each failure leaves the key file where it was and says what happened and what to do: a secret holding another key (exit 64), a key stored by another command between the read and the write (exit 64), a write Vault refused or could not take, a read back that does not match, and a key file that changed meanwhile. No message shows the key.
 - A configuration with no `key_store` block, and a missing key file, are refused (exit 64) before Vault is contacted.
 - Until the move succeeds, runs read the empty secret and stop. To run from the key file meanwhile, remove the block with `alcove config set --unset key_store`.

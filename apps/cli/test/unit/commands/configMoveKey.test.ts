@@ -7,6 +7,7 @@ import YAML from "yaml";
 import { generateSharedSecret, serializeKeyFile } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
+import * as keyFileModule from "../../../src/keyFile";
 import { saveKeyFile, type KeyFile } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
@@ -172,6 +173,33 @@ describe("alcove config move-key", () => {
   );
 
   test.skipIf(process.platform === "win32")(
+    "a link re-pointed after the second read has the file it named removed, and the second file left in place",
+    async () => {
+      const named = path.join(dir, "named-by-link");
+      const second = path.join(dir, "second-file");
+      fs.renameSync(keyFile, named);
+      fs.writeFileSync(second, "not the key file");
+      fs.symlinkSync(named, keyFile);
+      const read = keyFileModule.loadKeyFile;
+      vi.spyOn(keyFileModule, "loadKeyFile").mockImplementation(
+        (...args: Parameters<typeof read>) => {
+          const result = read(...args);
+          if (args[1]?.warnOnPermissive === false) {
+            fs.rmSync(keyFile);
+            fs.symlinkSync(second, keyFile);
+          }
+          return result;
+        },
+      );
+      stubFetch();
+      const { exit } = await moveKey();
+      expect(exit).toBe("");
+      expect(fs.existsSync(named)).toBe(false);
+      expect(fs.readFileSync(second, "utf8")).toBe("not the key file");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
     "a key file with another hard link warns that the other name still holds the key, and does not say the key was removed",
     async () => {
       const otherName = path.join(dir, "other-name");
@@ -196,7 +224,7 @@ describe("alcove config move-key", () => {
   );
 
   test.skipIf(process.platform === "win32")(
-    "a key file that is a link to a file with another hard link names the file the link names in the warning",
+    "a key file that is a link to a file with another hard link warns about the file the link names",
     async () => {
       const named = path.join(dir, "named-by-link");
       fs.renameSync(keyFile, named);
@@ -208,9 +236,8 @@ describe("alcove config move-key", () => {
       expect(fs.existsSync(named)).toBe(false);
       expect(() => fs.lstatSync(keyFile)).toThrow(/ENOENT/);
       expect(stderr).toContain(
-        `Removing ${keyFile} and ` +
-          `${path.join(fs.realpathSync(dir), "named-by-link")}, the file the ` +
-          "link names, leaves the other name",
+        `key file ${path.join(fs.realpathSync(dir), "named-by-link")} has ` +
+          "another name (a hard link).",
       );
       expect(stderr).not.toContain("and removed the file.");
     },

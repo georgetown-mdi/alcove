@@ -86,32 +86,54 @@ function storeFailure(
 }
 
 /**
- * Remove the key file at `keyFilePath`: the file a link names, where it is a
- * link, and then the link. Each failure names the path that could not be
- * removed.
+ * Run `step`, which acts on the key file at `path`: a failure names `path`
+ * and the secret's `location`, where the key now is.
  */
-function removeKeyFile(keyFilePath: string, location: string): void {
-  const attempt = (path: string, step: () => void): void => {
-    try {
-      step();
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      const message = messageWithOperatorText`the key is stored in ${operatorSuppliedText(
-        location,
-      )}, but the key file at ${operatorSuppliedText(path)} could not be removed${
-        code === undefined ? "" : ` (${code})`
-      }. Remove the key file yourself.`;
-      throw keepOperatorSuppliedText(new Error(message.text), message);
-    }
-  };
-  let target = keyFilePath;
-  attempt(keyFilePath, () => {
-    if (fs.lstatSync(keyFilePath).isSymbolicLink())
-      target = fs.realpathSync(keyFilePath);
-  });
-  attempt(target, () => fs.rmSync(target));
+function attemptOnKeyFile<T>(path: string, location: string, step: () => T): T {
+  try {
+    return step();
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    const message = messageWithOperatorText`the key is stored in ${operatorSuppliedText(
+      location,
+    )}, but the key file at ${operatorSuppliedText(path)} could not be removed${
+      code === undefined ? "" : ` (${code})`
+    }. Remove the key file yourself.`;
+    throw keepOperatorSuppliedText(new Error(message.text), message);
+  }
+}
+
+/**
+ * The file the key file at `keyFilePath` is: the file a link names, resolved
+ * once, where `keyFilePath` is a link, and `keyFilePath` itself otherwise.
+ */
+function resolveKeyFile(keyFilePath: string, location: string): string {
+  let isLink: boolean;
+  try {
+    isLink = fs.lstatSync(keyFilePath).isSymbolicLink();
+  } catch {
+    return keyFilePath;
+  }
+  return isLink
+    ? attemptOnKeyFile(keyFilePath, location, () =>
+        fs.realpathSync(keyFilePath),
+      )
+    : keyFilePath;
+}
+
+/**
+ * Remove the key file `target` that `keyFilePath` resolved to, and then
+ * `keyFilePath` where it is a link to it. Each failure names the path that
+ * could not be removed.
+ */
+function removeKeyFile(
+  keyFilePath: string,
+  target: string,
+  location: string,
+): void {
+  attemptOnKeyFile(target, location, () => fs.rmSync(target));
   if (target !== keyFilePath)
-    attempt(keyFilePath, () => fs.rmSync(keyFilePath));
+    attemptOnKeyFile(keyFilePath, location, () => fs.rmSync(keyFilePath));
 }
 
 /**
@@ -119,9 +141,11 @@ function removeKeyFile(keyFilePath: string, location: string): void {
  * and remove it: an exclusive (check-and-set) write, a read back compared in
  * constant time, and a second read of the key file, so a key file a run
  * rewrote meanwhile is kept. Every failure before the removal leaves the key
- * file in place. Where the key file is a link, the file it names is removed,
- * then the link. Where that file has another hard link, `log` warns that the
- * other name still holds the key. No message repeats any part of the key.
+ * file in place. Where the key file is a link, it is resolved once, before
+ * the second read, and the file it named then is read, checked for another
+ * hard link, and removed, and then the link. Where that file has another hard
+ * link, `log` warns that the other name still holds the key. No message
+ * repeats any part of the key.
  *
  * @returns where the key was stored, and whether another name still holds it.
  */
@@ -192,7 +216,8 @@ export async function moveKeyFileToStore(
       "Make sure no exchange or other command is writing that secret, " +
         "then run this command again.",
     );
-  const current = loadKeyFile(keyFilePath, { warnOnPermissive: false });
+  const target = resolveKeyFile(keyFilePath, store.location);
+  const current = loadKeyFile(target, { warnOnPermissive: false });
   if (current === undefined || !sameKeyContents(current, keyFile))
     throw leftInPlace(
       Error,
@@ -202,13 +227,13 @@ export async function moveKeyFileToStore(
         "current version in Vault, then run this command again.",
     );
   const otherNameRemains = warnIfHardLinked(
-    keyFilePath,
+    target,
     "key file",
     "shared secret",
     log,
     "remove",
   );
-  removeKeyFile(keyFilePath, store.location);
+  removeKeyFile(keyFilePath, target, store.location);
   return { location: store.location, otherNameRemains };
 }
 

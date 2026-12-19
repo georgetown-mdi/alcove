@@ -1,0 +1,2 @@
+- - -> Where the key file path is a symbolic link, the command resolves it once, before its second read, then removes the file it resolved to and then the link given; a link between the two in a chain is left in place.
+- - -> Where the file it resolved to has another hard link, the command warns that the other name still holds the shared secret, and the other name keeps it.
