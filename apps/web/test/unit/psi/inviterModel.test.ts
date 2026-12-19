@@ -103,6 +103,7 @@ import {
   referenceCsv,
 } from "../../utils/referenceFanOutConfiguration";
 
+import type { LinkageField, LinkageTerms } from "@alcove/core";
 import type { Transport, TransportRunMode } from "@psi/transportChooser";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { InviterCreateGates } from "@psi/inviterModel";
@@ -2324,20 +2325,15 @@ describe("customize tabs", () => {
     expect(snakeizeKeys(result.standardization)).toEqual(
       pasted.standardization,
     );
-    expect(
-      importedConstraintDivergenceMessage(
-        result.terms,
-        editor.seed,
-        reference.rawRows,
-      ),
-    ).toBeUndefined();
-
     const loaded = editorWithPastedConfiguration(
       editor,
       reference,
       result.terms,
       result.standardization,
     );
+    expect(
+      importedConstraintDivergenceMessage(result.terms, loaded.editor.draft),
+    ).toBeUndefined();
     expect(loaded.notLoaded).toEqual([]);
     expect(
       [...loaded.editor.draft.standardization].sort((a, b) =>
@@ -2510,6 +2506,120 @@ describe("customize tabs", () => {
     ).toEqual([
       { output: "ssn", input: "ssn4", reason: "other-type", fieldType: "ssn" },
     ]);
+  });
+
+  /** `terms` with one more field and a key matching on it with the date of
+   * birth. */
+  function termsWithKeyedField(
+    terms: LinkageTerms,
+    field: LinkageField,
+  ): LinkageTerms {
+    return {
+      ...terms,
+      linkageFields: [...terms.linkageFields, field],
+      linkageKeys: [
+        ...terms.linkageKeys,
+        {
+          name: `${field.name} + DOB`,
+          elements: [{ field: field.name }, { field: "date_of_birth" }],
+        },
+      ],
+    };
+  }
+
+  test("a pasted cleaning that declares a field with custom constraints is refused", () => {
+    const editor = editorFromCsv("Dana", csv);
+    const result = importLinkageTerms(
+      stringifyYaml({
+        linkage_terms: snakeizeKeys(
+          termsWithKeyedField(mintedTerms(editor), {
+            name: "first_name_2",
+            type: "first_name",
+            constraints: { affixesAllowed: true, allowedCharacters: "A-Z" },
+          }),
+        ),
+        standardization: [
+          { output: "first_name", input: "first_name", steps: [] },
+          { output: "first_name_2", input: "first_name", steps: [] },
+        ],
+      }),
+    );
+    if (!result.success) throw new Error(result.error);
+    const loaded = editorWithPastedConfiguration(
+      editor,
+      csv,
+      result.terms,
+      result.standardization,
+    );
+    expect(loaded.notLoaded).toEqual([]);
+    expect(
+      importedConstraintDivergenceMessage(result.terms, loaded.editor.draft),
+    ).toBeDefined();
+  });
+
+  test("a pasted document is checked against a column retyped before the paste", () => {
+    let editor = editorFromCsv("Dana", csv);
+    editor = editorWithColumnType(editor, csv, "program_code", "ssn").editor;
+    editor = editorWithColumnDisclosure(
+      editor,
+      csv,
+      "program_code",
+      "match",
+    ).editor;
+    const minted = mintedTerms(editor);
+    const terms: LinkageTerms = {
+      ...minted,
+      linkageFields: minted.linkageFields.map((field) =>
+        field.type === "ssn"
+          ? { ...field, constraints: { exclude: ["999999999"] } }
+          : field,
+      ),
+    };
+    const loaded = editorWithPastedConfiguration(editor, csv, terms, undefined);
+    expect(
+      importedConstraintDivergenceMessage(terms, loaded.editor.draft),
+    ).toBeDefined();
+  });
+
+  test("a pasted last-four-SSN field of another name does not load from an ssn column", () => {
+    const editor = editorFromCsv("Dana", ssnOnlyCsv);
+    const result = importLinkageTerms(
+      stringifyYaml({
+        linkage_terms: snakeizeKeys(
+          termsWithKeyedField(mintedTerms(editorFromCsv("Dana", csv)), {
+            name: "x4",
+            type: "ssn4",
+            constraints: { validOnly: true },
+          }),
+        ),
+        standardization: [
+          {
+            output: "x4",
+            input: "ssn",
+            steps: [{ function: "trim_whitespace" }],
+          },
+        ],
+      }),
+    );
+    if (!result.success) throw new Error(result.error);
+    const loaded = editorWithPastedConfiguration(
+      editor,
+      ssnOnlyCsv,
+      result.terms,
+      result.standardization,
+    );
+    expect(loaded.notLoaded).toEqual([
+      { output: "x4", input: "ssn", reason: "other-type", fieldType: "ssn4" },
+    ]);
+    expect(
+      loaded.editor.draft.keys.find((entry) => entry.key.name === "x4 + DOB")
+        ?.enabled,
+    ).toBe(false);
+    expect(
+      buildAdvancedTerms(loaded.editor.draft).linkageFields.map(
+        (field) => field.name,
+      ),
+    ).not.toContain("x4");
   });
 
   test("column edits preserve authored keys", () => {

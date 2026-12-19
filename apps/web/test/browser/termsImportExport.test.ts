@@ -6,16 +6,25 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
+import { snakeizeKeys } from "@alcove/core";
+
 import {
   buildAdvancedTerms,
   seedAdvancedInvite,
 } from "@psi/authoring/advancedInvite";
+import {
+  editorFromCsv,
+  editorWithColumnDisclosure,
+  editorWithColumnType,
+  editorWithPastedConfiguration,
+} from "@psi/inviterEditor";
 import { exportLinkageTerms } from "@psi/linkageTermsIO";
 
 import { TermsImportExport } from "@components/TermsImportExport";
 
 import { createAppMount } from "./renderApp";
 
+import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { CleaningNotLoaded } from "@psi/authoring/advancedInvite";
 
 const COLUMNS = ["ssn", "ssn4", "first_name", "last_name", "dob"];
@@ -28,9 +37,8 @@ function mountEditor(notLoaded: ReadonlyArray<CleaningNotLoaded> = []) {
   app.render(
     createElement(TermsImportExport, {
       currentTerms,
-      seed,
-      rawRows: [],
-      onImport: () => notLoaded,
+      pasted: () => ({ editor: { seed, draft }, notLoaded }),
+      onImport: () => {},
     }),
   );
   return currentTerms;
@@ -111,5 +119,113 @@ describe("TermsImportExport", () => {
         "under Matching & sharing, then paste the configuration again. " +
         "Review the loaded terms before you continue.",
     );
+  });
+});
+
+describe("TermsImportExport checks the draft a paste produces", () => {
+  const clients: AcquiredCsv = {
+    fileName: "clients.csv",
+    sizeBytes: 1024,
+    rawRows: [
+      {
+        first_name: "Ann",
+        last_name: "Lee",
+        dob: "01/02/1990",
+        program_code: "A",
+      },
+    ],
+    columns: ["first_name", "last_name", "dob", "program_code"],
+    rowCount: 1,
+  };
+
+  /** Mount the import box over `editor`, loading a paste as the inviter
+   * screen does. Returns the editors an import loaded. */
+  function mountPasteOver(editor: InviterEditor): Array<InviterEditor> {
+    const imported: Array<InviterEditor> = [];
+    app.render(
+      createElement(TermsImportExport, {
+        currentTerms: buildAdvancedTerms(editor.draft),
+        pasted: (terms, standardization) =>
+          editorWithPastedConfiguration(
+            editor,
+            clients,
+            terms,
+            standardization,
+          ),
+        onImport: (loaded) => imported.push(loaded),
+      }),
+    );
+    return imported;
+  }
+
+  async function pasteAndImport(document: object) {
+    await userEvent.fill(pasteBox(), JSON.stringify(document));
+    await userEvent.click(importButton());
+    await expect
+      .element(page.getByText("Could not import these terms"))
+      .toBeInTheDocument();
+    expect(page.getByRole("status").element().textContent).toMatch(
+      /^These terms set custom constraints on one or more linkage fields/,
+    );
+  }
+
+  test("refuses a pasted cleaning that declares a field with custom constraints", async () => {
+    const editor = editorFromCsv("County Health Dept", clients);
+    const imported = mountPasteOver(editor);
+    const terms = buildAdvancedTerms(editor.draft);
+    await pasteAndImport({
+      linkage_terms: snakeizeKeys({
+        ...terms,
+        linkageFields: [
+          ...terms.linkageFields,
+          {
+            name: "first_name_2",
+            type: "first_name",
+            constraints: { affixesAllowed: true, allowedCharacters: "A-Z" },
+          },
+        ],
+        linkageKeys: [
+          ...terms.linkageKeys,
+          {
+            name: "first_name_2 + DOB",
+            elements: [{ field: "first_name_2" }, { field: "date_of_birth" }],
+          },
+        ],
+      }),
+      standardization: [
+        { output: "first_name", input: "first_name", steps: [] },
+        { output: "first_name_2", input: "first_name", steps: [] },
+      ],
+    });
+    expect(imported).toEqual([]);
+  });
+
+  test("refuses custom constraints on a field a column retyped before the paste supplies", async () => {
+    let editor = editorFromCsv("County Health Dept", clients);
+    editor = editorWithColumnType(
+      editor,
+      clients,
+      "program_code",
+      "ssn",
+    ).editor;
+    editor = editorWithColumnDisclosure(
+      editor,
+      clients,
+      "program_code",
+      "match",
+    ).editor;
+    const imported = mountPasteOver(editor);
+    const terms = buildAdvancedTerms(editor.draft);
+    await pasteAndImport({
+      linkage_terms: snakeizeKeys({
+        ...terms,
+        linkageFields: terms.linkageFields.map((field) =>
+          field.type === "ssn"
+            ? { ...field, constraints: { exclude: ["999999999"] } }
+            : field,
+        ),
+      }),
+    });
+    expect(imported).toEqual([]);
   });
 });

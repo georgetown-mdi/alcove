@@ -5,7 +5,6 @@ import {
   INVITATION_LIFETIME_SECONDS,
   authoredLinkageFields,
   columnValues,
-  fieldSourceColumnTypes,
   getDefaultLinkageTerms,
   getDefaultStandardization,
   inferDateFormat,
@@ -1317,11 +1316,25 @@ export function draftFromTerms(
 /** A transformation of a configuration's `standardization` block that did not
  * load onto the draft, and why: the terms declare no field named by its
  * `output`, the file has no column named by its `input`, that column is not
- * used to match, or it holds a type the field may not read (`fieldType`). */
+ * used to match, or cleaned from that column the field would not keep its
+ * declared type (`fieldType`). */
 export type CleaningNotLoaded = { output: string; input: string } & (
   | { reason: "no-field" | "no-column" | "not-matching" }
   | { reason: "other-type"; fieldType: LinkageField["type"] }
 );
+
+/** The type {@link buildAdvancedTerms} declares for the field `transformation`
+ * cleans from `column`, by the same `authoredLinkageFields` derivation, or
+ * `undefined` where it declares none. Derived over that one column so no
+ * other column's default field can share the output's name. */
+function builtFieldType(
+  column: Metadata[number],
+  transformation: Standardization[number],
+): LinkageField["type"] | undefined {
+  return authoredLinkageFields([column], [transformation]).find(
+    (field) => field.name === transformation.output,
+  )?.type;
+}
 
 /**
  * Load a configuration's `standardization` block onto a draft just built by
@@ -1330,12 +1343,13 @@ export type CleaningNotLoaded = { output: string; input: string } & (
  * the block does not name is cleaned with no steps, shared-value limit or
  * last-name rule.
  *
- * A transformation binds only a `role: linkage` column of a type its field
- * may read (`fieldSourceColumnTypes`): its own, or the type the CLI derives
- * it from, such as `ssn4` from an `ssn` column, keeping the block's own
- * steps. It may bind a column another field already cleans from, which the
- * reconstruction never does on its own: a fan-out field cleaned beside its
- * plain one from the same column. A key the
+ * A transformation binds only a `role: linkage` column from which the built
+ * terms keep the type the document declares for its field
+ * ({@link builtFieldType}): the column's own type, or for a default-named
+ * field the type the CLI derives from it, such as `ssn4` from an `ssn`
+ * column, keeping the block's own steps. It may bind a column another field
+ * already cleans from, which the reconstruction never does on its own: a
+ * fan-out field cleaned beside its plain one from the same column. A key the
  * reconstruction disabled for want of such a field is enabled once the field
  * is declared.
  */
@@ -1358,7 +1372,7 @@ export function draftWithConfigurationCleaning(
       notLoaded.push({ output, input, reason: "no-column" });
     else if (column.role !== "linkage")
       notLoaded.push({ output, input, reason: "not-matching" });
-    else if (!fieldSourceColumnTypes(field.type).includes(column.type))
+    else if (builtFieldType(column, transformation) !== field.type)
       notLoaded.push({
         output,
         input,

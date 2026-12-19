@@ -48,9 +48,23 @@ import type {
   AdvancedInviteDraft,
   AdvancedInviteSeed,
   OutputDirection,
+  ProfiledDateInputFormats,
 } from "../../../src/psi/authoring/advancedInvite.js";
 
-import type { LinkageTerms, Metadata } from "@alcove/core";
+import type { CSVRow, LinkageTerms, Metadata } from "@alcove/core";
+
+/** The import guard's verdict on `terms` loaded with no pasted cleaning. */
+function divergenceOnImport(
+  terms: LinkageTerms,
+  seed: AdvancedInviteSeed,
+  rawRows: ReadonlyArray<CSVRow> = [],
+  dateInputFormats?: ProfiledDateInputFormats,
+): string | undefined {
+  return importedConstraintDivergenceMessage(
+    terms,
+    draftFromTerms(terms, seed, 3600, rawRows, dateInputFormats),
+  );
+}
 
 /** The names of the draft keys that reference an `ssn` field. */
 function ssnKeyNames(draft: AdvancedInviteDraft): Array<string> {
@@ -2129,9 +2143,7 @@ describe("importedConstraintDivergenceMessage refuses a non-representable-constr
     });
 
     // So the import door refuses it rather than generate a divergent agreement.
-    expect(
-      importedConstraintDivergenceMessage(imported, seed, rawRows),
-    ).toBeDefined();
+    expect(divergenceOnImport(imported, seed, rawRows)).toBeDefined();
     // The refusal is critical, not cosmetic: accepting this import would
     // regenerate a different cross-party agreement than the document declared.
     expect(
@@ -2164,18 +2176,14 @@ describe("importedConstraintDivergenceMessage refuses a non-representable-constr
         fieldName,
         byField[fieldName],
       );
-      expect(
-        importedConstraintDivergenceMessage(imported, seed, rawRows),
-      ).toBeDefined();
+      expect(divergenceOnImport(imported, seed, rawRows)).toBeDefined();
     },
   );
 
   test("stripping a default constraint is refused -- the rebuild adds it back", () => {
     const seed = seedFor();
     const imported = withFieldConstraints(defaultExport(), "ssn", null);
-    expect(
-      importedConstraintDivergenceMessage(imported, seed, rawRows),
-    ).toBeDefined();
+    expect(divergenceOnImport(imported, seed, rawRows)).toBeDefined();
   });
 
   test("the refusal names no partner-controlled constraint value", () => {
@@ -2184,11 +2192,7 @@ describe("importedConstraintDivergenceMessage refuses a non-representable-constr
       exclude: ["999999999"],
       validOnly: false,
     });
-    const message = importedConstraintDivergenceMessage(
-      imported,
-      seed,
-      rawRows,
-    );
+    const message = divergenceOnImport(imported, seed, rawRows);
     expect(message).toBeDefined();
     expect(message).not.toContain("999999999");
   });
@@ -2198,9 +2202,7 @@ describe("importedConstraintDivergenceMessage refuses a non-representable-constr
     const exported = defaultExport();
     // The editor's own export has only type-default constraints, so the refusal
     // does not fire ...
-    expect(
-      importedConstraintDivergenceMessage(exported, seed, rawRows),
-    ).toBeUndefined();
+    expect(divergenceOnImport(exported, seed, rawRows)).toBeUndefined();
     // ... and the accepted import regenerates the same agreement the document declared.
     expect(
       canonicalString(
@@ -2269,9 +2271,7 @@ describe("importedConstraintDivergenceMessage refuses a non-representable-constr
       metadata: mfMetadata,
       columns: mfColumns,
     };
-    expect(
-      importedConstraintDivergenceMessage(exported, mfSeed, mfRows),
-    ).toBeUndefined();
+    expect(divergenceOnImport(exported, mfSeed, mfRows)).toBeUndefined();
     expect(
       canonicalString(
         buildAdvancedTerms(draftFromTerms(exported, mfSeed, 3600, mfRows)),
@@ -2291,17 +2291,9 @@ describe("importedConstraintDivergenceMessage refuses a non-representable-constr
       validOnly: false,
     });
     for (const terms of [refused, defaultExport()]) {
-      const fromRows = importedConstraintDivergenceMessage(
-        terms,
-        seed,
-        rawRows,
-      );
-      expect(
-        importedConstraintDivergenceMessage(terms, seed, [], format),
-      ).toEqual(fromRows);
-      expect(importedConstraintDivergenceMessage(terms, seed, [])).toEqual(
-        fromRows,
-      );
+      const fromRows = divergenceOnImport(terms, seed, rawRows);
+      expect(divergenceOnImport(terms, seed, [], format)).toEqual(fromRows);
+      expect(divergenceOnImport(terms, seed, [])).toEqual(fromRows);
     }
   });
 });
@@ -2340,9 +2332,7 @@ describe("import round-trip preserves field order and declared-but-unreferenced 
 
     // A clean import (only type-default constraints), so the constraint guard does not
     // fire ...
-    expect(
-      importedConstraintDivergenceMessage(reordered, seedFor(), rawRows),
-    ).toBeUndefined();
+    expect(divergenceOnImport(reordered, seedFor(), rawRows)).toBeUndefined();
     // ... and the rebuild re-emits the fields in the IMPORTED order, so the
     // receipt/agreement hash is unchanged across the round-trip.
     const rebuilt = rebuild(reordered);
@@ -2374,9 +2364,7 @@ describe("import round-trip preserves field order and declared-but-unreferenced 
     // The unreferenced field is inert (no key references it), so it survives generation
     // unchanged rather than being dropped by the key-referenced filter -- and the guard
     // does not refuse it (the rebuild now preserves it, so its canonical form matches).
-    expect(
-      importedConstraintDivergenceMessage(withExtra, seedFor(), rawRows),
-    ).toBeUndefined();
+    expect(divergenceOnImport(withExtra, seedFor(), rawRows)).toBeUndefined();
     const rebuilt = rebuild(withExtra);
     expect(rebuilt.linkageFields.find((f) => f.name === "zip_extra")).toEqual(
       extra,
@@ -2414,9 +2402,7 @@ describe("import round-trip preserves field order and declared-but-unreferenced 
       imported.linkageFields.find((f) => f.name === "date_of_birth"),
     ).toHaveProperty("constraints", {});
 
-    expect(
-      importedConstraintDivergenceMessage(imported, seedFor(), rawRows),
-    ).toBeUndefined();
+    expect(divergenceOnImport(imported, seedFor(), rawRows)).toBeUndefined();
     const rebuilt = rebuild(imported);
     expect(
       rebuilt.linkageFields.find((f) => f.name === "date_of_birth"),
@@ -2443,9 +2429,7 @@ describe("import round-trip preserves field order and declared-but-unreferenced 
       f.name === "date_of_birth" ? confusedField : f,
     );
     expect(safeParseLinkageTerms(confused).success).toBe(true);
-    expect(
-      importedConstraintDivergenceMessage(confused, seedFor(), rawRows),
-    ).toBeDefined();
+    expect(divergenceOnImport(confused, seedFor(), rawRows)).toBeDefined();
     // The fallthrough re-derives the field at its authored (column) type, so even if the
     // guard were bypassed the rebuild never commits the confused ssn type.
     expect(
@@ -2460,9 +2444,7 @@ describe("import round-trip preserves field order and declared-but-unreferenced 
     // non-representable change on a field a key references, so it stays refused: the
     // benign-{} preservation is scoped to a type with NO default constraint.
     const imported = withFieldConstraints(defaultExport(), "ssn", {});
-    expect(
-      importedConstraintDivergenceMessage(imported, seedFor(), rawRows),
-    ).toBeDefined();
+    expect(divergenceOnImport(imported, seedFor(), rawRows)).toBeDefined();
   });
 });
 
@@ -2865,7 +2847,7 @@ describe("draftFromTerms degrades gracefully on an unsupplyable key", () => {
         document.linkageFields.map((field) => field.name),
       );
       expect(fields[0]).toEqual(declared);
-      expect(importedConstraintDivergenceMessage(document, seed)).toBe(
+      expect(importedConstraintDivergenceMessage(document, imported)).toBe(
         undefined,
       );
     });

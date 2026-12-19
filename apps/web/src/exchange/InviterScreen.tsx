@@ -94,7 +94,6 @@ import {
   editorWithLifetime,
   editorWithLinkageStrategy,
   editorWithOutputDirection,
-  editorWithPastedConfiguration,
   editorWithPrecisionFloorSelection,
   editorWithRecommendedCleaning,
   editorWithTransport,
@@ -3220,21 +3219,14 @@ export function InviterScreen() {
               onDeduplicate={(deduplicate) =>
                 applyEditor(editorWithDeduplicate(editor, deduplicate))
               }
-              onImport={(terms, standardization) => {
-                const loaded = editorWithPastedConfiguration(
-                  editor,
-                  acquired,
-                  terms,
-                  standardization,
-                );
+              onImport={(loaded) =>
                 // The import box's own status region announces the outcome.
                 dispatch({
                   type: "editor-replaced",
-                  editor: loaded.editor,
+                  editor: loaded,
                   announcement: "",
-                });
-                return loaded.notLoaded;
-              }}
+                })
+              }
               keysError={reviewValidation(editor).errors.keys}
               announce={(message) =>
                 dispatch({ type: "editor-announced", announcement: message })
