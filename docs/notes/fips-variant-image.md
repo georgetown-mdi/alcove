@@ -639,7 +639,7 @@ key the base image holds.
 trust was placed in the bytes at pin time, so the signature is checked by hand
 when the values are resolved. No build runs any of this.
 
-The committed pair is v26.15.1, checked on 2026-12-19.
+The committed pair is v26.15.1, released 2026-12-17 and checked on 2026-12-19.
 Both hashes match the `SHASUMS256.txt` lines for the two tarballs the
 Dockerfile fetches, and `shasum -c` over the tarballs downloaded on the host
 passed for both. The signature on `SHASUMS256.txt` was not verified for this

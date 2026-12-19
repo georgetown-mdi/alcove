@@ -284,7 +284,7 @@ determines nothing:
     3.5.5-1.amzn2023.0.5 -> 3.5.5-f06cf76f53649b34
     3.5.8-1.amzn2023.0.3 -> module version unmeasured as of 2026-10-19   <- stock in the Amazon Linux 20261016, 20261026, 20261028 and 20261029 rootfs
     3.5.8-1.amzn2023.0.4 -> module version unmeasured as of 2026-11-29   <- stock in the Amazon Linux 20261109 and 20261127 rootfs
-    3.5.8-1.amzn2023.0.5 -> module version unmeasured as of 2026-12-07   <- stock in the Amazon Linux 20261204, 20261209 and 20261210 rootfs
+    3.5.8-1.amzn2023.0.5 -> module version unmeasured as of 2026-12-07   <- stock in the Amazon Linux 20261204, 20261209, 20261210 and 20261218 rootfs
 
 The `-certified` name this image uses is a different package, which is what
 leaves `openssl-libs` free to float beside the pin, and the snapshot above
