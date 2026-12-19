@@ -373,11 +373,16 @@ describe("the limit reaches the thread that runs the engine", () => {
   });
 
   // The real entrypoint under the real shell, with a `node` on PATH that runs
-  // the real Node on a probe instead of the CLI, which exists only in the
-  // image: the probe reports the heap limit of its main thread and of a worker.
-  function runEntrypoint(nodeOptions: string | undefined): {
+  // the real Node on a probe instead of the CLI or the console server, which
+  // exist only in the image: the probe reports the heap limit of its main
+  // thread and of a worker, and the NODE_OPTIONS it was started with.
+  function runEntrypoint(
+    nodeOptions: string | undefined,
+    role: "exchange" | "serve" = "exchange",
+  ): {
     main: number;
     worker: number;
+    nodeOptions: string | null;
   } {
     const dir = scratchDir();
     const probe = path.join(dir, "probe.cjs");
@@ -393,6 +398,7 @@ worker.once("message", (limit) => {
   process.stdout.write(JSON.stringify({
     main: getHeapStatistics().heap_size_limit,
     worker: limit,
+    nodeOptions: process.env.NODE_OPTIONS ?? null,
   }));
   worker.terminate();
 });
@@ -410,12 +416,16 @@ worker.once("message", (limit) => {
     };
     delete env.NODE_OPTIONS;
     if (nodeOptions !== undefined) env.NODE_OPTIONS = nodeOptions;
-    const result = spawnSync("/bin/sh", [ENTRYPOINT, "exchange"], {
+    const result = spawnSync("/bin/sh", [ENTRYPOINT, role], {
       encoding: "utf8",
       env,
     });
     expect(result.status, result.stderr).toBe(0);
-    return JSON.parse(result.stdout) as { main: number; worker: number };
+    return JSON.parse(result.stdout) as {
+      main: number;
+      worker: number;
+      nodeOptions: string | null;
+    };
   }
 
   it.skipIf(process.platform === "win32")(
@@ -433,6 +443,24 @@ worker.once("message", (limit) => {
       const limits = runEntrypoint("--max-old-space-size=30000");
       expect(limits.main).toBeGreaterThanOrEqual(30_000 * 2 ** 20);
       expect(limits.worker).toBeGreaterThanOrEqual(30_000 * 2 ** 20);
+    },
+  );
+
+  // The console server passes its NODE_OPTIONS on to each CLI process it
+  // starts, so the ceiling reaches a console-started exchange through it.
+  it.skipIf(process.platform === "win32")(
+    "reaches the console server, ahead of the container's own NODE_OPTIONS",
+    () => {
+      const started = runEntrypoint(undefined, "serve");
+      expect(started.nodeOptions).toBe(
+        `--max-old-space-size=${PSI_HEAP_CEILING_MIB}`,
+      );
+      expect(started.main).toBeGreaterThanOrEqual(PSI_HEAP_CEILING_BYTES);
+      expect(
+        runEntrypoint("--max-old-space-size=30000", "serve").nodeOptions,
+      ).toBe(
+        `--max-old-space-size=${PSI_HEAP_CEILING_MIB} --max-old-space-size=30000`,
+      );
     },
   );
 });

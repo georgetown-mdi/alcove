@@ -10,6 +10,8 @@ const FORWARDED = [
   "TZ",
   "OPENSSL_CONF",
   "OPENSSL_MODULES",
+  "NODE_EXTRA_CA_CERTS",
+  "NODE_OPTIONS",
 ];
 
 describe("sanitizedChildEnv", () => {
@@ -32,7 +34,8 @@ describe("sanitizedChildEnv", () => {
     vi.stubEnv("JOB_DATA_ROOT", "/data");
     vi.stubEnv("SFTP_PASSWORD", "not-a-real-password");
     vi.stubEnv("OPENSSL_ENGINES", "/usr/lib64/engines-3");
-    vi.stubEnv("NODE_OPTIONS", "--require /tmp/x.js");
+    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+    vi.stubEnv("NODE_PATH", "/opt/node_modules");
 
     const env = sanitizedChildEnv();
 

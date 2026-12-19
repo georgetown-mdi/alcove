@@ -108,6 +108,10 @@
 //   STUB_ARGV_FILE    When set, the process argv (JSON array) is written to this
 //                     path, so a test can assert exactly how the driver invoked
 //                     the CLI (subcommand, flags, and positional order).
+//   STUB_RUNTIME_FILE When set, the Node runtime the stub runs under is written
+//                     to this path as JSON, before any subcommand branch: its
+//                     main thread's heap_size_limit, typeof gc, and its own
+//                     NODE_OPTIONS and NODE_EXTRA_CA_CERTS (null where unset).
 //   STUB_PROBE_STDOUT When the `doctor host-key` subcommand is invoked, this raw
 //                     string is written to stdout (so a test can feed a valid
 //                     JSON line, a malformed line, or an oversized flood). When
@@ -213,6 +217,7 @@
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { getHeapStatistics } from "node:v8";
 import path from "node:path";
 
 import YAML from "yaml";
@@ -292,6 +297,17 @@ function flagValue(argv, flag) {
 
 if (process.env.STUB_ARGV_FILE !== undefined)
   fs.writeFileSync(process.env.STUB_ARGV_FILE, JSON.stringify(process.argv));
+
+if (process.env.STUB_RUNTIME_FILE !== undefined)
+  fs.writeFileSync(
+    process.env.STUB_RUNTIME_FILE,
+    JSON.stringify({
+      heapSizeLimit: getHeapStatistics().heap_size_limit,
+      gc: typeof globalThis.gc,
+      nodeOptions: process.env.NODE_OPTIONS ?? null,
+      extraCaCerts: process.env.NODE_EXTRA_CA_CERTS ?? null,
+    }),
+  );
 
 // Writes to stdout and stderr still queued at exit. A pipe write is
 // asynchronous on macOS, so a process.exit taken while one is queued cuts the

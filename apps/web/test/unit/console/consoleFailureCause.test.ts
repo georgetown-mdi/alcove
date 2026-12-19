@@ -323,7 +323,9 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.message.startsWith(`${failureCauseSentence(cause)} `)).toBe(
       true,
     );
-    expect(failure.message).not.toContain("--");
+    // The certificate remedy's flags are docker run's, not the CLI's.
+    if (cause.kind !== "coordination-certificate-unverified")
+      expect(failure.message).not.toContain("--");
     expect(failure.message).not.toContain("the CLI's text");
     expect(failure.reportedCause).toBeUndefined();
     expect(failure.title).not.toBe("Exchange failed");
@@ -755,7 +757,6 @@ describe("a console run that failed on a catalog cause", () => {
       "coordination-server-connection-failed",
       "role-taken",
       "coordination-key-refused",
-      "coordination-certificate-unverified",
       "partner-left-before-start",
       "relay-key-refused",
       "relay-proof-expired",
@@ -868,6 +869,45 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.message.startsWith(failureCauseSentence(cause))).toBe(true);
     expect(failure.message).toMatch(/then try again\.$/);
   });
+
+  const CERTIFICATE_AUTHORITY_FLAGS =
+    "-v /path/to/ca.pem:/etc/alcove/ca.pem:ro " +
+    "--env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem";
+
+  test.each([
+    [
+      0,
+      "security",
+      77,
+      "If this network intercepts TLS, restart the console with its " +
+        "certificate authority's file mounted read-only and named in " +
+        `NODE_EXTRA_CA_CERTS, by adding ${CERTIFICATE_AUTHORITY_FLAGS} to ` +
+        "your docker run command; otherwise ask whoever runs the " +
+        "coordination server to check that its certificate is current and " +
+        "issued for its address.",
+    ],
+    [
+      1,
+      "exchange",
+      69,
+      "If a proxy on this network intercepts TLS, restart the console with " +
+        "its certificate authority's file mounted read-only and named in " +
+        `NODE_EXTRA_CA_CERTS, by adding ${CERTIFICATE_AUTHORITY_FLAGS} to ` +
+        "your docker run command; otherwise check that this computer can " +
+        "reach the coordination server, then try again.",
+    ],
+  ] as const)(
+    "a certificate cause (sample %i) names the docker run flags that mount and name the certificate authority's file",
+    (index, category, exitCode, remedy) => {
+      const cause = SAMPLES["coordination-certificate-unverified"][index];
+      const failure = failureFor(
+        category,
+        relayed("the CLI's text", { failureCause: cause, exitCode }),
+        { channel: "webrtc" },
+      );
+      expect(failure.message).toBe(`${failureCauseSentence(cause)} ${remedy}`);
+    },
+  );
 
   test("a partner that never arrived names the console's wait control, not the flag", () => {
     const failure = failureFor(

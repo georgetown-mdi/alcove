@@ -552,7 +552,7 @@ The image starts the CLI with `NODE_OPTIONS=--max-old-space-size=19075`, the hea
   docker run --rm --memory 16g -v "${PWD}:/work" docker.io/gumdi/alcove exchange input.csv
   ```
 
-- **Raise the heap limit** with your own `NODE_OPTIONS`, which the image places after its own and so takes precedence: `--env NODE_OPTIONS=--max-old-space-size=30000`.
+- **Raise the heap limit** with your own `NODE_OPTIONS`, which the image places after its own and so takes precedence: `--env NODE_OPTIONS=--max-old-space-size=30000`. The same flag works for `serve`: the console passes it to each exchange it runs.
 - **Run anyway** with `--allow-memory-shortfall`, which turns the refusal into a warning; a run that then runs out of memory is killed (exit 137 under a `--memory` limit, 134 when the heap limit is reached).
 
 The details are in [CLI.md](CLI.md#memory-for-a-large-exchange).
