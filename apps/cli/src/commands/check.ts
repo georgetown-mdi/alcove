@@ -8,18 +8,30 @@ import {
   CHECK_PROBLEMS_EXIT_CODE,
   type CheckCauseKind,
   type CheckOutput,
+  type CheckPathCauseKind,
   type CheckProblem,
+  type CheckRelayCauseKind,
   type CheckRemedy,
 } from "@alcove/cli-contract";
 import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   failureCauseOf,
+  isTurnProviderEntry,
   normalizeFiledropPath,
+  reasonTermsCannotStateIdentity,
+  redactAndSanitizeForDisplay,
   sanitizeForDisplay,
+  UsageError,
   withTimeout,
 } from "@alcove/core";
-import type { ExchangeSpec } from "@alcove/core";
+import type {
+  CertificateBody,
+  ExchangeSpec,
+  RunTurnServer,
+  WebRTCConnectionConfig,
+} from "@alcove/core";
 
+import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import { DEFAULT_CONFIG_PATH } from "../config";
 import {
   localPathsNamed,
@@ -28,8 +40,28 @@ import {
 } from "../config/configFilePaths";
 import { readConfigAsWritten } from "../config/exchangeConfig";
 import { checkFiledropDirectory } from "../connection/localFSClient";
+import { gatherRelayCandidate } from "../connection/webrtc/weriftPeer";
 import { CHECK_DOC_URL } from "../docLinks";
-import { addLoggingOptions, configFileFlag } from "../optionDefinitions";
+import {
+  askRelays,
+  type RelayCandidateGathering,
+  type TurnAnswerCause,
+  turnAnswerCause,
+} from "../doctor/relay";
+import type {
+  WebSocketRelayAnswer,
+  WebSocketRelayAsking,
+} from "../doctor/websocketRelay";
+import {
+  addLoggingOptions,
+  configFileFlag,
+  keyFileFlag,
+} from "../optionDefinitions";
+import { assertIdentityMatchesAgreedTerms } from "../signingIdentityDivergence";
+import {
+  IdentityFormatVersionError,
+  signingIdentityRefusalReason,
+} from "../signingIdentityFile";
 import { settleWithinCeiling } from "../util/ceiling";
 import { shownCommandArgument, shownPath } from "../util/commandLine";
 import { runOrExit } from "../util/exit";
@@ -41,6 +73,8 @@ import {
   SERVICE_ACCOUNT_TOKEN_SETTING,
   serviceAccountTokenReference,
 } from "../vaultKeyStore";
+import { certificateModeIdentityLocation } from "./exchange";
+import { prepareRelayCheck } from "./relayCheck";
 
 /** The setting each folder field of a `filedrop` connection is written at. */
 const FOLDER_SETTINGS = [
@@ -110,7 +144,7 @@ function accessRefused(err: unknown): boolean {
 
 function problem(
   setting: string,
-  kind: CheckCauseKind,
+  kind: CheckPathCauseKind,
   checked: string,
   remedy: CheckRemedy,
 ): CheckProblem {
@@ -231,7 +265,7 @@ interface Checked {
 async function bounded(
   named: Named,
   check: (named: Named) => Promise<CheckProblem | undefined>,
-  unanswered: CheckCauseKind,
+  unanswered: CheckPathCauseKind,
   timeoutMs: number,
 ): Promise<Checked> {
   try {
@@ -254,20 +288,338 @@ async function bounded(
   }
 }
 
+const IDENTITY_SETTING = "signing.identity_file";
+
+/** The command that makes a new signing identity for `configFile`, replacing one with `force`. */
+function identityCommand(configFile: string, force: boolean): CheckRemedy {
+  return {
+    kind: "runCommand",
+    command: [
+      "alcove",
+      "identity",
+      "fingerprint",
+      "--config-file",
+      configFile,
+      ...(force ? ["--force"] : []),
+    ],
+  };
+}
+
+/** A certificate bound to a name other than the terms identity. */
+class NameDiffers extends Error {
+  constructor(
+    readonly termsCannotStateIt: boolean,
+    options: ErrorOptions,
+  ) {
+    super("the signing certificate is bound to another name", options);
+  }
+}
+
 /**
- * The problems a run of the configuration at `configFile` would meet in the
- * files and folders it names, as this process sees them: each shared folder,
- * then each file, with whether any check was abandoned on its time limit. Each
- * is checked under the connection's `server_connect_timeout_ms`, the bound a
- * run's folder check has. Nothing is written, and no file's contents are read.
+ * The run's refusal of a certificate bound to a name other than
+ * `termsIdentity` ({@link assertIdentityMatchesAgreedTerms}), as a
+ * {@link NameDiffers} naming whether the terms can hold the certificate's name.
+ */
+function refuseNameDiffering(
+  certificate: CertificateBody,
+  termsIdentity: string | undefined,
+): void {
+  try {
+    assertIdentityMatchesAgreedTerms(certificate, termsIdentity);
+  } catch (err) {
+    throw new NameDiffers(
+      reasonTermsCannotStateIdentity(certificate.identity) !== undefined,
+      { cause: err },
+    );
+  }
+}
+
+/**
+ * The problem a run of `spec` meets loading the signing identity at
+ * `identityPath` through the run's own load
+ * ({@link loadExistingCertificateModeIdentity}), each refusal of it read as
+ * its cause. `asWritten` is the path as `signing.identity_file` writes it.
+ */
+async function identityLoadProblem(
+  spec: ExchangeSpec,
+  configFile: string,
+  identityPath: string,
+  asWritten: string | undefined,
+): Promise<CheckProblem | undefined> {
+  const found = (kind: CheckPathCauseKind, remedy: CheckRemedy) =>
+    problem(IDENTITY_SETTING, kind, identityPath, remedy);
+  const changeSetting: CheckRemedy = {
+    kind: "changeSetting",
+    setting: IDENTITY_SETTING,
+  };
+  const replace = identityCommand(configFile, true);
+  try {
+    const identity = await loadExistingCertificateModeIdentity(
+      identityPath,
+      spec.linkageTerms?.identity,
+      asWritten,
+      refuseNameDiffering,
+    );
+    return identity === undefined
+      ? found("fileMissing", changeSetting)
+      : undefined;
+  } catch (err) {
+    if (err instanceof NameDiffers)
+      return found(
+        "identityNameDiffers",
+        err.termsCannotStateIt
+          ? replace
+          : { kind: "changeSetting", setting: "linkage_terms.identity" },
+      );
+    if (err instanceof IdentityFormatVersionError)
+      return err.age === "newer"
+        ? found("identityFormatNewer", changeSetting)
+        : found("identityFormatOlder", replace);
+    switch (signingIdentityRefusalReason(err)) {
+      case "unreadable":
+        return found("fileUnreadable", changeSetting);
+      case "malformed":
+        return found("identityMalformed", changeSetting);
+      case "unmovable":
+        return found("identityFormatOlder", replace);
+      case "unsignable":
+        return found("identityKeyUnsupported", replace);
+      case undefined:
+        throw err;
+    }
+  }
+}
+
+/**
+ * The problem a run of `spec` meets with its signing identity, where it signs
+ * with one (`signing.mode: certificate`), found where the run finds it. A
+ * `signing.identity_file` whose file `fileProblems` already reports is left
+ * there. An identity at the default location is first checked as a file,
+ * one that is not there remedied by making it. Whether its check as a file was
+ * abandoned on its time limit is reported with the problem.
+ */
+async function identityProblem(
+  spec: ExchangeSpec,
+  configFile: string,
+  files: readonly Named[],
+  fileProblems: readonly CheckProblem[],
+  timeoutMs: number,
+): Promise<Checked> {
+  const none: Checked = { found: undefined, abandoned: false };
+  const { signing } = spec;
+  if (signing?.mode !== "certificate") return none;
+  if (fileProblems.some(({ setting }) => setting === IDENTITY_SETTING))
+    return none;
+  const configured = files.find(
+    ({ setting }) => setting === IDENTITY_SETTING,
+  )?.path;
+  const location = certificateModeIdentityLocation(
+    { ...signing, identityFile: configured },
+    configFile,
+  );
+  if (location === undefined) return none;
+  if (configured === undefined) {
+    const asFile = await bounded(
+      { setting: IDENTITY_SETTING, path: location.path },
+      fileProblem,
+      "fileUnreadable",
+      timeoutMs,
+    );
+    if (asFile.found?.cause.kind === "fileMissing")
+      return {
+        found: { ...asFile.found, remedy: identityCommand(configFile, false) },
+        abandoned: asFile.abandoned,
+      };
+    if (asFile.found !== undefined) return asFile;
+  }
+  return {
+    found: await identityLoadProblem(
+      spec,
+      configFile,
+      location.path,
+      signing.identityFile,
+    ),
+    abandoned: false,
+  };
+}
+
+/** What `alcove check --relay` is handed to ask the relays a run uses. */
+export interface RelayAsking {
+  keyFile: string;
+  /** Writes one line of the relay check's host statement. */
+  writeStatementLine: (line: string) => void;
+  gather?: RelayCandidateGathering;
+  askWebSocket?: WebSocketRelayAsking;
+  fetch?: typeof globalThis.fetch;
+  boundMs?: number;
+  now?: Date;
+}
+
+const TURN_CAUSES: Readonly<
+  Record<TurnAnswerCause, CheckRelayCauseKind | undefined>
+> = {
+  gathered: undefined,
+  credentialRefused: "relayRefused",
+  notReached: "relayNotReached",
+  causeNotReported: "relayNoAddress",
+};
+
+const WEBSOCKET_CAUSES: Readonly<
+  Record<WebSocketRelayAnswer["outcome"], CheckRelayCauseKind | undefined>
+> = {
+  admitted: undefined,
+  not_admitted: "relayRefused",
+  not_reached: "relayNotReached",
+  certificate_not_verified: "relayCertificateNotVerified",
+  unexpected_message: "relayUnexpectedAnswer",
+};
+
+/** `base`, with `[index]` where `index` names an entry of the list. */
+function listSetting(base: string, index: number): string {
+  return index === -1 ? base : `${base}[${index}]`;
+}
+
+/** The setting the TURN `server` a run allocates on is written at. */
+function turnSetting(
+  connection: WebRTCConnectionConfig,
+  server: RunTurnServer,
+  mintedBy: string | undefined,
+): string {
+  if (server.source === "invitation")
+    return listSetting(
+      "connection.invitation_relay.turn",
+      (connection.invitationRelay?.turn ?? []).indexOf(server.url),
+    );
+  return listSetting(
+    "connection.turn",
+    (connection.turn ?? []).findIndex((entry) =>
+      isTurnProviderEntry(entry)
+        ? entry.provider === mintedBy
+        : mintedBy === undefined && entry.url === server.url,
+    ),
+  );
+}
+
+/**
+ * The problems a run of `spec` meets at the relays it uses, asked as
+ * `alcove relay check` asks them ({@link prepareRelayCheck}, {@link askRelays}):
+ * none for a connection that is not webrtc, which uses no relay. A relay the
+ * partner's invitation named is the partner's to correct; an own TURN relay
+ * that refused the credential derived from the shared secret is remedied by
+ * enrolling the exchange there.
+ *
+ * @throws {UsageError} for each configuration `alcove relay check` refuses.
+ */
+async function relayProblems(
+  spec: ExchangeSpec,
+  configFile: string,
+  asking: RelayAsking,
+): Promise<CheckProblem[]> {
+  const { connection } = spec;
+  if (connection.channel !== "webrtc") return [];
+  const { plan } = await prepareRelayCheck({
+    configFile,
+    keyFile: asking.keyFile,
+    writeStatementLine: asking.writeStatementLine,
+    ...(asking.fetch !== undefined && { fetch: asking.fetch }),
+    ...(asking.now !== undefined && { now: asking.now }),
+  });
+  const answers = await askRelays(
+    plan,
+    asking.gather ?? gatherRelayCandidate,
+    asking.boundMs,
+    asking.askWebSocket,
+  );
+  const found = (
+    setting: string,
+    kind: CheckRelayCauseKind,
+    url: string,
+    fromInvitation: boolean,
+    ownRemedy: CheckRemedy = { kind: "changeSetting", setting },
+  ): CheckProblem => ({
+    setting,
+    cause: { kind, url },
+    remedy: fromInvitation ? { kind: "askPartner", setting } : ownRemedy,
+  });
+  const problems: CheckProblem[] = [];
+  const { contacted } = plan;
+  const turnKind =
+    answers.turn === undefined
+      ? undefined
+      : TURN_CAUSES[turnAnswerCause(answers.turn)];
+  if (contacted !== undefined && turnKind !== undefined) {
+    const { server, mintedBy } = contacted;
+    const enrolls =
+      turnKind === "relayRefused" &&
+      server.credential === undefined &&
+      mintedBy === undefined;
+    problems.push(
+      found(
+        turnSetting(connection, server, mintedBy),
+        turnKind,
+        server.url,
+        server.source === "invitation",
+        enrolls
+          ? {
+              kind: "runCommand",
+              command: [
+                "alcove",
+                "relay",
+                "enroll",
+                "--config-file",
+                configFile,
+                "--key-file",
+                asking.keyFile,
+              ],
+            }
+          : undefined,
+      ),
+    );
+  }
+  plan.websocket.forEach((relay, index) => {
+    const answer = answers.websocket[index];
+    const kind =
+      answer === undefined ? undefined : WEBSOCKET_CAUSES[answer.outcome];
+    if (kind === undefined) return;
+    const fromInvitation = relay.source === "invitation";
+    problems.push(
+      found(
+        fromInvitation
+          ? "connection.invitation_relay.websocket"
+          : "connection.websocket_relay",
+        kind,
+        relay.url,
+        fromInvitation,
+      ),
+    );
+  });
+  return problems;
+}
+
+/** What {@link configurationProblems} checks beyond the files and folders. */
+export interface CheckOptions {
+  /** Ask the relays a run uses; unset, no host is contacted. */
+  relay?: RelayAsking;
+}
+
+/**
+ * The problems a run of the configuration at `configFile` would meet, as this
+ * process sees them: each shared folder, then each file a setting names, then
+ * the signing identity's load, then, with `options.relay`, each relay a run
+ * uses, with whether any check of a file or folder was abandoned on its time
+ * limit. Each file and folder is checked under the connection's
+ * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
+ * written, and of the files only the signing identity is read.
  *
  * @throws {OperatorConfigError} where the file is missing, cannot be read or
  *   parsed, or is not a valid configuration, naming the file and the cause.
  * @throws {UsageError} for a path written in a form that cannot name a file
- *   here, as a run refuses it.
+ *   here, as a run refuses it, and for a configuration whose relays
+ *   `alcove relay check` refuses to ask.
  */
 export async function configurationProblems(
   configFile: string,
+  options: CheckOptions = {},
 ): Promise<{ problems: CheckProblem[]; abandoned: boolean }> {
   const { spec } = readConfigAsWritten(configFile);
   const timeoutMs =
@@ -283,13 +635,24 @@ export async function configurationProblems(
       bounded(named, fileProblem, "fileUnreadable", timeoutMs),
     ),
   ]);
+  const problems = checked.flatMap(({ found }) => (found ? [found] : []));
+  const identity = await identityProblem(
+    spec,
+    configFile,
+    files,
+    problems,
+    timeoutMs,
+  );
+  if (identity.found !== undefined) problems.push(identity.found);
+  if (options.relay !== undefined)
+    problems.push(...(await relayProblems(spec, configFile, options.relay)));
   return {
-    problems: checked.flatMap(({ found }) => (found ? [found] : [])),
-    abandoned: checked.some(({ abandoned }) => abandoned),
+    problems,
+    abandoned: [...checked, identity].some(({ abandoned }) => abandoned),
   };
 }
 
-/** What each cause tells the operator happened, at the path shown. */
+/** What each cause tells the operator happened, at the path or url shown. */
 const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
   {
     fileMissing: (shown) => `There is no file at ${shown}.`,
@@ -299,6 +662,31 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
     notAFolder: (shown) => `${shown} is not a folder.`,
     folderUnreachable: (shown) =>
       `This process could not read and write in the folder ${shown}.`,
+    identityMalformed: (shown) =>
+      `${shown} is not a signing identity this version of Alcove can read.`,
+    identityFormatNewer: (shown) =>
+      `The signing identity at ${shown} was written by a newer version of ` +
+      "Alcove, in a format this version cannot read.",
+    identityFormatOlder: (shown) =>
+      `The signing identity at ${shown} is in an older format this version ` +
+      "of Alcove cannot use.",
+    identityKeyUnsupported: (shown) =>
+      `The signing identity at ${shown} has an ML-DSA-87 key, and this ` +
+      "system cannot sign with ML-DSA-87.",
+    identityNameDiffers: (shown) =>
+      `The signing identity at ${shown} is bound to a name other than ` +
+      "linkage_terms.identity, so your partner would refuse it.",
+    relayNotReached: (shown) =>
+      `Nothing on this host reached the relay at ${shown}.`,
+    relayNoAddress: (shown) =>
+      `The relay at ${shown} gave no relay address and did not say why.`,
+    relayRefused: (shown) =>
+      `The relay at ${shown} refused the credential a run presents there.`,
+    relayCertificateNotVerified: (shown) =>
+      `The relay at ${shown} presented a TLS certificate that does not ` +
+      "verify on this host.",
+    relayUnexpectedAnswer: (shown) =>
+      `${shown} did not answer as an Alcove WebSocket relay does.`,
   };
 
 /** What each remedy tells the operator to do about a problem of `cause`. */
@@ -345,7 +733,9 @@ export function problemsReport(
   const lines = [`Checked config file ${file}: ${count} found.`];
   for (const { setting, cause, remedy } of problems) {
     lines.push(
-      `  ${sanitizeForDisplay(setting)}: ${CAUSE_TEXT[cause.kind](shownPath(cause.path))}`,
+      `  ${sanitizeForDisplay(setting)}: ${CAUSE_TEXT[cause.kind](
+        shownPath("path" in cause ? cause.path : cause.url),
+      )}`,
       `    To fix, ${remedyText(remedy, cause.kind)}`,
     );
   }
@@ -356,19 +746,34 @@ export function builder(cmd: Argv): Argv {
   return addLoggingOptions(
     cmd
       .usage(
-        "Usage: $0 check [--config-file FILE] [--json]\n\n" +
+        "Usage: $0 check [--config-file FILE] [--relay [--key-file FILE]] [--json]\n\n" +
           "Check that a run of alcove.yaml can use the files and folders it\n" +
           "names, as this process sees them (inside the container when run\n" +
-          "there): each file is there and readable, and the shared folder is\n" +
-          "there and can be read and written. Each problem is printed with\n" +
+          "there): each file is there and readable, the shared folder is\n" +
+          "there and can be read and written, and the signing identity\n" +
+          "loads. With --relay, also ask each relay a run uses whether it\n" +
+          "answers, as alcove relay check does. Each problem is printed with\n" +
           "its setting, its cause, and what to do, and the command then\n" +
-          "exits 78. Runs no exchange, opens no credential file, and\n" +
-          "writes nothing.",
+          "exits 78. Runs no exchange and writes nothing; without --relay it\n" +
+          "contacts no host and reads no credential.",
       )
       .epilog(`See ${CHECK_DOC_URL}`)
       .option("config-file", {
         type: "string",
         describe: `the configuration to check (default: ${DEFAULT_CONFIG_PATH})`,
+      })
+      .option("relay", {
+        type: "boolean",
+        default: false,
+        describe:
+          "also ask the relays a WebRTC run uses, contacting the hosts a " +
+          "run contacts, after naming them",
+      })
+      .option("key-file", {
+        type: "string",
+        describe:
+          "with --relay, the key file holding the shared secret the relays " +
+          "are sent a credential from (default: beside the configuration)",
       })
       .option("json", {
         type: "boolean",
@@ -396,14 +801,31 @@ export async function handler(argv: Arguments): Promise<void> {
   let writtenBeforeExit: Promise<void> | undefined;
   try {
     await runOrExit("check", async () => {
-      const { close } = configureLogging({
+      const { writePlainLine, close } = configureLogging({
         logLevel: logLevelFlag(argv),
         logFile: singleValue(argv, "log-file") as string | undefined,
         name: "check",
       });
       closeLogging = close;
       const configPath = configFileFlag(argv);
-      const { problems, abandoned } = await configurationProblems(configPath);
+      const relay = argv["relay"] === true;
+      if (!relay && singleValue(argv, "key-file") !== undefined)
+        throw new UsageError(
+          "--key-file is read only with --relay, which asks the relays a " +
+            "run uses. Add --relay, or leave out --key-file.",
+        );
+      const { problems, abandoned } = await configurationProblems(
+        configPath,
+        relay
+          ? {
+              relay: {
+                keyFile: keyFileFlag(argv),
+                writeStatementLine: (line) =>
+                  writePlainLine(redactAndSanitizeForDisplay(line)),
+              },
+            }
+          : {},
+      );
       const output: CheckOutput = { version: CHECK_OUTPUT_VERSION, problems };
       const written = writeToStdout(
         argv["json"] === true

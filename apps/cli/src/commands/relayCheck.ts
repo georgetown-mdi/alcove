@@ -18,7 +18,11 @@ import {
 } from "../connection/webrtc/weriftPeer";
 import { webSocketRelayDialsFor } from "../connection/webrtc/websocketRelayDial";
 import { RELAY_CHECK_DOC_URL } from "../docLinks";
-import type { RelayCandidateGathering } from "../doctor/relay";
+import type {
+  RelayCandidateGathering,
+  RelayCheckEnrollment,
+  RelayCheckPlan,
+} from "../doctor/relay";
 import {
   enrollBeforeRelayCheck,
   relayCheckConnection,
@@ -79,6 +83,33 @@ export interface RelayCheckOptions {
 export async function checkRelay(
   options: RelayCheckOptions,
 ): Promise<DoctorReport> {
+  const { plan, enrollment } = await prepareRelayCheck(options);
+  return runRelayCheck(
+    plan,
+    options.gather ?? gatherRelayCandidate,
+    options.boundMs,
+    enrollment,
+    options.askWebSocket,
+  );
+}
+
+/** What {@link prepareRelayCheck} leaves for the relays to be asked. */
+export interface PreparedRelayCheck {
+  plan: RelayCheckPlan;
+  /** The enrollment made at the registrar, where a run enrolls there. */
+  enrollment?: RelayCheckEnrollment;
+}
+
+/**
+ * Everything {@link checkRelay} does before it asks the relays: the
+ * configuration's load and refusals, the mint, the host statement, and the
+ * enrollment at the invitation's registrar where a run enrolls there.
+ *
+ * @internal exported for `alcove check --relay`, which asks the relays itself
+ */
+export async function prepareRelayCheck(
+  options: Omit<RelayCheckOptions, "gather" | "askWebSocket" | "boundMs">,
+): Promise<PreparedRelayCheck> {
   const { connection: loaded, authentication } =
     await loadConfigOpeningKeyStore(
       { configFile: options.configFile, keyFile: options.keyFile },
@@ -117,21 +148,15 @@ export async function checkRelay(
     relayHostStatement(plan, connection),
   ))
     options.writeStatementLine(line);
-  const enrollment =
-    plan.registrar?.contacted === true
-      ? await enrollBeforeRelayCheck(
-          plan.registrar.url,
-          authentication.sharedSecret,
-          options.fetch,
-        )
-      : undefined;
-  return runRelayCheck(
+  if (plan.registrar?.contacted !== true) return { plan };
+  return {
     plan,
-    options.gather ?? gatherRelayCandidate,
-    options.boundMs,
-    enrollment,
-    options.askWebSocket,
-  );
+    enrollment: await enrollBeforeRelayCheck(
+      plan.registrar.url,
+      authentication.sharedSecret,
+      options.fetch,
+    ),
+  };
 }
 
 /**

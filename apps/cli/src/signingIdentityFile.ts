@@ -56,6 +56,38 @@ function identityFileAsWritten(
       )}': `;
 }
 
+/**
+ * Why a signing identity file that is there was refused, other than its
+ * format version ({@link IdentityFormatVersionError}): it could not be read
+ * (`unreadable`), is not an identity this version takes (`malformed`), is an
+ * older format this version could not move to its own (`unmovable`), or has
+ * an ML-DSA-87 key this runtime cannot sign with (`unsignable`).
+ */
+export type SigningIdentityRefusalReason =
+  "unreadable" | "malformed" | "unmovable" | "unsignable";
+
+const refusalReasons = new WeakMap<object, SigningIdentityRefusalReason>();
+
+function refusedFor<E extends Error>(
+  err: E,
+  reason: SigningIdentityRefusalReason,
+): E {
+  refusalReasons.set(err, reason);
+  return err;
+}
+
+/**
+ * The {@link SigningIdentityRefusalReason} a loader of this module refused a
+ * file for with `err`, or `undefined` for any other error.
+ */
+export function signingIdentityRefusalReason(
+  err: unknown,
+): SigningIdentityRefusalReason | undefined {
+  return err !== null && typeof err === "object"
+    ? refusalReasons.get(err)
+    : undefined;
+}
+
 // The identity file read both loaders share, parsed only as far as JSON. A read
 // failure holds only a path and errno (no file content), safe to show. The
 // JSON parse can echo a span of the source, and this file holds the P-256
@@ -77,19 +109,27 @@ function readIdentityDocument(
     )}signing identity at ${operatorSuppliedText(
       identityPath,
     )} could not be read: ${err instanceof Error ? err.message : String(err)}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw refusedFor(
+      keepOperatorSuppliedText(new UsageError(message.text), message),
+      "unreadable",
+    );
   }
   // Warned about on the read rather than on a successful parse: a file whose
   // JSON or version a loader goes on to reject was still read off disk, and it
   // holds the private key whether or not this process could make sense of it.
   warnIfFileOverPermissive(identityPath, "signing private key");
-  const document = parseSensitiveJson(
-    bytes.toString("utf8"),
-    messageWithOperatorText`${identityFileAsWritten(
-      identityPath,
-      asWritten,
-    )}signing identity at ${operatorSuppliedText(identityPath)}`,
-  );
+  let document: unknown;
+  try {
+    document = parseSensitiveJson(
+      bytes.toString("utf8"),
+      messageWithOperatorText`${identityFileAsWritten(
+        identityPath,
+        asWritten,
+      )}signing identity at ${operatorSuppliedText(identityPath)}`,
+    );
+  } catch (err: unknown) {
+    throw err instanceof Error ? refusedFor(err, "malformed") : err;
+  }
   const version =
     document !== null && typeof document === "object"
       ? (document as Record<string, unknown>)["version"]
@@ -231,9 +271,12 @@ function unmovableIdentity(
   )}signing identity at ${operatorSuppliedText(
     identityPath,
   )} is format version ${operatorSuppliedText(String(err.fromVersion))}, and this version of Alcove could not move it to version ${String(err.toVersion)}: ${err.reason}. The file was not changed. ${replaceIdentityStep()}`;
-  return withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [replaceIdentityCommand(identityPath)],
+  return refusedFor(
+    withCommandsToCopy(
+      keepOperatorSuppliedText(new UsageError(message.text), message),
+      [replaceIdentityCommand(identityPath)],
+    ),
+    "unmovable",
   );
 }
 
@@ -252,16 +295,22 @@ function malformedIdentity(
   )}signing identity at ${operatorSuppliedText(
     identityPath,
   )} is malformed or unsupported: ${firstIssue(err)}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return refusedFor(
+    keepOperatorSuppliedText(new UsageError(message.text), message),
+    "malformed",
+  );
 }
 
 function unsignableDualIdentity(identityPath: string): UsageError {
   const message = messageWithOperatorText`signing identity at ${operatorSuppliedText(
     identityPath,
   )} has an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is available, or replace it with the command below, with NAME the identity your agreed terms name (linkage_terms.identity). The replacement has a new key without ML-DSA-87 and a new fingerprint, which every partner who pinned the old one must pin again.`;
-  return withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [replaceIdentityCommand(identityPath)],
+  return refusedFor(
+    withCommandsToCopy(
+      keepOperatorSuppliedText(new UsageError(message.text), message),
+      [replaceIdentityCommand(identityPath)],
+    ),
+    "unsignable",
   );
 }
 
