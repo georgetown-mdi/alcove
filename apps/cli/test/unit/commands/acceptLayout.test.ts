@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isMainThread } from "node:worker_threads";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { encodeInvitation } from "@alcove/core";
@@ -478,7 +477,7 @@ describe("a shared-folder invitation naming separate folders", () => {
     expectUnadoptedPairRefused(exit, stderr, "to-agency-b", "to-agency-a");
   });
 
-  test.skipIf(process.platform === "win32" || !isMainThread)(
+  test.skipIf(process.platform === "win32")(
     "by network or drive paths, run from inside the URL's folder: refused",
     async () => {
       const previousCwd = process.cwd();

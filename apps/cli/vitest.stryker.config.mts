@@ -1,4 +1,4 @@
-import { configDefaults, defineConfig } from "vitest/config";
+import { defineConfig } from "vitest/config";
 
 import { unitTestTimeoutMs } from "./vitest.config.mts";
 
@@ -34,8 +34,19 @@ const widenStrykerTestNamePattern = {
   },
 };
 
+// Stryker's vitest runner forces the threads pool, where process.chdir and
+// process.umask throw and a worker's os.homedir() ignores a changed
+// process.env.HOME. The unit tier does all three, in accept.ts's own test files
+// among others, so this run uses the forks pool the unit project uses.
+const runInForksPool = {
+  name: "alcove-stryker-forks-pool",
+  configureVitest({ vitest }: { vitest: { config: { pool: string } } }) {
+    vitest.config.pool = "forks";
+  },
+};
+
 export default defineConfig({
-  plugins: [widenStrykerTestNamePattern],
+  plugins: [widenStrykerTestNamePattern, runInForksPool],
   test: {
     include: ["apps/cli/test/unit/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
     // Carry every setup file the unit project runs: a reporter one test leaves
@@ -47,24 +58,5 @@ export default defineConfig({
     // Flattening `projects` drops the unit project's timeout, which would
     // leave this run at vitest's 5 s default.
     testTimeout: unitTestTimeoutMs,
-    // Stryker's vitest runner forces the threads pool, where process.chdir
-    // and process.umask throw and a worker's os.homedir() ignores a changed
-    // process.env.HOME. Each file below calls chdir or umask, except
-    // atSignRefs.test.ts, which points HOME at a temp dir for tilde
-    // expansion; none imports src/commands/accept.ts. acceptLayout.test.ts
-    // reaches accept.ts, so it stays and skips its one chdir test off the
-    // main thread.
-    exclude: [
-      ...configDefaults.exclude,
-      "apps/cli/test/unit/commands/fingerprint.test.ts",
-      "apps/cli/test/unit/commands/logLevelImportTimeLoggers.test.ts",
-      "apps/cli/test/unit/commands/stdoutPurity.test.ts",
-      "apps/cli/test/unit/commands/termsUpdate.test.ts",
-      "apps/cli/test/unit/fileUtils.test.ts",
-      "apps/cli/test/unit/onlineBootstrap.test.ts",
-      "apps/cli/test/unit/resultFile.test.ts",
-      "apps/cli/test/unit/util/atSignRefs.test.ts",
-      "apps/cli/test/unit/util/cli.test.ts",
-    ],
   },
 });
