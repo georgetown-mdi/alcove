@@ -1131,6 +1131,58 @@ test("a signaling frame containing no src is dropped", async () => {
   await session;
 });
 
+test("an acceptor hands the ICE agent no candidate naming another connection", async () => {
+  const { socket, peer, session, inviterId } = await startRendezvous({
+    role: "acceptor",
+  });
+  const [current] = offeredConnectionIds(socket);
+  answer(socket, inviterId, current);
+  await waitFor(() => peer.remoteDescriptions.length === 1, NEGOTIATION_POLL);
+  for (const [candidate, connectionId] of [
+    [CANDIDATE_A, "dc_other"],
+    [CANDIDATE_B, current],
+  ] as const) {
+    socket.deliver({
+      type: BROKER_MESSAGE.candidate,
+      src: inviterId,
+      payload: { candidate, connectionId },
+    });
+  }
+  await waitFor(() => peer.handedCandidates.length > 0, NEGOTIATION_POLL);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(peer.handedCandidates).toEqual([CANDIDATE_B]);
+  peer.channels[0].open();
+  await session;
+});
+
+test("an inviter that has answered hands the ICE agent no candidate naming another connection", async () => {
+  const { socket, peer, session, acceptorId } = await startRendezvous({
+    role: "inviter",
+  });
+  offer(socket, acceptorId, "dc_partner");
+  await waitFor(
+    () => answeredConnectionIds(socket).length === 1,
+    NEGOTIATION_POLL,
+  );
+  for (const [candidate, connectionId] of [
+    [CANDIDATE_A, "dc_other"],
+    [CANDIDATE_B, "dc_partner"],
+  ] as const) {
+    socket.deliver({
+      type: BROKER_MESSAGE.candidate,
+      src: acceptorId,
+      payload: { candidate, connectionId },
+    });
+  }
+  await waitFor(() => peer.handedCandidates.length > 0, NEGOTIATION_POLL);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(peer.handedCandidates).toEqual([CANDIDATE_B]);
+  const channel = new FakeChannel("dc_partner");
+  peer.ondatachannel?.({ channel });
+  channel.open();
+  await session;
+});
+
 test("a remote candidate is held until a remote description can apply it", async () => {
   const { socket, peer, session, inviterId } = await startRendezvous({
     role: "acceptor",
@@ -2639,23 +2691,78 @@ test("a partner that has answered is not cut off at the attempt's bound", async 
 });
 
 test("an inviter whose answered partner goes quiet starts a new attempt after the channel-open budget", async () => {
+  captureDiagnostics();
+  const failures: Array<WebRtcPathFailure> = [];
   holdAttemptClock();
-  const { socket, sockets, peers, acceptorId } = await startRendezvous({
-    role: "inviter",
-    attemptMs: ONE_MINUTE_MS,
-    rendezvousTimeoutMs: TEN_MINUTES_MS,
-    channelOpenTimeoutMs: 10_000,
-  });
+  const { socket, sockets, peers, session, acceptorId } = await startRendezvous(
+    {
+      role: "inviter",
+      attemptMs: ONE_MINUTE_MS,
+      rendezvousTimeoutMs: TEN_MINUTES_MS,
+      channelOpenTimeoutMs: 10_000,
+      onPathFailed: (failure) => failures.push(failure),
+    },
+  );
   offer(socket, acceptorId, "dc_gone");
   await waitFor(
     () => socket.ofType(BROKER_MESSAGE.answer).length === 1,
     NEGOTIATION_POLL,
   );
-  await vi.advanceTimersByTimeAsync(ONE_MINUTE_MS + 9_000);
+  await vi.advanceTimersByTimeAsync(9_000);
   expect(sockets).toHaveLength(1);
-  await vi.advanceTimersByTimeAsync(1_000);
+  expect(failures).toEqual([]);
+  await vi.advanceTimersByTimeAsync(2_000);
   await settleRegistration(sockets, 2);
   expect(peers[0].closeCalls).toBe(1);
+  expect(failures).toEqual(["channel-not-opened"]);
+  expect(await settlementOf(session)).toBe("waiting");
+});
+
+test("an inviter's last attempt whose channel does not open after its answer fails the wait with the diagnosis", async () => {
+  const failures: Array<WebRtcPathFailure> = [];
+  const { socket, sockets, peer, session, acceptorId } = await startRendezvous({
+    role: "inviter",
+    channelOpenTimeoutMs: 100,
+    rendezvousTimeoutMs: 2_000,
+    onPathFailed: (failure) => failures.push(failure),
+  });
+  peer.stats = iceStats([
+    { type: "local-candidate", id: "L1", candidateType: "host" },
+  ]);
+  offer(socket, acceptorId, "dc_gone");
+  const rendered = await renderedFailure(session);
+  expect(rendered).toContain(
+    "did not open within 0.1s after the exchange partner's session " +
+      "description arrived",
+  );
+  expect(rendered).toContain(
+    "local candidates gathered: no relay candidate gathered; 1 (host)",
+  );
+  expect(failures).toEqual(["channel-not-opened"]);
+  expect(sockets).toHaveLength(1);
+});
+
+test("an inviter answers an offer that arrives in the quiet period before an attempt that another follows", async () => {
+  holdAttemptClock();
+  const { socket, sockets, peer, session, acceptorId } = await startRendezvous({
+    role: "inviter",
+    attemptMs: ONE_MINUTE_MS,
+    attemptOfferQuietMs: 30_000,
+    rendezvousTimeoutMs: TEN_MINUTES_MS,
+  });
+  await vi.advanceTimersByTimeAsync(45_000);
+  offer(socket, acceptorId, "dc_late");
+  await waitFor(
+    () => answeredConnectionIds(socket).length === 1,
+    NEGOTIATION_POLL,
+  );
+  expect(answeredConnectionIds(socket)).toEqual(["dc_late"]);
+  expect(peer.remoteDescriptions).toEqual([OFFER_SDP]);
+  const channel = new FakeChannel("dc_late");
+  peer.ondatachannel?.({ channel });
+  channel.open();
+  expect((await session).channel).toBe(channel);
+  expect(sockets).toHaveLength(1);
 });
 
 const ATTEMPT_RELAY = [
@@ -2713,6 +2820,35 @@ test("an inviter offered a new connection after answering answers it in a new at
     ),
   ).toBe(true);
   expect(lines.some((line) => line.includes("has not connected"))).toBe(false);
+});
+
+test("a partner that starts over past the deadline, in the last attempt's channel-open budget, ends the wait as one that never arrived", async () => {
+  holdAttemptClock();
+  const { socket, sockets, session, acceptorId } = await startRendezvous({
+    role: "inviter",
+    attemptMs: ONE_MINUTE_MS,
+    rendezvousTimeoutMs: ONE_MINUTE_MS,
+    channelOpenTimeoutMs: 30_000,
+  });
+  await vi.advanceTimersByTimeAsync(50_000);
+  offer(socket, acceptorId, "dc_first");
+  await waitFor(
+    () => answeredConnectionIds(socket).length === 1,
+    NEGOTIATION_POLL,
+  );
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(await settlementOf(session)).toBe("waiting");
+  offer(socket, acceptorId, "dc_second");
+  const failure = await session.then(
+    () => expect.unreachable("the wait should have failed"),
+    (err: unknown) => err,
+  );
+  expect(failureCauseOf(failure)).toEqual({
+    kind: "partner-never-arrived",
+    channel: "webrtc",
+    waitedMs: ONE_MINUTE_MS,
+  });
+  expect(sockets).toHaveLength(1);
 });
 
 test("a later attempt of an inviter whose partner never offered names the wait", async () => {

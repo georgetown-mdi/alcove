@@ -204,8 +204,9 @@ export const ID_TAKEN_RETRY_MAX_DELAY_MS = 10_000;
  * Ceiling on the data channel opening once both descriptions are exchanged.
  * Reaching it means the peer is present and negotiating but no candidate pair
  * ever worked -- a network path problem, not a peer that has not arrived -- so
- * it fails rather than restarting the rendezvous. No configuration setting
- * reaches it: `webRtcDialFrom` never passes a channel-open budget.
+ * it starts the next attempt, or on the wait's last attempt fails the wait. No
+ * configuration setting reaches it: `webRtcDialFrom` never passes a
+ * channel-open budget.
  */
 export const DEFAULT_CHANNEL_OPEN_TIMEOUT_MS = 30_000;
 
@@ -1313,7 +1314,9 @@ export async function openWebRtcPeerSession(
  * first to open is the session and ends the other. A rendezvous that ends with
  * no partner leaves the outcome to the other, which ends at the same deadline
  * unless a partner it met keeps it going; any other failure ends both, as it
- * would end a single rendezvous.
+ * would end a single rendezvous. Both build from one configured list, so the
+ * first logs the lines {@link buildPeerConfiguration} gives for it, once for
+ * the run, and the second logs none.
  */
 async function openUnderBothSecrets(
   options: WebRtcPeerOptions,
@@ -1330,22 +1333,27 @@ async function openUnderBothSecrets(
     registered = true;
     options.onRegistered?.();
   };
-  const legs = [options.sharedSecret, previousSharedSecret].map((secret) => {
-    const ended = new AbortController();
-    const opened = openRendezvous({
-      ...options,
-      sharedSecret: secret,
-      signal:
-        options.signal === undefined
-          ? ended.signal
-          : AbortSignal.any([options.signal, ended.signal]),
-      onRegistered,
-    }).then(
-      (session) => ({ session }),
-      (error: unknown) => ({ error }),
-    );
-    return { ended, opened };
-  });
+  const legs = [options.sharedSecret, previousSharedSecret].map(
+    (secret, index) => {
+      const ended = new AbortController();
+      const opened = openRendezvous(
+        {
+          ...options,
+          sharedSecret: secret,
+          signal:
+            options.signal === undefined
+              ? ended.signal
+              : AbortSignal.any([options.signal, ended.signal]),
+          onRegistered,
+        },
+        index === 0 ? log : SILENT_PEER_CONFIGURATION_NOTICES,
+      ).then(
+        (session) => ({ session }),
+        (error: unknown) => ({ error }),
+      );
+      return { ended, opened };
+    },
+  );
   const first = await Promise.race(
     legs.map((leg, index) =>
       leg.opened.then((outcome) => ({ index, outcome })),
@@ -1368,9 +1376,14 @@ async function openUnderBothSecrets(
   return outcome.session;
 }
 
-/** {@link openWebRtcPeerSession} under the one secret `options` names. */
+/**
+ * {@link openWebRtcPeerSession} under the one secret `options` names. The
+ * first attempt logs its configuration's lines to `notices`; later attempts
+ * log none.
+ */
 async function openRendezvous(
   options: WebRtcPeerOptions,
+  notices: PeerConfigurationNotices = log,
 ): Promise<WebRtcPeerSession> {
   const {
     location,
@@ -1575,7 +1588,7 @@ async function openRendezvous(
     // The first build already logged the same configured list.
     const peer = await buildPeer(
       servers,
-      attempt === 0 ? undefined : SILENT_PEER_CONFIGURATION_NOTICES,
+      attempt === 0 ? notices : SILENT_PEER_CONFIGURATION_NOTICES,
     );
     const negotiation = new Negotiation({
       peer,
@@ -2238,7 +2251,8 @@ class Negotiation {
 
   /**
    * Record that the peer's description is applied. Routed through one method so
-   * the flag cannot be set without arming what waits on it.
+   * the flag cannot be set without arming what waits on it once this side's
+   * own description is sent.
    */
   private markRemoteDescriptionSet(): void {
     this.remoteDescriptionSet = true;
@@ -2355,6 +2369,7 @@ class Negotiation {
       },
     });
     this.flushLocalCandidates();
+    this.armChannelOpenDeadline();
   }
 
   private resendAnswer(): void {
@@ -2472,21 +2487,18 @@ class Negotiation {
         ),
       );
     };
-    this.armChannelOpenDeadline();
   }
 
   /**
-   * Start the ceiling on the channel opening, once both the channel exists
-   * and the peer's description is applied -- the point at which the peer is
-   * known to be present and negotiating.
-   *
-   * The dialer creates its channel before it has even offered, so arming here
-   * instead would spend the network-path ceiling waiting for a partner who
-   * has not started yet; that wait belongs to the attempt, not this one.
+   * Start the ceiling on the channel opening once both descriptions are
+   * exchanged -- the partner's applied and this side's sent -- the point at
+   * which the partner is known to be present and negotiating: the acceptor's
+   * applied answer, the inviter's sent answer. The inviter's channel is not
+   * waited for, since werift reports it only as it opens.
    */
   private armChannelOpenDeadline(): void {
     if (this.finished || this.channelOpenTimer !== undefined) return;
-    if (this.channel === undefined || !this.remoteDescriptionSet) return;
+    if (!this.remoteDescriptionSet || !this.localDescriptionSent) return;
     this.channelOpenTimer = setTimeout(
       () => void this.channelOpenBudgetSpent(),
       this.options.channelOpenTimeoutMs,
