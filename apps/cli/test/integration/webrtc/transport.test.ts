@@ -10,6 +10,7 @@ import logLibrary from "loglevel";
 import {
   ConnectionError,
   EncryptedMessageConnection,
+  MAX_WEBRTC_FRAME_BYTES,
   PEERJS_CHUNK_MTU,
   generateSharedSecret,
   packCloseSentinel,
@@ -265,18 +266,11 @@ test("a frame past the chunk threshold arrives byte-identical in both directions
   for (let i = 0; i < body.length; i += 1) body[i] = (i * 31) % 251;
   const digest = sha256(body);
 
-  await acceptor.send({ tag: "set", body });
-  const forward = (await inviter.receive()) as {
-    tag: string;
-    body: Uint8Array;
-  };
-  expect(forward.tag).toBe("set");
-  expect(sha256(forward.body)).toBe(digest);
+  await acceptor.send(body);
+  expect(sha256((await inviter.receive()) as Uint8Array)).toBe(digest);
 
-  await inviter.send({ tag: "reply", body });
-  const back = (await acceptor.receive()) as { tag: string; body: Uint8Array };
-  expect(back.tag).toBe("reply");
-  expect(sha256(back.body)).toBe(digest);
+  await inviter.send(body);
+  expect(sha256((await acceptor.receive()) as Uint8Array)).toBe(digest);
 }, 120_000);
 
 test("the final frame is delivered before the clean close", async () => {
@@ -289,12 +283,10 @@ test("the final frame is delivered before the clean close", async () => {
   body.fill(0xa5);
   const digest = sha256(body);
 
-  await acceptor.send({ tag: "final", body });
+  await acceptor.send(body);
   await acceptor.close();
 
-  const final = (await inviter.receive()) as { tag: string; body: Uint8Array };
-  expect(final.tag).toBe("final");
-  expect(sha256(final.body)).toBe(digest);
+  expect(sha256((await inviter.receive()) as Uint8Array)).toBe(digest);
 
   // And the close itself lands behind that frame, as a terminal transport error
   // rather than a hang.
@@ -311,8 +303,22 @@ test("a 200,000-record frame crosses the channel whole", async () => {
   // outbound path packed recursively: the largest of the four, one entry per
   // matched record. It is also the size at which the send path pushes its
   // datagrams into the channel in one uninterrupted loop, so this measures that
-  // push as much as the encoding.
-  const { inviter, acceptor } = await connectedPair();
+  // push as much as the encoding. An exchange sends it inside the channel
+  // encryption, so the receiver here lifts the size it holds a frame that is
+  // not binary to before the key exchange.
+  const common = partyOptions(generateSharedSecret());
+  const [inviter, acceptor] = await Promise.all([
+    openWebRtcMessageConnection({
+      ...common,
+      role: "inviter",
+      inboundFrames: () =>
+        boundedInboundFramesWithBounds({
+          maxNonBinaryFrameBytes: MAX_WEBRTC_FRAME_BYTES,
+        }),
+    }),
+    openWebRtcMessageConnection({ ...common, role: "acceptor" }),
+  ]);
+  openConnections.push(inviter, acceptor);
   const frame = Array.from({ length: 200_000 }, (_, index) => ({
     theirIndex: index,
     iteration: index % 3,

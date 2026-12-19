@@ -172,7 +172,7 @@ test("what goes on the wire decodes back to what was sent", async () => {
   const { channel, session } = harness();
   const connection = webRtcMessageConnection(session);
   await connection.send({ step: 1, note: "one" });
-  await connection.send({ body: new Uint8Array(PEERJS_CHUNK_MTU * 2).fill(9) });
+  await connection.send(new Uint8Array(PEERJS_CHUNK_MTU * 2).fill(9));
   const decoded = decodeSent(channel);
   expect(decoded[0]).toEqual({ step: 1, note: "one" });
   expect(decoded).toHaveLength(2);
@@ -226,7 +226,7 @@ test("a large frame is handed over a window at a time, the event loop turning be
   });
   const body = new Uint8Array(PEERJS_CHUNK_MTU * 20).map((_, i) => i % 251);
   let sendDone = false;
-  const sending = connection.send({ body }).then(() => {
+  const sending = connection.send(body).then(() => {
     sendDone = true;
   });
 
@@ -244,7 +244,7 @@ test("a large frame is handed over a window at a time, the event loop turning be
   expect(Math.max(...batches)).toBeLessThanOrEqual(3);
   expect(batches[0]).toBe(3);
   expect(batches.filter((n) => n > 0).length).toBeGreaterThanOrEqual(7);
-  expect(decodeSent(channel)).toEqual([{ body }]);
+  expect(decodeSent(channel)).toEqual([body]);
 });
 
 test("frames sent together go out whole and in the order they were sent", async () => {
@@ -258,15 +258,15 @@ test("frames sent together go out whole and in the order they were sent", async 
   const second = new Uint8Array(PEERJS_CHUNK_MTU * 5).fill(2);
   let done = 0;
   const sends = [
-    connection.send({ first }),
-    connection.send({ second }),
+    connection.send(first),
+    connection.send(second),
     connection.send({ step: 3 }),
   ].map((sending) => sending.then(() => (done += 1)));
   while (done < sends.length) {
     await nextTurn();
     channel.drain();
   }
-  expect(decodeSent(channel)).toEqual([{ first }, { second }, { step: 3 }]);
+  expect(decodeSent(channel)).toEqual([first, second, { step: 3 }]);
 });
 
 test("a send held by a full window is cancelled by a close, and sends no more of its frame", async () => {
@@ -396,17 +396,17 @@ test("each chunk of a frame that arrives restarts the partner-silence bound", as
     const connection = webRtcMessageConnection(session);
     connection.armPartnerSilenceBound?.(120_000);
     const received = connection.receive().catch((e: unknown) => e);
-    const datagrams = new PeerJsFrameEncoder().encode({
-      body: new Uint8Array(PEERJS_CHUNK_MTU * 3).fill(4),
-    });
+    const datagrams = new PeerJsFrameEncoder().encode(
+      new Uint8Array(PEERJS_CHUNK_MTU * 3).fill(4),
+    );
     expect(datagrams.length).toBeGreaterThan(2);
     for (const datagram of datagrams) {
       await vi.advanceTimersByTimeAsync(100_000);
       channel.deliver(datagram);
     }
-    expect(await received).toEqual({
-      body: new Uint8Array(PEERJS_CHUNK_MTU * 3).fill(4),
-    });
+    expect(await received).toEqual(
+      new Uint8Array(PEERJS_CHUNK_MTU * 3).fill(4),
+    );
   } finally {
     vi.useRealTimers();
   }
@@ -522,13 +522,13 @@ test("an over-bound datagram fails the connection closed", async () => {
 test.each([
   ["a structured frame", () => ({ part: new Uint8Array(400) })],
   ["a structured frame holding a string", () => ({ text: "a".repeat(400) })],
-  ["a chunked structured frame", () => ({ part: new Uint8Array(40_000) })],
+  ["a chunked structured frame", () => ({ part: new Uint8Array(3_000) })],
   ["a binary frame", () => new Uint8Array(400)],
 ])(
   "%s is charged the length it arrived at against the queue's byte bound",
   async (_kind, frame) => {
     const { channel, session } = harness();
-    const encoder = new PeerJsFrameEncoder();
+    const encoder = new PeerJsFrameEncoder(1024);
     const frameBytes = packValue(frame()).byteLength;
     const connection = webRtcMessageConnection(session, {
       inboundQueueByteCapacity: 2 * frameBytes,
@@ -553,13 +553,13 @@ test.each([
 test.each([
   ["a structured frame", () => ({ part: new Uint8Array(400) })],
   ["a structured frame holding a string", () => ({ text: "a".repeat(400) })],
-  ["a chunked structured frame", () => ({ part: new Uint8Array(40_000) })],
+  ["a chunked structured frame", () => ({ part: new Uint8Array(3_000) })],
   ["a binary frame", () => new Uint8Array(400)],
 ])(
   "%s is charged no less than the length it arrived at",
   async (_kind, frame) => {
     const { channel, session } = harness();
-    const encoder = new PeerJsFrameEncoder();
+    const encoder = new PeerJsFrameEncoder(1024);
     const frameBytes = packValue(frame()).byteLength;
     const connection = webRtcMessageConnection(session, {
       inboundQueueByteCapacity: 2 * frameBytes - 1,

@@ -2,6 +2,7 @@ import { unpack } from "peerjs-js-binarypack";
 import { expect, test } from "vitest";
 
 import { ConnectionError } from "../../src/errors";
+import { KEX_MESSAGE_MAX_BYTES } from "../../src/kex";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_CONCURRENT_REASSEMBLIES,
@@ -13,6 +14,7 @@ import {
 import {
   PEERJS_CHUNK_MTU,
   PeerJsFrameEncoder,
+  chunkPacked,
   packCloseSentinel,
   packValue,
   toFrameBytes,
@@ -71,9 +73,9 @@ test("an unchunked frame is delivered whole, with the datagram's length", () => 
 
 test("a chunked frame is pending until its last slice, then delivered", () => {
   const bounds = new BoundedInboundFrames();
-  const datagrams = new PeerJsFrameEncoder().encode({
-    body: new Uint8Array(PEERJS_CHUNK_MTU * 3),
-  });
+  const datagrams = new PeerJsFrameEncoder().encode(
+    new Uint8Array(PEERJS_CHUNK_MTU * 3),
+  );
   expect(datagrams.length).toBeGreaterThan(2);
   for (const datagram of datagrams.slice(0, -1)) {
     expect(bounds.accept(datagram)).toEqual({ kind: "pending" });
@@ -89,23 +91,17 @@ test("a reassembled frame has the bytes the sender packed, and their length", ()
   let outcome = { kind: "pending" } as ReturnType<
     BoundedInboundFrames["accept"]
   >;
-  for (const datagram of new PeerJsFrameEncoder().encode({
-    tag: "set",
-    body,
-  })) {
+  for (const datagram of new PeerJsFrameEncoder().encode(body)) {
     outcome = bounds.accept(datagram);
   }
   expect(outcome.kind).toBe("frame");
   const { value, receivedBytes } = outcome as {
     kind: "frame";
-    value: { tag: string; body: unknown };
+    value: unknown;
     receivedBytes: number;
   };
-  expect(receivedBytes).toBe(packValue({ tag: "set", body }).byteLength);
-  expect(value.tag).toBe("set");
-  expect(Buffer.from(toFrameBytes(value.body)).equals(Buffer.from(body))).toBe(
-    true,
-  );
+  expect(receivedBytes).toBe(packValue(body).byteLength);
+  expect(Buffer.from(toFrameBytes(value)).equals(Buffer.from(body))).toBe(true);
 });
 
 test("the close sentinel is reported, not delivered as a frame", () => {
@@ -115,18 +111,19 @@ test("the close sentinel is reported, not delivered as a frame", () => {
 
 test("two frames interleaved on the wire each reassemble to their own value", () => {
   const bounds = new BoundedInboundFrames();
-  const a = new PeerJsFrameEncoder().encode({
-    tag: "a",
-    body: new Uint8Array(PEERJS_CHUNK_MTU + 1).fill(1),
-  });
+  const a = new PeerJsFrameEncoder().encode(
+    new Uint8Array(PEERJS_CHUNK_MTU + 1).fill(1),
+  );
   // Distinct encoders both start at message id 1, so re-tag the second frame.
   const b = new PeerJsFrameEncoder()
-    .encode({ tag: "b", body: new Uint8Array(PEERJS_CHUNK_MTU + 1).fill(2) })
+    .encode(new Uint8Array(PEERJS_CHUNK_MTU + 1).fill(2))
     .map((datagram) => retag(datagram, 2));
+  const firstByte = (outcome: ReturnType<BoundedInboundFrames["accept"]>) =>
+    outcome.kind === "frame" ? toFrameBytes(outcome.value)[0] : outcome.kind;
   expect(bounds.accept(a[0])).toEqual({ kind: "pending" });
   expect(bounds.accept(b[0])).toEqual({ kind: "pending" });
-  expect(bounds.accept(a[1]).kind).toBe("frame");
-  expect(bounds.accept(b[1]).kind).toBe("frame");
+  expect(firstByte(bounds.accept(a[1]))).toBe(1);
+  expect(firstByte(bounds.accept(b[1]))).toBe(2);
   expect(bounds.retainedBytes()).toBe(0);
 });
 
@@ -369,6 +366,74 @@ test("before binary frames are required, a structure is delivered", () => {
   ).toBe("frame");
 });
 
+// --- the key-exchange message size, before binary frames are required -------
+
+/** A packed array of one-byte values `bytes` long: a three-byte header and
+ * its values. */
+function structureOf(bytes: number): Uint8Array {
+  const packed = packValue(Array.from({ length: bytes - 3 }, () => 1));
+  expect(packed.byteLength).toBe(bytes);
+  return packed;
+}
+
+const OVER_KEY_EXCHANGE_SIZE = {
+  kind: "protocol",
+  message: `inbound WebRTC frame that is not binary exceeds the ${KEX_MESSAGE_MAX_BYTES}-byte limit before the channel is encrypted`,
+};
+
+test("before binary frames are required, a structure of the key-exchange message size is delivered and one a byte larger is refused", () => {
+  const atSize = structureOf(KEX_MESSAGE_MAX_BYTES);
+  expect(new BoundedInboundFrames().accept(atSize).kind).toBe("frame");
+  expect(
+    refusal(() =>
+      new BoundedInboundFrames().accept(structureOf(KEX_MESSAGE_MAX_BYTES + 1)),
+    ),
+  ).toEqual(OVER_KEY_EXCHANGE_SIZE);
+});
+
+test("before binary frames are required, a structure a byte over the key-exchange message size is refused when it arrives in chunks", () => {
+  const bounds = new BoundedInboundFrames();
+  const datagrams = chunkPacked(
+    structureOf(KEX_MESSAGE_MAX_BYTES + 1),
+    1,
+    1024,
+  );
+  expect(datagrams.length).toBeGreaterThan(2);
+  for (const datagram of datagrams.slice(0, -1))
+    expect(bounds.accept(datagram)).toEqual({ kind: "pending" });
+  expect(refusal(() => bounds.accept(datagrams[datagrams.length - 1]))).toEqual(
+    OVER_KEY_EXCHANGE_SIZE,
+  );
+});
+
+test("before binary frames are required, the key-exchange message size refuses a frame before the structural scan", () => {
+  // An array32 declaring more elements than the bytes behind it: the scan
+  // would refuse it for that, so this refusal shows the size came first.
+  const frame = new Uint8Array(KEX_MESSAGE_MAX_BYTES + 1).fill(0x01);
+  frame.set([0xdd, 0xff, 0xff, 0xff, 0xff]);
+  expect(refusal(() => new BoundedInboundFrames().accept(frame))).toEqual(
+    OVER_KEY_EXCHANGE_SIZE,
+  );
+});
+
+test("before binary frames are required, a binary frame is delivered up to the wire-byte cap, whole and in chunks", () => {
+  const maxFrameBytes = 1 << 20;
+  const atCap = packValue(new Uint8Array(maxFrameBytes - 5).fill(4));
+  expect(atCap.byteLength).toBe(maxFrameBytes);
+  const whole = boundedInboundFramesWithBounds({ maxFrameBytes }).accept(atCap);
+  expect(whole).toMatchObject({ kind: "frame", receivedBytes: maxFrameBytes });
+
+  const bounds = boundedInboundFramesWithBounds({ maxFrameBytes });
+  const datagrams = chunkPacked(
+    packValue(new Uint8Array(PEERJS_CHUNK_MTU * 3).fill(4)),
+    1,
+  );
+  expect(datagrams.length).toBeGreaterThan(2);
+  for (const datagram of datagrams.slice(0, -1))
+    expect(bounds.accept(datagram)).toEqual({ kind: "pending" });
+  expect(bounds.accept(datagrams[datagrams.length - 1]).kind).toBe("frame");
+});
+
 test("a refusal has the limit and no peer-supplied bytes", () => {
   const marker = "PEER-CHOSEN-MARKER";
   const bounds = boundedInboundFramesWithBounds({ maxFrameBytes: 8 });
@@ -388,6 +453,7 @@ test("the main entry's reassembler takes no limit and enforces the spec's", () =
     maxChunks: MAX_CHUNKS_PER_REASSEMBLY,
     minChunkResidentBytes: MIN_CHUNK_RESIDENT_BYTES,
     maxStringBytes: MAX_WEBRTC_STRING_BYTES,
+    maxNonBinaryFrameBytes: KEX_MESSAGE_MAX_BYTES,
   });
 });
 

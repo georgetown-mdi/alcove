@@ -24,6 +24,7 @@
 
 import { pack, unpack } from "peerjs-js-binarypack";
 
+import { KEX_MESSAGE_MAX_BYTES } from "../kex.js";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_WEBRTC_REASSEMBLY_DEPTH,
@@ -674,6 +675,27 @@ export interface WebrtcMalformedDatagramFixture {
  * it, and the delivered-frame check never could. */
 const overCapDatagram = packWithLibrary(oneByteValues(1024));
 
+/** A flat array of one-byte values one byte over the key-exchange message size,
+ * the most a frame that is not binary may hold before the channel is
+ * encrypted. The array's three-byte header and its values make up the frame. */
+const overKeyExchangeSizeFrame = packWithLibrary(
+  oneByteValues(KEX_MESSAGE_MAX_BYTES + 1 - 3),
+);
+
+/** {@link overKeyExchangeSizeFrame} as the one chunk of a chunk envelope
+ * declaring one chunk: the envelope holds a binary slice, so only the frame its
+ * reassembly completes into is over the size. */
+const overKeyExchangeSizeReassembled = packWithLibrary({
+  __peerData: 1,
+  n: 0,
+  data: overKeyExchangeSizeFrame,
+  total: 1,
+});
+
+const OVER_KEY_EXCHANGE_SIZE =
+  `inbound WebRTC frame that is not binary exceeds the ` +
+  `${KEX_MESSAGE_MAX_BYTES}-byte limit before the channel is encrypted`;
+
 /** A chunk envelope declaring one chunk, whose slice is itself a packed chunk
  * envelope: its reassembly completes on this one datagram, into another
  * envelope rather than a frame. */
@@ -707,9 +729,10 @@ const malformedEnvelopeInsideEnvelope = packWithLibrary({
 /** The malformed datagrams both transports are held to: a text message, an empty
  * text message, an empty binary message, a binary message whose string declares
  * more bytes than the message holds, which the real unpacker throws on, a
- * datagram over the frame-size cap, a chunk stream that reassembles into another
- * envelope, one that reassembles into a malformed envelope, and a map whose
- * `__proto__` key holds a byte slice. */
+ * datagram over the frame-size cap, a datagram and a reassembled frame that are
+ * not binary and a byte over the key-exchange message size, a chunk stream that
+ * reassembles into another envelope, one that reassembles into a malformed
+ * envelope, and a map whose `__proto__` key holds a byte slice. */
 export const WEBRTC_MALFORMED_DATAGRAM_FIXTURES: Array<WebrtcMalformedDatagramFixture> =
   [
     {
@@ -737,6 +760,18 @@ export const WEBRTC_MALFORMED_DATAGRAM_FIXTURES: Array<WebrtcMalformedDatagramFi
       datagram: overCapDatagram,
       message: `inbound WebRTC frame exceeds its ${overCapDatagram.byteLength - 1}-byte size limit`,
       maxFrameBytes: overCapDatagram.byteLength - 1,
+    },
+    {
+      label:
+        "a datagram that is not binary one byte over the key-exchange message size",
+      datagram: overKeyExchangeSizeFrame,
+      message: OVER_KEY_EXCHANGE_SIZE,
+    },
+    {
+      label:
+        "a chunk stream that reassembles into a frame that is not binary one byte over the key-exchange message size",
+      datagram: overKeyExchangeSizeReassembled,
+      message: OVER_KEY_EXCHANGE_SIZE,
     },
     {
       label: "a chunk stream that reassembles into another chunk envelope",
