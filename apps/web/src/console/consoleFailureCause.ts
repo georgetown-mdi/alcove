@@ -416,6 +416,9 @@ const CONSOLE_FAILURE_REMEDIES: {
       `under "${EXCHANGE_FILES_HEADING}" the way your partner's run sets it, ` +
       "then try again.",
   }),
+  // The console's command-line tool writes its result to the working folder,
+  // never to stdout.
+  "result-not-delivered": undefined,
 };
 
 /**

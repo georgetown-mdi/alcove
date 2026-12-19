@@ -68,6 +68,7 @@ export {
 } from "./failureCause";
 export type {
   CoordinationServerConnectionFailure,
+  ResultNotDeliveredFailure,
   SftpServerNotSshFailure,
   SshKeyExchangePrimitive,
   TurnCredentialNotMintedFailure,

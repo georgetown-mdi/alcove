@@ -531,6 +531,7 @@ import {
 } from "../../src/recordFile";
 import { receiptFilePathIn } from "../../src/receiptFile";
 import { resultFilePath } from "../../src/resultFile";
+import { resetStdoutErrorGuard } from "../../src/util/dataIo";
 import { configureLogFile, normalizeLogFilePath } from "../../src/util/logging";
 import { openEventStreamWithFdWired } from "../eventStreamTestSupport";
 import {
@@ -2170,6 +2171,100 @@ test("a partner-shaped output-phase fault reports the post-exchange persistence 
       line.includes("the post-exchange persistence step did not run"),
     ),
   ).toBe(true);
+}, 20_000);
+
+test("a stdout result the reader refused exits 73 with the skipped persistence logged before the cause and its remedy", async () => {
+  const refused = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+  const onOutputComplete = vi.fn(() => ({ persisted: true }));
+
+  mockFd3Open();
+  const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(((
+    _chunk: string | Uint8Array,
+    flushed?: (err?: Error | null) => void,
+  ): boolean => {
+    flushed?.(refused);
+    return true;
+  }) as typeof process.stdout.write);
+  let outcome: PromiseSettledResult<unknown>;
+  try {
+    [outcome] = await Promise.allSettled([
+      runProtocol({
+        connection: {
+          channel: "filedrop",
+          path: dropDir,
+          options: TWO_PARTY_OPTIONS,
+        },
+        auth: null,
+        prepared: minimalPrepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName: "test-a",
+        fileSyncRuntime: { eventStream: true, onOutputComplete },
+      }),
+      runProtocol({
+        connection: {
+          channel: "filedrop",
+          path: dropDir,
+          options: TWO_PARTY_OPTIONS,
+        },
+        auth: null,
+        prepared: minimalPrepared,
+        output: path.join(tmpDir, "b-out"),
+        verbosity: -1,
+        loggerName: "test-b",
+      }),
+    ]);
+  } finally {
+    stdoutSpy.mockRestore();
+    resetStdoutErrorGuard();
+    vi.mocked(fs.fstatSync).mockRestore();
+  }
+
+  expect(outcome.status).toBe("rejected");
+  const reason = (outcome as PromiseRejectedResult).reason as Error;
+  expect(exitCodeForError(reason)).toBe(73);
+  expect(onOutputComplete).not.toHaveBeenCalled();
+
+  const cause = { kind: "result-not-delivered", failure: "write-failed" };
+  const lines = takeFd3Lines();
+  const warningAt = lines.findIndex(
+    (line) => line.type === "warning" && line.source === "persistenceLoss",
+  );
+  const terminal = lines[lines.length - 1];
+  expect(warningAt).toBeGreaterThan(-1);
+  expect(warningAt).toBeLessThan(lines.length - 1);
+  expect(terminal.type).toBe("error");
+  expect(terminal.category).toBe("output");
+  expect(terminal.cause).toEqual(cause);
+
+  const rendered =
+    "The result could not be written to stdout, so what is past the point " +
+    "it stopped is lost.\ncaused by: write EPIPE\n" +
+    "The exchange itself completed, so re-running conducts a second one: " +
+    "fix the receiving command to read the result to its end, and write the " +
+    "result to a path instead of a pipe if it cannot.";
+  expect(terminal.message).toBe(rendered);
+
+  // The run logged the skipped persistence before it rejected; the command
+  // boundary then logs the failure as the terminal event states it.
+  expect(
+    mockState.errors.filter((line) =>
+      line.startsWith(
+        "the result was not delivered, so the post-exchange persistence " +
+          "step did not run",
+      ),
+    ),
+  ).toHaveLength(1);
+  expect(renderFailureForOperator(reason)).toBe(rendered);
+  const exitSpy = captureProcessExit();
+  try {
+    await expect(
+      runOrExit("test-a", () => Promise.reject(reason)),
+    ).rejects.toThrow("exit:73");
+    expect(exitSpy).toHaveBeenCalledWith(73);
+  } finally {
+    exitSpy.mockRestore();
+  }
 }, 20_000);
 
 test("a result-delivery failure on a relay-registering run does not report a local persistence loss", async () => {

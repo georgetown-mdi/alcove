@@ -197,6 +197,11 @@ const SFTP_SERVER_NOT_SSH_REMEDIES = {
     "itself late, looks this way too.",
 } as const;
 
+const RECEIVING_COMMAND_FIXES = {
+  stalled: "keep reading",
+  "write-failed": "read the result to its end",
+} as const;
+
 const FILE_HANDLING_SETTING_KEYS = {
   "retain-files": "retain_files",
   "lockless-rendezvous": "lockless_rendezvous",
@@ -349,6 +354,10 @@ export const CLI_FAILURE_REMEDIES: {
   "file-handling-mismatch": ({ setting }) =>
     `Set ${FILE_HANDLING_SETTING_KEYS[setting]} to the same value as your ` +
     "partner's, then run again.",
+  "result-not-delivered": ({ failure }) =>
+    "The exchange itself completed, so re-running conducts a second one: " +
+    `fix the receiving command to ${RECEIVING_COMMAND_FIXES[failure]}, and ` +
+    "write the result to a path instead of a pipe if it cannot.",
 };
 
 /**

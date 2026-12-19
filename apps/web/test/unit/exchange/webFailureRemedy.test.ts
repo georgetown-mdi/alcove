@@ -310,6 +310,8 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
     { kind: "exchange-file-not-regular", path: "/exchange/hello.json" },
+    { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
+    { kind: "result-not-delivered", failure: "write-failed" },
   ] as const)
     expect(webRemedyForCause(cause)).toBeUndefined();
 });
