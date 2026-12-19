@@ -10,6 +10,7 @@ import {
   type CheckOutput,
   type CheckProblem,
 } from "@alcove/cli-contract";
+import { redactAndSanitizeForDisplay } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
 import { configurationProblems } from "../../../src/commands/check";
@@ -301,6 +302,30 @@ describe("alcove check --relay", () => {
       ]);
     },
   );
+
+  test("escapes a relay url of the invitation in the report, as the host statement does", async () => {
+    const hostile = "turns:relay\u001b[2J\u202Eexample.org:443?transport=tcp";
+    writeWebrtc({
+      invitation_relay: { turn: [hostile], websocket: INVITATION_WEBSOCKET },
+    });
+    gathered.answers.set(hostile, { gathered: false, errorCodes: [701] });
+    const { stdout, stderr } = await check("--relay");
+    const escaped = redactAndSanitizeForDisplay(hostile);
+    expect(escaped).not.toBe(hostile);
+    expect(stdout).toContain(
+      `Nothing on this host reached the relay at ${escaped}.`,
+    );
+    expect(stderr).toContain(escaped);
+    for (const output of [stdout, stderr]) {
+      expect(output).not.toContain("\u001b");
+      expect(output).not.toContain("\u202E");
+    }
+    const { stdout: json } = await check("--relay", "--json");
+    expect((JSON.parse(json) as CheckOutput).problems[0]?.cause).toEqual({
+      kind: "relayNotReached",
+      url: hostile,
+    });
+  });
 
   test.each<[WebSocketRelayAnswer, CheckProblem["cause"]["kind"]]>([
     [{ outcome: "not_admitted", closeCode: 4003 }, "relayRefused"],

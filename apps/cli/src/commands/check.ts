@@ -756,7 +756,9 @@ export function problemsReport(
   for (const { setting, cause, remedy } of problems) {
     lines.push(
       `  ${sanitizeForDisplay(setting)}: ${CAUSE_TEXT[cause.kind](
-        shownPath("path" in cause ? cause.path : cause.url),
+        "path" in cause
+          ? shownPath(cause.path)
+          : redactAndSanitizeForDisplay(cause.url),
       )}`,
       `    To fix, ${remedyText(remedy, cause.kind)}`,
     );

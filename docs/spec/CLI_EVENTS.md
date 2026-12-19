@@ -634,7 +634,7 @@ A path is resolved before the checks start, with no time limit, as a run resolve
 Where `signing.mode` is `certificate`, the command then loads the signing identity where a run finds it, with the load a run makes before it connects: at `signing.identity_file`, else at the default location, which it first checks as a file as above.
 It is the one file the command reads, and the load is skipped where the check of `signing.identity_file` as a file already found a problem.
 
-With `--relay`, and only then, the command then asks the relays a `webrtc` run uses, as `alcove relay check` asks them ([CLI_DOCTOR.md](CLI_DOCTOR.md#the-relay-check)): it reads the key file or key store, names the hosts it contacts on stderr, enrolls at the invitation's registrar where a run enrolls there, and asks the TURN relay a run allocates on and each WebSocket relay it dials.
+With `--relay`, and only then, the command then asks the relays a `webrtc` run uses, as `alcove relay check` asks them ([CLI_DOCTOR.md](CLI_DOCTOR.md#the-relay-check)): it reads the key file or key store as a run reads it, signing in to Vault for a key store, names on stderr, before it contacts them, the provider it asks for a TURN credential, the relays, and the registrar, enrolls at the invitation's registrar where a run enrolls there, and asks the TURN relay a run allocates on and each WebSocket relay it dials.
 This command does not report a failed enrollment at the invitation's registrar as a problem of its own: it reports the refusal of the WebSocket relay that follows, as a problem to ask your partner about, and `alcove relay check` reports the enrollment.
 A connection that is not `webrtc` uses no relay, and nothing is contacted.
 Without `--relay` the command contacts no host.
@@ -642,7 +642,7 @@ The command writes no file; with `--relay`, the registrar records the enrollment
 
 On exit 0 and on exit 78, stdout holds exactly one JSON object followed by `\n`: exit 0 where `problems` is empty, and 78 (`EX_CONFIG`, as `alcove doctor` uses it) where it is not.
 A configuration that is missing, cannot be read or parsed, or is not a valid configuration is refused (exit 64) as `alcove config show` refuses it, and so is a file path written in a form that cannot name a file on this system, as `alcove exchange` refuses it; each refusal names the file and the cause on stderr, and stdout holds nothing.
-With `--relay`, each configuration `alcove relay check` refuses, and each key file or key store it cannot read, is refused as `alcove relay check` refuses it, with nothing on stdout. `--key-file` without `--relay` is refused (exit 64).
+With `--relay`, each `webrtc` configuration `alcove relay check` refuses, and each key file or key store it cannot read, is refused as `alcove relay check` refuses it, with nothing on stdout. `--key-file` without `--relay` is refused (exit 64).
 
 | Field | Type | Meaning |
 | ----- | ---- | ------- |
