@@ -527,3 +527,62 @@ export async function listenAsBrowserInviter(
     destroy: () => peer.destroy(),
   };
 }
+
+/** The settings of a data channel the browser peer opened. */
+export interface OpenedChannelSettings {
+  ordered: boolean;
+  maxRetransmits: number | null;
+  maxPacketLifeTime: number | null;
+}
+
+/** A browser acceptor dialing with a channel PeerJS opens unreliable. */
+export interface UnreliableChannelDial {
+  /** Settles once the dial has ended, either way. */
+  ended: Promise<void>;
+  /** The settings of each channel the dial opened, read as it opened it. */
+  channelSettings: () => Array<OpenedChannelSettings>;
+  /** Leave the broker. */
+  destroy: () => void;
+}
+
+/**
+ * Accept `invitation` and dial its CLI inviter through the app's own dial, with
+ * one change: PeerJS is asked for `reliable: false`, the setting it opens an
+ * unordered channel for, in place of the `reliable: true` the app asks for.
+ */
+export async function dialWithUnreliableChannel(
+  invitation: string,
+  signal: AbortSignal,
+): Promise<UnreliableChannelDial> {
+  const { token, endpoint } = await acceptInBrowser(invitation);
+  const opened: Array<OpenedChannelSettings> = [];
+  let dialed: Peer | undefined;
+  const ended = dialAsAcceptor(token.sharedSecret, endpoint, {
+    signal,
+    peerFactory: (id, options) => {
+      const peer = boundPeerSignaling(new Peer(id, options));
+      const connect = peer.connect.bind(peer);
+      peer.connect = (peerId, connectOptions) => {
+        const conn = connect(peerId, { ...connectOptions, reliable: false });
+        // Read at once: PeerJS drops the channel from the connection on close.
+        const { dataChannel } = conn;
+        opened.push({
+          ordered: dataChannel.ordered,
+          maxRetransmits: dataChannel.maxRetransmits,
+          maxPacketLifeTime: dataChannel.maxPacketLifeTime,
+        });
+        return conn;
+      };
+      dialed = peer;
+      return peer;
+    },
+  }).then(
+    () => undefined,
+    () => undefined,
+  );
+  return {
+    ended,
+    channelSettings: () => [...opened],
+    destroy: () => dialed?.destroy(),
+  };
+}

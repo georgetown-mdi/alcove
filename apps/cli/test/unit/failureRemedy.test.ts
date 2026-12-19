@@ -248,6 +248,7 @@ const SAMPLES: {
     ).map((failure) => ({ kind: "relay-connection-failed" as const, failure })),
     { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
   ],
+  "partner-channel-not-reliable": [{ kind: "partner-channel-not-reliable" }],
 };
 
 // The kinds whose cause chain already ends in its step.
@@ -787,6 +788,15 @@ test("an unverified coordination server certificate names NODE_EXTRA_CA_CERTS, a
       "connection.server.host on connection.server.port. To check whether " +
       "the certificate is the cause, run without NODE_USE_ENV_PROXY or " +
       "--use-env-proxy.",
+  );
+});
+
+test("a partner channel that can lose or reorder messages asks the partner to connect with Alcove", () => {
+  expect(rendered(SAMPLES["partner-channel-not-reliable"][0])).toBe(
+    "Your partner opened a data channel that can lose or reorder messages, " +
+      "so this run refused it before anything was sent.\n" +
+      "Ask your partner to connect with the Alcove web app or command-line " +
+      "application, then run the exchange again.",
   );
 });
 

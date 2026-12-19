@@ -16,6 +16,7 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   messageWithOperatorText,
   operatorSuppliedText,
+  PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
@@ -273,6 +274,7 @@ export const CLI_FAILURE_REMEDIES: {
         return relayConnectionFailedRemedy(cause);
     }
   },
+  "partner-channel-not-reliable": () => PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
 };
 
 /**

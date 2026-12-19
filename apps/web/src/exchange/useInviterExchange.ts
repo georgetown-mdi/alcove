@@ -1118,16 +1118,18 @@ function failureContentFor(
     return {
       // The partner's run stopped, the partner refused this side's
       // certificate for presenting none, the shared secret is unusable, the
-      // folder needs cleaning, or the coordination server refused the key:
-      // neither a retry nor a settings change on this run gets past it. A
-      // partner holding another fingerprint for this side trusts the presented
-      // one on their side, then this run is retried.
+      // folder needs cleaning, the coordination server refused the key, or
+      // the partner opened a channel that can lose messages: neither a retry
+      // nor a settings change on this run gets past it. A partner holding
+      // another fingerprint for this side trusts the presented one on their
+      // side, then this run is retried.
       ...(cause.kind === "partner-stopped-at-matching" ||
       (cause.kind === "partner-refused-certificate" &&
         cause.certificate === "absent") ||
       cause.kind === "shared-secret-unusable" ||
       cause.kind === "message-write-unconfirmed" ||
-      cause.kind === "coordination-key-refused"
+      cause.kind === "coordination-key-refused" ||
+      cause.kind === "partner-channel-not-reliable"
         ? { category: "config" as const, settingsCannotResolve: true as const }
         : cause.kind === "partner-refused-certificate"
           ? { category: "exchange" as const }

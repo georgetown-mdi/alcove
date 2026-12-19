@@ -9,6 +9,7 @@ import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
+  PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
@@ -357,6 +358,10 @@ const CONSOLE_FAILURE_REMEDIES: {
   "relay-connection-failed": (cause) => ({
     title: RELAY_CONNECTION_FAILED_TITLE,
     remedy: relayConnectionFailedRemedy(cause),
+  }),
+  "partner-channel-not-reliable": () => ({
+    title: "Your partner's data channel was refused",
+    remedy: PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   }),
 };
 

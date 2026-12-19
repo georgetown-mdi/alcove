@@ -283,6 +283,9 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           closeCode: toStreamCount(cause.closeCode),
         }
       : { kind: "relay-connection-failed", failure: cause.failure },
+  "partner-channel-not-reliable": () => ({
+    kind: "partner-channel-not-reliable",
+  }),
 };
 
 /** Every cause kind the stream states: the keys of {@link FAILURE_CAUSE_STREAM_FIELDS}. */

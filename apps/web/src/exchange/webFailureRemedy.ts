@@ -166,6 +166,8 @@ const WEB_FAILURE_REMEDIES: {
   "relay-key-refused": ({ state }) => WEB_RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
   "relay-connection-failed": relayConnectionFailedRemedy,
+  // Raised only by the command-line tool, on the channel its partner opens.
+  "partner-channel-not-reliable": undefined,
 };
 
 /** The title over a run a WebSocket relay refused or whose connection to one

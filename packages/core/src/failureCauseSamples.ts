@@ -107,4 +107,5 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     kind: "relay-connection-failed",
     failure: "partner-dropped",
   },
+  "partner-channel-not-reliable": { kind: "partner-channel-not-reliable" },
 };

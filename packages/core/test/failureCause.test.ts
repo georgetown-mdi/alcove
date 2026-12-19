@@ -362,6 +362,7 @@ const SAMPLES: {
     })),
     { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
   ],
+  "partner-channel-not-reliable": [{ kind: "partner-channel-not-reliable" }],
 };
 
 const allSamples: FailureCause[] = Object.values(SAMPLES).flat();
@@ -523,6 +524,14 @@ describe("the failure-cause catalog", () => {
       "Your partner left the coordination server before the connection to them opened.",
       "Your partner left the WebSocket relay before the exchange started.",
     ]);
+  });
+
+  test("the partner-channel cause reads as expected", () => {
+    expect(
+      failureCauseSentence(SAMPLES["partner-channel-not-reliable"][0]),
+    ).toBe(
+      "Your partner opened a data channel that can lose or reorder messages, so this run refused it before anything was sent.",
+    );
   });
 
   test("the TURN provider causes read as expected, with the shared remedy for a credential not issued", () => {
