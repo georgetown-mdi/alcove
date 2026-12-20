@@ -103,6 +103,20 @@ async function liesBeneathNonFolder(target: string): Promise<boolean> {
 }
 
 /**
+ * Opens the folder at `dirPath` to list it, reads one entry, and closes it,
+ * failing where this process may not read the folder. On Windows `fs.access`
+ * does not read access lists, so only listing the folder shows a refusal.
+ */
+export async function assertFolderLists(dirPath: string): Promise<void> {
+  const folder = await fs.opendir(dirPath, { bufferSize: 1 });
+  try {
+    await folder.read();
+  } finally {
+    await folder.close();
+  }
+}
+
+/**
  * The run's folder check: fails with a `folder-missing` cause when nothing
  * usable as a folder is at `dirPath`, else with the generic access failure the
  * connect loop retries.
@@ -112,6 +126,7 @@ export async function checkFiledropDirectory(dirPath: string): Promise<void> {
     await fs.access(dirPath, fs.constants.R_OK | fs.constants.W_OK);
     if (!(await fs.stat(dirPath)).isDirectory())
       throw folderMissingError(dirPath, "ENOTDIR");
+    await assertFolderLists(dirPath);
   } catch (err: unknown) {
     if (failureCauseOf(err) !== undefined) throw err;
     const code = (err as { code?: unknown } | null)?.code;

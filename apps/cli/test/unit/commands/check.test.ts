@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import fsPromises from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -55,6 +57,11 @@ const LINKAGE_TERMS = {
 
 // A process running as root reads and writes whatever its permissions say.
 const runsAsRoot = process.getuid?.() === 0;
+
+/** The system's error where it fails a call with `code`. */
+function refusedWith(code: string): Error {
+  return Object.assign(new Error(`${code}: refused`), { code });
+}
 
 let dir: string;
 let configFile: string;
@@ -224,7 +231,9 @@ describe("alcove check, the shared folder", () => {
     });
   });
 
-  test.skipIf(runsAsRoot)(
+  // The check writes no probe file, and on Windows only a write shows that the
+  // folder's access list refuses one.
+  test.skipIf(runsAsRoot || process.platform === "win32")(
     "reports a folder this process cannot write in, with a grant-access remedy",
     async () => {
       const shown = sharedFolderAsOpened(shared);
@@ -265,6 +274,23 @@ describe("alcove check, the shared folder", () => {
       }
     },
   );
+
+  test("reports a folder whose listing alone is refused, with a grant-access remedy", async () => {
+    const opendir = vi
+      .spyOn(fsPromises, "opendir")
+      .mockRejectedValue(refusedWith("EPERM"));
+    const shown = sharedFolderAsOpened(shared);
+    writeConfig(filedropConfig());
+    try {
+      expect(await onlyProblem()).toEqual({
+        setting: "connection.path",
+        cause: { kind: "folderUnreachable", path: shown },
+        remedy: { kind: "grantAccess", path: shown },
+      });
+    } finally {
+      opendir.mockRestore();
+    }
+  });
 
   test("checks each folder of a split pair at its own setting", async () => {
     const outbound = path.join(dir, "outbound");
@@ -360,6 +386,47 @@ describe("alcove check, a file the configuration names", () => {
         ]);
       } finally {
         restoreReads(locked);
+      }
+    },
+  );
+
+  test.each(["EACCES", "EPERM"])(
+    "reports a file whose opening alone is refused (%s), with a grant-access remedy",
+    async (code) => {
+      const file = path.join(dir, "identity.json");
+      writeIdentity(file);
+      writeConfig(certificateConfig("./identity.json"));
+      const open = vi
+        .spyOn(fsPromises, "open")
+        .mockRejectedValue(refusedWith(code));
+      try {
+        expect(await onlyProblem()).toEqual({
+          setting: "signing.identity_file",
+          cause: { kind: "fileUnreadable", path: file },
+          remedy: { kind: "grantAccess", path: file },
+        });
+      } finally {
+        open.mockRestore();
+      }
+    },
+  );
+
+  // Windows has no named pipe in a folder.
+  test.skipIf(process.platform === "win32")(
+    "reports a named pipe as not a file, without opening it",
+    async () => {
+      const pipe = path.join(dir, "pipe");
+      execFileSync("mkfifo", [pipe]);
+      writeConfig(certificateConfig("./pipe"));
+      const open = vi.spyOn(fsPromises, "open");
+      try {
+        expect((await onlyProblem()).cause).toEqual({
+          kind: "notAFile",
+          path: pipe,
+        });
+        expect(open).not.toHaveBeenCalled();
+      } finally {
+        open.mockRestore();
       }
     },
   );
@@ -600,6 +667,44 @@ describe("alcove check, the signing identity", () => {
       expect((await checkJson()).problems).toEqual([]);
     });
   });
+
+  test.each([
+    [
+      "EACCES",
+      (file: string): CheckRemedy => ({ kind: "grantAccess", path: file }),
+    ],
+    [
+      "EIO",
+      (): CheckRemedy => ({
+        kind: "changeSetting",
+        setting: "signing.identity_file",
+      }),
+    ],
+  ])(
+    "gives the remedy for an identity whose load fails with %s",
+    async (code, remedy) => {
+      const file = path.join(dir, "identity.json");
+      writeIdentity(file);
+      writeConfig(certificateConfig("./identity.json"));
+      const readFileSync = fs.readFileSync;
+      const read = vi.spyOn(fs, "readFileSync").mockImplementation(((
+        target: unknown,
+        ...rest: unknown[]
+      ) => {
+        if (target === file) throw refusedWith(code);
+        return (readFileSync as (...a: unknown[]) => unknown)(target, ...rest);
+      }) as typeof fs.readFileSync);
+      try {
+        expect(await onlyProblem()).toEqual({
+          setting: "signing.identity_file",
+          cause: { kind: "fileUnreadable", path: file },
+          remedy: remedy(file),
+        });
+      } finally {
+        read.mockRestore();
+      }
+    },
+  );
 
   test("does not load an identity a run in another signing mode does not read", async () => {
     writeIdentity(path.join(dir, "identity.json"), { version: "unread" });

@@ -39,7 +39,10 @@ import {
   settingsUnreadBy,
 } from "../config/configFilePaths";
 import { readConfigAsWritten } from "../config/exchangeConfig";
-import { checkFiledropDirectory } from "../connection/localFSClient";
+import {
+  assertFolderLists,
+  checkFiledropDirectory,
+} from "../connection/localFSClient";
 import { gatherRelayCandidate } from "../connection/webrtc/weriftPeer";
 import { CHECK_DOC_URL } from "../docLinks";
 import {
@@ -164,8 +167,9 @@ async function nothingAt(checked: string): Promise<boolean> {
 /**
  * The problem with the file `named` names, if any. A missing file whose
  * folder is not there either is remedied by mounting that folder, and one
- * this process is refused access to by granting it. The file is opened for
- * nothing: only its type and this process's access are checked.
+ * this process is refused access to by granting it. Only a file is opened,
+ * never a pipe or a device, and it is closed with nothing read: on Windows
+ * `fs.access` does not read access lists, so only opening it shows a refusal.
  */
 async function fileProblem({
   setting,
@@ -197,7 +201,7 @@ async function fileProblem({
   }
   if (!isFile) return problem(setting, "notAFile", file, changeSetting);
   try {
-    await fs.access(file, fs.constants.R_OK);
+    await (await fs.open(file, "r")).close();
     return undefined;
   } catch (err) {
     return unreadable(err);
@@ -206,12 +210,13 @@ async function fileProblem({
 
 /**
  * Whether this process is refused read and write access to `folder`. The
- * run's folder check reports such a failure without its code, so the access
- * call is made again to read it.
+ * run's folder check reports such a failure without its code, so its calls
+ * are made again to read it.
  */
 async function folderAccessRefused(folder: string): Promise<boolean> {
   try {
     await fs.access(folder, fs.constants.R_OK | fs.constants.W_OK);
+    await assertFolderLists(folder);
     return false;
   } catch (err) {
     return accessRefused(err);
@@ -395,6 +400,11 @@ async function identityLoadProblem(
         ? found("identityFormatNewer", changeSetting)
         : found("identityFormatOlder", replace);
     switch (signingIdentityRefusalReason(err)) {
+      case "accessRefused":
+        return found("fileUnreadable", {
+          kind: "grantAccess",
+          path: identityPath,
+        });
       case "unreadable":
         return found("fileUnreadable", changeSetting);
       case "malformed":
@@ -779,7 +789,8 @@ export function builder(cmd: Argv): Argv {
           "answers, as alcove relay check does. Each problem is printed with\n" +
           "its setting, its cause, and what to do, and the command then\n" +
           "exits 78. Runs no exchange and writes nothing; without --relay it\n" +
-          "contacts no host and reads no key file or credential file.",
+          "contacts no host, and reads no key file and no credential file's\n" +
+          "contents.",
       )
       .epilog(`See ${CHECK_DOC_URL}`)
       .option("config-file", {

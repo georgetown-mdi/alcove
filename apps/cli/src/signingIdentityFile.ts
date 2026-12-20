@@ -58,13 +58,15 @@ function identityFileAsWritten(
 
 /**
  * Why a signing identity file that is there was refused, other than its
- * format version ({@link IdentityFormatVersionError}): it could not be read
- * (`unreadable`), is not an identity this version takes (`malformed`), is an
- * older format this version could not move to its own (`unmovable`), or has
- * an ML-DSA-87 key this runtime cannot sign with (`unsignable`).
+ * format version ({@link IdentityFormatVersionError}): the system refused this
+ * process access to it (`accessRefused`), it could not be read for another
+ * reason (`unreadable`), it is not an identity this version takes
+ * (`malformed`), it is an older format this version could not move to its own
+ * (`unmovable`), or it has an ML-DSA-87 key this runtime cannot sign with
+ * (`unsignable`).
  */
 export type SigningIdentityRefusalReason =
-  "unreadable" | "malformed" | "unmovable" | "unsignable";
+  "accessRefused" | "unreadable" | "malformed" | "unmovable" | "unsignable";
 
 const refusalReasons = new WeakMap<object, SigningIdentityRefusalReason>();
 
@@ -102,7 +104,8 @@ function readIdentityDocument(
   try {
     bytes = fs.readFileSync(identityPath);
   } catch (err: unknown) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    const { code } = err as NodeJS.ErrnoException;
+    if (code === "ENOENT") return undefined;
     const message = messageWithOperatorText`${identityFileAsWritten(
       identityPath,
       asWritten,
@@ -111,7 +114,7 @@ function readIdentityDocument(
     )} could not be read: ${err instanceof Error ? err.message : String(err)}`;
     throw refusedFor(
       keepOperatorSuppliedText(new UsageError(message.text), message),
-      "unreadable",
+      code === "EACCES" || code === "EPERM" ? "accessRefused" : "unreadable",
     );
   }
   // Warned about on the read rather than on a successful parse: a file whose
