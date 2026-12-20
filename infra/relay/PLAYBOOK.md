@@ -99,8 +99,8 @@ Traffic out costs $0.09 a GB.
 - **A fast flood can pass the limit in those minutes.** The server's sustained
   rate is 0.032 Gbps, but its peak is 5 Gbps, and one minute at the peak is
   37.5 GB, about $3.40. How long it can hold the peak has not been measured.
-- **After a restart,** `turn-on.sh` allows about $1 more at first, and about $2
-  in the following day.
+- **After a restart,** `turn-on.sh` allows about $1 more at first, or less where
+  the server sent traffic in the last hour, and about $2 in the following day.
 
 ## What you see, what it is, what to do
 
@@ -223,8 +223,8 @@ Least disruptive first. Commands run
 - **On AWS, on a throwaway server:** the steps `turn-on.sh` takes. The script
   itself, with `--restore`, has run only against a stand-in for AWS.
 - **Not run:** `ip6tables`, the `tcpdump` command, the root shell commands, the
-  `aws ce` command, `aws ec2 stop-instances` as written in 6, and a block
-  across a reboot of the host.
+  `aws ce` command, `aws ec2 stop-instances` as written in 6, the
+  reboot from the EC2 console, and a block across a reboot of the host.
 
 ### 1. Nothing
 
@@ -242,10 +242,13 @@ iptables -I OUTPUT -d <address> -j DROP
 Then end the connections it already has open. The block only stalls those:
 
 ```sh
-ss -K -tn state established '( sport = :443 )' dst <address>
+ss -K -tn state established dst <address>
 ```
 
 For an IPv6 address, use `ip6tables` in the first two.
+
+Never block `127.0.0.1` or the server's own address. The services on the server
+reach each other there, so a block can take all of them down.
 
 - **Users lose:** everything on this server, for everyone behind that address.
   An office or a campus can share one.

@@ -15,7 +15,8 @@
 # old traffic ages out of the day, up to the raised threshold. After one shutoff
 # and one restart that is about $2 in the following day. Each further restart
 # within the day raises it by about $1. Traffic sent in the minutes before an
-# alarm acts is on top.
+# alarm acts is on top. The one-hour alarm allows less at first where the server
+# sent traffic in the last hour and that alarm is not already in ALARM.
 #
 # The declared amount is the one-hour alarm's threshold, which nothing here
 # changes. AWS_PROFILE and AWS_REGION come from the environment. Needs the AWS
@@ -106,15 +107,21 @@ WATCHED="$(field "$ALARMS" "$DAY_ALARM" '(.Dimensions[]? | select(.Name == "Inst
 DECLARED="$(field "$ALARMS" "$HOUR_ALARM" '(.Threshold | floor)')"
 CURRENT="$(field "$ALARMS" "$DAY_ALARM" '(.Threshold | floor)')"
 ALARM_STATE="$(field "$ALARMS" "$DAY_ALARM" .StateValue)"
+HOUR_STATE="$(field "$ALARMS" "$HOUR_ALARM" .StateValue)"
 
-SENT="$(aws cloudwatch get-metric-statistics --output json \
+# The last day's bytes, then the last hour's, with the five minutes that hour
+# began in.
+TRAFFIC="$(aws cloudwatch get-metric-statistics --output json \
   --namespace AWS/EC2 --metric-name NetworkOut \
   --dimensions "Name=InstanceId,Value=$INSTANCE" \
   --start-time "$(jq -nr 'now - 86400 | floor | todate')" \
   --end-time "$(jq -nr 'now | floor | todate')" \
   --period 300 --statistics Sum \
-  | jq '[.Datapoints[].Sum] | add // 0 | floor')" \
+  | jq -r 'def total: map(.Sum) | add // 0 | floor;
+      .Datapoints
+      | "\(total) \(map(select((.Timestamp[:19] + "Z" | fromdate) > now - 3900)) | total)"')" \
   || die "could not read the server's traffic. Nothing was changed."
+read -r SENT SENT_HOUR <<<"$TRAFFIC"
 
 # Writes the alarm back as read, with another threshold. A put replaces the
 # whole alarm, so it takes every field the installed CLI accepts in one.
@@ -152,6 +159,9 @@ case "$STATE" in
   pending | running)
     if [ "$ALARM_STATE" = OK ]; then
       say "The server is already $STATE, and the one-day alarm is watching it. Nothing was changed."
+      if [ "$CURRENT" != "$DECLARED" ]; then
+        say "The one-day threshold is still raised to $(traffic "$CURRENT"). A day after it was raised, run: $0 --restore"
+      fi
       exit 0
     fi
     say "The server is already $STATE, but the one-day alarm reads $ALARM_STATE and would not stop it."
@@ -161,7 +171,16 @@ case "$STATE" in
 esac
 
 RAISED=$((SENT + DECLARED))
-say "This allows $(traffic "$DECLARED") more at first, and up to $(traffic "$RAISED") in the following day, before the server is stopped again."
+# An alarm already in ALARM does not act, so the one-hour alarm limits this
+# start only from another state.
+if [ "$HOUR_STATE" != ALARM ] && [ "$SENT_HOUR" -gt 0 ]; then
+  ROOM=$((DECLARED > SENT_HOUR ? DECLARED - SENT_HOUR : 0))
+  say "This allows $(traffic "$ROOM") more at first. The one-hour alarm sets that: the server sent $(traffic "$SENT_HOUR") in the last hour, and the alarm stops it above $(traffic "$DECLARED") in an hour."
+  say "Waiting until that traffic is over an hour old gives the full $(traffic "$DECLARED")."
+else
+  say "This allows $(traffic "$DECLARED") more at first. The one-day alarm sets that."
+fi
+say "It allows up to $(traffic "$RAISED") in the following day before the server is stopped again."
 confirm "Set the one-day threshold to $(traffic "$RAISED") and $ACTION?"
 
 set_threshold "$RAISED" \

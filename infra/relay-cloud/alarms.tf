@@ -131,7 +131,8 @@ resource "aws_cloudwatch_metric_alarm" "publisher_heartbeat" {
 # started while the one-day alarm is still in ALARM is not stopped by it again:
 # infra/relay/aws/turn-on.sh raises that alarm's threshold before it starts the
 # server, and reads the declared amount from the one-hour alarm. The one-hour
-# alarm covers a server started without the script.
+# alarm covers a server started without the script. It can also stop one the
+# script started, since it counts what the server sent in the hour before.
 resource "aws_cloudwatch_metric_alarm" "shutoff" {
   for_each = {
     "alcove-relay-shutoff-day" = {

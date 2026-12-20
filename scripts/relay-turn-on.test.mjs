@@ -93,7 +93,11 @@ if (command === "ec2 describe-instances") {
   save();
   answer({ MetricAlarms: account.alarms, CompositeAlarms: [] });
 } else if (command === "cloudwatch get-metric-statistics") {
-  answer({ Datapoints: account.datapoints.map((Sum) => ({ Sum })) });
+  answer({ Datapoints: account.datapoints.map(([Sum, minutesAgo]) => ({
+    Sum,
+    Timestamp: new Date(Date.now() - minutesAgo * 60_000)
+      .toISOString().slice(0, 19) + "+00:00",
+  })) });
 } else if (args.includes("--generate-cli-skeleton")) {
   answer(Object.fromEntries(
     [...account.putFields, "Unit", "Tags"].map((field) => [field, ""]),
@@ -152,7 +156,10 @@ const run = ({ args = [], input = "", ...overrides } = {}) => {
     JSON.stringify({
       instances: [{ id: INSTANCE, state: "stopped" }],
       alarms: [dayAlarm, alarm(HOUR, 3600, "OK")],
-      datapoints: [SENT - 1_000_000_000, 1_000_000_000],
+      datapoints: [
+        [SENT - 1_000_000_000, 300],
+        [1_000_000_000, 120],
+      ],
       okAfter: 3,
       putFields: Object.keys(writable(dayAlarm)),
       ...overrides,
@@ -212,6 +219,36 @@ describe("turn-on.sh", () => {
       "up to 23.0 GB ($2.07) in the following day",
     );
     expect(result.stdout).toContain("--restore");
+  });
+
+  it("says the one-hour alarm allows less after traffic in the last hour", () => {
+    const { status, stdout } = run({
+      args: ["--yes"],
+      datapoints: [
+        [2_000_000_000, 120],
+        [9_000_000_000, 62],
+        [1_000_000_000, 10],
+      ],
+    });
+    expect(status).toBe(0);
+    expect(stdout).toContain(
+      "This allows 1.0 GB ($0.09) more at first. The one-hour alarm sets that: the server sent 10.0 GB ($0.90) in the last hour",
+    );
+    expect(stdout).toContain(
+      "Waiting until that traffic is over an hour old gives the full 11.0 GB ($0.99).",
+    );
+    expect(stdout).toContain("up to 23.0 GB ($2.07) in the following day");
+  });
+
+  it("gives the full amount where the one-hour alarm is already in ALARM", () => {
+    const { stdout } = run({
+      args: ["--yes"],
+      alarms: [alarm(DAY, 86400, "ALARM"), alarm(HOUR, 3600, "ALARM")],
+      datapoints: [[SENT, 10]],
+    });
+    expect(stdout).toContain(
+      "This allows 11.0 GB ($0.99) more at first. The one-day alarm sets that.",
+    );
   });
 
   it("finds the instance by its tag and reads one day of its traffic", () => {
@@ -312,6 +349,20 @@ describe("turn-on.sh", () => {
       alarms: [alarm(DAY, 86400, "OK"), alarm(HOUR, 3600, "OK")],
     });
     expect(result.status).toBe(0);
+    expect(result.stdout).not.toContain("--restore");
+    expectNothingChanged(result);
+  });
+
+  it("still says to restore a raised threshold on a run after a slow start", () => {
+    const raised = { ...alarm(DAY, 86400, "OK"), Threshold: SENT + DECLARED };
+    const result = run({
+      args: ["--yes"],
+      instances: [{ id: INSTANCE, state: "running" }],
+      alarms: [raised, alarm(HOUR, 3600, "OK")],
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("still raised to 23.0 GB ($2.07)");
+    expect(result.stdout).toContain("turn-on.sh --restore");
     expectNothingChanged(result);
   });
 });
@@ -321,7 +372,7 @@ describe("turn-on.sh --restore", () => {
   const aDayLater = {
     instances: [{ id: INSTANCE, state: "running" }],
     alarms: [raised, alarm(HOUR, 3600, "OK")],
-    datapoints: [2_000_000],
+    datapoints: [[2_000_000, 5]],
   };
 
   it("puts the declared threshold back and keeps every other field", () => {
@@ -341,7 +392,7 @@ describe("turn-on.sh --restore", () => {
     const result = run({
       args: ["--restore", "--yes"],
       ...aDayLater,
-      datapoints: [SENT],
+      datapoints: [[SENT, 120]],
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("would stop the server");

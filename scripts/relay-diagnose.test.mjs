@@ -78,8 +78,7 @@ const fixtureRelay = ({ state = "running", bytes = 50e6 } = {}) => {
   const bin = join(root, "bin");
   const stub = join(root, "stub");
   const host = join(root, "host");
-  const emptyBin = join(root, "empty-bin");
-  for (const dir of [bin, stub, join(host, "etc/alcove-relay"), emptyBin]) {
+  for (const dir of [bin, stub, join(host, "etc/alcove-relay")]) {
     mkdirSync(dir, { recursive: true });
   }
   mkdirSync(join(host, "var/lib/alcove-relay"), { recursive: true });
@@ -147,15 +146,17 @@ const fixtureRelay = ({ state = "running", bytes = 50e6 } = {}) => {
     join(stub, "ss-established"),
     ssLine("10.0.0.5:443", "203.0.113.7:51000", 5e6, 1e6) +
       ssLine("10.0.0.5:443", "203.0.113.7:51001", 3e6, 1e6) +
-      ssLine("10.0.0.5:443", "[::ffff:198.51.100.4]:40000", 1e6, 4e5),
+      ssLine("10.0.0.5:443", "[::ffff:198.51.100.4]:40000", 1e6, 4e5) +
+      ssLine("10.0.0.5:8443", "127.0.0.1:50000", 9e6, 9e6) +
+      ssLine("10.0.0.5:8443", "[::1]:50001", 9e6, 9e6),
   );
   writeFileSync(
     join(stub, "registrar-journal"),
     [
-      "2026-12-20T12:03:00+0000 host registrar[1]: 203.0.113.7 POST /exchanges/a 401",
-      "2026-12-20T12:04:00+0000 host registrar[1]: 203.0.113.7 POST /exchanges/b 401",
-      "2026-12-20T12:05:00+0000 host registrar[1]: 198.51.100.4 POST /exchanges/c 200",
-      "2026-12-20T12:05:00+0000 host registrar[1]: credential issuance: exchange=c outcome=registered ",
+      "2026-12-20T12:03:00+0000 host registrar[1]: POST /exchanges/a 401",
+      "2026-12-20T12:04:00+0000 host registrar[1]: POST (path withheld) 401",
+      "2026-12-20T12:05:00+0000 host registrar[1]: POST /exchanges/c 200",
+      "2026-12-20T12:05:00+0000 host registrar[1]: credential issuance: exchange=c time=2026-12-20T12:05:00Z outcome=registered authority=none",
       "",
     ].join("\n"),
   );
@@ -189,6 +190,19 @@ const fixtureRelay = ({ state = "running", bytes = 50e6 } = {}) => {
     "    done",
     '    cat "$stub/$metric.json" ;;',
     '  "ssm start-session")',
+    '    if [ -f "$stub/host-hangs" ]; then',
+    "      printf 'alcove-diagnose-begin\\r\\nalcove-relay\\tactive\\r\\n'",
+    '      echo $$ >> "$stub/session-pids"',
+    "      sleep 60 &",
+    '      echo $! >> "$stub/session-pids"',
+    "      wait",
+    "      exit 1",
+    "    fi",
+    '    if [ -f "$stub/ends-with-input" ]; then',
+    "      cat > /dev/null",
+    '      echo ended > "$stub/input-ended"',
+    "      exit 0",
+    "    fi",
     "    while [ $# -gt 0 ]; do",
     '      [ "$1" = --parameters ] && parameters="$2"',
     "      shift",
@@ -205,7 +219,9 @@ const fixtureRelay = ({ state = "running", bytes = 50e6 } = {}) => {
   executable(join(bin, "sudo"), ["shift", 'exec "$@"']);
   executable(join(bin, "timeout"), [
     "shift",
-    `if [ "$1" = ss ] && [ -f '${join(stub, "ss-times-out")}' ]; then exit 124; fi`,
+    `if [ -f '${join(stub, "times-out")}' ]; then`,
+    `  while read -r read; do case "$*" in $read) exit 124 ;; esac; done < '${join(stub, "times-out")}'`,
+    "fi",
     'exec "$@"',
   ]);
   executable(join(bin, "systemctl"), [
@@ -221,7 +237,7 @@ const fixtureRelay = ({ state = "running", bytes = 50e6 } = {}) => {
     "      *) echo enabled ;;",
     "    esac ;;",
     "  show) echo 'Sun 2026-12-20 10:00:00 UTC' ;;",
-    `  list-units) cat '${join(stub, "failed-units")}' 2>/dev/null ;;`,
+    `  list-units) cat '${join(stub, "failed-units")}' 2>/dev/null || true ;;`,
     "esac",
   ]);
   executable(join(bin, "journalctl"), [
@@ -241,8 +257,12 @@ const fixtureRelay = ({ state = "running", bytes = 50e6 } = {}) => {
 
   return {
     stub,
+    host,
     flag: (name) => writeFileSync(join(stub, name), ""),
-    run: () => {
+    // The host's reads that run out of time, as shell patterns.
+    timeOut: (...patterns) =>
+      writeFileSync(join(stub, "times-out"), `${patterns.join("\n")}\n`),
+    run: (env = {}) => {
       rmSync(join(root, "aws-calls.log"), { force: true });
       const result = spawnSync(BASH, [DIAGNOSE], {
         encoding: "utf8",
@@ -251,6 +271,7 @@ const fixtureRelay = ({ state = "running", bytes = 50e6 } = {}) => {
           PATH: `${bin}:${process.env.PATH}`,
           AWS_REGION: "us-west-2",
           ALCOVE_DIAGNOSE_ROOT: host,
+          ...env,
         },
       });
       const calls = existsSync(join(root, "aws-calls.log"))
@@ -377,14 +398,65 @@ describe("diagnose.sh", () => {
     expect(stdout).toContain("1 of the steps above could not be read.");
   });
 
-  it("says when a read on the host ran out of time", () => {
+  it.each([
+    ["ss -Htin *", "the connections"],
+    ["ss -Hltn", "the ports the host listens on"],
+    ["ss -Htnp *", "the connections the host opened"],
+    ["ss -Huanp", "the UDP sockets"],
+    ["journalctl -u alcove-relay.service *", "the relay's journal"],
+    ["python3 *", "the table of keys"],
+    ["systemctl list-units *", "the list of failed units"],
+  ])("counts a host read that ran out of time: %s", (pattern, what) => {
     const relay = fixtureRelay();
-    relay.flag("ss-times-out");
+    relay.timeOut(pattern);
     const { status, stdout } = relay.run();
-    expect(status).toBe(0);
+    expect(status).toBe(1);
+    expect(stdout).toContain(`NOT READ: ${what}`);
+    expect(stdout).toContain("\n1 of the steps above could not be read.\n");
+    expect(stdout).not.toContain("alcove-diagnose-");
+  });
+
+  it("counts the host reads that failed with the steps off it", () => {
+    const relay = fixtureRelay();
+    relay.timeOut("ss -Huanp");
+    rmSync(join(relay.host, "var/lib/alcove-relay/turndb"));
+    writeFileSync(join(relay.stub, "alarms.json"), "not JSON");
+    const { status, stdout } = relay.run();
+    expect(status).toBe(1);
+    expect(stdout).toContain("NOT READ: the alarms CloudWatch sent.");
+    expect(stdout).toContain("NOT READ: the table of keys could not be read");
+    expect(stdout).toContain("NOT READ: the UDP sockets took too long");
+    expect(stdout).toContain("\n3 of the steps above could not be read.\n");
+  });
+
+  it("ends a session that does not answer in time, and carries on", () => {
+    const relay = fixtureRelay();
+    relay.flag("host-hangs");
+    const { status, stdout, stderr } = relay.run({
+      ALCOVE_DIAGNOSE_HOST_SECONDS: "1",
+    });
+    expect(status).toBe(1);
+    expect(stderr).toBe("");
+    expect(stdout).toContain("alcove-relay\tactive");
     expect(stdout).toContain(
-      "the connections took too long to read: the figures above are too low",
+      "NOT READ: the host, or part of it: it did not finish answering within 1 seconds.",
     );
+    expect(stdout).toContain("\n1 of the steps above could not be read.\n");
+    const pids = readFileSync(join(relay.stub, "session-pids"), "utf8")
+      .trim()
+      .split("\n");
+    expect(pids).toHaveLength(2);
+    for (const pid of pids) {
+      expect(() => process.kill(Number(pid), 0)).toThrow("ESRCH");
+    }
+  });
+
+  it("closes the session's input first when the host does not answer", () => {
+    const relay = fixtureRelay();
+    relay.flag("ends-with-input");
+    const { status } = relay.run({ ALCOVE_DIAGNOSE_HOST_SECONDS: "1" });
+    expect(status).toBe(1);
+    expect(existsSync(join(relay.stub, "input-ended"))).toBe(true);
   });
 
   it("issues no AWS call that writes", () => {

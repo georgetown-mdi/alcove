@@ -35,6 +35,10 @@ What the answers mean: infra/relay/PLAYBOOK.md
 EOF
 }
 
+# How long the host may take to answer: its own limit of 240 seconds, and 30
+# more. ALCOVE_DIAGNOSE_HOST_SECONDS is for scripts/relay-diagnose.test.mjs.
+HOST_SECONDS="${ALCOVE_DIAGNOSE_HOST_SECONDS:-270}"
+
 case "${1:-}" in
   '') ;;
   -h|--help) usage; exit 0 ;;
@@ -55,7 +59,19 @@ for tool in aws jq base64; do
 done
 
 WORK="$(mktemp -d)" || exit 1
-trap 'rm -rf "$WORK"' EXIT
+SESSION=
+session_open() { [ -n "$SESSION" ] && kill -0 "$SESSION" 2>/dev/null; }
+# Ends the session this script opened. Closing its input ends it; one that has
+# not ended five seconds later is killed, the plugin the AWS CLI started first.
+end_session() {
+  exec 3>&-
+  for _ in 1 2 3 4 5; do
+    session_open || return 0
+    sleep 1
+  done
+  { pkill -KILL -P "$SESSION"; kill -KILL "$SESSION"; wait "$SESSION"; } 2>/dev/null
+}
+trap '! session_open || end_session; rm -rf "$WORK"' EXIT
 FAILED=0
 
 section() { printf '\n== %s\n' "$1"; }
@@ -85,7 +101,8 @@ if aws cloudwatch describe-alarms --alarm-name-prefix alcove-relay --output json
     if (.MetricAlarms | length) == 0 then "no alarm is named alcove-relay-* in this region"
     else .MetricAlarms | sort_by(.StateValue != "ALARM", .AlarmName)[]
       | "\(.StateValue)\t\(.AlarmName)\tsince \((.StateTransitionedTimestamp // .StateUpdatedTimestamp)[:16])"
-    end' "$WORK/alarms"
+    end' "$WORK/alarms" 2> "$WORK/error" \
+    || failed "the alarms CloudWatch sent." "Read them in the CloudWatch console."
 else
   failed "the alarms." "Check that the profile may read CloudWatch in $REGION."
 fi
@@ -175,8 +192,16 @@ export TZ=UTC LC_ALL=C
 ROOT="${ALCOVE_DIAGNOSE_ROOT:-}"
 section() { printf '\n== %s\n' "$1"; }
 journal() { nice -n 19 timeout 40 journalctl -u "$1" --since -24h --no-pager -q -o short-iso; }
-# exit status, what was read.
-timed_out() { [ "$1" != 124 ] || echo "$2 took too long to read: the figures above are too low"; }
+# Takes a read's exit status and what it read. The script outside counts the
+# marker lines and does not print them.
+check_read() {
+  case "$1" in
+    0) return ;;
+    124) echo "NOT READ: $2 took too long to read, so what is shown above is incomplete." ;;
+    *) echo "NOT READ: $2 could not be read, so what is shown above is incomplete." ;;
+  esac
+  echo alcove-diagnose-unread
+}
 echo alcove-diagnose-begin
 
 section "Services"
@@ -190,8 +215,11 @@ done
 for unit in alcove-host-pull alcove-relay-verify; do
   printf '%s\tdaily timer %s\n' "$unit" "$(systemctl is-active "$unit.timer" 2>/dev/null)"
 done
-failed_units="$(systemctl list-units --failed --plain --no-legend 2>/dev/null | awk '{print $1}')"
-printf 'failed units: %s\n' "$(echo ${failed_units:-none})"
+failed_units="$(timeout 20 systemctl list-units --failed --plain --no-legend 2>/dev/null)"
+units_read=$?
+[ "$units_read" != 0 ] || printf 'failed units: %s\n' \
+  "$(printf '%s\n' "${failed_units:-none}" | awk '{print $1}' | paste -sd ' ' -)"
+check_read "$units_read" "the list of failed units"
 
 section "Client connections now, by address (the 20 sent the most)"
 registrar_port="$(sed -n 's/^ALCOVE_RELAY_REGISTRAR_PORT=\([0-9][0-9]*\)$/\1/p' \
@@ -200,7 +228,9 @@ timeout 20 ss -Htin state established \
   "( sport = :443 or sport = :8443 or sport = :${registrar_port:-8443} )" \
   | awk '
     /^[^ \t]/ { peer = $4; sub(/:[0-9]+$/, "", peer); gsub(/^\[|\]$/, "", peer)
-      sub(/^::ffff:/, "", peer); count[peer]++; total++; next }
+      sub(/^::ffff:/, "", peer); skip = (peer ~ /^127\./ || peer == "::1")
+      if (!skip) { count[peer]++; total++ }; next }
+    skip { next }
     { for (i = 1; i <= NF; i++) {
         if ($i ~ /^bytes_acked:/) sent[peer] += substr($i, 13)
         if ($i ~ /^bytes_received:/) got[peer] += substr($i, 16) } }
@@ -209,7 +239,7 @@ timeout 20 ss -Htin state established \
         sent[p], count[p], sent[p] / 1e6, got[p] / 1e6, p }
       printf "0\t0\t%d open in all, from %d addresses\n", total, addresses }' \
   | sort -t "$(printf '\t')" -k1,1n -k2,2nr | head -21 | cut -f 3-
-timed_out "${PIPESTATUS[0]}" "the connections"
+check_read "${PIPESTATUS[0]}" "the connections"
 
 section "Registrar answers by hour, the last 24 hours (UTC)"
 journal alcove-relay-registrar.service | awk '
@@ -223,7 +253,7 @@ journal alcove-relay-registrar.service | awk '
       for (code = 100; code < 600; code++) if ((hour, code) in n) line = line "\t" code " x " n[hour, code]
       print line "\tnew keys " keys[hour] + 0; any = 1 }
     if (!any) print "none" }' | sort
-timed_out "${PIPESTATUS[0]}" "the registrar's journal"
+check_read "${PIPESTATUS[0]}" "the registrar's journal"
 
 section "Counts since each service started"
 for file in alcove-relay/registrar-counters alcove-relay-websocket/counters; do
@@ -231,11 +261,12 @@ for file in alcove-relay/registrar-counters alcove-relay-websocket/counters; do
     alcove-relay/*) echo "-- the registrar" ;;
     *) echo "-- the WebSocket relay" ;;
   esac
-  cat "$ROOT/var/lib/$file" 2>/dev/null || echo "no /var/lib/$file"
+  cat "$ROOT/var/lib/$file" 2>/dev/null
+  check_read "$?" "/var/lib/$file"
 done
 
 section "Keys held"
-timeout 20 python3 - "$ROOT/var/lib/alcove-relay/turndb" <<'PY' || echo "the table of keys could not be read"
+timeout 20 python3 - "$ROOT/var/lib/alcove-relay/turndb" 2>/dev/null <<'PY'
 import sqlite3, sys
 table = sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True)
 count = lambda query: table.execute(query).fetchone()[0]
@@ -243,15 +274,18 @@ print("%d in all, %d of them enrolled without a token" % (
     count("SELECT count(*) FROM turn_secret"),
     count("SELECT count(*) FROM alcove_exchange WHERE fixed_lapse_at IS NOT NULL")))
 PY
+check_read "$?" "the table of keys"
 
 section "Failed relay logins by hour, the last 24 hours (UTC)"
 journal alcove-relay.service | awk '
   /credentials of user .* are wrong/ { n[substr($1, 1, 13)]++ }
   END { for (hour in n) { print hour ":00\t" n[hour]; any = 1 }; if (!any) print "none" }' | sort
-timed_out "${PIPESTATUS[0]}" "the relay's journal"
+check_read "${PIPESTATUS[0]}" "the relay's journal"
 
 section "Connections the host itself opened, by program and remote port"
-listening="$(ss -Hltn | awk '{ sub(/.*:/, "", $4); print $4 }' | sort -u | tr '\n' ' ')"
+listeners="$(timeout 20 ss -Hltn)"
+listeners_read=$?
+listening="$(printf '%s\n' "$listeners" | awk '{ sub(/.*:/, "", $4); print $4 }' | sort -u | tr '\n' ' ')"
 timeout 20 ss -Htnp state established | awk -v listening="$listening" '
   BEGIN { split(listening, ports, " "); for (i in ports) ours[ports[i]] = 1 }
   { here = $3; sub(/.*:/, "", here); there = $4; sub(/.*:/, "", there)
@@ -260,6 +294,11 @@ timeout 20 ss -Htnp state established | awk -v listening="$listening" '
     if (match($0, /\(\("[^"]+"/)) program = substr($0, RSTART + 3, RLENGTH - 4)
     n[program "\tport " there]++ }
   END { for (key in n) { print key "\t" n[key]; any = 1 }; if (!any) print "none" }' | sort
+check_read "${PIPESTATUS[0]}" "the connections the host opened"
+[ "$listeners_read" = 0 ] || {
+  echo "NOT READ: the ports the host listens on, so the list above can include its clients."
+  echo alcove-diagnose-unread
+}
 
 section "Programs holding UDP sockets"
 timeout 20 ss -Huanp | awk '
@@ -267,6 +306,7 @@ timeout 20 ss -Huanp | awk '
     if (match($0, /\(\("[^"]+"/)) program = substr($0, RSTART + 3, RLENGTH - 4)
     n[program]++ }
   END { for (program in n) print program "\t" n[program] }' | sort
+check_read "${PIPESTATUS[0]}" "the UDP sockets"
 echo alcove-diagnose-end
 EOF
 
@@ -284,18 +324,28 @@ else
   # in one word through the session's shells.
   COMMAND="sudo -n timeout 240 bash -c 'echo $(base64 < "$WORK/host" | tr -d '\n') | base64 -d | bash'"
   # The plugin ends the session when its input ends, so it gets a pipe that
-  # stays open and empty.
-  mkfifo "$WORK/input" && exec 3<> "$WORK/input"
+  # stays open and empty until this script closes descriptor 3.
+  mkfifo "$WORK/input" || exit 1
   aws ssm start-session --target "$INSTANCE" --document-name AWS-StartNonInteractiveCommand \
     --parameters "$(jq -n --arg command "$COMMAND" '{command: [$command]}')" \
-    <&3 > "$WORK/session" 2> "$WORK/error"
+    < "$WORK/input" > "$WORK/session" 2> "$WORK/error" &
+  SESSION=$!
+  exec 3> "$WORK/input"
+  DEADLINE=$((SECONDS + HOST_SECONDS))
+  while session_open && [ "$SECONDS" -lt "$DEADLINE" ]; do sleep 1; done
+  WHY="its answer did not arrive whole."
+  if session_open; then
+    WHY="it did not finish answering within $HOST_SECONDS seconds."
+    end_session
+  fi
   tr -d '\r' < "$WORK/session" \
     | sed -n '/^alcove-diagnose-begin$/,/^alcove-diagnose-end$/p' \
     | grep -v '^alcove-diagnose-'
+  FAILED=$((FAILED + $(grep -c '^alcove-diagnose-unread' "$WORK/session")))
   if ! grep -q '^alcove-diagnose-end' "$WORK/session"; then
     section "The host"
     [ -s "$WORK/error" ] || grep -v '^alcove-diagnose-' "$WORK/session" | tail -1 > "$WORK/error"
-    failed "the host, or part of it: its answer did not arrive whole." \
+    failed "the host, or part of it: $WHY" \
       "Check that the Session Manager plugin is installed here, then run this again. If it still does not answer, restart or stop the instance from the EC2 console; infra/relay/PLAYBOOK.md says how."
   fi
 fi

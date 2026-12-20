@@ -1413,8 +1413,10 @@ How each threshold is derived:
   to the internet in us-west-2 (AWS's pricing API, 2026-12-20). It is about
   three and a half of the largest measured exchange, 3.2 GB
   ([webrtc-relay-deployment.md](../../docs/notes/webrtc-relay-deployment.md)).
-  The one-hour alarm has the same amount and covers one case: a server
-  started from the AWS console while the one-day alarm is still in ALARM.
+  The one-hour alarm has the same amount. It is there for a server started
+  from the AWS console while the one-day alarm is still in ALARM. It can also
+  stop a server `turn-on.sh` started, sooner than the one-day alarm would,
+  because it counts what the server sent in the hour before.
 - **Enrollments.** At `ALCOVE_RELAY_TOTAL_QUOTA` allocations, two to an
   exchange, each held about 600 s, the relay at full use starts
   `ALCOVE_RELAY_TOTAL_QUOTA` x 3 exchanges an hour, each enrolled once
@@ -1480,6 +1482,10 @@ what this start allows, and asks before it changes anything.
   old traffic ages out of the day, up to the raised threshold. After one
   shutoff and one restart, that is about $2 in the following day. Each further
   restart within the day raises the limit by about $1.
+- **Less at first, within an hour.** Where the server sent traffic in the last
+  hour and the one-hour alarm is not in ALARM, that alarm stops the server once
+  the hour's total passes 11 GB. The script prints the smaller amount. Waiting
+  until that traffic is over an hour old gives the full 11 GB.
 - **Traffic past the threshold.** CloudWatch gets the instance's traffic every
   five minutes and evaluates the one-day alarm about every minute, so the
   server sends for some minutes more before it stops. That traffic is on top
