@@ -197,7 +197,12 @@ async function fileProblem({
     }
   } catch (err) {
     const code = errnoOf(err);
-    if (code !== "ENOENT" && code !== "ENOTDIR") return unreadable(err);
+    if (code !== "ENOENT" && code !== "ENOTDIR") {
+      const found = await fs.stat(file).catch(() => undefined);
+      return found && !found.isFile()
+        ? problem(setting, "notAFile", file, changeSetting)
+        : unreadable(err);
+    }
     const folder = path.dirname(file);
     return problem(
       setting,

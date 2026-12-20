@@ -366,6 +366,25 @@ describe("alcove check, a file the configuration names", () => {
   });
 
   test.skipIf(runsAsRoot)(
+    "reports a folder this process cannot read as not a file",
+    async () => {
+      const folder = path.join(dir, "identity");
+      fs.mkdirSync(folder);
+      writeConfig(certificateConfig("./identity"));
+      denyReads(folder);
+      try {
+        expect(await onlyProblem()).toEqual({
+          setting: "signing.identity_file",
+          cause: { kind: "notAFile", path: folder },
+          remedy: { kind: "changeSetting", setting: "signing.identity_file" },
+        });
+      } finally {
+        restoreReads(folder);
+      }
+    },
+  );
+
+  test.skipIf(runsAsRoot)(
     "reports a file this process cannot read, with a grant-access remedy",
     async () => {
       const locked = path.join(dir, "locked.txt");
