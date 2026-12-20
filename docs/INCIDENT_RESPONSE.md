@@ -1,7 +1,7 @@
 ---
 title: "Security Incident Response Runbook"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-07"
+last_reviewed: "2026-12-20"
 ---
 
 # Security incident response runbook
@@ -165,6 +165,8 @@ The services, and where each one's deploy path is documented:
 
 What each service sees and keeps is stated in [PRIVACY.md](../PRIVACY.md#hosted-web-application).
 
+A relay alarm, an AWS abuse notice, or heavy or unwanted use of the relay starts with [the relay playbook](../infra/relay/PLAYBOOK.md), not here. A compromised relay host stays on this path: [replace it](#stop-or-roll-back-the-relay-host).
+
 ### What counts as one
 
 - **A compromised host or credential.** Someone else has run code on the relay host, or holds a credential that deploys or administers a service: the Pages deploy token, a secret the relay host holds, or an account that administers the Cloudflare account or the AWS account.
@@ -249,6 +251,8 @@ The project has no accounts and no list of users, so it tells them in three plac
 This runbook is walked once a year against a simulated report, and again after any change to the release or disclosure process that would alter the sequence. Each gap an exercise finds is fixed here, or referred to the maintainer when the fix is not a documentation change.
 
 The [path for an incident on a project-run service](#incidents-on-a-project-run-service) has not yet been walked. The next exercise walks it as well as the report path, against a simulated incident on one of those services.
+
+The exercise also walks [the relay playbook](../infra/relay/PLAYBOOK.md) against a simulated alarm email. It runs `diagnose.sh`, which changes nothing, and reads through the responses without running them on the production host.
 
 | Date       | Scenario                                                            | Result                                              |
 | ---------- | ------------------------------------------------------------------- | --------------------------------------------------- |

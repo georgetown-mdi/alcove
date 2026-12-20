@@ -1,7 +1,7 @@
 ---
 title: "Alcove Deployment Model and Shared Responsibility"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-17"
+last_reviewed: "2026-12-20"
 ---
 
 # Deployment model and shared responsibility
@@ -34,7 +34,7 @@ The local console is part of this deployment rather than a hosted one: it rides 
 
 ### Hosted web application
 
-- **Status: suitable for real exchanges, including important one-off ones.** The project operates it on a best-effort basis, with no uptime commitment.
+- **Status: suitable for real exchanges, including important one-off ones.** The project operates it on a best-effort basis, with no uptime commitment. The host that runs the coordination server and the relays stops itself once it has sent about $1 of traffic in a day, and no new exchange that uses them can start until the project turns it back on.
 - **This is the one deployment where the project operates infrastructure at all**: the coordination server the application connects through, the TURN relay, the WebSocket relay, and the relay registrar, all on one host of the project's own on AWS in `us-west-2`.
 - **What that infrastructure receives:** connection metadata, and from the registrar an exchange id and a relay key derived from the shared secret. When an exchange uses the project's relay, and what each service receives and keeps, are in [PRIVACY.md](../PRIVACY.md#hosted-web-application).
 - **The inviting user can keep the project's coordination server out.** An exchange uses the coordination server its invitation names. A user who names their own coordination server in an invitation's Connection settings creates an invitation naming it, and both parties of that exchange contact it rather than the project's ([WEB_APP.md](WEB_APP.md#connection-settings)). Choosing and operating that server, and what it logs, are then the agency's. An invitation already sent keeps the server it named. A saved exchange keeps its server until its inviter changes it in the exchange's Connection settings and re-invites ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#connection-settings)).
