@@ -408,7 +408,7 @@ export class LocalFSClient implements FileTransportClient {
         "maxReconnectAttempts must be non-negative",
       );
 
-    // fs.access on a stalled NFS/CIFS hard mount blocks a libuv thread-pool
+    // A call on a stalled NFS/CIFS hard mount blocks a libuv thread-pool
     // worker, not the event loop, so setTimeout fires normally and this race
     // enforces the per-attempt deadline rather than waiting out the OS-level
     // retry window (which can run several minutes); see the shouldRetry
@@ -430,7 +430,7 @@ export class LocalFSClient implements FileTransportClient {
       maxReconnects,
       1_000,
       // A TimeoutError means the mount did not answer within the budget; the
-      // abandoned stat/access keeps its thread-pool worker (neither takes an
+      // abandoned call keeps its thread-pool worker (none of them takes an
       // AbortSignal, and libuv cannot cancel already-dispatched work), so a
       // retry would only strand another worker toward exhausting the
       // default 4-thread pool. A timeout is therefore terminal, as is a

@@ -668,44 +668,6 @@ describe("alcove check, the signing identity", () => {
     });
   });
 
-  test.each([
-    [
-      "EACCES",
-      (file: string): CheckRemedy => ({ kind: "grantAccess", path: file }),
-    ],
-    [
-      "EIO",
-      (): CheckRemedy => ({
-        kind: "changeSetting",
-        setting: "signing.identity_file",
-      }),
-    ],
-  ])(
-    "gives the remedy for an identity whose load fails with %s",
-    async (code, remedy) => {
-      const file = path.join(dir, "identity.json");
-      writeIdentity(file);
-      writeConfig(certificateConfig("./identity.json"));
-      const readFileSync = fs.readFileSync;
-      const read = vi.spyOn(fs, "readFileSync").mockImplementation(((
-        target: unknown,
-        ...rest: unknown[]
-      ) => {
-        if (target === file) throw refusedWith(code);
-        return (readFileSync as (...a: unknown[]) => unknown)(target, ...rest);
-      }) as typeof fs.readFileSync);
-      try {
-        expect(await onlyProblem()).toEqual({
-          setting: "signing.identity_file",
-          cause: { kind: "fileUnreadable", path: file },
-          remedy: remedy(file),
-        });
-      } finally {
-        read.mockRestore();
-      }
-    },
-  );
-
   test("does not load an identity a run in another signing mode does not read", async () => {
     writeIdentity(path.join(dir, "identity.json"), { version: "unread" });
     writeConfig({
@@ -750,6 +712,25 @@ describe("alcove check, the signing identity", () => {
         `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)}`,
       );
     });
+
+    test.skipIf(runsAsRoot)(
+      "reports an identity this process cannot read, with a grant-access remedy",
+      async () => {
+        const file = path.join(signingFolder, SIGNING_IDENTITY_FILE_NAME);
+        writeIdentity(file);
+        writeConfig(defaultLocationConfig());
+        denyReads(file);
+        try {
+          expect(await onlyProblem()).toEqual({
+            setting: "signing.identity_file",
+            cause: { kind: "fileUnreadable", path: file },
+            remedy: { kind: "grantAccess", path: file },
+          });
+        } finally {
+          restoreReads(file);
+        }
+      },
+    );
 
     test("reports an identity that does not load", async () => {
       const file = path.join(signingFolder, SIGNING_IDENTITY_FILE_NAME);

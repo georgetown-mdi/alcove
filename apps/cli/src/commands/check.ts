@@ -400,11 +400,6 @@ async function identityLoadProblem(
         ? found("identityFormatNewer", changeSetting)
         : found("identityFormatOlder", replace);
     switch (signingIdentityRefusalReason(err)) {
-      case "accessRefused":
-        return found("fileUnreadable", {
-          kind: "grantAccess",
-          path: identityPath,
-        });
       case "unreadable":
         return found("fileUnreadable", changeSetting);
       case "malformed":
