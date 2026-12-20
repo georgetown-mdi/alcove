@@ -23,6 +23,7 @@ No role it declares can write IAM or read this root's state.
 | `relay_apply_role.tf` | The relay apply role, `alcove-relay-apply`, and the reads it shares with the plan role |
 | `hosted_apply_role.tf` | The hosted apply role, `alcove-hosted-apply` |
 | `relay_instance_role.tf` | The relay instance's role and instance profile, both `alcove-relay-instance` |
+| `alarm_actions_role.tf` | AWS's own role for an alarm that stops an instance, `AWSServiceRoleForCloudWatchEvents` |
 | `variables.tf` | The member account's id and the bucket's name, with no default |
 | `providers.tf` | The AWS provider, in `us-west-2`, refusing any account but `account_id`, and tagging every resource `alcove:root = account` |
 | `outputs.tf` | The bucket's name and each role's ARN |
@@ -114,6 +115,19 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
 - **Expiry:** EC2 issues the instance short-lived credentials and replaces them before they expire.
 - **Storage:** nothing to store: the instance reads them from its instance metadata service.
 
+### Role for alarm actions
+
+- **Name:** `AWSServiceRoleForCloudWatchEvents`, a service-linked role. The relay's two shutoff alarms stop the relay instance through it ([infra/relay/README.md, The alarms](../relay/README.md#the-alarms)).
+- **Provider:** AWS IAM, assumed by `events.amazonaws.com` alone.
+- **Permissions and scope:** AWS's own policy for the role, which no account can change. [AWS's documentation of alarm actions](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/UsingAlarmActions.html) describes it.
+- **Expiry and storage:** nothing to store: AWS assumes the role itself.
+- **An account that already has it.** An account holds one such role, and AWS refuses to create a second. Import it before the plan:
+
+  ```sh
+  tofu import aws_iam_service_linked_role.alarm_actions \
+    arn:aws:iam::<account-id>:role/aws-service-role/events.amazonaws.com/AWSServiceRoleForCloudWatchEvents
+  ```
+
 ### The maintainer's own credentials
 
 This root is applied with the maintainer's own Identity Center profile for the member account, from the environment (`AWS_PROFILE`), never a variable.
@@ -200,6 +214,8 @@ tofu init -backend-config=backend.hcl
 tofu plan -out=account.tfplan
 tofu apply account.tfplan
 ```
+
+Where the account already has `AWSServiceRoleForCloudWatchEvents` and this root's state does not, import it after `tofu init` ([Role for alarm actions](#role-for-alarm-actions)).
 
 Read every change to a role's policy or trust before applying it: it changes what a workflow can do.
 

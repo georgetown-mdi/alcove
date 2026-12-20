@@ -265,6 +265,7 @@ when its operator runs `install.sh` from that commit's checkout.
 | `certs/` | ACME renewal by TLS-ALPN-01 or DNS-01: the timer and its unit, `renew.sh`, the deploy hook, and the example of `acme.env` |
 | `aws/` | The AWS-specific half: instance provisioning, the IMDSv2 external-address helper, the registrar's counts publisher, and the demo box's stop/start scripts |
 | `aws/publish-metrics.sh`, `aws/alcove-relay-metrics.service`, `.timer` | Publishes the registrar's and the WebSocket relay's counts to CloudWatch every 5 minutes outside the host's busy hours, where `relay.env` names a region. See [Monitoring](#monitoring) |
+| `aws/turn-on.sh` | Starts the server after a shutoff alarm stopped it, run from the owner's machine. See [The alarms](#the-alarms), Starting the server after a shutoff |
 
 ## coturn's settings
 
@@ -1389,6 +1390,8 @@ nothing on a quiet run.
 | `alcove-relay-rate-limit-refusals`, `alcove-relay-client-cap-refusals`, `alcove-relay-tokenless-ceiling-refusals` | `Alcove/Relay` `rate_limit_refusals`, `client_cap_refusals` and `tokenless_ceiling_refusals` in turn, sum over 1 hour | 0 |
 | `alcove-relay-busy-refusals` | `Alcove/Relay` `busy_refusals`, sum over 1 hour | 0 |
 | `alcove-relay-websocket-pairing-cap-refusals`, `alcove-relay-websocket-upgrade-cap-refusals` | `Alcove/Relay` `websocket_pairing_cap_refusals` and `websocket_upgrade_cap_refusals` in turn, sum over 1 hour | 0 |
+| `alcove-relay-shutoff-day`, which also stops the server | `AWS/EC2` `NetworkOut` of the relay instance, sum over 1 day | 11,000,000,000 bytes |
+| `alcove-relay-shutoff-hour`, which also stops the server | `AWS/EC2` `NetworkOut` of the relay instance, sum over 1 hour | 11,000,000,000 bytes |
 
 `alcove-relay-publisher-heartbeat` watches the publisher itself:
 `Alcove/Relay` `publisher_heartbeat`, sum over 1 day, firing when two
@@ -1404,6 +1407,12 @@ How each threshold is derived:
   billing metric's update interval.
 - **Traffic.** No hour of the last full month sent as many bytes. Read it
   from the instance's own `NetworkOut` history, at a 1-hour period.
+- **Shutoff.** 11 GB is $0.99 of traffic at $0.09 a GB, the price of data out
+  to the internet in us-west-2 (AWS's pricing API, 2026-12-20). It is about
+  three and a half of the largest measured exchange, 3.2 GB
+  ([webrtc-relay-deployment.md](../../docs/notes/webrtc-relay-deployment.md)).
+  The one-hour alarm has the same amount and covers one case: a server
+  started from the AWS console while the one-day alarm is still in ALARM.
 - **Enrollments.** At `ALCOVE_RELAY_TOTAL_QUOTA` allocations, two to an
   exchange, each held about 600 s, the relay at full use starts
   `ALCOVE_RELAY_TOTAL_QUOTA` x 3 exchanges an hour, each enrolled once
@@ -1445,6 +1454,40 @@ How each threshold is derived:
   the web app's default use of this relay, record both baselines again a
   month after that default reached production, since it changes the relay's
   normal traffic and spend.
+
+#### Starting the server after a shutoff
+
+A shutoff alarm stops the whole server, so no new web exchange can start until
+the owner starts it again. Start it with `turn-on.sh`, not from the AWS
+console:
+
+```sh
+export AWS_PROFILE=<member-account profile> AWS_REGION=us-west-2
+infra/relay/aws/turn-on.sh
+```
+
+It needs the AWS CLI and `jq`. It prints what the last day's traffic cost and
+what this start allows, and asks before it changes anything.
+
+- **Why not the console.** An alarm acts only as it enters ALARM, and the
+  one-day alarm stays in ALARM while the last day's traffic is over its
+  threshold. It does not stop a server started in that time. The script raises
+  the threshold to the last day's traffic plus the declared 11 GB, waits until
+  the alarm reads OK, and only then starts the server.
+- **What a restart can cost.** About $1 of traffic at first, and more as the
+  old traffic ages out of the day, up to the raised threshold. After one
+  shutoff and one restart, that is about $2 in the following day. Each further
+  restart within the day raises the limit by about $1.
+- **Traffic past the threshold.** CloudWatch gets the instance's traffic every
+  five minutes and evaluates the one-day alarm about every minute, so the
+  server sends for some minutes more before it stops. That traffic is on top
+  of the amounts above.
+- **A day later,** run `infra/relay/aws/turn-on.sh --restore`, which puts the
+  declared threshold back. It refuses while the last day's traffic is still
+  over that threshold, since that would stop the server.
+- **Until it is restored,** the weekly drift check of `infra/relay-cloud`
+  fails, as the reminder. An apply of that root also puts the declared
+  threshold back, and stops the server if the last day's traffic is over it.
 
 ### When an alarm fires
 

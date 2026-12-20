@@ -13,7 +13,15 @@ resource "aws_sns_topic_subscription" "alarms_email" {
   endpoint  = var.alarm_email
 }
 
+data "aws_region" "current" {}
+
 locals {
+  playbook = "https://github.com/georgetown-mdi/alcove/blob/main/infra/relay/PLAYBOOK.md"
+
+  # $0.99 of traffic at $0.09 a GB, us-west-2's price for data out to the
+  # internet (AWS's pricing API, 2026-12-20).
+  shutoff_bytes = 11000000000
+
   # One datapoint over one period, GreaterThanThreshold, missing data not
   # breaching: the publisher sends nothing on a quiet run.
   relay_count_alarms = {
@@ -23,6 +31,7 @@ locals {
       dimensions = { InstanceId = aws_instance.relay.id }
       period     = 3600
       threshold  = var.network_out_alarm_bytes
+      meaning    = "The relay server sent more traffic in an hour than in the busiest hour its threshold was set from."
     }
     "alcove-relay-tokenless-enrollments" = {
       namespace  = "Alcove/Relay"
@@ -30,6 +39,7 @@ locals {
       dimensions = {}
       period     = 21600
       threshold  = 30 * var.relay_total_quota
+      meaning    = "More exchanges registered with the relay without a token in six hours than the relay could serve if each one used it."
     }
     "alcove-relay-rate-limit-refusals" = {
       namespace  = "Alcove/Relay"
@@ -37,6 +47,7 @@ locals {
       dimensions = {}
       period     = 3600
       threshold  = 0
+      meaning    = "The relay's registrar refused requests from a client that sent them too fast."
     }
     "alcove-relay-client-cap-refusals" = {
       namespace  = "Alcove/Relay"
@@ -44,6 +55,7 @@ locals {
       dimensions = {}
       period     = 3600
       threshold  = 0
+      meaning    = "The relay's registrar refused a client that already had as many exchanges registered as one client may."
     }
     "alcove-relay-tokenless-ceiling-refusals" = {
       namespace  = "Alcove/Relay"
@@ -51,6 +63,7 @@ locals {
       dimensions = {}
       period     = 3600
       threshold  = 0
+      meaning    = "The relay's registrar refused new exchanges because as many as it allows without a token were already registered."
     }
     "alcove-relay-busy-refusals" = {
       namespace  = "Alcove/Relay"
@@ -58,6 +71,7 @@ locals {
       dimensions = {}
       period     = 3600
       threshold  = 0
+      meaning    = "The relay's registrar refused connections because too many were open at once."
     }
     "alcove-relay-websocket-pairing-cap-refusals" = {
       namespace  = "Alcove/Relay"
@@ -65,6 +79,7 @@ locals {
       dimensions = {}
       period     = 3600
       threshold  = 0
+      meaning    = "The WebSocket relay turned away an exchange because as many as it allows were already open."
     }
     "alcove-relay-websocket-upgrade-cap-refusals" = {
       namespace  = "Alcove/Relay"
@@ -72,6 +87,7 @@ locals {
       dimensions = {}
       period     = 3600
       threshold  = 0
+      meaning    = "The WebSocket relay turned away a connection because too many were open that had not yet named an exchange."
     }
   }
 }
@@ -80,6 +96,7 @@ resource "aws_cloudwatch_metric_alarm" "relay_count" {
   for_each = local.relay_count_alarms
 
   alarm_name          = each.key
+  alarm_description   = "${each.value.meaning} ${local.playbook}"
   namespace           = each.value.namespace
   metric_name         = each.value.metric
   dimensions          = each.value.dimensions
@@ -97,6 +114,7 @@ resource "aws_cloudwatch_metric_alarm" "relay_count" {
 # stopped, told apart from a quiet relay.
 resource "aws_cloudwatch_metric_alarm" "publisher_heartbeat" {
   alarm_name          = "alcove-relay-publisher-heartbeat"
+  alarm_description   = "The relay server has not reported its counts for two days, so the alarms on those counts cannot fire. ${local.playbook}"
   namespace           = "Alcove/Relay"
   metric_name         = "publisher_heartbeat"
   statistic           = "Sum"
@@ -107,4 +125,39 @@ resource "aws_cloudwatch_metric_alarm" "publisher_heartbeat" {
   threshold           = 1
   treat_missing_data  = "breaching"
   alarm_actions       = [aws_sns_topic.alarms.arn]
+}
+
+# Each stops the server. An alarm acts only as it enters ALARM, so a server
+# started while the one-day alarm is still in ALARM is not stopped by it again:
+# infra/relay/aws/turn-on.sh raises that alarm's threshold before it starts the
+# server, and reads the declared amount from the one-hour alarm. The one-hour
+# alarm covers a server started without the script.
+resource "aws_cloudwatch_metric_alarm" "shutoff" {
+  for_each = {
+    "alcove-relay-shutoff-day" = {
+      period = 86400
+      window = "day"
+    }
+    "alcove-relay-shutoff-hour" = {
+      period = 3600
+      window = "hour"
+    }
+  }
+
+  alarm_name          = each.key
+  alarm_description   = "The relay server has been stopped because it sent more traffic in one ${each.value.window} than the shutoff allows, and infra/relay/aws/turn-on.sh starts it. ${local.playbook}"
+  namespace           = "AWS/EC2"
+  metric_name         = "NetworkOut"
+  dimensions          = { InstanceId = aws_instance.relay.id }
+  statistic           = "Sum"
+  period              = each.value.period
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = local.shutoff_bytes
+  treat_missing_data  = "notBreaching"
+  alarm_actions = [
+    aws_sns_topic.alarms.arn,
+    "arn:aws:automate:${data.aws_region.current.region}:ec2:stop",
+  ]
 }

@@ -1,7 +1,7 @@
 ---
 title: "Privacy Statement"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-17"
+last_reviewed: "2026-12-20"
 ---
 
 # Privacy statement
@@ -37,7 +37,7 @@ Both deployments are suitable for real exchanges. This one runs every component 
 
 ### Hosted web application
 
-- **Status: suitable for real exchanges, including important one-off ones.** The project operates it on a best-effort basis, with no uptime commitment.
+- **Status: suitable for real exchanges, including important one-off ones.** The project operates it on a best-effort basis, with no uptime commitment. The host that runs the project's coordination server and relays stops itself once it has sent about $1 of traffic in a day, and no new exchange that uses them can start until the project turns it back on.
 - **Where data is handled: entirely in your browser.** Cloudflare Pages delivers the application code. Your input file is read, matched, and written locally. What leaves your browser is encrypted before it is sent to your partner: the coordination server helps the two sides set up the connection, and a relay that carries the connection forwards encrypted packets it cannot read. This is a reviewed property of the codebase rather than a browser-enforced one; the limits of that claim against an injected script are stated in [docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md#egress-hardening-and-its-limits).
 - **An SFTP exchange the browser runs.** Either party can run an SFTP exchange in the browser, one-off or saved as recurring. The browser reaches the SFTP server through an SFTP relay run in front of that server: the one the user set, which the browser keeps in its storage, otherwise the one the invitation names, and for a saved exchange the one saved with it. The project runs no SFTP relay. The relay forwards SSH it cannot read, and the exchange's files on the server are under the application-layer encryption keyed by the shared secret. A one-off run signs in with a password typed for the run, held in the page's memory for that run only, sent only to the SFTP server inside SSH, and never written to browser storage, the page's address, or a file. A saved exchange signs in with a key the browser makes for it, which cannot be exported. What the relay can observe is in [What supporting services can observe](#what-supporting-services-can-observe).
 - **Which coordination server an exchange uses: the one its invitation names.** An invitation created on a hosted site names the project's coordination server, below, unless the inviting user named another coordination server in that invitation's Connection settings ([docs/WEB_APP.md](docs/WEB_APP.md#connection-settings)); a re-invite from a saved exchange names the server that exchange already uses. Both parties of an exchange whose invitation names another server contact that server and not the project's. An invitation from another deployment of the application names that deployment's server, which a hosted site accepting it contacts.
