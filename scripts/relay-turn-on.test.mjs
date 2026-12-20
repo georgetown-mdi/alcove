@@ -213,7 +213,9 @@ describe("turn-on.sh", () => {
       Array(3).fill("cloudwatch describe-alarms"),
     );
     expect(result.commands[start]).toContain(INSTANCE);
-    expect(result.stdout).toContain("Sent in the last day: 12.0 GB ($1.08).");
+    expect(result.stdout).toContain(
+      "Recorded as sent in the last day: 12.0 GB ($1.08).",
+    );
     expect(result.stdout).toContain("11.0 GB ($0.99) more at first");
     expect(result.stdout).toContain(
       "up to 23.0 GB ($2.07) in the following day",

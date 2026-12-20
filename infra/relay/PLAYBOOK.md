@@ -3,8 +3,10 @@
 Open this page when a relay alarm email or an AWS abuse notice arrives.
 
 One AWS server runs the relays and the coordination service for the hosted web
-application. It stops itself once it has sent about $1 of traffic in a day, so
-a wrong guess here is cheap. Take the time to look before you act.
+application. It stops itself once it has sent about $1 of traffic in a day. In
+a test, a flood at full speed sent $4 to $5 of traffic before the stop took
+effect ([What it costs](#what-it-costs)). A wrong guess here is cheap, so take
+the time to look before you act.
 
 ## First five minutes
 
@@ -96,9 +98,23 @@ Traffic out costs $0.09 a GB.
 - **The limit.** Abuse can cost about $1 before the server stops, plus whatever
   it sends in the minutes before the alarm acts. CloudWatch gets the traffic
   figures every five minutes.
-- **A fast flood can pass the limit in those minutes.** The server's sustained
-  rate is 0.032 Gbps, but its peak is 5 Gbps, and one minute at the peak is
-  37.5 GB, about $3.40. How long it can hold the peak has not been measured.
+- **A fast flood passes the limit in those minutes.** Measured 2026-12-20 on
+  throwaway servers of this size, each flooding another server over a private
+  network until a one-day alarm at 11 GB stopped it:
+
+  | traffic reports | received from the server before it stopped | at $0.09 a GB | recorded as sent |
+  | --- | --- | --- | --- |
+  | every five minutes, as the relay has | 48.1 GB | $4.33 | 14.8 GB |
+  | every minute | 55.7 GB | $5.01 | 19.7 GB |
+
+  Each flood lasted under two minutes, and the fullest minute carried 34.3 GB,
+  about $3.08. This is one run of each, and the five-minute report happened to
+  come within about a minute of the start. A flood that starts just after a
+  report could run for about five minutes more; that has not been measured.
+- **The recorded figures are too low after a flood.** CloudWatch never got the
+  traffic of the last moments before the stop, as the last column shows.
+  `diagnose.sh` and `turn-on.sh` read those figures, so after a shutoff the
+  real cost can be several times what they print.
 - **After a restart,** `turn-on.sh` allows about $1 more at first, or less where
   the server sent traffic in the last hour, and about $2 in the following day.
 

@@ -1489,7 +1489,12 @@ what this start allows, and asks before it changes anything.
 - **Traffic past the threshold.** CloudWatch gets the instance's traffic every
   five minutes and evaluates the one-day alarm about every minute, so the
   server sends for some minutes more before it stops. That traffic is on top
-  of the amounts above.
+  of the amounts above. Measured 2026-12-20 over a private network, a server of
+  this size flooding at full speed sent 48.1 GB, $4.33 at $0.09 a GB, before
+  the one-day alarm stopped it, and 55.7 GB, $5.01, with traffic reports every
+  minute. CloudWatch recorded only 14.8 and 19.7 GB of it, so what the script
+  prints can be too low after a flood. The limits of that measurement:
+  [PLAYBOOK.md, What it costs](PLAYBOOK.md#what-it-costs).
 - **A day later,** run `infra/relay/aws/turn-on.sh --restore`, which puts the
   declared threshold back. It refuses while the last day's traffic is still
   over that threshold, since that would stop the server.

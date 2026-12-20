@@ -14,9 +14,14 @@
 # The bound: the server can send about $1 of traffic at first, and more as the
 # old traffic ages out of the day, up to the raised threshold. After one shutoff
 # and one restart that is about $2 in the following day. Each further restart
-# within the day raises it by about $1. Traffic sent in the minutes before an
-# alarm acts is on top. The one-hour alarm allows less at first where the server
-# sent traffic in the last hour and that alarm is not already in ALARM.
+# within the day raises it by about $1. The one-hour alarm allows less at first
+# where the server sent traffic in the last hour and that alarm is not already in
+# ALARM.
+#
+# Traffic sent in the minutes before an alarm acts is on top, and CloudWatch can
+# miss it. Measured 2026-12-20 over a private network: a server of this size,
+# flooding at full speed, sent 48.1 GB ($4.33 at $0.09 a GB) before the one-day
+# alarm stopped it, 14.8 GB of it recorded.
 #
 # The declared amount is the one-hour alarm's threshold, which nothing here
 # changes. AWS_PROFILE and AWS_REGION come from the environment. Needs the AWS
@@ -137,7 +142,7 @@ set_threshold() {
   aws cloudwatch put-metric-alarm --cli-input-json "$alarm"
 }
 
-say "Sent in the last day: $(traffic "$SENT")."
+say "Recorded as sent in the last day: $(traffic "$SENT"). After a fast flood the real figure can be several times that."
 
 if [ "$RESTORE" = yes ]; then
   if [ "$CURRENT" = "$DECLARED" ]; then
