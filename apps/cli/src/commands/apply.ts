@@ -12,8 +12,8 @@ import {
   compareTerms,
   decodeTermsUpdate,
   disclosedColumnNames,
-  keepFirstPartyLinesWithOperatorText,
   keepFirstPartyLineBreaks,
+  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
   partnerTermsUpdateCommands,
@@ -66,7 +66,8 @@ import {
   termsProposalPath,
 } from "../termsChange";
 import { resolveAtSignRefs } from "../util/atSignRefs";
-import { runOrExit } from "../util/exit";
+import { shownWholePath } from "../util/commandLine";
+import { runOrExit, withCommandBlockToCopy } from "../util/exit";
 import { assertNoUnknownOptions, singleValue } from "../util/flags";
 import { asciiSafeJsonText } from "../util/jsonLine";
 import {
@@ -198,13 +199,16 @@ function refusalOf(
     case "format": {
       if (err.madeByNewerAlcove)
         return new UsageError(`${err.message}${unchanged}`);
-      const lines = [
+      // Marked so a control character in the decoder's reason shows as a
+      // marker.
+      const message =
         `the terms update could not be read: ${err.message}.${unchanged} ` +
-          "Ask your partner to make the update again and send you its " +
-          "whole output.",
-        ...updateCommandLines,
-      ];
-      return keepFirstPartyLineBreaks(new UsageError(lines.join("\n")), lines);
+        "Ask your partner to make the update again and send you its " +
+        "whole output.";
+      return withCommandBlockToCopy(
+        keepFirstPartyLineBreaks(new UsageError(message), [message]),
+        updateCommandLines,
+      );
     }
     case "partnership": {
       const refused = messageWithOperatorText`the terms update was refused by the partnership check: it was made under a shared secret other than the one in ${operatorSuppliedText(
@@ -213,41 +217,28 @@ function refusalOf(
       const askAgain =
         "your partner to make the update again from the configuration and " +
         "key file they use with you.";
-      const commandLines = updateCommandLines.map(
-        (line) => messageWithOperatorText`${line}`,
-      );
       const proposalPath = termsProposalPath(paths.configPath);
       if (
         !namesFile(paths.updateArgument, proposalPath) &&
         fs.existsSync(proposalPath)
-      ) {
-        const lines = [
-          refused,
-          messageWithOperatorText`To fix, apply the terms your last exchange with your partner wrote to ${operatorSuppliedText(
-            proposalPath,
-          )}:`,
-          messageWithOperatorText`  ${operatorSuppliedText(
-            applyCommand({
+      )
+        return withCommandBlockToCopy(
+          keepOperatorSuppliedText(new UsageError(refused.text), refused),
+          [
+            "To fix, apply the terms your last exchange with your partner " +
+              `wrote to ${shownWholePath(proposalPath)}:`,
+            `  ${applyCommand({
               configPath: paths.configPath,
               keyPath: keyFilePathOf(paths.keyStore),
               proposalPath,
-            }),
-          )}`,
-          messageWithOperatorText`If those are not the terms you expect, ask ${askAgain}`,
-          ...commandLines,
-        ];
-        return keepFirstPartyLinesWithOperatorText(
-          new UsageError(lines.map((line) => line.text).join("\n")),
-          lines,
+            })}`,
+            `If those are not the terms you expect, ask ${askAgain}`,
+            ...updateCommandLines,
+          ],
         );
-      }
-      const lines = [
-        messageWithOperatorText`${refused} Ask ${askAgain}`,
-        ...commandLines,
-      ];
-      return keepFirstPartyLinesWithOperatorText(
-        new UsageError(lines.map((line) => line.text).join("\n")),
-        lines,
+      return withCommandBlockToCopy(
+        keepOperatorSuppliedText(new UsageError(refused.text), refused),
+        [`Ask ${askAgain}`, ...updateCommandLines],
       );
     }
     case "authentication":

@@ -49,7 +49,10 @@ import { buildErrorEvent, classifyTerminalError } from "../../src/eventStream";
 import { saveKeyFile } from "../../src/keyFile";
 import { fileKeyStore } from "../../src/keyStore";
 import { termsChangeHandler, termsProposalPath } from "../../src/termsChange";
-import { exitCodeForError } from "../../src/util/exit";
+import {
+  exitCodeForError,
+  renderFailureForOperator,
+} from "../../src/util/exit";
 import { promptConfirm, promptConfirmOrClosed } from "../../src/util/prompt";
 import { captureProcessExit } from "../exitCapture";
 import { captureStdio } from "../loggingTestSupport";
@@ -248,9 +251,13 @@ describe("an unattended run", () => {
     expect(classifyTerminalError(error, "prepare")).toBe("config");
     const proposal = termsProposalPath(setup.config);
     expect(proposal).toBe(path.join(setup.dir, "b.proposed-terms"));
-    expect((error as Error).message).toContain(
-      `alcove terms apply --config-file ${setup.config} --key-file ${setup.key} @${proposal}`,
-    );
+    expect(renderFailureForOperator(error).split("\n")).toEqual([
+      expect.stringContaining(
+        `Your partner's terms were written to ${proposal}.`,
+      ),
+      "To fix, review and apply them, then run the exchange again:",
+      `  alcove terms apply --config-file ${setup.config} --key-file ${setup.key} @${proposal}`,
+    ]);
     expect(fs.readFileSync(setup.config, "utf8")).toBe(before);
 
     // The command the refusal names applies the proposal, answered at a
@@ -304,6 +311,53 @@ describe("an unattended run", () => {
     expect(ownSide.status).toBe("fulfilled");
   });
 });
+
+// Windows refuses a path over 260 characters unless it is configured not to.
+describe.skipIf(process.platform === "win32")(
+  "a refusal that writes a proposal prints its command whole",
+  () => {
+    // macOS refuses a path over 1024 bytes, the temporary folder's included.
+    test.each([
+      ["over 300 characters long", "d".repeat(100), 3, true],
+      ["over 700 characters long", "d".repeat(100), 7, false],
+      [
+        "over 300 characters long with a space and a quote",
+        `it's ${"d".repeat(100)}`,
+        3,
+        true,
+      ],
+    ])(
+      "for a configuration in a folder %s",
+      async (_case, name, depth, continuable) => {
+        const dir = path.join(setup.dir, ...Array<string>(depth).fill(name));
+        fs.mkdirSync(dir, { recursive: true });
+        const config = path.join(dir, "b.yaml");
+        const key = path.join(dir, "b.key");
+        fs.renameSync(setup.config, config);
+        fs.renameSync(setup.key, key);
+        setup = { ...setup, config, key };
+        const word = (argument: string) =>
+          name.includes("'")
+            ? `'${argument.replaceAll("'", "'\\''")}'`
+            : argument;
+        const step =
+          "To fix, review and apply them, then run the exchange again:\n" +
+          `  alcove terms apply --config-file ${word(config)} --key-file ${word(key)} ${word(`@${termsProposalPath(config)}`)}`;
+
+        const { error } = await settle(
+          changeFor(setup.partnerTerms, continuable),
+          false,
+        );
+        expect(renderFailureForOperator(error).endsWith(`\n${step}`)).toBe(
+          true,
+        );
+        const event = buildErrorEvent(error, "run");
+        expect(event.nextStep).toBe(step);
+        expect(event.message.endsWith(`\n${step}`)).toBe(true);
+      },
+    );
+  },
+);
 
 // --- A partner's deduplicate met at the terms exchange ----------------------
 

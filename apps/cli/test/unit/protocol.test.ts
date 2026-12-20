@@ -542,6 +542,7 @@ import {
   PARTNER_REFUSED_NEXT_STEP,
   renderFailureForOperator,
   runOrExit,
+  withCommandsToCopy,
 } from "../../src/util/exit";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
@@ -7580,7 +7581,11 @@ test("runProtocol logs an 'error in flight when SIGINT arrived' error when inter
     process.emit("SIGINT");
     await awaitSignalExits(exitSpy, 130, 2);
 
-    rejectA(new Error("synthetic transport failure"));
+    rejectA(
+      withCommandsToCopy(new Error("synthetic transport failure"), [
+        "alcove synthetic",
+      ]),
+    );
     rejectB(new Error("synthetic transport failure"));
 
     await Promise.allSettled([pA, pB]);
@@ -7591,6 +7596,11 @@ test("runProtocol logs an 'error in flight when SIGINT arrived' error when inter
       mockState.errors.some(
         (m) =>
           m.includes("SIGINT") && m.includes("synthetic transport failure"),
+      ),
+    ).toBe(true);
+    expect(
+      mockState.errors.some((m) =>
+        m.endsWith("synthetic transport failure\n  alcove synthetic"),
       ),
     ).toBe(true);
   } finally {

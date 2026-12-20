@@ -139,7 +139,12 @@ import {
   transportTeardownCeilingMs,
   type TeardownOutcome,
 } from "./transportTeardown";
-import { exitCodeForError, fixedNextStep, withExitCode } from "./util/exit";
+import {
+  exitCodeForError,
+  fixedNextStep,
+  withCommandsToCopyBeneath,
+  withExitCode,
+} from "./util/exit";
 import { noteSignalOwnsExit } from "./util/exitGate";
 import { runBeforeEachLogLine } from "./util/logging";
 import { logRuntimeEnv } from "./util/runtimeEnv";
@@ -2981,7 +2986,10 @@ export async function runProtocol(
     if (run.signalReceived !== undefined) {
       log.error(
         `error in flight when ${run.signalReceived} arrived: ` +
-          sanitizeErrorForDisplay(reported),
+          withCommandsToCopyBeneath(
+            sanitizeErrorForDisplay(reported),
+            reported,
+          ),
       );
       // The run was cut short by a signal and the process is exiting.
       // Preserve configWriteError so a configuration-step failure recorded

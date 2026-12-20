@@ -1067,6 +1067,88 @@ describe("alcove terms apply", () => {
     expect(proposalExit).toBeUndefined();
   });
 
+  /** Agency B's files moved into `folder` beneath the partnership's own. */
+  function moveAgencyBInto(folder: string): Party {
+    const dir = path.join(partnership.dir, folder);
+    fs.mkdirSync(dir, { recursive: true });
+    const moved = {
+      config: path.join(dir, "b.yaml"),
+      key: path.join(dir, "b.key"),
+    };
+    fs.renameSync(partnership.b.config, moved.config);
+    fs.renameSync(partnership.b.key, moved.key);
+    return moved;
+  }
+
+  const PARTNER_COMMAND_LINES = [
+    "They run the command for their version of Alcove:",
+    "  alcove terms update",
+    "  alcove update         (Alcove 0.9.0-beta.1)",
+  ];
+
+  // Windows refuses a path over 260 characters unless it is configured not to.
+  describe.skipIf(process.platform === "win32")(
+    "a partnership refusal prints every command whole",
+    () => {
+      // macOS refuses a path over 1024 bytes, the temporary folder's included.
+      test.each([
+        ["over 300 characters long", "d".repeat(100), 3],
+        ["over 700 characters long", "d".repeat(100), 7],
+        [
+          "over 300 characters long with a space and a quote",
+          `it's ${"d".repeat(100)}`,
+          3,
+        ],
+      ])("beside a proposal in a folder %s", async (_case, name, depth) => {
+        const party = moveAgencyBInto(
+          path.join(...Array<string>(depth).fill(name)),
+        );
+        expect(party.config.length).toBeGreaterThan(depth * 100);
+        const proposal = termsProposalPath(party.config);
+        fs.writeFileSync(proposal, "");
+        const word = (argument: string) =>
+          name.includes("'")
+            ? `'${argument.replaceAll("'", "'\\''")}'`
+            : argument;
+
+        const { exit, stderr } = await runApply(
+          await encodeTermsUpdate(
+            { linkageTerms: partnership.aTerms },
+            generateSharedSecret(),
+          ),
+          party,
+        );
+        expect(exit).toBe("exit:64");
+        expect(stderr.trimEnd().split("\n").slice(1)).toEqual([
+          `To fix, apply the terms your last exchange with your partner wrote to ${proposal}:`,
+          `  alcove terms apply --config-file ${word(party.config)} --key-file ${word(party.key)} ${word(`@${proposal}`)}`,
+          "If those are not the terms you expect, ask your partner to make the " +
+            "update again from the configuration and key file they use with you.",
+          ...PARTNER_COMMAND_LINES,
+        ]);
+      });
+
+      test("with no proposal, in a folder over 700 characters long", async () => {
+        const party = moveAgencyBInto(
+          path.join(...Array<string>(7).fill("d".repeat(100))),
+        );
+        const { exit, stderr } = await runApply(
+          await encodeTermsUpdate(
+            { linkageTerms: partnership.aTerms },
+            generateSharedSecret(),
+          ),
+          party,
+        );
+        expect(exit).toBe("exit:64");
+        expect(stderr.trimEnd().split("\n").slice(1)).toEqual([
+          "Ask your partner to make the update again from the configuration and " +
+            "key file they use with you.",
+          ...PARTNER_COMMAND_LINES,
+        ]);
+      });
+    },
+  );
+
   test.each([
     ["an absolute", (proposal: string) => proposal],
     [
