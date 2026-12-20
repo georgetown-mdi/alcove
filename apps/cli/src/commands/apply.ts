@@ -66,7 +66,7 @@ import {
   termsProposalPath,
 } from "../termsChange";
 import { resolveAtSignRefs } from "../util/atSignRefs";
-import { shownWholePath, wholeCommandArgument } from "../util/commandLine";
+import { shownWholePath } from "../util/commandLine";
 import { runOrExit, withCommandBlockToCopy } from "../util/exit";
 import { assertNoUnknownOptions, singleValue } from "../util/flags";
 import { asciiSafeJsonText } from "../util/jsonLine";
@@ -227,22 +227,18 @@ function refusalOf(
           [
             "To fix, apply the terms your last exchange with your partner " +
               `wrote to ${shownWholePath(proposalPath)}:`,
-            `  ${applyCommand(
-              {
-                configPath: paths.configPath,
-                keyPath: keyFilePathOf(paths.keyStore),
-                proposalPath,
-              },
-              wholeCommandArgument,
-            )}`,
+            `  ${applyCommand({
+              configPath: paths.configPath,
+              keyPath: keyFilePathOf(paths.keyStore),
+              proposalPath,
+            })}`,
             `If those are not the terms you expect, ask ${askAgain}`,
             ...updateCommandLines,
           ],
         );
-      const message = messageWithOperatorText`${refused} Ask ${askAgain}`;
       return withCommandBlockToCopy(
-        keepOperatorSuppliedText(new UsageError(message.text), message),
-        updateCommandLines,
+        keepOperatorSuppliedText(new UsageError(refused.text), refused),
+        [`Ask ${askAgain}`, ...updateCommandLines],
       );
     }
     case "authentication":

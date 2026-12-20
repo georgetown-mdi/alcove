@@ -14,7 +14,6 @@ import { besideFile } from "@alcove/cli-contract/config-paths";
 import {
   DISPLAY_TRUNCATION_MARKER,
   encodeTermsUpdate,
-  keepFirstPartyLinesWithOperatorText,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   OperatorConfigError,
@@ -52,6 +51,8 @@ import { defaultKeyFileFor } from "./keyFile";
 import { recordTermsChangeNotTaken } from "./termsChangeNotTaken";
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import { readStoredPartnershipSecret } from "./termsUpdateFiles";
+import { wholeCommandArgument } from "./util/commandLine";
+import { withCommandBlockToCopy } from "./util/exit";
 import { promptConfirm } from "./util/prompt";
 
 /**
@@ -68,30 +69,28 @@ export function termsProposalPath(configPath: string): string {
 /**
  * The `alcove terms apply` invocation that applies the proposal for `paths`; a
  * `keyPath` of `undefined` is a key kept outside a key file, so no
- * `--key-file` is named. `showArgument` renders each path argument for the
- * line the command is printed on; without it they are raw.
+ * `--key-file` is named. Each path is whole and display-safe
+ * ({@link wholeCommandArgument}), for a line no message cap cuts
+ * ({@link withCommandBlockToCopy}).
  */
-export function applyCommand(
-  paths: {
-    configPath: string;
-    keyPath: string | undefined;
-    proposalPath: string;
-  },
-  showArgument: (argument: string) => string = (argument) => argument,
-): string {
+export function applyCommand(paths: {
+  configPath: string;
+  keyPath: string | undefined;
+  proposalPath: string;
+}): string {
   const flags = [
     ...(paths.configPath === DEFAULT_CONFIG_PATH
       ? []
-      : [`--config-file ${showArgument(paths.configPath)}`]),
+      : [`--config-file ${wholeCommandArgument(paths.configPath)}`]),
     ...(paths.keyPath === undefined ||
     paths.keyPath === defaultKeyFileFor(paths.configPath)
       ? []
-      : [`--key-file ${showArgument(paths.keyPath)}`]),
+      : [`--key-file ${wholeCommandArgument(paths.keyPath)}`]),
   ];
   return [
     "alcove terms apply",
     ...flags,
-    showArgument(`@${paths.proposalPath}`),
+    wholeCommandArgument(`@${paths.proposalPath}`),
   ].join(" ");
 }
 
@@ -162,8 +161,8 @@ const NOT_CONTINUABLE_REFUSAL =
 
 /**
  * The refusal of a change this run did not take on, naming the operator's own
- * paths, marked as theirs, with the command that applies the proposal on a
- * line of its own.
+ * paths, marked as theirs, with the command that applies the proposal beneath
+ * the message.
  */
 function proposalRefusal(
   change: TermsChange,
@@ -176,16 +175,13 @@ function proposalRefusal(
   const refused = messageWithOperatorText`${change.continuable ? UNATTENDED_REFUSAL : NOT_CONTINUABLE_REFUSAL} Your partner's terms were written to ${operatorSuppliedText(
     paths.proposalPath,
   )}.`;
-  const toFix = messageWithOperatorText`To fix, review and apply them, then run the exchange again:`;
-  const command = messageWithOperatorText`  ${operatorSuppliedText(
-    applyCommand(paths),
-  )}`;
   return notTaken(
-    keepFirstPartyLinesWithOperatorText(
-      new OperatorConfigError(
-        `${refused.text}\n${toFix.text}\n${command.text}`,
-      ),
-      [refused, toFix, command],
+    withCommandBlockToCopy(
+      keepOperatorSuppliedText(new OperatorConfigError(refused.text), refused),
+      [
+        "To fix, review and apply them, then run the exchange again:",
+        `  ${applyCommand(paths)}`,
+      ],
     ),
     change.delta,
     true,

@@ -415,12 +415,12 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     file: "apps/cli/src/termsChange.ts",
     anchor: "proposalRefusal",
     raises: "OperatorConfigError",
-    interpolates: ["applyCommand(paths)", "paths.proposalPath"],
+    interpolates: ["paths.proposalPath"],
     provenance:
       "`paths.proposalPath` is derived from the configuration path the " +
-      "operator passed (--config-file, else the default), and applyCommand " +
-      "composes fixed text around that path, the proposal path, and the key " +
-      "file path from the same command line. The lead is one of two module " +
+      "operator passed (--config-file, else the default). The command shown " +
+      "beneath the message is applyCommand's fixed text around that path, the " +
+      "proposal path, and the key file path from the same command line. The lead is one of two module " +
       "constants of fixed prose. The partner's terms and column names are " +
       "written into the proposal file and shown on the terms-change display, " +
       "never quoted in the message.",

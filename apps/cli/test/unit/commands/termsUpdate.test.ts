@@ -1140,9 +1140,11 @@ describe("alcove terms apply", () => {
           party,
         );
         expect(exit).toBe("exit:64");
-        expect(stderr.trimEnd().split("\n").slice(1)).toEqual(
-          PARTNER_COMMAND_LINES,
-        );
+        expect(stderr.trimEnd().split("\n").slice(1)).toEqual([
+          "Ask your partner to make the update again from the configuration and " +
+            "key file they use with you.",
+          ...PARTNER_COMMAND_LINES,
+        ]);
       });
     },
   );
