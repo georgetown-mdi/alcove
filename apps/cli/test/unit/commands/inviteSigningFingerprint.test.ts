@@ -26,6 +26,8 @@ import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { nextStepBeneathFailure } from "../../../src/util/exit";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
+import { pathAsShellWord, platformAbsolutePath } from "../../platformPaths";
+import { withConfigHome } from "../../signingEnvironment";
 
 const silentLog = getLogger("invite-signing-fingerprint-test");
 silentLog.setLevel("silent");
@@ -105,21 +107,6 @@ test("validateInvite: a config that does not sign states no fingerprint and is n
   }
 });
 
-/** Run `body` with the default signing folder at `<configHome>/alcove`. */
-async function withConfigHome<T>(
-  configHome: string,
-  body: () => Promise<T>,
-): Promise<T> {
-  const previous = process.env["XDG_CONFIG_HOME"];
-  process.env["XDG_CONFIG_HOME"] = configHome;
-  try {
-    return await body();
-  } finally {
-    if (previous === undefined) delete process.env["XDG_CONFIG_HOME"];
-    else process.env["XDG_CONFIG_HOME"] = previous;
-  }
-}
-
 test("validateInvite: certificate mode naming no identity file states the fingerprint of the one in the signing folder", async () => {
   const configHome = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-xdg-"));
   tmpDirs.push(configHome);
@@ -163,7 +150,7 @@ test("validateInvite: certificate mode with no identity at the default location 
       ", in your signing folder.",
   );
   expect(nextStepBeneathFailure(thrown)).toBe(
-    `  alcove identity fingerprint --config-file ${configPath}`,
+    `  alcove identity fingerprint --config-file ${pathAsShellWord(configPath)}`,
   );
   expect(fs.existsSync(keyPath)).toBe(false);
   expect(fs.readdirSync(configHome)).toEqual([]);
@@ -177,7 +164,7 @@ test("validateInvite: a named signing identity file that does not exist is refus
     path.join(configHome, "alcove", "alcove-signing-identity.json"),
     await generateSigningIdentity("Agency A"),
   );
-  const missing = "/nonexistent/alcove-signing.json";
+  const missing = platformAbsolutePath("/nonexistent/alcove-signing.json");
   const { configPath, keyPath } = configWithSigning({
     mode: "certificate",
     identityFile: missing,

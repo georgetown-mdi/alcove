@@ -5041,7 +5041,7 @@ test
 const WAKE_PROVISION = {
   host: "wake.example.org",
   path: "/start",
-  auth: { bearer: "@/run/secrets/wake.token" },
+  auth: { bearer: `@${platformAbsolutePath("/run/secrets/wake.token")}` },
 };
 
 test.each(["sftp://host/drop", "wss://peers.example.org/psi"])(

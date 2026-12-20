@@ -207,7 +207,9 @@ describe("the stamp step's digest guard", () => {
   const WELL_FORMED_DIGEST = `sha256:${"a".repeat(64)}`;
   const WELL_FORMED_TAG = "v0.9.0-beta.2";
 
-  /** The step's script, run in an empty directory with the given digest. */
+  /** The step's script, run in an empty directory with the given digest. Its
+   * stdin is not a socket, which bash would take for a remote shell's and read
+   * the user's ~/.bashrc, whose output would join the step's. */
   function runStamp(digest, tag = WELL_FORMED_TAG) {
     const workingDirectory = mkdtempSync(join(tmpdir(), "stamp-guard-"));
     try {
@@ -215,6 +217,7 @@ describe("the stamp step's digest guard", () => {
         cwd: workingDirectory,
         env: { PATH: process.env.PATH, ALCOVE_DIGEST: digest, ALCOVE_TAG: tag },
         encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
       });
       return {
         status: result.status,
@@ -289,6 +292,7 @@ describe("the stamp step, run over a copy of the support folder", () => {
     cwd: workingDirectory,
     env: { PATH: process.env.PATH, ALCOVE_DIGEST: DIGEST, ALCOVE_TAG: TAG },
     encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
   });
   const assets = join(workingDirectory, "launcher-assets");
   const stamped = Object.fromEntries(

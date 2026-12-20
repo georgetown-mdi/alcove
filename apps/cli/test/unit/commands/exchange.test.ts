@@ -53,7 +53,7 @@ import { loadInputRows } from "../../../src/onlineBootstrap";
 import { runProtocol } from "../../../src/protocol";
 import { preflightRun } from "../../../src/run/prepare";
 import { captureFd3 } from "../../eventStreamTestSupport";
-import { pathAsDisplayed } from "../../platformPaths";
+import { pathAsDisplayed, platformAbsolutePath } from "../../platformPaths";
 import {
   assertHostKeyTrustCanBeEstablished,
   establishHostKeyTrust,
@@ -539,9 +539,12 @@ test("loadConfig runs a placeholder username that --server-username replaces", (
   expect(result.connection.channel).toBe("sftp");
 });
 
+const MISSING_KEY = `@${platformAbsolutePath("/no/such/id_ed25519")}`;
+const MISSING_PASSPHRASE = `@${platformAbsolutePath("/no/such/passphrase")}`;
+
 test.each([
   ["password", "serverPassword", "@missing-password.txt"],
-  ["private_key", "serverPrivateKey", "@/no/such/id_ed25519"],
+  ["private_key", "serverPrivateKey", MISSING_KEY],
 ] as const)(
   "loadConfig runs a %s reference it cannot read when a flag replaces it",
   (key, option, reference) => {
@@ -584,8 +587,8 @@ test("loadConfig still reads the passphrase reference a private-key flag leaves 
         channel: "sftp",
         server: {
           host: "sftp.example.org",
-          private_key: "@/no/such/id_ed25519",
-          private_key_passphrase: "@/no/such/passphrase",
+          private_key: MISSING_KEY,
+          private_key_passphrase: MISSING_PASSPHRASE,
         },
       },
     }),
@@ -593,7 +596,7 @@ test("loadConfig still reads the passphrase reference a private-key flag leaves 
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() =>
     loadConfig({ ...baseOptions(), serverPrivateKey: "replaced" }),
-  ).toThrow("cannot read the @-file reference @/no/such/passphrase");
+  ).toThrow(`cannot read the @-file reference ${MISSING_PASSPHRASE}`);
   const result = loadConfig({
     ...baseOptions(),
     serverPrivateKey: "replaced",

@@ -6352,7 +6352,7 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
         linkageTerms: sampleTerms("Acceptor Org"),
         signing: {
           mode: "certificate",
-          identityFile: "/run/signing/id.json",
+          identityFile: platformAbsolutePath("/run/signing/id.json"),
           partnerFingerprint: EARLIER_FINGERPRINT,
         },
       });
@@ -6365,7 +6365,7 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
       expect(raw).toContain("# kept");
       expect(parseExchangeSpec(YAML.parse(raw)).signing).toEqual({
         mode: "certificate",
-        identityFile: "/run/signing/id.json",
+        identityFile: platformAbsolutePath("/run/signing/id.json"),
         partnerFingerprint: INVITER_FINGERPRINT,
       });
     } finally {
@@ -7183,7 +7183,7 @@ describe("--server-provision on an acceptance", () => {
   const WAKE_PROVISION = {
     host: "wake.example.org",
     path: "/start",
-    auth: { bearer: "@/run/secrets/wake.token" },
+    auth: { bearer: `@${platformAbsolutePath("/run/secrets/wake.token")}` },
   };
 
   test("validateAccept: online from a URL carries it into the connection the run wakes and saves", async () => {

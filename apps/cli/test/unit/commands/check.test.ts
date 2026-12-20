@@ -33,8 +33,14 @@ import type { SigningIdentity } from "@alcove/core";
 import { buildCli } from "../../../src/cliParser";
 import { problemsReport } from "../../../src/commands/check";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
+import {
+  denyDirectoryWrites,
+  restoreDirectoryWrites,
+} from "../../directoryWriteAccess";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
+import { pathAsShellWord, sharedFolderAsOpened } from "../../platformPaths";
+import { denyReads, restoreReads } from "../../readAccess";
 
 const LINKAGE_TERMS = {
   version: "1.0.0",
@@ -76,13 +82,6 @@ beforeEach(() => {
 
 afterEach(() => {
   process.exitCode = undefined;
-  for (const entry of [
-    dir,
-    shared,
-    path.join(dir, "locked.txt"),
-    path.join(dir, "locked"),
-  ])
-    if (fs.existsSync(entry)) fs.chmodSync(entry, 0o700);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -198,17 +197,18 @@ describe("alcove check, the shared folder", () => {
   test("reports a folder that is not there, naming the setting and the folder, with a mount remedy", async () => {
     const missing = path.join(dir, "not-mounted");
     writeConfig(filedropConfig({ path: missing }));
+    const shown = sharedFolderAsOpened(missing);
     expect(await onlyProblem()).toEqual({
       setting: "connection.path",
-      cause: { kind: "folderMissing", path: missing },
-      remedy: { kind: "mountFolder", folder: missing },
+      cause: { kind: "folderMissing", path: shown },
+      remedy: { kind: "mountFolder", folder: shown },
     });
     const report = await check();
     expect(report.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
     expect(report.stdout.split("\n")).toEqual([
       `Checked config file ${configFile}: 1 problem found.`,
-      `  connection.path: There is no folder at ${missing}.`,
-      `    To fix, mount ${missing} so this process can reach it; in a container, mount it at that path.`,
+      `  connection.path: There is no folder at ${shown}.`,
+      `    To fix, mount ${shown} so this process can reach it; in a container, mount it at that path.`,
       "",
     ]);
   });
@@ -219,7 +219,7 @@ describe("alcove check, the shared folder", () => {
     writeConfig(filedropConfig({ path: file }));
     expect(await onlyProblem()).toEqual({
       setting: "connection.path",
-      cause: { kind: "notAFolder", path: file },
+      cause: { kind: "notAFolder", path: sharedFolderAsOpened(file) },
       remedy: { kind: "changeSetting", setting: "connection.path" },
     });
   });
@@ -227,32 +227,42 @@ describe("alcove check, the shared folder", () => {
   test.skipIf(runsAsRoot)(
     "reports a folder this process cannot write in, with a grant-access remedy",
     async () => {
-      fs.chmodSync(shared, 0o500);
+      const shown = sharedFolderAsOpened(shared);
       writeConfig(filedropConfig());
-      expect(await onlyProblem()).toEqual({
-        setting: "connection.path",
-        cause: { kind: "folderUnreachable", path: shared },
-        remedy: { kind: "grantAccess", path: shared },
-      });
+      denyDirectoryWrites(shared);
+      try {
+        expect(await onlyProblem()).toEqual({
+          setting: "connection.path",
+          cause: { kind: "folderUnreachable", path: shown },
+          remedy: { kind: "grantAccess", path: shown },
+        });
+      } finally {
+        restoreDirectoryWrites(shared);
+      }
     },
   );
 
   test.skipIf(runsAsRoot)(
-    "reports a folder whose mode refuses this process, with a grant-access remedy",
+    "reports a folder this process cannot read, with a grant-access remedy",
     async () => {
-      fs.chmodSync(shared, 0o000);
+      const shown = sharedFolderAsOpened(shared);
       writeConfig(filedropConfig());
-      expect(await onlyProblem()).toEqual({
-        setting: "connection.path",
-        cause: { kind: "folderUnreachable", path: shared },
-        remedy: { kind: "grantAccess", path: shared },
-      });
-      expect((await check()).stdout.split("\n")).toEqual([
-        `Checked config file ${configFile}: 1 problem found.`,
-        `  connection.path: This process could not read and write in the folder ${shared}.`,
-        `    To fix, give the user this process runs as permission to read and write in ${shared}; in a container, that is the user the container runs as.`,
-        "",
-      ]);
+      denyReads(shared);
+      try {
+        expect(await onlyProblem()).toEqual({
+          setting: "connection.path",
+          cause: { kind: "folderUnreachable", path: shown },
+          remedy: { kind: "grantAccess", path: shown },
+        });
+        expect((await check()).stdout.split("\n")).toEqual([
+          `Checked config file ${configFile}: 1 problem found.`,
+          `  connection.path: This process could not read and write in the folder ${shown}.`,
+          `    To fix, give the user this process runs as permission to read and write in ${shown}; in a container, that is the user the container runs as.`,
+          "",
+        ]);
+      } finally {
+        restoreReads(shared);
+      }
     },
   );
 
@@ -271,8 +281,14 @@ describe("alcove check, the shared folder", () => {
     );
     expect(await onlyProblem()).toEqual({
       setting: "connection.outbound_path",
-      cause: { kind: "folderMissing", path: outbound },
-      remedy: { kind: "mountFolder", folder: outbound },
+      cause: {
+        kind: "folderMissing",
+        path: sharedFolderAsOpened(outbound),
+      },
+      remedy: {
+        kind: "mountFolder",
+        folder: sharedFolderAsOpened(outbound),
+      },
     });
   });
 });
@@ -301,7 +317,7 @@ describe("alcove check, a file the configuration names", () => {
         server: {
           host: "sftp.example.org",
           username: "agency",
-          private_key: `@${secrets}/id_ed25519`,
+          private_key: `@${path.join(secrets, "id_ed25519")}`,
         },
       },
       linkage_terms: LINKAGE_TERMS,
@@ -324,45 +340,54 @@ describe("alcove check, a file the configuration names", () => {
   });
 
   test.skipIf(runsAsRoot)(
-    "reports a file whose mode refuses this process, with a grant-access remedy",
+    "reports a file this process cannot read, with a grant-access remedy",
     async () => {
       const locked = path.join(dir, "locked.txt");
       fs.writeFileSync(locked, "x");
-      fs.chmodSync(locked, 0o000);
       writeConfig(certificateConfig("./locked.txt"));
-      expect(await onlyProblem()).toEqual({
-        setting: "signing.identity_file",
-        cause: { kind: "fileUnreadable", path: locked },
-        remedy: { kind: "grantAccess", path: locked },
-      });
-      expect((await check()).stdout.split("\n")).toEqual([
-        `Checked config file ${configFile}: 1 problem found.`,
-        `  signing.identity_file: This process cannot read ${locked}.`,
-        `    To fix, give the user this process runs as permission to read ${locked}; in a container, that is the user the container runs as.`,
-        "",
-      ]);
+      denyReads(locked);
+      try {
+        expect(await onlyProblem()).toEqual({
+          setting: "signing.identity_file",
+          cause: { kind: "fileUnreadable", path: locked },
+          remedy: { kind: "grantAccess", path: locked },
+        });
+        expect((await check()).stdout.split("\n")).toEqual([
+          `Checked config file ${configFile}: 1 problem found.`,
+          `  signing.identity_file: This process cannot read ${locked}.`,
+          `    To fix, give the user this process runs as permission to read ${locked}; in a container, that is the user the container runs as.`,
+          "",
+        ]);
+      } finally {
+        restoreReads(locked);
+      }
     },
   );
 
-  test.skipIf(runsAsRoot)(
+  // Windows lets every user pass through a folder whose access list refuses them.
+  test.skipIf(runsAsRoot || process.platform === "win32")(
     "reports a file in a folder this process cannot search, with a grant-access remedy",
     async () => {
       const locked = path.join(dir, "locked");
       fs.mkdirSync(locked);
       fs.writeFileSync(path.join(locked, "identity.json"), "{}");
-      fs.chmodSync(locked, 0o000);
       writeConfig(certificateConfig("./locked/identity.json"));
-      expect(await onlyProblem()).toEqual({
-        setting: "signing.identity_file",
-        cause: {
-          kind: "fileUnreadable",
-          path: path.join(locked, "identity.json"),
-        },
-        remedy: {
-          kind: "grantAccess",
-          path: path.join(locked, "identity.json"),
-        },
-      });
+      denyReads(locked);
+      try {
+        expect(await onlyProblem()).toEqual({
+          setting: "signing.identity_file",
+          cause: {
+            kind: "fileUnreadable",
+            path: path.join(locked, "identity.json"),
+          },
+          remedy: {
+            kind: "grantAccess",
+            path: path.join(locked, "identity.json"),
+          },
+        });
+      } finally {
+        restoreReads(locked);
+      }
     },
   );
 
@@ -569,7 +594,7 @@ describe("alcove check, the signing identity", () => {
         fingerprintCommand("--force", "--identity", termsIdentity),
       );
       expect((await check()).stdout.split("\n")[2]).toBe(
-        `    To fix, run alcove identity fingerprint --config-file ${configFile} --force --identity '${termsIdentity}'`,
+        `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)} --force --identity '${termsIdentity}'`,
       );
       await runRemedy(found.remedy);
       expect((await checkJson()).problems).toEqual([]);
@@ -617,7 +642,7 @@ describe("alcove check, the signing identity", () => {
         remedy: fingerprintCommand(),
       });
       expect((await check()).stdout.split("\n")[2]).toBe(
-        `    To fix, run alcove identity fingerprint --config-file ${configFile}`,
+        `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)}`,
       );
     });
 

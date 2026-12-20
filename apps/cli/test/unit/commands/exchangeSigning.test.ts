@@ -24,6 +24,8 @@ import type { ReceiptContent } from "@alcove/core/testing";
 import { resolveSigningPersist } from "../../../src/commands/exchange";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { nextStepBeneathFailure } from "../../../src/util/exit";
+import { pathAsShellWord } from "../../platformPaths";
+import { withConfigHome } from "../../signingEnvironment";
 
 let dir: string;
 
@@ -181,7 +183,7 @@ test("the not-found refusal names the configured path once and the command that 
   expect(message.split(identityFile)).toHaveLength(2);
   expect(message).toContain("or create one there with the command below");
   expect(nextStepBeneathFailure(err)).toBe(
-    `  alcove identity fingerprint --config-file ${configPath()}`,
+    `  alcove identity fingerprint --config-file ${pathAsShellWord(configPath())}`,
   );
 });
 
@@ -257,21 +259,6 @@ test.skipIf(process.platform === "win32")(
 // 64) as a named path holding none, and it names `alcove identity fingerprint` as the
 // command that makes one.
 
-/** Run `body` with the default signing folder at `<configHome>/alcove`. */
-async function withConfigHome<T>(
-  configHome: string,
-  body: () => Promise<T>,
-): Promise<T> {
-  const previous = process.env["XDG_CONFIG_HOME"];
-  process.env["XDG_CONFIG_HOME"] = configHome;
-  try {
-    return await body();
-  } finally {
-    if (previous === undefined) delete process.env["XDG_CONFIG_HOME"];
-    else process.env["XDG_CONFIG_HOME"] = previous;
-  }
-}
-
 test("certificate mode naming no identity file signs with the one in the signing folder", async () => {
   const configHome = fs.mkdtempSync(path.join(dir, "config-home-"));
   const folder = path.join(configHome, "alcove");
@@ -314,7 +301,7 @@ test("certificate mode with no identity at the default location is refused, nami
   expect(rendered).toContain('signing.mode to "none"');
   expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
   expect(nextStepBeneathFailure(err)).toBe(
-    `  alcove identity fingerprint --config-file ${configPath()}`,
+    `  alcove identity fingerprint --config-file ${pathAsShellWord(configPath())}`,
   );
   // Refusing creates nothing: only `alcove identity fingerprint` writes an identity.
   expect(fs.readdirSync(configHome)).toEqual([]);

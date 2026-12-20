@@ -14,9 +14,13 @@ import { persistOwnSettings } from "../../../src/config/settingsEdit";
 import { saveKeyFile } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
-import { parentThroughLink } from "../../platformPaths";
+import { parentThroughLink, platformAbsolutePath } from "../../platformPaths";
 
 const PARTNER_FINGERPRINT = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
+
+const IDENTITY_FILE = platformAbsolutePath("/run/signing/identity.json");
+const OURS_FILE = platformAbsolutePath("/run/signing/ours.json");
+const OTHER_FILE = platformAbsolutePath("/run/signing/other.json");
 
 const LINKAGE_TERMS = `linkage_terms:
   version: 1.0.0
@@ -255,7 +259,7 @@ describe("each setting round-trips through the loader alcove exchange uses", () 
       "--partner-fingerprint",
       PARTNER_FINGERPRINT,
       "--identity-file",
-      "/run/signing/identity.json",
+      IDENTITY_FILE,
     ]);
     expect(exit).toBe("");
     const spec = loaded();
@@ -267,7 +271,7 @@ describe("each setting round-trips through the loader alcove exchange uses", () 
       signing: {
         mode: "certificate",
         partnerFingerprint: PARTNER_FINGERPRINT,
-        identityFile: "/run/signing/identity.json",
+        identityFile: IDENTITY_FILE,
       },
     });
     expect(spec.authentication.tokenMaxAgeDays).toBe(90);
@@ -276,14 +280,14 @@ describe("each setting round-trips through the loader alcove exchange uses", () 
   test("signing.mode turned off and on again keeps the identity, the partner pin, and the replaced fingerprint", async () => {
     seed(
       `${WEBRTC}signing:\n  mode: certificate\n` +
-        "  identity_file: /run/signing/identity.json\n" +
+        `  identity_file: ${IDENTITY_FILE}\n` +
         `  partner_fingerprint: ${PARTNER_FINGERPRINT}\n` +
         "  partner_predecessor:\n" +
         `    fingerprint: ${"P".repeat(42)}A\n` +
         "    replaced_on: 2026-12-14\n",
     );
     const held = {
-      identityFile: "/run/signing/identity.json",
+      identityFile: IDENTITY_FILE,
       partnerFingerprint: PARTNER_FINGERPRINT,
       partnerPredecessor: {
         fingerprint: `${"P".repeat(42)}A`,
@@ -770,26 +774,21 @@ describe("the write", () => {
 describe("signing.identity_file", () => {
   test("is written where the file names none", async () => {
     seed(`${FILEDROP}signing:\n  mode: certificate\n`);
-    expect(
-      (await runSet(["--identity-file", "/run/signing/identity.json"])).exit,
-    ).toBe("");
-    expect(loaded().signing?.identityFile).toBe("/run/signing/identity.json");
+    expect((await runSet(["--identity-file", IDENTITY_FILE])).exit).toBe("");
+    expect(loaded().signing?.identityFile).toBe(IDENTITY_FILE);
   });
 
   test("is refused, never replaced, where the file names one", async () => {
-    const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: /run/signing/ours.json\n`;
+    const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: ${OURS_FILE}\n`;
     seed(text);
-    const { exit, stderr } = await runSet([
-      "--identity-file",
-      "/run/signing/other.json",
-    ]);
+    const { exit, stderr } = await runSet(["--identity-file", OTHER_FILE]);
     expect(exit).toBe("exit:64");
     expect(stderr).toContain("already names a signing identity file");
     expect(fs.readFileSync(configFile, "utf8")).toBe(text);
   });
 
   test("is refused, never removed, where the file names one", async () => {
-    const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: /run/signing/ours.json\n`;
+    const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: ${OURS_FILE}\n`;
     seed(text);
     const { exit } = await runSet(["--unset", "identity-file"]);
     expect(exit).toBe("exit:64");
@@ -797,12 +796,9 @@ describe("signing.identity_file", () => {
   });
 
   test("the value the file names is no change", async () => {
-    const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: /run/signing/ours.json\n`;
+    const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: ${OURS_FILE}\n`;
     seed(text);
-    const { exit, stderr } = await runSet([
-      "--identity-file",
-      "/run/signing/ours.json",
-    ]);
+    const { exit, stderr } = await runSet(["--identity-file", OURS_FILE]);
     expect(exit).toBe("");
     expect(stderr).toContain("nothing was written");
   });
@@ -812,18 +808,18 @@ describe("signing.identity_file", () => {
     seed(text);
     await runSet([
       "--identity-file",
-      "/run/signing/identity.json",
+      IDENTITY_FILE,
       "signing.mode=certificate",
     ]);
     const fromCommand = fs.readFileSync(configFile, "utf8");
     seed(text);
     persistOwnSettings(configFile, () =>
-      signingIdentityEdits(configFile, "/run/signing/identity.json"),
+      signingIdentityEdits(configFile, IDENTITY_FILE),
     );
     expect(fs.readFileSync(configFile, "utf8")).toBe(fromCommand);
     expect(loaded().signing).toMatchObject({
       mode: "certificate",
-      identityFile: "/run/signing/identity.json",
+      identityFile: IDENTITY_FILE,
     });
   });
 
@@ -1266,7 +1262,7 @@ describe("a YAML anchor or alias on the edited key's path", () => {
   function aliasedSigning(): string {
     return (
       `${FILEDROP}about:\n  saved: &s\n    mode: certificate\n` +
-      "    identity_file: /run/signing/ours.json\n" +
+      `    identity_file: ${OURS_FILE}\n` +
       `    partner_fingerprint: ${PARTNER_FINGERPRINT}\n` +
       "signing: *s\n"
     );
@@ -1315,10 +1311,10 @@ describe("a YAML anchor or alias on the edited key's path", () => {
       [
         "signing.identity_file",
         anchoredDisposition(
-          "/run/signing/ours.json",
+          OURS_FILE,
           "signing:\n  mode: certificate\n  identity_file: *shared\n",
         ),
-        ["retention_disposition=/run/signing/other.json"],
+        [`retention_disposition=${OTHER_FILE}`],
         ["--unset", "retention_disposition"],
         "retention_disposition",
       ],
@@ -1357,7 +1353,7 @@ describe("a YAML anchor or alias on the edited key's path", () => {
     async (_name, args, label) => {
       const text = aliasedSigning();
       seed(text);
-      expect(loaded().signing?.identityFile).toBe("/run/signing/ours.json");
+      expect(loaded().signing?.identityFile).toBe(OURS_FILE);
       await expectRefused(args, label, lineOf(text, "signing: *s"));
     },
   );
