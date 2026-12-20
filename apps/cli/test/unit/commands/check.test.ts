@@ -413,21 +413,15 @@ describe("alcove check, a file the configuration names", () => {
 
   // Windows has no named pipe in a folder.
   test.skipIf(process.platform === "win32")(
-    "reports a named pipe as not a file, without opening it",
+    "reports a named pipe as not a file, without waiting for its writer",
     async () => {
       const pipe = path.join(dir, "pipe");
       execFileSync("mkfifo", [pipe]);
       writeConfig(certificateConfig("./pipe"));
-      const open = vi.spyOn(fsPromises, "open");
-      try {
-        expect((await onlyProblem()).cause).toEqual({
-          kind: "notAFile",
-          path: pipe,
-        });
-        expect(open).not.toHaveBeenCalled();
-      } finally {
-        open.mockRestore();
-      }
+      expect((await onlyProblem()).cause).toEqual({
+        kind: "notAFile",
+        path: pipe,
+      });
     },
   );
 

@@ -167,9 +167,10 @@ async function nothingAt(checked: string): Promise<boolean> {
 /**
  * The problem with the file `named` names, if any. A missing file whose
  * folder is not there either is remedied by mounting that folder, and one
- * this process is refused access to by granting it. Only a file is opened,
- * never a pipe or a device, and it is closed with nothing read: on Windows
- * `fs.access` does not read access lists, so only opening it shows a refusal.
+ * this process is refused access to by granting it. The path is opened and
+ * closed with nothing read: on Windows `fs.access` does not read access lists,
+ * so only opening a file shows a refusal. The open does not wait for a named
+ * pipe's writer (`O_NONBLOCK`, absent on Windows).
  */
 async function fileProblem({
   setting,
@@ -185,7 +186,15 @@ async function fileProblem({
     );
   let isFile: boolean;
   try {
-    isFile = (await fs.stat(file)).isFile();
+    const opened = await fs.open(
+      file,
+      fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0),
+    );
+    try {
+      isFile = (await opened.stat()).isFile();
+    } finally {
+      await opened.close();
+    }
   } catch (err) {
     const code = errnoOf(err);
     if (code !== "ENOENT" && code !== "ENOTDIR") return unreadable(err);
@@ -199,13 +208,7 @@ async function fileProblem({
         : changeSetting,
     );
   }
-  if (!isFile) return problem(setting, "notAFile", file, changeSetting);
-  try {
-    await (await fs.open(file, "r")).close();
-    return undefined;
-  } catch (err) {
-    return unreadable(err);
-  }
+  return isFile ? undefined : problem(setting, "notAFile", file, changeSetting);
 }
 
 /**

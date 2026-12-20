@@ -1,3 +1,3 @@
 - A folder is checked as a run checks it before it connects: it is there, is a folder, and can be read and written. -> A folder is checked as a run checks it before it connects: it is there, is a folder, can be listed, and can be read and written.
-- A file is checked for its type and for read access, and is not opened. -> A file is checked for its type, and one that is a file is then opened for reading and closed with nothing read.
+- A file is checked for its type and for read access, and is not opened. -> A file is opened for reading, checked to be a file, and closed with nothing read.
 - - -> On Windows, a folder that can be read but not written to is not reported, since only writing to it would show that.
