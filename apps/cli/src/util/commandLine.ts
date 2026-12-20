@@ -11,6 +11,17 @@ export function shownPath(filePath: string): string {
 }
 
 /**
+ * {@link shownPath} with no length cut, for a line that shows the path outside
+ * any message budget. Pass a path the operator's own command line or
+ * configuration names, never text a partner chose.
+ */
+export function shownWholePath(filePath: string): string {
+  return redactAndRenderOperatorSuppliedText(operatorSuppliedText(filePath), {
+    maxLength: Number.POSITIVE_INFINITY,
+  });
+}
+
+/**
  * One argument of a command line printed for copying, as a POSIX shell reads
  * it back to `shown`: bare where every character is one a shell leaves alone,
  * and single-quoted otherwise, a `'` written as `'\''`.
@@ -30,6 +41,16 @@ export function posixShellWord(shown: string): string {
  */
 export function shownCommandArgument(raw: string): string {
   return posixShellWord(shownPath(raw));
+}
+
+/**
+ * {@link shownCommandArgument} with no length cut, so a long path pastes back
+ * whole. On Windows it is not quoted: neither cmd.exe nor a drive path's
+ * backslashes take POSIX quoting.
+ */
+export function wholeCommandArgument(raw: string): string {
+  const shown = shownWholePath(raw);
+  return process.platform === "win32" ? shown : posixShellWord(shown);
 }
 
 /**

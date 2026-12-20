@@ -68,23 +68,31 @@ export function termsProposalPath(configPath: string): string {
 /**
  * The `alcove terms apply` invocation that applies the proposal for `paths`; a
  * `keyPath` of `undefined` is a key kept outside a key file, so no
- * `--key-file` is named.
+ * `--key-file` is named. `showArgument` renders each path argument for the
+ * line the command is printed on; without it they are raw.
  */
-export function applyCommand(paths: {
-  configPath: string;
-  keyPath: string | undefined;
-  proposalPath: string;
-}): string {
+export function applyCommand(
+  paths: {
+    configPath: string;
+    keyPath: string | undefined;
+    proposalPath: string;
+  },
+  showArgument: (argument: string) => string = (argument) => argument,
+): string {
   const flags = [
     ...(paths.configPath === DEFAULT_CONFIG_PATH
       ? []
-      : [`--config-file ${paths.configPath}`]),
+      : [`--config-file ${showArgument(paths.configPath)}`]),
     ...(paths.keyPath === undefined ||
     paths.keyPath === defaultKeyFileFor(paths.configPath)
       ? []
-      : [`--key-file ${paths.keyPath}`]),
+      : [`--key-file ${showArgument(paths.keyPath)}`]),
   ];
-  return ["alcove terms apply", ...flags, `@${paths.proposalPath}`].join(" ");
+  return [
+    "alcove terms apply",
+    ...flags,
+    showArgument(`@${paths.proposalPath}`),
+  ].join(" ");
 }
 
 /**

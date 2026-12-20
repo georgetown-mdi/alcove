@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import {
   nextStepBeneathFailure,
+  withCommandBlockToCopy,
   withCommandsToCopy,
   withCommandsToCopyBeneath,
 } from "../../../src/util/exit";
@@ -18,6 +19,12 @@ test("the commands beneath a message are the ones nextStepBeneathFailure shows",
   expect(withCommandsToCopyBeneath("", err)).toBe(
     `\n${nextStepBeneathFailure(err)}`,
   );
+});
+
+test("a block of sentences and commands keeps its own indents", () => {
+  const block = ["To fix:", "  first cmd", "Or ask for:", "  second"];
+  const err = withCommandBlockToCopy(new Error("refused"), block);
+  expect(nextStepBeneathFailure(err)).toBe(block.join("\n"));
 });
 
 test("a command on a cause of the error is shown too", () => {

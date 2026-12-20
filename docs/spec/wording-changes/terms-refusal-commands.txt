@@ -1,0 +1,1 @@
+- - -> The `alcove terms apply` command line a refused terms update prints takes the same rendering with no cut, so a long path pastes back whole, and the same quoting except on Windows, where its arguments are unquoted.
